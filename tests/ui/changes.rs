@@ -179,6 +179,22 @@ fn the_next_change_skips_a_folded_file() {
 }
 
 #[test]
+fn one_key_goes_from_change_to_change() {
+    let ui = || on_line(INSIDE);
+    let mut long = ui();
+    let mut short = ui();
+    for (keys, key) in [("]c", ")"), ("]c", ")"), ("[c", "(")] {
+        let before = cursor(&short);
+        long.keys(keys);
+        short.keys(key);
+        assert_ne!(cursor(&short), before, "{key}");
+        assert_eq!(cursor(&short), cursor(&long), "{key}");
+    }
+    short.size = (160, 45);
+    assert!(short.hints().contains(") Next change"), "{}", short.hints());
+}
+
+#[test]
 fn lines_are_selected_and_copied_as_code() {
     let mut ui = on_line("self.send(&hook).await");
     ui.keys("Vj");
@@ -340,7 +356,7 @@ fn a_new_head_is_announced_where_its_changes_are() {
         ui.read();
         let at = now() + SignedDuration::from_secs(20);
         let (ask, about) = ui.looks_for(at).expect("a question");
-        let answer = wait(cruisectl::demo::ports(now()).github.look(&about));
+        let answer = look_in_demo(&about);
         let Ok(Content::Changes(mut changes)) = answer else {
             panic!("no changes");
         };

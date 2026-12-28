@@ -79,6 +79,18 @@ async fn a_rejection_is_saved_once_the_reviewer_agrees() {
     assert_eq!(stage.world.truth().answered.len(), 1);
 }
 
+/// They can become rules for the repo later.
+#[tokio::test(start_paused = true)]
+async fn the_comments_that_a_work_reads_are_told_on() {
+    let (stage, id) = agreed([]).await;
+    let pr = stage.saved(id).work.pr;
+    let truth = stage.world.truth();
+    let talk = truth.plan.talk.clone();
+    let (login, of, heard) = truth.heard.last().cloned().expect("heard");
+    assert_eq!((Some(of), Some(heard)), (pr, talk));
+    assert_eq!(login + 1, truth.logins, "the login from before the look");
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_fix_is_saved_once_the_reviewer_sees_it() {
     let turns = [finds_nothing(), Turn::fixes("+up"), says("gone")];
@@ -598,7 +610,7 @@ async fn a_review_of_an_older_version_settles_no_text_that_nobody_has_seen() {
 }
 
 async fn after_a_colleague_pushes(stage: &Stage, id: WorkId) -> WorkState {
-    stage.wish(id, Wish::Sent).await;
+    stage.wish(id, Wish::Sent(Told::default())).await;
     sleep(Duration::from_secs(60 * 60)).await;
     assert_eq!(stage.work(id).phase, Phase::WithTeam);
     {

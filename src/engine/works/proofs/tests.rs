@@ -1,0 +1,237 @@
+use uuid::Uuid;
+
+use super::*;
+use crate::domain::fixtures::{at, key, pr};
+use crate::domain::review::{About, Said, Weight};
+use crate::domain::work::FindingId;
+use crate::domain::{Cleanliness, Gap};
+
+fn sha(name: &str) -> Sha {
+    Sha(name.into())
+}
+
+fn work(head: Option<&str>, pushed: Option<&str>) -> Work {
+    let id = WorkId(Uuid::nil());
+    let branch = "feat/pay-1".into();
+    Work {
+        head: head.map(sha),
+        pushed: pushed.map(sha),
+        ..Work::new(id, key("PAY-1"), "shop/pay".into(), branch, at(1))
+    }
+}
+
+fn on_github(head: &str) -> Pr {
+    Pr {
+        head: sha(head),
+        clean: Cleanliness::Unknown(vec![Gap::MergeStatePending]),
+        ..pr(1)
+    }
+}
+
+#[test]
+fn a_commit_that_is_none_of_ours_is_only_on_github() {
+    let shown = |work: &Work, pr: Option<&str>| {
+        let pr = pr.map(on_github);
+        let (ours, theirs) = heads(work, pr.as_ref());
+        (ours.cloned(), theirs.cloned())
+    };
+    let ours = work(Some("two"), Some("one"));
+    for (pr, theirs) in [
+        (None, None),
+        // GitHub doesn't have our newest one yet.
+        (Some("one"), None),
+        (Some("two"), None),
+        (Some("three"), Some("three")),
+        // Nobody has read which one it is.
+        (Some(""), None),
+    ] {
+        let expected = (Some(sha("two")), theirs.map(sha));
+        assert_eq!(shown(&ours, pr), expected, "{pr:?}");
+    }
+    assert_eq!(shown(&work(None, Some("one")), None).0, Some(sha("one")));
+    assert_eq!(shown(&work(None, None), None), (None, None));
+}
+
+/// Green checks of the commit before say nothing about this one.
+#[test]
+fn only_all_checks_of_the_same_commit_count() {
+    let known = |head: &str, pr: &Pr| checks(Some(&sha(head)), Some(pr)).is_some();
+    assert!(known("one", &on_github("one")));
+    assert!(!known("two", &on_github("one")));
+    let hidden = Pr {
+        clean: Cleanliness::Unknown(vec![Gap::ChecksNotReadable]),
+        ..on_github("one")
+    };
+    assert!(!known("one", &hidden));
+    assert!(checks(Some(&sha("one")), None).is_none());
+}
+
+#[test]
+fn a_dispute_is_settled_only_if_nobody_has_to_do_anything() {
+    let said = |text: &str| Said::of(text).expect("words");
+    let dispute = |state: FindingState, decision: Option<Decision>| {
+        settlement(&AiFinding {
+            id: FindingId("1".into()),
+            about: About::Code,
+            criterion: None,
+            place: None,
+            words: said("It forgets yen"),
+            weight: Weight::High,
+            state,
+            decision,
+            seen: sha("one"),
+            more: None,
+        })
+    };
+    let rejected = |reply| FindingState::Rejected {
+        reason: said("Nobody has yen"),
+        reply,
+    };
+    let gone = |fixed: Option<&str>| FindingState::Gone {
+        fixed: fixed.map(sha),
+    };
+    let fixed = || FindingState::Fixed(sha("0123456789"));
+    let leaves = || Some(Decision::Rejects(said("Not in this story")));
+    let writer = Some("Nobody has yen");
+    let user = Some("Not in this story");
+    for (state, decision, is_settled, how, reason) in [
+        (FindingState::Open, None, false, "still open", None),
+        (
+            fixed(),
+            None,
+            false,
+            "0123456 fixes it. Nobody has checked",
+            None,
+        ),
+        (
+            rejected(Reply::NotYet),
+            None,
+            false,
+            "hasn't answered yet.",
+            writer,
+        ),
+        (rejected(Reply::No), None, false, "still sees it.", writer),
+        (
+            rejected(Reply::Agrees),
+            None,
+            true,
+            "the reviewing one agrees.",
+            writer,
+        ),
+        (
+            gone(Some("0123456789")),
+            None,
+            true,
+            "Fixed in 0123456. The",
+            None,
+        ),
+        (
+            gone(None),
+            None,
+            true,
+            "The reviewing agent doesn't see it",
+            None,
+        ),
+        (FindingState::Open, leaves(), true, "You rejected it.", user),
+        (
+            rejected(Reply::No),
+            leaves(),
+            true,
+            "You rejected it.",
+            user,
+        ),
+        // It was right, and the fix is on its way.
+        (
+            rejected(Reply::Agrees),
+            Some(Decision::Wants),
+            false,
+            "You want it fixed",
+            None,
+        ),
+        (
+            fixed(),
+            Some(Decision::Wants),
+            false,
+            "Nobody has checked",
+            None,
+        ),
+        (
+            gone(Some("0123456789")),
+            Some(Decision::Wants),
+            true,
+            "Fixed in",
+            None,
+        ),
+    ] {
+        let known = dispute(state.clone(), decision);
+        assert_eq!(known.is_settled, is_settled, "{state:?}");
+        assert!(known.how.contains(how), "{state:?}: {}", known.how);
+        assert_eq!(known.reason.as_deref(), reason, "{state:?}");
+        assert_eq!(known.words, "It forgets yen");
+    }
+}
+
+fn about(target: Target) -> Proposal {
+    Proposal {
+        criterion: CriterionId::of("Visa works"),
+        commit: sha("one"),
+        answer: Answer::Met,
+        target: Some(target),
+        dispute: None,
+    }
+}
+
+fn change_at(line: u32) -> Proposal {
+    let path = "src/pay.rs".into();
+    about(Target::Change { path, line })
+}
+
+/// A page can't hold a file without an end, and the proof has to be in it.
+#[test]
+fn a_huge_file_is_cut_around_the_proof() {
+    let text: String = (1..=50_000).map(|n| format!("line {n}\n")).collect();
+    for (line, first, last) in [
+        (1, 1, 20_000),
+        (30_000, 20_001, 40_000),
+        (50_000, 30_001, 50_000),
+    ] {
+        let file = file(&change_at(line), &text).expect("a file");
+        assert_eq!(file.line, Some(line));
+        assert_eq!(file.before + 1, first, "{line}");
+        assert_eq!(file.lines.first(), Some(&format!("line {first}")));
+        assert_eq!(file.lines.last(), Some(&format!("line {last}")));
+        assert_eq!(file.after, 50_000 - last, "{line}");
+    }
+}
+
+#[test]
+fn a_line_that_the_file_does_not_have_is_unknown() {
+    for line in [0, 3, u32::MAX] {
+        let file = file(&change_at(line), "one\ntwo\n").expect("a file");
+        assert_eq!((file.line, file.lines.len()), (None, 2), "{line}");
+    }
+    let gone = Target::Test {
+        path: "src/pay.rs".into(),
+        name: "pays".into(),
+    };
+    let file = file(&about(gone), "fn other() {}\n").expect("a file");
+    assert_eq!(file.line, None);
+}
+
+#[test]
+fn the_text_of_a_file_is_safe_to_show() {
+    let long = "x".repeat(Row::MOST + 100);
+    let text = format!("a\u{1b}[31mb\u{202e}c\n\tfn d()\n{long}\n");
+    let file = file(&change_at(1), &text).expect("a file");
+    let [first, second, third] = &file.lines[..] else {
+        panic!("three lines");
+    };
+    assert!(!first.contains(['\u{1b}', '\u{202e}']), "{first:?}");
+    assert_eq!(second.trim_start(), "fn d()");
+    assert!(
+        !second.contains('\t') && second.starts_with(' '),
+        "{second:?}"
+    );
+    assert_eq!(third.chars().count(), Row::MOST + 1);
+    assert!(third.ends_with('…'));
+}

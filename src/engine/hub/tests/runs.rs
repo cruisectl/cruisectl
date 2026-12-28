@@ -40,6 +40,7 @@ fn jobs_stay_as_long_as_the_run_is_the_same() {
     };
     for (new, stay) in [(same, true), (ended, false), (again, false)] {
         let mut hub = Hub::of_saved(GitHubData {
+            me: Some(alex()),
             runs: vec![old.clone()],
             ..GitHubData::default()
         });
@@ -49,6 +50,7 @@ fn jobs_stay_as_long_as_the_run_is_the_same() {
     }
 
     let mut hub = Hub::of_saved(GitHubData {
+        me: Some(alex()),
         runs: vec![old],
         ..GitHubData::default()
     });
@@ -195,4 +197,29 @@ fn the_run_on_the_screen_is_asked_for_by_name() {
     hub.show(client, Some(ItemRef::Run(2)));
     let asked = hub.next_ask(at(0)).runs;
     assert!(asked.iter().all(|run| run.id != 2), "nobody knows its repo");
+}
+
+/// They belong to one attempt. A run that went on can wait for another one next.
+#[test]
+fn what_a_run_waits_for_stays_as_long_as_it_waits() {
+    let waits = |state, waits_for: Option<&str>| Run {
+        waits_for: waits_for.map(|name| vec![name.into()]),
+        ..run(1, state)
+    };
+    let waiting = RunState::WaitingForApproval;
+    let old = waits(waiting, Some("staging"));
+    let after = |new| {
+        crate::engine::hub::runs::with_known_jobs(vec![new], std::slice::from_ref(&old)).remove(0)
+    };
+
+    let staging = Some(vec!["staging".to_string()]);
+    assert_eq!(after(waits(waiting, None)).waits_for, staging);
+    let next = after(waits(waiting, Some("production")));
+    assert_eq!(next.waits_for, Some(vec!["production".to_string()]));
+    assert_eq!(after(waits(RunState::Running, None)).waits_for, None);
+    let again = Run {
+        attempt: 2,
+        ..waits(waiting, None)
+    };
+    assert_eq!(after(again).waits_for, None);
 }

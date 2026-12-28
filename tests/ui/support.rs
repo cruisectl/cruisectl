@@ -6,8 +6,10 @@ use std::time::Duration;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use cruisectl::demo;
 use cruisectl::domain::work::{Hold, Phase, Spent, Step, WorkId, WorkView};
-use cruisectl::domain::{Action, Content, Snapshot, Status, StatusId, StoryKey, Subject};
-use cruisectl::ports::{Ask, GitHubAsk};
+use cruisectl::domain::{
+    Action, Content, Mute, Snapshot, Status, StatusId, StoryKey, StoryService, Subject,
+};
+use cruisectl::ports::{Ask, GitHubAsk, PortError};
 use cruisectl::protocol::{ActionOutcome, PROTOCOL, ToEngine, ToUi, UndoOffer};
 use cruisectl::ui::app::{App, Effect};
 use cruisectl::ui::hits::{Pane, Spot};
@@ -47,6 +49,7 @@ pub fn snapshot() -> Snapshot {
     Snapshot {
         revision: 1,
         demo: true,
+        service: StoryService::Jira,
         account: None,
         me: jira.me,
         board: jira.board,
@@ -66,6 +69,7 @@ pub fn snapshot() -> Snapshot {
         shells: Vec::new(),
         works: Some(Vec::new()),
         checks: None,
+        is_at_work: false,
         pending: Vec::new(),
         putting_back: Vec::new(),
         under_way: Vec::new(),
@@ -80,6 +84,7 @@ pub fn snapshot() -> Snapshot {
         synced_at: Some(now() - SignedDuration::from_secs(20)),
         problems: Vec::new(),
         pauses: Vec::new(),
+        mute: Mute::Off,
     }
 }
 
@@ -95,6 +100,7 @@ pub fn real_snapshot() -> Snapshot {
 pub fn quiet_snapshot() -> Snapshot {
     Snapshot {
         sessions: Vec::new(),
+        works: Some(Vec::new()),
         ..real_snapshot()
     }
 }
@@ -134,6 +140,7 @@ pub fn showing_works(snapshot: Snapshot, works: &[(&str, Phase, Option<Hold>)]) 
         has_begun: *phase != Phase::Queued,
         wrong_words: Vec::new(),
         left: None,
+        conflict: Vec::new(),
     };
     Snapshot {
         works: Some((1..).zip(works).map(work).collect()),
@@ -224,6 +231,14 @@ pub struct Ui {
 
 pub const LEFT: MouseEventKind = MouseEventKind::Down(MouseButton::Left);
 pub const RIGHT: MouseEventKind = MouseEventKind::Down(MouseButton::Right);
+
+/// What the engine finds in the demo, where nobody has asked an AI for anything yet.
+pub fn look_in_demo(at: &Subject) -> Result<Content, PortError> {
+    match at {
+        Subject::Hints(_) => Ok(Content::Hints(None)),
+        at => wait(demo::ports(now()).github.look(at)),
+    }
+}
 
 impl Ui {
     pub fn with(app: App) -> Self {
@@ -323,9 +338,8 @@ impl Ui {
 
     /// The same, but GitHub has something else than in the demo.
     pub fn read_changed(&mut self, change: impl Fn(&mut Content)) {
-        let github = demo::ports(now()).github;
         while let Some((ask, at)) = self.looks_for(now()) {
-            let answer = wait(github.look(&at));
+            let answer = look_in_demo(&at);
             let answer = answer.map(|mut content| {
                 change(&mut content);
                 Box::new(content)
@@ -426,6 +440,12 @@ impl Ui {
 
     /// The line for messages and the prompt.
     pub fn bottom(&self) -> String {
+        let mut lines = self.lines();
+        lines.swap_remove(lines.len() - 2)
+    }
+
+    /// The last line: the keys that work now, and the age of the data.
+    pub fn hints(&self) -> String {
         self.lines().pop().expect("a last line")
     }
 

@@ -4,7 +4,10 @@ use std::time::Duration;
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use cruisectl::domain::work::{HandOver, OwnWords, Phase, WorkRequest};
-use cruisectl::domain::{AgentAnswer, AgentOffer, ByItself, JiraAccount, Snapshot, StoryKey};
+use cruisectl::domain::{
+    AgentAnswer, AgentNote, AgentOffer, Alone, BoardId, ByItself, CopiedFile, JiraAccount,
+    LocalNote, Preparing, Price, Reviewer, Snapshot, StoryKey,
+};
 use cruisectl::protocol::{ActionOutcome, ToUi};
 use cruisectl::ui::editor::Edited;
 use insta::assert_snapshot;
@@ -14,6 +17,7 @@ use super::starting::{
     STORY, after_a_move, alone, answer, asked, form, is_act, offer, offers_agent, on_story_of,
     starts, with_form,
 };
+use super::starting_care::{LEFT, needs_fresh, needs_login};
 use super::support::*;
 use super::works_support::{asked_for, asked_once, one};
 
@@ -42,7 +46,7 @@ fn by_itself(offer: AgentOffer) -> Ui {
 #[track_caller]
 fn hands_over(ui: &mut Ui) -> (u64, HandOver) {
     match asked_once(&ui.ctrl('s')) {
-        (id, WorkRequest::Start(order)) => (id, order),
+        (id, WorkRequest::Start(order)) => (id, *order),
         other => panic!("{other:?}"),
     }
 }
@@ -75,6 +79,38 @@ fn how_a_story_is_handed_over() {
 }
 
 #[test]
+fn the_user_sees_the_setup_and_each_copied_file_before_they_hand_a_story_over() {
+    let mut offer = both();
+    offer.repos[0].prepare = Preparing {
+        setup: Some("npm ci".into()),
+        minutes: 15,
+        files: vec![CopiedFile {
+            path: ".env.test".into(),
+            may_be_secret: true,
+        }],
+    };
+    let mut ui = by_itself(offer.clone());
+    assert_snapshot!(ui.text());
+    hands_over(&mut ui);
+
+    // Nobody agrees to what they can't read.
+    offer.repos[0].prepare.files = (1..=60)
+        .map(|at| CopiedFile {
+            path: format!("config/number-{at}.toml"),
+            may_be_secret: false,
+        })
+        .collect();
+    let mut ui = with_form(offer);
+    ui.size = (160, 45);
+    ui.click(LIVE);
+    assert!(ui.shows(BY_ITSELF), "{}", ui.text());
+    assert!(ui.shows("config/number-60.toml"), "{}", ui.text());
+    ui.size = (80, 24);
+    assert!(ui.shows("Make the window larger"), "{}", ui.text());
+    assert_eq!(ui.ctrl('s'), []);
+}
+
+#[test]
 fn nobody_sees_a_choice_that_cant_be_made() {
     let ui = form();
     assert!(!ui.shows(LIVE), "{}", ui.text());
@@ -94,6 +130,12 @@ fn a_story_is_handed_over_as_the_user_has_seen_and_chosen_it() {
     let s = snapshot();
     let mut offer = both();
     offer.repos[1].agents[0].by_itself = Ok(alone(Some("sonnet")));
+    let prepare = Preparing {
+        setup: Some("npm ci".into()),
+        minutes: 7,
+        files: Vec::new(),
+    };
+    offer.repos[1].prepare = prepare.clone();
     let mut ui = with_form(offer.clone());
     // To the other repo, and then to the choice of how it works.
     ui.key(KeyCode::Right);
@@ -115,6 +157,8 @@ fn a_story_is_handed_over_as_the_user_has_seen_and_chosen_it() {
         reviewer: alone(None).reviewer,
         words: None,
         asks_copilot: true,
+        only_here: false,
+        prepare: prepare.clone(),
     };
     assert!(wanted.me.is_some());
     assert_eq!(order, wanted);
@@ -138,7 +182,7 @@ fn the_user_sees_how_far_it_goes_by_itself() {
     assert!(!words(&ui).contains("no test command"), "{}", ui.text());
 
     ui.click("shop/billing-api");
-    says(&ui, "Your settings name no test command for this repo");
+    says(&ui, "Without a test command in your settings");
 }
 
 /// It sees the code and costs money too.
@@ -147,7 +191,7 @@ fn the_agent_that_reviews_is_named() {
     let ui = by_itself(both());
     says(
         &ui,
-        "After the push, a second agent reviews it: OpenCode, model openai/gpt-5.",
+        "Then a second agent reviews it: OpenCode, model openai/gpt-5.",
     );
 
     let mut offer = both();
@@ -413,7 +457,7 @@ fn the_user_reads_that_all_changes_of_the_folder_are_pushed() {
         ui.size = size;
         says(&ui, text);
         says(&ui, "after 4 hours or $20");
-        says(&ui, "Your settings name no test command for this repo");
+        says(&ui, "Without a test command in your settings");
         says(&ui, "You can tell the agent more:");
     }
     // An agent in a terminal pushes nothing.
@@ -441,7 +485,7 @@ fn the_form_follows_the_login_on_github() {
     let (id, order) = {
         let effects = ui.app.on_key(ctrl_s, later);
         match asked_once(&effects) {
-            (id, WorkRequest::Start(order)) => (id, order),
+            (id, WorkRequest::Start(order)) => (id, *order),
             other => panic!("{other:?}"),
         }
     };
@@ -535,7 +579,7 @@ fn in_a_small_window_the_whole_reason_of_a_refusal_is_there() {
         .on_message(outcome(id, ActionOutcome::Failed(why.into())));
     says(&ui, why);
     says(&ui, "On GitHub, it acts as Alex");
-    says(&ui, "Your settings name no test command for this repo");
+    says(&ui, "Without a test command in your settings");
 
     // As soon as something else is chosen, all of it is there to agree to.
     ui.click("shop/billing-api");
@@ -600,7 +644,7 @@ fn no_agent_is_offered_for_a_story_that_one_builds_already() {
         works[0].account = Some(JiraAccount {
             site: "other.example.com".into(),
             email: "alex@example.com".into(),
-            board: 1,
+            board: BoardId::Jira(1),
         });
     });
     assert!(offers_agent(&ui), "{}", ui.text());
@@ -655,4 +699,675 @@ fn kept_words_are_seen_when_the_form_opens_again() {
     assert!(ui.shows("What you wrote is here again the next time."));
     opens_again(&mut ui);
     assert!(ui.shows("Only Visa."), "{}", ui.text());
+}
+
+const WEAK: &str = "qwen3:8b keeps only 4,096 tokens in mind.";
+const ADVICE: &str =
+    "Agents need about 64,000 tokens: start Ollama with OLLAMA_CONTEXT_LENGTH=64000.";
+
+fn note(model: &str, warning: Option<&str>) -> LocalNote {
+    LocalNote {
+        agent: "opencode".into(),
+        model: model.into(),
+        is_here: true,
+        warning: warning.map(Into::into),
+        advice: warning.map(|_| ADVICE.into()),
+    }
+}
+
+/// `OpenCode` with this model, and after it a reviewer with that one.
+fn with_models(writer: &str, reviewer: (&str, &str), notes: Vec<LocalNote>) -> AgentOffer {
+    let mut offer = both();
+    offer.local = notes;
+    let agent = &mut offer.repos[0].agents[0];
+    agent.id = "opencode".into();
+    agent.name = "OpenCode".into();
+    agent.model = Some(writer.into());
+    agent.by_itself = Ok(Alone {
+        model: Some(writer.into()),
+        reviewer: Reviewer {
+            id: reviewer.0.into(),
+            name: if reviewer.0 == "claude" {
+                "Claude Code"
+            } else {
+                "OpenCode"
+            }
+            .into(),
+            model: Some(reviewer.1.into()),
+        },
+    });
+    offer
+}
+
+const QWEN: &str = "ollama/qwen3:8b";
+const NOBODY_ELSE: &str = "sends your code to no AI service";
+
+#[test]
+fn a_weak_model_is_named_before_the_loop_and_not_refused() {
+    let offer = with_models(QWEN, ("opencode", QWEN), vec![note(QWEN, Some(WEAK))]);
+    let mut ui = with_form(offer.clone());
+    says(&ui, WEAK);
+    says(&ui, NOBODY_ELSE);
+    assert_snapshot!("a_weak_model_in_a_terminal_80x24", ui.text());
+
+    ui.click(LIVE);
+    says(&ui, WEAK);
+    says(&ui, NOBODY_ELSE);
+    says(&ui, "OpenCode with the same model.");
+    says(&ui, "asks you before it goes on after 4 hours or $20");
+    assert_eq!(words(&ui).matches(WEAK).count(), 1, "{}", ui.text());
+    assert_snapshot!("a_weak_model_by_itself_80x24", ui.text());
+    assert!(hands_over(&mut ui).1.only_here);
+}
+
+/// A warning refuses nothing, so it must not take the room that the start needs.
+#[test]
+fn a_warning_leaves_room_for_the_start_in_a_small_window() {
+    let gemma = "ollama/gemma3:4b";
+    let unknown = "Ollama can't say how much qwen3:8b keeps in mind.";
+    let other = "gemma3:4b keeps only 8,192 tokens in mind.";
+    for (reviewer, of_reviewer, warning) in [
+        (("opencode", QWEN), None, unknown),
+        (("opencode", QWEN), None, WEAK),
+        (("opencode", gemma), Some(other), unknown),
+        (("opencode", gemma), Some(other), WEAK),
+        (("claude", "opus"), None, unknown),
+    ] {
+        for has_tests in [true, false] {
+            let mut notes = vec![note(QWEN, Some(warning))];
+            notes.extend(of_reviewer.map(|of| note(gemma, Some(of))));
+            let mut offer = with_models(QWEN, reviewer, notes);
+            offer.repos[0].has_tests = has_tests;
+            let mut ui = by_itself(offer);
+            assert_eq!(ui.size, (80, 24));
+            // There isn't always room for all of it, but the user has to know when it stops.
+            says(&ui, "before it goes on after 4 hours or $20");
+            says(&ui, warning);
+            says(&ui, of_reviewer.unwrap_or_default());
+            assert_eq!(words(&ui).matches(ADVICE).count(), 1, "{}", ui.text());
+            assert_eq!(!ui.shows("nobody tests what it builds"), has_tests);
+            let is_only_here = reviewer.0 == "opencode";
+            assert_eq!(hands_over(&mut ui).1.only_here, is_only_here);
+        }
+    }
+}
+
+/// In a terminal too, whatever the engine answers.
+#[test]
+fn a_warning_leaves_room_for_every_answer_in_a_small_window() {
+    let unknown = "Ollama can't say how much qwen3:8b keeps in mind.";
+    let most = "qwen3:8b can keep at most 32,768 tokens in mind, and agents need about 64,000. \
+                Better choose another model.";
+    let failed = "The work folder of feat/PAY-155-cache-customer-lookup can't be made: there is \
+                  something else at its place. Move it away and try again.";
+    for has_loop in [true, false] {
+        for (warning, advice) in [(unknown, true), (WEAK, true), (most, false)] {
+            let mut of_model = note(QWEN, Some(warning));
+            of_model.advice = of_model.advice.filter(|_| advice);
+            let mut offer = with_models(QWEN, ("opencode", QWEN), vec![of_model]);
+            offer.by_itself = offer.by_itself.filter(|_| has_loop);
+            let mut refused = offer.clone();
+            refused.repos[0].agents[0].why_not = Some(failed.into());
+            let mut ui = with_form(refused.clone());
+            says(&ui, warning);
+            says(&ui, failed);
+            assert_eq!(ui.ctrl('s'), []);
+
+            let changed = AgentAnswer::Changed(Box::new(refused));
+            for (told, expected, key) in [
+                (needs_fresh(LEFT), LEFT, Some('f')),
+                (
+                    needs_login(),
+                    "There is no login for agents yet.",
+                    Some('s'),
+                ),
+                (AgentAnswer::Failed(failed.into()), failed, Some('s')),
+                (changed, "Look at it again first.", None),
+            ] {
+                let mut ui = with_form(offer.clone());
+                assert_eq!(ui.size, (80, 24));
+                says(&ui, warning);
+                let (ask, _) = starts(&ui.ctrl('s'));
+                let is_question = matches!(told, AgentAnswer::NeedsFresh { .. });
+                answer(&mut ui, ask, told);
+
+                says(&ui, expected);
+                // Who gets the code belongs to what the user agrees to.
+                says(&ui, NOBODY_ELSE);
+                assert_eq!(!words(&ui).contains(warning), is_question, "{}", ui.text());
+                match key {
+                    Some(key) => _ = starts(&ui.ctrl(key)),
+                    None => assert_eq!(ui.ctrl('s'), []),
+                }
+            }
+        }
+    }
+}
+
+/// What the engine said was about the agent before, and the user hasn't read this warning.
+#[test]
+fn a_warning_is_there_after_a_change_of_agent() {
+    for told in [needs_login(), needs_fresh(LEFT)] {
+        let mut offer = with_models(QWEN, ("opencode", QWEN), vec![note(QWEN, Some(WEAK))]);
+        let claude = both().repos[0].agents[0].clone();
+        offer.repos[0].agents.insert(0, claude);
+        let mut ui = with_form(offer);
+        assert!(!words(&ui).contains(WEAK), "{}", ui.text());
+        let (ask, _) = starts(&ui.ctrl('s'));
+        answer(&mut ui, ask, told);
+
+        ui.click("Claude Code (1 of 2)");
+        says(&ui, "OpenCode, model ollama/qwen3:8b");
+        says(&ui, WEAK);
+    }
+}
+
+/// Whoever copies it must not get the next sentence too.
+#[test]
+fn nothing_follows_a_command_in_its_row() {
+    let gemma = "ollama/gemma3:4b";
+    let get = "Get it with: ollama pull qwen3:8b";
+    let missing = LocalNote {
+        is_here: false,
+        advice: None,
+        ..note(QWEN, Some(get))
+    };
+    let weak = "gemma3:4b keeps only 8,192 tokens in mind.";
+    let notes = vec![missing.clone(), note(gemma, Some(weak))];
+    let mut ui = by_itself(with_models(QWEN, ("opencode", gemma), notes));
+    let has_own_row = |ui: &Ui| {
+        let rows = ui.lines();
+        let mut rows = rows.iter().map(|row| row.trim_matches([' ', '│']));
+        rows.any(|row| row == get)
+    };
+    assert!(has_own_row(&ui), "{}", ui.text());
+    says(&ui, &format!("{weak} {ADVICE}"));
+    hands_over(&mut ui);
+
+    // The same reason is there once.
+    let of_gemma = LocalNote {
+        model: gemma.into(),
+        ..missing.clone()
+    };
+    let ui = by_itself(with_models(
+        QWEN,
+        ("opencode", gemma),
+        vec![missing, of_gemma],
+    ));
+    assert!(has_own_row(&ui), "{}", ui.text());
+    assert_eq!(words(&ui).matches(get).count(), 1, "{}", ui.text());
+}
+
+#[test]
+fn a_reviewer_elsewhere_is_named() {
+    let gemma = "ollama/gemma3:4b";
+    let notes = || vec![note(QWEN, None), note(gemma, None)];
+    let sees = "runs on this computer, but your code also goes to ";
+
+    let mut ui = by_itself(with_models(QWEN, ("claude", "opus"), notes()));
+    says(&ui, "reviews it: Claude Code, model opus.");
+    says(&ui, &format!("{sees}Claude Code."));
+    assert!(!words(&ui).contains(NOBODY_ELSE), "{}", ui.text());
+    assert!(!hands_over(&mut ui).1.only_here);
+
+    let mut offer = with_models(QWEN, ("claude", "opus"), notes());
+    offer.repos[0].asks_copilot = true;
+    let mut ui = by_itself(offer);
+    ui.size = (120, 40);
+    says(&ui, &format!("{sees}Claude Code and to Copilot."));
+
+    let mut offer = with_models(QWEN, ("opencode", gemma), notes());
+    let ui = by_itself(offer.clone());
+    says(&ui, NOBODY_ELSE);
+    offer.repos[0].asks_copilot = true;
+    let mut ui = by_itself(offer);
+    says(&ui, &format!("{sees}Copilot."));
+    assert!(!hands_over(&mut ui).1.only_here);
+    assert!(!words(&ui).contains(NOBODY_ELSE), "{}", ui.text());
+}
+
+#[test]
+fn a_reviewer_is_named_with_its_model_unless_the_agent_has_the_same() {
+    let review = |writer: Option<&str>, id: &str, model: Option<&str>| {
+        let mut offer = with_models(QWEN, (id, QWEN), Vec::new());
+        let agent = &mut offer.repos[0].agents[0];
+        let alone = agent.by_itself.as_mut().expect("it can");
+        alone.model = writer.map(Into::into);
+        alone.reviewer.model = model.map(Into::into);
+        words(&by_itself(offer))
+    };
+    for (writer, id, model, expected) in [
+        (
+            Some(QWEN),
+            "opencode",
+            Some(QWEN),
+            "OpenCode with the same model.",
+        ),
+        (
+            Some(QWEN),
+            "opencode",
+            Some("openai/x"),
+            "OpenCode, model openai/x.",
+        ),
+        (
+            Some("opus"),
+            "claude",
+            Some("opus"),
+            "Claude Code, model opus.",
+        ),
+        (None, "opencode", None, "OpenCode."),
+    ] {
+        let words = review(writer, id, model);
+        let expected = format!("Then a second agent reviews it: {expected}");
+        assert!(words.contains(&expected), "{expected} {words}");
+    }
+}
+
+/// Ollama could hand on all texts.
+#[test]
+fn a_model_that_nobody_could_look_at_is_not_called_local() {
+    let gemma = "ollama/gemma3:4b";
+    let away = |model: &str| LocalNote {
+        is_here: false,
+        ..note(model, Some("It runs at https://ollama.com."))
+    };
+    let ui = by_itself(with_models(QWEN, ("opencode", QWEN), vec![away(QWEN)]));
+    says(&ui, "It runs at https://ollama.com.");
+    assert!(!words(&ui).contains("on this computer"), "{}", ui.text());
+
+    let notes = vec![note(QWEN, None), away(gemma)];
+    let ui = by_itself(with_models(QWEN, ("opencode", gemma), notes));
+    says(
+        &ui,
+        "your code also goes to OpenCode, model ollama/gemma3:4b.",
+    );
+    says(&ui, "It runs at https://ollama.com.");
+
+    // Only the reviewer runs here, so that says nothing about the code.
+    let notes = vec![note(QWEN, None)];
+    let ui = by_itself(with_models("openai/gpt-5", ("opencode", QWEN), notes));
+    assert!(!words(&ui).contains("this computer"), "{}", ui.text());
+}
+
+#[test]
+fn an_agent_in_a_terminal_has_no_reviewer() {
+    let mut offer = with_models(QWEN, ("claude", "opus"), vec![note(QWEN, None)]);
+    offer.repos[0].asks_copilot = true;
+    let ui = with_form(offer);
+    says(&ui, NOBODY_ELSE);
+}
+
+/// Its name comes from the settings, and the place from Ollama.
+#[test]
+fn a_warning_about_a_model_hides_nothing() {
+    // Some of these would stay in the text of a cell, where nobody sees them.
+    let hidden = ['\u{202e}', '\u{1b}', '\u{e0041}', '\u{200d}'];
+    let bad: String = hidden.iter().flat_map(|sign| ['a', *sign]).collect();
+    let warning = format!("It runs at {bad}.");
+    let offer = with_models(QWEN, ("claude", "opus"), vec![note(QWEN, Some(&warning))]);
+    let ui = with_form(offer);
+    says(&ui, "It runs at aaaa.");
+}
+
+/// One with this program and model, and after it a reviewer with that one.
+fn with_notes(writer: (&str, Price), reviewer: (&str, Price)) -> AgentOffer {
+    let id = |name: &str| name.to_lowercase();
+    let note = |(name, price): (&str, Price)| AgentNote {
+        agent: id(name),
+        model: None,
+        price,
+        goes_on: false,
+        needs: None,
+    };
+    let mut offer = both();
+    offer.notes = vec![note(writer), note(reviewer)];
+    let agent = &mut offer.repos[0].agents[0];
+    agent.id = id(writer.0);
+    agent.name = writer.0.into();
+    agent.by_itself = Ok(Alone {
+        model: None,
+        reviewer: Reviewer {
+            id: id(reviewer.0),
+            name: reviewer.0.into(),
+            model: None,
+        },
+    });
+    offer
+}
+
+const CODEX: (&str, Price) = ("Codex", Price::Untold);
+const CLAUDE: (&str, Price) = ("Claude", Price::Told);
+const OPEN_CODE: (&str, Price) = ("OpenCode", Price::TellsSome);
+const NO_WAY_BACK: &str = "Once it has ended, its conversation can't go on.";
+
+/// Nobody may believe in a limit that doesn't hold.
+#[test]
+fn a_limit_in_dollars_is_only_named_as_far_as_it_holds() {
+    let of_codex = "Codex doesn't say what it costs, so that doesn't count.";
+    let some = "What OpenCode costs only counts if it knows the price.";
+    let none = "Codex doesn't say what it costs, so there is no limit in dollars.";
+    for (writer, reviewer, limit, texts) in [
+        (CODEX, CODEX, "after 4 hours of work", vec![none]),
+        (
+            CODEX,
+            CLAUDE,
+            "after 4 hours or $20 of work",
+            vec![of_codex],
+        ),
+        (
+            CLAUDE,
+            CODEX,
+            "after 4 hours or $20 of work",
+            vec![of_codex],
+        ),
+        (
+            CLAUDE,
+            OPEN_CODE,
+            "after 4 hours or $20 of work",
+            vec![some],
+        ),
+        (
+            CODEX,
+            OPEN_CODE,
+            "after 4 hours or $20 of work",
+            vec![of_codex, some],
+        ),
+        (CLAUDE, CLAUDE, "after 4 hours or $20 of work", vec![]),
+    ] {
+        for size in [(80, 24), (160, 45)] {
+            let mut ui = by_itself(with_notes(writer, reviewer));
+            ui.size = size;
+            says(&ui, limit);
+            for text in [of_codex, some, none] {
+                let count = words(&ui).matches(text).count();
+                assert_eq!(count, usize::from(texts.contains(&text)), "{}", ui.text());
+            }
+            hands_over(&mut ui);
+        }
+    }
+}
+
+#[test]
+fn what_an_agent_needs_first_is_said_before_the_start() {
+    let key = "Codex needs an API key of OpenAI. An account of ChatGPT doesn't work yet.";
+    let how = "Start it, and cruisectl shows the command for that.";
+    let mut offer = with_notes(CODEX, CODEX);
+    for note in &mut offer.notes {
+        note.needs = Some(key.into());
+    }
+    let mut ui = with_form(offer.clone());
+    says(&ui, &format!("{key} {how}"));
+    assert_snapshot!("codex_in_a_terminal_80x24", ui.text());
+    ui.click(LIVE);
+    says(&ui, &format!("{key} {how}"));
+    assert_eq!(words(&ui).matches(key).count(), 1, "{}", ui.text());
+    assert_snapshot!("codex_by_itself_80x24", ui.text());
+    hands_over(&mut ui);
+
+    // The one that reviews has nothing to do in a terminal.
+    let mut offer = with_notes(CLAUDE, CODEX);
+    offer.notes[1].needs = Some("\u{1b}[31mIt needs a \u{202e}key.".into());
+    let mut ui = with_form(offer);
+    assert!(!words(&ui).contains("needs a key"), "{}", ui.text());
+    ui.click(LIVE);
+    let how = "Without it, the work stops before the review. To get the command, start Codex in \
+               a terminal.";
+    says(&ui, &format!("[31mIt needs a key. {how}"));
+    assert!(!words(&ui).contains("Start it,"), "{}", ui.text());
+}
+
+/// It only informs. Without a login, the agent doesn't start.
+#[test]
+fn a_small_window_leaves_out_why_another_agent_is_first_before_what_the_agent_needs() {
+    let first = "Your settings name GitHub Copilot CLI for shop/billing-api, but it can't start \
+                 there.";
+    let more = "An agent could use its login on GitHub, so it can't work in a \
+                terminal of cruisectl yet.";
+    let needs = "Claude Code needs a login for agents first.";
+    let mut offer = offer(STORY);
+    offer.repos.truncate(1);
+    offer.notes = vec![AgentNote {
+        agent: "claude".into(),
+        model: None,
+        price: Price::Told,
+        goes_on: true,
+        needs: Some(format!("{needs} It is another one than yours.")),
+    }];
+    let too_small = "Make the window larger to see all that you agree to.";
+    // The files that it gets take the room, since no form is there in a smaller window.
+    let shown = |offer: &AgentOffer| -> (Vec<[bool; 4]>, Vec<bool>) {
+        let filled = (0..=20).map(|files| {
+            let mut offer = offer.clone();
+            let files = (0..files).map(|at| CopiedFile {
+                path: format!("config/settings-for-the-tests-{at}.env"),
+                may_be_secret: false,
+            });
+            offer.repos[0].prepare = Preparing {
+                setup: None,
+                minutes: 15,
+                files: files.collect(),
+            };
+            let ui = with_form(offer);
+            assert_eq!(ui.size, (80, 24));
+            let words = words(&ui);
+            let texts = [first, more, needs, "It is another one than yours."];
+            (
+                texts.map(|text| words.contains(text)),
+                words.contains(too_small),
+            )
+        });
+        filled.unzip()
+    };
+
+    let without = shown(&offer);
+    offer.repos[0].passed_over = Some(format!("{first}\u{202e} {more}"));
+    let mut with = shown(&offer);
+
+    with.0.dedup();
+    let steps = [
+        [true, true, true, true],
+        [true, false, true, false],
+        [false, false, true, false],
+        [false, false, false, false],
+    ];
+    assert_eq!(with.0, steps);
+    assert_eq!(with.1, without.1, "the form has room for as much as before");
+}
+
+fn with_missing_keys(writer: (&str, Price), reviewer: (&str, Price)) -> AgentOffer {
+    let mut offer = with_notes(writer, reviewer);
+    for note in &mut offer.notes {
+        let needs = match &*note.agent {
+            "codex" => "Codex needs an API key of OpenAI. An account of ChatGPT doesn't work yet.",
+            "opencode" => "OpenCode needs an API key for anthropic. An account there doesn't work.",
+            _ => "Claude Code needs a login of its own for agents.",
+        };
+        note.needs = Some(needs.into());
+    }
+    offer
+}
+
+/// Below it stands the command, and the user may have run it already.
+#[test]
+fn a_command_for_the_login_replaces_what_the_agent_needs() {
+    for size in [(80, 24), (160, 45)] {
+        let mut ui = with_form(with_missing_keys(CODEX, CLAUDE));
+        ui.size = size;
+        says(&ui, "Codex needs an API key of OpenAI.");
+        let ask = starts(&ui.ctrl('s')).0;
+        let command = "cd '/x' && codex login --with-api-key";
+        let needs = AgentAnswer::NeedsLogin {
+            why: "Codex needs a key for agents.".into(),
+            command: command.into(),
+            notes: Vec::new(),
+        };
+        answer(&mut ui, ask, needs);
+        says(&ui, command);
+        assert!(!words(&ui).contains("needs an API key"), "{}", ui.text());
+        assert!(!words(&ui).contains("shows the command"), "{}", ui.text());
+
+        // That says nothing about the other one.
+        ui.size = (160, 45);
+        ui.click(LIVE);
+        assert!(!words(&ui).contains("needs an API key"), "{}", ui.text());
+        says(
+            &ui,
+            "Claude Code needs a login of its own for agents. Without it,",
+        );
+    }
+}
+
+/// One of them has a key for each service.
+#[test]
+fn the_same_program_can_need_something_else_for_the_review() {
+    let mut offer = with_missing_keys(OPEN_CODE, OPEN_CODE);
+    let Ok(alone) = &mut offer.repos[0].agents[0].by_itself else {
+        panic!("it can work by itself");
+    };
+    alone.reviewer.model = Some("openai/gpt-6-sol".into());
+    offer.notes[1].model.clone_from(&alone.reviewer.model);
+    let for_review = "OpenCode needs an API key for openai.";
+    offer.notes[1].needs = Some(for_review.into());
+    let mut ui = with_form(offer);
+    ui.size = (160, 45);
+    ui.click(LIVE);
+    says(&ui, "OpenCode needs an API key for anthropic.");
+    says(&ui, for_review);
+}
+
+const TOO_SMALL: &str = "Make the window larger";
+const SETUP: [&str; 4] = [
+    "up to 15 minutes:",
+    "npm ci",
+    "files of yours: config/local.toml, .env.test",
+    "can read .env.test, which may hold secrets.",
+];
+
+/// They only inform, so nobody has to see all of them to start.
+#[test]
+fn what_an_agent_needs_gives_way_to_the_start() {
+    let setup = Preparing {
+        setup: Some("npm ci".into()),
+        minutes: 15,
+        files: [("config/local.toml", false), (".env.test", true)]
+            .map(|(path, may_be_secret)| CopiedFile {
+                path: path.into(),
+                may_be_secret,
+            })
+            .into(),
+    };
+    let programs = [CODEX, CLAUDE, OPEN_CODE];
+    let pairs = programs.map(|one| programs.map(|other| (one, other)));
+    let (mut shorter, mut gave_way, mut agreed) = (0, 0, 0);
+    for (writer, reviewer) in pairs.into_iter().flatten() {
+        for (asks_copilot, has_tests, prepare) in [
+            (false, true, None),
+            (true, true, None),
+            (false, false, None),
+            (true, false, None),
+            (false, true, Some(&setup)),
+        ] {
+            let form = |mut offer: AgentOffer, is_alone: bool| {
+                let repo = &mut offer.repos[0];
+                repo.asks_copilot = asks_copilot;
+                repo.has_tests = has_tests;
+                repo.prepare = prepare.cloned().unwrap_or_default();
+                let mut ui = with_form(offer);
+                if is_alone {
+                    ui.size = (200, 60);
+                    ui.click(LIVE);
+                }
+                ui
+            };
+            for is_alone in [false, true] {
+                let mut with = form(with_missing_keys(writer, reviewer), is_alone);
+                for size in [(80, 24), (100, 30), (60, 24)] {
+                    with.size = size;
+                    let seen = words(&with);
+                    let names_it = seen.contains(" needs a");
+                    shorter += usize::from(names_it && !seen.contains("the command"));
+                    gave_way += usize::from(!names_it);
+                    if seen.contains(TOO_SMALL) {
+                        let mut plain = with_notes(writer, reviewer);
+                        // What doesn't count for the limit is agreed to as well, and beside a
+                        // setup it can need the last row.
+                        if !is_alone || prepare.is_none() {
+                            plain.notes.clear();
+                        }
+                        let mut without = form(plain, is_alone);
+                        without.size = size;
+                        assert!(words(&without).contains(TOO_SMALL), "{}", with.text());
+                    } else if prepare.is_some() && size.0 >= 80 {
+                        // They agree to these, so all of them are there.
+                        for text in SETUP {
+                            assert!(seen.contains(text), "{text}: {}", with.text());
+                        }
+                        agreed += 1;
+                    }
+                }
+            }
+        }
+    }
+    assert!(shorter > 0, "some windows only have room for what it needs");
+    assert!(gave_way > 0, "some have no room for them");
+    assert!(agreed > 0, "some have room for the setup");
+}
+
+#[test]
+fn a_conversation_that_can_not_go_on_is_named_only_in_a_terminal() {
+    let mut ui = with_form(with_notes(CODEX, CODEX));
+    says(&ui, NO_WAY_BACK);
+    ui.click(LIVE);
+    assert!(!words(&ui).contains(NO_WAY_BACK), "{}", ui.text());
+}
+
+#[test]
+fn an_agent_without_gaps_shows_none() {
+    let plain = both();
+    let mut offer = with_notes(("Claude Code", Price::Told), ("OpenCode", Price::Told));
+    for note in &mut offer.notes {
+        note.goes_on = true;
+    }
+    offer.repos = plain.repos.clone();
+    offer.notes[0].agent = "claude".into();
+    offer.notes[1].model = Some("openai/gpt-5".into());
+    let (mut one, mut other) = (with_form(plain), with_form(offer));
+    assert_eq!(one.text(), other.text());
+    one.click(LIVE);
+    other.click(LIVE);
+    assert_eq!(one.text(), other.text());
+}
+
+/// The reason why nothing has started counts more.
+#[test]
+fn what_an_agent_can_not_do_leaves_room_for_every_answer() {
+    let mut offer = with_notes(CODEX, CODEX);
+    offer.repos[0].asks_copilot = true;
+    offer.repos[0].has_tests = false;
+    for note in &mut offer.notes {
+        note.needs = Some(
+            "Codex needs an API key of OpenAI. An account of ChatGPT doesn't work yet.".into(),
+        );
+    }
+    for lives in [true, false] {
+        let mut ui = with_form(offer.clone());
+        assert_eq!(ui.size, (80, 24));
+        let ask = if lives {
+            starts(&ui.ctrl('s')).0
+        } else {
+            ui.click(LIVE);
+            hands_over(&mut ui).0
+        };
+        let why = "Another agent still works on the branch feat/PAY-155-cache-customer-lookup. \
+                   Wait until it has ended, or stop it on the Agents tab. Then start this one \
+                   again, and it finds the files as they are.";
+        if lives {
+            answer(&mut ui, ask, AgentAnswer::Failed(why.into()));
+        } else {
+            ui.app
+                .on_message(outcome(ask, ActionOutcome::Failed(why.into())));
+        }
+        says(&ui, why);
+        assert!(!ui.shows("Make the window larger"), "{}", ui.text());
+    }
 }

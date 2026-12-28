@@ -17,6 +17,8 @@ fn reading(is_resolved: bool, names: &[&str]) -> Pr {
     let head = |name: &&str| RemarkHead {
         id: id(name),
         from_ai: true,
+        is_bot: true,
+        edited_by: None,
         open: !is_resolved,
         thread: Some(ThreadHead {
             id: thread(),

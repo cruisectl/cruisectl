@@ -9,7 +9,7 @@ use uuid::Uuid;
 use super::stage::*;
 use crate::ai::tests::fake::wait_until;
 use crate::domain::fixtures::key;
-use crate::domain::{AgentAnswer, AgentOffer, How, JiraAccount, SessionState};
+use crate::domain::{AgentAnswer, AgentOffer, BoardId, How, JiraAccount, SessionState};
 use crate::engine::hosting::folders::Look;
 use crate::family::fake::{Started, process};
 use crate::protocol::ActionOutcome;
@@ -189,8 +189,8 @@ async fn by_itself_an_agent_goes_on_on_the_branch_of_the_last_one() {
 
     assert_eq!(stage.seen().await.branch, "feat/older-title");
     let outcome = stage.hand_over(&usual).await;
-    let why = "The branch, an agent or a model changed, so no agent has begun. Close the form and press s \
-               to see it again.";
+    let why = "Something on the form is different by now, so no agent has begun. Close it and press s to \
+               see it again.";
     assert_eq!(outcome, ActionOutcome::Failed(why.into()));
     let mut outcome = stage.hand_over("feat/older-title").await;
     while is_taken(&outcome) {
@@ -200,6 +200,28 @@ async fn by_itself_an_agent_goes_on_on_the_branch_of_the_last_one() {
     assert!(matches!(outcome, ActionOutcome::Done(_)), "{outcome:?}");
     let works = stage.snapshot().works.clone().expect("works");
     assert_eq!(works[0].branch, "feat/older-title");
+    stage.stop().await;
+}
+
+/// Its branch has a name already, so nothing needs the setting.
+#[tokio::test]
+async fn a_mistake_in_the_setting_for_branches_does_not_stop_a_story_that_has_one() {
+    let mut stage = Stage::new().await;
+    stage.run().await;
+    let id = stage.start().await;
+    stage.engine.terminals().stop(id).expect("runs");
+    stage.until_put_away(id).await;
+    stage.fake.now().before = Ok(Some("feat/older-title".into()));
+    let wrong = "public_story = true\nbranch = \"-{key}\"";
+    *stage.settings.lock().expect("no panic") = of_repo(wrong);
+
+    assert_eq!(stage.seen().await.branch, "feat/older-title");
+    let mut outcome = stage.hand_over("feat/older-title").await;
+    while is_taken(&outcome) {
+        outcome = stage.hand_over("feat/older-title").await;
+    }
+
+    assert!(matches!(outcome, ActionOutcome::Done(_)), "{outcome:?}");
     stage.stop().await;
 }
 
@@ -230,13 +252,15 @@ async fn by_itself_an_agent_does_not_go_on_on_a_branch_that_can_tell_the_title()
     let outcome = stage.hand_over("feat/older-title").await;
     assert_eq!(outcome, ActionOutcome::Failed(why));
     assert_eq!(stage.snapshot().works, Some(Vec::new()));
+    // That is what the reason tells the user to do.
+    started(&stage.begin_with(yes_to(&offer)).await);
 
     // Another branch wouldn't help this one.
-    let gemini = of_repo("").replace("claude", "gemini");
-    *stage.settings.lock().expect("no panic") = gemini;
+    let copilot = of_repo("").replace("claude", "copilot");
+    *stage.settings.lock().expect("no panic") = copilot;
     let why = agent(&stage.look().await).by_itself;
     let why = why.expect_err("it can't do that yet");
-    assert!(why.starts_with("gemini can't work"), "{why}");
+    assert!(why.starts_with("copilot can't work"), "{why}");
     stage.stop().await;
 }
 
@@ -504,7 +528,7 @@ async fn the_folder_of_another_account_is_not_gone_on_with() {
     session.account = Some(JiraAccount {
         site: "other.example.com".into(),
         email: "somebody@example.com".into(),
-        board: 1,
+        board: BoardId::Jira(1),
     });
     stage.stop().await;
     stage.save(&[session]);
@@ -621,6 +645,29 @@ async fn nothing_is_taken_over_while_nobody_knows_who_else_works_there() {
     let why = "Its commits could not be taken over: The database can't be read.";
     assert!(session.notes[0].starts_with(why), "{:?}", session.notes);
     assert_eq!(stage.fake.did(), [""; 0]);
+}
+
+/// A new work folder can take minutes, and until then there is no session.
+#[tokio::test]
+async fn everybody_sees_that_an_agent_is_being_started() {
+    let stage = Stage::new().await;
+    let start = stage.seen().await;
+    assert!(!stage.snapshot().is_at_work, "a look is no start");
+    stage.fake.now().opens_slowly = true;
+    let mut starting = std::pin::pin!(stage.begin_with(start.clone()));
+    let is_early = timeout(Duration::from_millis(100), &mut starting).await;
+    assert!(is_early.is_err(), "it didn't wait");
+    assert!(stage.snapshot().is_at_work);
+
+    stage.fake.go_on.notify_one();
+    let id = started(&starting.await);
+    let now = stage.until(|now| !now.is_at_work).await;
+    let session = now.sessions.iter().find(|x| x.id == id);
+    assert!(session.is_some_and(|x| !x.state.is_over()));
+
+    // Also if it comes to nothing.
+    assert!(is_busy(&stage.begin_with(start).await));
+    assert!(!stage.snapshot().is_at_work);
 }
 
 /// Otherwise its folder and its login would be left behind.

@@ -96,6 +96,8 @@ fn hub_with(remarks: Vec<RemarkHead>) -> Hub {
 fn of_ai(number: i64) -> RemarkHead {
     RemarkHead {
         from_ai: true,
+        is_bot: true,
+        edited_by: None,
         ..remark(lena(), number)
     }
 }
@@ -157,8 +159,11 @@ fn talk_of(head: &RemarkHead) -> Talk {
         id: head.id.clone(),
         author: head.author.clone(),
         from_ai: head.from_ai,
+        is_bot: head.is_bot,
+        edited_by: head.edited_by.clone(),
         kind: head.kind,
         at: head.at,
+        sent: None,
         edited: head.edited,
         text: "This can panic.".into(),
         is_cut: false,
@@ -186,6 +191,7 @@ fn talk_of(head: &RemarkHead) -> Talk {
         has_pending_review: false,
         is_cut: false,
         is_refused: false,
+        for_others: Vec::new(),
     }
 }
 
@@ -605,6 +611,25 @@ fn another_login_starts_with_nothing() {
     hub.login_changed();
     assert_eq!(hub.me_now, None);
     assert!(hub.next_ask(at(0)).whole);
+}
+
+/// The saved name can be damaged.
+#[test]
+fn nobody_gets_old_data_of_an_unknown_login() {
+    let mine = ["shop/pay"];
+    let mut hub = Hub::of_saved(GitHubData {
+        me: None,
+        ..data(&mine, 1)
+    });
+    let new = GitHubData {
+        prs: Vec::new(),
+        ..data(&mine, 1)
+    };
+    let missing = vec![GitHubPart::Prs(mine[0].into())];
+
+    sync(&mut hub, fetched(new, missing), 5);
+
+    assert_eq!(numbers(&hub), []);
 }
 
 #[test]

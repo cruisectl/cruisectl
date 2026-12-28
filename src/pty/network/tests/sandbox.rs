@@ -1,5 +1,7 @@
 //! What reaches the outside from a real sandbox.
 
+use std::path::Path;
+
 use super::*;
 use crate::pty::tests::fake::{Fake, finish, has_sandbox, wait_until, write};
 use crate::pty::{Ended, Launch, Limits, Piped, start, start_piped_with};
@@ -236,4 +238,38 @@ async fn an_agent_that_does_not_read_can_end() {
     let running = piped(launch, &input, Arc::new(Internet));
     let text = tokio::time::timeout(LONG, said(&running)).await;
     assert!(text.expect("should end").contains("over"));
+}
+
+/// Each waits until the other one listens too.
+#[tokio::test]
+async fn two_stories_can_listen_on_the_same_port_at_once() {
+    if !has_sandbox() || !Path::new("/usr/bin/python3").exists() {
+        return;
+    }
+    let server = |name: &str| {
+        format!(
+            "exec python3 -c \"
+import socket
+listener = socket.create_server(('127.0.0.1', 25000))
+print('listening', flush=True)
+input()
+socket.create_connection(('127.0.0.1', 25000)).sendall(b'{name}')
+print(listener.accept()[0].recv(9).decode())\""
+        )
+    };
+    let (one, two) = (Fake::new(), Fake::new());
+    let start = |fake: &Fake, name| start(in_bash(fake, &server(name), fake.agent()));
+    let both = [start(&one, "one"), start(&two, "two")].map(|x| x.expect("should start"));
+    for running in &both {
+        let mut text = Vec::new();
+        while !String::from_utf8_lossy(&text).contains("listening") {
+            text.extend(running.read().await.expect("should listen"));
+        }
+    }
+    for (running, name) in both.iter().zip(["one", "two"]) {
+        running.write(b"\n").expect("should write");
+        let (text, ended) = finish(running).await;
+        assert!(text.contains(name), "{text}");
+        assert_eq!(ended, Ended::Code(0));
+    }
 }

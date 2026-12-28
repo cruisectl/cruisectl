@@ -8,7 +8,8 @@ use uuid::Uuid;
 use super::desk::{Asked, DAY_AND_TIME};
 use crate::clean::{clean, clean_lines};
 use crate::domain::{
-    PostForm, PostInput, PostKind, StoryKey, named, quoted, readers, work_minutes, work_time,
+    PostForm, PostInput, PostKind, StoryKey, StoryService, named, quoted, readers, work_minutes,
+    work_time,
 };
 use crate::engine::text::Label;
 use crate::jira::{PostText, post_text};
@@ -19,7 +20,7 @@ const EMPTY: &str = "There is nothing to send yet. Write something first.";
 const TRIED: &str = "An earlier try didn't show up in Jira. If it still does, this is there twice.";
 const FROM_BEFORE: &str = "The engine started anew since you opened this. If you have sent it \
                            already, this is there twice.";
-const NOTHING_NEW: &str = "Nothing was changed, so nothing was sent.";
+const NOTHING_NEW: &str = "Nothing was changed, so nothing was sent. Change something first.";
 
 /// Nobody logs work of another age. A typing mistake such as 0026 does.
 const PAST: SignedDuration = SignedDuration::from_hours(50 * 365 * 24);
@@ -149,6 +150,7 @@ pub struct Why {
 /// Everything the user should know before the whole team can read it.
 pub(super) fn question(draft: &PostDraft, form: &PostForm, ready: &Ready, why: &Why) -> String {
     let key = &draft.key;
+    let service = StoryService::of(draft.account.as_ref());
     let first = match &ready.post {
         NewPost::Time(entry) => format!(
             "Log {} on {key}, from {} on?",
@@ -169,12 +171,12 @@ pub(super) fn question(draft: &PostDraft, form: &PostForm, ready: &Ready, why: &
     };
     let mut lines = Vec::new();
     if !draft.tries.is_empty() {
-        lines.push(TRIED.into());
+        lines.push(service.says(TRIED));
     } else if draft.is_from_before && !matches!(draft.kind, PostKind::Edit(_)) {
         lines.push(FROM_BEFORE.into());
     }
     if let Some(now) = &why.changed {
-        lines.push(both(&now.text, &draft.input.text));
+        lines.push(both(service, &now.text, &draft.input.text));
     }
     lines.push(first);
     let begins = ready.started();
@@ -211,11 +213,11 @@ fn names(names: &[String]) -> String {
 }
 
 /// Whole, since nobody knows where they differ. The question can be scrolled.
-fn both(theirs: &str, ours: &str) -> String {
+fn both(service: StoryService, theirs: &str, ours: &str) -> String {
+    let changed = service.says("This comment changed in Jira since you opened it.\nIn Jira now:");
     let whole = |text: &str| quoted(&clean_lines(text.trim()));
     format!(
-        "This comment changed in Jira since you opened it.\nIn Jira now:\n{}\nYours:\n{}\nYours \
-         would take its place.",
+        "{changed}\n{}\nYours:\n{}\nYours would take its place.",
         whole(theirs),
         whole(ours),
     )

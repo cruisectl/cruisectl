@@ -4,6 +4,7 @@ use super::pace::{Syncing, in_seconds, jira_pauses, rejected, seconds};
 use super::*;
 use crate::domain::samples::details;
 use crate::domain::{StoryDetails, Unread};
+use crate::engine::server::details::write_details;
 use crate::engine::sync::Feed;
 use crate::jira::refused;
 use crate::ports::LoginProblem;
@@ -41,7 +42,9 @@ async fn a_client_gets_the_whole_story_it_asked_for() {
     assert_eq!(answer.expect("details").key.0, STORY);
 
     send(&mut client, ask(2, "PAY-999")).await;
-    let missing = Err(Unread::for_now("PAY-999 doesn't exist."));
+    let missing = Err(Unread::for_now(
+        "PAY-999 doesn't exist. Look at the board again.",
+    ));
     assert_eq!(told(&mut client).await, (2, "PAY-999".into(), missing));
 }
 
@@ -93,6 +96,24 @@ async fn a_story_that_is_too_large_leaves_the_connection_open() {
     *setup.jira.large.lock().expect("lock") = None;
     send(&mut client, ask(2, STORY)).await;
     assert!(told(&mut client).await.2.is_ok());
+}
+
+#[tokio::test]
+async fn an_issue_that_is_too_large_can_be_opened_on_github() {
+    let mut large = details();
+    large.criteria = vec!["x".repeat(17 << 20)];
+    let message = ToUi::Details {
+        ask: 1,
+        key: StoryKey("shop/pay#1".into()),
+        answer: Ok(Box::new(large)),
+    };
+    let (mut client, mut server) = duplex(1 << 20);
+
+    let written = write_details(&mut server, message).await;
+
+    assert!(written.is_ok());
+    let text = "This issue is too large to show here. Open it on GitHub.";
+    assert_eq!(told(&mut client).await.2, Err(Unread::for_now(text)));
 }
 
 impl Syncing {

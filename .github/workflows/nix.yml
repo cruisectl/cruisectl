@@ -7,6 +7,8 @@ on:
       - .github/workflows/nix.yml
       - Cargo.lock
       - Cargo.toml
+      - crates/*/Cargo.toml
+      - build.rs
       - flake.lock
       - flake.nix
   workflow_dispatch:

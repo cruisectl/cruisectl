@@ -2,9 +2,7 @@
 source: tests/ui/detail_looks.rs
 expression: ui.text()
 ---
-  DEMO    Sprint 42   4 days left                                                                                            6 need you   2 working   1 waiting
- My work  Board                                                                                                                                  synced 20s ago
- Esc Back   e Edit   c Comment   o Browser   / Search   Tab Next tab   T Log time   s Start an agent   : Type a command   ? All keys
+[My work 6] Board                                                                                                                 DEMO   Sprint 42, 4 days left
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  PAY-139  Rename export columns                                                                                                                       In Review
  1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
@@ -22,12 +20,30 @@ expression: ui.text()
  Agent         None
 
  Pull request  #85 Rename export columns   open
- State         ? Not proven
-               ? The check "CI" isn't finished. Wait for it.
-               ? The check "integration" isn't finished. Wait for it.
-               ? The check "security scan" isn't finished. Wait for it.
-               ? The check "unit tests" isn't finished. Wait for it.
+ State         ~ Not proven
+               ~ The check "CI" isn't finished. Wait for it.
+               ~ The check "integration" isn't finished. Wait for it.
+               ~ The check "security scan" isn't finished. Wait for it.
+               ~ The check "unit tests" isn't finished. Wait for it.
  Merge         ! Blocked: an approval is missing, "unit tests" isn't finished
  Checks        ● 1 running, 2 queued, 1 passed
- Reviews       ● Jonas waiting
+ Reviews       ○ Jonas waiting
  Comments      2 open, 2 done
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ 5 Read the comments   Esc Back   e Edit   c Comment   o Browser   / Search   Tab Next tab   T Log time   s Start an agent   W Why stuck   Space Menu   ? Keys

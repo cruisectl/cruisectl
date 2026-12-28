@@ -1,24 +1,33 @@
 //! Short texts and marks that several screens share.
 
+use crate::ui::signs;
 use jiff::Timestamp;
 use ratatui::style::Style;
 use ratatui::text::Span;
 
+use crate::domain::numbers::StopKind;
+use crate::domain::stuck::StuckAgent;
 use crate::domain::work::{Hold, Phase, Spent, WorkView};
 use crate::domain::{
-    Limit, Link, Pr, PrState, Right, RunState, SessionState, Snapshot, Story, StoryKey, Verdict,
-    Wants,
+    IssueGap, Job, Limit, Link, Pr, PrState, Right, RunState, SessionState, Snapshot, Story,
+    StoryKey, StoryService, Verdict, Wants, no_connection,
 };
-use crate::ports::no_connection;
 use crate::ui::Cmd;
-use crate::ui::forms::NOT_YET;
 use crate::ui::text::clean;
-use crate::ui::theme::Theme;
+use crate::ui::theme::{Theme, Tone};
 use crate::ui::unsaved::{edit_mark, is_saving, is_unsaved, key_text, off_the_board};
 
+/// What `Back` is called while there is something to clear.
+pub const CLEAR_FILTER: &str = "Clear the filter";
+pub const CLEAR_SELECTION: &str = "Clear the selection";
+pub const CLEAR_SEARCH: &str = "Clear the search";
 pub const LOADING: &str = "Loading...";
 pub const NO_GITHUB_DATA: &str = "No data from GitHub yet.";
 pub const LOADING_STORY: &str = "Loading the whole story...";
+
+/// In place of something that can be there or not.
+pub const NOT_READ: &str = "Not read yet.";
+pub const NOT_ALL_READ: &str = "Not all repos were read.";
 pub const NOTHING_MATCHES: &str = "Nothing matches.";
 
 /// How long ago something was, in the largest unit: `8m`, `2h` or `3d`.
@@ -57,40 +66,44 @@ pub fn story_key(key: &StoryKey, s: &Snapshot) -> String {
     clean(key_text(key, s)) + mark
 }
 
-/// For what may be wrong.
-const UNSURE: &str = " ?";
-
 /// Which story a pull request belongs to, and how sure that is.
 pub fn link_text(pr: &Pr) -> String {
     let story = pr.story.as_ref().map(|key| clean(&key.0));
     match (pr.link, story) {
         (Link::Manual, None) => "None, as you said".into(),
+        (Link::Unread, None) => "None found, but GitHub didn't tell what it closes".into(),
         (_, None) => "None that it names".into(),
         (Link::Manual, Some(key)) => format!("{key}, linked by you"),
+        (Link::Closes, Some(key)) => format!("{key}, which it closes"),
         (Link::Branch, Some(key)) => format!("{key}, named in the branch"),
         (Link::Title, Some(key)) => format!("{key}, named in the title"),
-        (Link::Guess | Link::None, Some(key)) => {
-            format!("{key}{UNSURE}   only its text names it")
+        (Link::Number, Some(key)) => {
+            format!(
+                "{key} {}   only the number in its branch fits",
+                signs::UNSURE
+            )
+        }
+        (Link::Guess | Link::Unread | Link::None, Some(key)) => {
+            format!("{key} {}   only its text names it", signs::UNSURE)
         }
     }
 }
 
-/// Behind the story of a pull request, if nothing but its text names it.
-pub fn link_mark(pr: &Pr) -> &'static str {
+/// Behind the story of a pull request, if that is only a guess.
+pub fn link_mark(pr: &Pr) -> String {
     match pr.link {
-        Link::Guess => UNSURE,
-        _ => "",
+        Link::Number | Link::Guess => format!(" {}", signs::UNSURE),
+        _ => String::new(),
     }
 }
 
 /// The title, with a mark if it is only a part of another story.
 pub fn story_title(story: &Story) -> String {
-    let mark = if story.sub_task_of.is_some() {
-        "↳ "
-    } else {
-        ""
-    };
-    format!("{mark}{}", clean(&story.title))
+    let title = clean(&story.title);
+    match story.sub_task_of {
+        Some(_) => format!("{} {title}", signs::PART),
+        None => title,
+    }
 }
 
 /// The title of a row, after a word on a change that Jira doesn't have.
@@ -119,32 +132,56 @@ pub struct Mark {
     pub symbol: &'static str,
     pub word: &'static str,
     pub style: Style,
+    /// Of the word and what else belongs to it.
+    pub word_style: Style,
 }
 
 impl Mark {
+    fn new((symbol, word, tone): (&'static str, &'static str, Tone), theme: Theme) -> Self {
+        Self {
+            symbol,
+            word,
+            style: theme.sign(tone),
+            word_style: theme.word(tone),
+        }
+    }
+
+    pub fn spans(self) -> [Span<'static>; 2] {
+        self.beside(self.word.into())
+    }
+
+    /// Both in one, for a place where a second color has no room.
     pub fn span(self) -> Span<'static> {
-        Span::styled(format!("{} {}", self.symbol, self.word), self.style)
+        Span::styled(format!("{} {}", self.symbol, self.word), self.word_style)
+    }
+
+    /// The symbol with this text in place of the word.
+    pub fn beside(self, text: String) -> [Span<'static>; 2] {
+        [self.sign(), Span::styled(text, self.word_style)]
+    }
+
+    /// The symbol and a space.
+    pub fn sign(self) -> Span<'static> {
+        Span::styled(format!("{} ", self.symbol), self.style)
     }
 }
 
 /// How the state of a run or a job looks.
 pub fn run_mark(state: RunState, theme: Theme) -> Mark {
-    let (symbol, style) = match state {
-        RunState::Queued => ("○", theme.dim()),
-        RunState::Running => ("●", theme.active()),
-        RunState::Passed => ("✓", theme.good()),
-        RunState::Failed | RunState::TimedOut | RunState::StartupFailure => ("✗", theme.danger()),
-        RunState::WaitingForApproval | RunState::ActionRequired => ("!", theme.warning()),
-        RunState::Cancelled | RunState::Skipped | RunState::Neutral | RunState::Stale => {
-            ("–", theme.dim())
+    let (symbol, tone) = match state {
+        RunState::Queued => (signs::WAITS, Tone::Quiet),
+        RunState::Running => (signs::AT_WORK, Tone::Busy),
+        RunState::Passed => (signs::DONE, Tone::Good),
+        RunState::Failed | RunState::TimedOut | RunState::StartupFailure => {
+            (signs::FAILED, Tone::Bad)
         }
-        RunState::Other => ("?", theme.warning()),
+        RunState::WaitingForApproval | RunState::ActionRequired => (signs::LOOK, Tone::Ask),
+        RunState::Cancelled | RunState::Skipped | RunState::Neutral | RunState::Stale => {
+            (signs::OVER, Tone::Quiet)
+        }
+        RunState::Other => (signs::UNSURE, Tone::Quiet),
     };
-    Mark {
-        symbol,
-        word: run_word(state),
-        style,
-    }
+    Mark::new((symbol, run_word(state), tone), theme)
 }
 
 /// What started a run, such as `push`. Empty if GitHub didn't tell.
@@ -175,6 +212,12 @@ pub fn run_word(state: RunState) -> &'static str {
     }
 }
 
+/// What a running job does right now, if that is known.
+pub fn step_text(job: &Job) -> Option<String> {
+    let step = job.current_step()?;
+    Some(format!("{}: {}", run_word(step.state), clean(&step.name)))
+}
+
 /// Whether it goes on only with the user.
 pub fn needs_user(state: &SessionState) -> bool {
     match state {
@@ -200,57 +243,72 @@ pub fn about_limit(limit: &Limit) -> String {
 }
 
 pub fn session_mark(state: &SessionState, theme: Theme) -> Mark {
-    let (symbol, word, style) = match state {
-        SessionState::Working => ("●", "working", theme.active()),
-        SessionState::Running { quiet_since: None } => ("●", "running", theme.active()),
-        SessionState::Running { .. } => ("○", "quiet", theme.dim()),
+    let mark = match state {
+        SessionState::Working => (signs::AT_WORK, "working", Tone::Busy),
+        SessionState::Running { quiet_since: None } => (signs::AT_WORK, "running", Tone::Busy),
+        // Without a word from it, nobody knows whether it still works.
+        SessionState::Running { .. } => (signs::UNSURE, "quiet", Tone::Quiet),
         SessionState::Waiting(why) if why.wants == Wants::Turn => {
-            ("?", "your turn", theme.warning())
+            (signs::ASKS, "your turn", Tone::Ask)
         }
         SessionState::Waiting(why) if why.wants == Wants::GoOn => {
-            ("!", "limit is over", theme.warning())
+            (signs::LOOK, "limit is over", Tone::Ask)
         }
-        SessionState::Waiting(_) => ("?", "asks you", theme.warning()),
-        SessionState::Limited(limit) if limit.goes_on => ("○", "usage limit", theme.dim()),
-        SessionState::Limited(_) => ("!", "usage limit", theme.warning()),
-        SessionState::Finished => ("✓", "finished", theme.good()),
-        SessionState::Failed(_) => ("✗", "failed", theme.danger()),
-        SessionState::Stalled => ("!", "stalled", theme.warning()),
-        SessionState::Ended(_) => ("-", "ended", theme.dim()),
+        SessionState::Waiting(_) => (signs::ASKS, "asks you", Tone::Ask),
+        SessionState::Limited(limit) if limit.goes_on => (signs::WAITS, "usage limit", Tone::Quiet),
+        SessionState::Limited(_) => (signs::LOOK, "usage limit", Tone::Ask),
+        SessionState::Finished => (signs::DONE, "finished", Tone::Good),
+        SessionState::Failed(_) => (signs::FAILED, "failed", Tone::Bad),
+        SessionState::Stalled => (signs::LOOK, "stalled", Tone::Ask),
+        SessionState::Ended(_) => (signs::OVER, "ended", Tone::Quiet),
     };
-    Mark {
-        symbol,
-        word,
-        style,
-    }
+    Mark::new(mark, theme)
 }
 
 /// How a work of an agent stands. What needs the user counts before anything else.
 pub fn work_mark(work: &WorkView, theme: Theme) -> Mark {
     let held = |hold: &Hold| match hold {
-        Hold::Paused => ("–", "paused", theme.dim()),
-        Hold::TakenOver => ("–", "with you", theme.warning()),
-        Hold::AskPush | Hold::Weakened(_) | Hold::Needs(_) => ("?", "asks you", theme.warning()),
+        Hold::Paused => (signs::PAUSED, "paused", Tone::Quiet),
+        Hold::TakenOver => (signs::LOOK, "with you", Tone::Ask),
+        Hold::AskPush | Hold::Weakened(_) | Hold::Needs(_) => (signs::ASKS, "asks you", Tone::Ask),
     };
-    let (symbol, word, style) = match (work.phase, &work.hold) {
-        (Phase::Merged, _) => ("✓", "merged", theme.good()),
-        (Phase::Dropped, _) => ("–", "dropped", theme.dim()),
+    let mark = match (work.phase, &work.hold) {
+        (Phase::Merged, _) => (signs::DONE, "merged", Tone::Good),
+        (Phase::Dropped, _) => (signs::OVER, "dropped", Tone::Quiet),
         (_, Some(hold)) => held(hold),
-        _ if work.trouble.is_some() => ("!", "stuck", theme.warning()),
-        (Phase::Queued, _) => ("○", "waits to begin", theme.dim()),
-        (Phase::Clean, _) => ("✓", "ready for the team", theme.good()),
-        (Phase::WithTeam, _) => ("○", "with the team", theme.dim()),
+        _ if work.trouble.is_some() => (signs::LOOK, "stuck", Tone::Ask),
+        (Phase::Queued, _) => (signs::WAITS, "waits to begin", Tone::Quiet),
+        (Phase::Clean, _) => (signs::DONE, "ready for the team", Tone::Good),
+        (Phase::WithTeam, _) => (signs::WAITS, "with the team", Tone::Quiet),
         (Phase::Doing(_) | Phase::Checking, _) if work.wait.is_some() => {
-            ("○", "waits", theme.dim())
+            (signs::WAITS, "waits", Tone::Quiet)
         }
-        (Phase::Doing(_), _) => ("●", "working", theme.active()),
-        (Phase::Checking, _) => ("○", "waits for GitHub", theme.dim()),
+        (Phase::Doing(_), _) => (signs::AT_WORK, "working", Tone::Busy),
+        (Phase::Checking, _) => (signs::WAITS, "waits for GitHub", Tone::Quiet),
     };
-    Mark {
-        symbol,
-        word,
-        style,
-    }
+    Mark::new(mark, theme)
+}
+
+/// The same for an agent that holds something up.
+pub fn stuck_agent_mark(stands: &StuckAgent, theme: Theme) -> Mark {
+    let mark = match stands {
+        StuckAgent::Asks(Wants::GoOn) => (signs::LOOK, "limit is over", Tone::Ask),
+        StuckAgent::UsageLimit { goes_on: true } => (signs::WAITS, "usage limit", Tone::Quiet),
+        StuckAgent::UsageLimit { goes_on: false } => (signs::LOOK, "usage limit", Tone::Ask),
+        StuckAgent::Failed => (signs::FAILED, "failed", Tone::Bad),
+        StuckAgent::Stalled => (signs::LOOK, "stalled", Tone::Ask),
+        StuckAgent::Finished => (signs::DONE, "finished", Tone::Good),
+        StuckAgent::Ended(_) => (signs::OVER, "ended", Tone::Quiet),
+        StuckAgent::Stopped(StopKind::Paused) => (signs::PAUSED, "paused", Tone::Quiet),
+        StuckAgent::Stopped(StopKind::TakenOver) => (signs::LOOK, "with you", Tone::Ask),
+        StuckAgent::Asks(_) | StuckAgent::Stopped(_) => (signs::ASKS, "asks you", Tone::Ask),
+        StuckAgent::Trouble(_) => (signs::LOOK, "stuck", Tone::Ask),
+        StuckAgent::IsClean => (signs::DONE, "ready for the team", Tone::Good),
+        StuckAgent::WaitsToBegin(_) => (signs::WAITS, "waits to begin", Tone::Quiet),
+        StuckAgent::WaitsForGitHub => (signs::WAITS, "waits for GitHub", Tone::Quiet),
+        StuckAgent::Waits(_) => (signs::WAITS, "waits", Tone::Quiet),
+    };
+    Mark::new(mark, theme)
 }
 
 /// What an agent has cost, as far as somebody knows. `None` if there is nothing to say.
@@ -271,18 +329,14 @@ fn dollars(cents: u64) -> String {
 }
 
 pub fn verdict_mark(verdict: Verdict, theme: Theme) -> Mark {
-    let (symbol, word, style) = match verdict {
-        Verdict::Waiting => ("●", "waiting", theme.warning()),
-        Verdict::Approved => ("✓", "approved", theme.good()),
-        Verdict::ChangesRequested => ("✗", "wants changes", theme.danger()),
-        Verdict::Commented => ("○", "commented", theme.dim()),
-        Verdict::Dismissed => ("–", "dismissed", theme.dim()),
+    let mark = match verdict {
+        Verdict::Waiting => (signs::WAITS, "waiting", Tone::Quiet),
+        Verdict::Approved => (signs::DONE, "approved", Tone::Good),
+        Verdict::ChangesRequested => (signs::FAILED, "wants changes", Tone::Bad),
+        Verdict::Commented => (signs::OVER, "commented", Tone::Quiet),
+        Verdict::Dismissed => (signs::OVER, "dismissed", Tone::Quiet),
     };
-    Mark {
-        symbol,
-        word,
-        style,
-    }
+    Mark::new(mark, theme)
 }
 
 pub fn pr_state(pr: &Pr) -> &'static str {
@@ -294,28 +348,28 @@ pub fn pr_state(pr: &Pr) -> &'static str {
     }
 }
 
-/// What to say instead of claiming that there is nothing, as long as Jira has
-/// never answered.
+/// What to say instead of claiming that there is nothing, as long as the service with the
+/// stories has never answered.
 pub fn before_jira(s: &Snapshot) -> Option<&'static str> {
     if s.synced_at.is_some() {
         return None;
     }
     // Something went wrong, so the wait may be long.
-    Some(if s.has_trouble() {
-        "No data from Jira yet."
-    } else {
-        LOADING
+    Some(match s.service {
+        _ if !s.has_trouble() => LOADING,
+        StoryService::Jira => "No data from Jira yet.",
+        StoryService::GitHub => "No data from GitHub yet.",
     })
 }
 
 /// The same for the message line. `what` is such as `The stories aren't`.
 pub fn not_loaded(what: &str, s: &Snapshot) -> Option<String> {
     before_jira(s)?;
-    not_connected(s, "Jira").or_else(|| {
+    no_stories(s).or_else(|| {
         let next = if s.has_trouble() {
-            "There is no data from Jira so far."
+            s.service.says("There is no data from Jira so far.")
         } else {
-            "Try again in a moment."
+            "Try again in a moment.".into()
         };
         Some(format!("{what} loaded yet. {next}"))
     })
@@ -336,7 +390,9 @@ pub const TO_THE_NEXT_TAB: &str = "Use {next_tab} for the next tab.";
 /// broken. Screens ask only for keys that they have no use for themselves.
 pub fn notice(cmd: Cmd, is_filtered: bool) -> Option<String> {
     let text = match cmd {
-        Cmd::MoveLeft | Cmd::MoveRight | Cmd::CardLeft | Cmd::CardRight => "Use this in :board.",
+        Cmd::MoveLeft | Cmd::MoveRight | Cmd::CardLeft | Cmd::CardRight | Cmd::Status => {
+            "Use this in :board."
+        }
         Cmd::RankDown | Cmd::RankUp | Cmd::ToggleSprint | Cmd::ToSprint | Cmd::Select => {
             "Use this in :backlog."
         }
@@ -350,7 +406,9 @@ pub fn notice(cmd: Cmd, is_filtered: bool) -> Option<String> {
         Cmd::Stop => "Use this on an agent, a run or a pull request.",
         Cmd::Story => "Use this in :agents.",
         Cmd::Rerun => "Use this on a run or on an agent that has ended.",
-        Cmd::WithoutCopilot => "Use this on the work of an agent, in :queue.",
+        Cmd::WithoutCopilot | Cmd::Pause | Cmd::TakeOver => {
+            "Use this on the work of an agent, in :queue."
+        }
         Cmd::Approve => "Use this on a pull request or a run that waits for an approval.",
         Cmd::Browser | Cmd::Reload => "Use this in the details of a story.",
         // With a filter, they have no use only if there is no match.
@@ -358,7 +416,6 @@ pub fn notice(cmd: Cmd, is_filtered: bool) -> Option<String> {
         Cmd::NextMatch | Cmd::PreviousMatch => "No filter is on.",
         Cmd::PaneLeft | Cmd::PaneDown | Cmd::PaneUp | Cmd::PaneRight => "There is no pane there.",
         Cmd::Open => "There is nothing to open here.",
-        cmd if cmd.is_later() => NOT_YET,
         Cmd::Link | Cmd::Merge | Cmd::SendToTeam => "Use this on a pull request.",
         _ => return None,
     };
@@ -381,6 +438,9 @@ pub fn misses(problem: &str, service: &str) -> bool {
 
 /// Why Jira would refuse a change of these stories, if that's for sure.
 pub fn denied(s: &Snapshot, right: Right, stories: &[StoryKey]) -> Option<String> {
+    if s.service == StoryService::GitHub {
+        return Some(IssueGap::Move.why().into());
+    }
     if stories.iter().any(|key| off_the_board(key).is_some()) {
         return Some("This story isn't on the board any more. You can only edit it.".into());
     }
@@ -405,6 +465,11 @@ pub fn may_not(right: Right, project: &str) -> String {
     )
 }
 
+/// The same for the service that has the stories.
+pub fn no_stories(s: &Snapshot) -> Option<String> {
+    not_connected(s, s.service.name())
+}
+
 /// What an empty screen says if its service, such as `Jira`, is not set up.
 pub fn not_connected(s: &Snapshot, service: &'static str) -> Option<String> {
     let text = no_connection(service);
@@ -420,6 +485,158 @@ pub fn not_connected(s: &Snapshot, service: &'static str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::fixtures::{session, snapshot};
+    use crate::domain::samples::work_views;
+    use crate::domain::stuck::{StuckBy, WhyStuck};
+    use crate::domain::work::Step;
+    use crate::domain::{How, Why};
+
+    /// The sign and the tone of a mark, whose word then has to look as this tone says.
+    fn sign_and_tone(mark: Mark, theme: Theme) -> (String, Tone) {
+        let [sign, word] = mark.spans();
+        let tones = [Tone::Quiet, Tone::Good, Tone::Busy, Tone::Ask, Tone::Bad];
+        let mut tones = tones.into_iter();
+        let tone = tones.find(|tone| theme.sign(*tone) == sign.style);
+        let tone = tone.expect("the style of a tone");
+        assert_eq!(word.style, theme.word(tone), "{}", mark.word);
+        (sign.content.trim().into(), tone)
+    }
+
+    /// An agent that holds a story up has the same sign in the list of reasons.
+    fn assert_stuck_alike(s: &Snapshot, key: &str, expected: &(String, Tone)) {
+        let theme = Theme::new(true);
+        let why = WhyStuck::of_story(&StoryKey(key.into()), s);
+        for reason in why.reasons {
+            let StuckBy::Agent { stands, .. } = &reason.why else {
+                panic!("{reason:?}");
+            };
+            let mark = stuck_agent_mark(stands, theme);
+            assert_eq!(&sign_and_tone(mark, theme), expected, "{stands:?}");
+        }
+    }
+
+    #[test]
+    fn each_state_of_a_run_has_its_sign() {
+        let theme = Theme::new(true);
+        for (state, sign, tone) in [
+            (RunState::Queued, "○", Tone::Quiet),
+            (RunState::Running, "●", Tone::Busy),
+            (RunState::Passed, "✓", Tone::Good),
+            (RunState::Failed, "✗", Tone::Bad),
+            (RunState::TimedOut, "✗", Tone::Bad),
+            (RunState::StartupFailure, "✗", Tone::Bad),
+            (RunState::WaitingForApproval, "!", Tone::Ask),
+            (RunState::ActionRequired, "!", Tone::Ask),
+            (RunState::Cancelled, "–", Tone::Quiet),
+            (RunState::Skipped, "–", Tone::Quiet),
+            (RunState::Neutral, "–", Tone::Quiet),
+            (RunState::Stale, "–", Tone::Quiet),
+            (RunState::Other, "~", Tone::Quiet),
+        ] {
+            let mark = run_mark(state, theme);
+            assert_eq!(sign_and_tone(mark, theme), (sign.into(), tone), "{state:?}");
+        }
+    }
+
+    #[test]
+    fn each_state_of_an_agent_has_its_sign() {
+        let theme = Theme::new(true);
+        let waiting = |wants| {
+            SessionState::Waiting(Why {
+                wants,
+                text: String::new(),
+            })
+        };
+        let limited = |goes_on| {
+            SessionState::Limited(Limit {
+                text: String::new(),
+                goes_on,
+            })
+        };
+        let quiet_since = Some(Timestamp::UNIX_EPOCH);
+        for (state, sign, tone) in [
+            (SessionState::Working, "●", Tone::Busy),
+            (SessionState::Running { quiet_since: None }, "●", Tone::Busy),
+            (SessionState::Running { quiet_since }, "~", Tone::Quiet),
+            (waiting(Wants::Turn), "?", Tone::Ask),
+            (waiting(Wants::Answer), "?", Tone::Ask),
+            (waiting(Wants::GoOn), "!", Tone::Ask),
+            (limited(true), "○", Tone::Quiet),
+            (limited(false), "!", Tone::Ask),
+            (SessionState::Finished, "✓", Tone::Good),
+            (SessionState::Failed(String::new()), "✗", Tone::Bad),
+            (SessionState::Stalled, "!", Tone::Ask),
+            (SessionState::Ended(How::Stopped), "–", Tone::Quiet),
+        ] {
+            let mark = session_mark(&state, theme);
+            let expected = (sign.into(), tone);
+            assert_eq!(sign_and_tone(mark, theme), expected, "{state:?}");
+            let stuck = Snapshot {
+                sessions: vec![session("PAY-1", state.clone(), 1)],
+                ..snapshot()
+            };
+            assert_stuck_alike(&stuck, "PAY-1", &expected);
+        }
+    }
+
+    #[test]
+    fn each_state_of_a_work_has_its_sign() {
+        let theme = Theme::new(true);
+        let doing = Phase::Doing(Step::Build);
+        let waits = || work_views()[0].wait;
+        let trouble = || Some("The disk is full.".to_string());
+        for (phase, hold, wait, trouble, sign, tone) in [
+            (Phase::Queued, None, None, None, "○", Tone::Quiet),
+            (doing, None, None, None, "●", Tone::Busy),
+            (doing, None, waits(), None, "○", Tone::Quiet),
+            (doing, None, None, trouble(), "!", Tone::Ask),
+            (doing, Some(Hold::Paused), None, None, "=", Tone::Quiet),
+            (doing, Some(Hold::TakenOver), None, None, "!", Tone::Ask),
+            (doing, Some(Hold::AskPush), None, None, "?", Tone::Ask),
+            (Phase::Checking, None, None, None, "○", Tone::Quiet),
+            (Phase::Clean, None, None, None, "✓", Tone::Good),
+            (Phase::WithTeam, None, None, None, "○", Tone::Quiet),
+            (Phase::Merged, None, None, None, "✓", Tone::Good),
+            (Phase::Dropped, None, None, None, "–", Tone::Quiet),
+        ] {
+            let work = WorkView {
+                phase,
+                hold,
+                wait,
+                trouble,
+                ..work_views().remove(0)
+            };
+            let mark = work_mark(&work, theme);
+            let expected = (sign.into(), tone);
+            assert_eq!(sign_and_tone(mark, theme), expected, "{}", mark.word);
+            let key = work.story.0.clone();
+            let stuck = Snapshot {
+                account: work.account.clone(),
+                works: Some(vec![work]),
+                ..snapshot()
+            };
+            assert_stuck_alike(&stuck, &key, &expected);
+        }
+    }
+
+    #[test]
+    fn each_verdict_has_its_sign() {
+        let theme = Theme::new(true);
+        for (verdict, sign, tone) in [
+            (Verdict::Waiting, "○", Tone::Quiet),
+            (Verdict::Approved, "✓", Tone::Good),
+            (Verdict::ChangesRequested, "✗", Tone::Bad),
+            (Verdict::Commented, "–", Tone::Quiet),
+            (Verdict::Dismissed, "–", Tone::Quiet),
+        ] {
+            let mark = verdict_mark(verdict, theme);
+            assert_eq!(
+                sign_and_tone(mark, theme),
+                (sign.into(), tone),
+                "{verdict:?}"
+            );
+        }
+    }
 
     #[test]
     fn ages_use_the_largest_unit() {

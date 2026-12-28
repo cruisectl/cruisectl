@@ -2,9 +2,14 @@
 
 mod ai;
 mod github;
+mod issues;
 mod network;
+mod notifications;
+mod prepare;
 pub(super) mod repo;
+mod sounds;
 mod templates;
+mod tidy;
 pub(super) mod tools;
 mod work_loop;
 
@@ -24,6 +29,14 @@ const SITE_MESSAGE: &str = "Write the address of your site in Jira Cloud, like \
 const EMAIL_MESSAGE: &str = "Write the email of your Jira account, like alex@example.com.";
 const BOARD_MESSAGE: &str = "\"board\" must be the number of a board, like 42. To pick one from \
     a list, remove this line and run: cruisectl setup";
+
+/// Those that end up in a table by mistake if they come after it.
+const OF_NO_TABLE: [&str; 4] = [
+    "mouse",
+    "leave_terminal",
+    "notifications",
+    "continue_after_limit",
+];
 
 type Value<'a> = Spanned<DeValue<'a>>;
 
@@ -104,7 +117,7 @@ impl Checker<'_> {
                 let message = format!("Tokens don't belong in this file. Run: {login}");
                 self.report(key.span().start, message);
             }
-            let is_github = key.get_ref() == "github";
+            let is_github = key.get_ref() == "github" || key.get_ref() == "issues";
             self.find_tokens_in(value, if is_github { GITHUB_LOGIN } else { login });
         }
     }
@@ -128,6 +141,13 @@ impl Checker<'_> {
             if known.contains(&name) || is_token(name) {
                 continue;
             }
+            if OF_NO_TABLE.contains(&name) {
+                let message = format!(
+                    "\"{name}\" belongs to no table. Move it above the first line like [this]."
+                );
+                self.report(key.span().start, message);
+                continue;
+            }
             let advice = match suggestion(name, known) {
                 Some(meant) => format!("Did you mean \"{meant}\"?"),
                 None => "Remove it.".to_string(),
@@ -142,6 +162,7 @@ impl Checker<'_> {
             document,
             &[
                 "jira",
+                "issues",
                 "github",
                 "repos",
                 "ai",
@@ -159,6 +180,7 @@ impl Checker<'_> {
             .map_or_else(Vec::new, |value| self.repos(value));
         Config {
             jira: document.get("jira").and_then(|value| self.jira(value)),
+            issues: self.issues(document),
             github: self.github(document),
             repos,
             missing_repos: std::mem::take(&mut self.missing_repos),
@@ -167,7 +189,8 @@ impl Checker<'_> {
             of_loop: self.of_loop(document),
             mouse: self.flag(document, "mouse", true),
             leave_terminal: self.as_written(document, "leave_terminal"),
-            notifications: self.flag(document, "notifications", true),
+            notifications: self.notifications(document),
+            sounds: self.sounds(document),
             continue_after_limit: self.flag(document, "continue_after_limit", false),
             keys: keys.map_or_else(BTreeMap::new, |value| self.keys(value)),
             key_lines: keys.map_or_else(BTreeMap::new, |value| self.key_lines(value)),

@@ -6,16 +6,19 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use super::bots::NotKnown;
 use super::deeds::github_failed;
 use super::findings::Findings;
 use super::outside::Failure;
 use super::people::{Below, Heard, People};
 use super::review::place_of;
 use super::words::Words;
-use crate::clean::{clean, clean_lines};
-use crate::domain::review::{About, AiFinding, FindingState, LONGEST_WORDS, Place, Said, Weight};
+use crate::clean::{clean, clean_lines, cut_after};
+use crate::domain::review::{
+    About, AiFinding, FindingPlace, FindingState, LONGEST_WORDS, Said, Weight,
+};
 use crate::domain::work::{
-    Answerer, AskedPoint, FindingId, Hold, Need, Open, PersonsAnswer, PersonsAnswers, Work,
+    Answerer, AskedPoint, Echo, FindingId, Hold, Need, Open, PersonsAnswer, PersonsAnswers, Work,
 };
 use crate::domain::{Remark, RemarkId, Same, SeenRemark, Sha, Talk, TalkAnswers};
 use crate::ports::GitHub;
@@ -33,10 +36,13 @@ pub(super) struct Question {
     /// The comment as the user can read it.
     pub seen: SeenRemark,
     words: Option<Said>,
-    place: Option<Place>,
+    place: Option<FindingPlace>,
     /// All of them, also those that aren't shown.
     heard: Vec<(SeenRemark, Answerer)>,
     answers: PersonsAnswers,
+    /// An older question doesn't have it.
+    #[serde(default)]
+    echo: Echo,
 }
 
 impl Question {
@@ -47,6 +53,7 @@ impl Question {
         known: &TalkAnswers,
         words: &Words,
         people: &People,
+        echo: Echo,
     ) -> Option<Self> {
         let mut threads = talk.threads.iter();
         let (thread, comment) = threads.find_map(|thread| {
@@ -54,16 +61,17 @@ impl Question {
             Some((thread, comment))
         })?;
         let answers = known.to(id);
-        let of = |answer: &&Remark| (answer.as_seen(), people.who(&answer.author));
+        let of = |answer: &&Remark| (answer.as_seen(), people.who_wrote(*answer));
         Some(Self {
             seen: comment.as_seen(),
-            words: Said::of(&words.hidden.redact(&comment.text)),
+            words: Said::of_comment(&words.hidden.redact(&comment.text), comment.is_cut),
             place: place_of(thread, &words.hidden),
             heard: answers.iter().map(of).collect(),
             answers: PersonsAnswers {
                 unread: known.unread(id),
                 ..shown(answers, words, people)
             },
+            echo,
         })
     }
 
@@ -72,6 +80,7 @@ impl Question {
         Heard {
             answers: answers.collect(),
             unread: self.answers.unread,
+            comment: Some(self.seen.clone()),
         }
     }
 
@@ -81,9 +90,10 @@ impl Question {
             return false;
         };
         let answers = answers.into_iter();
-        let heard = answers.map(|(seen, person)| (seen, people.who(person)));
+        let heard = answers.map(|(seen, head)| (seen, people.who_wrote(head)));
         self.seen == seen
             && self.answers.unread == below.unread(comment)
+            && self.echo == below.echo(comment, people)
             && heard.eq(self.heard.iter().cloned())
     }
 
@@ -91,6 +101,7 @@ impl Question {
     /// one.
     pub fn add_to(&self, asked: &mut AskedPoint, finding: FindingId) {
         asked.answers.clone_from(&self.answers);
+        asked.echo.clone_from(&self.echo);
         if asked.finding.is_some() {
             return;
         }
@@ -113,7 +124,7 @@ impl Question {
 /// If there isn't room for all, those of people who have a say in it come first. In a public
 /// repo, others could push them out.
 fn shown(answers: Vec<&Remark>, words: &Words, people: &People) -> PersonsAnswers {
-    let rank = |answer: &Remark| match people.who(&answer.author) {
+    let rank = |answer: &Remark| match people.who_wrote(answer) {
         // An agent doesn't get one without words, so it takes no room from the others.
         Answerer::User | Answerer::Writer if answer.has_words() => 0,
         Answerer::User | Answerer::Writer => 1,
@@ -125,25 +136,24 @@ fn shown(answers: Vec<&Remark>, words: &Words, people: &People) -> PersonsAnswer
     answers.sort_by_key(|(number, answer)| (rank(answer), Reverse(*number)));
     let left_out = answers.split_off(answers.len().min(MOST_ANSWERS));
     answers.sort_by_key(|(number, _)| *number);
-    let has_say = |(_, answer): &&(usize, &Remark)| people.who(&answer.author) != Answerer::Reader;
+    let has_say = |(_, answer): &&(usize, &Remark)| people.who_wrote(*answer) != Answerer::Reader;
     let shown = answers.into_iter().map(|(_, answer)| PersonsAnswer {
         name: clean(&answer.author.name),
-        who: people.who(&answer.author),
-        text: cut(&clean_lines(&words.hidden.redact(&answer.text))),
+        is_yours: people.who(&answer.author) == Answerer::User,
+        who: people.who_wrote(answer),
+        editor: (answer.edited_by.as_ref())
+            .filter(|editor| people.who(editor) != Answerer::User)
+            .map(|editor| clean(&editor.name)),
+        text: cut_after(
+            clean_lines(&words.hidden.redact(&answer.text)).trim(),
+            LONGEST_WORDS,
+        ),
     });
     PersonsAnswers {
         shown: shown.collect(),
         more: left_out.len(),
         more_with_say: left_out.iter().filter(has_say).count(),
         unread: 0,
-    }
-}
-
-fn cut(text: &str) -> String {
-    let text = text.trim();
-    match text.char_indices().nth(LONGEST_WORDS) {
-        Some((end, _)) => format!("{}…", &text[..end]),
-        None => text.into(),
     }
 }
 
@@ -203,12 +213,12 @@ impl Words {
             // Otherwise somebody could be a stranger here and unknown there, and the two looks
             // would never come to the same result.
             let people = self.people(github, &work.repo, &now, &new, people.clone());
-            let people = people.await;
-            let people = people.map_err(|error| github_failed(&error))?;
-            let asked = now.asked(&new, findings.heard(), &people);
+            let people = people.await.map_err(NotKnown::into_failure)?;
+            let asked = now.asked(&new, &findings.heard(), &people);
             let answers = talk.answers();
             for comment in new {
-                let question = Question::new(&comment, &talk, &answers, self, &people);
+                let echo = now.echo(&comment, &people);
+                let question = Question::new(&comment, &talk, &answers, self, &people, echo);
                 let question = question.filter(|_| asked.contains(&comment));
                 let question = question.ok_or_else(|| Failure {
                     why: CHANGED.into(),

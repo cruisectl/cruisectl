@@ -1,0 +1,253 @@
+//! What shows that each criterion of the story is met, as the last part of the Overview.
+
+use std::cmp::Reverse;
+
+use ratatui::style::Style;
+use ratatui::text::Span;
+
+use super::doc::Doc;
+use super::subject::Subject;
+use super::words::count;
+use super::{Context, Detail, Tab};
+use crate::domain::proof::{
+    CriterionId, ProofPage, ProofState, RunBy, Seen, SeenDispute, SeenProof, Target, Why,
+};
+use crate::domain::work::{Phase, WorkId, WorkView};
+use crate::domain::{self, Snapshot};
+use crate::ui::screens::looks::Looks;
+use crate::ui::screens::proof::Proven;
+use crate::ui::signs;
+use crate::ui::text::clean;
+use crate::ui::theme::{Theme, Tone};
+
+/// Below the mark of a criterion.
+const INDENT: &str = "  ";
+const NOTHING_TO_OPEN: &str = "Nothing to open.";
+
+/// The works whose proofs count: of each repo the one that comes first. Nothing of a dropped
+/// one gets into the product.
+pub fn works<'a>(subject: &Subject<'a>) -> Vec<&'a WorkView> {
+    let mut works: Vec<&WorkView> = Vec::new();
+    for work in &subject.works {
+        let is_known = works.iter().any(|known| known.repo == work.repo);
+        if work.phase != Phase::Dropped && !is_known {
+            works.push(work);
+        }
+    }
+    works
+}
+
+/// All rows about a criterion begin with this name.
+fn part(work: WorkId, criterion: &CriterionId) -> String {
+    format!("proof {} {}", work.0, criterion.0)
+}
+
+pub fn draw(doc: &mut Doc, subject: &Subject, looks: &Looks, context: &Context) {
+    let works = works(subject);
+    for work in &works {
+        doc.gap();
+        doc.part(format!("proofs {}", work.id.0));
+        let page = looks.proofs(work.id);
+        doc.heading("Proof", &page.map(summary).unwrap_or_default());
+        if works.len() > 1 {
+            doc.note(&clean(&work.repo));
+        }
+        let at = domain::Subject::Proofs(work.id);
+        if let Some((text, style)) = looks.state(&at, context.now, context.theme) {
+            doc.wrapped(Span::raw(""), &text, style);
+        }
+        if let Some(page) = page {
+            draw_page(doc, work.id, page);
+        }
+    }
+}
+
+/// How many criteria have a proof, and for which commit.
+fn summary(page: &ProofPage) -> String {
+    let all = page.criteria.as_deref().unwrap_or_default();
+    if all.is_empty() {
+        return String::new();
+    }
+    let holds = all.iter().filter(|proof| proof.holds()).count();
+    let has = if all.len() == 1 { "has" } else { "have" };
+    let at = page.commit.as_ref().map(|commit| {
+        let commit = commit.short();
+        format!(" at {commit}")
+    });
+    let all = count(all.len(), "criterion", "criteria");
+    let at = at.unwrap_or_default();
+    format!("{holds} of {all} {has} a proof{at}")
+}
+
+fn draw_page(doc: &mut Doc, work: WorkId, page: &ProofPage) {
+    let warning = doc.theme.warning();
+    for text in &page.unread {
+        doc.wrapped(
+            Span::styled(format!("{} ", signs::LOOK), warning),
+            text,
+            warning,
+        );
+    }
+    let Some(criteria) = &page.criteria else {
+        return;
+    };
+    if criteria.is_empty() {
+        doc.prose_note("The story has no acceptance criteria, so there is nothing to prove.");
+    }
+    let mut sorted: Vec<&SeenProof> = criteria.iter().collect();
+    sorted.sort_by_key(|proof| proof.rank());
+    for (index, proof) in sorted.into_iter().enumerate() {
+        if index > 0 {
+            doc.gap();
+        }
+        doc.part(part(work, &proof.criterion));
+        draw_proof(doc, proof);
+    }
+}
+
+/// Never only a color.
+fn sign(proof: &SeenProof) -> (&'static str, Tone) {
+    match &proof.state {
+        ProofState::Missing(Why::NotMet | Why::Failed) => (signs::FAILED, Tone::Bad),
+        ProofState::Missing(_) | ProofState::Old => (signs::UNSURE, Tone::Quiet),
+        ProofState::Holds { .. } if proof.is_disputed() => (signs::LOOK, Tone::Ask),
+        ProofState::Holds { .. } => (signs::DONE, Tone::Good),
+    }
+}
+
+pub fn mark(proof: &SeenProof, theme: Theme) -> Span<'static> {
+    let (sign, tone) = sign(proof);
+    Span::styled(format!("{sign} "), theme.sign(tone))
+}
+
+fn draw_proof(doc: &mut Doc, proof: &SeenProof) {
+    let lead = mark(proof, doc.theme);
+    doc.wrapped(lead, &proof.text, Style::new());
+    let said = |doc: &mut Doc, text: &str, style| doc.wrapped(Span::raw(INDENT), text, style);
+    let style = if proof.holds() {
+        Style::new()
+    } else {
+        doc.theme.word(sign(proof).1)
+    };
+    said(doc, &state(proof), style);
+    if let Some(doubt) = &proof.doubt {
+        said(doc, doubt, Style::new());
+    }
+    if let Some(words) = &proof.words {
+        doc.quoted(INDENT.len(), words);
+    }
+    // Whoever still has to do something about one sees it first.
+    let mut disputes: Vec<&SeenDispute> = proof.disputes.iter().collect();
+    disputes.sort_by_key(|dispute| Reverse(!dispute.is_settled));
+    for dispute in disputes {
+        let (title, style) = if dispute.is_settled {
+            ("Was disputed:", Style::new())
+        } else {
+            ("Disputed:", doc.theme.warning())
+        };
+        said(doc, title, style);
+        doc.quoted(INDENT.len(), &dispute.words);
+        said(doc, &dispute.how, Style::new());
+        if let Some(reason) = &dispute.reason {
+            doc.quoted(INDENT.len(), reason);
+        }
+    }
+    if proof.opens.is_none() {
+        said(doc, NOTHING_TO_OPEN, doc.theme.dim());
+    }
+}
+
+/// What shows it, or why nothing does.
+fn state(proof: &SeenProof) -> String {
+    let target = proof.target.as_ref();
+    let what = target.map(|target| name(target, None));
+    let what = what.as_deref();
+    let why = match &proof.state {
+        ProofState::Holds { where_seen } => {
+            return match (where_seen, target) {
+                (Seen::Test { line, by }, Some(target)) => {
+                    let place = match by {
+                        RunBy::Us => "on this computer".into(),
+                        RunBy::Ci(job) => format!("in the CI job \"{}\"", clean(&job.check)),
+                    };
+                    format!("{} passed {place}.", capital(&name(target, Some(*line))))
+                }
+                (Seen::Change, _) => format!("The pull request changes {}.", what.unwrap_or("it")),
+                (Seen::Check(job), _) => format!("The check \"{}\" passed.", clean(&job.check)),
+                (Seen::Test { .. }, None) => "A test passed.".into(),
+            };
+        }
+        ProofState::Old => {
+            let what = what.map(|what| format!(" It names {what}."));
+            let what = what.unwrap_or_default();
+            return format!("The review of this criterion was for an older commit.{what}");
+        }
+        ProofState::Missing(why) => *why,
+    };
+    let names = what.map(|what| format!(", and names {what}"));
+    let names = names.unwrap_or_default();
+    let what = what.unwrap_or("its proof");
+    let is_change = matches!(target, Some(Target::Change { .. }));
+    match why {
+        Why::NotReviewed => {
+            "No review has looked at this text yet. It is new, or somebody has changed it.".into()
+        }
+        Why::NotMet => format!("The reviewing agent says that it isn't met{names}."),
+        Why::Unsure => {
+            format!("The reviewing agent can't tell whether it is met{names}.")
+        }
+        Why::NoTarget => {
+            "The reviewing agent says that it is met, but names nothing that shows it.".into()
+        }
+        Why::NotThere if is_change => format!("The pull request doesn't change {what}."),
+        Why::NotThere => format!("The commit doesn't have {what}."),
+        Why::Skipped => format!("{} was skipped.", capital(what)),
+        Why::Failed => format!("{} failed.", capital(what)),
+        Why::NotSeen => format!("Nobody has seen {what} pass on this commit."),
+        Why::SeveralTests => {
+            format!("Several tests can be {what}, so nobody can tell which one passed.")
+        }
+        Why::NotRead if is_change => {
+            format!("cruisectl can't tell whether the pull request changes {what}.")
+        }
+        Why::NotRead if target.is_none() => "cruisectl can't tell whether it has a proof.".into(),
+        Why::NotRead => format!("cruisectl can't tell whether {what} passed."),
+    }
+}
+
+/// The names are from an agent, so they stand between quotes.
+fn name(target: &Target, line: Option<u32>) -> String {
+    match target {
+        Target::Test { path, name } => {
+            let line = line.map_or_else(String::new, |line| format!(":{line}"));
+            format!("the test \"{}\" in {}{line}", clean(name), clean(path))
+        }
+        Target::Change { path, line } => format!("line {line} of {}", clean(path)),
+        Target::Check { name } => format!("the check \"{}\"", clean(name)),
+    }
+}
+
+fn capital(text: &str) -> String {
+    let mut letters = text.chars();
+    let first = letters.next().map(|first| first.to_ascii_uppercase());
+    first.into_iter().chain(letters).collect()
+}
+
+impl Detail {
+    /// The proof under the cursor, if it opens.
+    pub(super) fn proof_at_cursor(&self, s: &Snapshot) -> Option<Proven> {
+        if self.tab != Tab::Overview {
+            return None;
+        }
+        let row = self.row(s)?;
+        let works = works(&Subject::find(&self.item, s)?);
+        works.into_iter().find_map(|work| {
+            let mut proofs = self.looks.proofs(work.id)?.criteria.iter().flatten();
+            let proof = proofs.find(|proof| part(work.id, &proof.criterion) == row.part)?;
+            proof.opens.is_some().then(|| Proven {
+                work: work.id,
+                proof: proof.clone(),
+            })
+        })
+    }
+}

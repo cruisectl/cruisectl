@@ -157,7 +157,7 @@ impl Prompt {
     fn other_matches(&self) -> Vec<&'static str> {
         let mut matches = self.matches();
         // The whole list is long, so it has only the short form of "quit" and not
-        // the help, whose key is always at the top.
+        // the help, whose key is always in the last line.
         let hidden: &[&str] = if self.text().is_empty() {
             &["help", "quit"]
         } else {
@@ -193,7 +193,7 @@ impl Prompt {
         let (before, after) = self.input.visible(limit);
         let shown = format!("{before}{after}");
         let used = 1 + width(&shown);
-        let mut spans = vec![Span::styled(sign, theme.key()), Span::raw(shown)];
+        let mut spans = vec![Span::styled(sign, theme.here()), Span::raw(shown)];
         let matches = note.map_or_else(|| self.other_matches(), |_| Vec::new());
         let beside = note.map_or_else(|| matches.join(BETWEEN), String::from);
         if let Some(hits) = hits {

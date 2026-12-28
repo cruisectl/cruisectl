@@ -2,9 +2,7 @@
 source: tests/ui/detail_looks.rs
 expression: ui.text()
 ---
-  DEMO    Sprint 42   4 days left                                                                                            6 need you   2 working   1 waiting
- My work  Board                                                                                                                                  synced 20s ago
- Esc Back   c Comment   e Edit   o Browser   / Search   Tab Next tab   T Log time   s Start an agent   : Type a command   ? All keys
+[My work 6] Board                                                                                                                 DEMO   Sprint 42, 4 days left
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  PAY-148  Fix date parsing                                                                                                                          In Progress
  1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
@@ -24,3 +22,28 @@ expression: ui.text()
         22 +     Ok(local.to_zoned(zone.clone())?.timestamp())
    Copilot (AI)   3m
    `to_zoned` fails for a time that a change of the clocks skips. Say what should happen then.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ Esc Back   c Comment   e Edit   o Browser   / Search   Tab Next tab   T Log time   s Start an agent   W Why stuck   Space Menu   ? Keys        synced just now

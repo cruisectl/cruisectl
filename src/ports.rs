@@ -1,5 +1,7 @@
 //! What cruisectl needs from Jira, GitHub and the coding agents.
 
+use std::collections::HashMap;
+use std::ops::Range;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -8,11 +10,12 @@ use async_trait::async_trait;
 use jiff::Timestamp;
 use uuid::Uuid;
 
+use crate::domain::report::Facts;
 use crate::domain::{
-    BoardKind, Changed, Column, Created, Denied, FieldAnswer, HistoryMark, IssueId, JiraAccount,
-    Landed, NewStory, OpenStory, Person, PostKind, Session, Spot, Sprint, SprintContents,
-    SprintFacts, Status, StatusId, Story, StoryChange, StoryDetails, StoryForm, StoryKey,
-    list_name,
+    BoardId, BoardKind, Changed, Column, Created, Denied, FieldAnswer, HistoryMark, IssueId,
+    JiraAccount, Landed, NewStory, OpenStory, Person, PostKind, Session, Spot, Sprint,
+    SprintContents, SprintFacts, SprintStory, Status, StatusId, Story, StoryChange, StoryDetails,
+    StoryForm, StoryKey, list_name,
 };
 use crate::pty::Launch;
 
@@ -25,10 +28,10 @@ mod post;
 mod sprints;
 
 pub use about_repo::{AboutRepo, NamedTemplate};
-pub use error::{LoginProblem, PortError, no_connection};
+pub use error::{LOOK_AT_STORY, LOOK_FIRST, LoginProblem, PortError};
 pub use github::{
-    Found, GitHub, GitHubAsk, GitHubData, GitHubFetched, GitHubHands, GitHubItem, GitHubPart,
-    PrTexts, RunId, Sent, other_login,
+    ActivePr, Found, GitHub, GitHubActivity, GitHubAsk, GitHubData, GitHubFetched, GitHubHands,
+    GitHubItem, GitHubPart, MergedPr, MergedPrs, PrTexts, RunId, Sent, other_login,
 };
 pub use hands::{FewHands, LoopDeed, LoopHands};
 use not_connected::NotConnected;
@@ -205,14 +208,29 @@ pub enum AccountNow {
     Unknown,
     /// The settings have none.
     Nobody,
+    /// The settings only say where the board is. Whose login it is, the service says.
+    Unnamed {
+        site: String,
+        /// Who it has to be, if the settings say that.
+        user: Option<String>,
+        board: BoardId,
+    },
     Known(JiraAccount),
 }
 
 impl AccountNow {
+    pub fn is_on_github(&self) -> bool {
+        match self {
+            Self::Unknown | Self::Nobody => false,
+            Self::Unnamed { board, .. } => matches!(board, BoardId::Issues(_)),
+            Self::Known(account) => account.is_on_github(),
+        }
+    }
+
     pub fn known(&self) -> Option<JiraAccount> {
         match self {
             Self::Known(account) => Some(account.clone()),
-            Self::Unknown | Self::Nobody => None,
+            Self::Unknown | Self::Nobody | Self::Unnamed { .. } => None,
         }
     }
 }
@@ -222,8 +240,14 @@ pub struct Current {
     pub account: AccountNow,
     /// `None` if the port has only one.
     pub jira: Option<Arc<dyn Jira>>,
+    /// The repos that the settings name for the stories. `None` if they don't say which
+    /// stories are on the board.
+    pub repos: Option<Vec<String>>,
 }
 
+/// A default here is for a service that can't do this. Whatever hands the calls on to
+/// another one has to have all methods. `#![deny(clippy::missing_trait_methods)]` in its file
+/// finds those that it lacks.
 #[async_trait]
 pub trait Jira: Send + Sync {
     async fn fetch(&self, ask: &Ask) -> Result<Fetched, PortError>;
@@ -316,7 +340,7 @@ pub trait Jira: Send + Sync {
 
     /// How far the history of the story goes now, `None` if Jira doesn't tell.
     async fn history_mark(&self, _: &StoryKey) -> Result<Option<HistoryMark>, PortError> {
-        Ok(None)
+        Err(cannot_edit())
     }
 
     /// Looks what Jira has of a change whose answer got lost.
@@ -358,10 +382,42 @@ pub trait Jira: Send + Sync {
         Err(no_sprints())
     }
 
+    /// The stories in a sprint, without its sub-tasks. If it was `closed`, each of them also
+    /// says whether it was finished by then. It is an error if one of them can't be read.
+    async fn sprint_stories(
+        &self,
+        _sprint: u64,
+        _closed: Option<Timestamp>,
+    ) -> Result<Vec<SprintStory>, PortError> {
+        Err(no_sprints())
+    }
+
+    /// The acceptance criteria of these stories. One that the service doesn't show isn't there.
+    async fn criteria(
+        &self,
+        stories: &[StoryKey],
+    ) -> Result<HashMap<StoryKey, Vec<String>>, PortError> {
+        let mut all = HashMap::new();
+        for key in stories {
+            let story = self.details(key, None).await?;
+            all.insert(key.clone(), story.criteria);
+        }
+        Ok(all)
+    }
+
     /// What the user surely may not do in these projects. A right that can't be
     /// read isn't there, because that is no clear no.
     async fn denied(&self, _projects: &[String]) -> Result<Vec<Denied>, PortError> {
-        Ok(Vec::new())
+        Err(no_sprints())
+    }
+
+    /// What the user did in this time, also outside of cruisectl: stories that they
+    /// moved, comments that answer somebody, and logged time. What could not be read is
+    /// in [`Facts::unread`]. It is an error if no story could be read, and also if the login
+    /// stops working in between: the user has to do something about that first.
+    async fn activity(&self, _: Range<Timestamp>) -> Result<Facts, PortError> {
+        let text = "What you did in Jira can't be read here.";
+        Err(PortError::Refused(text.into()))
     }
 
     /// Creates a sprint behind the others of the board. Jira would take the same
@@ -398,8 +454,13 @@ pub trait Jira: Send + Sync {
         Current {
             account: AccountNow::Unknown,
             jira: None,
+            repos: None,
         }
     }
+
+    /// Finds out whose login it is, if only the service can say it. Until then, a fetch
+    /// fails, since nobody knows whose board it would be. Why it didn't work, the fetch says.
+    async fn prepare(&self) {}
 
     /// The user logged in or out, or changed the account in the settings, so
     /// the next call needs the login that is there now.

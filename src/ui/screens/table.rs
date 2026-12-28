@@ -2,6 +2,7 @@
 
 mod cells;
 
+use crate::ui::signs;
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::text::{Line, Span};
@@ -15,7 +16,6 @@ use crate::ui::text::{clean, fit, pad, width};
 use crate::ui::theme::Theme;
 
 /// The start of a selected row. Other rows have spaces there.
-const SELECTED: &str = "✓ ";
 const INDENT: &str = "  ";
 /// Titles keep at least this many columns before others are cut too.
 const MIN_TITLE: usize = 20;
@@ -163,7 +163,9 @@ impl<E: Entry> Table<'_, E> {
             .chain(at_cursor.skip(first.saturating_sub(cursor)))
             .chain(below.flat_map(one));
         view.hits.add(area, Target::Pane(Pane::List));
-        let place = area.rows().nth(cursor.saturating_sub(first));
+        let from = cursor.saturating_sub(first);
+        let end = (cursor + extra + 1).saturating_sub(first);
+        let place = area.rows().take(end).skip(from).reduce(Rect::union);
         if let Some(place) = place.filter(|_| look.current.is_some()) {
             view.hits.choose(place);
         }
@@ -269,7 +271,11 @@ impl<E: Entry> Table<'_, E> {
         };
         let id = entry.id();
         let is_selected = look.selected.contains(&id);
-        let mark = if is_selected { SELECTED } else { INDENT };
+        let mark = if is_selected {
+            pad(signs::SELECTED, INDENT.len())
+        } else {
+            INDENT.into()
+        };
         let mut cells = cells(entry);
         for ((cell, column), limit) in cells.iter_mut().zip(self.columns).zip(&look.widths) {
             if *column == Column::Title && width(&cell.content) > *limit {
@@ -285,7 +291,7 @@ impl<E: Entry> Table<'_, E> {
         } else {
             vec![cells]
         };
-        let marks = [mark].into_iter().chain(std::iter::repeat(INDENT));
+        let marks = [mark].into_iter().chain(std::iter::repeat(INDENT.into()));
         let lines = marks.zip(parts);
         lines
             .map(|(mark, cells)| highlighted(self.line(mark, cells, look), look.theme))
@@ -344,12 +350,7 @@ impl<E: Entry> Table<'_, E> {
         self.list.scroll(see, cursor, rows.len() + extra, height)
     }
 
-    fn line(
-        &self,
-        mark: &'static str,
-        cells: Vec<Span<'static>>,
-        look: &Look<E::Id>,
-    ) -> Line<'static> {
+    fn line(&self, mark: String, cells: Vec<Span<'static>>, look: &Look<E::Id>) -> Line<'static> {
         let mut spans = vec![Span::raw(mark)];
         for ((cell, column), width) in cells.into_iter().zip(self.columns).zip(&look.widths) {
             // A column without any content needs no gap either.
@@ -392,8 +393,10 @@ pub fn draw_footer<Id: Clone + PartialEq>(
     let right = position.map_or(String::new(), |(at, all)| format!("{at} of {all}"));
     let room = usize::from(last.width).saturating_sub(width(&right) + 2);
     let left = fit(&left.join("   "), room);
-    frame.render_widget(Line::styled(left, theme.active()), last);
-    frame.render_widget(Line::styled(right, theme.dim()).right_aligned(), last);
+    // The style of a whole line would also change the other text in it.
+    frame.render_widget(Span::styled(left, theme.title()), last);
+    let right = Line::from(Span::styled(right, theme.dim()));
+    frame.render_widget(right.right_aligned(), last);
     rest
 }
 

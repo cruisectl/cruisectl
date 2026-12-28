@@ -6,13 +6,11 @@ use super::address::Address;
 use super::dialogs::Dialog;
 use super::menu::Menu;
 use super::{App, Effect, Engine, Note};
-use crate::domain::{Content, StoryDetails, StoryKey, Subject, Unread};
-use crate::ports::no_connection;
+use crate::domain::{Content, StoryDetails, StoryKey, Unread, no_connection};
 use crate::protocol::ToEngine;
 use crate::ui::browser;
-use crate::ui::hits::{RowId, Target};
-use crate::ui::screens::detail::{Detail, Link};
-use crate::ui::screens::looks::Looks;
+use crate::ui::hits::Target;
+use crate::ui::screens::detail::{Detail, Link, Reading};
 use crate::ui::text::clean;
 
 impl App {
@@ -26,12 +24,14 @@ impl App {
     pub fn on_tick(&mut self, now: Timestamp) -> Vec<Effect> {
         self.started.get_or_insert(now);
         self.messages.on_tick(now);
+        self.drop_seen_news();
         self.scroll_at_edge(now);
         self.tell_new_commits();
         let kept = self.keep_story(now);
         let form = self.go_on_with_form();
         let offered = self.make_offer();
         let moved = self.move_for_agent();
+        let set_up = self.go_on_after_setup();
         let asked = self.ask_engine(now);
         let seen = self.tell_seen();
         let on_screen = self.tell_on_screen();
@@ -40,7 +40,7 @@ impl App {
         let post = self.keep_post(now);
         let file = self.view_code();
         let all = kept.into_iter().chain(post).chain(asked).chain(on_screen);
-        let all = all.chain(form).chain(offered).chain(moved);
+        let all = all.chain(form).chain(offered).chain(moved).chain(set_up);
         all.chain(told)
             .chain(panes)
             .chain(seen)
@@ -103,19 +103,40 @@ impl App {
         story.into_iter().chain(look).collect()
     }
 
-    /// The next one waits for the next tick.
+    /// The engine answers only the last question about a story, so the next one waits for
+    /// the answer. Whoever has waited longest comes first, or a slow answer for one story
+    /// would keep the others from ever being read.
     fn ask_for_story(&mut self, now: Timestamp) -> Option<Effect> {
         let ask = self.last_ask + 1;
-        let mut stories = self.stories_in_view().into_iter();
-        let reading = stories.find_map(|x| x.reading_mut().filter(|x| x.is_due(now)))?;
+        let stories = self.stories_in_view();
+        let mut readings = stories.iter().filter_map(|detail| detail.reading());
+        if readings.any(Reading::is_waiting) {
+            return None;
+        }
+        let stories = self.stories_in_view().into_iter();
+        let readings = stories.filter_map(|detail| detail.reading_mut());
+        let due = readings.filter(|reading| reading.is_due(now));
+        let reading = due.min_by_key(|reading| reading.asked_at())?;
         let key = reading.key().clone();
         let known_comments = reading.ask(ask, now);
         self.last_ask = ask;
+        self.lose_hidden_question();
         Some(Effect::Send(ToEngine::Details {
             ask,
             key,
             known_comments,
         }))
+    }
+
+    /// Nobody will answer a story out of view any more, so it asks again once it shows.
+    fn lose_hidden_question(&mut self) {
+        let visible = self.panes.visible();
+        let stories = self.panes.stories.iter_mut();
+        let hidden = stories.filter(|(pane, _)| !visible.contains(pane));
+        let readings = hidden.filter_map(|(_, shelved)| shelved.detail.reading_mut());
+        for reading in readings.filter(|reading| reading.is_waiting()) {
+            reading.forget_question();
+        }
     }
 
     /// The open one first.
@@ -127,7 +148,10 @@ impl App {
         self.detail.iter_mut().chain(others).collect()
     }
 
-    /// What the user sees counts, so the screen behind a story waits.
+    /// What the user sees counts, so the screen behind a story waits. Several stories in view
+    /// wait for each other's answer, but not for one that only updates what is there. Whoever
+    /// has waited longest comes first, or a slow answer for one would keep the others from
+    /// ever being read.
     fn ask_for_look(&mut self, now: Timestamp) -> Option<Effect> {
         let ask = self.last_ask + 1;
         let visible = self.panes.visible();
@@ -135,18 +159,46 @@ impl App {
         let others = self.panes.stories.iter_mut();
         let others = others.filter(|(pane, _)| visible.contains(pane));
         let others = others.map(|(_, shelved)| &mut shelved.detail);
-        let mut stories = self.detail.iter_mut().chain(others).peekable();
-        let at = if stories.peek().is_none() {
+        let stories = self.detail.iter_mut().chain(others).map(|detail| {
+            let wanted = detail.looks_at(snapshot);
+            (detail.looks_mut(), wanted)
+        });
+        let mut views: Vec<_> = stories.collect();
+        if views.is_empty() {
             let wanted = self.pages[self.open].screen.looks_at(snapshot);
-            due(&mut self.looks, wanted, ask, now)
-        } else {
-            stories.find_map(|detail| {
-                let wanted = detail.looks_at(snapshot);
-                due(detail.looks_mut(), wanted, ask, now)
-            })
-        }?;
+            views.push((&mut self.looks, wanted));
+        }
+        let due = views
+            .iter()
+            .enumerate()
+            .filter_map(|(index, (looks, wanted))| {
+                let at = looks.due(wanted, now)?;
+                Some((looks.asked_at(&at), index, at))
+            });
+        let (asked, index, at) = due.min_by_key(|(asked, ..)| *asked)?;
+        if !views
+            .iter()
+            .all(|(looks, wanted)| looks.lets_in(wanted, asked))
+        {
+            return None;
+        }
+        let (looks, wanted) = &mut views[index];
+        looks.ask(ask, at.clone(), wanted, now);
         self.last_ask = ask;
+        self.lose_other_looks(ask);
         Some(Effect::Send(ToEngine::Look { ask, at }))
+    }
+
+    /// The engine answers only the last question, which has this number. Whatever else was
+    /// asked for is asked for again once it shows.
+    pub(super) fn lose_other_looks(&mut self, ask: u64) {
+        let others = self.panes.stories.values_mut();
+        let others = others.map(|shelved| &mut shelved.detail);
+        let stories = self.detail.iter_mut().chain(others);
+        let all = stories.map(Detail::looks_mut).chain([&mut self.looks]);
+        for looks in all.filter(|looks| !looks.waits_for(ask)) {
+            looks.forget_question();
+        }
     }
 
     /// The question may be from a story or from the screen behind it.
@@ -237,6 +289,18 @@ impl App {
         self.messages.inform(&format!("Reading {key} again."));
     }
 
+    /// Jira may have something else by now, so the next tick asks for it, in whatever pane.
+    /// Without a key nobody can tell which story it is, and all of them are asked for.
+    pub(super) fn read_changed(&mut self, key: Option<&StoryKey>) {
+        let others = self.panes.stories.values_mut();
+        let others = others.flat_map(|shelved| shelved.way.iter_mut().chain([&mut shelved.detail]));
+        let stories = self.way.stories_mut().chain(&mut self.detail).chain(others);
+        let readings = stories.filter_map(|detail| detail.reading_mut());
+        for reading in readings.filter(|reading| key.is_none_or(|key| reading.is_of(key))) {
+            reading.want_newer();
+        }
+    }
+
     pub(super) fn open_page(&mut self) -> Vec<Effect> {
         let detail = self.detail.as_ref();
         let pr = detail.zip(self.snapshot.as_ref());
@@ -277,7 +341,7 @@ impl App {
         vec![Effect::Browse(page)]
     }
 
-    fn open_pull_request(&mut self, number: u32, page: Option<String>) -> Vec<Effect> {
+    pub(super) fn open_pull_request(&mut self, number: u32, page: Option<String>) -> Vec<Effect> {
         if self.demo {
             let text = "The pull requests of the demo have no page.";
             self.messages.inform(text);
@@ -297,41 +361,41 @@ impl App {
         let text = if self.demo {
             "The stories of the demo have no page.".into()
         } else {
-            no_connection("Jira")
+            no_connection(self.service().name())
         };
         self.messages.inform(&text);
     }
 
     /// The links in the row with the cursor, each with its text.
-    pub(super) fn links_at_cursor(&self) -> Option<(RowId, Vec<(String, Link)>)> {
+    pub(super) fn links_at_cursor(&self) -> Option<Vec<(String, Link)>> {
         let detail = self.detail.as_ref();
         detail?.links(self.snapshot.as_ref()?)
     }
 
     pub(super) fn has_link_at_cursor(&self) -> bool {
         let found = self.links_at_cursor();
-        found.is_some_and(|(_, links)| !links.is_empty())
+        found.is_some_and(|links| !links.is_empty())
     }
 
     /// Opens the link in the row with the cursor. With several, the user says
     /// which one.
     pub(super) fn open_links(&mut self) -> Vec<Effect> {
-        let Some((row, links)) = self.links_at_cursor() else {
+        let Some(links) = self.links_at_cursor() else {
             return Vec::new();
         };
         if let [(_, link)] = &links[..] {
             return self.open_link(link);
         }
-        let entry = |(number, (text, link)): (usize, (String, Link))| {
-            let text = match link {
-                Link::Web(address) if !text.contains(&clean(&address)) => {
-                    format!("{text} ({})", clean(&address))
+        let entry = |(text, link): (String, Link)| {
+            let text = match &link {
+                Link::Web(address) if !text.contains(&clean(address)) => {
+                    format!("{text} ({})", clean(address))
                 }
                 _ => text,
             };
-            (text, Target::Row(row.clone(), Some(number)))
+            (text, Target::Link(link))
         };
-        let entries = links.into_iter().enumerate().map(entry).collect();
+        let entries = links.into_iter().map(entry).collect();
         let menu = Menu::new("Which link?", entries, self.subject());
         self.dialogs.extend(menu.map(Dialog::Menu));
         Vec::new()
@@ -366,11 +430,4 @@ impl App {
         self.dialogs
             .push_back(Dialog::Address(Address::new(address, self.mouse)));
     }
-}
-
-/// Notes the question if it is time for one.
-fn due(looks: &mut Looks, wanted: Vec<Subject>, ask: u64, now: Timestamp) -> Option<Subject> {
-    let at = looks.due(wanted, now)?;
-    looks.ask(ask, at.clone(), now);
-    Some(at)
 }

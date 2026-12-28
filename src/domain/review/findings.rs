@@ -6,7 +6,7 @@ use serde_json::{Number, Value, json};
 use super::carry::{Now, Word, carry_over};
 use super::places::{Files, each_with_id, from_root, line_number};
 use super::{
-    About, AiFinding, Asked, CriterionAnswer, Described, FindingState, LeftOut, MOST_CHECKED,
+    About, AiFinding, AskedReview, CriterionAnswer, Described, FindingState, LeftOut, MOST_CHECKED,
     MOST_FINDINGS, ReviewAnswer, Said, Weight, is_blank,
 };
 use crate::domain::proof::{Answer, CriterionId, Proposal, Target};
@@ -131,7 +131,7 @@ pub fn shape() -> Value {
         "proof": proof,
     }));
     let finding = object(&json!({
-        "about": one_of(&["code", "not_done", "not_described"]),
+        "about": one_of(&["code", "not_done", "not_described", "not_needed"]),
         "criterion": maybe_number,
         "path": maybe_text,
         "line": maybe_number,
@@ -157,7 +157,7 @@ pub fn shape() -> Value {
 }
 
 /// One that has all of these parts and nothing else.
-fn object(parts: &Value) -> Value {
+pub(in crate::domain) fn object(parts: &Value) -> Value {
     let names = parts.as_object().into_iter().flat_map(|parts| parts.keys());
     json!({
         "type": "object",
@@ -171,7 +171,7 @@ fn object(parts: &Value) -> Value {
 ///
 /// A finding counts more than the parts that contradict it: than a criterion that
 /// is met, a description that fits, or an earlier finding that is gone.
-pub fn read_review(answer: &Value, asked: &Asked) -> Result<ReviewAnswer, NoReview> {
+pub fn read_review(answer: &Value, asked: &AskedReview) -> Result<ReviewAnswer, NoReview> {
     if !has_objects(answer) {
         return Err(NoReview::Form);
     }
@@ -226,7 +226,9 @@ pub fn read_review(answer: &Value, asked: &Asked) -> Result<ReviewAnswer, NoRevi
         new.iter().any(|(it, _)| is_it(it)) || explained.iter().any(|it| is_it(it))
     };
     let told = raw.description.filter(|_| asked.has_description);
-    if told == Some(Described::Differs) && !is_told(&AiFinding::is_about_description) {
+    // What nobody asked for is easily forgotten in the description too.
+    let explains = |it: &AiFinding| it.is_about_description() || it.about == About::NotNeeded;
+    if told == Some(Described::Differs) && !is_told(&explains) {
         return Err(NoReview::NoWords);
     }
     let mut unexplained = Vec::new();
@@ -256,12 +258,15 @@ pub fn read_review(answer: &Value, asked: &Asked) -> Result<ReviewAnswer, NoRevi
         one.proposal.dispute = words.map(|it| it.words.0.clone());
     }
 
-    new.sort_by_key(|one| std::cmp::Reverse((one.weight, one.criterion.is_some())));
+    // Whatever is wrong comes before what is only too much.
+    let is_needed = |one: &AiFinding| one.about != About::NotNeeded;
+    new.sort_by_key(|one| std::cmp::Reverse((one.weight, one.criterion.is_some(), is_needed(one))));
     let cut = new.split_off(new.len().min(MOST_FINDINGS));
     let count = |weight| cut.iter().filter(|it| it.weight == weight).count();
     let left_out = LeftOut {
         high: count(Weight::High),
         low: count(Weight::Low),
+        needless: cut.iter().filter(|it| !is_needed(it)).count(),
         checked: checked.len().saturating_sub(MOST_CHECKED),
     };
     findings.extend(new);
@@ -302,7 +307,7 @@ fn index(number: u64) -> Option<usize> {
 fn criteria(
     raw: &[RawCriterion],
     ids: &[CriterionId],
-    asked: &Asked,
+    asked: &AskedReview,
 ) -> Result<Vec<CriterionAnswer>, NoReview> {
     let mut all: Vec<Option<CriterionAnswer>> = vec![None; ids.len()];
     for raw in raw {
@@ -322,7 +327,7 @@ fn fill<T>(place: &mut Option<T>, answer: T) -> Result<(), NoReview> {
     }
 }
 
-fn criterion(raw: &RawCriterion, id: &CriterionId, asked: &Asked) -> CriterionAnswer {
+fn criterion(raw: &RawCriterion, id: &CriterionId, asked: &AskedReview) -> CriterionAnswer {
     CriterionAnswer {
         proposal: Proposal {
             criterion: id.clone(),
@@ -364,7 +369,7 @@ fn target(raw: &RawProof) -> Option<Target> {
 }
 
 /// Where to look for a criterion that isn't met.
-fn place_of(target: Option<&Target>, files: &mut Files) -> Option<super::Place> {
+fn place_of(target: Option<&Target>, files: &mut Files) -> Option<super::FindingPlace> {
     match target? {
         Target::Test { path, .. } => files.place(path, None),
         Target::Change { path, line } => files.place(path, Some(&(*line).into())),
@@ -376,7 +381,7 @@ fn place_of(target: Option<&Target>, files: &mut Files) -> Option<super::Place> 
 fn finding(
     raw: &RawFinding,
     ids: &[CriterionId],
-    asked: &Asked,
+    asked: &AskedReview,
     files: &mut Files,
 ) -> Result<(AiFinding, String), NoReview> {
     let words = Said::of(&raw.words).ok_or(NoReview::NoWords)?;
@@ -386,9 +391,17 @@ fn finding(
     };
     let path = raw.path.as_deref().unwrap_or_default();
     let place = files.place(path, raw.line.as_ref());
+    // A part that nobody needs makes the pull request larger, not wrong. So one that keeps a
+    // criterion from being met, or that the reviewer calls important, is more than that.
+    let is_wrong = criterion.is_some() || raw.weight == Weight::High;
+    let about = if raw.about == About::NotNeeded && is_wrong {
+        About::Code
+    } else {
+        raw.about
+    };
     let found = AiFinding {
         criterion: criterion.cloned(),
-        ..new_finding(raw.about, place, words, raw.weight, asked)
+        ..new_finding(about, place, words, raw.weight, asked)
     };
     Ok((found, Said::whole(&raw.words)))
 }
@@ -396,10 +409,10 @@ fn finding(
 /// Without its ID.
 fn new_finding(
     about: About,
-    place: Option<super::Place>,
+    place: Option<super::FindingPlace>,
     words: Said,
     weight: Weight,
-    asked: &Asked,
+    asked: &AskedReview,
 ) -> AiFinding {
     AiFinding {
         id: FindingId(String::new()),

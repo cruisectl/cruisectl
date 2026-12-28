@@ -44,6 +44,7 @@ fn log_entry() -> LogEntry {
         id: None,
         stage: Stage::Finished,
         site: None,
+        undoes: None,
     }
 }
 
@@ -132,6 +133,23 @@ fn work_is_in_the_column_with_the_usual_name_or_after_the_first_one() {
     assert_eq!(work(&[todo, ("Later", &[]), ready, done]), Some(2));
     assert_eq!(work(&[todo, done]), None);
     assert_eq!(work(&[todo]), None);
+}
+
+/// Whoever moves a story there tells the team that it can be reviewed.
+#[test]
+fn a_column_for_reviews_is_never_the_one_of_the_work() {
+    let work = |names: &[&str]| {
+        let columns = names.iter().map(|name| column(name, &["A"]));
+        board(columns.collect(), "To Do").0.column_of_work()
+    };
+    for name in ["In Review", "Code review", "Legal Review", "Revue"] {
+        assert_eq!(work(&["To Do", name, "Done"]), None, "{name}");
+        // What comes after the review is no place for work either.
+        assert_eq!(work(&["To Do", name, "Test", "Done"]), None, "{name}");
+        assert_eq!(work(&["To Do", name, "Doing", "Done"]), Some(2), "{name}");
+        assert_eq!(work(&["To Do", "Build", name, "Done"]), Some(1), "{name}");
+    }
+    assert_eq!(work(&["To Do", "Preview", "Done"]), Some(1));
 }
 
 #[test]

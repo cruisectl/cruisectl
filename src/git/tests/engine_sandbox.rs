@@ -8,6 +8,7 @@ use tokio::time::timeout;
 use super::plain::{move_submodules, trapped_repo, use_plain_git, with_submodule, with_submodules};
 use super::traps::Trapped;
 use super::world::{World, environment, has_sandbox};
+use crate::agent::AgentPlace;
 use crate::git::{AgentGit, Imported, WorkFolder};
 use crate::pty::{Ended, Launch, Network, Size, start};
 
@@ -24,11 +25,12 @@ async fn run(world: &World, agent: &AgentGit, script: &str) -> (String, Ended) {
         env: env
             .filter_map(|(name, value)| Some((text(name)?, text(value)?)))
             .collect(),
+        more: Vec::new(),
         size: Size {
             rows: 24,
             columns: 80,
         },
-        limits: agent.limits(None, temp, Network::default()),
+        limits: AgentPlace::new(agent, temp).limits(None, true, Network::default()),
     });
     let running = running.expect("should start");
     let reading = async {

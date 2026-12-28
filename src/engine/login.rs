@@ -17,8 +17,9 @@ use super::recent::Recent;
 use super::state::State;
 use super::sync::Feed;
 use super::text::{ACCOUNT_CHANGED, ACCOUNT_CHANGED_MEANWHILE};
+use super::wish::Unsent;
 use crate::cli::Service;
-use crate::domain::{JiraAccount, LogEntry};
+use crate::domain::{JiraAccount, LogEntry, Story, StoryService};
 use crate::ports::{AccountNow, Fetched, Jira, PortError};
 use crate::protocol::ActionOutcome;
 use crate::store::Copies;
@@ -31,20 +32,83 @@ pub struct Whose {
     /// Whether the user has logged out or changed the account, so not even the
     /// copies from before an upgrade may stay.
     pub left_for_good: bool,
+    /// The repos of [`crate::ports::Current`] at the last look.
+    pub repos: Option<Vec<String>>,
+    /// From where the stories came at the last look.
+    service: StoryService,
     /// How the changes ended that ran when the account changed, until their
     /// callers ask.
     ended: HashMap<u64, ActionOutcome>,
 }
 
 impl State {
+    /// The service that has the stories.
+    pub fn service(&self) -> StoryService {
+        self.whose.service
+    }
+
     /// Whether the data belongs to someone else. Who can't be told is nobody
     /// else: a typing mistake in the settings must not empty the board.
     pub fn is_foreign(&self, now: &AccountNow) -> bool {
         match now {
             AccountNow::Unknown => false,
             AccountNow::Nobody => self.whose.account.is_some(),
+            AccountNow::Unnamed { site, user, board } => match &self.whose.account {
+                Some(old) => {
+                    let is_user = |user: &String| user.eq_ignore_ascii_case(&old.email);
+                    old.site != *site || old.board != *board || !user.iter().all(is_user)
+                }
+                // Such a board is from before anybody noted whose it is.
+                None => self.synced_at().is_some(),
+            },
             AccountNow::Known(account) => self.whose.account.as_ref() != Some(account),
         }
+    }
+
+    /// If the data is foreign: whether the user has surely left its account. Without a name,
+    /// only the settings can have said that it's another one.
+    pub fn has_left_for(&self, now: &AccountNow) -> bool {
+        self.whose.account.is_some() && matches!(now, AccountNow::Unnamed { .. })
+    }
+
+    /// Remembers which service has the stories. Before anybody is logged in, the settings
+    /// say it.
+    pub fn note_service(&mut self, now: &AccountNow) {
+        self.whose.service = match now {
+            AccountNow::Known(account) => StoryService::of(Some(account)),
+            AccountNow::Unnamed { board, .. } => board.service(),
+            AccountNow::Unknown | AccountNow::Nobody => {
+                StoryService::of(self.whose.account.as_ref())
+            }
+        };
+    }
+
+    /// Takes the stories of all other repos from the board, if the settings name others than
+    /// before. GitHub may have no answer for a long time, and what the user took out must not
+    /// stay until then. Returns whether one was there.
+    ///
+    /// While the settings stay, the board is as GitHub told it: it finds a repo by an old
+    /// name too, and its issues have the new one.
+    pub fn keep_repos(&mut self, repos: Option<Vec<String>>) -> bool {
+        if self.whose.repos == repos {
+            return false;
+        }
+        self.whose.repos.clone_from(&repos);
+        self.forget_answer();
+        let Some(repos) = repos else {
+            return false;
+        };
+        let is_in_one = |story: &Story| {
+            let home = story.key.project();
+            home.is_some_and(|home| repos.iter().any(|repo| repo.eq_ignore_ascii_case(home)))
+        };
+        let count = self.board.stories.len();
+        self.board.stories.retain(is_in_one);
+        if self.board.stories.len() == count {
+            return false;
+        }
+        self.save_board();
+        true
     }
 
     /// Whether another person logged in with the same settings.
@@ -60,6 +124,7 @@ impl State {
     pub fn change_account(&mut self, now: Option<JiraAccount>, for_good: bool) {
         self.end_changes();
         self.empty_board();
+        self.empty_said();
         self.questions.clear();
         self.settled.clear();
         self.orders = Orders::default();
@@ -79,7 +144,11 @@ impl State {
 
     fn end_changes(&mut self) {
         let waiting = mem::take(&mut self.wishes);
-        self.end_unsent(waiting, |_| ACCOUNT_CHANGED.into());
+        let why = Unsent {
+            change: |_| ACCOUNT_CHANGED.into(),
+            undo: |_| ACCOUNT_CHANGED.into(),
+        };
+        self.end_unsent(waiting, why);
         for change in mem::take(&mut self.changes) {
             let why = if change.is_untouched() {
                 ACCOUNT_CHANGED
@@ -117,7 +186,12 @@ impl Engine {
         let jira = &self.ports().jira;
         let now = jira.current();
         if state.is_foreign(&now.account) && !state.stop.is_on {
-            self.start_over(state, now.account.known(), false);
+            let for_good = state.has_left_for(&now.account);
+            self.start_over(state, now.account.known(), for_good);
+        }
+        state.note_service(&now.account);
+        if !state.stop.is_on && state.keep_repos(now.repos) {
+            self.publish(state);
         }
         now.jira.unwrap_or_else(|| jira.clone())
     }
@@ -137,10 +211,19 @@ impl Engine {
 
     /// The user logged in or out while the engine runs. If the account is still
     /// the same, its data and the changes stay.
-    pub(super) fn login_changed(&self, service: Service) {
+    ///
+    /// Returns what has to be asked again because of it.
+    pub(super) fn login_changed(&self, service: Service) -> &'static [Feed] {
         match service {
-            Service::Jira => self.jira_login_changed(),
-            Service::Github => self.github_login_changed(&mut self.lock()),
+            Service::Jira => {
+                self.jira_login_changed();
+                &[Feed::Jira]
+            }
+            Service::Github => {
+                let mut state = self.lock();
+                let has_issues = self.github_login_changed(&mut state);
+                feeds_of_github(has_issues)
+            }
         }
     }
 
@@ -151,15 +234,25 @@ impl Engine {
         self.jira_now(&mut state);
     }
 
-    /// Whoever is logged in now, only an answer of GitHub can tell.
-    fn github_login_changed(&self, state: &mut State) {
+    /// Whoever is logged in now, only an answer of GitHub can tell. Returns whether the
+    /// stories are from there, or were until now.
+    fn github_login_changed(&self, state: &mut State) -> bool {
         self.ports().github.login_changed();
         self.github_logins().send_modify(|number| *number += 1);
         state.github.login_changed();
+        let is_there = |account: &JiraAccount| account.is_on_github();
+        let has_issues = state.whose.account.as_ref().is_some_and(is_there)
+            || self.ports().jira.current().account.is_on_github();
+        if has_issues {
+            self.count_login();
+            self.jira_now(state);
+        }
+        has_issues
     }
 
-    /// The user logged out, so nothing of the account may stay.
-    pub(super) fn logged_out(&self, service: Service) {
+    /// The user logged out, so nothing of the account may stay. Returns the same as
+    /// [`Self::login_changed`].
+    pub(super) fn logged_out(&self, service: Service) -> &'static [Feed] {
         match service {
             Service::Jira => {
                 self.jira_login_changed();
@@ -168,11 +261,16 @@ impl Engine {
                     let account = state.whose.account.clone();
                     self.start_over(&mut state, account, true);
                 }
+                &[Feed::Jira]
             }
             Service::Github => {
                 let mut state = self.lock();
-                self.github_login_changed(&mut state);
+                let has_issues = self.github_login_changed(&mut state);
                 if !state.stop.is_on {
+                    if has_issues {
+                        let account = state.whose.account.clone();
+                        self.start_over(&mut state, account, true);
+                    }
                     self.sources().forget_account(Feed::GitHub);
                     state.empty_github();
                     self.publish(&mut state);
@@ -180,6 +278,7 @@ impl Engine {
                 if let Some(files) = self.code_files() {
                     tokio::spawn(async move { files.remove_all_copies().await });
                 }
+                feeds_of_github(has_issues)
             }
         }
     }
@@ -193,7 +292,22 @@ impl Engine {
     /// Takes the answer of a fetch, unless there was a new login since. Returns
     /// whether it did.
     pub(super) fn take_jira(&self, login: u64, answer: Result<Fetched, PortError>) -> bool {
+        self.take_into(&mut self.lock(), login, answer)
+    }
+
+    /// The same for a whole board. An answer about other repos than those of now has stories
+    /// of one that is no longer on the board, or lacks some.
+    pub(super) fn take_fetched(
+        &self,
+        login: u64,
+        repos: Option<&[String]>,
+        answer: Result<Fetched, PortError>,
+    ) -> bool {
         let mut state = self.lock();
+        state.whose.repos.as_deref() == repos && self.take_into(&mut state, login, answer)
+    }
+
+    fn take_into(&self, state: &mut State, login: u64, answer: Result<Fetched, PortError>) -> bool {
         if state.stop.is_on || *self.logins().borrow() != login {
             return false;
         }
@@ -203,7 +317,7 @@ impl Engine {
             self.count_login();
         }
         state.take_jira(answer);
-        self.publish_news(&mut state);
+        self.publish_news(state);
         true
     }
 
@@ -228,6 +342,14 @@ impl Engine {
                 std::future::pending::<()>().await;
             }
         }
+    }
+}
+
+fn feeds_of_github(has_issues: bool) -> &'static [Feed] {
+    if has_issues {
+        &[Feed::GitHub, Feed::Jira]
+    } else {
+        &[Feed::GitHub]
     }
 }
 

@@ -21,15 +21,17 @@ pub fn assert_promises(before: &Work, event: &Event, next: &Next) {
             context()
         );
     }
+    assert_round_has_a_fix(before, next);
     assert_agent_is_counted(before, event, after);
     assert_facts_are_heeded(before, event, next);
     assert_ready_waits(next);
-    if *event == Event::Time {
-        assert_eq!(after.hold, before.hold, "time asks: {}", context());
-    }
+    assert_stands_still(before, next);
+    assert_time_is_quiet(before, event, after);
     if let Some(Order::Do(record) | Order::LookUp(record)) = &next.order {
         assert_eq!(after.step.as_ref(), Some(record), "{}", context());
-        assert_eq!(after.hold, None, "{}", context());
+        // The user has to know when their folder is free.
+        let is_for_user = matches!(next.order, Some(Order::LookUp(_))) && after.may_be_in_folder();
+        assert!(after.hold.is_none() || is_for_user, "{}", context());
         assert!(!after.phase.is_over(), "{}", context());
     }
     let is_user = matches!(event, Event::User(_));
@@ -41,7 +43,13 @@ pub fn assert_promises(before: &Work, event: &Event, next: &Next) {
     );
     let is_allowed = matches!(
         event,
-        Event::User(Wish::Go | Wish::SendBack(_) | Wish::Pick(_) | Wish::Decide { .. })
+        Event::User(
+            Wish::Go
+                | Wish::SendBack(_)
+                | Wish::SendNotes { .. }
+                | Wish::Pick(_)
+                | Wish::Decide { .. }
+        )
     );
     assert!(after.round >= before.round || is_allowed, "{}", context());
     assert!(after.round <= ROUNDS, "{}", context());
@@ -53,6 +61,38 @@ pub fn assert_promises(before: &Work, event: &Event, next: &Next) {
     }
     if after.phase == Phase::Clean && !is_user {
         assert_clean(before, event, after);
+    }
+}
+
+fn assert_round_has_a_fix(before: &Work, next: &Next) {
+    let is_fix = matches!(&next.order, Some(Order::Do(record)) if record.step == Step::Fix);
+    let rounds = next.work.counts.rounds - before.counts.rounds;
+    assert!(rounds <= u32::from(is_fix), "no fix: {next:?}");
+}
+
+/// While the team gets it, nothing begins.
+fn assert_stands_still(before: &Work, next: &Next) {
+    let after = &next.work;
+    if !after.is_sending {
+        return;
+    }
+    let begins_nothing = match &next.order {
+        None | Some(Order::Stop) => true,
+        // It only looks whether the folder of the user is free, and that is never a push.
+        Some(Order::LookUp(_)) => after.may_be_in_folder(),
+        Some(_) => false,
+    };
+    assert!(begins_nothing, "it stands still: {next:?}");
+    assert!(after.pr.is_some() && !after.phase.is_over(), "{after:?}");
+    assert!(before.is_sending || !after.is_pushing(), "{after:?}");
+}
+
+fn assert_time_is_quiet(before: &Work, event: &Event, after: &Work) {
+    // The engine ended before the next step had begun, and that step may ask.
+    let is_between =
+        matches!(before.phase, Phase::Doing(_)) && before.step.is_none() && before.wait.is_none();
+    if *event == Event::Time && !is_between {
+        assert_eq!(after.hold, before.hold, "time asks: {before:?}");
     }
 }
 

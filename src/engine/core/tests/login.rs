@@ -7,34 +7,42 @@ use super::fake::{Reply, after, failing};
 use super::noted::rows;
 use super::*;
 use crate::domain::samples::account;
-use crate::domain::{JiraAccount, LogEntry, Stage, StoryDetails};
+use crate::domain::{BoardId, JiraAccount, LogEntry, Stage, StoryDetails};
 use crate::ports::{
     AccountNow, Ask, Current, Fetched, Jira, Part, Ports, RankMove, Refusal, SprintMove, Unplanned,
 };
 use crate::store::wipe_tests::files_hold;
 use jiff::{SignedDuration, Timestamp};
 
-const NOT_SENT: &str = "This wasn't sent to Jira, because the account changed.";
+const NOT_SENT: &str = "This wasn't sent to Jira, because the account changed. Log in as before \
+    if you still want it.";
 const UNCLEAR: &str = "The account changed before Jira had answered, so it's unclear whether this \
-    worked.";
+    worked. Look at it in Jira.";
 
 const NOT_PINNED: &str = "the engine has to use the login that it looked at";
 
 /// Which Jira counts, and for whom.
-pub struct Switch(std::sync::Mutex<(AccountNow, Arc<Fake>)>);
+pub struct Switch {
+    now: std::sync::Mutex<(AccountNow, Arc<Fake>)>,
+    /// The repos that the settings name.
+    pub repos: std::sync::Mutex<Option<Vec<String>>>,
+}
 
 impl Switch {
     fn new(account: JiraAccount, jira: &Arc<Fake>) -> Arc<Self> {
         let now = (AccountNow::Known(account), jira.clone());
-        Arc::new(Self(std::sync::Mutex::new(now)))
+        Arc::new(Self {
+            now: std::sync::Mutex::new(now),
+            repos: std::sync::Mutex::default(),
+        })
     }
 
-    fn to(&self, account: AccountNow, jira: &Arc<Fake>) {
-        *self.0.lock().expect("lock") = (account, jira.clone());
+    pub fn to(&self, account: AccountNow, jira: &Arc<Fake>) {
+        *self.now.lock().expect("lock") = (account, jira.clone());
     }
 
     fn jira(&self) -> Arc<Fake> {
-        self.0.lock().expect("lock").1.clone()
+        self.now.lock().expect("lock").1.clone()
     }
 
     pub fn ports(self: &Arc<Self>) -> Ports {
@@ -70,10 +78,11 @@ impl Jira for Switch {
     }
 
     fn current(&self) -> Current {
-        let (account, jira) = self.0.lock().expect("lock").clone();
+        let (account, jira) = self.now.lock().expect("lock").clone();
         Current {
             account,
             jira: Some(jira),
+            repos: self.repos.lock().expect("lock").clone(),
         }
     }
 }
@@ -98,9 +107,13 @@ pub struct Two {
 
 impl Two {
     pub async fn new() -> Self {
+        Self::of(account()).await
+    }
+
+    pub async fn of(first: JiraAccount) -> Self {
         let dir = tempfile::tempdir().expect("temp dir");
         let fake = Fake::new();
-        let switch = Switch::new(account(), &fake);
+        let switch = Switch::new(first, &fake);
         let engine = Engine::with_pause(switch.ports(), open_store(&dir), false, Duration::ZERO);
         let me = Uuid::new_v4();
         engine.sync().await;
@@ -157,7 +170,7 @@ fn log_of(engine: &Engine) -> Vec<LogEntry> {
 #[tokio::test(start_paused = true)]
 async fn after_a_start_only_data_of_the_same_account_is_shown() {
     let board = JiraAccount {
-        board: 8,
+        board: BoardId::Jira(8),
         ..account()
     };
     let email = JiraAccount {

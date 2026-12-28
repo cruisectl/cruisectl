@@ -21,10 +21,11 @@ use super::people::Heard;
 use super::questions::{Question, Questions};
 use crate::domain::proof::CriterionId;
 use crate::domain::review::{
-    About, AiFinding, Decision, FindingState, LeftOut, Place, Reply, ReviewAnswer, Said, Weight,
+    About, AiFinding, Decision, FindingPlace, FindingState, LeftOut, Reply, ReviewAnswer, Said,
+    Weight,
 };
 use crate::domain::work::{
-    Answer, AskedPoint, Dispute, FindingId, FixAnswers, Hold, Need, Open, PersonsAnswers,
+    Answer, AskedPoint, Dispute, Echo, FindingId, FixAnswers, Hold, Need, Open, PersonsAnswers,
     Rejection, Settled, Work, settle_findings,
 };
 use crate::domain::{Answered, RemarkId, SeenRemark, Sha};
@@ -67,7 +68,7 @@ const IS_GONE: &str = "The reviewer doesn't see this any more, so nothing was ch
 #[derive(Clone, PartialEq, Eq)]
 pub(super) struct Comment {
     pub id: RemarkId,
-    pub place: Option<Place>,
+    pub place: Option<FindingPlace>,
     /// `None` if nobody could read them.
     pub words: Option<Said>,
     /// Which text of it these are. `None` if it isn't there.
@@ -143,6 +144,8 @@ pub(super) struct Findings {
     unseen: Vec<RemarkId>,
     /// Comments that the user wants to be fixed.
     wanted: Vec<RemarkId>,
+    /// When the user has said that of a comment or a finding, as far as it is known.
+    wanted_since: HashMap<FindingId, Timestamp>,
     /// What the user leaves as it is.
     left: Vec<FindingId>,
     /// `None` if there are none, or if nobody can read them. Then the next reviewer hears that
@@ -161,8 +164,8 @@ pub(super) struct Findings {
     written: Option<BTreeMap<RemarkId, String>>,
     /// What the user is asked about comments that a colleague has answered.
     questions: Questions,
-    /// The answers that the user has read below the comments that they want fixed.
-    heard: HashMap<RemarkId, Heard>,
+    /// What the user has read of each comment that they have decided about, and below it.
+    read: HashMap<RemarkId, Heard>,
     /// Whether everything could be read.
     pub is_complete: bool,
 }
@@ -192,13 +195,20 @@ impl Findings {
         decisions.retain(|(_, decided)| decided.counts(texts));
         for (id, decided) in &decisions {
             found.answered.push(id.clone());
-            match (&decided.decision, point_of(id)) {
+            let point = point_of(id);
+            if let Open::Remark(remark) = &point {
+                let heard = Heard {
+                    comment: decided.seen.clone(),
+                    ..decided.heard.clone()
+                };
+                found.read.insert(remark.clone(), heard);
+            }
+            if let (Decision::Wants, Some(at)) = (&decided.decision, decided.at) {
+                found.wanted_since.insert(id.clone(), at);
+            }
+            match (&decided.decision, point) {
                 (Decision::Rejects(_), _) => found.left.push(id.clone()),
-                (Decision::Wants, Open::Remark(remark)) => {
-                    let heard = decided.heard.clone();
-                    found.heard.insert(remark.clone(), heard);
-                    found.wanted.push(remark);
-                }
+                (Decision::Wants, Open::Remark(remark)) => found.wanted.push(remark),
                 (Decision::Wants, _) => {}
             }
         }
@@ -219,6 +229,7 @@ impl Findings {
             answered: Vec::new(),
             unseen: Vec::new(),
             wanted: Vec::new(),
+            wanted_since: HashMap::new(),
             left: Vec::new(),
             claims: None,
             texts: Texts::new(),
@@ -227,7 +238,7 @@ impl Findings {
             settled: Vec::new(),
             written: notes.problems.is_empty().then(BTreeMap::new),
             questions: Questions::new(),
-            heard: HashMap::new(),
+            read: HashMap::new(),
             is_complete: notes.problems.is_empty(),
         };
         let mut decisions = Vec::new();
@@ -409,11 +420,12 @@ impl Findings {
         self.written.as_ref()
     }
 
-    /// Without the comments that an answer has settled.
+    /// Without comments that no reviewer has to judge: an answer has settled them, or the user
+    /// has to read them first.
     #[must_use]
-    pub fn without(mut self, settled: &HashSet<&RemarkId>) -> Self {
-        let is_open = |point: &Open| !matches!(point, Open::Remark(id) if settled.contains(id));
-        self.unseen.retain(|id| !settled.contains(id));
+    pub fn without(mut self, comments: &HashSet<&RemarkId>) -> Self {
+        let is_open = |point: &Open| !matches!(point, Open::Remark(id) if comments.contains(id));
+        self.unseen.retain(|id| !comments.contains(id));
         self.lost.retain(|id| is_open(&point_of(id)));
         if let Some(review) = &mut self.review {
             (review.findings).retain(|finding| is_open(&point_of(&finding.id)));
@@ -446,9 +458,17 @@ impl Findings {
         &self.questions
     }
 
-    /// See [`Decided::heard`].
-    pub fn heard(&self) -> &HashMap<RemarkId, Heard> {
-        &self.heard
+    /// What the user has read of the comments that they want fixed. To leave one is no wish:
+    /// once they take that back, they have to be asked before an agent starts for it.
+    pub fn heard(&self) -> HashMap<RemarkId, Heard> {
+        let mut heard = self.read.clone();
+        heard.retain(|comment, _| self.wanted.contains(comment));
+        heard
+    }
+
+    /// Also of those that they have left. A reviewer may know them all.
+    pub fn read_by_user(&self) -> &HashMap<RemarkId, Heard> {
+        &self.read
     }
 
     /// The newest review with all that was said since, if it is about this commit. `None` too
@@ -492,8 +512,7 @@ impl Findings {
     /// question of its own.
     fn called_fixed(&self, work: &Work, head: &Sha) -> Vec<RemarkId> {
         let is_open = |point: &Open| {
-            let is_left = id_of(point).is_some_and(|id| self.left.contains(&id));
-            !is_left && !work.rejected.iter().any(|old| old.point == *point)
+            !self.is_left(point) && !work.rejected.iter().any(|old| old.point == *point)
         };
         let before = self.fixed_before.iter().cloned().map(Open::Remark);
         let points = self.claimed(head).cloned().chain(before);
@@ -513,6 +532,18 @@ impl Findings {
         &self.wanted
     }
 
+    /// Whether the user wants a point to be fixed, or may have said so.
+    pub fn has_wishes(&self) -> bool {
+        let mut answered = self.answered.iter();
+        !self.unread.is_empty() || answered.any(|id| !self.left.contains(id))
+    }
+
+    /// Whether the user has said after `then` that one of these has to be fixed.
+    pub fn is_wanted_since(&self, points: &[Open], then: Timestamp) -> bool {
+        let mut ids = points.iter().filter_map(id_of);
+        ids.any(|id| self.wanted_since.get(&id).is_some_and(|at| *at > then))
+    }
+
     /// What to keep once the writer has given these `answers` about the points that it was
     /// `asked` about. `None` if that says nothing new.
     pub fn claims_note(&self, head: &Sha, asked: &[Open], answers: &[Answer]) -> Option<Note> {
@@ -530,6 +561,10 @@ impl Findings {
             claims.rejected.extend(rejected.cloned());
         }
         for Answer { point, how } in answers {
+            // What a merge lacks is no comment.
+            if id_of(point).is_none() {
+                continue;
+            }
             let point = point.clone();
             match how {
                 Settled::Fixed => claims.points.push(point),
@@ -537,7 +572,7 @@ impl Findings {
                     let reason = reason.clone();
                     claims.rejected.push(Rejection { point, reason });
                 }
-                Settled::Rejected(_) => {}
+                Settled::Rejected(_) | Settled::Changed(_) => {}
             }
         }
         let is_empty = claims.points.is_empty() && claims.rejected.is_empty();
@@ -643,6 +678,30 @@ impl Findings {
         }
     }
 
+    /// All of the newest review, also what is settled by now.
+    pub fn known(&self) -> impl Iterator<Item = (Open, &AiFinding)> {
+        let known = self.review.iter().flat_map(|review| &review.findings);
+        known.map(|finding| (point_of(&finding.id), finding))
+    }
+
+    /// Whether the user leaves it as it is.
+    pub fn is_left(&self, point: &Open) -> bool {
+        id_of(point).is_some_and(|id| self.left.contains(&id))
+    }
+
+    /// What our own reviewer has found, without the comments of others that it was asked about.
+    pub fn own(&self) -> impl Iterator<Item = &AiFinding> {
+        let own = self.known();
+        own.filter_map(|(point, finding)| matches!(point, Open::Finding(_)).then_some(finding))
+    }
+
+    /// `None` if they can't be read.
+    pub fn words_of(&self, point: &Open) -> Option<String> {
+        let (_, finding) = self.known().find(|(known, _)| known == point)?;
+        let words = finding.words.as_str();
+        (words != NOT_THERE).then(|| words.into())
+    }
+
     /// What the user has to read about these points before they settle them.
     pub fn dispute(self, work: &Work, points: &[Open]) -> Dispute {
         let known = self.review.iter().flat_map(|review| &review.findings);
@@ -652,19 +711,30 @@ impl Findings {
             let id = id_of(point);
             let mut known = known.clone();
             let rejection = work.rejected.iter().find(|old| old.point == *point);
-            let finding = known.find(|one| Some(&one.id) == id.as_ref());
+            let question = match point {
+                Open::Remark(remark) => self.questions.get(remark),
+                _ => None,
+            };
+            // The reviewer can have read an older text of the comment than the user is asked
+            // about.
+            let read = self.seen(point);
+            let is_same = question.is_none_or(|it| read.as_ref() == Some(&it.seen));
+            // Nobody keeps which text the writer has rejected. If no reviewer has read this
+            // one and it was changed at some time, the reason can be about an older one.
+            let is_first = read.is_none() && question.is_some_and(|it| it.seen.edited.is_none());
+            let reason = rejection.filter(|_| is_same || is_first);
+            let finding = known.find(|one| is_same && Some(&one.id) == id.as_ref());
             let criterion = finding.and_then(|one| one.criterion.as_ref());
             let mut asked = AskedPoint {
                 point: point.clone(),
                 finding: finding.cloned(),
                 criterion: criterion.and_then(|id| self.words.get(id)).cloned(),
-                reason: rejection.map(|old| old.reason.clone()),
+                reason: reason.map(|old| old.reason.clone()),
                 is_answer_lost: id.as_ref().is_some_and(|id| self.unread.contains(id)),
                 answers: PersonsAnswers::default(),
+                echo: Echo::default(),
             };
-            if let (Open::Remark(remark), Some(id)) = (point, id)
-                && let Some(question) = self.questions.get(remark)
-            {
+            if let (Some(question), Some(id)) = (question, id) {
                 question.add_to(&mut asked, id);
             }
             asked

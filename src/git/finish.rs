@@ -17,10 +17,11 @@ use super::error::GitError;
 use super::half_merge::{HalfMerge, drop_note};
 use super::lacking::lacking;
 use super::markers::marked;
+use super::missing::MissingChange;
 use super::refused::{Doubtful, Refused};
 use super::repo::Commit;
 use super::stand_in::StandIn;
-use super::state::leads_to;
+use super::state::{check_idle, leads_to};
 use super::switch::switch;
 use super::tree::{Files, Purpose, tree_of};
 use super::undo::look_anew;
@@ -63,6 +64,8 @@ impl WorkFolders {
         }
         let files = self.files_now(&own, folder, Some(&half), &Purpose::Commit);
         let files = files.await?;
+        self.refuse_copies_in(&own, folder, &tip, Some(main), &files.tree)
+            .await?;
         agreed.check_tested(&files.tree)?;
         let by_main = check_solved(&own, &half, &files, [since, &tip], agreed).await?;
         let commit = self.end(&own, folder, &half, &files, tip).await?;
@@ -71,6 +74,21 @@ impl WorkFolders {
         drop_note(&own, folder).await?;
         let done = self.done(&own, commit, None, files).await?;
         Ok(Committed { rescued, ..done })
+    }
+
+    /// What the solution of the conflicts lacks of main as the files are now. Nothing if no
+    /// merge waits here. [`WorkFolders::finish_merge`] refuses the merge for the same.
+    pub async fn lost_in_merge(&self, folder: &WorkFolder) -> Result<Vec<MissingChange>, GitError> {
+        let _lock = self.enter(folder).await?;
+        check_idle(&folder.data()).await?;
+        self.take_over(folder).await?;
+        let own = StandIn::of_folder(&self.store, &folder.path).await?;
+        let Some(half) = self.waiting(&own, folder).await? else {
+            return Ok(Vec::new());
+        };
+        // Git compares their content, so it isn't enough to look at the files.
+        let files = self.files_now(&own, folder, Some(&half), &Purpose::Commit);
+        lacking(&own, &half, &files.await?.tree).await
     }
 
     /// Nothing waits here, so the merge is either done or never began.

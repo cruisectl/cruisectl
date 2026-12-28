@@ -8,32 +8,38 @@ use tokio::task::JoinSet;
 use tokio::time::timeout;
 
 use super::Host;
+use super::live::preparing;
 use super::reviewer::review_after;
 use super::settings::copilot_effort;
 use super::sources::tells_everybody;
+use crate::agent::agent_programs;
 use crate::ai::Program;
 use crate::clean::clean;
 use crate::config::{AgentEntry, Config, DEFAULT_BRANCH, MissingRepo, RepoConfig};
 use crate::domain::review::{Decision, Said};
-use crate::domain::work::{HandOver, OwnWords, UserWish, Wish, WorkId, WorkRequest};
-use crate::domain::{Story, StoryKey};
+use crate::domain::work::{HandOver, Noted, Open, OwnWords, UserWish, Wish, WorkId, WorkRequest};
+use crate::domain::{IssueGap, LineRemark, Story, StoryKey, StoryService};
 use crate::engine::Engine;
 use crate::engine::text::missing;
 use crate::engine::works::{MOVED_ON, NewWork};
-use crate::git::branch_name;
+use crate::git::{branch_name, up_to_key};
 use crate::protocol::ActionOutcome;
 use crate::store::Beside;
 
 const ONLY_A_DEMO: &str = "In the demo, no agent builds a story for real. Nothing was changed.";
 const OTHER_ACCOUNT: &str =
     "The account changed, so no agent has begun. Close the form and press s to see it again.";
-const OTHER_OFFER: &str = "The branch, an agent or a model changed, so no agent has begun. Close the form and press s to see it again.";
+const OTHER_OFFER: &str = "Something on the form is different by now, so no agent has begun. Close it and press s to see it again.";
 const GIVEN: &str = "The agent gets this comment.";
+const OTHER_NOTES: &str = "Your notes have changed since, so the agent got nothing. Press Ctrl+s \
+    to see them as they are now.";
+const OLDER_NOTES: &str = "The code has changed since you looked, so it checks first whether \
+    everything still fits.";
+const STILL_LISTED: &str = "That isn't saved in your list of notes yet, so they can be there \
+    again after a restart.";
 const NO_REASON: &str = "Write why this is fine.";
 /// How long the user waits for GitHub when they hand a story over.
 const ABOUT_LIMIT: Duration = Duration::from_secs(10);
-/// The programs that can do a step of a work without anybody beside them.
-const ABLE: [Program; 2] = [Program::Claude, Program::OpenCode];
 
 impl Engine {
     /// Counts once this returns, also after a crash. The user sees it by then.
@@ -43,7 +49,7 @@ impl Engine {
         };
         let nothing_to_say = |()| String::new();
         let result = match request {
-            WorkRequest::Start(order) => self.hand_over(&host, order).await,
+            WorkRequest::Start(order) => self.hand_over(&host, *order).await,
             WorkRequest::Move { work, place } => {
                 host.works.move_to(work, place).await.map(nothing_to_say)
             }
@@ -60,10 +66,15 @@ impl Engine {
                 match may_act {
                     _ if is_new => Err(MOVED_ON.into()),
                     Err(why) => Err(why.into()),
-                    Ok(()) => {
-                        let told = host.pass_on(work, seen, what).await;
-                        told.map(|()| said.into())
-                    }
+                    Ok(()) => match what {
+                        UserWish::SendNotes { text, notes } => {
+                            self.send_notes(&host, work, seen, text, notes).await
+                        }
+                        what => {
+                            let told = host.pass_on(work, seen, what).await;
+                            told.map(|()| said.into())
+                        }
+                    },
                 }
             }
         };
@@ -71,7 +82,46 @@ impl Engine {
         result.map_or_else(ActionOutcome::Failed, ActionOutcome::Done)
     }
 
+    /// The notes stay on the list of the user until the work has them on the disk. If the
+    /// engine ends in between, they are there twice, but none is lost.
+    async fn send_notes(
+        &self,
+        host: &Host,
+        work: WorkId,
+        seen: Timestamp,
+        text: String,
+        notes: Vec<Noted>,
+    ) -> Result<String, String> {
+        let mut states = host.works.states().into_iter();
+        let its = states.find(|state| state.saved.work.id == work);
+        let its = its.map(|state| state.saved.work);
+        let is_ahead = |one: &Noted| its.as_ref().is_some_and(|work| work.is_ahead_of(one));
+        let is_older = notes.iter().any(is_ahead);
+        let pr = its.and_then(|work| work.pr);
+        let own: Vec<LineRemark> = notes.iter().map(|one| one.note.clone()).collect();
+        if let Some(pr) = &pr
+            && !self.lock().has_notes(pr, &own)
+        {
+            return Err(OTHER_NOTES.into());
+        }
+        let wish = UserWish::SendNotes { text, notes };
+        host.pass_on(work, seen, wish).await?;
+        let is_saved = match &pr {
+            Some(pr) => self.drop_notes(pr, &own).await,
+            None => true,
+        };
+        let given = match own.len() {
+            1 => "The agent has your note now.".into(),
+            count => format!("The agent has your {count} notes now."),
+        };
+        let older = is_older.then_some(OLDER_NOTES);
+        let listed = (!is_saved).then_some(STILL_LISTED);
+        let said = [older, listed].into_iter().flatten();
+        Ok(said.fold(given, |said, more| format!("{said} {more}")))
+    }
+
     async fn hand_over(&self, host: &Host, order: HandOver) -> Result<String, String> {
+        self.starts_agents()?;
         let config = self.loop_settings(host).await?;
         let repo = repo_of(&config, &order.repo, &order.story)?;
         let agent = agent_of(&config, repo, order.agent.as_deref())?;
@@ -90,23 +140,32 @@ impl Engine {
         if let Some(why) = found.not_alone {
             return Err(why);
         }
-        let is_as_seen = branch == order.branch
+        let start = up_to_key(&repo.branch);
+        // A branch that is there already needs no setting, so a mistake in that stops nothing.
+        let up_to_key = branch_of(&name, start, &story, hides).unwrap_or_else(|_| branch.clone());
+        let is_as_seen = order.prepare.tells(&preparing(live, repo).await)
+            && branch == order.branch
             && model == order.model
             && reviewer == order.reviewer
             && copilot_effort(&config, &name).is_some() == order.asks_copilot;
         if !is_as_seen {
             return Err(OTHER_OFFER.into());
         }
+        let files = order.prepare.files.into_iter();
+        let known_secrets = files.filter(|file| file.may_be_secret);
         let new = NewWork {
             story: story.key,
             repo: name,
             branch,
+            up_to_key,
             beside: Beside {
                 account: order.account,
                 agent: Some(agent.clone()),
                 me: order.me,
                 kind: Some(story.kind),
                 words,
+                only_here: order.only_here,
+                known_secrets: known_secrets.map(|file| file.path).collect(),
                 ..Beside::default()
             },
         };
@@ -139,6 +198,14 @@ impl Engine {
         looks.join_all().await.into_iter().flatten().collect()
     }
 
+    /// Whether agents can work on the stories at all, also those in a terminal.
+    pub(super) fn starts_agents(&self) -> Result<(), String> {
+        match self.lock().service() {
+            StoryService::Jira => Ok(()),
+            StoryService::GitHub => Err(IssueGap::Agents.why().into()),
+        }
+    }
+
     /// The story, if the user still has the accounts that they saw.
     fn story_for(&self, order: &HandOver) -> Result<Story, String> {
         let state = self.lock();
@@ -154,8 +221,13 @@ impl Engine {
 }
 
 /// The key is no secret, and without it nobody would find the story again.
-pub(super) fn branch_of(pattern: &str, story: &Story, hides_title: bool) -> Result<String, String> {
-    let name = |pattern, title| branch_name(pattern, &story.key, title, &story.kind);
+pub(super) fn branch_of(
+    repo: &str,
+    pattern: &str,
+    story: &Story,
+    hides_title: bool,
+) -> Result<String, String> {
+    let name = |pattern, title| branch_name(repo, pattern, &story.key, title, &story.kind);
     let branch = if hides_title {
         // The pattern can have nothing but the title.
         name(pattern, "").or_else(|_| name(DEFAULT_BRANCH, ""))
@@ -210,17 +282,27 @@ impl Host {
                 }
                 return self.works.accept(work, checks, reason).await;
             }
+            // It is only between the user and the agent, so it needs no reason.
+            UserWish::Decide { point, leave } if matches!(*point, Open::Noted { .. }) => {
+                Wish::Decide {
+                    point: *point,
+                    is_wanted: leave.is_none(),
+                }
+            }
             UserWish::Decide { point, leave } => {
                 let decision = match leave {
                     None => Decision::Wants,
                     Some(reason) => Decision::Rejects(Said::of(&reason).ok_or(NO_REASON)?),
                 };
-                return self.works.decide(work, point, decision).await;
+                return self.works.decide(work, *point, decision).await;
             }
             UserWish::Undo => Wish::Undo,
             UserWish::AskCopilot => Wish::AskCopilot,
             UserWish::WithoutCopilot => Wish::WithoutCopilot,
             UserWish::SendBack(text) => Wish::SendBack(text),
+            UserWish::SendNotes { text, notes } => {
+                return self.works.send_notes(work, text, notes).await;
+            }
             UserWish::Pick(comment) => return self.works.pick(work, comment).await,
             UserWish::Drop => Wish::Drop,
             UserWish::Forget { left } => {
@@ -242,7 +324,7 @@ fn repo_of<'a>(config: &'a Config, name: &str, story: &StoryKey) -> Result<&'a R
 }
 
 /// A folder of a repo and the agents that may see the code there.
-pub(super) type Folder<'a> = (String, &'a [AgentEntry]);
+pub(in crate::engine) type Folder<'a> = (String, &'a [AgentEntry]);
 
 fn may_see((_, agents): &Folder<'_>, agent: &str) -> bool {
     agents.iter().any(|entry| entry.name == agent)
@@ -311,13 +393,17 @@ pub(super) fn is_for(projects: &[String], story: &StoryKey) -> bool {
 }
 
 /// All folders of a repo, also those that are missing right now.
-pub(super) fn folders_of<'a>(config: &'a Config, name: &str) -> Vec<Folder<'a>> {
+pub(in crate::engine) fn folders_of<'a>(config: &'a Config, name: &str) -> Vec<Folder<'a>> {
     let there = repos_of(config, name);
     let there = there.map(|repo| (repo.path.display().to_string(), &*repo.agents));
-    let missing = config.missing_repos.iter();
-    let missing = missing.filter(|other| other.github.eq_ignore_ascii_case(name));
+    let missing = missing_of(config, name);
     let missing = missing.map(|other| (other.folder.clone(), &*other.agents));
     there.chain(missing).collect()
+}
+
+fn missing_of<'a>(config: &'a Config, name: &str) -> impl Iterator<Item = &'a MissingRepo> {
+    let missing = config.missing_repos.iter();
+    missing.filter(|other| other.github.eq_ignore_ascii_case(name))
 }
 
 /// The program for the work. It may see the code only if the user has said so for every
@@ -328,26 +414,42 @@ pub(super) fn agent_of(
     wanted: Option<&str>,
 ) -> Result<String, String> {
     let name = repo.github.as_deref().unwrap_or_default();
-    let repos = repos_of(config, name);
-    let named: Vec<&str> = repos.filter_map(|x| x.agent.as_deref()).collect();
-    let folders = folders_of(config, name);
+    let named = match wanted {
+        Some(agent) => Some(agent),
+        None => named_agent(config, name)?,
+    };
+    let agent = match named {
+        Some(agent) => agent,
+        None => only_agent(&clean(name), &folders_of(config, name))?,
+    };
+    may_work(config, repo, agent)?;
+    program_of(agent).map(|program| program.command().into())
+}
 
-    let github = clean(name);
-    let agent = match (wanted, &named[..]) {
-        (Some(agent), _) => agent,
-        (None, []) => only_agent(&github, &folders)?,
-        (None, [first, rest @ ..]) if rest.iter().all(|other| other == first) => first,
-        (None, _) => {
-            return Err(format!(
-                "Your settings name several agents for {github}. Name the same \"agent\" in all \
-                 folders of it."
-            ));
-        }
-    };
+/// The one that the settings name for the work in this repo. It can be one that can't start. A
+/// folder that is missing counts too, or a disk that isn't connected would change the choice.
+pub(super) fn named_agent<'a>(config: &'a Config, name: &str) -> Result<Option<&'a str>, String> {
+    let there = repos_of(config, name).map(|repo| &repo.agent);
+    let missing = missing_of(config, name).map(|repo| &repo.agent);
+    let mut named = there.chain(missing).filter_map(Option::as_deref);
+    let first = named.next();
+    if named.all(|other| Some(other) == first) {
+        return Ok(first);
+    }
+    Err(format!(
+        "Your settings name several agents for {}. Name the same \"agent\" in all folders of it.",
+        clean(name)
+    ))
+}
+
+/// Whether every folder of the repo allows this agent, also one that only works in a terminal.
+pub(super) fn may_work(config: &Config, repo: &RepoConfig, agent: &str) -> Result<(), String> {
+    let name = repo.github.as_deref().unwrap_or_default();
+    let folders = folders_of(config, name);
     let Some((folder, _)) = folders.iter().find(|folder| !may_see(folder, agent)) else {
-        return program_of(agent).map(|program| program.command().into());
+        return Ok(());
     };
-    let (agent, folder) = (clean(agent), clean(folder));
+    let (agent, folder, github) = (clean(agent), clean(folder), clean(name));
     let place = if folders.len() == 1 {
         github
     } else {
@@ -360,17 +462,21 @@ pub(super) fn agent_of(
 
 /// The program with this name in the settings, if it can work by itself.
 pub(super) fn program_of(agent: &str) -> Result<Program, String> {
-    let mut able = ABLE.into_iter();
-    able.find(|program| program.command() == agent)
+    agent_programs()
+        .find(|program| program.command() == agent)
         .ok_or_else(|| {
-            let able = ABLE.map(Program::command).join(" or ");
+            let able: Vec<_> = agent_programs().map(Program::command).collect();
+            let able = match able.split_last() {
+                Some((last, first)) => format!("{} or {last}", first.join(", ")),
+                None => "no program".into(),
+            };
             let agent = clean(agent);
             format!("{agent} can't work on a story by itself yet, only {able} can.")
         })
 }
 
 /// The model for an agent that may work there, or `None` for the usual one of the
-/// program, which `OpenCode` doesn't have. Every folder of the repo has to allow it.
+/// program, which one with providers doesn't have. Every folder of the repo has to allow it.
 pub(super) fn model_of(
     config: &Config,
     repo: &RepoConfig,
@@ -386,8 +492,8 @@ pub(super) fn model_of(
         let mut folders = folders.iter();
         folders.all(|(_, agents)| agents.iter().any(|one| one.allows(&entry)))
     };
-    let is_opencode = agent == Program::OpenCode.command();
-    if !is_opencode && allows(None) {
+    let needs_model = Program::named(agent).is_some_and(Program::has_providers);
+    if !needs_model && allows(None) {
         return Ok(None);
     }
     let named = folders.iter().flat_map(|(_, agents)| *agents);
@@ -399,7 +505,7 @@ pub(super) fn model_of(
     match named[..] {
         [only] => Ok(Some(only.into())),
         _ => {
-            let example = if is_opencode {
+            let example = if needs_model {
                 "opencode: anthropic/claude-sonnet-5"
             } else {
                 "claude: opus"

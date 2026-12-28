@@ -25,9 +25,9 @@ impl Tab {
         self.with_borders(root)
     }
 
-    /// Moves a border, as given by [`hit`](Self::hit), to the cell of the mouse
-    /// or as near as it can. It pushes other borders along where panes have
-    /// their smallest size. A border that isn't shown, or has other panes beside
+    /// Moves a border, one of [`Layout::borders`](super::Layout::borders), to the cell
+    /// of the mouse or as near as it can. It pushes other borders along where panes
+    /// have their smallest size. A border that isn't shown, or has other panes beside
     /// it by now, doesn't move.
     ///
     /// The same `border` can be used until the mouse button is released.

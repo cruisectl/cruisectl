@@ -38,7 +38,8 @@ impl WorkFolders {
     /// [`Refused::MergeWaits`], also if someone else has ended it and nobody has
     /// looked at the files yet. If the commit has marks of a conflict that main
     /// doesn't have, it is [`Refused::Markers`], apart from the `examples` that
-    /// the user has agreed to.
+    /// the user has agreed to. If any commit that is new there has a copy of a file
+    /// that Git ignores, it is [`Refused::Given`].
     ///
     /// If the remote has rewritten another branch that this one is based on, it
     /// is [`GitError::Removed`]: the push would bring the old commits back. If it
@@ -111,6 +112,7 @@ impl WorkFolders {
                 return Err(GitError::Rejected(why.to_string()));
             }
         }
+        self.refuse_copies_up_to(own, folder, commit).await?;
         self.check_marks(own, commit, examples).await?;
         let known = self.store.without_known().await?;
         self.check_removed(own, folder, commit, &known, agreed)

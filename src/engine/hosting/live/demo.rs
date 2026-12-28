@@ -10,7 +10,7 @@ use crate::ai::Program;
 use crate::config::DEFAULT_BRANCH;
 use crate::domain::{
     AgentAnswer, AgentKind, AgentOffer, AgentRepo, AgentRequest, AgentStart, JiraAccount, OpenWork,
-    StoryKey,
+    Preparing, StoryKey,
 };
 use crate::engine::Engine;
 use crate::engine::sessions::NewSession;
@@ -19,7 +19,8 @@ use crate::store::Program as Runs;
 use crate::terminal::{Colors, Size};
 
 const ONLY_LIVE: &str = "In the demo, no agent works by itself.";
-const NO_CONVERSATION: &str = "In the demo, no agent goes on with a conversation.";
+const NO_CONVERSATION: &str = "In the demo, no agent goes on with a conversation. Start a new \
+                               one for the story instead.";
 /// Long enough to see that it starts.
 const TIME: Duration = Duration::from_millis(800);
 
@@ -36,7 +37,9 @@ impl Engine {
                 Ok(AgentAnswer::Offer(Box::new(offer)))
             }
             AgentRequest::Start(start) => self.play(account, *start, screen).await,
-            AgentRequest::Resume(_) => Err(NO_CONVERSATION.into()),
+            AgentRequest::Resume(_) | AgentRequest::ResumeAfterSetup { .. } => {
+                Err(NO_CONVERSATION.into())
+            }
             // The scripts change no files.
             AgentRequest::OpenWork(_) => Ok(AgentAnswer::OpenWork(OpenWork::default())),
         }
@@ -48,8 +51,10 @@ impl Engine {
         key: &StoryKey,
     ) -> Result<AgentOffer, String> {
         let story = self.story_on_board(account, key)?;
-        let branch = branch_name(DEFAULT_BRANCH, key, &story.title, &story.kind);
-        let branch = branch.map_err(|error| error.to_string());
+        let branch = |repo: &str| {
+            let branch = branch_name(repo, DEFAULT_BRANCH, key, &story.title, &story.kind);
+            branch.map_err(|error| error.to_string())
+        };
         let claude = AgentKind {
             id: Program::Claude.command().into(),
             name: Program::Claude.name().into(),
@@ -58,11 +63,13 @@ impl Engine {
             by_itself: Err(ONLY_LIVE.into()),
         };
         let repo = |name: String| AgentRepo {
+            branch: branch(&name),
             name,
-            branch: branch.clone(),
             agents: vec![claude.clone()],
+            passed_over: None,
             has_tests: false,
             asks_copilot: false,
+            prepare: Preparing::default(),
         };
         let names: Vec<_> = {
             let snapshot = self.updates().borrow();

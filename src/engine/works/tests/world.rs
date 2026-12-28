@@ -88,12 +88,19 @@ pub struct Plan {
     pub has_moved_main: bool,
     /// GitHub makes the next deed, but its answer gets lost.
     pub loses_answer: bool,
+    /// The model that the settings name for agents.
+    pub model: Option<String>,
     /// Agents go on until somebody stops them.
     pub is_endless: bool,
     /// The main branch merges without a conflict.
     pub merges_cleanly: bool,
+    /// The solution of a conflict has to have this.
+    pub main_wants: Option<String>,
+    pub is_lost_unread: bool,
     /// The conversation is gone when an agent wants to go on with it.
     pub loses_conversation: bool,
+    /// The program of the next agent doesn't start, as with a wrong name of a model.
+    pub has_no_start: bool,
     /// Nobody can tell whether a program of the last engine still runs.
     pub is_loud: bool,
     /// The agent changes nothing and is stopped by the limit of its provider.
@@ -122,6 +129,8 @@ pub struct Plan {
     pub hides_texts: bool,
     /// How the next looks at these texts end, the last one first.
     pub bad_texts: Vec<PortError>,
+    /// After so many times, GitHub hides them.
+    pub shows_texts: Option<usize>,
     /// GitHub names a pull request, but doesn't show it.
     pub hides_prs: bool,
     /// So many pushes are refused by a hook of the repo.
@@ -132,10 +141,16 @@ pub struct Plan {
     pub failed_jobs: usize,
     /// Git can't read the commits.
     pub has_no_commits: bool,
+    /// Git hangs for a minute when somebody looks for one of these files in a commit.
+    pub slow_files: Vec<String>,
     /// Nobody can look where the work folder is, and it takes so long to find that out.
     pub hides_folder_for: Option<Duration>,
     /// How long it takes to read the facts, if not a moment.
     pub facts_take: Option<Duration>,
+    /// How long each push takes, if not a moment.
+    pub push_takes: Option<Duration>,
+    /// How long it takes to look for tests in a commit, if not a moment.
+    pub tests_take: Option<Duration>,
     /// The next look for a deed gets this answer.
     pub bad_look: Option<PortError>,
     /// The next look at a pull request gets this answer.
@@ -146,6 +161,10 @@ pub struct Plan {
     pub changed_checks: Vec<String>,
     /// Somebody has given all pull requests another target.
     pub has_other_base: bool,
+    /// The criteria of every story, for pages of proofs.
+    pub criteria: Vec<String>,
+    /// It takes a moment to find the message of a commit.
+    pub has_slow_messages: bool,
     /// The message of all commits, if it isn't the usual one.
     pub message: Option<String>,
     /// Our tests fail until the files have this.
@@ -154,6 +173,8 @@ pub struct Plan {
     pub blocked: Option<String>,
     /// The settings name no tests.
     pub has_no_tests: bool,
+    /// What the setup of the folder comes to, if the settings name one.
+    pub setup: Option<Result<Readied, Failure>>,
     /// The guide on the main branch.
     pub guide: Guide,
     /// The template of the main branch for pull requests.
@@ -165,6 +186,12 @@ pub struct Plan {
     /// How each look at the repo ends, while the rest arrives.
     pub bad_repo: Option<PortError>,
     pub hides_places: bool,
+    /// Agents put their login into a file.
+    pub agents_leak: bool,
+    /// The login that agents of all works had.
+    pub agents_login: Option<&'static str>,
+    /// Nobody knows that login any more.
+    pub hides_logins: bool,
     /// The settings don't know the repo any more.
     pub lacks_repo: bool,
     /// The first check hasn't ended yet.
@@ -199,8 +226,12 @@ pub struct Plan {
     pub bad_looks: Vec<PortError>,
     /// The failed check is a whole run, not one of its jobs.
     pub is_check_whole_run: bool,
+    /// The check of another service.
+    pub elsewhere: Option<Check>,
     /// The checks that a pull request shows, if they aren't those of the facts.
     pub checks: Option<Vec<Check>>,
+    /// What stands in the file of the work, if it matters.
+    pub code: Option<String>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -219,6 +250,8 @@ pub struct People {
     pub hides_talk: bool,
 }
 
+type AtPlace = Box<dyn FnMut(&str) + Send>;
+
 #[derive(Default)]
 pub struct Truth {
     pub plan: Plan,
@@ -226,10 +259,20 @@ pub struct Truth {
     pub remote: BTreeMap<String, Commit>,
     pub prs: Vec<FakePr>,
     pub attempts: BTreeMap<u64, u32>,
+    /// How often a setup began.
+    pub setups: usize,
+    /// How often the user knew that a setup had undone something.
+    pub told_of_lost: usize,
+    /// What the last setup was told.
+    pub known_secrets: Vec<String>,
     /// What this computer knows of the comments.
     pub answers: HashMap<RemarkId, OwnAnswer>,
     /// Each change of them that the works have made, in its order.
     pub answered: Vec<(RemarkId, Option<OwnAnswer>)>,
+    /// The comments that the works have read, in their order.
+    pub heard: Vec<(u64, PrId, Talk)>,
+    /// How often somebody has logged in to GitHub. It happens during each look at a talk.
+    pub logins: u64,
     /// The title that each run of the check for titles has seen.
     pub seen_titles: BTreeMap<u64, String>,
     /// What was read of GitHub because it is too long for the facts.
@@ -244,15 +287,25 @@ pub struct Truth {
     pub efforts: Vec<Effort>,
     /// What each conversation has cost.
     pub prices: HashMap<Uuid, u64>,
+    /// The user has a rebase under way in each folder.
+    pub is_rebasing: bool,
+    /// The user has a terminal open in each folder.
+    pub has_visitor: bool,
     /// The steps that agents did.
     pub runs: Vec<(WorkId, String)>,
     /// The places that agents got and that nobody has given back.
     pub places: usize,
+    /// Happens while an agent gets the folder with this name ready.
+    pub at_place: Option<AtPlace>,
     /// How often old things were cleaned up.
     pub cleaned: usize,
     pub agents: usize,
     pub most_agents: usize,
     pub looks: usize,
+    /// How often somebody looked for tests in the files of a commit.
+    pub test_looks: usize,
+    /// How often somebody asked which commit came first.
+    pub history_looks: usize,
     pub most_looks: usize,
 }
 

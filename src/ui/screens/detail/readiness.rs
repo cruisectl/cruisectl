@@ -1,27 +1,29 @@
 //! Whether a story can be started, who says so, and what is still open.
 
+use crate::ui::signs;
 use ratatui::style::Style;
 use ratatui::text::Span;
 
 use super::doc::Doc;
 use crate::domain::{Holds, Readiness, ReadyBy, Story, StoryMark};
 use crate::ui::text::clean;
-use crate::ui::theme::Theme;
+use crate::ui::theme::{Theme, Tone};
 
 /// The story is read whenever it is open.
 const SOON: &str = "Once the whole story is read, you see whether that still counts.";
 
-/// The row in the overview.
-pub fn row(story: &Story, theme: Theme) -> (String, Style) {
+/// The row in the overview, without a sign if nobody has checked it.
+pub fn row(story: &Story) -> Option<((&'static str, Tone), String)> {
     let says = |mark: &StoryMark| format!(" ({})", who(&mark.by));
     let by = story.mark.as_deref().map(says).unwrap_or_default();
-    match (&story.readiness, story.mark.as_deref()) {
-        (Readiness::Ready, _) => (format!("✓ Ready{by}"), theme.good()),
-        (Readiness::Unclear(why), _) => (format!("! Unclear{by}: {why}"), theme.warning()),
-        (Readiness::TooBig(why), _) => (format!("! Too big{by}: {why}"), theme.warning()),
-        (Readiness::Unknown, Some(mark)) => (format!("? {}", doubt(mark)), theme.warning()),
-        (Readiness::Unknown, None) => ("Not checked yet".into(), Style::new()),
-    }
+    let look = (signs::LOOK, Tone::Ask);
+    Some(match (&story.readiness, story.mark.as_deref()) {
+        (Readiness::Ready, _) => ((signs::DONE, Tone::Good), format!("Ready{by}")),
+        (Readiness::Unclear(why), _) => (look, format!("Unclear{by}: {why}")),
+        (Readiness::TooBig(why), _) => (look, format!("Too big{by}: {why}")),
+        (Readiness::Unknown, Some(mark)) => ((signs::UNSURE, Tone::Ask), doubt(mark)),
+        (Readiness::Unknown, None) => return None,
+    })
 }
 
 fn who(by: &ReadyBy) -> String {
@@ -57,7 +59,11 @@ pub fn draw(doc: &mut Doc, story: &Story, theme: Theme) {
     let style = theme.warning().bold();
     doc.part("readiness");
     if let Some(old) = old {
-        doc.wrapped(Span::raw(""), &format!("? {}", doubt(old)), style);
+        doc.wrapped(
+            Span::raw(""),
+            &format!("{} {}", signs::UNSURE, doubt(old)),
+            style,
+        );
         doc.gap();
     }
     let answer = old.map_or(&story.readiness, |old| &old.answer.readiness);
@@ -66,8 +72,9 @@ pub fn draw(doc: &mut Doc, story: &Story, theme: Theme) {
         Readiness::Unclear(why) => ("Unclear", why),
         Readiness::TooBig(why) => ("Too big", why),
         Readiness::Ready if old.is_none() && by.is_some() => {
-            let ready = Span::styled("✓ Ready", theme.good());
-            doc.line([ready].into_iter().chain(by).collect());
+            let sign = Span::styled(format!("{} ", signs::DONE), theme.good());
+            let ready = [sign, Span::raw("Ready")].into_iter();
+            doc.line(ready.chain(by).collect());
             doc.gap();
             return;
         }
@@ -75,7 +82,7 @@ pub fn draw(doc: &mut Doc, story: &Story, theme: Theme) {
     };
     let heading = match old {
         Some(_) => doc.dim(format!("Before: {}", heading.to_lowercase())),
-        None => Span::styled(format!("! {heading}"), style),
+        None => Span::styled(format!("{} {heading}", signs::LOOK), style),
     };
     doc.line([heading].into_iter().chain(by).collect());
     doc.prose(0, why);
@@ -83,7 +90,11 @@ pub fn draw(doc: &mut Doc, story: &Story, theme: Theme) {
     if !questions.is_empty() {
         doc.gap();
         let is_asked = mark.is_some_and(|mark| mark.is_asked);
-        let asked = if is_asked { "asked in Jira" } else { "" };
+        let asked = match (is_asked, &story.on_github) {
+            (false, _) => "",
+            (true, None) => "asked in Jira",
+            (true, Some(_)) => "asked on GitHub",
+        };
         doc.heading("Open questions", asked);
     }
     for (number, question) in (1..).zip(questions) {

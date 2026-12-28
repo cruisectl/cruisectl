@@ -41,8 +41,13 @@ pub(super) fn failed(error: GitError) -> Failure {
             brought_back(&branches)
         ),
         GitError::Refused(Refused::Rewritten(commit)) => format!(
-            "The branch was rewritten: the commit {commit} is no longer part of it. Put it \
-             back{OR_DROP}"
+            "The branch was rewritten: the commit {commit} is no longer part of it. To put it \
+             back and keep your files, run \"git reset --soft {commit}\" in the work \
+             folder{OR_DROP}"
+        ),
+        GitError::Refused(Refused::Doubts(_)) => format!(
+            "{error} You can't agree to them here, so take them out of the work folder or let \
+             Git ignore them{OR_DROP}"
         ),
         // The next try undoes the merge first.
         GitError::Refused(Refused::Unfinished(why)) => format!(
@@ -85,6 +90,7 @@ fn may_pass(error: &GitError) -> bool {
             | GitError::PushCut(_)
             | GitError::InUse(_)
             | GitError::AlreadyWorking
+            | GitError::PortsBusy
             | GitError::Busy(Busy::GitRunning)
             | GitError::Refused(Refused::Touched(_) | Refused::MergeCutOff)
             | GitError::Rejected(_)

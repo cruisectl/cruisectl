@@ -10,8 +10,10 @@ use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tokio::time::timeout;
+use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
+use super::carry_out::stopped;
 use super::deeds::{Answered, Asked, ask, github_failed, me};
 use super::outside::Failure;
 use super::shelf::Hub;
@@ -163,6 +165,18 @@ impl Kept {
         draft.or(self.title.as_ref()).cloned()
     }
 
+    /// Whether our part of this description is still as we wrote it. No other text of ours can
+    /// replace it otherwise. If nobody knows yet whether the last one has arrived, it may be
+    /// that one too.
+    pub fn is_ours(&self, description: &str) -> bool {
+        let Ok(part) = own_part(description) else {
+            return false;
+        };
+        let part = part_hash(part);
+        let draft = self.draft.as_ref().map(|draft| draft.text.hash());
+        self.part == part || draft == Some(part)
+    }
+
     fn draft_for(&self, record: &StepRecord) -> Option<&Draft> {
         let draft = self.draft.as_ref();
         draft.filter(|draft| draft.step == record.id)
@@ -197,14 +211,20 @@ impl Kept {
     }
 }
 
-/// The deed for a step that writes a text, once that is saved.
+/// The deed for a step that writes a text, once that is saved. The text can wait for minutes, so
+/// it ends with `stop`.
 pub(super) async fn prepare(
     hub: &Hub,
     saved: &SavedWork,
     record: &StepRecord,
+    stop: &CancellationToken,
 ) -> Result<(Asked, Kept), Failure> {
     let kept = Kept::read(hub, saved).await?;
-    let mut asked = ask(hub, saved, record).await?;
+    let mut asked = tokio::select! {
+        biased;
+        () = stop.cancelled() => return Err(stopped()),
+        asked = ask(hub, saved, record) => asked?,
+    };
     let part = known_part(hub, saved, &kept).await?;
     if let LoopDeed::Describe { was, .. } = &mut asked.deed {
         was.clone_from(&part);
@@ -281,7 +301,11 @@ pub(super) async fn sought(
     {
         let me = me(saved)?;
         return Ok(Some(Sought {
-            asked: Asked { me, deed },
+            asked: Asked {
+                me,
+                deed,
+                criteria: None,
+            },
             since: draft.since,
             is_unsent: draft.is_unsent,
         }));
@@ -380,6 +404,22 @@ mod tests {
         };
         assert_eq!(after(Answered::Failed(failure)), Some(before));
         assert_eq!(after(Answered::Unclear), None);
+    }
+
+    #[test]
+    fn only_a_part_that_we_wrote_is_ours() {
+        let with = |part: &str| crate::domain::pr_text::add_part("Of others.", part);
+        let kept = Kept {
+            part: part_hash("before"),
+            title: None,
+            draft: Some(draft("now")),
+        };
+        for (part, is_ours) in [("before", true), ("now", true), ("Of somebody", false)] {
+            let description = with(part).expect("a place");
+            assert_eq!(kept.is_ours(&description), is_ours, "{part}");
+        }
+        assert!(!kept.is_ours("Of others."));
+        assert!(!Kept::default().is_ours("Of others."));
     }
 
     /// Then whatever is in the description looks like the words of somebody else.

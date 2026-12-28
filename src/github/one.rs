@@ -6,8 +6,9 @@ use jiff::Timestamp;
 use serde::Deserialize;
 use serde_json::json;
 
+use super::answer::{GitHubAnswer, Missing};
 use super::error::Failed;
-use super::found::{Found, Missing};
+use super::named_issues::CLOSES;
 use super::prs::checks::{Checks, Context, Suite, may_go_on, of_contexts, of_suite};
 use super::prs::{
     About, Account, Answer, Listed, Mark, Node, Oid, PageInfo, context, denied, is_not_found,
@@ -15,7 +16,8 @@ use super::prs::{
 };
 use super::reader::Reader;
 use crate::domain::{
-    AiRemark, Check, Gap, Person, PrId, RemarkHead, Repeat, Review, UNREAD_PR, UNREAD_REVIEWS,
+    AiRemark, Check, Gap, Person, PrId, RemarkHead, Repeat, Review, UNREAD_CHECKS, UNREAD_PR,
+    UNREAD_REVIEWS,
 };
 use said::{Around, Comment, Said, Thread, Written, lists_of_said, who};
 
@@ -35,7 +37,7 @@ macro_rules! whole_pr {
         concat!(
             "query WholePr(
   $owner: String!, $name: String!, $number: Int!, $first: Int!
-  $isFirst: Boolean!, $signatures: Boolean!
+  $isFirst: Boolean!, $signatures: Boolean!, $closes: Boolean!
   $threads: String, $with_threads: Boolean!
   $comments: String, $with_comments: Boolean!
   $reviews: String, $with_reviews: Boolean!
@@ -144,7 +146,7 @@ struct Nodes<T> {
 pub(super) struct Listing<T> {
     total_count: usize,
     page_info: Option<PageInfo>,
-    nodes: Vec<Option<T>>,
+    pub nodes: Vec<Option<T>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -254,6 +256,8 @@ pub(super) struct Wish<'a> {
     pub teams: bool,
     /// Whether it matters if its commits are signed.
     pub signatures: bool,
+    /// Whether it matters which issues it closes.
+    pub issues: bool,
     /// Names from the settings that count as an AI.
     pub ai_reviewers: &'a [String],
 }
@@ -280,6 +284,7 @@ pub(super) async fn read(on: &Reader, id: &PrId, wish: &Wish<'_>) -> Result<Read
             "first": PER_PAGE,
             "isFirst": page == 0,
             "signatures": page == 0 && wish.signatures,
+            "closes": wish.issues,
         });
         for (list, next) in LISTS.iter().zip(all.next()) {
             variables[format!("with_{list}")] = json!(next != Next::End);
@@ -335,7 +340,7 @@ pub(super) enum Next {
 #[derive(Debug)]
 pub(super) struct Gather<T> {
     pub items: Vec<T>,
-    total: usize,
+    pub total: usize,
     after: Option<String>,
     has_more: bool,
     /// Whether GitHub didn't give it.
@@ -383,6 +388,12 @@ impl<T> Gather<T> {
 
     pub fn is_whole(&self) -> bool {
         !self.is_missing && self.items.len() == self.total
+    }
+
+    /// The same for a list that can shift while its pages are read, so that something
+    /// comes twice.
+    pub fn lacks_some(&self) -> bool {
+        self.is_missing || self.items.len() < self.total
     }
 
     /// What it lacks, under this name.
@@ -457,9 +468,11 @@ impl Gathered {
         let is_about = |part: &str| refused.iter().filter(|x| x.path.contains(part)).count();
         let of_checks = is_about(".statusCheckRollup");
         let of_suites = is_about(".checkSuites");
+        // `Listed` says that these are unknown.
+        let of_issues = is_about(CLOSES);
         self.lacks_suites |= of_suites > 0;
-        self.lacks_more |=
-            refused.len() > of_checks + of_suites || matches!(missing, Some(Missing::Items));
+        self.lacks_more |= refused.len() > of_checks + of_suites + of_issues
+            || matches!(missing, Some(Missing::Items));
         self.threads.add(page.threads);
         self.comments.add(page.comments);
         self.reviews.add(page.reviews);
@@ -474,7 +487,7 @@ impl Gathered {
             self.without_checks = Some(match () {
                 () if of_checks > 0 => Gap::ChecksNotReadable,
                 () if is_known => Gap::NoCheckRan,
-                () => Gap::SourceFailed("the checks".into()),
+                () => Gap::SourceFailed(UNREAD_CHECKS.into()),
             });
         }
         let (summary, contexts) = rollup.map(|x| (x.state, x.contexts)).unzip();
@@ -575,7 +588,7 @@ async fn files_that_moved(on: &Reader, id: &PrId, all: &Gathered) -> Result<Move
     let what = || "changed files".to_string();
     Ok(match on.pages::<Listed>(&parts, &[], MOST_FILES).await {
         Ok(found) => {
-            let is_cut = matches!(found, Found::Part(..));
+            let is_cut = matches!(found, GitHubAnswer::Part(..));
             let (files, _) = found.split();
             Moved {
                 from: files

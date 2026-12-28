@@ -2,6 +2,7 @@
 
 use super::answer_tests::asks_for_words;
 use super::support::*;
+use crate::domain::agreed::{Agreed, Left, unanswered};
 use crate::domain::fixtures::pr_id;
 use crate::domain::work::*;
 use crate::domain::{Gap, Readiness, ReadyAnswer, RemarkId, Sha, samples};
@@ -24,10 +25,14 @@ fn a_question_about_an_unknown_price_says_so() {
     assert_eq!(question(Step::Build, false), text);
     let limited = text.replace("to try again", "when you can use it again");
     assert_eq!(question(Step::Build, true), limited);
-    assert!(
-        question(Step::Review, false)
-            .ends_with("another \"reviewer\" for this repo in your settings.")
-    );
+    for (step, is_named) in [
+        (Step::Review, true),
+        (Step::Agree, true),
+        (Step::Reply, false),
+    ] {
+        let other = "another \"reviewer\" for this repo in your settings.";
+        assert_eq!(question(step, false).ends_with(other), is_named);
+    }
 }
 
 fn questions() -> Vec<(Need, &'static str)> {
@@ -75,7 +80,7 @@ fn questions() -> Vec<(Need, &'static str)> {
         ),
         (
             Need::GaveUp("Which form?".into()),
-            "The agent gave up and says: \"Which form?\". Answer it, or go on once it is settled. You can also drop the work.",
+            "The agent gave up and says: \"Which form?\". Answer it, or go on once it is settled. You can also take over or drop the work.",
         ),
         (
             Need::StepUnclear(Step::Review),
@@ -83,11 +88,11 @@ fn questions() -> Vec<(Need, &'static str)> {
         ),
         (
             Need::ReviewsUsed,
-            "The change was reviewed 8 times without an end. Go on for more reviews, or tell the agent what to try.",
+            "The change was reviewed 8 times without an end. Go on for more reviews, tell the agent what to try, or take over.",
         ),
         (
             Need::MergesUsed,
-            "The main branch was merged 5 times and conflicts again. Go on to merge it once more, or drop the work.",
+            "The main branch was merged 5 times and conflicts again. Go on to merge it once more, or take over.",
         ),
         (
             Need::Disputed(open()),
@@ -95,7 +100,7 @@ fn questions() -> Vec<(Need, &'static str)> {
         ),
         (
             Need::RoundsUsed(Vec::new()),
-            "3 rounds are used up and the tests fail. Go on for 3 more, or tell the agent what to try.",
+            "3 rounds are used up and the tests fail. Go on for 3 more, tell the agent what to try, or take over.",
         ),
         (
             stuck(Standstill::Undone),
@@ -103,7 +108,7 @@ fn questions() -> Vec<(Need, &'static str)> {
         ),
         (
             Need::TestsRed,
-            "The tests failed 3 times in a row. Go on to run them again, and for more tries if they still fail, or tell the agent what to try.",
+            "The tests failed 3 times in a row. Go on to run them again, and for more tries if they still fail, tell the agent what to try, or take over.",
         ),
         (
             Need::NoChange,
@@ -115,7 +120,7 @@ fn questions() -> Vec<(Need, &'static str)> {
         ),
         (
             Need::RoundsUsed(open()),
-            "3 rounds are used up and 2 points are open. Go on for 3 more, or tell the agent what to try.",
+            "3 rounds are used up and 2 points are open. Go on for 3 more, tell the agent what to try, or take over.",
         ),
         (
             stuck(Standstill::NothingChanged),
@@ -130,6 +135,13 @@ fn questions() -> Vec<(Need, &'static str)> {
             "A check fails as before, and 2 points are open. Go on for 3 more rounds, or tell the agent what to try.",
         ),
     ]
+}
+
+fn open_checks(criteria: &[&str]) -> Agreed {
+    let criteria: Vec<String> = criteria.iter().map(ToString::to_string).collect();
+    let list = Agreed::of(&criteria);
+    let none = unanswered(&list, Left::Check);
+    list.with(&none)
 }
 
 fn questions_about_the_story() -> Vec<(Need, &'static str)> {
@@ -160,6 +172,21 @@ fn questions_about_the_story() -> Vec<(Need, &'static str)> {
             Need::NotChecked("the agent kept stalling".into()),
             "Nobody could check whether the story is ready: \"the agent kept stalling\". Check again, which costs something, go on without the check, or drop the work.",
         ),
+        (
+            Need::StepFailed {
+                step: Step::Agree,
+                why: "OpenCode: It isn't installed".into(),
+            },
+            "Judging how the story will be checked failed: \"OpenCode: It isn't installed\". Fix the cause and go on. You can also name another \"reviewer\" for this repo in your settings.",
+        ),
+        (
+            Need::ChecksOpen(open_checks(&["Visa works"])),
+            "Before the story is built: it's open how to check 1 criterion. Go on without a check, or tell it what you want instead. Also go on if it doesn't have to build that part.",
+        ),
+        (
+            Need::ChecksUnread,
+            "This version can't read how the criteria of the story will be checked. Update cruisectl, or go on without that.",
+        ),
     ]
 }
 
@@ -172,7 +199,7 @@ fn questions_about_the_pr() -> Vec<(Need, &'static str)> {
         ),
         (
             Need::ForeignCommit,
-            "The branch on GitHub has a commit that isn't from here. Take it out there and go on, or drop the work and finish the branch by hand.",
+            "The branch on GitHub has a commit that isn't from here. Take it out there and go on, or take over, merge it into the work folder and hand it back.",
         ),
         (
             Need::PrClosed(pr_id(1)),
@@ -185,6 +212,30 @@ fn questions_about_the_pr() -> Vec<(Need, &'static str)> {
         (
             Need::CheckNeedsYou("deploy".into()),
             "The check \"deploy\" needs you. Look at it on GitHub, then go on.",
+        ),
+        (
+            Need::CheckElsewhere {
+                name: "sonar".into(),
+                page: Some("https://sonar.example/1".into()),
+                more: Vec::new(),
+            },
+            "The check \"sonar\" failed. It isn't a run of GitHub Actions, so there is no log of it. Go on once it has passed, or tell the agent what to fix. Its page: https://sonar.example/1",
+        ),
+        (
+            Need::CheckElsewhere {
+                name: "sonar".into(),
+                page: None,
+                more: Vec::new(),
+            },
+            "The check \"sonar\" failed. It isn't a run of GitHub Actions, so there is no log of it. Go on once it has passed, or tell the agent what to fix.",
+        ),
+        (
+            Need::CheckElsewhere {
+                name: "sonar".into(),
+                page: Some("https://sonar.example/1".into()),
+                more: vec!["vercel".into(), "e2e".into()],
+            },
+            "The check \"sonar\" and 2 other checks failed. They aren't runs of GitHub Actions, so there are no logs of them. Go on once all have passed, or tell the agent what to fix. The page of the first: https://sonar.example/1",
         ),
         (
             Need::Unproven(vec![Gap::ChecksNotReadable]),
@@ -233,14 +284,9 @@ fn a_question_offers_only_what_a_key_can_do() {
     holds.extend(samples::holds());
     let about_words = asks_for_words(&[]);
     holds.extend(about_words.hold.clone());
-    // Nothing leads there yet.
-    holds.retain(|hold| *hold != Hold::TakenOver);
     let phase = Phase::Checking;
     for hold in holds {
         let text = hold.to_string().to_lowercase();
-        for none in ["take over", "taken over", "hand it back"] {
-            assert!(!text.contains(none), "{text}");
-        }
         let hold = Some(hold);
         let asked = Work {
             hold: hold.clone(),
@@ -253,6 +299,12 @@ fn a_question_offers_only_what_a_key_can_do() {
             wrong_words: asked.wrong_words(),
             ..samples::work_views().remove(0)
         };
+        if text.contains("take over") {
+            assert!(work.can_be_taken_over(), "{text}");
+        }
+        if text.contains("hand it back") && !text.contains("take over") {
+            assert!(work.can_be_handed_back(), "{text}");
+        }
         if text.contains("go on") {
             assert!(work.can_go_on(), "{text}");
         }

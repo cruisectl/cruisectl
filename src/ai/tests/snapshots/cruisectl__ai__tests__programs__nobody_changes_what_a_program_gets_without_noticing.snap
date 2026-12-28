@@ -1,0 +1,68 @@
+---
+source: src/ai/tests/programs.rs
+expression: all
+---
+Claude: Claude Code, claude
+asked without being named: true
+login: claude auth login
+a login of its own for us: false
+goes to: Anthropic, or the service you logged in to
+or to the provider of its model: false
+gets: CLAUDE_CONFIG_DIR
+left out: ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN ANTHROPIC_BASE_URL ANTHROPIC_MODEL CLAUDE_CODE_OAUTH_TOKEN CLAUDE_CODE_USE_BEDROCK CLAUDE_CODE_USE_VERTEX CLAUDE_CODE_USE_FOUNDRY
+other services: ANTHROPIC_BASE_URL ANTHROPIC_UNIX_SOCKET CLAUDE_CODE_USE_BEDROCK CLAUDE_CODE_USE_FOUNDRY CLAUDE_CODE_USE_GATEWAY CLAUDE_CODE_USE_VERTEX ANTHROPIC_AWS_BASE_URL ANTHROPIC_BEDROCK_BASE_URL
+version: --safe-mode --restricted --tools  --strict-mcp-config --permission-prompts none --version
+version with: DISABLE_AUTOUPDATER=1
+if it doesn't know an option: Update it and try again.
+
+Copilot: GitHub Copilot CLI, copilot
+asked without being named: true
+login: copilot login
+a login of its own for us: true
+goes to: GitHub
+or to the provider of its model: false
+gets: COPILOT_CACHE_HOME GH_CONFIG_DIR
+left out: COPILOT_GITHUB_TOKEN GH_TOKEN GITHUB_TOKEN COPILOT_ALLOW_ALL COPILOT_HOME COPILOT_ASSISTED_APPROVAL COPILOT_MODEL COPILOT_PROVIDER_BASE_URL COPILOT_PROVIDER_API_KEY
+other services: COPILOT_PROVIDER_BASE_URL COPILOT_GH_HOST GH_HOST
+version: --output-format=json --stream=off --available-tools=none --disable-builtin-mcps --disable-mcp-server=computer-use --no-ask-user --no-custom-instructions --no-auto-update --sync-session=off --log-level=none --no-color --version
+version with: 
+if it doesn't know an option: Update it and try again.
+
+OpenCode: OpenCode, opencode
+asked without being named: true
+login: opencode auth login
+a login of its own for us: false
+goes to: the provider of its model
+or to the provider of its model: true
+gets: 
+left out: ANTHROPIC_API_KEY OPENAI_API_KEY OPENROUTER_API_KEY GEMINI_API_KEY GOOGLE_GENERATIVE_AI_API_KEY MISTRAL_API_KEY GROQ_API_KEY XAI_API_KEY DEEPSEEK_API_KEY GITHUB_TOKEN AWS_ACCESS_KEY_ID OPENCODE_API_KEY OPENCODE_CONFIG OPENCODE_CONFIG_DIR OPENCODE_CONFIG_CONTENT OPENCODE_PERMISSION
+other services: OLLAMA_BASE_URL
+version: --version
+version with: OPENCODE_DISABLE_PROJECT_CONFIG=1 OPENCODE_DISABLE_CLAUDE_CODE=1 OPENCODE_DISABLE_AUTOUPDATE=1 OPENCODE_DISABLE_MODELS_FETCH=1
+if it doesn't know an option: Update it and try again.
+
+Codex: Codex, codex
+asked without being named: false
+login: codex login
+a login of its own for us: false
+goes to: OpenAI
+or to the provider of its model: false
+gets: CODEX_HOME
+left out: CODEX_API_KEY OPENAI_API_KEY CODEX_ACCESS_TOKEN OPENAI_BASE_URL
+other services: 
+version: --version
+version with: RUST_LOG=off
+if it doesn't know an option: Update cruisectl, or choose another AI program.
+
+Gemini: Gemini CLI, gemini
+asked without being named: false
+login: gemini
+a login of its own for us: false
+goes to: Google
+or to the provider of its model: false
+gets: GEMINI_CLI_HOME
+left out: 
+other services: 
+version: --version
+version with: GEMINI_CLI_NO_RELAUNCH=true
+if it doesn't know an option: Update it and try again.

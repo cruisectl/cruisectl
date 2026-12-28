@@ -7,16 +7,19 @@ use jiff::{SignedDuration, Timestamp};
 use serde::Deserialize;
 use tokio::time::Instant;
 
+use super::answer::GitHubAnswer;
 use super::error::{Failed, read_failed};
+use super::failed_tests::{MOST as MOST_TESTS, failed_tests};
 use super::first_error::{Annotation, Level, first_error, guess_from_end};
-use super::found::Found;
 use super::line::WHOLE_READ_OF_USER;
 use super::log_text::{log_lines, tidy};
 use super::pages::Page;
 use super::reader::Reader;
-use super::runs::raw::{RawJob, state};
+use super::runs::raw::{RawJob, RawOrigin, state};
+use super::test_history::{FailedRun, TestHistory};
 use crate::domain::{
-    FailedJob, FailedStep, Failure, Finding, Job, LineKind, Log, LogLine, NoJobs, NoLog, RunState,
+    FailedIn, FailedJob, FailedStep, Failure, Finding, Job, LineKind, Log, LogLine, NoJobs, NoLog,
+    RunState,
 };
 use crate::http::aside::aside;
 use crate::http::web;
@@ -44,7 +47,12 @@ const UNTIL_ALLOWED: Duration = Duration::from_secs(120);
 struct RawAttempt {
     status: Option<String>,
     conclusion: Option<String>,
+    #[serde(flatten)]
+    origin: RawOrigin,
 }
+
+/// Where a failure was read, for a comparison with others.
+type Origin = (String, Timestamp);
 
 #[derive(Deserialize)]
 struct RawNote {
@@ -58,40 +66,73 @@ struct RawNote {
 /// If nothing changed since the last look, this costs none of the limit.
 pub(super) async fn read(
     on: &Reader,
+    history: &TestHistory,
     repo: &str,
     run: u64,
     attempt: u32,
 ) -> Result<Failure, Failed> {
     let on = on.until(Instant::now() + WHOLE_READ_OF_USER);
     let asking = Asking::new(&on, repo)?;
+    let (id, number) = (run, attempt);
     let (run, attempt) = (run.to_string(), attempt.to_string());
     let at = ["actions", "runs", &run, "attempts", &attempt];
-    let state = asking.state(&at).await?;
+    let (state, origin) = asking.attempt(&at).await?;
     let (jobs, is_whole) = asking.jobs(&[&at[..], &["jobs"]].concat()).await?;
     let count = jobs.len();
-    let is_running = matches!(
-        state,
-        RunState::Queued | RunState::Running | RunState::WaitingForApproval
-    );
-    let mut failed: Vec<JobAt> = jobs.into_iter().filter(JobAt::has_failed).collect();
-    if failed.is_empty() && !is_whole {
+    let (mut failed, rest): (Vec<JobAt>, Vec<JobAt>) =
+        jobs.into_iter().partition(JobAt::has_failed);
+    let has_ended_well = !state.is_going_on() && !state.has_failed();
+    // A run that passed has nothing to explain, so the jobs that came are enough.
+    if failed.is_empty() && !is_whole && (!has_ended_well || rest.is_empty()) {
         let text = "GitHub didn't send all jobs of this run. Try again, or open it on GitHub.";
         return Err(Failed::NoAnswer(text.into()));
     }
     // One that still runs has no end yet.
     failed.sort_by_key(|job| (job.ended.is_none(), job.ended, job.job.id));
     let mut read = Vec::new();
+    let mut names: Vec<String> = Vec::new();
+    // Otherwise a test can have failed in it that nobody read.
+    let mut knows_all = is_whole && !state.may_go_on();
     for (index, job) in failed.iter().enumerate() {
-        read.push(if index < MOST_READ {
-            asking.failed_job(job).await?
-        } else {
-            job.unread()
-        });
+        if index >= MOST_READ {
+            knows_all = false;
+            read.push(job.unread());
+            continue;
+        }
+        let ReadJob {
+            job,
+            tests,
+            has_all_tests,
+        } = asking.failed_job(job).await?;
+        knows_all &= has_all_tests;
+        read.push(job);
+        // The same tests often run in several jobs.
+        let new = tests.into_iter().filter(|name| !names.contains(name));
+        names.extend(new.collect::<Vec<_>>());
     }
+    let tests = origin.map(|(branch, started)| {
+        history.compare(FailedRun {
+            repo: repo.into(),
+            at: FailedIn {
+                run: id,
+                attempt: number,
+                branch,
+                at: started,
+            },
+            names,
+            knows_all,
+        })
+    });
     Ok(Failure {
         jobs: read,
+        rest: if state.has_failed() {
+            Vec::new()
+        } else {
+            rest.into_iter().map(JobAt::in_short).collect()
+        },
+        tests: tests.unwrap_or_default(),
         is_workflow_broken: count == 0 && state.has_failed(),
-        is_running,
+        state,
         missing: (!is_whole).then_some(if count < MOST_JOBS {
             NoJobs::Failed
         } else {
@@ -162,6 +203,15 @@ impl JobAt {
         })
     }
 
+    /// Without its steps, which nobody shows.
+    fn in_short(self) -> Job {
+        Job {
+            name: tidy(&self.job.name),
+            steps: Vec::new(),
+            ..self.job
+        }
+    }
+
     fn unread(&self) -> FailedJob {
         FailedJob {
             id: self.job.id,
@@ -172,6 +222,15 @@ impl JobAt {
             log: Log::default(),
         }
     }
+}
+
+/// A job that failed, with the tests that its log names.
+#[derive(Clone)]
+struct ReadJob {
+    job: FailedJob,
+    tests: Vec<String>,
+    /// Whether the log was read to its end, and all of its tests fit.
+    has_all_tests: bool,
 }
 
 /// The bytes of a log, or of its end.
@@ -205,7 +264,7 @@ impl<'a> Asking<'a> {
         [&["repos", self.owner, self.name], below].concat()
     }
 
-    async fn get<T>(&self, below: &[&str]) -> Result<Arc<Found<T>>, Failed>
+    async fn get<T>(&self, below: &[&str]) -> Result<Arc<GitHubAnswer<T>>, Failed>
     where
         T: for<'de> Deserialize<'de> + Send + Sync + 'static,
     {
@@ -213,20 +272,19 @@ impl<'a> Asking<'a> {
         Ok(answer.into_inner())
     }
 
-    async fn state(&self, at: &[&str]) -> Result<RunState, Failed> {
+    async fn attempt(&self, at: &[&str]) -> Result<(RunState, Option<Origin>), Failed> {
         let attempt = self.get::<RawAttempt>(at).await?;
         let attempt = value(&attempt);
-        Ok(state(
-            attempt.status.as_deref(),
-            attempt.conclusion.as_deref(),
-        ))
+        let state = state(attempt.status.as_deref(), attempt.conclusion.as_deref());
+        let origin = &attempt.origin;
+        Ok((state, origin.branch().zip(origin.started())))
     }
 
     /// The jobs, and whether these are all.
     async fn jobs(&self, at: &[&str]) -> Result<(Vec<JobAt>, bool), Failed> {
         let parts = self.parts(at);
         let first = self.on.get::<Page<RawJob>>(&parts, &[PER_PAGE]).await?;
-        if let Found::Whole(Page(jobs)) = &*first.into_inner() {
+        if let GitHubAnswer::Whole(Page(jobs)) = &*first.into_inner() {
             return Ok((jobs.iter().map(JobAt::of).collect(), true));
         }
         let jobs = self.on.pages::<RawJob>(&parts, &[PER_PAGE], MOST_JOBS);
@@ -236,10 +294,10 @@ impl<'a> Asking<'a> {
 
     /// An error means that the other jobs would fail in the same way. All else that
     /// can't be read is a part of the answer.
-    async fn failed_job(&self, job: &JobAt) -> Result<FailedJob, Failed> {
+    async fn failed_job(&self, job: &JobAt) -> Result<ReadJob, Failed> {
         let id = job.job.id.to_string();
         let kept_at = self.parts(&["actions", "jobs", &id, "failure"]);
-        if let Some(known) = self.on.kept::<FailedJob>(&kept_at, "") {
+        if let Some(known) = self.on.kept::<ReadJob>(&kept_at, "") {
             return Ok(known.as_ref().clone());
         }
         let unread = job.unread();
@@ -248,18 +306,17 @@ impl<'a> Asking<'a> {
         let raw = or_end(self.log(job.job.id, step).await)?;
         let lacks_notes = notes.is_err();
         let notes = notes.unwrap_or_default();
-        let (mut finding, log) = match raw {
+        let without = |why| (first_error(&notes, None), missing(why), Vec::new());
+        let (mut finding, log, tests) = match raw {
             Ok(Some(raw)) => judged(notes, raw).await?,
-            Ok(None) => (
-                first_error(&notes, None),
-                missing(self.why_no_log(job).await),
-            ),
-            Err(failed) => (first_error(&notes, None), missing(unread_log(&failed))),
+            Ok(None) => without(self.why_no_log(job).await),
+            Err(failed) => without(unread_log(&failed)),
         };
         // One of the notes may say something else.
         if let Some(finding) = &mut finding {
             finding.is_sure &= !lacks_notes;
         }
+        let has_all_tests = log.missing.is_none() && tests.len() < MOST_TESTS;
         let read = FailedJob {
             finding,
             lacks_notes,
@@ -268,10 +325,21 @@ impl<'a> Asking<'a> {
         };
         if job.is_over() && !lacks_notes && read.log.is_final() {
             let texts = read.log.lines.iter().map(|line| line.text.len());
-            let size = texts.sum::<usize>() + read.log.lines.len() * size_of::<LogLine>();
-            self.on.keep(&kept_at, "", Arc::new(read.clone()), size);
+            let names = tests.iter().map(|name| name.len() + size_of::<String>());
+            let size =
+                texts.chain(names).sum::<usize>() + read.log.lines.len() * size_of::<LogLine>();
+            let read = ReadJob {
+                job: read.clone(),
+                tests: tests.clone(),
+                has_all_tests,
+            };
+            self.on.keep(&kept_at, "", Arc::new(read), size);
         }
-        Ok(read)
+        Ok(ReadJob {
+            job: read,
+            tests,
+            has_all_tests,
+        })
     }
 
     /// Empty if the login may not read them: tokens for single repos never may.
@@ -432,9 +500,12 @@ impl<'a> Asking<'a> {
     }
 }
 
-/// Why the job failed, and the lines around the message, or the last ones if there
-/// is none.
-async fn judged(notes: Vec<Annotation>, raw: RawLog) -> Result<(Option<Finding>, Log), Failed> {
+/// Why the job failed, the lines around the message, or the last ones if there is
+/// none, and the names of the tests that failed.
+async fn judged(
+    notes: Vec<Annotation>,
+    raw: RawLog,
+) -> Result<(Option<Finding>, Log, Vec<String>), Failed> {
     parsed(raw, move |log| {
         let finding = match (&log.lines[..], &log.missing) {
             (lines, Some(_)) => guess_from_end(&notes, lines),
@@ -442,7 +513,8 @@ async fn judged(notes: Vec<Annotation>, raw: RawLog) -> Result<(Option<Finding>,
             ([], None) => first_error(&notes, None),
             (lines, None) => first_error(&notes, Some(lines)),
         };
-        log.around(finding)
+        let (finding, shown) = log.around(finding);
+        (finding, shown, failed_tests(&log.lines))
     })
     .await
 }
@@ -533,7 +605,7 @@ fn stopping() -> Failed {
     Failed::NoAnswer("cruisectl is stopping.".into())
 }
 
-fn value<T>(found: &Found<T>) -> &T {
-    let (Found::Whole(value) | Found::Part(value, _)) = found;
+fn value<T>(found: &GitHubAnswer<T>) -> &T {
+    let (GitHubAnswer::Whole(value) | GitHubAnswer::Part(value, _)) = found;
     value
 }

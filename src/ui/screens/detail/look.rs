@@ -1,8 +1,8 @@
 //! What the open tab reads from GitHub, or from the engine about works.
 
-use super::{Detail, Prepared, Subject, Tab};
-use crate::domain::{self, Content, Run, Snapshot};
-use crate::ui::screens::looks::{Looks, failure_of};
+use super::{Detail, Prepared, Subject, Tab, proofs};
+use crate::domain::{self, Content, Run, RunState, Snapshot};
+use crate::ui::screens::looks::{Looks, deployments_of, failure_of};
 
 impl Detail {
     /// Nobody will answer any more.
@@ -18,27 +18,41 @@ impl Detail {
         let Some(subject) = Subject::find(&self.item, s) else {
             return Vec::new();
         };
-        let failures = |runs: Vec<&Run>| {
-            let failed = runs.into_iter().filter(|run| run.state.has_failed());
-            failed.map(failure_of).collect()
+        let of_runs = |runs: Vec<&Run>| {
+            let subject = |run: &Run| match run.state {
+                // They are asked for one by one, and a decision waits for this.
+                RunState::WaitingForApproval => Some(deployments_of(run)),
+                state => state.has_failed().then(|| failure_of(run)),
+            };
+            runs.into_iter().filter_map(subject).collect()
         };
         let pr = self.shown_pr(&subject).map(|(_, pr)| pr);
         match (self.tab, pr) {
+            (Tab::Overview, _) => {
+                let works = proofs::works(&subject).into_iter();
+                works.map(|work| domain::Subject::Proofs(work.id)).collect()
+            }
             (Tab::Changes, Some(pr)) => {
                 let all = domain::Subject::Changes(pr.id.clone());
-                // Comments stand between the changes, so these come first.
+                // Comments and hints stand between the changes, so these come first.
                 let has_changes = self.looks.changes(&pr.id).is_some();
-                let said = has_changes.then(|| domain::Subject::Talk(pr.id.clone()));
+                let said = has_changes.then(|| {
+                    let pr = &pr.id;
+                    [
+                        domain::Subject::Talk(pr.clone()),
+                        domain::Subject::Hints(pr.clone()),
+                    ]
+                });
                 let all = [all].into_iter().chain(self.wants_since());
-                all.chain(said).collect()
+                all.chain(said.into_iter().flatten()).collect()
             }
             (Tab::Review, Some(pr)) => vec![domain::Subject::Talk(pr.id.clone())],
             (Tab::Agent, _) => {
                 let works = subject.works.iter();
                 works.map(|work| domain::Subject::Work(work.id)).collect()
             }
-            (Tab::Checks, Some(pr)) => failures(subject.runs_of(pr).0),
-            (Tab::Checks, None) => failures(subject.run.into_iter().collect()),
+            (Tab::Checks, Some(pr)) => of_runs(subject.runs_of(pr).0),
+            (Tab::Checks, None) => of_runs(subject.run.into_iter().collect()),
             _ => Vec::new(),
         }
     }
@@ -57,7 +71,10 @@ impl Detail {
             Some(domain::Subject::Changes(pr)) => Some(pr.clone()),
             _ => None,
         };
-        let is_talk = matches!(self.looks.awaited(), Some(domain::Subject::Talk(_)));
+        let is_beside = matches!(
+            self.looks.awaited(),
+            Some(domain::Subject::Talk(_) | domain::Subject::Hints(_))
+        );
         let head = |looks: &Looks| {
             let changes = looks.changes(pr.as_ref()?)?;
             Some(changes.head.clone())
@@ -68,8 +85,8 @@ impl Detail {
         if is_new {
             self.prepared = Prepared::default();
         }
-        // Comments that come between the lines don't change what is selected.
-        if is_new && !is_talk {
+        // What comes between the lines doesn't change what is selected.
+        if is_new && !is_beside {
             self.picked.end_selection();
         }
         self.moved.extend(pr.filter(|_| has_moved));

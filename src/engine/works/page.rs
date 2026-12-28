@@ -8,13 +8,14 @@ use uuid::Uuid;
 
 use super::findings::Findings;
 use super::outside::Failure;
+use super::seen_notes::seen_notes;
 use super::settle::to_settle;
 use super::{GONE, Works, plan, test_run};
 use crate::clean::{clean, clean_lines};
 use crate::domain::Readiness;
 use crate::domain::work::{
-    HowEnded, LimitKind, Merged, PastEnd, PastStep, SeenPlan, StepEnd, Unsettled, WorkId, WorkPage,
-    Yield,
+    ChecksLeft, HowEnded, LimitKind, Merged, Open, PastEnd, PastStep, SeenPlan, Settled, Spent,
+    Step, StepEnd, Tried, Unsettled, WorkId, WorkPage, Yield, in_few_words,
 };
 use crate::store::{Beside, Loaded, Note, NoteKind, StepLine, StepPart, StepResult};
 
@@ -32,6 +33,7 @@ const NO_FINDINGS: &str = "Some of what the review has found can't be read any m
 const LOST_WORDS: &str = "What you told the agent when you handed the story over can't be read \
     any more, so no agent gets it.";
 const NO_TESTS: &str = "What the last run of the tests said can't be read any more.";
+const NO_SETUP: &str = "What the setup of the work folder said can't be read any more.";
 
 impl Works {
     /// All that is known about a work. An error is for the user.
@@ -49,10 +51,15 @@ impl Works {
         let notes = notes.map_err(|error| error.to_string())?;
         let findings = book.notes(NoteKind::Finding, work).await;
         let findings = findings.map_err(|error| error.to_string())?;
+        let (seen, earlier) = seen_notes(&saved.work, &steps.items);
         let mut page = page(&saved.beside, steps, &notes);
+        (page.notes, page.earlier_notes) = (seen, earlier);
         page.to_settle = to_settle(&saved, &findings);
         let asked = page.to_settle.as_ref().map(|asked| &asked.what);
-        let has_findings = !matches!(asked, None | Some(Unsettled::Weakened(_)));
+        let has_findings = matches!(
+            asked,
+            Some(Unsettled::Disputed(_) | Unsettled::WrongWords(_))
+        );
         if has_findings && !Findings::of(&findings, &saved.work).is_complete {
             page.unread.push(NO_FINDINGS.into());
         }
@@ -89,6 +96,10 @@ fn page(beside: &Beside, steps: Loaded<StepLine>, notes: &Loaded<Note>) -> WorkP
         unread.push(NO_TESTS.into());
         None
     });
+    let setup = test_run::seen_setup(notes).unwrap_or_else(|()| {
+        unread.push(NO_SETUP.into());
+        None
+    });
     if beside.are_words_lost {
         unread.push(LOST_WORDS.into());
     }
@@ -105,7 +116,10 @@ fn page(beside: &Beside, steps: Loaded<StepLine>, notes: &Loaded<Note>) -> WorkP
         words: words.map(|words| clean_lines(words.as_str())),
         to_settle: None,
         plan,
+        setup,
         tests,
+        notes: Vec::new(),
+        earlier_notes: 0,
         folder: None,
         is_folder_unread: false,
         unread,
@@ -138,19 +152,40 @@ fn empty_looks(lines: &[StepLine]) -> HashSet<Uuid> {
 fn past(lines: Vec<StepLine>) -> Vec<PastStep> {
     let mut steps: Vec<PastStep> = Vec::new();
     let mut places: HashMap<Uuid, usize> = HashMap::new();
+    let mut tasks: HashMap<Uuid, Task> = HashMap::new();
+    let mut is_red = false;
     for line in lines {
+        if let StepPart::Ended {
+            result:
+                StepResult::Said(StepEnd::Done(Yield::Tested { passed, .. }))
+                | StepResult::Seen(Yield::Tested { passed, .. }),
+            ..
+        } = &line.part
+        {
+            is_red = !passed;
+        }
         let known = places.get(&line.step).copied();
         match (line.part, known) {
             (StepPart::Began(record), None) => {
+                let repairs = matches!(record.step, Step::Build | Step::Fix);
+                let task = Task {
+                    told: record.before.told,
+                    had_failed_tests: is_red && repairs,
+                };
                 places.insert(line.step, steps.len());
                 steps.push(PastStep {
                     id: line.step,
                     step: record.step,
                     began: record.began,
+                    tried: tried(&task, None),
                     end: None,
                 });
+                tasks.insert(line.step, task);
             }
             (StepPart::Ended { result, spent, at }, Some(place)) => {
+                let task = tasks.get(&line.step);
+                let end = Some((&result, spent.as_ref()));
+                steps[place].tried = task.and_then(|task| tried(task, end));
                 let how = how_ended(result);
                 steps[place].end = Some(PastEnd { at, how, spent });
             }
@@ -159,6 +194,53 @@ fn past(lines: Vec<StepLine>) -> Vec<PastStep> {
         }
     }
     steps
+}
+
+/// What an agent had to do in a step.
+#[derive(Default)]
+pub(super) struct Task {
+    pub told: Vec<Open>,
+    /// An agent repairs them without any point that is open.
+    pub had_failed_tests: bool,
+}
+
+/// What came of it. `None` if there was nothing to settle, if no agent began, or if the engine
+/// ended meanwhile and nothing shows that one had begun. Only an agent that came to its end
+/// says which points it wasn't told of. Otherwise they are named too.
+pub(super) fn tried(task: &Task, end: Option<(&StepResult, Option<&Spent>)>) -> Option<Tried> {
+    let (result, spent) = end.unzip();
+    let had_no_agent = spent.flatten() == Some(&Spent::NO_AGENT);
+    if had_no_agent || result == Some(&StepResult::NotDone) {
+        return None;
+    }
+    let (answers, not_told) = match result {
+        Some(
+            StepResult::Said(StepEnd::Done(Yield::Files {
+                answers, not_told, ..
+            }))
+            | StepResult::Seen(Yield::Files {
+                answers, not_told, ..
+            }),
+        ) => (&answers[..], &not_told[..]),
+        Some(StepResult::Said(StepEnd::Done(Yield::Reworded { answers, .. }))) => {
+            (&answers[..], &[][..])
+        }
+        _ => (&[][..], &[][..]),
+    };
+    let told = task.told.iter().filter(|point| !not_told.contains(point));
+    let told: Vec<Open> = told.cloned().collect();
+    let about = in_few_words(&told, task.had_failed_tests);
+    // Small findings go along without being named here.
+    // The page has a list of its own for the notes of the user.
+    let is_counted = |point: &Open| told.contains(point) && !matches!(point, Open::Noted { .. });
+    let answers = answers.iter().filter(|answer| is_counted(&answer.point));
+    let (fixed, rejected): (Vec<_>, Vec<_>) =
+        answers.partition(|answer| answer.how == Settled::Fixed);
+    (!about.is_empty()).then_some(Tried {
+        about,
+        fixed: fixed.len(),
+        rejected: rejected.len(),
+    })
 }
 
 pub(super) fn how_ended(result: StepResult) -> HowEnded {
@@ -197,18 +279,50 @@ fn what_it_found(what: &Yield) -> HowEnded {
             1 => "1 weakened check".into(),
             number => format!("{number} weakened checks"),
         }),
-        Yield::CopilotRefused { why: words, .. } | Yield::Noted(words) => {
+        Yield::CopilotRefused { why: words, .. }
+        | Yield::Noted(words)
+        | Yield::NotDescribed(Some(words)) => {
             HowEnded::Found(start_of(clean_lines(words).trim(), MOST_WORDS))
         }
+        Yield::NotDescribed(None) => HowEnded::Found("the description stays as it was".into()),
         // It has only the start of each text.
         Yield::Files {
             to_know: Some(words),
             ..
+        }
+        | Yield::Prepared {
+            to_know: Some(words),
+            ..
         } => HowEnded::Found(clean_lines(words)),
-        Yield::OnlyWords { .. } => HowEnded::Found("the title or the description is wrong".into()),
+        Yield::OnlyWords { says, .. } => {
+            let wrong = "the title or the description is wrong";
+            let text = match says {
+                Some(says) => format!("{wrong}. The agent says: {}", clean(says)),
+                None => wrong.into(),
+            };
+            HowEnded::Found(start_of(&text, MOST_WORDS))
+        }
+        Yield::Reworded {
+            has_words: true, ..
+        } => HowEnded::Found("new words for the description".into()),
+        Yield::Reworded { .. } => {
+            HowEnded::Found("the agent finds its description right as it is".into())
+        }
         Yield::MergedMain(Merged::Conflict { files, .. }) => {
             let files = clean(&files.join(", "));
             HowEnded::Found(start_of(&format!("conflicts in {files}"), MOST_WORDS))
+        }
+        Yield::Lacks { files, .. } => {
+            let mut names: Vec<&str> = Vec::new();
+            for file in files {
+                // One file can have two losses.
+                if !names.contains(&file.name.as_str()) {
+                    names.push(&file.name);
+                }
+            }
+            let names = clean(&names.join(", "));
+            let text = format!("the merge may lack what main has changed in {names}");
+            HowEnded::Found(start_of(&text, MOST_WORDS))
         }
         Yield::Judged(answer) => match answer.readiness {
             Readiness::Ready => HowEnded::Done,
@@ -218,6 +332,7 @@ fn what_it_found(what: &Yield) -> HowEnded {
         },
         Yield::NotJudged(why) => HowEnded::Failed(start_of(&clean(why), MOST_WORDS)),
         Yield::Outdated => HowEnded::Found("the story has changed since its check".into()),
+        Yield::Checks(ChecksLeft::Plan) => HowEnded::Found("the story needs another plan".into()),
         _ => HowEnded::Done,
     }
 }

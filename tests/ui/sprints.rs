@@ -11,6 +11,7 @@ use cruisectl::ui::app::Effect;
 use insta::assert_snapshot;
 use jiff::Timestamp;
 
+use super::detail_support::*;
 use super::support::*;
 
 fn at(time: &str) -> Timestamp {
@@ -25,6 +26,7 @@ fn sprint(id: u64, state: SprintState) -> SprintFacts {
         state,
         starts: None,
         ends: None,
+        closed: None,
     }
 }
 
@@ -106,6 +108,31 @@ fn write(ui: &mut Ui, text: &str) -> Vec<Effect> {
     ui.ctrl('u');
     ui.keys(text);
     ui.key(ENTER)
+}
+
+/// The lists name each sprint by itself, so the story behind them doesn't matter.
+#[test]
+fn a_sprint_is_picked_although_the_story_behind_the_list_got_its_pull_request() {
+    let picks = [
+        (":sprint", "1", SprintRequest::BeforeEnd { sprint: 42 }),
+        (
+            ":sprint start",
+            "2",
+            SprintRequest::BeforeStart { sprint: 44 },
+        ),
+    ];
+    for (command, key, expected) in picks {
+        let mut before = snapshot();
+        let next = before.sprints.iter().find(|sprint| sprint.id == 43);
+        let next = next.expect("the demo has it").clone();
+        before.sprints.push(Sprint { id: 44, ..next });
+        let prs = std::mem::take(&mut before.prs);
+        let mut ui = detail(before.clone(), story(142));
+        ui.command(command);
+        show(&mut ui, Snapshot { prs, ..before });
+
+        assert_eq!(asked(&ui.keys(key)).1, expected, "{command}");
+    }
 }
 
 #[test]
@@ -298,6 +325,23 @@ fn after_a_no_everything_typed_is_still_there() {
 
     assert!(ui.shows("> 2026-03-12"), "{}", ui.text());
     assert!(ui.shows("Start Sprint 43 (1 of 3)"), "{}", ui.text());
+}
+
+/// It still turned for the question before.
+#[test]
+fn the_wheel_before_the_list_of_places_was_seen_says_nothing() {
+    let mut ui = told(&report(), None);
+    let place = ui.place_of("Pay by invoice");
+    assert_eq!(ui.keys("y"), []);
+    let down = crossterm::event::MouseEventKind::ScrollDown;
+    assert_eq!(ui.blind_mouse(down, place, 1_500), []);
+    assert!(ui.shows("Where do the 2 open stories go?"), "{}", ui.text());
+    assert!(!ui.shows("! "), "{}", ui.text());
+    assert!(!ui.shows("Enter Choose"), "it moved: {}", ui.text());
+
+    let place = ui.place_of("The backlog");
+    ui.mouse(down, place);
+    assert!(ui.shows("Enter Choose"), "{}", ui.text());
 }
 
 /// Nobody wants to lose its lines only because a sprint starts.

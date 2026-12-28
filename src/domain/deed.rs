@@ -12,11 +12,13 @@ use super::{
 
 mod errand;
 mod question;
+mod sending;
 
 pub use errand::{
     Cancelled, DeedId, Doubt, Ended, Errand, KeptText, MadeItem, StartNames, TextRef,
 };
 pub use question::{Ask, question, question_about};
+pub use sending::{push_first, told_to};
 
 /// One that is about a certain commit names it. If there is a newer one, GitHub
 /// has to refuse, because nobody looked at that.
@@ -255,6 +257,11 @@ impl Deed {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PartHash(pub Option<String>);
 
+/// GitHub ends the names of bots with `[bot]` in some answers and not in others.
+pub fn plain_login(login: &str) -> String {
+    login.trim_end_matches("[bot]").to_lowercase()
+}
+
 /// Whether this is the login of Copilot, whose reviews can cost money. An app can have a
 /// name that only begins like it.
 pub fn is_copilot(login: &str) -> bool {
@@ -310,5 +317,7 @@ pub enum Made {
     Started(Option<u64>),
 }
 
+#[cfg(test)]
+mod sending_tests;
 #[cfg(test)]
 mod tests;

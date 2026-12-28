@@ -1,26 +1,34 @@
 //! Asks an AI program that the user already has for one answer as JSON. There
 //! is no conversation, and the program gets no tools.
 
+mod about;
 mod address;
 mod claude;
+mod codex;
+mod codex_company;
 mod copilot;
 mod environment;
 mod error;
 mod events;
 mod folder;
+mod gemini;
 mod group;
+mod hints;
 mod improve;
 mod kept;
 pub mod local;
 mod local_answer;
 mod open_code;
 mod open_code_settings;
+mod place;
 mod process;
 mod programs;
 mod prompt;
+mod rules;
 mod run;
 mod services;
 mod shape;
+mod split;
 mod status;
 mod story;
 mod suggest;
@@ -35,25 +43,36 @@ pub(crate) mod tests;
 use std::ffi::OsString;
 use std::fmt;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::Value;
 
-pub use environment::Environment;
+pub use environment::{Environment, Installed};
 pub use error::AiError;
 pub(crate) use events::objects_in;
+pub use hints::{BadHints, ToReviewWithHints, hints_job, read_hints};
 pub use improve::{ImproveAsk, Improved, LONGEST_TO_IMPROVE, improve_job, read_improved};
+pub use place::{Models, Ollama, Place};
 pub use programs::Programs;
-pub(crate) use prompt::{quote, with_texts};
+pub(crate) use prompt::{length, quote, start, with_texts};
+pub use rules::{RulesJob, read_rules, rules_job};
 pub(crate) use run::is_model;
 pub use run::run;
 pub use services::Service;
 pub use shape::{Field, Shape};
+pub use split::{BadSplit, ToSplit, read_split, split_job};
 pub(crate) use status::version_question;
 pub use status::{Login, Status, status};
 pub use story::{BadStory, StoryAsk, WrittenStory, read_raw, read_story, story_job};
 pub use suggest::{Backlog, BadIdeas, Known, Whole, ideas_job, read_ideas};
+#[cfg(test)]
+pub(crate) use tidy::tests::{LEADING_ASTRAY, assert_leads_nobody_astray};
+pub(crate) use tidy::tidy_line;
 pub(crate) use version::Version;
+
+use about::About;
+use place::Wanted;
 
 /// An AI program that cruisectl can ask, the default first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -61,41 +80,85 @@ pub enum Program {
     Claude,
     Copilot,
     OpenCode,
+    Codex,
+    Gemini,
 }
 
+/// Outside of `impl`, so that already `cargo check` says if it has another length.
+const ALL: [Program; 5] = {
+    let mut all = [Program::Claude; 5];
+    let mut last = 0;
+    while let Some(next) = all[last].next() {
+        last += 1;
+        all[last] = next;
+    }
+    assert!(last + 1 == all.len(), "one is missing");
+    all
+};
+
 impl Program {
-    pub const ALL: [Self; 3] = [Self::Claude, Self::Copilot, Self::OpenCode];
+    /// In the order of [`Program::next`], so that none is forgotten.
+    pub const ALL: [Self; 5] = ALL;
+
+    /// The one after it. Only the last one has none.
+    const fn next(self) -> Option<Self> {
+        match self {
+            Self::Claude => Some(Self::Copilot),
+            Self::Copilot => Some(Self::OpenCode),
+            Self::OpenCode => Some(Self::Codex),
+            Self::Codex => Some(Self::Gemini),
+            Self::Gemini => None,
+        }
+    }
+
+    fn about(self) -> &'static About {
+        match self {
+            Self::Claude => &claude::ABOUT,
+            Self::Copilot => &copilot::ABOUT,
+            Self::OpenCode => &open_code::ABOUT,
+            Self::Codex => &codex::ABOUT,
+            Self::Gemini => &gemini::ABOUT,
+        }
+    }
+
+    /// The one that is called this in a terminal and in the settings.
+    pub fn named(command: &str) -> Option<Self> {
+        let mut all = Self::ALL.into_iter();
+        all.find(|program| program.command() == command)
+    }
+
+    /// Those that write stories if the settings name none.
+    pub fn usual() -> impl Iterator<Item = Self> {
+        let all = Self::ALL.into_iter();
+        all.filter(|program| program.about().is_usual)
+    }
+
+    /// Whether it can write and check stories. Others are only there for agents.
+    pub fn writes_stories(self) -> bool {
+        self.about().writer.is_some()
+    }
 
     pub fn name(self) -> &'static str {
-        match self {
-            Self::Claude => "Claude Code",
-            Self::Copilot => "GitHub Copilot CLI",
-            Self::OpenCode => "OpenCode",
-        }
+        self.about().name
     }
 
     /// What it is called in a terminal.
     pub fn command(self) -> &'static str {
-        match self {
-            Self::Claude => "claude",
-            Self::Copilot => "copilot",
-            Self::OpenCode => "opencode",
-        }
+        self.about().command
     }
 
     pub fn login_command(self) -> &'static str {
-        match self {
-            Self::Claude => "claude auth login",
-            Self::Copilot => "copilot login",
-            Self::OpenCode => "opencode auth login",
-        }
+        self.about().login_command
     }
 
-    /// Which program to offer if this one doesn't work. Whoever asks for it
-    /// has to tell the user, since the text then goes to another company.
-    pub fn next_allowed(self, allowed: &[Self]) -> Option<Self> {
-        let mut others = Self::ALL.into_iter().filter(|other| *other != self);
-        others.find(|other| allowed.contains(other))
+    /// Who gets a text if nobody has set another service, in words for the user.
+    pub fn receiver(self) -> &'static str {
+        self.about().receiver
+    }
+
+    /// Whether the name of a model begins with the provider that gets the text.
+    pub fn has_providers(self) -> bool {
+        self.about().has_providers
     }
 }
 
@@ -129,16 +192,25 @@ pub struct Host {
     /// A folder of this user only, for nothing else. Each run gets a folder of
     /// its own in it, and the login for Copilot stays there.
     pub folder: PathBuf,
+    /// Where the programs look for what an organization has set on this computer.
+    pub company: PathBuf,
     pub limits: Limits,
+    /// Says whether a model of Ollama runs on this computer.
+    pub models: Arc<dyn Models>,
 }
 
-/// The most time that one answer takes, with everything before it.
+/// The most time that one answer of a service takes, with everything before it.
 pub const LONGEST_ANSWER: Duration = Duration::from_secs(3 * 60);
+/// The same for a model on this computer. Without a graphics card, it can think about a
+/// story for many minutes.
+pub const LONGEST_HERE: Duration = Duration::from_secs(30 * 60);
 
 #[derive(Clone, Copy, Debug)]
 pub struct Limits {
     /// For everything until the answer is there, with the second try.
     pub answer: Duration,
+    /// The same if the model runs on this computer.
+    pub here: Duration,
     /// For each question about the program itself, such as its version.
     pub status: Duration,
     /// Between SIGINT and SIGTERM.
@@ -151,6 +223,7 @@ impl Default for Limits {
     fn default() -> Self {
         Self {
             answer: LONGEST_ANSWER,
+            here: LONGEST_HERE,
             status: Duration::from_secs(10),
             interrupt: Duration::from_secs(5),
             terminate: Duration::from_secs(2),
@@ -208,6 +281,8 @@ enum RunFile {
     /// Nothing yet.
     New,
     EmptyFolder,
+    /// A folder with only this one in it, which can't be written to.
+    ClosedFolder(&'static str),
     /// A file that only this user can read.
     Text(String),
 }
@@ -253,6 +328,12 @@ trait Writer: Send + Sync {
     /// Other services in files of the user that are known before any question.
     fn services(&self) -> Result<Vec<Service>, AiError> {
         Ok(Vec::new())
+    }
+
+    /// The model that gets the text, if only Ollama knows where it runs.
+    fn wanted(&self, answers: &[Output]) -> Result<Option<Wanted>, AiError> {
+        let _ = answers;
+        Ok(None)
     }
 
     /// `problem` says what was wrong with the answer before.

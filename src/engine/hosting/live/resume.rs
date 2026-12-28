@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use super::Live;
 use super::offer::{agent_now, program};
-use super::start::Ready;
+use super::start::{ASK_IN_FORM, Ready};
 use crate::agent::live::LiveJob;
 use crate::ai::Choice;
 use crate::clean::clean;
@@ -15,7 +15,9 @@ use crate::domain::work::{Conversation, WorkId, WorkPlace};
 use crate::domain::{AgentAnswer, JiraAccount, OpenWork};
 use crate::engine::Engine;
 use crate::engine::hosting::Host;
+use crate::engine::hosting::folders::{AgreedSetup, repo_in};
 use crate::engine::works::Failure;
+use crate::git::{Had, Harmless};
 use crate::store::{Program as Runs, SavedSession};
 use crate::terminal::{Colors, Size};
 
@@ -26,19 +28,22 @@ const NOT_THIS: &str = "This session can't go on. Start an agent for its story i
      the files as they are.";
 const NO_FOLDER: &str = "Its work folder is gone, so the agent can't go on there. Start an agent \
      for the story instead.";
+const NEW_FOR_IT: &str = "Your settings name a setup or files that its work folder hasn't had yet, \
+     so the agent can't go on.";
 const GONE: &str = "Its work folder is gone.";
 const HAS_ENDED: &str = "It has ended already.";
 const TOO_LONG: &str = "The look took too long.";
 
 impl Engine {
     /// Starts the agent of this ended session again, in the same folder and with the same
-    /// conversation. It is told nothing new, so it waits for the user.
+    /// conversation. It is told nothing new, so it waits for the user. `minutes` is how long
+    /// they know that a setup can take.
     pub(super) async fn resume_live(
         &self,
         host: &Host,
         live: &Live,
         account: Option<&JiraAccount>,
-        session: Uuid,
+        (session, minutes): (Uuid, Option<u32>),
         screen: (Size, Colors),
     ) -> Result<AgentAnswer, String> {
         // The engine waits for it when it stops.
@@ -54,7 +59,8 @@ impl Engine {
         let known = agent_now(&config, &place.repo, &agent).zip(program(&agent));
         let (agent, program) = known.ok_or_else(|| {
             format!(
-                "Your settings don't name {} for {} any more, so it can't go on.",
+                "Your settings don't name {} for {} any more, so it can't go on. Add it to \
+                 \"agents\" of the repo there, or start another agent for the story.",
                 clean(&agent),
                 clean(&place.repo)
             )
@@ -62,7 +68,19 @@ impl Engine {
         if let Some(why) = agent.why_not.clone() {
             return Err(why);
         }
+        let repo = repo_in(&config, &place.repo, &place.story).map_err(|failure| why(&failure))?;
+        let prepare = repo.prepare.clone();
         let claim = self.claim_for(host, live, &place).await?;
+        let had = live.folders.had(&place, &prepare).await;
+        match had.map_err(|failure| why(&failure))? {
+            Had::NotAll => return Err(format!("{NEW_FOR_IT} {ASK_IN_FORM}")),
+            Had::RunsAgain if minutes.is_none_or(|minutes| minutes < prepare.minutes) => {
+                return Ok(AgentAnswer::SetsUp {
+                    minutes: prepare.minutes,
+                });
+            }
+            Had::RunsAgain | Had::All => {}
+        }
         let job = LiveJob {
             choice: Choice {
                 program,
@@ -85,6 +103,11 @@ impl Engine {
             claim,
             resumes: Some(session),
             fresh: None,
+            agreed: AgreedSetup {
+                prepare,
+                // Nobody is told anything about them now.
+                harmless: Harmless::AsCopied,
+            },
         };
         self.launch(host, live, account, ready, screen).await
     }

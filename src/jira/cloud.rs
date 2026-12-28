@@ -1,6 +1,7 @@
 //! Keeps the board of one account up to date, with few requests, and changes it.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::ops::Range;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -17,11 +18,13 @@ use super::memory::Memory;
 use super::outline::Outline;
 use super::round::Round;
 use super::writer::Writer;
-use super::{create, details, post, statuses};
+use super::{create, details, post, sprint_stories, statuses};
 use crate::clock::{Clock, Moment, since_start};
+use crate::domain::report::Facts;
 use crate::domain::{
     Changed, Created, Denied, HistoryMark, IssueId, Landed, NewStory, OpenStory, Person, PostKind,
-    Sprint, SprintContents, SprintFacts, Status, StoryChange, StoryDetails, StoryForm, StoryKey,
+    Sprint, SprintContents, SprintFacts, SprintStory, Status, StoryChange, StoryDetails, StoryForm,
+    StoryKey,
 };
 use crate::ports::{
     Ask, Fetched, Jira, JiraData, LostPost, NewPost, NewSprint, NotPosted, OpenPost, Part,
@@ -75,7 +78,7 @@ impl State {
 }
 
 impl JiraCloud {
-    /// `me` is the owner of the login, as [`super::connect`] returns it.
+    /// `me` is the owner of the login, as `connect_over` returns it.
     pub fn new(client: Client, site: &str, me: Person, board: u64, memory: Arc<Memory>) -> Self {
         memory.keep_for(Some(&me.id));
         Self {
@@ -223,8 +226,29 @@ impl Jira for JiraCloud {
         self.writer(Limit::start()).sprint_contents(id).await
     }
 
+    async fn sprint_stories(
+        &self,
+        sprint: u64,
+        closed: Option<Timestamp>,
+    ) -> Result<Vec<SprintStory>, PortError> {
+        let writer = self.writer(Limit::start());
+        writer.sprint_stories(sprint, closed).await
+    }
+
+    async fn criteria(
+        &self,
+        stories: &[StoryKey],
+    ) -> Result<HashMap<StoryKey, Vec<String>>, PortError> {
+        sprint_stories::criteria(&self.client, stories).await
+    }
+
     async fn denied(&self, projects: &[String]) -> Result<Vec<Denied>, PortError> {
         super::rights::denied(&self.client, projects).await
+    }
+
+    async fn activity(&self, time: Range<Timestamp>) -> Result<Facts, PortError> {
+        let writer = self.writer(Limit::start());
+        writer.activity(&self.site, &time).await
     }
 
     async fn create_sprint(&self, sprint: &NewSprint) -> Result<(), PortError> {

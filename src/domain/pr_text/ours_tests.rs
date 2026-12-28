@@ -2,8 +2,8 @@ use super::*;
 use crate::domain::Sha;
 use crate::domain::pr_text::private::nothing_private;
 use crate::domain::pr_text::{
-    SecondReview, Section, SummaryFacts, Template, TestsRun, accepted, add_part, fill, own_part,
-    summary,
+    Proven, SecondReview, Section, SummaryFacts, Template, TestsRun, accepted, add_part, fill,
+    own_part, summary,
 };
 
 const PAGE: &str = "https://shop.example/browse/PAY-12";
@@ -45,10 +45,9 @@ Written by `Claude Code` with `opus`, started by `alex` in cruisectl.
 }
 
 #[test]
-fn an_unknown_model_is_said() {
+fn without_a_known_model_nothing_is_said_about_it() {
     let text = with(|facts| facts.model = None);
-    let expected =
-        "Written by `Claude Code`, which named no model, started by `alex` in cruisectl.";
+    let expected = "Written by `Claude Code`, started by `alex` in cruisectl.";
     assert!(text.contains(expected), "{text}");
     assert_eq!(with(|facts| facts.model = Some(" ")), text);
 }
@@ -84,9 +83,7 @@ fn only_a_harmless_address_becomes_a_link() {
     let part = our_part(&facts);
     assert!(part.contains("\nStory: `PAY-1](x) @anna`\n"), "{part}");
     assert!(
-        part.contains(
-            "Written by an agent whose name nobody knows, which named no model, started by `@lena`"
-        ),
+        part.contains("Written by an agent whose name nobody knows, started by `@lena`"),
         "{part}"
     );
 }
@@ -186,11 +183,16 @@ fn the_longest_text_fits() {
     let above = fill(Template::Text(&above), &sections, &nothing_private());
     let commit = Sha("0".repeat(40));
     let line = format!("* `{}`\n", "a".repeat(60));
-    let reviewed = line.repeat(98);
+    let reviewed = line.repeat(66);
+    let proven = Proven {
+        is_whole: false,
+        text: line.repeat(37),
+    };
     let facts = SummaryFacts {
         commit: &commit,
         tests: TestsRun::Passed,
         review: SecondReview::NotYet,
+        proven: Some(&proven),
         reviewed: Some(&reviewed),
         lacks_copilot: false,
         is_clean: true,

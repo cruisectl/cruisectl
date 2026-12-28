@@ -1,10 +1,14 @@
 //! What a run waits for before it goes on.
 
+mod new_there;
+
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
+use tokio::time::Instant;
 
+use super::answer::GitHubAnswer;
 use super::error::Failed;
-use super::found::Found;
+use super::line::WHOLE_READ_OF_USER;
 use super::log_text::tidy;
 use super::reader::Reader;
 use super::workflows::owner_and_name;
@@ -12,6 +16,8 @@ use crate::domain::{Deployment, Deployments, Sha};
 
 /// GitHub counts them as reviewers, so the user has to know that there is somebody.
 const NAMELESS: &str = "somebody without a name";
+
+const PENDING: &str = "pending_deployments";
 
 #[derive(Clone, Deserialize)]
 struct RawWaiting {
@@ -105,12 +111,16 @@ impl From<RawWaiting> for Deployment {
             may_approve: raw.current_user_can_approve,
             reviewers: raw.reviewers.into_iter().map(name).collect(),
             wait_minutes: raw.wait_timer,
+            new_there: None,
         }
     }
 }
 
 pub(super) async fn read(on: &Reader, repo: &str, run: u64) -> Result<Deployments, Failed> {
-    let (waiting, now) = what_waits(on, repo, run).await?;
+    let end = Instant::now() + WHOLE_READ_OF_USER;
+    let on = &on.until(end);
+    let (mut waiting, now) = what_waits(on, repo, run).await?;
+    new_there::add(on, repo, &now.head(), &mut waiting, end).await;
     let title = now.0.head_commit.as_ref();
     let title = title.and_then(|commit| commit.message.lines().next());
     let by = now.0.triggering_actor.as_ref();
@@ -124,6 +134,18 @@ pub(super) async fn read(on: &Reader, repo: &str, run: u64) -> Result<Deployment
     })
 }
 
+/// The names of the environments that the run waits for. Those that the user can
+/// decide about come first.
+pub(super) async fn environments(on: &Reader, repo: &str, run: u64) -> Result<Vec<String>, Failed> {
+    let (owner, name) = owner_and_name(repo)?;
+    let run = run.to_string();
+    let pending = ["repos", owner, name, "actions", "runs", &run, PENDING];
+    let waiting: Vec<RawWaiting> = whole(on, &pending, &[]).await?;
+    let mut waiting: Vec<Deployment> = waiting.into_iter().map(Deployment::from).collect();
+    waiting.sort_by_key(|deployment| deployment.refusal(false).is_some());
+    Ok(waiting.into_iter().map(|waiting| waiting.name).collect())
+}
+
 /// The run is read last. If another attempt starts in between, the list is the older
 /// one, and never that of an attempt that nobody has seen.
 pub(super) async fn what_waits(
@@ -134,7 +156,7 @@ pub(super) async fn what_waits(
     let (owner, name) = owner_and_name(repo)?;
     let id = run.to_string();
     let run = ["repos", owner, name, "actions", "runs", &id];
-    let pending = [&run[..], &["pending_deployments"]].concat();
+    let pending = [&run[..], &[PENDING]].concat();
     let waiting: Vec<RawWaiting> = whole(on, &pending, &[]).await?;
     let now = whole(on, &run, &[("exclude_pull_requests", "true")]).await?;
     let waiting = waiting.into_iter().map(Deployment::from).collect();
@@ -148,8 +170,8 @@ async fn whole<T: Clone + DeserializeOwned + Send + Sync + 'static>(
     query: &[(&str, &str)],
 ) -> Result<T, Failed> {
     match &*on.get::<T>(at, query).await?.into_inner() {
-        Found::Whole(value) => Ok(value.clone()),
-        Found::Part(..) => {
+        GitHubAnswer::Whole(value) => Ok(value.clone()),
+        GitHubAnswer::Part(..) => {
             let why = "GitHub didn't send all that this run waits for. Look at it on GitHub.";
             Err(Failed::Unreadable(why.into()))
         }

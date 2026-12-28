@@ -9,17 +9,13 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use super::about;
-use super::claude::Claude;
+use super::agents::{Agent, Running, Step, agent_of, agent_programs};
 use super::copy::StepCopy;
-use super::follow::Followed;
 use super::home::{self, Folders, HomeError};
-use super::keeper::{Finished, Keeper, Settled, settle};
-use super::leak;
-use super::opencode::{self, Count, OpenCode, OpenStep};
-use super::program::{Call, Program};
+use super::keeper::{Keeper, Settled, settle};
+use super::program::Call;
 use super::refusal::Refusal;
-use super::verdict::Verdict;
-use super::{AgentPlace, Rights, Runner, StepJob};
+use super::{AgentPlace, Rights, Runner, StepJob, steps};
 use crate::ai;
 use crate::domain::work::WorkId;
 use crate::pty::{AgentHome, Network, Piped};
@@ -39,125 +35,23 @@ pub struct Logins {
     pub is_open: bool,
 }
 
-/// The program that does a step.
-pub(super) enum Agent {
-    Claude(Box<Claude>),
-    OpenCode(Box<OpenCode>),
-}
-
-impl Agent {
-    pub fn program(&mut self) -> &mut dyn Program {
-        match self {
-            Self::Claude(program) => program.as_mut(),
-            Self::OpenCode(program) => program.as_mut(),
-        }
-    }
-}
-
-/// The login of a step, until its end.
-pub(super) enum Care {
-    /// The program can renew it.
-    Login(Keeper),
-    /// It stays as it is.
-    Key(OpenStep),
-}
-
-impl Care {
-    /// See [`Keeper::watch`].
-    pub async fn watch(&mut self, over: &CancellationToken) {
-        match self {
-            Self::Login(keeper) => keeper.watch(over).await,
-            Self::Key(_) => over.cancelled().await,
-        }
-    }
-
-    /// Nothing of the step may run any more.
-    pub async fn finish(self) -> Finished {
-        let step = match self {
-            Self::Login(keeper) => return keeper.finish().await,
-            Self::Key(step) => step,
-        };
-        let is_outdated = spawn_blocking(move || step.close()).await;
-        Finished {
-            verdict: Verdict::Ours,
-            was_renewed: false,
-            is_outdated: is_outdated.unwrap_or(false),
-            about: None,
-            is_left: false,
-        }
-    }
-}
-
 impl Runner {
-    /// Finds out what the program doesn't tell about the price by itself. Nothing of the
-    /// step may run any more, but its home is still needed.
-    pub(super) async fn count(
-        &self,
-        agent: &mut Agent,
-        care: &Care,
-        place: &AgentPlace,
-        followed: &Followed,
-        stop: &CancellationToken,
-    ) {
-        if let (Agent::OpenCode(program), Care::Key(step)) = (agent, care) {
-            let is_open = followed.cut.is_some() || followed.is_left;
-            program.count(match self.total_of(step, place, stop).await {
-                Some(total) if is_open => Count::AtLeast(total),
-                Some(total) => Count::All(total),
-                None => Count::Unknown,
-            });
-        }
-    }
-
     pub(super) async fn start_agent(
         &self,
         work: &WorkId,
         place: &AgentPlace,
         job: &StepJob,
-        agent: &Agent,
+        step: Box<dyn Step>,
         stop: &CancellationToken,
-    ) -> Result<(Piped, Care), Refusal> {
+    ) -> Result<(Piped, Box<dyn Running>), Refusal> {
         self.check_company(job.choice.program).await?;
-        match agent {
-            Agent::Claude(program) => {
-                let started = self.start_claude(work, place, job, program.as_ref()).await;
-                started.map(|(piped, keeper)| (piped, Care::Login(keeper)))
-            }
-            Agent::OpenCode(program) => {
-                let started = self.start_open_code(work, place, job, program, stop).await;
-                started.map(|(piped, step)| (piped, Care::Key(step)))
-            }
-        }
+        step.start(self, work, place, job, stop).await
     }
 
     /// Before anything of the program runs.
     pub(super) async fn check_company(&self, program: ai::Program) -> Result<(), Refusal> {
         let why = self.why_company_stops(program).await;
         why.map_or(Ok(()), |why| Err(Refusal::Company(why)))
-    }
-
-    async fn start_claude(
-        &self,
-        work: &WorkId,
-        place: &AgentPlace,
-        job: &StepJob,
-        program: &Claude,
-    ) -> Result<(Piped, Keeper), Refusal> {
-        let (program_of, conversation) = (job.choice.program, job.conversation.id);
-        let (home, copy) = self.open_home(work, program_of, conversation).await?;
-        let keeper = Keeper::new(
-            copy,
-            Arc::clone(&self.registry),
-            Arc::clone(&self.seen),
-            self.pause,
-        );
-        match self.start_in(home, place, job, program).await {
-            Ok(piped) => Ok((piped, keeper)),
-            Err(refusal) => {
-                keeper.finish().await;
-                Err(refusal)
-            }
-        }
     }
 
     /// Takes over or deletes the logins of steps that nobody ended, such as after a
@@ -171,9 +65,9 @@ impl Runner {
         if let Ok(false) = spawn_blocking(move || steps.is_dir()).await {
             return Logins::default();
         }
-        if program == ai::Program::OpenCode {
+        if agent_of(program).is_ok_and(|agent| !agent.renews_login()) {
             // Its keys are never renewed.
-            let tidying = spawn_blocking(move || opencode::tidy_up(&folders));
+            let tidying = spawn_blocking(move || steps::tidy_up(&folders));
             if let Err(error) = tidying.await.map_err(io::Error::other).flatten() {
                 tracing::warn!("could not tidy up after agents: {}", error.kind());
             }
@@ -208,6 +102,24 @@ impl Runner {
         Logins { about, is_open }
     }
 
+    /// The same for every program. Those with a key come first, since a service has to be
+    /// asked about the others.
+    pub async fn settle_all_logins(&self) -> Logins {
+        let renews = |program: &ai::Program| agent_of(*program).is_ok_and(Agent::renews_login);
+        let (renewed, keys): (Vec<_>, Vec<_>) = agent_programs().partition(renews);
+        let mut all = Logins::default();
+        for program in keys.into_iter().chain(renewed) {
+            let logins = self.settle_logins(program).await;
+            let about = all.about.into_iter().chain(logins.about);
+            let about: Vec<_> = about.collect();
+            all = Logins {
+                about: (!about.is_empty()).then(|| about.join(" ")),
+                is_open: all.is_open || logins.is_open,
+            };
+        }
+        all
+    }
+
     async fn settle_left(&self, program: ai::Program) -> Result<(Folders, Settled), Refusal> {
         let data_dir = self.data_dir.clone();
         let looking = spawn_blocking(move || {
@@ -236,20 +148,14 @@ impl Runner {
         let company = self.company_folder(program);
         let seen = self.seen.clone();
         let opening = spawn_blocking(move || {
-            let (mut home, copy) = home::open(&folders, &work, conversation)?;
+            let (mut home, copy, logins) = home::open(&folders, &work, conversation)?;
             // What a company has set counts for an agent as well. It can read all of it,
             // like each user of the computer, so a key in there is no secret.
             home.reads = vec![company];
-            // One that can't be read could not be found in a result later, and the
-            // program can't use it either.
-            let Ok(values) = leak::in_use_of(&copy.login) else {
-                copy.delete();
-                return Err(HomeError::NoLogin);
-            };
             let mut seen = seen.lock().unwrap_or_else(PoisonError::into_inner);
-            seen.add(values);
+            seen.add(logins);
             drop(seen);
-            Ok((home, copy))
+            Ok::<_, HomeError>((home, copy))
         });
         let (home, copy) = opening.await.map_err(crashed)?.map_err(Refusal::Home)?;
         if copy.is_new {
@@ -260,12 +166,17 @@ impl Runner {
         Ok((home, copy))
     }
 
+    pub(super) fn keeper(&self, copy: StepCopy) -> Keeper {
+        let (registry, seen) = (Arc::clone(&self.registry), Arc::clone(&self.seen));
+        Keeper::new(copy, registry, seen, self.pause)
+    }
+
     pub(super) async fn start_in(
         &self,
         mut home: AgentHome,
         place: &AgentPlace,
         job: &StepJob,
-        program: &dyn Program,
+        call: Call,
     ) -> Result<Piped, Refusal> {
         let Call {
             program,
@@ -273,7 +184,8 @@ impl Runner {
             environment,
             input,
             hosts,
-        } = program.command(job, &home.folder);
+            model,
+        } = call;
         if input.len() > MOST_INPUT {
             return Err(Refusal::TooLarge);
         }
@@ -287,7 +199,7 @@ impl Runner {
         let network = Network {
             hosts,
             local_port: None,
-            model: None,
+            model,
         };
         let limits = place.limits(Some(home), may_write, network);
         let launch = self.launch(program, args, place, limits);

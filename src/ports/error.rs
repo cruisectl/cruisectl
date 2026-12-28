@@ -5,8 +5,13 @@ use std::fmt;
 
 use jiff::Timestamp;
 
-use crate::domain::{Choice, FieldAsk};
+use crate::domain::{Choice, FieldAsk, no_connection};
 use crate::paths::with_profile;
+
+/// What to do if a rule of Jira is in the way of a story: only Jira knows more about it.
+pub const LOOK_AT_STORY: &str = "Look at the story in Jira.";
+/// What to do if somebody else moved a story: the user wanted to move it from elsewhere.
+pub const LOOK_FIRST: &str = "Look at it before you move it again.";
 
 /// For a change, only [`PortError::NoAnswer`] and [`PortError::Other`] leave open
 /// whether it was made. All others are certain: nothing was changed.
@@ -141,9 +146,4 @@ impl PortError {
             other => other,
         }
     }
-}
-
-/// How every message about a service that is not set up begins.
-pub fn no_connection(service: &str) -> String {
-    format!("No connection to {service} yet.")
 }

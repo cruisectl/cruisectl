@@ -1,7 +1,7 @@
 //! New stories, from the first letter until Jira has them.
 
 mod after_creating;
-mod ai;
+pub mod ai;
 mod drafts;
 mod found;
 mod protections;
@@ -44,11 +44,13 @@ async fn the_card_shows_before_jira_answers() {
     };
     assert_eq!((&*card.title, card.sprint), (TITLE, Some(43)));
     assert_eq!(card.stage, UnsavedStage::Saving);
+    assert!(w.t.now().is_at_work);
     assert!(!w.is_on_board());
 
     let answer = sending.await.expect("no panic");
     assert_eq!(answer, done("Created PAY-201."));
     assert_eq!(w.stages(), []);
+    assert!(!w.t.now().is_at_work);
     assert_eq!(w.t.story("PAY-201").sprint, Some(43));
     assert_eq!(w.on_disk(), []);
     let log = &w.t.now().log[0];
@@ -66,6 +68,7 @@ async fn a_lost_answer_never_creates_twice() {
 
         assert_eq!(w.send(&page).await, StoryAnswer::Failed(LOST.into()));
         assert_eq!(w.stages(), [UnsavedStage::Unclear]);
+        assert!(!w.t.now().is_at_work, "it can take minutes");
         // Neither of these may send it again.
         let again = w.send(&page).await;
         assert!(matches!(again, StoryAnswer::NotSent { .. }), "{again:?}");
@@ -257,7 +260,7 @@ async fn what_cant_be_sent_stays_and_says_why() {
     page.input.sprint = None;
     w.t.fake.on_fetch(failing(PortError::Offline));
     w.t.engine.sync().await;
-    let why = "You're offline. Nothing was changed.".into();
+    let why = OFFLINE_IN_FORM.into();
     assert_eq!(w.send(&page).await, StoryAnswer::NotSent { id, why });
     assert_eq!(w.count("create"), 0);
     assert_eq!(w.on_disk()[0].title, TITLE);

@@ -3,10 +3,12 @@
 use serde_json::json;
 
 use super::*;
+use crate::domain::samples::account_on_github;
 use crate::domain::work::OwnWords;
 use crate::engine::works::Book;
+use crate::ports::AccountNow;
 
-const OTHER_OFFER: &str = "The branch, an agent or a model changed, so no agent has begun. Close the form and press s to see it again.";
+const OTHER_OFFER: &str = "Something on the form is different by now, so no agent has begun. Close it and press s to see it again.";
 
 #[tokio::test(start_paused = true)]
 async fn a_story_that_is_handed_over_is_shown_and_built() {
@@ -67,13 +69,43 @@ async fn a_work_knows_what_the_user_told_its_agent() {
             ..office.handing_over()
         };
 
-        let outcome = office.t.engine.work(WorkRequest::Start(order)).await;
+        let outcome = office
+            .t
+            .engine
+            .work(WorkRequest::Start(Box::new(order)))
+            .await;
 
         assert_eq!(outcome, done(&format!("{STORY} is handed to claude.")));
         let book: StoreBook = office.t.engine.book();
         let works = book.works().await.expect("works").items;
         let known = works[0].beside.words.as_ref().map(OwnWords::as_str);
         assert_eq!(known, saved);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_work_remembers_that_its_code_stays_on_this_computer() {
+    for only_here in [true, false] {
+        let office = Office::open(Plan::default()).await;
+        // As if the user had switched it on afterwards.
+        office.set(Ok("copilot_review = \"lite\""));
+        let order = HandOver {
+            only_here,
+            asks_copilot: true,
+            ..office.handing_over()
+        };
+
+        office
+            .t
+            .engine
+            .work(WorkRequest::Start(Box::new(order)))
+            .await;
+
+        let book: StoreBook = office.t.engine.book();
+        let works = book.works().await.expect("works").items;
+        assert_eq!(works[0].beside.only_here, only_here);
+        // Then the user can't have Copilot asked either.
+        assert_eq!(office.works()[0].copilot.is_none(), only_here);
     }
 }
 
@@ -87,9 +119,32 @@ async fn nothing_begins_with_words_that_are_too_long() {
         ..office.handing_over()
     };
 
-    let outcome = office.t.engine.work(WorkRequest::Start(order)).await;
+    let outcome = office
+        .t
+        .engine
+        .work(WorkRequest::Start(Box::new(order)))
+        .await;
 
     let why = "What you tell the agent has at most 10,000 characters. Make it shorter.";
+    assert_eq!(outcome, ActionOutcome::Failed(why.into()));
+    assert_eq!(office.works(), []);
+}
+
+/// Everybody can write one, and nobody would look at what the agent does with it.
+#[tokio::test(start_paused = true)]
+async fn an_issue_can_not_be_handed_over() {
+    let office = Office::open(Plan::default()).await;
+    let order = office.handing_over();
+    let on_github = AccountNow::Known(account_on_github());
+    office.t.engine.lock().note_service(&on_github);
+
+    let outcome = office
+        .t
+        .engine
+        .work(WorkRequest::Start(Box::new(order)))
+        .await;
+
+    let why = "cruisectl can't start agents for issues yet.";
     assert_eq!(outcome, ActionOutcome::Failed(why.into()));
     assert_eq!(office.works(), []);
 }
@@ -160,7 +215,7 @@ async fn nothing_begins_if_something_is_in_the_way() {
                 story: key("PAY-1"),
                 ..right.clone()
             },
-            "Can't find PAY-1.",
+            "Can't find PAY-1 on your board. Look for it in Jira.",
         ),
         (
             HandOver {
@@ -207,9 +262,23 @@ async fn nothing_begins_if_something_is_in_the_way() {
             },
             OTHER_OFFER,
         ),
+        (
+            HandOver {
+                prepare: Preparing {
+                    setup: Some("npm ci".into()),
+                    ..Preparing::default()
+                },
+                ..right.clone()
+            },
+            OTHER_OFFER,
+        ),
     ];
     for (wrong, text) in cases {
-        let outcome = office.t.engine.work(WorkRequest::Start(wrong)).await;
+        let outcome = office
+            .t
+            .engine
+            .work(WorkRequest::Start(Box::new(wrong)))
+            .await;
         assert_eq!(outcome, failed(text));
     }
 
@@ -217,7 +286,7 @@ async fn nothing_begins_if_something_is_in_the_way() {
     let broken = office
         .t
         .engine
-        .work(WorkRequest::Start(right.clone()))
+        .work(WorkRequest::Start(Box::new(right.clone())))
         .await;
     assert!(
         matches!(&broken, Failed(why) if why.contains("line ")),
@@ -232,7 +301,7 @@ async fn with_several_agents_the_settings_have_to_name_one() {
     let office = Office::open(Plan::default()).await;
     let several = |rest: &str| of_repo(rest).replace("[\"claude\"]", "[\"copilot\", \"claude\"]");
     *office.settings.lock().expect("no panic") = Ok(several(""));
-    let request = || WorkRequest::Start(office.handing_over());
+    let request = || WorkRequest::Start(Box::new(office.handing_over()));
     let text = "Your settings allow several agents in shop/billing-api. Name one there, like \
         agent = \"claude\".";
     assert_eq!(office.t.engine.work(request()).await, failed(text));
@@ -250,7 +319,7 @@ async fn a_story_is_not_handed_over_where_a_company_stops_its_agent() {
     })
     .await;
 
-    let request = WorkRequest::Start(office.handing_over());
+    let request = WorkRequest::Start(Box::new(office.handing_over()));
 
     let why = "Your company stops Claude Code.";
     assert_eq!(office.t.engine.work(request).await, failed(why));
@@ -276,10 +345,10 @@ async fn a_story_is_not_handed_over_where_a_company_stops_its_reviewer() {
         model: Some("openai/gpt-5".into()),
     };
 
-    let request = WorkRequest::Start(HandOver {
+    let request = WorkRequest::Start(Box::new(HandOver {
         reviewer,
         ..office.handing_over()
-    });
+    }));
 
     let why = "Your company stops OpenCode. OpenCode would review this story. To let another program \
         do that, name it as the \"reviewer\" in your settings.";
@@ -294,23 +363,16 @@ async fn a_story_is_not_handed_over_where_a_company_stops_its_reviewer() {
 #[tokio::test(start_paused = true)]
 async fn a_reviewer_that_can_not_work_is_told_before_the_work_begins() {
     let office = Office::open(Plan::default()).await;
-    for (reviewer, text) in [
-        (
-            "gemini",
-            "gemini can't work on a story by itself yet, only claude or opencode can. Your \
-             settings name it as the \"reviewer\".",
-        ),
-        (
-            "opencode",
-            "Your settings name no single model of opencode for shop/billing-api. Name the same \
+    for (reviewer, text) in [(
+        "opencode",
+        "Your settings name no single model of opencode for shop/billing-api. Name the same \
              one in all folders of it, like agents = [\"opencode: anthropic/claude-sonnet-5\"].",
-        ),
-    ] {
+    )] {
         let rest = format!("agent = \"claude\"\nreviewer = \"{reviewer}\"");
         let agents = format!("[\"claude\", \"{reviewer}\"]");
         let settings = of_repo(&rest).replace("[\"claude\"]", &agents);
         *office.settings.lock().expect("no panic") = Ok(settings);
-        let request = WorkRequest::Start(office.handing_over());
+        let request = WorkRequest::Start(Box::new(office.handing_over()));
         assert_eq!(office.t.engine.work(request).await, failed(text));
     }
     assert_eq!(office.world.truth().runs, []);
@@ -324,7 +386,7 @@ async fn a_story_has_one_agent_at_a_time() {
     let id = office.begin().await;
     office.set(Ok("branch = \"other/{key}\""));
 
-    let request = || WorkRequest::Start(office.handing_over());
+    let request = || WorkRequest::Start(Box::new(office.handing_over()));
     let text = "PAY-155 is with an agent already. Finish or drop that first.";
     assert_eq!(office.t.engine.work(request()).await, failed(text));
 

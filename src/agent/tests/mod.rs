@@ -1,7 +1,10 @@
 //! Steps of made-up agents that really run in the sandbox. A shell script plays
 //! the program, so nothing here talks to a provider.
 
+mod agents;
+mod codex;
 mod company;
+mod gemini;
 mod home;
 mod leftover;
 mod limits;
@@ -10,6 +13,7 @@ mod login;
 mod open_code;
 mod planted;
 mod renewal;
+mod results;
 mod run;
 mod test_run;
 
@@ -36,6 +40,8 @@ use crate::pty::{Network, start_piped_with};
 
 const WORK: WorkId = WorkId(Uuid::from_u128(1));
 const OTHER: WorkId = WorkId(Uuid::from_u128(2));
+/// Only the system can listen there, and it doesn't. So no test asks a real Ollama.
+const NOBODY: u16 = 1;
 /// Says whose login it is.
 const ACCOUNT: &str = r#"{"oauthAccount":{"accountUuid":"sam"}}"#;
 /// What Claude Code wrote in a run that worked.
@@ -50,6 +56,7 @@ struct Stage {
     /// What the settings of the repo name.
     network: Network,
     tools: Vec<PathBuf>,
+    variables: Vec<(String, String)>,
 }
 
 /// Plays the service that knows whose login it is.
@@ -118,6 +125,8 @@ pub(crate) fn with_login(data: &Path, env: Vec<(String, String)>) -> Runner {
     let mut runner = Runner::new(data, env);
     // Not the one of this computer.
     runner.company = data.join("company");
+    runner.ollama = NOBODY;
+    runner.ollama_wait = Duration::ZERO;
     let people = People::default();
     people.is_silent(true);
     runner.registry = Arc::new(people);
@@ -131,6 +140,17 @@ pub(crate) fn with_login(data: &Path, env: Vec<(String, String)>) -> Runner {
     runner
 }
 
+/// For tests of others: this work had an agent of this program with this login.
+pub(crate) fn noted(data: &Path, program: &str, work: &str, value: &str) {
+    let folder = data
+        .join("agent-homes")
+        .join(program)
+        .join("works")
+        .join(work);
+    let line = LoginValues::of(value).lines_beside(&LoginValues::default());
+    write(&folder.join("had-logins"), &line);
+}
+
 impl Stage {
     fn new() -> Self {
         let fake = Fake::new();
@@ -142,6 +162,8 @@ impl Stage {
         let mut runner = Runner::new(&data, env);
         // Not the one of this computer.
         runner.company = fake.root.join("company");
+        runner.ollama = NOBODY;
+        runner.ollama_wait = Duration::ZERO;
         runner.registry = Arc::clone(&people) as _;
         let stage = Self {
             runner,
@@ -150,6 +172,7 @@ impl Stage {
             people,
             network: Network::default(),
             tools: Vec::new(),
+            variables: Vec::new(),
         };
         write(&stage.login(), &a_login("the first login"));
         write(&stage.data.join("agent-homes/claude/account.json"), ACCOUNT);
@@ -186,10 +209,8 @@ impl Stage {
 
     /// Whether a result of this work may not be shown.
     fn holds(&self, work: WorkId, text: &str) -> bool {
-        let found = self
-            .runner
-            .holds_login(crate::ai::Program::Claude, &work, &[text], &[]);
-        found.expect("can be read")
+        let logins = self.runner.logins_of(&work).expect("can be read");
+        logins.are_in(text.as_bytes())
     }
 
     fn login_folder(&self) -> PathBuf {
@@ -212,6 +233,7 @@ impl Stage {
         AgentPlace {
             network: self.network.clone(),
             tools: self.tools.clone(),
+            variables: self.variables.clone(),
             ..place
         }
     }

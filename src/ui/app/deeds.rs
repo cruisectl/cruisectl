@@ -47,7 +47,7 @@ impl App {
     /// `None` if the command has nothing to do with GitHub here.
     pub(super) fn run_on_github(&mut self, cmd: Cmd) -> Option<Vec<Effect>> {
         let snapshot = self.snapshot.as_ref()?;
-        let wanted = forms::wanted(cmd, &self.form_place(), snapshot)?;
+        let wanted = forms::wanted(cmd, &self.place_for(cmd), snapshot)?;
         let me = snapshot.github_me.as_ref().map(|me| me.id.clone());
         match forms::open(&wanted, snapshot) {
             Ok(Opened::Form(form)) => return Some(self.show_form(form, me)),
@@ -64,8 +64,6 @@ impl App {
                     self.note = Some(Note::NoEngine);
                     return Some(Vec::new());
                 }
-                // A command names itself, as long as it can't do anything.
-                let why = cmd.notice().unwrap_or(why);
                 let offer = self.offer_in(&why);
                 let why = self.with_keys(why);
                 self.messages.inform_with(&why, offer);
@@ -107,7 +105,22 @@ impl App {
             seen: None,
             tab: None,
             said: None,
+            proof: None,
             item,
+        }
+    }
+
+    /// The same for this command. The work under the cursor goes to the team with its own pull
+    /// request, whichever is in front.
+    fn place_for(&self, cmd: Cmd) -> Place {
+        let place = self.form_place();
+        let its = self.pr_of_work().filter(|_| cmd == Cmd::SendToTeam);
+        match its {
+            Some(pr) if place.pr.as_ref() != Some(pr) => Place {
+                pr: Some(pr.clone()),
+                ..place
+            },
+            _ => place,
         }
     }
 
@@ -147,7 +160,7 @@ impl App {
             return None;
         }
         let snapshot = self.snapshot.as_ref().filter(|_| !self.shows_no_item())?;
-        let wanted = forms::wanted(cmd, &self.form_place(), snapshot)?;
+        let wanted = forms::wanted(cmd, &self.place_for(cmd), snapshot)?;
         forms::open(&wanted, snapshot).is_ok().then_some(wanted)
     }
 
@@ -160,12 +173,16 @@ impl App {
 
     /// What is on the screen is old now, and the next key must not be about that.
     fn read_talk_again(&mut self, pr: &PrId) {
-        let at = Subject::Talk(pr.clone());
-        self.looks.read_again(&at);
+        self.read_in_all(&Subject::Talk(pr.clone()));
+    }
+
+    /// Asks for it again wherever it shows, also in stories that aren't in front.
+    pub(super) fn read_in_all(&mut self, at: &Subject) {
+        self.looks.read_again(at);
         let others = self.panes.stories.values_mut();
         let others = others.map(|shelved| &mut shelved.detail);
         for detail in self.detail.iter_mut().chain(others) {
-            detail.looks_mut().read_again(&at);
+            detail.looks_mut().read_again(at);
         }
     }
 
@@ -237,7 +254,7 @@ impl App {
             FormStep::Close => self.leave_form(),
             FormStep::Look(at) => {
                 if let Some(form) = self.form() {
-                    form.wanted = Some(at);
+                    form.wanted = vec![at];
                 }
             }
             FormStep::Edit(text) => return vec![Effect::EditText(text)],
@@ -249,6 +266,7 @@ impl App {
                 return self.drop_text();
             }
             FormStep::Tell(request) => return self.tell_from_form(*request),
+            FormStep::Give(giving) => return self.ask_to_give(*giving),
             FormStep::Send(errand) => return self.send_from_form(*errand),
             FormStep::Move(trip) => return self.move_from_form(&trip),
         }
@@ -274,6 +292,9 @@ impl App {
         if let Some(why) = &edited.why {
             self.messages.fail(why);
         }
+        if self.on_slide_text(edited.text.as_deref()) {
+            return;
+        }
         if self.on_agent_text(edited.text.as_deref()) {
             return;
         }
@@ -287,13 +308,10 @@ impl App {
     pub(super) fn ask_for_form(&mut self, now: Timestamp) -> Option<Effect> {
         let ask = self.last_ask + 1;
         let form = self.form()?;
-        let at = form.looks.due(form.wanted.iter().cloned().collect(), now)?;
-        form.looks.ask(ask, at.clone(), now);
+        let at = form.looks.due(form.wanted.as_slice(), now)?;
+        form.looks.ask(ask, at.clone(), form.wanted.as_slice(), now);
         self.last_ask = ask;
-        self.looks.forget_question();
-        if let Some(detail) = &mut self.detail {
-            detail.looks_mut().forget_question();
-        }
+        self.lose_other_looks(ask);
         Some(Effect::Send(ToEngine::Look { ask, at }))
     }
 
@@ -307,7 +325,8 @@ impl App {
             return Some(answer);
         };
         // It can be about what the form wanted before the last key.
-        let is_wanted = form.looks.awaited() == form.wanted.as_ref();
+        let awaited = form.looks.awaited();
+        let is_wanted = awaited.is_some_and(|at| form.wanted.contains(at));
         if let Some(content) = answer.as_ref().ok().filter(|_| is_wanted) {
             form.form.on_look(content);
             form.follow_question();
@@ -473,13 +492,15 @@ impl App {
 
     /// As if it was never shown, and behind what is open now.
     fn come_back(&mut self, form: OpenForm) {
-        let form = OpenForm {
+        let mut form = OpenForm {
             waits_for: None,
             taken: None,
             sent: None,
             shown: Shown::default(),
             ..form
         };
+        // An answer that came meanwhile found nobody.
+        form.looks.forget_question();
         self.dialogs.push_back(Dialog::Form(Box::new(form)));
     }
 

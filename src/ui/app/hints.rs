@@ -1,10 +1,12 @@
-//! The keys at the top: what works now, and where to click for it.
+//! The keys in the last row: what works now, and where to click for it.
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::text::{Line, Span};
 
+use super::possible::cmd_of;
 use super::{App, Engine};
+use crate::ui::command::COMMANDS;
 use crate::ui::entries::BOARD_OR_BACKLOG;
 use crate::ui::hits::{Hits, Target};
 use crate::ui::key::display;
@@ -14,10 +16,16 @@ use crate::ui::theme::Theme;
 use crate::ui::{Cmd, ScreenId};
 
 const GAP: &str = "   ";
+/// Where the user finds the hints nowhere else, it comes before leaving one out.
+const SMALL_GAP: &str = "  ";
 /// Screens whose filter takes a person.
 const KNOWS_PEOPLE: [ScreenId; 2] = [ScreenId::Board, ScreenId::Pipelines];
-/// Stands for hints without room.
+/// Nobody reads more of them in a small window, and the menu has them all.
+const MOST: usize = 6;
+/// Where some are missing that the menu can't show.
 const MORE: &str = "…";
+/// From here on a window counts as wide. That is 100 columns with the padding.
+const WIDE: u16 = 98;
 
 /// A key and what it does.
 #[derive(Debug, Clone)]
@@ -39,87 +47,206 @@ impl Hint {
 
     /// The key with its text and a gap behind.
     pub fn draw(&self, theme: Theme) -> [Span<'static>; 2] {
-        if self.what.is_empty() {
-            let keys = Span::styled(self.keys.clone(), theme.dim());
-            return [keys, Span::raw(GAP)];
-        }
+        self.draw_before(GAP, theme)
+    }
+
+    fn draw_before(&self, gap: &str, theme: Theme) -> [Span<'static>; 2] {
         [
             Span::styled(self.keys.clone(), theme.key()),
-            Span::raw(format!(" {}{GAP}", self.what)),
+            Span::raw(format!(" {}{gap}", self.what)),
         ]
     }
 
     pub fn width(&self) -> usize {
-        let what = match self.what {
-            "" => 0,
-            what => 1 + width(what),
-        };
-        width(&self.keys) + what
+        width(&self.keys) + 1 + width(self.what)
+    }
+
+    fn cmd(&self) -> Option<Cmd> {
+        cmd_of(self.target.as_ref()?)
     }
 
     /// With the gap.
-    fn columns(&self) -> usize {
-        self.width() + GAP.len()
+    fn columns(&self, gap: &str) -> usize {
+        self.width() + gap.len()
     }
 }
 
 /// Makes hints clickable that are drawn from the start of the row.
 pub(in crate::ui) fn place<'a>(hits: &Hits, row: Rect, hints: impl IntoIterator<Item = &'a Hint>) {
+    place_apart(GAP, hits, row, hints);
+}
+
+fn place_apart<'a>(gap: &str, hits: &Hits, row: Rect, hints: impl IntoIterator<Item = &'a Hint>) {
     let parts = hints
         .into_iter()
-        .flat_map(|hint| [(hint.width(), hint.target.clone()), (GAP.len(), None)]);
+        .flat_map(|hint| [(hint.width(), hint.target.clone()), (gap.len(), None)]);
     hits.add_row(row, parts);
 }
 
-fn columns(hints: &[Hint]) -> usize {
-    hints.iter().map(Hint::columns).sum()
+fn columns(hints: &[Hint], gap: &str) -> usize {
+    hints.iter().map(|hint| hint.columns(gap)).sum()
+}
+
+/// What the last row offers.
+pub(super) struct Hints {
+    /// What the user most likely does now.
+    next: Option<Hint>,
+    /// They may be left out, the last ones first.
+    others: Vec<Hint>,
+    /// It comes behind the others if there is room left. Of them, only a new story gives
+    /// way to it, because that has nothing to do with what is chosen.
+    extra: Option<Hint>,
+    /// They always stay, on the right of the others.
+    fixed: Vec<Hint>,
+    /// Whether the user can find the others nowhere else.
+    are_only_here: bool,
+}
+
+impl Hints {
+    fn only(fixed: Vec<Hint>) -> Self {
+        Self {
+            next: None,
+            others: Vec::new(),
+            extra: None,
+            fixed,
+            are_only_here: false,
+        }
+    }
+
+    fn always(&self) -> impl Iterator<Item = &Hint> {
+        self.next.iter().chain(&self.fixed)
+    }
+
+    /// Those that always stay, with a gap behind each.
+    pub fn least_columns(&self) -> usize {
+        self.always().map(|hint| hint.columns(GAP)).sum()
+    }
 }
 
 impl App {
-    /// The keys that work now. If they do not all fit, the last ones stay.
-    pub(super) fn draw_hints(&self, frame: &mut Frame, area: Rect) {
-        let (mut shown, fixed) = self.hints();
-        // The last gap needs no room.
+    /// The keys that work now, the likely next step first. If they do not all fit, the last
+    /// ones stay. `kept` columns on the right are for something else. Returns how many
+    /// columns they take.
+    pub(super) fn draw_hints(
+        &self,
+        frame: &mut Frame,
+        area: Rect,
+        hints: Hints,
+        kept: usize,
+    ) -> usize {
+        // The last gap is free, unless something stands behind it.
+        let kept = if kept == 0 { 0 } else { kept + GAP.len() };
         let room = usize::from(area.width) + GAP.len();
-        let more = Hint {
-            keys: MORE.into(),
-            what: "",
-            target: Some(Target::Menu),
-        };
-        let is_cut = columns(&shown) + columns(&fixed) > room;
-        if is_cut {
-            let room = room.saturating_sub(columns(&fixed) + more.columns());
-            while columns(&shown) > room {
-                shown.pop();
+        let room = room.saturating_sub(kept + hints.least_columns());
+        let count = hints.always().count();
+        let Hints {
+            next,
+            mut others,
+            extra,
+            fixed,
+            are_only_here,
+        } = hints;
+        if area.width < WIDE && !are_only_here {
+            others.truncate(MOST.saturating_sub(count));
+        }
+        let is_tight = are_only_here && columns(&others, GAP) > room;
+        let gap = if is_tight { SMALL_GAP } else { GAP };
+        // Without the part of the last gap that is gone.
+        let room = room.saturating_sub(GAP.len() - gap.len());
+        let more = is_tight && columns(&others, gap) > room;
+        // It takes one column of the gap before it.
+        let sign = if more { width(MORE) + gap.len() - 1 } else { 0 };
+        while !others.is_empty() && columns(&others, gap) + sign > room {
+            others.pop();
+        }
+        if let Some(extra) = extra {
+            let fits = |others: &[Hint]| columns(others, gap) + sign + extra.columns(gap) <= room;
+            let is_new = |hint: &Hint| hint.cmd() == Some(Cmd::NewStory);
+            if !fits(&others) && others.last().is_some_and(is_new) {
+                others.pop();
+            }
+            if fits(&others) {
+                others.push(extra);
             }
         }
-        let all = shown.into_iter().chain(is_cut.then_some(more)).chain(fixed);
-        let all: Vec<Hint> = all.collect();
-        place(&self.hits, area, &all);
-        let line: Line = all.iter().flat_map(|hint| hint.draw(self.theme)).collect();
-        frame.render_widget(line, area);
+        let has_next = next.is_some();
+        let all: Vec<Hint> = next.into_iter().chain(others).chain(fixed).collect();
+        place_apart(gap, &self.hits, area, &all);
+        let parts = all
+            .iter()
+            .flat_map(|hint| hint.draw_before(gap, self.theme));
+        let mut spans: Vec<Span> = parts.collect();
+        if let Some(what) = spans.get_mut(1).filter(|_| has_next) {
+            what.style = self.theme.title();
+        }
+        if more {
+            if let Some(last) = spans.last_mut() {
+                last.content = format!("{} ", last.content.trim_end()).into();
+            }
+            spans.push(Span::raw(MORE));
+        }
+        frame.render_widget(Line::from(spans), area);
+        (columns(&all, gap) + sign).saturating_sub(gap.len())
     }
 
-    /// Hints that may be left out, and those that always stay.
-    pub(super) fn hints(&self) -> (Vec<Hint>, Vec<Hint>) {
+    /// What the last row offers.
+    pub(super) fn hints(&self) -> Hints {
         if self.can_cancel_drag() {
             let esc = Target::key(crossterm::event::KeyCode::Esc);
-            return (Vec::new(), vec![Hint::new("Esc", "Cancel", esc)]);
+            return Hints::only(vec![Hint::new("Esc", "Cancel", esc)]);
         }
         if let Some(prompt) = &self.prompt {
-            return (Vec::new(), self.prompt_hints(prompt.kind));
+            return Hints::only(self.prompt_hints(prompt.kind));
         }
         if self.is_typing() {
-            return (Vec::new(), self.typing_hints());
+            return Hints::only(self.typing_hints());
         }
         // The question shows its own keys.
         if self.dialog().is_some() {
-            return (Vec::new(), Vec::new());
+            return Hints::only(Vec::new());
         }
         if let Some(following) = self.following_hints() {
-            return (following, Vec::new());
+            return Hints {
+                others: following,
+                are_only_here: true,
+                ..Hints::only(Vec::new())
+            };
         }
-        self.hints_behind()
+        let (mut others, fixed) = self.hints_behind();
+        let next = self.next_hint();
+        let its = next.as_ref().and_then(Hint::cmd);
+        others.retain(|hint| its.is_none() || hint.cmd() != its);
+        let why = others.iter().position(|hint| hint.cmd() == Some(Cmd::Why));
+        Hints {
+            next,
+            extra: why.map(|at| others.remove(at)),
+            others,
+            fixed,
+            are_only_here: false,
+        }
+    }
+
+    /// `None` if the engine is what needs the user first.
+    fn next_hint(&self) -> Option<Hint> {
+        let step = self
+            .next_step()
+            .filter(|_| self.engine == Engine::Connected)?;
+        let keys = self.keys_or_command(step.cmd)?;
+        Some(Hint::new(keys, step.what, self.offer(step.cmd)))
+    }
+
+    /// What starts it without the menu.
+    fn keys_or_command(&self, cmd: Cmd) -> Option<String> {
+        self.keys_for(cmd).or_else(|| {
+            let command = COMMANDS.iter().find(|command| command.cmd == cmd)?;
+            Some(format!(":{}", command.names.first()?))
+        })
+    }
+
+    /// The menu has everything, so its key is always there.
+    fn menu_hint(&self) -> Option<Hint> {
+        let keys = self.keys_or_command(Cmd::Menu)?;
+        Some(Hint::new(keys, "Menu", Target::Cmd(Cmd::Menu)))
     }
 
     fn prompt_hints(&self, kind: Kind) -> Vec<Hint> {
@@ -144,67 +271,114 @@ impl App {
                 Hint::new("@me", "Mine", Target::Text("@me")),
             ]);
         }
+        if page.is_some_and(|page| page.id == ScreenId::Pipelines) {
+            // The names of the states stand above the runs. More doesn't fit into 80 columns.
+            hints.push(Hint::new("is:", "State", Target::Text("is:")));
+        }
         hints
     }
 
     /// Those of the help or the screen, whatever is asked on top of it.
     pub(super) fn hints_behind(&self) -> (Vec<Hint>, Vec<Hint>) {
         if self.help.is_some() {
-            let keys = [Cmd::MoveDown, Cmd::MoveUp, Cmd::CommandPrompt, Cmd::Back];
-            return (Vec::new(), self.key_hints(&keys));
+            let mut keys = self.key_hints(&[Cmd::MoveDown, Cmd::MoveUp, Cmd::Back]);
+            keys.extend(self.menu_hint());
+            return (Vec::new(), keys);
         }
-        let optional = match (self.engine, &self.snapshot, self.pages.get(self.open)) {
-            (Engine::Stopped | Engine::OtherVersion, _, _) => {
+        let optional = match self.engine {
+            Engine::Stopped | Engine::BrokeOff | Engine::OtherVersion => {
                 let key = self.restart_key();
                 vec![Hint::new(key, "Restart the engine", Target::Restart)]
             }
-            (Engine::Late, _, _) => {
+            Engine::Late => {
                 let key = self.restart_key();
                 vec![Hint::new(key, "Try again", Target::Restart)]
             }
-            (Engine::Connected, ..) if self.panes.open().is_some() => {
+            Engine::Connected if self.panes.open().is_some() => {
                 let pane = self.panes.open().into_iter();
                 pane.flat_map(|pane| self.pane_hints(pane)).collect()
             }
-            (Engine::Connected, ..) if self.awaits_story() => self.key_hints(&[Cmd::Back]),
-            (Engine::Connected, Some(snapshot), Some(page)) => {
-                let mut available = match &self.detail {
-                    Some(detail) => detail.available(snapshot),
-                    None => {
-                        let can_open = page.screen.current(snapshot).is_some();
-                        let mut cmds = in_order(page.screen.available(snapshot), can_open);
-                        if self.story_to_comment().is_some() {
-                            cmds.extend([Cmd::Comment, Cmd::LogTime]);
-                        }
-                        cmds
-                    }
-                };
-                if self.has_failed_look() && !available.contains(&Cmd::Reload) {
-                    // A narrow window leaves out the last ones first.
-                    let at = available.iter().position(|cmd| *cmd == Cmd::LogTime);
-                    available.insert(at.unwrap_or(available.len()), Cmd::Reload);
-                }
-                if self.can_give_comment() {
-                    // Next to the other keys for a comment.
-                    let at = available.iter().rposition(|cmd| *cmd == Cmd::Comment);
-                    available.insert(at.map_or(1, |at| at + 1), Cmd::StartAgent);
-                } else if self.story_to_comment().is_some() {
-                    available.push(Cmd::StartAgent);
-                }
-                self.key_hints(&available)
-            }
-            _ => Vec::new(),
+            Engine::Connected => self.key_hints(&self.available_here()),
+            Engine::Starting => Vec::new(),
         };
         let optional = if self.engine == Engine::Connected {
             [optional, self.split_hints()].concat()
         } else {
             optional
         };
-        (optional, self.key_hints(&[Cmd::CommandPrompt, Cmd::Help]))
+        let help = self.key_hints(&[Cmd::Help]);
+        (optional, self.menu_hint().into_iter().chain(help).collect())
+    }
+
+    /// What the open screen has to offer, whether the engine is there or not. A terminal has
+    /// its own hints.
+    pub(super) fn available_here(&self) -> Vec<Cmd> {
+        if let Some(pane) = self.panes.open() {
+            let hints = self.pane_hints(pane).into_iter();
+            let cmds = hints.filter_map(|hint| match hint.target {
+                Some(Target::Cmd(cmd)) => Some(cmd),
+                _ => None,
+            });
+            return cmds.collect();
+        }
+        if self.awaits_story() {
+            return vec![Cmd::Back];
+        }
+        let both = self.snapshot.as_ref().zip(self.pages.get(self.open));
+        let Some((snapshot, page)) = both else {
+            return Vec::new();
+        };
+        let mut available = match &self.detail {
+            Some(detail) => detail.available(snapshot),
+            None => {
+                let can_open = page.screen.current(snapshot).is_some();
+                let mut cmds = in_order(page.screen.available(snapshot), can_open);
+                if self.story_to_comment().is_some() {
+                    cmds.extend([Cmd::Comment, Cmd::LogTime]);
+                }
+                cmds
+            }
+        };
+        if self.has_failed_look() && !available.contains(&Cmd::Reload) {
+            // A narrow window leaves out the last ones first.
+            let at = available.iter().position(|cmd| *cmd == Cmd::LogTime);
+            available.insert(at.unwrap_or(available.len()), Cmd::Reload);
+        }
+        if self.can_give_comment() {
+            // Next to the other keys for a comment.
+            let at = available.iter().rposition(|cmd| *cmd == Cmd::Comment);
+            available.insert(at.map_or(1, |at| at + 1), Cmd::StartAgent);
+        } else if self.story_to_comment().is_some() {
+            available.push(Cmd::StartAgent);
+        }
+        if self.leads_to_item() && !self.messages.has_failed() {
+            available.insert(0, Cmd::Back);
+        }
+        if self.is_stuck_here() {
+            // The list of a right click shows only the first ones in a small window.
+            let at = usize::from(available.first() == Some(&Cmd::Back));
+            available.insert(at, Cmd::Why);
+        }
+        available.retain(|cmd| self.gap(*cmd).is_none());
+        available
     }
 
     fn name_of_open(&self) -> Option<&'static str> {
         self.detail.as_ref()?.name_of_open(self.snapshot.as_ref()?)
+    }
+
+    /// What it clears before it leads back.
+    fn name_of_back(&self) -> Option<&'static str> {
+        if self.help.is_some() {
+            return None;
+        }
+        if let Some(detail) = &self.detail {
+            return detail.name_of_back();
+        }
+        if let Some(pane) = self.panes.open() {
+            return pane.name_of_back();
+        }
+        self.pages.get(self.open)?.screen.name_of_back()
     }
 
     fn name_of_new(&self) -> Option<&'static str> {
@@ -216,39 +390,66 @@ impl App {
         detail.name_in_code(cmd, snapshot)
     }
 
-    fn name_in_talk(&self, cmd: Cmd) -> Option<&'static str> {
+    pub(super) fn name_in_talk(&self, cmd: Cmd) -> Option<&'static str> {
         self.detail
             .as_ref()?
             .name_in_talk(cmd, self.snapshot.as_ref()?)
     }
 
+    /// What the command does with what is chosen, if that isn't what it does elsewhere.
+    pub(super) fn name_here(&self, cmd: Cmd) -> Option<&'static str> {
+        let report = self.open_report();
+        if let Some(name) = report.and_then(|report| report.name_of(cmd)) {
+            return Some(name);
+        }
+        let slides = self.open_slides();
+        if let Some(name) = slides.and_then(|slides| slides.name_of(cmd)) {
+            return Some(name);
+        }
+        let name = self.name_on_work(cmd);
+        let name = name.or_else(|| self.name_in_talk(cmd));
+        name.or_else(|| self.name_in_code(cmd))
+            .or_else(|| match cmd {
+                Cmd::StartAgent if self.can_give_comment() => Some("Give to agent"),
+                Cmd::Answer if self.is_at_session() => Some("Give notes"),
+                Cmd::Rerun if self.has_list_of_sessions() => Some("Go on"),
+                Cmd::Approve if self.doubt().is_some() => Some("Settled"),
+                Cmd::OnlyNew => self.name_of_new(),
+                Cmd::Back => self.name_of_back(),
+                Cmd::Edit if self.code_at_cursor().is_some() => Some("Open in editor"),
+                Cmd::Open => self.name_of_open(),
+                _ => None,
+            })
+    }
+
     /// Commands without a key are left out.
-    fn key_hints(&self, cmds: &[Cmd]) -> Vec<Hint> {
+    pub(super) fn key_hints(&self, cmds: &[Cmd]) -> Vec<Hint> {
         let hint = |cmd: &Cmd| {
             let mut bindings = self.keymap.bindings().iter();
             let binding = bindings.find(|binding| binding.action.cmd == *cmd)?;
-            let on_work = self.name_on_work(*cmd);
-            let on_pr = self.name_in_talk(*cmd).or_else(|| self.name_in_code(*cmd));
+            let here = self.name_here(*cmd);
             let what = match cmd {
-                _ if on_work.is_some() => on_work.unwrap_or_default(),
-                _ if on_pr.is_some() => on_pr.unwrap_or_default(),
+                _ if here.is_some() => here.unwrap_or_default(),
                 Cmd::Filter if self.detail.is_some() => "Search",
                 Cmd::Filter => "Filter",
                 Cmd::Browser => "Browser",
                 Cmd::Answer => "Answer",
-                Cmd::StartAgent if self.can_give_comment() => "Give to agent",
                 Cmd::EditComment => "Edit comment",
                 Cmd::Reload => "Reload",
                 Cmd::Shell => "New shell",
                 Cmd::Sprints => "Sprints",
                 Cmd::Stop => "Stop",
-                Cmd::Rerun if self.has_list_of_sessions() => "Go on",
-                Cmd::Approve if self.doubt().is_some() => "Settled",
                 Cmd::Story => "Story",
                 Cmd::ToggleSprint if !self.board().has_sprints() => BOARD_OR_BACKLOG,
-                Cmd::OnlyNew => self.name_of_new().unwrap_or(binding.action.description),
-                Cmd::Edit if self.code_at_cursor().is_some() => "Open in editor",
-                Cmd::Open => self.name_of_open().unwrap_or(binding.action.description),
+                Cmd::OnlyNew => "Only what is new",
+                Cmd::Why => "Why stuck",
+                Cmd::Open => "Open",
+                // In the help and in the menu, these say what they are for.
+                Cmd::Back => "Back",
+                Cmd::Edit => "Edit",
+                Cmd::Comment => "Comment",
+                Cmd::Copy => "Copy",
+                Cmd::Help => "Keys",
                 _ => binding.action.description,
             };
             let keys = display(binding.keys.first()?);

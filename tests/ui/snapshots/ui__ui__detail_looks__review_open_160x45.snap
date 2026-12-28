@@ -2,9 +2,7 @@
 source: tests/ui/detail_looks.rs
 expression: ui.text()
 ---
-  DEMO    Sprint 42   4 days left                                                                                            6 need you   2 working   1 waiting
- My work  Board                                                                                                                                  synced 20s ago
- Esc Back   c Comment   e Edit   o Browser   / Search   Tab Next tab   T Log time   s Start an agent   : Type a command   ? All keys
+[My work 6] Board                                                                                                                 DEMO   Sprint 42, 4 days left
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  PAY-139  Rename export columns                                                                                                                       In Review
  1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
@@ -12,7 +10,7 @@ expression: ui.text()
  #85 Rename export columns   open
 
 ▌Reviewers
- ● Jonas   waiting   50m
+ ○ Jonas   waiting   50m
 
  Open  2
  ▾ src/export.rs:52
@@ -34,3 +32,18 @@ expression: ui.text()
  Answered  2
  ▸ General   Lena   40m   Does the API use the new name already?
  ▸ General   Alex (you)   30m   Yes, since the last release.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ Esc Back   c Comment   e Edit   o Browser   / Search   Tab Next tab   T Log time   s Start an agent   W Why stuck   Space Menu   ? Keys        synced just now

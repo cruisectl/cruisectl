@@ -71,6 +71,7 @@ pub(super) struct Question(&'static str);
 impl Question {
     pub const STORIES: Self = Self("/rest/api/3/issue/bulkfetch");
     pub const SEARCH: Self = Self("/rest/api/3/search/jql");
+    pub const CHANGES: Self = Self("/rest/api/3/changelog/bulkfetch");
 }
 
 /// A failed read, with the status of the answer if there was one.
@@ -199,9 +200,8 @@ impl Client {
         Ok(done.unwrap_or_else(stopping)?)
     }
 
-    /// Changes something. It's sent once: Jira can't tell a repeated change
-    /// from a second one. If it's unknown whether the change was made, the
-    /// error is [`PortError::NoAnswer`].
+    /// Like [`Client::change`], for a single request.
+    #[cfg(test)]
     pub async fn send(
         &self,
         method: Method,
@@ -220,7 +220,10 @@ impl Client {
         turn.map_err(no_turn)
     }
 
-    /// Like [`Client::send`], for one of several requests with a common limit.
+    /// Changes something, with one of several requests that have a common limit.
+    /// It's sent once: Jira can't tell a repeated change from a second one. If
+    /// it's unknown whether the change was made, the error is
+    /// [`PortError::NoAnswer`].
     pub(super) async fn change(
         &self,
         turn: SemaphorePermit<'_>,

@@ -45,7 +45,17 @@ pub(crate) fn failed_job(id: u64, name: &str, minute: u32) -> Value {
 impl Data {
     /// The second attempt of the run.
     pub(crate) fn attempt(self, (status, conclusion): Outcome, jobs: &[Value]) -> Self {
-        let run = json!({"id": RUN, "status": status, "conclusion": conclusion});
+        let place = json!({"id": 1, "full_name": "shop/pay"});
+        let run = json!({
+            "id": RUN,
+            "status": status,
+            "conclusion": conclusion,
+            "head_branch": "PAY-1",
+            "created_at": "2026-12-24T09:00:00Z",
+            "run_started_at": "2026-12-24T10:00:00Z",
+            "repository": place,
+            "head_repository": place,
+        });
         let list = json!({"total_count": jobs.len(), "jobs": jobs});
         let mut data = self.page(ATTEMPT, run);
         data.put(&format!("{ATTEMPT}/jobs"), list);

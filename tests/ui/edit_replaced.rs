@@ -3,7 +3,7 @@
 
 use crossterm::event::KeyCode;
 use cruisectl::domain::{
-    EditStage, JiraAccount, Notice, StoryAnswer, StoryKey, StoryRequest, quoted,
+    BoardId, EditStage, JiraAccount, Notice, StoryAnswer, StoryKey, StoryRequest, quoted,
 };
 use cruisectl::protocol::{ActionOutcome, ToEngine, ToUi};
 use cruisectl::ui::app::Effect;
@@ -77,10 +77,12 @@ fn undone(id: u64, name: &str, text: &str) -> ToUi {
 #[test]
 fn a_no_right_after_it_came_closes_nothing() {
     for answer_ in [replaced("Theirs"), partly("Theirs")] {
-        for no in [KeyCode::Esc, KeyCode::Char('n')] {
+        for (no, name) in [(KeyCode::Esc, "Esc"), (KeyCode::Char('n'), "n")] {
             let (mut ui, ask) = sent();
             answer(&mut ui, ask, answer_.clone());
             assert_eq!(ui.key_after(399, no), []);
+            let too_soon = format!("! That key came too soon. Press {name} again.");
+            assert!(ui.shows(&too_soon), "{}", ui.text());
             assert!(ui.shows("│ Theirs"), "{}", ui.text());
             assert!(is_shown(&ui.key_after(400, no)));
             assert!(!ui.shows("│ Theirs"), "{}", ui.text());
@@ -109,6 +111,7 @@ fn a_no_waits_for_the_end_of_the_text() {
     assert!(ui.shows("Line 0") && !ui.shows("Line 59"), "{}", ui.text());
     assert!(!ui.shows("n No"), "{}", ui.text());
     for no in [KeyCode::Char('n'), KeyCode::Esc] {
+        assert!(ui.shows("Read to the end, then you can answer."));
         assert_eq!(ui.key_after(2000, no), []);
     }
     for _ in 0..70 {
@@ -116,6 +119,18 @@ fn a_no_waits_for_the_end_of_the_text() {
     }
     assert!(ui.shows("Line 59"), "{}", ui.text());
     assert!(is_shown(&ui.click("No")));
+}
+
+/// Before the text was on the screen, too: another no would still not count.
+#[test]
+fn a_no_that_came_first_says_that_it_waits_for_the_end() {
+    for no in [KeyCode::Char('n'), KeyCode::Esc] {
+        let (mut ui, ask) = sent();
+        answer(&mut ui, ask, replaced(&long()));
+        assert_eq!(ui.blind_key(no), []);
+        let waits = "! Read to the end, then you can answer.";
+        assert!(ui.shows(waits), "{no} {}", ui.text());
+    }
 }
 
 /// Any other question can be left at once: a no there changes nothing.
@@ -224,7 +239,7 @@ fn change_the_account(ui: &mut Ui) {
     data.account = Some(JiraAccount {
         site: "other.atlassian.net".into(),
         email: "alex@example.com".into(),
-        board: 1,
+        board: BoardId::Jira(1),
     });
     ui.app.on_message(ToUi::Snapshot(Box::new(data)));
 }
@@ -258,6 +273,16 @@ fn what_was_replaced_in_another_account_stays_there() {
     assert!(!ui.shows("Theirs"), "{}", ui.text());
     assert!(ui.shows(NOT_HERE), "{}", ui.text());
     assert!(!is_shown(&ui.keys("y")));
+}
+
+/// The form shows nothing of it, so only the question can say it.
+#[test]
+fn an_untouched_form_asks_as_long_as_an_older_change_can_arrive() {
+    let mut page = edit_page(&[], false);
+    page.edit.as_mut().expect("an edit").may_arrive = true;
+    let mut ui = form_of(page);
+    assert_eq!(ui.ctrl('x'), []);
+    assert!(ui.shows("Throw your change away?"), "{}", ui.text());
 }
 
 /// Nothing was typed, but an older change can still arrive.

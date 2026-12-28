@@ -123,15 +123,22 @@ impl State {
             }
             Progress::Failed(failure) => failure,
         };
-        let is_made = change.steps.is_empty()
-            || self.worked(&change, &failure, checked)
-            || self.is_there(&change, &failure, checked);
+        let is_there = self.is_there(&change, &failure, checked);
+        let is_made =
+            change.steps.is_empty() || self.worked(&change, &failure, checked) || is_there;
         let outcome = if change.steps.is_empty() {
             self.complete(&change)
         } else {
             self.fail(&change, &failure, checked)
         };
-        self.log_end(id, &change.label, &text::result(&outcome));
+        // What was like this before has no way back, and an undo never has one.
+        let is_same = change.back.is_none() && change.undoes.is_none();
+        let result = if matches!(outcome, ActionOutcome::Done(_)) && (is_there || is_same) {
+            text::NOTHING_CHANGED.into()
+        } else {
+            text::result(&outcome)
+        };
+        self.log_end(id, &change.label, &result);
         let is_unseen = self.is_unseen(&change, &failure, checked);
         if is_made {
             self.drop_after(&change.refused_keys());
@@ -155,7 +162,7 @@ impl State {
     fn complete(&mut self, change: &Change) -> ActionOutcome {
         let stories = &self.board.stories;
         let back = change.back.clone().map(|back| back.after(stories));
-        let undo = back.map(|back| Undo::of(change, back));
+        let undo = back.map(|back| Undo::of(change, self.log.id_of(change.id), back));
         // After a plain refusal, the user may try the same undo again.
         let is_refused = change.done.is_empty() && !change.refused.is_empty();
         self.update_undo(change, undo, !is_refused);
@@ -195,7 +202,8 @@ impl State {
         // After a plain refusal, the user may try the same undo again.
         let spent =
             worked || failure.is_changed() || !change.done.is_empty() || (unclear && in_part);
-        self.update_undo(change, made.map(|back| Undo::of(change, back)), spent);
+        let undo = made.map(|back| Undo::of(change, self.log.id_of(change.id), back));
+        self.update_undo(change, undo, spent);
         if worked {
             if let Some(Step::Move { key, to, .. }) = step
                 && let Some(story) = find(&self.board.stories, key)
@@ -257,15 +265,35 @@ impl State {
         checked: bool,
     ) -> String {
         let error = match failure {
-            Failure::NotSent if change.done.is_empty() => return text::unchanged(text::NOT_SENT),
+            Failure::NotSent if change.done.is_empty() => {
+                let next = if change.undoes.is_some() {
+                    text::change_back(&change.keys)
+                } else {
+                    text::NEXT_START.into()
+                };
+                return format!("{} {next}", text::unchanged(text::NOT_SENT));
+            }
             Failure::NotSent => return self.with_rest("", change, 0),
-            Failure::Overtaken => return self.with_rest(text::OVERTAKEN, change, 0),
+            Failure::Overtaken => {
+                let why = self.with_rest(text::OVERTAKEN, change, 0);
+                return format!("{why} {}", text::LOOK_AGAIN);
+            }
             Failure::NotLogged(why) => return text::unchanged(&text::not_logged(why)),
             Failure::NoAnswer => None,
             Failure::Port(error) => Some(error),
         };
         let why = match error {
-            Some(PortError::Changed { now }) if !unclear => self.theirs(change, step, now),
+            Some(PortError::Changed { now }) if !unclear => {
+                let why = self.theirs(change, step, now);
+                let why = if change.done.is_empty() {
+                    why
+                } else {
+                    self.with_rest(&why, change, 0)
+                };
+                let is_told = change.is_exact
+                    || (change.undoes.is_some() && matches!(step, Step::Move { .. }));
+                return if is_told { why } else { text::look_first(&why) };
+            }
             Some(PortError::Offline) if !unclear && change.done.is_empty() => text::OFFLINE.into(),
             Some(error @ (PortError::NotSent(_) | PortError::Busy { .. })) => {
                 return self.with_rest(&text::one_line(&error.to_string()), change, 0);

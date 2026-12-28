@@ -1,6 +1,6 @@
 //! Talks to Jira Cloud over HTTP.
 
-pub mod adf;
+mod activity;
 mod board;
 mod client;
 mod cloud;
@@ -28,6 +28,7 @@ mod rights;
 mod round;
 mod sprint_changes;
 mod sprint_contents;
+mod sprint_stories;
 mod sprints;
 mod statuses;
 mod stories;
@@ -51,7 +52,7 @@ pub use client::{Answer, Client};
 pub use cloud::JiraCloud;
 pub(crate) use limit::Limit;
 pub(crate) use login::connect_over;
-pub use login::{connect, secret_forms};
+pub use login::secret_forms;
 pub use memory::Memory;
 pub use post_text::{PostText, opened, post_text};
 pub(crate) use refusal::refused;

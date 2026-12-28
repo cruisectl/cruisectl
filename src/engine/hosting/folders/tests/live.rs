@@ -83,7 +83,10 @@ async fn an_agent_in_a_terminal_gets_the_programs_that_the_settings_name() {
     assert!(why.contains("tools is missing"), "{why}");
 
     fs::create_dir_all(&tools).expect("folder");
-    assert_eq!(site.open().await.place.tools, [tools]);
+    let place = site.open().await.place;
+    assert_eq!(place.tools, [tools]);
+    let names: Vec<&str> = place.variables.iter().map(|(name, _)| &**name).collect();
+    assert_eq!(names, ["CRUISECTL_STORY", "CRUISECTL_PORT"]);
 }
 
 /// They would be found out only when the build fails.
@@ -676,6 +679,68 @@ async fn the_commits_of_an_agent_get_onto_the_branch_after_its_end() {
         Ok(None),
         "only once"
     );
+}
+
+/// Git of the user pushes them, and that asks nobody.
+#[tokio::test]
+async fn copied_files_in_the_commits_of_an_agent_are_named() {
+    let site = Site::with("copy_files = [\"values.log\"]").await;
+    if !has_sandbox(&site.world.git) {
+        return;
+    }
+    site.main_moves(".gitignore", "*.log\n");
+    site.world.write("repo/values.log", "VALUE=made up 4711\n");
+    let opening = site.open().await;
+    let stop = CancellationToken::new();
+    let prepared = Folders::prepare(&site.folders, &place(), &[], stop).await;
+    prepared.expect("a folder").how.expect("fine");
+    let agent = git_of(&opening.place);
+    let git = |words: &[&str]| site.world.agent_git(&agent, words);
+    git(&["add", "--force", "values.log"]);
+    git(&["commit", "--quiet", "-m", "all of it"]);
+
+    let told = site.folders.take_over(&place()).await;
+
+    let told = told.expect("takes over").expect("news");
+    assert!(told.starts_with("Its commits are on the branch"), "{told}");
+    assert!(told.contains("(values.log)"), "{told}");
+}
+
+/// Nothing else stops them once the user merges with their own Git.
+#[tokio::test]
+async fn the_user_hears_of_copied_files_before_they_merge_by_hand() {
+    let site = Site::with("copy_files = [\"values.log\"]").await;
+    if !has_sandbox(&site.world.git) {
+        return;
+    }
+    site.main_moves(".gitignore", "*.log\n");
+    site.world.write("repo/values.log", "VALUE=made up 4711\n");
+    let opening = site.open().await;
+    let stop = CancellationToken::new();
+    let readied = Folders::prepare(&site.folders, &place(), &[], stop).await;
+    readied.expect("a folder").how.expect("fine");
+    let agent = git_of(&opening.place);
+    let git = |words: &[&str]| site.world.agent_git(&agent, words);
+    git(&["add", "--force", "values.log"]);
+    git(&["commit", "--quiet", "-m", "all of it"]);
+    fs::write(opening.place.folder.join("own.rs"), "own\n").expect("write");
+    site.user_git(&opening.place, &["add", "own.rs"]);
+    site.user_git(&opening.place, &["commit", "--quiet", "-m", "own"]);
+    let comes_first = |text: &str| {
+        let warning = text.find("Don't merge them yet").expect("a warning");
+        let merge = text.find("git merge").expect("the way");
+        assert!(warning < merge && text.contains("(values.log)"), "{text}");
+    };
+
+    let told = site.folders.take_over(&place()).await;
+    comes_first(&told.expect("a look").expect("words"));
+
+    // The question at the next start names the same way.
+    let next = LiveFolders::open(&site.folders, &place(), None).await;
+    let Err(NotOpen::NeedsFresh { instead, .. }) = next else {
+        panic!("{next:?}");
+    };
+    comes_first(&instead);
 }
 
 /// The words tell what really helps.

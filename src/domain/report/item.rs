@@ -149,7 +149,11 @@ pub enum Missing {
     Answers,
     Deployments,
     Hours,
-    /// Something in our log. Nobody knows what it was.
+    /// What finished stories promise.
+    Criteria,
+    /// Whether stories are finished, which only slides need.
+    Finished,
+    /// Something in our log, or in a whole repo. Nobody knows what it was.
     Something,
     /// Whether it was the user or an agent. What was done is there.
     WhoDidIt,

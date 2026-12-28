@@ -14,7 +14,11 @@ use uuid::Uuid;
 
 use super::Cmd;
 use super::layout::{Border, PaneId};
-use crate::domain::{Action, ItemRef, Snapshot, StoryKey};
+use super::saving::Format;
+use super::screens::detail::Link;
+use crate::domain::report::ReportOf;
+use crate::domain::slides::AgentsOnSlides;
+use crate::domain::{Action, Cause, ItemRef, Snapshot, StatusId, StoryKey};
 use crate::protocol::UndoOffer;
 
 /// What a click does.
@@ -29,12 +33,14 @@ pub enum Target {
     Change(Cmd, Box<Plan>),
     /// The same as typing this command.
     Typed(&'static str),
+    /// Writes this command into the command line, for whoever mistyped it.
+    Suggested(&'static str),
     /// Undoes this change, if it is still the latest one.
     Undo(UndoOffer),
+    /// Ends the muting of notifications, also if the key would begin it by now.
+    Unmute,
     /// Restarts a stopped engine, whatever its key is.
     Restart,
-    /// The list of everything that can be done now.
-    Menu,
     /// The same as this key, in the prompt or in a dialog.
     Key(KeyEvent),
     /// Writes this into the prompt.
@@ -42,29 +48,47 @@ pub enum Target {
     /// Fills in this command.
     Completion(&'static str),
     /// Puts the cursor into a text of which `limit` columns are visible.
-    Input { text: String, limit: usize },
+    Input {
+        text: String,
+        limit: usize,
+    },
     /// Selects something on the screen.
     Spot(Spot),
     /// Selects the row, or opens the link with this number in it.
     Row(RowId, Option<usize>),
+    /// Opens this link, wherever it stands by now.
+    Link(Link),
     /// Opens this, wherever the user is.
     Item(ItemRef),
+    /// Opens what a message of the engine is about, or the first list if it's about more
+    /// than one.
+    News(Option<Cause>),
+    /// Saves the open page of the report as such a file.
+    SaveReport(Format),
+    /// Writes the slides into this file. `None` if nobody was asked about agents yet.
+    SaveSlides(PathBuf, Option<AgentsOnSlides>),
+    CopySlides(AgentsOnSlides),
+    /// Shows the slides about this.
+    OpenSlides(ReportOf),
     /// Opens a shell in this folder.
     Folder(PathBuf),
     /// The option of a dialog with this ID.
     Choice(String),
     /// A row of the form for a new story or a comment, of whose value `limit` columns are
     /// visible.
-    Field { row: usize, limit: usize },
+    Field {
+        row: usize,
+        limit: usize,
+    },
     /// Does this with a story that Jira doesn't show.
     Unsaved(Uuid, StoryStep),
     /// Goes on with a comment or logged time that Jira doesn't have.
     Post(Uuid),
     /// Does this with a sprint.
     Sprint(SprintStep),
-    /// Moves stories to the sprint with this name or to the backlog, if that would
-    /// still do the same.
-    ToSprint(String, Box<Plan>),
+    /// Moves stories to the sprint or column with this name, or to the backlog, if the
+    /// command would still offer the same.
+    Way(Cmd, String, Box<Plan>),
     /// A part that the wheel can scroll.
     Pane(Pane),
     /// Chooses the pane, or moves it.
@@ -99,6 +123,8 @@ pub struct Plan {
     /// The sprints of its stories. "Last" is a place in each of them, which the
     /// action itself does not name.
     sprints: Vec<Option<u64>>,
+    /// The status of a card that goes to another column.
+    from: Option<StatusId>,
 }
 
 impl Plan {
@@ -109,8 +135,15 @@ impl Plan {
             Action::Undo { .. } | Action::SkipUndo => false,
         };
         let stories = s.stories.iter().filter(|story| is_moved(&story.key));
+        let is_card = matches!(action, Action::MoveStory { .. });
+        let card = stories.clone().next().filter(|_| is_card);
+        let from = card.map(|card| card.status.id.clone());
         let sprints = stories.map(|story| story.sprint).collect();
-        Self { action, sprints }
+        Self {
+            action,
+            sprints,
+            from,
+        }
     }
 }
 
@@ -125,8 +158,10 @@ pub enum Spot {
     Near(Box<Spot>),
     Column(ColumnId),
     Session(Uuid),
-    /// A row in the output of a session.
-    Output(Uuid, RowId),
+    /// Something that was done, in the report.
+    Done(RowId),
+    /// A story that has a slide or could have one.
+    Slide(RowId),
 }
 
 /// A row of a text, described by what it says.
@@ -193,7 +228,7 @@ pub struct Hit {
 #[derive(Debug, Default)]
 pub struct Hits {
     all: RefCell<Vec<Hit>>,
-    chosen: Cell<Option<Position>>,
+    chosen: Cell<Option<Rect>>,
 }
 
 impl Hits {
@@ -235,7 +270,7 @@ impl Hits {
     /// one counts.
     pub fn choose(&self, area: Rect) {
         if !area.is_empty() {
-            self.chosen.set(Some(area.as_position()));
+            self.chosen.set(Some(area));
         }
     }
 
@@ -244,8 +279,8 @@ impl Hits {
         self.chosen.take();
     }
 
-    /// Where the row or the card with the cursor begins.
-    pub fn chosen(&self) -> Option<Position> {
+    /// The row with the cursor, or all rows of the card.
+    pub fn chosen(&self) -> Option<Rect> {
         self.chosen.get()
     }
 
@@ -312,7 +347,7 @@ mod tests {
         let hits = Hits::default();
         hits.choose(Rect::new(3, 4, 5, 1));
         hits.choose(Rect::default());
-        assert_eq!(hits.chosen(), Some(Position::new(3, 4)));
+        assert_eq!(hits.chosen(), Some(Rect::new(3, 4, 5, 1)));
     }
 
     #[test]

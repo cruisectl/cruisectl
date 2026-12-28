@@ -7,10 +7,10 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::{
-    CopilotView, Hold, LeftOver, Need, Open, OwnWords, Phase, Picked, Spent, Step, Waiting, WeakId,
-    WorkId,
+    CopilotView, Hold, LeftOver, Need, Noted, Open, OwnWords, Phase, Picked, Spent, Step, Waiting,
+    WeakId, WorkId,
 };
-use crate::domain::{JiraAccount, PrId, Reviewer, StoryKey};
+use crate::domain::{JiraAccount, PrId, Preparing, Reviewer, StoryKey};
 
 /// A work as the engine shows it. Its texts come from stories, agents and GitHub.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -27,7 +27,8 @@ pub struct WorkView {
     /// The program that the user chose, as it is called in a terminal.
     pub agent: Option<String>,
     pub phase: Phase,
-    /// The step that runs or is being looked up.
+    /// The step that runs or is being looked up. While the user has the work, also one whose
+    /// program may still be in the work folder.
     pub step: Option<Step>,
     pub hold: Option<Hold>,
     pub wait: Option<Waiting>,
@@ -50,6 +51,9 @@ pub struct WorkView {
     pub wrong_words: Vec<Open>,
     /// What GitHub doesn't have of it. It is left behind if the work ends now.
     pub left: Option<LeftOver>,
+    /// While the user has the work: the files in which we have left the marks of a conflict
+    /// with the main branch. Git itself knows of no merge there.
+    pub conflict: Vec<String>,
 }
 
 /// Its texts must not get into a log.
@@ -68,6 +72,13 @@ impl WorkView {
         self.goes_on_later() && self.trouble.is_none()
     }
 
+    /// Whether the engine does something for it right now, or is about to. A step can
+    /// still run while the work is held.
+    pub fn is_working(&self) -> bool {
+        let is_between = matches!(self.phase, Phase::Doing(_)) && self.is_under_way();
+        self.step.is_some() || is_between && self.wait.is_none()
+    }
+
     /// The same after the next start of the engine, which tries again what failed.
     pub fn goes_on_later(&self) -> bool {
         matches!(self.phase, Phase::Doing(_) | Phase::Checking) && self.hold.is_none()
@@ -84,7 +95,8 @@ impl WorkView {
     pub fn can_go_on(&self) -> bool {
         let needs_more = |hold: &Hold| {
             use Hold::{Needs, TakenOver, Weakened};
-            matches!(hold, TakenOver | Weakened(_) | Needs(Need::Disputed(_)))
+            let is_list = |need: &Need| matches!(need, Need::Disputed(_) | Need::NotesRefused(_));
+            matches!(hold, TakenOver | Weakened(_)) || matches!(hold, Needs(need) if is_list(need))
         };
         let is_question = |hold: &Hold| !needs_more(hold);
         !self.phase.is_over() && self.hold.as_ref().is_some_and(is_question)
@@ -94,11 +106,23 @@ impl WorkView {
     /// agents can't settle, or what is wrong in the title or the description.
     pub fn asks_to_settle(&self) -> bool {
         let is_asking = match &self.hold {
-            Some(Hold::Weakened(_) | Hold::Needs(Need::Disputed(_))) => true,
+            Some(Hold::Weakened(_) | Hold::Needs(Need::Disputed(_) | Need::NotesRefused(_))) => {
+                true
+            }
             Some(_) => !self.wrong_words.is_empty(),
             None => false,
         };
         is_asking && !self.phase.is_over()
+    }
+
+    /// Whether the agent has something to do once the user has decided about all notes that it
+    /// has refused.
+    pub fn has_orders_after_notes(&self) -> bool {
+        let Some(Hold::Needs(Need::NotesRefused(asked))) = &self.hold else {
+            return false;
+        };
+        let left = self.left.as_ref();
+        left.is_some_and(|left| left.orders.iter().any(|order| !asked.contains(order)))
     }
 
     /// Whether it asks about its story, which can be checked once more.
@@ -113,6 +137,11 @@ impl WorkView {
         !self.phase.is_over() && self.hold.as_ref().is_some_and(Hold::takes_other_login)
     }
 
+    /// Whether nothing is left to do before its pull request goes to the team.
+    pub fn is_done(&self) -> bool {
+        self.phase == Phase::Clean && self.hold.is_none() && self.left.is_none()
+    }
+
     /// Whether it takes an order from the user. While an agent is at work, it doesn't.
     pub fn can_be_told(&self) -> bool {
         let rests = matches!(self.phase, Phase::Checking | Phase::Clean | Phase::WithTeam);
@@ -124,6 +153,26 @@ impl WorkView {
     /// the step that runs.
     pub fn takes_comments(&self) -> bool {
         !self.phase.is_over() && self.hold != Some(Hold::TakenOver)
+    }
+
+    /// Whether it goes on by itself and could wait until the user lets it.
+    pub fn can_pause(&self) -> bool {
+        let goes_on = matches!(
+            self.phase,
+            Phase::Queued | Phase::Doing(_) | Phase::Checking
+        );
+        goes_on && self.hold.is_none()
+    }
+
+    /// Whether it has a work folder in which the user can go on by hand.
+    pub fn can_be_taken_over(&self) -> bool {
+        let has_none = matches!(self.phase, Phase::Queued | Phase::Doing(Step::Folder));
+        !has_none && !self.phase.is_over() && self.hold != Some(Hold::TakenOver)
+    }
+
+    /// Whether the user has its work folder.
+    pub fn can_be_handed_back(&self) -> bool {
+        !self.phase.is_over() && self.hold == Some(Hold::TakenOver)
     }
 
     /// Whether it begins by itself as soon as there is a place for it.
@@ -167,7 +216,7 @@ impl fmt::Debug for RunNotes {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum WorkRequest {
     /// Hands a story over to an agent.
-    Start(HandOver),
+    Start(Box<HandOver>),
     /// Changes the place of a work among those that wait to begin.
     Move { work: WorkId, place: usize },
     Tell {
@@ -198,6 +247,10 @@ pub struct HandOver {
     pub words: Option<OwnWords>,
     /// Whether Copilot reviews too, which can cost money.
     pub asks_copilot: bool,
+    /// Whether they were told that only models on this computer get the code.
+    pub only_here: bool,
+    /// What happens in the work folder before an agent starts, as they saw it.
+    pub prepare: Preparing,
 }
 
 /// What the user wants from a work. The engine adds what only it can know.
@@ -217,9 +270,10 @@ pub enum UserWish {
         checks: Vec<WeakId>,
         reason: String,
     },
-    /// About something that the agent has rejected, or that our reviewer has found.
+    /// About something that the agent has rejected, or that our reviewer has found. A note of
+    /// the user needs no reason to be left.
     Decide {
-        point: Open,
+        point: Box<Open>,
         /// Why it stays as it is, or `None` to have it fixed.
         leave: Option<String>,
     },
@@ -229,6 +283,11 @@ pub enum UserWish {
     /// The work goes on without Copilot from now on.
     WithoutCopilot,
     SendBack(String),
+    /// The same with notes on single lines, which nobody else gets. Then the text can be blank.
+    SendNotes {
+        text: String,
+        notes: Vec<Noted>,
+    },
     /// The agent should look into this comment of a person on the pull request.
     Pick(Picked),
     Drop,
@@ -255,6 +314,7 @@ impl UserWish {
             | Self::Undo
             | Self::AskCopilot
             | Self::SendBack(_)
+            | Self::SendNotes { .. }
             | Self::Forget { .. } => true,
             Self::Pause | Self::WithoutCopilot | Self::TakeOver | Self::HandBack | Self::Drop => {
                 false

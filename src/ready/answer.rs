@@ -4,7 +4,8 @@
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::clean::clean;
+use crate::ai::tidy_line;
+use crate::clean::{clean, cut_to};
 use crate::domain::{Readiness, ReadyAnswer};
 
 pub(super) const READY: &str = "ready";
@@ -39,6 +40,16 @@ struct Said {
     questions: Vec<String>,
 }
 
+impl Said {
+    /// Also with words of which nothing is left to show, such as a picture.
+    fn has_doubts(&self) -> bool {
+        let parts = self.parts.iter().filter(|text| is_visible(text));
+        is_visible(&self.reason)
+            || self.questions.iter().any(|text| is_visible(text))
+            || parts.count() > 1
+    }
+}
+
 /// Any text in the result is in one line and safe to show. A word that we don't
 /// know becomes `Unknown`. An unclear story without a reason or a question helps
 /// nobody, so that is a bad answer.
@@ -52,7 +63,10 @@ pub fn read_answer(answer: &Value) -> Result<ReadyAnswer, BadAnswer> {
     let parts = lines(&said.parts, PARTS, LONGEST_PART);
     let reason = line(&said.reason, LONGEST_REASON);
     let readiness = match said.readiness.as_str() {
-        READY => called_ready(reason.as_deref(), &parts, &questions),
+        READY => match called_ready(reason.as_deref(), &parts, &questions) {
+            Readiness::Ready if said.has_doubts() => Readiness::Unclear(HAS_REMARK.into()),
+            readiness => readiness,
+        },
         TOO_BIG => {
             let reason = reason.unwrap_or_else(|| NO_SPLIT.into());
             Readiness::TooBig(with_parts(reason, &parts))
@@ -88,7 +102,8 @@ fn with_parts(reason: String, parts: &[String]) -> String {
     if parts.is_empty() {
         return reason;
     }
-    format!("{reason} Parts: {}", parts.join("; "))
+    // A sign of code in one of them can have its partner in another one.
+    tidy_line(&format!("{reason} Parts: {}", parts.join("; ")))
 }
 
 /// The first ones with anything to see in them.
@@ -98,15 +113,13 @@ fn lines(texts: &[String], most: usize, longest: usize) -> Vec<String> {
 }
 
 fn line(text: &str, longest: usize) -> Option<String> {
-    let text = clean(text);
-    let text = text.trim();
-    if text.chars().all(is_invisible) {
-        return None;
-    }
-    if text.chars().count() > longest {
-        return Some(text.chars().take(longest - 1).chain(['…']).collect());
-    }
-    Some(text.into())
+    // Without its end, code is no code any more, so it is tidied once more.
+    let text = tidy_line(&cut_to(&tidy_line(text), longest));
+    is_visible(&text).then_some(text)
+}
+
+fn is_visible(text: &str) -> bool {
+    !clean(text).chars().all(is_invisible)
 }
 
 /// White space, and what [`clean`] keeps because it is a part of other signs.

@@ -1,6 +1,5 @@
 //! A list that names what is under its cursor, and changes to the demo sprint.
 
-use cruisectl::demo;
 use cruisectl::domain::*;
 use cruisectl::protocol::ToUi;
 use cruisectl::ui::app::{App, Effect};
@@ -177,12 +176,12 @@ pub fn show(ui: &mut Ui, snapshot: Snapshot) {
 /// The lines between the header and the message line.
 pub fn body(ui: &Ui) -> Vec<String> {
     let lines = ui.lines();
-    lines[4..lines.len() - 1].to_vec()
+    lines[2..lines.len() - 2].to_vec()
 }
 
 /// The keys listed at the top.
 pub fn hints(ui: &Ui) -> String {
-    ui.lines().swap_remove(2)
+    ui.hints()
 }
 
 /// The line with the cursor.
@@ -194,7 +193,7 @@ pub fn cursor(ui: &Ui) -> String {
 /// The texts drawn reversed in the line with the names of the tabs.
 pub fn open_tab(ui: &Ui) -> String {
     let buffer = ui.buffer();
-    let y = 5;
+    let y = 3;
     let cells = (0..buffer.area.width).map(|x| &buffer[(x, y)]);
     let reversed = cells.filter(|cell| {
         let modifier = cell.modifier;
@@ -246,7 +245,7 @@ pub fn read_later(ui: &mut Ui, seconds: i64, change: impl Fn(&mut Changes)) {
     let now_then = now() + SignedDuration::from_secs(seconds);
     let mut has_changes = false;
     while let Some((ask, at)) = ui.looks_for(now_then) {
-        let answer = wait(demo::ports(now()).github.look(&at));
+        let answer = look_in_demo(&at);
         let mut content = answer.expect("the demo has it");
         if let Content::Changes(changes) = &mut content {
             has_changes = true;

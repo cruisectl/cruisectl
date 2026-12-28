@@ -8,11 +8,18 @@
 //! That a proof holds says that its target exists and passed. Whether it really
 //! shows the criterion, only a person can tell.
 
+mod changed;
 mod head;
+mod page;
+mod ran;
 mod verify;
 
 #[cfg(test)]
+mod changed_tests;
+#[cfg(test)]
 mod head_tests;
+#[cfg(test)]
+mod ran_tests;
 #[cfg(test)]
 mod tests;
 
@@ -24,7 +31,11 @@ use sha2::{Digest, Sha256};
 
 use super::{Changes, Check, Sha};
 use crate::clean::clean;
+pub use changed::added_lines;
+pub(crate) use changed::lines_changed;
 pub use head::WantedFiles;
+pub use page::{Opens, ProofFile, ProofPage, SeenDispute, SeenProof};
+pub use ran::{CUT, Form, Written, is_duration, split_time, test_results};
 pub use verify::verify;
 
 /// Changes with how the ID is made. All saved proofs become old then.
@@ -167,6 +178,9 @@ pub struct ProofFacts {
     pub runs: Vec<TestRun>,
     /// Whether `runs` has all runs of `head`, also those that nobody could read.
     pub has_all_runs: bool,
+    /// Whether a run of `head` failed or was stopped, and nobody could read all that it
+    /// said. It may have been about any test, so none counts as passed.
+    pub has_unread_failure: bool,
     /// All changes of the pull request, and not only those of the last push.
     pub changes: Option<Changes>,
     /// `None` if some could not be read.
@@ -187,6 +201,17 @@ pub struct HeadTests {
     pub commit: Sha,
     pub found: Vec<HeadTest>,
     pub unread: Vec<Unread>,
+    /// The names that a run can write just like those of another test in these files.
+    pub confused: Vec<(String, Confused)>,
+}
+
+/// Why a run doesn't surely mean a test with a name that it writes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Confused {
+    /// `waits 5ms` is `waits` with its time, and there may be a test with this name.
+    ByTime,
+    /// `sums > adds` is `adds` in a group, and there may be a test with this name.
+    ByGroup,
 }
 
 /// A file that may have a test with this name, and nobody can tell: it is too
@@ -244,12 +269,27 @@ pub struct TestResult {
     pub end: TestEnd,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TestEnd {
     Passed,
     Skipped,
     /// Also if it was stopped, or ended in a way that we don't know.
     Failed,
+}
+
+impl ProofState {
+    pub fn holds(&self) -> bool {
+        matches!(self, Self::Holds { .. })
+    }
+
+    /// What needs a look comes first: what isn't met or failed, then what has no proof.
+    pub fn rank(&self) -> u8 {
+        match self {
+            Self::Missing(Why::NotMet | Why::Failed) => 0,
+            Self::Missing(_) | Self::Old => 1,
+            Self::Holds { .. } => 2,
+        }
+    }
 }
 
 impl CriterionId {
@@ -258,6 +298,10 @@ impl CriterionId {
         let words: Vec<_> = text.split_whitespace().collect();
         let bytes = Sha256::digest(format!("{FORM}\n{}", words.join(" ")));
         Self(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
+    }
+
+    pub fn of_all(texts: &[String]) -> Vec<Self> {
+        texts.iter().map(|text| Self::of(text)).collect()
     }
 }
 

@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 use cruisectl::paths::{Paths, Profile};
 use cruisectl::protocol::{ToEngine, ToUi, read_frame, write_frame};
+use rustix::process::{Signal, kill_process};
 use tempfile::TempDir;
 use uuid::Uuid;
 
@@ -26,19 +27,29 @@ fn demo(home: &Home) -> Ui {
 fn a_killed_engine_comes_back_with_r() {
     let home = Home::new();
     let mut ui = demo(&home);
+    ui.command(":board");
+    ui.wait_for(&["To Do 3", "▌ ○ PAY-155"]);
+    ui.press("L");
+    ui.wait_for(&["To Do 2", "In Progress 4", "Moved PAY-155"]);
+    // This message goes with the next key and would hide the one about the engine.
+    ui.press("j");
+    ui.wait_until("the message goes", |screen| {
+        !screen.contains("Moved PAY-155")
+    });
     let killed = home.engine();
 
     home.kill_engine();
-    ui.wait_for(&[STOPPED]);
+    ui.wait_for(&[STOPPED, "To report it: cruisectl", "--demo"]);
     ui.press("r");
 
-    ui.wait_until("connection", |screen| {
-        !screen.contains("engine") && screen.contains("PAY-155")
-    });
-    assert_ne!(home.engine(), killed);
     ui.wait_for(&["The demo started afresh, so your changes are gone."]);
+    assert_ne!(home.engine(), killed);
+    // The old board stays until the new engine has read its own.
+    ui.wait_for(&["To Do 3", "In Progress 3"]);
+    assert!(!ui.shows("engine"), "{}", ui.text());
     // It takes orders again.
-    ui.command(":board");
+    ui.press("/PAY-155\r");
+    ui.wait_for(&["1 of ", "▌ ○ PAY-155"]);
     ui.press("L");
     ui.wait_for(&["Moved PAY-155 to In Progress."]);
     ui.quit();
@@ -67,6 +78,31 @@ fn a_new_engine_ends_what_a_killed_one_left() {
     let _ = left.wait();
     assert!(was_ended);
     ui.quit();
+}
+
+#[test]
+fn whoever_stops_the_engine_is_not_told_to_report_it() {
+    let stops: [fn(&Home, &mut Ui); 3] = [
+        |_, ui| ui.command(":shutdown"),
+        |home, _| {
+            let stopped = home.run(&["stop", "--demo"]);
+            assert!(stopped.status.success(), "{stopped:?}");
+        },
+        |home, _| kill_process(home.engine(), Signal::TERM).expect("should end"),
+    ];
+    for stop in stops {
+        let home = Home::new();
+        let (mut ui, other) = (demo(&home), demo(&home));
+
+        stop(&home, &mut ui);
+
+        for ui in [ui, other] {
+            ui.wait_for(&[STOPPED]);
+            until("the engine is gone", || home.engines().is_empty());
+            assert!(!ui.shows("bug-report"), "{}", ui.text());
+            ui.quit();
+        }
+    }
 }
 
 #[test]
@@ -196,6 +232,18 @@ fn an_engine_that_was_kept_can_still_be_replaced() {
     ui.wait_for(&["DEMO", "PAY-155"]);
     engine.join().expect("the old engine should stop");
     ui.quit();
+}
+
+#[test]
+fn enter_keeps_an_engine_of_another_version_and_quits() {
+    let home = Home::new();
+    let engine = old_engine(&home.paths(&Profile::demo()), When::Untold);
+    let mut ui = home.open(&["--demo"]);
+    ui.wait_for(&["Enter Keep it and quit"]);
+    ui.answer("\r");
+
+    assert_eq!(ui.ended(), 0);
+    engine.join().expect("nobody should stop it");
 }
 
 /// Nobody can tell whether its session is made up or a shell.

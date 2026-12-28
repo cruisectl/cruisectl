@@ -1,24 +1,28 @@
 //! What a work can ask the user to settle, with every variant.
 
-use super::sha;
+use super::{refused_notes, sha};
 use crate::domain::RemarkId;
 use crate::domain::proof::CriterionId;
 use crate::domain::review::{
-    About, AiFinding, Decision, Described, FindingState, Found, LeftOut, Place, Reply, Said, Weight,
+    About, AiFinding, Decision, Described, FindingPlace, FindingState, LeftOut, PlaceFound, Reply,
+    Said, Weight,
 };
 use crate::domain::weakened::{
     ChangedLine, ControlFile, Controls, LinePart, WeakChange, WeakKind, Weakened,
 };
 use crate::domain::work::{
-    Answerer, AskedChange, AskedPoint, Dispute, FindingId, Open, PersonsAnswer, PersonsAnswers,
-    Unsettled, WeakId,
+    Answerer, AskedChange, AskedPoint, Dispute, Echo, FindingId, Open, PersonsAnswer,
+    PersonsAnswers, Unsettled, WeakId,
 };
 
 /// With each kind of change, and each thing that a reviewer can say about a point.
 pub fn to_settle() -> Vec<Unsettled> {
     let _: fn(Unsettled, WeakChange) = |what, change| {
         match what {
-            Unsettled::Weakened(_) | Unsettled::Disputed(_) | Unsettled::WrongWords(_) => {}
+            Unsettled::Weakened(_)
+            | Unsettled::Disputed(_)
+            | Unsettled::WrongWords(_)
+            | Unsettled::Notes(_) => {}
         }
         match change {
             WeakChange::Check(_) | WeakChange::Controls(_) => {}
@@ -79,13 +83,15 @@ pub fn to_settle() -> Vec<Unsettled> {
         left_out: LeftOut {
             high: 1,
             low: 2,
+            needless: 1,
             checked: 3,
         },
     };
     let words = Unsettled::WrongWords(dispute(None));
     let disputes = descriptions.map(|description| Unsettled::Disputed(dispute(description)));
     let all = [weakened].into_iter().chain(disputes);
-    all.chain([words]).collect()
+    all.chain([words, Unsettled::Notes(refused_notes())])
+        .collect()
 }
 
 fn asked_points() -> Vec<AskedPoint> {
@@ -103,8 +109,18 @@ fn asked_points() -> Vec<AskedPoint> {
         rejected(Reply::Agrees),
         FindingState::Gone { fixed: Some(sha()) },
     ];
-    let abouts = [About::Code, About::NotDone, About::NotDescribed];
-    let places = [Found::Yes, Found::NoFile, Found::NoLine, Found::Unread];
+    let abouts = [
+        About::Code,
+        About::NotDone,
+        About::NotDescribed,
+        About::NotNeeded,
+    ];
+    let places = [
+        PlaceFound::Yes,
+        PlaceFound::NoFile,
+        PlaceFound::NoLine,
+        PlaceFound::Unread,
+    ];
     let decisions = [
         None,
         Some(Decision::Wants),
@@ -116,9 +132,9 @@ fn asked_points() -> Vec<AskedPoint> {
             point: Open::Finding(id.clone()),
             finding: Some(AiFinding {
                 id,
-                about: abouts[number % 3],
+                about: abouts[number % 4],
                 criterion: Some(CriterionId::of("Yen are fine")),
-                place: Some(Place {
+                place: Some(FindingPlace {
                     path: "src/pay.rs".into(),
                     line: Some(12),
                     found: places[number % 4],
@@ -134,6 +150,7 @@ fn asked_points() -> Vec<AskedPoint> {
             reason: Some("Nobody pays in yen".into()),
             is_answer_lost: false,
             answers: PersonsAnswers::default(),
+            echo: Echo::default(),
         }
     });
     let all = [
@@ -144,6 +161,8 @@ fn asked_points() -> Vec<AskedPoint> {
     ];
     let answers = all.into_iter().map(|who| PersonsAnswer {
         name: "lena".into(),
+        is_yours: who == Answerer::User,
+        editor: (who == Answerer::Unknown).then(|| "sam".into()),
         who,
         text: "Leave it".into(),
     });
@@ -158,6 +177,11 @@ fn asked_points() -> Vec<AskedPoint> {
             more: 2,
             more_with_say: 1,
             unread: 3,
+        },
+        echo: Echo {
+            bot: Some("helper[bot]".into()),
+            stranger: Some("mallory".into()),
+            editor: Some("lena".into()),
         },
     };
     points.chain([lost]).collect()

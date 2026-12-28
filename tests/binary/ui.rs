@@ -62,6 +62,16 @@ impl Ui {
         Self::start_in(program, args, env, (columns, rows), ANSWERS)
     }
 
+    /// In a terminal of 80x24 with these answers to the questions at the start.
+    pub fn start_answering(
+        program: &Path,
+        args: &[&str],
+        env: &[(&str, String)],
+        answers: &'static [u8],
+    ) -> Self {
+        Self::start_in(program, args, env, (80, 24), answers)
+    }
+
     /// In a terminal of 80x24 that answers no question by itself.
     pub fn start_unanswered(program: &Path, args: &[&str], env: &[(&str, String)]) -> Self {
         Self::start_in(program, args, env, (80, 24), b"")
@@ -86,7 +96,10 @@ impl Ui {
         for (name, value) in env {
             command.env(name, value);
         }
-        command.cwd(std::env::temp_dir());
+        // The first start looks for repos there, and others could be in the folder of all.
+        let home = env.iter().find(|(name, _)| *name == "HOME");
+        let folder = home.map_or_else(std::env::temp_dir, |(_, home)| home.into());
+        command.cwd(folder);
         let before = settings(&terminal);
         let screen = Arc::new(Mutex::new(Parser::new(
             above_zero(rows),

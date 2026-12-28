@@ -4,10 +4,11 @@ use jiff::Timestamp;
 use serde_json::json;
 use uuid::Uuid;
 
+use super::carry_out::TextNow;
 use super::drive::{Mail, Outcome, Said};
 use crate::domain::weakened::Agreed;
 use crate::domain::work::{
-    CheckWord, Event, Found, Hold, Phase, Spent, Step, StepRecord, WeakId, Wish, Work,
+    CheckWord, Event, Found, Hold, Need, Phase, Spent, Step, StepRecord, WeakId, Wish, Work,
 };
 use crate::store::{Beside, Note, NoteKind, StepLine, StepPart, StepResult, StoryCheck};
 
@@ -44,6 +45,39 @@ pub(super) fn learned(beside: &Beside, before: &Work, outcome: Option<&Outcome>)
         });
     }
     beside
+}
+
+/// With the secrets that the user is asked about now. They are saved with the question, so
+/// whoever goes on after it has said yes to them. If something else came first, such as a
+/// takeover, nobody was asked.
+pub(super) fn with_secrets(beside: Beside, outcome: Option<&Outcome>, after: &Work) -> Beside {
+    let is_asked = matches!(&after.hold, Some(Hold::Needs(Need::StepFailed { .. })));
+    let Some(outcome) = outcome.filter(|_| is_asked) else {
+        return beside;
+    };
+    let mut beside = beside;
+    for file in &outcome.new_secrets {
+        if !beside.known_secrets.contains(file) {
+            beside.known_secrets.push(file.clone());
+        }
+    }
+    beside
+}
+
+/// With what the text of its pull request is about.
+pub(super) fn with_text(work: Work, outcome: Option<&Outcome>) -> Work {
+    match outcome.and_then(|outcome| outcome.text.as_ref()) {
+        Some(TextNow::About(criteria)) => Work {
+            described_criteria: criteria.clone(),
+            ..work
+        },
+        Some(TextNow::NotSent) => Work {
+            described: None,
+            described_criteria: None,
+            ..work
+        },
+        None => work,
+    }
 }
 
 /// Whether GitHub has said what became of a request to Copilot, or it surely never got one.
@@ -164,7 +198,7 @@ fn result_of(id: Uuid, event: Option<&Event>) -> (StepResult, Option<Spent>) {
         Some(Event::Found { step, found, spent }) if *step == id => {
             let result = match found {
                 Found::Done(result) => StepResult::Seen(result.clone()),
-                Found::NotDone => StepResult::NotDone,
+                Found::NotDone | Found::ReadyPr => StepResult::NotDone,
                 Found::ForeignCommit => StepResult::ForeignCommit,
                 Found::ClosedPr(pr) => StepResult::ClosedPr(pr.clone()),
                 Found::Unclear | Found::Failed { .. } => StepResult::Unknown,

@@ -92,8 +92,19 @@ impl Subject {
     /// Whether the target still means the same. The row matters only for what
     /// is done with it.
     pub fn is_same_for(&self, target: &Target, now: &Self) -> bool {
-        // It names its change and not what is on the screen.
-        if matches!(target, Target::Undo(_)) {
+        // They name what they are for, whatever is on the screen by now.
+        if matches!(
+            target,
+            Target::Undo(_)
+                | Target::Post(_)
+                | Target::Folder(_)
+                | Target::Sprint(_)
+                | Target::Link(_)
+                | Target::SaveReport(_)
+                | Target::SaveSlides(..)
+                | Target::CopySlides(_)
+                | Target::OpenSlides(_)
+        ) {
             return true;
         }
         if matches!(target, Target::Row(..) | Target::Cmd(Cmd::Open)) {
@@ -109,6 +120,9 @@ impl Subject {
                     | Cmd::Answer
                     | Cmd::Rerun
                     | Cmd::WithoutCopilot
+                    | Cmd::Pause
+                    | Cmd::TakeOver
+                    | Cmd::Shell
             )
         ) && matches!(self.detail, Some((_, Tab::Review | Tab::Agent, _)));
         let part = |x: &Self| x.row.as_ref().map(|row| row.part.clone());

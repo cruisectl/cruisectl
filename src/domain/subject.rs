@@ -5,8 +5,12 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::proof::{CriterionId, ProofFile, ProofPage};
+use super::put_aside::{AsideId, AsideList, OnlyAside};
+use super::report::{Report, ReportOf};
+use super::slides::DemoMaterial;
 use super::work::{WorkId, WorkPage};
-use super::{Input, PrId, Sha, StoryKey, ToReview};
+use super::{Input, KnownHints, KnownReplies, PrId, Sha, StoryKey, ToReview, ToTeam};
 
 mod changes;
 mod deployments;
@@ -17,8 +21,10 @@ mod skipped;
 mod talk;
 
 pub use changes::{ChangeBody, ChangeKind, Changes, FileChange};
-pub use deployments::{Deployment, Deployments};
-pub use failure::{FailedJob, FailedStep, Failure, Log, NoJobs, NoLog};
+pub use deployments::{Deployment, Deployments, NewCommit, NewThere, Shipped, Unsure};
+pub use failure::{
+    FailedIn, FailedJob, FailedStep, FailedTest, FailedTests, Failure, Log, NoJobs, NoLog,
+};
 pub use plan::{MergeMethod, MergePlan, MergeWay, NewPr};
 pub use since::Since;
 pub use skipped::Skipped;
@@ -64,18 +70,37 @@ pub enum Subject {
         repo: String,
         run: u64,
     },
-    /// The engine itself has it.
+    /// This isn't on GitHub: the engine itself has it.
     Work(WorkId),
+    /// What shows that each criterion of its story is met. The engine has this too.
+    Proofs(WorkId),
+    /// The file with one of these proofs.
+    Proof(WorkId, CriterionId),
+    /// What an AI said last about a pull request. The engine has this too.
+    Hints(PrId),
+    /// What an AI prepared for its comments. The engine has this too.
+    Replies(PrId),
     /// Where the story goes once a pull request of this repo is with the team. The engine
     /// asks Jira.
     ToReview {
         story: StoryKey,
         repo: String,
     },
+    /// What the user and their agents did. The engine puts it together.
+    Report(ReportOf),
+    /// What slides about these days can show. The engine asks Jira and GitHub.
+    Slides(ReportOf),
+    /// What the user has to know before this draft goes to the team. GitHub knows whom it
+    /// asks for a review by itself, and the engine what an agent has left.
+    ToTeam(PrId),
+    /// What cruisectl has put aside. The engine finds it on the disk.
+    PutAside,
+    /// What would be gone with one of these. It takes Git a while.
+    OnlyAside(AsideId),
 }
 
 /// The answer to the [`Subject`] of the same name.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Content {
     Changes(Changes),
     Since(Since),
@@ -88,7 +113,18 @@ pub enum Content {
     Inputs(Inputs),
     Deployments(Deployments),
     Work(Box<WorkPage>),
+    Proofs(ProofPage),
+    Proof(ProofFile),
+    /// `None` if nobody has asked one.
+    Hints(Option<Box<KnownHints>>),
+    /// The same.
+    Replies(Option<Box<KnownReplies>>),
     ToReview(ToReview),
+    Report(Box<Report>),
+    Slides(Box<DemoMaterial>),
+    ToTeam(Box<ToTeam>),
+    PutAside(AsideList),
+    OnlyAside(Box<OnlyAside>),
 }
 
 /// The workflows that can be started by hand, as far as that is known.

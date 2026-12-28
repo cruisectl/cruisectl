@@ -3,12 +3,13 @@
 use std::fs::File;
 use std::io;
 use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
-use std::{process, thread};
+use std::thread;
 
 use rustix::termios::{OptionalActions, Termios, tcgetattr, tcsetattr};
 use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
 use signal_hook::iterator::Signals;
-use signal_hook::low_level::emulate_default_handler;
+
+use crate::ui::terminal::end_program;
 
 /// Who takes care of the terminal if a signal ends the program.
 enum Owner {
@@ -45,7 +46,8 @@ pub fn leave_signals_to_ui() {
     *owner() = Owner::Ui;
 }
 
-fn listen() -> io::Result<()> {
+/// From now on a signal ends the program as usual, but the terminal is given back first.
+pub fn listen() -> io::Result<()> {
     if LISTENS.set(()).is_err() {
         return Ok(());
     }
@@ -62,9 +64,7 @@ fn listen() -> io::Result<()> {
                 }
                 Owner::Nobody => {}
             }
-            if emulate_default_handler(signal).is_err() {
-                process::exit(1);
-            }
+            end_program(signal);
         }
     });
     Ok(())

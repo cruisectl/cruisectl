@@ -23,7 +23,7 @@ async fn without_a_sprint_at_the_moment_the_backlog_keeps_its_name() {
     let ranked = t.act(before(6, 4)).await;
 
     let text = "PAY-6 was in the backlog (before PAY-7) and is now in the backlog \
-                (at the end). Someone else moved it.";
+                (at the end). Someone else moved it. Look at it before you move it again.";
     assert_eq!(ranked, Failed(text.into()));
 }
 

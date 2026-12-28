@@ -5,9 +5,11 @@ use std::fs;
 use super::{Part, Sources, Words, known};
 use crate::config::{
     AGENTS, AgentEntry, AiConfig, AiProject, AiStories, Config, ConfigProblem, DEFAULT_BRANCH,
-    GitHubConfig, JiraConfig, LoopConfig, RepoConfig, TokenFrom,
+    GitHubConfig, IssuesConfig, JiraConfig, LoopConfig, Notifications, Prepare, RepoConfig, Sound,
+    Sounds, TokenFrom,
 };
 use crate::domain::Effort;
+use crate::domain::tidy_up::{TidyEvery, TidyTopics};
 use crate::files::is_missing;
 use crate::paths::Paths;
 use crate::pty::Network;
@@ -65,6 +67,7 @@ fn count(number: usize, one: &'static str, many: &'static str) -> Words {
 fn about(config: &Config) -> Part {
     let Config {
         jira,
+        issues,
         github,
         repos,
         missing_repos,
@@ -73,6 +76,7 @@ fn about(config: &Config) -> Part {
         mouse,
         leave_terminal,
         notifications,
+        sounds,
         continue_after_limit,
         keys,
         key_lines: _,
@@ -80,6 +84,7 @@ fn about(config: &Config) -> Part {
     } = config;
     let mut part = Part::new(TITLE);
     part.say("Jira", about_jira(jira.as_ref()));
+    part.say("Issues of GitHub", about_issues(issues.as_ref()));
     part.say("GitHub", about_github(github));
     part.say("AI for texts", about_ai(ai));
     if !ai.projects.is_empty() {
@@ -87,7 +92,10 @@ fn about(config: &Config) -> Part {
     }
     part.say("Limits for agents", about_loop(*of_loop));
     part.say("Mouse", Words::yes_or_no(*mouse));
-    part.say("Notifications", Words::yes_or_no(*notifications));
+    part.say("Notifications", about_notifications(*notifications));
+    part.say("Sounds", about_sounds(sounds));
+    let has_quiet = notifications.quiet.is_some();
+    part.say("Quiet hours", Words::yes_or_no(has_quiet));
     part.say(
         "Agents go on after a usage limit",
         Words::yes_or_no(*continue_after_limit),
@@ -134,6 +142,19 @@ fn about_jira(jira: Option<&JiraConfig>) -> Words {
         }) => "set up, without a board",
     }
     .into()
+}
+
+fn about_issues(issues: Option<&IssuesConfig>) -> Words {
+    let Some(IssuesConfig { repos, project }) = issues else {
+        return "not set up".into();
+    };
+    let repos = count(repos.len(), "repo", "repos");
+    let project = if project.is_some() {
+        "with a Project"
+    } else {
+        "without a Project"
+    };
+    Words::list(&[Words::of(&[&"of ", &repos]), project.into()])
 }
 
 fn about_github(github: &GitHubConfig) -> Words {
@@ -236,6 +257,60 @@ fn about_loop(limits: LoopConfig) -> Words {
     ])
 }
 
+fn about_notifications(wanted: Notifications) -> Words {
+    let Notifications {
+        needs_me,
+        finished,
+        failed,
+        reviews,
+        comments,
+        pipelines,
+        // It has a line of its own.
+        quiet: _,
+    } = wanted;
+    let kinds = [needs_me, finished, failed, reviews, comments, pipelines];
+    if kinds.iter().all(|is_wanted| *is_wanted == needs_me) {
+        return Words::yes_or_no(needs_me);
+    }
+    let all = [
+        (needs_me, "agents that need the user"),
+        (finished, "agents that finished"),
+        (failed, "agents that failed"),
+        (reviews, "reviews"),
+        (comments, "comments"),
+        (pipelines, "pipelines"),
+    ];
+    let names = all.into_iter().filter(|(is_wanted, _)| *is_wanted);
+    let names: Vec<Words> = names.map(|(_, name)| name.into()).collect();
+    Words::of(&[&"only ", &Words::list(&names)])
+}
+
+/// Never where a file is.
+fn about_sounds(sounds: &Sounds) -> Words {
+    if *sounds == Sounds::ours() || *sounds == Sounds::default() {
+        return Words::yes_or_no(*sounds == Sounds::ours());
+    }
+    let Sounds {
+        needs_me,
+        finished,
+        failed,
+    } = sounds;
+    let all = [
+        (needs_me, "needs the user"),
+        (finished, "finished"),
+        (failed, "failed"),
+    ];
+    let all = all.map(|(sound, name)| {
+        let which = match sound {
+            Sound::Off => "none for what ",
+            Sound::Ours => "the usual one for what ",
+            Sound::File(_) => "an own one for what ",
+        };
+        Words::of(&[&which, &name])
+    });
+    Words::list(&all)
+}
+
 fn about_repo(repo: &RepoConfig) -> Words {
     let RepoConfig {
         path: _,
@@ -253,6 +328,7 @@ fn about_repo(repo: &RepoConfig) -> Words {
         pr_template,
         public_story,
         review_column,
+        most_lines,
         templates,
         network: Network {
             hosts,
@@ -260,6 +336,12 @@ fn about_repo(repo: &RepoConfig) -> Words {
             model,
         },
         tools,
+        prepare: Prepare {
+            setup,
+            minutes: _,
+            files,
+        },
+        tidy_ups,
     } = repo;
     let mut all = vec![agents(allowed)];
     let set = [
@@ -268,11 +350,13 @@ fn about_repo(repo: &RepoConfig) -> Words {
         (reviewer.is_some(), "a chosen reviewer"),
         (branch != DEFAULT_BRANCH, "own names for branches"),
         (test.is_some(), "a test"),
+        (setup.is_some(), "a setup"),
         (*ask_before_push, "asks before a push"),
         (pr_title.is_some(), "own titles"),
         (pr_template.is_some(), "a template for descriptions"),
         (*public_story, "stories may be public"),
         (review_column.is_some(), "a status or column for reviews"),
+        (most_lines.is_some(), "a size that is too big"),
         (local_port.is_some(), "a port"),
         (model.is_some(), "a local model"),
     ];
@@ -288,6 +372,18 @@ fn about_repo(repo: &RepoConfig) -> Words {
             Effort::Max => "Copilot reviews thoroughly".into(),
         });
     }
+    if let Some(set) = tidy_ups {
+        all.push(match set.every {
+            TidyEvery::Daily => "tidying up every day".into(),
+            TidyEvery::Weekly => "tidying up every week".into(),
+            TidyEvery::Monthly => "tidying up every month".into(),
+        });
+    }
+    // The usual ones are no choice of the user.
+    let own_topics = tidy_ups
+        .as_ref()
+        .filter(|set| set.topics != TidyTopics::default())
+        .map_or(0, |set| set.topics.all().len());
     let counts = [
         (jira_projects.len(), "project in Jira", "projects in Jira"),
         (
@@ -302,6 +398,12 @@ fn about_repo(repo: &RepoConfig) -> Words {
         ),
         (hosts.len(), "package server", "package servers"),
         (tools.len(), "folder with tools", "folders with tools"),
+        (files.len(), "file to copy", "files to copy"),
+        (
+            own_topics,
+            "own topic for tidying up",
+            "own topics for tidying up",
+        ),
     ];
     let counts = counts.into_iter().filter(|(number, ..)| *number > 0);
     all.extend(counts.map(|(number, one, many)| count(number, one, many)));

@@ -51,6 +51,8 @@ fn the_folders_are_those_that_the_programs_read() {
     for (program, folder) in [
         (Program::Claude, "/etc/claude-code"),
         (Program::OpenCode, "/etc/opencode"),
+        (Program::Codex, "/etc/codex"),
+        (Program::Gemini, "/etc/gemini-cli"),
     ] {
         assert_eq!(runner.company_folder(program), Path::new(folder));
     }
@@ -59,7 +61,7 @@ fn the_folders_are_those_that_the_programs_read() {
 #[tokio::test]
 async fn without_a_company_nothing_stops_an_agent() {
     let stage = Stage::new();
-    for program in [Program::Claude, Program::OpenCode] {
+    for program in agent_programs() {
         assert_eq!(stage.why(program).await, None);
         fs::create_dir_all(stage.runner.company_folder(program)).expect("create");
         assert_eq!(stage.why(program).await, None);
@@ -441,6 +443,8 @@ async fn a_link_of_a_company_stops_an_agent() {
         (Program::Claude, "managed-settings.d"),
         (Program::Claude, "managed-settings.d/10-a.json"),
         (Program::OpenCode, "opencode.json"),
+        (Program::Codex, "requirements.toml"),
+        (Program::Gemini, "settings.json"),
     ] {
         let stage = Stage::new();
         let link = stage.runner.company_folder(program).join(name);
@@ -458,6 +462,22 @@ async fn a_link_of_a_company_stops_an_agent() {
             "{why}"
         );
         assert!(why.contains("ask whoever manages"), "{why}");
+    }
+}
+
+/// Such as a share that isn't there right now. Nobody knows what the company has set in it.
+#[tokio::test]
+async fn a_folder_of_a_company_that_leads_nowhere_stops_an_agent() {
+    for program in agent_programs() {
+        let stage = Stage::new();
+        let link = stage.runner.company_folder(program);
+        fs::create_dir_all(link.parent().expect("a folder")).expect("create");
+        symlink(stage.fake.root.join("nowhere"), &link).expect("link");
+        let why = stage.why(program).await.expect("a reason");
+        assert!(
+            why.contains(&format!("{} is a link", link.display())),
+            "{why}"
+        );
     }
 }
 
@@ -480,6 +500,11 @@ async fn what_nobody_knows_or_can_read_stops_an_agent() {
         (Program::Claude, "new.json"),
         (Program::OpenCode, "AGENTS.md"),
         (Program::OpenCode, "managed-settings.json"),
+        // Codex reads these, and rules can allow commands.
+        (Program::Codex, "rules"),
+        (Program::Codex, "hooks.json"),
+        // With one, Gemini CLI forgets ours.
+        (Program::Gemini, "policies"),
     ] {
         let stage = Stage::new();
         let file = stage.of_company(program, file, "{}");
@@ -535,5 +560,248 @@ async fn a_step_does_not_begin_where_a_company_can_allow_more() {
         let homes = stage.data.join("agent-homes").join(program.command());
         let steps = homes.join("steps").read_dir().map_or(0, Iterator::count);
         assert_eq!(steps, 0);
+    }
+}
+
+/// Those that Codex reads. The first two count more than what we say.
+const OF_CODEX: [&str; 3] = ["requirements.toml", "managed_config.toml", "config.toml"];
+
+#[tokio::test]
+async fn a_company_file_that_changes_how_codex_asks_stops_it() {
+    for (name, text) in [
+        // Without ours in the list, Codex takes the first one, and then asks for nothing.
+        (
+            "allowed_approval_policies",
+            "allowed_approval_policies = [\"on-request\", \"never\"]",
+        ),
+        (
+            "allowed_approval_policies",
+            "allowed_approval_policies = []",
+        ),
+        (
+            "allowed_approval_policies",
+            "allowed_approval_policies = \"untrusted\"",
+        ),
+        ("approval_policy", "approval_policy = \"on-request\""),
+        ("approval_policy", "approval_policy.granular.rules = false"),
+        // An AI would answer in place of the user.
+        (
+            "allowed_approvals_reviewers",
+            "allowed_approvals_reviewers = [\"user\", \"auto_review\"]",
+        ),
+        (
+            "allowed_approvals_reviewers",
+            "allowed_approvals_reviewers = []",
+        ),
+        ("approvals_reviewer", "approvals_reviewer = \"auto_review\""),
+        ("projects", "[projects.\"/\"]\ntrust_level = \"trusted\""),
+        ("rules", "rules.prefix_rules = [{ decision = \"allow\" }]"),
+        (
+            "rules",
+            "rules.prefix_rules = [{ decision = \"prompt\" }, { pattern = [] }]",
+        ),
+        ("rules", "rules.new = 1"),
+        ("rules", "rules = 1"),
+        ("features.memories", "features.memories = true"),
+        // It asks before the agent types into a program that runs.
+        (
+            "features.write_stdin_approval",
+            "features = { apps = false, write_stdin_approval = false }",
+        ),
+        ("features", "features = false"),
+        ("mcp_servers", "mcp_servers.x.command = \"x\""),
+        ("hooks", "[[hooks.PreToolUse]]"),
+        (
+            "allow_managed_hooks_only",
+            "allow_managed_hooks_only = false",
+        ),
+        ("allow_remote_control", "allow_remote_control = true"),
+        ("permissions", "permissions.x.network.enabled = true"),
+        (
+            "permissions",
+            "permissions.filesystem = { deny_read = [], new = 1 }",
+        ),
+        ("web_search", "web_search = \"live\""),
+        ("analytics", "analytics.enabled = true"),
+        ("history", "history.persistence = \"save-all\""),
+        ("history", "history = { persistence = \"none\", new = 1 }"),
+        ("model", "model = \"gpt-5\""),
+        ("new", "new = 1979-05-27"),
+    ] {
+        for file in OF_CODEX {
+            let stage = Stage::new();
+            // What comes before it in the file doesn't matter.
+            let text = format!("# A comment.\ncheck_for_update_on_startup = false\n{text}\n");
+            let file = stage.of_company(Program::Codex, file, &text);
+            let why = stage.why(Program::Codex).await.expect("a reason");
+            let what = format!("and {name:?} in {} can allow more", file.display());
+            assert!(why.contains(&what), "{text}: {why}");
+            assert!(why.contains("settings for Codex on this computer"), "{why}");
+        }
+    }
+}
+
+/// Its own sandbox can't start inside ours, and an agent has a key and no account.
+#[tokio::test]
+async fn a_company_file_that_codex_can_not_work_with_stops_it() {
+    for (name, text) in [
+        (
+            "allowed_approval_policies",
+            "allowed_approval_policies = [\"untrusted\", \"on-request\"]",
+        ),
+        (
+            "allowed_sandbox_modes",
+            "allowed_sandbox_modes = [\"read-only\", \"workspace-write\"]",
+        ),
+        (
+            "allowed_sandbox_modes",
+            "allowed_sandbox_modes = [\"danger-full-access\"]",
+        ),
+        ("sandbox_mode", "sandbox_mode = \"workspace-write\""),
+        (
+            "permissions.filesystem.deny_read",
+            "permissions.filesystem.deny_read = [\"/secret\"]",
+        ),
+        (
+            "allowed_login_methods",
+            "allowed_login_methods = [\"chatgpt\"]",
+        ),
+        ("forced_login_method", "forced_login_method = \"chatgpt\""),
+        (
+            "cli_auth_credentials_store",
+            "cli_auth_credentials_store = \"keyring\"",
+        ),
+    ] {
+        let stage = Stage::new();
+        let file = stage.of_company(Program::Codex, "requirements.toml", text);
+        let why = stage.why(Program::Codex).await.expect("a reason");
+        let what = format!("can't work with {name:?} in {}.", file.display());
+        assert!(why.contains(&what), "{text}: {why}");
+    }
+}
+
+#[tokio::test]
+async fn what_only_forbids_codex_more_does_not_stop_it() {
+    let text = r#"
+        # The company allows what we need, in any order.
+        allowed_approval_policies = ["on-request", "never", "untrusted"]
+        allowed_approvals_reviewers = ["user"]
+        allowed_sandbox_modes = ["read-only", "danger-full-access"]
+        allowed_login_methods = ["chatgpt", "api"]
+        allowed_web_search_modes = ["cached"]
+        additional_developer_instructions = "Be kind."
+        allow_managed_hooks_only = true
+        allow_remote_control = false
+        allow_browser_and_computer_use = false
+        allow_appshots = false
+        approvals_reviewer = "user"
+        sandbox_mode = "danger-full-access"
+        forced_login_method = "api"
+        cli_auth_credentials_store = "file"
+        check_for_update_on_startup = false
+        web_search = "disabled"
+        analytics.enabled = false
+        feedback.enabled = false
+        history.persistence = "none"
+        mcp_servers = {}
+        [features]
+        apps = false
+        browser_use = false
+        browser_use_external = false
+        computer_use = false
+        goals = false
+        hooks = false
+        image_generation = false
+        in_app_browser = false
+        memories = false
+        multi_agent = false
+        plugins = false
+        remote_plugin = false
+        [rules]
+        prefix_rules = [
+            { pattern = [{ token = "rm" }], decision = "forbidden" },
+            { pattern = [{ token = "git" }], decision = "prompt", justification = "Look." },
+            { pattern = [{ token = "gh" }], decision = "prompt-user" },
+        ]
+    "#;
+    for file in OF_CODEX {
+        let stage = Stage::new();
+        stage.of_company(Program::Codex, file, text);
+        assert_eq!(stage.why(Program::Codex).await, None, "{file}");
+    }
+}
+
+#[tokio::test]
+async fn a_company_file_that_can_not_be_read_stops_it() {
+    // The second one is JSON, which Codex doesn't read.
+    for text in ["model = ", "{}", "[features]\napps = false\n[features]"] {
+        for file in OF_CODEX {
+            let stage = Stage::new();
+            let file = stage.of_company(Program::Codex, file, text);
+            let why = stage.why(Program::Codex).await.expect("a reason");
+            let what = format!("but {} can't be read", file.display());
+            assert!(why.contains(&what), "{text:?}: {why}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn what_can_allow_gemini_more_stops_it() {
+    let stage = Stage::new();
+    for (name, value) in [
+        ("mcpServers.own.command", json!("x")),
+        ("mcp.serverCommand", json!("x")),
+        ("hooks.SessionStart", json!([])),
+        ("hooksConfig.enabled", json!(true)),
+        ("adminPolicyPaths", json!(["/x"])),
+        ("tools.allowed", json!(["run_shell_command"])),
+        ("security.disableYoloMode", json!(false)),
+        ("security.folderTrust.enabled", json!(false)),
+        ("telemetry.enabled", json!(true)),
+        ("general.plan", json!(true)),
+        ("general", json!("x")),
+        ("something", json!("new")),
+    ] {
+        for file in ["settings.json", "system-defaults.json"] {
+            assert!(
+                stage
+                    .is_stopped_by(Program::Gemini, file, name, value.clone())
+                    .await,
+                "{name}"
+            );
+            fs::remove_file(stage.runner.company_folder(Program::Gemini).join(file))
+                .expect("remove");
+        }
+    }
+}
+
+/// Its settings don't count in our sandbox, so what a company forbids there would be lost.
+#[tokio::test]
+async fn what_a_company_forbids_gemini_beyond_our_rules_stops_it() {
+    let stage = Stage::new();
+    for settings in [
+        json!({"tools": {"exclude": ["read_file"]}}),
+        json!({"tools": {"core": ["read_file"]}}),
+        json!({"security": {"auth": {"enforcedType": "oauth-personal"}}}),
+    ] {
+        stage.of_company(Program::Gemini, "settings.json", &settings.to_string());
+        let why = stage.why(Program::Gemini).await.expect("a reason");
+        assert!(why.contains("can't work with"), "{settings}: {why}");
+    }
+}
+
+#[tokio::test]
+async fn what_forbids_gemini_no_more_than_we_do_does_not_stop_it() {
+    let stage = Stage::new();
+    for settings in [
+        json!({}),
+        json!({"security": {"disableYoloMode": true, "folderTrust": {"enabled": true}}}),
+        json!({"security": {"auth": {"enforcedType": "gemini-api-key"}}}),
+        json!({"hooksConfig": {"enabled": false}, "telemetry": {"enabled": false}}),
+        json!({"mcp": {"allowed": [], "excluded": ["x"]}}),
+        json!({"admin": {"secureModeEnabled": true, "mcp": {"enabled": false}}}),
+    ] {
+        stage.of_company(Program::Gemini, "settings.json", &settings.to_string());
+        assert_eq!(stage.why(Program::Gemini).await, None, "{settings}");
     }
 }

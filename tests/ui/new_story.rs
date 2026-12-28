@@ -1,7 +1,9 @@
 //! Writing a new story.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use cruisectl::domain::{JiraAccount, Sprint, StoryAnswer, StoryInput, StoryRequest, UnsavedStage};
+use cruisectl::domain::{
+    BoardId, JiraAccount, Sprint, StoryAnswer, StoryInput, StoryRequest, UnsavedStage,
+};
 use cruisectl::protocol::{ToEngine, ToUi};
 use cruisectl::ui::app::Effect;
 use cruisectl::ui::editor::Edited;
@@ -288,6 +290,22 @@ fn another_work_type_keeps_what_was_typed() {
     assert_eq!(typed(&tick(&mut ui, 1)).kind, "Bug");
 }
 
+/// A form in which only the work type was chosen.
+#[test]
+fn a_story_with_another_work_type_is_asked_about() {
+    let mut ui = form();
+    ui.key(KeyCode::Up);
+    ui.key(ENTER);
+    let (ask, _) = asked(&ui.keys("2"));
+    let mut bug = page();
+    bug.form.kind = "Bug".into();
+    bug.input.kind = "Bug".into();
+    answer(&mut ui, ask, StoryAnswer::Page(Box::new(bug)));
+
+    assert_eq!(ui.ctrl('x'), []);
+    assert!(ui.shows("Throw this story away?"), "{}", ui.text());
+}
+
 /// The engine has the words of a waiting form only in memory.
 #[test]
 fn closing_while_jira_answers_keeps_the_words() {
@@ -347,6 +365,16 @@ fn closing_keeps_a_draft_only_if_there_is_something_to_keep() {
 }
 
 #[test]
+fn a_story_without_a_word_closes_without_a_question() {
+    let mut ui = form();
+    let effects = ui.ctrl('x');
+    assert!(!ui.shows("Throw this story away?"), "{}", ui.text());
+    assert!(!ui.shows("Ctrl+s Create"), "{}", ui.text());
+    let (_, request) = asked(&effects);
+    assert!(matches!(request, StoryRequest::Drop { id: ID, .. }));
+}
+
+#[test]
 fn the_text_outlives_the_engine() {
     let mut ui = filled();
     ui.ctrl('s');
@@ -374,7 +402,7 @@ fn a_story_never_goes_to_another_account() {
     data.account = Some(JiraAccount {
         site: "other.example".into(),
         email: "lena@example.com".into(),
-        board: 7,
+        board: BoardId::Jira(7),
     });
     ui.app.on_message(ToUi::Snapshot(Box::new(data)));
 
@@ -390,6 +418,17 @@ fn the_end_of_the_program_saves_the_last_words() {
     let mut ui = form();
     ui.keys("Pay");
     assert_eq!(typed(&ui.app.on_end()).title, "Pay");
+}
+
+/// It was typed before the user saw which value has this number.
+#[test]
+fn a_number_picks_nothing_from_a_list_that_nobody_has_seen() {
+    let mut ui = form();
+    ui.click("Priority");
+    assert_eq!(ui.blind_key(KeyCode::Char('1')), []);
+    assert!(ui.shows("1  High"), "{}", ui.text());
+    ui.keys("1");
+    assert!(!ui.shows("1  High"), "{}", ui.text());
 }
 
 #[test]

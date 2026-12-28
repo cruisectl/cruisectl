@@ -2,9 +2,8 @@ use super::super::summary::{SummaryFacts, TestsRun, summary};
 use super::*;
 use crate::domain::Sha;
 use crate::domain::pr_text::private::nothing_private;
-use crate::domain::proof::{CriterionId, Proposal, Target};
 use crate::domain::review::{
-    About, CriterionAnswer, Decision, Described, FindingState, Found, LeftOut, Place, Weight,
+    About, Decision, Described, FindingPlace, FindingState, LeftOut, PlaceFound, Weight,
 };
 use crate::domain::work::FindingId;
 
@@ -17,10 +16,10 @@ fn finding(state: FindingState, decision: Option<Decision>) -> AiFinding {
         id: FindingId("f1".into()),
         about: About::Code,
         criterion: None,
-        place: Some(Place {
+        place: Some(FindingPlace {
             path: "src/pay.rs".into(),
             line: Some(3),
-            found: Found::Yes,
+            found: PlaceFound::Yes,
         }),
         words: words("The number gets into the log"),
         weight: Weight::High,
@@ -39,27 +38,9 @@ fn rejected(reply: Reply) -> FindingState {
 }
 
 fn answer(findings: Vec<AiFinding>) -> ReviewAnswer {
-    let criterion = |answer, target| CriterionAnswer {
-        proposal: Proposal {
-            criterion: CriterionId::of("Visa works"),
-            commit: Sha("c1".into()),
-            answer,
-            target,
-            dispute: None,
-        },
-        words: None,
-    };
-    let test = Target::Test {
-        path: "tests/pay.rs".into(),
-        name: "takes_visa".into(),
-    };
     ReviewAnswer {
         commit: Sha("c1".into()),
-        criteria: vec![
-            criterion(Answer::Met, Some(test)),
-            criterion(Answer::NotMet, None),
-            criterion(Answer::Unsure, None),
-        ],
+        criteria: Vec::new(),
         description: Some(Described::Fits),
         findings,
         checked: vec![words("The form"), words("The log")],
@@ -68,7 +49,7 @@ fn answer(findings: Vec<AiFinding>) -> ReviewAnswer {
 }
 
 fn told(answer: &ReviewAnswer) -> Reviewed {
-    reviewed(answer, Shown::Words(None), &|text| text.to_string())
+    reviewed(answer, Shown::Words, &|text| text.to_string())
 }
 
 fn said(answer: &ReviewAnswer) -> String {
@@ -77,6 +58,7 @@ fn said(answer: &ReviewAnswer) -> String {
         commit: &Sha("c1".into()),
         tests: TestsRun::Passed,
         review: SecondReview::Done(told.count),
+        proven: None,
         reviewed: Some(&told.text),
         lacks_copilot: false,
         is_clean: true,
@@ -198,35 +180,6 @@ fn a_review_that_found_nothing_says_what_it_has_checked() {
 }
 
 #[test]
-fn each_criterion_has_its_proof() {
-    let story = [
-        "Visa works".to_string(),
-        "Amex works".into(),
-        "No log".into(),
-    ];
-    let answer = answer(Vec::new());
-    let told = reviewed(&answer, Shown::Words(Some(&story)), &|text| {
-        text.to_string()
-    });
-    let expected = "\
-Whether the criteria of the story are met:
-
-* `Visa works`: met, see the test `takes_visa` in `tests/pay.rs`
-* `Amex works`: not met
-* `No log`: it can't tell
-";
-    assert!(told.text.contains(expected), "{}", told.text);
-
-    // Where the story must not be told, or has changed since, the numbers are left.
-    for story in [None, Some(&story[..2])] {
-        let told = reviewed(&answer, Shown::Words(story), &|text| text.to_string());
-        let expected = "* Criterion 1: met, see the test `takes_visa` in `tests/pay.rs`\n";
-        assert!(told.text.contains(expected), "{}", told.text);
-        assert!(!told.text.contains("Visa works"), "{}", told.text);
-    }
-}
-
-#[test]
 fn a_doubt_about_the_description_is_told() {
     let mut answer = answer(Vec::new());
     for (described, is_told) in [
@@ -253,7 +206,7 @@ fn no_word_of_a_review_does_anything_on_github() {
     let mut answer = answer(vec![one]);
     answer.checked = vec![words("[a](https://a.example) @anna")];
     let clean = |text: &str| text.replace("/secret/work/", "");
-    let text = reviewed(&answer, Shown::Words(None), &clean).text;
+    let text = reviewed(&answer, Shown::Words, &clean).text;
     assert!(!text.contains("/secret/work"), "{text}");
     assert!(!text.contains("fixes #12"), "{text}");
     for line in text.lines().filter(|line| line.contains('@')) {
@@ -293,10 +246,10 @@ fn a_long_review_has_an_end() {
 #[test]
 fn without_words_only_places_and_states_are_told() {
     let mut unseen = finding(rejected(Reply::No), None);
-    unseen.place = Some(Place {
+    unseen.place = Some(FindingPlace {
         path: "visa works".into(),
         line: Some(3),
-        found: Found::NoFile,
+        found: PlaceFound::NoFile,
     });
     let of_user = Decision::Rejects(words("Visa works"));
     let review = answer(vec![
@@ -309,12 +262,6 @@ fn without_words_only_places_and_states_are_told() {
     let told = reviewed(&review, Shown::Places, &|text| text.to_string());
 
     let expected = "\
-Whether the criteria of the story are met:
-
-* Criterion 1: met
-* Criterion 2: not met
-* Criterion 3: it can't tell
-
 Its points that nobody has fixed:
 
 * `src/pay.rs`, line 3. Open.
@@ -342,13 +289,13 @@ fn a_review_without_any_words_leaves_none_out() {
 #[test]
 fn a_file_of_the_change_is_named_without_a_line_that_nobody_found() {
     for (found, expected) in [
-        (Found::Yes, "* `src/pay.rs`, line 3. Open.\n"),
-        (Found::NoLine, "* `src/pay.rs`. Open.\n"),
-        (Found::Unread, "* `src/pay.rs`. Open.\n"),
-        (Found::NoFile, "* No place in the change. Open.\n"),
+        (PlaceFound::Yes, "* `src/pay.rs`, line 3. Open.\n"),
+        (PlaceFound::NoLine, "* `src/pay.rs`. Open.\n"),
+        (PlaceFound::Unread, "* `src/pay.rs`. Open.\n"),
+        (PlaceFound::NoFile, "* No place in the change. Open.\n"),
     ] {
         let mut one = finding(FindingState::Open, None);
-        one.place = Some(Place {
+        one.place = Some(FindingPlace {
             path: "src/pay.rs".into(),
             line: Some(3),
             found,
@@ -356,5 +303,61 @@ fn a_file_of_the_change_is_named_without_a_line_that_nobody_found() {
         let review = answer(vec![one]);
         let told = reviewed(&review, Shown::Places, &|text| text.to_string());
         assert!(told.text.contains(expected), "{found:?}: {}", told.text);
+    }
+}
+
+/// The words of such a part may only name it, and what is wrong comes first.
+#[test]
+fn what_the_story_does_not_need_is_called_that() {
+    let export = AiFinding {
+        about: About::NotNeeded,
+        words: words("An export of all payments"),
+        weight: Weight::Low,
+        ..finding(FindingState::Open, None)
+    };
+    let wrong = finding(FindingState::Open, None);
+    let answer = answer(vec![export, wrong]);
+
+    let said = said(&answer);
+    let line = "* `An export of all payments` (`src/pay.rs`, line 3). The reviewer says that the \
+        story doesn't need this. Open.\n";
+    let at = said.find(line).expect("the part");
+    assert!(
+        said.find("gets into the log").expect("the mistake") < at,
+        "{said}"
+    );
+
+    let places = reviewed(&answer, Shown::Places, &|text| text.to_string());
+    let line =
+        "* `src/pay.rs`, line 3. The reviewer says that the story doesn't need this. Open.\n";
+    assert!(places.text.contains(line), "{}", places.text);
+    assert_eq!(places.text.matches("doesn't need").count(), 1);
+}
+
+/// A short one, whose first line has signs of Markdown in it. A reader still sees it.
+fn key(name: &str) -> String {
+    let dashes = "-----";
+    let lines = "a1B2".repeat(16);
+    format!("{dashes}BEGIN {name}{dashes} {lines} {dashes}END {name}{dashes}")
+}
+
+#[test]
+fn words_with_a_private_key_are_left_out() {
+    for name in [
+        "**PRIVATE KEY**",
+        "PRIVATE&#32;KEY",
+        "`PRIVATE` KEY",
+        "PRIVATE KEY",
+    ] {
+        let mut one = finding(rejected(Reply::No), None);
+        one.words = words(&format!("It logs {}", key(name)));
+        let mut answer = answer(vec![one]);
+        answer.checked = vec![words(&key(name)), words("The form")];
+
+        let told = said(&answer);
+
+        assert!(!told.contains("a1B2a1B2"), "{told}");
+        assert!(told.contains("* `The form`"), "{told}");
+        assert!(told.contains("It is a test number"), "{told}");
     }
 }

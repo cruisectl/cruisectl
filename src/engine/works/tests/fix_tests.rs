@@ -4,12 +4,13 @@
 use serde_json::{Value, json};
 
 use super::review_tests::*;
+use super::reword_tests::rewords_all;
 use super::*;
 use crate::domain::review::{Decision, FindingState};
 use crate::domain::samples;
 use crate::domain::{
-    Answered, FailedJob, FailedStep, FilePlace, Finding, LineKind, LogLine, Remark, RemarkId,
-    RemarkKind, Source, Thread, ThreadId, ThreadKind, ThreadRights,
+    Answered, FailedJob, FailedStep, FailedTests, FilePlace, Finding, LineKind, LogLine, Remark,
+    RemarkId, RemarkKind, Source, Thread, ThreadId, ThreadKind, ThreadRights,
 };
 use crate::engine::hosting::seen;
 use crate::secrets::Secret;
@@ -62,7 +63,9 @@ fn failure(jobs: Vec<FailedJob>) -> WhyFailed {
     WhyFailed {
         jobs,
         is_workflow_broken: false,
-        is_running: false,
+        state: crate::domain::RunState::Failed,
+        rest: Vec::new(),
+        tests: FailedTests::default(),
         missing: None,
     }
 }
@@ -76,8 +79,11 @@ pub fn remark(id: &str, text: &str) -> Remark {
             name: "Copilot".into(),
         },
         from_ai: true,
+        is_bot: true,
+        edited_by: None,
         kind: RemarkKind::Thread,
         at: fixtures::at(1),
+        sent: Some(fixtures::at(1)),
         edited: None,
         text: text.into(),
         is_cut: false,
@@ -111,6 +117,7 @@ fn talk(remarks: Vec<Remark>) -> Talk {
         has_pending_review: false,
         is_cut: false,
         is_refused: false,
+        for_others: Vec::new(),
     }
 }
 
@@ -766,22 +773,22 @@ async fn the_reason_against_a_small_finding_reaches_the_reviewer() {
 }
 
 /// A finding that is only about the title or the description of the pull request.
-fn about_words(words: &str) -> Value {
+pub fn about_words(words: &str) -> Value {
     let mut finding = finding(words, "high");
     finding["about"] = "not_described".into();
     finding
 }
 
-const WRONG_WORDS: &str = "Fixing what is open failed: \"the title or the description is wrong. \
+pub const WRONG_WORDS: &str = "Fixing what is open failed: \"the title or the description is wrong. \
     Correct it on GitHub, or leave the finding for a reason\". Fix the cause and go on.";
 
 #[tokio::test(start_paused = true)]
-async fn no_agent_starts_for_words_that_it_can_not_change() {
+async fn wrong_words_are_a_question_if_the_agent_finds_no_others() {
     let finds = review("met", &json!([about_words("No refunds")]), &json!([]));
-    let (stage, id) = office([finds]).await;
+    let (stage, id) = office([finds, Turn::fixes("")]).await;
     let hold = stage.until_held(id).await;
     assert_eq!(hold.to_string(), WRONG_WORDS);
-    assert_eq!(jobs(&stage).len(), 3);
+    assert_eq!(jobs(&stage).len(), 4);
     let page = stage.works.page(id).await.expect("a page");
     let last = page.steps.last().expect("a step");
     let how = last.end.as_ref().map(|end| &end.how);
@@ -808,14 +815,14 @@ async fn no_agent_starts_for_words_that_it_can_not_change() {
         .await;
     assert_eq!(decided, Ok(()));
     stage.until_phase(id, Phase::Clean).await;
-    assert_eq!(jobs(&stage).len(), 3);
+    assert_eq!(jobs(&stage).len(), 4);
 }
 
 /// Without them, no key opens the page where the user can leave them for a reason.
 #[tokio::test(start_paused = true)]
 async fn the_window_hears_about_which_words_a_work_asks() {
     let finds = review("met", &json!([about_words("No refunds")]), &json!([]));
-    let (stage, id) = office([finds]).await;
+    let (stage, id) = office([finds, Turn::fixes("")]).await;
     stage.until_held(id).await;
 
     let seen = seen(stage.state(id), &[], false);
@@ -828,7 +835,7 @@ async fn the_window_hears_about_which_words_a_work_asks() {
 #[tokio::test(start_paused = true)]
 async fn a_lost_finding_about_the_words_is_named_as_such() {
     let finds = review("met", &json!([about_words("No refunds")]), &json!([]));
-    let (stage, id) = office([finds]).await;
+    let (stage, id) = office([finds, Turn::fixes("")]).await;
     stage.until_held(id).await;
     stage.damage("UPDATE findings SET json = 'x' WHERE id = 'review'");
 
@@ -847,22 +854,23 @@ async fn a_lost_finding_about_the_words_is_named_as_such() {
 #[tokio::test(start_paused = true)]
 async fn words_that_the_user_has_corrected_are_reviewed_once_more() {
     let finds = || review("met", &json!([about_words("No refunds")]), &json!([]));
-    let (stage, id) = office([finds(), says("gone")]).await;
+    let (stage, id) = office([finds(), Turn::fixes(""), says("gone")]).await;
     stage.until_held(id).await;
     stage.world.truth().prs[0].body = "Now names refunds".into();
     stage.wish(id, Wish::Go).await;
     stage.until_phase(id, Phase::Clean).await;
-    let again = &jobs(&stage)[3];
+    let again = &jobs(&stage)[4];
     let body = &again.data["pull_request"]["description"];
     assert_eq!(body, "Now names refunds");
     assert_eq!(again.data["earlier"][0]["state"], "open");
 
-    // They are still wrong. One look for each answer of the user is enough.
-    let (stage, id) = office([finds(), says("still_there")]).await;
+    // They are still wrong. One look for each answer of the user is enough, and the agent has
+    // had its try.
+    let (stage, id) = office([finds(), Turn::fixes(""), says("still_there")]).await;
     stage.until_held(id).await;
     stage.wish(id, Wish::Go).await;
     assert_eq!(stage.until_held(id).await.to_string(), WRONG_WORDS);
-    assert_eq!(jobs(&stage).len(), 4);
+    assert_eq!(jobs(&stage).len(), 5);
 }
 
 #[tokio::test(start_paused = true)]
@@ -871,6 +879,7 @@ async fn words_that_the_user_has_left_do_not_settle_the_others() {
     let gone = |number| json!({ "number": number, "now": "gone", "line": null, "words": "Fine" });
     let turns = [
         review("met", &two, &json!([])),
+        rewords_all(None, 2),
         review("met", &json!([]), &json!([gone(1), gone(2)])),
     ];
     let (stage, id) = office(turns).await;
@@ -884,7 +893,7 @@ async fn words_that_the_user_has_left_do_not_settle_the_others() {
     assert_eq!(work.open, points[1..]);
     stage.wish(id, Wish::Go).await;
     stage.until_phase(id, Phase::Clean).await;
-    assert_eq!(jobs(&stage).len(), 4);
+    assert_eq!(jobs(&stage).len(), 5);
 }
 
 /// A long conversation can have lost them again. The one that reviews judges the change by the
@@ -940,6 +949,80 @@ async fn what_the_user_sends_back_is_an_order_without_comments() {
     assert_eq!(looked, [], "there is nothing to read");
 }
 
+const SONAR: &str = "https://sonar.example/1";
+
+/// It isn't a run of GitHub Actions.
+fn sonar_failed() -> Check {
+    Check {
+        run: None,
+        job: None,
+        url: Some(SONAR.into()),
+        ..agents::check("sonar", 0, 1, CheckState::Failed)
+    }
+}
+
+fn about_sonar() -> Hold {
+    Hold::Needs(Need::CheckElsewhere {
+        name: "sonar".into(),
+        page: Some(SONAR.into()),
+        more: Vec::new(),
+    })
+}
+
+/// It passes while the agent waits for its place, for example since somebody has started it
+/// again.
+#[tokio::test(start_paused = true)]
+async fn no_agent_starts_once_only_a_check_without_a_log_is_left() {
+    let small = json!([finding("Name it better", "low")]);
+    let small = review("met", &small, &json!([]));
+    for first in [finds_nothing(), small] {
+        let plan = Plan {
+            elsewhere: Some(sonar_failed()),
+            ..red()
+        };
+        let (stage, id) = office_in(plan, [first]).await;
+        until_fix_waits(&stage, id).await;
+        stage.world.truth().plan.needs_fix = false;
+        assert_eq!(stage.until_held(id).await, about_sonar());
+        assert_eq!(jobs(&stage).len(), 3, "an agent was started for it");
+    }
+}
+
+/// An agent could only guess why it failed.
+#[tokio::test(start_paused = true)]
+async fn for_a_check_without_a_log_an_agent_starts_only_with_the_word_of_the_user() {
+    let plan = Plan {
+        elsewhere: Some(sonar_failed()),
+        ..plan()
+    };
+    let turns = [finds_nothing(), Turn::fixes("+fix"), finds_nothing()];
+    let (stage, id) = office_in(plan, turns).await;
+    let asked = about_sonar();
+    assert_eq!(stage.until_held(id).await, asked);
+    assert_eq!(jobs(&stage).len(), 3, "no agent has tried to fix it");
+
+    // It still fails, so nothing has changed for the work.
+    stage.wish(id, Wish::Go).await;
+    assert_eq!(stage.until_held(id).await, asked);
+    assert_eq!(jobs(&stage).len(), 3, "no agent has tried to fix it");
+
+    let wish = Wish::SendBack("It wants shorter names".into());
+    stage.wish(id, wish).await;
+    stage.until_step(id, Step::Fix).await;
+    assert_eq!(stage.until_held(id).await, asked, "after the fix");
+
+    let fix = fix(&stage);
+    assert_eq!(fix.data["orders"], json!(["It wants shorter names"]));
+    let told = &fix.data["failed_checks"][0];
+    assert_eq!(told["check"], "sonar");
+    assert_eq!(told["page"], SONAR);
+    assert!(
+        fix.instructions.contains("Never guess why"),
+        "{}",
+        fix.instructions
+    );
+}
+
 /// Tests that fail after a fix are for the same agent, and what it has said still counts.
 #[tokio::test(start_paused = true)]
 async fn a_repair_after_a_fix_keeps_its_claims() {
@@ -984,6 +1067,7 @@ async fn a_cancelled_run_is_started_again() {
         attempt: 1,
         what: RerunWhat::All,
     };
+    let deed = deed.map(|written| written.deed);
     assert!(deed == Ok(expected), "{deed:?}");
 }
 
@@ -1013,7 +1097,10 @@ async fn only_checks_that_have_failed_by_now_are_told() {
         check("late", Some(3), 2, Some(13), CheckState::TimedOut),
         check("cancelled", Some(4), 1, Some(14), CheckState::Cancelled),
         check("passed", Some(5), 1, Some(15), CheckState::Passed),
-        check("other", None, 1, None, CheckState::Failed),
+        Check {
+            url: Some("https://sonar.example/1".into()),
+            ..check("other", None, 1, None, CheckState::Failed)
+        },
     ]);
     let points = [
         told("rerun", Some(3), old),
@@ -1034,6 +1121,8 @@ async fn only_checks_that_have_failed_by_now_are_told() {
         (points[4].clone(), vec![points[4].clone()]),
     ];
     assert_eq!(known.checks, expected);
+    let page = "https://sonar.example/1".into();
+    assert_eq!(known.pages, [(points[4].clone(), page)]);
     let looked = stage.world.truth().looked.clone();
     let failure = Subject::Failure {
         repo: "shop/pay".into(),
@@ -1059,6 +1148,8 @@ async fn a_whole_run_without_a_failed_job_is_not_told() {
         ..failure(vec![])
     };
     let unread = WhyFailed {
+        rest: Vec::new(),
+        tests: FailedTests::default(),
         missing: Some(crate::domain::NoJobs::Failed),
         ..failure(vec![])
     };
@@ -1183,6 +1274,8 @@ async fn the_user_hears_of_a_change_although_they_have_answered() {
             name: "alex".into(),
         },
         from_ai: false,
+        is_bot: false,
+        edited_by: None,
         ..remark(id, text)
     };
     let (first, last) = (
@@ -1215,6 +1308,8 @@ async fn only_what_was_changed_is_named_if_the_user_has_answered_more() {
             name: "alex".into(),
         },
         from_ai: false,
+        is_bot: false,
+        edited_by: None,
         ..remark("r3", "Leave both.")
     };
     thread.remarks.extend([remark("r2", "Forgets yen."), mine]);

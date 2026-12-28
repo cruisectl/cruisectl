@@ -8,6 +8,7 @@ use uuid::Uuid;
 
 use super::compare::{Beside, Other};
 use super::consent::{Chosen, Purpose};
+use super::secrets::ShownSecrets;
 use super::verdict::capital;
 use super::{Account, AiDesk, Engine, NO_AI, STOPPED, in_background};
 use crate::ai::{Answer, Backlog, Choice, Known, Whole, ideas_job, read_ideas};
@@ -40,6 +41,8 @@ pub(in crate::engine) enum LookKind {
     /// Several checks. It has begun once the user has agreed to their number.
     Checks(Option<ChecksUnderWay>),
     Improve,
+    Hints,
+    Replies,
 }
 
 /// What a search needs before the AI gets anything.
@@ -67,7 +70,7 @@ impl Engine {
     ) -> Result<StoryAnswer, String> {
         let cancel = self.begin_look(id, LookKind::Ideas)?;
         let found = self.look_for(account, epic, agreed, &cancel).await;
-        self.lock().new_stories.looks.retain(|look| look.id != id);
+        self.end_look(id);
         if cancel.is_cancelled() {
             return Err(self.lock().new_stories.why_stopped().into());
         }
@@ -87,7 +90,12 @@ impl Engine {
             kind,
         };
         state.new_stories.looks.push(look);
+        self.publish(&mut state);
         Ok(cancel)
+    }
+
+    pub(super) fn end_look(&self, id: Uuid) {
+        self.change(|state| state.new_stories.looks.retain(|look| look.id != id));
     }
 
     async fn look_for(
@@ -136,11 +144,13 @@ impl Engine {
         let form = self.form(account, None, None).await;
         let project = form.map_err(|error| error.to_string())?.project;
         let rules = desk.rules(&project).await?;
+        // The question hides them.
+        let none = ShownSecrets::default();
         let choice = match ai
-            .choose(account, (&project, Purpose::Write), &rules, agreed)
+            .choose(account, (&project, Purpose::Write), &rules, agreed, &none)
             .await?
         {
-            Chosen::Go(choice) => choice,
+            Chosen::Go { choice, .. } => choice,
             Chosen::Ask(first) => {
                 return Ok(Start::Ask(StoryAnswer::NeedsAiConsent {
                     question: first.text(),

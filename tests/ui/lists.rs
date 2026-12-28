@@ -12,7 +12,7 @@ use ratatui::style::Modifier;
 use super::support::*;
 
 /// The rows above the screen: sprint, tabs, keys and a rule.
-const HEADER: u16 = 4;
+const HEADER: u16 = 2;
 
 pub fn ago(minutes: i64) -> Timestamp {
     now() - SignedDuration::from_mins(minutes)
@@ -92,6 +92,7 @@ pub fn log_entry(minutes: i64, actor: Actor, what: &str, target: &str, result: &
         id: None,
         stage: Stage::Finished,
         site: None,
+        undoes: None,
     }
 }
 
@@ -135,7 +136,7 @@ fn a_filter_without_matches_says_so_even_on_an_empty_screen() {
             ui.keys("/zzz");
             // Nothing else is on the screen, also after the prompt is closed.
             for _ in 0..2 {
-                let body = &ui.lines()[usize::from(HEADER)..23];
+                let body = &ui.lines()[usize::from(HEADER)..22];
                 let mut texts = body.iter().filter(|line| !line.is_empty());
                 let text = texts.next().map(|line| line.trim());
                 assert_eq!(text, Some("Nothing matches \"zzz\"."), "{command}");

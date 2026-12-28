@@ -6,6 +6,8 @@ use serde_json::{Value, json};
 
 use super::answer::{PARTS, QUESTIONS, READY, TOO_BIG, UNCLEAR};
 use crate::ai::{Field, Job, Shape};
+use crate::clean::cut_with;
+use crate::domain::pr_text::all_without_secrets;
 use crate::domain::{
     Fingerprint, LeftOut, Linked, StoryDetails, is_cut, missing, plain, read_criteria,
 };
@@ -37,7 +39,8 @@ Write the questions in the language of the story, and everything else in English
 the repository tells coding agents; use it only to understand the project. Text between `~~` is \
 struck out and no longer counts. `[image]`, `[file]`, `[link]`, `[extension]`, `[synced block]` \
 and `[unknown content]` stand for something you can't see. Where a text ends with `[cut here]`, \
-the rest was too long to include. `left_out` names what you didn't get, also the files that are \
+the rest was too long to include. `(hidden)` stands for something that looks like a secret, and \
+isn't missing. `left_out` names what you didn't get, also the files that are \
 attached to the story. If something you can't see could change your answer, don't choose `ready`.
 `subtasks` and `links` are other stories, and `relation` says how each of `links` stands to this \
 one. They help you to see whether it is too big, or has to wait for another one.
@@ -134,9 +137,9 @@ impl Material {
     fn new(details: &StoryDetails, guide: Option<&str>) -> Self {
         let (title, is_title_cut) = cut(&details.title, TITLE);
         let (description, is_description_cut) = cut(&plain(&details.description), DESCRIPTION);
-        let (criteria, are_criteria_cut) = fill(details.criteria.clone(), CRITERIA);
+        let (criteria, are_criteria_cut) = fill(&details.criteria, CRITERIA);
         let found = read_criteria(&details.description);
-        let (remarks, are_remarks_cut) = fill([found.unread, found.remarks].concat(), REMARKS);
+        let (remarks, are_remarks_cut) = fill(&[found.unread, found.remarks].concat(), REMARKS);
         let (comments, are_comments_cut) = newest(details);
         let is_description_cut = is_description_cut || is_cut(&details.description);
         let guide = guide.map(|text| cut(text, GUIDE));
@@ -236,7 +239,7 @@ fn newest(details: &StoryDetails) -> (Vec<String>, bool) {
         is_any_cut |= is_cut;
         text
     });
-    let (mut texts, is_full) = fill(texts.collect::<Vec<_>>(), COMMENTS);
+    let (mut texts, is_full) = fill(&texts.collect::<Vec<_>>(), COMMENTS);
     texts.reverse();
     let is_unread = all.len() < Fingerprint::COMMENTS && details.older_comments > 0;
     (texts, is_any_cut || is_full || is_unread)
@@ -250,27 +253,29 @@ fn has_older(details: &StoryDetails) -> bool {
 
 /// The first texts that have `most` characters together, and whether that is
 /// not all of them. The last one ends with the mark then.
-fn fill(texts: Vec<String>, most: usize) -> (Vec<String>, bool) {
+fn fill(texts: &[String], most: usize) -> (Vec<String>, bool) {
+    let (texts, has_more) = all_without_secrets(texts);
     let mut room = most;
     let mut out = Vec::new();
     for text in texts {
         let length = text.chars().count();
         if length > room {
-            out.push(cut(&text, room).0);
+            out.push(cut_with(&text, room, CUT).0);
             return (out, true);
         }
         room -= length;
         out.push(text);
     }
-    (out, false)
+    (out, has_more)
 }
 
 /// The start of the text with a mark, if it is longer than `most` characters,
-/// and whether it is.
+/// and whether any of it is missing.
+///
+/// Secrets go first, since the part that is left of one can't be found any more. Nothing of
+/// an answer gets into the story by itself, so the user doesn't have to be asked.
 fn cut(text: &str, most: usize) -> (String, bool) {
-    if text.chars().count() <= most {
-        return (text.into(), false);
-    }
-    let start = text.chars().take(most.saturating_sub(CUT.len()));
-    (start.chain(CUT.chars()).collect(), true)
+    let (texts, has_more) = all_without_secrets(&[text.into()]);
+    let (text, is_cut) = cut_with(&texts.concat(), most, CUT);
+    (text, is_cut || has_more)
 }

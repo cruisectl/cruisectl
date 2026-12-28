@@ -2,10 +2,22 @@
 
 use super::world::*;
 use super::*;
+use crate::agent::LoginValues;
+use crate::domain::proof::{self, Form, Written};
 use std::path::PathBuf;
 
 /// Before the branch in the name of a copy.
-const COPY: &str = "copy of ";
+pub const COPY: &str = "copy of ";
+/// The only file that has changed.
+const PAY: &str = "src/pay.rs";
+/// It is in every commit, and is no text.
+pub const LOGO: &str = "logo.png";
+
+/// The text of the only file. `code` is what a test wants to stand in it.
+fn text_of(code: Option<&String>, files: &str) -> Text {
+    let own = || format!("{}\n", files.replace('+', "\n"));
+    Text::Whole(code.cloned().unwrap_or_else(own))
+}
 
 fn missing() -> Failure {
     Failure {
@@ -34,21 +46,29 @@ fn main_branch() -> Sha {
 }
 
 fn test_run(is_fine: bool, blocked: &str) -> TestRun {
-    let (code, output, passed) = if is_fine {
-        (0, "2 passed", vec!["pays".into(), "refunds".into()])
+    let (code, output, names) = if is_fine {
+        (0, "2 passed", vec!["pays", "refunds"])
     } else {
-        (101, "the form is missing", vec!["refunds".into()])
+        (101, "the form is missing", vec!["refunds"])
+    };
+    let passed = |name: &str| Written {
+        form: Form::Cargo,
+        name: name.into(),
+        time: 0,
+        end: proof::TestEnd::Passed,
     };
     let end = TestEnd {
         how: TestStop::Ended,
         code: Some(code),
         output: output.into(),
-        passed,
+        tests: names.into_iter().map(passed).collect(),
+        is_whole: true,
         is_memory_open: false,
         blocked: vec![format!("It wanted to reach {blocked}")],
     };
     TestRun {
         command: "just test".into(),
+        is_setup: false,
         end,
     }
 }
@@ -56,6 +76,42 @@ fn test_run(is_fine: bool, blocked: &str) -> TestRun {
 impl Truth {
     fn folder(&mut self, work: &WorkPlace) -> &mut world::Folder {
         self.folders.get_mut(&work.branch).expect("a folder")
+    }
+
+    fn take_place(&mut self, name: &str) {
+        self.places += 1;
+        if let Some(happens) = &mut self.at_place {
+            happens(name);
+        }
+    }
+}
+
+/// Without a word about the folder.
+pub fn readied(how: Cut<Prepared>) -> Readied {
+    Readied {
+        how: Ok(how),
+        lost: None,
+        notes: Vec::new(),
+        new_secrets: Vec::new(),
+    }
+}
+
+fn place_of_copy(truth: &mut Truth, work: &WorkPlace, files: String) -> AgentPlace {
+    // Agents know a folder by the name of its branch.
+    let name = format!("{COPY}{}", work.branch);
+    let mut copy = Folder::default();
+    copy.files = files;
+    truth.folders.insert(name.clone(), copy);
+    truth.take_place(&name);
+    AgentPlace {
+        folder: name.into(),
+        git: "git".into(),
+        covered: Vec::new(),
+        reads: Vec::new(),
+        tools: Vec::new(),
+        temp: "temp".into(),
+        network: Network::default(),
+        variables: Vec::new(),
     }
 }
 
@@ -84,6 +140,19 @@ impl Folders for World {
         Ok(self.in_folder(work, find).await)
     }
 
+    async fn make_part(&self, _: &WorkPlace, _: &Sha, _: &[String]) -> Result<PartStart, Failure> {
+        unreachable!("no work here is a part")
+    }
+
+    async fn find_part(
+        &self,
+        _: &WorkPlace,
+        _: &Sha,
+        _: &[String],
+    ) -> Result<Option<PartStart>, Failure> {
+        unreachable!("no work here is a part")
+    }
+
     async fn path(&self, work: &WorkPlace) -> Result<Option<PathBuf>, Failure> {
         let hidden = self.truth().plan.hides_folder_for;
         if let Some(time) = hidden {
@@ -104,12 +173,59 @@ impl Folders for World {
     }
 
     async fn tree(&self, work: &WorkPlace) -> Result<Tree, Failure> {
+        if self.truth().is_rebasing {
+            return Err(Failure {
+                why: "The work folder is in the middle of a rebase".into(),
+                again: false,
+            });
+        }
         let files = |truth: &mut Truth| Tree(truth.folder(work).files.clone());
         Ok(self.in_folder(work, files).await)
     }
 
+    async fn tree_of_agent(&self, work: &WorkPlace) -> Result<Tree, Failure> {
+        if self.truth().plan.agents_leak {
+            return Err(Failure {
+                why: "Your login for agents is in a file".into(),
+                again: false,
+            });
+        }
+        self.tree(work).await
+    }
+
+    async fn logins_of(&self, _: &WorkPlace) -> Result<LoginValues, Failure> {
+        if self.truth().plan.hides_logins {
+            return Err(Failure {
+                why: "nobody knows the logins".into(),
+                again: false,
+            });
+        }
+        let login = self.truth().plan.agents_login;
+        Ok(login.map(LoginValues::of).unwrap_or_default())
+    }
+
+    async fn given_back(&self, work: &WorkPlace, since: &Sha) -> Result<Tree, Failure> {
+        let no = |why: &str| {
+            Err(Failure {
+                why: why.into(),
+                again: false,
+            })
+        };
+        if self.truth().has_visitor {
+            return no("A terminal is still open there");
+        }
+        let has_it = |truth: &mut Truth| {
+            let mut commits = truth.folder(work).commits.iter();
+            commits.any(|one| one.sha == *since)
+        };
+        if !self.in_folder(work, has_it).await {
+            return no("The branch was rewritten");
+        }
+        self.tree(work).await
+    }
+
     async fn agent_place(&self, work: &WorkPlace) -> Result<AgentPlace, Failure> {
-        self.truth().places += 1;
+        self.truth().take_place(&work.branch);
         Ok(AgentPlace {
             folder: work.branch.clone().into(),
             git: "git".into(),
@@ -118,7 +234,16 @@ impl Folders for World {
             tools: Vec::new(),
             temp: "temp".into(),
             network: Network::default(),
+            variables: Vec::new(),
         })
+    }
+
+    async fn reading_place(&self, work: &WorkPlace) -> Result<AgentPlace, Failure> {
+        let copy = |truth: &mut Truth| {
+            let files = truth.folder(work).files.clone();
+            place_of_copy(truth, work, files)
+        };
+        Ok(self.in_folder(work, copy).await)
     }
 
     async fn review_place(&self, work: &WorkPlace, commit: &Sha) -> Result<AgentPlace, Failure> {
@@ -126,37 +251,23 @@ impl Folders for World {
             let commits = truth.folder(work).commits.iter();
             let its = commits.rev().find(|one| one.sha == *commit).cloned();
             let its = its.ok_or_else(missing)?;
-            // Agents know a folder by the name of its branch.
-            let name = format!("{COPY}{}", work.branch);
-            let mut copy = Folder::default();
-            copy.files = its.files;
-            truth.folders.insert(name.clone(), copy);
-            truth.places += 1;
-            Ok(name)
+            Ok(place_of_copy(truth, work, its.files))
         };
-        let name = self.in_folder(work, copy).await?;
-        Ok(AgentPlace {
-            folder: name.into(),
-            git: "git".into(),
-            covered: Vec::new(),
-            reads: Vec::new(),
-            tools: Vec::new(),
-            temp: "temp".into(),
-            network: Network::default(),
-        })
+        self.in_folder(work, copy).await
     }
 
     async fn changed(&self, work: &WorkPlace, commit: &Sha) -> Result<Changed, Failure> {
         let look = |truth: &mut Truth| {
+            let code = truth.plan.code.clone();
             let folder = truth.folder(work);
-            let text = |files: &str| Some(Text::Whole(format!("{}\n", files.replace('+', "\n"))));
-            let was = text(&folder.commits[0].files);
+            let text = |files: &str| Some(text_of(code.as_ref(), files));
+            let was = Some(text_of(None, &folder.commits[0].files));
             let its = folder.commits.iter().rev().find(|one| one.sha == *commit);
             let its = its.ok_or_else(missing)?;
             Ok(Changed {
                 tree: Tree(its.files.clone()),
                 files: vec![FilePair {
-                    path: "src/pay.rs".into(),
+                    path: PAY.into(),
                     old_path: None,
                     was,
                     now: text(&its.files),
@@ -164,6 +275,62 @@ impl Folders for World {
             })
         };
         self.in_folder(work, look).await
+    }
+
+    async fn tests_at(
+        &self,
+        work: &WorkPlace,
+        commit: &Sha,
+        proposals: &[Proposal],
+    ) -> Result<HeadTests, Failure> {
+        let time = {
+            let mut truth = self.truth();
+            truth.test_looks += 1;
+            truth.plan.tests_take
+        };
+        sleep(time.unwrap_or(SHORT)).await;
+        let text = self.text_at(work, commit, PAY).await?;
+        let mut wanted = WantedFiles::new(commit, proposals, &[PAY.into()]);
+        wanted.read(PAY, &text.ok_or_else(missing)?);
+        Ok(wanted.done())
+    }
+
+    async fn text_at(
+        &self,
+        work: &WorkPlace,
+        commit: &Sha,
+        path: &str,
+    ) -> Result<Option<Text>, Failure> {
+        sleep(SHORT).await;
+        if self.truth().plan.slow_files.iter().any(|slow| slow == path) {
+            sleep(Duration::from_secs(60)).await;
+            return Err(missing());
+        }
+        let mut truth = self.truth();
+        if truth.plan.has_no_commits {
+            return Err(missing());
+        }
+        let code = truth.plan.code.clone();
+        let mut commits = truth.folder(work).commits.iter();
+        let its = commits.find(|one| one.sha == *commit).ok_or_else(missing)?;
+        Ok(match path {
+            PAY => Some(text_of(code.as_ref(), &its.files)),
+            LOGO => Some(Text::NotText("its hash".into())),
+            _ => None,
+        })
+    }
+
+    async fn is_before(&self, work: &WorkPlace, old: &Sha, new: &Sha) -> Result<bool, Failure> {
+        sleep(SHORT).await;
+        let mut truth = self.truth();
+        truth.history_looks += 1;
+        if truth.plan.has_no_commits {
+            return Err(missing());
+        }
+        let commits = &truth.folder(work).commits;
+        let place = |sha: &Sha| commits.iter().position(|one| one.sha == *sha);
+        let new = place(new).ok_or_else(missing)?;
+        Ok(place(old).is_some_and(|old| old < new))
     }
 
     async fn leave_place(&self, place: &AgentPlace) {
@@ -178,6 +345,30 @@ impl Folders for World {
 
     async fn clean_up(&self) {
         self.truth().cleaned += 1;
+    }
+
+    async fn prepare(
+        &self,
+        work: &WorkPlace,
+        known_secrets: &[String],
+        stop: CancellationToken,
+    ) -> Result<Readied, Failure> {
+        let prepared = self.in_folder(work, |truth| {
+            truth.setups += 1;
+            truth.known_secrets = known_secrets.to_vec();
+            let nothing = Ok(readied(Cut::Done(Prepared::Nothing)));
+            truth.plan.setup.clone().unwrap_or(nothing)
+        });
+        tokio::select! {
+            biased;
+            () = stop.cancelled() => Ok(readied(Cut::Stopped)),
+            prepared = prepared => prepared,
+        }
+    }
+
+    async fn told_of_lost(&self, _: &WorkPlace) -> Result<(), Failure> {
+        self.truth().told_of_lost += 1;
+        Ok(())
     }
 
     async fn test(
@@ -260,21 +451,28 @@ impl Folders for World {
         since: &Sha,
         files: &Tree,
         message: &str,
-    ) -> Result<Option<Sha>, Failure> {
+    ) -> Result<LoopCommit, Failure> {
+        if let Some(line) = self.lost_now(work).await {
+            return Ok(LoopCommit::Lacks {
+                files: vec![lost_line(&line).file],
+                main: main_branch(),
+            });
+        }
         let expected = self.truth().plan.message.clone();
         assert_eq!(message, expected.as_deref().unwrap_or("Pay by card"));
         let commit_all = |truth: &mut Truth| {
             let folder = truth.folder(work);
             assert_eq!(folder.files, files.0, "other files than were tested");
             let is_merge = folder.half_merge.is_some();
-            if is_merge && newest(folder).parents == [since.clone(), main_branch()] {
-                return Some(newest(folder).sha.clone());
-            }
-            assert_eq!(newest(folder).sha, *since);
+            let is_over = is_merge && newest(folder).parents.contains(&main_branch());
+            // The user can have made some since.
+            let is_known = folder.commits.iter().any(|one| one.sha == *since);
+            assert!(is_known, "the branch was rewritten");
             if newest(folder).files == folder.files {
-                return None;
+                let tip = newest(folder).sha.clone();
+                return Some(tip).filter(|tip| tip != since);
             }
-            let merged = is_merge.then(main_branch);
+            let merged = (is_merge && !is_over).then(main_branch);
             let parents = [newest(folder).sha.clone()].into_iter().chain(merged);
             let commit = commit(parents.collect(), &folder.files);
             folder.commits.push(commit.clone());
@@ -284,7 +482,24 @@ impl Folders for World {
         // As in Git, the merge is only over some steps after its commit.
         self.in_folder(work, |truth| truth.folder(work).half_merge = None)
             .await;
-        Ok(commit)
+        Ok(LoopCommit::Made(commit))
+    }
+
+    async fn lost(&self, work: &WorkPlace) -> Result<LostInMerge, Failure> {
+        if self.truth().plan.is_lost_unread {
+            return Err(Failure {
+                why: "Git can't compare the files".into(),
+                again: false,
+            });
+        }
+        let lost = self.lost_now(work).await;
+        let changes = lost.map(|line| lost_line(&line)).into_iter().collect();
+        let look = |truth: &mut Truth| truth.folder(work).half_merge.is_some();
+        let waits = self.in_folder(work, look).await;
+        Ok(LostInMerge {
+            main: waits.then(main_branch),
+            changes,
+        })
     }
 
     async fn inspect(&self, work: &WorkPlace, commit: &Sha) -> Result<Vec<WeakChange>, Failure> {
@@ -322,6 +537,8 @@ impl Folders for World {
                 again: false,
             });
         }
+        let takes = self.truth().plan.push_takes;
+        sleep(takes.unwrap_or_default()).await;
         let push = |truth: &mut Truth| {
             let commits = truth.folder(work).commits.clone();
             let is_known = |remote: &Commit| commits.contains(remote);
@@ -392,5 +609,38 @@ impl Folders for World {
         };
         self.in_folder(work, leave).await;
         Ok(())
+    }
+}
+
+impl World {
+    /// The line that main has and the half merge in the folder lacks.
+    async fn lost_now(&self, work: &WorkPlace) -> Option<String> {
+        let look = |truth: &mut Truth| {
+            let wanted = truth.plan.main_wants.clone();
+            let folder = truth.folder(work);
+            let waits = folder.half_merge.is_some();
+            let is_lost = |wanted: &String| waits && !folder.files.contains(wanted);
+            wanted.filter(is_lost)
+        };
+        self.in_folder(work, look).await
+    }
+}
+
+/// The file `a.rs` lacks this line of the main branch.
+pub fn lost_line(line: &str) -> LostChange {
+    LostChange {
+        file: LostFile {
+            id: LostId(line.into()),
+            name: "a.rs".into(),
+        },
+        what: LostWhat::Lines,
+        places: vec![LostPlace {
+            line: 1,
+            was_in_conflict: true,
+            missing: vec![line.into()],
+            still_there: Vec::new(),
+        }],
+        more: 0,
+        elsewhere: Vec::new(),
     }
 }

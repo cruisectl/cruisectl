@@ -1,15 +1,22 @@
 //! What is read from GitHub only while somebody looks at it: when to ask for it,
 //! and the last answers.
 
+use std::cell::OnceCell;
+
 use jiff::{SignedDuration, Timestamp};
 use ratatui::style::Style;
 
 use super::words::{LOADING, age};
+use crate::domain::proof::{ProofFile, ProofPage};
+use crate::domain::report::Report;
+use crate::domain::slides::DemoMaterial;
 use crate::domain::work::{WorkId, WorkPage};
 use crate::domain::{
-    Changes, Content, FailedJob, Failure, FilePlace, Log, NoJobs, NoLog, PrId, Run, Since, Subject,
-    Talk,
+    Changes, Content, Deployments, FailedJob, Failure, FilePlace, KnownHints, Log, NoJobs, NoLog,
+    Person, PrId, Run, Since, Subject, Talk,
 };
+use crate::ui::forms::posting::{Names, Posted};
+use crate::ui::signs::LOOK;
 use crate::ui::text::clean;
 use crate::ui::theme::Theme;
 
@@ -32,6 +39,8 @@ struct Look {
     asked: Timestamp,
     /// With the time that it is from.
     content: Option<(Box<Content>, Timestamp)>,
+    /// Those of the talk in `content`, once somebody has asked for them.
+    names: OnceCell<Names>,
     /// Why the last question brought nothing.
     problem: Option<String>,
 }
@@ -39,18 +48,34 @@ struct Look {
 impl Look {
     /// A clock that was set back must not put a question off.
     fn is_due(&self, now: Timestamp) -> bool {
+        // It takes very many requests, so the user says when.
+        if is_read_on_wish(&self.at) {
+            return self.asked == Timestamp::UNIX_EPOCH;
+        }
         let content = self.content.as_ref().map(|(content, _)| &**content);
         let is_final = match content {
             Some(Content::Failure(failure)) => failure.is_final(),
             Some(Content::Log(log)) => log.is_final(),
-            // Two commits never change.
-            Some(Content::Since(_)) => true,
+            // Commits never change.
+            Some(Content::Proof(_) | Content::Since(_)) => true,
             _ => false,
         };
         let waited = now.duration_since(self.asked);
         let is_time = !(SignedDuration::ZERO..REFRESH).contains(&waited);
         is_time && !is_final
     }
+}
+
+fn is_report(at: &Subject) -> bool {
+    matches!(at, Subject::Report(_))
+}
+
+fn is_for_slides(at: &Subject) -> bool {
+    matches!(at, Subject::Slides(_))
+}
+
+fn is_read_on_wish(at: &Subject) -> bool {
+    is_report(at) || is_for_slides(at)
 }
 
 #[derive(Debug, Default)]
@@ -63,33 +88,67 @@ pub struct Looks {
 
 impl Looks {
     /// What to ask for now. There is one question at a time, because the engine
-    /// answers only the last one for sure.
-    pub fn due(&self, wanted: Vec<Subject>, now: Timestamp) -> Option<Subject> {
-        let is_coming = |at: &Subject| matches!(&self.open, Some((_, open)) if open == at);
-        if wanted.iter().any(is_coming) {
-            return None;
-        }
-        let is_due = |at: &Subject| self.find(at).is_none_or(|look| look.is_due(now));
-        wanted.into_iter().find(is_due)
+    /// answers only the last one for sure. What has waited longest comes first.
+    pub fn due(&self, wanted: &[Subject], now: Timestamp) -> Option<Subject> {
+        let is_due = |at: &&Subject| self.find(at).is_none_or(|look| look.is_due(now));
+        let next = wanted.iter().filter(is_due);
+        let next = next.min_by_key(|at| self.asked_at(at))?;
+        self.lets_in(wanted, self.asked_at(next))
+            .then(|| next.clone())
     }
 
-    pub fn ask(&mut self, number: u64, at: Subject, now: Timestamp) {
+    /// Whether a question about something else may end the one on its way. `asked` is when
+    /// that was asked for last. An answer that somebody waits for is only given up for what
+    /// nobody has asked for yet, and only if the page still shows the old one.
+    pub fn lets_in(&self, wanted: &[Subject], asked: Option<Timestamp>) -> bool {
+        let open = self.awaited().filter(|open| wanted.contains(open));
+        open.is_none_or(|open| asked.is_none() && self.read_at(open).is_some())
+    }
+
+    /// When somebody last asked about it.
+    pub fn asked_at(&self, at: &Subject) -> Option<Timestamp> {
+        self.find(at).map(|look| look.asked)
+    }
+
+    /// `wanted` is all that the page shows.
+    pub fn ask(&mut self, number: u64, at: Subject, wanted: &[Subject], now: Timestamp) {
+        // The engine answers only the last one.
+        self.forget_question();
         let old = self.known.iter().position(|look| look.at == at);
         let old = old.map(|index| self.known.remove(index));
         let look = Look {
             at: at.clone(),
             asked: now,
             content: None,
+            names: OnceCell::new(),
             problem: None,
         };
         self.known.push(Look {
             asked: now,
             ..old.unwrap_or(look)
         });
-        let extra = self.known.len().saturating_sub(KEPT);
-        self.known.drain(..extra);
+        self.drop_old(wanted);
         self.drop_logs();
         self.open = Some((number, at));
+    }
+
+    /// Only the newest stay, and what the page shows: it would be asked for again at once.
+    /// So would the last report and the last slides on the way back to them, and that takes
+    /// long.
+    fn drop_old(&mut self, wanted: &[Subject]) {
+        let mut extra = self.known.len().saturating_sub(KEPT);
+        let last = |is_it: fn(&Subject) -> bool| {
+            let mut looks = self.known.iter().filter(|look| is_it(&look.at));
+            looks.next_back().map(|look| look.at.clone())
+        };
+        let last = [last(is_report), last(is_for_slides)];
+        self.known.retain(|look| {
+            let is_last = last.iter().flatten().any(|at| *at == look.at);
+            let stays = wanted.contains(&look.at) || is_last;
+            let goes = extra > 0 && !stays;
+            extra -= usize::from(goes);
+            !goes
+        });
     }
 
     /// Only the newest logs stay.
@@ -127,6 +186,9 @@ impl Looks {
                 let had_problem = look.problem.take().is_some();
                 let is_same = matches!(&look.content, Some((old, _)) if *old == content);
                 look.content = Some((content, look.asked));
+                if !is_same {
+                    look.names = OnceCell::new();
+                }
                 had_problem || !is_same
             }
             Err(why) => {
@@ -166,6 +228,10 @@ impl Looks {
         if let Some((_, at)) = self.open.take() {
             self.known
                 .retain(|look| look.at != at || look.content.is_some());
+            // It isn't due by itself.
+            if is_read_on_wish(&at) {
+                self.read_again(&at);
+            }
         }
     }
 
@@ -199,9 +265,39 @@ impl Looks {
         }
     }
 
+    /// `None` also if nobody has asked an AI.
+    pub fn hints(&self, pr: &PrId) -> Option<&KnownHints> {
+        match self.content(&Subject::Hints(pr.clone()))? {
+            Content::Hints(known) => known.as_deref(),
+            _ => None,
+        }
+    }
+
+    /// The same talk, to see what this user has answered there.
+    pub fn posted<'a>(&'a self, pr: &PrId, me: Option<&'a Person>) -> Option<Posted<'a>> {
+        let talk = self.talk(pr)?;
+        let names = &self.find(&Subject::Talk(pr.clone()))?.names;
+        Some(Posted {
+            talk,
+            names: names.get_or_init(|| Names::of(talk)),
+            me,
+        })
+    }
+
     pub fn failure(&self, run: &Run) -> Option<&Failure> {
         match self.content(&failure_of(run))? {
             Content::Failure(failure) => Some(failure),
+            _ => None,
+        }
+    }
+
+    /// What the run waits for, unless GitHub has another attempt of it by now.
+    pub fn deployments(&self, run: &Run) -> Option<&Deployments> {
+        match self.content(&deployments_of(run))? {
+            Content::Deployments(found) => {
+                let is_same = (found.attempt, &found.head) == (run.attempt, &run.head);
+                is_same.then_some(found)
+            }
             _ => None,
         }
     }
@@ -220,6 +316,41 @@ impl Looks {
         }
     }
 
+    pub fn proofs(&self, work: WorkId) -> Option<&ProofPage> {
+        match self.content(&Subject::Proofs(work))? {
+            Content::Proofs(page) => Some(page),
+            _ => None,
+        }
+    }
+
+    pub fn proof(&self, at: &Subject) -> Option<&ProofFile> {
+        match self.content(at)? {
+            Content::Proof(file) => Some(file),
+            _ => None,
+        }
+    }
+
+    pub fn report(&self, at: &Subject) -> Option<&Report> {
+        match self.content(at)? {
+            Content::Report(report) => Some(report),
+            _ => None,
+        }
+    }
+
+    /// What slides can be about.
+    pub fn material(&self, at: &Subject) -> Option<&DemoMaterial> {
+        match self.content(at)? {
+            Content::Slides(material) => Some(material),
+            _ => None,
+        }
+    }
+
+    /// What was done with another login is nobody's business now.
+    pub fn forget_reports(&mut self) {
+        self.open.take_if(|(_, at)| is_read_on_wish(at));
+        self.known.retain(|look| !is_read_on_wish(&look.at));
+    }
+
     /// When the content was asked for that is here.
     pub fn read_at(&self, at: &Subject) -> Option<Timestamp> {
         let (_, read) = self.find(at)?.content.as_ref()?;
@@ -234,13 +365,13 @@ impl Looks {
         match (content, problem) {
             (Some(_), None) => None,
             (None, None) => Some((LOADING.into(), theme.dim())),
-            (None, Some(why)) => Some((format!("! {why}"), theme.warning())),
+            (None, Some(why)) => Some((format!("{LOOK} {why}"), theme.warning())),
             (Some((_, from)), Some(why)) => {
                 let age = match age(now, *from).as_str() {
                     "now" => "just now".into(),
                     age => format!("{age} ago"),
                 };
-                Some((format!("! This is from {age}. {why}"), theme.warning()))
+                Some((format!("{LOOK} This is from {age}. {why}"), theme.warning()))
             }
         }
     }
@@ -251,6 +382,13 @@ pub fn failure_of(run: &Run) -> Subject {
         repo: run.repo.clone(),
         run: run.id,
         attempt: run.attempt,
+    }
+}
+
+pub fn deployments_of(run: &Run) -> Subject {
+    Subject::Deployments {
+        repo: run.repo.clone(),
+        run: run.id,
     }
 }
 
@@ -281,7 +419,7 @@ pub fn reasons(failure: &Failure) -> Vec<Reason> {
     if failure.is_workflow_broken {
         return vec![alone(BROKEN)];
     }
-    if failure.jobs.is_empty() && !failure.is_running {
+    if failure.jobs.is_empty() && !failure.is_running() {
         return vec![alone(NO_FAILED_JOB)];
     }
     failure.jobs.iter().filter_map(reason).collect()

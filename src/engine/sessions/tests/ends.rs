@@ -10,6 +10,7 @@ use uuid::Uuid;
 
 use super::support::*;
 use crate::domain::{How, Limit, SessionState, Wants, Why};
+use crate::engine::sessions::begin::Start;
 use crate::engine::sessions::status::Patience;
 use crate::engine::sessions::{MAX_SESSIONS, Told};
 use crate::protocol::ToUi;
@@ -148,6 +149,29 @@ async fn a_changed_file_shows_that_an_agent_gets_on() {
     session.until(|state| *state == SessionState::Stalled).await;
 }
 
+/// A model on this computer can take much longer for an answer than a service.
+#[tokio::test]
+async fn each_agent_can_have_a_patience_of_its_own() {
+    let world = World::with_patience(Patience {
+        stalled: Duration::from_secs(60 * 60),
+        ..impatient()
+    });
+    let start = Start {
+        id: Uuid::new_v4(),
+        is_agent: true,
+        stalled: Some(impatient().stalled),
+        launch: launch("echo Building; read -r x", world.folder.path()),
+        size: SIZE,
+        colors: crate::terminal::Colors::default(),
+        notes: Vec::new(),
+    };
+
+    let mut news = world.terminals.start(start).await.expect("starts");
+
+    let stalled = news.wait_for(|told| told.state == SessionState::Stalled);
+    assert!(timeout(PATIENCE, stalled).await.is_ok());
+}
+
 #[tokio::test]
 async fn an_agent_with_too_many_files_says_that_nobody_can_watch_it() {
     let world = World::with_patience(Patience {
@@ -209,7 +233,10 @@ async fn an_ended_session_still_shows_its_last_view() {
     assert_eq!(looker.send(input).await, Err("This session has ended."));
     let unknown = Looker::new(&world, Uuid::nil());
     let opened = world.terminals.open(Uuid::nil(), unknown.client, SIZE);
-    assert_eq!(opened, Err("This session is not there any more."));
+    assert_eq!(
+        opened,
+        Err("This session is not there any more. Look at :agents.")
+    );
 }
 
 #[tokio::test]
@@ -281,12 +308,14 @@ async fn a_program_that_cannot_start_says_why() {
     let world = World::new();
     let mut launch = launch("true", world.folder.path());
     launch.program = "/no/such/program".into();
-    let start = crate::engine::sessions::begin::Start {
+    let start = Start {
         id: Uuid::new_v4(),
         is_agent: true,
+        stalled: None,
         launch,
         size: SIZE,
         colors: crate::terminal::Colors::default(),
+        notes: Vec::new(),
     };
 
     let refused = world.terminals.start(start).await.expect_err("no program");

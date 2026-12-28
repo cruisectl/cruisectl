@@ -3,6 +3,7 @@
 mod again;
 mod ends;
 mod follow;
+mod given;
 mod guards;
 mod known;
 mod notes;
@@ -341,7 +342,10 @@ async fn what_the_user_may_not_do_is_not_sent() {
 
     let text = text(w.say(1, &deed, &Consent::None).await);
 
-    assert!(text.contains("It needs write access."), "{text}");
+    assert!(
+        text.contains("It needs write access. Ask an admin of the repo."),
+        "{text}"
+    );
     // A comment needs no such right.
     assert!(matches!(
         w.agree(2, &comment(&w.pr().id)).await,
@@ -405,6 +409,7 @@ async fn deeds_on_the_same_pr_go_one_after_another() {
     let other = w.begin(3, &cancel).await;
 
     assert_eq!(w.hands.deeds(), [comment(&pr.id), cancel]);
+    assert!(w.t.now().is_at_work);
     let under_way = w.t.now().under_way.clone();
     assert_eq!(
         under_way,
@@ -421,6 +426,7 @@ async fn deeds_on_the_same_pr_go_one_after_another() {
     assert!(sent[2].2 - start >= Duration::from_secs(3));
     wait_ms(1).await;
     assert!(w.t.now().under_way.is_empty());
+    assert!(!w.t.now().is_at_work);
 }
 
 /// The first of two windows was faster.

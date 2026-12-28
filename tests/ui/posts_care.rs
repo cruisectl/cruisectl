@@ -1,6 +1,7 @@
 //! What happens to a comment when something goes wrong: the text is never lost,
 //! and it is never sent twice by itself.
 
+use crossterm::event::KeyCode;
 use cruisectl::domain::*;
 use cruisectl::ui::app::Effect;
 use cruisectl::ui::editor::Edited;
@@ -113,6 +114,88 @@ fn throwing_a_text_away_asks_first() {
     assert!(!ui.shows("Who sees it"));
 }
 
+/// There is nothing to lose, also after the last letter is gone again.
+#[test]
+fn an_empty_form_closes_without_a_question() {
+    for page in [page(PostKind::Comment), time_page()] {
+        for typed in [&[][..], &[KeyCode::Char('9'), KeyCode::Backspace]] {
+            let mut ui = form_with(page.clone());
+            for key in typed {
+                ui.key(*key);
+            }
+            let effects = ui.ctrl('x');
+            assert!(!ui.shows("Throw this text away?"), "{}", ui.text());
+            assert!(!ui.shows("Ctrl+x"), "it is closed: {}", ui.text());
+            let (_, request) = dropped(&effects);
+            assert!(matches!(request, PostRequest::Drop { id: ID, .. }));
+        }
+    }
+}
+
+/// Without any text of its own, there can still be something in Jira.
+#[test]
+fn an_empty_form_still_asks_if_jira_may_have_something() {
+    let mut page = page(PostKind::Comment);
+    page.may_be_there = true;
+    let mut ui = form_with(page);
+    assert_eq!(ui.ctrl('x'), []);
+    assert!(ui.shows("y Yes"), "{}", ui.text());
+}
+
+/// Else the change would be gone without a word, and an empty text is a mistake there.
+#[test]
+fn a_comment_of_jira_whose_text_was_deleted_still_asks() {
+    let mut page = page(PostKind::Edit("10001".into()));
+    page.input.text = "No".into();
+    let mut ui = form_with(page);
+    ui.key(KeyCode::Backspace);
+    ui.key(KeyCode::Backspace);
+    assert_eq!(ui.ctrl('x'), []);
+    assert!(ui.shows("Throw this text away?"), "{}", ui.text());
+}
+
+/// Logged time as the engine opens it, with the time of now as its start.
+fn time_page() -> PostPage {
+    let mut page = page(PostKind::Time);
+    page.input.started = "2026-12-28 04:00".into();
+    page
+}
+
+#[test]
+fn a_start_that_was_typed_is_asked_about() {
+    let mut ui = form_with(time_page());
+    ui.key(KeyCode::Tab);
+    for _ in "04:00".chars() {
+        ui.key(KeyCode::Backspace);
+    }
+    ui.keys("09:15");
+    assert!(ui.shows("2026-12-28 09:15"), "{}", ui.text());
+    assert_eq!(ui.ctrl('x'), []);
+    assert!(ui.shows("Throw this text away?"), "{}", ui.text());
+}
+
+/// The start of a draft was typed before, although it is as the form was opened.
+#[test]
+fn a_draft_that_has_only_a_start_is_asked_about() {
+    let page = PostPage {
+        is_kept: true,
+        ..time_page()
+    };
+    let mut ui = form_with(page);
+    assert_eq!(ui.ctrl('x'), []);
+    assert!(ui.shows("Throw this text away?"), "{}", ui.text());
+}
+
+/// One answer settles it.
+#[test]
+fn the_form_behind_a_question_is_not_counted_as_another_one() {
+    let mut ui = form();
+    ui.keys("No");
+    ui.ctrl('x');
+    assert!(ui.shows("Throw this text away?"));
+    assert!(!ui.shows("more)"), "{}", ui.text());
+}
+
 #[test]
 fn a_lost_engine_leaves_the_text_in_the_form() {
     let mut ui = form();
@@ -193,6 +276,22 @@ fn unsent_ones_are_announced_and_opened_again() {
     let mut none = Ui::demo();
     none.command(":unsent");
     assert!(none.bottom().contains("Jira has all"), "{}", none.bottom());
+}
+
+/// The list names each one by itself, so the story behind it doesn't matter.
+#[test]
+fn an_unsent_one_opens_although_the_story_behind_the_list_got_its_pull_request() {
+    let mut ui = story_with(talk());
+    let mut before = unsent(PostStage::Writing);
+    let prs = std::mem::take(&mut before.prs);
+    receive(&mut ui, before.clone());
+    ui.command(":unsent");
+    assert!(ui.shows("Comment on PAY-142"), "{}", ui.text());
+    receive(&mut ui, Snapshot { prs, ..before });
+
+    let effects = ui.keys("1");
+
+    assert_eq!(asked(&effects).1, PostRequest::Open { id: ID });
 }
 
 #[test]

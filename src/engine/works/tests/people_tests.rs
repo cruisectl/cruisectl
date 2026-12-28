@@ -3,6 +3,7 @@
 
 use serde_json::{Value, json};
 
+use super::super::bots::Readers;
 use super::super::people::{self, Below};
 use super::answer_tests::{fixed_in, pushed, said, until_asked};
 use super::fix_tests::*;
@@ -15,20 +16,22 @@ use crate::secrets::Secret;
 
 const LEAVE: &str = "Leave it as it is.";
 /// Long enough for many looks at GitHub.
-const LOOKS: Duration = Duration::from_secs(60 * 60);
+pub const LOOKS: Duration = Duration::from_secs(60 * 60);
 
-fn by(who: &str, text: &str) -> Remark {
+pub fn by(who: &str, text: &str) -> Remark {
     Remark {
         author: Person {
             id: who.into(),
             name: who.into(),
         },
         from_ai: false,
+        is_bot: false,
+        edited_by: None,
         ..remark(&format!("of-{who}"), text)
     }
 }
 
-fn answered(answers: impl IntoIterator<Item = Remark>) -> Plan {
+pub fn answered(answers: impl IntoIterator<Item = Remark>) -> Plan {
     let mut plan = remarked("Rounds down.");
     let talk = plan.talk.as_mut().expect("a talk");
     talk.threads[0].remarks.extend(answers);
@@ -40,7 +43,7 @@ fn with(people: People, plan: Plan) -> Plan {
     Plan { people, ..plan }
 }
 
-fn fixed() -> [Turn; 3] {
+pub fn fixed() -> [Turn; 3] {
     [finds_nothing(), Turn::fixes("+up"), says("gone")]
 }
 
@@ -56,7 +59,7 @@ async fn office_with_secret(plan: Plan, turns: impl IntoIterator<Item = Turn>) -
 }
 
 /// What the agent is told of the first comment.
-fn told(stage: &Stage) -> Value {
+pub fn told(stage: &Stage) -> Value {
     fix(stage).data["comments"][0].clone()
 }
 
@@ -71,7 +74,7 @@ async fn step_says(stage: &Stage, id: WorkId) -> Option<String> {
 }
 
 /// The only point that the user is asked about.
-async fn question(stage: &Stage, id: WorkId) -> AskedPoint {
+pub async fn question(stage: &Stage, id: WorkId) -> AskedPoint {
     let asked = stage.works.page(id).await.expect("a page").to_settle;
     match asked.expect("a question").what {
         Unsettled::Disputed(mut dispute) if dispute.points.len() == 1 => dispute.points.remove(0),
@@ -473,7 +476,7 @@ fn the_first_people_stay_the_first_ones_for_fewer_comments() {
     };
     let [one, two] = ["r1", "r2"].map(|id| RemarkId(id.into()));
     for comments in [[one.clone(), two.clone()], [two, one]] {
-        let others = below.others(&comments).into_iter();
+        let others = below.others(&comments, &Readers::Team).into_iter();
         let others: String = others.map(|person| &*person.id).collect();
         assert_eq!(others, "abc");
     }
@@ -492,6 +495,51 @@ async fn an_answer_that_was_changed_after_that_of_the_user_is_asked_about() {
     };
     let (stage, id) = office_in(answered([changed, mine]), [finds_nothing()]).await;
     until_asked(&stage, id).await;
+}
+
+/// The comments of a review stay hidden until it is sent, and the user can have written
+/// something in the meantime.
+#[tokio::test(start_paused = true)]
+async fn the_user_decides_about_an_answer_that_was_sent_after_theirs() {
+    let mine = |second| Remark {
+        at: fixtures::at(second),
+        ..by(ME, "Use up.")
+    };
+    let sent_late = |second| Remark {
+        at: fixtures::at(2),
+        sent: Some(fixtures::at(second)),
+        ..by("lena", LEAVE)
+    };
+    let changed_first = Remark {
+        edited: Some(fixtures::at(3)),
+        ..sent_late(7)
+    };
+    // The user hadn't seen it either if their own answer waited in a review.
+    let mine_waited = Remark {
+        sent: Some(fixtures::at(9)),
+        ..mine(5)
+    };
+    let nobody_knows_when = Remark {
+        sent: None,
+        ..sent_late(7)
+    };
+    for (theirs, mine) in [
+        (sent_late(7), mine(5)),
+        (sent_late(5), mine(5)),
+        (nobody_knows_when, mine(5)),
+        (changed_first, mine(5)),
+        (sent_late(7), mine_waited),
+    ] {
+        let (stage, id) = office_in(answered([theirs, mine]), [finds_nothing()]).await;
+        until_asked(&stage, id).await;
+        assert_eq!(jobs(&stage).len(), 3, "an agent was started for it");
+        let shown = answers(&question(&stage, id).await);
+        assert_eq!(shown[0], answer("lena", Answerer::Writer, LEAVE));
+    }
+
+    let (stage, id) = office_in(answered([sent_late(4), mine(5)]), fixed()).await;
+    stage.until_phase(id, Phase::Clean).await;
+    assert_eq!(told(&stage)["replies"], json!([LEAVE, "Use up."]));
 }
 
 #[tokio::test(start_paused = true)]
@@ -802,6 +850,32 @@ async fn answers_without_words_never_push_out_others() {
     assert_eq!(answers(&asked)[0].2, LEAVE);
     let shown = &asked.answers;
     assert_eq!((shown.shown.len(), shown.more_with_say), (10, 1));
+}
+
+/// The same for a stranger who was allowed to change an answer before.
+#[tokio::test(start_paused = true)]
+async fn answers_changed_by_strangers_never_push_out_others() {
+    let mallory = by("mallory", "").author;
+    let changed = (0..10).map(|number| Remark {
+        id: RemarkId(format!("a{number}")),
+        at: fixtures::at(5),
+        edited: Some(fixtures::at(6)),
+        edited_by: Some(mallory.clone()),
+        ..by("lena", "Buy gold.")
+    });
+    let plan = with(
+        People {
+            strangers: vec!["mallory".into()],
+            ..People::default()
+        },
+        answered([by("jonas", LEAVE)].into_iter().chain(changed)),
+    );
+    let (stage, id) = office_in(plan, [finds_nothing()]).await;
+    until_asked(&stage, id).await;
+    let asked = question(&stage, id).await;
+    assert_eq!(answers(&asked)[0].2, LEAVE);
+    let shown = &asked.answers;
+    assert_eq!((shown.more, shown.more_with_say), (1, 0));
 }
 
 /// The page would say nothing, and what the user decides there would count as if they had

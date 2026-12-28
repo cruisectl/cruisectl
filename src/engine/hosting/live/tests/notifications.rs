@@ -4,13 +4,16 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::time::Duration;
 
-use tokio::sync::mpsc::{Receiver, channel};
+use jiff::{ToSpan, ZonedDateTime};
+use tokio::sync::broadcast;
+use tokio::sync::mpsc::{Receiver, UnboundedReceiver, channel, unbounded_channel};
 use tokio::time::timeout;
 use uuid::Uuid;
 
 use super::stage::*;
-use crate::domain::{AgentAnswer, SessionState};
-use crate::engine::notify::Desktop;
+use crate::config::{Play, Tone};
+use crate::domain::{AgentAnswer, Caller, Cause, Reason, SessionState};
+use crate::engine::notify::{Desktop, Message, Speaker, WindowNews};
 use crate::engine::sessions::tests::support::Looker;
 use crate::protocol::Input;
 use crate::terminal::KeyName;
@@ -18,20 +21,24 @@ use crate::terminal::KeyName;
 /// Longer than the engine waits before it tells something.
 const A_WHILE: Duration = Duration::from_secs(3);
 
-fn messages(stage: &Stage) -> Receiver<String> {
+fn messages(stage: &Stage) -> Receiver<Message> {
+    messages_and_sounds(stage).0
+}
+
+fn messages_and_sounds(stage: &Stage) -> (Receiver<Message>, UnboundedReceiver<Play>) {
     let (send, receive) = channel(1);
+    let (play, sounds) = unbounded_channel();
     let engine = stage.engine.clone();
-    tokio::spawn(async move { engine.run_notifications(send).await });
-    receive
+    tokio::spawn(async move { engine.run_notifications(send, play).await });
+    (receive, sounds)
 }
 
-async fn next(messages: &mut Receiver<String>) -> Option<String> {
-    timeout(Duration::from_secs(60), messages.recv())
-        .await
-        .expect("in time")
+async fn next(messages: &mut Receiver<Message>) -> Option<String> {
+    let next = timeout(Duration::from_secs(60), messages.recv()).await;
+    next.expect("in time").map(|message| message.text)
 }
 
-async fn stays_quiet(messages: &mut Receiver<String>) -> bool {
+async fn stays_quiet(messages: &mut Receiver<Message>) -> bool {
     timeout(A_WHILE, messages.recv()).await.is_err()
 }
 
@@ -95,7 +102,7 @@ async fn whoever_looks_at_something_else_hears_it() {
 }
 
 #[tokio::test]
-async fn one_setting_turns_the_messages_off_and_on() {
+async fn the_settings_turn_messages_off_and_on() {
     let stage = Stage::new().await;
     let on = stage.settings.lock().expect("no panic").clone();
     let set = |text: String| *stage.settings.lock().expect("no panic") = text;
@@ -106,6 +113,7 @@ async fn one_setting_turns_the_messages_off_and_on() {
     for quiet in [
         format!("{on}\nbroken"),
         format!("notifications = false\n{on}"),
+        format!("{on}\n[notifications]\nfinished = false"),
     ] {
         set(on.clone());
         let offer = stage.seen().await;
@@ -114,19 +122,124 @@ async fn one_setting_turns_the_messages_off_and_on() {
         set(quiet);
         assert!(stays_quiet(&mut messages).await);
     }
-    set(on);
+    set(format!("{on}\n[notifications]\nfailed = false"));
     stage.start().await;
     let text = next(&mut messages).await;
     assert_eq!(text.as_deref(), Some("PAY-155: claude has finished"));
 }
 
 #[tokio::test]
+async fn nothing_is_told_in_the_quiet_hours_and_not_afterwards_either() {
+    let stage = Stage::new().await;
+    let on = stage.settings.lock().expect("no panic").clone();
+    // In hours from now.
+    let quiet = |from: i64, to: i64| {
+        let at = |hours: i64| {
+            (ZonedDateTime::now() + hours.hours())
+                .strftime("%H:%M")
+                .to_string()
+        };
+        let (from, to) = (at(from), at(to));
+        let settings = format!("{on}\n[notifications]\nsounds = true\nquiet = \"{from}-{to}\"");
+        *stage.settings.lock().expect("no panic") = settings;
+    };
+    let (mut messages, mut sounds) = messages_and_sounds(&stage);
+    tokio::task::yield_now().await;
+    stage.fake.now().script = "exit 0".into();
+    quiet(-1, 1);
+    let offer = stage.seen().await;
+    let started = stage.begin_with(offer).await;
+    assert!(matches!(started, AgentAnswer::Started(_)), "{started:?}");
+    assert!(stays_quiet(&mut messages).await);
+
+    quiet(1, 2);
+
+    assert!(stays_quiet(&mut messages).await);
+    assert!(sounds.try_recv().is_err());
+    stage.fake.now().script = "exit 3".into();
+    let offer = stage.seen().await;
+    let started = stage.begin_with(offer).await;
+    assert!(matches!(started, AgentAnswer::Started(_)), "{started:?}");
+    let text = next(&mut messages).await;
+    assert_eq!(text.as_deref(), Some("PAY-155: claude failed"));
+}
+
+#[tokio::test]
+async fn nothing_is_told_while_the_user_has_muted_it() {
+    let stage = Stage::new().await;
+    let on = stage.settings.lock().expect("no panic").clone();
+    let settings = format!("{on}\n[notifications]\nsounds = true");
+    *stage.settings.lock().expect("no panic") = settings;
+    let (mut messages, mut sounds) = messages_and_sounds(&stage);
+    tokio::task::yield_now().await;
+    stage.engine.mute(true);
+    stage.fake.now().script = "exit 0".into();
+    let offer = stage.seen().await;
+    let started = stage.begin_with(offer).await;
+    assert!(matches!(started, AgentAnswer::Started(_)), "{started:?}");
+    assert!(stays_quiet(&mut messages).await);
+
+    stage.engine.mute(false);
+
+    assert!(stays_quiet(&mut messages).await);
+    assert!(sounds.try_recv().is_err());
+    stage.fake.now().script = "exit 3".into();
+    let offer = stage.seen().await;
+    let started = stage.begin_with(offer).await;
+    assert!(matches!(started, AgentAnswer::Started(_)), "{started:?}");
+    let text = next(&mut messages).await;
+    assert_eq!(text.as_deref(), Some("PAY-155: claude failed"));
+}
+
+#[tokio::test]
+async fn a_sound_is_made_only_for_whoever_wants_it() {
+    let stage = Stage::new().await;
+    let on = stage.settings.lock().expect("no panic").clone();
+    let (mut messages, mut sounds) = messages_and_sounds(&stage);
+    tokio::task::yield_now().await;
+    stage.fake.now().script = "exit 0".into();
+    let ours = Play {
+        tone: Tone::Finished,
+        own: None,
+    };
+    let of_user = Play {
+        own: Some("/no/such/sound.oga".into()),
+        ..ours.clone()
+    };
+    for (more, expected) in [
+        ("", None),
+        ("[notifications]\nsounds = true", Some(ours)),
+        ("[notifications.sounds]\nfinished = false", None),
+        (
+            "[notifications.sounds]\nfinished = \"/no/such/sound.oga\"",
+            Some(of_user),
+        ),
+    ] {
+        *stage.settings.lock().expect("no panic") = format!("{on}\n{more}");
+        let offer = stage.seen().await;
+        let started = stage.begin_with(offer).await;
+        assert!(matches!(started, AgentAnswer::Started(_)), "{started:?}");
+
+        let message = timeout(Duration::from_secs(60), messages.recv()).await;
+
+        let message = message.expect("in time").expect("a message");
+        assert_eq!(message.has_our_sounds, !more.is_empty(), "{more}");
+        assert_eq!(sounds.try_recv().ok(), expected, "{more}");
+    }
+}
+
+#[tokio::test]
 async fn a_desktop_that_is_slow_gets_no_old_message() {
     let stage = Stage::new().await;
     let (send, mut messages) = channel(1);
-    send.send("before".into()).await.expect("room");
+    let before = Message {
+        text: "before".into(),
+        has_our_sounds: false,
+    };
+    send.send(before).await.expect("room");
     let engine = stage.engine.clone();
-    tokio::spawn(async move { engine.run_notifications(send).await });
+    let (play, _) = unbounded_channel();
+    tokio::spawn(async move { engine.run_notifications(send, play).await });
     tokio::task::yield_now().await;
     stage.fake.now().script = "exit 3".into();
     let id = stage.start().await;
@@ -155,9 +268,10 @@ async fn a_need_gets_to_the_program_of_the_desktop_until_the_engine_stops() {
     fs::write(&program, script).expect("write");
     fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).expect("chmod");
     let path = folder.path().as_os_str().to_owned();
-    let desktop = Desktop::of_system(|name| (name == "PATH").then(|| path.clone()));
+    let variable = |name: &str| (name == "PATH").then(|| path.clone());
+    let (desktop, speaker) = (Desktop::of_system(variable), Speaker::of_system(variable));
     let engine = stage.engine.clone();
-    let telling = tokio::spawn(async move { engine.tell_desktop(&desktop).await });
+    let telling = tokio::spawn(async move { engine.tell_desktop(&desktop, &speaker).await });
     tokio::task::yield_now().await;
     stage.fake.now().script = "exit 3".into();
 
@@ -174,4 +288,76 @@ async fn a_need_gets_to_the_program_of_the_desktop_until_the_engine_stops() {
     stage.stop().await;
     let ended = timeout(in_time, telling).await;
     ended.expect("it ends with the engine").expect("no panic");
+}
+
+/// What the open windows hear, and the task that tells them.
+fn in_windows(stage: &Stage) -> (broadcast::Receiver<WindowNews>, tokio::task::JoinHandle<()>) {
+    let news = stage.engine.news().subscribe();
+    let engine = stage.engine.clone();
+    (
+        news,
+        tokio::spawn(async move { engine.tell_windows().await }),
+    )
+}
+
+async fn next_in_window(news: &mut broadcast::Receiver<WindowNews>) -> WindowNews {
+    let next = timeout(Duration::from_secs(60), news.recv()).await;
+    next.expect("in time").expect("the engine is there")
+}
+
+#[tokio::test]
+async fn windows_hear_also_in_quiet_hours_who_calls_until_the_engine_stops() {
+    let stage = Stage::new().await;
+    let now = ZonedDateTime::now();
+    let [from, to] = [-1, 1].map(|hours| now.checked_add(hours.hours()).expect("a time"));
+    let quiet = format!(
+        "\n[notifications]\nquiet = \"{}-{}\"\n",
+        from.strftime("%H:%M"),
+        to.strftime("%H:%M")
+    );
+    stage.settings.lock().expect("no panic").push_str(&quiet);
+    let (mut news, telling) = in_windows(&stage);
+    let mut desktop = messages(&stage);
+    tokio::task::yield_now().await;
+    stage.fake.now().script = "exit 3".into();
+
+    let id = stage.start().await;
+
+    let expected = WindowNews {
+        text: "PAY-155: claude failed".into(),
+        account: stage.engine.subscribe().borrow().account.clone(),
+        cause: Some(Cause {
+            from: Caller::Session(id),
+            why: Reason::Failed,
+        }),
+    };
+    assert_eq!(next_in_window(&mut news).await, expected);
+    assert!(stays_quiet(&mut desktop).await);
+    stage.stop().await;
+    let ended = timeout(Duration::from_secs(60), telling).await;
+    ended.expect("it ends with the engine").expect("no panic");
+}
+
+#[tokio::test]
+async fn windows_hear_nothing_that_is_muted_or_turned_off() {
+    for how in ["muted", "off"] {
+        let stage = Stage::new().await;
+        if how == "muted" {
+            stage.engine.mute(true);
+        } else {
+            let off = "\n[notifications]\nfailed = false\n";
+            stage.settings.lock().expect("no panic").push_str(off);
+        }
+        let (mut news, _telling) = in_windows(&stage);
+        tokio::task::yield_now().await;
+        stage.fake.now().script = "exit 3".into();
+
+        let id = stage.start().await;
+        stage
+            .until_session(id, |x| matches!(x.state, SessionState::Failed(_)))
+            .await;
+
+        let heard = timeout(A_WHILE, news.recv()).await;
+        assert!(heard.is_err(), "{how}: {heard:?}");
+    }
 }

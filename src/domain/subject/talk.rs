@@ -20,6 +20,10 @@ pub struct Talk {
     pub is_cut: bool,
     /// Whether that is because GitHub refused it, not because it is too much.
     pub is_refused: bool,
+    /// Why an agent has rejected these remarks, as others may read it. Without an entry, the
+    /// reason stays with the user.
+    #[serde(default)]
+    pub for_others: Vec<(RemarkId, String)>,
 }
 
 impl Talk {
@@ -30,7 +34,7 @@ impl Talk {
     pub fn with_open(self, author: &Person, approvals: &[(Person, Timestamp)]) -> Self {
         let is_by_author = |remark: &Remark| remark.author.id == author.id;
         let is_answered = |thread: &Thread, remark: &Remark| {
-            let is_later = |other: &Remark| is_by_author(other) && other.at > remark.at;
+            let is_later = |other: &Remark| is_by_author(other) && other.at > remark.shown_at();
             if thread.kind == ThreadKind::Lines {
                 return thread.remarks.iter().any(is_later);
             }
@@ -68,11 +72,14 @@ impl Talk {
                 id: remark.id.clone(),
                 author: remark.author.clone(),
                 from_ai: remark.from_ai,
+                is_bot: remark.is_bot,
                 kind: remark.kind,
                 at: remark.at,
+                sent: remark.sent,
                 place: thread.place.clone(),
                 open: remark.open,
                 edited: remark.edited,
+                edited_by: remark.edited_by.clone(),
                 thread: (thread.kind == ThreadKind::Lines).then(|| ThreadHead {
                     id: thread.id.clone(),
                     is_resolved: thread.is_resolved,
@@ -153,10 +160,23 @@ pub struct Remark {
     pub id: RemarkId,
     pub author: Person,
     pub from_ai: bool,
+    /// Whether GitHub calls its author a bot. A person can have the name of one, and an older
+    /// copy doesn't tell.
+    #[serde(default)]
+    pub is_bot: bool,
     pub kind: RemarkKind,
+    /// When it was written.
     pub at: Timestamp,
+    /// See [`RemarkHead::sent`].
+    #[serde(skip)]
+    pub sent: Option<Timestamp>,
     /// When its text was changed the last time, `None` if it never was.
     pub edited: Option<Timestamp>,
+    /// Who has changed its text the last time, if that wasn't its author. Whoever may change
+    /// the repo can do that. GitHub calls somebody `ghost` whom it doesn't name, and an older
+    /// copy doesn't tell. Only the name of a bot ends with `[bot]`.
+    #[serde(default)]
+    pub edited_by: Option<Person>,
     /// As it was written, in Markdown.
     pub text: String,
     /// Whether the text goes on.
@@ -177,6 +197,13 @@ pub struct SeenRemark {
     pub id: RemarkId,
     /// See [`Remark::edited`].
     pub edited: Option<Timestamp>,
+}
+
+impl Remark {
+    /// When others could see it for the first time, as far as anybody knows.
+    pub fn shown_at(&self) -> Timestamp {
+        self.sent.unwrap_or(self.at)
+    }
 }
 
 impl Thread {

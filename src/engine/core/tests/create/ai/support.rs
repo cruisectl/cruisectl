@@ -10,7 +10,8 @@ use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
 use super::*;
-use crate::ai::{AiError, Answer, Choice, Job, Login, Program, Programs, Reply, Status};
+use crate::ai::{AiError, Answer, Choice, Job, Login, Program, Programs, Reply, Service, Status};
+use crate::domain::samples::account_on_github;
 use crate::domain::{AiNote, AiRequest, AiResult, AiStory, AiTarget};
 
 pub const NOTE: &str = "Customers want to pay by invoice.";
@@ -26,6 +27,8 @@ pub struct FakeAi {
     says: Mutex<VecDeque<Result<Answer, AiError>>>,
     /// What each run got.
     pub runs: Mutex<Vec<(Program, Value)>>,
+    /// The other services that the user had agreed to for each run.
+    agreed: Mutex<Vec<Vec<Service>>>,
     pub statuses: Mutex<Vec<Status>>,
     pub takes: Mutex<Duration>,
     /// How long the check of a program takes.
@@ -37,6 +40,7 @@ impl FakeAi {
         Arc::new(Self {
             says: Mutex::default(),
             runs: Mutex::default(),
+            agreed: Mutex::default(),
             statuses: Mutex::default(),
             takes: Mutex::default(),
             check: Mutex::default(),
@@ -62,6 +66,10 @@ impl FakeAi {
     pub fn runs(&self) -> Vec<(Program, Value)> {
         self.runs.lock().expect("lock").clone()
     }
+
+    pub fn agreed(&self) -> Vec<Vec<Service>> {
+        self.agreed.lock().expect("lock").clone()
+    }
 }
 
 pub fn ready(program: Program) -> Status {
@@ -72,6 +80,7 @@ pub fn ready(program: Program) -> Status {
         login_command: program.login_command().into(),
         problem: None,
         notes: Vec::new(),
+        place: None,
     }
 }
 
@@ -108,6 +117,8 @@ impl Programs for FakeAi {
     ) -> Result<Reply, AiError> {
         let run = (choice.program, job.data.clone());
         self.runs.lock().expect("lock").push(run);
+        let agreed = choice.services.clone();
+        self.agreed.lock().expect("lock").push(agreed);
         let time = *self.takes.lock().expect("lock");
         tokio::select! {
             () = cancel.cancelled() => return Err(AiError::Cancelled),
@@ -166,6 +177,7 @@ pub fn target(program: Program) -> AiTarget {
         program: program.command().into(),
         provider: None,
         services: Vec::new(),
+        secrets: Vec::new(),
     }
 }
 
@@ -211,6 +223,14 @@ impl Author {
 
     pub async fn ask(&self, request: AiRequest) -> StoryAnswer {
         self.w.ask(StoryRequest::Ai(request)).await
+    }
+
+    /// The same if the stories are issues of GitHub.
+    pub async fn ask_for_issues(&self, request: StoryRequest) -> StoryAnswer {
+        let account = Some(account_on_github());
+        let engine = &self.w.t.engine;
+        engine.lock().whose.account.clone_from(&account);
+        engine.new_story(account, request).await
     }
 
     /// The request goes on while the test does something else. Returns once an AI

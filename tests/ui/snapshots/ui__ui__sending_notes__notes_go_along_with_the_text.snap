@@ -1,0 +1,28 @@
+---
+source: tests/ui/sending_notes.rs
+expression: ui.text()
+---
+[My work 5] Board                                        Sprint 42, 4 days left
+────────────────────────────────────────────────────────────────────────────────
+ Tell claude what to change in PAY-155
+
+ Your notes on lines, 2 of 2 go along:
+▌ [x] src/pay.rs:11 Rename it
+  [x] src/pay.rs:12 Why?
+
+ Say what the agent should do.
+
+
+
+
+
+
+
+
+
+
+
+
+ Ctrl+s Send   Ctrl+e Editor   Tab Notes   Esc Cancel
+
+                                                                synced just now

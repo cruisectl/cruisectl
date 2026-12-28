@@ -5,8 +5,16 @@
 home=${0%/*/*}
 name=${0##*/}
 
+# The rights of its folder for settings, and how much is there and in its home.
+if [ -n "$OPENCODE_TEST_HOME" ]; then
+    settings="$XDG_CONFIG_HOME/opencode"
+    count=$(find "$settings" "$OPENCODE_TEST_HOME" -mindepth 1 | wc -l)
+    echo "$(stat -c %a "$settings") $count" >>"$home/places-for-packages"
+fi
+
 # A question about the program itself, if it has an answer.
-for words in "--version" "auth status" "auth list" "mcp list" "debug config"; do
+for words in "--version" "auth status" "auth list" "login status" "mcp list" "debug config" \
+    "features list"; do
     case " $* " in
     *" $words "*)
         file="$home/$name/$(echo "$words" | tr ' ' '-')"
@@ -37,6 +45,10 @@ if [ -n "$COPILOT_PROVIDERS_CONFIG" ]; then
 fi
 if [ -n "$OPENCODE_CONFIG_DIR" ]; then
     ls -A "$OPENCODE_CONFIG_DIR" >"$home/settings-files-$number"
+fi
+
+if [ -n "$CODEX_SQLITE_HOME" ]; then
+    ls -Ad "$CODEX_SQLITE_HOME" >"$home/databases-$number"
 fi
 
 # Keys that are not in the environment.

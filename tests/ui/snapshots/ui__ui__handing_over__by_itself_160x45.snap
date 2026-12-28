@@ -2,9 +2,7 @@
 source: tests/ui/handing_over.rs
 expression: ui.text()
 ---
-  DEMO    Sprint 42   4 days left                                                                                            6 need you   2 working   1 waiting
- My work  Board  Backlog  Pipelines  Agents  Log                                                                                                 synced 20s ago
-
+ My work 6 [Board] Backlog  Pipelines  Agents 2  Log                                                                              DEMO   Sprint 42, 4 days left
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  ┌ Start an agent for PAY-155 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
  │  Repo     ← shop/billing-api (1 of 2) →                                                                                                                    │
@@ -16,7 +14,7 @@ expression: ui.text()
  │  It plans, builds, tests and commits the story step by step. It asks you before it goes on after 4 hours or $20 of work, as set under [loop]. If others    │
  │  are at work, it waits. :queue shows how far it is.                                                                                                        │
  │  All changes in its work folder go into the pull request, also your own.                                                                                   │
- │  After the push, a second agent reviews it: OpenCode, model openai/gpt-5.                                                                                  │
+ │  Then a second agent reviews it: OpenCode, model openai/gpt-5.                                                                                             │
  │  On GitHub, it acts as Alex.                                                                                                                               │
  │  You can tell the agent more:                                                                                                                              │
  │                                                                                                                                                            │
@@ -44,5 +42,8 @@ expression: ui.text()
  │                                                                                                                                                            │
  │                                                                                                                                                            │
  │                                                                                                                                                            │
+ │                                                                                                                                                            │
  │ Ctrl+s Start   Tab Next   → Change   Ctrl+e Editor   Esc Cancel                                                                                            │
  └────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+
+                                                                                                                                                synced just now

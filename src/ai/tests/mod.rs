@@ -2,12 +2,15 @@
 
 mod addresses;
 mod answers;
+mod codex;
 pub(crate) mod fake;
 mod hidden;
 mod isolation;
 mod local;
+mod place;
 mod privacy;
 mod processes;
+mod programs;
 mod services;
 mod status;
 
@@ -44,14 +47,8 @@ async fn ask(fake: &Fake) -> Result<Reply, AiError> {
 }
 
 #[test]
-fn claude_is_the_default_and_others_are_offered_in_order() {
+fn claude_is_the_default() {
     assert_eq!(Program::ALL[0], Program::Claude);
-    for program in Program::ALL {
-        assert_eq!(program.next_allowed(&[program]), None);
-        assert_eq!(program.next_allowed(&[]), None);
-        let next = Program::ALL.into_iter().find(|other| *other != program);
-        assert_eq!(program.next_allowed(&Program::ALL), next);
-    }
 }
 
 #[test]

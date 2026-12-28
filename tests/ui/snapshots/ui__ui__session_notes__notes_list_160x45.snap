@@ -2,20 +2,19 @@
 source: tests/ui/session_notes.rs
 expression: ui.text()
 ---
-  DEMO    Sprint 42   4 days left                                                                                            7 need you   2 working   1 waiting
- My work  Board  Backlog  Pipelines  Agents  Log                                                                                                 synced 20s ago
- Enter Open   S New shell   gs Story   / Filter   Ctrl+w v Split   Ctrl+w s Split below   Ctrl+w t New tab   : Type a command   ? All keys
+ My work 7  Board  Backlog  Pipelines [Agents 2] Log                                                                              DEMO   Sprint 42, 4 days left
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Needs you  0
    Nothing waits for you.
 
  Running  2
-   ●    claude     PAY-151  Add rate limit           billing-api    working          12m
-   ●    copilot    PAY-148  Fix date parsing         billing-api    working           4m
+   ●    claude     PAY-151  Add rate limit           shop/billing-api    working          12m
+   ●    copilot    PAY-148  Fix date parsing         shop/billing-api    working           4m
 
  Ended  2
-   ✓    claude     PAY-142  Retry failed webhooks    billing-api    finished         35m
-   ✗    claude     PAY-155  Cache customer lookup    billing-api    failed · note    12m
+   ✓    claude     PAY-142  Retry failed webhooks    shop/billing-api    finished         35m
+   ✗    claude     PAY-155  Cache customer lookup    shop/billing-api    failed · note    12m
+
 
 
 
@@ -46,3 +45,5 @@ expression: ui.text()
  that is there gets committed. So look there with "git status" first, and move away what doesn't belong in the repo, such as a file with a password. Then run:
  "git add --all", "git commit -m agent", "git merge refs/agent/head".
  Its files are in /home/alexandra/.local/share/cruisectl/default/work/shop/billing-api/feat-PAY-155-cache-customer-lookup.
+
+ Enter See why the agent stopped   S New shell   gs Story   / Filter   Ctrl+w v Split   Ctrl+w s Split below   Ctrl+w t New tab   Space Menu   ? Keys

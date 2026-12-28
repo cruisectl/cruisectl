@@ -5,7 +5,7 @@ use serde_json::json;
 
 use super::consent::consent;
 use super::*;
-use crate::domain::{Base, EditStage, OpenStory, StoryKey, TEXT, TITLE};
+use crate::domain::{AiTarget, Base, EditStage, OpenStory, StoryKey, TEXT, TITLE};
 use crate::engine::core::tests::edit::lost;
 use crate::engine::core::tests::edit::support::{keep, send};
 use crate::story_draft::EditedText;
@@ -445,11 +445,13 @@ async fn a_stopped_ai_leaves_no_change() {
     a.ai.take(60);
     a.adds_a_line().await;
     let run = a.begin_to_improve().await;
+    assert!(a.w.t.now().is_at_work);
 
     a.window(StoryRequest::Ai(AiRequest::Stop { id: RUN }))
         .await;
 
     assert_eq!(failed(run.await.expect("no panic")), "You stopped the AI.");
+    assert!(!a.w.t.now().is_at_work);
     assert_eq!(a.stages(), []);
     assert_eq!(a.w.t.now().log[0].result, "stopped");
 }
@@ -561,4 +563,140 @@ async fn a_text_that_was_left_in_an_editor_is_the_users() {
         .filter(|one| one.what.starts_with("edit. Description"))
         .count();
     assert_eq!(own, 1, "{log:?}");
+}
+
+fn agreeing_to(note: Option<&str>, asked: AiTarget) -> StoryRequest {
+    let AiRequest::Improve { id, story, .. } = improve(None) else {
+        unreachable!("it improves");
+    };
+    StoryRequest::Ai(AiRequest::Improve {
+        id,
+        story,
+        note: note.map(String::from),
+        agreed: Some(asked),
+    })
+}
+
+fn secret() -> String {
+    format!("ghp_{}", "a1B2".repeat(10))
+}
+
+fn with_title(story: &mut OpenStory, start: &str) {
+    let mut values = story.base.values().clone();
+    values.insert(TITLE.into(), json!(format!("{start} {}", secret())));
+    story.base = Base::new(values, story.input().text);
+}
+
+/// What the AI gets comes back into the story, so nothing may be hidden in silence.
+#[tokio::test(start_paused = true)]
+async fn a_secret_in_the_story_or_the_note_needs_a_yes_of_its_own() {
+    let a = editor().await;
+    a.w.t
+        .fake
+        .on_opened(|story| with_title(story, "Log in with"));
+    let note = format!("Say {} too.", secret());
+
+    let (question, asked) = consent(a.improve(Some(&note)).await);
+
+    for part in [
+        "Send it to Claude Code anyway?",
+        "in the title and your note",
+    ] {
+        assert!(question.contains(part), "{part} in {question}");
+    }
+    assert!(!question.contains(&secret()), "{question}");
+    assert!(a.ai.runs().is_empty());
+
+    // Somebody changed the title while the question was open.
+    a.w.t
+        .fake
+        .on_opened(|story| with_title(story, "Log out with"));
+    let (_, asked) = consent(a.window(agreeing_to(Some(&note), asked)).await);
+    assert!(a.ai.runs().is_empty());
+
+    a.adds_a_line().await;
+    improved(a.window(agreeing_to(Some(&note), asked)).await);
+    let data = &a.ai.runs()[0].1;
+    let title = format!("Log out with {}", secret());
+    assert_eq!(
+        (&data["title"], &data["note"]),
+        (&json!(title), &json!(note))
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_secret_that_is_gone_needs_no_other_yes() {
+    let a = editor().await;
+    a.w.t.fake.on_opened(|story| {
+        let text = format!("{}\n{}\n", story.input().text, secret());
+        with_text(story, text);
+    });
+    let (question, asked) = consent(a.improve(None).await);
+    assert!(question.contains("in the description"), "{question}");
+
+    a.w.t.fake.on_opened(|_| ());
+    a.adds_a_line().await;
+    improved(a.window(agreeing_to(None, asked)).await);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_secret_in_the_template_needs_a_yes_too() {
+    let a = editor().await;
+    let repo = a.w.t.dir.path();
+    std::fs::write(repo.join("story.md"), format!("Log in with {}", secret())).expect("write");
+    let settings = format!(
+        "[[repos]]\npath = {repo:?}\njira_projects = [\"PAY\"]\n\
+         templates = {{ story = \"story.md\" }}\n"
+    );
+    std::fs::write(repo.join("settings.toml"), settings).expect("write");
+
+    let (question, asked) = consent(a.improve(None).await);
+
+    assert!(question.contains("in the template"), "{question}");
+    assert!(a.ai.runs().is_empty());
+    a.adds_a_line().await;
+    improved(a.window(agreeing_to(None, asked)).await);
+}
+
+/// Signs before others can stand in a text that somebody typed as Markdown, and cruisectl
+/// writes them itself where a text would mean something else without them.
+#[tokio::test(start_paused = true)]
+async fn a_secret_is_found_behind_backslashes() {
+    let a = editor().await;
+    a.w.t.fake.on_opened(|story| {
+        let written = secret().replace('_', "\\_");
+        let text = format!("{}\n## {written} ~~\\~~~\n", story.input().text);
+        with_text(story, text);
+    });
+
+    let note = format!("Say {} too.", secret().replace('_', "\\_"));
+    let (question, asked) = consent(a.improve(Some(&note)).await);
+
+    let places = "in the description and your note";
+    assert!(question.contains(places), "{question}");
+    a.adds_a_line().await;
+    improved(a.window(agreeing_to(Some(&note), asked)).await);
+    assert_eq!(a.ai.runs()[0].1["note"], json!(note));
+}
+
+/// Else the next question comes only after all other stories are done.
+#[tokio::test(start_paused = true)]
+async fn the_first_question_names_all_places() {
+    let a = editor().await;
+    let repo = a.w.t.dir.path();
+    let written = secret().replace('_', "\\_");
+    std::fs::write(repo.join("story.md"), format!("Log in with {written}")).expect("write");
+    let settings = format!(
+        "[[repos]]\npath = {repo:?}\njira_projects = [\"PAY\"]\n\
+         templates = {{ story = \"story.md\" }}\n"
+    );
+    std::fs::write(repo.join("settings.toml"), settings).expect("write");
+    let note = format!("Say {} too.", secret());
+
+    let (question, asked) = consent(a.improve(Some(&note)).await);
+
+    let places = "in your note and the template";
+    assert!(question.contains(places), "{question}");
+    a.adds_a_line().await;
+    improved(a.window(agreeing_to(Some(&note), asked)).await);
 }

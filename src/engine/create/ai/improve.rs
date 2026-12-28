@@ -7,6 +7,7 @@ use uuid::Uuid;
 use super::check::needs_yes;
 use super::consent::{Chosen, Purpose};
 use super::notes::check_length;
+use super::secrets::ShownSecrets;
 use super::suggest::{LookKind, unless_stopped};
 use super::{Account, AiDesk, Engine, NO_AI, STOPPED, in_background};
 use crate::ai::{Answer, Choice, ImproveAsk, Improved, improve_job, read_improved};
@@ -41,8 +42,7 @@ impl Engine {
         let cancel = self.begin_look(wanted.id, LookKind::Improve)?;
         let wanted = Wanted { note, ..wanted };
         let improved = self.improve(client, account, &wanted, &cancel).await;
-        let id = wanted.id;
-        self.lock().new_stories.looks.retain(|look| look.id != id);
+        self.end_look(wanted.id);
         // What was paid for stays, also if the stop came a moment later.
         improved.map_err(|why| {
             if cancel.is_cancelled() {
@@ -65,25 +65,31 @@ impl Engine {
         let desk = self.desk().ok_or(NO_AI)?;
         let ai = desk.ai.as_ref().ok_or(NO_AI)?;
         let project = story.project.clone();
-        let choose = async || {
+        let choose = async |secrets: &ShownSecrets| {
             let rules = desk.rules(&project).await?;
-            ai.choose(account, (&project, Purpose::Improve), &rules, wanted.agreed)
+            let purpose = (&*project, Purpose::Improve);
+            ai.choose(account, purpose, &rules, wanted.agreed, secrets)
                 .await
         };
-        // Whoever has to say yes first doesn't wait for other stories.
-        if let Chosen::Ask(first) = unless_stopped(cancel, choose()).await? {
+        // Whoever has to say yes first doesn't wait for other stories. So the question is
+        // about all that would be sent.
+        let template = self.template_for(account, &story);
+        let (template, _) = unless_stopped(cancel, template).await?;
+        let secrets = secrets_in(&story, wanted.note, &template);
+        if let Chosen::Ask(first) = unless_stopped(cancel, choose(&secrets)).await? {
             return Ok(needs_yes(first));
         }
         let turn = async { Ok::<_, String>(ai.turn.lock().await) };
         let _turn = unless_stopped(cancel, turn).await?;
         // It can have waited for long: the story and the settings may be others by now.
         let story = unless_stopped(cancel, read()).await?;
-        let choice = match unless_stopped(cancel, choose()).await? {
-            Chosen::Go(choice) => choice,
-            Chosen::Ask(first) => return Ok(needs_yes(first)),
-        };
         let template = self.template_for(account, &story);
         let (template, remarks) = unless_stopped(cancel, template).await?;
+        let secrets = secrets_in(&story, wanted.note, &template);
+        let choice = match unless_stopped(cancel, choose(&secrets)).await? {
+            Chosen::Go { choice, .. } => choice,
+            Chosen::Ask(first) => return Ok(needs_yes(first)),
+        };
         let key = story.key.clone();
         let program = choice.program.name();
         let log = |result: &str| self.log_improved(program, &key, result);
@@ -138,6 +144,18 @@ impl Engine {
         };
         self.change(|state| state.log_action(&label, result));
     }
+}
+
+fn secrets_in(story: &OpenStory, note: Option<&str>, template: &Template) -> ShownSecrets {
+    let input = story.input();
+    let texts = [
+        ("the title", Some(&*input.title)),
+        ("the description", Some(&*input.text)),
+        ("your note", note),
+        ("the template", Some(&*template.text)),
+    ];
+    let texts = texts.into_iter();
+    ShownSecrets::in_texts(texts.filter_map(|(place, text)| Some((place.into(), text?))))
 }
 
 /// Only this gives the text to a program.

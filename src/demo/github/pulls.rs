@@ -67,7 +67,9 @@ pub(super) fn make(deed: &Deed, site: &mut Site, now: Timestamp) -> Result<Made,
                 });
             }
         }),
-        Deed::AskCopilot { .. } => Err(refused("The demo can't ask Copilot.")),
+        Deed::AskCopilot { .. } => Err(refused(
+            "The demo can't ask Copilot. Ask a colleague instead.",
+        )),
         Deed::Merge { pr, head, base, .. } => {
             let known = known(data, pr, head)?;
             if known.base != *base {
@@ -76,7 +78,9 @@ pub(super) fn make(deed: &Deed, site: &mut Site, now: Timestamp) -> Result<Made,
                 ));
             }
             if known.merge != MergeState::Ready {
-                return Err(refused("This can't be merged yet."));
+                return Err(refused(
+                    "This can't be merged yet. Look at its checks and its review.",
+                ));
             }
             known.state = PrState::Merged(now);
             Ok(Made::Merged(known.head.clone()))
@@ -87,7 +91,7 @@ pub(super) fn make(deed: &Deed, site: &mut Site, now: Timestamp) -> Result<Made,
             if prs.any(|its| is_it(&its) && its.is_merged()) {
                 Ok(Made::Done)
             } else {
-                Err(refused("This isn't merged."))
+                Err(refused("This isn't merged. Merge it first."))
             }
         }
         _ => Err(refused("The demo can't do this yet.")),
@@ -98,7 +102,9 @@ pub(super) fn make(deed: &Deed, site: &mut Site, now: Timestamp) -> Result<Made,
 fn known<'a>(data: &'a mut GitHubData, id: &PrId, head: &Sha) -> Result<&'a mut Pr, PortError> {
     let mut prs = data.prs.iter_mut();
     prs.find(|pr| pr.id == *id && pr.is_open() && pr.head == *head)
-        .ok_or_else(|| refused("The demo has no such open pull request."))
+        .ok_or_else(|| {
+            refused("This isn't open any more, or it has new commits. Look at it again.")
+        })
 }
 
 fn change(

@@ -1,5 +1,6 @@
 //! What GitHub has in the demo. All times count back from `now`.
 
+mod activity;
 mod changes;
 pub(super) mod deeds;
 mod deployments;
@@ -14,8 +15,13 @@ mod workflows;
 
 use jiff::Timestamp;
 
+pub(super) use activity::{activity, merged};
+
 use super::data::{ago, key};
-use crate::domain::{Content, Job, Person, PrId, Repo, RepoRight, Run, SeenCommit, Sha, Subject};
+use crate::domain::{
+    ChangeSize, Content, HowBig, Job, Most, Owners, Person, PrId, Repo, RepoRight, Run, SeenCommit,
+    Sha, Subject, ToTeam,
+};
 use crate::ports::{GitHubData, PortError};
 
 const REPO: &str = "shop/billing-api";
@@ -123,7 +129,36 @@ pub(super) fn look(at: &Subject, site: &Site) -> Result<Content, PortError> {
             let run = find_run(data, repo, *run);
             run.map(|run| Content::Deployments(deployments::of(run)))
         }
-        Subject::Work(_) | Subject::ToReview { .. } => None,
+        Subject::ToTeam(pr) => {
+            let owners = Owners {
+                names: vec!["@shop/payments".into()],
+                unread: None,
+            };
+            find(data, pr).map(|pr| {
+                let size = changes::of(pr).map_or(HowBig::Unread, |changes| {
+                    let size = ChangeSize::of(&changes);
+                    HowBig::Known {
+                        size,
+                        most: Most::Unread,
+                    }
+                });
+                Content::ToTeam(Box::new(ToTeam {
+                    owners,
+                    size,
+                    work: None,
+                }))
+            })
+        }
+        Subject::Work(_)
+        | Subject::Proofs(_)
+        | Subject::Proof(..)
+        | Subject::ToReview { .. }
+        | Subject::Hints(_)
+        | Subject::Replies(_)
+        | Subject::Report(_)
+        | Subject::Slides(_)
+        | Subject::PutAside
+        | Subject::OnlyAside(_) => None,
     };
     content.ok_or_else(|| PortError::Refused("The demo doesn't have this.".into()))
 }

@@ -4,16 +4,23 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::{Answer, Open, Refusal, WeakId};
+use super::{Answer, ChecksLeft, LostFile, Open, Refusal, WeakId};
 use crate::domain::{PrId, ReadyAnswer, Sha};
 
 /// Does one thing. Its end is saved before the next one starts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Step {
     Folder,
+    /// Copies the files that the settings name into the folder and runs their setup there,
+    /// before any agent starts.
+    Prepare,
     /// Finds out whether the story is ready to be built, before anybody plans it.
     Readiness,
     Plan,
+    /// The agent that reviews reads how each criterion will be checked, before anybody builds.
+    Agree,
+    /// The agent that plans answers its objections.
+    Reply,
     Build,
     Test,
     Commit,
@@ -46,14 +53,26 @@ impl Step {
     pub fn needs_agent(self) -> bool {
         matches!(
             self,
-            Self::Readiness | Self::Plan | Self::Build | Self::Review | Self::Fix
+            Self::Readiness
+                | Self::Plan
+                | Self::Agree
+                | Self::Reply
+                | Self::Build
+                | Self::Review
+                | Self::Fix
         )
     }
 
     /// Whether an agent does it that only judges what others write. It gets a conversation
     /// of its own, so that neither of them can talk the other into something.
-    pub(super) fn is_apart(self) -> bool {
-        matches!(self, Self::Readiness | Self::Review)
+    pub fn is_apart(self) -> bool {
+        matches!(self, Self::Readiness | Self::Agree | Self::Review)
+    }
+
+    /// Whether the agent does it that the settings name for reviews, which can be another
+    /// program than the one that writes.
+    pub fn is_by_reviewer(self) -> bool {
+        matches!(self, Self::Agree | Self::Review)
     }
 
     /// Whether files can be others afterwards. The agents of the other steps may
@@ -61,7 +80,7 @@ impl Step {
     pub fn changes_files(self) -> bool {
         matches!(
             self,
-            Self::Folder | Self::Build | Self::Test | Self::Fix | Self::MergeMain
+            Self::Folder | Self::Prepare | Self::Build | Self::Test | Self::Fix | Self::MergeMain
         )
     }
 
@@ -119,9 +138,12 @@ pub enum Yield {
     /// There is nothing to tell. For the step of an agent it is never enough:
     /// that a program ended says nothing about its work.
     Nothing,
-    /// The description is as it should be, or as a person wants it. The user should know this
+    /// The text is as it should be, or as a person wants it. The user should know this
     /// about it, but doesn't have to do anything.
     Noted(String),
+    /// The description stays as it was, because a person has changed our part of it, or because
+    /// nobody may replace it any more. With what the user should know about that.
+    NotDescribed(Option<String>),
     /// GitHub has our request for a review by Copilot, or may have it.
     CopilotAsked,
     /// GitHub took no request for a review by Copilot. The work goes on without it.
@@ -134,6 +156,13 @@ pub enum Yield {
         /// The files of that commit.
         tree: Tree,
     },
+    Prepared {
+        /// The files after the setup, which only leaves some that Git ignores.
+        tree: Tree,
+        /// As in [`Yield::Files`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        to_know: Option<String>,
+    },
     /// The files that the folder has now.
     Read(Tree),
     /// Whether the story is ready, and what to ask if it isn't.
@@ -142,6 +171,10 @@ pub enum Yield {
     NotJudged(String),
     /// The text of the plan.
     Plan(String),
+    /// The same, and the checks for the criteria aren't settled yet.
+    PlanWithChecks(String),
+    /// What is left to do about these checks.
+    Checks(ChecksLeft),
     /// Nobody began to plan, because the story isn't the one any more that was checked.
     Outdated,
     /// The files after an agent has come to its end, and what it says about the
@@ -158,12 +191,25 @@ pub enum Yield {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         to_know: Option<String>,
     },
-    /// No agent began, since these points are all that is left, and they are about the title
-    /// or the description of the pull request. No change of the files helps there.
+    /// These points are all that is left, and they are about the title or the description of
+    /// the pull request. No change of the files helps there, and an agent has already tried to
+    /// find other words, or can't.
     OnlyWords {
         /// The files that the folder has.
         tree: Tree,
         points: Vec<Open>,
+        /// What the agent says about them, if one was asked.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        says: Option<String>,
+    },
+    /// An agent has written the description of the pull request anew, or says why the reviewer
+    /// is wrong about it. It may only read the files.
+    Reworded {
+        /// The files that the folder has.
+        tree: Tree,
+        answers: Vec<Answer>,
+        /// Whether there are new words. GitHub doesn't have them yet.
+        has_words: bool,
     },
     Tested {
         /// The files as the tests have left them.
@@ -174,6 +220,13 @@ pub enum Yield {
     /// The newest commit, or `None` if the branch and its files are still as
     /// they were at the last commit that we know.
     Commit(Option<Sha>),
+    /// There is no commit yet, since the merge of the main branch lacks something of it in
+    /// these files.
+    Lacks {
+        files: Vec<LostFile>,
+        /// The commit of the main branch.
+        main: Sha,
+    },
     /// The weakened checks that nobody has accepted.
     Inspected(Vec<WeakId>),
     Pushed(Sha),
@@ -268,6 +321,19 @@ impl Spent {
             is_price_complete: self.is_price_complete && other.is_price_complete,
         }
     }
+}
+
+/// What is known about the price of a conversation before a run, in millionths
+/// of a dollar.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PriceBefore {
+    /// The run began the conversation.
+    New,
+    /// The next run surely counts on from this total.
+    Known(u64),
+    /// Also after the user went on with the conversation by hand: what that
+    /// cost doesn't belong to the work, but the next total has it.
+    Unknown,
 }
 
 /// A step that has begun, saved before anything happens.

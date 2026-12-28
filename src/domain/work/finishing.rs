@@ -4,9 +4,12 @@
 //! Nothing is pushed then without the user's word, and nothing that the user
 //! wanted or made is dropped without a question or a word about it.
 
+use super::next::is_same;
+use super::points::each_once;
 use super::turn::Turn;
 use super::{
-    Change, Facts, Files, Folder, Hold, LeftOver, Need, Next, Open, Phase, Step, StepRecord, Work,
+    Change, Facts, Files, Folder, Hold, LeftOver, Need, Next, Open, Phase, RefusedNote, Step,
+    StepRecord, Told, Work,
 };
 
 impl Work {
@@ -15,8 +18,10 @@ impl Work {
     /// work that is over has left behind has to be shown.
     pub fn left_over(&self) -> Option<LeftOver> {
         let is_order = |open: &&Open| open.order().is_some();
+        let orders = self.open.iter().filter(is_order).cloned();
+        let refused = self.refused_notes.iter().map(RefusedNote::point);
         let left = LeftOver {
-            orders: self.open.iter().filter(is_order).cloned().collect(),
+            orders: orders.chain(refused).collect(),
             done: self.carried_out.clone(),
             commit: self.unpushed().cloned(),
             change: self.change(),
@@ -43,8 +48,7 @@ impl Work {
 impl Turn<'_> {
     /// Somebody marked it as ready.
     pub(super) fn became_ready(self, work: Work, facts: &Facts) -> Next {
-        let is_pushing = |record: &StepRecord| record.step == Step::Push && record.attempt > 0;
-        if work.step.as_ref().is_some_and(is_pushing) {
+        if work.is_pushing() {
             // Too late for a question. The next facts come after its end.
             return Next::rest(work);
         }
@@ -98,41 +102,55 @@ impl Turn<'_> {
     /// wasn't pushed stays in the folder.
     fn leave_it(self, work: Work) -> Next {
         let work = Work {
-            open: told_points(&work),
+            open: Vec::new(),
             carried_out: Vec::new(),
+            refused_notes: Vec::new(),
             ..work
         };
         self.finish(work, Phase::WithTeam)
     }
 
-    /// The user has sent it, maybe without a thought of what is still open.
-    pub(super) fn sent(self, work: Work) -> Next {
-        let is_answer = matches!(&work.hold, Some(Hold::Needs(Need::NotFinished { .. })));
-        if is_answer || work.phase == Phase::WithTeam || work.left_over().is_none() {
-            self.leave_it(work)
+    /// The user has sent it. What they didn't know is a question before it is left out.
+    pub(super) fn sent(self, work: Work, told: &Told) -> Next {
+        let is_sending = false;
+        let work = Work { is_sending, ..work };
+        if work.pr.is_none() || work.hold == Some(Hold::TakenOver) {
+            return Next::rest(work);
+        }
+        if work.phase == Phase::WithTeam {
+            return Next::rest(heard(work, told));
+        }
+        let left = work.left_over();
+        // What a push brings that still runs, nobody has seen.
+        if !work.is_pushing() && (left.is_none() || left == told.left) {
+            let next = self.leave_it(work);
+            let work = heard(next.work, told);
+            Next { work, ..next }
         } else {
             self.ask_to_finish(work)
         }
     }
 }
 
+/// The team has it already, and the user knows these points.
+fn heard(work: Work, told: &Told) -> Work {
+    let is_told = |point: &&Open| told.points.iter().any(|told| is_same(told, point));
+    let hold = match work.hold {
+        Some(Hold::Needs(Need::NotCleanWithTeam(new))) => {
+            let news = new.iter().filter(|point| !is_told(point));
+            let news: Vec<Open> = news.cloned().collect();
+            (!news.is_empty()).then_some(Hold::Needs(Need::NotCleanWithTeam(news)))
+        }
+        hold => hold,
+    };
+    let open = each_once(work.open.into_iter().chain(told.points.clone()));
+    Work { hold, open, ..work }
+}
+
 /// Whether people can read it, and the user hasn't said yet that the rest has
 /// to be finished all the same.
 pub(super) fn needs_a_word(work: &Work) -> bool {
     work.is_ready && !work.is_finishing
-}
-
-/// The open points that the user has heard of. The others are news for them,
-/// also when the team has the work.
-fn told_points(work: &Work) -> Vec<Open> {
-    match &work.hold {
-        _ if work.phase == Phase::WithTeam => work.open.clone(),
-        Some(Hold::Needs(Need::NotFinished { points, .. })) => points.clone(),
-        Some(Hold::Needs(
-            Need::RoundsUsed(open) | Need::NoProgress { open, .. } | Need::Disputed(open),
-        )) => other_points(open),
-        _ => Vec::new(),
-    }
 }
 
 /// Those that aren't an order of the user.

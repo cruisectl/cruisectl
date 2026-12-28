@@ -231,7 +231,7 @@ impl Fields {
         for (place, field) in self.all.iter().enumerate() {
             let has_focus = place == self.focus;
             let style = if has_focus {
-                view.theme.key()
+                view.theme.here()
             } else {
                 view.theme.dim()
             };
@@ -362,11 +362,6 @@ fn draw_text(frame: &mut Frame, area: Rect, text: &Area, has_focus: bool, view: 
 
 fn to_u16(number: usize) -> u16 {
     u16::try_from(number).unwrap_or(0)
-}
-
-/// So many letters of a commit are enough to tell it from others.
-pub fn short(head: &crate::domain::Sha) -> String {
-    clean(&head.0).chars().take(7).collect()
 }
 
 /// A text of others in one row, with a sign at the end if it is longer.

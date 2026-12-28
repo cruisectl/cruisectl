@@ -32,6 +32,7 @@ pub fn launch(script: &str, folder: &Path) -> Launch {
         args: vec!["-c".into(), script.into()],
         folder: folder.canonicalize().expect("a folder"),
         env: vec![("PATH".into(), "/usr/bin:/bin".into())],
+        more: Vec::new(),
         size: pty::Size {
             rows: 1,
             columns: 1,
@@ -78,9 +79,11 @@ impl World {
         let start = Start {
             id,
             is_agent: true,
+            stalled: None,
             launch: launch(script, self.folder.path()),
             size: SIZE,
             colors: Colors::default(),
+            notes: Vec::new(),
         };
         let news = self.terminals.start(start).await?;
         Ok(Session { id, news })

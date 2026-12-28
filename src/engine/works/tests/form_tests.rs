@@ -5,26 +5,28 @@ use serde_json::{Value, json};
 
 use crate::agent::opencode_answer;
 use crate::domain::Sha;
-use crate::domain::review::{Asked, read_review, shape as review_shape};
+use crate::domain::agreed::{Agreed, read_checks};
+use crate::domain::review::{AskedReview, read_review};
 use crate::domain::work::{FindingId, Open, read_answers};
 use crate::engine::works::outside::Reading;
+use crate::engine::works::plan::Checks;
 use crate::engine::works::tests::team::story;
-use crate::engine::works::{build, fix, plan};
+use crate::engine::works::{build, fix, plan, review};
 use crate::ready::{read_answer, ready_job};
 
-fn find(answer: &Value, shape: &Value) -> Option<Value> {
+pub(super) fn find(answer: &Value, shape: &Value) -> Option<Value> {
     opencode_answer(&format!("Done.\n```json\n{answer:#}\n```"), shape)
 }
 
 #[test]
 fn a_plan_of_opencode_is_read() {
-    let shape = plan::shape();
+    let shape = plan::shape(Checks::NotAsked);
     let good = json!({"steps": ["a"], "tests": ["b"], "risks": [], "cannot": null});
     let stuck = json!({"steps": [], "tests": [], "risks": [], "cannot": "No."});
     for answer in [&good, &stuck] {
         assert_eq!(find(answer, &shape).as_ref(), Some(answer));
     }
-    assert!(matches!(plan::read(&good), Reading::Plan(_)));
+    assert!(matches!(plan::read(&good), Reading::Plan { .. }));
     assert!(matches!(plan::read(&stuck), Reading::GaveUp(_)));
 
     for bad in [
@@ -34,6 +36,33 @@ fn a_plan_of_opencode_is_read() {
         json!({"steps": [], "tests": [], "risks": [], "cannot": false}),
         json!({"steps": [], "tests": [], "risks": [], "cannot": null, "more": 1}),
         json!({"cannot": null}),
+    ] {
+        assert_eq!(find(&bad, &shape), None, "{bad}");
+    }
+}
+
+#[test]
+fn a_plan_of_opencode_with_checks_is_read() {
+    let shape = plan::shape(Checks::Whole);
+    let check = |kind: &str, path: Value| json!({ "kind": kind, "what": "a", "path": path });
+    let with = |checks: Value| json!({"steps": ["a"], "tests": [], "risks": [], "checks": checks, "cannot": null});
+    let good = with(json!([
+        { "number": 1, "check": check("test", json!("tests/pay.rs")) },
+        { "number": 2, "check": check("run", Value::Null) },
+        { "number": 3, "check": check("look", Value::Null) },
+    ]));
+    let list = Agreed::of(&["a", "b", "c"].map(String::from));
+    assert_eq!(find(&good, &shape).as_ref(), Some(&good));
+    assert!(read_checks(&good["checks"], &list).is_ok());
+
+    for bad in [
+        json!({"steps": ["a"], "tests": [], "risks": [], "cannot": null}),
+        with(json!("a")),
+        with(json!([{ "number": "1", "check": check("look", Value::Null) }])),
+        with(json!([{ "number": 1, "check": check("guess", Value::Null) }])),
+        with(json!([{ "number": 1, "check": { "kind": "look", "what": "a" } }])),
+        with(json!([{ "number": 1, "check": null }])),
+        with(json!([{ "check": check("look", Value::Null) }])),
     ] {
         assert_eq!(find(&bad, &shape), None, "{bad}");
     }
@@ -121,9 +150,9 @@ fn what_opencode_says_about_a_story_is_read() {
 
 #[test]
 fn a_review_of_opencode_is_read() {
-    let shape = review_shape();
+    let shape = review::shape();
     let commit = Sha("a1".into());
-    let asked = Asked {
+    let asked = AskedReview {
         commit: &commit,
         criteria: &["Visa works".into()],
         has_description: true,
@@ -168,5 +197,45 @@ fn a_review_of_opencode_is_read() {
         json!({ "findings": [] }),
     ] {
         assert_eq!(find(&bad, &shape), None, "{bad}");
+    }
+}
+
+/// What an agent has noticed is never worth another try, whatever its form is.
+#[test]
+fn an_answer_of_opencode_counts_whatever_it_has_noticed() {
+    let text = json!({"title": "Add a form", "summary": "It has one.", "sections": []});
+    let review = json!({
+        "criteria": [], "description": "fits", "findings": [], "earlier": [], "checked": [],
+    });
+    let answers = [
+        (
+            plan::shape(Checks::NotAsked),
+            json!({"steps": ["a"], "tests": [], "risks": [], "cannot": null}),
+        ),
+        (
+            plan::shape(Checks::Whole),
+            json!({"steps": ["a"], "tests": [], "risks": [], "checks": [], "cannot": null}),
+        ),
+        (
+            build::shape(),
+            json!({"pull_request": text, "cannot": null}),
+        ),
+        (
+            fix::shape(),
+            json!({"answers": [], "pull_request": text, "cannot": null}),
+        ),
+        (review::shape(), review),
+    ];
+    let good = json!([{ "file": "src/pay.rs", "line": 1, "what": "a", "why": "b" }]);
+    for (shape, answer) in answers {
+        assert_eq!(find(&answer, &shape).as_ref(), Some(&answer), "{shape}");
+        for noticed in [good.clone(), json!([]), json!([{ "what": 1 }]), json!("a")] {
+            let mut answer = answer.clone();
+            answer["noticed"] = noticed;
+            assert_eq!(find(&answer, &shape).as_ref(), Some(&answer), "{shape}");
+        }
+        // The program that checks the form shows the agent what is wanted.
+        let wanted = &shape["properties"]["noticed"]["anyOf"][0];
+        assert_eq!(*wanted, crate::domain::noticed::shape());
     }
 }

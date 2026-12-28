@@ -1,5 +1,6 @@
 use std::fs::Permissions;
 use std::os::unix::fs::{PermissionsExt, symlink};
+use std::sync::Barrier;
 
 use tempfile::TempDir;
 
@@ -134,6 +135,23 @@ fn a_file_that_must_not_change_stays() {
     assert_eq!(settings.files(), 1);
 }
 
+/// The settings of a company can belong to somebody else, in a folder of the user.
+#[test]
+fn a_file_that_only_others_may_change_stays() {
+    if rustix::process::geteuid().is_root() {
+        // root may write everything.
+        return;
+    }
+    let settings = Settings::new(JIRA);
+    fs::set_permissions(&settings.file, Permissions::from_mode(0o420)).expect("chmod");
+
+    let error = settings.complete().expect_err("should fail").to_string();
+
+    assert!(error.contains("permission denied"), "{error}");
+    assert!(error.ends_with("board = 42"), "{error}");
+    assert_eq!(settings.text(), JIRA);
+}
+
 /// Someone may have edited the file while the setup asked its questions.
 #[test]
 fn a_file_that_has_changed_since_is_not_overwritten() {
@@ -172,6 +190,7 @@ fn every_other_setting_has_to_stay() {
         "leave_terminal = \"f11\"\n",
         "leave_terminal = \"f12\"\nmouse = false\n",
         "leave_terminal = \"f12\"\nnotifications = false\n",
+        "leave_terminal = \"f12\"\n[notifications]\ncomments = false\n",
         "leave_terminal = \"f12\"\ncontinue_after_limit = true\n",
         "leave_terminal = \"f12\"\n[keys]\nundo = [\"U\"]\n",
     ] {
@@ -390,19 +409,28 @@ fn repos_of_two_setups_at_once_are_all_kept() {
     let link = settings.folder.path().join("link.toml");
     symlink(&settings.file, &link).expect("link");
     let repos: Vec<_> = (0..40).map(|at| settings.repo(&format!("r{at}"))).collect();
-    let (odd, even) = repos.split_at(20);
+    let (one, other) = repos.split_at(20);
 
-    std::thread::scope(|scope| {
-        for (file, repos) in [(&settings.file, odd), (&link, even)] {
-            scope.spawn(move || {
-                for repo in repos {
-                    let added = add_repo(file, None, repo, &[]).expect("should succeed");
-                    assert_eq!(added, Added::Now);
-                }
-            });
-        }
+    // Both begin at once each time. One that never pauses could keep the other out for
+    // longer than that waits.
+    let begin = Barrier::new(2);
+    let add_all = |file: &Path, repos: &[PathBuf]| -> Vec<_> {
+        let add = |repo: &PathBuf| {
+            begin.wait();
+            add_repo(file, None, repo, &[]).map_err(|error| error.to_string())
+        };
+        repos.iter().map(add).collect()
+    };
+    let added = std::thread::scope(|scope| {
+        let other = scope.spawn(|| add_all(&link, other));
+        [
+            add_all(&settings.file, one),
+            other.join().expect("no panic"),
+        ]
+        .concat()
     });
 
+    assert_eq!(added, vec![Ok(Added::Now); repos.len()]);
     assert_eq!(settings.config().repos.len(), repos.len());
     assert_eq!(settings.files(), repos.len() + 2, "nothing else is left");
 }
@@ -438,4 +466,354 @@ fn settings_that_another_setup_makes_first_are_completed() {
 
     let text = fs::read_to_string(&file).expect("read");
     assert_eq!(text, format!("mouse = false\n\n{JIRA}board = 42\n"));
+}
+
+impl Settings {
+    fn allow(&self, repos: &[&str], agent: &str) -> Result<Allowed, EditError> {
+        let folders: Vec<_> = repos.iter().map(|x| self.folder.path().join(x)).collect();
+        allow_agent(
+            &self.file,
+            Some(self.folder.path()),
+            &folders,
+            &entry(agent),
+            |_| true,
+        )
+    }
+}
+
+/// As it is written in the settings.
+fn entry(agent: &str) -> AgentEntry {
+    let (name, model) = agent.split_once(": ").unzip();
+    AgentEntry {
+        name: name.unwrap_or(agent).into(),
+        model: model.map(Into::into),
+    }
+}
+
+/// The agents of each repo, also of those whose folder is missing.
+fn agents(config: &Config) -> Vec<Vec<AgentEntry>> {
+    let repos = config.ai.projects.iter();
+    repos.map(|repo| repo.agents.clone()).collect()
+}
+
+#[test]
+fn an_agent_is_allowed_and_comments_stay() {
+    // As the setup writes it, and with the line ends of Windows.
+    let old = format!(
+        "# Mine\n\n{}\n[keys]\n# vim\nundo = [\"U\"]\n",
+        render_repo("~/pay", &["PAY".into()])
+    );
+    for old in [old.clone(), old.replace('\n', "\r\n")] {
+        let settings = Settings::new(&old);
+        let pay = settings.repo("pay");
+
+        let allowed = settings.allow(&["pay"], "claude").expect("no failure");
+
+        assert_eq!(allowed, Allowed::Now);
+        let wanted = old.replace("agents = []", "agents = [\"claude\"]");
+        assert_eq!(settings.text(), wanted);
+        let config = settings.config();
+        assert_eq!(paths(&config), [pay]);
+        assert_eq!(config.repos[0].agents, [entry("claude")]);
+        assert_eq!(settings.files(), 2, "nothing else is left");
+    }
+}
+
+#[test]
+fn an_agent_is_allowed_in_every_way_to_write_a_repo() {
+    let cases = [
+        // Without agents, also at the end of the file, and indented.
+        (
+            "[[repos]]\npath = \"~/pay\" # mine\ntest = \"just test\"\n",
+            "[[repos]]\npath = \"~/pay\" # mine\nagents = [\"claude\"]\ntest = \"just test\"\n",
+        ),
+        (
+            "[[repos]]\n  path = \"~/pay\"",
+            "[[repos]]\n  path = \"~/pay\"\n  agents = [\"claude\"]",
+        ),
+        // Beside others.
+        (
+            "[[repos]]\nagents = [\"opencode: ollama/*\"]\npath = \"~/pay\"\n",
+            "[[repos]]\nagents = [\"opencode: ollama/*\", \"claude\"]\npath = \"~/pay\"\n",
+        ),
+        (
+            "[[repos]]\npath = \"~/pay\"\nagents = [\n  \"copilot\", # on GitHub\n]\n",
+            "[[repos]]\npath = \"~/pay\"\nagents = [\n  \"copilot\", \"claude\", # on GitHub\n]\n",
+        ),
+        // In one piece.
+        (
+            "repos = [{ path = \"~/pay\", jira_projects = [\"PAY\"] }]\n",
+            "repos = [{ path = \"~/pay\", agents = [\"claude\"], jira_projects = [\"PAY\"] }]\n",
+        ),
+        (
+            "repos = [\n  { path = \"~/pay\", agents = [] }, # mine\n]\n",
+            "repos = [\n  { path = \"~/pay\", agents = [\"claude\"] }, # mine\n]\n",
+        ),
+    ];
+
+    for (before, after) in cases {
+        let settings = Settings::new(before);
+        settings.repo("pay");
+
+        let allowed = settings.allow(&["pay"], "claude").expect(before);
+
+        assert_eq!(allowed, Allowed::Now);
+        assert_eq!(settings.text(), after);
+    }
+}
+
+#[test]
+fn other_repos_keep_their_agents() {
+    let settings = Settings::new(
+        "[[repos]]\npath = \"~/web\"\n[[repos]]\npath = \"~/pay\"\nagents = []\n\
+         [[repos]]\npath = \"~/docs\"\nagents = [\"copilot\"]\n",
+    );
+    for repo in ["web", "pay", "docs"] {
+        settings.repo(repo);
+    }
+
+    let model = "opencode: ollama/qwen3:8b";
+    settings.allow(&["pay"], model).expect("should succeed");
+
+    let config = settings.config();
+    let wanted = [vec![], vec![entry(model)], vec![entry("copilot")]];
+    assert_eq!(agents(&config), wanted);
+    let repos: Vec<_> = config.repos.iter().map(|x| x.agents.clone()).collect();
+    assert_eq!(repos, wanted);
+}
+
+#[test]
+fn an_agent_that_is_allowed_already_changes_nothing() {
+    let before = "[[repos]]\npath = \"~/pay\"\nagents = [\"claude\", \"opencode: ollama/*\"]\n";
+    let settings = Settings::new(before);
+    settings.repo("pay");
+
+    for agent in ["claude", "claude: opus", "opencode: ollama/qwen3:8b"] {
+        let allowed = settings.allow(&["pay"], agent).expect("no failure");
+        assert_eq!(allowed, Allowed::Before, "{agent}");
+    }
+
+    assert_eq!(settings.text(), before);
+}
+
+/// An agent may only see a repo that allows it in every folder, so half of it is no yes.
+#[test]
+fn all_folders_are_changed_or_none() {
+    let before = "[[repos]]\npath = \"~/pay\"\n[[repos]]\npath = \"~/pay-2\"\nagents = []\n\
+                  [[repos]]\npath = \"~/pay-3\"\nagents = [\"claude\"]\n";
+    let settings = Settings::new(before);
+    for repo in ["pay", "pay-2", "pay-3"] {
+        settings.repo(repo);
+    }
+
+    for folders in [&["pay", "gone"][..], &[]] {
+        let allowed = settings.allow(folders, "claude");
+        assert_eq!(allowed.expect("no failure"), Allowed::Gone);
+    }
+    assert_eq!(settings.text(), before);
+
+    let allowed = settings.allow(&["pay", "pay-2", "pay-3"], "claude");
+    assert_eq!(allowed.expect("no failure"), Allowed::Now);
+    let claude = || vec![entry("claude")];
+    assert_eq!(agents(&settings.config()), [claude(), claude(), claude()]);
+}
+
+/// It may be on a disk that isn't plugged in.
+#[test]
+fn a_folder_that_is_missing_right_now_counts_too() {
+    let settings = Settings::new(
+        "[[repos]]\npath = \"~/pay\"\n[[repos]]\npath = \"~/disk\"\ngithub = \"shop/pay\"\n\
+         [[repos]]\npath = \"~/other\"\n",
+    );
+    settings.repo("pay");
+
+    let allowed = settings.allow(&["pay", "disk", "other"], "claude");
+
+    assert_eq!(allowed.expect("no failure"), Allowed::Now);
+    let config = settings.config();
+    assert_eq!(config.repos[0].agents, [entry("claude")]);
+    assert_eq!(config.missing_repos[0].agents, [entry("claude")]);
+    assert_eq!(agents(&config)[2], [entry("claude")]);
+}
+
+#[test]
+fn the_line_to_add_is_named_if_the_file_can_not_change() {
+    let before = "[[repos]]\npath = \"~/pay\"\n[[repos]]\npath = \"~/pay-2\"\n";
+    let settings = Settings::new(before);
+    for repo in ["pay", "pay-2"] {
+        settings.repo(repo);
+    }
+    fs::set_permissions(&settings.file, Permissions::from_mode(0o400)).expect("chmod");
+
+    let error = settings.allow(&["pay", "pay-2"], "claude: opus");
+
+    let error = error.expect_err("should fail").to_string();
+    let wanted = "it is read-only. Add \"claude: opus\" to \"agents\" of the repo in ~/pay and in \
+                  ~/pay-2, like this:\nagents = [\"claude: opus\"]";
+    assert!(error.ends_with(wanted), "{error}");
+    assert_eq!(settings.text(), before);
+
+    // Nobody can tell what a file with a mistake means.
+    let settings = Settings::new("[[repos]]\npath = \"~/pay\"\nagents = [\"claud\"]\n");
+    let error = settings.allow(&["pay"], "claude").expect_err("a mistake");
+    assert!(error.to_string().contains("it has a mistake"), "{error}");
+}
+
+/// The yes was about the repo that the user saw, and the wait for the lock can be long.
+#[test]
+fn a_yes_counts_only_for_what_the_user_saw() {
+    let before = "[[repos]]\npath = \"~/pay\"\ngithub = \"shop/web\"\nagents = []\n";
+    let another_repo = before
+        .replace("shop/web", "bank/secret")
+        .replace("[]", "[\"copilot\"]");
+    let another_folder = format!("{before}[[repos]]\npath = \"~/pay-2\"\ngithub = \"shop/web\"\n");
+    for after in [another_repo, another_folder] {
+        let settings = Settings::new(before);
+        for repo in ["pay", "pay-2"] {
+            settings.repo(repo);
+        }
+        let seen = settings.config().repos;
+        let (file, home) = (&settings.file, settings.folder.path());
+        let allow = || {
+            let is_still = |config: &Config| config.repos == seen;
+            let folders = [home.join("pay")];
+            allow_agent(file, Some(home), &folders, &entry("claude"), is_still)
+        };
+        let other = fs::File::open(home).expect("open");
+        other.lock().expect("lock");
+
+        std::thread::scope(|scope| {
+            let ours = scope.spawn(allow);
+            // Long enough to begin, and it makes no difference if it isn't.
+            std::thread::sleep(Duration::from_millis(100));
+            fs::write(file, &after).expect("write");
+            drop(other);
+            let allowed = ours.join().expect("no panic").expect("no failure");
+            assert_eq!(allowed, Allowed::Changed);
+        });
+        assert_eq!(settings.text(), after);
+
+        fs::write(file, before).expect("write");
+        assert_eq!(allow().expect("no failure"), Allowed::Now);
+    }
+}
+
+#[test]
+fn a_yes_without_settings_leaves_nothing_behind() {
+    let folder = TempDir::new().expect("temp dir");
+    let (file, pay) = (
+        folder.path().join("new/default.toml"),
+        folder.path().join("pay"),
+    );
+
+    let allowed = allow_agent(&file, None, &[pay], &entry("claude"), |_| true);
+
+    assert_eq!(allowed.expect("no failure"), Allowed::Gone);
+    assert!(!folder.path().join("new").exists());
+}
+
+/// Settings for tidying up a repo, also without the one that switches it on. They come with a
+/// warning, and a line above them moves them.
+fn with_tidy_topics() -> [(Settings, String); 3] {
+    ["", "tidy = \"weekly\" # often\n", "tidy = \"off\"\n"].map(|tidy| {
+        let settings = Settings::new("");
+        let pay = settings.repo("pay");
+        let text = format!(
+            "{JIRA}\n[[repos]]\npath = \"{}\" # mine\n{tidy}tidy_topics = [\"old names\"] # ours\n",
+            pay.display()
+        );
+        fs::write(&settings.file, &text).expect("write");
+        (settings, text)
+    })
+}
+
+#[test]
+fn a_board_is_added_above_topics_for_tidying_up() {
+    for (settings, before) in with_tidy_topics() {
+        settings.complete().expect(&before);
+
+        let after = before.replace(JIRA, &format!("{JIRA}board = 42\n"));
+        assert_eq!(settings.text(), after);
+    }
+}
+
+#[test]
+fn an_agent_is_allowed_above_topics_for_tidying_up() {
+    for (settings, before) in with_tidy_topics() {
+        let allowed = settings.allow(&["pay"], "claude").expect(&before);
+
+        assert_eq!(allowed, Allowed::Now);
+        let after = before.replace("# mine\n", "# mine\nagents = [\"claude\"]\n");
+        assert_eq!(settings.text(), after);
+    }
+}
+
+/// Somebody may have written an answer since the settings were read.
+#[test]
+fn a_login_is_closed_only_if_there_is_none() {
+    for (text, expected) in [
+        ("", "[github]\nlogin = \"own\"\n"),
+        ("[github]\nlogin = \"gh\"\n", "[github]\nlogin = \"gh\"\n"),
+        ("[github]\nlogin = \"own\"\n", "[github]\nlogin = \"own\"\n"),
+    ] {
+        let settings = Settings::new(text);
+        close_login(&settings.file, None).expect("no error");
+        assert_eq!(settings.text(), expected);
+    }
+}
+
+fn with_login(text: &str, login: TokenFrom) -> Result<String, EditError> {
+    let settings = Settings::new(text);
+    set_login(&settings.file, None, login).map(|()| settings.text())
+}
+
+#[test]
+fn a_login_for_github_is_set_in_every_way_to_write_a_table() {
+    for (text, expected) in [
+        ("", "[github]\nlogin = \"own\"\n"),
+        (JIRA, &*format!("{JIRA}\n[github]\nlogin = \"own\"\n")),
+        (
+            "[github] # work\nuser = \"alex\" # me\n\n[keys]\n",
+            "[github] # work\nuser = \"alex\" # me\nlogin = \"own\"\n\n[keys]\n",
+        ),
+        (
+            "[github]\nlogin = \"gh\" # mine\n",
+            "[github]\nlogin = \"own\" # mine\n",
+        ),
+        (
+            "[github]\n\n[keys]\n",
+            "[github]\nlogin = \"own\"\n\n[keys]\n",
+        ),
+        ("[github]", "[github]\nlogin = \"own\""),
+        (
+            "github.user = \"alex\"\n",
+            "github.user = \"alex\"\ngithub.login = \"own\"\n",
+        ),
+        (
+            "github = { user = \"alex\" }\n",
+            "github = { user = \"alex\", login = \"own\" }\n",
+        ),
+        ("github = {}\n", "github = {login = \"own\"}\n"),
+        (
+            "[github]\nai_reviewers = [\n  \"helper\",\n]\r\n",
+            "[github]\nai_reviewers = [\n  \"helper\",\n]\r\nlogin = \"own\"\r\n",
+        ),
+    ] {
+        let after = with_login(text, TokenFrom::Own).expect(text);
+        assert_eq!(after, expected, "{text:?}");
+    }
+}
+
+#[test]
+fn a_login_for_github_that_is_there_changes_nothing() {
+    let text = "[github]\nlogin = 'gh'\n";
+    let after = with_login(text, TokenFrom::Gh).expect("should succeed");
+    assert_eq!(after, text);
+}
+
+#[test]
+fn the_login_to_set_is_named_if_the_file_can_not_change() {
+    let error = with_login("[github", TokenFrom::Gh).expect_err("a mistake");
+    let end = "it has a mistake. Set login = \"gh\" below [github].";
+    assert!(error.to_string().ends_with(end), "{error}");
 }

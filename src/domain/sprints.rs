@@ -17,7 +17,10 @@ pub struct SprintFacts {
     pub goal: String,
     pub state: SprintState,
     pub starts: Option<Timestamp>,
+    /// As it was planned.
     pub ends: Option<Timestamp>,
+    /// When somebody closed it, which can be earlier or later.
+    pub closed: Option<Timestamp>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -37,6 +40,35 @@ pub struct SprintItem {
     pub is_done: bool,
     pub sub_task_of: Option<StoryKey>,
     pub is_on_board: bool,
+}
+
+/// A story in a sprint, for whoever shows what came out of it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SprintStory {
+    pub key: StoryKey,
+    pub title: String,
+    /// The name of its type.
+    pub kind: String,
+    pub points: Option<f32>,
+    /// The title of its epic.
+    pub epic: Option<String>,
+    pub criteria: Vec<String>,
+    pub finish: SprintFinish,
+}
+
+/// Whether a story was finished in a sprint. A story that goes on in the next one stays in
+/// the list of the old one, so how it is now doesn't tell that.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SprintFinish {
+    Done,
+    Open,
+    /// It is finished now, but wasn't when the sprint was closed.
+    Later,
+    /// The board has no column for its status. Jira counts it as done, which can also mean
+    /// that nobody will do it.
+    NoColumn,
+    /// Jira doesn't tell how it was when the sprint was closed.
+    Unclear,
 }
 
 /// Everything in a sprint, also what the filter of the board hides.

@@ -1,6 +1,7 @@
 //! A check that refuses the title of the pull request, with the words of real works.
 
 use super::draft_tests::{is_noted, told_by, with_message};
+use super::proof_tests::with_test;
 use super::review_tests::{finds_nothing, jobs, office_in};
 use super::text_tests::set_kind;
 use super::*;
@@ -55,7 +56,11 @@ async fn a_refused_title_is_changed_once_and_the_work_goes_on() {
             is_for_edits,
             ..CHECK
         };
-        let (stage, id) = office_in(plan(check), [finds_nothing()]).await;
+        let plan = Plan {
+            code: with_test().code,
+            ..plan(check)
+        };
+        let (stage, id) = office_in(plan, [finds_nothing()]).await;
 
         stage.until_phase(id, Phase::Clean).await;
 
@@ -315,7 +320,9 @@ fn failure(text: &str) -> BTreeMap<u64, WhyFailed> {
     let failure = WhyFailed {
         jobs: vec![other, job],
         is_workflow_broken: false,
-        is_running: false,
+        state: crate::domain::RunState::Failed,
+        rest: Vec::new(),
+        tests: crate::domain::FailedTests::default(),
         missing: None,
     };
     BTreeMap::from([(20, failure)])

@@ -9,7 +9,7 @@ use super::*;
 use crate::ai::Program;
 use crate::domain::fixtures::at;
 use crate::domain::work::{Need, Step, Work};
-use crate::domain::{JiraAccount, samples};
+use crate::domain::{BoardId, JiraAccount, samples};
 use crate::engine::hosting::Now;
 use crate::engine::works::{Failure, Means, PrMeans, Sources};
 use crate::store::{Beside, SavedWork};
@@ -139,7 +139,7 @@ async fn a_story_of_another_site_is_never_taken_for_it() {
 async fn another_board_or_email_on_the_same_site_changes_nothing() {
     let two = Two::new().await;
     let account = JiraAccount {
-        board: 99,
+        board: BoardId::Jira(99),
         email: "other@example.com".into(),
         ..samples::account()
     };
@@ -284,6 +284,16 @@ async fn the_settings_of_now_say_what_a_pull_request_looks_like() {
         let both = of(&format!("{repo}{other}")).await.expect("means");
         assert_eq!(both.public_story, tells, "{other}");
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_settings_of_now_name_the_ais_of_the_user() {
+    let of = async |settings: &str| {
+        in_settings(settings, true, async |now| now.ai_reviewers().await).await
+    };
+    let named = format!("[github]\nai_reviewers = [\"helper\"]\n{}", of_repo(""));
+    assert_eq!(of(&named).await, Ok(vec!["helper".into()]));
+    assert_eq!(of(&of_repo("")).await, Ok(Vec::new()));
 }
 
 /// The form shows the user those of the folder for the project of the story.
@@ -459,19 +469,72 @@ async fn another_program_that_the_settings_allow_does_the_review() {
     let model = "anthropic/claude-sonnet-5";
     let repo = of_repo("").replace("\"claude\"", &format!("\"claude\", \"opencode: {model}\""));
 
-    let means = means_for(Step::Review, &repo, true, &saved(None)).await;
+    for step in [Step::Agree, Step::Review] {
+        let means = means_for(step, &repo, true, &saved(None)).await;
 
-    let choice = means.expect("means").choice;
-    assert_eq!(choice.program, Program::OpenCode);
-    assert_eq!(choice.allowed, [Program::OpenCode]);
-    assert_eq!(choice.model.as_deref(), Some(model));
+        let choice = means.expect("means").choice;
+        assert_eq!(choice.program, Program::OpenCode);
+        assert_eq!(choice.allowed, [Program::OpenCode]);
+        assert_eq!(choice.model.as_deref(), Some(model));
+    }
+    let writes = means_for(Step::Reply, &repo, true, &saved(None)).await;
+    assert_eq!(writes.expect("means").choice.program, Program::Claude);
 
     // Its own program would be allowed.
-    let unknown = repo + "reviewer = \"gemini\"\n";
-    let unknown = unknown.replace("[\"claude\"", "[\"claude\", \"gemini\"");
-    let refused = means_for(Step::Review, &unknown, true, &saved(None)).await;
+    let unclear = repo.replace(&format!(": {model}"), "") + "reviewer = \"opencode\"\n";
+    let refused = means_for(Step::Review, &unclear, true, &saved(None)).await;
     let refused = refused.expect_err("nobody else gets the code");
-    assert!(refused.why.contains("\"reviewer\"") && !refused.again);
+    assert!(refused.why.contains("no single model of opencode") && !refused.again);
+}
+
+/// The form has said that no AI service gets the code. A folder can come back later, or the
+/// user can allow another agent for something else.
+#[tokio::test(start_paused = true)]
+async fn a_story_for_models_on_this_computer_goes_to_nobody_else() {
+    let agents = |agents: &str| of_repo("").replace("\"claude\"", agents);
+    let local = agents("\"opencode: ollama/qwen3:8b\"");
+    let and_claude = agents("\"opencode: ollama/qwen3:8b\", \"claude: opus\"");
+    let online = agents("\"opencode: anthropic/claude-sonnet-5\"");
+    let mut promised = saved(None);
+    promised.beside.agent = Some("opencode".into());
+    promised.beside.only_here = true;
+    let mut free = promised.clone();
+    free.beside.only_here = false;
+
+    for step in [
+        Step::Readiness,
+        Step::Plan,
+        Step::Agree,
+        Step::Reply,
+        Step::Build,
+        Step::Fix,
+        Step::Review,
+    ] {
+        let found = means_for(step, &local, true, &promised).await;
+        let model = found.expect("it stays here").choice.model;
+        assert_eq!(model.as_deref(), Some("ollama/qwen3:8b"));
+        let refused = means_for(step, &online, true, &promised).await;
+        let refused = refused.expect_err("another place");
+        assert!(!refused.again && refused.why.contains("OpenCode, model anthropic/"));
+        assert!(means_for(step, &online, true, &free).await.is_ok());
+    }
+    assert!(means(&and_claude, true, &promised).await.is_ok());
+    let why = "You handed this story over while only models on this computer would get your code. \
+        By your settings of now, Claude Code, model opus would get it too. Change that in your \
+        settings, or drop this work and hand the story over again";
+    let review = means_for(Step::Review, &and_claude, true, &promised).await;
+    assert_eq!(review, failure(why, false));
+    let review = means_for(Step::Review, &and_claude, true, &free).await;
+    assert_eq!(review.expect("allowed").choice.program, Program::Claude);
+
+    let copilot = local + "copilot_review = \"lite\"\n";
+    for (work, expected) in [(&promised, None), (&free, Some(Effort::Lite))] {
+        let of = async |now: Now| now.pr(work).await;
+        let of_pr = in_settings(&copilot, true, of).await.expect("settings");
+        assert_eq!(of_pr.copilot, expected);
+        let rules = means(&copilot, true, work).await.expect("settings").rules;
+        assert_eq!(rules.copilot, expected.is_some());
+    }
 }
 
 /// The user can have changed them hours after they handed the story over.
@@ -544,5 +607,23 @@ async fn settings_of_another_folder_never_count_for_a_missing_one() {
             let found = means(&both, true, &saved(None)).await.expect("means");
             assert_eq!(found.test.as_deref(), Some("first"), "{both}");
         }
+    }
+}
+
+/// Another site can have a story with the same key.
+#[tokio::test(start_paused = true)]
+async fn criteria_of_a_story_that_the_board_does_not_have_are_not_known() {
+    let Two { t, .. } = Two::new().await;
+    let sources = now(&t.engine);
+    let ours = saved(t.now().account.clone());
+    assert!(sources.criteria(&ours).await.is_ok());
+
+    let mut gone = ours.clone();
+    gone.work.story = key("PAY-9999");
+    for nowhere in [gone, saved(Some(other_site())), saved(None)] {
+        let why = sources.criteria(&nowhere).await;
+        let expected =
+            "The story isn't on this board now, so nobody knows its acceptance criteria.";
+        assert_eq!(why, Err(expected.into()));
     }
 }

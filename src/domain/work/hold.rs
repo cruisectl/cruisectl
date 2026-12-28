@@ -3,7 +3,8 @@
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use super::{LimitKind, Picked, Step};
+use super::{LeftWithout, LimitKind, LostFile, Noted, Picked, Step};
+use crate::domain::agreed::Agreed;
 use crate::domain::weakened::WeakId;
 use crate::domain::{Gap, PrId, ReadyAnswer, RemarkId, Sha};
 
@@ -34,6 +35,32 @@ impl Hold {
         matches!(self, Self::Needs(Need::StepFailed { step, .. })
             if step.needs_login() || *step == Step::Push)
     }
+
+    /// What it names that stands in the way of "clean". The orders of the user aren't
+    /// among them.
+    pub fn points(&self) -> Vec<Open> {
+        let open = match self {
+            Self::Weakened(ids) => return ids.iter().cloned().map(Open::Weakened).collect(),
+            Self::Needs(Need::CheckElsewhere { name, more, .. }) => {
+                let check = |name: &String| Open::Check {
+                    name: name.clone(),
+                    run: None,
+                    job: None,
+                };
+                return [name].into_iter().chain(more).map(check).collect();
+            }
+            Self::Needs(
+                Need::RoundsUsed(open)
+                | Need::Disputed(open)
+                | Need::NotCleanWithTeam(open)
+                | Need::NoProgress { open, .. }
+                | Need::NotFinished { points: open, .. },
+            ) => open,
+            _ => return Vec::new(),
+        };
+        let is_point = |open: &&Open| open.order().is_none();
+        open.iter().filter(is_point).cloned().collect()
+    }
 }
 
 /// A question to the user. The words for it are in `text.rs`.
@@ -43,6 +70,11 @@ pub enum Need {
     NotReady(ReadyAnswer),
     /// Why nobody could tell whether the story is ready.
     NotChecked(String),
+    /// The agents don't agree how to check the criteria of the story, or couldn't say it. This
+    /// is the list as the user has to see it.
+    ChecksOpen(Agreed),
+    /// This version can't read how they will be checked.
+    ChecksUnread,
     StepFailed {
         step: Step,
         #[serde(default)]
@@ -96,6 +128,8 @@ pub enum Need {
     /// The agent has rejected these, and our reviewer still holds them up. The user decides
     /// about each.
     Disputed(Vec<Open>),
+    /// The agent did nothing about these notes of the user, who decides about each.
+    NotesRefused(Vec<Open>),
     /// People can read the pull request now, but there is still something to do
     /// for it. The user can have it finished or leave it out.
     NotFinished {
@@ -108,10 +142,26 @@ pub enum Need {
     /// The branch on GitHub has a commit that we don't know.
     ForeignCommit,
     PrClosed(PrId),
+    /// The merge of the main branch lacks something of it, and the agent has had its say.
+    LinesLost {
+        files: Vec<LeftWithout>,
+        /// The commit of the main branch. Whoever ends the merge by hand needs exactly this one,
+        /// or all that has come to the main branch since would be lost.
+        main: Sha,
+    },
     /// GitHub sees a conflict, Git sees nothing to merge.
     ConflictUnclear,
     /// A check that no agent can help with.
     CheckNeedsYou(String),
+    /// A check failed that isn't a run of GitHub Actions. There is no log of it, so an agent
+    /// could only guess why.
+    CheckElsewhere {
+        name: String,
+        /// Where it says more.
+        page: Option<String>,
+        /// The names of the others that failed like it.
+        more: Vec<String>,
+    },
     /// Nobody can prove that it is clean.
     Unproven(Vec<Gap>),
     /// The team has the pull request, and these came up since.
@@ -176,6 +226,8 @@ pub enum Open {
     Finding(FindingId),
     /// The files in conflict; empty if only GitHub has seen it.
     Conflict(Vec<String>),
+    /// The solution of the conflict lacks something of the main branch here.
+    Lost(LostFile),
     /// What the user wants, in their words.
     Wish {
         id: OrderId,
@@ -193,6 +245,11 @@ pub enum Open {
         id: OrderId,
         comment: Picked,
     },
+    /// What the user wants to be changed at some lines.
+    Noted {
+        id: OrderId,
+        note: Noted,
+    },
 }
 
 impl Open {
@@ -200,9 +257,18 @@ impl Open {
     /// settled.
     pub fn order(&self) -> Option<OrderId> {
         match self {
-            Self::Wish { id, .. } | Self::Undo { id, .. } | Self::Picked { id, .. } => Some(*id),
+            Self::Wish { id, .. }
+            | Self::Undo { id, .. }
+            | Self::Picked { id, .. }
+            | Self::Noted { id, .. } => Some(*id),
             _ => None,
         }
+    }
+
+    /// Whether an agent can say of it that nothing has to be done. A check, a conflict or the
+    /// word of the user is there whatever it says.
+    pub(super) fn can_be_rejected(&self) -> bool {
+        matches!(self, Self::Remark(_) | Self::Finding(_) | Self::Lost(_))
     }
 }
 
@@ -218,12 +284,15 @@ pub enum Settled {
     /// Only a claim. The files, the tests and the next review show whether it
     /// is true.
     Fixed,
-    /// The reason. Only the comments of an AI can be rejected.
+    /// The same for a note of the user, with what the agent says that it has changed.
+    Changed(String),
+    /// The reason. Only the comments of an AI and the notes of the user can be rejected, and
+    /// that something of the main branch is missing.
     Rejected(String),
 }
 
-/// A comment of an AI that the agent rejected. It isn't open any more, but the
-/// user sees it.
+/// A comment of an AI that the agent rejected, or something of the main branch that it has
+/// left out on purpose. It isn't open any more, but the user sees it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Rejection {
     pub point: Open,

@@ -96,7 +96,12 @@ impl Life {
             Some(Hold::Needs(Need::NoProgress { sign, .. }))
                 if matches!(sign, Standstill::OldTree | Standstill::MaybeOldTree | Standstill::Undone)
         );
-        if is_about_files && matches!(wish, Wish::Go | Wish::SendBack(_) | Wish::Pick(_)) {
+        if is_about_files
+            && matches!(
+                wish,
+                Wish::Go | Wish::SendBack(_) | Wish::SendNotes { .. } | Wish::Pick(_)
+            )
+        {
             self.world.has_answer = true;
         } else if *wish == Wish::TakeOver && self.work.tree().is_none() {
             self.world.has_answer = false;
@@ -109,7 +114,11 @@ impl Life {
                 assert!(after.reruns.iter().all(|reruns| reruns.run != *run));
                 self.world.reruns.remove(run);
             }
-            (Wish::SendBack(_) | Wish::Pick(_), _) if *after != self.work => self.new_rounds(true),
+            (Wish::SendBack(_) | Wish::SendNotes { .. } | Wish::Pick(_), _)
+                if *after != self.work =>
+            {
+                self.new_rounds(true);
+            }
             // A fix that was cut short goes on in the same round.
             (Wish::Go, Some(Hold::Needs(Need::NoProgress { sign, .. })))
                 if *sign != Standstill::SameFailure
@@ -117,7 +126,9 @@ impl Life {
             (Wish::Go, Some(Hold::Needs(Need::RoundsUsed(_) | Need::NoProgress { .. }))) => {
                 self.new_rounds(true);
             }
-            (Wish::Decide { .. }, Some(Hold::Needs(Need::Disputed(_)))) if after.hold.is_none() => {
+            (Wish::Decide { .. }, Some(Hold::Needs(Need::Disputed(_) | Need::NotesRefused(_))))
+                if after.hold.is_none() =>
+            {
                 self.new_rounds(true);
             }
             (Wish::Go, Some(Hold::Needs(Need::WorkLimit(_)))) => self.more += 1,
@@ -148,7 +159,8 @@ impl Life {
         assert_eq!(restarted.work.hold, self.work.hold);
         assert_eq!(restarted.work.phase, self.work.phase);
         assert!(!matches!(restarted.order, Some(Order::Do(_))));
-        assert!(restarted.order.is_none() || self.work.hold.is_none());
+        let is_for_user = restarted.work.may_be_in_folder();
+        assert!(restarted.order.is_none() || self.work.hold.is_none() || is_for_user);
         self.work = restarted.work;
         self.order = restarted.order;
     }
@@ -178,6 +190,7 @@ impl Life {
                     why: "no login".into(),
                     again: self.random.bool(),
                 },
+                3 if record.step == Step::Push && self.work.pr.is_some() => Found::ReadyPr,
                 _ => self.world.look_up(&self.work, &record),
             };
             let step = record.id;
@@ -376,12 +389,14 @@ impl Life {
                 self.world.weak.clear();
                 Event::User(Wish::Accept(ids.clone()))
             }
-            (Some(Hold::Needs(Need::Disputed(open))), _) => Event::User(Wish::Decide {
-                point: open[0].clone(),
-                is_wanted: self.random.bool(),
-            }),
+            (Some(Hold::Needs(Need::Disputed(open) | Need::NotesRefused(open))), _) => {
+                Event::User(Wish::Decide {
+                    point: open[0].clone(),
+                    is_wanted: self.random.bool(),
+                })
+            }
             (Some(_), _) => Event::User(Wish::Go),
-            (None, Phase::Clean) => Event::User(Wish::Sent),
+            (None, Phase::Clean) => Event::User(Wish::Sent(Told::default())),
             // It waits for a look at the step.
             (None, _) if work.step.is_some() => Event::Time,
             (None, Phase::Checking) => {
@@ -401,6 +416,8 @@ impl Life {
                     self.now = t;
                     Event::Time
                 }
+                // The engine ended before the next step had begun.
+                None if matches!(work.phase, Phase::Doing(_)) => Event::Time,
                 _ => Event::Start,
             },
         }

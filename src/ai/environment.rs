@@ -38,89 +38,16 @@ const COMMON: [&str; 27] = [
     "TMPDIR",
 ];
 
-/// Where a program keeps its own settings and its login.
-fn own(program: Program) -> &'static [&'static str] {
-    match program {
-        Program::Claude => &["CLAUDE_CONFIG_DIR"],
-        Program::Copilot => &[
-            "COPILOT_CACHE_HOME",
-            // It can use the login of the GitHub CLI.
-            "GH_CONFIG_DIR",
-        ],
-        Program::OpenCode => &[],
-    }
-}
-
-/// Variables with another login, another service or fewer safeguards. No
-/// program gets them, but the user may wonder why they have no effect.
-fn risky(program: Program) -> &'static [&'static str] {
-    match program {
-        Program::Claude => &[
-            "ANTHROPIC_API_KEY",
-            "ANTHROPIC_AUTH_TOKEN",
-            "ANTHROPIC_BASE_URL",
-            "ANTHROPIC_MODEL",
-            "CLAUDE_CODE_OAUTH_TOKEN",
-            "CLAUDE_CODE_USE_BEDROCK",
-            "CLAUDE_CODE_USE_VERTEX",
-            "CLAUDE_CODE_USE_FOUNDRY",
-        ],
-        Program::Copilot => &[
-            "COPILOT_GITHUB_TOKEN",
-            "GH_TOKEN",
-            "GITHUB_TOKEN",
-            "COPILOT_ALLOW_ALL",
-            "COPILOT_HOME",
-            "COPILOT_ASSISTED_APPROVAL",
-            "COPILOT_MODEL",
-            "COPILOT_PROVIDER_BASE_URL",
-            "COPILOT_PROVIDER_API_KEY",
-        ],
-        Program::OpenCode => &[
-            "ANTHROPIC_API_KEY",
-            "OPENAI_API_KEY",
-            "OPENROUTER_API_KEY",
-            "GEMINI_API_KEY",
-            "GOOGLE_GENERATIVE_AI_API_KEY",
-            "MISTRAL_API_KEY",
-            "GROQ_API_KEY",
-            "XAI_API_KEY",
-            "DEEPSEEK_API_KEY",
-            "GITHUB_TOKEN",
-            "AWS_ACCESS_KEY_ID",
-            "OPENCODE_API_KEY",
-            "OPENCODE_CONFIG",
-            "OPENCODE_CONFIG_DIR",
-            "OPENCODE_CONFIG_CONTENT",
-            "OPENCODE_PERMISSION",
-        ],
-    }
-}
-
-/// Only these of a program's own variables may be passed on because the user
-/// says so. Others would take safeguards away.
-const LOGINS: [&str; 6] = [
-    "CLAUDE_CODE_OAUTH_TOKEN",
-    "CLAUDE_CODE_SKIP_",
-    "CLAUDE_CODE_USE_",
-    "COPILOT_GITHUB_TOKEN",
-    "COPILOT_PROVIDER_",
-    "OPENCODE_API_KEY",
-];
-/// The start of names that change how a program or its helpers run.
-const NEVER: [&str; 13] = [
+/// The start of names that change how a program or its helpers run, whichever it is.
+const NEVER: [&str; 9] = [
     "CRUISECTL_",
     "BASH_",
     "BUN_",
-    "CLAUDE_",
-    "COPILOT_",
     "DYLD_",
     "ENV",
     "GIT_",
-    "GITHUB_COPILOT_",
     "LD_",
     "NODE_",
-    "OPENCODE_",
     "OTEL_",
 ];
 
@@ -130,7 +57,9 @@ pub(super) fn may_pass(name: &str) -> bool {
     let name = name.to_uppercase();
     let is_name = |c: char| c.is_ascii_alphanumeric() || c == '_';
     let starts = |list: &[&str]| list.iter().any(|start| name.starts_with(start));
-    let is_safe = starts(&LOGINS) || !starts(&NEVER);
+    let mut all = Program::ALL.into_iter().map(Program::about);
+    let is_login = all.clone().any(|program| starts(program.logins));
+    let is_safe = is_login || !(starts(&NEVER) || all.any(|program| starts(program.never)));
     !name.is_empty() && name.chars().all(is_name) && is_safe && !name.ends_with("_COMMAND")
 }
 
@@ -150,7 +79,7 @@ impl Environment {
     }
 
     /// The folder that a variable names, or else this one in the home folder.
-    pub(super) fn folder(&self, variable: &str, or: &str) -> PathBuf {
+    pub(crate) fn folder(&self, variable: &str, or: &str) -> PathBuf {
         let path = |name| self.get(name).map(PathBuf::from);
         let named = path(variable).filter(|path| path.is_absolute());
         named.unwrap_or_else(|| path("HOME").unwrap_or_default().join(or))
@@ -158,17 +87,29 @@ impl Environment {
 
     /// What the program gets. `more` are names that the user agreed to.
     pub(super) fn passed(&self, program: Program, more: &[String]) -> Vec<(OsString, OsString)> {
-        let names = COMMON.iter().chain(own(program)).copied();
+        let names = COMMON.iter().chain(program.about().own).copied();
         let names = names.chain(more.iter().map(String::as_str));
         let values = names.filter_map(|name| Some((name.into(), self.get(name)?.into())));
         values.collect()
+    }
+
+    /// So that no proxy gets what goes to an address of this computer.
+    pub(super) fn no_proxy_here(&self) -> Vec<(&'static str, OsString)> {
+        // A program looks at one of them, and nobody knows at which one.
+        let known = ["no_proxy", "NO_PROXY"].map(|name| self.get(name).unwrap_or_default());
+        let mut all: OsString = "127.0.0.1,localhost".into();
+        for value in known.into_iter().filter(|value| !value.is_empty()) {
+            all.push(",");
+            all.push(value);
+        }
+        vec![("no_proxy", all.clone()), ("NO_PROXY", all)]
     }
 
     /// What is set and would change the login or the safeguards of the program.
     pub(super) fn left_out(&self, program: Program, passed: &[String]) -> Vec<&'static str> {
         let is_set = |name: &str| self.get(name).is_some_and(|value| !value.is_empty());
         let is_passed = |name: &str| passed.iter().any(|other| other == name);
-        let names = risky(program).iter().copied();
+        let names = program.about().risky.iter().copied();
         names
             .filter(|name| is_set(name) && !is_passed(name))
             .collect()
@@ -187,10 +128,10 @@ impl Environment {
         values.any(|value| !value.is_empty())
     }
 
-    /// The full path of the program. Relative folders in `PATH` don't count.
-    pub(super) fn find(&self, program: Program) -> Option<PathBuf> {
+    /// The full path of the program with this command. Relative folders in `PATH` don't count.
+    pub(crate) fn find(&self, command: &str) -> Option<PathBuf> {
         let folders = std::env::split_paths(self.get("PATH")?);
-        let files = folders.map(|folder| folder.join(program.command()));
+        let files = folders.map(|folder| folder.join(command));
         let mut files = files.filter(|file| file.is_absolute());
         files.find(|file| {
             let metadata = file.metadata();
@@ -202,6 +143,24 @@ impl Environment {
 impl FromIterator<(OsString, OsString)> for Environment {
     fn from_iter<T: IntoIterator<Item = (OsString, OsString)>>(variables: T) -> Self {
         Self(variables.into_iter().collect())
+    }
+}
+
+/// Which programs are there to connect to.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Installed {
+    pub gh: bool,
+    pub programs: Vec<Program>,
+}
+
+impl Installed {
+    /// Only looks for their files. It starts none.
+    pub fn look(environment: &Environment) -> Self {
+        let is_there = |program: &Program| environment.find(program.command()).is_some();
+        Self {
+            gh: environment.find("gh").is_some(),
+            programs: Program::ALL.into_iter().filter(is_there).collect(),
+        }
     }
 }
 

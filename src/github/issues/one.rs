@@ -10,25 +10,25 @@ use tokio::time::Instant;
 use super::list::Named;
 use super::reason;
 use super::status::{self, Planning, Preview, Without, with_and_without_preview};
+use crate::adf;
 use crate::clean::clean;
 use crate::domain::{
     Block, Closed, Linked, RepoRight, RichComment, StoryDetails, StoryKey, criteria, is_cut,
 };
+use crate::github::answer::Missing;
 use crate::github::error::{Failed, unreadable};
-use crate::github::found::Missing;
 use crate::github::prs::{About, Account, Answer, denied, person};
 use crate::github::reader::Reader;
 use crate::http::aside::aside;
-use crate::jira::adf;
 
 const PER_PAGE: usize = 100;
 const MOST_COMMENTS: usize = 1000;
 /// In bytes, as the UI gets them. More would not fit into one message.
 const ROOM: usize = 8 * 1024 * 1024;
 /// For all pages. The engine waits for 20 seconds, and after that nothing would be left.
-const LIMIT: Duration = Duration::from_secs(17);
-const NO_KEY: &str = "GitHub can't have an issue with this key, so nothing was asked.";
-const NO_TIME: &str = "GitHub has no place for logged time.";
+pub(super) const LIMIT: Duration = Duration::from_secs(17);
+pub(super) const NO_KEY: &str = "GitHub can't have an issue with this key, so nothing was asked.";
+pub(super) const NO_TIME: &str = "GitHub has no place for logged time.";
 const LOCKED: &str = "This issue is locked, so only those who may write to the repo can comment.";
 const ARCHIVED: &str = "This repo is archived, so nobody can comment.";
 const LACKS_SOME: &str = "GitHub didn't give everything about this issue, such as all sub-issues \
@@ -241,16 +241,10 @@ pub(super) async fn read(
 }
 
 /// The owner, the repo and the number of a key such as `shop/pay#12`.
-fn parts(key: &StoryKey) -> Option<(&str, &str, u32)> {
-    let (repo, number) = key.0.split_once('#')?;
+pub(super) fn parts(key: &StoryKey) -> Option<(&str, &str, u32)> {
+    let (repo, number) = key.issue()?;
     let (owner, name) = repo.split_once('/')?;
-    let is_plain = |c: char| c.is_ascii_alphanumeric() || "-_.".contains(c);
-    let is_name = |name: &str| !name.is_empty() && name.chars().all(is_plain);
-    let is_number = number.chars().all(|c| c.is_ascii_digit());
-    if !(is_name(owner) && is_name(name) && is_number) {
-        return None;
-    }
-    Some((owner, name, number.parse().ok()?))
+    Some((owner, name, number))
 }
 
 fn stopping() -> Failed {
@@ -334,14 +328,7 @@ fn details_of(first: First) -> StoryDetails {
         let end = description.len() - usize::from(is_cut(&description));
         description.insert(end, Block::Label(LACKS_SOME.into()));
     }
-    // GitHub refuses it for everybody else, and a right that nobody told may be there.
-    let is_reader = matches!(right, RepoRight::Read | RepoRight::Triage);
-    let is_closed = whole.locked && is_reader;
-    let comments = if is_archived {
-        Some(ARCHIVED)
-    } else {
-        is_closed.then_some(LOCKED)
-    };
+    let comments = no_comments(right, is_archived, whole.locked);
     StoryDetails {
         key: whole.named.key(),
         title: clean(&whole.title),
@@ -363,9 +350,23 @@ fn details_of(first: First) -> StoryDetails {
     }
 }
 
+/// Why nobody can comment, or not this user.
+pub(super) fn no_comments(
+    right: RepoRight,
+    is_archived: bool,
+    is_locked: bool,
+) -> Option<&'static str> {
+    if is_archived {
+        return Some(ARCHIVED);
+    }
+    // GitHub refuses it for everybody else, and a right that nobody told may be there.
+    let is_reader = matches!(right, RepoRight::Read | RepoRight::Triage);
+    (is_locked && is_reader).then_some(LOCKED)
+}
+
 /// The text as the screen draws it. What Markdown hides, such as a comment in HTML or the
 /// title of a link, is shown: an agent could read it too.
-fn blocks(markdown: &str) -> Vec<Block> {
+pub(super) fn blocks(markdown: &str) -> Vec<Block> {
     adf::read(&adf::from_github(markdown))
 }
 

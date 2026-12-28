@@ -1,28 +1,45 @@
 //! What the engine tells the user.
 
-use crate::domain::StoryKey;
+use crate::clean::{clean, cut_after};
+use crate::domain::{StoryKey, StoryService};
 use crate::ports::{PortError, Refusal};
 use crate::protocol::ActionOutcome;
 
-pub const OFFLINE: &str = "You're offline. Nothing was changed.";
+pub const OFFLINE: &str = "You're offline. Nothing was changed. Check your connection and \
+    sync, then try again.";
+/// The same in a form, where no key syncs.
+pub const OFFLINE_IN_FORM: &str = "You're offline, so nothing was sent. Check your connection. \
+    cruisectl looks for Jira by itself, so try again in a moment.";
 pub const NOTHING_TO_UNDO: &str = "Nothing to undo.";
-pub const UNDO_GONE: &str = "This change can't be undone any more. Nothing was undone.";
+pub const UNDO_GONE: &str = "This change can't be undone any more. Nothing was undone. If you \
+    still want that, change it back yourself.";
 pub const NOTHING_OLDER: &str = "There is no older change to undo.";
 pub const STOPPING: &str = "The engine is stopping.";
 pub const NOT_SENT: &str = "This wasn't sent to Jira.";
-pub const ACCOUNT_CHANGED: &str = "This wasn't sent to Jira, because the account changed.";
+pub const ACCOUNT_CHANGED: &str = "This wasn't sent to Jira, because the account changed. Log \
+    in as before if you still want it.";
 pub const ACCOUNT_CHANGED_MEANWHILE: &str = "The account changed before Jira had answered, so it's \
-    unclear whether this worked.";
+    unclear whether this worked. Look at it in Jira.";
 pub const OVERTAKEN: &str = "Someone else moved a story in the meantime.";
-pub const NO_STORY: &str = "No story was chosen.";
+pub const NO_STORY: &str = "No story was chosen. Choose one first.";
 pub const OLD_PLACES: &str = "where they were";
 pub const NO_DATA: &str = "Jira sent no data. Sync again.";
+
+/// What the user can do about it. It comes last, after what was done and what wasn't.
+pub const LOOK_AGAIN: &str = "Look at the board again.";
+/// For what a stop of the engine has ended.
+pub const NEXT_START: &str = "Try again after the next start.";
 
 pub const REPORT: &str = "Something went wrong in cruisectl. Please report this.";
 
 const MAX_CHARS: usize = 300;
 /// A text names at most this many stories or ranks, and counts more of them.
 pub const MAX_NAMED: usize = 3;
+
+/// Safe to show, and with a full stop at the end.
+pub fn sentence(text: &str) -> String {
+    format!("{}.", clean(text).trim_end_matches('.'))
+}
 
 /// The stories for the user.
 pub fn who(keys: &[StoryKey]) -> String {
@@ -33,12 +50,29 @@ pub fn who(keys: &[StoryKey]) -> String {
     keys.join(", ")
 }
 
+/// The engine has the newest board already, so another sync doesn't bring the story back.
 pub fn missing(key: &StoryKey) -> String {
-    format!("Can't find {key}.")
+    format!("Can't find {key} on your board. Look for it in Jira.")
+}
+
+/// The same for an undo, which is gone after that.
+pub fn missing_for_undo(key: &StoryKey) -> String {
+    format!(
+        "Can't find {key} on your board any more, so this can't be undone. Look for it in Jira."
+    )
 }
 
 pub fn busy(key: &StoryKey) -> String {
     format!("{key} is still being changed. Try again in a moment.")
+}
+
+/// For an undo that waited for the change before it.
+pub fn undo_not_sent_after(keys: &[StoryKey]) -> String {
+    format!(
+        "{}: the undo wasn't sent, because the change before it wasn't confirmed. Look at the \
+         board.",
+        all_names(keys)
+    )
 }
 
 /// For a change that waited. The one before it was refused or is unclear, or
@@ -46,10 +80,14 @@ pub fn busy(key: &StoryKey) -> String {
 pub fn not_sent_after(keys: &[StoryKey]) -> String {
     let names = all_names(keys);
     if keys.len() == 1 {
-        format!("{names}: the next change wasn't sent, because the one before it wasn't confirmed.")
+        format!(
+            "{names}: the next change wasn't sent, because the one before it wasn't confirmed. \
+             Look at the board, then try again."
+        )
     } else {
         format!(
-            "{names}: the next changes weren't sent, because the one before them wasn't confirmed."
+            "{names}: the next changes weren't sent, because the one before them wasn't \
+             confirmed. Look at the board, then try again."
         )
     }
 }
@@ -62,16 +100,31 @@ pub fn not_sent_in_silence(keys: &[StoryKey]) -> String {
     } else {
         format!("The changes of {names} weren't")
     };
-    format!("{what} sent, because Jira didn't answer.")
+    format!("{what} sent, because Jira didn't answer. Try again later.")
+}
+
+/// The same for an undo.
+pub fn undo_not_sent_in_silence(keys: &[StoryKey]) -> String {
+    let names = all_names(keys);
+    format!("The undo of {names} wasn't sent, because Jira didn't answer. Look at the board later.")
+}
+
+/// For an undo that still waited at a stop.
+pub fn undo_not_sent(keys: &[StoryKey]) -> String {
+    format!(
+        "{}: the undo wasn't sent to Jira. {}",
+        all_names(keys),
+        change_back(keys)
+    )
 }
 
 /// For a change that still waited at a stop.
 pub fn not_sent(keys: &[StoryKey]) -> String {
     let names = all_names(keys);
     if keys.len() == 1 {
-        format!("{names}: the last change wasn't sent to Jira.")
+        format!("{names}: the last change wasn't sent to Jira. {NEXT_START}")
     } else {
-        format!("{names}: the last changes weren't sent to Jira.")
+        format!("{names}: the last changes weren't sent to Jira. {NEXT_START}")
     }
 }
 
@@ -109,13 +162,28 @@ pub fn last_changes(keys: &[StoryKey]) -> String {
 
 /// For an undo of a change that is not the latest one any more.
 pub fn newer_change(what: &str) -> String {
-    format!("There is a newer change now: {what}. Nothing was undone.")
+    format!("There is a newer change now: {what}. Nothing was undone. Undo that one first.")
 }
 
 /// For a yes to a question about an undo.
 pub fn too_late_to_undo(keys: &[StoryKey]) -> String {
     let who = who(keys);
-    format!("The change of {who} can't be undone any more.")
+    format!(
+        "The change of {who} can't be undone any more. {}",
+        change_back(keys)
+    )
+}
+
+/// What to do if cruisectl doesn't know the change any more that the user wants to undo,
+/// for example after a stop.
+pub fn change_back(keys: &[StoryKey]) -> String {
+    let them = if keys.len() == 1 { "it" } else { "them" };
+    format!("If you still want that, change {them} back yourself.")
+}
+
+/// Adds what to do about a story that isn't where the user has seen it.
+pub fn look_first(why: &str) -> String {
+    format!("{why} {}", crate::ports::LOOK_FIRST)
 }
 
 pub fn moved_by_someone(key: &StoryKey, place: &str) -> String {
@@ -144,7 +212,10 @@ pub fn there_already(key: &StoryKey, place: &str) -> String {
 
 /// For an undo of a move, if the story is not where that move put it.
 pub fn not_undoable(key: &StoryKey, was: &str, now: &str) -> String {
-    format!("{key} was in {was} and is now in {now}, so this can't be undone.")
+    format!(
+        "{key} was in {was} and is now in {now}, so this can't be undone. If you still \
+         want that, move it yourself."
+    )
 }
 
 pub fn no_answer(service: &str) -> String {
@@ -156,15 +227,31 @@ pub fn broken(service: &str) -> String {
 }
 
 pub fn before_itself(key: &StoryKey) -> String {
-    format!("Can't rank {key} before itself.")
+    format!("Can't rank {key} before itself. Choose another place.")
 }
 
 pub const SLOW_DISK: &str = "The disk took too long.";
+/// The same for a step of the user that ended there. Not for work in the background, and
+/// not after Jira took something: another try could do that twice.
+pub const SLOW_DISK_NOW: &str = "The disk took too long. Try again.";
+
+/// Says so if a step of the user ended because of that.
+pub fn try_again(why: String) -> String {
+    if why == SLOW_DISK {
+        SLOW_DISK_NOW.into()
+    } else {
+        why
+    }
+}
 
 /// For a change that must not be sent without its log entry.
 pub fn not_logged(why: &str) -> String {
-    let why = one_line(why);
-    format!("The action log couldn't be saved, so this wasn't sent to Jira. {why}")
+    not_logged_for(StoryService::Jira, why)
+}
+
+pub fn not_logged_for(service: StoryService, why: &str) -> String {
+    let (service, why) = (service.name(), one_line(why));
+    format!("The action log couldn't be saved, so this wasn't sent to {service}. {why}")
 }
 
 /// For a story that is not where the move put it.
@@ -189,7 +276,7 @@ pub fn with_rest(why: &str, done: &str, left: &str) -> String {
 }
 
 pub fn other_list(key: &StoryKey) -> String {
-    format!("{key} is in another list.")
+    format!("{key} is in another list. {LOOK_AGAIN}")
 }
 
 /// What to say after a change that may not have worked.
@@ -228,14 +315,34 @@ pub fn refused(stories: &[Refusal]) -> String {
     }
     let lines = reasons.iter().map(|(why, keys)| match keys.as_slice() {
         [key] if why.split(' ').next() == Some(key) => (*why).to_string(),
-        _ => format!("{}: {why}", keys.join(", ")),
+        [key] => format!("{key}: {why}"),
+        keys => format!("{}: {}", keys.join(", "), for_several(why)),
     });
     lines.collect::<Vec<_>>().join(" ")
+}
+
+/// For stories that were refused with one request, and so for one reason.
+pub fn refused_together(keys: &[StoryKey], why: &str) -> String {
+    let why = if keys.len() == 1 {
+        why.into()
+    } else {
+        for_several(why)
+    };
+    format!("{}: {why}", who(keys))
+}
+
+/// A refusal has the words for one story.
+fn for_several(why: &str) -> String {
+    why.replace(crate::ports::LOOK_AT_STORY, "Look at the stories in Jira.")
 }
 
 pub fn which_way(key: &StoryKey, place: &str) -> String {
     one_line(&format!("Which way should {key} go to {place}?"))
 }
+
+/// The result in the log of a move that ended well, but not by us: the story was there
+/// already, or somebody else was faster. A report finds it by this text, also in old entries.
+pub const NOTHING_CHANGED: &str = "ok, nothing to change";
 
 /// How an outcome reads in the log.
 pub fn result(outcome: &ActionOutcome) -> String {
@@ -260,11 +367,7 @@ pub fn result(outcome: &ActionOutcome) -> String {
 
 /// Makes a text from outside safe to show and to log: one line, not endless.
 pub fn one_line(text: &str) -> String {
-    let line = without_breaks(text);
-    match line.char_indices().nth(MAX_CHARS) {
-        Some((end, _)) => format!("{}…", &line[..end]),
-        None => line,
-    }
+    cut_after(&without_breaks(text), MAX_CHARS)
 }
 
 fn without_breaks(text: &str) -> String {
@@ -327,6 +430,17 @@ mod tests {
         let text = one_line(&"ü".repeat(400));
 
         assert_eq!(text, format!("{}…", "ü".repeat(300)));
+    }
+
+    #[test]
+    fn a_step_after_a_refusal_fits_the_number_of_stories() {
+        let keys: Vec<StoryKey> = (1..=4).map(|n| StoryKey(format!("WEB-{n}"))).collect();
+        let why = "No. Look at the story in Jira.";
+        let told = |count: usize| refused_together(&keys[..count], why);
+
+        assert_eq!(told(1), "WEB-1: No. Look at the story in Jira.");
+        assert_eq!(told(2), "WEB-1, WEB-2: No. Look at the stories in Jira.");
+        assert_eq!(told(4), "4 stories: No. Look at the stories in Jira.");
     }
 
     #[test]

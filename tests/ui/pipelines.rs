@@ -1,6 +1,6 @@
 //! Pipelines: what failed, waits, runs and passed today.
 
-use cruisectl::domain::{Content, Job, Repo, Run, RunState, Snapshot};
+use cruisectl::domain::{Content, Job, Repo, Run, RunState, Snapshot, StepState};
 use jiff::tz::{Offset, TimeZone};
 use ratatui::style::Color;
 
@@ -235,6 +235,133 @@ fn the_filter_finds_branches_stories_and_people() {
 }
 
 #[test]
+fn the_filter_finds_what_became_of_a_run() {
+    let all = ["Nightly e2e", "v2.14.0", "#85", "#88"];
+    for (filter, shown) in [
+        ("is:failed", "Nightly e2e"),
+        ("is:wait", "v2.14.0"),
+        ("is:running", "#85"),
+        ("IS:Passed", "#88"),
+        ("nightly is:failed", "Nightly e2e"),
+        ("is:failed is:passed nightly", "Nightly e2e"),
+    ] {
+        let mut ui = pipelines();
+        ui.keys(&format!("/{filter}"));
+        assert_shows(&ui, &[shown]);
+        for other in all.iter().filter(|other| **other != shown) {
+            assert!(!ui.shows(other), "{filter}: {other}\n{}", ui.text());
+        }
+    }
+}
+
+/// Its name or its branch could be about anything.
+#[test]
+fn a_status_is_not_looked_for_in_names() {
+    let mut data = one_repo();
+    data.runs[4].branch = "fix/is:failed".into();
+    data.runs[4].pr = None;
+    let mut ui = open(":pipelines", data);
+
+    ui.keys("/is:failed");
+
+    assert_shows(&ui, &["Nightly e2e"]);
+    assert!(!ui.shows("fix/is"), "{}", ui.text());
+}
+
+#[test]
+fn a_status_that_is_not_typed_yet_hides_nothing_and_an_unknown_one_everything() {
+    let mut ui = pipelines();
+    ui.keys("/is:");
+    assert_shows(&ui, &["Nightly e2e", "v2.14.0", "#85", "#88"]);
+    ui.keys("green");
+    assert_shows(&ui, &["Nothing matches \"is:green\"."]);
+
+    // The first one still counts while the second one is typed.
+    let mut ui = pipelines();
+    ui.keys("/is:failed is:");
+    assert_shows(&ui, &["Nightly e2e"]);
+    assert!(!ui.shows("v2.14.0"), "{}", ui.text());
+}
+
+/// What the heading says is what the filter finds.
+#[test]
+fn a_status_stands_for_its_whole_group() {
+    let mut data = one_repo();
+    data.runs[0].state = RunState::TimedOut;
+    data.runs[2].state = RunState::ActionRequired;
+    data.runs[3].state = RunState::Queued;
+    for (filter, shown) in [
+        ("is:failed", "Failed  2"),
+        ("is:waiting", "Waiting for approval  1"),
+        ("is:running", "Running  1"),
+        ("is:passed", "Passed today  2"),
+    ] {
+        let mut ui = open(":pipelines", data.clone());
+        ui.keys(&format!("/{filter}"));
+        assert_shows(&ui, &[shown]);
+    }
+}
+
+#[test]
+fn the_filter_offers_a_status() {
+    let mut ui = pipelines();
+    ui.keys("/");
+    assert_shows(&ui, &["@me Mine   is: State"]);
+
+    ui.click("is: State");
+    ui.keys("failed");
+    assert_shows(&ui, &["Nightly e2e"]);
+    assert!(!ui.shows("Deploy preview"), "{}", ui.text());
+}
+
+/// A run whose first running job is in one of these steps.
+fn in_steps(steps: &[(&str, RunState)]) -> Ui {
+    let mut data = one_repo();
+    let numbered = (1..).zip(steps);
+    let steps = numbered.map(|(number, (name, state))| StepState {
+        number,
+        name: (*name).into(),
+        state: *state,
+    });
+    data.runs[3].jobs.as_mut().expect("jobs")[1].steps = steps.collect();
+    let mut ui = open(":pipelines", data);
+    ui.keys("/#85");
+    ui.key(ENTER);
+    wide(ui)
+}
+
+#[test]
+fn a_running_job_names_its_step() {
+    let steps = [
+        ("Check out", RunState::Passed),
+        ("Run tests", RunState::Running),
+        ("Clean up", RunState::Queued),
+    ];
+
+    let ui = in_steps(&steps);
+
+    assert_shows(&ui, &["●  unit tests     running: Run tests"]);
+    let ui = in_steps(&[("Run\u{202e} tests\u{200b}", RunState::Running)]);
+    assert_shows(&ui, &["running: Run tests"]);
+    // Between two steps, nobody knows.
+    let ui = in_steps(&steps[..1]);
+    assert_shows(&ui, &["●  unit tests     running"]);
+    assert!(!ui.shows("running:"), "{}", ui.text());
+}
+
+#[test]
+fn a_long_step_leaves_room_for_the_jobs() {
+    let long = "Run every test on every supported version of the database server";
+
+    let ui = in_steps(&[(long, RunState::Running)]);
+
+    assert_shows(
+        &ui,
+        &["●  unit tests     running: Run every", "security scan"],
+    );
+}
+
+#[test]
 fn a_failure_is_red_and_has_a_cross() {
     let ui = pipelines();
     let y = u16::try_from(line_of(&ui, "✗  Nightly e2e")).expect("a small number");
@@ -247,7 +374,7 @@ fn a_failure_is_red_and_has_a_cross() {
 
 #[test]
 fn the_first_wide_frame_offers_no_other_pane() {
-    let hints = |ui: &Ui| ui.lines().swap_remove(2);
+    let hints = |ui: &Ui| ui.hints();
     let mut ui = Ui::showing(snapshot());
     ui.size = (120, 24);
     ui.command(":pipelines");
@@ -636,7 +763,7 @@ fn a_run_in_an_unknown_state_is_not_hidden() {
 
     assert_shows(&ui, &["Failed  1", "Running  2"]);
     let row = row_of(&ui, "Nightly e2e");
-    assert!(row.contains('?') && row.contains("unknown"), "{row}");
+    assert!(row.contains('~') && row.contains("unknown"), "{row}");
 }
 
 #[test]

@@ -11,6 +11,7 @@ use uuid::Uuid;
 use super::record::{LARGEST, Unread, Version, bytes_of};
 use super::store::{DraftError, DraftStore, PARTIAL, UnreadableDraft};
 use crate::domain::KeptText;
+use crate::files::remove_if_there;
 use crate::paths::create_private_dir;
 
 const FOLDER: &str = "github";
@@ -56,10 +57,7 @@ impl DraftStore {
     /// Does nothing if there is none. Blocks like [`DraftStore::save`].
     pub fn drop_text(&self, id: Uuid) -> Result<(), DraftError> {
         let _lock = self.lock()?;
-        match fs::remove_file(self.text_path(id)) {
-            Err(error) if error.kind() != ErrorKind::NotFound => Err(self.file_error(error)),
-            _ => Ok(()),
-        }
+        remove_if_there(&self.text_path(id)).map_err(|error| self.file_error(error))
     }
 
     /// All texts of this profile. Blocks.

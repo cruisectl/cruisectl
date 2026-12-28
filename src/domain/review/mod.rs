@@ -28,7 +28,8 @@ use super::Sha;
 use super::proof::{CriterionId, Proposal};
 use super::weakened::FilePair;
 use super::work::FindingId;
-use crate::clean::clean;
+use crate::clean::{clean, cut_after};
+pub(super) use findings::object;
 pub use findings::{NoReview, read_review, shape};
 
 /// More new findings than this are only counted. Those that matter come first.
@@ -37,11 +38,13 @@ pub const MOST_FINDINGS: usize = 50;
 pub const MOST_CHECKED: usize = 30;
 /// In characters.
 pub const LONGEST_WORDS: usize = 2_000;
+/// The same for the comment of another AI. An agent gets no more of it, and the user no less.
+pub const LONGEST_COMMENT: usize = 4_000;
 
 /// What the reviewer was given. Its answer names criteria and earlier findings by
 /// their number in these lists, from 1.
 #[derive(Clone, Copy, Debug)]
-pub struct Asked<'a> {
+pub struct AskedReview<'a> {
     /// The commit that it read. Take it from the step.
     pub commit: &'a Sha,
     /// The criteria of the story, as [`criteria`](super::criteria()) gives them.
@@ -77,6 +80,8 @@ pub struct LeftOut {
     /// Findings that the writer would have to do something about.
     pub high: usize,
     pub low: usize,
+    /// Those of the low ones that the story doesn't need.
+    pub needless: usize,
     pub checked: usize,
 }
 
@@ -108,7 +113,7 @@ pub struct AiFinding {
     /// The criterion that isn't met because of it.
     pub criterion: Option<CriterionId>,
     /// `None` if the reviewer names no file.
-    pub place: Option<Place>,
+    pub place: Option<FindingPlace>,
     pub words: Said,
     pub weight: Weight,
     /// What the writer and the reviewer say.
@@ -132,21 +137,23 @@ pub enum About {
     NotDone,
     /// The change does something that neither of them tells.
     NotDescribed,
+    /// The change does something that neither the story nor one of its criteria needs.
+    NotNeeded,
 }
 
 /// Where a finding is. The path comes from an agent or from the repo, so clean
-/// it before you show it, and never open one that isn't [`Found::Yes`].
+/// it before you show it, and never open one that isn't [`PlaceFound::Yes`].
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Place {
+pub struct FindingPlace {
     pub path: String,
     /// In the file as the commit has it.
     pub line: Option<u32>,
-    pub found: Found,
+    pub found: PlaceFound,
 }
 
 /// Whether we could look the place up.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum Found {
+pub enum PlaceFound {
     /// The pull request changes this file, and the file has this line. The line
     /// itself may be an old one.
     Yes,
@@ -223,19 +230,42 @@ impl Said {
         Self::cut_at(text, LONGEST_WORDS)
     }
 
+    /// The words of a comment, which can be longer. `is_cut` says that it goes on.
+    pub fn of_comment(text: &str, is_cut: bool) -> Option<Self> {
+        let Self(words) = Self::cut_at(text, LONGEST_COMMENT)?;
+        let is_marked = !is_cut || words.ends_with('…');
+        Some(Self(if is_marked {
+            words
+        } else {
+            format!("{words}…")
+        }))
+    }
+
     pub fn as_str(&self) -> &str {
         &self.0
     }
 
-    fn cut_at(text: &str, most: usize) -> Option<Self> {
-        let line = Self::whole(text);
+    /// Whether there can be more of it than this. Its author can have written the sign too.
+    pub fn can_go_on(&self) -> bool {
+        self.0.ends_with('…')
+    }
+
+    pub(in crate::domain) fn cut_at(text: &str, most: usize) -> Option<Self> {
+        Self::hidden_and_cut_at(text, most, str::to_owned)
+    }
+
+    /// `hide` takes out what nobody may read. It gets the cleaned text, since cleaning can put a
+    /// secret together, and before the cut, which could leave a half of one.
+    pub(in crate::domain) fn hidden_and_cut_at(
+        text: &str,
+        most: usize,
+        hide: impl Fn(&str) -> String,
+    ) -> Option<Self> {
+        let line = hide(&Self::whole(text));
         if !line.contains(char::is_alphanumeric) {
             return None;
         }
-        Some(Self(match line.char_indices().nth(most) {
-            Some((end, _)) => format!("{}…", &line[..end]),
-            None => line,
-        }))
+        Some(Self(cut_after(&line, most)))
     }
 
     /// All of the text in one line.
@@ -279,7 +309,8 @@ impl AiFinding {
 impl ReviewAnswer {
     /// The findings that the writer has to do something about, or `None` if this
     /// is no review of `head`. That there are none doesn't mean that all is
-    /// settled: see [`is_settled`](Self::is_settled).
+    /// settled: there can still be [`disputes`](Self::disputes), some that are
+    /// [`unanswered`](Self::unanswered), and important ones that were left out.
     pub fn open_for(&self, head: &Sha) -> Option<Vec<FindingId>> {
         let open = self.findings.iter().filter(|one| one.starts_round());
         let ids = open.map(|one| one.id.clone());
@@ -300,9 +331,9 @@ impl ReviewAnswer {
         all.filter(|one| one.is_rejected(Reply::NotYet)).collect()
     }
 
-    /// Whether no finding stands in the way of `head`: none is open, disputed or
-    /// unanswered, and no important one was left out. It says nothing about the
+    /// Whether no finding stands in the way of `head`. It says nothing about the
     /// criteria.
+    #[cfg(test)]
     pub fn is_settled(&self, head: &Sha) -> bool {
         self.left_out.high == 0
             && self.open_for(head).is_some_and(|open| open.is_empty())
@@ -316,9 +347,9 @@ fn is_blank(text: &str) -> bool {
 }
 
 /// Leaves out the path, because it can come from an agent.
-impl fmt::Debug for Place {
+impl fmt::Debug for FindingPlace {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Place")
+        f.debug_struct("FindingPlace")
             .field("line", &self.line)
             .field("found", &self.found)
             .finish_non_exhaustive()

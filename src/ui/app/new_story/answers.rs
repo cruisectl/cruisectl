@@ -29,6 +29,7 @@ impl App {
             self.messages.fail(NOT_FOR_THIS_ACCOUNT);
             return;
         }
+        self.read_after_edit(&asked);
         match (answer, asked.what) {
             (StoryAnswer::Page(page), _) if is_awaited => self.show_page(*page),
             (StoryAnswer::Partly { page, replaced }, _) => {
@@ -100,7 +101,10 @@ impl App {
                 if let What::Back(id) = what {
                     self.settle_made(id);
                 }
-                self.messages.inform(&text);
+                match ai.as_ref().and_then(Request::pr_for_hints) {
+                    Some(pr) => self.on_hints(pr, &text),
+                    None => self.messages.inform(&text),
+                }
             }
             (StoryAnswer::Failed(why), What::Page) if is_awaited => self.on_no_page(why),
             (StoryAnswer::Failed(why), what) => {
@@ -109,6 +113,15 @@ impl App {
                 self.messages.forget_news();
                 self.messages.fail(&why);
             }
+        }
+    }
+
+    /// Also after a failure: Jira can have some of the change.
+    fn read_after_edit(&mut self, asked: &Asked) {
+        if asked.what == What::Send
+            && let Some(key) = &asked.edits
+        {
+            self.read_changed(Some(key));
         }
     }
 
@@ -191,7 +204,10 @@ impl App {
                     writing.is_dirty = writing.is_typed;
                     form.with_page(page, snapshot.as_ref())
                 }
-                None => Form::new(page, snapshot.as_ref()),
+                None => {
+                    writing.first_kind = Some(page.input.kind.clone());
+                    Form::new(page, snapshot.as_ref())
+                }
             });
         }
         self.snapshot = snapshot;

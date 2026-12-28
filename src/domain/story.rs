@@ -6,6 +6,11 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use super::StoryMark;
+use super::account::{github_host, is_github_repo};
+
+#[cfg(test)]
+#[path = "story_tests.rs"]
+mod tests;
 
 /// Jira's own ID of a story. It stays when the story gets another key.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -17,13 +22,58 @@ impl fmt::Display for IssueId {
     }
 }
 
-/// The Jira key, such as `PAY-129`.
+/// The Jira key, such as `PAY-129`, or an issue on GitHub, such as `shop/pay#12`.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct StoryKey(pub String);
 
 impl StoryKey {
+    /// For an issue on GitHub, that is its repo.
     pub fn project(&self) -> Option<&str> {
-        self.0.rsplit_once('-').map(|(project, _)| project)
+        let issue = self.issue().map(|(repo, _)| repo);
+        issue.or_else(|| self.0.rsplit_once('-').map(|(project, _)| project))
+    }
+
+    /// The repo and the number, if it is an issue on GitHub.
+    pub fn issue(&self) -> Option<(&str, u32)> {
+        let (repo, number) = self.0.split_once('#')?;
+        let is_number = number.chars().all(|c| c.is_ascii_digit());
+        let is_issue = is_number && is_github_repo(repo);
+        Some((repo, number.parse().ok().filter(|_| is_issue)?))
+    }
+
+    /// The address of its page, for as long as its site has not said so itself. `None` if a
+    /// story of this key can't be there. The key comes from outside, so it has to be plain.
+    pub fn page_on(&self, site: &str) -> Option<String> {
+        let host = github_host(site);
+        if let Some((repo, number)) = self.issue() {
+            return host.map(|host| format!("https://{host}/{repo}/issues/{number}"));
+        }
+        let is_plain = |c: char| c.is_ascii_alphanumeric() || "-_".contains(c);
+        let is_key = !self.0.is_empty() && self.0.chars().all(is_plain);
+        (is_key && host.is_none()).then(|| format!("https://{site}/browse/{self}"))
+    }
+
+    /// What names the story in a branch of this repo: the key of Jira, only the number for
+    /// an issue of the repo itself, and `owner.repo_12` for one of another repo. No two
+    /// stories have the same, and that of an issue doesn't look like a key of Jira.
+    pub fn in_branch(&self, repo: &str) -> String {
+        let Some((home, number)) = self.issue() else {
+            return self.0.clone();
+        };
+        if home.eq_ignore_ascii_case(repo) {
+            return number.to_string();
+        }
+        // No owner has a dot, so the first one ends it.
+        let home = home.replace('/', ".");
+        let parts: Vec<&str> = home.split('.').collect();
+        let last = parts.len() - 1;
+        // Git takes no two dots in a row, so there is a `_` between them. Where there are
+        // only some of these already, it gets one more, or two repos could share a name.
+        let apart = parts.iter().enumerate().map(|(at, part)| {
+            let is_gap = (1..last).contains(&at) && part.chars().all(|c| c == '_');
+            format!("{part}{}", if is_gap { "_" } else { "" })
+        });
+        format!("{}_{number}", apart.collect::<Vec<_>>().join("."))
     }
 }
 
@@ -74,6 +124,18 @@ pub struct Story {
     /// What somebody has found out about whether it can be started. Only a snapshot has it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mark: Option<Box<StoryMark>>,
+    /// `None` if it isn't from GitHub.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on_github: Option<Box<IssueParts>>,
+}
+
+/// What only an issue on GitHub has.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IssueParts {
+    pub labels: Vec<String>,
+    pub milestone: Option<String>,
+    /// Everybody else that it is assigned to.
+    pub also_assigned: Vec<Person>,
 }
 
 /// Whether a story can be started.

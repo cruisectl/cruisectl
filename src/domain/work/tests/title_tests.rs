@@ -115,6 +115,19 @@ fn a_run_that_only_saw_the_old_title_starts_again() {
     assert_eq!(need(&asks), &Need::CheckNeedsYou("PR title".into()));
 }
 
+/// No agent starts for that one alone, so nothing else would start the checks anew.
+#[test]
+fn a_run_starts_again_although_a_check_of_another_service_failed() {
+    let work = retitled();
+    let sonar = Check {
+        run: None,
+        ..check("sonar", CheckState::Failed)
+    };
+    let facts = with_checks(&work, vec![of_run("PR title", 7, 1), sonar]);
+    let next = told(&work, facts);
+    assert_eq!(looks(&next), Step::Rerun { run: 7, attempt: 1 });
+}
+
 /// Then the user hears which check it is, and not that a run was started too often.
 #[test]
 fn a_run_that_was_started_too_often_does_not_hold_up_the_others() {
@@ -287,7 +300,7 @@ fn a_check_is_about_the_title_if_its_first_error_quotes_all_of_it() {
 #[test]
 fn a_title_that_people_read_is_not_changed() {
     let work = checking(queued());
-    let work = wish(&work, Wish::Sent).work;
+    let work = wish(&work, Wish::Sent(Told::default())).work;
     let next = told(
         &work,
         Facts {

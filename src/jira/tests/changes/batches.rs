@@ -36,7 +36,7 @@ async fn half_a_batch_that_failed_shows_the_truth() {
         .set_sprint(&to_sprint(5..65, None, Some(2)))
         .await;
 
-    let why = "Some issues are locked.";
+    let why = "Some issues are locked. Look at the story in Jira.";
     assert_eq!(refused, Ok(vec![refusal(6, why), refusal(54, why)]));
     assert_eq!(reader.changes()[1]["rankAfterIssue"], "PAY-53");
     assert_eq!(reader.really(None), ["PAY-4", "PAY-6", "PAY-54"]);
@@ -56,7 +56,13 @@ async fn a_story_that_only_lost_its_rank_has_moved() {
         .set_sprint(&to_sprint([1, 2], Some(1), None))
         .await;
 
-    assert_eq!(refused, Ok(vec![refusal(2, "Jira can't rank this now.")]));
+    assert_eq!(
+        refused,
+        Ok(vec![refusal(
+            2,
+            "Jira can't rank this now. Look at the story in Jira."
+        )])
+    );
     assert_eq!(reader.really(None), ["PAY-1", "PAY-4"]);
 }
 
@@ -95,7 +101,10 @@ async fn a_failed_batch_that_cannot_be_checked_is_unknown() {
         .set_sprint(&to_sprint([4, 5, 6], None, Some(2)))
         .await;
 
-    assert_eq!(result, Err(PortError::Other("Odd.".into()).into()));
+    assert_eq!(
+        result,
+        Err(PortError::Other("Odd. Look at the story in Jira.".into()).into())
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -151,7 +160,8 @@ async fn a_change_between_two_batches_is_noticed() {
         .set_sprint(&to_sprint(5..65, None, Some(2)))
         .await;
 
-    let why = "Someone else moved it from the backlog to Sprint 1.";
+    let why = "Someone else moved it from the backlog to Sprint 1. Look at it before you move it \
+        again.";
     assert_eq!(refused, Ok(vec![refusal(60, why)]));
     assert_eq!(reader.really(Some(1)), ["PAY-1", "PAY-2", "PAY-60"]);
 }
@@ -170,8 +180,9 @@ async fn the_same_refusal_again_and_again_ends_it() {
         .set_sprint(&to_sprint(4..14, None, Some(2)))
         .await;
 
-    let why = "Some issues are locked.";
-    let rest = "Not tried, because Jira refused the first 3 stories: Some issues are locked.";
+    let why = "Some issues are locked. Look at the story in Jira.";
+    let rest = "Not tried, because Jira refused the first 3 stories: Some issues are locked. \
+        Look at those in Jira.";
     let tried = (4..7).map(|number| refusal(number, why));
     let others = (7..14).map(|number| refusal(number, rest));
     assert_eq!(refused, Ok(tried.chain(others).collect()));
@@ -189,9 +200,13 @@ async fn the_same_refusal_later_says_so() {
     let change = to_sprint(5..215, None, Some(2));
     let refused = reader.jira.set_sprint(&change).await.expect("some moved");
 
-    let rest = "Not tried, because Jira refused the last 150 stories: Some issues are locked.";
+    let rest = "Not tried, because Jira refused the last 150 stories: Some issues are locked. \
+        Look at those in Jira.";
     assert_eq!(refused.len(), 160);
-    assert_eq!(refused[149], refusal(204, "Some issues are locked."));
+    assert_eq!(
+        refused[149],
+        refusal(204, "Some issues are locked. Look at the story in Jira.")
+    );
     assert_eq!(refused[150], refusal(205, rest));
 }
 
@@ -234,7 +249,7 @@ async fn an_error_tells_which_stories_surely_did_not_move() {
         .set_sprint(&to_sprint([1, 2], Some(1), None))
         .await;
 
-    let why = "Jira can't rank this now.";
+    let why = "Jira can't rank this now. Look at the story in Jira.";
     let failed = planned.expect_err("should be open");
     assert_eq!(failed.error, PortError::Other(why.into()));
     assert_eq!(failed.refused, [refusal(2, why)]);

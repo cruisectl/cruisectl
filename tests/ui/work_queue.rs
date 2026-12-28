@@ -1,7 +1,7 @@
 //! `:queue`, the list of all works of agents.
 
 use cruisectl::domain::work::{Change, Hold, LeftOver, Phase, WorkRequest};
-use cruisectl::domain::{JiraAccount, Snapshot};
+use cruisectl::domain::{BoardId, JiraAccount, Snapshot};
 use cruisectl::protocol::ActionOutcome;
 
 use super::detail_support::{ago, open_tab, show};
@@ -16,7 +16,7 @@ fn opened(s: Snapshot) -> Ui {
 
 fn rows(ui: &Ui) -> Vec<String> {
     let lines = ui.lines();
-    lines[4..lines.len() - 1].to_vec()
+    lines[2..lines.len() - 2].to_vec()
 }
 
 /// The number of the row with this text.
@@ -168,7 +168,7 @@ fn works_of_other_sites_are_there_too() {
     works_in(&mut s)[3].account = Some(JiraAccount {
         site: "other.example.com".into(),
         email: "me@example.com".into(),
-        board: 1,
+        board: BoardId::Jira(1),
     });
     let mut ui = opened(s);
     ui.size = (120, 40);
@@ -226,13 +226,13 @@ fn news_keep_the_cursor_on_its_work() {
 #[test]
 fn the_header_leads_to_the_queue_once_there_is_a_work() {
     let mut ui = Ui::showing(queue());
-    ui.click(" Queue ");
+    ui.click(" Queue 6 ");
     assert!(ui.shows("Waits to begin"), "{}", ui.text());
 
     let mut ui = Ui::showing(real_snapshot());
-    assert!(!ui.shows(" Queue "), "{}", ui.text());
+    assert!(!ui.shows("Queue"), "{}", ui.text());
     ui.command(":queue");
-    assert!(ui.shows(" Queue "), "{}", ui.text());
+    assert!(ui.shows("[Queue]"), "{}", ui.text());
 }
 
 #[test]

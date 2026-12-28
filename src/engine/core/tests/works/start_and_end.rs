@@ -4,8 +4,8 @@ use std::sync::atomic::AtomicBool;
 
 use super::*;
 use crate::domain::work::Step;
-use crate::engine::log::Hidden;
 use crate::paths::{Folders, Paths, Profile};
+use crate::secrets::Hidden;
 
 const LOG_IN: &str = "Log in for agents again.";
 
@@ -172,6 +172,39 @@ async fn works_that_can_not_be_read_are_told() {
     let now = office.until("loaded", |now| now.works.is_some()).await;
     assert_eq!(now.works, Some(Vec::new()));
     assert_eq!(now.problems, ["Could not read 1 work, so it was skipped."]);
+}
+
+/// Its branch doesn't have the title, and the new one would, since the repo isn't public any
+/// more.
+#[tokio::test(start_paused = true)]
+async fn a_story_whose_work_can_not_be_read_is_not_handed_over_again() {
+    let mut office = Office::open(Plan::default()).await;
+    *office.t.fake.is_public.lock().expect("lock") = Some(true);
+    office.begin().await;
+    let old = office.works()[0].branch.clone();
+    office.stop().await;
+    let other = rusqlite::Connection::open(database(&office.t.dir)).expect("open");
+    other
+        .execute_batch("UPDATE works SET id = 'x'")
+        .expect("damage");
+    office.next_engine().await;
+    office.run();
+    office.until("loaded", |now| now.works.is_some()).await;
+    *office.t.fake.is_public.lock().expect("lock") = Some(false);
+
+    let order = office.handing_over();
+    assert_ne!(order.branch, old);
+    let outcome = office
+        .t
+        .engine
+        .work(WorkRequest::Start(Box::new(order)))
+        .await;
+
+    let text = format!("An earlier work on the branch {old} of {REPO} can't be read");
+    assert!(
+        matches!(&outcome, ActionOutcome::Failed(why) if why.starts_with(&text)),
+        "{outcome:?}"
+    );
 }
 
 /// Most users have none, and shouldn't have to wonder about it.

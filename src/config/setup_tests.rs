@@ -86,6 +86,8 @@ fn the_search_folder_may_be_a_repo_itself() {
     assert_eq!(names(&find_repos(root.path(), 3)), ["acme/root"]);
 }
 
+const NO_SECRET: fn() -> io::Result<String> = || unreachable!("no secret is asked for");
+
 struct Home {
     home: TempDir,
 }
@@ -111,17 +113,20 @@ impl Home {
         let target = Target {
             file: &self.file(),
             home: Some(self.home.path()),
+            started_in: None,
+            is_login_open: false,
         };
-        let mut talk = Talk {
+        let mut talk = Lines {
             input: &mut Cursor::new(answers),
             output: &mut output,
+            hidden: &NO_SECRET,
         };
         let jira = ask_account(&mut talk, None);
         let result = jira.and_then(|jira| {
             complete(target.file, target.home, &jira)?;
             let settings = fs::read_to_string(target.file).expect("written");
             let settings = Config::parse(&settings, target.home).expect("loads");
-            add_repos(&target, &settings, &mut talk)
+            add_repos(&target, &settings, &mut talk).map(drop)
         });
         (result, String::from_utf8(output).expect("utf-8"))
     }
@@ -199,29 +204,57 @@ fn a_repo_whose_path_is_no_text_is_left_out() {
     use std::os::unix::ffi::OsStringExt;
     let home = Home::new();
     let odd = std::ffi::OsString::from_vec(b"pay\xe9".to_vec());
-    let odd = home.home.path().join(odd);
-    fs::create_dir(&odd).expect("create");
-    let found = FoundRepo {
-        path: odd,
-        github: "acme/web".into(),
+    let repo = |name: std::ffi::OsString| {
+        let path = home.home.path().join(name);
+        fs::create_dir(&path).expect("create");
+        FoundRepo {
+            path,
+            github: "acme/web".into(),
+        }
     };
-    let mut output = Vec::new();
-    let mut talk = Talk {
-        input: &mut Cursor::new("PAY\n"),
-        output: &mut output,
-    };
-    let target = Target {
-        file: &home.file(),
-        home: Some(home.home.path()),
-    };
+    let (odd, web) = (repo(odd), repo("web".into()));
+    // Beside another repo there is a question which ones to add.
+    for (found, answers, is_saved) in [
+        (vec![odd.clone()], "PAY\n", false),
+        (vec![odd, web], "\nPAY\n", true),
+    ] {
+        let mut output = Vec::new();
+        let mut talk = Lines {
+            input: &mut Cursor::new(answers),
+            output: &mut output,
+            hidden: &NO_SECRET,
+        };
+        let target = Target {
+            file: &home.file(),
+            home: Some(home.home.path()),
+            started_in: None,
+            is_login_open: false,
+        };
 
-    add_found(&target, &Config::default(), &[found], &mut talk).expect("should succeed");
+        add_found(&target, &Config::default(), &found, &mut talk).expect("should succeed");
 
-    let output = String::from_utf8(output).expect("utf-8");
-    let why = "is left out, as its name isn't valid UTF-8. Rename the folder to add it.";
-    assert!(output.contains(why), "{output}");
-    assert!(!output.contains("Jira projects"), "{output}");
-    assert!(!home.file().exists());
+        let output = String::from_utf8(output).expect("utf-8");
+        let why = "is left out, as its name isn't valid UTF-8. Rename the folder to add it.";
+        assert!(output.contains(why), "{output}");
+        assert_eq!(output.contains("Jira projects"), is_saved, "{output}");
+        assert_eq!(home.file().exists(), is_saved);
+    }
+}
+
+/// Else it would keep the disk busy for nobody.
+#[test]
+fn a_search_ends_once_nobody_waits_for_it() {
+    let root = tempfile::tempdir().expect("a folder");
+    for name in ["a", "b", "c"] {
+        fs::create_dir(root.path().join(name)).expect("create");
+    }
+    let asked = std::cell::Cell::new(0);
+    let found = find_repos_while(root.path(), 3, &|| {
+        asked.set(asked.get() + 1);
+        asked.get() < 2
+    });
+    assert!(found.is_empty());
+    assert_eq!(asked.get(), 2);
 }
 
 #[test]
@@ -387,9 +420,10 @@ fn enter_repeats_an_account_that_did_not_work() {
         board: None,
     };
     let mut output = Vec::new();
-    let mut talk = Talk {
+    let mut talk = Lines {
         input: &mut Cursor::new("\nb@example.com\n"),
         output: &mut output,
+        hidden: &NO_SECRET,
     };
 
     let jira = ask_account(&mut talk, Some(&before)).expect("should succeed");
@@ -417,4 +451,41 @@ fn an_empty_answer_skips_the_folder() {
     );
     let text = fs::read_to_string(home.file()).expect("written");
     assert!(Config::parse(&text, None).expect("loads").repos.is_empty());
+}
+
+/// Nobody can tick anything there, so nothing may count as wanted that isn't at first.
+#[test]
+fn lines_of_text_leave_the_ticks_as_they_are() {
+    let mut output = Vec::new();
+    let mut lines = Lines {
+        input: &mut Cursor::new("\n"),
+        output: &mut output,
+        hidden: &NO_SECRET,
+    };
+    let options = ["a".to_string(), "b".to_string()];
+    for (are_ticked, wanted) in [(true, vec![0, 1]), (false, vec![])] {
+        let ticked = lines.tick("Which", &options, are_ticked);
+        assert_eq!(ticked.expect("should succeed"), wanted);
+    }
+}
+
+#[test]
+fn every_question_in_lines_of_text_is_cleaned() {
+    let mut output = Vec::new();
+    let mut lines = Lines {
+        input: &mut Cursor::new("1\n\n1\n"),
+        output: &mut output,
+        hidden: &|| Ok(String::new()),
+    };
+    let odd = "x\u{1b}[2J\u{202e}";
+
+    lines.ask(odd, Some(odd)).expect("asked");
+    lines.agree(odd).expect("asked");
+    lines.secret(odd).expect("asked");
+    lines.choose(odd, &[odd.to_string()]).expect("asked");
+    lines.say(odd).expect("said");
+
+    let output = String::from_utf8(output).expect("utf-8");
+    assert_eq!(output.matches("x[2J").count(), 7, "{output:?}");
+    assert!(!output.contains(['\u{1b}', '\u{202e}']), "{output:?}");
 }

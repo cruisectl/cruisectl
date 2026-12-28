@@ -137,3 +137,42 @@ fn code_shows_what_is_hidden_and_keeps_its_lines() {
     assert_eq!(clean_code(code), shown);
     assert_eq!(clean_code(shown), shown);
 }
+
+#[test]
+fn a_long_text_is_cut_with_a_mark() {
+    // The text, how much of it, and what comes of it: with the mark behind that, and with
+    // the mark in it.
+    let cases = [
+        ("", 3, "", ""),
+        ("abc", 3, "abc", "abc"),
+        ("abcd", 3, "abc…", "ab…"),
+        ("äöü😀", 4, "äöü😀", "äöü😀"),
+        ("äöü😀!", 4, "äöü😀…", "äöü…"),
+        ("abc", 1, "a…", "…"),
+    ];
+    for (text, most, behind, within) in cases {
+        assert_eq!(cut_after(text, most), behind, "{text}");
+        assert_eq!(cut_to(text, most), within, "{text}");
+    }
+}
+
+#[test]
+fn a_mark_of_several_words_counts_too() {
+    let mark = " [cut]";
+    assert_eq!(cut_with("12345678", 8, mark), ("12345678".into(), false));
+    assert_eq!(cut_with("123456789", 8, mark), ("12 [cut]".into(), true));
+    // There is always a mark, even without room for it.
+    assert_eq!(cut_with("123456789", 3, mark), (mark.into(), true));
+}
+
+#[test]
+fn what_is_left_of_codes_for_colors_goes() {
+    for (text, expected) in [
+        ("a\u{1b}[31mb\u{1b}[0m c", "ab c"),
+        ("a\u{1b}[1;38:5:9m\u{1b}[Kb\u{1b}(B\u{1b}[m", "ab"),
+        // Others can end with the first letter of a word.
+        ("\u{1b}[31ghp (B [", "[31ghp (B ["),
+    ] {
+        assert_eq!(without_colors(&clean(text)), expected);
+    }
+}

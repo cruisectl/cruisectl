@@ -1,14 +1,18 @@
 //! A folder with a fake program in it, and what the program wrote down.
 
+use std::collections::VecDeque;
 use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use async_trait::async_trait;
 use rustix::process::{Pid, test_kill_process};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
+use super::super::local::LocalError;
 use super::super::*;
 
 const SCRIPT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/src/ai/tests/fake.sh");
@@ -23,14 +27,16 @@ pub enum Kind {
     Copilot,
     OpenCode1,
     OpenCode2,
+    Codex,
 }
 
 impl Kind {
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 5] = [
         Self::Claude,
         Self::Copilot,
         Self::OpenCode1,
         Self::OpenCode2,
+        Self::Codex,
     ];
 
     pub fn program(self) -> Program {
@@ -38,6 +44,7 @@ impl Kind {
             Self::Claude => Program::Claude,
             Self::Copilot => Program::Copilot,
             Self::OpenCode1 | Self::OpenCode2 => Program::OpenCode,
+            Self::Codex => Program::Codex,
         }
     }
 }
@@ -49,6 +56,39 @@ pub struct Fake {
     _folder: Option<TempDir>,
     variables: Vec<(String, String)>,
     pub limits: Limits,
+    pub ollama: Arc<FakeOllama>,
+}
+
+/// An Ollama that has every model on this computer, unless it says something else.
+#[derive(Default)]
+pub struct FakeOllama {
+    /// The answers in their order. The last one stays.
+    pub says: Mutex<VecDeque<Result<(), LocalError>>>,
+    pub asked: Mutex<Vec<(u16, String)>>,
+}
+
+impl FakeOllama {
+    pub fn say(&self, answers: &[Result<(), LocalError>]) {
+        *self.says.lock().expect("lock") = answers.iter().cloned().collect();
+    }
+
+    pub fn asked(&self) -> Vec<(u16, String)> {
+        self.asked.lock().expect("lock").clone()
+    }
+}
+
+#[async_trait]
+impl Models for FakeOllama {
+    async fn runs_here(&self, port: u16, name: &str) -> Result<(), LocalError> {
+        self.asked.lock().expect("lock").push((port, name.into()));
+        let mut says = self.says.lock().expect("lock");
+        let answer = if says.len() > 1 {
+            says.pop_front()
+        } else {
+            says.front().cloned()
+        };
+        answer.unwrap_or(Ok(()))
+    }
 }
 
 impl Fake {
@@ -76,10 +116,12 @@ impl Fake {
             variables: Vec::new(),
             limits: Limits {
                 answer: PATIENCE,
+                here: PATIENCE,
                 status: PATIENCE,
                 interrupt: Duration::from_millis(200),
                 terminate: Duration::from_millis(200),
             },
+            ollama: Arc::default(),
         }
     }
 
@@ -107,7 +149,18 @@ impl Fake {
             }
             Kind::OpenCode2 => {
                 self.reply("--version", "opencode v2.6.7\n");
+                self.reply("debug-config", &sources(&json!({})));
                 self.reply("auth-list", r#"[{"id": "a", "connections": [{}]}]"#);
+            }
+            Kind::Codex => {
+                self.reply("--version", "codex-cli 0.180.0\n");
+                self.reply("login-status", "Logged in using ChatGPT\n");
+                let off =
+                    codex::switched_off().map(|name| format!("{name}  under development  false\n"));
+                self.reply(
+                    "features-list",
+                    &format!("undo  removed  true\n{}", off.collect::<String>()),
+                );
             }
         }
     }
@@ -148,13 +201,15 @@ impl Fake {
                 .map(|(name, value)| (name.into(), value.into()))
                 .collect(),
             folder: self.path("runs"),
+            company: self.path("etc"),
             limits: self.limits,
+            models: self.ollama.clone(),
         }
     }
 
     pub fn choice(&self) -> Choice {
         let model = match self.kind {
-            Kind::Claude | Kind::Copilot => None,
+            Kind::Claude | Kind::Copilot | Kind::Codex => None,
             Kind::OpenCode1 | Kind::OpenCode2 => Some("ollama/qwen3:8b".into()),
         };
         Choice {
@@ -199,6 +254,12 @@ impl Fake {
                 json!({"type": "text", "part": {"type": "text", "text": text}}),
                 json!({"type": "step_finish", "part": {"reason": "stop"}}),
             ]),
+            Kind::Codex => lines(&[
+                json!({"type": "turn.started"}),
+                json!({"type": "error", "message": "Reconnecting... 2/5 (401 Unauthorized)"}),
+                json!({"type": "item.completed", "item": {"type": "agent_message", "text": text}}),
+                json!({"type": "turn.completed", "usage": {"input_tokens": 1}}),
+            ]),
         }
     }
 
@@ -213,6 +274,13 @@ impl Fake {
                 json!({"type": "session.error", "data": {"message": message}}),
                 json!({"type": "result", "exitCode": 1}),
             ]),
+            Kind::Codex => {
+                let error = json!({ "message": message });
+                lines(&[
+                    json!({"type": "error", "message": message}),
+                    json!({"type": "turn.failed", "error": error}),
+                ])
+            }
             Kind::OpenCode1 => {
                 let error = json!({"name": "UnknownError", "data": {"message": message}});
                 lines(&[json!({ "type": "error", "error": error })])
@@ -252,6 +320,7 @@ impl Fake {
             Kind::Copilot => "No authentication information found.",
             Kind::OpenCode1 => "Invalid API key",
             Kind::OpenCode2 => "Unauthorized",
+            Kind::Codex => "unexpected status 401 Unauthorized: Incorrect API key provided",
         }
     }
 
@@ -278,6 +347,18 @@ impl Fake {
             .map(|pid| pid.parse().expect("a number"));
         pids.filter(|pid| is_running(*pid)).count()
     }
+}
+
+/// How version 2 lists its settings, with those of an organization.
+pub fn sources(organization: &Value) -> String {
+    let folder = "/etc/opencode";
+    json!([
+        {"type": "directory", "path": "/tmp/settings"},
+        {"type": "document", "info": {"share": "disabled"}},
+        {"type": "document", "path": format!("{folder}/opencode.json"), "info": organization},
+        {"type": "directory", "path": folder},
+    ])
+    .to_string()
 }
 
 fn lines(events: &[Value]) -> String {

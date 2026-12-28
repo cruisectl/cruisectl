@@ -188,10 +188,21 @@ fn a_link_that_was_refused_leaves_the_form_as_it_was() {
 #[test]
 fn a_guess_is_marked_as_one() {
     for (link, story, text) in [
-        (Link::Guess, Some(142), "PAY-142 ?   only its text names it"),
+        (Link::Guess, Some(142), "PAY-142 ~   only its text names it"),
         (Link::Manual, Some(142), "PAY-142, linked by you"),
         (Link::Manual, None, "None, as you said"),
         (Link::None, None, "None that it names"),
+        (Link::Closes, Some(142), "PAY-142, which it closes"),
+        (
+            Link::Number,
+            Some(142),
+            "PAY-142 ~   only the number in its branch fits",
+        ),
+        (
+            Link::Unread,
+            None,
+            "None found, but GitHub didn't tell what it closes",
+        ),
     ] {
         let ui = tab(linked(link, story, &[]), pr(88), "1");
         assert!(ui.shows(text), "{link:?}\n{}", ui.text());

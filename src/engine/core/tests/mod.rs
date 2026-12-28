@@ -12,6 +12,7 @@ mod fake;
 mod fake_hands;
 mod github;
 mod hanging_disk;
+mod issues;
 mod kanban;
 mod kept;
 mod last;
@@ -22,6 +23,7 @@ mod log;
 mod login;
 mod long_log;
 mod missing;
+mod muting;
 mod news;
 mod not_yet;
 mod noted;
@@ -36,8 +38,11 @@ mod questions;
 mod races;
 mod random;
 mod refused_undo;
+mod report;
+mod rules;
 mod shape;
 mod silence;
+mod slides;
 mod slow_disk;
 mod sprint_guards;
 mod sprints;
@@ -74,9 +79,14 @@ use crate::protocol::UndoOffer;
 use crate::store::Store;
 
 const LISTS: [Option<u64>; 3] = [None, Some(42), Some(43)];
-const OFFLINE: &str = "You're offline. Nothing was changed.";
+/// In a form, where no key syncs.
+const OFFLINE_IN_FORM: &str = "You're offline, so nothing was sent. Check your connection. \
+    cruisectl looks for Jira by itself, so try again in a moment.";
+const OFFLINE: &str = "You're offline. Nothing was changed. Check your connection and sync, \
+    then try again.";
 const NOTHING_TO_UNDO: &str = "Nothing to undo.";
-const UNDO_GONE: &str = "This change can't be undone any more. Nothing was undone.";
+const UNDO_GONE: &str = "This change can't be undone any more. Nothing was undone. If you still \
+    want that, change it back yourself.";
 
 struct Setup {
     engine: Engine,

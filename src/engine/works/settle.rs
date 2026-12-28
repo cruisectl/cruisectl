@@ -2,11 +2,11 @@
 
 use super::findings::Findings;
 use crate::clean::{clean, clean_code, clean_lines};
-use crate::domain::review::{AiFinding, Decision, FindingState, Place, Said};
+use crate::domain::review::{AiFinding, Decision, FindingPlace, FindingState, Said};
 use crate::domain::weakened::{ControlFile, Controls, LinePart, SeenChange, WeakChange, Weakened};
 use crate::domain::work::{
-    AskedChange, AskedPoint, Dispute, Hold, Need, Open, PersonsAnswer, PersonsAnswers, ToSettle,
-    Unsettled, WeakId,
+    AskedChange, AskedPoint, Dispute, Echo, Hold, Need, Open, PersonsAnswer, PersonsAnswers,
+    RefusedNote, ToSettle, Unsettled, WeakId,
 };
 use crate::store::{Loaded, Note, SavedWork};
 
@@ -26,6 +26,9 @@ pub(super) fn to_settle(saved: &SavedWork, notes: &Loaded<Note>) -> Option<ToSet
             Unsettled::Weakened(asked.collect())
         }
         Some(Hold::Needs(Need::Disputed(points))) => Unsettled::Disputed(dispute(points)),
+        Some(Hold::Needs(Need::NotesRefused(_))) => {
+            Unsettled::Notes(work.refused_notes.iter().map(safe_note).collect())
+        }
         _ if !wrong_words.is_empty() => Unsettled::WrongWords(dispute(&wrong_words)),
         _ => return None,
     };
@@ -80,6 +83,16 @@ fn safe_file(file: &ControlFile) -> ControlFile {
     file
 }
 
+/// The ID and the note stay as they are, since the answer names them. The UI cleans what it
+/// shows of them.
+fn safe_note(refused: &RefusedNote) -> RefusedNote {
+    let reason = refused.reason.as_deref().map(clean);
+    RefusedNote {
+        reason: reason.filter(|reason| !reason.trim().is_empty()),
+        ..refused.clone()
+    }
+}
+
 /// What was saved can be damaged, so nobody trusts that it was cleaned before.
 fn safe_dispute(dispute: Dispute) -> Dispute {
     let points = dispute.points.into_iter().map(|asked| AskedPoint {
@@ -89,6 +102,11 @@ fn safe_dispute(dispute: Dispute) -> Dispute {
         answers: PersonsAnswers {
             shown: asked.answers.shown.iter().map(safe_answer).collect(),
             ..asked.answers
+        },
+        echo: Echo {
+            bot: asked.echo.bot.as_deref().map(clean),
+            stranger: asked.echo.stranger.as_deref().map(clean),
+            editor: asked.echo.editor.as_deref().map(clean),
         },
         ..asked
     });
@@ -104,7 +122,8 @@ fn safe_answer(answer: &PersonsAnswer) -> PersonsAnswer {
     PersonsAnswer {
         name: clean(&answer.name),
         text: clean_lines(&answer.text),
-        who: answer.who,
+        editor: answer.editor.as_deref().map(clean),
+        ..*answer
     }
 }
 
@@ -112,9 +131,10 @@ fn safe_answer(answer: &PersonsAnswer) -> PersonsAnswer {
 fn safe_finding(finding: AiFinding) -> Option<AiFinding> {
     let safe = |said: &Said| Said::of(said.as_str());
     Some(AiFinding {
-        words: safe(&finding.words)?,
+        // It can be a comment, which can be longer than what our reviewer writes.
+        words: Said::of_comment(finding.words.as_str(), false)?,
         more: finding.more.as_ref().and_then(safe),
-        place: finding.place.map(|place| Place {
+        place: finding.place.map(|place| FindingPlace {
             path: clean_code(&place.path),
             ..place
         }),

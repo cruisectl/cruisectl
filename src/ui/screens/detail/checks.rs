@@ -1,5 +1,6 @@
 //! The runs with their jobs, the failed ones first.
 
+use crate::ui::signs;
 use std::collections::BTreeSet;
 
 use ratatui::style::Style;
@@ -9,17 +10,38 @@ use super::Context;
 use super::doc::{Doc, GAP};
 use super::shorten::Long;
 use super::subject::{NoChecks, Subject};
-use super::words::{age, count, duration, run_event, run_mark};
+use super::words::{NOT_READ, age, count, duration, run_event, run_mark, step_text};
 use crate::domain::{Check, Gap, Job, MergeBlock, MergeState, Pr, Run, RunState};
-use crate::ui::screens::looks::{Looks, Reason, failure_of, missing_jobs, reasons};
+use crate::ui::screens::looks::{Looks, Reason, deployments_of, failure_of, missing_jobs, reasons};
+use crate::ui::screens::new_there;
 use crate::ui::text::{clean, pad, width};
+use crate::ui::theme::Tone;
 
 /// How much of a log is shown.
 const LOG_LINES: usize = 20;
+const INDENT: &str = "  ";
 
 /// The name of the part that holds a run.
 pub fn part(id: u64) -> String {
     format!("run {id}")
+}
+
+/// Each has a part of its own, so that a reason can lead there.
+pub fn part_of_job(run: u64, job: u64) -> String {
+    format!("{} job {job}", part(run))
+}
+
+/// The run of any of its parts.
+pub fn run_of(part: &str) -> Option<u64> {
+    part.strip_prefix("run ")?.split(' ').next()?.parse().ok()
+}
+
+pub fn part_of_missing(name: &str) -> String {
+    format!("missing {name}")
+}
+
+pub fn part_of_other(name: &str) -> String {
+    format!("other {name}")
 }
 
 pub fn draw(doc: &mut Doc, subject: &Subject, pr: &Pr, looks: &Looks, context: &Context) {
@@ -30,7 +52,7 @@ pub fn draw(doc: &mut Doc, subject: &Subject, pr: &Pr, looks: &Looks, context: &
     }
     if current.is_empty() && others.is_empty() {
         doc.note(match subject.no_checks(pr) {
-            NoChecks::Unread => "Not read yet.",
+            NoChecks::Unread => NOT_READ,
             NoChecks::NoneRan => "No checks ran yet.",
             NoChecks::NoneFound => "None among the newest runs. Look on GitHub.",
         });
@@ -73,7 +95,8 @@ fn draw_missing(doc: &mut Doc, pr: &Pr) {
     doc.part("missing");
     doc.heading("Required, but not started", "Find out what they wait for");
     for name in names {
-        let symbol = Span::styled("○ ", doc.theme.warning());
+        doc.part(part_of_missing(name));
+        let symbol = Span::styled(format!("{} ", signs::WAITS), doc.theme.sign(Tone::Quiet));
         doc.line_with(vec![symbol], Long::text(Span::raw(clean(name))), Vec::new());
     }
     doc.gap();
@@ -83,9 +106,10 @@ fn draw_missing(doc: &mut Doc, pr: &Pr) {
 fn draw_others(doc: &mut Doc, mut checks: Vec<Check>, context: &Context) {
     checks.sort_by_key(|check| urgency(check.state.into()));
     for check in checks {
+        doc.part(part_of_other(&check.name));
         let mark = run_mark(check.state.into(), context.theme);
-        let symbol = Span::styled(format!("{} ", mark.symbol), mark.style);
-        let word = Span::styled(format!("{GAP}{}", mark.word), mark.style);
+        let symbol = mark.sign();
+        let word = Span::styled(format!("{GAP}{}", mark.word), mark.word_style);
         let by = event(doc, check.event.as_deref().unwrap_or_default());
         let at = check.at.map(|at| format!("{GAP}{}", age(context.now, at)));
         let at = at.map(|at| doc.dim(at));
@@ -107,14 +131,18 @@ fn draw_runs(doc: &mut Doc, mut runs: Vec<&Run>, looks: Option<&Looks>, context:
 pub fn draw_run(doc: &mut Doc, run: &Run, looks: Option<&Looks>, context: &Context) {
     doc.part(part(run.id));
     let mark = run_mark(run.state, context.theme);
-    let symbol = Span::styled(format!("{} ", mark.symbol), mark.style);
+    let symbol = mark.sign();
     let name = Span::styled(clean(&run.workflow), context.theme.title());
-    let word = Span::styled(format!("{GAP}{}", mark.word), mark.style);
+    let word = Span::styled(format!("{GAP}{}", mark.word), mark.word_style);
     let at = doc.dim(format!("{GAP}{}", age(context.now, run.at)));
     let after = [word].into_iter().chain(event(doc, &run.event));
     doc.line_with(vec![symbol], Long::text(name), after.chain([at]).collect());
     if run.state == RunState::WaitingForApproval {
         draw_approval(doc, run);
+        if let Some(looks) = looks {
+            draw_new_there(doc, run, looks, context);
+        }
+        doc.gap();
     }
 
     if run.jobs.is_none() {
@@ -127,12 +155,14 @@ pub fn draw_run(doc: &mut Doc, run: &Run, looks: Option<&Looks>, context: &Conte
     let names = names.max().unwrap_or(0).min(context.width / 2);
     let (failed, others) = jobs.split_at(failed);
     for job in failed {
+        doc.part(part_of_job(run.id, job.id));
         draw_job(doc, job, names);
     }
     if let Some(looks) = looks.filter(|_| run.state.has_failed()) {
         draw_failure(doc, run, looks, context);
     }
     for job in others {
+        doc.part(part_of_job(run.id, job.id));
         draw_job(doc, job, names);
     }
 }
@@ -154,7 +184,25 @@ fn draw_approval(doc: &mut Doc, run: &Run) {
         format!("Waits for your approval to run {}.", names.join(", "))
     };
     doc.wrapped(Span::raw("  "), &text, doc.theme.warning());
-    doc.gap();
+}
+
+/// What each environment that waits would get.
+fn draw_new_there(doc: &mut Doc, run: &Run, looks: &Looks, context: &Context) {
+    if let Some((state, style)) = looks.state(&deployments_of(run), context.now, context.theme) {
+        doc.gap();
+        doc.wrapped(Span::raw("  "), &state, style);
+    }
+    let waiting = looks.deployments(run).map(|found| &found.waiting[..]);
+    let columns = context.width.saturating_sub(INDENT.len());
+    for its in waiting.unwrap_or_default() {
+        doc.gap();
+        let new = new_there::text(its, context.now, columns, context.theme);
+        for line in new.about.into_iter().chain(new.commits) {
+            let style = line.style;
+            let spans = line.spans.into_iter().map(|span| span.patch_style(style));
+            doc.line([Span::raw(INDENT)].into_iter().chain(spans).collect());
+        }
+    }
 }
 
 fn draw_job(doc: &mut Doc, job: &Job, names: usize) {
@@ -163,7 +211,10 @@ fn draw_job(doc: &mut Doc, job: &Job, names: usize) {
     let outcome = match (job.seconds, job.state) {
         (Some(seconds), _) => doc.dim(duration(seconds)),
         (None, RunState::Passed) => Span::raw(""),
-        (None, _) => Span::styled(mark.word, mark.style),
+        (None, _) => {
+            let word = step_text(job).unwrap_or_else(|| mark.word.into());
+            Span::styled(word, mark.word_style)
+        }
     };
     doc.line(vec![
         Span::styled(format!("  {} ", mark.symbol), mark.style),

@@ -1,8 +1,8 @@
 //! `:ai` without a note: the stories that an AI suggests.
 
 use cruisectl::domain::{
-    AiIdea, AiIdeas, AiNote, AiRequest, AiResult, AiTarget, JiraAccount, StoryAnswer, StoryKey,
-    StoryRequest, Unsaved, UnsavedStage,
+    AiIdea, AiIdeas, AiNote, AiRequest, AiResult, AiTarget, BoardId, JiraAccount, StoryAnswer,
+    StoryKey, StoryRequest, Unsaved, UnsavedStage,
 };
 use cruisectl::protocol::ToUi;
 use cruisectl::ui::app::Effect;
@@ -153,6 +153,7 @@ fn a_question_before_the_writing_takes_the_place_of_the_box() {
         program: "claude".into(),
         provider: None,
         services: Vec::new(),
+        secrets: Vec::new(),
     };
     let question = "May Claude Code write stories for PAY?".into();
     answer(
@@ -244,6 +245,7 @@ fn a_question_leaves_an_unsaved_pick_in_the_box() {
         program: "claude".into(),
         provider: None,
         services: Vec::new(),
+        secrets: Vec::new(),
     };
     let question = "May Claude Code write stories for PAY?".into();
     let unsaved = vec![notes[1].id];
@@ -272,7 +274,7 @@ fn suggestions_go_when_the_account_changes() {
     data.account = Some(JiraAccount {
         site: "other.atlassian.net".into(),
         email: "alex@example.com".into(),
-        board: 1,
+        board: BoardId::Jira(1),
     });
     ui.app.on_message(ToUi::Snapshot(Box::new(data)));
     assert!(!ui.shows("The AI suggests"));

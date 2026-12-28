@@ -1,5 +1,6 @@
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::io::Cursor;
+use std::os::unix::fs::OpenOptionsExt;
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
@@ -9,7 +10,7 @@ use tokio::sync::oneshot;
 
 use super::*;
 use crate::cli::Cli;
-use crate::config::JiraConfig;
+use crate::config::{JiraConfig, TokenFrom};
 use crate::github::tests::{no_gh, web as web_to};
 use crate::github::{Gh, connect_as, fake as github};
 use crate::jira::fake::data::Data;
@@ -38,6 +39,10 @@ pub(super) struct World {
     pub github: Server<github::Fake>,
     /// The token that `gh` has. Without one, it isn't installed.
     pub gh: Option<&'static str>,
+    /// The other programs that are installed.
+    pub programs: Vec<&'static str>,
+    /// Every login that was tried at GitHub.
+    pub tried: RefCell<Vec<TokenFrom>>,
 }
 
 /// A service that runs beside the commands, which bring their own runtime.
@@ -139,6 +144,8 @@ impl World {
             jira: Server::of_jira(),
             github: Server::of_github(),
             gh: None,
+            programs: Vec::new(),
+            tried: RefCell::default(),
         }
     }
 
@@ -156,12 +163,23 @@ impl World {
         let args = std::iter::once("cruisectl").chain(args.iter().copied());
         let cli = Cli::try_parse_checked(args).expect("should parse");
         let flags = profile_of(&cli).expect("a valid name").flags();
-        self.with(flags, input, |context| dispatch(&cli, context))
+        self.with(flags, input, |context| dispatch(&cli, context).map(drop))
     }
 
     /// Does something with everything that a command gets.
     pub fn with(
         &self,
+        flags: String,
+        input: &str,
+        work: impl FnOnce(&mut Context) -> Result<(), String>,
+    ) -> Outcome {
+        self.with_talk(None, flags, input, work)
+    }
+
+    /// The same with something else than lines of text for the setup.
+    pub fn with_talk(
+        &self,
+        talk: Option<&mut dyn Talk>,
         flags: String,
         input: &str,
         work: impl FnOnce(&mut Context) -> Result<(), String>,
@@ -179,7 +197,8 @@ impl World {
             (key == name).then(|| value.to_string())
         };
         let web = || Ok(Web::to_fake(&self.jira.fake));
-        let github = |wanted| -> Connecting {
+        let github = |wanted: Wanted| -> Connecting {
+            self.tried.borrow_mut().push(wanted.from);
             let (fake, gh) = (self.github.fake.clone(), self.gh);
             Box::pin(async move {
                 let gh = gh.map_or_else(no_gh, |token| {
@@ -196,12 +215,15 @@ impl World {
             paths: &self.paths(),
             flags,
             home: Some(self.temp.path()),
+            started_in: None,
+            programs: self.installed(),
             interactive: self.interactive,
             // So that no test opens the UI.
             has_screen: false,
             input: &mut input,
             output: &mut output,
             hidden: &hidden,
+            other_talk: talk.map(|talk| talk as &mut dyn Talk),
             store: self.keyring.clone().unwrap_or(self.store.clone()),
             keyring_limit: self.keyring_limit,
             tell_limit: self.tell_limit,
@@ -215,6 +237,19 @@ impl World {
             output: String::from_utf8(output).expect("utf-8"),
             hidden_reads: reads.get(),
         }
+    }
+
+    /// Only looks like these programs, so nobody can start them.
+    fn installed(&self) -> Environment {
+        let bin = self.temp.path().join("bin");
+        std::fs::create_dir_all(&bin).expect("create");
+        for program in self.programs.iter().chain(self.gh.map(|_| &"gh")) {
+            let mut file = std::fs::File::options();
+            let file = file.create(true).append(true).mode(0o755);
+            file.open(bin.join(program)).expect("create");
+        }
+        let path = ("PATH".into(), bin.into_os_string());
+        std::iter::once(path).collect()
     }
 
     pub fn save(&self, token: &str) {
@@ -375,6 +410,21 @@ fn demo_mode_asks_for_nothing() {
         assert_eq!(outcome.hidden_reads, 0);
     }
     assert!(!world.paths().config_file.exists());
+}
+
+#[test]
+fn the_work_opens_in_the_same_profile_and_the_demo_in_none() {
+    let args = ["cruisectl", "--profile", "work", "setup"];
+    let cli = Cli::try_parse_checked(args).expect("should parse");
+
+    let work = what_follows(&cli, Next::Work).expect("the UI");
+    assert_eq!(work.profile.as_deref(), Some("work"));
+    assert!(!work.demo && work.command.is_none());
+
+    let demo = what_follows(&cli, Next::Demo).expect("the demo");
+    assert!(demo.demo && demo.profile.is_none() && demo.command.is_none());
+
+    assert!(what_follows(&cli, Next::End).is_none());
 }
 
 #[test]

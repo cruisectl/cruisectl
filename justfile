@@ -4,10 +4,12 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 
 rust_version := `sed -n 's/^rust-version = "\(.*\)"$/\1/p' Cargo.toml`
 
-coverage_rules := "--fail-under-lines 90 --ignore-filename-regex 'src/main\\.rs$'"
+# Without `--workspace` the report leaves out the inner crates, and says nothing.
+coverage_rules := "--workspace --fail-under-lines 90 --ignore-filename-regex 'src/main\\.rs$'"
 coverage_target := "target/llvm-cov-target"
 coverage_parts := "target/coverage-parts"
 coverage_programs := coverage_parts / "programs.tar.zst"
+unused_target := "target/unused-build"
 
 # List the recipes
 default:
@@ -99,6 +101,57 @@ coverage-report: (need "cargo-llvm-cov" "cargo install --locked cargo-llvm-cov")
     tar --extract --zstd --file {{ coverage_programs }}
     cp "${parts[@]}" {{ coverage_target }}/
     cargo llvm-cov report {{ coverage_rules }}
+
+# The compiler finds unused code only where nobody outside could use it, and the
+# tests need most modules to be public. So this checks a copy of the files with a
+# `lib.rs` that opens nothing but `main`. The crates in `crates/` become modules of
+# the copy, since a crate of its own counts all that is public as used. For Cargo the
+# copy is the same package, so it has a build folder of its own: in the usual one, the
+# next `cargo check` would take over the result. It is no gate: some code is there
+# before its screen. What only tests use is in the list too, but no implementations of
+# traits. One place can stand for several functions or fields, and the compiler doesn't
+# always name them.
+
+# List code that the program can't reach
+unused:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    copy=target/unused
+    rm -rf "$copy"
+    mkdir -p "$copy"
+    find "$PWD" -mindepth 1 -maxdepth 1 ! -name target ! -name src ! -name .git -exec ln -s -t "$copy" {} +
+    cp -r src "$copy/src"
+    mkdir "$copy/src/crates"
+    modules=() places=()
+    for manifest in crates/*/Cargo.toml; do
+        folder=$(dirname "$manifest")
+        name=$(sed -n 's/^name = "\(.*\)"$/\1/p' "$manifest" | head -n 1 | tr - _)
+        inner=$copy/src/crates/$name
+        cp -r "$folder/src" "$inner"
+        find "$inner" -name '*.rs' -exec sed -i -E "s/\bcrate::/crate::crates::$name::/g" {} +
+        mv "$inner/lib.rs" "$inner/mod.rs"
+        modules+=("$name")
+        places+=(-e "s|^src/crates/$name/mod\.rs|$folder/src/lib.rs|" -e "s|^src/crates/$name/|$folder/src/|")
+    done
+    for name in "${modules[@]}"; do
+        find "$copy/src" -name '*.rs' -exec sed -i -E "s/(^|[^:[:alnum:]_])(::)?$name\b/\1crate::crates::$name/g" {} +
+    done
+    {
+        echo '#![allow(unused)]'
+        echo '#![warn(dead_code)]'
+        echo 'extern crate self as cruisectl;'
+        echo 'pub mod program { include!("main.rs"); pub fn start() { main(); } }'
+        echo "mod crates { $(printf 'pub mod %s; ' "${modules[@]}")}"
+        sed -E 's/^pub mod /mod /' src/lib.rs
+    } > "$copy/src/lib.rs"
+    log=$copy/log.txt
+    echo "Checking all of the code. This takes a few minutes the first time."
+    cargo check --locked --lib --message-format short --manifest-path "$copy/Cargo.toml" \
+        --target-dir "{{ unused_target }}" 2> "$log" || { cat "$log"; exit 1; }
+    sed -nE 's/^(src\/[^ ]+): warning: (.*)$/\1 \2/p' "$log" | sed "${places[@]}" | sort -V | tee "$copy/list.txt"
+    echo
+    echo "$(wc -l < "$copy/list.txt") places that the program can't reach, by folder:"
+    sed -E 's/^((src|crates)\/[^/:.]+).*/\1/' "$copy/list.txt" | sort | uniq -c | sort -rn
 
 # If cargo-machete cannot read a manifest, it only prints that and is content.
 

@@ -5,11 +5,8 @@ use std::sync::Arc;
 use tokio::task::spawn_blocking;
 use tokio_util::sync::CancellationToken;
 
-use super::claude::Claude;
-use super::copilot::{self, Copilot};
-use super::open_code::OpenCode;
 use super::prompt::{draft, judge};
-use super::talk::{Talk, agreed};
+use super::talk::{Talk, agreed, agreed_place, place};
 use super::{AiError, Answer, Choice, Host, Job, Program, Reply, Writer};
 
 /// Asks the chosen program, and never another one.
@@ -25,7 +22,7 @@ pub async fn run(
     let names = agreed(host, choice, writer.as_ref())?;
     talk.pass(&names);
     let left_out = host.environment.left_out(program, &names);
-    match answer(&writer, &talk, job).await {
+    match answer(&writer, &mut talk, choice, job).await {
         Ok(answer) => Ok(Reply { answer, left_out }),
         Err(AiError::NotLoggedIn { .. }) => Err(not_logged_in(host, program, left_out)),
         Err(error) => Err(error),
@@ -33,17 +30,22 @@ pub async fn run(
 }
 
 fn not_logged_in(host: &Host, program: Program, left_out: Vec<&'static str>) -> AiError {
-    match program {
-        Program::Copilot => AiError::LogInOnce {
+    match program.about().login_for_us {
+        Some(command) => AiError::LogInOnce {
             program,
-            command: copilot::login_command(host),
+            command: command(host),
             left_out,
         },
-        _ => AiError::NotLoggedIn { program, left_out },
+        None => AiError::NotLoggedIn { program, left_out },
     }
 }
 
-async fn answer(writer: &Arc<dyn Writer>, talk: &Talk<'_>, job: &Job) -> Result<Answer, AiError> {
+async fn answer(
+    writer: &Arc<dyn Writer>,
+    talk: &mut Talk<'_>,
+    choice: &Choice,
+    job: &Job,
+) -> Result<Answer, AiError> {
     let mut answers = vec![talk.ask(&writer.version()).await?];
     while let Some(question) = writer.question(&answers)? {
         answers.push(talk.ask(&question).await?);
@@ -52,6 +54,13 @@ async fn answer(writer: &Arc<dyn Writer>, talk: &Talk<'_>, job: &Job) -> Result<
     let mut text = None;
     for _ in 0..2 {
         let launch = writer.command(job, &answers, problem.as_deref())?;
+        // Another model can have got the same name since the user agreed.
+        let place = place(talk, writer.as_ref(), &answers).await?;
+        if agreed_place(place.as_ref(), choice).is_err() {
+            let model = choice.model.clone().unwrap_or_default();
+            return Err(AiError::Moved { model });
+        }
+        talk.wait_for(place.as_ref());
         let output = talk.start(&launch).await?;
         let (writer, shape) = (Arc::clone(writer), job.shape.clone());
         // A long or hostile answer takes a moment, and the engine goes on.
@@ -77,15 +86,11 @@ pub(super) fn writer(host: &Host, choice: &Choice) -> Result<Arc<dyn Writer>, Ai
     if !choice.allowed.contains(&choice.program) {
         return Err(AiError::NotAllowed(choice.program));
     }
-    let model = choice.model.clone();
-    if let Some(name) = model.as_ref().filter(|name| !is_model(name)) {
+    if let Some(name) = choice.model.as_ref().filter(|name| !is_model(name)) {
         return Err(AiError::BadModel(name.clone()));
     }
-    Ok(match choice.program {
-        Program::Claude => Arc::new(Claude { model }),
-        Program::Copilot => Arc::new(Copilot::new(host, model)?),
-        Program::OpenCode => Arc::new(OpenCode::new(host, choice)?),
-    })
+    let writer = choice.program.about().writer;
+    writer.ok_or(AiError::NoWriter(choice.program))?(host, choice)
 }
 
 /// The name becomes a part of an argument and of a configuration.

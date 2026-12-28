@@ -2,17 +2,21 @@
 
 use super::super::settings::copilot_effort;
 use super::Live;
-use crate::agent::live::{Brief, INSTRUCTIONS, LiveError, check_model};
+use super::prepare::preparing;
+use crate::agent::live::{Brief, INSTRUCTIONS, LiveError};
+use crate::agent::{check_model, check_program};
 use crate::ai::Program;
 use crate::clean::clean;
 use crate::config::{Config, RepoConfig};
 use crate::domain::{
-    AgentKind, AgentOffer, AgentRepo, Alone, ByItself, JiraAccount, Story, StoryDetails, StoryKey,
+    AgentKind, AgentOffer, AgentRepo, Alone, ByItself, JiraAccount, Preparing, Story, StoryDetails,
+    StoryKey,
 };
 use crate::engine::Engine;
 use crate::engine::hosting::Host;
 use crate::engine::hosting::requests::{
-    agent_of, branch_of, folders_of, is_for, is_missing, missing_for, model_of, repo_for, repos_of,
+    agent_of, branch_of, folders_of, is_for, is_missing, may_work, missing_for, model_of,
+    named_agent, repo_for, repos_of,
 };
 use crate::engine::hosting::reviewer::review_after;
 use crate::engine::text::missing;
@@ -46,6 +50,7 @@ impl Engine {
         account: Option<&JiraAccount>,
         key: &StoryKey,
     ) -> Result<Offer, String> {
+        self.starts_agents()?;
         let story = self.story_on_board(account, key)?;
         let (config, _) = host.settings.read(false).await?;
         let found = repos(&config, &story);
@@ -62,7 +67,11 @@ impl Engine {
             };
             let hides = hide.contains(name);
             let branch = self.branch_for(Some(live), account, &story, repo, hides);
-            repos.push(offer_of_repo(&config, repo, name, branch.await));
+            let offered = offer_of_repo(&config, repo, name, branch.await);
+            repos.push(AgentRepo {
+                prepare: preparing(Some(live), repo).await,
+                ..offered
+            });
         }
         let limits = config.of_loop;
         let by_itself = ByItself {
@@ -102,7 +111,7 @@ impl Engine {
             Some(live) => self.kept_branch(live, account, &story.key, name).await,
             None => None,
         };
-        let new = branch_of(&repo.branch, story, hides_title);
+        let new = branch_of(name, &repo.branch, story, hides_title);
         // Nobody can tell whether the title is in it: it could be an older one.
         let not_alone = match &kept {
             Some(Ok(kept)) if hides_title && new.as_ref() != Ok(kept) => Some(tells_title(kept)),
@@ -176,6 +185,8 @@ fn offer_of(
             instructions: INSTRUCTIONS.into(),
             task: brief.task(),
             by_itself,
+            local: Vec::new(),
+            notes: Vec::new(),
         },
         story,
     })
@@ -217,8 +228,10 @@ fn offer_of_missing(config: &Config, name: &str, story: &StoryKey) -> Option<Age
         name: name.into(),
         branch: Err(why),
         agents,
+        passed_over: None,
         has_tests: true,
         asks_copilot: copilot_effort(config, name).is_some(),
+        prepare: Preparing::default(),
     })
 }
 
@@ -230,13 +243,38 @@ fn offer_of_repo(config: &Config, repo: &RepoConfig, name: &str, branch: Branch)
             agent.by_itself = agent.by_itself.clone().and(Err(why.clone()));
         }
     }
+    // Without a branch no agent can start, and the form says why.
+    let passed_over = match &branch.name {
+        Ok(_) => passed_over(config, name, &agents),
+        Err(_) => None,
+    };
     AgentRepo {
         name: name.into(),
         branch: branch.name,
+        passed_over,
         agents,
         has_tests: repo.test.is_some(),
         asks_copilot: copilot_effort(config, name).is_some(),
+        prepare: Preparing::default(),
     }
+}
+
+/// Why the first of these agents isn't the one that the settings name. If it can't start either,
+/// the reason for that is enough.
+fn passed_over(config: &Config, name: &str, agents: &[AgentKind]) -> Option<String> {
+    let first = agents.first().filter(|agent| agent.why_not.is_none())?;
+    let named = match named_agent(config, name) {
+        Ok(named) => named?,
+        Err(why) => return Some(why),
+    };
+    let mut others = agents.iter().filter(|agent| agent.id != first.id);
+    let named = others.find(|agent| agent.id == named)?;
+    let why = named.why_not.as_deref()?;
+    Some(format!(
+        "Your settings name {} for {}, but it can't start there. {why}",
+        named.name,
+        clean(name)
+    ))
 }
 
 /// An agent that works by itself pushes its branch, and everybody can read the name then.
@@ -260,7 +298,8 @@ pub(super) fn agent_now(config: &Config, repo: &str, id: &str) -> Option<AgentKi
     agents.find(|agent| agent.id == id)
 }
 
-/// All that a folder of the repo names, the ones that can start first.
+/// All that a folder of the repo allows. Those that can start come first, and among them the one
+/// that the settings name for the work.
 fn agents(config: &Config, repo: &RepoConfig, name: &str) -> Vec<AgentKind> {
     let mut ids: Vec<&str> = Vec::new();
     for entry in folders_of(config, name).iter().flat_map(|(_, all)| *all) {
@@ -284,7 +323,8 @@ fn agents(config: &Config, repo: &RepoConfig, name: &str) -> Vec<AgentKind> {
         }
     };
     let mut kinds: Vec<_> = ids.into_iter().map(kind).collect();
-    kinds.sort_by_key(|kind| kind.why_not.is_some());
+    let named = named_agent(config, name).ok().flatten();
+    kinds.sort_by_key(|kind| (kind.why_not.is_some(), Some(&*kind.id) != named));
     kinds
 }
 
@@ -297,7 +337,7 @@ fn alone(config: &Config, repo: &RepoConfig, id: &str) -> Result<Alone, String> 
 }
 
 pub(super) fn program(id: &str) -> Option<Program> {
-    Program::ALL.into_iter().find(|one| one.command() == id)
+    Program::named(id)
 }
 
 /// The model that it has to use there, if the settings name one.
@@ -307,14 +347,9 @@ fn may_start(
     id: &str,
     program: Option<Program>,
 ) -> Result<Option<String>, String> {
-    let program = match program {
-        Some(program @ (Program::Claude | Program::OpenCode)) => program,
-        Some(Program::Copilot) => {
-            return Err(LiveError::UnknownRights(Program::Copilot).to_string());
-        }
-        None => return Err(LiveError::NotYet(clean(id)).to_string()),
-    };
-    agent_of(config, repo, Some(id))?;
+    let program = program.ok_or_else(|| LiveError::NotYet(clean(id)).to_string())?;
+    check_program(program).map_err(|error| error.to_string())?;
+    may_work(config, repo, id)?;
     let model = model_of(config, repo, id)?;
     check_model(program, model.as_deref()).map_err(|error| error.to_string())?;
     Ok(model)

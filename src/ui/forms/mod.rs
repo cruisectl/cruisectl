@@ -8,10 +8,13 @@ pub mod deploy;
 mod fields;
 pub mod link;
 pub mod merge;
+mod noted;
 pub mod open;
+pub mod posting;
 pub mod review;
 pub mod settle;
 pub mod start;
+pub mod tell_session;
 pub mod text;
 
 use std::fmt::Debug;
@@ -23,7 +26,8 @@ use ratatui::layout::Rect;
 pub(super) use self::fields::SEND;
 use super::Cmd;
 use super::screens::detail::Tab;
-use super::screens::{View, failure};
+use super::screens::proof::Proven;
+use super::screens::{View, failure, proof};
 use crate::domain::work::{WorkRequest, WorkView};
 use crate::domain::{
     Check, CheckState, Content, Deed, Errand, ItemRef, LineRemark, PrId, ReviewDraft, ReviewTrip,
@@ -31,8 +35,6 @@ use crate::domain::{
 };
 use crate::protocol::DraftRequest;
 
-/// For what has no form yet.
-pub const NOT_YET: &str = "Not available yet.";
 const NO_DEPLOYMENT: &str = "No deployment waits here. To review the code, go to Changes.";
 const CHOOSE_RUN: &str = "Choose the run in Checks.";
 const WAITS_NO_MORE: &str =
@@ -60,6 +62,8 @@ pub enum FormStep {
     Draft(DraftRequest),
     /// Tell this to a work of an agent. The form closes once the engine has it.
     Tell(Box<WorkRequest>),
+    /// Show the user these notes as one message for a terminal, and ask before it goes there.
+    Give(Box<tell_session::Giving>),
     /// All that was written is among those notes now, so it closes without a question.
     Done,
     /// GitHub has nothing to do, so only the story moves, like on the board.
@@ -73,6 +77,10 @@ pub enum After {
     Deed(Deed),
     /// Move the story to where the board has those that are done.
     Finish(StoryKey),
+    /// Make it a draft again, after a question of the engine.
+    DraftAgain(PrId),
+    /// Move the story back to where the board has the work.
+    GoBack(StoryKey),
 }
 
 /// A form that takes all keys while it is open.
@@ -110,6 +118,11 @@ pub trait Form: Debug {
     /// What to read as soon as it opens. See [`FormStep::Look`].
     fn first_look(&self) -> Option<Subject> {
         None
+    }
+
+    /// What to read beside that, for as long as it's open.
+    fn also_looks(&self) -> Vec<Subject> {
+        Vec::new()
     }
 
     /// The answer to [`FormStep::Draft`]: the notes as they are now, or why they
@@ -208,6 +221,8 @@ pub struct Place {
     pub seen: Option<Box<review::Seen>>,
     /// The remark under the cursor.
     pub said: Option<Box<text::Said>>,
+    /// The proof under the cursor, if it opens.
+    pub proof: Option<Box<Proven>>,
 }
 
 /// What a command is about. Each part belongs to one file.
@@ -226,6 +241,8 @@ pub enum Wanted {
     Deploy(u64, bool),
     /// Why this run failed, or its logs so far.
     Failure(u64),
+    /// What shows that a criterion is met.
+    Proof(Box<Proven>),
     /// It isn't clear what the command is for. The text says what to do.
     Nothing(&'static str),
 }
@@ -237,6 +254,9 @@ pub fn wanted(cmd: Cmd, place: &Place, s: &Snapshot) -> Option<Wanted> {
     }
     if let Cmd::StartRun = cmd {
         return Some(Wanted::Start(start::Wish::New(place.pr.clone())));
+    }
+    if let (Cmd::Open, Some(proof)) = (cmd, &place.proof) {
+        return Some(Wanted::Proof(proof.clone()));
     }
     if let Some(wanted) = place.run.and_then(|id| for_run(cmd, id, place.tab, s)) {
         return Some(wanted);
@@ -270,8 +290,13 @@ pub fn wanted(cmd: Cmd, place: &Place, s: &Snapshot) -> Option<Wanted> {
 fn for_run(cmd: Cmd, id: u64, tab: Option<Tab>, s: &Snapshot) -> Option<Wanted> {
     let run = s.runs.iter().find(|run| run.id == id)?;
     let waits = run.state == RunState::WaitingForApproval;
+    let nothing_began = [
+        RunState::Queued,
+        RunState::Skipped,
+        RunState::ActionRequired,
+    ];
     // The steps that are done can be read while the others still run.
-    let has_logs = run.state.has_failed() || run.state == RunState::Running;
+    let has_logs = !nothing_began.contains(&run.state);
     match cmd {
         Cmd::Approve if waits => Some(Wanted::Deploy(id, true)),
         Cmd::Stop if waits => Some(Wanted::Deploy(id, false)),
@@ -347,6 +372,7 @@ pub fn open(wanted: &Wanted, s: &Snapshot) -> Result<Opened, String> {
         Wanted::Start(wish) => start::open(wish, s),
         Wanted::Deploy(run, approve) => deploy::open(*run, *approve, s),
         Wanted::Failure(run) => failure::open(*run, s),
+        Wanted::Proof(proven) => proof::open(proven),
         Wanted::Nothing(why) => Err((*why).into()),
     }
 }

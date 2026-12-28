@@ -198,8 +198,11 @@ fn remark() -> RemarkHead {
         id: RemarkId("IC_1".into()),
         author: alex(),
         from_ai: true,
+        is_bot: false,
+        edited_by: None,
         kind: RemarkKind::ChangesRequested,
         at: at(1),
+        sent: None,
         place: Some(place()),
         open: true,
         edited: None,
@@ -214,6 +217,7 @@ pub fn pr() -> Pr {
         story: Some(key()),
         link: Link::Branch,
         also: vec![StoryKey("PAY-2".into())],
+        issues: PrIssues::default(),
         title: "Add card form".into(),
         branch: "feat/card".into(),
         head: sha(),
@@ -248,6 +252,18 @@ fn ai_review_gaps() -> Vec<Gap> {
         },
         Gap::AiReviewOutdated("copilot".into()),
     ]
+}
+
+/// Without what another one has already.
+fn short(pr: Pr) -> Pr {
+    Pr {
+        reviewers: Vec::new(),
+        checks: Vec::new(),
+        clean: Cleanliness::Unknown(Vec::new()),
+        merge: MergeState::Ready,
+        remarks: None,
+        ..pr
+    }
 }
 
 /// One with every link, state, cleanliness and merge state that `pr` leaves out.
@@ -305,6 +321,26 @@ pub fn prs() -> Vec<Pr> {
             }],
             ..pr
         }),
+        numbered(20, |pr| Pr {
+            link: Link::Closes,
+            issues: PrIssues {
+                named: vec![
+                    (StoryKey("shop/pay#7".into()), Link::Closes),
+                    (StoryKey("shop/web#9".into()), Link::Guess),
+                ],
+                knows_closed: true,
+            },
+            ..short(pr)
+        }),
+        numbered(21, |pr| Pr {
+            link: Link::Number,
+            ..short(pr)
+        }),
+        numbered(22, |pr| Pr {
+            link: Link::Unread,
+            story: None,
+            ..short(pr)
+        }),
     ]
 }
 
@@ -360,7 +396,26 @@ pub fn review_draft() -> ReviewDraft {
         body: "Almost there.".into(),
         lines: vec![remark(Side::Old, None), remark(Side::New, Some(1))],
         lost: vec![remark(Side::New, None)],
+        given: Vec::new(),
         at: at(6),
+    }
+}
+
+/// An agent in a terminal got two of its notes.
+pub fn given_draft() -> ReviewDraft {
+    let draft = review_draft();
+    let notes = [(1, Some(sha())), (0, None)];
+    let given = notes.map(|(nth, commit)| GivenNote {
+        note: draft.lines[nth].clone(),
+        // Nobody knows either of an old one.
+        session: commit.as_ref().map(|_| Uuid::nil()),
+        commit,
+        at: at(7),
+    });
+    ReviewDraft {
+        given: given.into(),
+        lines: Vec::new(),
+        ..draft
     }
 }
 
@@ -404,16 +459,24 @@ pub fn run() -> Run {
         pr: Some(pr_id()),
         state: RunState::Failed,
         jobs: Some(states.map(job).into()),
+        waits_for: None,
         at: at(4),
     }
 }
 
-/// One with its jobs, and one of which only the run itself was read.
+/// One with its jobs, one of which only the run itself was read, and one that waits.
 pub fn runs() -> Vec<Run> {
     let unread = Run {
         id: 8,
         jobs: None,
         ..run()
     };
-    vec![run(), unread]
+    let waiting = Run {
+        id: 10,
+        state: RunState::WaitingForApproval,
+        jobs: Some(Vec::new()),
+        waits_for: Some(vec!["production".into()]),
+        ..run()
+    };
+    vec![run(), unread, waiting]
 }

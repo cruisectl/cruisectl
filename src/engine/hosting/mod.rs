@@ -2,9 +2,11 @@
 //! shows them and passes on what the user wants.
 
 mod answers;
+mod criteria;
 mod folders;
 mod live;
 mod logins;
+mod put_back;
 mod real;
 mod requests;
 mod reviewer;
@@ -20,9 +22,11 @@ use tokio::sync::watch;
 use tokio::time::{MissedTickBehavior, interval, sleep};
 use tokio_util::sync::CancellationToken;
 
+pub(super) use self::folders::AsideFolders;
 use self::live::Live;
 pub use self::logins::AgentLogins;
 pub(super) use self::real::settings_in;
+pub(super) use self::requests::folders_of;
 pub use self::settings::ReadSettings;
 pub(super) use self::settings::Reader;
 use self::shown::view;
@@ -33,7 +37,7 @@ use super::state::State;
 use super::trouble::Source;
 use super::works::{Book, Folders, Outside, Settings, StoreBook, WorkState, Works};
 use crate::agent::StepRunner;
-use crate::config::Config;
+use crate::config::{Config, Notifications, Sounds};
 use crate::store::SavedWork;
 
 /// How often the settings are read again, and the logins are looked at.
@@ -52,6 +56,8 @@ pub struct Host {
     has_waiting: AtomicBool,
     /// For agents in terminals. Without it, there are none.
     live: Option<Live>,
+    /// What was put aside. Without it, nothing ever is.
+    aside: Option<Arc<dyn AsideFolders>>,
     ending: CancellationToken,
     /// Whether the logins were looked at since the start.
     is_settled: watch::Sender<bool>,
@@ -68,6 +74,7 @@ impl Host {
             // Nobody has looked yet.
             has_waiting: AtomicBool::new(true),
             live: None,
+            aside: None,
             ending: CancellationToken::new(),
             is_settled: watch::Sender::new(false),
         }
@@ -80,13 +87,22 @@ impl Host {
             ..self
         }
     }
+
+    #[must_use]
+    pub(super) fn with_aside(self, aside: Arc<dyn AsideFolders>) -> Self {
+        Self {
+            aside: Some(aside),
+            ..self
+        }
+    }
 }
 
 impl Engine {
     /// The place where works are saved.
     pub(super) fn book(&self) -> StoreBook {
         let engine = self.weak();
-        StoreBook::new(self.lock().store.shared()).telling(move |ready, number| {
+        let store = self.lock().store.shared();
+        StoreBook::new(store, self.hidden_in_comments()).telling(move |ready, number| {
             if let Some(engine) = engine.upgrade() {
                 engine.learn_mark(ready, number);
             }
@@ -196,11 +212,11 @@ impl Engine {
         Ok(config)
     }
 
-    /// What the settings say about messages on the desktop. `None` if they can't be read,
-    /// which the works tell the user.
-    pub(super) async fn wants_notifications(&self) -> Option<bool> {
+    /// What the user wants to be told on the desktop, and with which sounds. `None` if the
+    /// settings can't be read, which the works tell the user.
+    pub(super) async fn wanted_notifications(&self) -> Option<(Notifications, Sounds)> {
         let (config, _) = self.host()?.settings.read(false).await.ok()?;
-        Some(config.notifications)
+        Some((config.notifications, config.sounds.clone()))
     }
 
     fn show_works(&self, host: &Host) {
@@ -211,7 +227,7 @@ impl Engine {
         let works = host.works.states();
         let judged = works.iter().filter_map(WorkState::judged).collect();
         let works = works.into_iter().map(|state| {
-            let asks_copilot = host.works.rules_of(&state.saved.work.repo).copilot;
+            let asks_copilot = host.works.rules_for(&state.saved).copilot;
             view(state, &queue, asks_copilot)
         });
         let works = Some(works.collect());

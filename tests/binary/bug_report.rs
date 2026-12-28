@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 use std::fs;
+use std::io::Write as _;
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -45,7 +46,7 @@ fn run(home: &Home, args: &[&str], more: &[(&str, &str)]) -> Output {
         .expect("should run")
 }
 
-fn assert_line(report: &str, line: &str) {
+pub fn assert_line(report: &str, line: &str) {
     assert!(report.lines().any(|x| x == line), "{line}: {report}");
 }
 
@@ -79,6 +80,7 @@ test = "zqx-command"
 pr_title = "zqx {{key}} {{title}}"
 pr_template = "zqx.md"
 review_column = "zqx-column"
+most_lines = 17778
 package_servers = ["zqx.example.com"]
 local_port = 17779
 [[repos]]
@@ -95,7 +97,8 @@ fn write_marked_data(home: &Home) -> String {
     paths.create_dirs().expect("folders");
     let today = jiff::Timestamp::now().strftime("%Y-%m-%d").to_string();
     let log = format!(
-        "{today}T10:00:00.000000Z  WARN src/jira/board.rs:17: zqx-message\n    \
+        "{today}T09:00:00.000000Z  INFO src/engine/lifecycle.rs:5: engine 0.1.0 (zqx) started\n\
+         {today}T10:00:00.000000Z  WARN src/jira/board.rs:17: zqx-message\n    \
          {today}T10:00:00.000000Z ERROR src/zqx.rs:18: zqx-forged\n\
          {today}T10:00:01.000000Z ERROR /home/zqx/work/zqx.rs:19: zqx-other\n\
          {today}T10:00:02.000000Z ERROR /home/zqx/.cargo/registry/src/i/h2-1.0.0/src/a.rs:20: x\n\
@@ -103,6 +106,8 @@ fn write_marked_data(home: &Home) -> String {
     );
     fs::write(paths.log_dir.join(format!("engine-{today}.log")), log).expect("write");
     fs::write(&paths.database, "zqx-database").expect("write");
+    let crash = r#"{"at":"2026-12-27T10:00:00Z","version":"0.1.0","place":"zqx zqx.rs:5"}"#;
+    fs::write(paths.data_dir.join("last-crash.json"), crash).expect("write");
     fs::create_dir_all(paths.data_dir.join("drafts")).expect("create");
     fs::write(paths.data_dir.join("drafts/zqx.md"), "zqx-draft").expect("write");
     today
@@ -176,7 +181,8 @@ fn no_secret_gets_into_the_report() {
         "10:00 UTC, error at a place outside of cruisectl",
         "10:00 UTC, error at h2-1.0.0/src/a.rs:20",
     ] {
-        assert_line(&report, &format!("- {today} {line}"));
+        let line = format!("- {today} {line}, from a version that isn't known");
+        assert_line(&report, &line);
     }
     assert_line(&report, "- Lines that couldn't be read: 1");
     assert!(!report.contains(":18"), "{report}");
@@ -295,6 +301,14 @@ fn it_works_beside_a_running_engine() {
     assert!(!report.contains("PAY"), "{report}");
     // It understands what the engine has really written.
     assert_line(&report, "- none in the last two files of the log");
+    // Also which build it is, so an error of it needs no version.
+    let folder = home.paths(&Profile::demo()).log_dir;
+    let log = fs::read_dir(folder).expect("list").next();
+    let log = log.expect("a log").expect("a file").path();
+    let mut log = fs::File::options().append(true).open(log).expect("open");
+    writeln!(log, "2026-12-01T10:20:00Z ERROR src/a.rs:1: x").expect("write");
+    let report = text(&home.run(&["bug-report", "--demo"]).stdout);
+    assert_line(&report, "- 2026-12-01 10:20 UTC, error at src/a.rs:1");
     assert_eq!(home.engine(), engine, "it goes on");
     ui.quit();
 }

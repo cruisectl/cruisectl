@@ -190,7 +190,7 @@ fn the_key_is_listed_where_it_helps() {
     assert!(ui.shows("R Reload"), "{}", ui.text());
     ui.keys("?");
     ui.size = (160, 100);
-    assert!(ui.shows("Read the story again"), "{}", ui.text());
+    assert!(ui.shows("Reload the story"), "{}", ui.text());
 }
 
 #[test]
@@ -216,7 +216,7 @@ fn a_story_that_nobody_may_read_is_only_asked_for_by_hand() {
         });
     };
     refuse(&mut ui, 1);
-    let text = "! Only the short text is here. The token lacks a scope.";
+    let text = "! The whole story isn't here. The token lacks a scope.";
     assert!(ui.shows(text), "{}", ui.text());
     for seconds in [20, 300, 3600] {
         assert_eq!(ui.app.on_tick(at(seconds)), [], "{seconds}");

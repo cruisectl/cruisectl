@@ -1,15 +1,20 @@
 //! The last errors in the engine's log, only with their places in the code.
 //!
 //! The messages can have paths, names and answers of services in them. With the version,
-//! the place tells a developer which message it was.
+//! the place tells a developer which message it was. The engine goes on after an update,
+//! and the log has entries of engines from before, so each error needs its own version.
 
 use std::io;
 
 use jiff::Timestamp;
 
-use super::place::Place;
+use super::build::Build;
 use super::{Part, Words};
-use crate::engine::log::{CRASH, CRASH_FILE, Recent, recent};
+use crate::cli::VERSION;
+use crate::crash::Place;
+use crate::engine::log::{
+    BUILD_FILES, CRASH, CRASH_FILE, ENGINE, GOES_ON, Recent, STARTED, recent,
+};
 use crate::paths::Paths;
 
 pub(super) const TITLE: &str = "Last errors of the engine";
@@ -19,23 +24,26 @@ const MOST: usize = 20;
 
 pub(super) fn part(paths: &Paths) -> Part {
     match recent(&paths.log_dir) {
-        Ok(Some(recent)) => read(&recent),
-        Ok(None) => Part::only(TITLE, NO_LOG),
+        Ok(files) if files.is_empty() => Part::only(TITLE, NO_LOG),
+        Ok(files) => read(&files, VERSION),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Part::only(TITLE, NO_LOG),
         Err(error) => Part::only(TITLE, Words::unread(error.kind())),
     }
 }
 
-/// The same trouble at the same place, however often.
+/// The same trouble at the same place in the same build, however often.
 struct Trouble {
     kind: &'static str,
     place: Place,
+    build: Option<Build>,
     last: Timestamp,
     count: usize,
 }
 
 enum Line {
     Trouble(Trouble),
+    /// This build has written what follows, or one that isn't known.
+    Build(Option<Build>),
     /// Nothing went wrong.
     Quiet,
     /// The rest of a message, which can hold anything.
@@ -43,13 +51,27 @@ enum Line {
     Unknown,
 }
 
-fn read(recent: &Recent) -> Part {
+/// `mine` is the version that the report has at its start.
+fn read(files: &[Recent], mine: &str) -> Part {
     let mut all: Vec<Trouble> = Vec::new();
     let mut unknown = 0_usize;
-    for line in recent.text.lines() {
-        match line_of(line) {
+    let mut build = None;
+    let lines = files.iter().flat_map(|file| {
+        // Another engine may have started in what is missing.
+        let start = file.is_cut.then_some(Line::Build(None));
+        start.into_iter().chain(file.text.lines().map(line_of))
+    });
+    for line in lines {
+        match line {
+            Line::Build(new) => build = new,
             Line::Trouble(new) => {
-                let same = |old: &Trouble| old.kind == new.kind && old.place == new.place;
+                let new = Trouble {
+                    build: build.clone(),
+                    ..new
+                };
+                let same = |old: &Trouble| {
+                    (old.kind, &old.place, &old.build) == (new.kind, &new.place, &new.build)
+                };
                 // At the end, so that the newest is the last.
                 let count = all.iter().position(same).map(|at| all.remove(at).count);
                 let count = count.unwrap_or(0) + 1;
@@ -61,20 +83,22 @@ fn read(recent: &Recent) -> Part {
     }
     let mut part = Part::new(TITLE);
     let older = all.len().saturating_sub(MOST);
+    let mine = Build::read(mine);
     for trouble in all.iter().rev().take(MOST) {
-        part.lines.push(trouble.words());
+        part.lines.push(trouble.words(mine.as_ref()));
     }
     if older > 0 {
         part.say("Older ones that are left out", Words::of(&[&older]));
     }
-    if all.is_empty() && unknown == 0 && !recent.is_cut {
+    let is_cut = files.iter().any(|file| file.is_cut);
+    if all.is_empty() && unknown == 0 && !is_cut {
         part.lines
             .push("none in the last two files of the log".into());
     }
     if unknown > 0 {
         part.say("Lines that couldn't be read", Words::of(&[&unknown]));
     }
-    if recent.is_cut {
+    if is_cut {
         let why = "The log is long, so only its newest lines were read";
         part.lines.push(why.into());
     }
@@ -82,11 +106,19 @@ fn read(recent: &Recent) -> Part {
 }
 
 impl Trouble {
-    fn words(&self) -> Words {
+    /// Names the build if it isn't `mine`: there, the place may be another line.
+    fn words(&self, mine: Option<&Build>) -> Words {
         let at = Words::time(self.last);
         let mut parts = vec![at, Words::of(&[&self.kind, &" at ", &self.place])];
         if self.count > 1 {
             parts.push(Words::of(&[&self.count, &" times"]));
+        }
+        match &self.build {
+            None => parts.push("from a version that isn't known".into()),
+            Some(build) if mine != Some(build) => {
+                parts.push(Words::of(&[&"from version ", build]));
+            }
+            Some(_) => {}
         }
         Words::list(&parts)
     }
@@ -107,7 +139,7 @@ fn entry(line: &str) -> Option<Line> {
     let kind = match level {
         "ERROR" => "error",
         "WARN" => "warning",
-        "INFO" => return Some(Line::Quiet),
+        "INFO" => return Some(build_of(rest).unwrap_or(Line::Quiet)),
         _ => return None,
     };
     let (place, message) = place_and_message(rest)?;
@@ -122,9 +154,19 @@ fn entry(line: &str) -> Option<Line> {
     Some(Line::Trouble(Trouble {
         kind,
         place,
+        build: None,
         last,
         count: 1,
     }))
+}
+
+/// Which build goes on from here, if the entry is about that.
+fn build_of(entry: &str) -> Option<Line> {
+    let (place, message) = place_and_message(entry)?;
+    let is_ours = BUILD_FILES.iter().any(|file| place.is_in(file));
+    let rest = message.strip_prefix(ENGINE).filter(|_| is_ours)?;
+    let build = rest.strip_suffix(STARTED).or(rest.strip_suffix(GOES_ON))?;
+    Some(Line::Build(Build::read(build)))
 }
 
 fn place_and_message(text: &str) -> Option<(Place, &str)> {
@@ -145,22 +187,102 @@ mod tests {
     use super::super::tests::{paths, write};
     use super::*;
 
+    const MINE: &str = "0.2.0 (01234567)";
+
+    fn file(text: &str, is_cut: bool) -> Recent {
+        let text = text.into();
+        Recent { text, is_cut }
+    }
+
+    fn lines_of(files: &[Recent]) -> Vec<String> {
+        let part = read(files, MINE);
+        part.lines.iter().map(ToString::to_string).collect()
+    }
+
+    fn start(version: &str) -> String {
+        format!("2026-12-01T10:00:00Z  INFO src/engine/lifecycle.rs:85: engine {version} started\n")
+    }
+
+    /// Of an engine of this build.
     fn lines(text: &str) -> Vec<String> {
-        let recent = Recent {
-            text: text.into(),
-            is_cut: false,
+        lines_of(&[file(&(start(MINE) + text), false)])
+    }
+
+    const ERROR: &str = "2026-12-01T10:20:00Z ERROR src/a.rs:1: x\n";
+    const SHOWN: &str = "2026-12-01 10:20 UTC, error at src/a.rs:1";
+    const UNKNOWN: &str =
+        "2026-12-01 10:20 UTC, error at src/a.rs:1, from a version that isn't known";
+
+    /// The engine goes on after an update. In its build, the place can be another line.
+    #[test]
+    fn an_error_of_another_build_names_that_build() {
+        let of = |version: &str| lines_of(&[file(&(start(version) + ERROR), false)]);
+        assert_eq!(of(MINE), [SHOWN]);
+        for other in ["0.2.0 (76543210)", "0.1.9 (01234567)", "0.2.0"] {
+            assert_eq!(of(other), [format!("{SHOWN}, from version {other}")]);
+        }
+        for odd in ["secret", "0.2.0 (secret)", "0.2.0 (01234567) secret"] {
+            assert_eq!(of(odd), [UNKNOWN], "{odd}");
+        }
+    }
+
+    #[test]
+    fn the_same_error_of_two_builds_is_shown_for_each() {
+        let text = start("0.1.0") + ERROR + ERROR + &start(MINE) + ERROR;
+        assert_eq!(
+            lines_of(&[file(&text, false)]),
+            [SHOWN, &format!("{SHOWN}, 2 times, from version 0.1.0")]
+        );
+    }
+
+    #[test]
+    fn a_build_that_the_log_does_not_tell_is_not_guessed() {
+        assert_eq!(lines_of(&[file(ERROR, false)]), [UNKNOWN]);
+        // Only the engine itself says it, and only about itself.
+        let other = start(MINE).replace("lifecycle", "secret");
+        assert_eq!(lines_of(&[file(&(other + ERROR), false)]), [UNKNOWN]);
+        let other = start(MINE).replace("started", "stopped");
+        assert_eq!(lines_of(&[file(&(other + ERROR), false)]), [UNKNOWN]);
+    }
+
+    #[test]
+    fn a_build_counts_in_the_next_file_unless_something_is_missing_between() {
+        let first = || file(&start(MINE), false);
+        assert_eq!(lines_of(&[first(), file(ERROR, false)]), [SHOWN]);
+        let left_out = "The log is long, so only its newest lines were read";
+        assert_eq!(lines_of(&[first(), file(ERROR, true)]), [UNKNOWN, left_out]);
+    }
+
+    /// Cargo builds a package from a registry with whole paths.
+    #[test]
+    fn an_engine_from_a_registry_is_known_too() {
+        let from = |package: &str| {
+            let folder = format!("/home/secret/.cargo/registry/src/index/{package}/src/");
+            let crash = "2026-12-01T10:20:00Z ERROR src/engine/lifecycle.rs:9: \
+                         something went wrong at src/a.rs:7:5\n";
+            let text = (start(MINE) + crash).replace("src/", &folder);
+            lines_of(&[file(&text, false)])
         };
-        read(&recent)
-            .lines
-            .iter()
-            .map(ToString::to_string)
-            .collect()
+        let shown = "2026-12-01 10:20 UTC, crash at src/a.rs:7";
+        assert_eq!(from("cruisectl-0.2.0"), [shown]);
+        // Another package can have a file with the same name.
+        let other = "2026-12-01 10:20 UTC, error at other-0.2.0/src/engine/lifecycle.rs:9, \
+                     from a version that isn't known";
+        assert_eq!(from("other-0.2.0"), [other]);
+    }
+
+    #[test]
+    fn an_engine_that_goes_on_the_next_day_says_its_build_too() {
+        let goes_on = start(MINE)
+            .replace("started", "goes on")
+            .replace("lifecycle", "log");
+        assert_eq!(lines_of(&[file(&(goes_on + ERROR), false)]), [SHOWN]);
     }
 
     #[test]
     fn an_error_is_shown_with_its_place_but_without_its_message() {
         let text = "\
-2026-12-01T10:20:30.123456Z  INFO src/engine/lifecycle.rs:85: engine 0.1.0 started
+2026-12-01T10:20:30.123456Z  INFO src/engine/lifecycle.rs:85: engine 0.2.0 (01234567) started
 2026-12-01T10:21:30.123456Z  WARN src/jira/board.rs:174: the board of Secret is odd
 2026-12-01T10:22:30.123456Z ERROR /home/secret/.cargo/registry/src/i/h2-1.0.0/src/a.rs:9: secret
 ";
@@ -257,10 +379,7 @@ secret
         assert_eq!(said(), [left_out]);
 
         write(&log, &format!("{quiet}{error}"));
-        assert_eq!(
-            said(),
-            ["2026-12-01 10:20 UTC, error at src/a.rs:1", left_out]
-        );
+        assert_eq!(said(), [UNKNOWN, left_out]);
 
         // A short one after it doesn't make up for that.
         write(&log, &format!("{error}{quiet}"));

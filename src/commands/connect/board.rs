@@ -3,9 +3,19 @@
 use tokio::runtime::Runtime;
 
 use super::Context;
-use crate::config::setup::{SetupError, Talk};
+use crate::config::setup::{AboutQuestion, SetupError, Talk, Wait, wait_for};
 use crate::jira::{BoardChoice, Client, boards, rights};
 use crate::ports::PortError;
+
+/// Jira itself allows ten characters at first, and no token is as short as this.
+const LONGEST_KEPT: usize = 16;
+
+/// The names are for the user.
+pub(super) struct PickedBoard {
+    pub id: u64,
+    pub project: String,
+    pub name: String,
+}
 
 /// Why there is no board yet.
 pub(super) enum NoBoard {
@@ -24,22 +34,51 @@ pub(super) fn pick_board(
     context: &mut Context,
     runtime: &Runtime,
     client: &Client,
-) -> Result<u64, NoBoard> {
-    let talk = &mut context.talk();
+) -> Result<PickedBoard, NoBoard> {
+    context.talk(|talk| pick(talk, runtime, client))
+}
+
+fn could_be_a_key(project: &str) -> bool {
+    let is_part = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    project.chars().all(is_part)
+}
+
+fn pick(talk: &mut dyn Talk, runtime: &Runtime, client: &Client) -> Result<PickedBoard, NoBoard> {
+    let mut typed = String::new();
     loop {
         let question = "Key of your Jira project, such as PAY";
-        let project = talk.ask(question)?.to_uppercase();
+        talk.explain(AboutQuestion {
+            meaning: "It stands before the number of each story, such as PAY-142.".into(),
+            typed: typed.clone(),
+            ..AboutQuestion::default()
+        });
+        let project = talk.ask(question, None)?.to_uppercase();
         let choices = if project.is_empty() {
             Err("Please type a project.".to_string())
+        } else if !could_be_a_key(&project) {
+            // It could be the token, pasted once more.
+            Err("Please type the key of a project, such as PAY.".to_string())
         } else {
-            runtime
-                .block_on(find(client, &project))
-                .map_err(NoBoard::Jira)?
+            let found = wait_for(talk, runtime, Wait::JiraBoards, find(client, &project))?;
+            found.map_err(NoBoard::Jira)?
         };
         match choices {
-            Ok(choices) => return Ok(choose(talk, &choices)?),
+            Ok(choices) => {
+                let board = choose(talk, &choices)?;
+                return Ok(PickedBoard {
+                    id: board.id,
+                    name: board.name.clone(),
+                    project,
+                });
+            }
             Err(why) => talk.say(&why)?,
         }
+        // A longer one could be a token too.
+        typed = if could_be_a_key(&project) && project.len() <= LONGEST_KEPT {
+            project
+        } else {
+            String::new()
+        };
     }
 }
 
@@ -64,26 +103,27 @@ async fn find(
     Ok(Ok(found))
 }
 
-fn choose(talk: &mut Talk, boards: &[BoardChoice]) -> Result<u64, SetupError> {
+fn choose<'a>(
+    talk: &mut dyn Talk,
+    boards: &'a [BoardChoice],
+) -> Result<&'a BoardChoice, SetupError> {
     if let [board] = boards {
         talk.say(&format!("Using the board \"{}\".", board.name))?;
-        return Ok(board.id);
+        return Ok(board);
     }
-    for (at, board) in boards.iter().enumerate() {
-        let note = if board.has_sprints {
-            ""
-        } else {
-            " (without sprints)"
-        };
-        talk.say(&format!("{}. {}{note}", at + 1, board.name))?;
-    }
-    loop {
-        let answer = talk.ask("Number of your board")?;
-        let number = answer.parse::<usize>().ok();
-        let board = number.and_then(|number| boards.get(number.checked_sub(1)?));
-        match board {
-            Some(board) => return Ok(board.id),
-            None => talk.say(&format!("Type a number from 1 to {}.", boards.len()))?,
-        }
-    }
+    let options: Vec<_> = boards.iter().map(shown).collect();
+    talk.explain(AboutQuestion::meaning(
+        "cruisectl shows the stories of this one.",
+    ));
+    let at = talk.choose("your board", &options)?;
+    boards.get(at).ok_or(SetupError::Cancelled)
+}
+
+fn shown(board: &BoardChoice) -> String {
+    let note = if board.has_sprints {
+        ""
+    } else {
+        " (without sprints)"
+    };
+    format!("{}{note}", board.name)
 }

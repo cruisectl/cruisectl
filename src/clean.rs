@@ -44,6 +44,39 @@ pub fn clean(text: &str) -> String {
     out
 }
 
+/// What stands for the rest of a text that was cut.
+const CUT: &str = "…";
+
+/// The text, or its first `most` characters with `…` behind them if it is longer.
+pub fn cut_after(text: &str, most: usize) -> String {
+    match first(text, most) {
+        Some(start) => format!("{start}{CUT}"),
+        None => text.into(),
+    }
+}
+
+/// The same, but `…` counts too, so that it never has more than `most` characters.
+pub fn cut_to(text: &str, most: usize) -> String {
+    cut_with(text, most, CUT).0
+}
+
+/// The same with another mark, and whether the text was longer. If `most` has no room
+/// for the mark, the whole mark is all that is left, so that nobody misses the cut.
+pub fn cut_with(text: &str, most: usize, mark: &str) -> (String, bool) {
+    if first(text, most).is_none() {
+        return (text.into(), false);
+    }
+    let room = most.saturating_sub(mark.chars().count());
+    let start = first(text, room).unwrap_or(text);
+    (format!("{start}{mark}"), true)
+}
+
+/// The first characters, or `None` if there are no more than these.
+fn first(text: &str, most: usize) -> Option<&str> {
+    let (end, _) = text.char_indices().nth(most)?;
+    Some(&text[..end])
+}
+
 /// The start of what [`clean`] gives, for a text that may be long while nobody
 /// needs all of it. If there is more, it has at least `chars` characters without
 /// the spaces around it.
@@ -78,6 +111,50 @@ pub fn clean_lines(text: &str) -> String {
     text.split('\n').map(clean).collect::<Vec<_>>().join("\n")
 }
 
+/// The same with the tabs, for a text that is read before it is shown.
+pub fn clean_but_tabs(text: &str) -> String {
+    let parts = |line: &str| line.split('\t').map(clean).collect::<Vec<_>>().join("\t");
+    let text = text.replace("\r\n", "\n");
+    text.split('\n').map(parts).collect::<Vec<_>>().join("\n")
+}
+
+/// The text without what [`clean`] leaves of codes for colors, such as `[31m`, and of those
+/// that programs write beside them. Only for a look at what stands around them: `[main]`
+/// loses two letters here.
+pub(crate) fn without_colors(cleaned: &str) -> String {
+    let mut parts = cleaned.split('[');
+    let mut plain = parts.next().unwrap_or_default().to_string();
+    for part in parts {
+        let end = part.trim_start_matches(|c: char| c.is_ascii_digit() || ";:".contains(c));
+        if let Some(rest) = end.strip_prefix(['m', 'K']) {
+            // From the code for the usual letters.
+            let before = plain.strip_suffix("(B").unwrap_or(&plain).len();
+            plain.truncate(before);
+            plain += rest;
+        } else {
+            plain.push('[');
+            plain += part;
+        }
+    }
+    plain
+}
+
+/// What `hide` leaves of a cleaned text, also where the rest of a code for a color parts what
+/// it looks for: programs color a part of a word. All such rests are gone then.
+pub(crate) fn hidden_behind_colors(cleaned: &str, hide: impl Fn(&str) -> String) -> String {
+    let safe = hide(cleaned);
+    let plain = without_colors(&safe);
+    if plain == safe {
+        return safe;
+    }
+    let safe_plain = hide(&plain);
+    if safe_plain == plain {
+        safe
+    } else {
+        safe_plain
+    }
+}
+
 /// The same for a text that the user goes on writing. Tabs become spaces, since
 /// nobody would see where they end.
 pub fn clean_draft(text: &str) -> String {
@@ -104,6 +181,12 @@ pub fn show_hidden(text: &str) -> String {
 pub fn clean_code(text: &str) -> String {
     let text = show_hidden(&text.replace("\r\n", "\n"));
     clean_lines(&text.replace('\r', "<U+000D>").replace('\t', "    "))
+}
+
+/// The same for a name or a command that has only one line of room. A line break has a name
+/// there too.
+pub fn in_one_line(text: &str) -> String {
+    clean_code(text.trim_end_matches('\n')).replace('\n', " <U+000A> ")
 }
 
 /// Whether a character can stay in some text. The rest depends on the

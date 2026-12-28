@@ -11,6 +11,7 @@ fn names(kind: Kind) -> (&'static str, &'static str) {
         Kind::Claude => ("ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN"),
         Kind::Copilot => ("COPILOT_PROVIDER_BASE_URL", "COPILOT_PROVIDER_API_KEY"),
         Kind::OpenCode1 | Kind::OpenCode2 => ("OLLAMA_BASE_URL", "OPENCODE_API_KEY"),
+        Kind::Codex => ("OPENAI_BASE_URL", "CODEX_API_KEY"),
     }
 }
 
@@ -27,7 +28,9 @@ fn found(error: AiError) -> Vec<Service> {
 
 #[tokio::test]
 async fn another_service_gets_nothing_until_the_user_agrees() {
-    for kind in Kind::ALL {
+    // Codex reads no address from a variable.
+    let has_address = |kind: &Kind| !matches!(kind, Kind::Codex);
+    for kind in Kind::ALL.into_iter().filter(has_address) {
         let mut fake = Fake::new(kind);
         let (address, _) = names(kind);
         fake.set_variable(address, GATEWAY);
@@ -58,6 +61,20 @@ async fn another_service_gets_nothing_until_the_user_agrees() {
 }
 
 #[tokio::test]
+async fn codex_gets_no_address_and_no_key_that_the_user_did_not_name() {
+    let mut fake = Fake::new(Kind::Codex);
+    let (address, key) = names(Kind::Codex);
+    fake.set_variable(address, GATEWAY);
+    fake.set_variable(key, TOKEN);
+
+    let reply = ask(&fake).await.expect("should answer");
+
+    let variables = fake.get("env-1");
+    assert!(!variables.contains(address) && !variables.contains(key));
+    assert_eq!(reply.left_out, [key, address]);
+}
+
+#[tokio::test]
 async fn a_switch_counts_only_if_it_is_on() {
     let mut fake = Fake::new(Kind::Claude);
     fake.set_variable("CLAUDE_CODE_USE_BEDROCK", "0");
@@ -82,7 +99,9 @@ async fn an_address_in_the_settings_of_open_code_counts() {
     let settings = json!({ "provider": provider }).to_string();
     for kind in [Kind::OpenCode1, Kind::OpenCode2] {
         let fake = Fake::new(kind);
-        fake.reply("debug-config", &settings);
+        if matches!(kind, Kind::OpenCode1) {
+            fake.reply("debug-config", &settings);
+        }
         fake.put(".config/opencode/opencode.json", &settings);
         let mut choice = fake.choice();
 
@@ -167,6 +186,7 @@ async fn our_own_tokens_and_switches_are_never_passed() {
         "NODE_OPTIONS",
         "LD_PRELOAD",
         "CLAUDE_CONFIG_DIR",
+        "CODEX_SQLITE_HOME",
         "A=B",
         "",
     ] {

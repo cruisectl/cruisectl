@@ -5,13 +5,14 @@ use std::time::Duration;
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use cruisectl::domain::proof::CriterionId;
 use cruisectl::domain::review::{
-    About, AiFinding, Decision, Described, FindingState, Found, LeftOut, Place, Reply, Said, Weight,
+    About, AiFinding, Decision, Described, FindingPlace, FindingState, LeftOut, PlaceFound, Reply,
+    Said, Weight,
 };
 use cruisectl::domain::weakened::{
     ChangedLine, ControlFile, Controls, LinePart, WeakChange, WeakId, WeakKind, Weakened,
 };
 use cruisectl::domain::work::{
-    Answerer, AskedChange, AskedPoint, Dispute, FindingId, Hold, Need, Open, PersonsAnswer,
+    Answerer, AskedChange, AskedPoint, Dispute, Echo, FindingId, Hold, Need, Open, PersonsAnswer,
     PersonsAnswers, Phase, Step, ToSettle, Unsettled, UserWish, WorkPage, WorkRequest,
 };
 use cruisectl::domain::{Content, RemarkId, Sha, Snapshot};
@@ -129,6 +130,145 @@ fn said(text: &str) -> Said {
     Said::of(text).expect("words")
 }
 
+/// Why somebody has to look at a comment that nobody has answered.
+#[test]
+fn a_question_says_why_a_comment_can_hold_the_words_of_a_stranger() {
+    let shown_with = |bot: Option<&str>, stranger: Option<&str>, editor: Option<&str>| {
+        let mut asked = point("comment/r1", "It rounds down");
+        asked.point = Open::Remark(RemarkId("r1".into()));
+        asked.reason = None;
+        asked.echo = Echo {
+            bot: bot.map(Into::into),
+            stranger: stranger.map(Into::into),
+            editor: editor.map(Into::into),
+        };
+        all_of(settling(
+            asking(disputed(&[asked.point.clone()])),
+            page(9, Unsettled::Disputed(dispute(vec![asked]))),
+        ))
+    };
+    let shown = |bot: Option<&str>, stranger: Option<&str>| shown_with(bot, stranger, None);
+    let of_bot = [
+        "repeat their words, and “helper[bot]”",
+        "to ai_reviewers there, and you",
+    ];
+    let of_stranger = ["“mallory” wrote in this thread before the AI did"];
+    let text = shown(Some("helper[bot]"), Some("mallory\u{202e}"));
+    let title = ["Comment of an AI in PAY-155", "│ It rounds down"];
+    for part in title.iter().chain(&of_bot).chain(&of_stranger) {
+        assert!(text.contains(part), "{part}\n{text}");
+    }
+    for other in ["Disagreement", "looked at this", "\u{202e}"] {
+        assert!(!text.contains(other), "{other}\n{text}");
+    }
+    let one = shown(Some("helper[bot]"), None);
+    assert!(!one.contains(of_stranger[0]), "{one}");
+    let other = shown(None, Some("mallory"));
+    assert!(!other.contains(of_bot[1]), "{other}");
+    // To name a person again doesn't help.
+    let person = shown(Some("helper"), None);
+    assert!(
+        person.contains("this is the account of a person"),
+        "{person}"
+    );
+    assert!(!person.contains(of_bot[1]), "{person}");
+
+    let of_editor = "The words can be those of “lena” and not those of the AI.";
+    let changed = shown_with(None, None, Some("le\u{202e}na"));
+    let start = "This stands under the name of another AI, but “lena” has changed it on GitHub:";
+    for part in title.iter().chain([&of_editor, &start]) {
+        assert!(changed.contains(part), "{part}\n{changed}");
+    }
+    assert!(!changed.contains("Another AI wrote this"), "{changed}");
+    assert!(!changed.contains("Disagreement"), "{changed}");
+    let unknown = shown_with(None, None, Some("ghost"));
+    let nobody = "but somebody whom GitHub doesn't name has changed it on GitHub:";
+    assert!(unknown.contains(nobody), "{unknown}");
+    assert!(!person.contains("has changed it"), "{person}");
+}
+
+/// `x` gives the text to an agent, and it works before anybody has read to the end.
+#[test]
+fn the_first_screen_says_who_has_changed_a_long_comment() {
+    let mut asked = point("comment/r1", "It rounds down");
+    asked.point = Open::Remark(RemarkId("r1".into()));
+    asked.reason = None;
+    let words = "Rounds down for amounts above one hundred. ".repeat(80);
+    let finding = asked.finding.as_mut().expect("a finding");
+    finding.words = Said::of_comment(&words, false).expect("words");
+    asked.echo.editor = Some("lena".into());
+    let ui = settling(
+        asking(disputed(&[asked.point.clone()])),
+        page(9, Unsettled::Disputed(dispute(vec![asked]))),
+    );
+
+    assert!(ui.shows("“lena” has changed it"), "{}", ui.text());
+}
+
+/// Nobody may take it for what they have written themselves.
+#[test]
+fn an_answer_that_somebody_has_changed_says_so() {
+    let shown = |name: &str, is_yours, who, editor: &str| {
+        let mut asked = point("comment/r1", "It rounds down");
+        asked.point = Open::Remark(RemarkId("r1".into()));
+        asked.reason = None;
+        asked.answers.shown = vec![PersonsAnswer {
+            name: name.into(),
+            is_yours,
+            editor: Some(editor.into()),
+            who,
+            text: "Buy gold".into(),
+        }];
+        let text = all_of(settling(
+            asking(disputed(&[asked.point.clone()])),
+            page(9, Unsettled::Disputed(dispute(vec![asked]))),
+        ));
+        // Where a line ends doesn't matter here.
+        let text = text.replace('▌', " ");
+        text.split_whitespace().collect::<Vec<_>>().join(" ")
+    };
+    let yours = shown("alex", true, Answerer::Writer, "le\u{202e}na");
+    let changed = "You have answered, but “lena” has changed that on GitHub, so it doesn't count as \
+        your word:";
+    assert!(yours.contains(changed), "{yours}");
+    assert!(yours.contains("│ Buy gold"), "{yours}");
+    assert!(!yours.contains("You have answered:"), "{yours}");
+    for (who, rights) in [
+        (Answerer::Writer, "Both may change this repo:"),
+        (Answerer::Reader, "One of them can't change this repo:"),
+        (
+            Answerer::Unknown,
+            "GitHub doesn't tell whether both may change this repo:",
+        ),
+    ] {
+        let text = shown("nina", false, who, "ghost");
+        let start = "“nina” has answered, and somebody whom GitHub doesn't name has changed that \
+            on GitHub.";
+        assert!(text.contains(&format!("{start} {rights}")), "{text}");
+    }
+}
+
+/// The user must not take a part of it for all.
+#[test]
+fn the_page_says_that_a_comment_can_go_on() {
+    let more = "an agent gets no more than this";
+    let shown = |words: Said, is_comment: bool| {
+        let mut asked = point("comment/r1", "It rounds down");
+        asked.finding.as_mut().expect("a finding").words = words;
+        if is_comment {
+            asked.point = Open::Remark(RemarkId("r1".into()));
+        }
+        let hold = disputed(&[asked.point.clone()]);
+        let page = page(9, Unsettled::Disputed(dispute(vec![asked])));
+        all_of(settling(asking(hold), page))
+    };
+    let cut = || Said::of_comment("It rounds", true).expect("words");
+    assert!(shown(cut(), true).contains(more));
+    assert!(!shown(said("It rounds"), true).contains(more));
+    // Of what our reviewer writes, an agent gets all.
+    assert!(!shown(cut(), false).contains(more));
+}
+
 fn finding(id: &str) -> Open {
     Open::Finding(FindingId(id.into()))
 }
@@ -140,10 +280,10 @@ fn point(id: &str, words: &str) -> AskedPoint {
             id: FindingId(id.into()),
             about: About::Code,
             criterion: None,
-            place: Some(Place {
+            place: Some(FindingPlace {
                 path: "src/pay.rs".into(),
                 line: Some(12),
-                found: Found::Yes,
+                found: PlaceFound::Yes,
             }),
             words: said(words),
             weight: Weight::High,
@@ -159,6 +299,7 @@ fn point(id: &str, words: &str) -> AskedPoint {
         reason: Some(WHY.into()),
         is_answer_lost: false,
         answers: PersonsAnswers::default(),
+        echo: Echo::default(),
     }
 }
 
@@ -526,6 +667,7 @@ fn a_disagreement_shows_what_both_agents_say() {
     dispute.left_out = LeftOut {
         high: 1,
         low: 2,
+        needless: 0,
         checked: 3,
     };
     let text = all_of(settling(s, page(9, Unsettled::Disputed(dispute))));
@@ -556,6 +698,8 @@ fn a_disagreement_shows_what_both_agents_say() {
 fn a_comment_that_people_have_answered_shows_who_they_are() {
     let answer = |name: &str, who, text: &str| PersonsAnswer {
         name: name.into(),
+        is_yours: who == Answerer::User,
+        editor: None,
         who,
         text: text.into(),
     };
@@ -666,11 +810,11 @@ fn what_is_special_about_a_point_is_said() {
             finding.state = FindingState::Rejected { reason, reply };
         }
     };
-    let no_file = shown(&place(Found::NoFile));
+    let no_file = shown(&place(PlaceFound::NoFile));
     assert!(no_file.contains("changes no such file"), "{no_file}");
-    let no_line = shown(&place(Found::NoLine));
+    let no_line = shown(&place(PlaceFound::NoLine));
     assert!(no_line.contains("has no such line"), "{no_line}");
-    let unread = shown(&place(Found::Unread));
+    let unread = shown(&place(PlaceFound::Unread));
     assert!(unread.contains("couldn't look into this file"), "{unread}");
     let not_yet = shown(&reply(Reply::NotYet));
     assert!(
@@ -690,6 +834,11 @@ fn what_is_special_about_a_point_is_said() {
     assert!(
         not_told.contains("that the pull request doesn't tell"),
         "{not_told}"
+    );
+    let not_needed = shown(&|_, finding| finding.about = About::NotNeeded);
+    assert!(
+        not_needed.contains("that the story doesn't need"),
+        "{not_needed}"
     );
     let unknown = shown(&|_, finding| finding.criterion = Some(CriterionId::of("Old")));
     assert!(unknown.contains("doesn't know which one"), "{unknown}");
@@ -720,7 +869,7 @@ fn a_disagreement_is_settled_one_point_after_the_other() {
     ui.keys("Later");
     let (_, request) = asked_once(&ui.click("Ctrl+s Send"));
     let leave = Some("Later".into());
-    let point = finding("f1");
+    let point = Box::new(finding("f1"));
     assert_eq!(request, told(9, UserWish::Decide { point, leave }));
 
     let mut ui = dispute_page(dispute(points()));
@@ -728,7 +877,7 @@ fn a_disagreement_is_settled_one_point_after_the_other() {
     assert_eq!(asked_for(&ui.click("x Fix")), []);
     assert!(ui.shows("once all points are decided"), "{}", ui.text());
     let (_, request) = asked_once(&ui.keys("y"));
-    let point = finding("f2");
+    let point = Box::new(finding("f2"));
     assert_eq!(request, told(9, UserWish::Decide { point, leave: None }));
 }
 
@@ -766,7 +915,7 @@ fn a_wrong_description_can_be_left_for_a_reason() {
     let text = all_of(words_page(points()));
     for part in [
         "Wrong title or description 1 of 2 in PAY-155",
-        "No agent can change the title or the description. Correct them on GitHub and go on, or",
+        "No agent settles this for you. Correct the title or the description on GitHub and go",
         "The reviewer (opencode) has found this and calls it important:",
         "│ It tells of no refunds",
         "that the pull request doesn't tell",
@@ -780,7 +929,7 @@ fn a_wrong_description_can_be_left_for_a_reason() {
     ui.keys("Later");
     let (number, request) = asked_once(&ui.ctrl('s'));
     let leave = Some("Later".into());
-    let point = finding("f1");
+    let point = Box::new(finding("f1"));
     assert_eq!(request, told(9, UserWish::Decide { point, leave }));
     ui.app
         .on_message(outcome(number, ActionOutcome::Done(String::new())));
@@ -1423,7 +1572,7 @@ fn the_next_point_comes_after_each_answer() {
         assert!(!ui.shows("another one now"), "{order}\n{}", ui.text());
         ui.keys("x");
         let (number, request) = asked_once(&ui.keys("y"));
-        let point = finding("f2");
+        let point = Box::new(finding("f2"));
         assert_eq!(request, told(9, UserWish::Decide { point, leave: None }));
         ui.app
             .on_message(outcome(number, ActionOutcome::Done(String::new())));

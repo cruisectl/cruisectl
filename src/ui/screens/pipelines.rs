@@ -17,8 +17,8 @@ use super::list::{Entry, ListState};
 use super::looks::failure_of;
 use super::table::{Column, Group, Table, draw_footer};
 use super::words::{
-    TO_THE_LEFT, TO_THE_RIGHT, age, count, link_mark, not_connected, notice, repo_name, run_event,
-    run_mark, run_word, story_key,
+    TO_THE_LEFT, TO_THE_RIGHT, age, count, link_mark, notice, repo_name, run_event, run_mark,
+    run_word, story_key,
 };
 use super::{Screen, View};
 use crate::domain::{Action, ItemRef, Pr, Run, RunIndex, RunState, Snapshot, Subject};
@@ -70,6 +70,8 @@ struct Row<'a> {
     repo: String,
     /// The user's ID on GitHub.
     me: Option<&'a String>,
+    /// The group in one word, for the filter.
+    status: &'static str,
 }
 
 impl Entry for Row<'_> {
@@ -125,7 +127,7 @@ impl Screen for Pipelines {
                 self.draw_list(frame, left, view, &groups);
                 let block = Block::new()
                     .borders(Borders::LEFT)
-                    .border_style(view.theme.dim())
+                    .border_style(view.theme.line())
                     .padding(Padding::left(2));
                 let inner = block.inner(right);
                 frame.render_widget(block, right);
@@ -169,6 +171,22 @@ impl Screen for Pipelines {
         None
     }
 
+    fn has_match(&self, snapshot: &Snapshot) -> bool {
+        self.update(snapshot);
+        self.list.has_match()
+    }
+
+    fn name_of_back(&self) -> Option<&'static str> {
+        // It leads from the details to the list first.
+        let has_list = self.is_wide.get() || !self.shows_details;
+        self.list.name_of_back().filter(|_| has_list)
+    }
+
+    fn ends_something(&self) -> bool {
+        let is_in_details = !self.is_wide.get() && self.shows_details;
+        self.name_of_back().is_some() || (is_in_details && self.list.current().is_some())
+    }
+
     fn available(&self, snapshot: &Snapshot) -> Vec<Cmd> {
         self.update(snapshot);
         let has_panes = !self.is_wide.get() && self.list.current().is_some();
@@ -210,8 +228,7 @@ impl Screen for Pipelines {
 
     fn says_not_connected(&self, snapshot: &Snapshot) -> bool {
         self.update(snapshot);
-        let is_empty = !self.list.is_filtered() && self.list.current().is_none();
-        is_empty && not_connected(snapshot, "GitHub").is_some()
+        self.list.says_not_connected(snapshot, "GitHub")
     }
 
     fn take_notice(&mut self) -> Option<String> {
@@ -274,13 +291,16 @@ fn draw_details(frame: &mut Frame, area: Rect, view: &View, row: &Row) {
 /// a newer run has replaced.
 fn groups(s: &Snapshot, midnight: Timestamp) -> Vec<Group<Row<'_>>> {
     let repos: BTreeSet<&str> = s.runs.iter().map(|run| run.repo.as_str()).collect();
-    let group = |name: &str, empty, belongs: &dyn Fn(&Run) -> bool| {
+    let group = |name: &str, status, empty, belongs: &dyn Fn(&Run) -> bool| {
         let mut runs: Vec<&Run> = s.runs.iter().filter(|run| belongs(run)).collect();
         runs.sort_by_key(|run| std::cmp::Reverse((run.at, run.id)));
         Group {
             name: name.into(),
             note: runs.len().to_string(),
-            entries: runs.into_iter().map(|run| row(s, run, &repos)).collect(),
+            entries: runs
+                .into_iter()
+                .map(|run| row(s, run, status, &repos))
+                .collect(),
             empty: freshness::or_unread(s, empty),
         }
     };
@@ -289,15 +309,20 @@ fn groups(s: &Snapshot, midnight: Timestamp) -> Vec<Group<Row<'_>>> {
     let goes_on = [RunState::Running, RunState::Queued, RunState::Other];
     let is_running = |run: &Run| goes_on.contains(&run.state);
     let mut groups = vec![
-        group("Failed", "Nothing failed.", &|run| {
+        group("Failed", "failed", "Nothing failed.", &|run| {
             run.state.has_failed() && !index.is_superseded(run)
         }),
-        group("Waiting for approval", "Nothing is waiting.", &|run| {
-            let waits = [RunState::WaitingForApproval, RunState::ActionRequired];
-            waits.contains(&run.state)
-        }),
-        group("Running", "Nothing is running.", &is_running),
-        group("Passed today", "Nothing passed yet.", &|run| {
+        group(
+            "Waiting for approval",
+            "waiting",
+            "Nothing is waiting.",
+            &|run| {
+                let waits = [RunState::WaitingForApproval, RunState::ActionRequired];
+                waits.contains(&run.state)
+            },
+        ),
+        group("Running", "running", "Nothing is running.", &is_running),
+        group("Passed today", "passed", "Nothing passed yet.", &|run| {
             run.state == RunState::Passed && run.at >= midnight
         }),
     ];
@@ -326,7 +351,7 @@ fn name_events(groups: &mut [Group<Row>]) {
     }
 }
 
-fn row<'a>(s: &'a Snapshot, run: &'a Run, repos: &BTreeSet<&str>) -> Row<'a> {
+fn row<'a>(s: &'a Snapshot, run: &'a Run, status: &'static str, repos: &BTreeSet<&str>) -> Row<'a> {
     let pr = run.pr.as_ref();
     let known = s.prs.iter().find(|known| Some(&known.id) == pr);
     let story = known.and_then(|pr| Some((pr, pr.story.as_ref()?)));
@@ -342,6 +367,7 @@ fn row<'a>(s: &'a Snapshot, run: &'a Run, repos: &BTreeSet<&str>) -> Row<'a> {
         event: None,
         repo: short_repo(&run.repo, repos),
         me: s.github_me.as_ref().map(|me| &me.id),
+        status,
     }
 }
 

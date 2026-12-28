@@ -3,6 +3,7 @@
 use super::world::*;
 use super::*;
 use crate::agent::PriceOf;
+use crate::agent::samples::{done, ended};
 use crate::ai::Program;
 use crate::engine::works::outside::{Built, NoJob};
 
@@ -32,8 +33,12 @@ impl StepRunner for World {
             let why = "it knows no such conversation".into();
             return AgentEnd {
                 is_conversation_lost: true,
-                ..Act::ending(StepEnd::Failed { why, again: false }).end
+                ..ended(StepEnd::Failed { why, again: false })
             };
+        }
+        if self.takes(|plan| &mut plan.has_no_start) {
+            let why = "there is no such model".into();
+            return AgentEnd::only(StepEnd::Failed { why, again: false });
         }
         let is_endless = self.truth().plan.is_endless;
         tokio::select! {
@@ -41,7 +46,7 @@ impl StepRunner for World {
             () = stop.cancelled() => {
                 // It takes a moment to end.
                 sleep(SHORT).await;
-                return Act::ending(StepEnd::Stopped).end;
+                return ended(StepEnd::Stopped);
             }
         }
         if self.takes(|plan| &mut plan.has_usage_limit) {
@@ -52,7 +57,7 @@ impl StepRunner for World {
                     ..Spent::NO_AGENT
                 },
                 price_of: PriceOf::Step,
-                ..Act::ending(StepEnd::UsageLimit { until }).end
+                ..ended(StepEnd::UsageLimit { until })
             };
         }
         let end = self.truth().work_as_agent(&branch, &job);
@@ -96,7 +101,7 @@ impl Truth {
             },
             conversation_micro_dollars: Some(*price),
             is_total_saved: true,
-            ..Act::done().end
+            ..done()
         }
     }
 }
@@ -181,6 +186,11 @@ impl Script for World {
         })
     }
 
+    async fn renew(&self, _: &SavedWork, _: Step, mut job: StepJob) -> Result<StepJob, NoJob> {
+        job.choice.model = self.truth().plan.model.clone();
+        Ok(job)
+    }
+
     async fn read(
         &self,
         saved: &SavedWork,
@@ -191,7 +201,10 @@ impl Script for World {
         let misreads = self.truth().plan.misreads;
         assert_ne!(misreads, Some(saved.work.id), "a mistake");
         match record.step {
-            Step::Plan => Reading::Plan("First the form".into()),
+            Step::Plan => Reading::Plan {
+                text: "First the form".into(),
+                checks: None,
+            },
             Step::Review => Reading::Reviewed(vec![Note {
                 id: "f1".into(),
                 version: 1,
@@ -205,6 +218,9 @@ impl Script for World {
     async fn message(&self, saved: &SavedWork) -> Result<String, Failure> {
         let mistake = self.truth().plan.mistake;
         assert_ne!(mistake, Some(saved.work.id), "a mistake");
+        if self.truth().plan.has_slow_messages {
+            sleep(SHORT).await;
+        }
         Ok("Pay by card".into())
     }
 
@@ -212,10 +228,10 @@ impl Script for World {
         Ok(true)
     }
 
-    async fn deed(&self, saved: &SavedWork, record: &StepRecord) -> Result<LoopDeed, Failure> {
+    async fn deed(&self, saved: &SavedWork, record: &StepRecord) -> Result<Written, Failure> {
         let work = &saved.work;
         let pr = || work.pr.clone().expect("a pull request");
-        Ok(match record.step {
+        let deed = match record.step {
             Step::Open => LoopDeed::Open {
                 repo: work.repo.clone(),
                 branch: work.branch.clone(),
@@ -249,7 +265,22 @@ impl Script for World {
                 was: "Pay by card".into(),
             },
             step => panic!("{step:?} is nothing for GitHub"),
-        })
+        };
+        Ok(deed.into())
+    }
+
+    async fn criteria(&self, _: &SavedWork) -> Result<Vec<String>, String> {
+        let criteria = self.truth().plan.criteria.clone();
+        if criteria.is_empty() {
+            return Err("The plan has no criteria.".into());
+        }
+        Ok(criteria)
+    }
+
+    async fn for_others(&self, _: &SavedWork, reasons: &[String]) -> Vec<Option<String>> {
+        let harmless =
+            |reason: &String| (!reason.contains("secret")).then(|| reason.to_uppercase());
+        reasons.iter().map(harmless).collect()
     }
 
     async fn facts(&self, _: &dyn GitHub, saved: &SavedWork) -> Facts {
@@ -308,6 +339,7 @@ impl Truth {
             build.job = None;
         }
         let mut checks = vec![build, check("e2e", 7, attempt, e2e)];
+        checks.extend(self.plan.elsewhere.clone());
         let others = (100..).take(self.plan.others_fail);
         checks.extend(others.map(|run| check("other", run, 1, CheckState::Failed)));
         // Of several runs of one workflow, only the newest counts.
@@ -356,11 +388,13 @@ impl Truth {
             errors: is_red.then_some(error).into_iter().collect(),
             can_retitle: title == "Pay by card",
             title_waits: None,
+            criteria: None,
             title,
             since_push: SignedDuration::from_mins(15),
             pr: match pr.map(|pr| pr.state) {
                 Some(State::Merged(_)) => PrState::Merged,
                 Some(State::Closed(_)) => PrState::Closed,
+                _ if self.plan.is_sent => PrState::Ready,
                 _ => PrState::Draft,
             },
         }

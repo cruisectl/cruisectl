@@ -2,9 +2,7 @@
 source: tests/ui/failing.rs
 expression: ui.text()
 ---
-  DEMO    Sprint 42   4 days left                                                                                            6 need you   2 working   1 waiting
- My work  Board                                                                                                                                  synced 20s ago
-
+[My work 6] Board                                                                                                                 DEMO   Sprint 42, 4 days left
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  ✗ Nightly e2e   failed   shop/billing-api   main
 
@@ -12,6 +10,9 @@ expression: ui.text()
    Probably why it failed   checkout.spec.ts:88
      Timed out waiting for #pay-button
        after 30s, checkout.spec.ts:88
+
+   The same tests in the 2 other failed runs that cruisectl has read
+     checkout.spec.ts › pays by card also failed on main, 1d ago
 
    The log around it
      Run npx playwright test
@@ -43,6 +44,6 @@ expression: ui.text()
 
 
 
-
-
  Enter Whole log   / Search   Esc Close
+
+                                                                                                                                                synced just now

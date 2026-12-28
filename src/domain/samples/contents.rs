@@ -1,10 +1,24 @@
 //! What is only read while somebody looks at it, with every variant.
 
-use super::{alex, at, key, place, pr_id, settling, sha, spent, to_review};
+use super::{
+    alex, at, demo_material, key, known_hints, known_replies, place, pr_id, report, settling, sha,
+    spent, to_review, to_team,
+};
+use crate::domain::proof::{
+    CiJob, CriterionId, Opens, ProofFile, ProofPage, ProofState, RunBy, Seen, SeenDispute,
+    SeenProof, Target, Why,
+};
+use crate::domain::put_aside::{
+    AsideCommit, AsideEntry, AsideFiles, AsideId, AsideKind, AsideList, FirstOf, OnlyAside,
+    PutBack, RescuedWork, UnreadAside,
+};
+use crate::domain::report::{ReportOf, Zone};
 use crate::domain::work::{
-    HowEnded, PastEnd, PastStep, SeenPlan, SeenTests, Step, TestsEnd, ToSettle, WorkId, WorkPage,
+    HowEnded, NoteEnd, PastEnd, PastStep, SeenNote, SeenPlan, SeenTests, Step, TestsEnd, ToSettle,
+    Tried, WorkId, WorkPage,
 };
 use crate::domain::*;
+use jiff::tz::TimeZone;
 use uuid::Uuid;
 
 /// Fails to compile when a variant is added. Then add it below.
@@ -21,7 +35,19 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Subject::Inputs { .. }
         | Subject::Deployments { .. }
         | Subject::Work(_)
-        | Subject::ToReview { .. } => {}
+        | Subject::Proofs(_)
+        | Subject::Proof(..)
+        | Subject::Hints(_)
+        | Subject::Replies(_)
+        | Subject::ToReview { .. }
+        | Subject::Report(ReportOf::Sprint(..) | ReportOf::Days(_))
+        | Subject::Slides(_)
+        | Subject::ToTeam(_)
+        | Subject::PutAside
+        | Subject::OnlyAside(AsideId {
+            kind: AsideKind::WorkFolder | AsideKind::AgentGit,
+            ..
+        }) => {}
     }
     match content {
         Content::Changes(_)
@@ -35,7 +61,16 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Content::Inputs(_)
         | Content::Deployments(_)
         | Content::Work(_)
-        | Content::ToReview(_) => {}
+        | Content::Proofs(_)
+        | Content::Proof(_)
+        | Content::Hints(_)
+        | Content::Replies(_)
+        | Content::ToReview(_)
+        | Content::Report(_)
+        | Content::Slides(_)
+        | Content::ToTeam(_)
+        | Content::PutAside(_)
+        | Content::OnlyAside(_) => {}
     }
     match body {
         ChangeBody::Rows(_)
@@ -139,10 +174,21 @@ pub fn subjects() -> Vec<Subject> {
             run: 7,
         },
         Subject::Work(WorkId(Uuid::from_u128(1))),
+        Subject::Proofs(WorkId(Uuid::from_u128(1))),
+        Subject::Proof(WorkId(Uuid::from_u128(1)), CriterionId::of("Visa works")),
+        Subject::Hints(pr_id()),
+        Subject::Replies(pr_id()),
         Subject::ToReview {
             story: key(),
             repo: REPO.into(),
         },
+        Subject::Report(ReportOf::Sprint(42, Zone::of(&TimeZone::UTC))),
+        Subject::Report(ReportOf::Days(report().period)),
+        Subject::Slides(ReportOf::Days(report().period)),
+        Subject::ToTeam(pr_id()),
+        Subject::PutAside,
+        Subject::OnlyAside(aside_id(AsideKind::WorkFolder)),
+        Subject::OnlyAside(aside_id(AsideKind::AgentGit)),
     ]
 }
 
@@ -180,13 +226,7 @@ pub fn contents() -> Vec<Content> {
             title: "Add card form".into(),
             started_by: Some("lena".into()),
             is_mine: false,
-            waiting: vec![Deployment {
-                environment: 5,
-                name: "production".into(),
-                may_approve: Some(true),
-                reviewers: vec!["Alex".into()],
-                wait_minutes: 10,
-            }],
+            waiting: deployments(),
         }),
     ]
     .into_iter()
@@ -195,8 +235,173 @@ pub fn contents() -> Vec<Content> {
             .into_iter()
             .map(|page| Content::Work(Box::new(page))),
     )
+    .chain([Content::Proofs(proof_page()), Content::Proof(proof_file())])
+    .chain([None, Some(Box::new(known_hints()))].map(Content::Hints))
+    .chain([None, Some(Box::new(known_replies()))].map(Content::Replies))
     .chain(to_review().map(Content::ToReview))
+    .chain([Content::Report(Box::new(report()))])
+    .chain([Content::Slides(Box::new(demo_material()))])
+    .chain([Content::ToTeam(Box::new(to_team()))])
+    .chain([Content::PutAside(aside_list())])
+    .chain([true, false].map(|has_files| Content::OnlyAside(Box::new(only_aside(has_files)))))
     .collect()
+}
+
+pub fn aside_id(kind: AsideKind) -> AsideId {
+    AsideId {
+        repo: REPO.into(),
+        kind,
+        folder: "1767225600000~feat~card".into(),
+    }
+}
+
+fn aside_list() -> AsideList {
+    let entry = |kind, story| AsideEntry {
+        id: aside_id(kind),
+        branch: "feat/card".into(),
+        story,
+        since: at(0),
+        stays_until: at(1),
+        path: "/data/trash/shop/pay/1767225600000~feat~card".into(),
+    };
+    AsideList {
+        entries: vec![
+            entry(AsideKind::WorkFolder, Some(key())),
+            entry(AsideKind::AgentGit, None),
+        ],
+        unread: vec![UnreadAside {
+            path: "/data/trash/shop/old".into(),
+            why: "Permission denied.".into(),
+        }],
+    }
+}
+
+/// One of each kind.
+pub fn put_back() -> [PutBack; 3] {
+    let path = || "/data/works/shop/pay/feat~card".to_string();
+    let only = only_aside(true);
+    [
+        PutBack::WorkFolder(path()),
+        PutBack::AgentGit(path()),
+        PutBack::NewFolder(RescuedWork {
+            path: path(),
+            commits: only.agent,
+            staged: only.staged,
+            repos: only.repos,
+        }),
+    ]
+}
+
+/// Without files, other repos are among them.
+fn only_aside(has_files: bool) -> OnlyAside {
+    let names = |name: &str| FirstOf {
+        first: vec![name.into()],
+        total: 1,
+    };
+    let commits = |is_amended: bool| FirstOf {
+        first: vec![AsideCommit {
+            id: sha(),
+            title: "Add card form".into(),
+            date: is_amended.then(|| at(0)),
+            is_amended,
+        }],
+        total: 201,
+    };
+    OnlyAside {
+        own: commits(true),
+        agent: commits(false),
+        staged: names("staged.rs"),
+        files: has_files.then(|| AsideFiles {
+            changed: names("changed.rs"),
+            new: names("new.rs"),
+            ignored: names("build"),
+        }),
+        repos: names("vendor/other"),
+        too_deep: names("a/b/c"),
+    }
+}
+
+/// Every state of a proof, with every target.
+fn proof_page() -> ProofPage {
+    let check = Target::Check {
+        name: "build".into(),
+    };
+    let test = || Target::Test {
+        path: "src/pay.rs".into(),
+        name: "takes_visa".into(),
+    };
+    let change = Target::Change {
+        path: "src/pay.rs".into(),
+        line: 4,
+    };
+    let ci = || CiJob {
+        check: "build".into(),
+        job: Some(9),
+        url: Some("https://github.com/shop/pay/actions/runs/7/job/9".into()),
+    };
+    let holds = |where_seen| ProofState::Holds { where_seen };
+    let log = Opens::Log {
+        repo: REPO.into(),
+        run: 7,
+        job: 9,
+        url: ci().url,
+    };
+    let by = |by| holds(Seen::Test { line: 2, by });
+    let mut proofs = vec![
+        proof(Some(test()), by(RunBy::Us), Some(Opens::File)),
+        proof(Some(test()), by(RunBy::Ci(ci())), Some(Opens::File)),
+        proof(Some(change), holds(Seen::Change), Some(Opens::File)),
+        proof(Some(check), holds(Seen::Check(ci())), Some(log)),
+        proof(None, ProofState::Old, None),
+    ];
+    let why = [
+        Why::NotReviewed,
+        Why::NotMet,
+        Why::Unsure,
+        Why::NoTarget,
+        Why::NotThere,
+        Why::Skipped,
+        Why::Failed,
+        Why::NotSeen,
+        Why::SeveralTests,
+        Why::NotRead,
+    ];
+    proofs.extend(why.map(|why| proof(None, ProofState::Missing(why), None)));
+    ProofPage {
+        criteria: Some(proofs),
+        commit: Some(sha()),
+        unread: vec!["Some of what the review has said can't be read any more.".into()],
+    }
+}
+
+fn proof(target: Option<Target>, state: ProofState, opens: Option<Opens>) -> SeenProof {
+    let dispute = |is_settled| SeenDispute {
+        words: "It forgets yen".into(),
+        is_settled,
+        how: "It is still open.".into(),
+        reason: is_settled.then(|| "Nobody has yen".into()),
+    };
+    SeenProof {
+        criterion: CriterionId::of("Visa works"),
+        text: "Visa works".into(),
+        target,
+        state,
+        words: Some("The form takes one".into()),
+        doubt: Some("CI still runs.".into()),
+        disputes: vec![dispute(true), dispute(false)],
+        opens,
+    }
+}
+
+fn proof_file() -> ProofFile {
+    ProofFile {
+        path: "src/pay.rs".into(),
+        commit: sha(),
+        line: Some(2),
+        before: 0,
+        lines: vec!["#[test]".into(), "fn takes_visa() {}".into()],
+        after: 3,
+    }
 }
 
 /// One for each way in which tests can end. The first has every way in which a step can.
@@ -224,6 +429,11 @@ fn work_pages() -> Vec<WorkPage> {
         id: Uuid::from_u128(number),
         step: Step::Test,
         began: at(1),
+        tried: (number == 1).then(|| Tried {
+            about: vec!["the check \"unit\"".into(), "3 comments of AIs".into()],
+            fixed: 2,
+            rejected: 1,
+        }),
         end: how.map(|how| PastEnd {
             at: at(2),
             how,
@@ -232,6 +442,7 @@ fn work_pages() -> Vec<WorkPage> {
     });
     let tests = |how| SeenTests {
         command: Some("just test".into()),
+        is_setup: true,
         how,
         output: "1 failed".into(),
         blocked: vec!["example.com".into()],
@@ -250,7 +461,10 @@ fn work_pages() -> Vec<WorkPage> {
             at: at(1),
             is_old: true,
         }),
+        setup: Some(tests(TestsEnd::Passed)),
         tests: Some(tests(TestsEnd::Code(1))),
+        notes: seen_notes(),
+        earlier_notes: 4,
         folder: Some("/home/alex/work/feat-pay-1".into()),
         is_folder_unread: true,
         unread: vec!["Something is missing.".into()],
@@ -270,6 +484,30 @@ fn work_pages() -> Vec<WorkPage> {
         ..WorkPage::default()
     });
     [first].into_iter().chain(others).chain(asking).collect()
+}
+
+/// With every end that a note can have.
+fn seen_notes() -> Vec<SeenNote> {
+    let words = || Some("Named after the card.".to_owned());
+    let changed = |commit: Option<&str>| NoteEnd::Changed {
+        words: words(),
+        commit: commit.map(str::to_owned),
+    };
+    let ends = [
+        NoteEnd::Open,
+        NoteEnd::Refused(words()),
+        NoteEnd::Refused(None),
+        NoteEnd::Left(words()),
+        changed(Some("1a2b3c4")),
+        changed(None),
+        NoteEnd::Dropped,
+    ];
+    let note = |end| SeenNote {
+        place: "src/card.rs:3".into(),
+        text: "Rename it.".into(),
+        end,
+    };
+    ends.map(note).into()
 }
 
 fn rows() -> Vec<Row> {
@@ -318,7 +556,7 @@ fn changes() -> Changes {
     }
 }
 
-fn talk() -> Talk {
+pub fn talk() -> Talk {
     let answers = [
         None,
         Some(Answered::Resolved),
@@ -334,8 +572,11 @@ fn talk() -> Talk {
         id: RemarkId("IC_1".into()),
         author: alex(),
         from_ai: true,
+        is_bot: true,
+        edited_by: Some(alex()),
         kind: RemarkKind::Thread,
         at: at(1),
+        sent: None,
         text: "Why twice?".into(),
         answer,
         open: true,
@@ -368,6 +609,7 @@ fn talk() -> Talk {
         has_pending_review: true,
         is_cut: true,
         is_refused: true,
+        for_others: vec![(RemarkId("AI_2".into()), "Nobody pays in yen.".into())],
     }
 }
 
@@ -451,10 +693,70 @@ fn failure() -> Failure {
     let jobs = [job(Source::Log(3), log_lines())];
     Failure {
         jobs: jobs.into_iter().chain(without_log).collect(),
+        rest: vec![Job {
+            id: 9,
+            name: "lint".into(),
+            state: RunState::Passed,
+            seconds: Some(31),
+            steps: Vec::new(),
+        }],
+        tests: FailedTests {
+            shown: vec![FailedTest {
+                name: "cart::adds".into(),
+                elsewhere: vec![FailedIn {
+                    run: 4,
+                    attempt: 1,
+                    branch: "main".into(),
+                    at: at(4),
+                }],
+                more: 1,
+            }],
+            more: 2,
+            compared: 3,
+            in_part: 1,
+        },
         is_workflow_broken: true,
-        is_running: true,
+        state: RunState::Running,
         missing: Some(NoJobs::Failed),
     }
+}
+
+fn deployments() -> Vec<Deployment> {
+    let commit = |author| NewCommit {
+        sha: sha(),
+        title: "Add card form".into(),
+        author,
+    };
+    let since = |doubt| {
+        Some(NewThere::Since(Shipped {
+            from: sha(),
+            at: at(5),
+            doubt,
+            ahead: 3,
+            behind: 1,
+            commits: vec![commit(Some("lena".into())), commit(None)],
+        }))
+    };
+    let unknown = NewThere::Unknown("You're offline.".into());
+    let all = [
+        since(None),
+        since(Some(Unsure::Running)),
+        since(Some(Unsure::Failed)),
+        since(Some(Unsure::Ended)),
+        since(Some(Unsure::Unread(100))),
+        Some(NewThere::First),
+        Some(unknown),
+        None,
+    ];
+    let deployment = |new_there| Deployment {
+        environment: 5,
+        name: "production".into(),
+        may_approve: Some(true),
+        reviewers: vec!["Alex".into()],
+        wait_minutes: 10,
+        new_there,
+    };
+    all.map(deployment).into()
 }
 
 fn inputs() -> Vec<Input> {

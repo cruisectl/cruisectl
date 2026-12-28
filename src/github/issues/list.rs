@@ -10,13 +10,16 @@ use serde::Deserialize;
 use serde_json::json;
 use tokio::time::Instant;
 
-use super::reason;
+use super::look::{
+    Gaps, Look, NEARLY_USED_UP, about, as_they_were, in_time, may_work_later, pause,
+};
 use super::status::{self, Planning, Preview, Without, with_and_without_preview};
+use super::{reason, refused};
 use crate::clean::clean;
-use crate::domain::{IssueId, Person, Readiness, Story, StoryKey};
+use crate::domain::{IssueId, IssueParts, Person, Readiness, Story, StoryKey};
+use crate::github::answer::Missing;
 use crate::github::budget::{Api, Pace};
 use crate::github::error::Failed;
-use crate::github::found::Missing;
 use crate::github::prs::{Account, Answer, PageInfo, denied, person};
 use crate::github::reader::Reader;
 use crate::github::repos::concerns_all;
@@ -28,26 +31,36 @@ const PER_PAGE: usize = 50;
 const MOST_OPEN: usize = 500;
 const MOST_CLOSED: usize = 200;
 /// How long a closed issue stays on the board.
-const SHOWN_AFTER_CLOSE: SignedDuration = SignedDuration::from_hours(14 * 24);
-/// Between two looks at all lists.
-const PAUSE: Duration = Duration::from_secs(60);
-/// Many pages wait longer: this for each of them, from all repos.
-const PAUSE_PER_PAGE: Duration = Duration::from_secs(4);
+pub(super) const SHOWN_AFTER_CLOSE: SignedDuration = SignedDuration::from_hours(14 * 24);
 /// All issues are in one list, since there are no sprints.
 const ALL: Part = Part::Stories(None);
 /// No further repo starts after this time, so that what is there gets shown. The others
 /// come in the next round.
 const ROUND: Duration = Duration::from_secs(15);
-/// For all pages of one repo. The engine gives up after five minutes, and then it would
-/// ask the same repo first again.
-const LIMIT: Duration = Duration::from_secs(120);
-const TOO_SLOW: &str = "GitHub took too long for all its issues.";
 const NO_OWNER: &str = "The settings need it with its owner, such as shop/pay.";
 const NO_REPO: &str = "The settings name no repo whose issues to show.";
-const SWITCHED_OFF: &str = "Issues are switched off. Switch them on in the settings of the repo \
+pub(super) const SWITCHED_OFF: &str = "Issues are switched off. Switch them on in the settings of the repo \
                             on GitHub.";
-const NEARLY_USED_UP: &str = "Most of what GitHub allows per hour is used up. \
-    The issues are read again later.";
+/// What a card shows of an issue.
+macro_rules! issue {
+    () => {
+        "id number title createdAt updatedAt closedAt
+        state stateReason
+        issueType { name }
+        parent { number repository { nameWithOwner } }
+        assignedActors(first: 10) { nodes {
+          __typename
+          ...on User { databaseId login }
+          ...on Bot { databaseId login }
+          ...on Mannequin { databaseId login }
+          ...on Organization { databaseId login }
+        } }
+        labels(first: 100) { nodes { name } }
+        milestone { title }
+        "
+    };
+}
+pub(super) use issue;
 
 /// In this order, an issue that changes meanwhile doesn't jump to another page.
 macro_rules! issues {
@@ -69,18 +82,8 @@ macro_rules! issues {
     ) {
       pageInfo { hasNextPage endCursor }
       nodes {
-        id number title createdAt updatedAt closedAt
-        state stateReason
-        issueType { name }
-        parent { number repository { nameWithOwner } }
-        assignedActors(first: 10) { nodes {
-          __typename
-          ...on User { databaseId login }
-          ...on Bot { databaseId login }
-          ...on Mannequin { databaseId login }
-          ...on Organization { databaseId login }
-        } }
         ",
+            $crate::github::issues::list::issue!(),
             $of_issue,
             "
       }
@@ -103,8 +106,8 @@ struct WithList {
 }
 
 #[derive(Debug, Deserialize)]
-struct Nodes<T> {
-    nodes: Vec<Option<T>>,
+pub(super) struct Nodes<T> {
+    pub nodes: Vec<Option<T>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -116,24 +119,43 @@ struct List {
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Node {
-    id: String,
-    number: u64,
+pub(super) struct Node {
+    pub id: String,
+    pub number: u64,
     title: String,
     created_at: Timestamp,
-    updated_at: Timestamp,
-    closed_at: Option<Timestamp>,
-    state: String,
+    pub updated_at: Timestamp,
+    pub closed_at: Option<Timestamp>,
+    pub state: String,
     state_reason: Option<String>,
     issue_type: Option<Kind>,
     parent: Option<Named>,
     assigned_actors: Nodes<Account>,
-    status: Option<Planning>,
+    /// GitHub allows 100.
+    labels: Option<Nodes<Kind>>,
+    milestone: Option<Milestone>,
+    pub status: Option<Planning>,
 }
 
+impl Node {
+    /// Whether GitHub left out a label or somebody it's assigned to, with a reason or
+    /// without one.
+    pub fn lacks_parts(&self) -> bool {
+        let labels = self.labels.as_ref().map(|labels| &labels.nodes);
+        self.assigned_actors.nodes.iter().any(Option::is_none)
+            || labels.is_none_or(|labels| labels.iter().any(Option::is_none))
+    }
+}
+
+/// The type of an issue, or a label.
 #[derive(Debug, Deserialize)]
 struct Kind {
     name: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct Milestone {
+    title: String,
 }
 
 /// An issue as others name it.
@@ -145,8 +167,8 @@ pub(super) struct Named {
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct RepoName {
-    name_with_owner: String,
+pub(super) struct RepoName {
+    pub name_with_owner: String,
 }
 
 impl Named {
@@ -156,29 +178,14 @@ impl Named {
 }
 
 /// Such as `shop/pay#12`, which is also how GitHub writes it.
-fn key(repo: &str, number: u64) -> StoryKey {
+pub(super) fn key(repo: &str, number: u64) -> StoryKey {
     StoryKey(format!("{}#{number}", clean(repo)))
 }
 
 /// What was read last of each repo, and what the caller has.
 #[derive(Debug, Default)]
 pub(super) struct Lists {
-    looks: HashMap<String, Look>,
-    given: Option<(JiraData, Vec<Part>)>,
-}
-
-/// The last look at a repo.
-#[derive(Debug)]
-struct Look {
-    ended: Instant,
-    pages: u32,
-    /// The caller needs another one, however long ago this was.
-    is_urgent: bool,
-    /// The issues may lack a change of ours.
-    is_outdated: bool,
-    failure: Option<Failed>,
-    /// Of an earlier look if this one failed.
-    list: Option<RepoList>,
+    looks: HashMap<String, Look<RepoList>>,
 }
 
 /// The issues of a repo, and what they lack.
@@ -199,7 +206,7 @@ impl Lists {
     /// nobody knows where one is.
     fn have_changed(&mut self, changed: &[IssueId]) {
         for id in changed {
-            let has_it = |look: &Look| {
+            let has_it = |look: &Look<RepoList>| {
                 let issues = look.list.iter().flat_map(|list| &list.issues);
                 issues.into_iter().any(|issue| issue.node.id == id.0)
             };
@@ -216,72 +223,20 @@ impl Lists {
     /// The repos whose turn it is, those first that waited longest.
     fn due<'a>(&self, repos: &'a [String], pace: Pace) -> Vec<&'a String> {
         let pages: u32 = self.looks.values().map(|look| look.pages).sum();
-        let pause = PAUSE.max(PAUSE_PER_PAGE * pages);
-        let pause = match pace {
-            Pace::Normal => Some(pause),
-            Pace::Slow => Some(pause * 2),
-            Pace::OnlyUser => None,
-        };
+        let pause = pause(pace, pages);
         let is_due = |repo: &&String| {
-            let is_over = |look: &Look| pause.is_some_and(|pause| look.ended.elapsed() >= pause);
-            self.looks
-                .get(*repo)
-                .map_or(pause.is_some(), |look| look.is_urgent || is_over(look))
+            let look = self.looks.get(*repo);
+            look.map_or(pause.is_some(), |look| look.is_due(pause))
         };
         let mut due: Vec<_> = repos.iter().filter(is_due).collect();
         due.sort_by_key(|repo| self.looks.get(*repo).map(|look| look.ended));
         due
     }
 
-    /// Keeps what was read, or else what was there before if that still says something.
     fn take(&mut self, repo: &str, pages: u32, read: Result<RepoList, Failed>) {
         let before = self.looks.remove(repo);
-        let was_outdated = before.as_ref().is_some_and(|look| look.is_outdated);
-        let old = before.and_then(|look| look.list);
-        let (failure, list) = match read {
-            Ok(list) => (None, Some(list)),
-            Err(error) => {
-                let old = old.filter(|_| !has_nothing(&error));
-                (Some(error), old)
-            }
-        };
-        let look = Look {
-            ended: Instant::now(),
-            pages,
-            is_urgent: false,
-            is_outdated: was_outdated && failure.is_some(),
-            failure,
-            list,
-        };
+        let look = Look::after(before, pages, read);
         self.looks.insert(repo.into(), look);
-    }
-
-    fn given(&mut self, me: &Person, repos: &[String], is_whole: bool) -> Fetched {
-        let board = Board::of(repos, &self.looks);
-        let data = board.data(me);
-        let Board {
-            missing,
-            cut,
-            problems,
-            ..
-        } = board;
-        let is_same =
-            matches!(&self.given, Some((old, lacked)) if *old == data && *lacked == missing);
-        if is_same && !is_whole {
-            return Fetched {
-                data: None,
-                missing: Vec::new(),
-                cut,
-                problems,
-            };
-        }
-        self.given = Some((data.clone(), missing.clone()));
-        Fetched {
-            data: Some(data),
-            missing,
-            cut,
-            problems,
-        }
     }
 
     /// Why there is nothing new at all, if no repo could be read. Nobody could tell which
@@ -309,28 +264,6 @@ impl Lists {
         let texts = failures().map(|(repo, error)| about(repo, error));
         Some(Failed::Refused(texts.collect::<Vec<_>>().join(" ")))
     }
-}
-
-/// Whether the login can't see any issues there. Every other error says nothing about
-/// them.
-fn has_nothing(error: &Failed) -> bool {
-    match error {
-        Failed::NotFound | Failed::MissingRight { .. } => true,
-        Failed::Refused(why) => why == SWITCHED_OFF,
-        _ => false,
-    }
-}
-
-/// What went wrong with this repo, as a whole sentence. GitHub's words often have no end.
-fn about(repo: &str, error: &Failed) -> String {
-    let text = format!("{repo}: {error}");
-    let is_ended = text.ends_with(['.', '!', '?']);
-    text + if is_ended { "" } else { "." }
-}
-
-/// Whether the same question can bring an answer without anybody doing something.
-fn may_work_later(error: &Failed) -> bool {
-    matches!(error, Failed::NoAnswer(_) | Failed::Unreadable(_))
 }
 
 /// The repos, and how to read them.
@@ -367,7 +300,10 @@ impl All<'_> {
                 break;
             }
             let mut pages = 0;
-            match self.read_in_time(repo, &mut pages).await {
+            let read = in_time(self.on, async |on, _| {
+                self.read(&on, repo, &mut pages).await
+            });
+            match read.await {
                 Err(error) if concerns_all(&error) => return Err(error),
                 read => lists.take(repo, pages, read),
             }
@@ -379,29 +315,16 @@ impl All<'_> {
         if let Some(failure) = lists.failure(self.repos) {
             return Err(failure);
         }
-        let mut fetched = lists.given(self.on.me(), self.repos, ask.whole);
+        let mut fetched = Board::of(self.repos, &lists.looks).fetched(self.on.me());
         if is_used_up {
             fetched.problems.push(NEARLY_USED_UP.into());
         }
         Ok(fetched)
     }
 
-    /// Reads a repo, but not for longer than its time.
-    async fn read_in_time(&self, repo: &str, pages: &mut u32) -> Result<RepoList, Failed> {
-        let ends = Instant::now() + LIMIT;
-        let read = self.read(&self.on.until(ends), repo, pages).await;
-        read.map_err(|error| match error {
-            // It waited behind other requests at the end. That would sound as if no repo
-            // could be read, and then this one would always be the first again.
-            Failed::NotSent(_) if Instant::now() >= ends => Failed::NoAnswer(TOO_SLOW.into()),
-            error => error,
-        })
-    }
-
     /// Reads the open ones first, so that one that gets closed meanwhile isn't missed.
     async fn read(&self, on: &Reader, repo: &str, pages: &mut u32) -> Result<RepoList, Failed> {
-        let names = repo.split_once('/');
-        let names = names.ok_or_else(|| Failed::Refused(NO_OWNER.into()))?;
+        let names = names(repo)?;
         let mut about = About::default();
         let epoch = Timestamp::UNIX_EPOCH;
         let open = self.list(on, names, &mut about, pages, ("OPEN", epoch, MOST_OPEN));
@@ -417,11 +340,43 @@ impl All<'_> {
         Ok(RepoList::of(repo, now, about, [open, closed]))
     }
 
+    /// Whether the issues of this repo can be read.
+    pub async fn check(&self, repo: &str) -> Result<(), Failed> {
+        let which = ("OPEN", Timestamp::UNIX_EPOCH, None);
+        let (_, missing) = self.page(self.on, names(repo)?, which, 1).await?;
+        refused(missing.as_ref(), "repository.issues").map_or(Ok(()), Err)
+    }
+
+    /// The first ones in this state that changed since then, after the end of another page.
+    async fn page(
+        &self,
+        on: &Reader,
+        (owner, name): (&str, &str),
+        (state, since, after): (&str, Timestamp, Option<&str>),
+        first: usize,
+    ) -> Result<(WithList, Option<Missing>), Failed> {
+        let variables = json!({
+            "owner": owner,
+            "name": name,
+            "states": [state],
+            "since": since,
+            "first": first,
+            "after": after,
+        });
+        let asked = self.preview.ask::<Answer<WithList>>(on, ISSUES, variables);
+        let (answer, missing) = asked.await?.split();
+        let repo = answer.repository;
+        if !repo.has_issues_enabled {
+            return Err(Failed::Refused(SWITCHED_OFF.into()));
+        }
+        Ok((repo, missing))
+    }
+
     /// The issues in this state that changed since then, but at most so many.
     async fn list(
         &self,
         on: &Reader,
-        (owner, name): (&str, &str),
+        names: (&str, &str),
         about: &mut About,
         pages: &mut u32,
         (state, since, most): (&str, Timestamp, usize),
@@ -433,21 +388,9 @@ impl All<'_> {
         let mut count = 0;
         loop {
             *pages += 1;
-            let variables = json!({
-                "owner": owner,
-                "name": name,
-                "states": [state],
-                "since": since,
-                "first": PER_PAGE,
-                "after": after,
-            });
-            let asked = self.preview.ask::<Answer<WithList>>(on, ISSUES, variables);
-            let (answer, missing) = asked.await?.split();
+            let which = (state, since, after.as_deref());
+            let (repo, missing) = self.page(on, names, which, PER_PAGE).await?;
             let missing = missing.as_ref();
-            let repo = answer.repository;
-            if !repo.has_issues_enabled {
-                return Err(Failed::Refused(SWITCHED_OFF.into()));
-            }
             about.name = repo.name_with_owner;
             let why = match &repo.planning_statuses {
                 None => reason(missing, STATUSES),
@@ -462,16 +405,19 @@ impl All<'_> {
             if let Some(list) = repo.planning_statuses {
                 about.statuses = Some(list.nodes.into_iter().flatten().collect());
             }
-            read.note(missing, STATUSES);
+            read.gaps.note(missing, Some(STATUSES));
             let is_empty = repo.issues.nodes.is_empty();
             count += repo.issues.nodes.len();
             for (index, node) in repo.issues.nodes.into_iter().enumerate() {
                 let Some(node) = node else {
-                    read.lacks(None);
+                    read.gaps.add(None);
                     continue;
                 };
+                if node.lacks_parts() {
+                    read.gaps.add(None);
+                }
                 let path = format!("repository.issues.nodes.{index}.status");
-                let is_unread = node.status.is_none() && reason(missing, &path).is_some();
+                let is_unread = node.status.is_none() && refused(missing, &path).is_some();
                 read.nodes.push((node, is_unread));
             }
             if !repo.issues.page_info.has_next_page {
@@ -486,12 +432,18 @@ impl All<'_> {
             let next = next.filter(|next| !is_empty && after.as_ref() != Some(next));
             if next.is_none() {
                 // There are more, but GitHub doesn't say how to get them.
-                read.lacks(None);
+                read.gaps.add(None);
                 return Ok(read);
             }
             after = next;
         }
     }
+}
+
+/// The owner and the name of a repo.
+fn names(repo: &str) -> Result<(&str, &str), Failed> {
+    let names = repo.split_once('/');
+    names.ok_or_else(|| Failed::Refused(NO_OWNER.into()))
 }
 
 /// What the lists of a repo say about the repo itself.
@@ -509,41 +461,15 @@ struct About {
 struct Read {
     nodes: Vec<(Node, bool)>,
     has_more: bool,
-    /// Whether GitHub didn't give all that we asked for, and what it says about that.
-    has_holes: bool,
-    why: Option<String>,
-}
-
-impl Read {
-    /// The first reason counts, as the others are the same most of the time.
-    fn lacks(&mut self, why: Option<String>) {
-        self.has_holes = true;
-        self.why = self.why.take().or(why);
-    }
-
-    /// Notes all that is missing, except below `other`, which somebody else looks after.
-    /// Without a known place, it can be anything.
-    fn note(&mut self, missing: Option<&Missing>, other: &str) {
-        match missing {
-            None => {}
-            Some(Missing::Items) => self.lacks(Some(Failed::Sso { link: None }.to_string())),
-            Some(Missing::Denied(all)) => {
-                let known = denied(missing, other);
-                let mut others = all.iter().filter(|denied| !known.contains(denied));
-                if let Some(first) = others.next() {
-                    self.lacks(Some(first.why.to_string()));
-                }
-            }
-        }
-    }
+    gaps: Gaps,
 }
 
 /// An issue, and what its repo says about it.
 #[derive(Debug)]
-struct Issue {
-    node: Node,
-    key: StoryKey,
-    without: Without,
+pub(super) struct Issue {
+    pub node: Node,
+    pub key: StoryKey,
+    pub without: Without,
 }
 
 impl RepoList {
@@ -562,11 +488,11 @@ impl RepoList {
         ];
         let kinds = ["open issues", "closed issues"];
         for ((list, too_many), kind) in lists.iter().zip(too_many).zip(kinds) {
-            is_cut |= list.has_more || list.has_holes;
+            is_cut |= list.has_more || list.gaps.are_there;
             problems.extend(list.has_more.then_some(too_many));
-            if list.has_holes {
+            if list.gaps.are_there {
                 let next = "Open the repo on GitHub to see all of them.";
-                let why = list.why.as_deref().unwrap_or(next);
+                let why = list.gaps.why.as_deref().unwrap_or(next);
                 problems.push(format!(
                     "{repo}: GitHub left out something of the {kind}. {why}"
                 ));
@@ -619,7 +545,7 @@ struct Board<'a> {
 }
 
 impl<'a> Board<'a> {
-    fn of(repos: &[String], looks: &'a HashMap<String, Look>) -> Self {
+    fn of(repos: &[String], looks: &'a HashMap<String, Look<RepoList>>) -> Self {
         let mut board = Self {
             issues: Vec::new(),
             statuses: None,
@@ -651,13 +577,10 @@ impl<'a> Board<'a> {
         board
     }
 
-    fn add(&mut self, repo: &str, look: &'a Look) {
+    fn add(&mut self, repo: &str, look: &'a Look<RepoList>) {
         if let Some(error) = &look.failure {
             let next = match &look.list {
-                Some(list) => {
-                    let at = list.at.strftime("%Y-%m-%d %H:%M");
-                    format!("Its issues are shown as they were at {at} UTC.")
-                }
+                Some(list) => as_they_were(list.at),
                 None if may_work_later(error) => {
                     self.missing.push(ALL);
                     "Until that works, changes in the other repos may not be shown either.".into()
@@ -712,28 +635,41 @@ impl<'a> Board<'a> {
         });
     }
 
-    fn data(&self, me: &Person) -> JiraData {
+    fn fetched(self, me: &Person) -> Fetched {
         let (board, columns) = status::board(self.statuses.as_deref());
         let stories = self.issues.iter().zip(0..);
-        JiraData {
+        let data = JiraData {
             me: me.clone(),
             board,
             sprints: Vec::new(),
             columns,
             stories: stories.map(|(issue, rank)| issue.story(me, rank)).collect(),
             denied: Vec::new(),
+        };
+        Fetched {
+            data: Some(data),
+            missing: self.missing,
+            cut: self.cut,
+            problems: self.problems,
         }
     }
 }
 
 impl Issue {
-    fn story(&self, me: &Person, rank: u32) -> Story {
+    pub fn story(&self, me: &Person, rank: u32) -> Story {
         let node = &self.node;
         let reason = node.state_reason.as_deref();
         let people = node.assigned_actors.nodes.iter().flatten();
         let mut people: Vec<_> = people.map(|account| person(Some(account))).collect();
-        // There is room for one, and whether it's the user matters most.
+        // A card names one, and whether it's the user matters most.
         people.sort_by_key(|person| person.id != me.id);
+        let mut people = people.into_iter();
+        let labels = node
+            .labels
+            .iter()
+            .flat_map(|labels| &labels.nodes)
+            .flatten();
+        let milestone = node.milestone.as_ref();
         let kind = node.issue_type.as_ref();
         let kind = kind.map_or("Issue".into(), |it| clean(&it.name));
         Story {
@@ -744,7 +680,7 @@ impl Issue {
             status: status::of(node.status.as_ref(), self.without, &node.state, reason),
             epic: node.parent.as_ref().map(Named::key),
             sub_task_of: None,
-            assignee: people.into_iter().next(),
+            assignee: people.next(),
             points: None,
             sprint: None,
             rank,
@@ -755,6 +691,11 @@ impl Issue {
             readiness: Readiness::Unknown,
             updated: Some(node.updated_at),
             mark: None,
+            on_github: Some(Box::new(IssueParts {
+                labels: labels.map(|label| clean(&label.name)).collect(),
+                milestone: milestone.map(|milestone| clean(&milestone.title)),
+                also_assigned: people.collect(),
+            })),
         }
     }
 }

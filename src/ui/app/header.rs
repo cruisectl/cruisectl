@@ -1,61 +1,83 @@
-//! What the header says about the sprint and the data.
+//! What the first and the last row say about the sprint and the data.
 
-use jiff::{Timestamp, tz::TimeZone};
+use jiff::{SignedDuration, Timestamp, tz::TimeZone};
 use ratatui::text::{Line, Span};
 
 use super::pauses::is_on;
 use crate::domain::Snapshot;
+use crate::ui::ScreenId;
 use crate::ui::screens::View;
-use crate::ui::text::{clean, fit};
+use crate::ui::signs::LOOK;
+use crate::ui::text::{clean, fit, width};
 
-const GAP: &str = "   ";
+/// Before the sprint, if it is there.
+pub(super) const MUTED: &str = "muted";
+const DEMO: &str = " DEMO ";
+const GAP: &str = "  ";
+const COMMA: &str = ", ";
+/// Less of the name of a sprint says nothing.
+const LEAST_NAME: usize = 12;
+/// Jira is asked much more often.
+const OLD: SignedDuration = SignedDuration::from_mins(10);
 
-/// The sprint for the left edge and the counters for the right one. Together
-/// with a gap they fit into `width`, because a long sprint name is cut.
-pub(super) fn sprint_and_counters(view: &View, width: u16) -> (Line<'static>, Line<'static>) {
-    let right = counters(view);
-    let theme = view.theme;
-    let demo = view.snapshot.demo.then(|| {
-        let badge = Span::styled(" DEMO ", theme.warning().bold().reversed());
-        [badge, Span::raw(GAP)]
-    });
-    let (name, days) = sprint(view.snapshot, view.now);
-    let mut left: Vec<Span> = demo.into_iter().flatten().collect();
-    let days = days.map(|days| Span::styled(format!("{GAP}{days}"), theme.dim()));
-    let used: usize = left.iter().chain(&days).map(Span::width).sum();
-    let room = usize::from(width).saturating_sub(used + right.width() + GAP.len());
-    left.push(Span::styled(fit(&name, room), theme.title()));
-    left.extend(days);
-    (Line::from(left), right)
+/// All for the right edge, in `room` columns, and whether it begins with [`MUTED`]. Whoever
+/// waits for a notification has to see that, so it counts more than the sprint.
+pub(super) fn right_side(view: &View, room: usize) -> (Line<'static>, bool) {
+    if view.snapshot.is_muted() {
+        let mut line = sprint_in(view, room.saturating_sub(MUTED.len() + GAP.len()));
+        let gap = if line.width() > 0 { GAP } else { "" };
+        line.spans.splice(0..0, [Span::raw(MUTED), Span::raw(gap)]);
+        if line.width() <= room {
+            return (line, true);
+        }
+    }
+    (sprint_in(view, room), false)
 }
 
-fn counters(view: &View) -> Line<'static> {
-    let work = view.work;
-    let theme = view.theme;
-    let need = if work.needs_you.len() == 1 {
-        "needs you"
-    } else {
-        "need you"
-    };
-    let counters = [
-        (work.needs_you.len(), need, theme.danger()),
-        (work.agents_working.len(), "working", theme.active()),
-        (work.waiting.len(), "waiting", theme.dim()),
-    ];
-    // Before the first sync, a zero is not known to be true.
-    let is_synced = view.snapshot.synced_at.is_some();
-    let counters = counters.into_iter();
-    let counters = counters.filter(|(count, _, _)| is_synced || *count > 0);
+/// The sprint for the right edge, in `room` columns. How long it still goes counts more
+/// than its name, and nobody may take the demo for real data.
+fn sprint_in(view: &View, room: usize) -> Line<'static> {
     let mut spans = Vec::new();
-    for (index, (count, what, style)) in counters.enumerate() {
-        // Nothing to do is no reason to shout.
-        let style = if count == 0 { theme.dim() } else { style };
-        if index > 0 {
-            spans.push(Span::raw(GAP));
-        }
-        spans.push(Span::styled(format!("{count} {what}"), style));
+    let mut left = room;
+    if view.snapshot.demo {
+        let badge = Span::styled(DEMO, view.theme.warning().bold().reversed());
+        left = left.saturating_sub(badge.width() + GAP.len());
+        spans.extend([badge, Span::raw(GAP)]);
     }
+    let (name, days) = sprint(view.snapshot, view.now);
+    let days = days.filter(|days| width(days) <= left);
+    let behind = days.as_ref().map_or(0, |days| COMMA.len() + width(days));
+    let name_room = left.saturating_sub(behind);
+    let has_room = name_room >= width(&name).min(LEAST_NAME);
+    let name = has_room.then(|| fit(&name, name_room));
+    let name = name.filter(|name| !name.is_empty());
+    let texts: Vec<String> = name.into_iter().chain(days).collect();
+    if texts.is_empty() {
+        // Then there is no gap behind the badge either.
+        spans.pop();
+    }
+    spans.push(Span::raw(texts.join(COMMA)));
     Line::from(spans)
+}
+
+/// How many entries of a screen need the user or are at work. `None` for the others, and
+/// where there is nothing to do.
+pub(super) fn count(id: ScreenId, view: &View) -> Option<usize> {
+    let count = match id {
+        ScreenId::Work => view.work.needs_you.len(),
+        ScreenId::Agents => view.work.agents_working.len(),
+        ScreenId::Queue => {
+            let works = view.snapshot.works.iter().flatten();
+            works.filter(|work| !work.phase.is_over()).count()
+        }
+        ScreenId::Board
+        | ScreenId::Backlog
+        | ScreenId::Pipelines
+        | ScreenId::Log
+        | ScreenId::Report
+        | ScreenId::Slides => 0,
+    };
+    (count > 0).then_some(count)
 }
 
 fn sprint(s: &Snapshot, now: Timestamp) -> (String, Option<String>) {
@@ -81,21 +103,37 @@ fn sprint(s: &Snapshot, now: Timestamp) -> (String, Option<String>) {
     (clean(&sprint.name), left)
 }
 
-/// How old the data is, and whether nobody asks Jira for newer data now.
-pub(super) fn age(view: &View) -> String {
+/// How old the data is.
+pub(super) struct Age {
+    pub text: String,
+    /// Whether nobody may miss it: nobody asks for newer data now, or no answer came
+    /// for long.
+    pub is_late: bool,
+}
+
+/// A screen reader reads out every change, so this one comes once a minute.
+pub(super) fn age(view: &View) -> Age {
     let mut pauses = view.snapshot.pauses.iter();
-    let is_paused = pauses.any(|pause| pause.service == "Jira" && is_on(pause, view.now));
-    let state = if is_paused { "paused, " } else { "" };
-    let Some(synced) = view.snapshot.synced_at else {
-        return format!("{state}not synced yet");
-    };
+    let is_paused =
+        pauses.any(|pause| pause.service == view.snapshot.service.name() && is_on(pause, view.now));
     // The clock may have been set back.
-    let seconds = view.now.duration_since(synced).as_secs().max(0);
-    let age = match seconds {
-        0..60 => format!("{seconds}s"),
-        60..3600 => format!("{}m", seconds / 60),
-        3600..86400 => format!("{}h", seconds / 3600),
-        _ => format!("{}d", seconds / 86400),
+    let passed = view.snapshot.synced_at.map(|synced| {
+        let passed = view.now.duration_since(synced);
+        passed.max(SignedDuration::ZERO)
+    });
+    let state = if is_paused { "paused, " } else { "" };
+    let synced = match passed.map(|passed| passed.as_secs()) {
+        None => "not synced yet".into(),
+        Some(0..60) => "synced just now".into(),
+        Some(seconds @ 60..3600) => format!("synced {}m ago", seconds / 60),
+        Some(seconds @ 3600..86400) => format!("synced {}h ago", seconds / 3600),
+        Some(seconds) => format!("synced {}d ago", seconds / 86400),
     };
-    format!("{state}synced {age} ago")
+    let is_late = is_paused || passed.is_some_and(|passed| passed >= OLD);
+    let sign = if is_late { LOOK } else { "" };
+    let gap = if is_late { " " } else { "" };
+    Age {
+        text: format!("{sign}{gap}{state}{synced}"),
+        is_late,
+    }
 }

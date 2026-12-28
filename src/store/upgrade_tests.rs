@@ -2,12 +2,18 @@
 
 use std::fs;
 use std::path::Path;
+use std::process::Command;
 use std::time::Duration;
 
+use super::noticed::tests::{noticed, noticed_gaps, of_step};
+use super::numbers::tests::work_records;
+use super::rules::tests::{kept_comments, read};
+use super::sample_tests::{saved_hints, saved_replies};
 use super::tests::{entry, mode, open_version_one, stories, story, version_one};
 use super::works::tests::{notes, saved_ready, saved_works, step_lines};
 use super::*;
-use crate::domain::{Answered, RemarkId, samples};
+use crate::domain::replies::Replies;
+use crate::domain::{Answered, RemarkId, ReviewHints, samples};
 
 /// Another migration, as a later version might add it.
 const NEXT: &str = "CREATE TABLE extra (id INTEGER)";
@@ -77,13 +83,24 @@ fn links_drafts_and_works_survive_the_migration() {
     let (id, lines) = (work.work.id, step_lines());
     let finding = (NoteKind::Finding, notes().remove(0));
     let notes = [finding.clone()];
-    store.save_work_with(&work, &lines, &notes).expect("work");
+    let record = work_records().remove(0);
+    store
+        .save_work_with(&work, &lines, &notes, Some(&record), &of_step())
+        .expect("work");
     let ready = saved_ready().remove(0);
     store.save_ready(&ready).expect("ready");
     store.save_queue(&[id]).expect("queue");
-    // A logout is about Jira.
+    store.save_said(&saved_hints()).expect("hints");
+    store.save_said(&saved_replies()).expect("answers");
+    // A logout is about Jira. The hints have words of its stories.
     store.forget_board(Copies::Delete).expect("forget");
     store.replace(&[story("PAY-1")]).expect("stories");
+    assert_eq!(store.said::<ReviewHints>().expect("hints").items, []);
+    assert_eq!(store.said::<Replies>().expect("answers").items, []);
+    store.save_said(&saved_hints()).expect("hints");
+    store.save_said(&saved_replies()).expect("answers");
+    let comments = read(&kept_comments());
+    store.keep_comments(&comments).expect("comments");
     drop(store);
 
     let next = [MIGRATIONS, &["DELETE FROM cache WHERE kind <> 'account'"]].concat();
@@ -94,12 +111,24 @@ fn links_drafts_and_works_survive_the_migration() {
     assert_eq!(store.answers().expect("answers").items, [answer]);
     assert_eq!(store.drafts().expect("drafts").items, [draft]);
     assert_eq!(store.last_looks().expect("last looks").items, [look]);
+    assert_eq!(
+        store.said::<ReviewHints>().expect("hints").items,
+        [saved_hints()]
+    );
+    let replies = store.said::<Replies>().expect("answers");
+    assert_eq!(replies.items, [saved_replies()]);
     assert_eq!(store.works().expect("works").items, [work]);
     assert_eq!(store.work_steps(id).expect("steps").items, lines);
     let findings = store.notes(NoteKind::Finding, id).expect("notes");
     assert_eq!(findings.items, [finding.1]);
     assert_eq!(store.ready_records().expect("ready").items, [ready]);
     assert_eq!(store.queue().expect("queue").items, [id]);
+    assert_eq!(store.work_records().expect("records").items, [record]);
+    assert_eq!(store.noticed().expect("noticed").items, noticed());
+    let gaps = store.noticed_gaps().expect("gaps").items;
+    assert_eq!(gaps, noticed_gaps()[..1]);
+    let comments = store.kept_comments("a1", &samples::pr_id().repo);
+    assert_eq!(comments.expect("comments").items.len(), 3);
 }
 
 #[test]
@@ -128,7 +157,12 @@ fn a_failed_migration_keeps_the_old_database() {
 
     let error = result.expect_err("broken migration");
     assert!(matches!(error, StoreError::Migration { .. }), "{error}");
-    assert!(error.to_string().contains("data.db"), "{error}");
+    let text = error.to_string();
+    let start = format!("Could not update the database {}: ", path.display());
+    assert!(text.starts_with(&start), "{text}");
+    let end = "Your data is as before, and the version of cruisectl from before the update \
+               still opens it. Please report this.";
+    assert!(text.ends_with(end), "{text}");
     let store = open_version_one(&path).expect("still version 1");
     assert_eq!(stories(&store), [story("PAY-1")]);
 }
@@ -273,4 +307,47 @@ fn a_copy_that_cannot_be_renamed_is_removed() {
 
     assert!(matches!(error, StoreError::File { .. }), "{error}");
     assert_no_partial(dir.path());
+}
+
+/// Which database the test below upgrades.
+const FULL: &str = "CRUISECTL_TEST_FULL_DISK";
+
+/// A limit for the size of files does the same as a full disk. It holds for a whole
+/// process, so the upgrade runs in one of its own.
+#[test]
+fn a_full_disk_while_copying_changes_nothing() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("data.db");
+    let mut store = open_version_one(&path).expect("open");
+    let many: Vec<_> = (0..2000).map(|id| story(&format!("PAY-{id}"))).collect();
+    store.replace(&many).expect("save");
+    drop(store);
+    let before = fs::read(&path).expect("read");
+    assert!(before.len() > 2 * 128 * 512);
+    let (_, tests) = module_path!().split_once("::").expect("a module");
+
+    let output = Command::new("sh")
+        .args(["-c", r#"trap '' XFSZ; ulimit -f 128; exec "$0" "$@""#])
+        .arg(std::env::current_exe().expect("this program"))
+        .args(["--exact", "--ignored", "--test-threads=1"])
+        .arg(format!("{tests}::upgrades_on_a_full_disk"))
+        .env(FULL, &path)
+        .output()
+        .expect("should run");
+
+    let said = String::from_utf8_lossy(&output.stdout);
+    assert!(said.contains(" 1 passed"), "{said}");
+    assert_eq!(fs::read(&path).expect("read"), before);
+    assert!(!dir.path().join("data.db.before-v2").exists());
+    assert_no_partial(dir.path());
+    let store = open_version_one(&path).expect("still version 1");
+    assert_eq!(stories(&store).len(), many.len());
+}
+
+#[test]
+#[ignore = "another test runs it with a limit"]
+fn upgrades_on_a_full_disk() {
+    let path = std::env::var_os(FULL).expect("a database");
+    let error = Store::open_with(Path::new(&path), &[MIGRATIONS[0], NEXT]).expect_err("full");
+    assert!(matches!(error, StoreError::Open { .. }), "{error}");
 }

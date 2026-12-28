@@ -12,7 +12,7 @@ use tokio::sync::oneshot;
 use tokio::time::{Instant, timeout, timeout_at};
 
 use super::{Part, Sources, Started, Words};
-use crate::agent::has_login;
+use crate::agent::{agent_programs, has_login};
 use crate::ai::{Environment, Program, Version, version_question};
 use crate::cli::Service;
 use crate::pty::{find_bwrap, watch_exit};
@@ -25,12 +25,8 @@ const PATIENCE: Duration = Duration::from_secs(3);
 const LAST_WAIT: Duration = Duration::from_secs(1);
 /// A program that writes without an end stops at this.
 const MOST_OUTPUT: u64 = 64 * 1024;
-const NAMES: [&str; 6] = ["git", "gh", "bwrap", "claude", "copilot", "opencode"];
-/// Those that can work by themselves, which use a login of their own.
-const LOGINS: [(&str, Program); 2] = [
-    ("Login of claude for agents", Program::Claude),
-    ("Login of opencode for agents", Program::OpenCode),
-];
+/// What every user of cruisectl may need, beside the AI programs.
+const TOOLS: [&str; 3] = ["git", "gh", "bwrap"];
 
 pub(super) fn part(sources: &Sources) -> Part {
     part_within(PATIENCE, sources)
@@ -40,8 +36,9 @@ fn part_within(patience: Duration, sources: &Sources) -> Part {
     let mut part = Part::new(TITLE);
     let path = (sources.variables)("PATH").unwrap_or_default();
     let environment = Environment::of_this_process();
-    let commands = NAMES.iter().map(|name| {
-        let program = match *name {
+    let names = || TOOLS.into_iter().chain(Program::ALL.map(Program::command));
+    let commands = names().map(|name| {
+        let program = match name {
             // Only there does cruisectl look for it.
             "bwrap" => find_bwrap(),
             name => find(&path, name),
@@ -56,7 +53,7 @@ fn part_within(patience: Duration, sources: &Sources) -> Part {
                 &sources.started,
                 commands,
             ));
-            for (name, answer) in NAMES.into_iter().zip(answers) {
+            for (name, answer) in names().zip(answers) {
                 part.say(name, answer);
             }
         }
@@ -68,13 +65,15 @@ fn part_within(patience: Duration, sources: &Sources) -> Part {
     }
     // One that is locked would ask the user or hang, and may be the very problem.
     part.say("Keyring", "not asked");
-    for (title, program) in LOGINS {
+    for program in agent_programs() {
         let login = match &sources.paths {
             Ok(paths) => has_login(&paths.data_dir, program)
                 .map_or_else(|error| Words::unread(error.kind()), Words::yes_or_no),
             Err(_) => "couldn't be read: there is no home folder".into(),
         };
-        part.say(title, login);
+        let name = program.command();
+        let line = Words::of(&[&"Login of ", &name, &" for agents: ", &login]);
+        part.lines.push(line);
     }
     part
 }
@@ -115,8 +114,7 @@ async fn ask_all(end: Instant, started: &Started, commands: Vec<Option<Command>>
 /// The question which version it is, without what the program doesn't need to know.
 fn question(program: &Path, name: &str, environment: &Environment) -> Command {
     let mut command = Command::new(program);
-    let of_agents = Program::ALL.into_iter().find(|one| one.command() == name);
-    if let Some(program) = of_agents {
+    if let Some(program) = Program::named(name) {
         let (arguments, variables) = version_question(program, environment);
         command.args(arguments).env_clear().envs(variables);
     } else {
@@ -198,11 +196,13 @@ mod tests {
         );
         assert!(lines[2].starts_with("bwrap: "), "{lines:?}");
         assert_eq!(
-            lines[3..6],
+            lines[3..8],
             [
                 "claude: there, but it didn't tell its version".to_string(),
                 "copilot: there, but it didn't tell its version".to_string(),
                 "opencode: 1.2.3".to_string(),
+                "codex: not found".to_string(),
+                "gemini: not found".to_string(),
             ]
         );
     }
@@ -230,7 +230,7 @@ mod tests {
     #[test]
     fn programs_of_agents_get_what_keeps_them_quiet() {
         let folder = TempDir::new().expect("temp dir");
-        for name in ["gh", "claude", "copilot", "opencode"] {
+        for name in ["gh", "claude", "copilot", "opencode", "codex", "gemini"] {
             let file = folder.path().join(format!("{name}.saw"));
             let script = format!("(echo \"$@\"; /usr/bin/env) >'{}'", file.display());
             program(&folder, name, &script);
@@ -259,6 +259,8 @@ mod tests {
             "opencode",
             &["--version\n", "OPENCODE_DISABLE_AUTOUPDATE=1"],
         );
+        saw("codex", &["--version\n", "RUST_LOG=off"]);
+        saw("gemini", &["--version\n", "GEMINI_CLI_NO_RELAUNCH=true"]);
     }
 
     #[test]
@@ -343,13 +345,15 @@ mod tests {
 
         let lines: Vec<_> = part.lines.iter().map(ToString::to_string).collect();
         assert_eq!(
-            lines[6..],
+            lines[8..],
             [
                 "CRUISECTL_JIRA_TOKEN: set",
                 "CRUISECTL_GITHUB_TOKEN: not set",
                 "Keyring: not asked",
                 "Login of claude for agents: yes",
                 "Login of opencode for agents: couldn't be read: not a directory",
+                "Login of codex for agents: no",
+                "Login of gemini for agents: no",
             ]
         );
     }

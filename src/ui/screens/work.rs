@@ -10,7 +10,7 @@ use ratatui::text::Span;
 
 use super::list::{Entry, ListState};
 use super::table::{Column, Group, Table};
-use super::words::{age, before_jira, marked_title, not_connected, notice, repo_name, story_key};
+use super::words::{age, before_jira, marked_title, no_stories, notice, repo_name, story_key};
 use super::{Screen, View};
 use crate::domain::{
     Action, ItemRef, Pr, PrId, Run, RunState, Snapshot, Story, StoryKey, WorkItem, WorkList,
@@ -19,6 +19,7 @@ use crate::domain::{
 use crate::ui::Cmd;
 use crate::ui::app::Effect;
 use crate::ui::hits::{Pane, Spot};
+use crate::ui::signs::LOOK;
 use crate::ui::text::{clean, fit, width};
 use crate::ui::theme::Theme;
 
@@ -161,6 +162,15 @@ impl Screen for Work {
         None
     }
 
+    fn has_match(&self, snapshot: &Snapshot) -> bool {
+        self.update(snapshot);
+        self.list.has_match()
+    }
+
+    fn name_of_back(&self) -> Option<&'static str> {
+        self.list.name_of_back()
+    }
+
     fn available(&self, _: &Snapshot) -> Vec<Cmd> {
         let new = [Cmd::NewStory].into_iter();
         self.list.hints().into_iter().chain(new).collect()
@@ -186,8 +196,8 @@ impl Screen for Work {
 
     fn says_not_connected(&self, snapshot: &Snapshot) -> bool {
         self.update(snapshot);
-        let is_empty = !self.list.is_filtered() && self.list.current().is_none();
-        is_empty && not_connected(snapshot, "Jira").is_some()
+        self.list
+            .says_not_connected(snapshot, snapshot.service.name())
     }
 
     fn take_notice(&mut self) -> Option<String> {
@@ -332,7 +342,7 @@ fn pr_key(id: &PrId) -> String {
 fn cells(row: &Row, view: &View) -> Vec<Span<'static>> {
     let is_late = row.is_asked && row.since < view.too_long_ago();
     let (mark, waited_style) = if is_late {
-        ("!", view.theme.warning())
+        (LOOK, view.theme.warning())
     } else {
         ("", view.theme.dim())
     };
@@ -352,7 +362,7 @@ fn cells(row: &Row, view: &View) -> Vec<Span<'static>> {
 fn style(kind: Kind, theme: Theme) -> Style {
     match kind {
         Kind::NeedsYou => theme.warning(),
-        Kind::Agents => theme.active(),
+        Kind::Agents => Style::new(),
         Kind::Waiting | Kind::ToDo => theme.dim(),
     }
 }
@@ -361,5 +371,5 @@ fn style(kind: Kind, theme: Theme) -> Style {
 fn empty_text(s: &Snapshot) -> Option<String> {
     let has_sprint = !s.board.has_sprints() || s.sprints.iter().any(|sprint| sprint.active);
     let no_sprint = || (!has_sprint).then_some(NO_SPRINT);
-    not_connected(s, "Jira").or_else(|| before_jira(s).or_else(no_sprint).map(String::from))
+    no_stories(s).or_else(|| before_jira(s).or_else(no_sprint).map(String::from))
 }

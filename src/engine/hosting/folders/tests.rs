@@ -18,21 +18,34 @@ use crate::config::{Config, explain};
 use crate::domain::Sha;
 use crate::domain::fixtures::key;
 use crate::domain::weakened::{WeakChange, WeakKind};
-use crate::domain::work::{Merged, WorkId, WorkPlace};
-use crate::engine::works::{Cut, Folders};
+use crate::domain::work::{LostWhat, Merged, WorkId, WorkPlace};
+use crate::engine::works::{Cut, Folders, LoopCommit};
 use crate::git::tests::world::{World, environment, has_sandbox};
 use crate::git::{Address, Repo, Store, WorkFolders};
 use crate::pty::Network;
-use crate::pty::tests::fake::script;
+use crate::pty::tests::fake::{script, wait_until};
 
+mod at_commit;
 mod crashes;
 mod failures;
 mod leftovers;
 mod live;
+mod logins;
+mod part;
+mod prepare;
+mod put_aside;
 mod reviews;
 mod texts;
 
 const BRANCH: &str = "feat/PAY-142-round-totals";
+
+/// The commit, if nothing of the main branch was missing.
+fn made(committed: Result<LoopCommit, Failure>) -> Option<Sha> {
+    match committed.expect("commit") {
+        LoopCommit::Made(commit) => commit,
+        LoopCommit::Lacks { files, .. } => panic!("it lacks {files:?}"),
+    }
+}
 
 pub struct Site {
     pub world: World,
@@ -91,6 +104,21 @@ impl Site {
         self.folder_of(BRANCH).await
     }
 
+    /// The settings of its repo change from one to the other as soon as a copy is made.
+    fn with_a_change_during_the_copy(&self, before: &str, after: &str) -> GitFolders {
+        let [before, after] = [before, after].map(|more| settings(&self.world, more));
+        let temps = self.world.path("works/agent-temp");
+        folders_with(&self.world, move || {
+            let is_used = |folder: PathBuf| {
+                fs::read_dir(folder).is_ok_and(|mut files| files.next().is_some())
+            };
+            let has_begun = fs::read_dir(&temps)
+                .is_ok_and(|all| all.flatten().any(|folder| is_used(folder.path())));
+            let now = if has_begun { &after } else { &before };
+            now.clone()
+        })
+    }
+
     pub async fn folder_of(&self, branch: &str) -> PathBuf {
         let repo = Repo {
             address: Address::parse(self.world.path("shop/pay").to_str().expect("text"))
@@ -120,7 +148,7 @@ impl Site {
     async fn commit(&self, since: &Sha) -> Sha {
         let tree = self.folders.tree(&place()).await.expect("tree");
         let committed = self.folders.commit(&place(), since, &tree, "Round").await;
-        committed.expect("commit").expect("a commit")
+        made(committed).expect("a commit")
     }
 
     /// Looks at the newest commit.
@@ -130,7 +158,7 @@ impl Site {
     }
 
     /// Somebody changes main on GitHub.
-    fn main_moves(&self, name: &str, text: &str) -> Sha {
+    pub fn main_moves(&self, name: &str, text: &str) -> Sha {
         self.world.write(&format!("repo/{name}"), text);
         self.world.git_in("repo", &["add", "."]);
         self.world
@@ -151,17 +179,31 @@ fn settings(world: &World, more: &str) -> String {
     format!("[[repos]]\npath = \"{path}\"\ngithub = \"shop/pay\"\n{more}\n")
 }
 
+/// The settings as they are there each time somebody reads them.
 fn reading(world: &World, text: &Arc<Mutex<String>>) -> ReadSettings {
-    let (text, home) = (text.clone(), world.path("home"));
+    let text = text.clone();
+    reading_with(world, move || text.lock().expect("no panic").clone())
+}
+
+fn reading_with(world: &World, text: impl Fn() -> String + Send + Sync + 'static) -> ReadSettings {
+    let home = world.path("home");
     Arc::new(move |_| {
-        let text = text.lock().expect("no panic").clone();
-        let config = Config::parse(&text, Some(&home));
+        let config = Config::parse(&text(), Some(&home));
         config.map_err(|problems| explain(Path::new("config.toml"), &problems, ""))
     })
 }
 
+fn folders(world: &World, text: &Arc<Mutex<String>>) -> GitFolders {
+    folders_in(world, reading(world, text))
+}
+
+/// Reads the settings from there each time.
+fn folders_with(world: &World, text: impl Fn() -> String + Send + Sync + 'static) -> GitFolders {
+    folders_in(world, reading_with(world, text))
+}
+
 /// In a data folder of its own, so that nothing is linked yet.
-fn folders(world: &World, settings: &Arc<Mutex<String>>) -> GitFolders {
+fn folders_in(world: &World, read: ReadSettings) -> GitFolders {
     let env = environment(&world.root, &[]);
     let text = |part: std::ffi::OsString| part.into_string().expect("text");
     let env = env
@@ -169,7 +211,6 @@ fn folders(world: &World, settings: &Arc<Mutex<String>>) -> GitFolders {
         .map(|(name, value)| (text(name), text(value)));
     let data = world.path("works");
     let runner = Runner::new(&data, env.collect());
-    let read = reading(world, settings);
     GitFolders::new(&data, Arc::new(runner), read).with_git(world.git.clone())
 }
 
@@ -258,7 +299,7 @@ async fn the_files_are_committed_and_pushed() {
     assert_eq!(site.on_github(BRANCH), Some(commit.clone()));
     let place = place();
     let again = site.folders.commit(&place, &commit, &newest.tree, "Round");
-    assert_eq!(again.await, Ok(None));
+    assert_eq!(made(again.await), None);
 }
 
 #[tokio::test]
@@ -344,6 +385,112 @@ async fn a_conflict_waits_for_the_agent_and_ends_with_the_commit() {
     let commit = site.commit(&head).await;
     let newest = site.folders.newest(&place()).await.expect("a look");
     assert_eq!((newest.commit, newest.parents), (commit, vec![head, main]));
+}
+
+/// A merge of main in which somebody has solved the conflict like this.
+async fn solved(total: &str) -> (Site, Sha) {
+    solved_against("theirs\n", total).await
+}
+
+async fn solved_against(main: &str, total: &str) -> (Site, Sha) {
+    let site = Site::new().await;
+    let base = site.make().await;
+    site.write("total.rs", "ours\n").await;
+    let head = site.commit(&base).await;
+    site.main_moves("total.rs", main);
+    let merged = site.folders.merge_main(&place(), &head).await;
+    assert!(matches!(merged, Ok(Merged::Conflict { .. })), "{merged:?}");
+    site.write("total.rs", total).await;
+    (site, head)
+}
+
+#[tokio::test]
+async fn a_merge_without_lines_of_main_is_not_committed_and_says_which() {
+    let (site, head) = solved("ours\n").await;
+    let tree = site.folders.tree(&place()).await.expect("tree");
+
+    let committed = site.folders.commit(&place(), &head, &tree, "Round").await;
+
+    let seen = site.folders.lost(&place()).await.expect("a look");
+    let [lost] = &seen.changes[..] else {
+        panic!("{seen:?}");
+    };
+    let main = site.on_github("main").expect("the main branch");
+    assert_eq!(seen.main.as_ref(), Some(&main));
+    let files = vec![lost.file.clone()];
+    assert_eq!(committed, Ok(LoopCommit::Lacks { files, main }));
+    assert_eq!((&*lost.file.name, lost.what), ("total.rs", LostWhat::Lines));
+    assert_eq!(lost.places[0].missing, ["theirs"]);
+    assert!(lost.places[0].was_in_conflict);
+    let newest = site.folders.newest(&place()).await.expect("a look");
+    assert_eq!(newest.commit, head);
+    let again = site.folders.lost(&place()).await.expect("a look");
+    assert_eq!(
+        again.changes[0].file, lost.file,
+        "an answer to it has to fit later"
+    );
+}
+
+/// Or a reason for one line would count for the next one too.
+#[tokio::test]
+async fn an_answer_to_one_missing_line_does_not_fit_another() {
+    let (site, _) = solved_against("theirs\nmore\n", "ours\nmore\n").await;
+    let first = site.folders.lost(&place()).await.expect("a look");
+    site.write("total.rs", "ours\ntheirs\n").await;
+    let second = site.folders.lost(&place()).await.expect("a look");
+    assert_eq!(first.changes[0].file.name, second.changes[0].file.name);
+    assert_ne!(first.changes[0].file.id, second.changes[0].file.id);
+}
+
+#[tokio::test]
+async fn nothing_is_lost_once_it_is_there_again_or_without_a_merge() {
+    let (site, head) = solved("ours\n").await;
+    site.write("total.rs", "ours\ntheirs\n").await;
+    let put_back = site.folders.lost(&place()).await.expect("a look");
+    assert_eq!(put_back.changes, []);
+    site.commit(&head).await;
+    let over = site.folders.lost(&place()).await;
+    assert_eq!(over, Ok(LostInMerge::default()));
+}
+
+/// The order has them only for reading: without their tabs, and the long ones cut off.
+#[tokio::test]
+async fn the_agent_can_read_the_real_lines_of_main() {
+    let real = format!("\tlet total = \"{}\";\n", "x".repeat(260));
+    let (site, _) = solved_against(&real, "ours\n").await;
+    if !has_sandbox(&site.world.git) {
+        return;
+    }
+    let lost = site.folders.lost(&place()).await.expect("a look");
+    let agent = site.folders.agent_place(&place()).await.expect("a place");
+
+    let git = agent.git.to_str().expect("text");
+    let file = format!("{}:total.rs", lost.main.expect("a commit").0);
+    let shown = site
+        .world
+        .git_in(&agent.folder, &["--git-dir", git, "show", &file]);
+
+    assert_eq!(shown.trim(), real.trim());
+}
+
+/// Git knows of no merge there. The question says how to end it by hand, and that has to work.
+#[tokio::test]
+async fn a_merge_that_is_right_can_be_ended_by_hand() {
+    let (site, head) = solved("both in one line\n").await;
+    let lost = site.folders.lost(&place()).await.expect("a look");
+    let main = lost.main.expect("a commit").0;
+    site.main_moves("later.rs", "after the merge\n");
+    let folder = site.folder().await;
+    let git = |words: &[&str]| site.world.git_in(&folder, words);
+
+    git(&["add", "--all"]);
+    git(&["commit", "--quiet", "-m", "Merge"]);
+    git(&["merge", "--quiet", "-s", "ours", "-m", "Merge", &main[..12]]);
+
+    assert_eq!(git(&["show", "HEAD:total.rs"]), "both in one line");
+    let parents = git(&["log", "-1", "--format=%P"]);
+    assert!(parents.ends_with(&main), "{parents}");
+    assert_eq!(git(&["log", "-1", "--format=%P", "HEAD^1"]), head.0);
 }
 
 #[tokio::test]
@@ -563,11 +710,16 @@ async fn a_guide_that_can_not_be_read_is_named() {
     let site = Site::new().await;
     fs::write(site.world.path("repo/AGENTS.md"), b"\xff\xfe\x00").expect("write");
     site.main_moves("CLAUDE.md", "Use tabs.\n");
+    site.main_moves("GEMINI.md", "Be brief.\n");
     site.make().await;
 
     let guide = site.folders.guide(&place()).await.expect("a guide");
 
-    assert_eq!(guide.files, [("CLAUDE.md".into(), "Use tabs.\n".into())]);
+    let read = [("CLAUDE.md", "Use tabs.\n"), ("GEMINI.md", "Be brief.\n")];
+    assert_eq!(
+        guide.files,
+        read.map(|(name, text)| (name.into(), text.into()))
+    );
     assert_eq!(guide.left_out.len(), 1);
     let why = &guide.left_out[0];
     assert!(why.starts_with("AGENTS.md, since "), "{why}");
@@ -594,6 +746,106 @@ async fn each_step_gets_an_empty_folder_for_its_own_files() {
     assert!(!second.temp.starts_with(&first.folder));
 }
 
+/// Git can take minutes for it.
+#[tokio::test]
+async fn what_is_taken_out_while_git_gets_ready_is_not_given_to_the_agent() {
+    let site = Site::new().await;
+    if !has_sandbox(&site.world.git) {
+        return;
+    }
+    site.make().await;
+    let tools = site.world.path("home/tools");
+    fs::create_dir(&tools).expect("folder");
+    let git = site.folders.agent_place(&place()).await.expect("a place");
+    let git = git.git;
+    fs::remove_dir_all(&git).expect("remove");
+    let more = format!(
+        "package_servers = [\"pypi.org\"]\ntools = [\"{}\"]",
+        tools.display()
+    );
+    let (before, after) = (settings(&site.world, &more), settings(&site.world, ""));
+    let is_ready = git.clone();
+    let folders = folders_with(&site.world, move || {
+        let now = if is_ready.exists() { &after } else { &before };
+        now.clone()
+    });
+
+    let agent = folders.agent_place(&place()).await.expect("a place");
+
+    assert_eq!(agent.git, git);
+    assert_eq!(agent.network, Network::default());
+    assert_eq!(agent.tools, Vec::<PathBuf>::new());
+}
+
+/// They run code of an agent.
+#[tokio::test]
+async fn what_is_taken_out_while_the_copy_is_made_is_not_given_to_the_tests() {
+    let site = Site::new().await;
+    if !has_sandbox(&site.world.git) {
+        return;
+    }
+    site.make().await;
+    let tools = site.world.path("home/tools");
+    script(&tools.join("bin/measure"), "echo meters");
+    let test = "test = \"(command -v measure; env | grep -i proxy) || echo none\"\n";
+    let more = format!(
+        "{test}package_servers = [\"pypi.org\"]\ntools = [\"{}\"]",
+        tools.display()
+    );
+    let folders = site.with_a_change_during_the_copy(&more, test);
+
+    let tested = folders.test(&place(), CancellationToken::new()).await;
+
+    let Ok(Cut::Done(tested)) = tested else {
+        panic!("should run");
+    };
+    assert_eq!(tested.run.expect("a run").end.output, "none\n");
+}
+
+/// The copy can take minutes.
+#[tokio::test]
+async fn a_missing_folder_with_programs_is_said_before_the_copy() {
+    let site = Site::new().await;
+    if !has_sandbox(&site.world.git) {
+        return;
+    }
+    site.make().await;
+    let test = "test = \"echo meters\"\n";
+    let tools = site.world.path("home/tools").display().to_string();
+    let more = format!("{test}tools = [\"{tools}\"]");
+    let folders = site.with_a_change_during_the_copy(&more, test);
+
+    let tested = folders.test(&place(), CancellationToken::new()).await;
+
+    let why = tested.expect_err("the folder is missing").why;
+    assert!(why.contains(&format!("{tools} is missing")), "{why}");
+}
+
+/// The run that is noted is the one that was.
+#[tokio::test]
+async fn a_command_that_changes_while_the_copy_is_made_counts_as_it_is_now() {
+    let site = Site::new().await;
+    if !has_sandbox(&site.world.git) {
+        return;
+    }
+    site.make().await;
+    let tree = site.folders.tree(&place()).await.expect("tree");
+    let test = async |after: &str| {
+        let folders = site.with_a_change_during_the_copy("test = \"echo old\"", after);
+        let tested = folders.test(&place(), CancellationToken::new()).await;
+        let Ok(Cut::Done(tested)) = tested else {
+            panic!("should end");
+        };
+        assert_eq!(tested.tree, tree);
+        assert_eq!(site.temps(), 0);
+        tested.run.map(|run| (run.command, run.end.output))
+    };
+
+    let run = test("test = \"echo new\"").await;
+    assert_eq!(run, Some(("echo new".into(), "new\n".into())));
+    assert_eq!(test("").await, None);
+}
+
 #[tokio::test]
 async fn tests_and_agents_get_the_programs_that_the_settings_name() {
     let site = Site::new().await;
@@ -617,6 +869,7 @@ async fn tests_and_agents_get_the_programs_that_the_settings_name() {
     assert_eq!((failure.why, failure.again), (why.clone(), true));
     let failure = site.folders.agent_place(&place()).await;
     assert_eq!(failure.expect_err("the folder is missing").why, why);
+    assert_eq!(site.temps(), 0);
 
     let real = site.world.path("home/real");
     script(&real.join("measure"), "echo meters");
@@ -628,6 +881,7 @@ async fn tests_and_agents_get_the_programs_that_the_settings_name() {
         why.contains(&format!("is a link to {}", real.display())),
         "{why}"
     );
+    assert_eq!(site.temps(), 0);
 
     fs::remove_file(&tools).expect("remove");
     fs::rename(&real, &tools).expect("rename");
@@ -702,6 +956,7 @@ async fn the_sandbox_of_a_step_is_noticed() {
         tools: Vec::new(),
         temp,
         network: Network::default(),
+        variables: Vec::new(),
     };
     let (stop, limit) = (CancellationToken::new(), Duration::from_secs(60));
     let runner = &site.folders.runner;

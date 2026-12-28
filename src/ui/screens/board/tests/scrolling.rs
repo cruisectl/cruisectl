@@ -5,16 +5,16 @@ use crate::domain::{Run, RunState, Snapshot, Story};
 
 #[test]
 fn a_column_scrolls_and_counts_what_is_hidden() {
-    let mut ui = Ui::showing(tall_sprint(10), SMALL);
-    assert!(ui.shows("↓ 5 below"), "{}", ui.text());
+    let mut ui = Ui::showing(tall_sprint(13), SMALL);
+    assert!(ui.shows("↓ 4 below"), "{}", ui.text());
     assert!(!ui.shows("above"));
 
-    ui.keys("jjjjj");
-    assert_eq!(ui.card().as_deref(), Some("PAY-6"));
+    ui.keys("jjjjjjjjj");
+    assert_eq!(ui.card().as_deref(), Some("PAY-10"));
     assert!(ui.shows("↑ 1 above "), "{}", ui.text());
-    assert!(ui.shows(" ↓ 4 below"), "{}", ui.text());
+    assert!(ui.shows(" ↓ 3 below"), "{}", ui.text());
     ui.keys("G");
-    assert!(ui.shows("↑ 5 above"));
+    assert!(ui.shows("↑ 4 above"));
     assert!(!ui.shows("below"));
 }
 
@@ -22,10 +22,10 @@ fn a_column_scrolls_and_counts_what_is_hidden() {
 fn a_column_keeps_its_place_when_the_cursor_leaves_it() {
     let mut ui = Ui::showing(tall_sprint(30), LARGE);
     ui.keys("G");
-    let above = ui.lines().last_chunk::<2>().map(|lines| lines[0].clone());
+    let above = ui.lines().last_chunk::<3>().map(|lines| lines[0].clone());
     ui.keys("l");
 
-    let after = ui.lines().last_chunk::<2>().map(|lines| lines[0].clone());
+    let after = ui.lines().last_chunk::<3>().map(|lines| lines[0].clone());
     assert_eq!(above, after);
     assert!(ui.shows("PAY-30"));
 }

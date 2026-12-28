@@ -2,11 +2,12 @@
 
 use serde_json::{Value, json};
 
+use super::agreed_tests::look;
 use super::story_tests::failed_check;
 use super::world::weak_change;
 use super::*;
 use crate::domain::fixtures::pr_id;
-use crate::domain::{Fingerprint, JiraAccount, samples};
+use crate::domain::{BoardId, Fingerprint, JiraAccount, samples};
 use crate::ports::NamedTemplate;
 use crate::secrets::Secret;
 use crate::store::ToldStory;
@@ -41,8 +42,12 @@ pub(super) fn usual() -> Value {
 
 /// The pull request that a work opens after this turn of its agent.
 pub(super) async fn opened(plan: Plan, turn: Turn, change: impl FnOnce(&Team)) -> FakePr {
-    let team = Team::new([Turn::plans(), turn]);
+    let team = Team::new([]);
     change(&team);
+    let story = team.story.lock().expect("a story").clone();
+    let criteria = story.map_or(0, |story| story.criteria.len());
+    let checks = (1..=criteria).map(|number| look(number, "The form"));
+    team.add_turns([Turn::plans_with(checks.collect()), turn]);
     let stage = Stage::with_team(plan, settings(), Some(team));
     stage.start().await;
     let mut new = new_work(1);
@@ -50,7 +55,7 @@ pub(super) async fn opened(plan: Plan, turn: Turn, change: impl FnOnce(&Team)) -
     new.beside.account = Some(JiraAccount {
         site: "shop.atlassian.net".into(),
         email: "alex@example.com".into(),
-        board: 1,
+        board: BoardId::Jira(1),
     });
     let id = stage.works.add(new).await.expect("add");
     stage.until_phase(id, Phase::Doing(Step::AskCopilot)).await;
@@ -232,7 +237,10 @@ async fn part_of(change: impl FnOnce(&mut SavedWork)) -> String {
     });
     change(&mut saved);
     match stage.words().deed(&saved, &record).await {
-        Ok(LoopDeed::Describe { part, .. }) => part,
+        Ok(Written {
+            deed: LoopDeed::Describe { part, .. },
+            ..
+        }) => part,
         _ => panic!("no text"),
     }
 }
@@ -268,6 +276,17 @@ async fn the_reason_for_a_weakened_check_tells_nothing_private() {
     let part = part_with("Pay by ca<b></b>rd needs it.").await;
     let left_out = "Accepted because: `(left out, since it tells something that isn't public)`";
     assert!(part.contains(left_out), "{part}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_private_key_in_a_reason_stays_private() {
+    let (dashes, lines) = ("-----", "a1B2".repeat(16));
+    for name in ["PRIVATE KEY", "**PRIVATE KEY**"] {
+        let key = format!("{dashes}BEGIN {name}{dashes} {lines} {dashes}END {name}{dashes}");
+        let part = part_with(&format!("As in {key}")).await;
+        assert!(!part.contains(&lines), "{part}");
+        assert!(part.contains("Accepted because: `"), "{part}");
+    }
 }
 
 /// Colleagues could think that nobody has looked at it, or that all is fine.
@@ -410,7 +429,7 @@ pub(super) fn told_by(stage: &Stage, id: WorkId, kind: Step) -> Vec<Yield> {
 }
 
 pub(super) fn is_noted(done: &Yield, part: &str) -> bool {
-    matches!(done, Yield::Noted(words) if words.contains(part))
+    matches!(done, Yield::Noted(words) | Yield::NotDescribed(Some(words)) if words.contains(part))
 }
 
 /// GitHub can't refuse it, so the user has to hear that a change can be gone.

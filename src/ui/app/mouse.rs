@@ -4,18 +4,19 @@
 //! It counts only for what the last frame showed. Whatever changed since then
 //! gets no click that was meant for something else.
 
-use crossterm::event::{KeyCode, MouseButton, MouseEvent, MouseEventKind};
+use crossterm::event::{KeyCode, KeyEvent, MouseButton, MouseEvent, MouseEventKind};
 use jiff::{SignedDuration, Timestamp};
 use ratatui::layout::Position;
 
 use super::dialogs::Dialog;
+use super::possible::cmd_of;
 use super::shown::was_before;
 use super::{App, Effect};
 use crate::ui::Cmd;
 use crate::ui::command;
 use crate::ui::hits::{Hit, Pane, RowId, Spot, Target};
 use crate::ui::screens::post::PostWish;
-use crate::ui::screens::prompt::{Kind, Prompt, Typed};
+use crate::ui::screens::prompt::{Kind, Typed};
 
 /// Two clicks within this time open what the first one selected.
 const DOUBLE: SignedDuration = SignedDuration::from_millis(400);
@@ -87,7 +88,7 @@ impl App {
                 self.take_story(place);
                 effects
             }
-            MouseEventKind::Down(MouseButton::Right) => self.on_right_click(place),
+            MouseEventKind::Down(MouseButton::Right) => self.on_right_click(place, now),
             MouseEventKind::ScrollDown => self.on_wheel(place, KeyCode::Down, now),
             MouseEventKind::ScrollUp => self.on_wheel(place, KeyCode::Up, now),
             _ => Vec::new(),
@@ -145,9 +146,12 @@ impl App {
     }
 
     fn on_click(&mut self, place: Position, now: Timestamp) -> Vec<Effect> {
-        let Some(hit) = self.take_hit(place) else {
+        let Some(hit) = self.take_hit(place, now) else {
             return Vec::new();
         };
+        if self.is_left_over(&hit.target, place, now) {
+            return Vec::new();
+        }
         let (target, is_double) = self.count_click(hit.target, place, now);
         let hit = Hit { target, ..hit };
         if self.prompt.is_some() {
@@ -160,13 +164,27 @@ impl App {
             return self.on_dialog_click(&hit, place, is_double, now);
         }
         if self.is_repeated(&hit.target, now) {
-            // Nobody misses a second step back.
-            if hit.target != Target::Cmd(Cmd::Back) {
+            // Nobody misses a second step back, or news that they haven't read yet.
+            if !matches!(hit.target, Target::Cmd(Cmd::Back) | Target::News(_)) {
                 self.messages.inform(TOO_SOON);
             }
             return Vec::new();
         }
         self.act(hit.target, is_double)
+    }
+
+    /// Whether this is the second click on a key that did its work with the first one, and
+    /// something else came into its place. It wasn't meant for that.
+    fn is_left_over(&mut self, hit: &Target, place: Position, now: Timestamp) -> bool {
+        let is_other = |last: &Click| {
+            let cmd = cmd_of(&last.target);
+            last.is_soon(now) && last.place == place && cmd.is_some() && cmd != cmd_of(hit)
+        };
+        let is_left_over = self.last_click.as_ref().is_some_and(is_other);
+        if is_left_over {
+            self.last_click = None;
+        }
+        is_left_over
     }
 
     /// Whether this is the second click on something whose first one has done
@@ -177,6 +195,8 @@ impl App {
             // The way back has several steps, and a double click is one.
             Target::Cmd(cmd) if !cmd.only_looks() || *cmd == Cmd::Back => *cmd,
             Target::Undo(_) => Cmd::Undo,
+            // The next message lies where the first one was.
+            Target::News(_) => Cmd::OpenNews,
             // It does nothing at all, or nothing that must not happen twice.
             _ => return false,
         };
@@ -192,11 +212,13 @@ impl App {
     }
 
     /// What is there, and forgets what a key would forget as well.
-    pub(super) fn take_hit(&mut self, place: Position) -> Option<Hit> {
+    pub(super) fn take_hit(&mut self, place: Position, now: Timestamp) -> Option<Hit> {
         let hit = self.hits.at(place)?;
         self.note = None;
         self.forget_keys();
         self.messages.drop_seen();
+        let goes_on = self.is_on_way_to_news();
+        self.messages.engine.on_input(goes_on, now);
         Some(hit)
     }
 
@@ -241,12 +263,8 @@ impl App {
         is_double: bool,
         now: Timestamp,
     ) -> Vec<Effect> {
-        let is_seen = |dialog: &Dialog| dialog.takes_answers(now);
-        if matches!(hit.target, Target::Key(_)) && !self.dialogs.front().is_some_and(is_seen) {
-            return Vec::new();
-        }
         match (&hit.target, self.dialogs.front_mut()) {
-            (Target::Key(key), Some(_)) => self.on_dialog_key(*key, now),
+            (Target::Key(key), Some(_)) => self.on_clicked_key(*key, now),
             (Target::Input { text, limit }, Some(Dialog::Choices(choices))) => {
                 choices.point(text, *limit, column(hit, place));
                 Vec::new()
@@ -257,7 +275,7 @@ impl App {
             }
             (Target::Choice(id), Some(Dialog::Sprint(sprint))) => {
                 if sprint.select(id) && is_double {
-                    return self.on_dialog_key(KeyCode::Enter.into(), now);
+                    return self.on_clicked_key(KeyCode::Enter.into(), now);
                 }
                 Vec::new()
             }
@@ -284,7 +302,7 @@ impl App {
             }
             (Target::Choice(id), Some(Dialog::Choices(choices))) => {
                 if choices.select(id) && is_double {
-                    return self.on_dialog_key(KeyCode::Enter.into(), now);
+                    return self.on_clicked_key(KeyCode::Enter.into(), now);
                 }
                 Vec::new()
             }
@@ -304,6 +322,22 @@ impl App {
                 ideas.select(id);
                 Vec::new()
             }
+            (Target::Input { text, limit }, Some(Dialog::All(all))) => {
+                all.point(text, *limit, column(hit, place));
+                Vec::new()
+            }
+            (Target::Choice(id), Some(Dialog::All(all))) => {
+                if all.select(id) {
+                    return self.on_dialog_key(KeyCode::Enter.into(), now);
+                }
+                Vec::new()
+            }
+            (Target::Choice(id), Some(Dialog::Why(why))) => {
+                if why.select(id) {
+                    return self.on_dialog_key(KeyCode::Enter.into(), now);
+                }
+                Vec::new()
+            }
             (Target::Choice(id), Some(Dialog::Menu(menu))) => {
                 if menu.select(id) {
                     return self.on_dialog_key(KeyCode::Enter.into(), now);
@@ -311,6 +345,17 @@ impl App {
                 Vec::new()
             }
             _ => Vec::new(),
+        }
+    }
+
+    /// A click that stands for a key. It has to wait like an answer.
+    fn on_clicked_key(&mut self, key: KeyEvent, now: Timestamp) -> Vec<Effect> {
+        match self.dialogs.front_mut() {
+            Some(dialog) if !dialog.takes_answers(now) => {
+                dialog.on_early_click();
+                Vec::new()
+            }
+            _ => self.on_dialog_key(key, now),
         }
     }
 
@@ -331,11 +376,12 @@ impl App {
                 Vec::new()
             }
             Target::Typed(text) => self.run_or_fill_in(text),
-            Target::Restart if self.can_restart() => self.on_restart_key(),
-            Target::Menu if self.is_same_place() => {
-                self.open_menu();
+            Target::Unmute => self.unmute(),
+            Target::Suggested(name) => {
+                self.fill_in(name);
                 Vec::new()
             }
+            Target::Restart if self.can_restart() => self.on_restart_key(),
             Target::Spot(spot) => {
                 let opens = is_double && !matches!(spot, Spot::Near(_) | Spot::Column(_));
                 if self.select(&spot) && opens {
@@ -343,12 +389,24 @@ impl App {
                 }
                 Vec::new()
             }
+            Target::Link(link) => self.open_link(&link),
             Target::Unsaved(id, step) => self.on_step(id, step),
             Target::Post(id) => self.open_unsent(id),
             Target::Sprint(step) => self.on_sprint_step(step),
-            Target::ToSprint(name, plan) => self.move_to_sprint(&name, &plan),
+            Target::Way(cmd, name, plan) => self.go_way(cmd, &name, &plan),
             Target::Item(item) => {
                 self.open_made(&item);
+                Vec::new()
+            }
+            Target::News(about) => {
+                self.open_news(&about);
+                Vec::new()
+            }
+            Target::SaveReport(format) => self.save_report(format),
+            Target::SaveSlides(path, agents) => self.write_slides(path, agents),
+            Target::CopySlides(agents) => self.copy_slides(agents),
+            Target::OpenSlides(of) => {
+                self.read_slides(Some(of));
                 Vec::new()
             }
             Target::Folder(folder) => self.start_shell(folder),
@@ -359,8 +417,7 @@ impl App {
 
     /// A change needs a screen to be for something.
     fn say_what_help_is_for(&mut self, cmd: Cmd) {
-        let keys = self.keys_for(cmd).filter(|_| !cmd.is_later());
-        if let Some(keys) = keys {
+        if let Some(keys) = self.keys_for(cmd) {
             let text = match cmd {
                 Cmd::Undo => format!("Press {keys} to undo the latest change."),
                 _ => format!("Close the help first, then press {keys}."),
@@ -370,17 +427,23 @@ impl App {
     }
 
     /// One click is too little for a command that ends the work of others.
-    fn run_or_fill_in(&mut self, text: &'static str) -> Vec<Effect> {
+    pub(super) fn run_or_fill_in(&mut self, text: &'static str) -> Vec<Effect> {
         match command::parse(text) {
             Ok(Cmd::Shutdown) => {}
             Ok(Cmd::Improve) => return self.run(Cmd::Improve),
             _ => return self.run_typed(text),
         }
-        let mut prompt = Prompt::new(Kind::Command, &self.typed_commands);
-        prompt.fill_in(text.trim_start_matches(':'));
-        prompt.is_clicked = true;
-        self.prompt = Some(prompt);
+        self.fill_in(text.trim_start_matches(':'));
         Vec::new()
+    }
+
+    /// Opens the command line with this command in it.
+    fn fill_in(&mut self, name: &str) {
+        self.run(Cmd::CommandPrompt);
+        if let Some(prompt) = &mut self.prompt {
+            prompt.fill_in(name);
+            prompt.is_clicked = true;
+        }
     }
 
     pub(super) fn select(&mut self, spot: &Spot) -> bool {
@@ -406,8 +469,7 @@ impl App {
         if !self.select_row(row) || !opens {
             return Vec::new();
         }
-        let links = self.links_at_cursor().map(|(_, links)| links);
-        let links = links.unwrap_or_default();
+        let links = self.links_at_cursor().unwrap_or_default();
         let both = self.detail.as_ref().zip(self.snapshot.as_ref());
         let opens_file = both.is_some_and(|(detail, snapshot)| detail.opens_file(snapshot));
         match link.and_then(|number| links.get(number)) {
@@ -418,6 +480,17 @@ impl App {
             }
             None => self.run(Cmd::Open),
         }
+    }
+
+    fn on_dialog_wheel(&mut self, key: KeyCode, now: Timestamp) -> Vec<Effect> {
+        match self.dialogs.front_mut() {
+            Some(Dialog::Question(question)) => question.on_wheel(key == KeyCode::Down),
+            Some(Dialog::Typed(typed)) => typed.on_wheel(key),
+            Some(Dialog::Choices(choices)) => choices.on_wheel(key),
+            Some(Dialog::Sprint(sprint)) => sprint.on_wheel(key),
+            _ => return self.on_dialog_key(key.into(), now),
+        }
+        Vec::new()
     }
 
     pub(super) fn on_wheel(
@@ -432,10 +505,8 @@ impl App {
         let lines = if key == KeyCode::Down { LINES } else { -LINES };
         let is_dialog = pane == Pane::Dialog;
         if self.prompt.is_none() && self.dialog().is_some() || is_dialog {
-            let keys = (0..LINES).filter(|_| is_dialog);
-            return keys
-                .flat_map(|_| self.on_dialog_key(key.into(), now))
-                .collect();
+            let steps = (0..LINES).filter(|_| is_dialog);
+            return steps.flat_map(|_| self.on_dialog_wheel(key, now)).collect();
         }
         if !self.is_same_place() || self.fell_back.get() {
             return Vec::new();

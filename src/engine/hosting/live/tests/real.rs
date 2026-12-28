@@ -43,7 +43,12 @@ echo half >half.txt
 
 /// An engine whose agent is this script. `None` without a sandbox.
 async fn with_agent(script: &str) -> Option<(Site, Stage, PathBuf)> {
-    let site = Site::with("agents = [\"claude\"]").await;
+    with_agent_and(script, "").await
+}
+
+/// With more settings for the repo.
+async fn with_agent_and(script: &str, more: &str) -> Option<(Site, Stage, PathBuf)> {
+    let site = Site::with(&format!("agents = [\"claude\"]\n{more}")).await;
     if !has_sandbox(&site.world.git) {
         return None;
     }
@@ -148,4 +153,31 @@ async fn an_agent_works_with_the_user_and_its_commits_get_onto_the_branch() {
     };
     assert!(is_empty("agent-homes/claude/steps"));
     assert!(is_empty("agent-temp"));
+}
+
+/// Needs what the setup has made, and tells how often that was.
+const NEEDS_SETUP: &str = "#!/bin/sh
+cat .env.test && wc -l <deps/made && read -r answer
+";
+
+/// A setup of a large repo takes minutes.
+#[tokio::test]
+async fn a_second_start_does_not_set_up_again() {
+    let more = "setup = \"mkdir -p deps && cat .env.test >>deps/made\"\n\
+                copy_files = [\".env.test\"]\n";
+    let Some((site, stage, _)) = with_agent_and(NEEDS_SETUP, more).await else {
+        return;
+    };
+    site.main_moves(".gitignore", ".env*\n/deps\n");
+    site.world.write("repo/.env.test", "of the user\n");
+
+    for _ in 0..2 {
+        let session = stage.start().await;
+        let mut looker = look_at(&stage, session);
+        looker.until("of the user").await;
+        looker.until("1").await;
+        looker.enter("Thanks").await;
+        let over = stage.until_put_away(session).await;
+        assert_eq!(over.state, SessionState::Finished, "{over:?}");
+    }
 }

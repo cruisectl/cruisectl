@@ -14,17 +14,23 @@ use tokio::time::timeout;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
-use super::carry_out::{Task, carry_out};
-use super::entries::{accepted, agreed, learned, lines, with_login, with_word, without_request};
+use super::agreed::{AboutChecks, answered, settled};
+use super::carry_out::{Task, TextNow, carry_out};
+use super::entries::{
+    accepted, agreed, learned, lines, with_login, with_secrets, with_text, with_word,
+    without_request,
+};
 use super::look_up::look_up;
 use super::outside::Page;
+use super::record::Change;
 use super::shelf::Hub;
-use crate::agent::PriceBefore;
 use crate::domain::Fingerprint;
+use crate::domain::noticed::StepNoticed;
+use crate::domain::numbers::{Model, WorkRecord};
 use crate::domain::weakened::SeenChange;
 use crate::domain::work::{
-    Event, FACTS_EVERY, Hold, Next, Order, Phase, RunNotes, Spent, Step, StepRecord, Work, WorkId,
-    after_restart, inspect_anew, next,
+    Event, FACTS_EVERY, Hold, LoopRules, Next, Order, Phase, PriceBefore, RunNotes, Spent, Step,
+    StepRecord, Wish, Work, WorkId, WorkPlace, after_restart, inspect_anew, next,
 };
 use crate::store::{
     Beside, Note, NoteKind, SavedWork, SentDeed, StoreError, StoryCheck, ToldStory,
@@ -62,13 +68,24 @@ pub(super) struct Outcome {
     /// What the conversation has cost by now.
     pub price: Option<(Uuid, PriceBefore)>,
     pub run: Option<RunNotes>,
+    /// The model of an agent that could write files, or plan them.
+    pub model: Option<Model>,
     /// The story that the agent was told.
     pub story: Option<ToldStory>,
     /// What an inspection has found.
     pub weakened: Option<Vec<SeenChange>>,
     /// The story as it was looked at to find out whether it is ready.
     pub checked: Option<Fingerprint>,
+    pub text: Option<TextNow>,
+    /// What an agent has said about the checks for the criteria.
+    pub about_checks: Option<AboutChecks>,
     pub notes: Vec<(NoteKind, Note)>,
+    /// The event names changes that are gone since a setup.
+    pub has_lost: bool,
+    /// Files that may hold secrets, which the event asks about.
+    pub new_secrets: Vec<String>,
+    /// What an agent has noticed outside of its story.
+    pub noticed: StepNoticed,
 }
 
 impl From<Event> for Outcome {
@@ -77,10 +94,16 @@ impl From<Event> for Outcome {
             event,
             price: None,
             run: None,
+            model: None,
             story: None,
             weakened: None,
             checked: None,
+            text: None,
+            about_checks: None,
             notes: Vec::new(),
+            has_lost: false,
+            new_secrets: Vec::new(),
+            noticed: StepNoticed::default(),
         }
     }
 }
@@ -118,6 +141,8 @@ impl News {
 pub(super) struct Driver {
     hub: Arc<Hub>,
     saved: SavedWork,
+    /// How it went so far, as it was saved with it.
+    record: Option<WorkRecord>,
     mail: UnboundedReceiver<Mail>,
     /// What happened and couldn't be saved yet, the oldest first.
     news: VecDeque<News>,
@@ -137,6 +162,7 @@ impl Driver {
         Self {
             hub,
             saved,
+            record: None,
             mail,
             news: VecDeque::new(),
             order: None,
@@ -149,8 +175,9 @@ impl Driver {
     }
 
     /// For a work that an earlier engine has left.
-    pub fn after_restart(self) -> Self {
+    pub fn after_restart(self, record: Option<WorkRecord>) -> Self {
         Self {
+            record,
             news: VecDeque::from([News::Restart]),
             is_restart: true,
             ..self
@@ -240,34 +267,32 @@ impl Driver {
     async fn take(&mut self, news: &News) -> Result<bool, StoreError> {
         let now = self.hub.outside.clock.now();
         let before = &self.saved;
-        let rules = self.hub.rules_of(&before.work.repo);
+        let rules = self.hub.rules_for(before);
         let (event, outcome) = match news {
             News::Restart => (None, None),
             News::Mail(mail) => (Some(&mail.event), None),
             News::Outcome(outcome) => (Some(&outcome.event), Some(&**outcome)),
         };
+        let (settled, list) = about_checks(&self.hub, &before.work, outcome)
+            .await?
+            .unzip();
+        let event = settled.as_ref().or(event);
         let Next { work, order } = match event {
             Some(event) => next(&before.work, event, &rules, now),
-            None => {
-                let is_lost = matches!(&before.work.hold,
-                    Some(Hold::Weakened(checks)) if !before.beside.knows(checks));
-                // Nobody can judge what isn't shown.
-                let anew = is_lost.then(|| inspect_anew(&before.work, &rules, now));
-                anew.flatten()
-                    .unwrap_or_else(|| after_restart(&before.work))
-            }
+            None => begun_again(before, &rules, now),
         };
+        let mut work = with_text(work, outcome);
         let order = order.or_else(|| self.look_at_github(&work, event, now));
         if order == Some(Order::Stop) {
             // It ends even if this can't be saved: that does no harm.
             self.stop_step();
         }
         let beside = learned(&before.beside, &before.work, outcome);
+        let beside = with_secrets(beside, outcome, &work);
         let beside = without_request(beside, &before.work, event, &work);
         let beside = with_login(beside, &before.work, event);
         let mut beside = with_word(beside, &before.work, event, &work, now);
         let mut price = self.price;
-        let mut work = work;
         if let Some(Order::Do(record)) = &order {
             if self.is_closing {
                 // The next start finds that nothing was done, and that is no
@@ -279,7 +304,7 @@ impl Driver {
                 price = prepare(&self.hub, &mut beside, record, work.spent).await;
             }
         }
-        let notes = match news {
+        let mut notes = match news {
             News::Outcome(outcome) => outcome.notes.clone(),
             News::Mail(mail) => match &mail.said {
                 // Nobody will read it any more.
@@ -293,32 +318,51 @@ impl Driver {
             },
             News::Restart => Vec::new(),
         };
+        let answered = answered(&*self.hub.outside.book, &before.work, event, &work).await?;
+        let lists = list.flatten().into_iter().chain(answered);
+        notes.extend(lists.map(|list| (NoteKind::Proof, list)));
         let saved = SavedWork { work, beside };
         let lines = lines(&before.work, event, &saved.work, now);
         let has_changed = saved != *before || !lines.is_empty() || !notes.is_empty();
         let is_new = has_changed || order.is_some();
+        let change = Change {
+            before,
+            after: &saved,
+            event,
+            model: outcome.and_then(|outcome| outcome.model.as_ref()),
+            now,
+        };
+        let record = change.record(self.record.as_ref());
         if has_changed {
             let page = Page {
                 saved: saved.clone(),
                 lines,
                 notes,
+                record: record.clone(),
+                noticed: outcome.map_or_else(StepNoticed::default, |it| it.noticed.clone()),
             };
             self.hub.outside.book.save(page).await?;
             self.saved = saved;
         }
+        // A new record alone waits for the next change. To save it now would also replace what
+        // can't be read of the work, and the user hasn't said yet that this is fine.
+        self.record = record;
         self.price = price;
+        told_of_lost(&self.hub, news, &self.saved.work.place()).await;
         if matches!(event, Some(Event::Facts(_))) {
             self.looked_at_github = Some(now);
         }
         let is_decision =
             matches!(news, News::Mail(mail) if matches!(mail.said, Said::Decision(_)));
-        if is_decision
+        let is_sent = matches!(event, Some(Event::User(Wish::Sent(_) | Wish::MaybeSent)));
+        if (is_decision || is_sent)
             && self
                 .running
                 .as_ref()
                 .is_some_and(|it| it.what == Doing::Facts)
         {
-            // They can be from before the decision, and would ask for it once more.
+            // They can be from before the decision, and would ask for it once more. Or they
+            // would say that the pull request is still a draft.
             self.running = None;
         }
         self.accept(order);
@@ -463,6 +507,44 @@ impl Drop for Watch {
             self.0.set_busy(self.1, false);
             self.0.set_trouble(self.1, Some(MISTAKE.into()));
         }
+    }
+}
+
+/// How a work goes on after a start of the engine.
+fn begun_again(before: &SavedWork, rules: &LoopRules, now: Timestamp) -> Next {
+    let is_lost = matches!(&before.work.hold,
+        Some(Hold::Weakened(checks)) if !before.beside.knows(checks));
+    // Nobody can judge what isn't shown.
+    let anew = is_lost.then(|| inspect_anew(&before.work, rules, now));
+    anew.flatten()
+        .unwrap_or_else(|| after_restart(&before.work))
+}
+
+/// What is lost stays with the work once the news is saved, whatever happens.
+async fn told_of_lost(hub: &Hub, news: &News, place: &WorkPlace) {
+    if !matches!(news, News::Outcome(outcome) if outcome.has_lost) {
+        return;
+    }
+    if let Err(failure) = hub.outside.folders.told_of_lost(place).await {
+        tracing::warn!("the next setup says again what is lost: {}", failure.why);
+    }
+}
+
+/// The end of a step that is about the checks for the criteria, and their list. The user can
+/// have decided something since the agent was asked, so call it only when the end is saved:
+/// nothing else can come in between then.
+async fn about_checks(
+    hub: &Hub,
+    work: &Work,
+    outcome: Option<&Outcome>,
+) -> Result<Option<(Event, Option<Note>)>, StoreError> {
+    match outcome {
+        Some(Outcome {
+            event,
+            about_checks,
+            ..
+        }) => settled(&*hub.outside.book, work, event, about_checks.as_ref()).await,
+        None => Ok(None),
     }
 }
 

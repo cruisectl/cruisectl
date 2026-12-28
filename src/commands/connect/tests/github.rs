@@ -3,15 +3,17 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use rusqlite::Connection;
+
 use super::super::super::background::tests::engine_of;
 use super::*;
-use crate::domain::Pr;
-use crate::domain::samples::pr;
+use crate::domain::samples::{account, account_on_github, alex, pr, stories};
+use crate::domain::{BoardKind, JiraAccount, Pr, Story};
 use crate::github::fake as github;
 use crate::protocol::{PROTOCOL, ToEngine};
 use crate::secrets::SecretStore;
 use crate::secrets::github::{GitHubToken, token_for};
-use crate::store::Store;
+use crate::store::{Meta, Store, is_github_marked};
 
 /// Settings with these repos, whose folders have no remote.
 fn with_repos(github: &str, repos: &[&str]) -> World {
@@ -198,6 +200,77 @@ fn a_logout_without_an_engine_deletes_the_saved_pull_requests() {
     assert!(store.load::<Pr>().expect("load").items.is_empty());
 }
 
+fn save_story_of(account: JiraAccount, paths: &Paths) {
+    let mut store = Store::open(&paths.database).expect("store");
+    let meta = Meta {
+        columns: Vec::new(),
+        me: alex(),
+        board: BoardKind::default(),
+        synced_at: None,
+        account: Some(account),
+    };
+    let saved = store.save_board(&meta, &[], &stories()[..1]);
+    saved.expect("save");
+}
+
+/// The board of Jira has a login of its own.
+#[test]
+fn a_logout_without_an_engine_deletes_the_saved_issues_too() {
+    for (account, left) in [(account_on_github(), 0), (account(), 1)] {
+        let world = with_repos("", &["shop/pay"]);
+        let paths = world.paths();
+        paths.create_dirs().expect("folders");
+        save_story_of(account, &paths);
+
+        let outcome = world.run(&["logout", "github"], "");
+
+        assert_eq!(outcome.result, Ok(()));
+        let store = Store::open(&paths.database).expect("store");
+        assert_eq!(store.load::<Story>().expect("load").items.len(), left);
+    }
+}
+
+/// It can crash before it has deleted anything.
+#[test]
+fn a_logout_leaves_a_note_for_the_next_start() {
+    let world = with_repos("", &["shop/pay"]);
+    let paths = world.paths();
+    paths.create_dirs().expect("folders");
+    drop(Store::open(&paths.database).expect("store"));
+    let engine = engine_of(&world, PROTOCOL, 0, Duration::ZERO);
+
+    let outcome = world.run(&["logout", "github"], "");
+
+    assert_eq!(outcome.result, Ok(()));
+    engine.join().expect("engine");
+    assert!(is_github_marked(&paths.database));
+
+    std::fs::remove_file(&paths.socket).expect("remove");
+    assert_eq!(world.run(&["logout", "github"], "").result, Ok(()));
+    assert!(!is_github_marked(&paths.database), "all is done");
+}
+
+#[test]
+fn a_logout_says_what_the_next_start_still_deletes() {
+    let world = with_repos("", &["shop/pay"]);
+    let paths = world.paths();
+    paths.create_dirs().expect("folders");
+    drop(Store::open(&paths.database).expect("store"));
+    let other = Connection::open(&paths.database).expect("open");
+    other.execute_batch("BEGIN IMMEDIATE").expect("lock");
+
+    let error = failure(world.run(&["logout", "github", "--profile", "work"], ""));
+
+    let end = " The next start of cruisectl tries again. To do it now, \
+               run: cruisectl logout github --profile work";
+    assert!(error.ends_with(end), "{error}");
+
+    // Nobody deletes those at a start.
+    std::fs::write(paths.data_dir.join("read-only"), "no folder").expect("write");
+    let error = failure(world.run(&["logout", "github"], ""));
+    assert!(!error.contains("next start"), "{error}");
+}
+
 /// A file as it opened in the editor. Returns the folder of all of them.
 fn with_a_copy(world: &World) -> PathBuf {
     let paths = world.paths();
@@ -249,6 +322,44 @@ fn a_logout_says_if_files_for_the_editor_are_left() {
     let error = failure(world.run(&["logout", "github"], ""));
     let both = "the saved pull requests and files for the editor are still on the disk: ";
     assert!(error.contains(both), "{error}");
+
+    world.write("[issues]\nrepos = [\"shop/pay\"]\n");
+    let error = failure(world.run(&["logout", "github"], ""));
+    let all = "the saved pull requests, issues and files for the editor are still on the disk: ";
+    assert!(error.contains(all), "{error}");
+}
+
+#[test]
+fn a_logout_names_the_issues_that_are_left() {
+    let world = with_repos("", &["shop/pay"]);
+    world.write("[issues]\nrepos = [\"shop/pay\"]\n");
+    let paths = world.paths();
+    paths.create_dirs().expect("folders");
+    std::fs::write(&paths.database, "no database").expect("write");
+
+    let error = failure(world.run(&["logout", "github"], ""));
+
+    let left = "the saved pull requests and issues are still on the disk: ";
+    assert!(error.contains(left), "{error}");
+}
+
+/// The settings can name Jira again by now.
+#[test]
+fn a_logout_finds_out_what_is_left_from_the_board() {
+    let issues = "the saved pull requests and issues are still on the disk: ";
+    let only_prs = "the saved pull requests are still on the disk: ";
+    for (account, left) in [(account_on_github(), issues), (account(), only_prs)] {
+        let world = with_repos("", &["shop/pay"]);
+        let paths = world.paths();
+        paths.create_dirs().expect("folders");
+        save_story_of(account, &paths);
+        let other = Connection::open(&paths.database).expect("open");
+        other.execute_batch("BEGIN IMMEDIATE").expect("lock");
+
+        let error = failure(world.run(&["logout", "github"], ""));
+
+        assert!(error.contains(left), "{error}");
+    }
 }
 
 /// The setup adds an account to settings that have repos already.

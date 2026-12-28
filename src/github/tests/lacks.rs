@@ -30,7 +30,10 @@ async fn an_answer_that_lacks_something_says_so_each_time() {
         let first = client.get::<Named>(&REPO, &[]).await.expect("a repo");
         let second = client.get::<Named>(&REPO, &[]).await.expect("a repo");
 
-        let part = Arc::new(Found::Part(Named { name: "pay".into() }, Missing::Items));
+        let part = Arc::new(GitHubAnswer::Part(
+            Named { name: "pay".into() },
+            Missing::Items,
+        ));
         assert_eq!(first, Fresh::New(part.clone()));
         assert_eq!(second, Fresh::Same(part));
     }

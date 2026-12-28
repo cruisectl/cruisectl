@@ -227,6 +227,30 @@ fn a_logout_fails_while_another_program_has_locked_the_database() {
     assert!(!has_board(&world) && !is_marked(&paths.database));
 }
 
+/// Whoever logs out doesn't want to go back, and a command in the middle of this text
+/// couldn't be copied.
+#[test]
+fn a_logout_does_not_show_the_way_back_to_an_older_version() {
+    let world = with_a_saved_board();
+    let database = world.paths().database;
+    fs::copy(&database, format!("{}.before-v999", database.display())).expect("copy");
+    let newer = Connection::open(&database).expect("open");
+    let sql = "PRAGMA user_version = 999";
+    newer.execute_batch(sql).expect("as after an update");
+    drop(newer);
+
+    for service in ["jira", "github"] {
+        let error = failure(world.run(&["logout", service], ""));
+
+        let why = "This database was made by a newer cruisectl. Please update. ";
+        assert!(error.contains(why), "{error}");
+        assert!(
+            !error.contains("mv ") && !error.contains("before-v"),
+            "{error}"
+        );
+    }
+}
+
 /// It can crash before it has deleted anything.
 #[test]
 fn a_logout_leaves_a_note_for_the_next_start() {

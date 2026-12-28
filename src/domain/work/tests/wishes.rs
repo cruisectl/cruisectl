@@ -1,6 +1,7 @@
 //! What the user wants at random.
 
 use super::life::Life;
+use super::noted_tests::noted_at;
 use crate::domain::RemarkId;
 use crate::domain::work::*;
 
@@ -26,11 +27,16 @@ impl Life {
             _ => vec![WeakId("other".into())],
         };
         let point = match (&self.work.hold, &self.work.rejected[..]) {
-            (Some(Hold::Needs(Need::Disputed(open))), _) => open[0].clone(),
+            (Some(Hold::Needs(Need::Disputed(open) | Need::NotesRefused(open))), _) => {
+                open[0].clone()
+            }
             (_, [first, ..]) => first.point.clone(),
             _ => Open::Finding(FindingId("other".into())),
         };
         let is_wanted = self.random.bool();
+        // They may have looked before the last change.
+        let left = self.work.left_over().filter(|_| self.random.bool());
+        let points = Vec::new();
         if self.random.u8(..60) == 0 {
             return Wish::Drop;
         }
@@ -53,13 +59,21 @@ impl Life {
             Wish::WithoutCopilot,
             Wish::Decide { point, is_wanted },
             Wish::SendBack(format!("Wish {}", self.orders)),
+            Wish::SendNotes {
+                text: format!("Wish {}", self.orders),
+                notes: vec![noted_at(self.orders as u64)],
+            },
             Wish::Pick(Picked {
                 remark: RemarkId(format!("r{}", self.orders)),
                 text: "Rename it.".into(),
                 place: None,
                 is_cut: false,
             }),
-            Wish::Sent,
+            Wish::StandStill,
+            Wish::StandStill,
+            Wish::Sent(Told { left, points }),
+            Wish::NotSent,
+            Wish::MaybeSent,
         ];
         wishes[self.random.usize(..wishes.len())].clone()
     }

@@ -5,10 +5,12 @@
 
 use crate::clean::clean_code;
 use crate::domain::review::{
-    About, AiFinding, Decision, Described, FindingState, Found, Place, Reply, Weight,
+    About, AiFinding, Decision, Described, FindingPlace, FindingState, PlaceFound, Reply, Weight,
 };
 use crate::domain::weakened::{ControlFile, Controls, LinePart, WeakChange, Weakened};
-use crate::domain::work::{Answerer, AskedPoint, Dispute, Open, PersonsAnswers};
+use crate::domain::work::{
+    Answerer, AskedPoint, Dispute, Echo, Open, PersonsAnswer, PersonsAnswers, RefusedNote,
+};
 use crate::domain::{BAR, named as named_person};
 use crate::ui::screens::words::count;
 use crate::ui::text::{chop, clean, wrap};
@@ -75,6 +77,24 @@ fn quoted(text: &str) -> Vec<Text> {
 fn code(text: &str) -> Vec<Text> {
     let text = clean_code(text);
     text.lines().map(|line| Text::Code(line.into())).collect()
+}
+
+/// A note of the user, and why the agent did nothing about it.
+pub fn of_note(refused: &RefusedNote, writer: Option<&str>) -> Vec<Text> {
+    let RefusedNote { note, reason, .. } = refused;
+    let place = note.note.place();
+    let mut texts = vec![ours(format!("You wrote this at {place}{}:", note.doubt()))];
+    texts.extend(quoted(&note.note.body));
+    texts.push(Text::Gap);
+    let agent = named("The agent", writer.map(str::to_owned).as_ref());
+    match reason {
+        Some(reason) => {
+            texts.push(ours(format!("{agent} says why it did nothing:")));
+            texts.extend(quoted(reason));
+        }
+        None => texts.push(ours(format!("{agent} gave no clear answer about it."))),
+    }
+    texts
 }
 
 /// `folder` is the work folder, if it is known.
@@ -186,10 +206,78 @@ pub fn last_words(writer: &str, words: &str) -> Vec<Text> {
         .collect()
 }
 
-/// Whether the user only has to decide because of what people have written.
+/// Whether the user only has to decide because of what people have written, there or in the
+/// comment itself.
 pub fn is_answered(asked: &AskedPoint) -> bool {
     let answers = &asked.answers;
-    asked.reason.is_none() && !(answers.shown.is_empty() && answers.unread == 0)
+    let has_answers = !answers.shown.is_empty() || answers.unread > 0;
+    asked.reason.is_none() && (has_answers || asked.echo.is_possible())
+}
+
+/// Who has changed a text on GitHub.
+fn changer(name: &str) -> String {
+    match name {
+        // The name that GitHub has for an account that is gone.
+        "ghost" => "somebody whom GitHub doesn't name".into(),
+        _ => named_person(&clean(name)),
+    }
+}
+
+fn of_echo(echo: &Echo) -> Vec<Text> {
+    let named = |name: &String| named_person(&clean(name));
+    let mut texts = Vec::new();
+    if let Some(bot) = &echo.bot {
+        texts.push(if bot.ends_with("[bot]") {
+            format!(
+                "In a public repo, everybody can get a bot to repeat their words, and {} isn't in \
+                 your settings. Look whether an agent should do what it says. If you trust this bot, \
+                 add its name to ai_reviewers there, and you aren't asked about each of its comments.",
+                named(bot)
+            )
+        } else {
+            format!(
+                "Your settings count {} as an AI, but this is the account of a person, and GitHub \
+                 doesn't confirm that they may change this repo. Look whether an agent should do \
+                 what they say.",
+                named(bot)
+            )
+        });
+    }
+    if let Some(stranger) = &echo.stranger {
+        texts.push(format!(
+            "{} wrote in this thread before the AI did, or in another one where it said the same. \
+             GitHub doesn't confirm that they may change this repo. The AI can have repeated their \
+             words. Look whether an agent should do what it says.",
+            named(stranger)
+        ));
+    }
+    if let Some(editor) = &echo.editor {
+        texts.push(format!(
+            "The words can be those of {} and not those of the AI. Look whether an agent should \
+             do what they say.",
+            changer(editor)
+        ));
+    }
+    let texts = texts.into_iter().map(ours);
+    texts.flat_map(|text| [Text::Gap, text]).collect()
+}
+
+/// The start of an answer that somebody else than its author has changed.
+fn of_changed(answer: &PersonsAnswer, who: Answerer) -> String {
+    let editor = changer(answer.editor.as_deref().unwrap_or_default());
+    if answer.is_yours {
+        return format!(
+            "You have answered, but {editor} has changed that on GitHub, so it doesn't count as \
+             your word"
+        );
+    }
+    let name = named_person(&clean(&answer.name));
+    let rights = match who {
+        Answerer::User | Answerer::Writer => "Both may change this repo",
+        Answerer::Reader => "One of them can't change this repo",
+        Answerer::Unknown => "GitHub doesn't tell whether both may change this repo",
+    };
+    format!("{name} has answered, and {editor} has changed that on GitHub. {rights}")
 }
 
 fn of_persons(answers: &PersonsAnswers) -> Vec<Text> {
@@ -207,6 +295,7 @@ fn of_persons(answers: &PersonsAnswers) -> Vec<Text> {
     for answer in &answers.shown {
         let name = named_person(&clean(&answer.name));
         let start = match answer.who {
+            who if answer.editor.is_some() => of_changed(answer, who),
             Answerer::User => "You have answered".into(),
             Answerer::Writer => format!("{name} may change this repo and has answered"),
             Answerer::Reader => format!("{name} can't change this repo and has answered"),
@@ -246,6 +335,7 @@ pub fn of_point(asked: &AskedPoint, dispute: &Dispute, agents: &Agents) -> Vec<T
             }
         })],
     };
+    texts.extend(of_echo(&asked.echo));
     texts.extend(of_persons(&asked.answers));
     if let Some(reason) = &asked.reason {
         let start = format!("{} says why this is wrong:", agents.writer());
@@ -267,8 +357,8 @@ pub fn of_point(asked: &AskedPoint, dispute: &Dispute, agents: &Agents) -> Vec<T
 pub fn of_wrong_words(asked: &AskedPoint, dispute: &Dispute, agents: &Agents) -> Vec<Text> {
     let mut texts = vec![
         ours(
-            "No agent can change the title or the description. Correct them on GitHub and go on, \
-             or leave this finding for a reason.",
+            "No agent settles this for you. Correct the title or the description on GitHub and \
+             go on, or leave this finding for a reason.",
         ),
         Text::Gap,
     ];
@@ -288,12 +378,23 @@ fn of_finding(asked: &AskedPoint, finding: &AiFinding, agents: &Agents) -> Vec<T
     let reviewer = agents.reviewer();
     let start = match (&asked.point, finding.weight) {
         // Our reviewer has only judged what the writer says about it.
-        (Open::Remark(_), _) => "Another AI wrote this about the pull request:".into(),
+        (Open::Remark(_), _) => match &asked.echo.editor {
+            // A long comment pushes all that stands below it out of sight.
+            Some(editor) => format!(
+                "This stands under the name of another AI, but {} has changed it on GitHub:",
+                changer(editor)
+            ),
+            None => "Another AI wrote this about the pull request:".into(),
+        },
         (_, Weight::High) => format!("{reviewer} has found this and calls it important:"),
         (_, Weight::Low) => format!("{reviewer} has found this and calls it less important:"),
     };
     let mut texts = vec![ours(start)];
     texts.extend(quoted(finding.words.as_str()));
+    if matches!(asked.point, Open::Remark(_)) && finding.words.can_go_on() {
+        let more = "There can be more of it on GitHub, but an agent gets no more than this.";
+        texts.push(ours(more));
+    }
     let about = match finding.about {
         About::Code => None,
         About::NotDone => {
@@ -302,6 +403,7 @@ fn of_finding(asked: &AskedPoint, finding: &AiFinding, agents: &Agents) -> Vec<T
         About::NotDescribed => {
             Some("The change is said to do something that the pull request doesn't tell.")
         }
+        About::NotNeeded => Some("The change is said to do something that the story doesn't need."),
     };
     texts.extend(about.map(ours));
     if let Some(place) = &finding.place {
@@ -323,16 +425,16 @@ fn of_finding(asked: &AskedPoint, finding: &AiFinding, agents: &Agents) -> Vec<T
     texts
 }
 
-fn of_place(place: &Place) -> Vec<Text> {
+fn of_place(place: &FindingPlace) -> Vec<Text> {
     let start = match place.line {
         Some(line) => format!("It names line {line} of this file:"),
         None => "It names this file:".into(),
     };
     let doubt = match place.found {
-        Found::Yes => None,
-        Found::NoFile => Some("The pull request changes no such file."),
-        Found::NoLine => Some("The file has no such line."),
-        Found::Unread => Some("cruisectl couldn't look into this file."),
+        PlaceFound::Yes => None,
+        PlaceFound::NoFile => Some("The pull request changes no such file."),
+        PlaceFound::NoLine => Some("The file has no such line."),
+        PlaceFound::Unread => Some("cruisectl couldn't look into this file."),
     };
     let mut texts = vec![ours(start), Text::Code(clean_code(&place.path))];
     texts.extend(doubt.map(ours));

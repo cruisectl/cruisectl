@@ -8,19 +8,19 @@
 //!
 //! A comment that a colleague wrote is never in an order, not even next to one of
 //! an AI. But whoever may write to a repository can change the comment of an AI on
-//! GitHub, and it still counts as its own: a [`Remark`](crate::domain::Remark)
-//! knows its author, not who changed it last.
+//! GitHub. This part doesn't look at that: the engine leaves such a comment out until
+//! the user has read it. See [`Remark::edited_by`](crate::domain::Remark::edited_by).
 //!
 //! An answer settles little. [`Settled::Fixed`] and [`Settled::Rejected`] are
 //! claims until the next review, and a point without an answer stays open.
-//! Whether nothing is left, only
-//! [`ReviewAnswer::is_settled`](crate::domain::review::ReviewAnswer::is_settled)
-//! says.
+//! That no finding is open doesn't mean that nothing is left: see
+//! [`ReviewAnswer::open_for`].
 
 mod answers;
 mod checks;
 mod comments;
 mod log;
+mod lost;
 #[cfg(test)]
 mod tests;
 mod words;
@@ -29,8 +29,8 @@ use std::collections::HashSet;
 
 use serde_json::{Map, Value, json};
 
-use super::Open;
-use crate::clean::{clean, clean_lines};
+use super::{LostChange, LostInMerge, Open};
+use crate::clean::{clean, clean_lines, cut_after};
 use crate::domain::review::{About, AiFinding, FindingState, ReviewAnswer, Weight};
 use crate::domain::{Failure, Log, RemarkId, Sha, Talk};
 
@@ -48,6 +48,8 @@ const MOST_COMMENTS: usize = 50;
 const MOST_OF_COMMENTS: usize = 64 * 1024;
 /// The rest comes with the next round too.
 pub const MOST_CHECKS: usize = 50;
+/// Of the files that a merge has left without something of the main branch.
+const MOST_LOST: usize = 50;
 /// Of the files in conflict. Most of the others have marks that an agent can look for.
 const MOST_FILES: usize = 200;
 
@@ -63,14 +65,22 @@ pub struct PointFacts<'a> {
     /// ones have any, but an agent gets up to 200. So read each log by itself. A job
     /// that isn't here is told with the few lines, and that they are few.
     pub logs: &'a [(u64, Log)],
+    /// Where checks that aren't runs of GitHub Actions say more. See [`page_of`](super::page_of).
+    pub pages: &'a [(Open, String)],
     /// `None` if nobody could read it.
     pub talk: Option<&'a Talk>,
     /// The newest review of our own.
     pub review: Option<&'a ReviewAnswer>,
     /// The comments of other AIs that the user wants to be fixed.
     pub wanted: &'a [RemarkId],
+    /// Whether the agent hears all that the user has ever asked for, so that it can tell what
+    /// they want. Otherwise it isn't told what the story doesn't need, or it could take out
+    /// what they have ordered.
+    pub is_all_told: bool,
     /// The criteria that the reviewer got.
     pub criteria: &'a [String],
+    /// What the merge in the folder lacks of the main branch now.
+    pub lost: &'a LostInMerge,
     /// Blanks the secrets that cruisectl knows. Every text goes through it
     /// before it is cut here, so that no half of one is left. Whoever has cut a
     /// text before has to do the same.
@@ -86,8 +96,8 @@ pub struct FixOrder {
     pub explains: String,
     /// What to do about them, and how to answer.
     pub task: String,
-    /// The comments that the agent has to answer, by their number in the order,
-    /// from 1. [`read_answers`] needs them.
+    /// The comments, the notes of the user and the files that the agent has to answer, by their
+    /// number in the order, from 1. [`read_answers`] needs them.
     pub asked: Vec<Open>,
     /// The points that aren't in the order. They stay open.
     pub not_told: Vec<(Open, NotTold)>,
@@ -109,6 +119,8 @@ pub enum NotTold {
     NotMerged,
     /// There are too many for one round.
     TooMany,
+    /// A check that isn't a run of GitHub Actions, and there is nothing else to do.
+    NoLog,
     /// An order of the user or a weakened check. This order doesn't tell those.
     Elsewhere,
 }
@@ -128,17 +140,20 @@ pub fn fix_order(told: &[Open], known: &PointFacts) -> FixOrder {
     let mut named = HashSet::new();
     let mut unmerged = None;
     let mut picked: Vec<Value> = Vec::new();
-    for (index, point) in told.iter().enumerate() {
-        if told[..index].contains(point) {
-            continue;
-        }
+    let mut noted: Vec<(Open, Value)> = Vec::new();
+    let mut lost: Vec<(Open, &LostChange)> = Vec::new();
+    let is_new = |(index, point): &(usize, &Open)| !told[..*index].contains(point);
+    for (_, point) in told.iter().enumerate().filter(is_new) {
         let comment = match point {
             Open::Check { .. } if checks.len() == MOST_CHECKS => Err(NotTold::TooMany),
             Open::Check { name, run, job } => {
+                let mut pages = known.pages.iter();
+                let page = pages.find(|(its, _)| its == point);
                 checks.push(FailedCheck {
                     name,
                     run: *run,
                     job: *job,
+                    page: page.map(|(_, page)| page.as_str()),
                 });
                 continue;
             }
@@ -156,6 +171,18 @@ pub fn fix_order(told: &[Open], known: &PointFacts) -> FixOrder {
                 picked.push(comments::picked(comment, &texts));
                 continue;
             }
+            Open::Noted { note, .. } => {
+                noted.push((point.clone(), comments::noted(note, &texts)));
+                continue;
+            }
+            Open::Lost(_) if lost.len() == MOST_LOST => Err(NotTold::TooMany),
+            Open::Lost(file) => {
+                if let Some(change) = lost::of(file, told, &lost, &known.lost.changes) {
+                    lost.push((Open::Lost(change.file.clone()), change));
+                    continue;
+                }
+                Err(NotTold::Settled)
+            }
             Open::Wish { .. } | Open::Undo { .. } | Open::Weakened(_) => Err(NotTold::Elsewhere),
         };
         match comment {
@@ -163,9 +190,14 @@ pub fn fix_order(told: &[Open], known: &PointFacts) -> FixOrder {
             Err(why) => not_told.push((point.clone(), why)),
         }
     }
-    let has_others = told.iter().any(|point| point.order().is_some());
-    if has_others || !(checks.is_empty() && comments.is_empty() && files.is_empty()) {
-        comments.extend(comments::small(known, &texts));
+    let has_orders = told.iter().any(|point| point.order().is_some());
+    let has_run = checks.iter().any(|check| check.run.is_some());
+    if has_orders || has_run || !(comments.is_empty() && files.is_empty() && lost.is_empty()) {
+        comments.extend(comments::small(known, &texts, needs_code));
+    } else {
+        // An agent could only guess why these failed.
+        let checks = checks.drain(..).map(|check| check.as_point());
+        not_told.extend(checks.map(|point| (point, NotTold::NoLog)));
     }
     comments.sort_by_key(|(_, comment)| comment.rank);
     let later = comments.split_off(fitting(&comments)).into_iter();
@@ -178,27 +210,61 @@ pub fn fix_order(told: &[Open], known: &PointFacts) -> FixOrder {
         order.add("failed_checks", checks, words::CHECKS, words::FIX_CHECKS);
     }
     if !comments.is_empty() {
-        let numbered = (1_u64..).zip(&comments);
-        let all = numbered.map(|(number, (_, comment))| comment.told(number));
-        order.add(
-            "comments",
-            all.collect(),
-            words::COMMENTS,
-            words::FIX_COMMENTS,
-        );
+        let all = numbered(&comments);
+        order.add("comments", all, words::COMMENTS, words::FIX_COMMENTS);
     }
     if !picked.is_empty() {
-        let picked = picked.into();
         order.add("picked_comments", picked, words::PICKED, words::FIX_PICKED);
     }
+    let mut asked: Vec<Open> = comments.into_iter().map(|(point, _)| point).collect();
+    let has_others = !(asked.is_empty() && lost.is_empty());
+    let has_notes = !noted.is_empty();
+    asked.extend(order.add_notes(noted, asked.len() + 1));
     if !files.is_empty() {
         let files = conflicts(&files, &texts);
         order.add("conflicts", files, words::CONFLICTS, words::FIX_CONFLICTS);
     } else if let Some(point) = unmerged {
         not_told.push((point.clone(), NotTold::NotMerged));
     }
+    if !lost.is_empty() {
+        let all = lost::all(asked.len(), &lost, known.lost.main.as_ref(), &texts);
+        order.add("lost_in_merge", all, words::LOST, words::FIX_LOST);
+        asked.extend(lost.into_iter().map(|(point, _)| point));
+    }
+    order.end(how_to_answer(has_others, has_notes), asked, not_told)
+}
+
+fn how_to_answer(has_others: bool, has_notes: bool) -> impl Iterator<Item = &'static str> {
+    let has_nothing = !has_others && !has_notes;
+    let answers = [
+        has_others.then_some(words::ANSWERS),
+        has_notes.then_some(words::NOTED_ANSWERS),
+        has_nothing.then_some(words::NO_ANSWERS),
+    ];
+    answers.into_iter().flatten()
+}
+
+/// The order for findings that are only about the title or the description of the pull request,
+/// for an agent that writes the description anew and changes no file. The small ones go along,
+/// and what is too much for one order stays open.
+pub fn words_order(told: &[Open], known: &PointFacts) -> FixOrder {
+    let texts = Texts { hide: known.hide };
+    let mut comments = comments::about_words(told, known, &texts);
+    comments.sort_by_key(|(_, comment)| comment.rank);
+    comments.truncate(fitting(&comments));
+    let mut order = Writer::default();
+    if !comments.is_empty() {
+        let all = numbered(&comments);
+        order.add("comments", all, words::COMMENTS, words::FIX_WORDS);
+    }
     let asked = comments.into_iter().map(|(point, _)| point);
-    order.end(asked.collect(), not_told)
+    order.end([words::ANSWERS].into_iter(), asked.collect(), Vec::new())
+}
+
+fn numbered(comments: &[(Open, Comment)]) -> Value {
+    let all = (1_u64..).zip(comments);
+    all.map(|(number, (_, comment))| comment.told(number))
+        .collect()
 }
 
 /// How many of the comments fit into one order. The first one always does, since
@@ -217,7 +283,7 @@ fn fitting(comments: &[(Open, Comment)]) -> usize {
 /// them: the writer of the code can't change them. If a criterion isn't met
 /// because of it, better words alone don't help.
 pub fn needs_code(finding: &AiFinding) -> bool {
-    finding.about == About::Code || finding.criterion.is_some()
+    matches!(finding.about, About::Code | About::NotNeeded) || finding.criterion.is_some()
 }
 
 /// Whether it is open and matters so little that no round begins for it.
@@ -243,21 +309,38 @@ struct Writer {
 }
 
 impl Writer {
-    fn add(&mut self, name: &str, value: Value, explains: &str, task: &'static str) {
-        self.data.insert(name.into(), value);
+    fn add(&mut self, name: &str, value: impl Into<Value>, explains: &str, task: &'static str) {
+        self.data.insert(name.into(), value.into());
         self.explains.push_str(explains);
         self.tasks.push(task);
     }
 
-    fn end(mut self, asked: Vec<Open>, not_told: Vec<(Open, NotTold)>) -> FixOrder {
+    /// The answers name them by one count with the comments, which goes on at `first`. Gives
+    /// back their points in that order.
+    fn add_notes(&mut self, noted: Vec<(Open, Value)>, first: usize) -> Vec<Open> {
+        if noted.is_empty() {
+            return Vec::new();
+        }
+        let (points, noted): (Vec<Open>, Vec<Value>) = noted.into_iter().unzip();
+        let numbered = (first..).zip(noted).map(|(number, mut note)| {
+            note["number"] = number.into();
+            note
+        });
+        let noted: Vec<Value> = numbered.collect();
+        self.add("line_comments", noted, words::NOTED, words::FIX_NOTED);
+        points
+    }
+
+    /// `answers` is how to answer, if there is anything to do.
+    fn end(
+        mut self,
+        answers: impl Iterator<Item = &'static str>,
+        asked: Vec<Open>,
+        not_told: Vec<(Open, NotTold)>,
+    ) -> FixOrder {
         if !self.tasks.is_empty() {
-            let is_asked = !asked.is_empty();
             self.tasks.insert(0, words::TASK);
-            self.tasks.push(if is_asked {
-                words::ANSWERS
-            } else {
-                words::NO_ANSWERS
-            });
+            self.tasks.extend(answers);
         }
         FixOrder {
             data: self.data,
@@ -288,17 +371,13 @@ impl Texts<'_> {
 
     /// So many characters of the text, and whether that is all of it.
     fn start(&self, text: &str, most: usize) -> (String, bool) {
-        cut(self.whole(text).trim_end(), most)
+        let text = self.whole(text);
+        let text = text.trim_end();
+        let is_whole = text.chars().nth(most).is_none();
+        (cut_after(text, most), is_whole)
     }
 
     fn start_of_line(&self, text: &str, most: usize) -> String {
-        cut(&self.line(text), most).0
-    }
-}
-
-fn cut(text: &str, most: usize) -> (String, bool) {
-    match text.char_indices().nth(most) {
-        Some((end, _)) => (format!("{}…", &text[..end]), false),
-        None => (text.to_owned(), true),
+        cut_after(&self.line(text), most)
     }
 }

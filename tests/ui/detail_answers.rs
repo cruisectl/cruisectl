@@ -65,7 +65,7 @@ fn every_flaw_and_every_gap_is_listed() {
             "✗ Not clean",
             "✗ The branch has conflicts with its target. Resolve them.",
             "✗ The check \"lint\" didn't pass. Open it to see why.",
-            "? The required check \"build\" hasn't started. Find out what it",
+            "~ The required check \"build\" hasn't started. Find out what it",
             "waits for.",
         ],
         "{}",
@@ -95,8 +95,8 @@ fn a_merge_is_told_apart_from_clean() {
         pr.merge = MergeState::Ready;
     }));
     let rows = [
-        "? Not proven",
-        "? No check has really run. Start one, or test it yourself.",
+        "~ Not proven",
+        "~ No check has really run. Start one, or test it yourself.",
     ];
     assert_eq!(rows_of(&ui, "State"), rows);
     assert_eq!(rows_of(&ui, "Merge"), ["✓ GitHub would merge this"]);
@@ -114,8 +114,8 @@ fn an_unknown_merge_says_what_to_do() {
     assert_eq!(
         rows_of(&ui, "Merge"),
         [
-            "? Unknown: merge queue unknown, conflicts not known yet",
-            "? It's unknown whether there is a merge queue. Look at the pull",
+            "~ Unknown: merge queue unknown, conflicts not known yet",
+            "~ It's unknown whether there is a merge queue. Look at the pull",
             "request on GitHub.",
         ],
         "{}",
@@ -140,7 +140,7 @@ fn the_same_reason_is_listed_once() {
             "✗ Not clean",
             "✗ A comment of an AI is open. Fix it, or reject it with a",
             "reason. (3 times)",
-            "? It's unknown whether the branch has the fix for a comment of",
+            "~ It's unknown whether the branch has the fix for a comment of",
             "an AI. Look at the fix. (2 times)",
         ],
         "{}",

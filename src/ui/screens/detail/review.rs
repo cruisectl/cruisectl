@@ -1,7 +1,9 @@
 //! Who reviews, and what was said.
 
+use crate::ui::signs;
 use std::collections::BTreeMap;
 
+use ratatui::style::Style;
 use ratatui::text::Span;
 
 use super::Context;
@@ -10,14 +12,13 @@ use super::doc::{Doc, GAP};
 use super::shorten::{Long, fit_path, name};
 use super::words::{age, count, verdict_mark};
 use crate::domain::{
-    Answered, Person, Pr, Remark, RemarkKind, Row, RowKind, Sha, Subject, Talk, Thread, ThreadId,
-    ThreadKind,
+    Answered, Person, Pr, Remark, RemarkId, RemarkKind, Row, RowKind, Subject, Talk, Thread,
+    ThreadId, ThreadKind,
 };
+use crate::ui::forms::posting::Posted;
 use crate::ui::screens::looks::{self, Looks};
 use crate::ui::text::{clean, pad, width};
 
-const OPEN: &str = "▾ ";
-const FOLDED: &str = "▸ ";
 /// Before what was said.
 const INDENT: usize = 2;
 /// So many lines of code are enough to know the place, if the remark is about fewer.
@@ -55,9 +56,9 @@ pub fn draw(doc: &mut Doc, pr: &Pr, looks: &Looks, reader: &Reader, context: &Co
         let asked = review.asked.map(|asked| age(context.now, asked));
         let person = pad(&name(&review.name()), names);
         doc.line(vec![
-            Span::styled(format!("{} ", mark.symbol), mark.style),
+            mark.sign(),
             Span::raw(format!("{person}{GAP}")),
-            Span::styled(mark.word, mark.style),
+            Span::styled(mark.word, mark.word_style),
             doc.dim(format!("   {}", asked.unwrap_or_default())),
         ]);
     }
@@ -67,8 +68,8 @@ pub fn draw(doc: &mut Doc, pr: &Pr, looks: &Looks, reader: &Reader, context: &Co
         doc.wrapped(Span::raw(""), &state, style);
         doc.gap();
     }
-    if let Some(talk) = looks.talk(&pr.id) {
-        draw_talk(doc, talk, reader, context);
+    if let Some(posted) = looks.posted(&pr.id, reader.me) {
+        draw_talk(doc, posted, reader, context);
     }
 }
 
@@ -116,7 +117,11 @@ pub fn part_of(thread: &Thread) -> String {
 }
 
 fn part_of_remark(remark: &Remark) -> String {
-    format!("remark {}", remark.id.0)
+    part_of_id(&remark.id)
+}
+
+pub(super) fn part_of_id(id: &RemarkId) -> String {
+    format!("remark {}", id.0)
 }
 
 /// The conversation with this part of the text, and the remark if the part is only that
@@ -132,7 +137,8 @@ pub fn at_part<'a>(talk: &'a Talk, part: &str) -> Option<(&'a Thread, Option<&'a
     })
 }
 
-fn draw_talk(doc: &mut Doc, talk: &Talk, reader: &Reader, context: &Context) {
+fn draw_talk(doc: &mut Doc, posted: Posted, reader: &Reader, context: &Context) {
+    let talk = posted.talk;
     if talk.has_pending_review {
         doc.wrapped(Span::raw(""), NOT_SENT, context.theme.warning());
         doc.gap();
@@ -165,7 +171,7 @@ fn draw_talk(doc: &mut Doc, talk: &Talk, reader: &Reader, context: &Context) {
             if is_folded(thread, reader.folds) {
                 draw_folded(doc, thread, reader, context);
             } else {
-                draw_thread(doc, thread, reader, context);
+                draw_thread(doc, thread, posted, reader, context);
                 doc.gap();
             }
         }
@@ -181,7 +187,7 @@ fn draw_folded(doc: &mut Doc, thread: &Thread, reader: &Reader, context: &Contex
     doc.part(part_of(thread));
     let place = fit_path(&place(thread), doc.width * 2 / 5);
     let mut row = vec![
-        Span::raw(FOLDED),
+        Span::raw(format!("{} ", signs::FOLDED)),
         Span::styled(place, context.theme.key()),
         Span::raw(format!("{GAP}{}", who(first, reader.me))),
         doc.dim(format!("{GAP}{}", age(context.now, first.at))),
@@ -201,7 +207,7 @@ fn draw_folded(doc: &mut Doc, thread: &Thread, reader: &Reader, context: &Contex
     }
 }
 
-fn draw_thread(doc: &mut Doc, thread: &Thread, reader: &Reader, context: &Context) {
+fn draw_thread(doc: &mut Doc, thread: &Thread, posted: Posted, reader: &Reader, context: &Context) {
     doc.part(part_of(thread));
     let place = Long::path(Span::styled(place(thread), context.theme.key()));
     let has_lines = thread.kind == ThreadKind::Lines;
@@ -218,7 +224,7 @@ fn draw_thread(doc: &mut Doc, thread: &Thread, reader: &Reader, context: &Contex
     if thread.is_resolved && Standing::of(thread) == Standing::Open {
         after.push(doc.dim(format!("{GAP}resolved before")));
     }
-    doc.line_with(vec![Span::raw(OPEN)], place, after);
+    doc.line_with(vec![Span::raw(format!("{} ", signs::OPEN))], place, after);
     if has_lines {
         draw_code(doc, thread);
     }
@@ -234,8 +240,9 @@ fn draw_thread(doc: &mut Doc, thread: &Thread, reader: &Reader, context: &Contex
             doc.line(row);
         }
         draw_text(doc, thread, remark);
-        if let Some(answer) = answer(remark) {
-            doc.wrapped(Span::raw(" ".repeat(INDENT)), &answer, context.theme.good());
+        let is_told = remark.by_agent && posted.may_be_answered(remark, thread);
+        if let Some(answer) = answer(remark, if is_told { "" } else { ONLY_HERE }) {
+            doc.wrapped(Span::raw(" ".repeat(INDENT)), &answer, Style::new());
         }
     }
 }
@@ -248,7 +255,8 @@ fn said_by(doc: &Doc, remark: &Remark, reader: &Reader, context: &Context) -> Ve
     ]
 }
 
-fn who(remark: &Remark, me: Option<&Person>) -> String {
+/// Whose remark it is.
+pub(super) fn who(remark: &Remark, me: Option<&Person>) -> String {
     let is_me = me.is_some_and(|me| me.id == remark.author.id);
     let mark = match (remark.from_ai, is_me) {
         (true, _) => " (AI)",
@@ -413,35 +421,33 @@ fn suggested_against(thread: &Thread) -> Option<Vec<&Row>> {
 }
 
 /// What the user or an agent said about it here. That it is resolved, the group says.
-fn answer(remark: &Remark) -> Option<String> {
-    Some(match remark.answer.as_ref()? {
+/// `after` tells who knows of the answer of an agent.
+fn answer(remark: &Remark, after: &str) -> Option<String> {
+    let text = match remark.answer.as_ref()? {
         Answered::Resolved => return None,
         Answered::Rejected(why) if remark.by_agent => {
             let why = ended(&clean(why));
-            format!("An agent rejected this, and the reviewing one agrees: {why} {ONLY_HERE}")
+            format!("An agent rejected this, and the reviewing one agrees: {why} {after}")
         }
         Answered::Fixed {
             commit,
             in_branch: Some(true),
         } if remark.by_agent => {
-            let commit = short(commit);
-            format!("An agent fixed this in {commit}, and the reviewing one agrees. {ONLY_HERE}")
+            let commit = commit.short();
+            format!("An agent fixed this in {commit}, and the reviewing one agrees. {after}")
         }
         Answered::Seen => format!("Seen. {ONLY_HERE}"),
         Answered::Rejected(why) => format!("Rejected: {} {ONLY_HERE}", ended(&clean(why))),
         Answered::Fixed { commit, in_branch } => {
-            let commit = short(commit);
+            let commit = commit.short();
             match in_branch {
                 Some(true) => format!("Fixed in {commit}."),
                 Some(false) => format!("Fixed in {commit}, which isn't in the branch."),
                 None => format!("Fixed in {commit}. Nobody knows whether the branch has it."),
             }
         }
-    })
-}
-
-fn short(commit: &Sha) -> String {
-    clean(&commit.0).chars().take(7).collect()
+    };
+    Some(text.trim_end().to_owned())
 }
 
 /// So that another sentence can follow.

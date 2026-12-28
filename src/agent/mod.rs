@@ -6,13 +6,18 @@
 
 mod about;
 mod account;
+mod agents;
+mod answer;
 mod claude;
-mod company;
+pub(crate) mod codex;
+pub(crate) mod company;
+mod copilot;
 mod copy;
 mod disks;
 mod ending;
-mod fake;
 mod follow;
+mod gemini;
+mod had;
 mod home;
 mod job;
 mod keeper;
@@ -24,14 +29,17 @@ mod opencode;
 mod owner;
 mod passed;
 mod plain;
+mod prints;
 mod program;
 mod question;
 mod refusal;
+mod results;
 mod run;
 mod runner;
 #[cfg(test)]
 pub(crate) mod samples;
 mod start;
+mod steps;
 mod task;
 mod test_run;
 #[cfg(test)]
@@ -40,13 +48,16 @@ mod verdict;
 mod watch;
 mod words;
 
-pub use ending::{AgentEnd, PriceBefore, PriceOf};
-pub use fake::{Act, FakeRunner};
+pub use agents::{agent_programs, check_model, check_program, goes_on_in_terminal, price_of};
+pub use ending::{AgentEnd, PriceOf};
 pub(crate) use home::has_login;
 pub use home::login_command;
 pub use job::{Rights, StepJob, StepLimits};
+pub use leak::LoginValues;
 #[cfg(test)]
 pub(crate) use opencode::opencode_answer;
+pub use opencode::{local_model, quiet_here};
+pub use passed::{Ran, names_of_passed, tests_in};
 pub use program::Sign;
 pub use run::Runner;
 pub use runner::{AgentPlace, StepRunner};

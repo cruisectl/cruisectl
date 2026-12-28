@@ -1,0 +1,49 @@
+---
+source: tests/ui/all_actions.rs
+expression: ui.text()
+---
+ My work 6  Board [Backlog] Pipelines  Agents 2  Log                                                                              DEMO   Sprint 42, 4 days left
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Sprint 42  active, 10 stories, 31 points
+   PAY-155    Cache customer lookup    Alex     ready          3 pts
+   PAY-157    Improve errors           Alex     unclear        5 pts
+   PAY-158    Update API docs                   ready          2 pts
+   PAY-142    Retry failed webhooks    Alex     In Progress    5 pts
+   PAY-151    Add rate limit           Alex     In Progress    3 pts
+   PAY-148    Fix date parsing         Alex     In Progress    2 pts
+   PAY-139    Rename export columns    Alex     In Review      2 pts
+   PAY-133    Audit log endpoint       Alex     In Review      5 pts
+   PAY-129    Token refresh            Lena     In Review      3 pts
+   PAY-130    Clean up old jobs        Jonas    Released       1 pt
+
+ Sprint 43  2 stories, 5 points
+   PAY-163    Export to CSV                     unclear        3 pts
+   PAY-164    Remove old login page             ready          2 pts
+
+━ Menu for PAY-155 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ Search
+
+ ▌   Toggle sprint                                                                                                                                            b
+     Rank down                                                                                                                                                J
+     Move to a sprint                                                                                                                                         M
+     Select several items                                                                                                                                     v
+     Open what is chosen                                                                                                                                  Enter
+     Edit a story or code                                                                                                                                     e
+     Comment on the story                                                                                                                                     c
+     Log time on the story                                                                                                                                    T
+     Start an agent                                                                                                                                           s
+     Open a pull request                                                                                                                                    :pr
+     Let an AI improve it                                                                                                                              :improve
+     Check if it's ready                                                                                                                                 :ready
+     Call it ready                                                                                                                                   :ready yes
+     See what holds a story up                                                                                                                                W
+     Start a workflow                                                                                                                                      :run
+     Show all keys                                                                                                                                            ?
+     Close, engine keeps running                                                                                                                             :q
+     Open My work                                                                                                                                            gw
+     Open the board                                                                                                                                          gb
+     Open the backlog                                                                                                                                        gl
+
+ Up Down Move   Enter Do it   Esc Close
+
+                                                                                                                                                synced just now

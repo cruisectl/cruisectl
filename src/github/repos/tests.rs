@@ -293,6 +293,16 @@ impl World {
         Self::of(data, repos, numbers, watched).await
     }
 
+    /// With a board of issues, and without a pull request.
+    pub async fn with_issues(repos: &[&str]) -> Self {
+        let watched = Watched {
+            teams: true,
+            issues: true,
+            ..Watched::default()
+        };
+        Self::of(Data::default(), repos, &[], watched).await
+    }
+
     /// With a token that has only the scope `repo`.
     pub async fn without_teams(repos: &[&str], numbers: &[u32]) -> Self {
         let data = Data::default().scopes("repo");
@@ -409,11 +419,21 @@ impl World {
 
     /// The questions with this name, by repo.
     pub fn asked(&self, name: &str) -> Vec<String> {
+        self.variables(name).iter().map(Shop::repo).collect()
+    }
+
+    /// Whether these questions want to know which issues get closed.
+    pub fn closes(&self, name: &str) -> Vec<bool> {
+        let variables = self.variables(name).into_iter();
+        let closes = variables.map(|x| x["closes"].as_bool().expect("yes or no"));
+        closes.collect()
+    }
+
+    fn variables(&self, name: &str) -> Vec<Value> {
         let seen = self.fake.seen().into_iter();
         let seen = seen.filter(|seen| seen.url.path() == "/graphql");
         let seen = seen.filter(|seen| seen.operation().as_deref() == Some(name));
-        seen.map(|seen| Shop::repo(&seen.json()["variables"]))
-            .collect()
+        seen.map(|seen| seen.json()["variables"].clone()).collect()
     }
 }
 

@@ -31,7 +31,7 @@ fn send_two(ui: &mut Ui) {
         go_to(ui, key);
         ui.keys("v");
     }
-    assert_shows(ui, &["2 selected", "✓ PAY-160", "✓ PAY-161"]);
+    assert_shows(ui, &["2 selected", "■ PAY-160", "■ PAY-161"]);
     let sent = ui.keys("ggb");
     assert_eq!(sent, [set_sprint(1, &["PAY-160", "PAY-161"], Some(42))]);
 }
@@ -54,7 +54,7 @@ fn the_selection_ends_once_the_stories_are_on_their_way() {
 
         receive(&mut ui, data);
 
-        assert!(!ui.shows("selected") && !ui.shows("✓"), "{}", ui.text());
+        assert!(!ui.shows("selected") && !ui.shows("■"), "{}", ui.text());
     }
 }
 
@@ -109,7 +109,7 @@ fn a_selection_changed_after_sending_is_the_users_own() {
     data.pending = vec![story_key("PAY-160")];
     receive(&mut ui, data);
 
-    assert_shows(&ui, &["2 selected", "✓ PAY-160 …", "✓ PAY-163"]);
+    assert_shows(&ui, &["2 selected", "■ PAY-160 …", "■ PAY-163"]);
 }
 
 #[test]
@@ -145,7 +145,7 @@ fn actions_without_permission_are_not_offered() {
             let mut ui = open(":backlog", data);
             ui.size = (200, 24);
             go_to(&mut ui, "PAY-160");
-            let hints = ui.lines().swap_remove(2);
+            let hints = ui.hints();
             assert_eq!(hints.contains(hint), is_offered, "{hints}");
         }
 

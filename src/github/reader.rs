@@ -10,10 +10,10 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 use tokio::time::Instant;
 
+use super::answer::GitHubAnswer;
 use super::budget::{Api, Pace};
 use super::client::{Answer, Client, Fresh};
 use super::error::Failed;
-use super::found::Found;
 use super::logs::LogPart;
 use crate::domain::Person;
 
@@ -44,6 +44,11 @@ impl Reader {
         self.0.me()
     }
 
+    /// Where people open GitHub, such as `github.com`.
+    pub fn host(&self) -> &str {
+        self.0.host()
+    }
+
     /// See [`Client::pace`].
     pub fn pace(&self, api: Api) -> Pace {
         self.0.pace(api)
@@ -52,11 +57,6 @@ impl Reader {
     /// See [`Client::now`].
     pub async fn now(&self) -> Option<Timestamp> {
         self.0.now().await
-    }
-
-    /// See [`Client::try_login_again`].
-    pub fn try_login_again(&self) {
-        self.0.try_login_again();
     }
 
     /// See [`Client::get`].
@@ -74,7 +74,7 @@ impl Reader {
         parts: &[&str],
         query: &[(&str, &str)],
         most: usize,
-    ) -> Result<Found<Vec<T>>, Failed> {
+    ) -> Result<GitHubAnswer<Vec<T>>, Failed> {
         self.0.pages(parts, query, most).await
     }
 
@@ -99,7 +99,7 @@ impl Reader {
         &self,
         query: &'static str,
         variables: Value,
-    ) -> Result<Found<T>, Failed> {
+    ) -> Result<GitHubAnswer<T>, Failed> {
         self.0.ask(query, variables).await
     }
 
@@ -171,7 +171,7 @@ impl<'a> Hands<'a> {
         latest: Instant,
         mutation: &'static str,
         variables: Value,
-    ) -> Result<Found<Value>, Failed> {
+    ) -> Result<GitHubAnswer<Value>, Failed> {
         let sending = self
             .client
             .change(Some(latest), self.me, mutation, variables);

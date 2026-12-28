@@ -73,6 +73,8 @@ impl WorkFolders {
         let tip = self.begin(&own, folder, since).await?;
         let files = self.files_now(&own, folder, None, &Purpose::Commit);
         let files = files.await?;
+        self.refuse_copies_in(&own, folder, &tip, None, &files.tree)
+            .await?;
         agreed.check_tested(&files.tree)?;
         let old = tree_of(&own, &tip).await?;
         let start = tree_of(&own, since).await?;
@@ -112,8 +114,17 @@ impl WorkFolders {
         self.done(&own, commit, None, files).await
     }
 
+    /// Fails for all that [`WorkFolders::commit_all`] would refuse the commits that are
+    /// there for, such as a branch that lacks `since`.
+    pub async fn check_since(&self, folder: &WorkFolder, since: &Commit) -> Result<(), GitError> {
+        let _lock = self.enter(folder).await?;
+        let own = StandIn::of_folder(&self.store, &folder.path).await?;
+        self.begin(&own, folder, since).await.map(drop)
+    }
+
     /// Takes over the commits of the agent, and returns the newest one of the
-    /// branch. Fails if that doesn't come after `since`.
+    /// branch. Fails if that doesn't come after `since`, or if a commit has a copy of a
+    /// file that Git ignores.
     pub(super) async fn begin(
         &self,
         own: &StandIn<'_>,
@@ -133,10 +144,11 @@ impl WorkFolders {
             Imported::Nothing | Imported::Commits { .. } => {}
         }
         let tip = tip_of(own, folder).await?;
-        if leads_to(own, since, &tip).await? {
-            return Ok(tip);
+        if !leads_to(own, since, &tip).await? {
+            return Err(Refused::Rewritten(since.clone()).into());
         }
-        Err(Refused::Rewritten(since.clone()).into())
+        self.refuse_copies_up_to(own, folder, &tip).await?;
+        Ok(tip)
     }
 
     /// `since` is only given if there may be no new commit.
@@ -189,6 +201,19 @@ pub(super) async fn check_changed(
     files: &Files,
     old: &Tree,
 ) -> Result<(), GitError> {
+    let filtered = changed_with_filter(own, files, old).await?;
+    match filtered.into_iter().next() {
+        Some(file) => Err(GitError::NeedsFilter(file)),
+        None => Ok(()),
+    }
+}
+
+/// Those that aren't as in `old` and belong to a filter.
+pub(super) async fn changed_with_filter(
+    own: &StandIn<'_>,
+    files: &Files,
+    old: &Tree,
+) -> Result<Vec<PathBuf>, GitError> {
     let changes = differ(own, old.as_str(), files.tree.as_str(), &[]).await?;
     let changed = changes.into_iter().filter(Change::is_there);
     let changed: Vec<PathBuf> = changed.map(|change| change.path).collect();
@@ -196,10 +221,7 @@ pub(super) async fn check_changed(
     let answer = own
         .ask(&call.input(own.list(&with_ends(&changed))?))
         .await?;
-    match with_filter(&answer).into_iter().next() {
-        Some(file) => Err(GitError::NeedsFilter(file)),
-        None => Ok(()),
-    }
+    Ok(with_filter(&answer))
 }
 
 /// Messages come from an agent or a ticket.

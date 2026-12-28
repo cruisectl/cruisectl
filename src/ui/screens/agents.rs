@@ -170,6 +170,15 @@ impl Screen for Agents {
         None
     }
 
+    fn has_match(&self, snapshot: &Snapshot) -> bool {
+        self.update(snapshot);
+        self.list.has_match()
+    }
+
+    fn name_of_back(&self) -> Option<&'static str> {
+        self.list.name_of_back()
+    }
+
     fn available(&self, snapshot: &Snapshot) -> Vec<Cmd> {
         self.update(snapshot);
         let current = self.list.current();
@@ -227,6 +236,7 @@ fn cells(row: &Row, view: &View) -> Vec<Span<'static>> {
         symbol,
         word,
         style,
+        word_style,
     } = session_mark(row.state, view.theme);
     let dim = view.theme.dim();
     let noted = if row.notes.is_empty() { "" } else { NOTED };
@@ -239,7 +249,7 @@ fn cells(row: &Row, view: &View) -> Vec<Span<'static>> {
         Span::raw(what),
         Span::raw(row.title.clone()),
         Span::styled(row.place.clone(), dim),
-        Span::styled(format!("{word}{noted}"), style),
+        Span::styled(format!("{word}{noted}"), word_style),
         Span::styled(age(view.now, row.since), dim),
     ]
 }

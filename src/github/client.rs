@@ -10,9 +10,9 @@ use serde::de::{DeserializeOwned, IgnoredAny};
 use serde_json::{Value, json};
 use tokio::time::Instant;
 
+use super::answer::{GitHubAnswer, Missing};
 use super::budget::{Api, Pace};
 use super::error::{Failed, explain, explain_change, is_too_late, read_failed, sso, unreadable};
-use super::found::{Found, Missing};
 use super::graphql::{Trouble, answer, halved, is_question};
 use super::keys::{Keys, Locked};
 use super::line::{Line, Whose, get, with_body};
@@ -50,12 +50,12 @@ pub(super) struct Shared {
 /// An answer, and whether it is another one than last time.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Fresh<T> {
-    New(Arc<Found<T>>),
-    Same(Arc<Found<T>>),
+    New(Arc<GitHubAnswer<T>>),
+    Same(Arc<GitHubAnswer<T>>),
 }
 
 impl<T> Fresh<T> {
-    pub fn into_inner(self) -> Arc<Found<T>> {
+    pub fn into_inner(self) -> Arc<GitHubAnswer<T>> {
         let (Self::New(value) | Self::Same(value)) = self;
         value
     }
@@ -115,6 +115,11 @@ impl Client {
         self.until.map_or(end, |until| end.min(until))
     }
 
+    /// Where people open GitHub, such as `github.com`.
+    pub fn host(&self) -> &str {
+        &self.shared.line.host
+    }
+
     /// Whose login every request goes out with. This never changes: if `gh` gets
     /// the login of somebody else, this client stops.
     pub fn me(&self) -> &Person {
@@ -149,7 +154,7 @@ impl Client {
     ) -> Result<Fresh<T>, Failed> {
         let memory = &self.shared.memory;
         let url = self.shared.line.address(parts, query)?;
-        let known = memory.find::<Found<T>>(&url);
+        let known = memory.find::<GitHubAnswer<T>>(&url);
         let request = || {
             let mut request = get(&url);
             if let Some((etag, _)) = &known {
@@ -168,7 +173,7 @@ impl Client {
         let is_cut = lacks_some(&reply.headers) || goes_on(&reply.headers);
         let (answer, is_incomplete) = parse::<T>(reply.body).await?;
         let missing = (is_cut || is_incomplete).then_some(Missing::Items);
-        let answer = Arc::new(Found::new(answer, missing));
+        let answer = Arc::new(GitHubAnswer::new(answer, missing));
         if let Some(etag) = etag {
             memory.keep(&url, etag, answer.clone(), size);
         }
@@ -220,7 +225,7 @@ impl Client {
         parts: &[&str],
         query: &[(&str, &str)],
         most: usize,
-    ) -> Result<Found<Vec<T>>, Failed> {
+    ) -> Result<GitHubAnswer<Vec<T>>, Failed> {
         let line = &self.shared.line;
         let per_page = most.clamp(1, PER_PAGE).to_string();
         let has_size = query.iter().any(|(name, _)| *name == "per_page");
@@ -246,11 +251,11 @@ impl Client {
                 Some(after) if items.len() < most => url = after,
                 after => {
                     is_cut |= after.is_some();
-                    return Ok(Found::new(items, is_cut.then_some(Missing::Items)));
+                    return Ok(GitHubAnswer::new(items, is_cut.then_some(Missing::Items)));
                 }
             }
         }
-        Ok(Found::Part(items, Missing::Items))
+        Ok(GitHubAnswer::Part(items, Missing::Items))
     }
 
     /// Asks a question in GraphQL. If that takes GitHub too long, it's asked once
@@ -259,7 +264,7 @@ impl Client {
         &self,
         query: &'static str,
         variables: Value,
-    ) -> Result<Found<T>, Failed> {
+    ) -> Result<GitHubAnswer<T>, Failed> {
         if !is_question(query) {
             let text = "cruisectl asked GitHub in a wrong way, so nothing was sent. \
                         Please report this.";

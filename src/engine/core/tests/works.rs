@@ -3,8 +3,14 @@
 
 mod handing_over;
 mod judged;
+mod notes;
+mod put_aside;
+mod real_board;
+mod reasons;
+mod sending;
 mod sources;
 mod start_and_end;
+mod told;
 mod wishes;
 
 use std::sync::Mutex;
@@ -18,8 +24,8 @@ use crate::ai::Program;
 use crate::config::Config;
 use jiff::Timestamp;
 
-use crate::domain::Reviewer;
 use crate::domain::work::{HandOver, Hold, Phase, UserWish, WorkId, WorkRequest, WorkView};
+use crate::domain::{Preparing, Reviewer};
 use crate::engine::hosting::{AgentLogins, Host};
 use crate::engine::server::Server;
 use crate::engine::works::StoreBook;
@@ -106,7 +112,7 @@ impl Office {
     }
 
     async fn open(plan: Plan) -> Self {
-        let mut office = Self::closed(plan).await;
+        let mut office = Box::pin(Self::closed(plan)).await;
         office.run();
         office.until("loaded", |now| now.works.is_some()).await;
         office
@@ -199,7 +205,7 @@ impl Office {
             && *self.t.fake.about_takes.lock().expect("lock") < Duration::from_secs(10);
         let tells = is_private || repo.is_some_and(|repo| repo.public_story);
         let title = if tells { &story.title } else { "" };
-        let name = |pattern| branch_name(pattern, &story.key, title, &story.kind);
+        let name = |pattern| branch_name(REPO, pattern, &story.key, title, &story.kind);
         let branch = name(pattern).or_else(|_| name(crate::config::DEFAULT_BRANCH));
         branch.expect("a branch")
     }
@@ -224,12 +230,14 @@ impl Office {
             },
             words: None,
             asks_copilot: false,
+            only_here: false,
+            prepare: Preparing::default(),
         }
     }
 
     /// Hands the story over, and returns its work.
     async fn begin(&self) -> WorkId {
-        let request = WorkRequest::Start(self.handing_over());
+        let request = WorkRequest::Start(Box::new(self.handing_over()));
         let outcome = self.t.engine.work(request).await;
         assert_eq!(outcome, done(&format!("{STORY} is handed to claude.")));
         self.works()[0].id

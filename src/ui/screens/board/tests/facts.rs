@@ -10,16 +10,16 @@ use crate::domain::{
 
 #[test]
 fn what_needs_attention_never_disappears() {
-    let card = |name, commenter| alone(alarming_sprint(name, commenter), "PAY-148", 100);
+    let card = |name, commenter| alone(alarming_sprint(name, commenter), "PAY-148", 120);
 
     assert_eq!(
         card("Maximilian Weber", "Jonas"),
-        "PAY-148 #90 2 pts / Fix date parsing / Maxi… · checks failed / Jonas commented / copilot works"
+        "✗ PAY-148 #90 2 pts / Fix date parsing / Maxi… · Jonas commented / not clean: checks failed / copilot works"
     );
     // Without room for all of it, the agent gives way.
     assert_eq!(
         card("Maximilian Weber", "Konstantin Baumgartner"),
-        "PAY-148 #90 2 pts / Fix date parsing / Maxi… · checks failed / Konstantin / Baumgartner commented"
+        "✗ PAY-148 #90 2 pts / Fix date parsing / Maxi… / Konstantin Baumgartner / commented / not clean: checks failed"
     );
 }
 
@@ -48,10 +48,10 @@ fn a_waiting_deployment_shows_on_the_card_of_its_pr() {
 
     for snapshot in [by_pr, by_branch] {
         let card = alone(snapshot.clone(), "PAY-139", 160);
-        assert!(card.contains("deployment waits"), "{card}");
+        assert!(card.contains("deploy to production waits"), "{card}");
         assert!(card.contains("Jonas commented"), "{card}");
         let other = alone(snapshot, "PAY-133", 160);
-        assert!(!other.contains("deployment"), "{other}");
+        assert!(!other.contains("deploy to"), "{other}");
     }
 }
 
@@ -70,9 +70,7 @@ fn a_reviewer_of_two_prs_is_named_once() {
 
     let card = alone(Snapshot { prs, ..snapshot }, "PAY-133", 160);
     assert!(
-        card.ends_with(
-            "Alex · waits too long: 5d / not proven: required checks missing / waiting for Lena"
-        ),
+        card.ends_with("waits too long: 5d / not proven: checks missing / waiting for Lena"),
         "{card}"
     );
 }
@@ -99,7 +97,7 @@ fn a_colleagues_card_names_the_reviewers() {
 
     assert_eq!(
         alone(snapshot, "PAY-129", 160),
-        "PAY-129 #91 3 pts / Token refresh / Lena · waiting for Priya, Jonas / not proven: required checks missing"
+        "○ PAY-129 #91 3 pts / Token refresh / Lena · not proven: checks missing / waiting for Priya, Jonas"
     );
 }
 
@@ -164,7 +162,7 @@ fn a_merged_pr_says_nothing() {
 
     assert_eq!(
         alone(snapshot, "PAY-148", 160),
-        "PAY-148 2 pts / Fix date parsing / Alex"
+        "○ PAY-148 2 pts / Fix date parsing / merged, not done yet"
     );
 }
 
@@ -186,7 +184,7 @@ fn only_the_newest_session_counts() {
         "PAY-151",
         160,
     );
-    assert_eq!(card, "PAY-151 3 pts / Add rate limit / Alex · agent asks");
+    assert_eq!(card, "? PAY-151 3 pts / Add rate limit / agent asks");
 }
 
 #[test]
@@ -203,14 +201,14 @@ fn nothing_else_is_on_the_lines_of_a_wrapped_reason() {
     let runs = [snapshot.runs.clone(), vec![deployment]].concat();
 
     assert_eq!(
-        alone(Snapshot { runs, ..snapshot }, "PAY-148", 100),
-        "PAY-148 #90 2 pts / Fix date parsing / Maxi… · checks failed / Jo / Baumgartner-Meyering / commented / deployment waits"
+        alone(Snapshot { runs, ..snapshot }, "PAY-148", 120),
+        "✗ PAY-148 #90 2 pts / Fix date parsing / Maxi… · deployment waits / Jo Baumgartner-Meyering / commented / not clean: checks failed"
     );
 }
 
 #[test]
 fn a_shortened_name_stays_a_name() {
-    let card = |snapshot| alone(snapshot, "PAY-148", 100);
+    let card = |snapshot| alone(snapshot, "PAY-148", 120);
     let nobody = with(alarming_sprint("Alex", "Jonas"), "PAY-148", |story| Story {
         assignee: None,
         ..story
@@ -218,11 +216,11 @@ fn a_shortened_name_stays_a_name() {
 
     assert_eq!(
         card(nobody),
-        "PAY-148 #90 2 pts / Fix date parsing / Unassigned / Jonas commented / checks failed"
+        "✗ PAY-148 #90 2 pts / Fix date parsing / nobody has it / Jonas commented / not clean: checks failed"
     );
     assert_eq!(
         card(alarming_sprint("Weber, Maximilian", "Jonas")),
-        "PAY-148 #90 2 pts / Fix date parsing / Weber · checks failed / Jonas commented / copilot works"
+        "✗ PAY-148 #90 2 pts / Fix date parsing / Weber · Jonas commented / not clean: checks failed / copilot works"
     );
 }
 
@@ -272,27 +270,32 @@ fn a_card_gives_the_worst_answer_of_its_prs() {
         gaps: Vec::new(),
     };
     let remark = || Flaw::OpenAiRemark(RemarkId("r1".into()));
-    for (answers, text) in [
-        (vec![clean(), clean()], "clean"),
+    for (answers, sign, text) in [
+        (vec![clean(), clean()], "○", "clean"),
         (
             vec![clean(), unknown(Gap::NoCheckRan)],
+            "~",
             "not proven: no check ran",
         ),
         (
             vec![unknown(Gap::NoCheckRan), unknown(Gap::NotReadYet)],
+            "~",
             "not proven: not read yet",
         ),
         (
             vec![unknown(Gap::NotReadYet), not_clean(remark()), clean()],
+            "✗",
             "not clean: AI comments open",
         ),
         (
             vec![not_clean(remark()), not_clean(Flaw::Conflict)],
+            "✗",
             "not clean: conflicts",
         ),
     ] {
         let card = with_answers(&answers);
-        assert!(card.ends_with(&format!("Alex · {text}")), "{text}: {card}");
+        assert!(card.ends_with(&format!("/ {text}")), "{text}: {card}");
+        assert!(card.starts_with(sign), "{sign}: {card}");
     }
 }
 
@@ -326,6 +329,6 @@ fn conflicts_are_named_once() {
     };
     assert_eq!(
         alone(snapshot, "PAY-133", 160),
-        "PAY-133 #83 5 pts / Audit log endpoint / Alex · not clean: conflicts"
+        "✗ PAY-133 #83 5 pts / Audit log endpoint / not clean: conflicts"
     );
 }

@@ -1,14 +1,72 @@
 //! Claude Code.
 
 use std::fs;
+use std::sync::Arc;
 
 use serde_json::Value;
 
+use super::about::{About, IsSet, UPDATE};
 use super::error::explain;
 use super::events::candidate;
 use super::prompt::{RULES, prompt};
-use super::services::in_claude_settings;
-use super::{AiError, Candidate, Host, Job, Launch, Login, Output, Program, Writer};
+use super::{AiError, Candidate, Choice, Host, Job, Launch, Login, Output, Program, Writer};
+
+pub(super) const ABOUT: About = About {
+    name: "Claude Code",
+    command: "claude",
+    login_command: "claude auth login",
+    login_for_us: None,
+    is_usual: true,
+    receiver: "Anthropic, or the service you logged in to",
+    has_providers: false,
+    own: &["CLAUDE_CONFIG_DIR"],
+    risky: &[
+        "ANTHROPIC_API_KEY",
+        "ANTHROPIC_AUTH_TOKEN",
+        "ANTHROPIC_BASE_URL",
+        "ANTHROPIC_MODEL",
+        "CLAUDE_CODE_OAUTH_TOKEN",
+        "CLAUDE_CODE_USE_BEDROCK",
+        "CLAUDE_CODE_USE_VERTEX",
+        "CLAUDE_CODE_USE_FOUNDRY",
+    ],
+    never: &["CLAUDE_"],
+    logins: &[
+        "CLAUDE_CODE_OAUTH_TOKEN",
+        "CLAUDE_CODE_SKIP_",
+        "CLAUDE_CODE_USE_",
+    ],
+    elsewhere,
+    usual_place: None,
+    if_outdated: UPDATE,
+    version,
+    writer: Some(|_, choice| {
+        let model = choice.model.clone();
+        Ok(Arc::new(Claude { model }))
+    }),
+};
+
+/// Each of these sends Claude Code to another service.
+const SERVICES: [&str; 9] = [
+    "ANTHROPIC_BASE_URL",
+    "ANTHROPIC_UNIX_SOCKET",
+    "CLAUDE_CODE_USE_ANTHROPIC_AWS",
+    "CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD",
+    "CLAUDE_CODE_USE_BEDROCK",
+    "CLAUDE_CODE_USE_FOUNDRY",
+    "CLAUDE_CODE_USE_GATEWAY",
+    "CLAUDE_CODE_USE_MANTLE",
+    "CLAUDE_CODE_USE_VERTEX",
+];
+/// These only count together with one of the switches above.
+const ADDRESSES: [&str; 6] = [
+    "ANTHROPIC_AWS_BASE_URL",
+    "ANTHROPIC_BEDROCK_BASE_URL",
+    "ANTHROPIC_BEDROCK_MANTLE_BASE_URL",
+    "ANTHROPIC_FOUNDRY_BASE_URL",
+    "ANTHROPIC_GOOGLE_CLOUD_BASE_URL",
+    "ANTHROPIC_VERTEX_BASE_URL",
+];
 
 /// Leaves out everything that the user or a folder adds, but keeps the login.
 /// `--bare` would leave out more, but only takes an API key.
@@ -48,6 +106,20 @@ impl Claude {
         launch.arguments = arguments.map(String::from).collect();
         launch
     }
+}
+
+fn elsewhere(is_set: IsSet<'_>, _: &Choice) -> Vec<String> {
+    let mut found: Vec<_> = SERVICES.into_iter().filter(|name| is_set(name)).collect();
+    if found.iter().any(|name| name.contains("_USE_")) {
+        found.extend(ADDRESSES);
+    }
+    found.into_iter().map(String::from).collect()
+}
+
+/// The names under which these settings name another service. Nothing else of them is kept.
+fn in_settings(settings: &Value) -> Vec<&'static str> {
+    let is_set = |name: &&str| settings["env"].get(name).is_some();
+    SERVICES.into_iter().filter(is_set).collect()
 }
 
 /// It is the same without any folder of ours.
@@ -122,7 +194,7 @@ impl Writer for Claude {
         )];
         let settings = fs::read_to_string(&file).unwrap_or_default();
         let settings: Value = serde_json::from_str(&settings).unwrap_or_default();
-        let names = in_claude_settings(&settings);
+        let names = in_settings(&settings);
         if !names.is_empty() {
             notes.push(format!(
                 "They name another service in {}. Your text would not go there, but to the \

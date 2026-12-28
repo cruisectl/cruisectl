@@ -64,7 +64,7 @@ fn every_screen_opens() {
         (":pipelines", ["Failed", "Running"]),
         (":agents", ["DEMO", "Agents"]),
         (":log", ["start claude", "PAY-151"]),
-        (":help", ["Open My work", "Left pane"]),
+        (":help", ["Open My work", "Go to My work"]),
     ] {
         ui.command(command);
         ui.wait_for(&texts);
@@ -117,13 +117,13 @@ fn the_first_steps_in_the_guide_work() {
     let home = Home::new();
     let mut ui = demo(&home);
     ui.command(":board");
-    ui.wait_for(&["To Do 3", "┃ PAY-155"]);
+    ui.wait_for(&["To Do 3", "▌ ○ PAY-155"]);
     ui.press("L");
-    ui.wait_for(&["To Do 2", "In Progress 4", "┃ PAY-155"]);
+    ui.wait_for(&["To Do 2", "In Progress 4", "▌ ○ PAY-155"]);
     ui.press("u");
-    ui.wait_for(&["To Do 3", "In Progress 3", "┃ PAY-155"]);
+    ui.wait_for(&["To Do 3", "In Progress 3", "▌ ○ PAY-155"]);
     ui.press("llj");
-    ui.wait_for(&["┃ PAY-133"]);
+    ui.wait_for(&["▌ ○ PAY-133"]);
     ui.press("L");
     ui.wait_for(&["PAY-133 needs one more approval first."]);
     ui.quit();
@@ -178,7 +178,7 @@ fn a_story_opens_and_closes() {
     ui.press("\r");
     ui.wait_for(&["1 Overview", "6 Checks", "Cache the lookup."]);
     ui.press("6");
-    ui.wait_until("another tab", |screen| !screen.contains("No comments."));
+    ui.wait_for(&["No pull request yet."]);
     ui.press("\x1b");
 
     ui.wait_for(&["To Do", "Card right"]);
@@ -216,10 +216,11 @@ fn several_stories_move_at_once_and_come_back() {
 fn undo_puts_a_card_back() {
     let home = Home::new();
     let mut ui = board(&home);
+    // An agent is only offered once the pull requests are there, whose repo it needs.
+    ui.wait_for(&["#85"]);
     ui.press("L");
-    ui.wait_for(&[
-        "Moved PAY-155 to In Progress.   s Start an agent   u Undo: PAY-155 to In Progress",
-    ]);
+    ui.wait_for(&["Moved PAY-155 to In Progress.   s Start an agent   u Undo"]);
+    assert!(!ui.shows("u Undo:"), "{}", ui.text());
 
     ui.press("u");
 
@@ -374,7 +375,11 @@ fn a_token_stays_out_of_the_error_when_the_engine_does_not_start() {
     let mut ui = home.open_sized(&["--demo"], WIDE.0, WIDE.1);
 
     assert_eq!(ui.ended(), 1);
-    ui.wait_for(&["The engine did not start.", "***"]);
+    ui.wait_for(&[
+        "The engine did not start.",
+        "***",
+        "If that doesn't help, report it: cruisectl bug-report --demo",
+    ]);
     assert!(!ui.shows("cruisectl.db"), "{}", ui.text());
     ui.assert_normal_terminal();
 }

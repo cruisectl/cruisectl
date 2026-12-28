@@ -6,9 +6,10 @@ use std::time::Duration;
 
 use super::fake::{SERVER_TOKEN, wait_until};
 use super::*;
+use crate::ai::local::LocalError;
 
 /// The value of a variable that the program got.
-fn variable(fake: &Fake, place: &str, name: &str) -> Option<String> {
+pub(super) fn variable(fake: &Fake, place: &str, name: &str) -> Option<String> {
     let variables = fake.get(place);
     let start = format!("{name}=");
     let mut lines = variables.lines();
@@ -151,6 +152,29 @@ async fn an_old_copilot_gets_nothing() {
     }
 }
 
+/// It would get them for each folder with settings that it can write to, and `~/.opencode` is
+/// one of them.
+#[tokio::test]
+async fn open_code_1_has_no_place_for_packages_from_npm() {
+    let fake = Fake::new(Kind::OpenCode1);
+    fake.put(".opencode/bin/opencode", "");
+
+    crate::ai::status(&fake.host(), &fake.choice()).await;
+    ask(&fake).await.expect("should answer");
+
+    let questions = fake.get("questions");
+    // For its version, it doesn't look for settings.
+    let more = questions.lines().filter(|line| *line != "--version");
+    let expected = "500 0\n".repeat(more.count() + 1);
+    assert_eq!(fake.get("places-for-packages"), expected);
+    let left = fs::read_dir(fake.path("runs")).expect("a folder").count();
+    assert_eq!(left, 0);
+
+    let fake = Fake::new(Kind::OpenCode2);
+    ask(&fake).await.expect("should answer");
+    assert!(!fake.has("places-for-packages"));
+}
+
 #[tokio::test]
 async fn questions_are_asked_like_a_real_run() {
     for kind in Kind::ALL {
@@ -166,6 +190,8 @@ async fn questions_are_asked_like_a_real_run() {
             Kind::Copilot => ("--disable-mcp-server=computer-use ", 0),
             Kind::OpenCode1 => ("--pure ", 1),
             Kind::OpenCode2 => ("--standalone", 1),
+            // It has tests of its own for this.
+            Kind::Codex => ("", 1),
         };
         assert!(questions.lines().count() > 1);
         for question in questions.lines().skip(known) {
@@ -175,6 +201,7 @@ async fn questions_are_asked_like_a_real_run() {
             Kind::Claude => "DISABLE_AUTOUPDATER=1",
             Kind::Copilot => "COPILOT_HOME=",
             Kind::OpenCode1 | Kind::OpenCode2 => "OPENCODE_DISABLE_PROJECT_CONFIG=1",
+            Kind::Codex => "CODEX_SQLITE_HOME=",
         };
         let variables = fake.get("question-env");
         if let Kind::OpenCode2 = kind {
@@ -261,7 +288,14 @@ async fn open_code_2_only_gets_the_settings_of_the_chosen_provider() {
     let settings: Value = serde_json::from_str(&settings).expect("JSON");
     // Children and other programs of the user could see it in the environment.
     let key = "{file:../key-1}";
-    let provider = json!({"ollama": {"name": "Mine", "options": {"apiKey": key}}});
+    let address = "http://127.0.0.1:11434/v1";
+    let options = json!({"apiKey": key, "baseURL": address, "headerTimeout": 1_800_000});
+    let provider = json!({"ollama": {
+        "name": "Mine",
+        "npm": "@ai-sdk/openai-compatible",
+        "options": options,
+        "models": {"qwen3:8b": {}},
+    }});
     assert_eq!(settings["provider"], provider);
     assert_eq!(fake.get("keys-1"), "my-key");
     assert_eq!(fake.get("key-modes-1"), "600\n");
@@ -346,9 +380,51 @@ async fn the_status_says_who_else_could_see_a_text() {
         assert!(!known.contains("proxy"), "{known}");
 
         fake.set_variable("https_proxy", "http://me:pass@proxy.example.com");
+        // It gets nothing that goes to a model of Ollama on this computer.
+        let is_here = matches!(kind, Kind::OpenCode1 | Kind::OpenCode2);
+        assert_eq!(notes(&fake).await.contains("proxy"), !is_here);
+        // Also if Ollama hands it on.
+        let (name, host) = ("qwen3:8b".into(), "a.example".into());
+        fake.ollama
+            .say(&[Err(LocalError::Elsewhere { name, host })]);
+        assert_eq!(notes(&fake).await.contains("proxy"), !is_here);
+        fake.ollama.say(&[Err(LocalError::Slow)]);
 
         let known = notes(&fake).await;
         assert!(known.contains("proxy") && known.contains("http://"));
         assert!(!known.contains("example"), "{known}");
     }
+}
+
+/// They are Codex's own, and nobody needs them after the answer.
+#[tokio::test]
+async fn codex_leaves_no_databases_in_the_home_of_the_user() {
+    let fake = Fake::new(Kind::Codex);
+
+    ask(&fake).await.expect("should answer");
+
+    let folder = fake.get("databases-1");
+    assert!(folder.contains("/runs/run-"), "{folder}");
+    assert!(!std::path::Path::new(folder.trim()).exists());
+    // Its own notes would look like the reason of an error.
+    assert!(fake.get("env-1").contains("RUST_LOG=off\n"));
+}
+
+/// It has no way to leave them out.
+#[tokio::test]
+async fn the_status_names_instructions_of_the_user_that_codex_reads() {
+    let mut fake = Fake::new(Kind::Codex);
+    assert!(!notes(&fake).await.contains("AGENTS"));
+    fake.put(".codex/AGENTS.md", PRIVATE);
+    let known = notes(&fake).await;
+    assert!(known.contains(".codex/AGENTS.md"), "{known}");
+    assert!(!known.contains(PRIVATE), "{known}");
+
+    let other = fake.path("other").display().to_string();
+    fake.set_variable("CODEX_HOME", &other);
+    assert!(!notes(&fake).await.contains("AGENTS"));
+    fake.put("other/AGENTS.override.md", PRIVATE);
+    assert!(notes(&fake).await.contains("other/AGENTS.override.md"));
+    ask(&fake).await.expect("should answer");
+    assert!(fake.get("env-1").contains(&format!("CODEX_HOME={other}\n")));
 }

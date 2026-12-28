@@ -2,26 +2,27 @@
 source: tests/ui/kanban.rs
 expression: ui.text()
 ---
-  DEMO                                       6 need you   2 working   1 waiting
- My work  Board  Stories  Pipelines  Agents  Log                 synced 20s ago
- L Card right   / Filter   Enter Open   …   : Type a command   ? All keys
+ My work 6 [Board] Stories  Pipelines  Agents 2  Log                      DEMO
 ────────────────────────────────────────────────────────────────────────────────
- To Do 7    In Progress 3    In Review 3    Done 1
- ━━━━━━━───────────────────────────────────────────────────────────────────────
- ┃ PAY-155  Cache customer lookup                                         3 pts
- ┃ Alex
+ [To Do 7]  In Progress 3   In Review 3   Done 1
 
- │ PAY-160  Refund webhook event                                          3 pts
- │ Unassigned
+ ▌ ○ PAY-155  Cache customer lookup                                       3 pts
+              ready
 
- │ PAY-163  Export to CSV                                                 3 pts
- │ Unassigned
+   ○ PAY-160  Refund webhook event                                        3 pts
+              nobody has it
 
- │ PAY-157  Improve errors                                                5 pts
- │ Alex · unclear
+   ○ PAY-163  Export to CSV                                               3 pts
+              nobody has it
 
- │ PAY-161  Invoice PDF is slow                                           8 pts
- │ Unassigned
+   ! PAY-157  Improve errors                                              5 pts
+              unclear
 
+   ○ PAY-161  Invoice PDF is slow                                         8 pts
+              nobody has it
 
-                                                                      ↓ 2 below
+   ○ PAY-164  Remove old login page                                       2 pts
+              nobody has it
+                                                                      ↓ 1 below
+
+ s Start an agent   L Card right   / Filter   Enter Open   Space Menu   ? Keys

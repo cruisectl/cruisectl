@@ -1,0 +1,28 @@
+---
+source: tests/ui/reviewing_team.rs
+expression: ui.text()
+---
+[My work 6] Board                                 DEMO   Sprint 42, 4 days left
+────────────────────────────────────────────────────────────────────────────────
+ Send shop/billing-api#88 "Retry failed webhooks" to the team
+ Commit c3f8a91. It is a draft now. Others get a message once it isn't.
+ It is clean.
+▌Names of people or teams, such as lena or shop/payments, with commas between
+ them. A review by Copilot can cost money, so it has a question of its own.
+
+ Reviewers >
+ Copilot   > [No]    Lite     Balanced     Max
+ Story     > [Move to review]    Leave it
+ PAY-142 moves from "In Progress" to "In Review".
+
+ Known here: Jonas  Lena
+ GitHub also asks the owners of the code: "@shop/payments", "@mia".
+
+
+
+
+
+
+ Ctrl+s Send   Tab Next   Esc Cancel
+
+                                                                synced just now

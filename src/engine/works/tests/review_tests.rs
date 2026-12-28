@@ -2,7 +2,12 @@
 
 use serde_json::{Value, json};
 
+use std::sync::Arc;
+use std::sync::atomic::AtomicUsize;
+
+use super::folders::COPY;
 use super::*;
+use crate::ai::Program;
 use crate::domain::RemarkId;
 use crate::domain::review::{AiFinding, Decision, FindingState, Reply, ReviewAnswer};
 use crate::engine::works::review::MOST_OF_DESCRIPTION;
@@ -135,6 +140,8 @@ pub async fn until_disputed(stage: &Stage, id: WorkId) {
 #[tokio::test(start_paused = true)]
 async fn the_reviewer_gets_the_change_and_what_it_should_do() {
     let (stage, id) = office([finds_nothing()]).await;
+    stage.until_step(id, Step::AskCopilot).await;
+    let body = stage.world.truth().prs[0].body.clone();
     stage.until_phase(id, Phase::Clean).await;
 
     let job = &jobs(&stage)[2];
@@ -145,7 +152,6 @@ async fn the_reviewer_gets_the_change_and_what_it_should_do() {
         data["criteria"],
         json!([{ "number": 1, "text": "Visa works" }])
     );
-    let body = stage.world.truth().prs[0].body.clone();
     assert!(
         body.contains("No other agent has reviewed it yet."),
         "{body}"
@@ -175,6 +181,21 @@ async fn the_reviewer_gets_the_change_and_what_it_should_do() {
         assert!(job.instructions.contains(&format!("`{part}`")), "{part}");
     }
     assert!(!job.instructions.contains("Pay by card"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_reviewer_knows_that_a_search_does_not_find_every_file() {
+    let (stage, id) = office([finds_nothing()]).await;
+    stage.until_phase(id, Phase::Clean).await;
+
+    let words = &jobs(&stage)[2].instructions;
+
+    for file in [".gitignore", ".ignore", ".rgignore"] {
+        assert!(words.contains(&format!("`{file}`")), "{file}");
+    }
+    for words_of_ours in ["`changes` or `left_out`", "by its path", "a zero byte"] {
+        assert!(words.contains(words_of_ours), "{words_of_ours}");
+    }
 }
 
 #[tokio::test(start_paused = true)]
@@ -629,6 +650,133 @@ async fn what_the_user_forbids_while_the_story_is_read_never_starts() {
     assert_eq!(jobs(&stage).len(), 2, "no reviewer has begun");
 }
 
+/// Git can take minutes for the copy too.
+#[tokio::test(start_paused = true)]
+async fn a_reviewer_that_is_forbidden_while_the_copy_is_made_never_starts() {
+    let (stage, id) = office([finds_nothing()]).await;
+    let team = stage.team.as_ref().expect("a team");
+    let (step, why) = (
+        Step::Review,
+        "Your settings don't allow it any more".to_string(),
+    );
+    let forbidden = Failure {
+        why: why.clone(),
+        again: false,
+    };
+    team.change_at_place(&stage.world, (1, true), Err(forbidden));
+
+    let hold = stage.until_held(id).await;
+
+    assert_eq!(hold, Hold::Needs(Need::StepFailed { step, why }));
+    assert_eq!(jobs(&stage).len(), 2, "no reviewer has begun");
+    assert_eq!(stage.world.truth().places, 0, "the copy is gone");
+}
+
+/// It has to get the whole job, and the review has to name it.
+#[tokio::test(start_paused = true)]
+async fn another_reviewer_begins_anew() {
+    let (stage, id) = office([finds_nothing()]).await;
+    let team = stage.team.as_ref().expect("a team");
+    let mut next = team.means.lock().expect("means").clone().expect("means");
+    next.choice.program = Program::OpenCode;
+    team.change_at_place(&stage.world, (1, true), Ok(next));
+
+    stage.until_phase(id, Phase::Clean).await;
+
+    let jobs = jobs(&stage);
+    assert_eq!(jobs.len(), 3, "the first one never began");
+    assert_eq!(jobs[2].choice.program, Program::OpenCode);
+    let notes = notes(&stage, id);
+    let review = notes.iter().find(|note| note.id == "review");
+    assert_eq!(review.expect("a review").json["by"], "opencode");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_reviewer_that_is_not_the_writer_begins_at_the_first_try() {
+    let (stage, id) = office([finds_nothing()]).await;
+    let team = stage.team.as_ref().expect("a team");
+    *team.reviewer.lock().expect("a program") = Some(Program::OpenCode);
+
+    stage.until_phase(id, Phase::Clean).await;
+
+    let programs: Vec<Program> = jobs(&stage).iter().map(|job| job.choice.program).collect();
+    let writer = Program::Claude;
+    assert_eq!(programs, [writer, writer, Program::OpenCode]);
+    assert_eq!(tries_of_review(&stage, id), [1]);
+}
+
+/// With which number each review was begun.
+fn tries_of_review(stage: &Stage, id: WorkId) -> Vec<u8> {
+    let steps = stage.steps(id);
+    let begun = steps.iter().filter_map(|line| match &line.part {
+        StepPart::Began(record) if record.step == Step::Review => Some(record.attempt),
+        _ => None,
+    });
+    begun.collect()
+}
+
+fn breaks() -> Turn {
+    Turn {
+        micro_dollars: Some(1),
+        ..Turn::ends(StepEnd::Failed {
+            why: "it broke".into(),
+            again: true,
+        })
+    }
+}
+
+/// Whoever names another one because this one keeps failing has done what was needed.
+#[tokio::test(start_paused = true)]
+async fn another_reviewer_costs_no_try() {
+    let (stage, id) = office([breaks(), breaks(), finds_nothing()]).await;
+    let team = stage.team.as_ref().expect("a team");
+    let mut next = team.means.lock().expect("means").clone().expect("means");
+    next.choice.program = Program::OpenCode;
+    team.change_at_place(&stage.world, (3, true), Ok(next));
+
+    let is_there = |state: &WorkState| {
+        let work = &state.saved.work;
+        work.hold.is_some() || work.phase == Phase::Clean
+    };
+    stage.until(id, "clean or held", is_there).await;
+
+    assert_eq!(stage.work(id).hold, None);
+    assert_eq!(tries_of_review(&stage, id), [1, 2, 3]);
+    assert_eq!(jobs(&stage)[4].choice.program, Program::OpenCode);
+    assert_eq!(stage.world.truth().places, 0);
+}
+
+/// Otherwise it would make copies without an end.
+#[tokio::test(start_paused = true)]
+async fn a_reviewer_that_never_stays_the_same_is_a_question() {
+    let (stage, id) = office([finds_nothing()]).await;
+    let team = stage.team.clone().expect("a team");
+    let copies = Arc::new(AtomicUsize::new(0));
+    let count = copies.clone();
+    stage.world.truth().at_place = Some(Box::new(move |name| {
+        if name.starts_with(COPY) {
+            let before = count.fetch_add(1, Ordering::Relaxed);
+            let now = if before.is_multiple_of(2) {
+                Program::OpenCode
+            } else {
+                Program::Claude
+            };
+            *team.reviewer.lock().expect("a program") = Some(now);
+        }
+    }));
+
+    let hold = stage.until_held(id).await;
+
+    let (step, why) = (
+        Step::Review,
+        "Your settings name another agent for this step now".to_string(),
+    );
+    assert_eq!(hold, Hold::Needs(Need::StepFailed { step, why }));
+    assert_eq!(copies.load(Ordering::Relaxed), 6, "two for each try");
+    assert_eq!(jobs(&stage).len(), 2, "no reviewer has begun");
+    assert_eq!(stage.world.truth().places, 0);
+}
+
 /// The same for a word about a finding.
 #[tokio::test(start_paused = true)]
 async fn a_reviewer_hears_what_the_user_has_decided_while_the_story_was_read() {
@@ -756,9 +904,10 @@ async fn a_review_counts_for_the_program_that_does_it() {
     };
     let words = stage.words();
     let does = |step| words.program(&saved, step, &settings);
-    assert_eq!(does(Step::Review), "opencode");
-    assert_eq!(
-        (does(Step::Plan), does(Step::Fix)),
-        ("claude".into(), "claude".into())
-    );
+    for step in [Step::Agree, Step::Review] {
+        assert_eq!(does(step), "opencode");
+    }
+    for step in [Step::Plan, Step::Reply, Step::Fix] {
+        assert_eq!(does(step), "claude");
+    }
 }

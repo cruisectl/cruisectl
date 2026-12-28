@@ -100,8 +100,8 @@ fn link(text: &str, address: &str) -> Span {
     }
 }
 
-fn with_links() -> Ui {
-    let details = StoryDetails {
+fn text_with_links() -> StoryDetails {
+    StoryDetails {
         description: vec![
             Block::Paragraph(vec![
                 plain("日本 See "),
@@ -118,8 +118,11 @@ fn with_links() -> Ui {
             status: "In Progress".into(),
         }],
         ..whole(142)
-    };
-    let mut ui = reading(details);
+    }
+}
+
+fn with_links() -> Ui {
+    let mut ui = reading(text_with_links());
     ui.app = ui.app.with_site(Some("shop.example".into()));
     ui.size = (160, 45);
     ui
@@ -154,6 +157,28 @@ fn a_link_opens_with_a_double_click_as_with_enter() {
     assert_eq!(ui.bottom(), text);
     assert_eq!(ui.key(ENTER), []);
     assert_eq!(ui.bottom(), text, "Enter does the same");
+}
+
+/// The list names each link, so what happens to the story behind it doesn't matter.
+#[test]
+fn a_link_from_the_list_is_the_one_that_was_shown() {
+    let mut ui = with_links();
+    let mut before = snapshot();
+    let prs = std::mem::take(&mut before.prs);
+    show(&mut ui, before.clone());
+    tick(&mut ui, at(20));
+    ui.double_click("日本 See");
+    assert!(ui.shows("Which link?"), "{}", ui.text());
+
+    show(&mut ui, Snapshot { prs, ..before });
+    let mut turned = text_with_links();
+    if let Some(Block::Paragraph(spans)) = turned.description.first_mut() {
+        spans.swap(1, 3);
+    }
+    answer(&mut ui, 2, 142, Ok(turned));
+
+    let second = Effect::Browse("https://shop.example/browse/PAY-2".into());
+    assert_eq!(ui.keys("2"), [second]);
 }
 
 #[test]
@@ -253,7 +278,7 @@ fn a_key_in_the_help_does_what_the_key_does() {
     ui.keys("?");
     // The first keys come below all the commands. Below this one is only the
     // position, so there is more to scroll to.
-    let size = (80, ui.place_of("j, Down").1 + 3);
+    let size = (80, ui.place_of("j, Down").1 + 4);
     ui.size = size;
     let before = ui.text();
     ui.click("j, Down");
@@ -268,7 +293,7 @@ fn a_key_in_the_help_does_what_the_key_does() {
 #[test]
 fn a_click_alone_never_stops_the_engine() {
     let mut ui = Ui::demo();
-    ui.size = (160, 45);
+    ui.size = (160, 60);
     ui.keys("?");
     assert_eq!(ui.click(":shutdown"), []);
     assert!(ui.bottom().starts_with(" :shutdown"), "{}", ui.bottom());

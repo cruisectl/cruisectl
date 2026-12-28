@@ -36,7 +36,7 @@ fn details(number: u32, links: &[u32]) -> StoryDetails {
 }
 
 /// The Story tab of the open story gets a text with these links.
-fn read(ui: &mut Ui, number: u32, links: &[u32]) {
+pub fn read(ui: &mut Ui, number: u32, links: &[u32]) {
     ui.keys("2");
     let (ask, asked) = asked(ui, 0).expect("a question");
     assert_eq!(asked, key(number));
@@ -68,7 +68,7 @@ fn is_list(ui: &Ui) -> bool {
 
 /// The backlog with PAY-142 on top of it, whose text has a link to PAY-151,
 /// and that one a link to PAY-133.
-fn first(data: Snapshot) -> Ui {
+pub fn first(data: Snapshot) -> Ui {
     let mut ui = open(":backlog", data);
     ui.size = (80, 45);
     ui.double_click("PAY-142");
@@ -182,7 +182,7 @@ fn the_way_ends_where_the_view_ends() {
             data.account = Some(JiraAccount {
                 site: "two.example".into(),
                 email: "alex@shop.example".into(),
-                board: 7,
+                board: cruisectl::domain::BoardId::Jira(7),
             });
             show(ui, data);
             assert!(is_list(ui), "{}", ui.text());
@@ -193,7 +193,7 @@ fn the_way_ends_where_the_view_ends() {
         data.account = Some(JiraAccount {
             site: "one.example".into(),
             email: "alex@shop.example".into(),
-            board: 7,
+            board: cruisectl::domain::BoardId::Jira(7),
         });
         let mut ui = third(data);
         leave(&mut ui);

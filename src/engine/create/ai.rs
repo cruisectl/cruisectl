@@ -5,17 +5,21 @@
 //! The draft with the note is on disk before anything else happens. An AI that was
 //! stopped, by whatever, never starts again by itself.
 
+mod about_pr;
 mod check;
 mod check_many;
 mod compare;
 mod consent;
+mod hints;
 mod improve;
 mod notes;
 mod older;
 mod outcome;
 mod rejected;
+mod replies;
 mod rules;
 mod same_note;
+mod secrets;
 mod suggest;
 mod take_back;
 mod verdict;
@@ -37,7 +41,9 @@ use crate::engine::lifecycle::REJECTED;
 use crate::engine::text::REPORT;
 use crate::story_draft::Draft;
 
+use self::hints::ForReviewer;
 pub(in crate::engine) use self::improve::Wanted;
+use self::replies::ForAuthor;
 pub(super) use self::suggest::Look;
 
 pub(super) const STILL_WRITES: &str = "The AI is still writing this story. Stop it first.";
@@ -99,6 +105,19 @@ impl Engine {
                 agreed,
             } => self.check_stories(account, id, stories, &agreed).await,
             AiRequest::StopChecks => Ok(self.stop_checks()),
+            AiRequest::Hints {
+                id,
+                pr,
+                head,
+                agreed,
+            } => {
+                let wanted = ForReviewer { pr, head };
+                Box::pin(self.ask_about_pr(account, id, &wanted, agreed.as_ref())).await
+            }
+            AiRequest::Replies { id, pr, agreed } => {
+                let wanted = ForAuthor { pr };
+                Box::pin(self.ask_about_pr(account, id, &wanted, agreed.as_ref())).await
+            }
             // It becomes a change, and those know which window it belongs to.
             AiRequest::Improve { .. } => Err(REPORT.into()),
             AiRequest::Reject { title } => self.reject(account, &title, true).await,

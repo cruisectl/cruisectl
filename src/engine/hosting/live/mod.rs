@@ -6,25 +6,34 @@
 mod demo;
 mod follow;
 mod left;
+mod local;
+mod notes;
 mod offer;
+mod prepare;
 mod resume;
 mod start;
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use tokio_util::task::TaskTracker;
 
+use self::notes::add_notes;
+use self::offer::Offer;
+pub(super) use self::prepare::preparing;
 use super::Host;
 use super::folders::LiveFolders;
 use crate::agent::live::LiveAgents;
+use crate::blocking::Repeated;
 use crate::clean::clean;
 use crate::domain::{AgentAnswer, AgentRequest, JiraAccount, StoryKey};
 use crate::engine::Engine;
 use crate::terminal::{Colors, Size};
 
+/// How long the user waits for the form until nobody can say whether a file holds secrets.
+const PATIENCE: Duration = Duration::from_secs(3);
 /// Between two looks at a folder in which an agent works.
 const PAUSE: Duration = Duration::from_secs(5);
 /// The place of all work folders, in the data folder.
@@ -41,8 +50,12 @@ pub(super) struct Live {
     /// Those that start, run or are looked after.
     tasks: TaskTracker,
     pause: Duration,
+    /// For a look into `files`.
+    patience: Duration,
     /// Where all work folders are.
     root: PathBuf,
+    /// Looks into the files that agents get from the user, on whatever disk they are.
+    files: Arc<Repeated<Vec<bool>>>,
 }
 
 impl Live {
@@ -55,7 +68,9 @@ impl Live {
             taken: Taken::default(),
             tasks: TaskTracker::new(),
             pause: PAUSE,
+            patience: PATIENCE,
             root: data.join(WORK),
+            files: Arc::default(),
         }
     }
 }
@@ -71,34 +86,81 @@ enum Place {
 /// The repo in lowercase, and what somebody has there.
 type Part = (String, Place);
 
+/// With the time at which a setup ends that runs there now, however slow it is.
 #[derive(Clone, Default)]
-struct Taken(Arc<Mutex<HashSet<Part>>>);
+struct Taken(Arc<Mutex<HashMap<Part, Option<Instant>>>>);
 
 /// Nobody else gets this work folder or this story in the same repo while somebody has this.
 pub(super) struct Claim {
     taken: Taken,
-    parts: [Part; 2],
+    parts: Vec<Part>,
+}
+
+fn parts(repo: &str, branch: &str, story: &StoryKey) -> Vec<Part> {
+    let mut parts = branch_alone(repo, branch);
+    parts.push((repo.to_ascii_lowercase(), Place::Story(story.clone())));
+    parts
+}
+
+/// For something that has no story.
+fn branch_alone(repo: &str, branch: &str) -> Vec<Part> {
+    vec![(repo.to_ascii_lowercase(), Place::Branch(branch.into()))]
 }
 
 impl Taken {
     /// `None` if somebody has one of them already.
     fn claim(&self, repo: &str, branch: &str, story: &StoryKey) -> Option<Claim> {
-        let repo = repo.to_ascii_lowercase();
-        let parts = [Place::Branch(branch.into()), Place::Story(story.clone())];
-        let parts = parts.map(|part| (repo.clone(), part));
+        self.claim_all(parts(repo, branch, story))
+    }
+
+    fn claim_all(&self, parts: Vec<Part>) -> Option<Claim> {
         let mut taken = self.lock();
-        if parts.iter().any(|part| taken.contains(part)) {
+        if parts.iter().any(|part| taken.contains_key(part)) {
             return None;
         }
-        taken.extend(parts.clone());
+        taken.extend(parts.iter().cloned().map(|part| (part, None)));
         Some(Claim {
             taken: self.clone(),
             parts,
         })
     }
 
-    fn lock(&self) -> MutexGuard<'_, HashSet<Part>> {
+    /// For the user, if there is no [`Claim`].
+    fn why_not(&self, repo: &str, branch: &str, story: &StoryKey) -> String {
+        let of = format!("{story} or on the branch {}", clean(branch));
+        self.who_has(&parts(repo, branch, story), &of)
+    }
+
+    fn who_has(&self, parts: &[Part], of: &str) -> String {
+        let taken = self.lock();
+        let ends = parts.iter().find_map(|part| *taken.get(part)?);
+        let Some(end) = ends else {
+            return format!(
+                "Another agent still works on {of}, or its work is being put away. Look at \
+                 :agents, or try again in a moment."
+            );
+        };
+        let left = end.saturating_duration_since(Instant::now());
+        let minutes = left.as_secs().div_ceil(60).max(1);
+        format!(
+            "The setup still runs for another agent on {of}, for {minutes} min at most. That agent \
+             starts afterwards. To end the setup sooner, run \"cruisectl stop\", which also ends \
+             everything else that runs in cruisectl."
+        )
+    }
+
+    fn lock(&self) -> MutexGuard<'_, HashMap<Part, Option<Instant>>> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+impl Claim {
+    /// Others hear from now on that a setup runs there, for so long at most. `None` once it is
+    /// over.
+    fn sets_up(&self, limit: Option<Duration>) {
+        let end = limit.and_then(|limit| Instant::now().checked_add(limit));
+        let mut taken = self.taken.lock();
+        taken.extend(self.parts.iter().cloned().map(|part| (part, end)));
     }
 }
 
@@ -125,15 +187,30 @@ impl Engine {
             Some((host, Some(live))) => match request {
                 AgentRequest::Look(story) => {
                     let offer = self.offer(host, live, account.as_ref(), &story).await;
-                    offer.map(|offer| AgentAnswer::Offer(Box::new(offer.shown)))
+                    match offer {
+                        Ok(Offer { mut shown, .. }) => {
+                            add_notes(&live.agents, &mut shown).await;
+                            Ok(AgentAnswer::Offer(Box::new(shown)))
+                        }
+                        Err(why) => Err(why),
+                    }
                 }
                 AgentRequest::Start(start) => {
+                    let _at_work = self.begin_work();
                     let starting = self.start_live(host, live, account.as_ref(), *start, screen);
                     // It has many steps, so it's large.
                     Box::pin(starting).await
                 }
                 AgentRequest::Resume(session) => {
-                    let going_on = self.resume_live(host, live, account.as_ref(), session, screen);
+                    let _at_work = self.begin_work();
+                    let of = (session, None);
+                    let going_on = self.resume_live(host, live, account.as_ref(), of, screen);
+                    Box::pin(going_on).await
+                }
+                AgentRequest::ResumeAfterSetup { session, minutes } => {
+                    let _at_work = self.begin_work();
+                    let of = (session, Some(minutes));
+                    let going_on = self.resume_live(host, live, account.as_ref(), of, screen);
                     Box::pin(going_on).await
                 }
                 AgentRequest::OpenWork(session) => {
@@ -157,15 +234,6 @@ impl Engine {
     }
 }
 
-/// For the user, if there is no [`Claim`].
-fn is_taken(story: &StoryKey, branch: &str) -> String {
-    format!(
-        "Another agent still works on {story} or on the branch {branch}, or its work is being put \
-         away. Look at :agents, or try again in a moment.",
-        branch = clean(branch)
-    )
-}
-
 impl Host {
     /// Keeps agents in terminals away from this story and branch, as long as somebody has the
     /// claim. It is an error for the user if one has them already.
@@ -179,7 +247,22 @@ impl Host {
             return Ok(None);
         };
         let claim = live.taken.claim(repo, branch, story);
-        claim.map(Some).ok_or_else(|| is_taken(story, branch))
+        claim
+            .map(Some)
+            .ok_or_else(|| live.taken.why_not(repo, branch, story))
+    }
+
+    /// The same for a branch whose story nobody knows for sure.
+    pub(super) fn claim_branch(&self, repo: &str, branch: &str) -> Result<Option<Claim>, String> {
+        let Some(live) = &self.live else {
+            return Ok(None);
+        };
+        let parts = branch_alone(repo, branch);
+        let of = format!("the branch {}", clean(branch));
+        let claim = live.taken.claim_all(parts.clone());
+        claim
+            .map(Some)
+            .ok_or_else(|| live.taken.who_has(&parts, &of))
     }
 
     /// Waits until the agents that have just ended are looked after.

@@ -64,7 +64,13 @@ impl Ledger {
 
     /// Whatever the user answers, they have read the question.
     fn settle(&mut self, before: &Work, wish: &Wish, after: &Work, world: &World) {
-        let is_sent = *wish == Wish::Sent && after.phase == Phase::WithTeam;
+        let left = match wish {
+            Wish::Sent(told) if after.phase == Phase::WithTeam => told.left.as_ref(),
+            _ => None,
+        };
+        let is_left = |item: &Mark| {
+            left.is_some_and(|left| names(&left.orders, item) || names(&left.done, item))
+        };
         let is_told = |item: &Mark| match (&before.hold, item) {
             (Some(Hold::Needs(Need::NoProgress { open, .. })), Mark::Order(_)) => {
                 *wish == Wish::Go && names(open, item)
@@ -72,11 +78,11 @@ impl Ledger {
             (Some(Hold::Needs(Need::NoProgress { sign, .. })), Mark::Change(_)) => {
                 !world.changes().contains(item) && *sign != Standstill::NothingChanged
             }
-            (Some(Hold::Needs(Need::NotFinished { left, .. })), Mark::Order(_)) => {
-                is_sent && (names(&left.orders, item) || names(&left.done, item))
-            }
             _ => false,
         };
+        // They have read why the agent did nothing about it.
+        let is_decided = |item: &Mark| matches!(wish, Wish::Decide { point, is_wanted: false } if mark(point).as_ref() == Some(item));
+        let is_told = |item: &Mark| is_told(item) || is_left(item) || is_decided(item);
         self.items.retain(|item| !is_told(item));
     }
 }
@@ -89,6 +95,7 @@ fn names(open: &[Open], item: &Mark) -> bool {
 fn new_orders(before: &Work, wish: &Wish, after: &Work) -> Vec<Mark> {
     let count = match (wish, &before.hold) {
         (Wish::SendBack(_) | Wish::Pick(_), _) => 1,
+        (Wish::SendNotes { notes, .. }, _) => 1 + notes.len(),
         (Wish::Undo, Some(Hold::Weakened(ids))) => ids.len(),
         _ => 0,
     };

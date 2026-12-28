@@ -6,15 +6,22 @@
 mod cache;
 mod deeds;
 mod drafts;
+mod go_back;
 mod last_looks;
 mod links;
 mod log;
 pub(crate) mod look;
+mod noticed;
+mod numbers;
 mod remarks;
+mod rules;
+mod said;
 mod sessions;
 mod wipe;
 mod works;
 
+#[cfg(test)]
+mod go_back_tests;
 #[cfg(test)]
 mod sample_tests;
 #[cfg(test)]
@@ -36,12 +43,19 @@ use rusqlite::{Connection, ErrorCode, OpenFlags, backup::Progress};
 use rusqlite_migration::{M, Migrations};
 use thiserror::Error;
 
+use crate::files::remove_if_there;
+
 pub use cache::{Cached, Loaded, Meta};
 pub use deeds::{DeedState, SavedDeed};
+pub use go_back::WayBack;
 pub use links::PrLink;
 pub use remarks::RemarkAnswer;
+pub use rules::CommentsOfPr;
+pub use said::{Said, SavedSaid};
 pub use sessions::{Program, SavedSession};
-pub use wipe::{Copies, is_marked, mark};
+pub use wipe::{Copies, OldGitHub, is_github_marked, is_marked, mark, mark_github};
+#[cfg(test)]
+pub(crate) use works::tests::saved_works;
 pub use works::{
     Beside, LostWork, Note, NoteKind, SavedReady, SavedWork, SentDeed, StepLine, StepPart,
     StepResult, StoryCheck, ToldStory,
@@ -196,6 +210,60 @@ const MIGRATIONS: &[&str] = &[
         PRIMARY KEY (repo, number)
     );
 ",
+    // What an AI said to a reviewer. It costs usage to get it again.
+    "
+    CREATE TABLE review_hints (
+        repo TEXT NOT NULL,
+        number INTEGER NOT NULL,
+        json TEXT NOT NULL,
+        PRIMARY KEY (repo, number)
+    );
+",
+    // How the works went is kept for good, also once a work is forgotten.
+    "
+    CREATE TABLE work_records (
+        work TEXT PRIMARY KEY,
+        json TEXT NOT NULL
+    );
+",
+    // What agents noticed is kept until the user puts it away, also once the work is
+    // forgotten.
+    "
+    CREATE TABLE noticed (
+        step TEXT NOT NULL,
+        nth INTEGER NOT NULL,
+        json TEXT NOT NULL,
+        PRIMARY KEY (step, nth)
+    );
+    CREATE TABLE noticed_gaps (
+        step TEXT PRIMARY KEY,
+        json TEXT NOT NULL
+    );
+",
+    // What an AI prepared for the comments of colleagues. It costs usage to get it again.
+    "
+    CREATE TABLE prepared_replies (
+        repo TEXT NOT NULL,
+        number INTEGER NOT NULL,
+        json TEXT NOT NULL,
+        PRIMARY KEY (repo, number)
+    );
+",
+    // Comments of reviews, from which rules for a repo can come. The times are numbers, so
+    // that old ones can be found.
+    "
+    CREATE TABLE review_comments (
+        repo TEXT NOT NULL,
+        number INTEGER NOT NULL,
+        kind TEXT NOT NULL,
+        id TEXT NOT NULL,
+        whose TEXT NOT NULL,
+        at INTEGER NOT NULL,
+        kept INTEGER NOT NULL,
+        json TEXT NOT NULL,
+        PRIMARY KEY (repo, number, kind, id)
+    );
+",
 ];
 
 #[derive(Debug, Error)]
@@ -219,7 +287,8 @@ pub enum StoreError {
         source: rusqlite::Error,
     },
     #[error(
-        "Could not update the database {}: {source}. Your data is unchanged. Please report this.",
+        "Could not update the database {}: {source}. Your data is as before, and the version \
+         of cruisectl from before the update still opens it. Please report this.",
         path.display()
     )]
     Migration {
@@ -233,10 +302,18 @@ pub enum StoreError {
     #[error("Could not save data: {0}. Please report this.")]
     Encode(#[from] serde_json::Error),
     #[error(
-        "Could not delete {}, which still holds an old board: {source}. Delete it yourself.",
+        "Could not clean {}, an old copy of your data: {source}. If you don't need it, delete it.",
         path.display()
     )]
     OldCopy { path: PathBuf, source: io::Error },
+    #[error(
+        "Could not clean {}, an old copy of your data, because another program uses it. Close \
+         that program.",
+        path.display()
+    )]
+    CopyInUse { path: PathBuf },
+    #[error("{}", .0.iter().map(ToString::to_string).collect::<Vec<_>>().join(" "))]
+    OldCopies(Vec<StoreError>),
     #[error("The saved board settings are damaged. Sync to load them again.")]
     DamagedMeta,
     #[error("Something went wrong while saving. Restart cruisectl.")]
@@ -284,6 +361,8 @@ pub struct Store {
     path: PathBuf,
     /// Set while the files may still hold a board that was deleted.
     rest: Option<Copies>,
+    /// The same for what GitHub told before a logout or to somebody else.
+    old_github: Option<OldGitHub>,
 }
 
 impl Store {
@@ -313,7 +392,7 @@ impl Store {
         let mut conn = Connection::open(path)?;
         // Version 0 is a new file: there is nothing to keep yet.
         if version > 0 && version < latest {
-            let copy = suffixed(path, &format!(".before-v{latest}"));
+            let copy = go_back::name_of_copy(path, latest);
             back_up(&conn, &copy, version)?;
         }
         // Deleted rows are overwritten, not just left out.
@@ -330,6 +409,7 @@ impl Store {
             conn,
             path: path.to_path_buf(),
             rest: None,
+            old_github: OldGitHub::of(path),
         };
         // An engine that was killed may have left deleted rows there.
         store.empty_wal()?;
@@ -353,12 +433,7 @@ fn back_up(conn: &Connection, target: &Path, version: i64) -> Result<(), StoreEr
     // Copy under another name first: neither a half copy nor upgraded data
     // must replace a good one.
     let partial = suffixed(target, ".partial");
-    match fs::remove_file(&partial) {
-        Err(source) if source.kind() != ErrorKind::NotFound => {
-            return Err(file_error(&partial, source));
-        }
-        _ => {}
-    }
+    remove_if_there(&partial).map_err(|source| file_error(&partial, source))?;
     let copied = copy_if_current(conn, &partial, target, version);
     if copied.is_err() {
         // Best effort: the error of the copy is the one the user needs.

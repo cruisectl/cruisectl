@@ -2,8 +2,8 @@
 //! how it says so.
 
 use cruisectl::domain::{
-    DraftDoubt, FoundText, JiraAccount, KnownDraft, KnownText, Snapshot, StoryAnswer, StoryRequest,
-    Typing, UnsavedStage,
+    BoardId, DraftDoubt, FoundText, JiraAccount, KnownDraft, KnownText, Snapshot, StoryAnswer,
+    StoryRequest, Typing, UnsavedStage,
 };
 use cruisectl::protocol::ToUi;
 use cruisectl::ui::app::Effect;
@@ -126,7 +126,7 @@ fn a_failure_comes_before_the_title() {
     };
     answer(&mut ui, ask, answered);
     // It takes two rows.
-    let rows = [22, 23].map(|row| ui.lines()[row].trim().to_string());
+    let rows = [21, 22].map(|row| ui.lines()[row].trim().to_string());
     assert_eq!(rows.join(" "), why);
 }
 
@@ -207,7 +207,7 @@ fn drafts_of_another_account_are_told_once() {
     let account = cruisectl::domain::JiraAccount {
         site: "shop.example".into(),
         email: "me@shop.example".into(),
-        board: 7,
+        board: BoardId::Jira(7),
     };
     let data = |elsewhere| {
         let mut data = snapshot();
@@ -285,7 +285,7 @@ fn the_engine_can_be_restarted_wherever_text_is_typed() {
     let mut ui = form();
     ui.keys("Pay");
     tick(&mut ui, 1);
-    ui.app.on_disconnect();
+    ui.app.on_message(ToUi::Bye);
     let text = "The engine stopped. Press Ctrl+r to restart it.";
     assert_eq!(ui.bottom().trim(), text);
     // It isn't a command and text at once.
@@ -299,14 +299,14 @@ fn the_engine_can_be_restarted_wherever_text_is_typed() {
         let mut ui = form();
         ui.keys("Pay");
         if open == "x" {
-            ui.app.on_disconnect();
+            ui.app.on_message(ToUi::Bye);
             ui.ctrl('x');
             assert!(ui.shows("Throw this story away?"));
         } else {
             ui.key(TAB);
             ui.key(TAB);
             ui.key(ENTER);
-            ui.app.on_disconnect();
+            ui.app.on_message(ToUi::Bye);
         }
         assert_eq!(ui.bottom().trim(), text, "{open}");
         assert_eq!(ui.ctrl('r'), [Effect::RestartEngine], "{open}");
@@ -431,7 +431,7 @@ fn a_late_question_before_throwing_away_goes_with_its_account() {
     let other = JiraAccount {
         site: "other.example".into(),
         email: "alex@shop.example".into(),
-        board: 7,
+        board: BoardId::Jira(7),
     };
     let data = Snapshot {
         account: Some(other),

@@ -14,10 +14,14 @@ mod list;
 mod log;
 pub mod looks;
 pub(super) mod new_story;
+pub(super) mod new_there;
 mod pipelines;
 pub(super) mod post;
 pub(super) mod prompt;
+pub mod proof;
 pub(in crate::ui) mod queue;
+pub(super) mod report;
+pub(super) mod slides;
 pub(super) mod start_agent;
 mod table;
 pub(in crate::ui) mod words;
@@ -69,15 +73,16 @@ impl View<'_> {
     }
 }
 
-/// A sprint or the backlog, where the chosen stories can go.
+/// A column, a sprint or the backlog, where the chosen stories can go.
 pub struct Way {
     /// What a list to choose from says about it.
     pub label: String,
+    /// What the user chooses by. If it changes, the choice is out of date.
     pub name: String,
     pub action: Action,
 }
 
-/// The part between the header and the message line.
+/// The part between the first two rows and the message line.
 ///
 /// Screens hold only their own state, such as the cursor. They get the newest
 /// snapshot with every call and never see a missing one.
@@ -96,7 +101,7 @@ pub trait Screen {
     fn draw(&self, frame: &mut Frame, area: Rect, view: &View);
 
     /// Runs a command. The app keeps `CommandPrompt`, `Filter`, `Help`, `Show`,
-    /// `Sync`, `Undo`, `Quit`, `Shutdown` and `NotReady` for itself, and `Open`
+    /// `Sync`, `Undo`, `Quit` and `Shutdown` for itself, and `Open`
     /// if [`current`](Self::current) names an item. For a key without a use,
     /// leave [`notice`](words::notice) as the answer.
     fn on_cmd(&mut self, cmd: Cmd, snapshot: &Snapshot) -> Vec<Effect>;
@@ -110,9 +115,19 @@ pub trait Screen {
         Vec::new()
     }
 
-    /// The actions to list at the top, most important first. The app puts `Back`
+    /// The actions to list as hints, most important first. The app puts `Back`
     /// before them, and `Open` behind `Filter` if there is an item to open.
     fn available(&self, snapshot: &Snapshot) -> Vec<Cmd>;
+
+    /// What `Back` does now, if it doesn't lead back.
+    fn name_of_back(&self) -> Option<&'static str> {
+        None
+    }
+
+    /// Whether `Back` still has something to do on this screen.
+    fn ends_something(&self) -> bool {
+        self.name_of_back().is_some()
+    }
 
     /// Called with every character typed after `/`, and with an empty text to
     /// clear the filter. The screen shows which filter is on.
@@ -150,15 +165,39 @@ pub trait Screen {
         None
     }
 
+    /// Whether a filter is on, and the cursor can go from match to match.
+    fn has_match(&self, _snapshot: &Snapshot) -> bool {
+        false
+    }
+
     /// What the cursor is on if nobody knows whether it was made, which
     /// [`Cmd::Approve`] settles for the user.
     fn doubt(&self, _snapshot: &Snapshot) -> Option<Doubt> {
         None
     }
 
-    /// The sprints and the backlog, as far as the chosen stories can go there.
-    fn ways(&self, _snapshot: &Snapshot) -> Vec<Way> {
+    /// The places that [`Cmd::Status`] or [`Cmd::ToSprint`] offers, as far as the chosen
+    /// stories can go there.
+    fn ways(&self, _cmd: Cmd, _snapshot: &Snapshot) -> Vec<Way> {
         Vec::new()
+    }
+
+    /// The report of what was done has commands that no other screen knows.
+    fn report(&self) -> Option<&report::ReportScreen> {
+        None
+    }
+
+    fn report_mut(&mut self) -> Option<&mut report::ReportScreen> {
+        None
+    }
+
+    /// So have the slides for a demo.
+    fn slides(&self) -> Option<&slides::SlidesScreen> {
+        None
+    }
+
+    fn slides_mut(&mut self) -> Option<&mut slides::SlidesScreen> {
+        None
     }
 
     /// For stories that the mouse can drag here.
@@ -201,5 +240,7 @@ pub fn all() -> Vec<Page> {
         Page::new(ScreenId::Agents, "Agents", agents::screen()),
         Page::new(ScreenId::Queue, "Queue", queue::screen()),
         Page::new(ScreenId::Log, "Log", log::screen()),
+        Page::new(ScreenId::Report, "Report", report::screen()),
+        Page::new(ScreenId::Slides, "Slides", slides::screen()),
     ]
 }

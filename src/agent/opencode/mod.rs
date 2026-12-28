@@ -7,7 +7,6 @@
 //! nothing about the price of that. So we ask for the price of the whole conversation
 //! before and after a step.
 
-mod answer;
 mod command;
 mod company;
 mod events;
@@ -15,36 +14,47 @@ mod fault;
 mod home;
 mod key;
 mod live;
+mod local;
+mod only;
 mod service;
 mod session;
 mod start;
+mod terminal;
 
-use std::path::Path;
 use std::time::Duration;
 
 use jiff::Timestamp;
 use serde_json::Value;
 
+use super::agents::Known;
+use super::answer;
 use super::ending::micro_dollars;
-use super::program::{Call, Program};
+use super::program::Program;
 use super::words::Words;
 use super::{AgentEnd, PriceOf, Rights, Sign, StepJob};
 use crate::domain::work::{LimitKind, Spent, StepEnd, Yield};
-pub(super) use command::{environment, key_from, session_of};
-pub(super) use company::COMPANY;
+use command::{environment, session_of};
 #[cfg(test)]
 pub(super) use company::FORBIDDEN;
 use fault::Fault;
-pub(super) use home::{KEY, login_command, tidy_up};
-pub(super) use service::Service;
+use home::KEY;
+pub(super) use local::Local;
+use local::Source;
+pub use local::{local_model, quiet_here};
+use only::NO_OTHERS;
+use service::Service;
 use session::Total;
-pub(super) use start::OpenStep;
+
+pub(super) const KNOWN: Known = Known {
+    terminal: &terminal::Terminal,
+    agent: Ok(&start::OpenCodeAgent),
+};
 
 const NAME: &str = "OpenCode";
 
 /// What a step has used up as its conversation says it, with the summaries.
 #[derive(Clone, Copy)]
-pub(super) enum Count {
+enum Count {
     Unknown,
     /// It may have paid for something that it could not save any more.
     AtLeast(Total),
@@ -99,7 +109,8 @@ impl OpenCode {
         let model = job.choice.model.clone();
         let model = model.ok_or_else(|| format!("The settings name no model for {NAME}"))?;
         let service = Service::of(&model)?;
-        let dollars = job.limits.dollars;
+        // A model on this computer costs nothing, so no money can be too little for it.
+        let dollars = job.limits.dollars.filter(|_| !service.is_local());
         Ok(Self {
             now: Timestamp::now,
             rights: job.rights,
@@ -132,7 +143,7 @@ impl OpenCode {
     }
 
     /// What the whole step has used up, once nothing of it runs any more.
-    pub fn count(&mut self, count: Count) {
+    fn count(&mut self, count: Count) {
         self.count = count;
     }
 
@@ -144,7 +155,7 @@ impl OpenCode {
             return StepEnd::Limit(limit);
         }
         if let Some(fault) = &self.fault {
-            return fault.end();
+            return fault.end(&self.service);
         }
         let with_code = code
             .map(|code| format!(" (exit code {code})"))
@@ -198,21 +209,22 @@ impl OpenCode {
             && self.ended_turns == self.turns
             && all.is_some_and(has_all);
         let tokens = total.map(|total| total.tokens);
+        let (micro_dollars, is_price_complete) = if self.service.is_local() {
+            (Some(0), true)
+        } else {
+            (self.micro_dollars.max(all), is_complete)
+        };
         Spent {
             seconds: took.as_secs(),
             turns: self.has_answered.then_some(self.turns),
             tokens: self.tokens.max(tokens.filter(|tokens| *tokens > 0)),
-            micro_dollars: self.micro_dollars.max(all),
-            is_price_complete: is_complete,
+            micro_dollars,
+            is_price_complete,
         }
     }
 }
 
 impl Program for OpenCode {
-    fn command(&self, job: &StepJob, home: &Path) -> Call {
-        command::command(self, job, home)
-    }
-
     fn read(&mut self, line: &[u8]) -> Vec<Sign> {
         events::read(self, line)
     }

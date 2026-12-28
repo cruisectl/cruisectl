@@ -64,6 +64,7 @@ impl Tab {
     }
 
     /// Closes all panes but the focused one.
+    #[cfg(test)]
     #[must_use]
     pub fn only(&self) -> Self {
         Self::new(&self.name, self.focused)

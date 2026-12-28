@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 
 use jiff::Timestamp;
 
-use super::{Check, CheckState, Gap, Pr, PrId, Run, RunState, Snapshot, newest};
+use super::{Check, CheckState, Gap, Job, Need, Pr, PrId, Run, RunState, Snapshot, newest};
 
 /// Repo, series and branch.
 type Series<'a> = (&'a str, &'a str, &'a str);
@@ -84,43 +84,158 @@ impl<'a> RunIndex<'a> {
     }
 
     fn others_of(&self, pr: &Pr, mut checks: Vec<Check>) -> Vec<Check> {
-        let known: HashSet<u64> = self.runs_of(pr).map(|run| run.id).collect();
-        checks.retain(|check| !check.run.is_some_and(|run| known.contains(&run)));
+        let known = self.known_ids(pr);
+        checks.retain(|check| !is_of_known_run(check, &known));
         checks
+    }
+
+    fn known_ids(&self, pr: &Pr) -> HashSet<u64> {
+        self.runs_of(pr).map(|run| run.id).collect()
     }
 
     /// The state of each job of a pull request that counts, and of its other checks,
     /// with the time of its run. Whoever says how the checks stand asks here, so that
     /// no two places disagree.
     pub fn check_states(&self, pr: &Pr) -> Vec<(RunState, Option<Timestamp>)> {
+        self.states(pr, |_| true)
+    }
+
+    /// Only of its newest commit. The failure of an older one counts elsewhere until the same
+    /// workflow has ended again.
+    pub fn newest_check_states(&self, pr: &Pr) -> Vec<(RunState, Option<Timestamp>)> {
+        self.states(pr, |run| run.head == pr.head)
+    }
+
+    /// The same with their names, for whoever has to say which of them it is.
+    pub fn newest_checks(&self, pr: &Pr) -> Vec<CountedCheck> {
         let checks = newest(pr.checks.clone());
+        let all = self.counted(pr, &checks, |run| run.head == pr.head);
+        all.into_iter()
+            .map(|(one, _)| one.with_name(&checks))
+            .collect()
+    }
+
+    fn states(&self, pr: &Pr, counts: impl Fn(&Run) -> bool) -> Vec<(RunState, Option<Timestamp>)> {
+        let checks = newest(pr.checks.clone());
+        let all = self.counted(pr, &checks, counts).into_iter();
+        all.map(|(one, state)| (state, one.at())).collect()
+    }
+
+    fn counted<'b>(
+        &self,
+        pr: &Pr,
+        checks: &'b [Check],
+        counts: impl Fn(&Run) -> bool,
+    ) -> Vec<(Counted<'b>, RunState)>
+    where
+        'a: 'b,
+    {
         let (runs, _) = self.sorted_runs_of(pr);
-        let of_runs = runs.into_iter().flat_map(|run| {
-            let jobs = run.known_jobs().iter().map(|job| job.state);
-            let mut states: Vec<_> = jobs.collect();
+        let runs = runs.into_iter().filter(|run| counts(run));
+        let of_runs = runs.flat_map(|run| {
+            let jobs = run.known_jobs().iter();
+            let jobs = jobs.map(|job| (Counted::Job(run, job), job.state));
+            let mut all: Vec<_> = jobs.collect();
             // Many jobs are only read once somebody looks at their run. What counts
             // must not depend on that, and the pull request names them too.
-            if states.is_empty() {
+            if all.is_empty() {
                 let own = checks.iter().filter(|check| is_job_of(check, run));
-                states = own.map(|check| check.state.into()).collect();
+                let own = own.map(|check| (Counted::JobOf(run, check), check.state.into()));
+                all = own.collect();
             }
             // The run counts as a job itself if none of them says how it stands. Jobs
             // are only listed once they exist.
-            if !states.iter().any(|job| is_told_by(run.state, *job)) {
-                states.push(run.state);
+            if !all.iter().any(|(_, job)| is_told_by(run.state, *job)) {
+                all.push((Counted::Run(run), run.state));
             }
-            states.into_iter().map(|state| (state, Some(run.at)))
+            all
         });
-        let mut states: Vec<_> = of_runs.collect();
-        let others = self.others_of(pr, checks).into_iter();
-        states.extend(others.map(|check| (check.state.into(), check.at)));
-        states
+        let known = self.known_ids(pr);
+        let others = checks.iter();
+        let others = others.filter(|check| !is_of_known_run(check, &known));
+        let others = others.map(|check| (Counted::Other(check), check.state.into()));
+        of_runs.chain(others).collect()
     }
 
     pub fn has_failed_checks(&self, pr: &Pr) -> bool {
         let states = self.check_states(pr);
         states.iter().any(|(state, _)| state.has_failed())
     }
+}
+
+/// A job or another check that counts.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CountedCheck {
+    /// That of the workflow, if none of its jobs says how it stands.
+    pub name: String,
+    pub workflow: Option<String>,
+    pub state: RunState,
+    pub need: Need,
+    /// When it or its run started.
+    pub at: Option<Timestamp>,
+    /// Only a run that the snapshot has.
+    pub run: Option<u64>,
+    pub job: Option<u64>,
+    /// Its page, if it is of no such run.
+    pub url: Option<String>,
+}
+
+/// Where it is known from that a check counts.
+enum Counted<'b> {
+    Job(&'b Run, &'b Job),
+    /// A job of the run that only the pull request names.
+    JobOf(&'b Run, &'b Check),
+    /// No job says how the run stands.
+    Run(&'b Run),
+    Other(&'b Check),
+}
+
+impl Counted<'_> {
+    fn at(&self) -> Option<Timestamp> {
+        match self {
+            Self::Job(run, _) | Self::JobOf(run, _) | Self::Run(run) => Some(run.at),
+            Self::Other(check) => check.at,
+        }
+    }
+
+    /// Only the `checks` of the pull request tell whether a merge needs it.
+    fn with_name(&self, checks: &[Check]) -> CountedCheck {
+        let of_run = |run: &Run, name: &str, state, need, job| CountedCheck {
+            name: name.into(),
+            workflow: Some(run.workflow.clone()),
+            state,
+            need,
+            at: self.at(),
+            run: Some(run.id),
+            job,
+            url: None,
+        };
+        match self {
+            Self::Job(run, job) => {
+                let same = checks.iter().find(|check| check.job == Some(job.id));
+                let need = same.map_or(Need::Unknown, |check| check.need);
+                of_run(run, &job.name, job.state, need, Some(job.id))
+            }
+            Self::JobOf(run, check) => {
+                of_run(run, &check.name, check.state.into(), check.need, check.job)
+            }
+            Self::Run(run) => of_run(run, &run.workflow, run.state, Need::Unknown, None),
+            Self::Other(check) => CountedCheck {
+                name: check.name.clone(),
+                workflow: check.workflow.clone(),
+                state: check.state.into(),
+                need: check.need,
+                at: self.at(),
+                run: None,
+                job: check.job,
+                url: check.url.clone(),
+            },
+        }
+    }
+}
+
+fn is_of_known_run(check: &Check, known: &HashSet<u64>) -> bool {
+    check.run.is_some_and(|run| known.contains(&run))
 }
 
 /// Whether the check is a job of the run, at the attempt that is known. GitHub doesn't

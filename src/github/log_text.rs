@@ -4,7 +4,7 @@ use std::borrow::Cow;
 
 use jiff::Timestamp;
 
-use crate::clean::clean;
+use crate::clean::{clean, clean_but_tabs};
 use crate::domain::{LineKind, LogLine, Row};
 
 #[cfg(test)]
@@ -19,7 +19,7 @@ const MAX_BYTES: usize = 64 * 1024;
 const MAX_TIME: usize = 40;
 /// Of a text that keeps its lines.
 const MAX_TEXT_LINES: usize = 100;
-const CUT_MARK: &str = " [cut]";
+const CUT_MARK: &str = LogLine::CUT;
 const BYTE_ORDER_MARK: &[u8] = b"\xef\xbb\xbf";
 
 /// All lines, or the last [`MAX_LINES`]: a job ends soon after it failed.
@@ -109,9 +109,7 @@ pub(super) fn tidy(line: &str) -> String {
 /// The same for a line of code, which keeps its tabs. It is cut only after
 /// [`Row::MOST`] characters, so that the mark can be told from code.
 pub(crate) fn tidy_code(line: &str) -> String {
-    let text = without_codes(line);
-    let parts: Vec<String> = text.split('\t').map(clean).collect();
-    let mut text = parts.join("\t");
+    let mut text = clean_but_tabs(&without_codes(line));
     if let Some((end, _)) = text.char_indices().nth(Row::MOST) {
         text.truncate(end);
         text.push_str(CUT_MARK);

@@ -4,17 +4,17 @@
 //! at all, only the key for the one service that it uses, as a file that it can't change.
 //! There is nothing to take back from it: a key is never renewed.
 
-use std::fs::{self, TryLockError};
+use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
 
-use uuid::Uuid;
-
 use super::key;
-use crate::agent::copy::{delete, digest, lock_file};
+use crate::agent::copy::{delete, digest};
+use crate::agent::had;
 use crate::agent::home::{Folders, HomeError, LOGIN, make_file, make_folder, prepare};
-use crate::agent::leak::{self, Values};
-use crate::agent::plain::{self, is_file_with_text};
+use crate::agent::leak::{self, LoginValues};
+use crate::agent::plain;
+use crate::agent::steps;
 use crate::ai::Program;
 use crate::domain::work::{Conversation, WorkId};
 use crate::files;
@@ -51,9 +51,9 @@ pub(in crate::agent) struct StepHome {
     folders: Folders,
     folder: PathBuf,
     _lock: HomeLock,
-    service: &'static str,
-    /// Tells the key from another one.
-    used: String,
+    /// The service of the key, and what tells the key from another one. A model on this
+    /// computer needs none.
+    used: Option<(&'static str, String)>,
 }
 
 impl StepHome {
@@ -61,56 +61,50 @@ impl StepHome {
     /// meanwhile, so that one that didn't work was only an old one.
     pub fn close(self) -> bool {
         delete(&self.folder);
+        let Some((service, used)) = self.used else {
+            return false;
+        };
         let logins = plain::read(&self.folders.login.join(LOGIN));
-        let now = logins
-            .ok()
-            .and_then(|logins| key::find(&logins, self.service));
-        now.is_some_and(|key| digest(key.as_bytes()) != self.used)
+        let now = logins.ok().and_then(|logins| key::find(&logins, service));
+        now.is_some_and(|key| digest(key.as_bytes()) != used)
     }
 }
 
-/// Prepares a home for one step of this conversation, with the key. This reads and writes
-/// files, and it can wait a moment for another one. The values are those that no result
-/// may hold. What a company has set in its folder counts for an agent as well.
+/// Prepares a home for one step of this conversation, with the key for this service, if it
+/// needs one. This reads and writes files, and it can wait a moment for another one. The
+/// values are those that no result may hold. What a company has set in its folder counts
+/// for an agent as well.
 pub(super) fn open(
     data_dir: &Path,
     work: &WorkId,
     conversation: Conversation,
-    service: &'static str,
+    service: Option<&'static str>,
     company: PathBuf,
-) -> Result<(AgentHome, StepHome, Values), HomeError> {
+) -> Result<(AgentHome, StepHome, LoginValues), HomeError> {
     let folders = prepare(data_dir, Program::OpenCode)?;
     let all = folders.lock()?;
-    tidy(&folders)?;
+    steps::tidy(&folders)?;
     take_new_login(&folders)?;
-    let logins = plain::read(&folders.login.join(LOGIN));
-    let logins = logins.map_err(|_| HomeError::NoLogin)?;
-    let key = key::find(&logins, service).ok_or(HomeError::NoKey(service))?;
-    // One that doesn't look like a key could not be found in a result later.
-    let values = leak::one(&key).ok_or(HomeError::NoKey(service))?;
+    let key = service.map(|service| key_for(&folders, service));
+    let key = key.transpose()?;
+    let (key, values) = key.unzip();
+    let values = values.unwrap_or_default();
+    had::note(&folders, work, &values)?;
     let own = folders.own(work, conversation.id);
     begin_or_go_on(&own, conversation)?;
-
-    let folder = folders.steps.join(Uuid::new_v4().to_string());
-    let home = folder.join("home");
-    if home.to_string_lossy().contains('}') {
+    if key.is_some() && folders.steps.to_string_lossy().contains('}') {
         let why = "OpenCode can't use a key in a folder with a } in its name.";
         return Err(HomeError::Unusable(why.into()));
     }
-    create_private_dir(&home)?;
-    let lock = lock_file(&folder)?;
-    lock.try_lock()
-        .map_err(|_| io::Error::other("a new folder is locked"))?;
-    let lock = HomeLock::new(lock);
+    let (folder, lock) = steps::begin(&folders)?;
     drop(all);
     let step = StepHome {
         folders,
         folder,
         _lock: lock.clone(),
-        service,
-        used: digest(key.as_bytes()),
+        used: service.zip(key.as_ref().map(|key| digest(key.as_bytes()))),
     };
-    match fill(&step.folder, &key, own) {
+    match fill(&step.folder, key.as_deref(), own) {
         Ok(home) => {
             let home = AgentHome {
                 lock: Some(lock),
@@ -126,17 +120,30 @@ pub(super) fn open(
     }
 }
 
-fn fill(folder: &Path, key: &str, own: PathBuf) -> io::Result<AgentHome> {
-    let home = folder.join("home");
-    files::create(&folder.join(KEY), key)?;
-    make_file(&home.join(KEY))?;
+fn key_for(folders: &Folders, service: &'static str) -> Result<(String, LoginValues), HomeError> {
+    let logins = plain::read(&folders.login.join(LOGIN));
+    let logins = logins.map_err(|_| HomeError::NoLogin)?;
+    let key = key::find(&logins, service).ok_or(HomeError::NoKey(service))?;
+    // One that doesn't look like a key could not be found in a result later.
+    let values = leak::one(&key).ok_or(HomeError::NoKey(service))?;
+    Ok((key, values))
+}
+
+fn fill(folder: &Path, key: Option<&str>, own: PathBuf) -> io::Result<AgentHome> {
+    let home = folder.join(steps::HOME);
+    let mut fixed = Vec::new();
+    if let Some(key) = key {
+        files::create(&folder.join(KEY), key)?;
+        make_file(&home.join(KEY))?;
+        fixed.push((KEY, folder.join(KEY)));
+    }
     for name in FRESH.into_iter().chain([CONVERSATION, SETTINGS]) {
         make_folder(&home.join(name))?;
     }
     Ok(AgentHome {
         own: vec![(CONVERSATION, own)],
         empty: vec![SETTINGS],
-        fixed: vec![(KEY, folder.join(KEY))],
+        fixed,
         ..AgentHome::new(home)
     })
 }
@@ -166,43 +173,26 @@ fn begin_or_go_on(own: &Path, conversation: Conversation) -> Result<(), HomeErro
 
 /// Moves a new login of the user to its place. The lock has to be held.
 fn take_new_login(folders: &Folders) -> io::Result<()> {
-    let new = folders.sign_in.join(LOGIN);
-    // The program may still be writing it.
-    let is_there = is_file_with_text(&new);
-    if is_there && plain::read(&new).is_ok_and(|logins| key::is_complete(&logins)) {
+    if let Some((new, _)) = new_logins(folders) {
         fs::rename(new, folders.login.join(LOGIN))?;
     }
     Ok(())
 }
 
-/// Deletes the homes of steps that nobody ended, such as after a crash. They have a key.
-pub(in crate::agent) fn tidy_up(folders: &Folders) -> io::Result<()> {
-    let _all = folders.lock()?;
-    tidy(folders)
+/// The file of the logins that wait for the next agent, and what is in it.
+fn new_logins(folders: &Folders) -> Option<(PathBuf, Vec<u8>)> {
+    let new = folders.sign_in.join(LOGIN);
+    let logins = plain::read(&new).ok()?;
+    // The program may still be writing it.
+    key::is_complete(&logins).then_some((new, logins))
 }
 
-/// The lock has to be held. What can't be deleted holds nobody up, and is tried again.
-fn tidy(folders: &Folders) -> io::Result<()> {
-    for entry in folders.steps.read_dir()? {
-        let folder = entry?.path();
-        match is_running(&folder) {
-            Ok(true) => {}
-            Ok(false) => delete(&folder),
-            Err(error) => {
-                tracing::warn!("could not look at the home of a step: {}", error.kind());
-            }
-        }
-    }
-    Ok(())
-}
-
-fn is_running(folder: &Path) -> io::Result<bool> {
-    if !folder.symlink_metadata()?.is_dir() {
-        return Ok(false);
-    }
-    match lock_file(folder)?.try_lock() {
-        Ok(()) => Ok(false),
-        Err(TryLockError::WouldBlock) => Ok(true),
-        Err(TryLockError::Error(error)) => Err(error),
-    }
+/// Whether the next agent would get a key for this service. Nobody has tried whether it works.
+pub(super) fn finds_key(folders: &Folders, service: &str) -> bool {
+    let logins = match new_logins(folders) {
+        Some((_, logins)) => Ok(logins),
+        None => plain::read(&folders.login.join(LOGIN)),
+    };
+    let key = logins.ok().and_then(|logins| key::find(&logins, service));
+    key.is_some_and(|key| leak::one(&key).is_some())
 }

@@ -8,6 +8,7 @@ use cruisectl::ui::app::Effect;
 use uuid::Uuid;
 
 use super::detail_support::*;
+use super::split_support::Split;
 use super::support::*;
 
 fn agents(snapshot: Snapshot, size: (u16, u16)) -> Ui {
@@ -217,7 +218,7 @@ fn account(site: &str, email: &str) -> JiraAccount {
     JiraAccount {
         site: site.into(),
         email: email.into(),
-        board: 7,
+        board: cruisectl::domain::BoardId::Jira(7),
     }
 }
 
@@ -265,4 +266,244 @@ fn a_session_of_another_login_says_whose_it_is_and_belongs_to_its_story() {
     );
     ui.keys("gs");
     assert!(ui.shows("1 Overview"), "{}", ui.text());
+}
+
+/// Two agents ask, so the first row belongs to the wrong one for one of their stories.
+fn two_ask() -> Snapshot {
+    with(|s| {
+        for number in [151, 148] {
+            let text = format!("A question about PAY-{number}?");
+            session_in(s, number).state = SessionState::Waiting(Why::asks(&text));
+        }
+    })
+}
+
+/// The tab of the agent on the page of its story, from the board.
+fn agent_of(ui: &mut Ui, number: u32) {
+    ui.command(":board");
+    ui.keys(&format!("/PAY-{number}"));
+    ui.key(ENTER);
+    ui.key(ENTER);
+    ui.keys("3");
+    let hints = ui.hints();
+    let step = " ga Go to the terminals   ";
+    assert!(hints.starts_with(step), "{}", ui.text());
+}
+
+fn is_at(ui: &mut Ui, number: u32, other: u32) {
+    let question = |number| format!("A question about PAY-{number}?");
+    assert!(ui.shows(&question(number)), "{number}: {}", ui.text());
+    assert!(!ui.shows(&question(other)), "{number}: {}", ui.text());
+    assert!(ui.hints().starts_with(" i Answer it   "), "{}", ui.hints());
+    let effects = ui.keys("i");
+    drop(effects);
+    let opened = ui
+        .app
+        .on_tick(now())
+        .into_iter()
+        .find_map(|effect| match effect {
+            Effect::Send(ToEngine::Open { session, .. }) => Some(session),
+            _ => None,
+        });
+    let mut s = two_ask();
+    assert_eq!(opened, Some(session_in(&mut s, number).id));
+}
+
+/// Else the user would answer the wrong one, and a yes can run a command.
+#[test]
+fn from_a_story_the_agents_open_at_its_own() {
+    for (number, other) in [(151, 148), (148, 151)] {
+        for is_click in [false, true] {
+            let mut ui = Ui::showing(two_ask());
+            agent_of(&mut ui, number);
+            if is_click {
+                ui.click("ga Go to");
+            } else {
+                ui.command(":agents");
+            }
+            is_at(&mut ui, number, other);
+        }
+    }
+}
+
+#[test]
+fn from_a_story_its_agent_is_found_behind_a_filter_and_behind_another_terminal() {
+    let mut ui = Ui::showing(two_ask());
+    ui.command(":agents");
+    ui.keys("/PAY-151");
+    ui.key(ENTER);
+    agent_of(&mut ui, 148);
+    ui.command(":agents");
+    is_at(&mut ui, 148, 151);
+
+    // The terminal of the other one is open.
+    let mut ui = Ui::showing(two_ask());
+    ui.command(":agents");
+    ui.keys("/PAY-151");
+    ui.key(ENTER);
+    ui.key(ENTER);
+    agent_of(&mut ui, 148);
+    ui.command(":agents");
+    is_at(&mut ui, 148, 151);
+}
+
+#[test]
+fn from_a_story_beside_the_agents_the_list_comes_back_at_its_own() {
+    let mut ui = Ui::showing(two_ask());
+    ui.size = (160, 45);
+    ui.command(":agents");
+    let window = |ui: &mut Ui, key: &str| {
+        ui.ctrl('w');
+        ui.keys(key);
+        ui.buffer();
+    };
+    window(&mut ui, "v");
+    ui.keys("ggj");
+    ui.key(ENTER);
+    // In the other pane, the cursor of the list goes to the other agent.
+    window(&mut ui, "l");
+    ui.keys("gg");
+    assert!(ui.shows("A question about PAY-151?"), "{}", ui.text());
+    window(&mut ui, "h");
+    ui.keys("gs");
+    assert!(ui.shows("1 Overview"), "{}", ui.text());
+    assert!(ui.shows("PAY-148  "), "{}", ui.text());
+    ui.command(":agents");
+    is_at(&mut ui, 148, 151);
+}
+
+#[test]
+fn from_a_story_whose_terminal_is_open_it_stays_open() {
+    let mut ui = Ui::showing(two_ask());
+    ui.command(":agents");
+    ui.keys("/PAY-148");
+    ui.key(ENTER);
+    ui.key(ENTER);
+    let before = ui.text();
+    assert!(!ui.shows("Needs you"), "{before}");
+    agent_of(&mut ui, 148);
+    ui.command(":agents");
+    assert_eq!(ui.text(), before);
+}
+
+/// The list or the terminal of PAY-148 on the left, and the one of PAY-151 on the right, where
+/// the user is.
+fn beside_another(shows_own: bool) -> Split {
+    let mut ui = Ui::showing(two_ask());
+    ui.size = (160, 45);
+    let mut split = Split::of(ui);
+    split.window("v");
+    if shows_own {
+        split.keys("ggj");
+        split.key(ENTER);
+    }
+    split.window("l");
+    split.keys("gg");
+    split.key(ENTER);
+    split
+}
+
+/// Nobody wants to arrange their panes again after each look at a story.
+#[test]
+fn from_a_story_no_pane_changes_if_the_list_or_its_agent_is_there() {
+    for shows_own in [false, true] {
+        let mut split = beside_another(shows_own);
+        let left = if shows_own {
+            "copilot on PAY-148"
+        } else {
+            "Sessions"
+        };
+        let are_both_there = |split: &Split| {
+            let titles = split.ui.lines().swap_remove(1);
+            let (left, right) = (titles.find(left), titles.find("claude on PAY-151"));
+            left.is_some() && right.is_some() && left < right
+        };
+        assert!(are_both_there(&split), "{}", split.ui.text());
+        agent_of(&mut split.ui, 148);
+        split.ui.command(":agents");
+        split.tick();
+        assert!(are_both_there(&split), "{}", split.ui.text());
+        let hints = split.ui.hints();
+        if shows_own {
+            assert!(hints.starts_with(" i Type   "), "{hints}");
+        } else {
+            assert!(hints.starts_with(" i Answer it   "), "{hints}");
+            split.key(ENTER);
+        }
+        // Now both terminals are there, and the keys go to the own one.
+        split.keys("i");
+        split.told();
+        split.keys("yes");
+        let mut data = two_ask();
+        let own = session_in(&mut data, 148).id;
+        let typed: Vec<_> = split.told().iter().filter_map(receiver).collect();
+        assert!(
+            !typed.is_empty() && typed.iter().all(|id| *id == own),
+            "{typed:?}"
+        );
+    }
+}
+
+fn receiver(message: &ToEngine) -> Option<Uuid> {
+    match message {
+        ToEngine::Input { session, .. } => Some(*session),
+        _ => None,
+    }
+}
+
+#[test]
+fn from_a_story_its_terminal_is_found_in_another_tab() {
+    let mut split = Split::of(Ui::showing(two_ask()));
+    split.keys("ggj");
+    split.key(ENTER);
+    split.window("t");
+    split.keys("gg");
+    split.key(ENTER);
+    agent_of(&mut split.ui, 148);
+    split.ui.command(":agents");
+    split.tick();
+    let hints = split.ui.hints();
+    assert!(hints.starts_with(" i Type   "), "{}", split.ui.text());
+    split.keys("i");
+    split.told();
+    split.keys("y");
+    let mut data = two_ask();
+    let own = session_in(&mut data, 148).id;
+    let typed: Vec<_> = split.told().iter().filter_map(receiver).collect();
+    assert_eq!(typed, [own], "{}", split.ui.text());
+}
+
+/// Only who goes to the agents wants to see that one.
+#[test]
+fn a_shell_from_a_story_leaves_the_filter_of_the_agents() {
+    let mut split = Split::of(Ui::showing(two_ask()));
+    split.keys("/PAY-151");
+    split.key(ENTER);
+    assert!(split.ui.shows("1 shown"), "{}", split.ui.text());
+    agent_of(&mut split.ui, 148);
+    let effects = split.ui.command(":shell");
+    split.take(effects);
+    split.tick();
+    split.ctrl('q');
+    split.ui.command(":agents");
+    split.tick();
+    assert!(split.ui.shows("1 shown"), "{}", split.ui.text());
+}
+
+/// Somebody looks something up in a story and goes back to what they had open.
+#[test]
+fn a_story_whose_agent_is_over_changes_nothing_about_the_agents() {
+    let mut data = two_ask();
+    session_in(&mut data, 148).state = SessionState::Finished;
+    let mut ui = Ui::showing(data);
+    ui.command(":agents");
+    // Below them, the way back to the story is new.
+    let agents = |ui: &Ui| ui.lines()[..ui.lines().len() - 1].to_vec();
+    let before = agents(&ui);
+    ui.command(":board");
+    ui.keys("/PAY-148");
+    ui.key(ENTER);
+    ui.key(ENTER);
+    ui.command(":agents");
+    assert_eq!(agents(&ui), before);
 }

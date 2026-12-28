@@ -38,6 +38,7 @@ pub(super) fn none() -> Talk {
         has_pending_review: false,
         is_cut: false,
         is_refused: false,
+        for_others: Vec::new(),
     }
 }
 
@@ -73,8 +74,11 @@ pub(super) fn remark(author: Person, at: Timestamp, text: &str) -> Remark {
         id: RemarkId(String::new()),
         author,
         from_ai: false,
+        is_bot: false,
+        edited_by: None,
         kind: RemarkKind::Thread,
         at,
+        sent: None,
         edited: None,
         text: text.into(),
         is_cut: false,
@@ -146,6 +150,8 @@ pub(super) fn below(remark: Remark, kind: ThreadKind) -> Thread {
 fn from_ai(thread: Thread) -> Thread {
     let remarks = thread.remarks.into_iter().map(|remark| Remark {
         from_ai: true,
+        is_bot: true,
+        edited_by: None,
         ..remark
     });
     Thread {

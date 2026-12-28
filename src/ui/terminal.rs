@@ -1,7 +1,9 @@
 //! Runs the [`App`] in the real terminal, and puts the terminal back in order
 //! however it ends.
 
+mod asking;
 mod editing;
+mod kind;
 mod late;
 mod lifecycle;
 mod outer;
@@ -9,8 +11,7 @@ mod pace;
 mod parked;
 mod write;
 
-use std::ffi::OsStr;
-use std::io::{self, BufWriter, stdout};
+use std::io::{self, BufWriter, Stdout, stdout};
 use std::mem::ManuallyDrop;
 use std::ops::RangeInclusive;
 use std::sync::Arc;
@@ -27,14 +28,16 @@ use ratatui::backend::{Backend, CrosstermBackend};
 use super::app::{App, Effect, Scene};
 use super::editor::{Edited, Editor, What};
 use super::inbox::{Receiver, Sender};
-use super::theme::Theme;
+use super::saving::{NewFile, SavedFile};
 use crate::protocol::ToUi;
+pub use asking::{can_ask, for_questions};
 use editing::Gate;
 use late::Late;
-use lifecycle::{ALONE, Modes, Session, end_program, listen_for_signals};
-pub use lifecycle::{end_on_ctrl_c, end_on_panic, ends_on_ctrl_c};
+use lifecycle::{ALONE, Modes, Session, listen_for_signals};
+pub use lifecycle::{end_on_ctrl_c, end_on_panic, end_program, ends_on_ctrl_c};
 use pace::{Pace, next};
 use parked::Parked;
+pub(crate) use write::copy;
 
 /// The age of the data changes even if nothing else does.
 const REDRAW: Duration = Duration::from_secs(1);
@@ -68,12 +71,21 @@ pub enum Input {
     LateEngine,
     /// This address could not be opened.
     NoBrowser(String),
+    /// What became of a file that the user wanted. The error is for the user.
+    Saved(Box<NewFile>, Result<SavedFile, String>),
     /// The arrangement of the panes could not be kept, and why.
     NotKept(String),
     /// The terminal can no longer be read.
     Broken(io::Error),
     /// The program was asked to end by a signal.
     Ended,
+}
+
+/// Zellij takes some keys for itself. A terminal that was started from there says the same,
+/// though nothing takes its keys.
+pub fn is_in_zellij() -> bool {
+    // It is 0 there.
+    env::var_os("ZELLIJ").is_some()
 }
 
 /// Shows the app until the user quits. Blocks the thread.
@@ -89,17 +101,13 @@ pub fn run(
     mut on_effect: impl FnMut(Effect),
 ) -> io::Result<()> {
     let app = app
-        .with_theme(theme(env::var_os("NO_COLOR").as_deref()))
         .with_time_zone(TimeZone::system())
-        // Zellij sets it to 0.
-        .in_zellij(env::var_os("ZELLIJ").is_some());
+        .in_zellij(is_in_zellij());
     // First, so that no signal can end the program before it cleans up.
     listen_for_signals(sender.clone(), ALONE, end_program)?;
     // Dropping it would write to a terminal that may be gone, which panics. The
     // session shows the cursor again.
-    let mut terminal = ManuallyDrop::new(Terminal::new(Parked::new(CrosstermBackend::new(
-        BufWriter::with_capacity(FRAME, stdout()),
-    )))?);
+    let mut terminal = ManuallyDrop::new(screen()?);
     let mouse = app.uses_mouse();
     let (_session, answers) = Session::start(mouse)?;
     for key in answers.typed {
@@ -112,7 +120,8 @@ pub fn run(
         mouse,
         exact_keys: answers.outer.has_exact_keys,
     };
-    let mut app = app.with_outer(answers.outer);
+    let theme = kind::theme(variable, &answers.outer.colors);
+    let mut app = app.with_theme(theme).with_outer(answers.outer);
     let mut drawn = None;
     let mut shape = None;
     let draw = |app: &App| {
@@ -131,6 +140,18 @@ pub fn run(
     });
     gate.leave();
     ended
+}
+
+type Screen = Terminal<Parked<CrosstermBackend<BufWriter<Stdout>>>>;
+
+fn screen() -> io::Result<Screen> {
+    let out = BufWriter::with_capacity(FRAME, stdout());
+    Terminal::new(Parked::new(CrosstermBackend::new(out)))
+}
+
+/// The value of a variable, also if it isn't valid text.
+fn variable(name: &str) -> Option<String> {
+    Some(env::var_os(name)?.to_string_lossy().into_owned())
 }
 
 /// Usually only what has changed is written. Another scene is written in full,
@@ -155,11 +176,6 @@ fn draw<B: Backend>(
         place.set(app.chosen_place());
     })?;
     Ok(())
-}
-
-/// See <https://no-color.org>: an empty value does not count.
-fn theme(no_color: Option<&OsStr>) -> Theme {
-    Theme::new(no_color.is_none_or(OsStr::is_empty))
 }
 
 /// Draws after every change and once a second.
@@ -265,6 +281,7 @@ pub(super) fn handle(app: &mut App, input: Input) -> io::Result<Vec<Effect>> {
         Input::NotRestarted(why) => app.on_failed_restart(&why),
         Input::LateEngine => app.on_late_engine(),
         Input::NoBrowser(address) => app.on_no_browser(&address),
+        Input::Saved(file, saved) => app.on_saved(*file, saved),
         Input::NotKept(why) => app.on_not_kept(&why),
         Input::Broken(error) => return Err(error),
         Input::Ended => {

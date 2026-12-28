@@ -5,8 +5,10 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use super::data;
+use crate::adf;
+use crate::domain::report::{Day, Hours, HoursSource};
 use crate::domain::{PostForm, PostKind, RichComment, StoryDetails, StoryKey, WorkDay};
-use crate::jira::{adf, opened, post_text};
+use crate::jira::{opened, post_text};
 use crate::ports::{LostPost, NewPost, NotPosted, OpenPost, PortError, Posted};
 
 /// Whose first answer gets lost, although the comment arrives.
@@ -28,6 +30,7 @@ struct Said {
 pub(super) struct Posts {
     said: Vec<Said>,
     marks: Vec<Uuid>,
+    hours: Vec<Hours>,
     has_lost: bool,
     has_changed: bool,
 }
@@ -59,7 +62,9 @@ impl Posts {
         let is_edit = matches!(kind, PostKind::Edit(_));
         let edited = other.filter(|_| is_edit);
         if edited.is_some_and(|comment| comment.author != data::me()) {
-            return Err(refused("You can only edit your own comments.".into()));
+            return Err(refused(
+                "You can only edit your own comments. Answer this one instead.".into(),
+            ));
         }
         let edited = edited.map(|comment| opened(&self.body(&story.key, comment)));
         Ok(OpenPost {
@@ -87,6 +92,12 @@ impl Posts {
                     post_text(&entry.text, &entry.people, None).map_err(refused)?;
                 }
                 self.marks.push(entry.mark);
+                self.hours.push(Hours {
+                    story: entry.key.clone(),
+                    day: Day::At(entry.started.timestamp()),
+                    minutes: entry.minutes,
+                    source: HoursSource::Jira,
+                });
                 return Ok(Posted::AsSaid);
             }
             NewPost::Comment(new) => {
@@ -124,6 +135,11 @@ impl Posts {
             return Err(PortError::NoAnswer(why.into()).into());
         }
         Ok(Posted::AsSaid)
+    }
+
+    /// The time that was logged.
+    pub fn hours(&self) -> &[Hours] {
+        &self.hours
     }
 
     pub fn has(&self, lost: &LostPost) -> bool {

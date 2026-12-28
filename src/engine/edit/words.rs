@@ -1,5 +1,6 @@
 //! What the engine says about an edit.
 
+use crate::clean::cut_after;
 use crate::domain::{Conflict, OpenStory, Replaced, SavedChange, StoryChange, TEXT, named, quoted};
 use crate::engine::text::{Label, one_line};
 
@@ -41,7 +42,8 @@ pub(super) fn label(story: &OpenStory, change: &StoryChange, is_undo: bool) -> L
             return format!("{name} changed");
         }
         let value = |values: &crate::domain::StoryValues| {
-            cut(&story.shown(id, values.get(id).unwrap_or(&serde_json::Value::Null)))
+            let value = values.get(id).unwrap_or(&serde_json::Value::Null);
+            cut_after(&story.shown(id, value), LONGEST_VALUE)
         };
         format!(
             "{name}: {} → {}",
@@ -74,13 +76,6 @@ impl Label {
             what: one_line(&what),
             ..self
         }
-    }
-}
-
-fn cut(text: &str) -> String {
-    match text.char_indices().nth(LONGEST_VALUE) {
-        Some((end, _)) => format!("{}…", &text[..end]),
-        None => text.into(),
     }
 }
 

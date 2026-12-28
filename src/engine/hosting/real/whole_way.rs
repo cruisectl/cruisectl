@@ -38,8 +38,11 @@ case "$*" in
     *'"readiness"'*)
         answer='{"readiness": "ready", "reason": "", "parts": [], "questions": []}' ;;
     *'"criteria"'*)
-        met='"answer": "met", "words": "The file says so", "proof": null'
-        findings='' earlier='' second="$met"
+        met() {
+            echo "\"answer\": \"met\", \"words\": \"The file says so\", \"proof\":
+                {\"kind\": \"change\", \"path\": \"src/cache.txt\", \"line\": $1, \"name\": null}"
+        }
+        findings='' earlier='' second=$(met 2)
         if ! grep -q forget src/cache.txt; then
             second='"answer": "not_met", "words": "Nothing clears it", "proof": null'
             findings='{"about": "code", "criterion": 2, "path": "src/cache.txt", "line": 1,
@@ -47,7 +50,7 @@ case "$*" in
         else
             earlier='{"number": 1, "now": "gone", "line": null, "words": "It is cleared"}'
         fi
-        answer="{\"criteria\": [{\"number\": 1, $met}, {\"number\": 2, $second}],
+        answer="{\"criteria\": [{\"number\": 1, $(met 1)}, {\"number\": 2, $second}],
             \"description\": \"fits\", \"findings\": [$findings], \"earlier\": [$earlier],
             \"checked\": [\"The cache\"]}" ;;
     *'"answers"'*)
@@ -67,7 +70,16 @@ case "$*" in
             "summary": "Lookups are kept for a while.", "sections": []}, "cannot": null}' ;;
     *'"steps"'*)
         answer='{"steps": ["Add the cache"], "tests": ["It is asked once"], "risks": [],
+            "checks": [
+                {"number": 1, "check": {"kind": "test", "what": "It is asked once",
+                    "path": "src/cache.txt"}},
+                {"number": 2, "check": {"kind": "test", "what": "An update clears it",
+                    "path": "src/cache.txt"}}],
             "cannot": null}' ;;
+    *'"objection"'*)
+        case "$task" in *'An update clears it'*) ;; *) exit 10 ;; esac
+        answer='{"checks": [{"number": 1, "objection": null},
+            {"number": 2, "objection": null}]}' ;;
     *) exit 6 ;;
 esac
 answer=$(echo "$answer" | tr '\n' ' ')
@@ -81,8 +93,10 @@ END
 /// All that has to happen, with one finding that is fixed.
 const STEPS: &[Step] = &[
     Step::Folder,
+    Step::Prepare,
     Step::Readiness,
     Step::Plan,
+    Step::Agree,
     Step::Build,
     Step::Test,
     Step::Commit,
@@ -272,9 +286,11 @@ async fn a_story_goes_from_the_form_to_a_draft_whose_findings_are_fixed() {
         reviewer: alone.reviewer,
         words: OwnWords::of("Use sixty seconds.").expect("not too long"),
         asks_copilot: repo.asks_copilot,
+        only_here: false,
+        prepare: repo.prepare.clone(),
     };
 
-    let outcome = whole.engine.work(WorkRequest::Start(order)).await;
+    let outcome = whole.engine.work(WorkRequest::Start(Box::new(order))).await;
 
     let done = format!("{STORY} is handed to claude.");
     assert_eq!(outcome, ActionOutcome::Done(done));
@@ -294,7 +310,8 @@ async fn a_story_goes_from_the_form_to_a_draft_whose_findings_are_fixed() {
         "* The tests passed on the computer of the person who started the agent.",
         "* Another agent has reviewed it and found 1 point: 1 fixed.",
         "* cruisectl found nothing that is left to do.",
-        "* `Updating a customer clears its entry`: met",
+        "2 of 2 acceptance criteria have a proof at this commit.",
+        "* `Updating a customer clears its entry`: the change adds line 2 of `src/cache.txt`.",
         "Updates clear the entry.",
     ] {
         assert!(draft.body.contains(part), "{part}: {}", draft.body);

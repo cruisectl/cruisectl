@@ -2,20 +2,31 @@
 
 use std::sync::PoisonError;
 
+use async_trait::async_trait;
 use serde_json::Value;
 use tokio::task::spawn_blocking;
 use tokio_util::sync::CancellationToken;
+use uuid::Uuid;
 
-use super::OpenCode;
-use super::command::{environment, session_of, settings};
+use super::command::{command, environment, session_of, settings};
+use super::company::COMPANY;
 use super::home::{self, StepHome};
+use super::local::{Local, Source};
 use super::session::{self, Session, Total};
-use crate::agent::home::HomeError;
+use super::{Count, OpenCode, Service};
+use crate::agent::agents::{Agent, Care, Counted, Running, Step, finished, running};
+use crate::agent::company::Company;
+use crate::agent::follow::Followed;
+use crate::agent::home::{Folders, HomeError};
+use crate::agent::keeper::Finished;
+use crate::agent::live::{LiveError, LiveJob, unusable};
 use crate::agent::question::Answer;
 use crate::agent::refusal::Refusal;
 use crate::agent::start::crashed;
+use crate::agent::verdict::Verdict;
 use crate::agent::{AgentPlace, Runner, StepJob};
 use crate::ai::{self, AiError, Version};
+use crate::domain::Price;
 use crate::domain::work::{Conversation, WorkId};
 use crate::pty::{AgentHome, Piped};
 
@@ -25,32 +36,175 @@ const FIRST_OF_2: Version = Version(2, 2, 6);
 const AFTER_2: Version = Version(3, 0, 0);
 
 /// What a step needs until its end, or an agent in a terminal.
-pub(in crate::agent) struct OpenStep {
+pub(super) struct OpenStep {
     step: StepHome,
     /// To ask about the conversation, with all variables that `OpenCode` needs.
     asked: AgentHome,
     session: String,
     before: Total,
+    source: Source,
 }
 
 impl OpenStep {
-    pub(super) fn new(step: StepHome, asked: AgentHome, conversation: Conversation) -> Self {
+    pub(super) fn new(
+        step: StepHome,
+        source: Source,
+        asked: AgentHome,
+        conversation: Conversation,
+    ) -> Self {
         Self {
             step,
             asked,
             session: session_of(conversation),
             before: Total::default(),
+            source,
         }
     }
 
     /// See [`StepHome::close`].
-    pub fn close(self) -> bool {
+    fn close(self) -> bool {
         self.step.close()
     }
 }
 
+#[async_trait]
+impl Care for OpenStep {
+    /// The key stays as it is.
+    async fn watch(&mut self, over: &CancellationToken) {
+        over.cancelled().await;
+    }
+
+    async fn verdict(&mut self) -> Verdict {
+        Verdict::Ours
+    }
+
+    fn local(&self) -> Option<&Local> {
+        match &self.source {
+            Source::Online(_) => None,
+            Source::Local(local) => Some(local),
+        }
+    }
+
+    async fn finish(self: Box<Self>) -> Finished {
+        let closing = spawn_blocking(move || self.close());
+        finished(closing.await.unwrap_or(false))
+    }
+}
+
+pub(super) struct OpenCodeAgent;
+
+#[async_trait]
+impl Agent for OpenCodeAgent {
+    fn company(&self) -> &'static Company {
+        &COMPANY
+    }
+
+    fn login_command(&self, folder: &str) -> String {
+        home::login_command(folder)
+    }
+
+    fn renews_login(&self) -> bool {
+        false
+    }
+
+    fn needs(&self, folders: &Folders, model: Option<&str>) -> Option<String> {
+        match service_of(model).ok()? {
+            Service::Online(service) if !home::finds_key(folders, service.name) => Some(format!(
+                "OpenCode needs an API key for {}. An account there doesn't work.",
+                service.name
+            )),
+            _ => None,
+        }
+    }
+
+    fn price(&self, model: Option<&str>) -> Price {
+        match service_of(model) {
+            Ok(Service::Local(_)) => Price::Told,
+            _ => Price::TellsSome,
+        }
+    }
+
+    fn check_model(&self, model: Option<&str>) -> Result<(), LiveError> {
+        service_of(model).map(drop)
+    }
+
+    /// It is asked about its conversation before each step that goes on with one.
+    fn is_conversation_gone(&self, _: &Folders, _: &WorkId, _: Uuid) -> bool {
+        false
+    }
+
+    async fn open(
+        &self,
+        runner: &Runner,
+        place: &AgentPlace,
+        job: &LiveJob,
+    ) -> Result<(AgentHome, Box<dyn Care>), Refusal> {
+        let service = service_of(job.choice.model.as_deref()).map_err(|error| unusable(&error))?;
+        let conversation = job.conversation;
+        // It is the only conversation of this home, so its name says it all.
+        let work = WorkId(conversation.id);
+        let opened = runner.open_code_in_terminal(&work, place, conversation, &service);
+        let (home, step) = opened.await?;
+        Ok((home, Box::new(step)))
+    }
+
+    async fn asks_the_user(
+        &self,
+        runner: &Runner,
+        home: &AgentHome,
+        place: &AgentPlace,
+    ) -> Result<(), Refusal> {
+        runner.open_code_asks(home, place).await
+    }
+
+    fn step(&self, job: &StepJob, _: &AgentPlace) -> Result<Box<dyn Step>, String> {
+        Ok(Box::new(OpenCode::new(job)?))
+    }
+}
+
+/// Only the model says it.
+fn service_of(model: Option<&str>) -> Result<Service, LiveError> {
+    let model = model.ok_or(LiveError::NoModel(PROGRAM))?;
+    Service::of(model).map_err(LiveError::Model)
+}
+
+#[async_trait]
+impl Step for OpenCode {
+    async fn start(
+        self: Box<Self>,
+        runner: &Runner,
+        work: &WorkId,
+        place: &AgentPlace,
+        job: &StepJob,
+        stop: &CancellationToken,
+    ) -> Result<(Piped, Box<dyn Running>), Refusal> {
+        let started = runner.start_open_code(work, place, job, &self, stop).await;
+        started.map(|(piped, step)| (piped, running(*self, step)))
+    }
+}
+
+#[async_trait]
+impl Counted<OpenStep> for OpenCode {
+    async fn count_with(
+        &mut self,
+        step: &mut OpenStep,
+        runner: &Runner,
+        place: &AgentPlace,
+        followed: &Followed,
+        stop: &CancellationToken,
+    ) {
+        let is_open = followed.cut.is_some() || followed.is_left;
+        let count = match runner.total_of(step, place, stop).await {
+            Some(total) if is_open => Count::AtLeast(total),
+            Some(total) => Count::All(total),
+            None => Count::Unknown,
+        };
+        self.count(count);
+    }
+}
+
 impl Runner {
-    pub(in crate::agent) async fn start_open_code(
+    async fn start_open_code(
         &self,
         work: &WorkId,
         place: &AgentPlace,
@@ -59,11 +213,11 @@ impl Runner {
         stop: &CancellationToken,
     ) -> Result<(Piped, OpenStep), Refusal> {
         self.check_open_code(place, stop).await?;
-        let service = program.service.name;
-        let opened = self.open_code_home(work, job.conversation, service).await;
+        let source = self.wait_for_source(&program.service, stop).await?;
+        let opened = self.open_code_home(work, job.conversation, &source).await;
         let (home, step) = opened?;
-        let asked = for_questions(&home, program);
-        let mut step = OpenStep::new(step, asked, job.conversation);
+        let asked = for_questions(&home, program, &source);
+        let mut step = OpenStep::new(step, source, asked, job.conversation);
         match self
             .start_with(home, &mut step, place, job, program, stop)
             .await
@@ -91,8 +245,12 @@ impl Runner {
         &self,
         work: &WorkId,
         conversation: Conversation,
-        service: &'static str,
+        source: &Source,
     ) -> Result<(AgentHome, StepHome), Refusal> {
+        let service = match source {
+            Source::Online(service) => Some(service.name),
+            Source::Local(_) => None,
+        };
         let data_dir = self.data_dir.clone();
         let (work, company) = (*work, self.company_folder(PROGRAM));
         let opening = move || home::open(&data_dir, &work, conversation, service, company);
@@ -115,7 +273,8 @@ impl Runner {
         if job.conversation.is_started {
             self.check_conversation(step, place, stop).await?;
         }
-        self.start_in(home, place, job, program).await
+        let call = command(program, &step.source, job, &home.folder);
+        self.start_in(home, place, job, call).await
     }
 
     /// A login or rights in the conversation would win over ours. Only an agent can have
@@ -147,7 +306,7 @@ impl Runner {
     }
 
     /// What the step has used up, also for summaries. `None` if that isn't sure.
-    pub(in crate::agent) async fn total_of(
+    async fn total_of(
         &self,
         step: &OpenStep,
         place: &AgentPlace,
@@ -176,7 +335,7 @@ impl Runner {
         match session::read(&answer.text, &step.session) {
             // It says that with an error.
             Some(Session::Missing) => Ok(Session::Missing),
-            Some(known) if answer.is_good => Ok(known),
+            Some(known) if answer.is_good() => Ok(known),
             _ => Err(Refusal::Silent),
         }
     }
@@ -195,9 +354,9 @@ impl Runner {
 }
 
 /// The same home as for the step, with all that `OpenCode` has to know about it.
-fn for_questions(home: &AgentHome, program: &OpenCode) -> AgentHome {
+fn for_questions(home: &AgentHome, program: &OpenCode, source: &Source) -> AgentHome {
     let mut asked = home.clone();
-    for (name, value) in environment(&home.folder, &settings(program, &home.folder)) {
+    for (name, value) in environment(&home.folder, &settings(program, source, &home.folder)) {
         let value = value.to_string_lossy().into_owned();
         asked.variables.push((name.into(), value));
     }

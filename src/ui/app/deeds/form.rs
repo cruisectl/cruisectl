@@ -29,7 +29,7 @@ pub struct OpenForm {
     /// The GitHub login for which it was opened.
     pub me: Option<String>,
     /// What it wants to read, and what came of it.
-    pub wanted: Option<Subject>,
+    pub wanted: Vec<Subject>,
     pub looks: Looks,
     /// The number of its deed, as long as nobody knows how that ended.
     pub waits_for: Option<u64>,
@@ -50,7 +50,11 @@ pub struct OpenForm {
 impl OpenForm {
     pub fn new(form: Box<dyn Form>, me: Option<String>) -> Self {
         Self {
-            wanted: form.first_look(),
+            wanted: form
+                .first_look()
+                .into_iter()
+                .chain(form.also_looks())
+                .collect(),
             form,
             me,
             looks: Looks::default(),
@@ -94,11 +98,7 @@ impl OpenForm {
         };
         let (text, style, key) = if self.waits_for.is_some() {
             let close = Hint::new("Esc", "Close", Target::key(KeyCode::Esc));
-            (
-                self.form.waits_for().into(),
-                view.theme.active(),
-                Some(close),
-            )
+            (self.form.waits_for().into(), Style::new(), Some(close))
         } else if let Some((text, style)) = self.state(&view) {
             let again = Hint::new("Ctrl+r", "Try again", Target::Key(TRY_AGAIN));
             (text, style, self.has_failed().then_some(again))
@@ -126,13 +126,12 @@ impl OpenForm {
 
     /// That something for the form is on its way, or why it isn't there.
     fn state(&self, view: &View) -> Option<(String, Style)> {
-        let at = self.wanted.as_ref()?;
-        self.looks.state(at, view.now, view.theme)
+        let mut wanted = self.wanted.iter();
+        wanted.find_map(|at| self.looks.state(at, view.now, view.theme))
     }
 
     pub fn has_failed(&self) -> bool {
-        let wanted: Vec<Subject> = self.wanted.iter().cloned().collect();
-        self.looks.has_failed(&wanted)
+        self.looks.has_failed(&self.wanted)
     }
 
     /// Only while nothing is on its way, because that would no longer fit.

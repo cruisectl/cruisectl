@@ -6,7 +6,8 @@ use serde_json::json;
 use super::check::{answer, checker, done, failed};
 use super::*;
 use crate::domain::{
-    ChecksUnderWay, JiraAccount, MOST_CHECKS, ManyStories, Readiness, StoryKey, StoryRequest,
+    BoardId, ChecksUnderWay, JiraAccount, MOST_CHECKS, ManyStories, Readiness, StoryKey,
+    StoryRequest,
 };
 use crate::engine::core::tests::noted::run_sql;
 use crate::ports::PortError;
@@ -123,6 +124,7 @@ async fn every_window_sees_how_far_they_are_and_can_end_them_all() {
     assert_eq!(a.w.t.now().checks, how_far(0));
     wait_ms(61_000).await;
     assert_eq!(a.w.t.now().checks, how_far(1));
+    assert!(a.w.t.now().is_at_work);
 
     assert_eq!(done(a.ask(AiRequest::StopChecks).await), "");
 
@@ -131,6 +133,7 @@ async fn every_window_sees_how_far_they_are_and_can_end_them_all() {
         "You stopped the checks. 1 of 3 stories is checked: 1 ready."
     );
     assert_eq!(a.w.t.now().checks, None);
+    assert!(!a.w.t.now().is_at_work);
     assert_eq!(a.ai.runs().len(), 2, "the third one never began");
     assert_eq!(a.w.t.story(FIRST).readiness, Readiness::Ready);
     assert_eq!(a.w.t.story(SECOND).mark, None);
@@ -749,7 +752,7 @@ async fn after_a_change_of_the_account_nothing_is_said_about_the_new_board() {
     let other = Some(JiraAccount {
         site: "other.example".into(),
         email: "alex@example.com".into(),
-        board: 1,
+        board: BoardId::Jira(1),
     });
 
     for request in [

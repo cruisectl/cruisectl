@@ -8,10 +8,10 @@ use tempfile::TempDir;
 use tokio::time::Instant;
 
 use super::*;
+use crate::blocking::tests::{HANGS, hang, slow_down};
 use crate::cli::Service;
 use crate::domain::{IssueId, Spot, StatusId, StoryKey};
 use crate::engine::Engine;
-use crate::engine::blocking::tests::{HANGS, hang, slow_down};
 use crate::engine::settings_file::SOON;
 use crate::jira::fake::data::Data;
 use crate::jira::fake::{Fake, Reply, SITE, Seen};
@@ -21,6 +21,9 @@ use crate::secrets::jira::entry;
 use crate::secrets::tests::{Locked, MemoryStore};
 use crate::secrets::{Secret, SecretStore};
 use crate::store::Store;
+
+#[path = "account_editing_tests.rs"]
+mod editing;
 
 const MYSELF: &str = "/rest/api/3/myself";
 const TOKEN: &str = "made-up-token";
@@ -112,6 +115,7 @@ impl World {
                 Ok(Web::to_fake(&fake))
             }),
             hidden: self.hidden.clone(),
+            github: None,
         })
     }
 
@@ -418,6 +422,18 @@ async fn a_whole_story_is_read_with_the_same_login() {
 
     let page = format!("https://example.atlassian.net/browse/{key}");
     assert_eq!((details.url, world.logins()), (page, 1));
+}
+
+#[tokio::test]
+async fn what_the_user_did_is_read_with_the_same_login() {
+    let world = World::new();
+    let account = world.account();
+    stories(&account).await.expect("should read");
+
+    let did = account.activity(Timestamp::UNIX_EPOCH..Timestamp::now());
+
+    assert_eq!(did.await.map(|did| did.unread), Ok(Vec::new()));
+    assert_eq!(world.logins(), 1);
 }
 
 /// The engine gives up after a while, and then nobody could tell what became of

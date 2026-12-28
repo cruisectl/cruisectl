@@ -8,6 +8,7 @@ use tokio::time::timeout;
 use uuid::Uuid;
 
 use super::unchanged;
+use crate::domain::work::Noted;
 use crate::domain::{
     Answered, Deed, DeedId, Errand, LineRemark, OwnAnswer, PrId, RemarkId, ReviewDraft, Sha,
 };
@@ -34,6 +35,8 @@ const OTHER_COMMIT: &str = "Your other notes are about another commit by now. Cl
 const OTHER_TEXT: &str = "Another window has changed this note. Close this and open it again.";
 const SENT: &str = "This note went out with your review. Change or delete it on GitHub.";
 const OTHER_NOTES: &str = "Your notes have changed since. Close this and open it again.";
+const GIVEN_OTHERS: &str = "Your notes have changed since the agent got them, so the changed ones stay \
+    on the list.";
 const NOTES_NOT_SAVED: &str = "Your notes are kept for now, but they aren't saved yet. If the \
     engine stops before that, they are lost.";
 
@@ -119,6 +122,17 @@ impl Engine {
         is_saved(&disk, Source::SavedAnswers).await
     }
 
+    /// Somebody else has these notes now. Returns whether that is saved.
+    pub(in crate::engine) async fn drop_notes(&self, pr: &PrId, notes: &[LineRemark]) -> bool {
+        let disk = {
+            let mut state = self.lock();
+            state.drop_notes(pr, notes);
+            self.publish(&mut state);
+            state.store.clone()
+        };
+        is_saved(&disk, Source::SavedReviews).await
+    }
+
     /// Returns the disk that saves it now.
     fn keep_here(&self, me: Option<&str>, deed: Deed) -> Result<Disk, String> {
         let mut state = self.lock();
@@ -191,6 +205,14 @@ impl Engine {
                     state.move_notes(&was, *now);
                     was.pr
                 }
+                DraftRequest::Give { pr, session, notes } => {
+                    state.give_notes(&pr, session, &notes)?;
+                    pr
+                }
+                DraftRequest::Forget { pr, note } => {
+                    state.forget_given(&pr, note);
+                    pr
+                }
                 DraftRequest::KeepText { .. } | DraftRequest::DropText(_) => return Ok(None),
             };
             self.publish(&mut state);
@@ -260,8 +282,13 @@ impl State {
             body: String::new(),
             lines: Vec::new(),
             lost: Vec::new(),
+            given: Vec::new(),
             at: Timestamp::now(),
         });
+        // Those that an agent got know their own commit.
+        if draft.lines.is_empty() && draft.lost.is_empty() && draft.body.is_empty() {
+            draft.head = head.clone();
+        }
         if draft.head != *head {
             return Err(OTHER_COMMIT);
         }
@@ -298,7 +325,8 @@ impl State {
                 if !draft.lines.iter().any(is_it) {
                     // It stays the same note, so that its old text is known if that went out.
                     let old = was.map(|was| was.id).filter(|id| !id.is_nil());
-                    let mut all = draft.lines.iter().chain(&draft.lost);
+                    let given = draft.given.iter().map(|given| &given.note);
+                    let mut all = draft.lines.iter().chain(&draft.lost).chain(given);
                     let is_free = |id: &Uuid| !all.any(|note| note.id == *id);
                     let id = old.filter(is_free).unwrap_or_else(Uuid::new_v4);
                     let now = LineRemark { id, ..now };
@@ -315,7 +343,10 @@ impl State {
 
     fn move_notes(&mut self, was: &ReviewDraft, now: ReviewDraft) {
         let is_same = |known: &ReviewDraft| {
-            known.head == was.head && known.lines == was.lines && known.lost == was.lost
+            known.head == was.head
+                && known.lines == was.lines
+                && known.lost == was.lost
+                && known.given == was.given
         };
         if self.reviews.of(&was.pr).is_some_and(is_same) {
             self.keep_review(now);
@@ -324,7 +355,9 @@ impl State {
 
     /// Without anything in it, it goes.
     fn keep_review(&mut self, draft: ReviewDraft) {
-        let is_empty = draft.lines.is_empty() && draft.lost.is_empty() && draft.body.is_empty();
+        let has_notes =
+            !(draft.lines.is_empty() && draft.lost.is_empty() && draft.given.is_empty());
+        let is_empty = !has_notes && draft.body.is_empty();
         let pr = draft.pr.clone();
         let at = Timestamp::now();
         let draft = (!is_empty).then_some(ReviewDraft { at, ..draft });
@@ -333,15 +366,62 @@ impl State {
 
     /// The words of these are in a text now that is on disk.
     pub fn drop_lost_notes(&mut self, pr: &PrId, notes: &[LineRemark]) {
+        self.take_notes(pr, |draft| retain_others(&mut draft.lost, notes));
+    }
+
+    fn drop_notes(&mut self, pr: &PrId, notes: &[LineRemark]) {
+        self.take_notes(pr, |draft| {
+            retain_others(&mut draft.lines, notes);
+            retain_others(&mut draft.lost, notes);
+        });
+    }
+
+    /// An agent has these in its terminal now. They leave the review, but not the computer.
+    fn give_notes(
+        &mut self,
+        pr: &PrId,
+        session: Uuid,
+        notes: &[Noted],
+    ) -> Result<(), &'static str> {
+        let draft = self.reviews.of(pr).cloned();
+        let has = |draft: &ReviewDraft, note: &LineRemark| {
+            let given = draft.given.iter().map(|given| &given.note);
+            let mut all = draft.lines.iter().chain(&draft.lost).chain(given);
+            all.any(|its| its.is_same(note))
+        };
+        let draft = draft.ok_or(GIVEN_OTHERS)?;
+        let is_whole = notes.iter().all(|one| has(&draft, &one.note));
+        self.keep_review(draft.with_given(notes, session, Timestamp::now()));
+        if is_whole { Ok(()) } else { Err(GIVEN_OTHERS) }
+    }
+
+    fn forget_given(&mut self, pr: &PrId, note: Uuid) {
+        if let Some(mut draft) = self.reviews.of(pr).cloned() {
+            draft.given.retain(|given| given.note.id != note);
+            self.keep_review(draft);
+        }
+    }
+
+    fn take_notes(&mut self, pr: &PrId, take: impl FnOnce(&mut ReviewDraft)) {
         let Some(mut draft) = self.reviews.of(pr).cloned() else {
             return;
         };
-        let before = draft.lost.len();
-        let is_in_text = |note: &LineRemark| notes.iter().any(|its| its.is_same(note));
-        draft.lost.retain(|note| !is_in_text(note));
-        if draft.lost.len() < before {
+        let count = |draft: &ReviewDraft| draft.lines.len() + draft.lost.len();
+        let before = count(&draft);
+        take(&mut draft);
+        if count(&draft) < before {
             self.keep_review(draft);
         }
+    }
+
+    /// Whether the user still has each of these with the same text, wherever it stands by now.
+    pub fn has_notes(&self, pr: &PrId, notes: &[LineRemark]) -> bool {
+        let known = self.reviews.of(pr).into_iter();
+        let known: Vec<_> = known
+            .flat_map(|draft| draft.lines.iter().chain(&draft.lost))
+            .collect();
+        let is_known = |note: &LineRemark| known.iter().any(|its| its.is_same(note));
+        notes.iter().all(is_known)
     }
 
     /// The notes that this review had are on GitHub now, wherever new commits have moved
@@ -350,20 +430,14 @@ impl State {
         let Some(saved) = self.known.get(id) else {
             return;
         };
-        let (Deed::Review { pr, .. }, notes) = (&saved.deed, saved.notes.clone()) else {
-            return;
-        };
-        let Some(mut draft) = self.reviews.of(pr).cloned() else {
+        let (Deed::Review { pr, .. }, notes) = (saved.deed.clone(), saved.notes.clone()) else {
             return;
         };
         let was_sent = |note: &LineRemark| !note.id.is_nil() && notes.contains(&note.as_sent());
-        let count = |draft: &ReviewDraft| draft.lines.len() + draft.lost.len();
-        let before = count(&draft);
-        draft.lines.retain(|note| !was_sent(note));
-        draft.lost.retain(|note| !was_sent(note));
-        if count(&draft) < before {
-            self.keep_review(draft);
-        }
+        self.take_notes(&pr, |draft| {
+            draft.lines.retain(|note| !was_sent(note));
+            draft.lost.retain(|note| !was_sent(note));
+        });
     }
 
     /// A review has the notes that the user saw in its window. They can be on GitHub by
@@ -392,6 +466,10 @@ impl State {
         let is_as_seen = lines.iter().all(has) && lost.all(is_lost);
         (!is_as_seen).then(|| OTHER_NOTES.into())
     }
+}
+
+fn retain_others(all: &mut Vec<LineRemark>, notes: &[LineRemark]) {
+    all.retain(|note| !notes.iter().any(|its| its.is_same(note)));
 }
 
 async fn is_saved(disk: &Disk, source: Source) -> bool {

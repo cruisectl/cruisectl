@@ -4,7 +4,8 @@
 use jiff::{SignedDuration, Timestamp};
 
 use crate::domain::{Repo, Snapshot};
-use crate::ui::screens::words::{LOADING, NO_GITHUB_DATA, age, count, not_connected};
+use crate::ui::screens::words::{LOADING, NO_GITHUB_DATA, NOT_ALL_READ, age, count, not_connected};
+use crate::ui::signs::LOOK;
 use crate::ui::text::clean;
 
 /// Quiet repos are read less often, but never this rarely.
@@ -28,8 +29,8 @@ pub fn note(s: &Snapshot, now: Timestamp) -> Option<String> {
     let (first, others) = old.split_first()?;
     let name = clean(&first.id);
     let first = match first.synced_at {
-        None => format!("! {name} was not read yet."),
-        Some(at) => format!("! {name} was last read {} ago.", age(now, at)),
+        None => format!("{LOOK} {name} was not read yet."),
+        Some(at) => format!("{LOOK} {name} was last read {} ago.", age(now, at)),
     };
     Some(match others.len() {
         0 => first,
@@ -44,7 +45,7 @@ pub fn note(s: &Snapshot, now: Timestamp) -> Option<String> {
 /// What a group without runs says: `nothing` is only sure if all were read.
 pub fn or_unread(s: &Snapshot, nothing: &'static str) -> &'static str {
     if s.repos.iter().any(|repo| repo.synced_at.is_none()) {
-        "Not all repos were read."
+        NOT_ALL_READ
     } else {
         nothing
     }

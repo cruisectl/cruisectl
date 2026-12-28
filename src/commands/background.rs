@@ -11,13 +11,13 @@ use tokio::time::{sleep, timeout};
 use super::{Context, say};
 use crate::clean::clean;
 use crate::cli::Service;
+use crate::config::Config;
 use crate::demo;
 use crate::domain::Snapshot;
 use crate::engine::account::{Access, Account};
 use crate::engine::github_account::{GitHubAccess, GitHubAccount};
 use crate::engine::lifecycle::{EngineError, run_engine};
 use crate::engine::lock::Lock;
-use crate::engine::log::Hidden;
 use crate::engine::remove_all_copies;
 use crate::engine::settings_file::SettingsFile;
 use crate::files::is_missing;
@@ -26,6 +26,7 @@ use crate::jira::Web;
 use crate::paths::Paths;
 use crate::ports::{Ports, not_connected};
 use crate::protocol::{PROTOCOL, ToEngine, ToUi};
+use crate::secrets::Hidden;
 use crate::store::{self, Copies, Store, StoreError};
 use crate::ui::client::{self, Client, ClientError};
 
@@ -68,6 +69,7 @@ pub(super) fn engine(context: &mut Context, demo: bool) -> Result<(), String> {
                 env: Box::new(|name| std::env::var(name).ok()),
                 web: Box::new(Web::new),
                 hidden: hidden.clone(),
+                github: Some(github.clone()),
             };
             Ports {
                 jira: Arc::new(Account::new(access)),
@@ -101,10 +103,13 @@ pub(super) fn tell_of_login(context: &mut Context, service: Service) -> Result<T
 /// about to end may not have heard it, so this waits for its end.
 pub(super) fn tell_of_logout(context: &mut Context, service: Service) -> Result<Told, String> {
     let paths = context.paths;
-    if service == Service::Jira && !is_missing(&paths.database) {
+    if !is_missing(&paths.database) {
         // Whatever happens to the engine, the next start knows. Only if all else
         // fails, it matters whether this worked, and then the user hears it.
-        let _ = store::mark(&paths.database);
+        let _ = match service {
+            Service::Jira => store::mark(&paths.database),
+            Service::Github => store::mark_github(&paths.database),
+        };
     }
     let told = tell_engine(context, ToEngine::LoggedOut(service))?;
     if told != Told::Leaving {
@@ -132,6 +137,9 @@ async fn tell_the_next(paths: &Paths, service: Service) -> Told {
 /// so no engine may be running. The error says what is left and what is next.
 pub(super) fn forget(context: &Context, service: Service) -> Result<(), String> {
     let database = &context.paths.database;
+    // An upgrade empties the database, and then only the settings may still say it.
+    let config = Config::load_at(&context.paths.config_file, context.home);
+    let mut has_issues = config.is_ok_and(|config| config.issues.is_some());
     let files = match service {
         Service::Jira => Ok(()),
         Service::Github => remove_all_copies(&context.paths.data_dir),
@@ -139,28 +147,44 @@ pub(super) fn forget(context: &Context, service: Service) -> Result<(), String> 
     let saved = match service {
         _ if is_missing(database) => Ok(true),
         Service::Jira => with_store(context.paths, |store| store.forget_board(Copies::Delete)),
-        Service::Github => with_store(context.paths, Store::forget_github),
+        Service::Github => with_store(context.paths, |store| {
+            if store.load_account()?.is_some_and(|x| x.is_on_github()) {
+                has_issues = true;
+                store.forget_board(Copies::Delete)?;
+            }
+            store.forget_github()
+        }),
     };
     let saved = match saved {
         Ok(true) => None,
         Ok(false) => Some("The engine starts or stops just now.".to_string()),
         Err(error) => Some(error.to_string()),
     };
+    let is_left_to_the_next_start = match service {
+        Service::Jira => store::is_marked(database),
+        // It does nothing about files for the editor.
+        Service::Github => files.is_ok() && store::is_github_marked(database),
+    };
     let (what, why) = match (saved, files) {
         (None, Ok(())) => return Ok(()),
         (None, Err(error)) => ("files for the editor are", format!("{}.", error.kind())),
+        (Some(why), Err(_)) if has_issues => {
+            ("pull requests, issues and files for the editor are", why)
+        }
         (Some(why), Err(_)) => ("pull requests and files for the editor are", why),
         (Some(why), Ok(())) if service == Service::Jira => ("board is", why),
+        (Some(why), Ok(())) if has_issues => ("pull requests and issues are", why),
         (Some(why), Ok(())) => ("pull requests are", why),
     };
     let (it, name) = match service {
         Service::Jira => ("it", "jira"),
         Service::Github => ("them", "github"),
     };
-    let next = if service == Service::Jira && store::is_marked(database) {
-        "The next start of cruisectl deletes it. To do it now, run"
-    } else {
-        &format!("To delete {it}, run")
+    let next = match service {
+        _ if !is_left_to_the_next_start => &format!("To delete {it}, run"),
+        Service::Jira => "The next start of cruisectl deletes it. To do it now, run",
+        // An old copy can need the user.
+        Service::Github => "The next start of cruisectl tries again. To do it now, run",
     };
     let flags = &context.flags;
     Err(format!(
@@ -299,7 +323,7 @@ fn may_interrupt(
     Ok(["y", "yes"].contains(&answer.trim().to_lowercase().as_str()))
 }
 
-pub(super) fn ask(context: &mut Context, question: &str) -> io::Result<String> {
+fn ask(context: &mut Context, question: &str) -> io::Result<String> {
     write!(context.output, "{question}")?;
     context.output.flush()?;
     let mut answer = String::new();

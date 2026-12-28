@@ -12,10 +12,10 @@ use super::{Host, ReadSettings};
 use crate::agent::Runner;
 use crate::config::{Config, explain};
 use crate::engine::Engine;
-use crate::engine::log::Hidden;
-use crate::engine::works::{Clock, Folders, Outside, RealClock, Words};
+use crate::engine::works::{Clock, Folders, Outside, RealClock, ReasonTurn, Words};
 use crate::paths::Paths;
 use crate::ports::FewHands;
+use crate::secrets::Hidden;
 
 impl Host {
     /// Nothing begins by itself: only the works go on that the user has started.
@@ -46,6 +46,7 @@ impl Host {
         } = parts;
         let folders = Arc::new(Beside::new(folders));
         let live = Live::new(folders.clone(), runner.clone(), data_dir);
+        let aside = folders.clone();
         let folders: Arc<dyn Folders> = folders;
         let book = Arc::new(engine.book());
         let ports = engine.ports();
@@ -57,6 +58,7 @@ impl Host {
             answers: Arc::new(Here::new(engine)),
             clock: clock.clone(),
             hidden,
+            reasons: ReasonTurn::default(),
         };
         let outside = Outside {
             runner: runner.clone(),
@@ -67,7 +69,8 @@ impl Host {
             script: Arc::new(script),
             book,
         };
-        Self::new(outside, runner, settings).with_live(live)
+        let host = Self::new(outside, runner, settings);
+        host.with_live(live).with_aside(aside)
     }
 }
 

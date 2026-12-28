@@ -3,6 +3,7 @@
 use tempfile::TempDir;
 
 use super::*;
+use crate::secrets::Hidden;
 
 /// Longer than anything here takes.
 const FOREVER: Duration = Duration::from_secs(100 * 60 * 60);
@@ -46,6 +47,10 @@ impl Book for Fused {
 
     async fn queue(&self) -> Result<Loaded<WorkId>, StoreError> {
         self.book.queue().await
+    }
+
+    async fn records(&self) -> Result<Loaded<WorkRecord>, StoreError> {
+        self.book.records().await
     }
 
     async fn steps(&self, work: WorkId) -> Result<Loaded<StepLine>, StoreError> {
@@ -96,13 +101,13 @@ impl Book for Fused {
         Ok(())
     }
 
-    async fn forget(&self, work: WorkId) -> Result<(), StoreError> {
+    async fn forget(&self, work: WorkId, lines: Vec<LogEntry>) -> Result<(), StoreError> {
         self.world.point().await;
         if self.is_slow.load(Ordering::Relaxed) {
             sleep(SHORT).await;
         }
         self.has_space()?;
-        self.book.forget(work).await?;
+        self.book.forget(work, lines).await?;
         self.world.point().await;
         Ok(())
     }
@@ -168,6 +173,7 @@ pub fn new_work(number: usize) -> NewWork {
         story: fixtures::key(&format!("PAY-{number}")),
         repo: "shop/pay".into(),
         branch: format!("feat/pay-{number}"),
+        up_to_key: format!("feat/pay-{number}"),
         beside: Beside {
             me: Some(ME.into()),
             ..Beside::default()
@@ -187,7 +193,7 @@ impl Stage {
         let store = Arc::new(Mutex::new(store));
         let world = Arc::new(World::new(plan));
         let book = Arc::new(Fused {
-            book: StoreBook::new(store.clone()),
+            book: StoreBook::new(store.clone(), Hidden::default()),
             world: world.clone(),
             is_full: AtomicBool::new(false),
             is_without_texts: AtomicBool::new(false),
@@ -266,6 +272,17 @@ impl Stage {
         }
     }
 
+    /// The same for what no change of a work tells.
+    pub async fn until_soon(&self, id: WorkId, is_true: impl Fn(&WorkState) -> bool) {
+        let wait = async {
+            while !is_true(&self.state(id)) {
+                sleep(Duration::from_millis(10)).await;
+            }
+        };
+        let end = tokio::time::timeout(FOREVER, wait).await;
+        end.expect("it never came");
+    }
+
     pub async fn until_step(&self, id: WorkId, step: Step) {
         let is_there = |state: &WorkState| {
             let open = state.saved.work.step.as_ref();
@@ -304,7 +321,25 @@ impl Stage {
             answers: self.world.clone(),
             clock: self.world.clone(),
             hidden: self.team.as_ref().expect("a team").hidden.clone(),
+            reasons: ReasonTurn::default(),
         }
+    }
+
+    /// How the work went, as it is on disk.
+    pub fn record(&self, id: WorkId) -> Option<WorkRecord> {
+        let store = self.store.lock().expect("the store");
+        let records = store.work_records().expect("load");
+        assert_eq!(records.problems, Vec::<String>::new());
+        let mut records = records.items.into_iter();
+        records.find(|record| record.work == id)
+    }
+
+    /// What agents have noticed, as it is on disk, and what is missing there.
+    pub fn noticed(&self) -> (Vec<Noticed>, Vec<NoticedGap>) {
+        let store = self.store.lock().expect("the store");
+        let noticed = store.noticed().expect("load");
+        assert_eq!(noticed.problems, Vec::<String>::new());
+        (noticed.items, store.noticed_gaps().expect("load").items)
     }
 
     /// What is on disk about the work.

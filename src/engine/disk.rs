@@ -16,8 +16,8 @@ use super::save_queue::{Job, Part, SaveQueue};
 use super::trouble::Source;
 use crate::domain::{JiraAccount, LastLook, LogEntry, ReviewDraft};
 use crate::store::{
-    self, Cached, Loaded, Meta, PrLink, RemarkAnswer, SavedDeed, SavedReady, SavedSession, Store,
-    StoreError,
+    self, Cached, Loaded, Meta, OldGitHub, PrLink, RemarkAnswer, Said, SavedDeed, SavedReady,
+    SavedSaid, SavedSession, Store, StoreError,
 };
 
 /// How long to try while another program has locked the database.
@@ -94,6 +94,14 @@ impl Disk {
         lock(&self.0.store).last_looks()
     }
 
+    pub fn is_muted(&self) -> Result<bool, StoreError> {
+        lock(&self.0.store).is_muted()
+    }
+
+    pub fn said<T: Said>(&self) -> Result<Loaded<SavedSaid<T>>, StoreError> {
+        lock(&self.0.store).said()
+    }
+
     pub fn load_sessions(&self) -> Result<Loaded<SavedSession>, StoreError> {
         lock(&self.0.store).load_sessions()
     }
@@ -118,6 +126,11 @@ impl Disk {
     /// Leaves the board to the next start. Blocks, but not for the store.
     pub fn mark(&self) -> io::Result<()> {
         store::mark(&self.0.database)
+    }
+
+    /// See [`Store::old_github`].
+    pub fn old_github(&self) -> Option<OldGitHub> {
+        lock(&self.0.store).old_github()
     }
 
     pub fn recent_log(&self, limit: usize) -> Result<Loaded<LogEntry>, StoreError> {
@@ -163,9 +176,19 @@ impl Disk {
         self.queue().add_part(Part { source, name, save });
     }
 
+    /// See [`SaveQueue::waits`].
+    pub fn waits(&self, source: Source) -> bool {
+        self.queue().waits(source)
+    }
+
     /// See [`SaveQueue::lacks`].
     pub fn lacks(&self, source: Source) -> bool {
         self.queue().lacks(source)
+    }
+
+    /// See [`SaveQueue::lacks_entry`].
+    pub fn lacks_entry(&self) -> bool {
+        self.queue().lacks_entry()
     }
 
     /// If something waits and nobody saves it, the caller has to call

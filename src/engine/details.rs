@@ -1,6 +1,7 @@
 //! Everything about one story, for as long as somebody reads it.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use super::Engine;
 use super::core::CALL_LIMIT;
@@ -86,17 +87,27 @@ impl Engine {
         login: u64,
         ask: impl Future<Output = Result<T, PortError>> + Send + 'static,
     ) -> Result<T, PortError> {
+        self.read_jira_within(CALL_LIMIT, login, ask).await
+    }
+
+    pub(super) async fn read_jira_within<T: Send + 'static>(
+        &self,
+        limit: Duration,
+        login: u64,
+        ask: impl Future<Output = Result<T, PortError>> + Send + 'static,
+    ) -> Result<T, PortError> {
         let turns = self.sources().turns(Feed::Jira);
         if let Some(why) = turns.closed() {
             return Err(why);
         }
+        let service = self.lock().service().name();
         let answer = tokio::select! {
             // First, so that nothing of an old account is ever told.
             biased;
             () = self.until_other_login(login) => {
                 return Err(PortError::Other(LOGIN_CHANGED.into()));
             }
-            answer = fetch(CALL_LIMIT, "Jira", ask) => answer,
+            answer = fetch(limit, service, ask) => answer,
         };
         if let Err(why) = &answer
             && why.closes_service()

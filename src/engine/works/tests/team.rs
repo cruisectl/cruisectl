@@ -4,10 +4,22 @@ use std::collections::VecDeque;
 
 use serde_json::{Value, json};
 
+use super::folders::COPY;
+use super::form_tests::find;
 use super::*;
 use crate::agent::PriceOf;
+use crate::agent::samples::ended;
+use crate::ai::Program;
 use crate::domain::{Block, RichComment, Span, StoryDetails, samples};
-use crate::engine::log::Hidden;
+use crate::secrets::Hidden;
+
+/// Which answers the program of an agent lets through.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Form {
+    Any,
+    /// Only those in the form of the job, as real programs do.
+    OfJob,
+}
 
 /// What an agent does in one step.
 #[derive(Clone)]
@@ -27,6 +39,7 @@ pub struct Turn {
     pub is_unpriced: bool,
     /// The program didn't start, so no agent did anything.
     pub has_no_start: bool,
+    pub form: Form,
 }
 
 impl Turn {
@@ -40,6 +53,7 @@ impl Turn {
             micro_dollars: None,
             is_unpriced: false,
             has_no_start: false,
+            form: Form::Any,
         }
     }
 
@@ -50,6 +64,42 @@ impl Turn {
             "risks": ["The service can be slow"],
             "cannot": null,
         }))
+    }
+
+    /// The same, with these checks for the criteria that it was asked about.
+    pub fn plans_with(checks: Value) -> Self {
+        let mut turn = Self::plans();
+        turn.answer.as_mut().expect("an answer")["checks"] = checks;
+        turn
+    }
+
+    /// It has nothing against any check that it was asked about.
+    fn agrees(job: &StepJob) -> Self {
+        let checks = job.data["checks"].as_array().expect("checks").iter();
+        let checks = checks.map(|check| json!({ "number": check["number"], "objection": null }));
+        Self::answers(json!({ "checks": checks.collect::<Vec<_>>() }))
+    }
+
+    pub fn with_checked_form(self) -> Self {
+        Self {
+            form: Form::OfJob,
+            ..self
+        }
+    }
+
+    /// What is left of it if the answer doesn't have the form of this job.
+    fn for_job(mut self, job: &StepJob) -> Self {
+        let shape = job.shape.as_ref().filter(|_| self.form == Form::OfJob);
+        if let (Some(shape), Some(answer)) = (shape, &self.answer) {
+            self.answer = find(answer, shape);
+            if self.answer.is_none() {
+                self.end = StepEnd::Failed {
+                    why: "The agent gave no answer in the form that it was asked for".into(),
+                    again: true,
+                };
+            }
+        }
+        self
     }
 
     /// Whether the story is ready.
@@ -88,6 +138,7 @@ impl Turn {
             micro_dollars: None,
             is_unpriced: false,
             has_no_start: false,
+            form: Form::Any,
         }
     }
 }
@@ -121,22 +172,35 @@ pub struct Team {
     jobs: Mutex<Vec<StepJob>>,
     /// What those do who check the story. After the last one, it is ready.
     pub checks: Mutex<VecDeque<Turn>>,
-    /// What they were told.
+    /// What those do who read the checks of the plan. After the last one, nobody objects.
+    pub judges: Mutex<VecDeque<Turn>>,
+    judge_jobs: Mutex<Vec<StepJob>>,
+    /// What those of `checks` were told.
     check_jobs: Mutex<Vec<StepJob>>,
     /// Which folder those of `jobs` worked in, and with which files.
     pub seen: Mutex<Vec<(String, String)>>,
     pub story: Mutex<Result<StoryDetails, Failure>>,
     pub means: Mutex<Result<Means, Failure>>,
+    /// How long the disk takes for the settings.
+    pub means_take: Mutex<Duration>,
+    /// The program that reviews, if it is another one than the writer.
+    pub reviewer: Mutex<Option<Program>>,
     /// The settings change to these once a review has read them.
     pub next_means: Mutex<Option<Means>>,
     pub pr: Mutex<PrMeans>,
+    pub ai_reviewers: Mutex<Result<Vec<String>, Failure>>,
     /// `None` as long as the board isn't loaded.
     pub kind: Mutex<Option<String>>,
     /// How long Jira takes for its answer.
     pub story_takes: Mutex<Duration>,
     pub hidden: Hidden,
+    pub reasons: ReasonTurn,
     /// Jira gives no answer.
     pub is_silent: AtomicBool,
+    /// The criteria that were read before and still count while Jira is silent.
+    pub known: Mutex<Option<Vec<String>>>,
+    /// Knows the story in place of this team.
+    pub jira: Mutex<Option<Arc<dyn Sources>>>,
 }
 
 impl Team {
@@ -153,23 +217,51 @@ impl Team {
             seen: Mutex::default(),
             checks: Mutex::default(),
             check_jobs: Mutex::default(),
+            judges: Mutex::default(),
+            judge_jobs: Mutex::default(),
             story: Mutex::new(Ok(story())),
             means: Mutex::new(Ok(means)),
+            means_take: Mutex::default(),
+            reviewer: Mutex::default(),
             next_means: Mutex::default(),
             pr: Mutex::new(PrMeans {
                 copilot: Some(Effort::Lite),
                 ..PrMeans::default()
             }),
+            ai_reviewers: Mutex::new(Ok(Vec::new())),
             kind: Mutex::new(Some(String::new())),
             story_takes: Mutex::default(),
             hidden: Hidden::default(),
+            reasons: ReasonTurn::default(),
             is_silent: AtomicBool::new(false),
+            known: Mutex::default(),
+            jira: Mutex::default(),
         })
     }
 
     pub fn change_rules(&self, change: impl FnOnce(&mut LoopRules)) {
         let mut means = self.means.lock().expect("means");
         change(&mut means.as_mut().expect("means").rules);
+    }
+
+    /// The settings change to these while the agent with this number gets its folder ready.
+    /// With `is_review`, only the copies for reviews count.
+    pub fn change_at_place(
+        self: &Arc<Self>,
+        world: &World,
+        (mut number, is_review): (usize, bool),
+        next: Result<Means, Failure>,
+    ) {
+        let team = self.clone();
+        world.truth().at_place = Some(Box::new(move |name| {
+            if is_review && !name.starts_with(COPY) {
+                return;
+            }
+            number = number.wrapping_sub(1);
+            if number == 0 {
+                *team.means.lock().expect("means") = next.clone();
+            }
+        }));
     }
 
     /// These come after the others.
@@ -183,6 +275,10 @@ impl Team {
 
     pub fn check_jobs(&self) -> Vec<StepJob> {
         self.check_jobs.lock().expect("jobs").clone()
+    }
+
+    pub fn judge_jobs(&self) -> Vec<StepJob> {
+        self.judge_jobs.lock().expect("jobs").clone()
     }
 
     /// With these agents and the real words.
@@ -199,12 +295,17 @@ impl Team {
             answers: world.clone(),
             clock: outside.clock.clone(),
             hidden: self.hidden.clone(),
+            reasons: self.reasons.clone(),
         };
         Outside {
             runner: Arc::new(crew),
             script: Arc::new(words),
             ..outside
         }
+    }
+
+    fn jira(&self) -> Option<Arc<dyn Sources>> {
+        self.jira.lock().expect("Jira").clone()
     }
 
     pub fn change_story(&self, change: impl FnOnce(&mut StoryDetails)) {
@@ -215,7 +316,10 @@ impl Team {
 
 #[async_trait]
 impl Sources for Team {
-    async fn story(&self, _: &SavedWork) -> Result<Box<StoryDetails>, Failure> {
+    async fn story(&self, saved: &SavedWork) -> Result<Box<StoryDetails>, Failure> {
+        if let Some(jira) = self.jira() {
+            return jira.story(saved).await;
+        }
         if self.is_silent.load(Ordering::Relaxed) {
             std::future::pending::<()>().await;
         }
@@ -224,9 +328,27 @@ impl Sources for Team {
         self.story.lock().expect("a story").clone().map(Box::new)
     }
 
+    async fn criteria(&self, saved: &SavedWork) -> Result<Vec<String>, String> {
+        if let Some(jira) = self.jira() {
+            return jira.criteria(saved).await;
+        }
+        if self.is_silent.load(Ordering::Relaxed) {
+            let known = self.known.lock().expect("criteria").clone();
+            return known.ok_or_else(|| "Jira is silent.".into());
+        }
+        let story = self.story.lock().expect("a story").clone();
+        story.map(|it| it.criteria).map_err(|failure| failure.why)
+    }
+
     async fn means(&self, _: &SavedWork, step: Step) -> Result<Means, Failure> {
+        let time = *self.means_take.lock().expect("a time");
+        sleep(time).await;
         let mut means = self.means.lock().expect("means");
-        let now = means.clone();
+        let mut now = means.clone();
+        let reviewer = *self.reviewer.lock().expect("a program");
+        if let (true, Some(program), Ok(now)) = (step.is_by_reviewer(), reviewer, &mut now) {
+            now.choice.program = program;
+        }
         if step == Step::Review
             && let Some(next) = self.next_means.lock().expect("means").take()
         {
@@ -247,6 +369,10 @@ impl Sources for Team {
     async fn pr(&self, _: &SavedWork) -> Result<PrMeans, Failure> {
         Ok(self.pr.lock().expect("means").clone())
     }
+
+    async fn ai_reviewers(&self) -> Result<Vec<String>, Failure> {
+        self.ai_reviewers.lock().expect("names").clone()
+    }
 }
 
 struct Crew {
@@ -265,17 +391,24 @@ impl StepRunner for Crew {
     ) -> AgentEnd {
         let team = &self.team;
         let is_check = job.instructions.starts_with("Decide whether");
+        let is_judge = job.instructions.contains("It has made a plan");
         let turn = if is_check {
             let turn = team.checks.lock().expect("checks").pop_front();
             turn.unwrap_or_else(|| Turn::judges("ready", "", &[]))
+        } else if is_judge {
+            let turn = team.judges.lock().expect("judges").pop_front();
+            turn.unwrap_or_else(|| Turn::agrees(&job))
         } else {
             let turn = team.turns.lock().expect("turns").pop_front();
             turn.expect("nobody should ask an agent any more")
         };
+        let turn = turn.for_job(&job);
         let is_reading = turn.adds.is_empty() && turn.removes.is_empty();
         assert!(is_reading || job.rights == Rights::Write);
         let jobs = if is_check {
             &team.check_jobs
+        } else if is_judge {
+            &team.judge_jobs
         } else {
             &team.jobs
         };
@@ -287,7 +420,7 @@ impl StepRunner for Crew {
         let mut truth = self.world.truth();
         let folder = truth.folders.get_mut(branch).expect("a folder");
         let seen = (branch.to_string(), folder.files.clone());
-        if !is_check {
+        if !is_check && !is_judge {
             team.seen.lock().expect("seen").push(seen);
         }
         folder.files = folder.files.replace(turn.removes, "") + turn.adds;
@@ -314,7 +447,7 @@ impl StepRunner for Crew {
             conversation_micro_dollars: turn.micro_dollars,
             is_total_saved: turn.micro_dollars.is_some(),
             is_conversation_lost: is_lost,
-            ..Act::ending(turn.end).end
+            ..ended(turn.end)
         }
     }
 }

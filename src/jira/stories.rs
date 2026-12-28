@@ -46,11 +46,19 @@ pub(super) fn story(issue: &Value, estimate: Option<&str>) -> Option<Story> {
         readiness: Readiness::Unknown,
         updated: wire::time(&fields["updated"]),
         mark: None,
+        on_github: None,
     })
 }
 
 pub(super) fn key(issue: &Value) -> Option<StoryKey> {
     text(&issue["key"]).map(StoryKey)
+}
+
+/// The title of its epic, if it has one.
+pub(super) fn epic_title(issue: &Value) -> Option<String> {
+    let fields = &issue["fields"];
+    let (epic, _) = parents(fields);
+    epic.and_then(|_| text(&fields["parent"]["fields"]["summary"]))
 }
 
 /// Whether this is an epic, or something above epics.

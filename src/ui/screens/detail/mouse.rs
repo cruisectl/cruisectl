@@ -49,10 +49,7 @@ impl Detail {
             _ => None,
         };
         let row = self.row(s).filter(|_| tab == Tab::Checks);
-        let at_cursor = row.and_then(|row| {
-            let mut runs = s.runs.iter().map(|run| run.id);
-            runs.find(|id| checks::part(*id) == row.part)
-        });
+        let at_cursor = row.and_then(|row| checks::run_of(&row.part));
         Place {
             item: Some(item),
             tab: Some(tab),
@@ -60,11 +57,12 @@ impl Detail {
             run: at_cursor.or(opened),
             seen: self.seen_at_cursor(s).map(Box::new),
             said: self.said_at_cursor(s).map(Box::new),
+            proof: self.proof_at_cursor(s).map(Box::new),
         }
     }
 
-    /// The row with the cursor and its links, each with its text.
-    pub fn links(&self, s: &Snapshot) -> Option<(RowId, Vec<(String, Link)>)> {
+    /// The links in the row with the cursor, each with its text.
+    pub fn links(&self, s: &Snapshot) -> Option<Vec<(String, Link)>> {
         let subject = Subject::find(&self.item, s)?;
         let doc = self.doc(&subject);
         let index = self.pagers[self.tab.index()].index(&doc);
@@ -74,8 +72,7 @@ impl Detail {
             let text = between(&id.text, columns);
             (text, link.clone())
         });
-        let links = links.collect();
-        Some((id, links))
+        Some(links.collect())
     }
 
     pub(super) fn has_link(&self, subject: &Subject) -> bool {

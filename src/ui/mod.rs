@@ -2,12 +2,15 @@
 
 mod actions;
 pub mod app;
-mod browser;
+pub mod below;
+pub(crate) mod browser;
 pub mod client;
 pub mod command;
 pub mod editor;
 mod entries;
+pub mod find;
 pub mod forms;
+pub mod guide;
 pub mod hits;
 pub mod inbox;
 pub mod keeper;
@@ -16,7 +19,9 @@ pub mod keymap;
 pub mod layout;
 pub mod link;
 pub mod pane;
+pub mod saving;
 pub mod screens;
+pub mod signs;
 mod suggest;
 pub mod terminal;
 pub mod text;

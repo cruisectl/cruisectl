@@ -27,6 +27,7 @@ use super::posts::PostStore;
 use super::record::{LARGEST, Unread, encode, read, write_through};
 use super::wait::{Lock, PATIENCE, Wait, show_turn};
 use crate::clean::clean;
+use crate::files::{remove_folder_if_there, remove_if_there};
 use crate::paths::{Paths, create_private_dir};
 
 const LOCK_PAUSE: Duration = Duration::from_millis(20);
@@ -57,6 +58,9 @@ pub struct DraftStore {
     /// it is the one after that.
     #[cfg(test)]
     pub(crate) held: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    /// Whether a save waits because of that.
+    #[cfg(test)]
+    pub(crate) is_waiting: std::sync::Arc<std::sync::atomic::AtomicBool>,
     /// Removals wait as long as a test has this on.
     #[cfg(test)]
     pub(crate) keeps_all: std::sync::Arc<std::sync::atomic::AtomicBool>,
@@ -80,8 +84,8 @@ pub struct Drafts {
     pub unreadable: Vec<UnreadableDraft>,
 }
 
-/// A file that is no draft we can read. It stays where it is until the user wants
-/// [`DraftStore::discard_unreadable`].
+/// A file that is no draft we can read. It stays where it is, since it may
+/// hold typed text.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UnreadableDraft {
     pub path: PathBuf,
@@ -174,6 +178,8 @@ impl DraftStore {
             #[cfg(test)]
             held: std::sync::Arc::default(),
             #[cfg(test)]
+            is_waiting: std::sync::Arc::default(),
+            #[cfg(test)]
             keeps_all: std::sync::Arc::default(),
         }
     }
@@ -198,10 +204,7 @@ impl DraftStore {
         self.editing.clear()?;
         self.edits.clear()?;
         self.posts.clear()?;
-        match fs::remove_dir_all(&self.folder) {
-            Err(error) if error.kind() != ErrorKind::NotFound => Err(error),
-            _ => Ok(()),
-        }
+        remove_folder_if_there(&self.folder)
     }
 
     /// The time that counts for the tries of a draft.
@@ -254,8 +257,10 @@ impl DraftStore {
             return;
         }
         while self.held.load(SeqCst) == 1 {
+            self.is_waiting.store(true, SeqCst);
             sleep(LOCK_PAUSE);
         }
+        self.is_waiting.store(false, SeqCst);
     }
 
     /// All drafts of this profile, also those of saves that crashed. Blocks.
@@ -371,10 +376,7 @@ impl DraftStore {
     /// Writes a file that may be lost in a crash, but never half written.
     /// `partial` is always the same one, so this needs the lock.
     pub(super) fn replace(&self, target: &Path, partial: &Path, bytes: &[u8]) -> io::Result<()> {
-        match fs::remove_file(partial) {
-            Err(error) if error.kind() != ErrorKind::NotFound => return Err(error),
-            _ => {}
-        }
+        remove_if_there(partial)?;
         self.write_as(target, partial, bytes)
     }
 

@@ -48,7 +48,7 @@ pub enum LimitNews {
 }
 
 /// The settings for Claude Code. `continues` is whether it goes on by itself after a limit.
-pub(super) fn settings(continues: bool) -> String {
+pub(in crate::agent) fn settings(continues: bool) -> String {
     let told = if continues { WAITS } else { STOPPED };
     let hook =
         |command: String| json!([{ "type": "command", "command": command, "timeout": PATIENCE }]);

@@ -19,6 +19,7 @@ impl GitHub for World {
         let known = known.filter(|_| !truth.plan.hides_prs);
         Ok(known.map(|known| {
             let mut pr = as_pr(&known);
+            pr.draft = !truth.plan.is_sent;
             // Of a branch that is gone, GitHub still shows the last commit.
             if let Some(remote) = truth.remote.get(&known.branch) {
                 pr.head = remote.sha.clone();
@@ -71,7 +72,6 @@ impl GitHub for World {
             };
             let pr = Pr {
                 title: truth.pr(id).title.clone(),
-                draft: !truth.plan.is_sent,
                 head: evidence.head.clone(),
                 checks: evidence.checks.clone(),
                 remarks: Some(truth.plan.talk.iter().flat_map(Talk::heads).collect()),
@@ -94,6 +94,9 @@ impl GitHub for World {
         {
             return Err(error);
         }
+        if matches!(at, Subject::Talk(_)) {
+            truth.logins += 1;
+        }
         if matches!(at, Subject::Talk(_))
             && let Some(late) = truth.plan.people.late.take()
         {
@@ -108,6 +111,7 @@ impl GitHub for World {
                     has_pending_review: false,
                     is_cut: false,
                     is_refused: false,
+                    for_others: Vec::new(),
                 };
                 let talk = plan.talk.clone();
                 let talk = talk.filter(|_| !plan.people.hides_talk);
@@ -141,6 +145,11 @@ impl GitHub for World {
         }
         if truth.plan.hides_texts {
             return Err(PortError::Refused("GitHub doesn't show it.".into()));
+        }
+        if let Some(times) = &mut truth.plan.shows_texts {
+            *times = times
+                .checked_sub(1)
+                .ok_or_else(|| PortError::Refused("GitHub doesn't show it.".into()))?;
         }
         let pr = truth.pr(pr);
         Ok(PrTexts {
@@ -234,6 +243,14 @@ impl Answers for World {
         self.point().await;
         self.can_answer()?;
         Ok(self.truth().answers.clone())
+    }
+
+    fn login(&self) -> Option<u64> {
+        Some(self.truth().logins)
+    }
+
+    fn heard(&self, login: u64, pr: &PrId, talk: &Talk) {
+        self.truth().heard.push((login, pr.clone(), talk.clone()));
     }
 
     async fn change(&self, _: &PrId, changes: Vec<AnswerChange>) -> Result<(), Failure> {
@@ -397,6 +414,10 @@ impl Truth {
                 let pr = self.pr(pr);
                 let now = pr.part.as_deref().map_or(PartHash(None), part_hash);
                 assert_eq!(now, *was, "somebody else changed it");
+                // The body can be one that a test has written.
+                if let Ok(body) = replace_part(&pr.body, part) {
+                    pr.body = body;
+                }
                 pr.part = Some(part.clone());
             }
             LoopDeed::AskCopilot { pr, head, .. } => {

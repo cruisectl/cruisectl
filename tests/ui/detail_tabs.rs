@@ -1,9 +1,10 @@
 //! What the tabs of the detail view say.
 
 use cruisectl::domain::*;
+use cruisectl::protocol::ToUi;
 
 use super::detail_support::*;
-use super::reading::{paragraph, plain, told, whole};
+use super::reading::{answer, loading, paragraph, plain, told, whole};
 use super::support::*;
 
 #[test]
@@ -24,7 +25,8 @@ fn the_story_tab_shows_text_criteria_and_comments() {
 
 #[test]
 fn the_story_tab_says_what_is_missing() {
-    let ui = tab(snapshot(), story(157), "2");
+    let mut ui = loading(157);
+    answer(&mut ui, 1, 157, Ok(whole(157)));
 
     assert!(ui.shows("! Unclear"), "{}", ui.text());
     assert!(ui.shows("Two imports exist: customers and invoices."));
@@ -95,7 +97,7 @@ fn parts_that_were_not_read_as_criteria_are_named_below_them() {
 fn the_agent_tab_shows_the_recorded_output() {
     let ui = tab(snapshot(), story(151), "3");
 
-    assert!(ui.shows("claude   ● working   12m   billing-api"));
+    assert!(ui.shows("claude   ● working   12m   shop/billing-api"));
     assert!(ui.shows("Recorded output. Live terminals are in :agents."));
     // The space at the start of a line is kept.
     assert!(ui.shows("  +     per_minute: u32,"), "{}", ui.text());
@@ -248,6 +250,52 @@ fn empty_tabs_say_what_is_missing() {
     assert!(without_files.shows("No changed files."));
 }
 
+/// It could be in a repo that nobody has read, or in what was too much for one message.
+#[test]
+fn no_pull_request_is_called_missing_if_nobody_can_tell() {
+    let offline = "No connection to GitHub yet.";
+    let never_answered = |s: &mut Snapshot| {
+        s.repos.clear();
+        s.github_me = None;
+    };
+    for (data, why) in [
+        (
+            with(|s| s.repos[0].knows_prs = false),
+            "Not all repos were read.",
+        ),
+        (with(never_answered), "Not all repos were read."),
+        (
+            with(|s| {
+                never_answered(s);
+                s.problems = vec![offline.into()];
+            }),
+            offline,
+        ),
+        // The repos are still there then.
+        (
+            with(|s| s.is_cut = true),
+            "Some data is too large to show, so a pull request can be missing.",
+        ),
+    ] {
+        for (number, text) in [
+            ("1", "Pull request  Not known"),
+            ("4", why),
+            ("5", why),
+            ("6", why),
+        ] {
+            let mut ui = tab(data.clone(), story(155), number);
+            assert!(ui.shows(text), "{number}\n{}", ui.text());
+
+            ui.app.on_message(ToUi::Snapshot(Box::new(snapshot())));
+            let none = ["No pull request yet.", "Pull request  None yet"];
+            assert!(none.iter().any(|x| ui.shows(x)), "{number}\n{}", ui.text());
+        }
+    }
+    // Whoever has no repos is known all the same, once GitHub has answered.
+    let ui = tab(with(|s| s.repos.clear()), story(155), "4");
+    assert!(ui.shows("No pull request yet."), "{}", ui.text());
+}
+
 #[test]
 fn changes_have_signs_and_line_numbers() {
     let ui = tab(snapshot(), story(142), "4");
@@ -356,7 +404,7 @@ fn the_review_groups_comments() {
     let text = ui.text();
 
     let at = |part: &str| text.find(part).unwrap_or_else(|| panic!("{part}\n{text}"));
-    assert!(ui.shows("● Jonas   waiting   50m"), "{text}");
+    assert!(ui.shows("○ Jonas   waiting   50m"), "{text}");
     assert!(at("Open  1") < at("▾ src/export.rs:52"));
     assert!(at("Finance imports the old name.") < at("Resolved  1"));
     assert!(at("Resolved  1") < at("▸ tests/export.rs:12   Lena   5m"));

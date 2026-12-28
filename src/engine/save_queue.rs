@@ -218,10 +218,20 @@ impl SaveQueue {
         }
     }
 
+    /// Whether a part of this source has yet to begin.
+    pub fn waits(&self, source: Source) -> bool {
+        self.parts.contains_key(&source)
+    }
+
     /// Whether the last data of this source is not saved: it waits, is on its way
     /// or failed.
     pub fn lacks(&self, source: Source) -> bool {
         self.parts.contains_key(&source) || self.unsaved.contains_key(&source)
+    }
+
+    /// Whether an entry of the log is not saved: it waits, is on its way or failed.
+    pub fn lacks_entry(&self) -> bool {
+        !self.log.is_empty()
     }
 
     pub fn is_closed(&self) -> bool {

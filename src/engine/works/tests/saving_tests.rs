@@ -1,6 +1,7 @@
 //! What is saved, and what happens if it can't be.
 
 use super::*;
+use crate::secrets::Hidden;
 
 #[tokio::test(start_paused = true)]
 async fn a_full_disk_stops_before_the_deed() {
@@ -62,12 +63,12 @@ async fn the_price_of_a_conversation_is_unknown_while_it_runs() {
     let saved = stage.saved(ids[0]);
     let conversation = saved.work.conversation.expect("a conversation");
     let price = saved.beside.price_before(&conversation);
-    assert_eq!(price, crate::agent::PriceBefore::Unknown);
+    assert_eq!(price, crate::domain::work::PriceBefore::Unknown);
 
     stage.until_phase(ids[0], Phase::Clean).await;
     let saved = stage.saved(ids[0]);
     let price = saved.beside.price_before(&conversation);
-    assert_eq!(price, crate::agent::PriceBefore::Known(200));
+    assert_eq!(price, crate::domain::work::PriceBefore::Known(200));
     // The check, the plan and the build together, and the review.
     assert_eq!(saved.work.spent.micro_dollars, Some(400));
     assert!(saved.work.spent.is_price_complete);
@@ -138,7 +139,7 @@ async fn a_locked_database_is_waited_for() {
     let dir = tempfile::tempdir().expect("temp dir");
     let path = dir.path().join("data.db");
     let store = Store::open(&path).expect("open");
-    let book = StoreBook::new(Arc::new(Mutex::new(store)));
+    let book = StoreBook::new(Arc::new(Mutex::new(store)), Hidden::default());
     let other = rusqlite::Connection::open(&path).expect("open");
     other.execute_batch("BEGIN IMMEDIATE").expect("lock");
 

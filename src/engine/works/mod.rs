@@ -5,28 +5,39 @@
 //! says so on disk. If anything ends in between, the next start looks what became
 //! of it before it does anything again.
 
+mod agree;
+mod agreed;
 mod answers;
 mod book;
+mod bots;
 mod build;
 mod carry_out;
 mod deeds;
 mod drive;
 mod entries;
 mod facts;
+mod farewell;
 mod findings;
 mod fix;
 mod judged;
+mod left;
 mod look_up;
+mod noticed;
 mod old;
 mod open_points;
 mod outside;
 mod page;
 mod people;
 mod plan;
+mod proofs;
 mod questions;
 mod readiness;
+mod reasons;
+mod record;
 mod review;
+mod reword;
 mod saying;
+mod seen_notes;
 mod sent;
 mod settle;
 mod shelf;
@@ -37,6 +48,7 @@ mod texts;
 mod wake;
 mod words;
 
+use std::collections::HashMap;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -47,31 +59,39 @@ use uuid::Uuid;
 
 pub use self::book::{StoreBook, number_of_save};
 use self::drive::{Driver, MISTAKE, Mail, NOTHING_CHANGED, Said, trouble};
+pub use self::farewell::{Farewell, farewell};
 use self::findings::Findings;
 pub use self::outside::{
     AnswerChange, Answers, Assignment, Book, Changed, Clock, Cut, Failure, Folders, Given, Guide,
-    Newest, Outside, Page, Reading, RealClock, RepoTemplate, Reviewer, Script, Settings, Start,
-    TestRun, Tested,
+    LoopCommit, Newest, Outside, Page, PartStart, Prepared, Readied, Reading, RealClock,
+    RepoTemplate, Reviewer, Script, Settings, Start, TestRun, Tested,
 };
+pub use self::proofs::Around;
 use self::readiness::Anyway;
 pub use self::readiness::{Asked, FirstLook, Judge};
 use self::shelf::Hub;
 pub use self::shelf::WorkState;
+pub use self::test_run::seen_now;
 pub(super) use self::texts::NO_KIND;
-pub use self::texts::PrMeans;
+pub use self::texts::{PrMeans, ReasonTurn};
 pub use self::words::{Means, Sources, Words};
 use crate::clean::clean;
+use crate::domain::noticed::StepNoticed;
 use crate::domain::review::Decision;
 use crate::domain::work::{
-    Event, Hold, LeftOver, LoopRules, MOST_PICKED, NotPicked, Open, Picked, WeakId, Wish, Work,
-    WorkId,
+    Event, Hold, LeftOver, LoopRules, MOST_PICKED, NotNoted, NotPicked, Noted, Open, Picked,
+    WeakId, Wish, Work, WorkId,
 };
-use crate::domain::{JiraAccount, StoryKey};
+use crate::domain::{Actor, JiraAccount, StoryKey, push_first};
 use crate::store::{Beside, Loaded, NoteKind, SavedWork, StoreError};
 
 const LOADING: &str = "cruisectl is still loading. Try again in a moment.";
 const GONE: &str = "This work isn't there any more.";
 const ENDING: &str = "cruisectl is ending, so nothing was changed. Try again after the next start.";
+const TOO_MANY_NOTES: &str =
+    "The agent can have 30 notes at once. Leave some out and send them later.";
+const TOO_LONG_NOTES: &str = "The agent can have 40,000 characters of notes at once. Leave some \
+    out or make them shorter.";
 const NOT_OVER: &str = "This work isn't over. Drop it first.";
 /// For an answer to what the user saw, if it is something else by now.
 pub const MOVED_ON: &str =
@@ -95,6 +115,8 @@ pub struct NewWork {
     pub story: StoryKey,
     pub repo: String,
     pub branch: String,
+    /// The branch that the settings would give it now, without what comes after the key.
+    pub up_to_key: String,
     pub beside: Beside,
 }
 
@@ -103,6 +125,7 @@ pub struct NewWork {
 pub struct Works {
     hub: Arc<Hub>,
     tasks: Mutex<JoinSet<()>>,
+    proofs: proofs::Memory,
 }
 
 impl Works {
@@ -110,6 +133,7 @@ impl Works {
         Self {
             hub: Arc::new(Hub::new(outside, settings)),
             tasks: Mutex::default(),
+            proofs: proofs::Memory::default(),
         }
     }
 
@@ -123,6 +147,7 @@ impl Works {
         let book = &self.hub.outside.book;
         let works = book.works().await?;
         let lost = book.lost().await?;
+        let records = book.records().await?;
         let queue = book.queue().await.unwrap_or_else(|_| Loaded {
             items: Vec::new(),
             problems: vec![NO_QUEUE.into()],
@@ -132,8 +157,15 @@ impl Works {
         }
         self.hub.set_queue(queue.items);
         self.hub.set_lost(lost);
+        if !records.problems.is_empty() {
+            // Whoever looks at the figures hears of it.
+            tracing::warn!("some records of works can't be read");
+        }
+        let records = records.items.into_iter();
+        let mut records: HashMap<_, _> = records.map(|record| (record.work, record)).collect();
         for saved in works.items {
-            self.drive(saved, Driver::after_restart);
+            let record = records.remove(&saved.work.id);
+            self.drive(saved, |driver| driver.after_restart(record));
         }
         self.spawn(wake::wake(self.hub.clone()));
         self.spawn(old::forget_old(self.hub.clone()));
@@ -178,7 +210,7 @@ impl Works {
                 owner.story.0, owner.branch
             ));
         }
-        if let Some(branch) = self.hub.lost_branch(&work.place()) {
+        if let Some(branch) = self.hub.lost_branch(&work.place(), &new.up_to_key) {
             return Err(format!(
                 "An earlier work on the branch {} of {} can't be read, so nobody knows how far \
                  it came. Look at that branch. If you want to begin anew, put something new before \
@@ -201,6 +233,8 @@ impl Works {
             saved: saved.clone(),
             lines: Vec::new(),
             notes: Vec::new(),
+            record: None,
+            noticed: StepNoticed::default(),
         };
         let book = &self.hub.outside.book;
         book.save(page).await.map_err(|error| trouble(&error))?;
@@ -260,6 +294,23 @@ impl Works {
         Ok(())
     }
 
+    /// Lets nothing begin before the work hears what became of its pull request. An error is
+    /// for the user, and then the work goes on.
+    pub async fn stand_still(&self, id: WorkId) -> Result<(), String> {
+        let states = self.states();
+        let state = states.iter().find(|state| state.saved.work.id == id);
+        let work = &state.ok_or(GONE)?.saved.work;
+        if work.is_pushing() {
+            return Err(push_first(work.hold.is_some()).into());
+        }
+        self.wish(id, Wish::StandStill).await
+    }
+
+    pub fn is_sending(&self, id: WorkId) -> bool {
+        let is_it = |state: &WorkState| state.saved.work.id == id && state.saved.work.is_sending;
+        self.states().iter().any(is_it)
+    }
+
     /// Lets these weakened checks pass. The reason is saved with them, and others read it
     /// in the pull request.
     pub async fn accept(
@@ -317,6 +368,33 @@ impl Works {
         self.wish(id, Wish::Pick(comment)).await
     }
 
+    /// Sends a work back with these notes of the user, and with a text if there is one. Those
+    /// that its agent has already are not given again.
+    pub async fn send_notes(
+        &self,
+        id: WorkId,
+        text: String,
+        notes: Vec<Noted>,
+    ) -> Result<(), String> {
+        self.check_loaded()?;
+        let states = self.states();
+        let state = states.iter().find(|state| state.saved.work.id == id);
+        let work = &state.ok_or(GONE)?.saved.work;
+        let notes = work.new_notes(notes);
+        if let Some(why) = work.why_not_noted(&notes) {
+            return Err(match why {
+                NotNoted::NotNow => NOTHING_CHANGED,
+                NotNoted::TooMany => TOO_MANY_NOTES,
+                NotNoted::TooLong => TOO_LONG_NOTES,
+            }
+            .into());
+        }
+        if notes.is_empty() && clean(&text).trim().is_empty() {
+            return Ok(());
+        }
+        self.wish(id, Wish::SendNotes { text, notes }).await
+    }
+
     /// Gives a work back that the user had taken over, with the files that are in its
     /// folder now.
     pub async fn hand_back(&self, id: WorkId) -> Result<(), String> {
@@ -330,17 +408,22 @@ impl Works {
         let place = work.place();
         // The step that the user has cut short can still be at its end.
         let _folder = self.hub.folder(&place).await;
-        let tree = self.hub.outside.folders.tree(&place).await;
+        let since = work
+            .head
+            .as_ref()
+            .or(work.base.as_ref())
+            .ok_or(NOTHING_CHANGED)?;
+        let tree = self.hub.outside.folders.given_back(&place, since).await;
         let tree = tree.map_err(|failure| {
             let why = clean(&failure.why);
-            format!("Could not look at the work folder: {why}. Nothing was changed.")
+            format!("{why}. You still have the work. Put that right, then hand it back again.")
         })?;
         self.wish(id, Wish::HandBack(tree)).await
     }
 
     /// Takes a work that is over off the lists, if the user saw all that it leaves behind:
-    /// it still is as it was at `seen`, with this `left`. Its steps stay in the database. It
-    /// touches no folder, no branch and no pull request.
+    /// it still is as it was at `seen`, with this `left`. Its steps and its record stay in
+    /// the database. It touches no folder, no branch and no pull request.
     pub async fn forget(
         &self,
         id: WorkId,
@@ -371,8 +454,10 @@ impl Works {
         if work.since != seen || work.left_over().as_ref() != left {
             return Err(MOVED_ON.into());
         }
-        let book = &self.hub.outside.book;
-        book.forget(id).await.map_err(|error| trouble(&error))?;
+        let outside = &self.hub.outside;
+        let lines = farewell(&state.saved, Actor::Me, outside.clock.now());
+        let forgotten = outside.book.forget(id, lines);
+        forgotten.await.map_err(|error| trouble(&error))?;
         self.hub.remove(id);
         Ok(())
     }
@@ -407,9 +492,9 @@ impl Works {
         self.hub.changed.subscribe()
     }
 
-    /// What the settings say about this repo now.
-    pub fn rules_of(&self, repo: &str) -> LoopRules {
-        self.hub.rules_of(repo)
+    /// What counts for this work now.
+    pub fn rules_for(&self, saved: &SavedWork) -> LoopRules {
+        self.hub.rules_for(saved)
     }
 
     pub fn set_settings(&self, settings: Settings) {

@@ -6,9 +6,10 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use super::rules::Rules;
+use super::secrets::ShownSecrets;
 use super::{Account, AiDesk};
-use crate::ai::{AiError, Choice, Login, Program, Service, Status};
-use crate::domain::AiTarget;
+use crate::ai::{AiError, Choice, Login, Place, Program, Service, Status};
+use crate::domain::{AiTarget, StoryService};
 use crate::engine::create::desk::on_disk;
 use crate::files;
 
@@ -34,6 +35,10 @@ pub(super) enum Purpose {
     /// Whether a story can be started.
     Check,
     Improve,
+    /// What a reviewer should look at. This one and the next get code.
+    Hints,
+    /// Answers to the comments of colleagues.
+    Replies,
 }
 
 impl Purpose {
@@ -42,29 +47,88 @@ impl Purpose {
         *self == Self::Write
     }
 
-    /// The start of the question, for a program and a project.
-    fn question(self, name: &str, project: &str) -> String {
+    /// The start of the question, for a program and a project, or a repo for its code. A model
+    /// on this computer (`is_here`) costs nothing.
+    fn question(
+        self,
+        service: StoryService,
+        (name, project): (&str, &str),
+        is_here: bool,
+    ) -> String {
+        let from = service.says("from Jira");
+        let cost = |each: &str| {
+            if is_here {
+                String::new()
+            } else {
+                format!(" Each {each} counts towards your usage.")
+            }
+        };
         match self {
             Self::Write => format!(
                 "May {name} write stories for {project}? It gets your note, your template, and \
                  titles and texts of stories from Jira."
             ),
-            Self::Check => format!(
-                "May {name} check whether stories of {project} are ready? It gets each story that \
-                 you check from Jira: its text, its comments, and the names of its files, \
-                 subtasks and linked stories. Each check counts towards your usage."
-            ),
+            Self::Check => {
+                let cost = cost("check");
+                format!(
+                    "May {name} check whether stories of {project} are ready? It gets each story \
+                     that you check {from}: its text, its comments, and the names of its \
+                     files, subtasks and linked stories.{cost}"
+                )
+            }
             Self::Improve => format!(
                 "May {name} rewrite stories of {project}? It gets each story that you want to \
                  improve: its title and its description from Jira. It also gets your note and \
                  your template. You see each change before Jira gets it."
             ),
+            Self::Hints => {
+                let cost = cost("look");
+                format!(
+                    "May {name} look at pull requests of {project} for you? It gets each one \
+                     that you ask about: its title, its text, its changed lines with those \
+                     around them, and the names of its files from GitHub, and the title, the \
+                     description and the criteria of its story {from}, without the comments. \
+                     cruisectl leaves out tokens and files that look like a key or a login, but \
+                     it doesn't recognize every password. A yes counts for all repos that let \
+                     {name} see their code.{cost}"
+                )
+            }
+            Self::Replies => {
+                let cost = cost("time");
+                format!(
+                    "May {name} prepare answers to the comments in your pull requests of \
+                     {project}? It gets each pull request that you ask about from GitHub: its \
+                     title, its text, its comments, the lines that they are about with those \
+                     around them, and the names of their files. cruisectl leaves out tokens and \
+                     lines of files that look like a key or a login, but it doesn't recognize \
+                     every password, and names can stay in the texts. Only you see the answers. A \
+                     yes counts for all repos that let {name} see their code.{cost}"
+                )
+            }
         }
+    }
+
+    /// Why no program of the settings may do it, if the rules don't know it better.
+    fn refusal(self, project: &str) -> String {
+        if matches!(self, Self::Hints | Self::Replies) {
+            return format!(
+                "Your settings don't let the program that you said yes to see the code of \
+                 {project} any more, so nothing was sent. Ask again."
+            );
+        }
+        format!(
+            "Your settings allow no AI program for {project}. Look at \"programs\" under [ai], and \
+             at \"agents\" of its repos."
+        )
     }
 }
 
 pub(super) enum Chosen {
-    Go(Choice),
+    Go {
+        choice: Choice,
+        /// Whether its model runs on this computer.
+        is_here: bool,
+    },
     /// The user has to say yes first.
     Ask(AskFirst),
 }
@@ -74,6 +138,8 @@ pub(super) struct AskFirst {
     pub problems: Vec<String>,
     pub question: String,
     pub target: AiTarget,
+    /// Whether its model runs on this computer.
+    pub is_here: bool,
 }
 
 impl AskFirst {
@@ -85,14 +151,16 @@ impl AskFirst {
 
 impl AiDesk {
     /// Sends no text to any program. The first one that works is asked, but only
-    /// the user's first choice without a question.
+    /// the user's first choice without a question, and none if a text shows a secret.
     pub(super) async fn choose(
         &self,
         account: &Account,
         (project, purpose): (&str, Purpose),
         rules: &Rules,
         agreed: Option<&AiTarget>,
+        secrets: &ShownSecrets,
     ) -> Result<Chosen, String> {
+        let service = StoryService::of(account.as_ref());
         let allowed: Vec<Program> = rules.programs.iter().map(|(program, _)| *program).collect();
         let mut problems: Vec<String> = Vec::new();
         for (at, (program, model)) in rules.programs.iter().enumerate() {
@@ -111,37 +179,58 @@ impl AiDesk {
                 problems.push(problem);
                 continue;
             }
+            if let Some(problem) = leaves(rules, &status) {
+                problems.push(problem);
+                continue;
+            }
             let target = target(&choice);
+            let is_here = matches!(status.place, Some(Place::Here { .. }));
             let consent = Consent {
                 account: account.clone(),
                 target: target.clone(),
                 purpose,
             };
-            if agreed == Some(&target) {
-                self.remember(consent).await;
-                return Ok(Chosen::Go(choice));
+            if agreed.is_some_and(|agreed| is_same_place(agreed, &target) && secrets.are_in(agreed))
+            {
+                // Tomorrow the same words could stand for another place.
+                if !matches!(status.place, Some(Place::Unknown { .. })) {
+                    self.remember(consent).await;
+                }
+                return Ok(Chosen::Go { choice, is_here });
             }
-            if at == 0 && self.has(consent).await {
-                return Ok(Chosen::Go(choice));
+            let is_known = at == 0 && self.has(consent).await;
+            if is_known && secrets.is_empty() {
+                return Ok(Chosen::Go { choice, is_here });
             }
-            let ask = purpose.question(program.name(), project);
+            let ask = if is_known {
+                secrets.question(program.name())
+            } else {
+                purpose.question(service, (program.name(), project), is_here)
+            };
+            let mut question = question(&choice, &status, &ask);
+            if !is_known && !secrets.is_empty() {
+                question = format!("{question}\n{}", secrets.warning());
+            }
+            let target = AiTarget {
+                secrets: secrets.hashes(),
+                ..target
+            };
             return Ok(Chosen::Ask(AskFirst {
                 problems,
-                question: question(&choice, &status, &ask),
+                question,
                 target,
+                is_here,
             }));
         }
         if problems.is_empty() {
-            return Err(format!(
-                "Your settings allow no AI program for {project}. Look at \"programs\" under \
-                 [ai], and at \"agents\" of its repos."
-            ));
+            let refusal = rules.refusal.clone();
+            return Err(refusal.unwrap_or_else(|| purpose.refusal(project)));
         }
         Err(problems.join(" "))
     }
 
-    /// With every service that the program would use. Nothing goes there before
-    /// the user has agreed.
+    /// With every service that the program would use, and with no other place of the model
+    /// than the last one found. Nothing goes there before the user has agreed.
     async fn with_services(&self, mut choice: Choice) -> (Choice, Status) {
         let mut status = self.programs.status(&choice).await;
         for _ in 0..ROUNDS {
@@ -151,6 +240,8 @@ impl AiDesk {
             choice.services.extend(services.iter().cloned());
             status = self.programs.status(&choice).await;
         }
+        let place = status.place.as_ref().and_then(Place::service);
+        choice.services.extend(place);
         (choice, status)
     }
 
@@ -193,7 +284,27 @@ fn problem(status: &Status) -> Option<String> {
     }
     let command = &status.login_command;
     (status.login == Login::No)
-        .then(|| format!("{program} isn't logged in. Run this in a terminal: {command}"))
+        .then(|| format!("{program} isn't logged in. Run \"{command}\" in a terminal."))
+}
+
+/// Whatever the yes says about secrets.
+fn is_same_place(agreed: &AiTarget, target: &AiTarget) -> bool {
+    let place = AiTarget {
+        secrets: Vec::new(),
+        ..agreed.clone()
+    };
+    place == *target
+}
+
+/// Why the text may not go to this program, if it has to stay on this computer.
+fn leaves(rules: &Rules, status: &Status) -> Option<String> {
+    let reason = rules.stays_here.as_ref()?;
+    let why = match &status.place {
+        Some(Place::Here { .. }) => return None,
+        Some(place) => place.note(),
+        None => format!("{} asks an AI service.", status.program.name()),
+    };
+    Some(format!("{why} {reason}"))
 }
 
 pub(super) fn target(choice: &Choice) -> AiTarget {
@@ -203,6 +314,7 @@ pub(super) fn target(choice: &Choice) -> AiTarget {
         program: choice.program.command().into(),
         provider: provider(choice).map(String::from),
         services,
+        secrets: Vec::new(),
     }
 }
 
@@ -213,29 +325,25 @@ fn shown(service: &Service) -> String {
     }
 }
 
-/// Only the model tells where the texts for `OpenCode` go.
+/// For some programs, only the model tells where the texts go.
 fn provider(choice: &Choice) -> Option<&str> {
     let model = choice.model.as_deref()?;
     let provider = model.split('/').next()?;
-    (choice.program == Program::OpenCode).then_some(provider)
+    choice.program.has_providers().then_some(provider)
 }
 
 fn question(choice: &Choice, status: &Status, ask: &str) -> String {
-    let own = match choice.program {
-        Program::Claude => "Anthropic, or the service you logged in to",
-        Program::Copilot => "GitHub",
-        Program::OpenCode => "the provider of its model",
-    };
     let mut places: Vec<String> = choice.services.iter().map(shown).collect();
     if let Some(provider) = provider(choice) {
         places.insert(0, format!("the provider {provider}"));
     }
     let place = if places.is_empty() {
-        own.to_string()
+        choice.program.receiver().to_string()
     } else {
         places.join(", ")
     };
     let mut lines = vec![format!("{ask} They go to: {place}.")];
+    lines.extend(status.place.as_ref().map(Place::note));
     lines.extend(status.notes.iter().cloned());
     lines.join("\n")
 }

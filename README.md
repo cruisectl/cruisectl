@@ -14,13 +14,13 @@ Use cruisectl to:
 - Start and complete sprints
 - Look at pull requests and their changes
 - Follow pipeline runs, see why a job failed and read its log
-- Open several shells side by side, which keep running in the background
+- Run shells and coding agents side by side, which keep running in the background
 
 ![The board of the demo, with made-up issues](assets/demo.png)
 
 The picture shows the demo, which has made-up data and agents.
 
-cruisectl is in early development. It works with Jira Cloud, and [in part](docs/guide.md#pull-requests-and-their-stories) with GitHub. Everything on GitHub and most changes in Jira have only been tested against mock servers so far. The focus is on functionality for now, and the look comes later. The [roadmap](#roadmap) shows what is planned.
+cruisectl is in early development. It works with Jira Cloud and GitHub. Everything on GitHub and most changes in Jira have only been tested against mock servers so far. The focus is on functionality for now, and the look is still changing. The [roadmap](#roadmap) shows what is planned.
 
 ## Agent harness
 
@@ -32,7 +32,9 @@ cruisectl is in early development. It works with Jira Cloud, and [in part](docs/
 4. The pipelines run, and a second agent that didn't write the code reviews it. The first agent fixes what they find. After a few rounds, cruisectl asks you.
 5. You check the result and decide whether it goes to your team. Agents never merge.
 
-Agents run in a sandbox. They can't read your home folder or your SSH keys, and they reach only their own AI service and the servers you allow. Every issue has a limit for time and cost. cruisectl looks for deleted or skipped tests and asks you if it finds one. You can't pause an agent or take over in its terminal yet.
+Agents run in a sandbox. They can't read your home folder or your SSH keys, and they reach only their own AI service and the servers you allow. Every issue has a limit for time, and one for cost if the agent tells its price. You can pause an agent, or take over its work by hand.
+
+You can also [start an agent in a terminal](docs/guide.md#an-agent-for-a-story) and work with it yourself. Then you check, push and open the pull request.
 
 ## Install
 
@@ -59,14 +61,15 @@ nix run github:cruisectl/cruisectl -- --demo
 - [Setup](docs/setup.md): connect Jira and GitHub
 - [Guide](docs/guide.md): issues, sprints, pull requests and terminals
 - [Reference](docs/reference.md): keys, commands, settings and files
+- [Data and access](docs/data-and-access.md): what is stored, what agents can reach and what is sent
 
 ## Roadmap
 
 | | Works today | Planned |
 |---|---|---|
-| Issues | Jira Cloud | GitHub Issues, GitLab Issues, Linear |
-| Pull requests and pipelines | GitHub, [in part](docs/guide.md#pull-requests-and-their-stories) | GitLab |
-| Coding agents | Claude Code, [new](docs/reference.md#agents-that-work-by-themselves), and OpenCode, not tried with a real login yet | GitHub Copilot CLI, Codex, Gemini, local models |
+| Issues | Jira Cloud, and [GitHub Issues](docs/guide.md#issues-on-github) to read and comment on | GitLab Issues, Linear, changing GitHub Issues and starting agents for them |
+| Pull requests and pipelines | GitHub | GitLab |
+| Coding agents | Claude Code, OpenCode, Codex, Gemini, local models, not tried with a real login yet | GitHub Copilot CLI |
 | Systems | Linux | macOS |
 
 ## Contributing

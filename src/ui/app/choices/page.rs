@@ -3,6 +3,7 @@
 use std::cell::Cell;
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use jiff::Timestamp;
 use ratatui::Frame;
 use ratatui::layout::{Position, Rect};
 use ratatui::text::{Line, Span};
@@ -11,10 +12,12 @@ use super::list::List;
 use crate::ui::app::dialogs::SKIP;
 use crate::ui::app::hints::{Hint, place};
 use crate::ui::app::keys::is_plain;
-use crate::ui::app::questions::{AROUND, INNER, draw_box};
+use crate::ui::app::questions::{AROUND, INNER, draw_box, rows_of};
 use crate::ui::app::shown::Shown;
+use crate::ui::app::unheard;
 use crate::ui::hits::{Hits, Pane, Target};
 use crate::ui::screens::prompt::input::Input;
+use crate::ui::signs::LOOK;
 use crate::ui::text::{clean, width, wrap};
 use crate::ui::theme::Theme;
 
@@ -26,14 +29,15 @@ const BELOW: usize = 3;
 /// Before a text to type, and the columns for the text with its cursor.
 const SIGN: &str = "> ";
 const VISIBLE: usize = INNER - 3;
-const EMPTY: &str = "! Please type something.";
+const EMPTY: &str = "Please type something.";
 
 /// One thing to answer.
 #[derive(Debug)]
 pub(in crate::ui::app) struct Page {
     pub asks: Asks,
     pub title: &'static str,
-    question: String,
+    /// Each paragraph starts on a row of its own.
+    question: Vec<String>,
     pub entry: Entry,
     /// Whether the user can read all of a long question.
     is_whole: bool,
@@ -43,6 +47,8 @@ pub(in crate::ui::app) struct Page {
     last_offset: Cell<usize>,
     /// Nothing counts before.
     pub shown: Shown,
+    /// Why the last key or click did nothing.
+    pub unheard: Option<String>,
 }
 
 #[derive(Debug)]
@@ -69,20 +75,22 @@ impl Page {
         Self {
             asks,
             title,
-            question: clean(question.trim()),
+            question: vec![clean(question.trim())],
             entry,
             is_whole: false,
             offset: 0,
             last_offset: Cell::new(0),
             shown: Shown::default(),
+            unheard: None,
         }
     }
 
-    /// With all of the question. What has no room can be scrolled to.
-    pub fn whole(self) -> Self {
+    /// With all lines of the question. What has no room can be scrolled to.
+    pub fn whole(asks: Asks, title: &'static str, question: &str, entry: Entry) -> Self {
         Self {
+            question: question.trim().lines().map(clean).collect(),
             is_whole: true,
-            ..self
+            ..Self::new(asks, title, "", entry)
         }
     }
 
@@ -91,6 +99,78 @@ impl Page {
         Self {
             shown: Shown::default(),
             ..self
+        }
+    }
+
+    /// Whether the entry may get this key. If not, the page says why.
+    pub fn takes(&mut self, event: KeyEvent, now: Timestamp, is_undo: bool) -> bool {
+        self.unheard = if !self.entry.knows(event) {
+            Some(unheard::others(&self.entry.hints(is_undo)))
+        } else if self.entry.is_answer(event) && !self.shown.takes_answers(now) {
+            Some(unheard::too_soon(event))
+        } else {
+            None
+        };
+        self.unheard.is_none()
+    }
+
+    /// For a key that came before the page takes any.
+    pub fn on_early_key(&mut self, event: KeyEvent, is_undo: bool) {
+        let entry = &self.entry;
+        let ends_it = event.code == KeyCode::Esc || is_undo && entry.is_skip(event);
+        let is_letter = !event
+            .modifiers
+            .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT);
+        let has_more = self.last_offset.get() > 0;
+        self.unheard = match (entry, event.code) {
+            _ if ends_it => Some(unheard::too_soon(event)),
+            (Entry::List(list), _) if list.knows(event) => Some(unheard::too_soon(event)),
+            (Entry::List(_), _) => Some(unheard::others(&entry.hints(is_undo))),
+            (_, KeyCode::Enter) => Some(unheard::too_soon(event)),
+            (_, KeyCode::Down | KeyCode::Up) if has_more => Some(unheard::too_soon(event)),
+            (_, KeyCode::Char(_)) if is_letter => Some(unheard::LETTER.into()),
+            // It would do nothing later either.
+            _ => None,
+        };
+    }
+
+    pub fn on_early_click(&mut self) {
+        self.unheard = Some(unheard::CLICK.into());
+    }
+
+    /// It only moves in a list. Nobody means an answer with it.
+    pub fn on_wheel(&mut self, key: KeyCode) {
+        if let Entry::List(list) = &mut self.entry {
+            list.on_key(key.into());
+            self.unheard = None;
+        }
+    }
+
+    pub fn on_paste(&mut self, text: &str) {
+        if let Entry::Text { input, problem, .. } = &mut self.entry {
+            input.insert(text);
+            *problem = None;
+            self.unheard = None;
+        }
+    }
+
+    /// Puts the cursor on the entry with this ID. `false` if there is none.
+    pub fn select(&mut self, id: &str) -> bool {
+        let is_there = match &mut self.entry {
+            Entry::List(list) => list.select(id),
+            Entry::Text { .. } => false,
+        };
+        if is_there {
+            self.unheard = None;
+        }
+        is_there
+    }
+
+    /// Puts the cursor into the text at a visible column.
+    pub fn point(&mut self, text: &str, limit: usize, column: usize) {
+        if let Entry::Text { input, .. } = &mut self.entry {
+            input.point(text, limit, column);
+            self.unheard = None;
         }
     }
 
@@ -116,7 +196,7 @@ impl Page {
             Entry::Text { input, problem, .. } => {
                 let (before, after) = input.visible(VISIBLE);
                 cursor = Some(2 + width(before));
-                let sign = Span::styled(SIGN, theme.key());
+                let sign = Span::styled(SIGN, theme.here());
                 lines.push(Line::from(vec![
                     sign,
                     Span::raw(format!("{before}{after}")),
@@ -125,7 +205,7 @@ impl Page {
                 lines.extend(rows.map(|row| Line::styled(row, theme.warning())));
             }
         }
-        lines.push(Line::default());
+        lines.push(unheard::row(self.unheard.as_deref(), theme));
         lines.push(hints.iter().flat_map(|hint| hint.draw(theme)).collect());
         let inside = draw_box(frame, body, theme, title, &foot, lines);
         if let Some(column) = cursor {
@@ -160,7 +240,8 @@ impl Page {
     /// The visible rows of the question. One that is too long ends with a sign for
     /// that, if it isn't one to scroll.
     fn question_rows(&self, body: Rect) -> Vec<Line<'static>> {
-        let mut rows = wrap(&self.question, INNER);
+        let question = self.question.iter();
+        let mut rows: Vec<_> = question.flat_map(|line| rows_of(line)).collect();
         if self.is_whole {
             let room = usize::from(body.height).saturating_sub(usize::from(AROUND) + BELOW);
             let visible = rows.len().min(room.max(1));
@@ -240,9 +321,18 @@ impl Entry {
                 }
                 let text = input.text().trim();
                 let is_missing = text.is_empty() && !*is_optional;
-                *problem = is_missing.then(|| EMPTY.into());
+                *problem = is_missing.then(|| format!("{LOOK} {EMPTY}"));
                 (!is_missing).then(|| text.to_string())
             }
+        }
+    }
+
+    /// Whether this key does something here. In a text, nobody needs to hear that one
+    /// wrote nothing.
+    fn knows(&self, event: KeyEvent) -> bool {
+        match self {
+            Self::List(list) => list.knows(event),
+            Self::Text { .. } => true,
         }
     }
 

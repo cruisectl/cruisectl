@@ -7,6 +7,7 @@ use ratatui::layout::Rect;
 use uuid::Uuid;
 
 use super::address::Address;
+use super::all_actions::{AllActions, Step};
 use super::choices::{Choices, Reaction};
 use super::deeds::OpenForm;
 use super::ideas::Ideas;
@@ -19,6 +20,7 @@ use super::questions::{Answer, Question, ToShow};
 use super::sprints::SprintBox;
 use super::start_agent::Starting;
 use super::typed::TypedWord;
+use super::why::WhyBox;
 use super::{App, Effect};
 use crate::domain::{Action, Consent, PostRequest, StoryRequest};
 use crate::protocol::{ActionOutcome, ToEngine};
@@ -44,6 +46,10 @@ pub(super) enum Dialog {
     Address(Address),
     /// What can be done with an item.
     Menu(Menu),
+    /// Everything that can be done, to search in.
+    All(Box<AllActions>),
+    /// What holds up a story or a pull request.
+    Why(Box<WhyBox>),
     /// A new story that is being written.
     Story(Box<Writing>),
     /// A comment that is being written, or time.
@@ -107,6 +113,8 @@ impl Dialog {
             Self::Choices(choices) => choices.draw(frame, body, theme, now, waiting, hits),
             Self::Address(address) => address.draw(frame, body, theme, now, waiting, hits),
             Self::Menu(menu) => menu.draw(frame, body, theme, now, hits),
+            Self::All(all) => all.draw(frame, body, theme, now, hits),
+            Self::Why(why) => why.draw(frame, body, theme, now, hits),
             Self::Story(writing) => writing.draw(frame, body, theme, now, waiting, hits),
             Self::Post(posting) => posting.draw(frame, body, theme, now, hits),
             Self::Ideas(ideas) => ideas.draw(frame, body, theme, now, hits),
@@ -125,6 +133,8 @@ impl Dialog {
             Self::Choices(choices) => choices.takes_answers(now),
             Self::Address(address) => address.takes_answers(now),
             Self::Menu(menu) => menu.takes_answers(now),
+            Self::All(all) => all.takes_answers(now),
+            Self::Why(why) => why.takes_answers(now),
             Self::Story(writing) => writing.takes_answers(now),
             Self::Post(posting) => posting.takes_answers(now),
             Self::Ideas(ideas) => ideas.takes_answers(now),
@@ -135,14 +145,52 @@ impl Dialog {
         }
     }
 
-    pub fn is_restart(&self) -> bool {
-        matches!(self, Self::Question(question) if matches!(question.yes, Answer::Restart(_)))
+    /// Questions say why a click on one of their answers did nothing yet.
+    pub fn on_early_click(&mut self) {
+        match self {
+            Self::Question(question) => question.on_early_click(),
+            Self::Choices(choices) => choices.on_early_click(),
+            Self::Sprint(sprint) => sprint.on_early_click(),
+            Self::Typed(typed) => typed.on_early_click(),
+            Self::Address(_)
+            | Self::Menu(_)
+            | Self::All(_)
+            | Self::Why(_)
+            | Self::Story(_)
+            | Self::Post(_)
+            | Self::Ideas(_)
+            | Self::Agent(_)
+            | Self::Form(_) => {}
+        }
     }
 
-    /// Whether it is the form that a question about its sprint lies on top of. It
+    pub fn is_restart(&self) -> bool {
+        matches!(self, Self::Question(question) if question.is_restart())
+    }
+
+    /// Whether it still has to be answered or read. A form that a question lies on top of
     /// is no question of its own.
-    pub fn is_sprint_form(&self) -> bool {
-        matches!(self, Self::Sprint(_))
+    pub fn is_question(&self) -> bool {
+        match self {
+            Self::Question(_) | Self::Choices(_) | Self::Address(_) | Self::Typed(_) => true,
+            Self::Menu(_)
+            | Self::All(_)
+            | Self::Story(_)
+            | Self::Post(_)
+            | Self::Ideas(_)
+            | Self::Sprint(_)
+            | Self::Agent(_)
+            | Self::Why(_)
+            | Self::Form(_) => false,
+        }
+    }
+
+    /// Whether there is something to fill in and to send.
+    pub fn is_form(&self) -> bool {
+        matches!(
+            self,
+            Self::Story(_) | Self::Post(_) | Self::Sprint(_) | Self::Agent(_) | Self::Form(_)
+        )
     }
 
     /// Whether it asks about a text that the user has just pasted.
@@ -170,6 +218,15 @@ impl Dialog {
         matches!(self, Self::Question(question) if is_it(&question.yes))
     }
 
+    /// Whether it is about a report or slides, or has them in it.
+    pub fn is_about_report(&self) -> bool {
+        match self {
+            Self::Question(question) => matches!(question.yes, Answer::ReplaceFile(_)),
+            Self::Menu(menu) => menu.is_about_report(),
+            _ => false,
+        }
+    }
+
     pub fn is_about_story(&self) -> bool {
         match self {
             Self::Question(question) => {
@@ -188,6 +245,8 @@ impl Dialog {
             Self::Choices(_)
             | Self::Address(_)
             | Self::Menu(_)
+            | Self::All(_)
+            | Self::Why(_)
             | Self::Ideas(_)
             | Self::Sprint(_)
             | Self::Agent(_) => true,
@@ -215,6 +274,10 @@ impl App {
             is_foreign,
             ..
         } = self.sent.remove(index);
+        if matches!(action, Action::Undo { .. }) {
+            // The number of the change doesn't say which story it was.
+            self.read_changed(None);
+        }
         match outcome {
             ActionOutcome::Done(text) if text.is_empty() => {}
             ActionOutcome::Done(text) => {
@@ -245,7 +308,7 @@ impl App {
             | ActionOutcome::NeedsConfirmation(_)
                 if is_foreign =>
             {
-                self.messages.fail(NOT_FOR_THIS_ACCOUNT);
+                self.messages.fail(&self.says(NOT_FOR_THIS_ACCOUNT));
             }
             ActionOutcome::Choose { question, options } => {
                 self.ask_to_choose(Choices::way(id, action, &question, options));
@@ -291,6 +354,21 @@ impl App {
                     self.on_chosen(target, &subject)
                 }
             },
+            Some(Dialog::All(all)) => match all.on_key(event, now) {
+                Step::Nothing => Vec::new(),
+                Step::Closed => {
+                    self.dialogs.pop_front();
+                    Vec::new()
+                }
+                Step::Chosen(chosen) => {
+                    self.dialogs.pop_front();
+                    self.on_action(*chosen)
+                }
+            },
+            Some(Dialog::Why(why)) => {
+                let step = why.on_key(event, now);
+                self.on_why_step(step)
+            }
             Some(Dialog::Story(_)) => self.on_story_key(event),
             Some(Dialog::Post(_)) => self.on_post_key(event),
             Some(Dialog::Ideas(ideas)) => {
@@ -319,7 +397,7 @@ impl App {
         }
     }
 
-    /// Every key except the answers and those for scrolling is ignored. Nothing
+    /// Every key except the answers and those for scrolling only gets a word why. Nothing
     /// counts before the question was drawn. A yes or a skip has to wait for a
     /// moment, and a yes also for the end of the text. A no counts at once, unless
     /// it closes a text of somebody else that is shown only here.
@@ -328,13 +406,18 @@ impl App {
             return Vec::new();
         };
         if !question.was_drawn() {
+            question.on_other_key(event, now);
             return Vec::new();
         }
         if let Some(id) = question.undo().filter(|_| is_plain(event, SKIP)) {
             if question.takes_answers(now) {
                 return self.skip_undo(id);
             }
+            question.on_other_key(event, now);
             return Vec::new();
+        }
+        if question.keeps_and_quits(event, now) {
+            return self.ask_to_quit();
         }
         if let Some(doubt) = question.is_not_there(event, now) {
             return self.settle_doubt(doubt, false);
@@ -344,13 +427,7 @@ impl App {
         let is_no = can_say_no && is_plain(event, 'n') || event.code == KeyCode::Esc;
         let no = is_no && question.takes_no(now);
         if !(yes || no) {
-            match event.code {
-                KeyCode::Down => question.scroll_down(),
-                KeyCode::Up => question.scroll_up(),
-                _ if is_plain(event, 'j') => question.scroll_down(),
-                _ if is_plain(event, 'k') => question.scroll_up(),
-                _ => {}
-            }
+            question.on_other_key(event, now);
             return Vec::new();
         }
         let shown = question.notice;
@@ -422,6 +499,10 @@ impl App {
                 self.send_deed(*asked, Consent::Yes)
             }
             Answer::Quit => self.quit(),
+            Answer::ReplaceFile(file) => {
+                self.dialogs.pop_front();
+                self.write(*file)
+            }
             Answer::OtherLogin(both) => {
                 self.dialogs.pop_front();
                 let (now, errand) = *both;
@@ -447,16 +528,20 @@ impl App {
                 self.ask_for_shutdown();
                 Vec::new()
             }
-            Answer::Restart(named) if self.sessions_to_lose().has_more_than(&named) => {
-                self.dialogs.pop_front();
-                self.ask_for_restart(self.sessions_to_lose());
-                Vec::new()
-            }
+            Answer::Restart => match self.not_yet() {
+                None => self.restart_engine(),
+                // An agent may have begun meanwhile.
+                Some(why) => {
+                    self.dialogs.pop_front();
+                    self.offer_later(why);
+                    Vec::new()
+                }
+            },
             Answer::Shutdown(_) => {
                 self.dialogs.pop_front();
                 vec![Effect::Send(ToEngine::Shutdown)]
             }
-            Answer::Restart(_) => self.restart_engine(),
+            Answer::Replace => self.restart_engine(),
             Answer::Story(yes) => self.on_yes(yes),
             Answer::Post(yes) => self.on_post_yes(yes),
             Answer::Sprint(yes) => self.on_sprint_yes(yes),

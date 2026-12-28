@@ -10,11 +10,21 @@ pub mod edit;
 mod github;
 #[cfg(test)]
 mod github_tests;
+pub mod issues;
+#[cfg(test)]
+mod issues_tests;
 #[cfg(test)]
 mod loop_tests;
+mod notifications;
+#[cfg(test)]
+mod notifications_tests;
+mod quiet;
 pub mod setup;
+mod sounds;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tidy_tests;
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -27,8 +37,13 @@ pub use ai::{AiConfig, AiProject, AiStories};
 pub use check::repo::AGENTS;
 pub use check::tools::{HOLDS_LOGINS, holds_logins};
 pub use github::{GitHubConfig, TokenFrom};
+pub use issues::IssuesConfig;
+pub use notifications::Notifications;
+pub use quiet::Quiet;
+pub use sounds::{Play, Sound, Sounds, Tone};
 
 use crate::domain::Effort;
+use crate::domain::tidy_up::TidyUps;
 pub(crate) use crate::domain::{cloud_site, github_host};
 use crate::files;
 use crate::paths::with_profile;
@@ -39,6 +54,8 @@ pub const DEFAULT_BRANCH: &str = "{type}/{key}-{title}";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Config {
     pub jira: Option<JiraConfig>,
+    /// Where the stories are instead. There is never both.
+    pub issues: Option<IssuesConfig>,
     pub github: GitHubConfig,
     pub repos: Vec<RepoConfig>,
     /// Those that are left out of `repos` because their folder is missing.
@@ -49,8 +66,10 @@ pub struct Config {
     pub mouse: bool,
     /// The key that leads out of a terminal, as the user wrote it.
     pub leave_terminal: Option<String>,
-    /// Whether the desktop tells when an agent needs the user.
-    pub notifications: bool,
+    /// What the desktop tells the user.
+    pub notifications: Notifications,
+    /// What they sound like.
+    pub sounds: Sounds,
     /// Whether an agent in a terminal goes on by itself after a usage limit.
     pub continue_after_limit: bool,
     /// Keys the user changed, by action name.
@@ -101,6 +120,8 @@ pub struct RepoConfig {
     /// The status or the column of the stories that wait for the team. Without it, one is
     /// found by its name.
     pub review_column: Option<String>,
+    /// A change with more lines is too big for the team, and 0 turns that off.
+    pub most_lines: Option<u32>,
     /// The files with the text that new stories start with, by work type in
     /// lowercase. A relative path belongs to this repo.
     pub templates: BTreeMap<String, PathBuf>,
@@ -110,6 +131,31 @@ pub struct RepoConfig {
     /// Folders with programs that its tests and agents can read and run, besides those of
     /// the system. The home folder is hidden from them.
     pub tools: Vec<PathBuf>,
+    pub prepare: Prepare,
+    /// How often an agent tidies up here without being asked, and what it looks for. `None`
+    /// is off. Each time costs usage, so only the user switches it on.
+    pub tidy_ups: Option<TidyUps>,
+}
+
+/// What has to happen before the tests can run, and before an agent can.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Prepare {
+    /// A command that installs what the repo needs.
+    pub setup: Option<String>,
+    /// For one run of it.
+    pub minutes: u32,
+    /// Files that Git ignores, as paths in the repo. They are copied from the user's folder.
+    pub files: Vec<String>,
+}
+
+impl Default for Prepare {
+    fn default() -> Self {
+        Self {
+            setup: None,
+            minutes: 15,
+            files: Vec::new(),
+        }
+    }
 }
 
 /// The limits for agents that work by themselves.
@@ -148,8 +194,10 @@ pub struct MissingRepo {
     pub github: String,
     pub jira_projects: Vec<String>,
     pub agents: Vec<AgentEntry>,
+    pub agent: Option<String>,
     pub quick_environments: Vec<String>,
     pub review_column: Option<String>,
+    pub most_lines: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -176,6 +224,7 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             jira: None,
+            issues: None,
             github: GitHubConfig::default(),
             repos: Vec::new(),
             missing_repos: Vec::new(),
@@ -183,7 +232,8 @@ impl Default for Config {
             of_loop: LoopConfig::default(),
             mouse: true,
             leave_terminal: None,
-            notifications: true,
+            notifications: Notifications::default(),
+            sounds: Sounds::default(),
             continue_after_limit: false,
             keys: BTreeMap::new(),
             key_lines: BTreeMap::new(),
@@ -264,7 +314,7 @@ pub(crate) fn work_type_key(name: &str) -> String {
     nfc.normalize(&name).into_owned()
 }
 
-fn expand_home(path: &str, home: Option<&Path>) -> PathBuf {
+pub fn expand_home(path: &str, home: Option<&Path>) -> PathBuf {
     match (path.strip_prefix('~'), home) {
         (Some(""), Some(home)) => home.to_path_buf(),
         (Some(rest), Some(home)) if rest.starts_with('/') => {

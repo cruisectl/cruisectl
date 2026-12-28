@@ -1,6 +1,10 @@
 //! Whether two titles may mean the same story.
 
+mod many;
+
 use strsim::normalized_damerau_levenshtein;
+
+pub(super) use many::OneOfMany;
 
 /// A shorter title says too little.
 const LEAST_CHARACTERS: usize = 5;
@@ -32,6 +36,7 @@ pub struct Likeness {
     by_words: f64,
     by_letters: f64,
     is_same: bool,
+    is_in_order: bool,
 }
 
 impl Likeness {
@@ -43,6 +48,7 @@ impl Likeness {
                 by_words: 0.0,
                 by_letters: if is_equal { 1.0 } else { 0.0 },
                 is_same: is_equal,
+                is_in_order: is_equal,
             };
         }
         let words = (words(&one), words(&other));
@@ -50,6 +56,7 @@ impl Likeness {
             by_words: shared_words(&words.0, &words.1),
             by_letters: normalized_damerau_levenshtein(&one, &other),
             is_same: is_equal || has_same_words(&words.0, &words.1),
+            is_in_order: is_equal || has_same_order(&words.0, &words.1),
         }
     }
 
@@ -64,12 +71,33 @@ impl Likeness {
         self.is_same
     }
 
+    /// The same with the words in the same order. `Use tabs, not spaces` isn't `Use spaces,
+    /// not tabs`.
+    pub fn is_same_in_order(self) -> bool {
+        self.is_same && self.is_in_order
+    }
+
     pub fn score(self) -> f64 {
         self.by_words.max(self.by_letters)
     }
 }
 
-fn tidy(title: &str) -> String {
+/// The words that say what a text is about, in small letters. The rest of a sentence is left
+/// out, such as `the` and `from`.
+pub(super) fn topics(text: &str) -> Vec<String> {
+    let text = text.to_lowercase();
+    let is_topic = |word: &&str| !SMALL.contains(word) && !ROLES.contains(word);
+    pieces(&text).filter(is_topic).map(Into::into).collect()
+}
+
+/// Whether two [`topics`] may mean the same, such as `pay` and `payment`.
+pub(super) fn is_same_topic(one: &str, other: &str) -> bool {
+    let word = |text| Word { role: None, text };
+    is_related(word(one), word(other))
+}
+
+/// What [`OneOfMany`] wants.
+pub(super) fn tidy(title: &str) -> String {
     let title: String = title.trim().chars().take(MOST_CHARACTERS).collect();
     title.to_lowercase()
 }
@@ -145,6 +173,11 @@ fn has_same_words(one: &[Word], other: &[Word]) -> bool {
         && one.len() == other.len()
         && numbers(one).eq(numbers(other))
         && pairs(one, other, is_same) == one.len()
+}
+
+fn has_same_order(one: &[Word], other: &[Word]) -> bool {
+    let mut pairs = one.iter().zip(other);
+    pairs.all(|(one, other)| is_same_word(*one, *other))
 }
 
 fn shared_words(one: &[Word], other: &[Word]) -> f64 {
@@ -224,6 +257,21 @@ mod tests {
         ] {
             assert!(same(one, other), "{one} / {other}");
             assert!(same(other, one), "{other} / {one}");
+        }
+    }
+
+    #[test]
+    fn the_order_of_the_words_can_matter() {
+        let in_order = |one, other| Likeness::of(one, other).is_same_in_order();
+        assert!(in_order("Testing the login", "Test logins"));
+        assert!(in_order("Pay", "pay"));
+        for (one, other) in [
+            ("Use tabs, not spaces", "Use spaces, not tabs"),
+            ("Test the login", "Test the login twice"),
+            ("Test the login", "Test"),
+            ("Pay", "Pan"),
+        ] {
+            assert!(!in_order(one, other), "{one} / {other}");
         }
     }
 

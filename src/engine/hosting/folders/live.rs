@@ -5,17 +5,21 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use tokio_util::sync::CancellationToken;
 
 use super::beside::Beside;
 use super::failure::without_work;
+use super::prepare::variables;
 use super::{GitFolders, failed, is_folder_quiet, main_of, question, sha, tools_of};
 use crate::agent::AgentPlace;
-use crate::clean::clean;
+use crate::clean::{clean, cut_after};
+use crate::config::Prepare;
 use crate::domain::work::WorkPlace;
 use crate::domain::{OpenWork, Sha};
-use crate::engine::works::{Failure, Folders};
+use crate::engine::works::{Failure, Folders, Readied};
 use crate::git::{
-    AgentGit, Created, GitError, Imported, LostCommit, Trashed, WorkFolder, WorkFolders,
+    AgentGit, Commit, Created, GitError, Had, Harmless, Imported, LostCommit, Trashed, WorkFolder,
+    WorkFolders,
 };
 
 /// Names in a text for the user.
@@ -70,6 +74,30 @@ impl From<Failure> for NotOpen {
     }
 }
 
+/// What the user has said yes to before an agent starts.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct AgreedSetup {
+    pub prepare: Prepare,
+    /// If one of these files may hold a secret by now, nothing is copied.
+    pub harmless: Harmless,
+}
+
+/// Why nothing ran in the folder.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NotReady {
+    Failed(Failure),
+    /// They name something else than the user has agreed to, so nothing was copied either.
+    OtherSettings,
+    /// These may hold secrets by now, and the user doesn't know it, so nothing was copied.
+    MayBeSecret(String),
+}
+
+impl From<Failure> for NotReady {
+    fn from(failure: Failure) -> Self {
+        Self::Failed(failure)
+    }
+}
+
 /// How a work folder looks while its agent works.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Look {
@@ -89,6 +117,23 @@ pub trait LiveFolders: Send + Sync {
     /// at work in there. If the agent needs a fresh Git folder for the reason in `fresh`, it
     /// gets one, and the one before is put aside with all that is in it.
     async fn open(&self, work: &WorkPlace, fresh: Option<&str>) -> Result<Opening, NotOpen>;
+
+    /// Copies what the settings name into the folder and runs their setup there, see
+    /// [`Folders::prepare`]. If the user has agreed to something else, nothing of that happens.
+    /// It can take many minutes.
+    async fn prepare(
+        &self,
+        work: &WorkPlace,
+        agreed: &AgreedSetup,
+        stop: CancellationToken,
+    ) -> Result<Readied, NotReady>;
+
+    /// Whether the folder has had this already, for an agent that goes on: nobody is shown
+    /// what is new.
+    async fn had(&self, work: &WorkPlace, prepare: &Prepare) -> Result<Had, Failure>;
+
+    /// The user knows now which changes are gone, see [`Readied::lost`].
+    async fn told_of_lost(&self, work: &WorkPlace) -> Result<(), Failure>;
 
     /// Keeps the user's Git away from what the agent may have put there, and looks what is
     /// checked out. To be called every few seconds.
@@ -124,6 +169,23 @@ impl LiveFolders for GitFolders {
             }
             (refused, _) => refused,
         })
+    }
+
+    async fn prepare(
+        &self,
+        work: &WorkPlace,
+        agreed: &AgreedSetup,
+        stop: CancellationToken,
+    ) -> Result<Readied, NotReady> {
+        self.prepare_agreed(work, agreed, stop).await
+    }
+
+    async fn had(&self, work: &WorkPlace, prepare: &Prepare) -> Result<Had, Failure> {
+        self.had_before(work, prepare).await
+    }
+
+    async fn told_of_lost(&self, work: &WorkPlace) -> Result<(), Failure> {
+        Folders::told_of_lost(self, work).await
     }
 
     async fn look(&self, work: &WorkPlace) -> Result<Look, Failure> {
@@ -177,26 +239,41 @@ impl LiveFolders for GitFolders {
         let imported = folders.import(&folder).await.map_err(failed)?;
         Ok(match imported {
             Imported::Nothing => None,
-            Imported::Commits { .. } => {
-                Some(format!("Its commits are on the branch {}.", work.branch))
+            Imported::Commits { to, .. } => {
+                let done = format!("Its commits are on the branch {}.", work.branch);
+                let copies = given_in(&folders, &folder, &to, Next::Push).await;
+                Some(sentences([Some(done), copies]))
             }
-            Imported::Diverged { .. } => Some(format!(
-                "You and the agent both made commits, so its own are not on the branch {} yet. \
-                 {MERGE}",
-                work.branch
-            )),
-            Imported::TakenOut { .. } => Some(format!(
-                "It still has commits that were taken out of the branch {}, so none of its own \
-                 are there. {} Otherwise the next agent can get a fresh Git folder.",
-                work.branch,
-                take_back(&folder.path().display().to_string())
-            )),
-            Imported::NeedsYou { submodules } => Some(format!(
-                "Its commits change other repos inside of this one ({}), so they are not on the \
-                 branch {} yet. Look at them first. {MERGE}",
-                names(folder.path(), &submodules),
-                work.branch
-            )),
+            // The user merges these with their own Git, and nothing else would stop a copied
+            // file then. So that comes before how to do it.
+            Imported::Diverged { theirs, .. } => Some(sentences([
+                Some(format!(
+                    "You and the agent both made commits, so its own are not on the branch {} yet.",
+                    work.branch
+                )),
+                given_in(&folders, &folder, &theirs, Next::Merge).await,
+                Some(MERGE.into()),
+            ])),
+            Imported::TakenOut { theirs } => Some(sentences([
+                Some(format!(
+                    "It still has commits that were taken out of the branch {}, so none of its own \
+                     are there.",
+                    work.branch
+                )),
+                given_in(&folders, &folder, &theirs, Next::Merge).await,
+                Some(take_back(&folder.path().display().to_string())),
+                Some("Otherwise the next agent can get a fresh Git folder.".into()),
+            ])),
+            Imported::NeedsYou { submodules, theirs } => Some(sentences([
+                Some(format!(
+                    "Its commits change other repos inside of this one ({}), so they are not on \
+                     the branch {} yet. Look at them first.",
+                    names(folder.path(), &submodules),
+                    work.branch
+                )),
+                given_in(&folders, &folder, &theirs, Next::Merge).await,
+                Some(MERGE.into()),
+            ])),
         })
     }
 
@@ -252,11 +329,13 @@ impl GitFolders {
         let notes = notes.chain(left).chain(old).collect();
         let commit = folders.checked_out(&folder).await.map_err(failed)?;
         let commit = commit.ok_or_else(|| question("Another branch was just checked out here"))?;
+        let variables = variables(&folders, &folder, &repo).await?;
         let temp = self.temps.create().await?;
         Ok(Opening {
             place: AgentPlace {
                 network: repo.network,
                 tools,
+                variables,
                 ..AgentPlace::new(&git, temp)
             },
             commit: sha(&commit),
@@ -308,6 +387,7 @@ impl GitFolders {
 async fn refused(folders: &WorkFolders, folder: &WorkFolder, error: GitError) -> NotOpen {
     let (place, branch) = (folder.path().display(), folder.branch());
     let own = folders.agent_folder(folder);
+    let mut has_copies = None;
     let found = match error {
         GitError::OtherHead => {
             return question(format!(
@@ -318,9 +398,16 @@ async fn refused(folders: &WorkFolders, folder: &WorkFolder, error: GitError) ->
         }
         // It also gives the user a name for these commits.
         GitError::AgentWork => match folders.import(folder).await {
-            Ok(Imported::Diverged { .. }) => Found::Both,
-            Ok(Imported::TakenOut { .. }) => Found::TakenOut,
-            Ok(Imported::NeedsYou { submodules }) => {
+            Ok(Imported::Diverged { theirs, .. }) => {
+                has_copies = given_in(folders, folder, &theirs, Next::Merge).await;
+                Found::Both
+            }
+            Ok(Imported::TakenOut { theirs }) => {
+                has_copies = given_in(folders, folder, &theirs, Next::Merge).await;
+                Found::TakenOut
+            }
+            Ok(Imported::NeedsYou { submodules, theirs }) => {
+                has_copies = given_in(folders, folder, &theirs, Next::Merge).await;
                 Found::Submodules(names(folder.path(), &submodules))
             }
             Ok(Imported::Nothing | Imported::Commits { .. }) => Found::Other,
@@ -332,7 +419,13 @@ async fn refused(folders: &WorkFolders, folder: &WorkFolder, error: GitError) ->
         }
         error => return failed(error).into(),
     };
-    asks(folders, folder, &found).await
+    match asks(folders, folder, &found).await {
+        NotOpen::NeedsFresh { why, instead } => NotOpen::NeedsFresh {
+            why,
+            instead: sentences([has_copies, Some(instead)]),
+        },
+        failed @ NotOpen::Failed(_) => failed,
+    }
 }
 
 async fn asks(folders: &WorkFolders, folder: &WorkFolder, found: &Found) -> NotOpen {
@@ -425,11 +518,7 @@ impl Found {
 fn listed(commits: &[LostCommit]) -> String {
     let named = |commit: &LostCommit| {
         let id: String = commit.id.as_str().chars().take(SHORT_ID).collect();
-        let title = clean(&commit.title);
-        let title: String = match title.char_indices().nth(LONGEST_TITLE) {
-            Some((end, _)) => format!("{}…", &title[..end]),
-            None => title,
-        };
+        let title = cut_after(&clean(&commit.title), LONGEST_TITLE);
         format!("{id} \"{title}\"")
     };
     let mut all: Vec<String> = commits.iter().take(MOST_NAMES).map(named).collect();
@@ -469,6 +558,40 @@ impl LiveFolders for Beside<GitFolders> {
         }
     }
 
+    async fn prepare(
+        &self,
+        work: &WorkPlace,
+        agreed: &AgreedSetup,
+        stop: CancellationToken,
+    ) -> Result<Readied, NotReady> {
+        let (work, agreed) = (work.clone(), agreed.clone());
+        let prepare = |inner: Arc<GitFolders>| async move {
+            Ok(LiveFolders::prepare(&*inner, &work, &agreed, stop).await)
+        };
+        match self.run(prepare).await.map_err(without_work)? {
+            Err(NotReady::Failed(failure)) => Err(without_work(failure).into()),
+            Err(refused) => Err(refused),
+            Ok(readied) => Ok(Readied {
+                how: readied.how.map_err(without_work),
+                ..readied
+            }),
+        }
+    }
+
+    async fn had(&self, work: &WorkPlace, prepare: &Prepare) -> Result<Had, Failure> {
+        let (work, prepare) = (work.clone(), prepare.clone());
+        self.run(|inner| async move { inner.had(&work, &prepare).await })
+            .await
+            .map_err(without_work)
+    }
+
+    async fn told_of_lost(&self, work: &WorkPlace) -> Result<(), Failure> {
+        let work = work.clone();
+        self.run(|inner| async move { LiveFolders::told_of_lost(&*inner, &work).await })
+            .await
+            .map_err(without_work)
+    }
+
     async fn look(&self, work: &WorkPlace) -> Result<Look, Failure> {
         let work = work.clone();
         self.run(|inner| async move { inner.look(&work).await })
@@ -495,6 +618,54 @@ impl LiveFolders for Beside<GitFolders> {
     }
 }
 
+/// What the user does with the commits of an agent.
+#[derive(Clone, Copy)]
+pub(super) enum Next {
+    Push,
+    /// Into their own branch.
+    Merge,
+}
+
+/// The user does that themselves, and nothing else would stop them then.
+pub(super) async fn given_in(
+    folders: &WorkFolders,
+    folder: &WorkFolder,
+    tip: &Commit,
+    next: Next,
+) -> Option<String> {
+    let next = match next {
+        Next::Push => "push",
+        Next::Merge => "merge",
+    };
+    let found = match folders.given_in(folder, tip).await {
+        Ok(found) => found,
+        Err(error) => {
+            return Some(format!(
+                "cruisectl could not look whether they have one of your copied files: {}. So look \
+                 yourself before you {next} them.",
+                failed(error).why
+            ));
+        }
+    };
+    let files: Vec<PathBuf> = found.into_iter().map(|copy| copy.path).collect();
+    (!files.is_empty()).then(|| {
+        format!(
+            "Don't {next} them yet: they have copies of files that you let Git ignore, which may \
+             hold secrets ({}). Take these out of all of its commits first.",
+            names(folder.path(), &files)
+        )
+    })
+}
+
+fn sentences(all: impl IntoIterator<Item = Option<String>>) -> String {
+    let all: Vec<String> = all
+        .into_iter()
+        .flatten()
+        .filter(|x| !x.is_empty())
+        .collect();
+    all.join(" ")
+}
+
 /// What a work folder lacks for an agent. The user may have loaded files since.
 fn missing_in(found: &Created) -> Vec<String> {
     let filters = found.has_filters.then(|| {
@@ -519,7 +690,9 @@ async fn left_behind(folders: &WorkFolders, folder: &WorkFolder, git: &AgentGit)
     let old = folders.old_agents().await.ok();
     let is_here = |old: &&Trashed| old.branch == folder.branch();
     // The newest comes first.
-    let old = old.as_ref().and_then(|old| old.iter().find(is_here));
+    let old = old
+        .as_ref()
+        .and_then(|old| old.entries.iter().find(is_here));
     let place = old.map_or_else(String::new, |old| {
         format!(" cruisectl keeps them in {}.", old.path.display())
     });
@@ -535,7 +708,7 @@ fn repo_at(data: &Path) -> PathBuf {
 }
 
 /// An agent chooses these names. Those in the folder are short.
-fn names(folder: &Path, paths: &[PathBuf]) -> String {
+pub(super) fn names(folder: &Path, paths: &[PathBuf]) -> String {
     let short = |path: &PathBuf| {
         let path = path.strip_prefix(folder).unwrap_or(path);
         clean(&path.to_string_lossy())

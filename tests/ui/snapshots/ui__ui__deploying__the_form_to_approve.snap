@@ -2,9 +2,7 @@
 source: tests/ui/deploying.rs
 expression: ui.text()
 ---
-  DEMO    Sprint 42   4 days left            6 need you   2 working   1 waiting
- My work  Board  Backlog  Pipelines  Agents  Log                 synced 20s ago
-
+ My work 6  Board  Backlog [Pipelines] Agents 2  Log         DEMO   4 days left
 ────────────────────────────────────────────────────────────────────────────────
  Approve "Deploy production" in shop/billing-api on "v2.14.0"
  This is run 3, attempt 1. Commit 2a95cf7, "Release 2.14.0". Started by lena.
@@ -24,4 +22,7 @@ expression: ui.text()
 
 
 
+
  Enter Approve   ↓ Down   ↑ Up   Esc Cancel
+
+                                                                synced just now

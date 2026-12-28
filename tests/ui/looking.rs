@@ -128,18 +128,71 @@ fn pipelines_reads_the_failure_only_where_it_is_shown() {
     assert_eq!(asks(&mut ui, 3), None, "this one has not failed");
 }
 
-#[test]
-fn the_screen_behind_the_detail_view_keeps_its_own_answers() {
+/// The page of a failed run, opened and closed again before GitHub answered this.
+fn answered_behind_the_detail_view(change: impl FnOnce(&mut Failure)) -> Ui {
     let mut ui = open(":pipelines", snapshot());
     ui.size = (100, 24);
     let (ask, at) = ui.looks_for(now()).expect("a question");
     ui.key(ENTER);
-    let answer = wait(cruisectl::demo::ports(now()).github.look(&at));
-    let answer = answer.map(Box::new).map_err(|error| error.to_string());
-
+    let answer = look_in_demo(&at);
+    let Ok(Content::Failure(mut failure)) = answer else {
+        panic!("{answer:?}");
+    };
+    change(&mut failure);
+    let answer = Ok(Box::new(Content::Failure(failure)));
     ui.app.on_message(ToUi::Look { ask, at, answer });
     ui.key(ESC);
+    ui
+}
 
+#[test]
+fn the_screen_behind_the_detail_view_keeps_its_own_answers() {
+    let mut ui = answered_behind_the_detail_view(|failure| {
+        failure.tests = FailedTests::default();
+    });
     assert_shows(&ui, &["parse_date_utc FAILED"]);
     assert_eq!(asks(&mut ui, 900), None, "an attempt fails only once");
+}
+
+/// Another run can be read meanwhile in which the same test failed.
+#[test]
+fn a_failure_with_known_tests_is_compared_again() {
+    let mut ui = answered_behind_the_detail_view(|failure| {
+        assert!(!failure.tests.shown.is_empty());
+    });
+    assert_eq!(asks(&mut ui, 900), Some(failure(1)));
+}
+
+/// Each answer takes 11 seconds, such as when GitHub is slow with a comparison.
+#[test]
+fn slow_answers_keep_nobody_out() {
+    let mut data = snapshot();
+    let failed = data.runs[0].clone();
+    for id in 0..4_u64 {
+        data.runs.push(Run {
+            id: 900 + id,
+            workflow: format!("Deploy {id}"),
+            series: format!("{id}"),
+            pr: failed.pr.clone(),
+            head: failed.head.clone(),
+            branch: failed.branch.clone(),
+            ..data.runs[2].clone()
+        });
+    }
+    let mut ui = detail(data, story(148));
+    ui.keys("6");
+    let mut asked = std::collections::BTreeSet::new();
+    for round in 0..14_i64 {
+        let at = now() + SignedDuration::from_secs(round * 11);
+        let Some((ask, at)) = ui.looks_for(at) else {
+            continue;
+        };
+        asked.insert(format!("{at:?}"));
+        ui.app.on_message(ToUi::Look {
+            ask,
+            at,
+            answer: Err(OFFLINE.into()),
+        });
+    }
+    assert_eq!(asked.len(), 5, "{asked:#?}");
 }

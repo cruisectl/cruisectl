@@ -36,6 +36,7 @@ fn lost(new: &NewComment) -> LostPost {
         key: new.key.clone(),
         kind: PostKind::Comment,
         mark: new.mark,
+        text: new.text.clone(),
         since: now(),
         started: None,
         audience: new.audience.clone(),
@@ -92,7 +93,7 @@ async fn only_own_comments_change_and_one_changed_meanwhile() {
         found.expect("a comment").id.clone()
     };
     let refused = open(&ports, TALK, PostKind::Edit(by("Lena"))).await;
-    let why = "You can only edit your own comments.";
+    let why = "You can only edit your own comments. Answer this one instead.";
     assert_eq!(refused, Err(PortError::Refused(why.into())));
 
     let id = by("Alex");

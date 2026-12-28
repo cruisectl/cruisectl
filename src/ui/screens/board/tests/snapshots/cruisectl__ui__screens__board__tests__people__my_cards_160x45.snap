@@ -2,22 +2,48 @@
 source: src/ui/screens/board/tests/people.rs
 expression: ui.text()
 ---
-  DEMO    Sprint 42   4 days left                                                                                            6 need you   2 working   1 waiting
- My work  Board  Backlog  Pipelines  Agents  Log                                                                                                 synced 20s ago
- Esc Back   L Card right   / Filter   Enter Open   w New story   e Edit   B Sprints   c Comment   T Log time   s Start an agent   : Type a command   ? All keys
+ My work 6 [Board] Backlog  Pipelines  Agents 2  Log                                                                              DEMO   Sprint 42, 4 days left
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Filter: @me
- To Do                           2 of 3  In Progress                     3 of 3  In Review                       2 of 3  Done                            0 of 1
- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━  ──────────────────────────────────────  ──────────────────────────────────────  ──────────────────────────────────────
- ┃ PAY-155                        3 pts  │ PAY-142                   #88  5 pts  │ PAY-139                   #85  2 pts
- ┃ Cache customer lookup                 │ Retry failed webhooks                 │ Rename export columns
- ┃ Alex                                  │ Alex · your check · clean             │ Alex · Jonas commented
-                                                                                 │ not proven: checks not finished
- │ PAY-157                        5 pts  │ PAY-151                        3 pts
- │ Improve errors                        │ Add rate limit                        │ PAY-133                   #83  5 pts
- │ Alex · unclear                        │ Alex · claude works                   │ Audit log endpoint
-                                                                                 │ Alex · waits too long: 5d
-                                         │ PAY-148                   #90  2 pts  │ not proven: required checks missing
-                                         │ Fix date parsing                      │ waiting for Lena
-                                         │ Alex · not clean: checks failed
-                                         │ copilot works
+ [To Do 2 of 3]                        │  In Progress 3 of 3                    │  In Review 2 of 3                     │  Done 0 of 1
+                                       │                                        │                                       │
+ ▌ ○ PAY-155                     3 pts │   ! PAY-142                 #88  5 pts │   ! PAY-139                #85  2 pts │
+     Cache customer lookup             │     Retry failed webhooks              │     Rename export columns             │
+     ready                             │     your check, 35m · clean            │     Jonas commented, 8m               │
+                                       │                                        │     not proven: checks not finished   │
+   ! PAY-157                     5 pts │   ● PAY-151                      3 pts │                                       │
+     Improve errors                    │     Add rate limit                     │   ○ PAY-133                #83  5 pts │
+     unclear                           │     claude works                       │     Audit log endpoint                │
+                                       │                                        │     waits too long: 5d                │
+                                       │   ● PAY-148                 #90  2 pts │     not proven: checks missing        │
+                                       │     Fix date parsing                   │     waiting for Lena                  │
+                                       │     not clean: checks failed           │                                       │
+                                       │     copilot works                      │                                       │
+                                       │                                        │                                       │
+                                       │                                        │                                       │
+                                       │                                        │                                       │
+                                       │                                        │                                       │
+                                       │                                        │                                       │
+                                       │                                        │                                       │
+                                       │                                        │                                       │
+                                       │                                        │                                       │
+                                       │                                        │                                       │
+                                       │                                        │                                       │
+                                       │                                        │                                       │
+                                       │                                        │                                       │
+                                       │                                        │                                       │
+                                       │                                        │                                       │
+                                       │                                        │                                       │
+                                       │                                        │                                       │
+                                       │                                        │                                       │
+                                       │                                        │                                       │
+                                       │                                        │                                       │
+                                       │                                        │                                       │
+                                       │                                        │                                       │
+                                       │                                        │                                       │
+                                       │                                        │                                       │
+                                       │                                        │                                       │
+                                       │                                        │                                       │
+                                       │                                        │                                       │
+
+ s Start an agent   Esc Clear the filter   L Card right   / Filter   Enter Open   w New story   e Edit   B Sprints   c Comment   Space Menu   ? Keys

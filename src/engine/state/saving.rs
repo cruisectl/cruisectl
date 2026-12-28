@@ -60,6 +60,9 @@ impl State {
                 Source::SavedLinks => self.links.are_saved(),
                 Source::SavedDeeds => self.deeds_are_saved(),
                 Source::SavedLooks => self.last_looks.are_saved(),
+                Source::SavedHints => self.hints.are_saved(),
+                Source::SavedReplies => self.replies.are_saved(),
+                Source::SavedComments => self.comments.are_saved(),
                 Source::SavedReviews => self.reviews_are_saved(),
                 _ => {}
             }

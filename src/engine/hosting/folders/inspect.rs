@@ -12,9 +12,9 @@ use crate::git::{
     self, Commit, FileKind, FilePair, FileSide, GitError, Store, WorkFolder, WorkFolders,
 };
 
-/// All that `head` has weakened since `main`, for a repo whose tests are run with this
-/// command. `head` has to be the newest commit in `folder`: with another one on top, it can't
-/// be pushed, and the user has to know that before they judge its changes.
+/// All that `head` has weakened since `main`, for a repo whose tests are run with these
+/// commands, one in each line. `head` has to be the newest commit in `folder`: with another one
+/// on top, it can't be pushed, and the user has to know that before they judge its changes.
 pub(super) async fn weakened(
     folders: &WorkFolders,
     folder: &WorkFolder,
@@ -72,7 +72,7 @@ pub(super) async fn changes(
 }
 
 /// In a large repo, it can take seconds.
-async fn beside<T: Send + 'static>(
+pub(super) async fn beside<T: Send + 'static>(
     judge: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, Failure> {
     spawn_blocking(judge).await.map_err(|_| Failure {
@@ -102,7 +102,7 @@ fn pair(FilePair { was, now }: FilePair) -> Option<weakened::FilePair> {
     })
 }
 
-fn text(side: FileSide) -> Text {
+pub(super) fn text(side: FileSide) -> Text {
     match (side.kind, side.text) {
         (FileKind::Submodule, _) => Text::Submodule(side.id),
         (FileKind::Link, git::Text::Whole(to)) => Text::Link(to),

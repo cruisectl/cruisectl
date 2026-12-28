@@ -2,15 +2,13 @@
 source: tests/ui/sprints.rs
 expression: ui.text()
 ---
-  DEMO    Sprint 42   4 days left                                                                                            6 need you   2 working   1 waiting
- My work  Board  Backlog  Pipelines  Agents  Log                                                                                                 synced 20s ago
-
+[My work 6] Board  Backlog  Pipelines  Agents 2  Log                                                                              DEMO   Sprint 42, 4 days left
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Needs you  6
    run        Nightly e2e  billing-api                  Nightly e2e failed on main     6h
    PAY-129    Token refresh                             your review                    2h
    PAY-142    Retry failed webhooks                     your check                    35m
-   run        Deploy production  billing-api v2.14.0    deployment waits              25m
+   run        Deploy production  billing-api v2.14.0    deploy to production waits    25m
    PAY-139    Rename export columns                     Jonas commented                8m
    PAY-157    Improve errors                            unclear
 
@@ -18,11 +16,12 @@ expression: ui.text()
    PAY-151    Add rate limit                            claude works                  12m
    PAY-148    Fix date parsing                          copilot works                  4m
 
- Waiting for others  1                            ┌ Please confirm ──────────────────────────────────────────┐
-   PAY-133    Audit log endpoint                  │ Sprint 42 has 3 stories that are done, and 3 not done.   │
-                                                  │                                                          │
- To do  1                                         │ Still open:                                              │
-   PAY-155    Cache customer lookup               │ PAY-129 Pay by invoice                                   │
+ Waiting for others  1
+   PAY-133    Audit log endpoint                  ┌ Please confirm ──────────────────────────────────────────┐
+                                                  │ Sprint 42 has 3 stories that are done, and 3 not done.   │
+ To do  1                                         │                                                          │
+   PAY-155    Cache customer lookup               │ Still open:                                              │
+                                                  │ PAY-129 Pay by invoice                                   │
                                                   │ PAY-142 Refunds                                          │
                                                   │                                                          │
                                                   │ Still open, but not on this board. They go to the        │
@@ -34,3 +33,17 @@ expression: ui.text()
                                                   │                                                          │
                                                   │ y Yes   n No                                             │
                                                   └──────────────────────────────────────────────────────────┘
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                                                                                                                synced just now

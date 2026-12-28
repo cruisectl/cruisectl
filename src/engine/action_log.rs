@@ -19,7 +19,7 @@ use super::failure::Failure;
 use super::state::State;
 use super::text::{self, Label};
 use super::trouble::Source;
-use crate::domain::{Actor, LogEntry, Stage};
+use crate::domain::{Actor, LogEntry, Stage, github_host};
 
 /// How many actions a snapshot shows.
 const MAX_LINES: usize = 100;
@@ -68,6 +68,18 @@ impl ActionLog {
         }
     }
 
+    /// The ID of an action that isn't finished. All of them that were sent have it in the log.
+    pub fn id_of(&self, change: u64) -> Option<Uuid> {
+        self.running.get(&change).map(|running| running.id)
+    }
+
+    /// Notes which action this one undoes. Call this before its entry is saved.
+    pub fn takes_back(&mut self, change: u64, undone: Option<Uuid>) {
+        if let Some(running) = self.running.get_mut(&change) {
+            running.entry.undoes = undone;
+        }
+    }
+
     /// Puts the result on the line of its action, which is never cut off.
     fn finish(&mut self, id: Uuid, entry: LogEntry) {
         let is_same = |line: &&mut LogEntry| line.id == Some(id);
@@ -88,6 +100,7 @@ fn entry(label: &Label, site: Option<String>) -> LogEntry {
         id: None,
         stage: Stage::Finished,
         site,
+        undoes: None,
     }
 }
 
@@ -102,7 +115,9 @@ fn finished(entry: LogEntry, result: &str) -> LogEntry {
 
 /// The result of an entry that has none, because the engine ended too early.
 fn unknown(entry: &LogEntry) -> &'static str {
-    if is_on_github(&entry.what) {
+    // The settings can name another service by now.
+    let site = entry.site.as_deref();
+    if is_on_github(&entry.what) || site.is_some_and(|site| github_host(site).is_some()) {
         LogEntry::UNKNOWN_ON_GITHUB
     } else {
         LogEntry::UNKNOWN
@@ -270,7 +285,7 @@ async fn until_noted(
             // The answer may have come just before that.
             saved
                 .try_recv()
-                .unwrap_or_else(|_| Err(text::SLOW_DISK.into()))
+                .unwrap_or_else(|_| Err(text::SLOW_DISK_NOW.into()))
         }
     }
 }

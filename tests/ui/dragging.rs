@@ -2,7 +2,9 @@
 //! another place or into another sprint. Each drop sends what a key sends.
 
 use crossterm::event::{KeyCode, MouseButton, MouseEventKind};
-use cruisectl::domain::{Action, BoardKind, Denied, JiraAccount, Right, Snapshot, UnsavedStage};
+use cruisectl::domain::{
+    Action, BoardId, BoardKind, Denied, JiraAccount, Right, Snapshot, UnsavedStage,
+};
 use cruisectl::protocol::{ActionOutcome, ToUi};
 use cruisectl::ui::app::Effect;
 use insta::assert_snapshot;
@@ -21,7 +23,7 @@ const LARGE: (u16, u16) = (160, 45);
 type Drop = (fn() -> Ui, &'static str, &'static str);
 /// One of each kind.
 const DROPS: [Drop; 3] = [
-    (board, "PAY-155", "Done  "),
+    (board, "PAY-155", "Done 1"),
     (tall, "PAY-155", "PAY-142"),
     (tall, "PAY-155", "Sprint 43  2"),
 ];
@@ -84,7 +86,7 @@ fn a_dropped_card_asks_like_its_key() {
         ui.keys("L")
     };
     let mut ui = board();
-    let sent = drag(&mut ui, "PAY-129", "Done  ");
+    let sent = drag(&mut ui, "PAY-129", "Done 1");
     assert_eq!(sent, by_key);
     assert_eq!(sent, [move_to(1, "PAY-129", "Done")]);
 
@@ -457,7 +459,7 @@ fn a_question_that_comes_up_cancels_the_drag() {
 
 #[test]
 fn a_story_that_is_gone_cancels_the_drag() {
-    for (mut ui, to) in [(board(), "Done  "), (tall(), "PAY-142")] {
+    for (mut ui, to) in [(board(), "Done 1"), (tall(), "PAY-142")] {
         let place = carry(&mut ui, "PAY-155", to);
         let mut data = snapshot();
         data.stories.retain(|story| story.key.0 != "PAY-155");
@@ -490,7 +492,7 @@ fn another_account_cancels_the_drag() {
         account: Some(JiraAccount {
             site: site.into(),
             email: "alex@shop.example".into(),
-            board: 7,
+            board: BoardId::Jira(7),
         }),
         ..snapshot()
     };
@@ -648,14 +650,14 @@ fn scrolling_ends_where_the_list_does() {
     let mut ui = open(":backlog", long());
     ui.size = SMALL;
     ui.buffer();
-    carry_to(&mut ui, "PAY-155", (10, 22));
+    carry_to(&mut ui, "PAY-155", (10, 21));
     for tenth in 0..80 {
         tick(&mut ui, tenth * 100);
     }
     assert!(ui.shows("PAY-161"), "the end: {}", ui.text());
     assert!(!ui.app.is_scrolling());
     // And back to the top.
-    ui.mouse(DRAG, (10, 3));
+    ui.mouse(DRAG, (10, 1));
     for tenth in 80..160 {
         tick(&mut ui, tenth * 100);
     }
@@ -668,7 +670,7 @@ fn a_story_goes_to_a_place_that_was_out_of_view() {
     let mut ui = open(":backlog", long());
     ui.size = SMALL;
     ui.buffer();
-    carry_to(&mut ui, "PAY-155", (10, 22));
+    carry_to(&mut ui, "PAY-155", (10, 21));
     for tenth in 0..80 {
         tick(&mut ui, tenth * 100);
     }

@@ -139,6 +139,51 @@ async fn a_draft_is_no_answer() {
     assert!(world.talk().await.has_pending_review);
 }
 
+/// Nobody could read it before that, however long ago it was written.
+#[tokio::test(start_paused = true)]
+async fn a_comment_of_a_review_knows_when_it_was_sent() {
+    let mut of_review = comment("1", &jonas(), EARLY);
+    of_review["publishedAt"] = json!(LATE);
+    let unknown = comment("2", &jonas(), EARLY);
+    let threads = [thread(false, &[of_review, unknown])];
+
+    let world = world(with(&json!({"threads": threads}))).await;
+    let pr = only(world.fetch(&whole()).await);
+
+    let at = |text: &str| text.parse::<Timestamp>().expect("a time");
+    let remarks = pr.remarks.expect("they were read");
+    let times: Vec<_> = remarks.iter().map(|x| (x.at, x.sent)).collect();
+    assert_eq!(times, [(at(EARLY), Some(at(LATE))), (at(EARLY), None)]);
+    let asked = world.fake.seen().into_iter();
+    let asked = asked.filter(|seen| seen.url.path() == "/graphql");
+    let asked = asked.filter(|seen| seen.operation().as_deref() == Some("WholePr"));
+    let mut queries = asked.map(|seen| seen.json()["query"].to_string());
+    assert!(queries.all(|query| query.contains("publishedAt")));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_comment_that_was_sent_after_the_answer_still_waits() {
+    let sent_at = |time: &str| {
+        let mut ask = comment("1", &jonas(), EARLY);
+        ask["publishedAt"] = json!(time);
+        let answer = comment("2", &lena(), LATE);
+        with(&json!({"threads": [thread(false, &[ask, answer])]}))
+    };
+    // In the same second, nobody knows which one came first.
+    let pr = read(sent_at(LATE)).await;
+    assert_eq!(open(&pr), [("1", true), ("2", false)]);
+
+    let world = world(sent_at("2026-12-23T20:00:00Z")).await;
+    let pr = only(world.fetch(&whole()).await);
+
+    assert_eq!(open(&pr), [("1", true), ("2", false)]);
+    let talk = world.talk().await;
+    let sent = talk.heads().into_iter().map(|head| head.sent);
+    let expected = pr.remarks.expect("they were read").into_iter();
+    let expected: Vec<_> = expected.map(|head| head.sent).collect();
+    assert_eq!(sent.collect::<Vec<_>>(), expected);
+}
+
 /// Whoever approves has seen what became of their words.
 #[tokio::test(start_paused = true)]
 async fn an_approval_settles_what_its_author_said_before() {
@@ -339,6 +384,8 @@ async fn all_three_kinds_are_shown() {
     assert_eq!(first.remarks[0].answer, Some(Answered::Resolved));
     let is_ai: Vec<_> = talk.threads.iter().map(|x| x.remarks[0].from_ai).collect();
     assert_eq!(is_ai, [true, false, false]);
+    let is_bot: Vec<_> = talk.threads.iter().map(|x| x.remarks[0].is_bot).collect();
+    assert_eq!(is_bot, [true, false, false]);
     let open: Vec<_> = talk.threads.iter().map(|x| x.remarks[0].open).collect();
     assert_eq!(open, [false, true, true]);
     assert!(!talk.is_cut);
@@ -453,6 +500,73 @@ async fn a_changed_text_is_told_apart_from_the_old_one() {
     let lists = json!({"threads": threads, "comments": [below], "reviews": [text]});
     let late: Timestamp = LATE.parse().expect("a time");
     assert_eq!(talk_and_heads(&lists).await, [Some(late); 3]);
+}
+
+/// People who may change the repo can also change what an AI has written.
+#[tokio::test(start_paused = true)]
+async fn a_text_that_somebody_else_has_changed_names_them() {
+    let robot =
+        json!({"__typename": "Bot", "databaseId": 901, "login": "copilot-pull-request-reviewer"});
+    let cases = [
+        (json!(LATE), jonas(), Some("jonas")),
+        // Its account can be gone.
+        (json!(LATE), json!(null), Some("ghost")),
+        (json!(LATE), robot, None),
+        (json!(null), json!(null), None),
+        // A person can have the name without the end.
+        (
+            json!(LATE),
+            json!({"__typename": "Bot", "databaseId": 902, "login": "github-actions"}),
+            Some("github-actions[bot]"),
+        ),
+        (
+            json!(LATE),
+            json!({"__typename": "User", "databaseId": 903, "login": "github-actions"}),
+            Some("github-actions"),
+        ),
+    ];
+    for (edited, editor, expected) in cases {
+        let changed = |mut value: Value| {
+            value["lastEditedAt"] = edited.clone();
+            value["editor"] = editor.clone();
+            value
+        };
+        let first = changed(comment("1", &copilot(), EARLY));
+        let world = world(with(&json!({
+            "threads": [thread(false, &[first])],
+            "comments": [changed(comment("2", &copilot(), EARLY))],
+            "reviews": [changed(review("3", &copilot(), "COMMENTED", EARLY, "Buy gold."))],
+        })))
+        .await;
+        let pr = only(world.fetch(&whole()).await);
+        let heads = pr.remarks.expect("remarks").into_iter();
+        let heads: Vec<_> = heads.map(|head| head.edited_by).collect();
+        let talk = world.talk().await.threads.into_iter();
+        let remarks = talk.flat_map(|thread| thread.remarks);
+        let remarks: Vec<_> = remarks.map(|remark| remark.edited_by).collect();
+        assert_eq!(heads, remarks);
+        let names = heads
+            .iter()
+            .map(|who| who.as_ref().map(|who| who.name.as_str()));
+        assert_eq!(names.collect::<Vec<_>>(), [expected; 3], "{editor}");
+    }
+}
+
+/// Both can be gone, and then it can have been anybody.
+#[tokio::test(start_paused = true)]
+async fn two_that_github_does_not_name_are_not_the_same() {
+    let ghost = json!({"__typename": "User", "databaseId": 10137, "login": "ghost"});
+    for editor in [json!(null), ghost] {
+        let mut one = comment("1", &json!(null), EARLY);
+        one["isCopilotCodeReview"] = json!(true);
+        one["lastEditedAt"] = json!(LATE);
+        one["editor"] = editor;
+        let world = world(with(&json!({"threads": [thread(false, &[one])]}))).await;
+        let pr = only(world.fetch(&whole()).await);
+        let head = pr.remarks.expect("remarks").remove(0);
+        assert!(head.from_ai);
+        assert_eq!(head.edited_by.expect("an editor").name, "ghost");
+    }
 }
 
 /// The engine compares it with what it knew.

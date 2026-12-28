@@ -44,6 +44,7 @@ pub fn pr_id(number: u32) -> PrId {
 /// An empty snapshot of Alex with three columns.
 pub fn snapshot() -> Snapshot {
     Snapshot {
+        service: StoryService::Jira,
         account: None,
         revision: 1,
         demo: true,
@@ -65,6 +66,7 @@ pub fn snapshot() -> Snapshot {
         shells: Vec::new(),
         works: Some(Vec::new()),
         checks: None,
+        is_at_work: false,
         pending: Vec::new(),
         putting_back: Vec::new(),
         under_way: Vec::new(),
@@ -79,6 +81,7 @@ pub fn snapshot() -> Snapshot {
         synced_at: None,
         problems: Vec::new(),
         pauses: Vec::new(),
+        mute: Mute::Off,
     }
 }
 
@@ -102,6 +105,7 @@ pub fn story(name: &str) -> Story {
         readiness: Readiness::Unknown,
         updated: None,
         mark: None,
+        on_github: None,
     }
 }
 
@@ -120,6 +124,7 @@ pub fn pr(number: u32) -> Pr {
         story: None,
         link: Link::None,
         also: Vec::new(),
+        issues: PrIssues::default(),
         title: "Add card form".into(),
         branch: format!("feat/card-{number}"),
         head: Sha(format!("c0{number}")),
@@ -145,8 +150,11 @@ pub fn remark(author: Person, second: i64) -> RemarkHead {
         id: RemarkId(format!("{} {second}", author.id)),
         author,
         from_ai: false,
+        is_bot: false,
+        edited_by: None,
         kind: RemarkKind::Thread,
         at: at(second),
+        sent: None,
         place: None,
         open: true,
         edited: None,
@@ -190,6 +198,7 @@ pub fn run(id: u64, state: RunState) -> Run {
         pr: None,
         state,
         jobs: None,
+        waits_for: None,
         at: at(1),
     }
 }
@@ -234,5 +243,6 @@ pub fn work(story: &str, phase: Phase, since: i64) -> WorkView {
         has_begun: phase != Phase::Queued,
         wrong_words: Vec::new(),
         left: None,
+        conflict: Vec::new(),
     }
 }

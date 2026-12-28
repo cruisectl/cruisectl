@@ -5,11 +5,11 @@ use toml::de::{DeTable, DeValue};
 use super::{Checker, Value, suggestion};
 use crate::config::{AgentEntry, AiProject, DEFAULT_BRANCH, MissingRepo, RepoConfig, expand_home};
 
-pub const AGENTS: [&str; 4] = ["claude", "copilot", "gemini", "opencode"];
+pub const AGENTS: [&str; 5] = ["claude", "codex", "copilot", "gemini", "opencode"];
 /// This reviewer can also run on GitHub, so it does not need to see the code here.
 const GITHUB_REVIEWER: &str = "copilot";
 const LIST_MESSAGE: &str = "\"repos\" must be a list of tables, like [[repos]].";
-const FIELDS: [&str; 20] = [
+const FIELDS: [&str; 26] = [
     "path",
     "github",
     "quick_environments",
@@ -25,11 +25,17 @@ const FIELDS: [&str; 20] = [
     "pr_template",
     "public_story",
     "review_column",
+    "most_lines",
     "templates",
     "ai_stories",
     "package_servers",
     "local_port",
     "tools",
+    "setup",
+    "setup_minutes",
+    "copy_files",
+    "tidy",
+    "tidy_topics",
 ];
 
 impl Checker<'_> {
@@ -68,14 +74,17 @@ impl Checker<'_> {
         let github = self.github_repo(table);
         let quick_environments = self.quick_environments(table);
         let review_column = self.review_column(table);
+        let most_lines = self.most_lines(table);
         if let (None, Some((folder, _)), Some(github)) = (&path, written, &github) {
             self.missing_repos.push(MissingRepo {
                 folder,
                 github: github.clone(),
                 jira_projects: projects.clone(),
                 agents: agents.clone(),
+                agent: agent.clone(),
                 quick_environments: quick_environments.clone(),
                 review_column: review_column.clone(),
+                most_lines,
             });
         }
         Some(RepoConfig {
@@ -92,9 +101,12 @@ impl Checker<'_> {
             pr_template: self.pr_template(table),
             public_story: self.flag(table, "public_story", false),
             review_column,
+            most_lines,
             templates: self.templates(table),
             network: self.network(table),
             tools: self.tools(table),
+            prepare: self.prepare(table),
+            tidy_ups: self.tidy_ups(table),
             agents,
             path: path?,
         })
@@ -160,7 +172,7 @@ impl Checker<'_> {
     fn unknown_agent(&mut self, name: &str, at: usize) {
         let advice = match suggestion(name, &AGENTS) {
             Some(meant) => format!("Did you mean \"{meant}\"?"),
-            None => "Use claude, copilot, gemini or opencode.".to_string(),
+            None => "Use claude, codex, copilot, gemini or opencode.".to_string(),
         };
         self.report(at, format!("\"{name}\" is not a known agent. {advice}"));
     }

@@ -1,14 +1,23 @@
 //! What the user sees before an agent starts, and when none starts.
 
+use std::time::Duration;
+
+use tokio::time::timeout;
+
 use super::stage::*;
 use crate::agent::live::NotOpened;
 use crate::ai::Program;
-use crate::domain::fixtures::key;
+use crate::ai::local::{LocalError, LocalModel, Warning};
+use crate::config::Config;
+use crate::domain::fixtures::{key, story};
+use crate::domain::samples::account_on_github;
 use crate::domain::work::{HandOver, WorkRequest};
 use crate::domain::{
-    AgentAnswer, AgentRequest, AgentStart, Alone, ByItself, JiraAccount, Reviewer,
+    AgentAnswer, AgentNote, AgentRepo, AgentRequest, AgentStart, Alone, BoardId, ByItself,
+    JiraAccount, LocalNote, Price, Reviewer,
 };
 use crate::engine::hosting::folders::NotOpen;
+use crate::ports::AccountNow;
 use crate::protocol::ActionOutcome;
 use crate::terminal::Colors;
 
@@ -23,7 +32,7 @@ fn other_account() -> JiraAccount {
     JiraAccount {
         site: "other.example.com".into(),
         email: "somebody@example.com".into(),
-        board: 1,
+        board: BoardId::Jira(1),
     }
 }
 
@@ -73,14 +82,86 @@ agents = [\"claude\", \"opencode\"]
     assert_eq!(stage.fake.did(), [""; 0], "only the settings and Jira");
 }
 
+/// The repo of the story as the form gets it, with these settings for it.
+async fn offered(settings: &str) -> AgentRepo {
+    let stage = Stage::new().await;
+    *stage.settings.lock().expect("no panic") =
+        format!("[[repos]]\npath = \"~/billing\"\ngithub = \"shop/billing-api\"\n{settings}\n");
+    stage.look().await.repos.remove(0)
+}
+
+fn ids(repo: &AgentRepo) -> Vec<&str> {
+    repo.agents.iter().map(|agent| &*agent.id).collect()
+}
+
+const TWO: &str = "agents = [\"opencode: anthropic/claude-x\", \"claude\"]\n";
+
+#[tokio::test]
+async fn the_form_begins_with_the_agent_that_the_settings_name() {
+    let repo = offered(TWO).await;
+    assert_eq!(ids(&repo), ["opencode", "claude"], "they name none");
+    assert_eq!(repo.passed_over, None);
+
+    let repo = offered(&format!("{TWO}agent = \"claude\"")).await;
+    assert_eq!(ids(&repo), ["claude", "opencode"]);
+    assert_eq!(repo.passed_over, None);
+}
+
+#[tokio::test]
+async fn if_the_named_agent_can_not_start_the_form_says_why_another_one_is_first() {
+    let copilot = "agents = [\"copilot\", \"claude\"]\nagent = \"copilot\"";
+    let repo = offered(copilot).await;
+    assert_eq!(ids(&repo), ["claude", "copilot"]);
+    let why = repo.agents[1].why_not.as_deref().expect("a reason");
+    let expected = format!(
+        "Your settings name GitHub Copilot CLI for shop/billing-api, but it can't start there. \
+         {why}"
+    );
+    assert_eq!(repo.passed_over, Some(expected));
+
+    // Then the reason why nothing can start is enough.
+    let nothing = offered(&format!(
+        "{copilot}\npublic_story = true\nbranch = \"{{key}}..x\""
+    ))
+    .await;
+    assert!(nothing.branch.is_err(), "{nothing:?}");
+    assert_eq!(nothing.passed_over, None);
+}
+
+#[tokio::test]
+async fn if_no_agent_can_start_the_form_says_why_the_named_one_can_not() {
+    let repo = offered("agents = [\"opencode\", \"copilot\"]\nagent = \"copilot\"").await;
+    assert_eq!(ids(&repo), ["copilot", "opencode"]);
+    assert_eq!(repo.why_not(), repo.agents[0].why_not.as_deref());
+    assert_eq!(repo.passed_over, None);
+}
+
+#[tokio::test]
+async fn folders_of_a_repo_that_name_different_agents_change_nothing_and_the_form_says_so() {
+    let more = "[[repos]]\npath = \"~/api\"\ngithub = \"shop/billing-api\"\n";
+    let both = format!("{TWO}agent = \"claude\"\n\n{more}{TWO}agent = \"opencode\"");
+    let repo = offered(&both).await;
+    assert_eq!(ids(&repo), ["opencode", "claude"]);
+    let why = "Your settings name several agents for shop/billing-api. Name the same \"agent\" in \
+               all folders of it.";
+    assert_eq!(repo.passed_over.as_deref(), Some(why));
+
+    let nobody = both
+        .replace("\"claude\"", "\"copilot\"")
+        .replace(": anthropic/claude-x", "");
+    let repo = offered(&nobody).await;
+    assert!(repo.why_not().is_some(), "{repo:?}");
+    assert_eq!(repo.passed_over, None);
+}
+
 #[tokio::test]
 async fn open_code_starts_with_the_model_of_the_settings() {
     let stage = Stage::new().await;
     let with = |model: &str| of_repo("").replace("claude", &format!("opencode: {model}"));
-    *stage.settings.lock().expect("no panic") = with("ollama/qwen3:8b");
+    *stage.settings.lock().expect("no panic") = with("lmstudio/qwen3:8b");
     let offer = stage.look().await;
     let why = offer.repos[0].why_not().expect("its service is not known");
-    assert!(why.contains("can't use ollama for agents"), "{why}");
+    assert!(why.contains("can't use lmstudio for agents"), "{why}");
     assert_eq!(stage.fake.did(), [""; 0]);
 
     *stage.settings.lock().expect("no panic") = with("anthropic/claude-x");
@@ -127,6 +208,20 @@ async fn without_a_repo_the_user_hears_what_to_add() {
     assert!(why.contains("Add one under [[repos]]"), "{why}");
 }
 
+#[tokio::test]
+async fn no_agent_starts_for_an_issue() {
+    let stage = Stage::new().await;
+    let start = stage.seen().await;
+    let on_github = AccountNow::Known(account_on_github());
+    stage.engine.lock().note_service(&on_github);
+
+    let why = "cruisectl can't start agents for issues yet.";
+    let look = stage.ask(AgentRequest::Look(key(STORY))).await;
+    assert_eq!(failed(look), why);
+    assert_eq!(failed(stage.begin_with(start).await), why);
+    assert_eq!(stage.fake.did(), [""; 0]);
+}
+
 /// The title of the story could have changed, and the name of the branch with it.
 #[tokio::test]
 async fn the_next_agent_goes_on_with_the_branch_of_the_last_one() {
@@ -147,6 +242,22 @@ async fn the_next_agent_goes_on_with_the_branch_of_the_last_one() {
         why.ends_with("can't be looked at: The disk is away."),
         "{why}"
     );
+}
+
+#[tokio::test]
+async fn the_branch_for_an_issue_names_its_repo_only_in_another_one() {
+    let stage = Stage::new().await;
+    let home = Some(stage.dir.path());
+    let config = Config::parse(&of_repo("branch = \"{key}\""), home).expect("settings");
+    let cases = [
+        ("shop/billing-api#12", "12"),
+        ("shop/web#12", "shop.web_12"),
+    ];
+    for (issue, expected) in cases {
+        let (story, repo) = (story(issue), &config.repos[0]);
+        let branch = stage.engine.branch_for(None, None, &story, repo, false);
+        assert_eq!(branch.await.name.as_deref(), Ok(expected), "{issue}");
+    }
 }
 
 #[tokio::test]
@@ -374,6 +485,8 @@ async fn an_agent_that_leaves_the_settings_meanwhile_does_not_start() {
     for later in [
         kept.replace("\"claude\"", ""),
         kept.replace("claude", "claude: opus"),
+        // Not every folder of the repo allows it any more.
+        of_repo("\n[[repos]]\npath = \"~/api\"\ngithub = \"shop/billing-api\"\n"),
         String::new(),
         "repos = 1".into(),
     ] {
@@ -391,6 +504,65 @@ async fn an_agent_that_leaves_the_settings_meanwhile_does_not_start() {
         assert_eq!(did[1..], ["login", "login back", "leave"]);
         assert_eq!(stage.snapshot().sessions, before);
     }
+}
+
+/// It would have it until its end.
+#[tokio::test]
+async fn an_agent_does_not_start_with_what_is_taken_out_meanwhile() {
+    for index in 0..3 {
+        let stage = Stage::new().await;
+        let line = stage.give_all()[index];
+        let start = stage.seen().await;
+        stage.take_out_meanwhile(line);
+
+        let why = failed(stage.begin_with(start).await);
+
+        assert!(why.starts_with("Your settings changed, so"), "{line}{why}");
+        let did = stage.fake.did();
+        assert_eq!(did[1..], ["login", "login back", "leave"]);
+        // Without it, one can start.
+        match index {
+            0 => {}
+            1 => stage.fake.now().servers.clear(),
+            _ => stage.fake.now().tools.clear(),
+        }
+        stage.start().await;
+    }
+}
+
+#[tokio::test]
+async fn the_same_servers_written_in_another_way_stop_no_agent() {
+    let of = |servers: &str| of_repo(&format!("package_servers = [{servers}]\n"));
+    for later in [
+        "\"pypi.org\", \"registry.npmjs.org\"",
+        "\"registry.npmjs.org\", \"pypi.org\", \"pypi.org\"",
+    ] {
+        let stage = Stage::new().await;
+        *stage.settings.lock().expect("no panic") = of("\"registry.npmjs.org\", \"pypi.org\"");
+        stage.fake.now().servers = vec!["registry.npmjs.org".into(), "pypi.org".into()];
+        let (settings, later) = (stage.settings.clone(), of(later));
+        stage.fake.now().meanwhile = Some(Box::new(move || {
+            *settings.lock().expect("no panic") = later;
+        }));
+        stage.start().await;
+    }
+}
+
+/// The user has to know which one it is.
+#[tokio::test]
+async fn a_folder_with_programs_that_goes_away_meanwhile_is_named() {
+    let stage = Stage::new().await;
+    stage.give_all();
+    let start = stage.seen().await;
+    let tools = stage.dir.path().join("tools");
+    stage.fake.now().meanwhile = Some(Box::new(move || {
+        std::fs::remove_dir(tools).expect("it is there");
+    }));
+
+    let why = failed(stage.begin_with(start).await);
+
+    assert!(why.contains("/tools is missing. Install its"), "{why}");
+    assert!(why.ends_with("in your settings."), "{why}");
 }
 
 #[tokio::test]
@@ -466,15 +638,53 @@ async fn an_offer_says_if_nobody_can_review() {
 [[repos]]
 path = \"~/billing\"
 github = \"shop/billing-api\"
-agents = [\"claude\", \"gemini\"]
-reviewer = \"gemini\"
+agents = [\"claude\", \"opencode\"]
+reviewer = \"opencode\"
 "
     .into();
     let offer = stage.look().await;
     let agent = offer.repos[0].agent("claude").expect("an agent");
     let why = agent.by_itself.clone().expect_err("nobody can review");
-    assert!(why.contains("name it as the \"reviewer\""), "{why}");
+    assert!(why.contains("no single model of opencode"), "{why}");
     assert_eq!(agent.why_not, None, "in a terminal, the user looks");
+}
+
+#[tokio::test]
+async fn codex_can_start_in_a_terminal_and_by_itself() {
+    let stage = Stage::new().await;
+    *stage.settings.lock().expect("no panic") = "
+[[repos]]
+path = \"~/billing\"
+github = \"shop/billing-api\"
+agents = [\"codex: gpt-6-sol\", \"claude\"]
+"
+    .into();
+    let offer = stage.look().await;
+    let codex = &offer.repos[0].agents[0];
+    assert_eq!((&*codex.id, &*codex.name), ("codex", "Codex"));
+    assert_eq!(codex.why_not, None);
+    assert_eq!(codex.model.as_deref(), Some("gpt-6-sol"));
+    let reviewer = codex.by_itself.as_ref().expect("it can");
+    assert_eq!(reviewer.reviewer.id, "claude");
+}
+
+#[tokio::test]
+async fn gemini_can_start_in_a_terminal_and_by_itself() {
+    let stage = Stage::new().await;
+    *stage.settings.lock().expect("no panic") = "
+[[repos]]
+path = \"~/billing\"
+github = \"shop/billing-api\"
+agents = [\"gemini: gemini-2.5-pro\", \"claude\"]
+"
+    .into();
+    let offer = stage.look().await;
+    let gemini = offer.repos[0].agent("gemini").expect("it is allowed");
+    assert_eq!(gemini.name, "Gemini CLI");
+    assert_eq!(gemini.why_not, None);
+    assert_eq!(gemini.model.as_deref(), Some("gemini-2.5-pro"));
+    let reviewer = gemini.by_itself.as_ref().expect("it can");
+    assert_eq!(reviewer.reviewer.id, "claude");
 }
 
 /// Two copies of one repo, of which the second is the one for the project of the story.
@@ -522,6 +732,17 @@ async fn what_the_form_offers_for_a_repo_with_two_folders_can_be_handed_over() {
     stage.stop().await;
 }
 
+/// What the first folder gives is not for this story.
+#[tokio::test]
+async fn what_an_agent_gets_comes_from_the_folder_for_its_story() {
+    let stage = Stage::new().await;
+    std::fs::create_dir_all(stage.dir.path().join("second")).expect("folder");
+    *stage.settings.lock().expect("no panic") =
+        format!("{}package_servers = [\"pypi.org\"]\n", two_folders());
+    stage.fake.now().servers = vec!["pypi.org".into()];
+    stage.start().await;
+}
+
 /// Under another name, it would be linked a second time.
 #[tokio::test]
 async fn all_works_of_a_repo_have_one_name_for_it() {
@@ -535,7 +756,7 @@ async fn all_works_of_a_repo_have_one_name_for_it() {
         repo: "Shop/Billing-API".into(),
         ..stage.handing_over("second/PAY-155")
     };
-    stage.engine.work(WorkRequest::Start(order)).await;
+    stage.engine.work(WorkRequest::Start(Box::new(order))).await;
     let works = stage.snapshot().works.clone().expect("works");
     let names: Vec<_> = works.iter().map(|work| work.repo.clone()).collect();
     stage.stop().await;
@@ -567,4 +788,140 @@ async fn nothing_starts_while_the_folder_for_the_story_is_missing() {
     let refused = stage.hand_over("first/PAY-155").await;
     assert_eq!(refused, ActionOutcome::Failed(why.into()));
     stage.stop().await;
+}
+
+const LOCAL: &str = "
+[[repos]]
+path = \"~/billing\"
+github = \"shop/billing-api\"
+agents = [\"opencode: ollama/small\", \"claude: ollama/small\"]
+
+[[repos]]
+path = \"~/api\"
+github = \"shop/api\"
+agents = [\"opencode: ollama/away\", \"claude\"]
+";
+
+/// Before each start, Ollama is asked again. So this only informs.
+#[tokio::test]
+async fn an_offer_says_what_is_known_about_models_on_this_computer() {
+    let stage = Stage::new().await;
+    *stage.settings.lock().expect("no panic") = LOCAL.into();
+    let small = LocalModel {
+        name: "small".into(),
+        has_tools: true,
+        most_tokens: None,
+        tokens: Some(4_096),
+        own_tokens: None,
+        tokens_now: None,
+    };
+    let away = LocalError::Elsewhere {
+        name: "away".into(),
+        host: "https://ollama.com".into(),
+    };
+    let models = [("small", Ok(small.clone())), ("away", Err(away.clone()))];
+    stage.fake.now().models = models.map(|(name, about)| (name.into(), about)).into();
+
+    let offer = stage.look().await;
+
+    let note = |model: &str, is_here, about: Warning| LocalNote {
+        agent: "opencode".into(),
+        model: model.into(),
+        is_here,
+        warning: Some(about.what),
+        advice: about.advice,
+    };
+    let small = note("ollama/small", true, small.warning().expect("it is weak"));
+    assert!(small.advice.is_some());
+    let away = note("ollama/away", false, away.to_string().into());
+    assert_eq!(offer.local.len(), 2);
+    assert_eq!(offer.local("opencode", Some("ollama/small")), Some(&small));
+    assert_eq!(offer.local("opencode", Some("ollama/away")), Some(&away));
+    // Claude Code never uses Ollama, whatever its model is called.
+    assert_eq!(offer.local("claude", Some("ollama/small")), None);
+    for repo in &offer.repos {
+        assert_eq!(repo.agent("opencode").expect("it is there").why_not, None);
+    }
+
+    // Also if the user has to look at it again.
+    let changed = AgentStart {
+        branch: "main".into(),
+        ..yes_to(&offer)
+    };
+    let AgentAnswer::Changed(now) = stage.begin_with(changed).await else {
+        panic!("it has to be shown again");
+    };
+    assert_eq!(now.local.len(), 2);
+}
+
+/// Then nobody knows where the model runs.
+#[tokio::test]
+async fn the_form_does_not_wait_long_for_ollama() {
+    let stage = Stage::new().await;
+    *stage.settings.lock().expect("no panic") = LOCAL.into();
+
+    let offer = timeout(Duration::from_secs(20), stage.look()).await;
+
+    let offer = offer.expect("it opens");
+    assert_eq!(offer.local.len(), 2);
+    for note in &offer.local {
+        assert!(!note.is_here);
+        assert_eq!(note.warning, Some(LocalError::Slow.to_string()));
+    }
+}
+
+const DIFFERENT: &str = "
+[[repos]]
+path = \"~/billing\"
+github = \"shop/billing-api\"
+agents = [\"codex\", \"opencode: openai/gpt-5\", \"claude: opus\"]
+reviewer = \"claude\"
+";
+
+#[tokio::test]
+async fn what_an_agent_can_not_do_is_said_before_the_start() {
+    let stage = Stage::new().await;
+    *stage.settings.lock().expect("no panic") = DIFFERENT.into();
+    stage.fake.now().lacks_login = Some(Program::Codex);
+
+    let offer = stage.look().await;
+
+    let note = |agent: &str, model: Option<&str>, price, goes_on, needs: Option<&str>| AgentNote {
+        agent: agent.into(),
+        model: model.map(Into::into),
+        price,
+        goes_on,
+        needs: needs.map(Into::into),
+    };
+    let wanted = [
+        note("claude", Some("opus"), Price::Told, true, None),
+        note(
+            "codex",
+            None,
+            Price::Untold,
+            false,
+            Some("Codex needs a key."),
+        ),
+        note(
+            "opencode",
+            Some("openai/gpt-5"),
+            Price::TellsSome,
+            false,
+            None,
+        ),
+    ];
+    assert_eq!(offer.notes, wanted, "each once, also the one that reviews");
+    for agent in offer.repos.iter().flat_map(|repo| &repo.agents) {
+        assert!(offer.note(&agent.id, agent.model.as_deref()).is_some());
+    }
+
+    // Also if the user has to look at it again.
+    let changed = AgentStart {
+        branch: "main".into(),
+        ..yes_to(&offer)
+    };
+    let AgentAnswer::Changed(now) = stage.begin_with(changed).await else {
+        panic!("it has to be shown again");
+    };
+    assert_eq!(now.notes, wanted);
 }

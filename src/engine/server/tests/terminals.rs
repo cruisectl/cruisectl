@@ -94,6 +94,7 @@ async fn start(setup: &Setup, script: &str) -> Uuid {
         args: vec!["-c".into(), script.into()],
         folder: setup.folder.path().canonicalize().expect("a path"),
         env: vec![("PATH".into(), "/usr/bin:/bin".into())],
+        more: Vec::new(),
         size: pty::Size {
             rows: 24,
             columns: 80,
@@ -105,6 +106,32 @@ async fn start(setup: &Setup, script: &str) -> Uuid {
     let new = NewSession::new(program, launch, SIZE);
     let started = setup.server.engine.start_session(new).await;
     started.expect("should start")
+}
+
+/// As a real one, it doesn't take the lines of a pasted text for Enter.
+#[tokio::test]
+async fn an_agent_of_the_demo_takes_a_pasted_text_as_one_message() {
+    let setup = Setup::synced().await;
+    setup.server.engine.start_demo(setup.folder.path()).await;
+    let mut looker = Looker::connect(&setup, CLAUDE, 1 << 20).await;
+    looker.until("cargo test limit").await;
+    assert!(looker.shown.modes.paste_marks);
+
+    let input = Input::Paste {
+        number: 1,
+        text: "Rename it\n  and say why".into(),
+        confirmed: false,
+    };
+    let session = CLAUDE;
+    send(&mut looker.pipe, ToEngine::Input { session, input }).await;
+    looker.until("and say why").await;
+    assert!(!looker.text().contains("You said"), "{}", looker.text());
+    looker.enter(CLAUDE, "").await;
+    looker.until("You said: Rename it\n  and say why\n").await;
+    assert!(!looker.text().contains("200~"), "{}", looker.text());
+
+    looker.enter(CLAUDE, "go on").await;
+    looker.until("You said: go on").await;
 }
 
 #[tokio::test]

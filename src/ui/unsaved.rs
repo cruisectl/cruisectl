@@ -75,13 +75,21 @@ pub fn filter_text(key: &StoryKey) -> &str {
 
 /// What to say on a story whose change isn't in Jira.
 pub fn edit_mark(story: &Story, s: &Snapshot) -> Option<&'static str> {
-    let edit = s.edits.iter().find(|edit| edit.story == story.id)?;
-    Some(match edit.stage {
+    Some(match edit_of(story, s)?.stage {
         EditStage::Writing => "change not saved",
         EditStage::Saving => "saving a change",
         EditStage::Unclear => "change unclear",
         EditStage::Replaced => "replaced a text",
     })
+}
+
+/// Whether a change of the story waits for the user. One that is being saved doesn't.
+pub fn edit_needs_you(story: &Story, s: &Snapshot) -> bool {
+    edit_of(story, s).is_some_and(|edit| edit.stage != EditStage::Saving)
+}
+
+fn edit_of<'a>(story: &Story, s: &'a Snapshot) -> Option<&'a UnsavedEdit> {
+    s.edits.iter().find(|edit| edit.story == story.id)
 }
 
 /// How far it is, in a word or two.
@@ -147,5 +155,6 @@ fn blank(
         readiness: Readiness::Unknown,
         updated: None,
         mark: None,
+        on_github: None,
     }
 }

@@ -2,22 +2,18 @@
 source: tests/ui/undoing.rs
 expression: ui.text()
 ---
-  DEMO    Sprint 42   4 days left            6 need you   2 working   1 waiting
- My work  Board  Backlog  Pipelines  Agents  Log                 synced 20s ago
- L Card right   / Filter   Enter Open   …   : Type a command   ? All keys
+ My work 6 [Board] Backlog  Pipelines  Agents 2  Log         DEMO   4 days left
 ────────────────────────────────────────────────────────────────────────────────
- To Do 3    In Progress 3    In Review 3    Done 1
- ━━━━━━━───────────────────────────────────────────────────────────────────────
- │ PAY-155  Cache customer lookup                                         3 pts
- │ Alex
+ [To Do 3]  In Progress 3   In Review 3   Done 1
 
- │ PAY-157  Improve errors                                                5 pts
- │ Alex · unclear
+   ○ PAY-155  Cache customer lookup                                       3 pts
+              ready
 
- ┃ PAY-158  Update API docs                                               2 pts
- ┃ Unassigned
+   ! PAY-157  Improve errors                                              5 pts
+              unclear
 
-
+ ▌ ○ PAY-158  Update API docs                                             2 pts
+              nobody has it
 
 
 
@@ -25,4 +21,8 @@ expression: ui.text()
 
 
 
- Moved PAY-158 to In Progress.   u Undo: PAY-158 to In Progress
+
+
+
+ Moved PAY-158 to In Progress.   u Undo
+ s Start an agent   L Card right   / Filter   Enter Open   Space Menu   ? Keys

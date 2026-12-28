@@ -13,6 +13,12 @@ fn saved_reviews_stay_readable() {
     assert_eq!(review, sample());
     let text = serde_json::to_string_pretty(&review).expect("JSON");
     assert_eq!(text, saved.trim_end());
+
+    // Older ones don't count these apart.
+    let old = saved.replace("    \"needless\": 1,\n", "");
+    assert_ne!(old, saved);
+    let old: ReviewAnswer = serde_json::from_str(&old).expect("readable");
+    assert_eq!((old.left_out.low, old.left_out.needless), (2, 0));
 }
 
 /// Has every variant.
@@ -21,7 +27,7 @@ fn sample() -> ReviewAnswer {
     let criterion = CriterionId("visa".into());
     let words = |text: &str| Said::of(text).expect("words");
     let place = |line, found| {
-        Some(Place {
+        Some(FindingPlace {
             path: PAY.into(),
             line,
             found,
@@ -35,21 +41,26 @@ fn sample() -> ReviewAnswer {
     let code = About::Code;
     let gone = |fixed| FindingState::Gone { fixed };
     let findings = [
-        (code, place(Some(2), Found::Yes), FindingState::Open),
+        (code, place(Some(2), PlaceFound::Yes), FindingState::Open),
         (
             About::NotDone,
-            place(None, Found::NoFile),
+            place(None, PlaceFound::NoFile),
             FindingState::Fixed(commit.clone()),
         ),
         (
             About::NotDescribed,
-            place(Some(9), Found::NoLine),
+            place(Some(9), PlaceFound::NoLine),
             rejected(Reply::NotYet),
         ),
-        (code, place(Some(9), Found::Unread), rejected(Reply::No)),
+        (
+            code,
+            place(Some(9), PlaceFound::Unread),
+            rejected(Reply::No),
+        ),
         (code, None, rejected(Reply::Agrees)),
         (code, None, gone(Some(commit.clone()))),
         (code, None, gone(None)),
+        (About::NotNeeded, None, FindingState::Open),
     ];
     let findings = findings.into_iter().zip(1..);
     let findings: Vec<_> = findings
@@ -91,6 +102,7 @@ fn sample() -> ReviewAnswer {
         left_out: LeftOut {
             high: 1,
             low: 2,
+            needless: 1,
             checked: 3,
         },
         commit,

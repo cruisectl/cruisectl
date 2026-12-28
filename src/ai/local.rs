@@ -6,8 +6,11 @@
 //!
 //! What it says counts for now. Another model can get the same name later.
 
+use std::time::Duration;
+
 use reqwest::{Method, Request, Url};
 use serde_json::{Value, json};
+use tokio::time::timeout;
 
 use super::local_answer::{Object, Running, Shown};
 use crate::clean::clean_start;
@@ -32,9 +35,20 @@ pub struct LocalModel {
     pub most_tokens: Option<u64>,
     /// How many Ollama gives it for sure, by its settings. `None` if they don't say so.
     pub tokens: Option<u64>,
+    /// How many the model itself sets with `num_ctx`. Ollama takes that before its own
+    /// settings.
+    pub own_tokens: Option<u64>,
     /// How many it has now, if it runs. Another program can have asked for that many, and
     /// Ollama loads the model again with fewer for somebody who doesn't ask.
     pub tokens_now: Option<u64>,
+}
+
+/// What the user should know before an agent uses a model.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Warning {
+    pub what: String,
+    /// What helps, if it isn't in the text yet. It can be the same for several models.
+    pub advice: Option<String>,
 }
 
 /// Why a model may not be good enough for an agent.
@@ -55,15 +69,15 @@ pub enum LocalError {
     BadName(String),
     #[error("{name} runs at {host} and not on this computer. Choose a model that runs here.")]
     Elsewhere { name: String, host: String },
-    #[error("Ollama doesn't answer at port {0} of this computer. Start it with: ollama serve")]
+    #[error("Ollama doesn't answer at port {0} of this computer. Start it with \"ollama serve\".")]
     Off(u16),
-    #[error("Ollama doesn't have the model {0}. Get it with: ollama pull {0}")]
+    #[error("Ollama doesn't have the model {0}. Get it with \"ollama pull {0}\".")]
     Missing(String),
     #[error("Ollama took too long to answer. Try again.")]
     Slow,
     #[error(
-        "Ollama had an error when it was asked about {0}. To see why, run this in a terminal: \
-         ollama show {0}"
+        "Ollama had an error when it was asked about {0}. To see why, run \"ollama show {0}\" \
+         in a terminal."
     )]
     Failed(String),
     /// Then nobody knows where the model runs.
@@ -72,6 +86,12 @@ pub enum LocalError {
          this computer. Update Ollama and try again."
     )]
     Unclear(String),
+    /// It would take the name for the one of another model, or for none.
+    #[error(
+        "This version of Ollama doesn't know names such as {0}. Agents need them, so that Ollama \
+         keeps their texts on this computer. Update Ollama to 0.18 or newer, then try again."
+    )]
+    Old(String),
     /// Our own client can't be made. The reason is a whole sentence.
     #[error("{0}")]
     NoClient(String),
@@ -79,45 +99,157 @@ pub enum LocalError {
 
 impl LocalModel {
     pub fn weakness(&self) -> Option<Weakness> {
-        // It never gets more than it can keep in mind.
-        let tokens = [self.tokens.or(self.tokens_now), self.most_tokens]
-            .into_iter()
-            .flatten()
-            .min();
-        match tokens {
+        match self.known_tokens() {
             _ if !self.has_tools => Some(Weakness::NoTools),
-            Some(tokens) if tokens < ENOUGH_TOKENS => Some(Weakness::Forgets { tokens }),
+            Some(tokens) if is_too_few(tokens) => Some(Weakness::Forgets { tokens }),
             Some(_) if self.tokens.is_some() => None,
             _ => Some(Weakness::Unknown),
         }
     }
+
+    /// What the user should know before an agent uses it.
+    pub fn warning(&self) -> Option<Warning> {
+        let name = &self.name;
+        let enough = grouped(ENOUGH_TOKENS);
+        let what = match self.weakness()? {
+            Weakness::NoTools => return Some(no_tools(name).into()),
+            Weakness::Forgets { tokens } => {
+                if let Some(most) = self.most_tokens.filter(|most| is_too_few(*most)) {
+                    // Then no setting helps.
+                    let what = format!(
+                        "{name} can keep at most {} tokens in mind, and agents need about \
+                         {enough}. Better choose another model.",
+                        grouped(most)
+                    );
+                    return Some(what.into());
+                }
+                format!("{name} keeps only {} tokens in mind.", grouped(tokens))
+            }
+            Weakness::Unknown => format!("Ollama can't say how much {name} keeps in mind."),
+        };
+        let how = if self.own_tokens.is_some() {
+            format!("raise num_ctx in {name}")
+        } else {
+            format!("start Ollama with OLLAMA_CONTEXT_LENGTH={ENOUGH_TOKENS}")
+        };
+        Some(Warning {
+            what,
+            advice: Some(format!("Agents need about {enough} tokens: {how}.")),
+        })
+    }
+
+    /// How many tokens it keeps in mind, as far as anybody knows. It can be fewer.
+    pub fn known_tokens(&self) -> Option<u64> {
+        // It never gets more than it can keep in mind.
+        let all = [self.tokens.or(self.tokens_now), self.most_tokens];
+        all.into_iter().flatten().min()
+    }
+
+    /// The name with which Ollama only finds a model on this computer. With the usual one,
+    /// it would hand on the texts if somebody gave the name to a model on the internet
+    /// after we have looked.
+    pub fn name_here(&self) -> String {
+        let end = self.name.rsplit_once(':');
+        let end = end.filter(|(_, end)| end.eq_ignore_ascii_case("local"));
+        let name = end.map_or(&*self.name, |(name, _)| name);
+        // An older Ollama would take a single `local` for a tag, so for another model.
+        let tag = if has_tag(name) { "" } else { ":latest" };
+        format!("{name}{tag}:local")
+    }
 }
 
-/// Asks the Ollama at this port of 127.0.0.1 about a model. `name` is as in the settings,
-/// without the service before it.
-pub async fn look_at(port: u16, name: &str) -> Result<LocalModel, LocalError> {
+impl From<String> for Warning {
+    fn from(what: String) -> Self {
+        Self { what, advice: None }
+    }
+}
+
+/// Without tools, it can only talk.
+pub fn no_tools(name: &str) -> String {
+    format!(
+        "{name} can't use tools, so it can't work as an agent. Choose another model in your \
+         settings."
+    )
+}
+
+fn is_too_few(tokens: u64) -> bool {
+    tokens < ENOUGH_TOKENS
+}
+
+/// With a comma before every three digits, as in 64,000.
+fn grouped(number: u64) -> String {
+    let digits = number.to_string();
+    let mut text = String::new();
+    for (at, digit) in digits.chars().enumerate() {
+        if at > 0 && (digits.len() - at).is_multiple_of(3) {
+            text.push(',');
+        }
+        text.push(digit);
+    }
+    text
+}
+
+/// Fails if this model doesn't surely run on this computer, or if Ollama takes too long to say.
+/// What the model can do isn't asked.
+pub(super) async fn runs_here(port: u16, name: &str, most: Duration) -> Result<(), LocalError> {
     let web = Web::to_this_computer();
     let web = web.map_err(|error| LocalError::NoClient(error.to_string()))?;
-    look_with(&web, port, name).await
+    check_name(name)?;
+    let shown = timeout(most, show(&web, port, name)).await;
+    read(port, name, shown.map_err(|_| LocalError::Slow)?).map(|_| ())
+}
+
+/// The same before an agent uses the model. Then Ollama also has to know it by its
+/// [`LocalModel::name_here`].
+pub async fn look_for_agent(port: u16, name: &str) -> Result<LocalModel, LocalError> {
+    let web = Web::to_this_computer();
+    let web = web.map_err(|error| LocalError::NoClient(error.to_string()))?;
+    look_for_agent_with(&web, port, name).await
 }
 
 pub(super) async fn look_with(web: &Web, port: u16, name: &str) -> Result<LocalModel, LocalError> {
     check_name(name)?;
-    let ask = async |method, path, body: Option<Value>| {
-        let url = format!("http://127.0.0.1:{port}{path}");
-        let url: Url = url.parse().map_err(|_| Failure::Lost)?;
-        let mut request = Request::new(method, url);
-        *request.body_mut() = body.map(|body| body.to_string().into());
-        web.send(request).await
-    };
-    let shown = ask(Method::POST, "/api/show", Some(json!({ "model": name }))).await;
-    let mut model = read(port, name, shown)?;
+    let mut model = read(port, name, show(web, port, name).await)?;
     if model.tokens.is_none() {
         // Without an answer, it stays unknown.
-        let running = ask(Method::GET, "/api/ps", None).await;
+        let running = ask(web, port, Method::GET, "/api/ps", None).await;
         model.tokens_now = running.ok().and_then(|running| tokens_of(name, &running));
     }
     Ok(model)
+}
+
+pub(super) async fn look_for_agent_with(
+    web: &Web,
+    port: u16,
+    name: &str,
+) -> Result<LocalModel, LocalError> {
+    let model = look_with(web, port, name).await?;
+    let here = model.name_here();
+    match read(port, &here, show(web, port, &here).await) {
+        Ok(_) => Ok(model),
+        // The model is there, so it must be the name.
+        Err(LocalError::Missing(_) | LocalError::Failed(_)) => Err(LocalError::Old(here)),
+        Err(error) => Err(error),
+    }
+}
+
+async fn show(web: &Web, port: u16, name: &str) -> Result<Reply, Failure> {
+    let body = json!({ "model": name });
+    ask(web, port, Method::POST, "/api/show", Some(body)).await
+}
+
+async fn ask(
+    web: &Web,
+    port: u16,
+    method: Method,
+    path: &str,
+    body: Option<Value>,
+) -> Result<Reply, Failure> {
+    let url = format!("http://127.0.0.1:{port}{path}");
+    let url: Url = url.parse().map_err(|_| Failure::Lost)?;
+    let mut request = Request::new(method, url);
+    *request.body_mut() = body.map(|body| body.to_string().into());
+    web.send(request).await
 }
 
 /// Names that Ollama itself takes as those of models on the internet are refused here. It
@@ -130,17 +262,22 @@ fn check_name(name: &str) -> Result<(), LocalError> {
     if !is_name {
         return Err(LocalError::BadName(clean_start(name, MOST_NAME)));
     }
-    // Without a tag, it is an ordinary name. What is behind a port isn't a tag.
-    let tag = name.rsplit_once(':').map(|(_, tag)| tag);
-    let tag = tag.filter(|tag| !tag.contains('/'));
-    let tag = tag.unwrap_or_default().to_ascii_lowercase();
-    if tag == "cloud" || tag.ends_with("-cloud") {
+    if is_of_cloud(name) {
         return Err(LocalError::Elsewhere {
             name: name.into(),
             host: "ollama.com".into(),
         });
     }
     Ok(())
+}
+
+/// Whether Ollama takes this name for the one of a model on the internet.
+pub fn is_of_cloud(name: &str) -> bool {
+    // Without a tag, it is an ordinary name. What is behind a port isn't a tag.
+    let tag = name.rsplit_once(':').map(|(_, tag)| tag);
+    let tag = tag.filter(|tag| !tag.contains('/'));
+    let tag = tag.unwrap_or_default().to_ascii_lowercase();
+    tag == "cloud" || tag.ends_with("-cloud")
 }
 
 fn read(port: u16, name: &str, shown: Result<Reply, Failure>) -> Result<LocalModel, LocalError> {
@@ -174,6 +311,7 @@ fn read(port: u16, name: &str, shown: Result<Reply, Failure>) -> Result<LocalMod
             .into(),
         });
     }
+    let own_tokens = about.own_tokens();
     // Only a model whose file is here has a format.
     let format = about.details.map(|details| details.0.format);
     let has_file = format.is_some_and(|format| format.text().is_some() && !format.is_nothing());
@@ -185,7 +323,9 @@ fn read(port: u16, name: &str, shown: Result<Reply, Failure>) -> Result<LocalMod
             .iter()
             .any(|ability| ability.text() == Some("tools")),
         most_tokens: about.model_info.and_then(|info| info.most_tokens()),
-        tokens: about.serving_context_length.count(),
+        // An older Ollama doesn't say what it gives the model, but what the model sets.
+        tokens: about.serving_context_length.count().or(own_tokens),
+        own_tokens,
         tokens_now: None,
     })
 }
@@ -201,10 +341,12 @@ fn tokens_of(name: &str, running: &Reply) -> Option<u64> {
 
 /// The name as Ollama compares it.
 fn whole(name: &str) -> String {
-    let has_tag = name
-        .rsplit('/')
-        .next()
-        .is_some_and(|last| last.contains(':'));
-    let tag = if has_tag { "" } else { ":latest" };
+    let tag = if has_tag(name) { "" } else { ":latest" };
     format!("{}{tag}", name.to_ascii_lowercase())
+}
+
+/// What is behind a port isn't a tag.
+fn has_tag(name: &str) -> bool {
+    let mut parts = name.rsplit('/');
+    parts.next().is_some_and(|last| last.contains(':'))
 }

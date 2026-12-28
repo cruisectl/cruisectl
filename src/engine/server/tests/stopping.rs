@@ -87,7 +87,7 @@ async fn a_change_that_waits_is_not_sent_any_more() {
     tokio::join!(setup.server.close(), answer);
 
     let (last, outcomes, bye) = rest(&mut client).await;
-    let dropped = "PAY-155: the last change wasn't sent to Jira.";
+    let dropped = "PAY-155: the last change wasn't sent to Jira. Try again after the next start.";
     assert_eq!(outcomes[0], ActionOutcome::Failed(dropped.into()));
     assert!(matches!(outcomes[1..], [ActionOutcome::Done(_)]));
     assert_eq!((column(&last), bye), ("In Progress", true));

@@ -30,10 +30,11 @@ const FOLDERS_LIMIT: Duration = Duration::from_secs(10);
 /// No code is that long, and an editor would hang.
 const LARGEST: u64 = 20 * 1024 * 1024;
 
-const NO_TEXT: &str = "This file is no text, so an editor can't show it.";
+const NO_TEXT: &str = "This file is no text, so an editor can't show it. Open it in the browser.";
 const OTHER_TEXT: &str = "GitHub has another text in this line than the changes show, so the file \
                           wasn't opened. Open it in the browser.";
-const ODD_PATH: &str = "This file has a name that can't be opened from here.";
+const ODD_PATH: &str = "This file has a name that can't be opened from here. Open it in the \
+                        browser.";
 
 /// Why the file of the user isn't the one that they see. The later ones say more.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -147,9 +148,12 @@ impl CodeFiles {
             let _ = remove_old(&copies, COPY_AGE);
             write_copy(&copies, &name, &path, &bytes)
         });
-        let path = written
-            .await?
-            .map_err(|error| format!("Could not write a copy of the file: {}.", error.kind()))?;
+        let path = written.await?.map_err(|error| {
+            format!(
+                "Could not write a copy of the file: {}. Check the disk space, then try again.",
+                error.kind()
+            )
+        })?;
         let why = why.text(&wish.pr.repo);
         Ok(FoundFile {
             path: path.to_str().ok_or(ODD_PATH)?.into(),

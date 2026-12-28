@@ -7,8 +7,9 @@ use super::deeds::unchanged;
 use super::disk::Disk;
 use super::state::State;
 use super::trouble::Source;
-use crate::domain::{Deed, Link, Pr, PrId, StoryKey};
+use crate::domain::{Deed, Link, Pr, PrId, PrIssues, StoryKey, StoryService, issues_in_branch};
 use crate::github::{Mention, Place, mentions};
+use crate::ports::ActivePr;
 use crate::store::{PrLink, Store};
 
 /// Keeps what the user said about the story of a pull request, for
@@ -36,7 +37,9 @@ pub fn keep_link(state: &mut State, deed: &Deed) -> Result<Disk, String> {
 
 fn may_link(state: &State, pr: &PrId, story: Option<&StoryKey>) -> Result<(), String> {
     if !state.github.data.prs.iter().any(|known| known.id == *pr) {
-        return Err(format!("{pr} isn't among the pull requests any more."));
+        return Err(format!(
+            "{pr} isn't among the pull requests any more. Look at it on GitHub."
+        ));
     }
     let unknown = story.filter(|key| find(&state.shown_stories(), key).is_none());
     unknown.map_or(Ok(()), |key| {
@@ -46,24 +49,57 @@ fn may_link(state: &State, pr: &PrId, story: Option<&StoryKey>) -> Result<(), St
     })
 }
 
+/// The stories that there are, to find them by what a pull request names.
+#[derive(Default)]
+pub struct LinkStories {
+    /// From where they are.
+    service: StoryService,
+    keys: HashSet<StoryKey>,
+    /// Those that are issues on GitHub, by their keys in small letters. A repo can be written
+    /// in another way than GitHub does.
+    issues: HashMap<String, StoryKey>,
+}
+
+impl LinkStories {
+    pub fn of(service: StoryService, keys: impl IntoIterator<Item = StoryKey>) -> Self {
+        let keys: HashSet<StoryKey> = keys.into_iter().collect();
+        let issues = keys.iter().filter(|key| key.issue().is_some());
+        let issues = issues.map(|key| (key.0.to_ascii_lowercase(), key.clone()));
+        Self {
+            service,
+            issues: issues.collect(),
+            keys,
+        }
+    }
+
+    /// The story with this key, as its source writes it.
+    fn find(&self, key: &StoryKey) -> Option<&StoryKey> {
+        let issue = || self.issues.get(&key.0.to_ascii_lowercase());
+        self.keys.get(key).or_else(issue)
+    }
+}
+
 /// Why it belongs to a story, which one that is, and what else it names.
 ///
-/// `stories` are those that Jira has: `UTF-8` looks like a story too. `manual` is
-/// what the user said, `Some(None)` if it belongs to no story.
+/// `named` is all that it names, in the order in which it counts. Only what is among the
+/// `stories` counts: `UTF-8` looks like one too. `manual` is what the user said, `Some(None)`
+/// if it belongs to no story.
 pub fn link(
-    mentions: &[Mention],
-    stories: &HashSet<StoryKey>,
+    named: &[(StoryKey, Link)],
+    stories: &LinkStories,
     manual: Option<&Option<StoryKey>>,
 ) -> (Link, Option<StoryKey>, Vec<StoryKey>) {
-    // They come in the order of what they are worth.
-    let known = || mentions.iter().filter(|x| stories.contains(&x.key));
+    let known = || {
+        let known = named.iter();
+        known.filter_map(|(key, why)| Some((stories.find(key)?, *why)))
+    };
     let (link, story) = match (manual, known().next()) {
         (Some(story), _) => (Link::Manual, story.clone()),
-        (None, Some(first)) => (reason(first.place), Some(first.key.clone())),
+        (None, Some((first, why))) => (why, Some(first.clone())),
         (None, None) => (Link::None, None),
     };
     let mut also: Vec<StoryKey> = Vec::new();
-    for Mention { key, .. } in known() {
+    for (key, _) in known() {
         if story.as_ref() != Some(key) && !also.contains(key) {
             also.push(key.clone());
         }
@@ -71,11 +107,27 @@ pub fn link(
     (link, story, also)
 }
 
+/// The story that is in the name of a branch of this repo, for one without a pull request.
+pub fn story_of_branch(branch: &str, repo: &str, stories: &LinkStories) -> Option<StoryKey> {
+    let named = mentions(branch, "", "").into_iter().map(|named| named.key);
+    let issues = issues_in_branch(branch, repo).into_iter();
+    named
+        .chain(issues.map(|(issue, _)| issue))
+        .find_map(|key| stories.find(&key).cloned())
+}
+
 fn reason(place: Place) -> Link {
     match place {
         Place::Branch => Link::Branch,
         Place::Title => Link::Title,
         Place::Body => Link::Guess,
+    }
+}
+
+fn service_of(key: &StoryKey) -> StoryService {
+    match key.issue() {
+        Some(_) => StoryService::GitHub,
+        None => StoryService::Jira,
     }
 }
 
@@ -91,6 +143,14 @@ impl Links {
     pub fn load(&mut self, links: impl IntoIterator<Item = PrLink>) {
         let links = links.into_iter().map(|link| (link.pr, link.story));
         self.said.extend(links);
+    }
+
+    /// A story of the other service can't be on this board, so what the user said there doesn't
+    /// count here. It stays saved, for the way back.
+    fn said_with(&self, pr: &PrId, service: StoryService) -> Option<&Option<StoryKey>> {
+        let is_here = |key: &StoryKey| service_of(key) == service;
+        let said = self.said.get(pr)?;
+        said.as_ref().is_none_or(is_here).then_some(said)
     }
 
     /// `None` if the branch and the title decide again. Returns all that has to be
@@ -113,22 +173,133 @@ impl Links {
 
     /// The pull request with its story. As it comes from GitHub, `also` has the
     /// keys of all its texts.
-    pub fn linked(&self, pr: Pr, stories: &HashSet<StoryKey>) -> Pr {
-        // The branch of a fork comes with its owner, whose name can look like a key.
-        let branch = pr.branch.rsplit(':').next().unwrap_or_default();
-        let mut named = mentions(branch, &pr.title, "");
-        for key in &pr.also {
-            if !named.iter().any(|known| known.key == *key) {
-                let (key, place) = (key.clone(), Place::Body);
-                named.push(Mention { key, place });
-            }
-        }
-        let (link, story, also) = link(&named, stories, self.said.get(&pr.id));
+    pub fn linked(&self, pr: Pr, stories: &LinkStories) -> Pr {
+        let named = named(&pr.branch, &pr.title, &pr.also);
+        let (link, story, also) = self.decide(&pr.id, named, &pr.issues, stories);
         Pr {
             story,
             link,
             also,
+            issues: PrIssues::default(),
             ..pr
+        }
+    }
+
+    /// The same for one that the board of pull requests may not have.
+    pub fn story_of(&self, pr: &ActivePr, stories: &LinkStories) -> (Link, Option<StoryKey>) {
+        let named = named(&pr.branch, &pr.title, &pr.names);
+        let (link, story, _) = self.decide(&pr.id, named, &pr.issues, stories);
+        (link, story)
+    }
+
+    fn decide(
+        &self,
+        pr: &PrId,
+        named: Vec<Mention>,
+        issues: &PrIssues,
+        stories: &LinkStories,
+    ) -> (Link, Option<StoryKey>, Vec<StoryKey>) {
+        let named = named.into_iter().map(|x| (x.key, reason(x.place)));
+        let named: Vec<_> = named.chain(issues.named.iter().cloned()).collect();
+        let (link, story, also) = link(&named, stories, self.said_with(pr, stories.service));
+        let is_unread = link == Link::None && !stories.issues.is_empty() && !issues.knows_closed;
+        (if is_unread { Link::Unread } else { link }, story, also)
+    }
+}
+
+/// `all` are the keys of all texts.
+fn named(branch: &str, title: &str, all: &[StoryKey]) -> Vec<Mention> {
+    // The branch of a fork comes with its owner, whose name can look like a key.
+    let branch = branch.rsplit(':').next().unwrap_or_default();
+    let mut named = mentions(branch, title, "");
+    for key in all {
+        if !named.iter().any(|known| known.key == *key) {
+            let (key, place) = (key.clone(), Place::Body);
+            named.push(Mention { key, place });
+        }
+    }
+    named
+}
+
+/// The story of a pull request, for somebody who has to know it for sure.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum StoryOfPr {
+    /// The user said so, or it names nothing.
+    None,
+    Known(StoryKey),
+    /// The board doesn't have it, but one of its projects has such keys.
+    Elsewhere(StoryKey),
+    /// The board has no story of the projects of all names, so each can be a story or not.
+    Unsure,
+    /// Jira hasn't said yet what is on the board.
+    Unread,
+}
+
+/// What a pull request says about its story.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NamedByPr {
+    pub story: StoryOfPr,
+    /// All that looks like the key of a story, also `UTF-8`, and the story itself. Empty if
+    /// the user said that it belongs to none.
+    pub keys: Vec<StoryKey>,
+}
+
+impl State {
+    /// `None` if we know no such open pull request.
+    pub fn named_by_pr(&self, id: &PrId) -> Option<NamedByPr> {
+        let mut prs = self.github.shown_prs().into_iter();
+        let pr = prs.find(|pr| pr.id == *id && pr.is_open())?;
+        let said = self.links.said_with(id, self.service());
+        let mut keys = Vec::new();
+        let texts = named(&pr.branch, &pr.title, &pr.also).into_iter();
+        let issues = pr.issues.named.iter().map(|(key, _)| key.clone());
+        for key in texts.map(|mention| mention.key).chain(issues) {
+            if !keys.contains(&key) {
+                keys.push(key);
+            }
+        }
+        match said {
+            Some(None) => keys.clear(),
+            Some(Some(story)) if !keys.contains(story) => keys.push(story.clone()),
+            _ => {}
+        }
+        let is_undecided = said.is_none() && !keys.is_empty();
+        let story = if is_undecided && self.synced_at().is_none() {
+            StoryOfPr::Unread
+        } else {
+            self.story_among(pr, &keys)
+        };
+        // The board can write the repo of an issue in another way.
+        if let StoryOfPr::Known(story) = &story
+            && !keys.contains(story)
+        {
+            keys.push(story.clone());
+        }
+        Some(NamedByPr { story, keys })
+    }
+
+    fn story_among(&self, pr: Pr, keys: &[StoryKey]) -> StoryOfPr {
+        let stories = self.shown_stories();
+        let on_board = stories.iter().map(|story| story.key.clone());
+        let on_board = LinkStories::of(self.service(), on_board);
+        if let Some(key) = self.links.linked(pr.clone(), &on_board).story {
+            return StoryOfPr::Known(key);
+        }
+        let is_like_one = |key: &&StoryKey| {
+            let of_key = key.project().unwrap_or_default();
+            let mut projects = stories.iter().filter_map(|story| story.key.project());
+            // The number of an issue can also be a pull request, or mean something else.
+            let mut issues = pr.issues.named.iter();
+            let is_guess = key.issue().is_some()
+                && !issues.any(|(issue, link)| issue == *key && link.is_sure());
+            !is_guess && projects.any(|project| project.eq_ignore_ascii_case(of_key))
+        };
+        let likely = keys.iter().filter(is_like_one).cloned();
+        let likely = LinkStories::of(self.service(), likely);
+        match self.links.linked(pr, &likely).story {
+            Some(key) => StoryOfPr::Elsewhere(key),
+            None if keys.is_empty() => StoryOfPr::None,
+            None => StoryOfPr::Unsure,
         }
     }
 }

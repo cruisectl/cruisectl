@@ -1,6 +1,5 @@
 //! The start and the end of the engine process.
 
-use std::fs;
 use std::io;
 use std::mem;
 use std::path::{Path, PathBuf};
@@ -13,21 +12,24 @@ use tokio::runtime::Builder;
 use tokio::signal::unix::{SignalKind, signal};
 
 use super::lock::{Lock, LockError};
-use super::log::{self, CRASH, Hidden};
-use super::notify::Desktop;
+use super::log::{self, CRASH, ENGINE, STARTED};
+use super::notify::{Desktop, Speaker};
 use super::open_file::CodeFiles;
 use super::server::Server;
 use super::socket::Socket;
 use super::{Desk, Engine};
-use crate::ai::{Environment, Host, Limits, Programs};
+use crate::agent::company::PLACE;
+use crate::ai::{Environment, Host, Limits, Ollama, Programs};
 use crate::cli::Service;
+use crate::cli::VERSION;
 use crate::demo;
 use crate::engine::hosting::{Host as WorkHost, settings_in};
+use crate::files::remove_if_there;
 use crate::paths::{Paths, Profile, SocketTooLong};
 use crate::ports::Ports;
 use crate::pty::clear_leftovers;
-use crate::secrets::{encoded_forms, from_env};
-use crate::store::{Store, StoreError};
+use crate::secrets::{Hidden, encoded_forms, from_env};
+use crate::store::{Store, StoreError, WayBack};
 use crate::story_draft::DraftStore;
 
 /// How long one call may take that blocks its thread, such as one to the
@@ -59,6 +61,9 @@ pub enum EngineError {
     Lock(#[from] LockError),
     #[error(transparent)]
     Store(#[from] StoreError),
+    /// Only a start shows the way back. Whoever logs out wants something else.
+    #[error("{newer}\n{0}", newer = StoreError::Newer)]
+    Newer(WayBack),
 }
 
 fn file_error(path: &Path) -> impl FnOnce(io::Error) -> EngineError {
@@ -85,7 +90,7 @@ pub fn run_engine(
     hide_environment(&hidden);
     log::start(&paths.log_dir, hidden.clone()).map_err(file_error(&paths.log_dir))?;
     log_panics();
-    tracing::info!("engine {} started", env!("CARGO_PKG_VERSION"));
+    tracing::info!("{ENGINE}{VERSION}{STARTED}");
     clear_leftovers();
     let ports = ports(&hidden);
     let result = run_holding(lock, BLOCKING_LIMIT, async |lock| {
@@ -134,8 +139,11 @@ async fn serve(
     if demo {
         delete_database(&paths.database)?;
     }
-    let store = Store::open(&paths.database)?;
-    let engine = Engine::new(ports, store, demo);
+    let store = Store::open(&paths.database).map_err(|error| match error {
+        StoreError::Newer => EngineError::Newer(WayBack::find(&paths.database)),
+        error => error.into(),
+    })?;
+    let engine = engine_that_hides(&hidden, ports, store, demo);
     let drafts = DraftStore::new(paths);
     if demo {
         drafts.clear().map_err(file_error(&paths.data_dir))?;
@@ -158,8 +166,11 @@ async fn serve(
     if !demo {
         engine.set_host(WorkHost::of_computer(&engine, paths, hidden));
         let desktop = Desktop::of_system(|name| std::env::var_os(name));
+        let speaker = Speaker::of_system(|name| std::env::var_os(name));
         let notifying = engine.clone();
-        tokio::spawn(async move { notifying.tell_desktop(&desktop).await });
+        tokio::spawn(async move { notifying.tell_desktop(&desktop, &speaker).await });
+        let telling = engine.clone();
+        tokio::spawn(async move { telling.tell_windows().await });
         let engine = engine.clone();
         // It ends with the works when the server closes.
         tokio::spawn(async move { engine.run_works().await });
@@ -183,6 +194,13 @@ async fn serve(
     Ok(())
 }
 
+/// Without `hidden`, a login that somebody quotes would get into the database.
+fn engine_that_hides(hidden: &Hidden, ports: Ports, store: Store, demo: bool) -> Engine {
+    let engine = Engine::new(ports, store, demo);
+    engine.hide_in_comments(hidden.clone());
+    engine
+}
+
 /// The demo starts no program.
 fn programs(paths: &Paths, demo: bool) -> Arc<dyn Programs> {
     if demo {
@@ -191,7 +209,9 @@ fn programs(paths: &Paths, demo: bool) -> Arc<dyn Programs> {
     Arc::new(Host {
         environment: Environment::of_this_process(),
         folder: paths.data_dir.join(AI_FOLDER),
+        company: PLACE.into(),
         limits: Limits::default(),
+        models: Arc::new(Ollama),
     })
 }
 
@@ -223,13 +243,6 @@ fn delete_database(database: &Path) -> Result<(), EngineError> {
         remove_if_there(Path::new(&file)).map_err(file_error(database))?;
     }
     Ok(())
-}
-
-fn remove_if_there(path: &Path) -> io::Result<()> {
-    match fs::remove_file(path) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
-        _ => Ok(()),
-    }
 }
 
 /// Waits for a signal that asks the engine to end, and returns its name. From

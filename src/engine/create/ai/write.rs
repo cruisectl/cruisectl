@@ -8,6 +8,7 @@ use super::consent::{Chosen, Purpose};
 use super::notes::{Writing, check, title_of, until_stopped};
 use super::outcome::{Outcome, answer};
 use super::rules::Rules;
+use super::secrets::ShownSecrets;
 use super::verdict::{Reason, Verdict};
 use super::{Account, AiDesk, Engine, GONE, NO_AI, STOPPED, in_background};
 use crate::ai::{Answer, Choice, StoryAsk, read_raw, read_story, story_job};
@@ -16,8 +17,6 @@ use crate::engine::create::send::{COPIED, nameless};
 use crate::engine::text::Label;
 use crate::story_draft::{AiAnswer, Draft, DraftStage, Template};
 
-/// The most characters of an answer without a form.
-const LONGEST_RAW: usize = 20_000;
 /// On the draft between the AI and Jira, for the case that nobody is left to say
 /// it.
 const NOT_SENT_YET: &str = "cruisectl ended before Jira got this story.";
@@ -92,13 +91,15 @@ impl Engine {
         let chosen = match &ground {
             Ok(ground) => {
                 let project = &ground.form.project;
-                let choosing = ai.choose(account, (project, Purpose::Write), &ground.rules, agreed);
+                let secrets = secrets_in(&writings, &ground.template);
+                let purpose = (&**project, Purpose::Write);
+                let choosing = ai.choose(account, purpose, &ground.rules, agreed, &secrets);
                 until_stopped(&writings, choosing).await
             }
             Err(why) => Err(why.clone()),
         };
         let (ground, choice) = match (ground, chosen) {
-            (Ok(ground), Ok(Chosen::Go(choice))) => (ground, choice),
+            (Ok(ground), Ok(Chosen::Go { choice, .. })) => (ground, choice),
             (_, Ok(Chosen::Ask(first))) => {
                 self.ask_first(account, writings).await;
                 return Ok(StoryAnswer::NeedsAiConsent {
@@ -340,6 +341,18 @@ impl Engine {
     }
 }
 
+/// The note becomes a part of the draft if the AI fails, and the template is what it fills in.
+fn secrets_in(writings: &[Writing], template: &Template) -> ShownSecrets {
+    let all = writings.len();
+    let place = |at| match all {
+        1 => "your note".into(),
+        _ => format!("note {} of {all}", at + 1),
+    };
+    let notes = writings.iter().enumerate();
+    let notes = notes.map(|(at, one)| (place(at), &*one.note));
+    ShownSecrets::in_texts(notes.chain([("the template".into(), &*template.text)]))
+}
+
 fn decided(plan: &Plan, draft: &Draft, verdict: Verdict) -> Decision {
     let goes_to_jira = plan.creates && verdict.reason.is_none();
     let (kind, why, is_doubt) = match verdict.reason {
@@ -392,12 +405,12 @@ async fn ask_for_story(plan: &Plan, ai: &AiDesk, writing: &Writing) -> Result<Wr
             })
         }
         Answer::Raw(text) => {
-            let raw = in_background(move || read_raw(&text)).await;
-            let raw: String = raw.map_err(nothing)?.chars().take(LONGEST_RAW).collect();
+            let note = writing.note.clone();
+            let raw = in_background(move || read_raw(&note, &text)).await;
             let why = format!("{name} didn't answer as asked. What it said is below your note.");
             Ok(Written {
                 title: plan.template.with_prefix(&title_of(&writing.note)),
-                text: format!("{}\n\n{raw}\n", writing.note),
+                text: raw.map_err(nothing)?,
                 problem: Some(Reason::new("the answer had no form", why)),
             })
         }

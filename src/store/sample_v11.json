@@ -1343,6 +1343,33 @@
           "wants": "GoOn"
         }
       }
+    },
+    {
+      "account": {
+        "site": "github.com",
+        "email": "alex",
+        "board": {
+          "repos": [
+            "shop/pay"
+          ],
+          "project": "shop/7"
+        }
+      },
+      "conversation": "a1",
+      "folder": "/home/alex/pay",
+      "id": "00000000-0000-0000-0000-000000000003",
+      "notes": [
+        "It got no login."
+      ],
+      "program": {
+        "Agent": {
+          "agent": "claude",
+          "repo": "shop/pay",
+          "story": "PAY-1"
+        }
+      },
+      "since": "1970-01-01T00:00:05Z",
+      "state": "Finished"
     }
   ],
   "pr": [
@@ -4220,6 +4247,115 @@
       "title": "Add card form",
       "updated": "1970-01-01T00:00:03Z",
       "url": "https://github.com/shop/pay/pull/12"
+    },
+    {
+      "also": [
+        "PAY-2"
+      ],
+      "author": {
+        "id": "a1",
+        "name": "Alex"
+      },
+      "base": "main",
+      "branch": "feat/card",
+      "checks": [],
+      "clean": {
+        "Unknown": []
+      },
+      "draft": true,
+      "head": "a1b2c3",
+      "id": {
+        "number": 20,
+        "repo": "shop/pay"
+      },
+      "issues": {
+        "knows_closed": true,
+        "named": [
+          [
+            "shop/pay#7",
+            "Closes"
+          ],
+          [
+            "shop/web#9",
+            "Guess"
+          ]
+        ]
+      },
+      "link": "Closes",
+      "merge": "Ready",
+      "open_threads": 2,
+      "remarks": null,
+      "resolved": [],
+      "reviewers": [],
+      "state": "Open",
+      "story": "PAY-1",
+      "title": "Add card form",
+      "updated": "1970-01-01T00:00:03Z",
+      "url": "https://github.com/shop/pay/pull/12"
+    },
+    {
+      "also": [
+        "PAY-2"
+      ],
+      "author": {
+        "id": "a1",
+        "name": "Alex"
+      },
+      "base": "main",
+      "branch": "feat/card",
+      "checks": [],
+      "clean": {
+        "Unknown": []
+      },
+      "draft": true,
+      "head": "a1b2c3",
+      "id": {
+        "number": 21,
+        "repo": "shop/pay"
+      },
+      "link": "Number",
+      "merge": "Ready",
+      "open_threads": 2,
+      "remarks": null,
+      "resolved": [],
+      "reviewers": [],
+      "state": "Open",
+      "story": "PAY-1",
+      "title": "Add card form",
+      "updated": "1970-01-01T00:00:03Z",
+      "url": "https://github.com/shop/pay/pull/12"
+    },
+    {
+      "also": [
+        "PAY-2"
+      ],
+      "author": {
+        "id": "a1",
+        "name": "Alex"
+      },
+      "base": "main",
+      "branch": "feat/card",
+      "checks": [],
+      "clean": {
+        "Unknown": []
+      },
+      "draft": true,
+      "head": "a1b2c3",
+      "id": {
+        "number": 22,
+        "repo": "shop/pay"
+      },
+      "link": "Unread",
+      "merge": "Ready",
+      "open_threads": 2,
+      "remarks": null,
+      "resolved": [],
+      "reviewers": [],
+      "state": "Open",
+      "story": null,
+      "title": "Add card form",
+      "updated": "1970-01-01T00:00:03Z",
+      "url": "https://github.com/shop/pay/pull/12"
     }
   ],
   "pr_link": [
@@ -4817,6 +4953,27 @@
       "state": "Failed",
       "url": "https://github.com/shop/pay/actions/runs/7",
       "workflow": "deploy"
+    },
+    {
+      "at": "1970-01-01T00:00:04Z",
+      "attempt": 2,
+      "branch": "main",
+      "event": "push",
+      "head": "a1b2c3",
+      "id": 10,
+      "jobs": [],
+      "pr": {
+        "number": 12,
+        "repo": "shop/pay"
+      },
+      "repo": "shop/pay",
+      "series": "1",
+      "state": "WaitingForApproval",
+      "url": "https://github.com/shop/pay/actions/runs/7",
+      "waits_for": [
+        "production"
+      ],
+      "workflow": "deploy"
     }
   ],
   "session": [
@@ -5180,6 +5337,29 @@
           "wants": "GoOn"
         }
       },
+      "story": "PAY-1"
+    },
+    {
+      "account": {
+        "site": "github.com",
+        "email": "alex",
+        "board": {
+          "repos": [
+            "shop/pay"
+          ],
+          "project": "shop/7"
+        }
+      },
+      "agent": "claude",
+      "can_resume": true,
+      "id": "00000000-0000-0000-0000-000000000001",
+      "notes": [
+        "It got no login."
+      ],
+      "output": "Done",
+      "repo": "shop/pay",
+      "since": "1970-01-01T00:00:05Z",
+      "state": "Finished",
       "story": "PAY-1"
     }
   ],
@@ -5545,6 +5725,54 @@
       },
       "title": "Pay by card",
       "updated": "1970-01-01T00:00:09Z"
+    },
+    {
+      "assignee": {
+        "id": "a1",
+        "name": "Alex"
+      },
+      "comments": [
+        {
+          "at": "1970-01-01T00:00:01Z",
+          "author": {
+            "id": "a1",
+            "name": "Alex"
+          },
+          "from_ai": false,
+          "place": "src/card.rs:3",
+          "resolved": true,
+          "text": "Please rename this."
+        }
+      ],
+      "criteria": [
+        "Visa works"
+      ],
+      "description": "Cards",
+      "epic": "PAY-9",
+      "id": "10001",
+      "key": "shop/pay#12",
+      "kind": "Story",
+      "points": 1.5,
+      "rank": 1,
+      "readiness": "Unknown",
+      "sprint": 1,
+      "status": {
+        "id": "to-do",
+        "name": "To Do"
+      },
+      "title": "Pay by card",
+      "on_github": {
+        "labels": [
+          "good first issue"
+        ],
+        "milestone": "Spring",
+        "also_assigned": [
+          {
+            "id": "a1",
+            "name": "Alex"
+          }
+        ]
+      }
     }
   ],
   "work": [
@@ -9635,6 +9863,179 @@
         "phase": {
           "Doing": "Fix"
         },
+        "pr": null,
+        "pushed": null,
+        "refused": [],
+        "rejected": [],
+        "repo": "shop/pay",
+        "reruns": [],
+        "reviewed": null,
+        "round": 0,
+        "since": "1970-01-01T00:00:01Z",
+        "spent": {
+          "is_price_complete": true,
+          "micro_dollars": null,
+          "seconds": 0,
+          "tokens": null,
+          "turns": null
+        },
+        "step": null,
+        "story": "PAY-1",
+        "title_checks": [],
+        "wait": null,
+        "waited": []
+      }
+    },
+    {
+      "beside": {
+        "account": null,
+        "agent": null,
+        "last_run": null,
+        "me": null,
+        "prices": [],
+        "sent": null,
+        "told": null
+      },
+      "work": {
+        "base": null,
+        "begun": [],
+        "branch": "feat/pay-115",
+        "carried_out": [],
+        "conversation": null,
+        "counts": {
+          "failed": 0,
+          "is_merged": false,
+          "is_retitled": false,
+          "merges": 0,
+          "more": 0,
+          "red": 0,
+          "reviews": 0,
+          "steps": 0
+        },
+        "described": null,
+        "files": {
+          "committed": null,
+          "folder": {
+            "Unread": {
+              "told": []
+            }
+          },
+          "has_gap": false,
+          "trees": []
+        },
+        "head": null,
+        "hold": {
+          "Needs": {
+            "CheckElsewhere": {
+              "more": [
+                "vercel"
+              ],
+              "name": "sonar",
+              "page": "https://sonar.example/pay/1"
+            }
+          }
+        },
+        "id": "00000000-0000-0000-0000-000000000073",
+        "is_finishing": false,
+        "is_ready": false,
+        "next_order": 1,
+        "open": [],
+        "past": [],
+        "phase": "Checking",
+        "pr": null,
+        "pushed": null,
+        "refused": [],
+        "rejected": [],
+        "repo": "shop/pay",
+        "reruns": [],
+        "reviewed": null,
+        "round": 0,
+        "since": "1970-01-01T00:00:01Z",
+        "spent": {
+          "is_price_complete": true,
+          "micro_dollars": null,
+          "seconds": 0,
+          "tokens": null,
+          "turns": null
+        },
+        "step": null,
+        "story": "PAY-1",
+        "title_checks": [],
+        "wait": null,
+        "waited": []
+      }
+    },
+    {
+      "beside": {
+        "account": null,
+        "agent": null,
+        "last_run": null,
+        "me": null,
+        "prices": [],
+        "sent": null,
+        "told": null
+      },
+      "work": {
+        "base": null,
+        "begun": [],
+        "branch": "feat/pay-116",
+        "carried_out": [],
+        "conversation": null,
+        "counts": {
+          "failed": 0,
+          "is_merged": false,
+          "is_retitled": false,
+          "merges": 0,
+          "more": 0,
+          "red": 0,
+          "reviews": 0,
+          "steps": 0
+        },
+        "described": null,
+        "files": {
+          "committed": null,
+          "folder": {
+            "Unread": {
+              "told": []
+            }
+          },
+          "has_gap": false,
+          "trees": []
+        },
+        "head": null,
+        "hold": null,
+        "id": "00000000-0000-0000-0000-000000000074",
+        "is_finishing": false,
+        "is_ready": false,
+        "next_order": 1,
+        "open": [
+          {
+            "Noted": {
+              "id": 3,
+              "note": {
+                "commit": "a1b2c3",
+                "may_not_fit": true,
+                "note": {
+                  "body": "Why twice?",
+                  "code": "pay();",
+                  "from": 1,
+                  "id": "00000000-0000-0000-0000-000000000002",
+                  "line": 3,
+                  "near": {
+                    "after": null,
+                    "before": "if open {",
+                    "is_alone": true
+                  },
+                  "path": "src/card.rs",
+                  "side": "New",
+                  "written_at": 2
+                }
+              }
+            }
+          }
+        ],
+        "past": [],
+        "phase": "Checking",
         "pr": null,
         "pushed": null,
         "refused": [],

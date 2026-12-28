@@ -13,6 +13,7 @@ fn at(tab: Tab) -> Place {
         run: None,
         seen: None,
         said: None,
+        proof: None,
     }
 }
 
@@ -104,7 +105,22 @@ fn a_run_that_waits_is_approved_and_any_other_is_cancelled() {
             RunState::Running,
             Some(Wanted::Failure(RUN)),
         ),
-        (Cmd::Open, checks, RunState::Passed, None),
+        (
+            Cmd::Open,
+            checks,
+            RunState::Passed,
+            Some(Wanted::Failure(RUN)),
+        ),
+        (
+            Cmd::Open,
+            checks,
+            RunState::Cancelled,
+            Some(Wanted::Failure(RUN)),
+        ),
+        // Nothing of these has begun.
+        (Cmd::Open, checks, RunState::Queued, None),
+        (Cmd::Open, checks, RunState::Skipped, None),
+        (Cmd::Open, checks, RunState::ActionRequired, None),
         // There it opens the run itself.
         (Cmd::Open, None, RunState::Failed, None),
     ] {

@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 use std::time::Duration;
 
 use tokio::sync::oneshot::Receiver;
-use tokio::sync::watch;
+use tokio::sync::{broadcast, watch};
 use tokio::time::Instant;
 use uuid::Uuid;
 
@@ -15,6 +15,7 @@ use super::create::Desk;
 use super::edit::Latest;
 use super::failure::Failure;
 use super::hosting::Host;
+use super::notify::{WindowNews, no_news_yet};
 use super::open_file::CodeFiles;
 use super::pace::MIN_PAUSE;
 use super::sessions::Terminals;
@@ -60,6 +61,8 @@ struct Shared {
     updates: watch::Sender<Arc<Snapshot>>,
     /// When the services last answered, if that is all there is to tell.
     ages: watch::Sender<Ages>,
+    /// What began to call the user, for the open windows.
+    news: broadcast::Sender<WindowNews>,
     /// Wakes the callers that wait for Jira.
     stopped: watch::Sender<bool>,
     /// The number of the login that counts. Only changed under the lock of the
@@ -89,7 +92,10 @@ impl Engine {
 
     /// `min_pause` lies between two fetches of a source.
     fn with_pause(ports: Ports, store: Store, demo: bool, min_pause: Duration) -> Self {
-        let state = State::load(store, demo, &ports.jira.current().account);
+        let now = ports.jira.current();
+        let mut state = State::load(store, demo, &now.account);
+        state.note_service(&now.account);
+        state.keep_repos(now.repos);
         let updates = watch::Sender::new(Arc::new(state.snapshot()));
         Self {
             shared: Arc::new(Shared {
@@ -98,6 +104,7 @@ impl Engine {
                 state: Mutex::new(state),
                 updates,
                 ages: watch::Sender::default(),
+                news: no_news_yet(),
                 stopped: watch::Sender::new(false),
                 logins: watch::Sender::new(1),
                 github_logins: watch::Sender::new(1),
@@ -120,9 +127,13 @@ impl Engine {
         self.shared.ages.subscribe()
     }
 
-    /// Shows the action at once and returns when Jira has answered. It goes on
-    /// even if the caller stops waiting. A client answers a question with the
-    /// same `request` number and `confirmed`. Needs a Tokio runtime.
+    /// For what began to call the user. All open windows get it.
+    pub(super) fn news(&self) -> &broadcast::Sender<WindowNews> {
+        &self.shared.news
+    }
+
+    /// Like [`Engine::act_for`], for whichever account counts now.
+    #[cfg(test)]
     pub async fn act(
         &self,
         client: Uuid,
@@ -140,8 +151,12 @@ impl Engine {
         self.end(client, begun).await
     }
 
-    /// The same for an action that is only meant for this account. If another one
-    /// counts by now, nothing happens.
+    /// Shows the action at once and returns when Jira has answered. It goes on
+    /// even if the caller stops waiting. A client answers a question with the
+    /// same `request` number and `confirmed`. Needs a Tokio runtime.
+    ///
+    /// The action is only meant for this account. If another one counts by now,
+    /// nothing happens.
     pub async fn act_for(
         &self,
         account: Option<&JiraAccount>,

@@ -17,8 +17,11 @@ fn head_of(name: &str, from_ai: bool, kind: RemarkKind) -> RemarkHead {
         id: id(name),
         author: lena(),
         from_ai,
+        is_bot: from_ai,
+        edited_by: None,
         kind,
         at: at(1),
+        sent: None,
         place: None,
         open: true,
         edited: None,
@@ -177,8 +180,11 @@ fn a_talk_shows_the_answers_to_an_ai() {
         id: id(name),
         author: alex(),
         from_ai,
+        is_bot: from_ai,
+        edited_by: None,
         kind: RemarkKind::Thread,
         at: at(1),
+        sent: None,
         text: "Why?".into(),
         open: !matches!(answer, Some(Answered::Resolved)),
         answer,
@@ -210,6 +216,7 @@ fn a_talk_shows_the_answers_to_an_ai() {
         has_pending_review: false,
         is_cut: false,
         is_refused: false,
+        for_others: Vec::new(),
     };
     let answer = Answered::Rejected("We need it.".into());
     let open = |talk: &Talk| -> Vec<_> { talk.threads[0].remarks.iter().map(|x| x.open).collect() };
@@ -287,8 +294,11 @@ fn talk_with(from_ai: bool) -> Talk {
         id: id("A"),
         author: lena(),
         from_ai,
+        is_bot: from_ai,
+        edited_by: None,
         kind: RemarkKind::Thread,
         at: at(1),
+        sent: None,
         edited: None,
         text: "Why?".into(),
         is_cut: false,
@@ -316,6 +326,7 @@ fn talk_with(from_ai: bool) -> Talk {
         has_pending_review: false,
         is_cut: false,
         is_refused: false,
+        for_others: Vec::new(),
     }
 }
 

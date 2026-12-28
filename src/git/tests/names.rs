@@ -1,16 +1,26 @@
+use std::collections::HashSet;
 use std::process::Command;
 
 use super::world::World;
 use crate::config::DEFAULT_BRANCH;
-use crate::domain::StoryKey;
+use crate::domain::{StoryKey, issues_in_branch};
 use crate::git::{GitError, NameError, Taken, branch_name, check_branch};
+use crate::github::mentions;
+
+const REPO: &str = "shop/pay";
 
 fn name(title: &str) -> String {
     named(DEFAULT_BRANCH, title).expect("should name")
 }
 
 fn named(pattern: &str, title: &str) -> Result<String, NameError> {
-    branch_name(pattern, &StoryKey("PAY-142".to_string()), title, "Story")
+    branch_name(
+        REPO,
+        pattern,
+        &StoryKey("PAY-142".to_string()),
+        title,
+        "Story",
+    )
 }
 
 #[test]
@@ -120,15 +130,102 @@ fn the_type_comes_from_the_issue_type() {
     ];
     for (issue_type, expected) in cases {
         let key = StoryKey("PAY-142".to_string());
-        let name = branch_name("{type}/{key}", &key, "x", issue_type);
+        let name = branch_name(REPO, "{type}/{key}", &key, "x", issue_type);
         assert_eq!(name.as_deref(), Ok(expected));
     }
 }
 
+fn of(key: &str, pattern: &str, title: &str) -> String {
+    let name = branch_name(REPO, pattern, &StoryKey(key.into()), title, "Bug");
+    name.unwrap_or_else(|error| panic!("{key}: {error}"))
+}
+
+#[test]
+fn an_issue_is_named_by_its_number_and_that_of_another_repo_also_by_the_repo() {
+    let cases = [
+        ("shop/pay#12", "fix/12-tax"),
+        ("Shop/Pay#12", "fix/12-tax"),
+        ("shop/Web.js#12", "fix/shop.Web.js_12-tax"),
+        ("other/pay#12", "fix/other.pay_12-tax"),
+        ("shop/.github#12", "fix/shop._.github_12-tax"),
+        ("shop/a..b#12", "fix/shop.a._.b_12-tax"),
+        ("shop/web.#12", "fix/shop.web._12-tax"),
+    ];
+    for (key, expected) in cases {
+        assert_eq!(of(key, DEFAULT_BRANCH, "Tax"), expected);
+        // Nobody would find it again if the key were another one then.
+        let without = expected.trim_end_matches("-tax");
+        assert_eq!(of(key, DEFAULT_BRANCH, ""), without);
+    }
+    assert_eq!(of("shop/Web#12", "{key:lower}", ""), "shop.web_12");
+}
+
+/// An agent would go on in the files of another story.
+#[test]
+fn no_two_issues_share_a_branch() {
+    let keys = [
+        "one/pay#12",
+        "two/pay#12",
+        "shop/my.pay#12",
+        "shop/my-pay#12",
+        "shop/my_pay#12",
+        "shop/my--pay#12",
+        "shop/pay-#12",
+        "shop/pay_#12",
+        "shop/pay.#12",
+        "shop/pay_1#2",
+        "shop/a..b#12",
+        "shop/a._.b#12",
+        "shop/a.__.b#12",
+        "shop/a.b#12",
+        "shop/.b#12",
+        "shop/_.b#12",
+        "shop/7#12",
+        "shop/web#7",
+        "shop/pay#7",
+        "shop/pay#12",
+    ];
+    for title in ["", "12 tax", "7"] {
+        let names: HashSet<_> = keys
+            .iter()
+            .map(|key| of(key, DEFAULT_BRANCH, title))
+            .collect();
+        assert_eq!(names.len(), keys.len(), "{title:?}: {names:?}");
+    }
+}
+
+/// Its pull request would belong to that story for everybody who has it on the board.
+#[test]
+fn the_branch_of_an_issue_names_no_story_of_jira() {
+    for key in ["shop/pay#12", "shop/web#12", "my-shop/my-pay#12", "a1/b2#3"] {
+        for title in ["", "Tax", "2 rates"] {
+            let branch = of(key, DEFAULT_BRANCH, title);
+            assert_eq!(mentions(&branch, "", ""), [], "{branch}");
+        }
+    }
+}
+
+#[test]
+fn the_longest_name_of_a_repo_still_leaves_room_for_a_branch() {
+    let key = format!("{}/{}#4294967295", "o".repeat(39), "r".repeat(100));
+    let branch = of(&key, DEFAULT_BRANCH, "Round the totals");
+    assert!(branch.ends_with("_4294967295-round-the-totals"), "{branch}");
+}
+
 #[test]
 fn a_key_that_is_no_key_is_refused() {
-    for key in ["", "../x", "-x", "PAY 1", "PAY/1", "{title}"] {
-        let error = branch_name(DEFAULT_BRANCH, &StoryKey(key.to_string()), "x", "Bug");
+    let keys = [
+        "",
+        "../x",
+        "-x",
+        "PAY 1",
+        "PAY/1",
+        "{title}",
+        "shop/pay#x",
+        "shop/pay/x#1",
+    ];
+    for key in keys {
+        let error = branch_name(REPO, DEFAULT_BRANCH, &StoryKey(key.to_string()), "x", "Bug");
         assert_eq!(error, Err(NameError::Key(key.to_string())));
     }
 }
@@ -175,7 +272,7 @@ async fn a_long_branch_gets_a_short_folder() {
     world.push(&folder).await.expect("push");
     let trashed = world.remove(&folder).await.expect("remove");
     assert_eq!(trashed.branch, one);
-    let trash = world.folders.trash().await.expect("trash");
+    let trash = world.folders.trash().await.expect("trash").entries;
     assert_eq!(world.folders.restore(&trash[0]).await, Ok(folder));
     assert!(check_branch(&"x".repeat(241)).is_err());
 }
@@ -196,4 +293,27 @@ async fn two_branches_never_share_a_folder() {
     let taken = Taken::Path(folder.path().to_path_buf());
     assert_eq!(created, Err(GitError::Taken(taken)));
     assert_eq!(world.folders.list().await, Ok(vec![]));
+}
+
+/// Its title comes after it in the name.
+#[test]
+fn an_issue_comes_before_another_one_that_its_title_names() {
+    for key in [
+        "shop/pay#12",
+        "Shop/Pay#12",
+        "shop/web_2#12",
+        "shop/a..b#12",
+    ] {
+        let key = StoryKey(key.into());
+        for title in [
+            "Fix regression of issue 7",
+            "Issue-7: totals",
+            "7 rates, like GH-8",
+            "Undo web_7",
+        ] {
+            let name = branch_name(REPO, DEFAULT_BRANCH, &key, title, "Bug").expect("a name");
+            let first = &issues_in_branch(&name, REPO)[0].0;
+            assert!(first.0.eq_ignore_ascii_case(&key.0), "{first} in {name}");
+        }
+    }
 }

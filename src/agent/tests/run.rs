@@ -207,6 +207,7 @@ async fn without_a_sandbox_nothing_starts() {
         "{why}"
     );
     assert!(end.words.contains("bubblewrap") || cfg!(not(target_os = "linux")));
+    assert_eq!(stage.copies(), 0);
 
     let stop = CancellationToken::new();
     let place = stage.place();
@@ -266,7 +267,10 @@ async fn a_wrong_job_does_not_start() {
     };
     for (job, part) in [
         (not_allowed, "allow"),
-        (other_program, "Copilot"),
+        (
+            other_program,
+            "Copilot CLI can't work on a story by itself yet",
+        ),
         (bad_model, "model"),
         (too_large, "10 MB"),
     ] {

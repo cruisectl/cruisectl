@@ -1,0 +1,28 @@
+---
+source: tests/ui/work_take_over.rs
+expression: ui.text()
+---
+[My work 5] Board                                        Sprint 42, 4 days left
+────────────────────────────────────────────────────────────────────────────────
+ PAY-155  Cache customer lookup                                           To Do
+ 1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
+
+▌claude   ● working   9m   shop/billing-api
+
+ Story    ┌ Please confirm ──────────────────────────────────────────┐
+ Step     │ Take over PAY-155 in shop/billing-api?                   │
+ Branch   │ The step that runs is cut short. What it has changed so  │
+ Work fold│ far stays in the work folder.                            │
+          │ The agent does nothing more here until you hand it back. │
+ Last test│ The work folder is /home/alex/work/feat-PAY-155          │
+ Command  │ Add commits there if you like, but don't amend, rebase   │
+ Result   │ or remove those that are there.                          │
+ ! It want│                                                          │
+          │ y Yes   n No                                             │
+ │ test re└──────────────────────────────────────────────────────────┘
+ │ error: no route to host
+
+ Steps  the newest first
+                                                                     1-16 of 24
+
+                                                                synced just now

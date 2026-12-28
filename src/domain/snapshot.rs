@@ -5,12 +5,13 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
 
+use super::review_column::is_about_review;
 use super::sprint_name::called;
 use super::work::WorkView;
 use super::{
     Cancelled, ChecksUnderWay, Doubt, Ended, ItemRef, JiraAccount, KeptText, LastLook, Person, Pr,
-    Repo, Review, ReviewDraft, Run, Session, Shell, StatusId, Story, StoryKey, Unsaved,
-    UnsavedEdit, UnsentPost, Verdict,
+    Repo, Review, ReviewDraft, Run, Session, Shell, StatusId, Story, StoryKey, StoryService,
+    Unsaved, UnsavedEdit, UnsentPost, Verdict,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -116,6 +117,20 @@ pub struct Denied {
     pub right: Right,
 }
 
+/// Whether the user wants no notifications until they say so.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Mute {
+    #[default]
+    Off,
+    On,
+}
+
+impl From<bool> for Mute {
+    fn from(is_muted: bool) -> Self {
+        if is_muted { Self::On } else { Self::Off }
+    }
+}
+
 /// How long an ordinary cancel has to end a run.
 const TIME_TO_CANCEL: SignedDuration = SignedDuration::from_mins(1);
 
@@ -124,6 +139,8 @@ const TIME_TO_CANCEL: SignedDuration = SignedDuration::from_mins(1);
 pub struct Snapshot {
     pub revision: u64,
     pub demo: bool,
+    /// Where the stories are, which the settings say before anybody is logged in.
+    pub service: StoryService,
     /// Whose data from Jira this is, as far as it is known.
     pub account: Option<JiraAccount>,
     pub me: Person,
@@ -156,6 +173,10 @@ pub struct Snapshot {
     pub works: Option<Vec<WorkView>>,
     /// Several stories that are being checked, one after the other.
     pub checks: Option<ChecksUnderWay>,
+    /// Whether an end of the engine would interrupt an AI, an agent that is being started or
+    /// a change on its way, whoever asked for it. What shows here otherwise belongs to one
+    /// account, or it is there only once an agent runs.
+    pub is_at_work: bool,
     pub pending: Vec<StoryKey>,
     /// Those of them whose undo is half done. The rest has to wait until Jira's
     /// lists agree.
@@ -180,9 +201,15 @@ pub struct Snapshot {
     pub synced_at: Option<Timestamp>,
     pub problems: Vec<String>,
     pub pauses: Vec<Pause>,
+    pub mute: Mute,
     /// Some of it was too long and is left out, so what is missing here can still be
     /// there.
     pub is_cut: bool,
+}
+
+/// How a problem with a service that is not set up begins, and every message about it.
+pub fn no_connection(service: &str) -> String {
+    format!("No connection to {service} yet.")
 }
 
 /// A service that nobody asks for new data right now.
@@ -207,6 +234,10 @@ pub struct Ages {
 }
 
 impl Snapshot {
+    pub fn is_muted(&self) -> bool {
+        self.mute == Mute::On
+    }
+
     /// Whether nothing differs but the ages and the revision.
     pub fn shows_the_same(&self, other: &Self) -> bool {
         let mut same_time = Self {
@@ -328,7 +359,8 @@ impl Snapshot {
     }
 
     /// Where the stories are that somebody works on: the column with the usual name, or
-    /// else the one after the first, unless that is the last one.
+    /// else the one after the first, unless that is the last one or its name has to do
+    /// with a review.
     pub fn column_of_work(&self) -> Option<usize> {
         let mut columns = self.columns.iter();
         let is_usual = |column: &Column| {
@@ -340,7 +372,8 @@ impl Snapshot {
         }
         let (first, last) = (self.first_column()?, self.done_column()?);
         let after = self.columns.iter().skip(first + 1).position(has_status)?;
-        Some(first + 1 + after).filter(|at| *at < last)
+        let at = first + 1 + after;
+        (at < last && !is_about_review(&self.columns[at].name)).then_some(at)
     }
 
     /// The last column that has a status.
@@ -378,6 +411,10 @@ pub struct LogEntry {
     /// Where the action went. In a snapshot, only if it isn't the site of now.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub site: Option<String>,
+    /// For the undoing of a change, the ID of the action that it takes back. Older versions
+    /// didn't write it down.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub undoes: Option<Uuid>,
 }
 
 impl LogEntry {

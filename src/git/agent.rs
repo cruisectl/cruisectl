@@ -7,7 +7,6 @@
 use std::collections::HashSet;
 use std::fmt::Write;
 use std::fs;
-use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -19,6 +18,7 @@ use super::error::GitError;
 use super::files::{is_missing, on_disk, private_folder, read_small, rename};
 use super::import::{Imported, WAITING, drop_ref};
 use super::layout::{Layout, core, quoted};
+use super::leads::check_leads;
 use super::lost::{LostCommit, lost_commits};
 use super::program::failure;
 use super::remove::{has_more, repos_of_agent};
@@ -31,8 +31,7 @@ use super::submodules::index;
 use super::transfer::{pack, unpack};
 use super::walk::Place;
 use super::work_folder::{WorkFolder, WorkFolders, name_of};
-use crate::files::replace;
-use crate::pty::{AgentHome, Limits, Network};
+use crate::files::{remove_if_there, replace};
 
 /// Lies in the work folder's Git folder as long as the agent there is one that nobody
 /// watches. That one can't reach it.
@@ -50,29 +49,12 @@ pub struct AgentGit {
     /// The folders of submodules. The sandbox has to show an empty folder in
     /// the place of each, which the agent can't change: Git outside goes into
     /// them, and would obey the settings of a repo that is there. It also has to
-    /// keep the agent from renaming a folder above, see [`Limits::Agent`].
+    /// keep the agent from renaming a folder above.
     pub submodules: Vec<PathBuf>,
     /// Not for the sandbox: commits of the last agent that were on no branch
     /// any more, and what it had only staged. They are only in the last one
     /// of [`WorkFolders::old_agents`] now.
     pub left_behind: LeftBehind,
-}
-
-impl AgentGit {
-    /// For the sandbox of an agent that may change the files. The home and the
-    /// temporary folder are those of [`Limits::Agent`], and so is the network.
-    pub fn limits(&self, home: Option<AgentHome>, temp: PathBuf, network: Network) -> Limits {
-        Limits::Agent {
-            folder: self.folder.clone(),
-            git: self.git.clone(),
-            may_write: true,
-            covered: self.submodules.clone(),
-            reads: self.reads.clone(),
-            home: home.map(Box::new),
-            temp,
-            network,
-        }
-    }
 }
 
 impl WorkFolders {
@@ -171,7 +153,8 @@ impl WorkFolders {
 
     /// What the last agent has and the branch lacks: all commits of its own branch, and of
     /// others those that the remote doesn't have either. If the work folder is gone, only what
-    /// the remote doesn't have, because nobody knows then where the branch was.
+    /// the remote doesn't have, because nobody knows then where the branch was. Fails if Git
+    /// can't read all that leads to commits, or the user would take the rest for everything.
     pub async fn only_agent_has(&self, branch: &str) -> Result<Vec<LostCommit>, GitError> {
         let git = self.agent_of(branch);
         if !git.exists() {
@@ -179,7 +162,10 @@ impl WorkFolders {
         }
         let known = self.store.without_known().await?;
         let agent = StandIn::of_agent(&self.store, &git).await?;
-        let mut lost = lost_commits(&agent, &["--all"], &known, None).await?;
+        let put_away = check_leads(&agent).await?;
+        let mut which = vec!["--all"];
+        which.extend(put_away.iter().map(Commit::as_str));
+        let mut lost = lost_commits(&agent, &which, &known, None).await?;
         let folder = self.folder_of(branch);
         if !self.is_there(&folder).await? {
             return Ok(lost);
@@ -262,6 +248,24 @@ impl WorkFolders {
         }
         rename(&git, &old).await?;
         Ok(Some(old))
+    }
+
+    /// Moves a folder to where it changes what the agent of this branch has, and the present Git
+    /// folder of the agent joins the old ones. Without the move, that one stays.
+    pub(super) async fn replace_agent(
+        &self,
+        branch: &str,
+        from: &Path,
+        to: &Path,
+    ) -> Result<(), GitError> {
+        let aside = self.set_aside(branch).await?;
+        let moved = rename(from, to).await;
+        if let (Err(_), Some(aside)) = (&moved, aside)
+            && let Err(error) = rename(&aside, &self.agent_of(branch)).await
+        {
+            tracing::warn!("the Git folder of the agent stays among the old ones: {error}");
+        }
+        moved
     }
 
     /// Fails if the last agent has begun something, or has submodules or commits
@@ -400,10 +404,7 @@ pub(super) async fn mark_unattended(data: &Path, is_unattended: bool) -> Result<
         let done = if is_unattended {
             replace(&mark, "")
         } else {
-            match fs::remove_file(&mark) {
-                Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
-                gone => gone,
-            }
+            remove_if_there(&mark)
         };
         done.map_err(|error| GitError::file(&mark, &error))
     })
@@ -412,7 +413,10 @@ pub(super) async fn mark_unattended(data: &Path, is_unattended: bool) -> Result<
 
 /// The full paths of these folders, with no link on the way: the sandbox would
 /// cover another place.
-async fn covers(folder: &WorkFolder, paths: Vec<PathBuf>) -> Result<Vec<PathBuf>, GitError> {
+pub(super) async fn covers(
+    folder: &WorkFolder,
+    paths: Vec<PathBuf>,
+) -> Result<Vec<PathBuf>, GitError> {
     let root = folder.path.clone();
     on_disk(move || {
         let place = Place::open(&root).map_err(|error| GitError::file(&root, &error))?;

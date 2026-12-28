@@ -1,16 +1,15 @@
 //! Removes drafts, but never a text that is nowhere else.
 
-use std::fs::{self, File};
-use std::io::ErrorKind;
+use std::fs::File;
 
 use uuid::Uuid;
 
 use super::draft::Draft;
 use super::keep::{discard, not_kept};
 use super::plan::OnDisk;
-use super::record::{Unread, read};
 use super::stage::DraftStage;
-use super::store::{DraftError, DraftStore, UnreadableDraft, is_listed};
+use super::store::{DraftError, DraftStore};
+use crate::files::remove_if_there;
 
 /// What became of a draft that was to be removed.
 #[derive(Clone, Debug, PartialEq)]
@@ -140,26 +139,6 @@ impl DraftStore {
         Ok(Removal::Gone)
     }
 
-    /// Deletes a file that [`DraftStore::all`] couldn't read. It may hold typed
-    /// text, so only do this if the user asks for it. Fails if it is no such file
-    /// any more.
-    ///
-    /// Blocks like [`DraftStore::save`].
-    pub fn discard_unreadable(&self, file: &UnreadableDraft) -> Result<(), DraftError> {
-        let _lock = self.lock()?;
-        let path = &file.path;
-        let is_ours = path.parent() == Some(&*self.folder) && is_listed(path);
-        let other = match read(path, &self.profile) {
-            Err(Unread::Bad(_)) if is_ours => {
-                return fs::remove_file(path).map_err(|source| self.file_error(source));
-            }
-            Err(Unread::Gone) => return Ok(()),
-            Err(Unread::Bad(_)) => None,
-            Ok(record) => Some(Box::new(record.draft)),
-        };
-        Err(changed(other))
-    }
-
     fn readable(&self, id: Uuid) -> Result<Option<Box<Draft>>, DraftError> {
         match self.on_disk(id) {
             OnDisk::Nothing => Ok(None),
@@ -169,10 +148,7 @@ impl DraftStore {
     }
 
     fn delete(&self, id: Uuid) -> Result<(), DraftError> {
-        match fs::remove_file(self.path(id)) {
-            Err(source) if source.kind() != ErrorKind::NotFound => Err(self.file_error(source)),
-            _ => Ok(()),
-        }
+        remove_if_there(&self.path(id)).map_err(|source| self.file_error(source))
     }
 }
 

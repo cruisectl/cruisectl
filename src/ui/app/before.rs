@@ -54,9 +54,7 @@ impl App {
         let now = self.subject();
         match target {
             Target::Cmd(Cmd::Show(_)) => true,
-            Target::Cmd(_) | Target::Change(..) | Target::Menu => {
-                before.seen.subject.is_same_for(&target, &now)
-            }
+            Target::Cmd(_) | Target::Change(..) => before.seen.subject.is_same_for(&target, &now),
             _ => before.seen.subject.is_same_place(&now),
         }
     }

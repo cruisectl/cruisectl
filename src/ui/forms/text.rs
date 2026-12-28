@@ -3,9 +3,10 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use jiff::Timestamp;
 use ratatui::Frame;
-use ratatui::layout::{Position, Rect};
+use ratatui::layout::{Constraint, Layout, Position, Rect};
 use ratatui::text::Line;
 
+use super::posting::{ToPost, names_another};
 use super::start::page::{Page, hint};
 use super::{Form, FormStep, Opened};
 use crate::domain::{
@@ -42,6 +43,10 @@ const TOO_LONG: &str = "GitHub takes at most 65,536 characters. Make it shorter.
 const NO_THREADS: &str = "GitHub has no conversation for this. Your text goes below the pull \
     request.";
 const BY_AGENT: &str = "An agent has settled this. Take that back, or say why you reject it.";
+const TO_POST: &str =
+    "An agent fixed this. Change the text as you like. It gets public under your name.";
+const REASON_TO_POST: &str = "An agent wrote why. Check that everybody may read it, and change \
+    it as you like. It gets public under your name.";
 const STAYS_HERE: &str = "The reason stays on this computer. On GitHub, nothing changes.";
 
 /// What to do with the remark under the cursor.
@@ -67,6 +72,8 @@ pub struct Said {
     pub remark: Remark,
     pub is_mine: bool,
     pub has_pending_review: bool,
+    /// How an agent has settled it, if the user can post that.
+    pub to_post: Option<ToPost>,
 }
 
 /// What a wish means for this remark.
@@ -96,6 +103,17 @@ impl Step {
             Self::Reject => "Reject",
         }
     }
+}
+
+/// What the wish does with this remark, for a hint. `None` if that is nothing.
+pub fn name(wish: Wish, said: Option<&Said>) -> Option<&'static str> {
+    let step = step(wish, said).ok()?;
+    let has_answer = said.is_some_and(|said| said.to_post.is_some());
+    // One of the shortest words there is, so that it fits into 80 columns beside the others.
+    Some(match step {
+        Step::Reply | Step::Comment if has_answer => "Post",
+        step => step.name(),
+    })
 }
 
 /// The error is what to tell the user. It names a key by its action.
@@ -216,7 +234,10 @@ struct TextForm {
     /// What was said, and where the text goes.
     about: Vec<String>,
     text: Area,
-    /// The reason that counts so far.
+    /// The remark that a text below the pull request is about.
+    remark: Option<Remark>,
+    /// What was in the form at its start: the reason that counts so far, or the answer that
+    /// an agent has fixed it.
     was: Option<String>,
     /// Whether an answer counts so far, with a reason or without.
     has_answer: bool,
@@ -242,6 +263,7 @@ impl TextForm {
             title,
             about: quote.into_iter().chain(note.map(Into::into)).collect(),
             text: Area::new(String::new()),
+            remark: None,
             was: None,
             has_answer: false,
             problem: None,
@@ -250,13 +272,32 @@ impl TextForm {
 
     fn comment(pr: &PrId, said: Option<&Said>) -> Self {
         let title = format!("Comment on #{}", pr.number);
-        Self::new(pr, To::PullRequest, title, said, said.map(|_| NO_THREADS))
+        let form = Self::new(pr, To::PullRequest, title, said, said.map(|_| NO_THREADS));
+        Self {
+            remark: said.map(|said| said.remark.clone()),
+            ..form.with_answer(said)
+        }
     }
 
     fn reply(pr: &PrId, said: &Said) -> Self {
         let title = format!("Answer {}{}", author(said), where_it_is(said));
         let to = To::Thread(said.thread.clone());
-        Self::new(pr, to, title, Some(said), None)
+        Self::new(pr, to, title, Some(said), None).with_answer(Some(said))
+    }
+
+    /// With how an agent has settled it, for the user to post.
+    fn with_answer(mut self, said: Option<&Said>) -> Self {
+        if let Some(ToPost { text, is_reason }) = said.and_then(|said| said.to_post.as_ref()) {
+            let note = if *is_reason { REASON_TO_POST } else { TO_POST };
+            self.about.push(note.into());
+            self.text = Area::new(text.clone());
+            if *is_reason {
+                // The user doesn't know it yet, so they read it from its start.
+                self.text.point(0, 0);
+            }
+            self.was = Some(text.clone());
+        }
+        self
     }
 
     fn reject(pr: &PrId, said: &Said) -> Self {
@@ -363,6 +404,7 @@ pub(super) fn draw_text(
     area: Rect,
     text: &Area,
     empty: &'static str,
+    has_focus: bool,
     view: &View,
 ) {
     // The cursor behind the last letter needs a column too.
@@ -382,11 +424,33 @@ pub(super) fn draw_text(
         frame.render_widget(Line::raw(text.shown(&rows[at])), line);
         view.hits.add(line, row_at(at));
     }
+    if !has_focus {
+        return;
+    }
     let place = text.place();
     let to_u16 = |number: usize| u16::try_from(number).unwrap_or(0);
     let y = area.y + to_u16(place.row.saturating_sub(visible.start));
     let x = (area.x + to_u16(place.column)).min(area.right().saturating_sub(1));
     frame.set_cursor_position(Position::new(x, y));
+}
+
+/// The same, and says if there is more below. Some of these texts are from others, and nobody
+/// should send what they haven't seen.
+fn draw_long_text(frame: &mut Frame, area: Rect, text: &Area, empty: &'static str, view: &View) {
+    let columns = usize::from(area.width).saturating_sub(1);
+    let all = text.count_rows(columns);
+    if all <= usize::from(area.height) || area.height < 2 {
+        return draw_text(frame, area, text, empty, true, view);
+    }
+    let [area, last] = Layout::vertical([Constraint::Fill(1), Constraint::Length(1)]).areas(area);
+    draw_text(frame, area, text, empty, true, view);
+    let below = all - text.view(columns, usize::from(area.height)).end;
+    let more = match below {
+        0 => return,
+        1 => "1 more row below".into(),
+        _ => format!("{below} more rows below"),
+    };
+    frame.render_widget(Line::styled(fit(&more, columns), view.theme.dim()), last);
 }
 
 impl Form for TextForm {
@@ -402,7 +466,7 @@ impl Form for TextForm {
             To::Remark { .. } => "Say why it is wrong.",
             To::PullRequest | To::Thread(_) => "Markdown.",
         };
-        draw_text(frame, area, &self.text, empty, view);
+        draw_long_text(frame, area, &self.text, empty, view);
     }
 
     fn on_key(&mut self, key: KeyEvent) -> FormStep {
@@ -448,7 +512,13 @@ impl Form for TextForm {
 
     fn on_kept(&mut self, deed: &Deed) -> bool {
         let text = match (deed, &self.to) {
-            (Deed::Comment { pr, body }, To::PullRequest) if *pr == self.pr => body,
+            (Deed::Comment { pr, body }, To::PullRequest) if *pr == self.pr => {
+                let mut remark = self.remark.iter();
+                if remark.any(|remark| names_another(body, remark)) {
+                    return false;
+                }
+                body
+            }
             (Deed::Reply { pr, thread, body }, To::Thread(its))
                 if (pr, thread) == (&self.pr, its) =>
             {
@@ -466,6 +536,8 @@ impl Form for TextForm {
             _ => return false,
         };
         self.text = Area::new(text.clone());
+        let is_note = |line: &String| line == TO_POST || line == REASON_TO_POST;
+        self.about.retain(|line| !is_note(line));
         true
     }
 }

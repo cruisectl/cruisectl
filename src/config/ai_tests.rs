@@ -76,7 +76,7 @@ fn mistakes_in_the_ai_settings_are_named() {
         problems("[ai]\nprograms = [\"gemini\"]\n"),
         one(
             2,
-            "\"gemini\" can't write stories. Use claude, copilot or opencode."
+            "\"gemini\" can't write stories. Use claude, copilot, opencode or codex."
         )
     );
     assert_eq!(
@@ -94,4 +94,21 @@ fn mistakes_in_the_ai_settings_are_named() {
         problems("ai = 1\n"),
         one(1, "\"ai\" must be a table, like [ai].")
     );
+}
+
+/// The settings can't ask which programs there are, so they have lists of their own.
+#[test]
+fn every_program_that_writes_stories_can_be_in_the_settings() {
+    let all = crate::ai::Program::ALL.into_iter();
+    let writers = all.filter(|program| program.writes_stories());
+    for program in writers.map(crate::ai::Program::command) {
+        let ai = format!("[ai]\nprograms = [\"{program}\"]\n");
+        assert_eq!(allowed(&ai, "PAY"), [program]);
+        let agents = repo(&format!(
+            "jira_projects = [\"PAY\"]\nagents = [\"{program}\"]"
+        ));
+        assert_eq!(allowed(&format!("{ai}{agents}"), "PAY"), [program]);
+        let found = problems("[ai]\nprograms = [\"other\"]\n");
+        assert!(found[0].1.contains(program), "{found:?}");
+    }
 }

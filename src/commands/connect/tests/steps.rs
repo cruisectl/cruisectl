@@ -14,7 +14,7 @@ use crate::secrets::{SecretError, SecretStore};
 const NEW_LOGIN: &str = "example.atlassian.net\nalex@example.com\n";
 const AFTER_LOGIN: &str = "Your Jira account is saved, but not your board.";
 
-fn make_repo(world: &World, name: &str) {
+pub(super) fn make_repo(world: &World, name: &str) {
     let git = world.temp.path().join("work").join(name).join(".git");
     std::fs::create_dir_all(&git).expect("create");
     let config = format!("[remote \"origin\"]\n\turl = git@github.com:shop/{name}.git\n");
@@ -252,7 +252,7 @@ fn a_board_that_another_window_has_chosen_meanwhile_is_taken() {
     let settings = format!("{JIRA}board = 7\n");
     let world = with_settings(&settings);
 
-    let outcome = world.with(String::new(), "\n", |context| {
+    let outcome = world.with(String::new(), "2\n", |context| {
         offer(context, &Config::default())
     });
 

@@ -4,6 +4,7 @@
 //! its ID, so new data changes neither the tab nor the place in the text.
 
 pub(super) mod agent;
+mod cause;
 mod changes;
 mod checks;
 mod diff;
@@ -11,19 +12,23 @@ pub(super) mod doc;
 mod facts;
 mod flow;
 pub(super) mod frame;
+mod hints;
 mod look;
 mod mouse;
+mod need_round;
+mod notes;
 mod overview;
 pub(super) mod pager;
 mod picking;
 mod prepared;
+pub(super) mod proofs;
 mod readiness;
 mod reading;
 mod review;
 mod rich;
 mod said;
 pub(super) mod search;
-pub(super) mod shorten;
+pub(in crate::ui) mod shorten;
 mod since;
 mod story;
 mod subject;
@@ -43,26 +48,40 @@ use jiff::Timestamp;
 
 use super::looks::Looks;
 use super::queue::keys_for;
+use super::words::{CLEAR_SEARCH, CLEAR_SELECTION};
 use super::{View, words};
 use crate::domain::work::WorkView;
-use crate::domain::{self, Closed, ItemRef, Pr, PrId, Snapshot, StoryDetails, StoryKey, Unread};
+use crate::domain::{
+    self, Closed, ItemRef, Pr, PrId, Session, Snapshot, StoryDetails, StoryKey, Unread,
+};
 use crate::ui::Cmd;
 use crate::ui::app::Effect;
 use crate::ui::text::clean;
 use crate::ui::theme::Theme;
 use doc::Doc;
 use facts::Facts;
+pub(in crate::ui) use need_round::NeedRound;
 use pager::Pager;
 use picking::Picked;
 use prepared::{Basis, Prepared};
-use reading::Reading;
+pub(in crate::ui) use reading::Reading;
 use review::Reader;
 use since::New;
-use subject::{Subject, home};
+use subject::Subject;
+pub(in crate::ui) use subject::{home, pr_of_run};
 use tab::first_place;
 
 pub use doc::Link;
 pub use tab::Tab;
+
+/// Why an agent in a terminal can't get notes on lines.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::ui) enum NotTold {
+    /// The story has no open pull request.
+    NoPr,
+    /// It has some, but the agent works in another repo.
+    OtherRepo,
+}
 
 /// What the texts of the tabs depend on besides the item.
 #[derive(Clone, Copy)]
@@ -100,6 +119,8 @@ pub struct Detail {
     prepared: Prepared,
     /// That data, without the whole story.
     facts: Option<Facts>,
+    /// It ends with this page, and stays with it in a pane or on another screen.
+    pub(in crate::ui) need_round: Option<NeedRound>,
 }
 
 impl Detail {
@@ -127,6 +148,7 @@ impl Detail {
             new: New::default(),
             prepared: Prepared::default(),
             facts: None,
+            need_round: None,
         };
         if let ItemRef::Run(id) = item {
             detail.pagers[Tab::Checks.index()] = Pager::at_part(checks::part(*id));
@@ -170,6 +192,7 @@ impl Detail {
                 let others: Vec<_> = subject.works.iter().copied().filter(is_other).collect();
                 for work in others {
                     self.looks.read_again(&domain::Subject::Work(work.id));
+                    self.looks.read_again(&domain::Subject::Proofs(work.id));
                 }
                 self.facts = facts;
                 self.prepared = Prepared::default();
@@ -262,9 +285,7 @@ impl Detail {
             }
             Cmd::MoveLeft | Cmd::MoveRight => {
                 if let Some(pr) = self.neighbor(cmd, &subject) {
-                    self.pr = Some(pr);
-                    let tabs = Tab::ALL.into_iter().filter(|tab| tab.is_for_pr());
-                    tabs.for_each(|tab| self.pagers[tab.index()] = Pager::default());
+                    self.go_to_pr(pr);
                 }
             }
             Cmd::OnlyNew => self.turn_new(s),
@@ -279,6 +300,37 @@ impl Detail {
             self.picked.end_selection();
         }
         Vec::new()
+    }
+
+    /// Goes to this tab and pull request, if they are there.
+    pub fn turn_to(&mut self, tab: Tab, pr: Option<PrId>, s: &Snapshot) {
+        let Some(subject) = Subject::find(&self.item, s) else {
+            return;
+        };
+        let before = (self.tab, self.pr.clone());
+        if subject.tabs().contains(&tab) {
+            self.tab = tab;
+        }
+        let is_there = |id: &PrId| subject.prs.iter().any(|pr| pr.id == *id);
+        if let Some(id) = pr.filter(|id| Some(id) != self.pr.as_ref() && is_there(id)) {
+            self.go_to_pr(id);
+        }
+        if before != (self.tab, self.pr.clone()) {
+            self.picked.end_selection();
+        }
+    }
+
+    /// The places in the text were in the other one.
+    fn go_to_pr(&mut self, id: PrId) {
+        self.pr = Some(id);
+        let tabs = Tab::ALL.into_iter().filter(|tab| tab.is_for_pr());
+        tabs.for_each(|tab| self.pagers[tab.index()] = Pager::default());
+    }
+
+    /// Whether a key for moving around does something here.
+    pub fn has_use(&self, cmd: Cmd, s: &Snapshot) -> bool {
+        let subject = Subject::find(&self.item, s);
+        subject.is_some_and(|subject| self.answer(cmd, &subject).is_none())
     }
 
     /// What to say about a key that has no use here.
@@ -356,6 +408,14 @@ impl Detail {
         !std::mem::take(&mut self.search).is_empty()
     }
 
+    /// What `Back` does as long as [`Self::end_search`] has something to end.
+    pub fn name_of_back(&self) -> Option<&'static str> {
+        if self.picked.has_selection() {
+            return Some(CLEAR_SELECTION);
+        }
+        (!self.search.is_empty()).then_some(CLEAR_SEARCH)
+    }
+
     /// Goes to the first match from where the search began. An empty text ends
     /// the search and goes back there.
     pub fn set_search(&mut self, text: &str, s: &Snapshot) {
@@ -377,7 +437,7 @@ impl Detail {
         }
     }
 
-    /// The keys to list at the top. Those for switching between pull requests
+    /// The keys to list as hints. Those for switching between pull requests
     /// stand next to the pull request.
     pub fn available(&self, s: &Snapshot) -> Vec<Cmd> {
         let Some(subject) = Subject::find(&self.item, s) else {
@@ -400,16 +460,24 @@ impl Detail {
         let copilot = work.and_then(|work| work.copilot.as_ref());
         let asks_copilot = copilot.is_some_and(|copilot| copilot.is_question);
         let checks_again = work.is_some_and(WorkView::can_check_again);
+        let is_theirs = work.is_some_and(WorkView::can_be_handed_back);
         let in_talk = |cmd| self.name_in_talk(cmd, s).is_some();
         [
             (Cmd::Back, true),
             (Cmd::Approve, on_work(Cmd::Approve)),
+            (Cmd::SendToTeam, on_work(Cmd::SendToTeam)),
             (Cmd::Rerun, asks_copilot && on_work(Cmd::Rerun)),
             (
                 Cmd::WithoutCopilot,
                 asks_copilot && on_work(Cmd::WithoutCopilot),
             ),
             (Cmd::Answer, on_work(Cmd::Answer)),
+            (
+                Cmd::Answer,
+                self.session(s).is_some_and(|session| {
+                    !session.state.is_over() && self.pr_to_tell(s, session).is_ok()
+                }),
+            ),
             (
                 Cmd::Rerun,
                 !asks_copilot && !checks_again && on_work(Cmd::Rerun),
@@ -418,7 +486,11 @@ impl Detail {
                 Cmd::WithoutCopilot,
                 !asks_copilot && on_work(Cmd::WithoutCopilot),
             ),
+            (Cmd::Pause, on_work(Cmd::Pause)),
+            (Cmd::TakeOver, is_theirs),
+            (Cmd::Shell, is_theirs),
             (Cmd::Stop, on_work(Cmd::Stop)),
+            (Cmd::TakeOver, !is_theirs && on_work(Cmd::TakeOver)),
             (Cmd::Rerun, checks_again),
             (Cmd::Comment, in_code(Cmd::Comment)),
             (Cmd::Approve, in_code(Cmd::Approve) || in_talk(Cmd::Approve)),
@@ -495,6 +567,43 @@ impl Detail {
         works.iter().find(is_at).or(works.first()).copied()
     }
 
+    /// The terminal under the cursor on the tab of agents. Above the first one it is the newest.
+    pub(in crate::ui) fn session<'a>(&self, s: &'a Snapshot) -> Option<&'a Session> {
+        if self.tab != Tab::Agent || self.work(s).is_some() {
+            return None;
+        }
+        let sessions = Subject::find(&self.item, s)?.sessions;
+        let part = self.row(s).map(|row| row.part).unwrap_or_default();
+        let is_at = |session: &&&Session| part == format!("session {}", session.id);
+        sessions.iter().find(is_at).or(sessions.last()).copied()
+    }
+
+    /// The pull request whose notes the agent in this terminal can get: one of its repo that has
+    /// any, at best the one that was shown last.
+    pub(in crate::ui) fn pr_to_tell<'a>(
+        &self,
+        s: &'a Snapshot,
+        session: &Session,
+    ) -> Result<&'a Pr, NotTold> {
+        let prs = Subject::find(&self.item, s).map_or_else(Vec::new, |subject| subject.prs);
+        let mut open: Vec<&Pr> = prs.into_iter().filter(|pr| pr.is_open()).collect();
+        if open.is_empty() {
+            return Err(NotTold::NoPr);
+        }
+        open.retain(|pr| pr.id.repo.eq_ignore_ascii_case(&session.repo));
+        let has_notes = |pr: &&&Pr| {
+            let mut drafts = s.reviews.iter().filter(|draft| draft.pr == pr.id);
+            drafts.any(|draft| {
+                !(draft.lines.is_empty() && draft.lost.is_empty() && draft.given.is_empty())
+            })
+        };
+        let shown = open.iter().find(|pr| Some(&pr.id) == self.pr.as_ref());
+        let noted = shown.filter(has_notes);
+        let noted = noted.or_else(|| open.iter().find(has_notes));
+        let found = noted.or(shown).or(open.first()).copied();
+        found.ok_or(NotTold::OtherRepo)
+    }
+
     /// The pull request whose page the browser opens here. In front of the texts
     /// of a story, that is the page of the story.
     fn shown_page<'a>(&self, subject: &Subject<'a>) -> Option<&'a Pr> {
@@ -542,10 +651,20 @@ impl Detail {
                     || self.seen_before(subject.snapshot).is_some();
                 let since = self.wants_since();
                 let since = since.and_then(|at| self.looks.state(&at, context.now, context.theme));
-                let states = [of(domain::Subject::Changes), of(domain::Subject::Talk)];
+                let states = [
+                    of(domain::Subject::Changes),
+                    of(domain::Subject::Talk),
+                    of(domain::Subject::Hints),
+                ];
+                let hints = self.pr.as_ref().and_then(|pr| self.looks.hints(pr));
+                let hints = hints.map(|known| words::age(context.now, known.at));
                 states
                     .into_iter()
-                    .chain([since.map(|(text, _)| text), has_ages.then_some(minute)])
+                    .chain([
+                        since.map(|(text, _)| text),
+                        has_ages.then_some(minute),
+                        hints,
+                    ])
                     .flatten()
                     .collect()
             }
@@ -573,7 +692,7 @@ impl Detail {
         let mut doc = Doc::new(context.width, context.theme);
         let pr = self.shown_pr(subject).map(|(_, pr)| pr);
         match (self.tab, pr) {
-            (Tab::Overview, _) => overview::draw(&mut doc, subject, context),
+            (Tab::Overview, _) => overview::draw(&mut doc, subject, &self.looks, context),
             (Tab::Story, _) => {
                 if let Some(story) = subject.story {
                     match self.details() {
@@ -619,7 +738,7 @@ impl Detail {
             }
             (_, None) => match subject.run {
                 Some(run) => checks::draw_run(&mut doc, run, Some(&self.looks), context),
-                None => doc.note("No pull request yet."),
+                None => doc.prose_note(&subject.no_prs()),
             },
         }
         doc.trim_end();

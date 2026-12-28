@@ -10,13 +10,15 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::{Loaded, Store, StoreError};
-use crate::agent::PriceBefore;
+use super::{log, noticed, numbers};
+use crate::domain::noticed::StepNoticed;
+use crate::domain::numbers::WorkRecord;
 use crate::domain::weakened::{Agreed, SeenChange, WeakId};
 use crate::domain::work::{
-    CheckWord, Conversation, OwnWords, RunNotes, Spent, Step, StepEnd, StepRecord, Work, WorkId,
-    WorkPlace, Yield,
+    CheckWord, Conversation, OwnWords, PriceBefore, RunNotes, Spent, Step, StepEnd, StepRecord,
+    Work, WorkId, WorkPlace, Yield,
 };
-use crate::domain::{Fingerprint, JiraAccount, PrId, ReadyRecord, Sha, StoryKey};
+use crate::domain::{Fingerprint, JiraAccount, LogEntry, PrId, ReadyRecord, Sha, StoryKey};
 
 mod beside;
 mod notes;
@@ -70,6 +72,14 @@ pub struct Beside {
     /// They told it something that can't be read any more.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub are_words_lost: bool,
+    /// The user was told that only models on this computer get the code. That stays true,
+    /// whatever the settings say later.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub only_here: bool,
+    /// Files that are copied into the work folder and may hold secrets, as the user knows.
+    /// Before any other one like that is copied, they are asked.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub known_secrets: Vec<String>,
     /// The logins that it acted for before. What they have sent is its own too.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub earlier: Vec<String>,
@@ -265,16 +275,20 @@ pub struct SavedReady {
 
 impl Store {
     /// Saves the work together with what happened to its steps, or nothing.
+    #[cfg(test)]
     pub fn save_work(&mut self, saved: &SavedWork, lines: &[StepLine]) -> Result<(), StoreError> {
-        self.save_work_with(saved, lines, &[])
+        self.save_work_with(saved, lines, &[], None, &StepNoticed::default())
     }
 
-    /// The same with what a step has given besides.
+    /// The same with what a step has given besides, with how the work went so far and with what
+    /// an agent has noticed. No record leaves the one that is there.
     pub fn save_work_with(
         &mut self,
         saved: &SavedWork,
         lines: &[StepLine],
         notes: &[(NoteKind, Note)],
+        record: Option<&WorkRecord>,
+        of_step: &StepNoticed,
     ) -> Result<(), StoreError> {
         let id = saved.work.id.0.to_string();
         let tx = self.conn.transaction()?;
@@ -288,6 +302,10 @@ impl Store {
         for (kind, note) in notes {
             notes::put(&tx, *kind, &id, note)?;
         }
+        if let Some(record) = record {
+            numbers::put(&tx, record)?;
+        }
+        noticed::put(&tx, of_step)?;
         Ok(tx.commit()?)
     }
 
@@ -334,14 +352,31 @@ impl Store {
         Ok(lost)
     }
 
-    /// Deletes a work with its notes. Its steps stay, with the plan and the words of the
-    /// agent, since nothing deletes those.
-    pub fn forget_work(&mut self, work: WorkId) -> Result<(), StoreError> {
+    /// Deletes a work with its notes once these lines are in the action log, or does nothing.
+    /// Its steps stay, with the plan and the words of the agent, since nothing deletes those,
+    /// and so do the record of how it went and what its agents noticed.
+    pub fn forget_work(&mut self, work: WorkId, lines: &[LogEntry]) -> Result<(), StoreError> {
         let id = work.0.to_string();
         let tx = self.conn.transaction()?;
+        for line in lines {
+            log::append(&tx, line)?;
+        }
         notes::delete_all(&tx, &id)?;
         tx.execute("DELETE FROM works WHERE id = ?1", [id])?;
         Ok(tx.commit()?)
+    }
+
+    /// The works of which only the steps are left.
+    pub fn works_with_only_steps(&self) -> Result<Vec<WorkId>, StoreError> {
+        let sql = "SELECT DISTINCT work FROM work_steps WHERE work NOT IN (SELECT id FROM works)";
+        let mut query = self.conn.prepare(sql)?;
+        let mut rows = query.query([])?;
+        let mut works = Vec::new();
+        while let Some(row) = rows.next()? {
+            // Nobody has ever saved another ID.
+            works.extend(Uuid::parse_str(&text(row, 0)?).map(WorkId));
+        }
+        Ok(works)
     }
 
     /// The steps of a work, the oldest first.

@@ -5,7 +5,7 @@ use uuid::Uuid;
 use super::{
     App, Asked, Engine, KEPT, PostSheet, PostYes, Question, Rest, TRY_AGAIN, What, where_it_is,
 };
-use crate::domain::{PostAnswer, PostNotice, PostPage, StoryKey};
+use crate::domain::{PostAnswer, PostNotice, PostPage};
 use crate::ui::app::questions::ToShow;
 
 const UNKNOWN: &str = "It's unclear whether Jira has your comment. cruisectl looks for it once \
@@ -27,6 +27,10 @@ impl App {
         let is_awaited = self
             .posting()
             .is_some_and(|posting| posting.waits_for.take_if(|x| *x == ask).is_some());
+        if let What::Send(key) = what {
+            // Also after a failure: Jira can have it.
+            self.read_changed(Some(key));
+        }
         match answer {
             PostAnswer::Page(page) if is_awaited => self.show_post(*page),
             // The user has closed the form meanwhile.
@@ -55,11 +59,11 @@ impl App {
             PostAnswer::NotSent { id, why } => self.on_unsent(&asked, id, &why, is_awaited),
             PostAnswer::Done(text) => {
                 // An older try that Jira has is what the user wanted too.
-                self.end_post(is_awaited, what);
+                self.end_post(is_awaited);
                 self.messages.inform(&text);
             }
             PostAnswer::Careful(notice) => {
-                self.end_post(is_awaited, what);
+                self.end_post(is_awaited);
                 self.messages.forget_news();
                 if is_foreign {
                     self.messages.fail(NOT_HERE);
@@ -68,22 +72,17 @@ impl App {
                 }
             }
             PostAnswer::Failed(why) => {
-                if is_awaited {
-                    self.close_posting();
-                }
+                self.end_post(is_awaited);
                 self.messages.forget_news();
                 self.messages.fail(&why);
             }
         }
     }
 
-    /// Jira has it.
-    fn end_post(&mut self, is_awaited: bool, what: &What) {
+    /// Nothing is left to do in the form that waits for this answer.
+    fn end_post(&mut self, is_awaited: bool) {
         if is_awaited {
             self.close_posting();
-        }
-        if let What::Send(key) = what {
-            self.read_after_post(key);
         }
     }
 
@@ -124,7 +123,7 @@ impl App {
                 let rest = self.rest_of_post(asked.account.as_ref(), id);
                 let kept = asked.kept.as_ref().map(|kept| match rest {
                     // Another window was faster with the same text.
-                    Rest::OnItsWay | Rest::InJira => where_it_is(rest),
+                    Rest::OnItsWay | Rest::InJira => where_it_is(rest, self.service()),
                     _ => kept.clone(),
                 });
                 self.say_kept(kept.as_deref(), moved.as_deref(), is_foreign);
@@ -170,17 +169,6 @@ impl App {
         }
     }
 
-    /// The next tick asks for the story with the new comment, in whatever pane.
-    fn read_after_post(&mut self, key: &StoryKey) {
-        let others = self.panes.stories.values_mut();
-        let others = others.map(|shelved| &mut shelved.detail);
-        let stories = self.detail.iter_mut().chain(others);
-        let readings = stories.filter_map(|detail| detail.reading_mut());
-        for reading in readings.filter(|reading| reading.key() == key) {
-            reading.want_all();
-        }
-    }
-
     pub(in crate::ui::app) fn lose_post_answers(&mut self) {
         let mut asked = self.posts.asked.iter();
         let is_unknown = asked.any(|asked| matches!(asked.what, What::Send(_)));
@@ -190,7 +178,7 @@ impl App {
             self.say_unknown_save();
         }
         if is_unknown {
-            self.messages.fail(UNKNOWN);
+            self.messages.fail(&self.says(UNKNOWN));
         }
     }
 

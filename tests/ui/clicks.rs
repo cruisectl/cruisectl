@@ -1,7 +1,7 @@
 //! Clicking on what the frame around the screens offers.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEventKind};
-use cruisectl::domain::{Action, JiraAccount, Snapshot};
+use cruisectl::domain::{Action, BoardId, JiraAccount, Snapshot};
 use cruisectl::protocol::{ActionOutcome, ToEngine, ToUi};
 use cruisectl::ui::app::Effect;
 
@@ -11,11 +11,11 @@ use super::support::*;
 
 pub const SIZES: [(u16, u16); 2] = [(80, 24), (160, 45)];
 
-/// What the header offers, such as `L Card right`. A `…` stands for more.
+/// What the last line offers, such as `L Card right`, without the age of the data.
 pub fn offers(ui: &Ui) -> Vec<String> {
     let parts = hints(ui);
     let parts = parts.split("   ").map(str::trim);
-    let parts = parts.filter(|part| !part.is_empty() && *part != "…");
+    let parts = parts.filter(|part| !part.is_empty() && !part.contains("synced"));
     parts.map(String::from).collect()
 }
 
@@ -27,6 +27,7 @@ pub fn press(ui: &mut Ui, offer: &str) -> Vec<Effect> {
         "Enter" => vec![event(ENTER)],
         "Esc" => vec![event(ESC)],
         "Tab" => vec![event(TAB)],
+        "Space" => vec![event(KeyCode::Char(' '))],
         "Ctrl+w" => {
             let ctrl_w = KeyEvent::new(KeyCode::Char('w'), KeyModifiers::CONTROL);
             let side = rest.chars().next().expect("a second key");
@@ -246,7 +247,7 @@ fn a_click_never_reaches_another_account() {
         data.account = Some(JiraAccount {
             site: site.into(),
             email: "alex@shop.example".into(),
-            board: 7,
+            board: BoardId::Jira(7),
         });
         data
     };
@@ -308,11 +309,11 @@ fn a_click_puts_the_cursor_into_the_text() {
     let mut ui = Ui::demo();
     ui.keys("/a日本c");
     // On the second half of the second wide character.
-    ui.mouse(LEFT, (1 + 1 + 1 + 2 + 1, 23));
+    ui.mouse(LEFT, (1 + 1 + 1 + 2 + 1, 22));
     ui.keys("x");
     assert!(ui.bottom().starts_with(" /a日 x本"), "{:?}", ui.bottom());
     // Behind the end.
-    ui.mouse(LEFT, (40, 23));
+    ui.mouse(LEFT, (40, 22));
     ui.keys("y");
     assert!(ui.places_of("/a日x本cy").len() == 1, "{}", ui.text());
 

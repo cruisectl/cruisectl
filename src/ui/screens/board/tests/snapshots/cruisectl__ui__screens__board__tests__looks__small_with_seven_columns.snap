@@ -2,11 +2,27 @@
 source: src/ui/screens/board/tests/looks.rs
 expression: ui.text()
 ---
-  DEMO    Sprint 42   4 days left            5 need you   2 working   1 waiting
- My work  Board  Backlog  Pipelines  Agents  Log                 synced 20s ago
- / Filter   w New story   B Sprints   : Type a command   ? All keys
+ My work 5 [Board] Backlog  Pipelines  Agents 2  Log         DEMO   4 days left
 ────────────────────────────────────────────────────────────────────────────────
  ← 1 more column                                                1 more column →
- Ready 3    In Progress 3    In Review 3    Testing 0    Waiting for release 0
- ────────────────────────────────────────────────────────━━━━━━━━━━━━━━━━━━━━━─
- No cards
+  Ready 3   In Progress 3   In Review 3   Testing 0  [Waiting for release 0]
+
+  No cards
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ / Filter   w New story   B Sprints   Space Menu   ? Keys       synced just now

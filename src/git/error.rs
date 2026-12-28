@@ -4,8 +4,9 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 use super::branch::NameError;
+use super::not_given::NotGiven;
 use super::push::DroppedBranch;
-use super::refused::Refused;
+use super::refused::{Refused, listed};
 use super::repo::Commit;
 use super::work_folder::WorkFolder;
 
@@ -69,6 +70,8 @@ pub enum GitError {
     NotLinked(String),
     #[error("Another command is working on this story. Try again when it is done.")]
     AlreadyWorking,
+    #[error("Other stories are getting their ports right now. Try again in a moment.")]
+    PortsBusy,
     #[error("{0:?} is not a repo name like owner/name.")]
     RepoName(String),
     #[error(transparent)]
@@ -83,6 +86,12 @@ pub enum GitError {
     Taken(#[from] Taken),
     #[error("The work folder {} is gone. It was moved or deleted.", .0.display())]
     Missing(PathBuf),
+    /// For something that was put aside.
+    #[error("The name of {} doesn't say when it was put there and for which branch.", .0.display())]
+    UnknownName(PathBuf),
+    /// Something in a Git folder that leads to commits.
+    #[error("Nobody knows which commits {} leads to, because it can't be read: {why}.", .path.display())]
+    Damaged { path: PathBuf, why: String },
     #[error("{} is no longer the clone that was made for this story.", .0.display())]
     Changed(PathBuf),
     #[error(
@@ -145,6 +154,10 @@ pub enum GitError {
     TooBig(#[from] TooBig),
     #[error(transparent)]
     Refused(#[from] Refused),
+    #[error(transparent)]
+    NotGiven(#[from] NotGiven),
+    #[error("These files may hold secrets by now: {}.", listed(.0.iter().map(PathBuf::as_path)))]
+    NewSecret(Vec<PathBuf>),
     #[error("{} is a link now, but a submodule belongs there. Remove it first.", .0.display())]
     Link(PathBuf),
     #[error("This needs bubblewrap, which is missing or doesn't work here.")]
@@ -153,6 +166,14 @@ pub enum GitError {
     Rejected(String),
     #[error("Git failed: {0}")]
     Failed(String),
+    /// Without this note, nobody knows whether something of a setup is left. Only the user can
+    /// judge that then.
+    #[error(
+        "Could not read the note about the setup, {}: {why}. Undo what the setup may have changed \
+         in the work folder, delete this note, and try again.",
+        path.display()
+    )]
+    SetupNote { path: PathBuf, why: String },
     #[error("Could not use {}: {why}.", path.display())]
     File { path: PathBuf, why: String },
 }

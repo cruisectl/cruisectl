@@ -18,14 +18,18 @@ pub use self::desk::Posts;
 use self::desk::{PostEntry, new_draft};
 use super::Engine;
 use super::create::{Account, Left, end_aside, on_disk, set_aside};
-use super::text::SLOW_DISK;
+use super::state::State;
+use super::text::{SLOW_DISK, try_again};
 use super::trouble::Source;
-use crate::domain::{KnownText, PostAnswer, PostForm, PostKind, PostPage, PostRequest, StoryKey};
+use crate::domain::{
+    KnownText, PostAnswer, PostForm, PostKind, PostPage, PostRequest, StoryKey, StoryService,
+};
 use crate::ports::{OpenPost, PortError};
 use crate::story_draft::{EditedPost, PostDraft, PostState};
 
 const NO_DRAFTS: &str = "Comments can't be written here.";
-const GONE: &str = "This isn't here any more. Jira has it, or it was thrown away.";
+const GONE: &str = "This isn't here any more. Jira has it, or it was thrown away. Look at \
+    the story.";
 const IS_SENT: &str = "This is on its way to Jira. Try again in a moment.";
 const STILL_UNCLEAR: &str = "Jira's answer got lost, and it's too early to say whether Jira has \
                              this. cruisectl goes on looking, and your text stays here.";
@@ -35,9 +39,20 @@ const ANSWERED_GONE: &str = "The comment that you answer was deleted in Jira. Yo
                              out, for the same people.";
 const NO_READERS: &str = "The comment that you answer was deleted in Jira, and cruisectl doesn't \
                           know who saw it. Your text stays here. Write a new comment with it.";
-const DELETED: &str = "This comment was deleted in Jira.";
-const CHANGED_ELSEWHERE: &str =
-    "This was changed in another window meanwhile, so it was not thrown away.";
+const DELETED: &str = "This comment was deleted in Jira. Write a new one instead.";
+const CHANGED_ELSEWHERE: &str = "This was changed in another window meanwhile, so it was \
+    not thrown away. Look at it again first.";
+
+/// The user threw it away, or the service has it.
+fn gone(account: &Account) -> String {
+    StoryService::of(account.as_ref()).says(GONE)
+}
+
+impl State {
+    fn draft_of(&self, id: Uuid, account: &Account) -> Result<PostDraft, String> {
+        self.posts.draft(id, account).ok_or_else(|| gone(account))
+    }
+}
 
 /// Such as `Your comment on PAY-142`.
 fn title_of(draft: &PostDraft) -> String {
@@ -72,6 +87,8 @@ impl Engine {
         if self.desk().is_none() {
             return PostAnswer::Failed(NO_DRAFTS.into());
         }
+        // What the user types is saved again by itself.
+        let is_step = !matches!(request, PostRequest::Keep(_) | PostRequest::Shown { .. });
         let result = match request {
             PostRequest::Start { key, kind } => self.start_post(&account, &key, &kind).await,
             PostRequest::Open { id } => self.open_post(&account, id).await,
@@ -88,7 +105,14 @@ impl Engine {
             }
             PostRequest::Shown { id } => self.was_read(&account, id).await,
         };
-        result.unwrap_or_else(PostAnswer::Failed)
+        match result.unwrap_or_else(PostAnswer::Failed) {
+            PostAnswer::NotSent { id, why } if is_step => PostAnswer::NotSent {
+                id,
+                why: try_again(why),
+            },
+            PostAnswer::Failed(why) if is_step => PostAnswer::Failed(try_again(why)),
+            answer => answer,
+        }
     }
 
     async fn start_post(
@@ -106,7 +130,7 @@ impl Engine {
         let open = self.read_post(account, key, kind).await;
         let open = open.map_err(|error| error.to_string())?;
         if open.is_gone {
-            return Err(DELETED.into());
+            return Err(StoryService::of(account.as_ref()).says(DELETED));
         }
         let draft = new_draft(account, key, kind, &open);
         let page = page(&draft, open.form.clone());
@@ -119,10 +143,11 @@ impl Engine {
     /// Goes on with one from before. The user's text is worth more than the
     /// newest answer of Jira.
     async fn open_post(&self, account: &Account, id: Uuid) -> Result<PostAnswer, String> {
+        let service = StoryService::of(account.as_ref());
         if self.lock().posts.is_sending(id) {
-            return Err(IS_SENT.into());
+            return Err(service.says(IS_SENT));
         }
-        let left = self.lock().posts.draft(id, account).ok_or(GONE)?;
+        let left = self.lock().draft_of(id, account)?;
         if let Some(notice) = left.notice() {
             return Ok(PostAnswer::Careful(Box::new(notice.clone())));
         }
@@ -132,17 +157,20 @@ impl Engine {
             Some(found) => notes.push(found.into_note()),
             None => {}
         }
-        let draft = self.lock().posts.draft(id, account).ok_or(GONE)?;
+        let draft = self.lock().draft_of(id, account)?;
         notes.extend(self.doubt(account, &draft));
         match &draft.state {
             PostState::Refused(why) => notes.push(why.clone()),
-            PostState::Missing => notes.push(MISSING.into()),
+            PostState::Missing => notes.push(service.says(MISSING)),
             PostState::Writing | PostState::Sent | PostState::Arrived(_) => {}
         }
         let form = match self.reread_post(account, &draft).await {
             Ok(open) => self.with_news(account, id, open),
             Err(why) => {
-                notes.push(format!("cruisectl couldn't ask Jira about it: {why}"));
+                notes.push(format!(
+                    "cruisectl couldn't ask {} about it: {why}",
+                    service.name()
+                ));
                 PostForm {
                     audience: draft.audience.clone(),
                     knows_readers: draft.knows_readers,
@@ -151,7 +179,7 @@ impl Engine {
             }
         };
         notes.extend(form.notes);
-        let draft = self.lock().posts.draft(id, account).ok_or(GONE)?;
+        let draft = self.lock().draft_of(id, account)?;
         let found = self.found_post(&draft).await;
         Ok(PostAnswer::Page(Box::new(PostPage {
             is_kept: true,
@@ -165,14 +193,16 @@ impl Engine {
         if !draft.is_unclear() {
             return None;
         }
+        let service = StoryService::of(account.as_ref());
         let state = self.lock();
         let trouble = state.posts.find(draft.id, account)?.trouble.as_ref();
         Some(trouble.map_or_else(
-            || STILL_UNCLEAR.into(),
+            || service.says(STILL_UNCLEAR),
             |why| {
                 format!(
-                    "cruisectl can't find out whether Jira has this. {why} Look at the story in \
-                     your browser. Your text stays here until you throw it away."
+                    "cruisectl can't find out whether {} has this. {why} Look at the story in \
+                     your browser. Your text stays here until you throw it away.",
+                    service.name()
                 )
             },
         ))
@@ -212,10 +242,13 @@ impl Engine {
         if !open.is_gone {
             return Ok(open);
         }
+        let service = StoryService::of(account.as_ref());
         if !draft.knows_readers {
-            return Err(NO_READERS.into());
+            return Err(service.says(NO_READERS));
         }
-        let notes = [ANSWERED_GONE.into()].into_iter().chain(open.form.notes);
+        let notes = [service.says(ANSWERED_GONE)]
+            .into_iter()
+            .chain(open.form.notes);
         Ok(OpenPost {
             form: PostForm {
                 audience: draft.audience.clone(),
@@ -235,9 +268,12 @@ impl Engine {
         seen: &[Uuid],
         (confirmed, texts): (bool, &[KnownText]),
     ) -> Result<PostAnswer, String> {
-        let turn = self.lock().posts.turn(id, account).ok_or(GONE)?;
+        let turn = {
+            let turn = self.lock().posts.turn(id, account);
+            turn.ok_or_else(|| gone(account))?
+        };
         let _turn = turn.lock_owned().await;
-        let draft = self.lock().posts.draft(id, account).ok_or(GONE)?;
+        let draft = self.lock().draft_of(id, account)?;
         if !seen.contains(&draft.version) {
             return Err(CHANGED_ELSEWHERE.into());
         }
@@ -246,7 +282,7 @@ impl Engine {
             let left = self.left_for_post(&draft).await;
             let is_unclear = !draft.tries.is_empty() && !confirmed;
             if is_unclear || !left.is_known(texts) {
-                return Ok(would_lose(&draft, seen, is_unclear, &left));
+                return Ok(would_lose(account, &draft, (seen, is_unclear), &left));
             }
             if let Some(aside) = set_aside(self.post_files(), left.all()).await? {
                 break aside;
@@ -254,7 +290,8 @@ impl Engine {
         };
         let removed = self.remove_post(id).await;
         end_aside(self.post_files(), aside, removed.is_ok()).await;
-        removed.map(|()| PostAnswer::Done(String::new()))
+        removed?;
+        Ok(PostAnswer::Done(String::new()))
     }
 
     pub(super) async fn save_post(&self, draft: &PostDraft) -> Result<(), String> {
@@ -287,13 +324,13 @@ impl Engine {
 
 /// Names all that would go with this draft.
 fn would_lose(
+    account: &Account,
     draft: &PostDraft,
-    seen: &[Uuid],
-    is_unclear: bool,
+    (seen, is_unclear): (&[Uuid], bool),
     left: &Left<EditedPost>,
 ) -> PostAnswer {
     let name = title_of(draft);
-    let doubt = is_unclear.then(|| MAY_BE_THERE.to_string());
+    let doubt = is_unclear.then(|| StoryService::of(account.as_ref()).says(MAY_BE_THERE));
     let lines = doubt.into_iter().chain(left.told(|_| name.clone()));
     let lines: Vec<String> = lines.collect();
     let yes = PostRequest::Drop {

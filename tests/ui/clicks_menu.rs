@@ -21,10 +21,12 @@ fn a_right_click_lists_the_actions_of_the_header() {
                 ui
             };
             let mut ui = start();
-            let offers = offers(&ui);
+            let mut offers = offers(&ui);
             let place = selected_place(&ui);
             ui.mouse(RIGHT, place);
             assert!(is_open(&ui), "{command}\n{}", ui.text());
+            // The next step has a name that says more.
+            offers.retain(|offer| offer == "Enter Open" || !offer.starts_with("Enter "));
             for offer in &offers {
                 let (_, what) = split(offer);
                 assert!(ui.shows(&format!("{what} (")), "{what}\n{}", ui.text());
@@ -44,12 +46,12 @@ fn a_right_click_lists_the_actions_of_the_header() {
 
 /// Whether the list of actions is there.
 fn is_open(ui: &Ui) -> bool {
-    ui.shows("Type a command (")
+    ui.shows("Menu (Space")
 }
 
 /// Where the current row or card is.
 fn selected_place(ui: &Ui) -> (u16, u16) {
-    let card = ui.places_of("┃");
+    let card = ui.places_of("▌");
     let row = || {
         let row = cursor_row(ui);
         let text = row.trim();

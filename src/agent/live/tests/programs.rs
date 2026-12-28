@@ -4,7 +4,9 @@ use serde_json::json;
 
 use super::*;
 use crate::agent::live::limit;
-use crate::agent::opencode::FORBIDDEN;
+use crate::agent::opencode::{FORBIDDEN, Local};
+use crate::ai::local::LocalModel;
+use crate::pty;
 
 #[test]
 fn claude_begins_a_conversation_with_our_id() {
@@ -169,6 +171,8 @@ fn open_code_uses_nothing_but_its_home_and_our_settings() {
         ("OPENCODE_DISABLE_AUTOUPDATE", "1"),
         ("OPENCODE_DISABLE_MODELS_FETCH", "1"),
         ("OPENCODE_DISABLE_LSP_DOWNLOAD", "1"),
+        // Else they are in its first list of models.
+        ("OPENCODE_DISABLE_FREE_MODELS", "1"),
         // Nobody can turn the questions off in its window.
         (
             "OPENCODE_CLI_CONFIG_CONTENT",
@@ -194,17 +198,21 @@ fn open_code_asks_for_all_but_reading_the_work_folder_and_its_task() {
             "automations": false,
             "formatter": false,
             "lsp": false,
-            "model": "anthropic/claude-x",
+            "model": "cruisectl/claude-x",
             "instructions": ["/w/AGENTS.md"],
             "policies": [
                 rule("provider.use", "*", "deny"),
-                rule("provider.use", "anthropic", "allow"),
+                rule("provider.use", "cruisectl", "allow"),
                 rule("mcp.use", "*", "deny"),
                 rule("plugin.use", "*", "deny"),
                 rule("skill.use", "*", "deny"),
                 rule("websearch.use", "*", "deny"),
             ],
-            "providers": { "anthropic": { "settings": { "apiKey": "{file:/h/key}" } } },
+            "providers": { "cruisectl": {
+                "canonical": "anthropic",
+                "settings": { "apiKey": "{file:/h/key}" },
+                "models": { "claude-x": {} },
+            } },
             "permissions": [
                 rule("*", "*", "ask"),
                 rule("read", "*", "allow"),
@@ -228,9 +236,35 @@ fn open_code_asks_for_all_but_reading_the_work_folder_and_its_task() {
                     rule("edit", "*", "deny"),
                     rule("subagent", "general", "deny"),
                 ]},
+                "title": { "disabled": true },
             },
         })
     );
+}
+
+/// With a second one, its window can take that one without a word.
+#[test]
+fn open_code_knows_only_the_model_of_the_settings() {
+    for (model, service, name, ours) in [
+        ("openai/gpt-5.4", "openai", "gpt-5.4", "cruisectl/gpt-5.4"),
+        (
+            "openrouter/a/b:free",
+            "openrouter",
+            "a/b:free",
+            "cruisectl/a/b:free",
+        ),
+        ("opencode/zen#high", "opencode", "zen", "cruisectl/zen#high"),
+    ] {
+        let mut job = job(Program::OpenCode);
+        job.choice.model = Some(model.into());
+        let settings = settings(&start(&job, ""));
+        let providers = settings["providers"].as_object().expect("providers");
+        assert_eq!(providers.len(), 1, "{model}");
+        let provider = &providers["cruisectl"];
+        assert_eq!(provider["canonical"], service);
+        assert_eq!(provider["models"], json!({ name: {} }));
+        assert_eq!(settings["model"], ours);
+    }
 }
 
 /// Settings that count after ours may not ask for these instead.
@@ -254,4 +288,114 @@ fn open_code_reaches_only_the_service_of_its_model() {
         job.choice.model = Some(model.into());
         assert_eq!(start(&job, "").network.hosts, [host]);
     }
+}
+
+#[test]
+fn codex_starts_with_its_own_home_and_a_strict_reading_of_our_settings() {
+    let mut job = job(Program::Codex);
+    job.choice.model = Some("gpt-6-sol".into());
+
+    let start = start(&job, "");
+
+    assert_eq!(start.program, "codex");
+    let words = first_words(&start);
+    assert_eq!(
+        start.arguments,
+        [
+            "--no-daemon",
+            "--strict-config",
+            "--model=gpt-6-sol",
+            &format!(
+                "{words} Before you change anything, read the rules of the repo in `AGENTS.md`, \
+                 if it has that file."
+            ),
+        ]
+    );
+    assert_eq!(variables(&start), [("CODEX_HOME", "/h")]);
+    assert_eq!(start.network.hosts, ["api.openai.com"]);
+}
+
+/// Codex then takes the newest one that it knows.
+#[test]
+fn codex_needs_no_model() {
+    let start = start(&job(Program::Codex), "");
+
+    assert_eq!(start.arguments[..2], ["--no-daemon", "--strict-config"]);
+    assert_eq!(start.arguments.len(), 3);
+}
+
+/// It only reads files in the folders that it knows, and the task is in another one.
+#[test]
+fn gemini_starts_with_our_rules_and_may_read_its_task() {
+    let mut job = job(Program::Gemini);
+    job.choice.model = Some("gemini-2.5-pro".into());
+
+    let start = start(&job, "");
+
+    assert_eq!(start.program, "gemini");
+    let words = first_words(&start);
+    assert_eq!(
+        start.arguments,
+        [
+            "--admin-policy=/h/cruisectl.toml",
+            "--include-directories=/t",
+            "--model=gemini-2.5-pro",
+            &format!(
+                "--prompt-interactive={words} Before you change anything, read the rules of the \
+                 repo in `GEMINI.md` and `AGENTS.md`, if it has those files."
+            ),
+        ]
+    );
+    assert_eq!(
+        variables(&start),
+        [
+            // It has all in the folder `.gemini` there, and only its key beside it.
+            ("GEMINI_CLI_HOME", "/"),
+            ("GEMINI_CLI_NO_RELAUNCH", "true"),
+        ]
+    );
+    assert_eq!(start.network.hosts, ["generativelanguage.googleapis.com"]);
+}
+
+/// It asks before the same things as with a service.
+#[test]
+fn open_code_with_a_model_of_this_computer_reaches_nothing_else_and_asks_the_same() {
+    let mut job = job(Program::OpenCode);
+    job.choice.model = Some("ollama/qwen3:8b".into());
+    let local = Local::made_up(LocalModel {
+        name: "qwen3:8b".into(),
+        has_tools: true,
+        most_tokens: Some(40_960),
+        tokens: None,
+        own_tokens: None,
+        tokens_now: None,
+    });
+    let start = describe(&job, &places(), "", Some(&local));
+    let start = start.unwrap_or_else(|error| panic!("{error}"));
+
+    let expected = Network {
+        hosts: Vec::new(),
+        local_port: None,
+        model: Some(pty::LocalModel {
+            port: 11434,
+            name: "qwen3:8b:local".into(),
+        }),
+    };
+    assert_eq!(start.network, expected);
+    let with_service = super::start(&super::job(Program::OpenCode), "");
+    let (here, there) = (settings(&start), settings(&with_service));
+    for same in [
+        "permissions",
+        "agents",
+        "instructions",
+        "share",
+        "formatter",
+    ] {
+        assert_eq!(here[same], there[same], "{same}");
+    }
+    assert_eq!(here["model"], "ollama/qwen3:8b");
+    let models = here["providers"]["ollama"]["models"].as_object();
+    assert_eq!(models.expect("models").len(), 1);
+    let environment = format!("{:?}", start.environment);
+    assert!(!environment.contains("apiKey"), "{environment}");
 }

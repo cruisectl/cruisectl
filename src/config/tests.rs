@@ -217,7 +217,7 @@ fn an_unknown_agent_gets_a_suggestion() {
         problems(&repo("agents = [\"xyz: m\"]")),
         one(
             3,
-            "\"xyz\" is not a known agent. Use claude, copilot, gemini or opencode."
+            "\"xyz\" is not a known agent. Use claude, codex, copilot, gemini or opencode."
         )
     );
     assert_eq!(
@@ -412,20 +412,14 @@ fn the_mouse_can_be_turned_off() {
 }
 
 #[test]
-fn notifications_are_on_and_going_on_after_a_limit_is_off_unless_the_user_says_so() {
-    let both = |text: &str| {
-        let config = parse(text).expect("valid");
-        (config.notifications, config.continue_after_limit)
-    };
-    assert_eq!(both(""), (true, false));
-    assert_eq!(both("notifications = false"), (false, false));
-    assert_eq!(both("continue_after_limit = true"), (true, true));
-    for name in ["notifications", "continue_after_limit"] {
-        assert_eq!(
-            problems(&format!("{name} = 1")),
-            one(1, &format!("\"{name}\" must be true or false."))
-        );
-    }
+fn going_on_after_a_limit_is_off_unless_the_user_says_so() {
+    let goes_on = |text: &str| parse(text).expect("valid").continue_after_limit;
+    assert!(!goes_on(""));
+    assert!(goes_on("continue_after_limit = true"));
+    assert_eq!(
+        problems("continue_after_limit = 1"),
+        one(1, "\"continue_after_limit\" must be true or false.")
+    );
 }
 
 /// A wrong one is explained later, and doesn't keep the program from starting.
@@ -435,4 +429,21 @@ fn the_way_out_of_terminals_is_taken_as_written() {
     assert_eq!(way_out(""), None);
     assert_eq!(way_out("leave_terminal = \"f12\"").as_deref(), Some("f12"));
     assert_eq!(way_out("leave_terminal = 12").as_deref(), Some("12"));
+}
+
+#[test]
+fn codex_in_the_settings_is_understood() {
+    let text =
+        repo("agents = [\"claude\", \"codex: gpt-5\"]\nagent = \"codex\"\nreviewer = \"codex\"");
+    let config = parse(&text).expect("loads");
+    let agent = &config.repos[0].agents[1];
+    assert_eq!(
+        (&*agent.name, agent.model.as_deref()),
+        ("codex", Some("gpt-5"))
+    );
+    assert_eq!(config.repos[0].agent.as_deref(), Some("codex"));
+
+    let config = parse("[ai]\nprograms = [\"codex\"]\n").expect("loads");
+    let programs = config.ai.programs.expect("a list");
+    assert_eq!(programs[0].name, "codex");
 }

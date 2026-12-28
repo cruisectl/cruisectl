@@ -3,6 +3,8 @@
 use uuid::Uuid;
 
 use super::{alex, at, key, pr_id, review_draft, sha, status};
+use crate::domain::proof::{ProofState, Why};
+use crate::domain::work::{FindingId, Open, WeakId};
 use crate::domain::*;
 
 /// Fails to compile when a variant is added. Then add it below.
@@ -67,6 +69,7 @@ pub fn errand() -> Errand {
         text: Some(Uuid::nil().into()),
         start: None,
         story: None,
+        team: None,
     }
 }
 
@@ -80,7 +83,63 @@ pub fn team_errand() -> Errand {
     let [story, ..] = to_review();
     Errand {
         story: Some(story),
+        team: Some(to_team()),
         ..ready.into()
+    }
+}
+
+/// Every field, and none is empty.
+pub fn to_team() -> ToTeam {
+    let left = |point, what: &str, reason: Option<&str>| Left {
+        point,
+        what: Some(what.into()),
+        reason: reason.map(Into::into),
+        is_needless: false,
+    };
+    let check = Open::Weakened(WeakId("w1".into()));
+    let comment = Open::Remark(RemarkId("r1".into()));
+    let finding = Open::Finding(FindingId("f1".into()));
+    let export = Left {
+        is_needless: true,
+        ..left(
+            Open::Finding(FindingId("f3".into())),
+            "An export of all payments",
+            None,
+        )
+    };
+    let tidy = Open::Finding(FindingId("f2".into()));
+    let (wrong, once) = ("The old test was wrong.", "It is used only once.");
+    ToTeam {
+        owners: Owners {
+            names: vec!["@shop/pay".into(), "@lena".into()],
+            unread: Some("2 changed files have names that can't be read.".into()),
+        },
+        size: HowBig::Known {
+            size: ChangeSize {
+                lines: 1_240,
+                files: 31,
+                is_cut: true,
+                largest: vec![("src/pay.rs".into(), 700)],
+                generated: Generated {
+                    lines: 7_800,
+                    files: 3,
+                },
+            },
+            most: Most::Set(300),
+        },
+        work: Some(AboutWork {
+            accepted: vec![left(check, "tests/pay.rs, line 12", Some(wrong))],
+            rejected: vec![left(comment, "Use a constant here.", Some(once))],
+            disputed: vec![left(tidy, "The names differ.", Some("They have to."))],
+            findings: vec![left(finding, "The amount can be negative.", None), export],
+            more_needless: 2,
+            unproven: vec![Unproven {
+                criterion: "Visa works".into(),
+                state: ProofState::Missing(Why::NotSeen),
+            }],
+            unread: vec!["what became of the comments".into()],
+            notes: vec!["Some of what the review has said can't be read any more.".into()],
+        }),
     }
 }
 

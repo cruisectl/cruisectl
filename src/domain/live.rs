@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::StoryKey;
+use super::work::SeenTests;
 
 /// How to start an agent for a story. Nothing is sent to an agent by looking.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -19,6 +20,50 @@ pub struct AgentOffer {
     pub task: String,
     /// `None` if no story can be handed over to an agent that works by itself.
     pub by_itself: Option<ByItself>,
+    /// About the models of these agents that should run on this computer.
+    pub local: Vec<LocalNote>,
+    /// What these agents can't do, and what they still need, those that review too.
+    pub notes: Vec<AgentNote>,
+}
+
+/// What the user should know about an agent before they start it, because others can do more.
+/// It only informs, so nothing is refused because of it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AgentNote {
+    /// As in [`AgentKind::id`].
+    pub agent: String,
+    /// As in the settings.
+    pub model: Option<String>,
+    pub price: Price,
+    /// Whether its conversation in a terminal can go on after it has ended.
+    pub goes_on: bool,
+    /// What the user has to get first, as a sentence, if it isn't there yet.
+    pub needs: Option<String>,
+}
+
+/// Whether an agent says what it costs. Without that, no limit in money can stop it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Price {
+    Told,
+    /// Only if its program knows the price of the model.
+    TellsSome,
+    Untold,
+}
+
+/// What the user should know about a model that the settings name as one on this computer.
+/// It only counts for the moment, so nothing is refused because of it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LocalNote {
+    /// As in [`AgentKind::id`].
+    pub agent: String,
+    /// As in the settings.
+    pub model: String,
+    /// Whether it really runs here. If nobody knows, it doesn't.
+    pub is_here: bool,
+    /// Why it isn't good enough for an agent, or can't work at all.
+    pub warning: Option<String>,
+    /// What helps, if the warning doesn't say it. Several models can have the same.
+    pub advice: Option<String>,
 }
 
 /// How far an agent goes with a story by itself before it asks the user.
@@ -35,12 +80,50 @@ pub struct AgentRepo {
     pub name: String,
     /// The branch for the story, or why there can't be one.
     pub branch: Result<String, String>,
-    /// Those that the settings name for it. It can be none.
+    /// Those that the settings allow there, and the form begins with the first one. It can be
+    /// none.
     pub agents: Vec<AgentKind>,
+    /// Why the first one isn't the one that the settings name for the work, if they name one.
+    pub passed_over: Option<String>,
     /// Whether the settings name a command for its tests, or nobody can say that.
     pub has_tests: bool,
     /// Whether they let Copilot review what an agent builds by itself. That can cost money.
     pub asks_copilot: bool,
+    pub prepare: Preparing,
+}
+
+/// What happens in the work folder before an agent starts there, as the settings have it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Preparing {
+    /// A command. It runs unless it has worked there before.
+    pub setup: Option<String>,
+    /// How long that may take.
+    pub minutes: u32,
+    /// Files that Git ignores, from the user's own folder.
+    pub files: Vec<CopiedFile>,
+}
+
+impl Preparing {
+    /// Whether whoever has seen this knows all that would happen `now`. A file that may have
+    /// held a secret can be harmless by then, but not the other way round.
+    pub fn tells(&self, now: &Self) -> bool {
+        let knows = |(seen, now): (&CopiedFile, &CopiedFile)| {
+            seen.path == now.path && (seen.may_be_secret || !now.may_be_secret)
+        };
+        self.setup == now.setup
+            && (self.setup.is_none() || self.minutes == now.minutes)
+            && self.files.len() == now.files.len()
+            && self.files.iter().zip(&now.files).all(knows)
+    }
+}
+
+/// The agent can read it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CopiedFile {
+    /// As in the settings.
+    pub path: String,
+    /// It looks like that, or nobody could look.
+    pub may_be_secret: bool,
 }
 
 /// An AI program that the settings name for a repo.
@@ -87,6 +170,7 @@ pub struct AgentStart {
     pub instructions: String,
     /// As in the [`AgentOffer`] that they saw.
     pub task: String,
+    pub prepare: Preparing,
     /// The agent gets a fresh Git folder if this is still why it needs one, as in
     /// [`AgentAnswer::NeedsFresh`].
     pub fresh: Option<String>,
@@ -99,6 +183,11 @@ pub enum AgentRequest {
     /// Goes on with the conversation of this ended session, in a new one. It is about no
     /// story of the board, so it doesn't matter whose board the user sees by now.
     Resume(Uuid),
+    /// The same after [`AgentAnswer::SetsUp`], once the user knows how long that can take.
+    ResumeAfterSetup {
+        session: Uuid,
+        minutes: u32,
+    },
     /// Asks what a stop of this session would leave unsaved.
     OpenWork(Uuid),
 }
@@ -141,11 +230,35 @@ pub enum AgentAnswer {
         /// What they can do in place of that.
         instead: String,
     },
+    /// Nothing has started, because the setup failed or took too long.
+    NotPrepared {
+        run: Box<SeenTests>,
+        /// Which changes are gone since a setup ran. The user has to read this first.
+        lost: Option<String>,
+        /// As in [`AgentAnswer::NeedsLogin`].
+        notes: Vec<String>,
+    },
+    /// Nothing has started yet. Before this agent goes on, the setup may run again, for so many
+    /// minutes at most.
+    SetsUp {
+        minutes: u32,
+    },
     /// Nothing has started. For the user.
     Failed(String),
 }
 
 impl AgentOffer {
+    /// `None` if this model isn't meant to run on this computer.
+    pub fn local(&self, agent: &str, model: Option<&str>) -> Option<&LocalNote> {
+        let mut notes = self.local.iter();
+        notes.find(|note| note.agent == agent && Some(&*note.model) == model)
+    }
+
+    pub fn note(&self, agent: &str, model: Option<&str>) -> Option<&AgentNote> {
+        let mut notes = self.notes.iter();
+        notes.find(|note| note.agent == agent && note.model.as_deref() == model)
+    }
+
     pub fn repo(&self, name: &str) -> Option<&AgentRepo> {
         self.repos.iter().find(|repo| repo.name == name)
     }
@@ -157,6 +270,7 @@ impl AgentOffer {
         self.story == start.story
             && self.task == start.task
             && repo.is_some_and(|repo| repo.branch.as_ref() == Ok(&start.branch))
+            && repo.is_some_and(|repo| repo.prepare == start.prepare)
             && agent.is_some_and(|agent| agent.model == start.model)
     }
 }

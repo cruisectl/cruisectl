@@ -9,18 +9,21 @@ use uuid::Uuid;
 use super::outcome::Outcome;
 use super::verdict::Reason;
 use super::{Account, Engine, GONE, STOPPED};
-use crate::domain::{AiNote, FormKind, LONGEST_NOTE, MOST_AI_STORIES, StoryForm, in_line};
+use crate::domain::{
+    AiNote, FormKind, IssueGap, LONGEST_NOTE, MOST_AI_STORIES, StoryForm, StoryService, in_line,
+};
 use crate::engine::create::desk::{AiRun, Entry};
 use crate::engine::create::naming_fields;
 use crate::engine::state::State;
-use crate::engine::text::{STOPPING, one_line};
+use crate::engine::text::{STOPPING, one_line, try_again};
 use crate::story_draft::{Draft, DraftStage, EPIC, Template};
 
 /// The most characters of the note in the title of a draft.
 const NOTE_IN_TITLE: usize = 80;
 /// Why a draft has only the note while the user is asked.
 const WAITS: &str = "You haven't agreed yet that an AI program gets this note.";
-const IS_STORY: &str = "This note is a story already.";
+const IS_STORY: &str = "This note is a story already. It's in :backlog, or on the board in its \
+    sprint.";
 const USED_AGAIN: &str = "This note was used again meanwhile.";
 const CHANGED: &str = "Somebody has changed this draft, so no AI writes over it.";
 
@@ -78,7 +81,7 @@ impl Engine {
         if let Err((_, why)) = self.save_draft(account, id, Draft::clone).await {
             // The window still shows the note.
             self.forget_run(account, id, &why);
-            return Err(Untaken::lost(Outcome::Waits(why)));
+            return Err(Untaken::lost(Outcome::Waits(try_again(why))));
         }
         let older = self.older_tries(account, id, false).await;
         self.drop_tries(older).await;
@@ -194,6 +197,11 @@ impl State {
         if self.new_stories.is_closing || self.stop.is_on {
             return Err(Untaken::lost(Outcome::Nothing(STOPPING.into())));
         }
+        // Without a login, the draft would belong to nobody once GitHub says who it is.
+        if self.service() == StoryService::GitHub {
+            let why = IssueGap::Create.why();
+            return Err(Untaken::lost(Outcome::Nothing(why.into())));
+        }
         let mut finished = self.new_stories.finished.iter();
         if finished.any(|one| one.id == note.id) {
             return Err(Untaken {
@@ -282,7 +290,7 @@ pub(super) fn check(notes: &[AiNote]) -> Result<(), String> {
     }
     if notes.len() > MOST_AI_STORIES {
         return Err(format!(
-            "An AI writes at most {MOST_AI_STORIES} stories at once."
+            "An AI writes at most {MOST_AI_STORIES} stories at once. Choose fewer."
         ));
     }
     notes.iter().try_for_each(|note| check_length(&note.text))

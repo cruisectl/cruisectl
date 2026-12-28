@@ -25,7 +25,13 @@ pub struct WorkPage {
     /// If it asks for more than a yes to go on.
     pub to_settle: Option<ToSettle>,
     pub plan: Option<SeenPlan>,
+    /// The last setup of its work folder.
+    pub setup: Option<SeenTests>,
     pub tests: Option<SeenTests>,
+    /// The newest notes on lines that the user has sent, the oldest of them first.
+    pub notes: Vec<SeenNote>,
+    /// How many notes came before these.
+    pub earlier_notes: usize,
     /// Its work folder, if it is there.
     pub folder: Option<String>,
     /// Nobody could look for that folder.
@@ -49,8 +55,79 @@ pub struct PastStep {
     pub id: Uuid,
     pub step: Step,
     pub began: Timestamp,
+    /// `None` if it was no agent that had to settle something.
+    pub tried: Option<Tried>,
     /// `None` as long as nobody knows of an end.
     pub end: Option<PastEnd>,
+}
+
+/// What became of a note of the user.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SeenNote {
+    /// Such as `src/pay.rs:3`.
+    pub place: String,
+    pub text: String,
+    pub end: NoteEnd,
+}
+
+/// The texts are what the agent says, and `None` if it says nothing.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum NoteEnd {
+    /// The agent hasn't come to its end with it yet.
+    Open,
+    /// The agent did nothing about it, and the user has to decide.
+    Refused(Option<String>),
+    /// The same, and the user has left it.
+    Left(Option<String>),
+    /// Only a claim of the agent.
+    Changed {
+        words: Option<String>,
+        /// The short name of the commit. `None` if there is none yet.
+        commit: Option<String>,
+    },
+    /// Nobody did anything about it, and nobody will.
+    Dropped,
+}
+
+/// Without the words of the user and of the agent.
+impl fmt::Debug for SeenNote {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SeenNote").finish_non_exhaustive()
+    }
+}
+
+impl fmt::Debug for NoteEnd {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Open => "Open",
+            Self::Refused(_) => "Refused",
+            Self::Left(_) => "Left",
+            Self::Changed { .. } => "Changed",
+            Self::Dropped => "Dropped",
+        })
+    }
+}
+
+/// What an agent had to settle in a step, and what it says about that.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Tried {
+    /// Each in a few words of ours.
+    pub about: Vec<String>,
+    /// How many of the comments and findings among them it calls fixed. Only a claim, like the
+    /// next one. Nobody asks it about the checks.
+    pub fixed: usize,
+    pub rejected: usize,
+}
+
+/// It can have words of the user.
+impl fmt::Debug for Tried {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Tried")
+            .field("about", &self.about.len())
+            .field("fixed", &self.fixed)
+            .field("rejected", &self.rejected)
+            .finish()
+    }
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -80,11 +157,13 @@ pub struct SeenPlan {
     pub is_old: bool,
 }
 
-/// The last run of our own tests.
+/// The last run of our own tests, or of a setup.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SeenTests {
     /// `None` if the settings name no command, so nobody has tested anything.
     pub command: Option<String>,
+    /// It was the setup, and the tests didn't run after it.
+    pub is_setup: bool,
     pub how: TestsEnd,
     /// The end of what they wrote.
     pub output: String,
@@ -95,6 +174,15 @@ pub struct SeenTests {
     pub at: Timestamp,
 }
 
+/// What they wrote must not get into a log.
+impl fmt::Debug for SeenTests {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SeenTests")
+            .field("how", &self.how)
+            .finish_non_exhaustive()
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TestsEnd {
     NotRun,
@@ -102,4 +190,27 @@ pub enum TestsEnd {
     Code(i32),
     Signal,
     TimeUp,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn no_log_has_what_a_run_wrote() {
+        let run = SeenTests {
+            command: Some("npm ci # a secret".into()),
+            is_setup: true,
+            how: TestsEnd::Code(1),
+            output: "a secret".into(),
+            blocked: vec!["a secret".into()],
+            is_memory_open: false,
+            at: Timestamp::UNIX_EPOCH,
+        };
+        let text = format!("{run:?}");
+        assert!(
+            text.contains("Code(1)") && !text.contains("secret"),
+            "{text}"
+        );
+    }
 }

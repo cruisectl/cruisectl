@@ -3,10 +3,11 @@
 use std::ffi::OsString;
 use std::path::PathBuf;
 
-use tokio::time::Instant;
+use tokio::time::{Instant, sleep_until};
 use tokio_util::sync::CancellationToken;
 
 use super::environment::may_pass;
+use super::place::{Place, look};
 use super::process::{End, Start, start};
 use super::services::{check, in_environment};
 use super::{AiError, Choice, Host, Launch, Output, Program, Writer};
@@ -17,6 +18,7 @@ pub(super) struct Talk<'a> {
     file: PathBuf,
     /// Those of the user that the program gets.
     variables: Vec<(OsString, OsString)>,
+    began: Instant,
     end: End<'a>,
 }
 
@@ -26,15 +28,17 @@ impl<'a> Talk<'a> {
         program: Program,
         cancel: &'a CancellationToken,
     ) -> Result<Self, AiError> {
-        let file = host.environment.find(program);
+        let file = host.environment.find(program.command());
+        let began = Instant::now();
         Ok(Self {
             host,
             program,
             file: file.ok_or(AiError::NotInstalled(program))?,
             variables: host.environment.passed(program, &[]),
+            began,
             end: End {
                 cancel,
-                deadline: Instant::now() + host.limits.answer,
+                deadline: began + host.limits.answer,
             },
         })
     }
@@ -48,6 +52,16 @@ impl<'a> Talk<'a> {
         self.variables = self.host.environment.passed(self.program, names);
     }
 
+    /// Only a model that surely runs on this computer may take longer than a service.
+    pub fn wait_for(&mut self, place: Option<&Place>) {
+        let limits = &self.host.limits;
+        let most = match place {
+            Some(Place::Here { .. }) => limits.here,
+            _ => limits.answer,
+        };
+        self.end.deadline = self.began + most;
+    }
+
     /// A question about the program itself, which has less time.
     pub async fn ask(&self, launch: &Launch) -> Result<Output, AiError> {
         let deadline = Instant::now() + self.host.limits.status;
@@ -57,6 +71,16 @@ impl<'a> Talk<'a> {
 
     pub async fn start(&self, launch: &Launch) -> Result<Output, AiError> {
         self.start_until(launch, self.end.deadline).await
+    }
+
+    /// Waits for something that is no start of the program, but no longer than for one.
+    pub async fn wait<T>(&self, what: impl Future<Output = T>) -> Result<T, AiError> {
+        tokio::select! {
+            biased;
+            () = self.end.cancel.cancelled() => Err(AiError::Cancelled),
+            result = what => Ok(result),
+            () = sleep_until(self.end.deadline) => Err(AiError::TooSlow(self.program)),
+        }
     }
 
     async fn start_until(&self, launch: &Launch, deadline: Instant) -> Result<Output, AiError> {
@@ -76,6 +100,24 @@ impl<'a> Talk<'a> {
         )
         .await
     }
+}
+
+/// Where the model runs that gets the text, if only Ollama knows. The user has to have
+/// agreed to that place, so [`agreed_place`] comes next.
+pub(super) async fn place(
+    talk: &Talk<'_>,
+    writer: &dyn Writer,
+    answers: &[Output],
+) -> Result<Option<Place>, AiError> {
+    Ok(match writer.wanted(answers)? {
+        Some(wanted) => Some(talk.wait(look(talk.host.models.as_ref(), wanted)).await?),
+        None => None,
+    })
+}
+
+pub(super) fn agreed_place(place: Option<&Place>, choice: &Choice) -> Result<(), AiError> {
+    let service = place.and_then(Place::service);
+    check(service.as_slice(), choice)
 }
 
 /// The names of all variables that the user agreed to pass on. Fails if there

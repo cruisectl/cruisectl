@@ -1,4 +1,5 @@
 use super::fake::failing;
+use super::shape::refusing;
 use super::*;
 use crate::domain::{Actor, LogEntry};
 use crate::ports::PortError;
@@ -35,13 +36,13 @@ async fn every_action_writes_one_entry() {
             (
                 "move to Done",
                 Some("PAY-133"),
-                "PAY-133 needs one more approval first."
+                "PAY-133 needs one more approval first. #83 waits for Lena's review."
             ),
             ("move to Sprint 43", Some("PAY-160, PAY-161"), "ok"),
             (
                 "move before PAY-142",
                 Some("PAY-999"),
-                "Can't find PAY-999."
+                "Can't find PAY-999 on your board. Look for it in Jira."
             ),
             ("move to the end", Some("PAY-142"), OFFLINE),
             ("move to the end", Some("PAY-142"), OFFLINE),
@@ -60,7 +61,8 @@ async fn a_refused_undo_names_the_story() {
 
     t.undo().await;
 
-    let text = "PAY-160 was in Sprint 43 and is now in the backlog. Someone else moved it.";
+    let text = "PAY-160 was in Sprint 43 and is now in the backlog. Someone else moved it. Look \
+        at it before you move it again.";
     assert_eq!(lines(&t.now().log)[1..], [("undo", Some("PAY-160"), text)]);
 }
 
@@ -77,4 +79,19 @@ async fn the_snapshot_holds_the_newest_100_entries() {
     assert_eq!(now.log[0].target.as_deref(), Some("PAY-9100"));
     let restarted = Engine::new(t.fake.ports(), open_store(&t.dir), true);
     assert_eq!(restarted.subscribe().borrow().log, now.log);
+}
+
+/// Afterwards there is nothing to take back, as after a move that had nothing to do.
+#[tokio::test(start_paused = true)]
+async fn a_change_of_which_jira_took_nothing_has_the_reason() {
+    let t = synced_engine().await;
+    t.fake.on_change(refusing(&["PAY-160"]));
+
+    let outcome = t.act(set_sprint(&["PAY-160"], Some(43))).await;
+
+    let Failed(why) = outcome else {
+        panic!("{outcome:?}");
+    };
+    let all = [("move to Sprint 43", Some("PAY-160"), &*why)];
+    assert_eq!(lines(&t.now().log), all);
 }

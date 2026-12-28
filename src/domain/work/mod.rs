@@ -7,7 +7,8 @@
 //!
 //! What an agent says is only shown. It can end in a question to the user, but
 //! nothing goes on because of it. The one exception: it can reject a comment of
-//! an AI with a reason, which the user sees.
+//! an AI with a reason, which the user sees. How the criteria of a story get checked is
+//! settled between two agents, and what they leave open is a question too.
 //!
 //! # What the engine promises
 //!
@@ -49,12 +50,13 @@
 //! - A [`Tree`] is made in the same way each time, from all files that a commit
 //!   would take. So the tested files have the ID of the commit made from them.
 //!   If a new version makes it in another way, every folder looks changed.
-//! - `Readiness`, `Plan` and `Review` only read.
+//! - `Readiness`, `Plan`, `Agree`, `Reply` and `Review` only read.
 //! - A review reads `before.head`, which is the pushed commit.
 //! - The facts are from after the last push, and `findings` is `None` until our
 //!   review of exactly that commit has been read.
 
 mod accidents;
+mod agree;
 mod copilot;
 mod ended;
 mod event;
@@ -63,7 +65,9 @@ mod finishing;
 mod hold;
 mod judge;
 mod learn;
+mod lost;
 mod next;
+mod noted;
 mod order_text;
 mod own_words;
 mod page;
@@ -76,6 +80,7 @@ mod recover;
 mod rules;
 mod saved;
 mod settle;
+mod standing;
 mod state;
 mod step;
 #[cfg(test)]
@@ -94,23 +99,32 @@ use uuid::Uuid;
 use super::StoryKey;
 pub use super::weakened::WeakId;
 
+pub use agree::ChecksLeft;
+pub(super) use copilot::is_about_copilot;
 pub use copilot::{COPILOT_NOT_IN_SETTINGS, Copilot, CopilotPart, CopilotView, Refusal};
-pub use event::{Event, Facts, FirstError, Found, Next, Order, Wish};
+pub use event::{Event, Facts, FirstError, Found, Next, Order, Told, Wish};
 pub use files::{Files, Folder};
 pub use hold::{
     Answer, Change, FindingId, Hold, LeftOver, Need, Open, OrderId, Rejection, Settled, Standstill,
     Waited, Waiting, Why,
 };
 pub use judge::{Verdict, judge};
+pub use lost::{
+    LOST_FILES, LeftWithout, LostChange, LostFile, LostId, LostInMerge, LostPlace, LostWhat,
+};
 pub use next::next;
+pub use noted::{LONGEST_NOTED, MOST_NOTED, MOST_SEEN_NOTES, NotNoted, Noted, RefusedNote};
 pub use order_text::{
     FixAnswers, FixOrder, MOST_CHECKS, MOST_JOBS, NO_ANSWERS, NoAnswers, NotTold, PointFacts,
-    answers_shape, fix_order, needs_code, read_answers, settle_findings,
+    answers_shape, fix_order, needs_code, read_answers, settle_findings, words_order,
 };
 pub use own_words::OwnWords;
-pub use page::{HowEnded, PastEnd, PastStep, SeenPlan, SeenTests, TestsEnd, WorkPage};
+pub use page::{
+    HowEnded, NoteEnd, PastEnd, PastStep, SeenNote, SeenPlan, SeenTests, TestsEnd, Tried, WorkPage,
+};
 pub use pick::{MOST_PICKED, NotPicked, Picked};
-pub use points::failed_checks;
+pub(super) use points::each_once;
+pub use points::{failed_checks, page_of};
 pub use progress::Fingerprint;
 pub use queue::may_start;
 pub use readiness::CheckWord;
@@ -120,15 +134,18 @@ pub use rules::{
     TRIES,
 };
 pub use settle::{
-    Answerer, AskedChange, AskedPoint, Dispute, PersonsAnswer, PersonsAnswers, ToSettle, Unsettled,
+    Answerer, AskedChange, AskedPoint, Dispute, Echo, PersonsAnswer, PersonsAnswers, ToSettle,
+    Unsettled,
 };
 pub use state::{Attempt, Counts, KnownCheck, Phase, Reruns, RoundMark, Work};
 pub use step::{
-    Before, Conversation, LimitKind, Merged, Spent, Step, StepEnd, StepRecord, Tree, Yield,
+    Before, Conversation, LimitKind, Merged, PriceBefore, Spent, Step, StepEnd, StepRecord, Tree,
+    Yield,
 };
 
 pub use title::refusing_title;
 pub use view::{HandOver, RunNotes, UserWish, WorkRequest, WorkView};
+pub use whole::in_few_words;
 
 /// One story in one repo.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]

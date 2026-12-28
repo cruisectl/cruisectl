@@ -7,10 +7,10 @@ use uuid::Uuid;
 use super::check::{Ready, Why, question, ready};
 use super::desk::Asked;
 use super::notice::{end_of, notice};
-use super::{Account, Engine, GONE, STILL_UNCLEAR, check};
-use crate::domain::{PostAnswer, PostForm, PostInput, PostKind, TypedPost};
+use super::{Account, Engine, STILL_UNCLEAR, check};
+use crate::domain::{PostAnswer, PostForm, PostInput, PostKind, StoryService, TypedPost};
 use crate::engine::failure::Failure;
-use crate::engine::text::{ACCOUNT_CHANGED, OFFLINE, STOPPING, not_logged, one_line};
+use crate::engine::text::{ACCOUNT_CHANGED, OFFLINE_IN_FORM, STOPPING, not_logged_for, one_line};
 use crate::ports::{NewPost, NotPosted, OpenedComment, PortError, Posted};
 use crate::story_draft::{PostDraft, PostState, PostTry};
 
@@ -47,15 +47,15 @@ impl Engine {
         agreed: Option<Uuid>,
     ) -> Result<PostAnswer, String> {
         if let Some(why) = self.post_objection(account) {
-            return Err(why.into());
+            return Err(StoryService::of(account.as_ref()).says(why));
         }
         // The answer to an earlier try got lost: look first.
         if let Some(found) = self.settle_post(account, id).await? {
             return Ok(found.into_answer());
         }
-        let draft = self.lock().posts.draft(id, account).ok_or(GONE)?;
+        let draft = self.lock().draft_of(id, account)?;
         if draft.is_unclear() {
-            return Err(STILL_UNCLEAR.into());
+            return Err(StoryService::of(account.as_ref()).says(STILL_UNCLEAR));
         }
         let (form, base) = self.form_of_post(account, &draft).await?;
         let asked = self.lock().take_asked(account, id, agreed);
@@ -63,7 +63,7 @@ impl Engine {
         if let Some(base) = base.filter(|base| agreed_to != Some(base)) {
             return self.ask_to_replace(account, id, &form, base);
         }
-        let draft = self.lock().posts.draft(id, account).ok_or(GONE)?;
+        let draft = self.lock().draft_of(id, account)?;
         if let Some(asked) = asked {
             let replaces = asked.why.changed.clone();
             let agreed = PostDraft {
@@ -86,7 +86,7 @@ impl Engine {
         match () {
             () if state.whose.account != *account => Some(ACCOUNT_CHANGED),
             () if state.stop.is_on => Some(STOPPING),
-            () if state.offline => Some(OFFLINE),
+            () if state.offline => Some(OFFLINE_IN_FORM),
             () => None,
         }
     }
@@ -119,7 +119,7 @@ impl Engine {
         form: &PostForm,
         now: OpenedComment,
     ) -> Result<PostAnswer, String> {
-        let draft = self.lock().posts.draft(id, account).ok_or(GONE)?;
+        let draft = self.lock().draft_of(id, account)?;
         let on_top = PostDraft {
             opened: Some(now.clone()),
             ..draft
@@ -184,7 +184,7 @@ impl Engine {
             Ok(posted) => end_of(posted).into(),
             Err(NotPosted::Audience(_) | NotPosted::Changed(_)) => ASKED.into(),
             Err(NotPosted::Error(PortError::NoAnswer(_) | PortError::Other(_))) => {
-                "Jira's answer got lost".into()
+                StoryService::of(account.as_ref()).says("Jira's answer got lost")
             }
             Err(NotPosted::Error(error)) => one_line(&error.to_string()),
         };
@@ -205,10 +205,11 @@ impl Engine {
         log: u64,
         post: &NewPost,
     ) -> Result<Posted, NotPosted> {
+        let service = StoryService::of(account.as_ref());
         match self.note(log).await {
             Ok(()) => {}
             Err(Failure::NotLogged(why)) => {
-                return Err(PortError::NotSent(not_logged(&why)).into());
+                return Err(PortError::NotSent(not_logged_for(service, &why)).into());
             }
             Err(_) => return Err(PortError::NotSent(STOPPING.into()).into()),
         }
@@ -247,7 +248,7 @@ impl Engine {
             }
             Err(NotPosted::Error(PortError::NoAnswer(_) | PortError::Other(_))) => {
                 self.seek_post(id, account.clone());
-                return PostAnswer::Failed(LOST.into());
+                return PostAnswer::Failed(StoryService::of(account.as_ref()).says(LOST));
             }
             Err(error) => error,
         };

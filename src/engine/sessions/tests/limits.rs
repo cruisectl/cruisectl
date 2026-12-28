@@ -53,7 +53,10 @@ async fn only_so_many_last_views_stay() {
     looker.until("number 1").await;
     let late = Looker::new(&world, sessions[0].id);
     let opened = world.terminals.open(sessions[0].id, late.client, SIZE);
-    assert_eq!(opened, Err("This session is not there any more."));
+    assert_eq!(
+        opened,
+        Err("This session is not there any more. Look at :agents.")
+    );
 }
 
 #[tokio::test]
@@ -68,9 +71,11 @@ async fn the_user_hears_which_login_an_agent_did_not_get() {
     let start = Start {
         id: Uuid::new_v4(),
         is_agent: true,
+        stalled: None,
         launch,
         size: SIZE,
         colors: Colors::default(),
+        notes: Vec::new(),
     };
 
     let news = World::new().terminals.start(start).await.expect("starts");
@@ -100,9 +105,11 @@ async fn the_user_hears_what_an_agent_wanted_to_reach() {
     let start = Start {
         id: Uuid::new_v4(),
         is_agent: true,
+        stalled: None,
         launch,
         size: SIZE,
         colors: Colors::default(),
+        notes: Vec::new(),
     };
     let world = World::new();
     let mut news = world.terminals.start(start).await.expect("starts");
