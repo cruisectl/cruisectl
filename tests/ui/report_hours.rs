@@ -798,8 +798,7 @@ fn hours_whose_draft_was_thrown_away_are_only_here_again() {
     let mut ui = with_unclear_hours();
     receive(&mut ui, real_snapshot());
     read_again(&mut ui, 1, facts());
-    ui.app.on_tick(now() + SignedDuration::from_mins(3));
-    ui.buffer();
+    ui.buffer_at(now() + SignedDuration::from_mins(3));
     receive(&mut ui, real_snapshot());
     read_again(&mut ui, 4, facts());
     assert_shows(&ui, &["2h of work, not logged in Jira"]);
