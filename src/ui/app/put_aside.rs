@@ -176,10 +176,9 @@ impl App {
         }
     }
 
-    /// Nobody answers any more.
+    /// Nobody answers any more. The next engine is asked for the list anyway.
     pub(super) fn lose_aside_wishes(&mut self) {
         for (_, wish) in std::mem::take(&mut self.saved_work).0 {
-            self.looks.read_again(&Subject::PutAside);
             match wish.what {
                 AsideDeed::PutBack => self.messages.fail(PUT_BACK_UNKNOWN),
                 AsideDeed::Delete(Some(_)) => self.messages.fail(DELETION_UNKNOWN),
