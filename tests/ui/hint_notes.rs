@@ -17,7 +17,7 @@ const AT: &str = "src/webhook/retry.rs:45";
 const TITLE: &str = "The title promises more.";
 const FROM_AI: &str = "An AI wrote this. Change it until it says what you mean.";
 const OLDER: &str = "Its hint was about an older commit. Check that it still fits.";
-const GONE: &str = "This line isn't in the changes any more. Type :hints to ask again.";
+const GONE: &str = "This line can't be found in the new changes. Type :hints to ask again.";
 const LEAVE: &str = "Throw your text away?";
 
 fn file(path: &str) -> FileChange {

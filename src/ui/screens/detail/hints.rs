@@ -33,7 +33,7 @@ const NO_PLACE: &str = "It named no risky place. That doesn't mean that there is
 const ONE_MADE_UP: &str = "1 more hint was about a file that it didn't get, so it isn't here.";
 /// In front of the place of one that the user has put away.
 const AWAY: &str = "Put away: ";
-const LINE_IS_GONE: &str = "This line isn't in the changes any more. Type :hints to ask again.";
+const LINE_IS_GONE: &str = "This line can't be found in the new changes. Type :hints to ask again.";
 const NOT_SEEN: &str = "It didn't get these, so look at them yourself:";
 
 /// The hints for the pull request in front.
