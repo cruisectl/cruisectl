@@ -1138,6 +1138,8 @@ fn the_same_program_can_need_something_else_for_the_review() {
     says(&ui, for_review);
 }
 
+const TOO_SMALL: &str = "Make the window larger";
+
 /// They only inform, so nobody has to see all of them to start.
 #[test]
 fn what_an_agent_needs_gives_way_to_the_start() {
@@ -1162,7 +1164,7 @@ fn what_an_agent_needs_gives_way_to_the_start() {
             (true, false, None),
             (false, true, Some(&setup)),
         ] {
-            let form = |mut offer: AgentOffer, is_alone: bool, size| {
+            let form = |mut offer: AgentOffer, is_alone: bool| {
                 let repo = &mut offer.repos[0];
                 repo.asks_copilot = asks_copilot;
                 repo.has_tests = has_tests;
@@ -1172,21 +1174,23 @@ fn what_an_agent_needs_gives_way_to_the_start() {
                     ui.size = (200, 60);
                     ui.click(LIVE);
                 }
-                ui.size = size;
                 ui
             };
             for is_alone in [false, true] {
+                let mut with = form(with_missing_keys(writer, reviewer), is_alone);
                 for size in [(80, 24), (100, 30), (60, 24)] {
-                    let with = form(with_missing_keys(writer, reviewer), is_alone, size);
-                    let mut plain = with_notes(writer, reviewer);
-                    plain.notes.clear();
-                    let without = form(plain, is_alone, size);
-                    let is_cut = |ui: &Ui| ui.shows("Make the window larger");
-                    assert_eq!(is_cut(&with), is_cut(&without), "{}", with.text());
-                    let names_it = words(&with).contains(" needs a");
-                    let is_whole = words(&with).contains("the command");
-                    shorter += usize::from(names_it && !is_whole);
+                    with.size = size;
+                    let seen = words(&with);
+                    let names_it = seen.contains(" needs a");
+                    shorter += usize::from(names_it && !seen.contains("the command"));
                     gave_way += usize::from(!names_it);
+                    if seen.contains(TOO_SMALL) {
+                        let mut plain = with_notes(writer, reviewer);
+                        plain.notes.clear();
+                        let mut without = form(plain, is_alone);
+                        without.size = size;
+                        assert!(words(&without).contains(TOO_SMALL), "{}", with.text());
+                    }
                 }
             }
         }

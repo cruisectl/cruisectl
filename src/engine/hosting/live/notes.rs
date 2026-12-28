@@ -16,9 +16,14 @@ pub(super) async fn add_notes(agents: &Arc<dyn LiveAgents>, offer: &mut AgentOff
     let (asked, seen) = (Arc::clone(agents), offer.clone());
     let looking = spawn_blocking(move || notes(&*asked, &seen));
     // Without notes the form would promise a limit in dollars that may not hold.
-    offer.notes = looking
-        .await
-        .unwrap_or_else(|broken| resume_unwind(broken.into_panic()));
+    match looking.await {
+        Ok(notes) => offer.notes = notes,
+        Err(lost) => match lost.try_into_panic() {
+            Ok(panic) => resume_unwind(panic),
+            // The program is stopping.
+            Err(_) => return,
+        },
+    }
     add_local_notes(agents, offer).await;
 }
 
