@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use super::proof::{CriterionId, ProofFile, ProofPage};
 use super::report::{Report, ReportOf};
 use super::work::{WorkId, WorkPage};
-use super::{Input, KnownHints, PrId, Sha, StoryKey, ToReview, ToTeam};
+use super::{Input, KnownHints, KnownReplies, PrId, Sha, StoryKey, ToReview, ToTeam};
 
 mod changes;
 mod deployments;
@@ -76,6 +76,8 @@ pub enum Subject {
     Proof(WorkId, CriterionId),
     /// What an AI said last about a pull request. The engine has this too.
     Hints(PrId),
+    /// What an AI prepared for its comments. The engine has this too.
+    Replies(PrId),
     /// Where the story goes once a pull request of this repo is with the team. The engine
     /// asks Jira.
     ToReview {
@@ -107,6 +109,8 @@ pub enum Content {
     Proof(ProofFile),
     /// `None` if nobody has asked one.
     Hints(Option<Box<KnownHints>>),
+    /// The same.
+    Replies(Option<Box<KnownReplies>>),
     ToReview(ToReview),
     Report(Box<Report>),
     ToTeam(Box<ToTeam>),

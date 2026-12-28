@@ -192,7 +192,54 @@ fn a_thread_with_unread_remarks_is_left_out_and_named() {
     assert_eq!(texts(&data, 0), ["And here?"]);
     let gap = ReplyGap::Thread(ThreadId("a".into()), ThreadGap::NewestUnread);
     assert_eq!(read(threads, &[said("1", "nothing", "")]).gaps, [gap]);
-    assert!(question(vec![long]).is_none());
+}
+
+/// What nobody has read can wait too.
+#[test]
+fn unread_remarks_behind_one_that_does_not_wait_are_named() {
+    let mut seen = remark("x", ANNA, "Thanks");
+    seen.open = false;
+    let unread = Thread {
+        unread: 3,
+        ..thread("a", vec![seen])
+    };
+    let resolved = Thread {
+        is_resolved: true,
+        ..unread.clone()
+    };
+    let gaps = |first: Thread| {
+        let threads = vec![first, asked("b", ANNA, "And here?")];
+        read(threads, &[said("1", "nothing", "")]).gaps
+    };
+
+    let gap = ReplyGap::Thread(ThreadId("a".into()), ThreadGap::NewestUnread);
+    assert_eq!(gaps(unread), [gap]);
+    assert_eq!(gaps(resolved), []);
+}
+
+#[test]
+fn nobody_waits_only_if_all_was_read() {
+    let why = |talk: &Talk| with(talk, replies_question).err();
+    let mut seen = remark("x", ANNA, "Thanks");
+    seen.open = false;
+    let seen = thread("a", vec![seen]);
+    let unread = |thread: Thread| Thread {
+        unread: 3,
+        ..thread
+    };
+    let cut = Talk {
+        is_cut: true,
+        ..talk(vec![seen.clone()])
+    };
+
+    assert_eq!(
+        why(&talk(vec![seen.clone()])),
+        Some(NoQuestion::NobodyWaits)
+    );
+    assert_eq!(why(&talk(vec![unread(seen)])), Some(NoQuestion::Unread));
+    let waits = unread(asked("a", ANNA, "Why?"));
+    assert_eq!(why(&talk(vec![waits])), Some(NoQuestion::Unread));
+    assert_eq!(why(&cut), Some(NoQuestion::Unread));
 }
 
 #[test]

@@ -16,8 +16,8 @@ use super::save_queue::{Job, Part, SaveQueue};
 use super::trouble::Source;
 use crate::domain::{JiraAccount, LastLook, LogEntry, ReviewDraft};
 use crate::store::{
-    self, Cached, Loaded, Meta, OldGitHub, PrLink, RemarkAnswer, SavedDeed, SavedHints, SavedReady,
-    SavedSession, Store, StoreError,
+    self, Cached, Loaded, Meta, OldGitHub, PrLink, RemarkAnswer, Said, SavedDeed, SavedReady,
+    SavedSaid, SavedSession, Store, StoreError,
 };
 
 /// How long to try while another program has locked the database.
@@ -94,8 +94,8 @@ impl Disk {
         lock(&self.0.store).last_looks()
     }
 
-    pub fn hints(&self) -> Result<Loaded<SavedHints>, StoreError> {
-        lock(&self.0.store).hints()
+    pub fn said<T: Said>(&self) -> Result<Loaded<SavedSaid<T>>, StoreError> {
+        lock(&self.0.store).said()
     }
 
     pub fn load_sessions(&self) -> Result<Loaded<SavedSession>, StoreError> {

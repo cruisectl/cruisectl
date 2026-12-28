@@ -1,7 +1,8 @@
 //! What is only read while somebody looks at it, with every variant.
 
 use super::{
-    alex, at, key, known_hints, place, pr_id, report, settling, sha, spent, to_review, to_team,
+    alex, at, key, known_hints, known_replies, place, pr_id, report, settling, sha, spent,
+    to_review, to_team,
 };
 use crate::domain::proof::{
     CiJob, CriterionId, Opens, ProofFile, ProofPage, ProofState, RunBy, Seen, SeenDispute,
@@ -32,6 +33,7 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Subject::Proofs(_)
         | Subject::Proof(..)
         | Subject::Hints(_)
+        | Subject::Replies(_)
         | Subject::ToReview { .. }
         | Subject::Report(ReportOf::Sprint(_) | ReportOf::Days(_))
         | Subject::ToTeam(_) => {}
@@ -51,6 +53,7 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Content::Proofs(_)
         | Content::Proof(_)
         | Content::Hints(_)
+        | Content::Replies(_)
         | Content::ToReview(_)
         | Content::Report(_)
         | Content::ToTeam(_) => {}
@@ -160,6 +163,7 @@ pub fn subjects() -> Vec<Subject> {
         Subject::Proofs(WorkId(Uuid::from_u128(1))),
         Subject::Proof(WorkId(Uuid::from_u128(1)), CriterionId::of("Visa works")),
         Subject::Hints(pr_id()),
+        Subject::Replies(pr_id()),
         Subject::ToReview {
             story: key(),
             repo: REPO.into(),
@@ -215,6 +219,7 @@ pub fn contents() -> Vec<Content> {
     )
     .chain([Content::Proofs(proof_page()), Content::Proof(proof_file())])
     .chain([None, Some(Box::new(known_hints()))].map(Content::Hints))
+    .chain([None, Some(Box::new(known_replies()))].map(Content::Replies))
     .chain(to_review().map(Content::ToReview))
     .chain([Content::Report(Box::new(report()))])
     .chain([Content::ToTeam(Box::new(to_team()))])
@@ -429,7 +434,7 @@ fn changes() -> Changes {
     }
 }
 
-fn talk() -> Talk {
+pub fn talk() -> Talk {
     let answers = [
         None,
         Some(Answered::Resolved),

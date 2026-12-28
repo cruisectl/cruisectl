@@ -122,7 +122,7 @@ Before an AI program looks at a pull request, cruisectl asks you as well:
 
 ```toml
 [ai]
-programs = ["opencode: ollama/qwen3:8b"] # for :ai, :improve, :ready and looks at pull requests
+programs = ["opencode: ollama/qwen3:8b"] # for :ai, :improve, :ready and pull requests
 
 [[repos]]
 path = "~/work/web"
@@ -155,7 +155,7 @@ A logout alone deletes less. Each of the two also deletes what an AI said about 
 
 Everything else stays, such as a newer database that you put aside, drafts, your notes, the log of your changes, and the folders, logins and conversations of agents.
 
-What you sent to Jira, GitHub and the services of AIs stays there. OpenCode 2 also keeps the texts from `:ai`, `:improve` and `:ready`, and the code from looks at pull requests, in its own folder, usually `~/.local/share/opencode`. No logout deletes them.
+What you sent to Jira, GitHub and the services of AIs stays there. OpenCode 2 also keeps the texts from `:ai`, `:improve` and `:ready`, and all that it got for looks at pull requests and for answers to comments, such as code, comments and the title and text of the pull request, in its own folder, usually `~/.local/share/opencode`. No logout deletes them.
 
 ## Known limits
 
@@ -163,7 +163,7 @@ What you sent to Jira, GitHub and the services of AIs stays there. OpenCode 2 al
 - Every server that an agent can reach can receive data. Somebody who tricks an agent, for example with a text in an issue, could make it send your code or its own login to their own account at that service. cruisectl limits the servers, but can't see what is sent to them.
 - If a repo has a `.claude/settings.json`, it can allow Claude Code to do things without asking.
 - Your company can set rules for Claude Code in its account. cruisectl can't check them before the start. The sandbox still holds.
-- `:ai`, `:improve`, `:ready` and looks at pull requests have no sandbox. Hooks that your company sets for these programs can still run and see the texts, and the code of a pull request. What your company sets for Codex in its account can count too, and cruisectl only knows of it what Codex says about its tools.
+- `:ai`, `:improve`, `:ready`, looks at pull requests and answers to comments have no sandbox. Hooks that your company sets for these programs can still run and see the texts, and the code of a pull request. What your company sets for Codex in its account can count too, and cruisectl only knows of it what Codex says about its tools.
 - Everything on GitHub and most changes in Jira have only been tested against mock servers so far, and agents in a terminal haven't been tried with a real login yet. With a real Ollama, they have only been tried with small models and small changes.
 
 If you find a mistake here or a way around these limits, please [report it](../SECURITY.md).

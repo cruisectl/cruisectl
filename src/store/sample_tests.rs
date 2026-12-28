@@ -9,6 +9,7 @@ use uuid::Uuid;
 use super::numbers::tests::work_records;
 use super::works::tests::{notes, saved_ready, saved_works, step_lines, work_id};
 use super::*;
+use crate::domain::replies::Replies;
 use crate::domain::samples::*;
 use crate::domain::work::WorkId;
 use crate::domain::*;
@@ -79,6 +80,7 @@ fn current() -> Value {
         "review_draft": drafts(),
         "last_look": [last_look()],
         "review_hints": [saved_hints()],
+        "prepared_replies": [saved_replies()],
         "deed": saved_deeds(),
         "action_log": log_of(SAMPLES.len()),
         "own_session": saved_sessions(),
@@ -94,11 +96,19 @@ fn current() -> Value {
     })
 }
 
-pub(super) fn saved_hints() -> SavedHints {
-    SavedHints {
+pub(super) fn saved_hints() -> SavedSaid<ReviewHints> {
+    saved_said(known_hints())
+}
+
+pub(super) fn saved_replies() -> SavedSaid<Replies> {
+    saved_said(known_replies())
+}
+
+fn saved_said<T>(told: AboutPr<T>) -> SavedSaid<T> {
+    SavedSaid {
         asked: "5ca1ab1e".into(),
         whose: Some("a1".into()),
-        told: known_hints(),
+        told,
     }
 }
 
@@ -249,6 +259,10 @@ fn database(path: &Path, version: usize, sample: &Value) {
                     let sql = "INSERT INTO review_hints VALUES ('shop/pay', ?1, ?2)";
                     store.conn.execute(sql, [&id, &json])
                 }
+                "prepared_replies" => {
+                    let sql = "INSERT INTO prepared_replies VALUES ('shop/pay', ?1, ?2)";
+                    store.conn.execute(sql, [&id, &json])
+                }
                 "review_draft" => {
                     let sql = "INSERT INTO review_drafts VALUES ('shop/pay', ?1, ?2)";
                     store.conn.execute(sql, [&id, &json])
@@ -373,8 +387,13 @@ fn rows_of_every_version_can_be_read() {
             &store.last_looks(),
             sample.known(&[last_look()], "last_look"),
         );
-        let hints = store.hints();
+        let hints = store.said::<ReviewHints>();
         assert_keeps(&hints, sample.known(&[saved_hints()], "review_hints"));
+        let replies = store.said::<Replies>();
+        assert_keeps(
+            &replies,
+            sample.known(&[saved_replies()], "prepared_replies"),
+        );
         assert_keeps(&store.works(), sample.known(&saved_works(), "work"));
         let steps = store.work_steps(work_id(1));
         assert_keeps(&steps, sample.known(&step_lines(), "work_step"));
