@@ -192,7 +192,9 @@ async fn the_reviewer_knows_that_a_search_does_not_find_every_file() {
     for file in [".gitignore", ".ignore", ".rgignore"] {
         assert!(words.contains(&format!("`{file}`")), "{file}");
     }
-    assert!(words.contains("Open each file in `changes` by its path"));
+    for words_of_ours in ["`changes` or `left_out`", "by its path", "a zero byte"] {
+        assert!(words.contains(words_of_ours), "{words_of_ours}");
+    }
 }
 
 #[tokio::test(start_paused = true)]
