@@ -1,4 +1,4 @@
-//! Saves an account, a repo or an agent for it in the settings, and leaves all the rest as it is.
+//! Saves an account, the source of the stories, a repo or an agent for it in the settings, and leaves all the rest as it is.
 
 use std::fs::{self, File, TryLockError};
 use std::io;
@@ -10,8 +10,8 @@ use std::time::Duration;
 use toml::Spanned;
 use toml::de::{DeTable, DeValue};
 
-use super::setup::{quoted, render_jira, render_repo, render_repo_in_list, shorten};
-use super::{AgentEntry, Config, JiraConfig, TokenFrom, expand_home};
+use super::setup::{quoted, render_issues, render_jira, render_repo, render_repo_in_list, shorten};
+use super::{AgentEntry, Config, IssuesConfig, JiraConfig, TokenFrom, expand_home};
 use crate::files;
 use crate::paths::create_private_dir;
 
@@ -71,6 +71,38 @@ pub fn complete(file: &Path, home: Option<&Path>, jira: &JiraConfig) -> Result<(
         file: file.to_path_buf(),
         why,
         instead: add_lines(&render_jira(jira)),
+    })
+}
+
+/// Says whose issues are the stories. Fails if the settings name others, or an account of
+/// Jira, for example because somebody edited them a moment ago.
+pub fn add_issues(
+    file: &Path,
+    home: Option<&Path>,
+    issues: &IssuesConfig,
+) -> Result<(), EditError> {
+    let table = render_issues(issues);
+    let mut instead = add_lines(&table);
+    let mut try_it = || {
+        let old = Old::read(file, home)?;
+        if old.config.issues.as_ref() == Some(issues) {
+            return Ok(());
+        }
+        if old.config.jira.is_some() {
+            instead = "Remove [jira] first, or use another profile.".into();
+            return Err("it has an account of Jira".to_string());
+        }
+        let wanted = Config {
+            issues: Some(issues.clone()),
+            ..old.config.clone()
+        };
+        old.change(vec![appended(&old.text, &table)], &wanted, home)
+    };
+    let result = try_it();
+    result.map_err(|why| EditError {
+        file: file.to_path_buf(),
+        why,
+        instead,
     })
 }
 

@@ -749,6 +749,71 @@ fn an_agent_is_allowed_above_topics_for_tidying_up() {
     }
 }
 
+fn issues() -> IssuesConfig {
+    IssuesConfig {
+        repos: vec!["shop/pay".into(), "shop/web".into()],
+        project: Some("shop/7".into()),
+    }
+}
+
+const ISSUES: &str = "[issues]\nrepos = [\"shop/pay\", \"shop/web\"]\nproject = \"shop/7\"\n";
+
+#[test]
+fn issues_are_added_and_all_the_rest_stays() {
+    let no_project = IssuesConfig {
+        project: None,
+        ..issues()
+    };
+    let keys = "# Mine\n\n[keys] # vim\nundo = [\"U\"]";
+    for (before, issues, after) in [
+        ("", issues(), ISSUES.to_string()),
+        (keys, issues(), format!("{keys}\n\n{ISSUES}")),
+        (
+            "[github]\r\nlogin = \"gh\"\r\n",
+            no_project,
+            "[github]\r\nlogin = \"gh\"\r\n\r\n\
+             [issues]\r\nrepos = [\"shop/pay\", \"shop/web\"]\r\n"
+                .to_string(),
+        ),
+    ] {
+        let settings = Settings::new(before);
+        // The second time, they are there already.
+        for _ in 0..2 {
+            add_issues(&settings.file, None, &issues).expect("should succeed");
+            assert_eq!(settings.text(), after);
+        }
+    }
+}
+
+#[test]
+fn settings_are_made_for_issues_if_there_are_none() {
+    let settings = Settings::new("");
+    fs::remove_file(&settings.file).expect("remove");
+
+    add_issues(&settings.file, None, &issues()).expect("should succeed");
+
+    assert_eq!(settings.text(), ISSUES);
+    let mode = settings.file.metadata().expect("exists").permissions();
+    assert_eq!(mode.mode() & 0o777, 0o600);
+}
+
+/// A profile shows one board, and the user has to say which one goes.
+#[test]
+fn issues_never_replace_what_the_settings_say_about_stories() {
+    let other = "[issues]\nrepos = [\"shop/pay\"]\n";
+    for (before, instead) in [
+        (JIRA, "Remove [jira] first, or use another profile."),
+        (other, "Make sure that it has these lines:\n[issues]\n"),
+    ] {
+        let settings = Settings::new(before);
+
+        let error = add_issues(&settings.file, None, &issues()).expect_err("should fail");
+
+        assert!(error.to_string().contains(instead), "{error}");
+        assert_eq!(settings.text(), before);
+    }
+}
+
 /// Somebody may have written an answer since the settings were read.
 #[test]
 fn a_login_is_closed_only_if_there_is_none() {

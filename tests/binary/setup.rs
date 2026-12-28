@@ -15,6 +15,9 @@ use super::home::Home;
 use super::ui::Ui;
 
 const ESC: &str = "\x1b";
+const DOWN: &str = "\x1b[B";
+/// The first question of a setup without settings.
+const SOURCE: &str = "Where are your stories?";
 const NO_REPO: &str = "Add a repo that is on GitHub";
 const OTHER_SCREEN: &str = "\x1b[?1049h";
 
@@ -23,8 +26,11 @@ const OTHER_SCREEN: &str = "\x1b[?1049h";
 fn the_terminal_is_as_before_afterwards() {
     let home = Home::new();
     let mut ui = home.open(&["setup"]);
-    ui.wait_for(&["First start", "Your Jira site"]);
+    ui.wait_for(&["First start", SOURCE]);
     assert!(ui.has_mouse());
+    ui.click("In Jira");
+    ui.press("\r");
+    ui.wait_for(&["Your Jira site"]);
     ui.press("a.exa");
     ui.wait_for(&["a.exa"]);
     ui.press(ESC);
@@ -42,7 +48,7 @@ fn the_terminal_is_as_before_afterwards() {
 fn a_stop_gives_the_terminal_back() {
     let home = Home::new();
     let mut ui = home.open(&["setup"]);
-    ui.wait_for(&["Your Jira site"]);
+    ui.wait_for(&[SOURCE]);
     ui.press("\x03");
     assert_eq!(ui.ended(), 1);
     ui.assert_normal_terminal();
@@ -50,7 +56,7 @@ fn a_stop_gives_the_terminal_back() {
 
     for signal in [Signal::INT, Signal::TERM, Signal::HUP] {
         let mut ui = home.open(&["setup"]);
-        ui.wait_for(&["Your Jira site"]);
+        ui.wait_for(&[SOURCE]);
         ui.signal(signal);
         assert_ne!(ui.ended(), 0, "{signal:?}");
         ui.assert_normal_terminal();
@@ -66,7 +72,7 @@ fn a_folder_that_does_not_answer_can_be_left_behind() {
     // Nobody ever writes into it, so whoever opens it waits.
     mkfifoat(CWD, git.join("config"), Mode::RUSR | Mode::WUSR).expect("a pipe");
     let mut ui = home.open(&["setup"]);
-    ui.wait_for(&["Your Jira site"]);
+    ui.wait_for(&[SOURCE]);
     ui.press(ESC);
     ui.wait_for(&["Folder to search"]);
     ui.press("~/slow\r");
@@ -83,7 +89,7 @@ fn the_ui_opens_after_the_offer() {
     let home = Home::new();
     let mut ui = home.open(&[]);
     ui.wait_for(&["Jira isn't connected yet.", "What do you want to do first?"]);
-    ui.click("No Jira");
+    ui.click("Neither");
     ui.press("\r");
     ui.wait_for(&["My work", "Space Menu"]);
     ui.press(" ");
@@ -136,8 +142,10 @@ fn the_demo_leads_to_the_own_account() {
     ui.press("\r");
     ui.wait_for(&["DEMO", "PAY-155"]);
     ui.command(":connect");
-    ui.wait_for(&["First start", "Your Jira site"]);
+    ui.wait_for(&["First start", SOURCE]);
     assert!(ui.has_mouse());
+    ui.press("\r");
+    ui.wait_for(&["Your Jira site"]);
     // Every key is for the setup now, none for the UI from before.
     ui.press("shop-of-the-example");
     ui.wait_for(&["shop-of-the-example"]);
@@ -151,6 +159,37 @@ fn the_demo_leads_to_the_own_account() {
     assert!(home.run(&["stop", "--demo"]).status.success());
 }
 
+/// The same way for whoever has the stories on GitHub, and wants to log in there later.
+#[test]
+fn the_demo_leads_to_the_own_issues() {
+    let home = Home::new();
+    let (env, mark) = with_gh(&home);
+    let mut ui = Ui::start(home.program(), &["--demo"], &env, 80, 24);
+    ui.wait_for(&["DEMO", "PAY-155"]);
+    ui.command(":connect");
+    ui.wait_for(&[SOURCE]);
+    ui.press(DOWN);
+    ui.press("\r");
+    ui.wait_for(&["[ ] ~/work/pay"]);
+    ui.press(ESC);
+    ui.wait_for(&["How should cruisectl log in to GitHub?"]);
+    ui.press(ESC);
+    ui.wait_for(&["Which repos have your stories as issues?"]);
+    ui.press("https://github.com/shop/pay\r");
+    ui.wait_for(&["Do you use a Project?"]);
+    ui.press("\r");
+
+    assert_eq!(ui.ended(), 0);
+    ui.assert_normal_terminal();
+    ui.wait_for(&["Nobody has checked on GitHub yet"]);
+    let file = home.paths(&Profile::default()).config_file;
+    let settings = std::fs::read_to_string(file).expect("the settings");
+    let expected = "[github]\nlogin = \"own\"\n\n[issues]\nrepos = [\"shop/pay\"]\n";
+    assert_eq!(settings, expected);
+    assert!(!mark.exists(), "nobody has said yes to gh");
+    assert!(home.run(&["stop", "--demo"]).status.success());
+}
+
 /// The setup is a new start of the program, which has to clean up like any other.
 #[test]
 fn a_signal_ends_the_setup_that_the_ui_has_opened() {
@@ -158,7 +197,7 @@ fn a_signal_ends_the_setup_that_the_ui_has_opened() {
     let mut ui = home.open(&["--demo"]);
     ui.wait_for(&["DEMO", "PAY-155"]);
     ui.command(":connect");
-    ui.wait_for(&["Your Jira site"]);
+    ui.wait_for(&[SOURCE]);
     ui.signal(Signal::TERM);
     ui.ended();
     ui.assert_normal_terminal();
@@ -303,7 +342,7 @@ fn with_gh(home: &Home) -> (Vec<(&'static str, String)>, PathBuf) {
 
 fn to_the_login_for_github(home: &Home, env: &[(&'static str, String)]) -> Ui {
     let mut ui = Ui::start(home.program(), &["setup"], env, 80, 24);
-    ui.wait_for(&["Your Jira site"]);
+    ui.wait_for(&[SOURCE]);
     ui.press(ESC);
     ui.wait_for(&["[ ] ~/work/pay"]);
     ui.press(" \r");
@@ -381,7 +420,7 @@ fn a_simple_or_tiny_terminal_gets_lines_of_text() {
     ] {
         let mut ui = Ui::start(home.program(), &["setup"], &env(term), columns, rows);
         ui.wait_until("the question", |screen| {
-            screen.replace('\n', "").contains("example.atlassian.net:")
+            screen.replace('\n', "").contains("Number of your answer:")
         });
         assert!(
             !ui.written().contains(OTHER_SCREEN),
@@ -401,6 +440,9 @@ fn the_console_of_linux_can_show_it() {
     env.retain(|(name, _)| *name != "TERM");
     env.extend([("TERM", "linux".to_string()), ("NO_COLOR", "1".to_string())]);
     let mut ui = Ui::start(home.program(), &["setup"], &env, 80, 24);
+    ui.wait_for(&[SOURCE, "o Jira", "> In Jira"]);
+    assert!(ui.text().is_ascii(), "{}", ui.text());
+    ui.press("\r");
     ui.wait_for(&["Your Jira site", "? Jira", "o Board", "> "]);
     assert!(ui.text().is_ascii(), "{}", ui.text());
     ui.press("\x03");

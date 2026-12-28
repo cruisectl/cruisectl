@@ -10,7 +10,9 @@ use tokio::runtime::Runtime;
 
 use super::super::background::{runtime, tell_of_login};
 use super::super::{Context, is_missing, say};
-use super::{Reached, begin, count_of, current, end, load, nothing_saved, saved_so_far, token};
+use super::{
+    Reached, TokenIs, begin, count_of, current, end, load, nothing_saved, saved_so_far, token,
+};
 use crate::cli::Service;
 use crate::config::setup::{SetupError, SetupStep, StepEnd, Wait, wait_for};
 use crate::config::{GitHubConfig, IssuesConfig, TokenFrom};
@@ -77,17 +79,17 @@ fn has_table(settings: &Path) -> bool {
 }
 
 /// Shows as whom GitHub is used and which repos can't be read. Jira works without
-/// it, so nothing here is a failure. Returns whether it is connected.
-pub(super) fn set_up(context: &mut Context, reached: &Reached) -> Result<bool, String> {
+/// it, so nothing here is a failure. Returns `None` if it isn't connected.
+pub(super) fn set_up(context: &mut Context, reached: &Reached) -> Result<Option<OnGitHub>, String> {
     let config = if reached.has_settings {
         load(context)?
     } else {
         current(context)?
     };
     let repos = repos_on_github(&config);
-    if repos.is_empty() && config.issues.is_none() {
+    if repos.is_empty() && reached.token != TokenIs::NotNeeded {
         end(context, SetupStep::GitHub, StepEnd::needs("a repo"));
-        return Ok(false);
+        return Ok(None);
     }
     begin(context, SetupStep::GitHub);
     let runtime = runtime()?;
@@ -101,7 +103,7 @@ pub(super) fn set_up(context: &mut Context, reached: &Reached) -> Result<bool, S
         Err(SetupError::Skipped) => {
             let unchecked = StepEnd::LeftOut("not checked".into());
             end(context, SetupStep::GitHub, unchecked);
-            return say_unchecked(context, "GitHub").map(|()| false);
+            return say_unchecked(context, "GitHub").map(|()| None);
         }
         Err(error) => return Err(stopped(context, &error, reached)),
         Ok(LoginEnd::Connected {
@@ -112,11 +114,11 @@ pub(super) fn set_up(context: &mut Context, reached: &Reached) -> Result<bool, S
             end(context, SetupStep::GitHub, why);
             // Without a login in the settings, the engine goes on as before.
             if !context.has_guide() || tries.github.token == TokenFrom::Any {
-                return Ok(false);
+                return Ok(None);
             }
             let next = format!("run: cruisectl setup{}", context.flags);
             let text = format!("GitHub isn't connected. To connect it, {next}");
-            return say(context, &text).map(|()| false);
+            return say(context, &text).map(|()| None);
         }
     };
     let how = match connected.source {
@@ -137,7 +139,7 @@ pub(super) fn set_up(context: &mut Context, reached: &Reached) -> Result<bool, S
         match look(context, &runtime, reached, &repo, reading)? {
             Look::Fine => continue,
             Look::Unchecked => {}
-            Look::Unread => unread.repos += 1,
+            Look::Unread => unread.repos.push(repo.clone()),
         }
         unread.named.push(repo);
     }
@@ -146,7 +148,7 @@ pub(super) fn set_up(context: &mut Context, reached: &Reached) -> Result<bool, S
             context,
             &runtime,
             reached,
-            connected.client,
+            connected.client.clone(),
             issues,
             &mut unread,
         )?;
@@ -159,7 +161,17 @@ pub(super) fn set_up(context: &mut Context, reached: &Reached) -> Result<bool, S
         StepEnd::Done(who)
     };
     end(context, SetupStep::GitHub, reached);
-    Ok(true)
+    Ok(Some(OnGitHub {
+        client: connected.client,
+        unread: unread.repos,
+    }))
+}
+
+/// What a connection leaves for the steps after it.
+pub(super) struct OnGitHub {
+    pub client: Client,
+    /// The repos of the settings that it doesn't show. The user has read about them.
+    pub unread: Vec<String>,
 }
 
 /// What the settings name and GitHub doesn't show.
@@ -167,13 +179,14 @@ pub(super) fn set_up(context: &mut Context, reached: &Reached) -> Result<bool, S
 struct Unread {
     /// The repos that the user has read about already, also if nobody has checked them.
     named: Vec<String>,
-    repos: usize,
+    repos: Vec<String>,
     has_project: bool,
 }
 
 impl Unread {
     fn text(&self) -> Option<String> {
-        let repos = (self.repos > 0).then(|| count_of(self.repos, "repo"));
+        let count = self.repos.len();
+        let repos = (count > 0).then(|| count_of(count, "repo"));
         let project = self.has_project.then(|| "the Project".to_string());
         let all: Vec<_> = repos.into_iter().chain(project).collect();
         (!all.is_empty()).then(|| all.join(" and "))
@@ -200,7 +213,7 @@ fn look_at_issues(
         }
         let (what, reading) = (format!("The issues of {repo}"), issues.check_repo(repo));
         if look(context, runtime, reached, &what, reading)? == Look::Unread {
-            unread.repos += 1;
+            unread.repos.push(repo.clone());
         }
     }
     if let Some(project) = &project {
@@ -212,7 +225,7 @@ fn look_at_issues(
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Look {
+pub(super) enum Look {
     Fine,
     /// The user didn't wait for it.
     Unchecked,
@@ -220,7 +233,7 @@ enum Look {
 }
 
 /// Tells the user what isn't fine.
-fn look(
+pub(super) fn look(
     context: &mut Context,
     runtime: &Runtime,
     reached: &Reached,

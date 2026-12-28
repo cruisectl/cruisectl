@@ -1,0 +1,19 @@
+---
+source: src/commands/connect/tests/source.rs
+expression: outcome.output
+---
+Where are your stories?
+1. In Jira
+2. In issues on GitHub
+Number of your answer: Folder to search for your repos, such as ~/work (Enter to skip): ~/work/api is saved.
+~/work/pay is saved.
+~/work/web is saved.
+No agent may see their code yet. List agents for a repo to allow them.
+Asking GitHub...
+GitHub is connected as alex, with the login of gh.
+shop/api can't be read: Not found, or your login may not see it.
+The issues of shop/web can't be read: Issues are switched off. Switch them on in the settings of the repo on GitHub.
+Repos whose issues are your stories, such as shop/pay, shop/web (Enter for shop/pay): Your Project on GitHub, such as shop/7 (Enter for none): The Project shop/8 can't be read: Not found, or your login may not see it.
+Correct it, or enter it again to take it as it is.
+Your Project on GitHub, such as shop/7 (Enter for none): Saved where your issues are.
+To see your issues, run: cruisectl

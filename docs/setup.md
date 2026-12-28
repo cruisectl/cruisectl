@@ -10,7 +10,7 @@ You need a site in Jira Cloud, whose address ends with `.atlassian.net`, and an 
 cruisectl setup
 ```
 
-It shows its steps and asks one question at a time. For Jira: your site, which can be any address that your browser shows in Jira, your email, the token and your project. It tests them and finds your board. The token goes into the keyring of your system, never into a file. The rest goes into your settings, `~/.config/cruisectl/default.toml`:
+It shows its steps and asks one question at a time. The first one is where your stories are: in Jira, or in [issues on GitHub](#issues-on-github-instead-of-jira). For Jira, it asks for your site, which can be any address that your browser shows in Jira, your email, the token and your project, tests them and finds your board. The token goes into the keyring of your system, never into a file. The rest goes into your settings, `~/.config/cruisectl/default.toml`:
 
 ```toml
 [jira]
@@ -34,7 +34,7 @@ In cruisectl, also in the demo, `:connect` closes it and opens the setup. Agents
 
 Each step is saved as soon as it works. If you stop, the next `cruisectl setup` goes on from there. You can also run it again to add more repos. If cruisectl is open then, start it again to open shells in them.
 
-The first start asks what you want to do first: see a demo with made-up stories, connect Jira, or neither. The demo needs no account, and the next start asks again. If you choose "No Jira, and don't ask again", only `cruisectl setup` asks you. If you have settings already, `cruisectl setup` only adds what is missing. To use a new token later, run `cruisectl login jira`; `cruisectl logout jira` removes it, and the saved board with it. A token belongs to the site and email it was saved for: if you change them in the settings, log in again.
+The first start asks what you want to do first: see a demo with made-up stories, connect Jira, show issues of GitHub, or neither. The demo needs no account, and the next start asks again. If you choose "Neither, and don't ask again", only `cruisectl setup` asks you. If you have settings already, `cruisectl setup` only adds what is missing. To use a new token later, run `cruisectl login jira`; `cruisectl logout jira` removes it, and the saved board with it. A token belongs to the site and email it was saved for: if you change them in the settings, log in again.
 
 A password manager can hand over the token:
 
@@ -96,7 +96,12 @@ Without `read:org`, cruisectl can't name a team that has to review. If you add a
 
 ## Issues on GitHub instead of Jira
 
-The stories can also come from issues on GitHub. A profile shows one board, so remove `[jira]` from your settings if you have it, or use another profile with `--profile`. Then name the repos whose issues you want to see:
+The stories can also come from issues on GitHub. Run `cruisectl setup` and choose "In issues on GitHub". It asks nothing about Jira. After your repos and [the login for GitHub](#connect-github), it asks for two things:
+
+- **The repos with your issues.** Those that you have just added are ticked if their issues can be read. You can name others, like `shop/pay` or by their address.
+- **Your Project**, if you use one: its address, or its owner and number, like `shop/7`.
+
+It checks each name on GitHub. If one can't be read, it says why, and you can correct it, or enter it again to take it as it is. Both are saved in your settings, where you can change them later:
 
 ```toml
 [issues]
@@ -104,7 +109,7 @@ repos = ["shop/pay", "shop/web"]
 project = "shop/7" # if you use a Project: its owner and number, as in its address
 ```
 
-`cruisectl setup` then says which of them it can't read. It asks nothing about Jira. The login is the one of [Connect GitHub](#connect-github).
+Every later `cruisectl setup` says which of them it can't read. A profile shows one board: if your settings have `[jira]`, remove that table first, or use another profile with `--profile`.
 
 - **With a Project**, the board has its columns, sprints, estimates and order, and shows only the issues in it, also those of other repos. An issue of `repos` that isn't in the Project isn't shown. The columns come from its field "Status", the sprints from the field "Sprint" or "Iteration", and the estimates from "Estimate", "Story points" or "Points". Your login needs a right to read Projects, and to move issues also one to change them: for that of gh, run `gh auth refresh -s project`. For a Project of an organization, a fine-grained token needs "Projects: write". It can't have a right for the Project of a person. If your login can't read the Project, you see the issues of `repos`.
 - **Without a Project**, there are no sprints and no estimates, and the newest issue comes first.

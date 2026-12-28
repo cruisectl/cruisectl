@@ -12,33 +12,28 @@ const NO_JIRA: &str = "Your settings take the stories from [issues], not from Ji
 const CONNECTED: &str = "Asking GitHub...\nGitHub is connected as alex, with the login of gh.\n";
 const NEXT: &str = "To see your issues, run: cruisectl\n";
 
-/// Settings with these lines below `[issues]`, and a login of `gh`. GitHub has the issues of
-/// `shop/pay` and `shop/web`, but not the rest.
+/// Settings with these lines below `[issues]`, and a login of `gh`.
 fn on_github(settings: &str) -> World {
     let mut world = with_settings(settings);
     world.gh = Some("typed-token");
     world.interactive = false;
+    with_issues(&world);
+    world
+}
+
+/// GitHub has the issues of `shop/pay` and `shop/web`, but not the rest. Those of `shop/web`
+/// are switched off.
+pub(super) fn with_issues(world: &World) {
     world.github.fake.edit(|data| {
         let known = std::mem::take(data);
         *data = known
             .answers("Issues", |asked| {
                 let name = asked["name"].as_str().expect("a name");
-                let is_on = name == "pay";
                 if !["pay", "web"].contains(&name) {
                     let nothing = json!({"repository": null});
                     return github::Reply::graph(&nothing, &[("NOT_FOUND", "repository")]);
                 }
-                let issues = json!({
-                    "pageInfo": {"hasNextPage": false, "endCursor": null},
-                    "nodes": [],
-                });
-                let repo = json!({
-                    "nameWithOwner": format!("shop/{name}"),
-                    "hasIssuesEnabled": is_on,
-                    "planningStatuses": {"nodes": []},
-                    "issues": issues,
-                });
-                github::Reply::graph(&json!({"repository": repo}), &[])
+                issues_of(name, name == "pay")
             })
             .answers("ProjectFields", |asked| {
                 let is_there = asked["number"] == 7;
@@ -47,7 +42,18 @@ fn on_github(settings: &str) -> World {
                 github::Reply::graph(&json!({"repositoryOwner": owner}), &[])
             });
     });
-    world
+}
+
+/// A repo without any issue, or with issues that are switched off.
+pub(super) fn issues_of(name: &str, is_on: bool) -> github::Reply {
+    let issues = json!({"pageInfo": {"hasNextPage": false, "endCursor": null}, "nodes": []});
+    let repo = json!({
+        "nameWithOwner": format!("shop/{name}"),
+        "hasIssuesEnabled": is_on,
+        "planningStatuses": {"nodes": []},
+        "issues": issues,
+    });
+    github::Reply::graph(&json!({"repository": repo}), &[])
 }
 
 /// Together they are a mistake, so an account of Jira couldn't be saved.
@@ -148,15 +154,17 @@ fn the_step_of_github_counts_the_issues_that_can_not_be_read() {
     ] {
         let world = with_code(issues);
 
-        let shown = on_screen(&world, &[ESC, ESC], |context| set_up(context).map(drop));
+        let shown = on_screen(&world, &[ESC, ESC, ESC], |context| {
+            set_up(context).map(drop)
+        });
 
         assert_eq!(shown.outcome.result, Ok(()));
         let frame = shown.frame("Which repos may Claude Code work on?");
-        let end = format!("! GitHub   connected as alex, but {end} can't be read\n");
+        let end = format!("! GitHub      connected as alex, but {end} can't be read\n");
         assert!(frame.contains(&end), "{end}{frame}");
-        let last = format!("{NO_AGENT}{NEXT}");
+        assert!(shown.has(NO_AGENT.trim()));
         let output = &shown.outcome.output;
-        assert!(output.ends_with(&last), "{output}");
+        assert!(output.ends_with(NEXT), "{output}");
     }
 }
 
