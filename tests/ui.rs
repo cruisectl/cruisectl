@@ -55,6 +55,7 @@ mod ui {
     mod handing_over;
     mod held_keys;
     mod help;
+    mod hint_notes;
     mod hints;
     mod improve;
     mod issue_texts;
@@ -113,6 +114,7 @@ mod ui {
     mod services;
     mod session_notes;
     mod settling;
+    mod settling_losses;
     mod shell;
     mod signs;
     mod since;
