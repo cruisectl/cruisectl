@@ -125,7 +125,7 @@ Before an AI program looks at a pull request, prepares answers to its comments, 
 - cruisectl leaves out files that look like a key or a login and hides what looks like a token, but it doesn't recognize every password.
 - In these comments, and in the title and the text of the pull request beside them, cruisectl replaces your login and those of colleagues who have commented, after an `@`. Other names stay.
 - For rules, only your own comments count, those of people who may change the repo, and those of cruisectl's own reviewer, of Copilot and of the AIs that you name in `ai_reviewers`. GitHub tells cruisectl who may change the repo, usually once you have said yes. It is asked before that if the allowed programs depend on which comments count. The names of the others in the texts of the comments stay.
-- The answer stays on this computer, with the lines of code that its hints are about and those beside them, unless one of these looks like it has a secret, until the pull request is closed or gone, or somebody else logs in. cruisectl keeps only the last 100 of each kind.
+- What it says about a pull request stays on this computer, with the lines of code that its hints are about and those beside them, unless one of these looks like it has a secret, until the pull request is closed or gone, or somebody else logs in. cruisectl keeps only the last 100 of each kind.
 
 ### Only models on your computer
 
