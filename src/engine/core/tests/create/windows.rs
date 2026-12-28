@@ -361,3 +361,45 @@ async fn another_work_type_never_changes_the_story_of_the_other_window() {
     assert_ne!(page.id, one.page.id);
     assert_eq!(w.texts(), ["Customers ask for it.", "Mine"]);
 }
+
+/// Nobody typed a word in the first window, so only the work type is new.
+#[tokio::test(start_paused = true)]
+async fn the_other_window_never_writes_over_another_work_type() {
+    let w = writer().await;
+    let [mut one, mut two] = w.in_two_windows(None).await;
+    let kind = StoryRequest::Kind {
+        typing: one.typing(),
+        id: one.page.id,
+        input: one.page.input.clone(),
+        kind: "Bug".into(),
+    };
+    let StoryAnswer::Page(page) = w.ask(kind).await else {
+        panic!("a page")
+    };
+    assert_eq!((page.id, &*page.input.kind), (one.page.id, "Bug"));
+
+    two.page.input.text = "Yours".into();
+    let answer = w.ask(two.keep()).await;
+
+    let StoryAnswer::Kept { id, moved, .. } = &answer else {
+        panic!("saved, not {answer:?}")
+    };
+    assert_eq!(moved.as_deref(), Some(STALE));
+    assert_ne!(*id, one.page.id);
+    // The first one goes on with its own.
+    let mut one = Window::of(&page);
+    one.page.input.text = "Mine".into();
+    let answer = w.ask(one.keep()).await;
+    assert!(
+        matches!(answer, StoryAnswer::Kept { moved: None, .. }),
+        "{answer:?}"
+    );
+    let on_disk = w.on_disk().into_iter();
+    let mut on_disk: Vec<_> = on_disk.map(|draft| (draft.kind, draft.text)).collect();
+    on_disk.sort();
+    let expected = [("Bug", "Mine"), ("Story", "Yours")];
+    assert_eq!(
+        on_disk,
+        expected.map(|(kind, text)| (kind.into(), text.into()))
+    );
+}
