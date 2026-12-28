@@ -889,9 +889,10 @@ async fn a_review_counts_for_the_program_that_does_it() {
     };
     let words = stage.words();
     let does = |step| words.program(&saved, step, &settings);
-    assert_eq!(does(Step::Review), "opencode");
-    assert_eq!(
-        (does(Step::Plan), does(Step::Fix)),
-        ("claude".into(), "claude".into())
-    );
+    for step in [Step::Agree, Step::Review] {
+        assert_eq!(does(step), "opencode");
+    }
+    for step in [Step::Plan, Step::Reply, Step::Fix] {
+        assert_eq!(does(step), "claude");
+    }
 }

@@ -7,7 +7,7 @@ use ratatui::layout::{Position, Rect};
 
 use super::columns::Board;
 use super::{BoardScreen, move_card};
-use crate::domain::{ItemRef, Right, Snapshot, StoryKey};
+use crate::domain::{Action, ItemRef, Right, Snapshot, StoryKey};
 use crate::ui::hits::{Hits, Spot, Target};
 use crate::ui::screens::View;
 use crate::ui::screens::dragging::{Drags, Held, Landing, mark_line};
@@ -50,6 +50,11 @@ impl Drags for BoardScreen {
             }
             None => Landing::Refused(format!("No card can go to {name}.")),
         }
+    }
+
+    /// As after a key: the cursor stays on the card once the filter is cleared.
+    fn on_drop(&self, _: &Action, _: &Snapshot) {
+        self.unfiltered.take();
     }
 }
 

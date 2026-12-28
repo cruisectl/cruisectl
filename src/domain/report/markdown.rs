@@ -25,12 +25,7 @@ pub fn markdown(page: &Page, detail: Detail, zone: &TimeZone) -> String {
         blocks.extend(Writer { page, detail, zone }.story(part));
     }
     if blocks.len() == before {
-        let nothing = if gaps.is_empty() {
-            "Nothing was found."
-        } else {
-            "Nothing was found in what could be read."
-        };
-        blocks.push(nothing.into());
+        blocks.push(page.nothing(detail).into());
     }
     blocks.join("\n\n") + "\n"
 }

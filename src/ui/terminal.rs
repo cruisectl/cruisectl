@@ -27,6 +27,7 @@ use ratatui::backend::{Backend, CrosstermBackend};
 use super::app::{App, Effect, Scene};
 use super::editor::{Edited, Editor, What};
 use super::inbox::{Receiver, Sender};
+use super::saving::{NewFile, SavedFile};
 use crate::protocol::ToUi;
 use editing::Gate;
 use late::Late;
@@ -68,6 +69,8 @@ pub enum Input {
     LateEngine,
     /// This address could not be opened.
     NoBrowser(String),
+    /// What became of a file that the user wanted. The error is for the user.
+    Saved(Box<NewFile>, Result<SavedFile, String>),
     /// The arrangement of the panes could not be kept, and why.
     NotKept(String),
     /// The terminal can no longer be read.
@@ -267,6 +270,7 @@ pub(super) fn handle(app: &mut App, input: Input) -> io::Result<Vec<Effect>> {
         Input::NotRestarted(why) => app.on_failed_restart(&why),
         Input::LateEngine => app.on_late_engine(),
         Input::NoBrowser(address) => app.on_no_browser(&address),
+        Input::Saved(file, saved) => app.on_saved(*file, saved),
         Input::NotKept(why) => app.on_not_kept(&why),
         Input::Broken(error) => return Err(error),
         Input::Ended => {

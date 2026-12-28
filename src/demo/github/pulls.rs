@@ -67,7 +67,9 @@ pub(super) fn make(deed: &Deed, site: &mut Site, now: Timestamp) -> Result<Made,
                 });
             }
         }),
-        Deed::AskCopilot { .. } => Err(refused("The demo can't ask Copilot.")),
+        Deed::AskCopilot { .. } => Err(refused(
+            "The demo can't ask Copilot. Ask a colleague instead.",
+        )),
         Deed::Merge { pr, head, base, .. } => {
             let known = known(data, pr, head)?;
             if known.base != *base {

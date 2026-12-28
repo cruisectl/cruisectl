@@ -9,13 +9,14 @@ use jiff::{SignedDuration, Timestamp};
 use ratatui::layout::Position;
 
 use super::dialogs::Dialog;
+use super::possible::cmd_of;
 use super::shown::was_before;
 use super::{App, Effect};
 use crate::ui::Cmd;
 use crate::ui::command;
 use crate::ui::hits::{Hit, Pane, RowId, Spot, Target};
 use crate::ui::screens::post::PostWish;
-use crate::ui::screens::prompt::{Kind, Prompt, Typed};
+use crate::ui::screens::prompt::{Kind, Typed};
 
 /// Two clicks within this time open what the first one selected.
 const DOUBLE: SignedDuration = SignedDuration::from_millis(400);
@@ -148,6 +149,9 @@ impl App {
         let Some(hit) = self.take_hit(place) else {
             return Vec::new();
         };
+        if self.is_left_over(&hit.target, place, now) {
+            return Vec::new();
+        }
         let (target, is_double) = self.count_click(hit.target, place, now);
         let hit = Hit { target, ..hit };
         if self.prompt.is_some() {
@@ -167,6 +171,20 @@ impl App {
             return Vec::new();
         }
         self.act(hit.target, is_double)
+    }
+
+    /// Whether this is the second click on a key that did its work with the first one, and
+    /// something else came into its place. It wasn't meant for that.
+    fn is_left_over(&mut self, hit: &Target, place: Position, now: Timestamp) -> bool {
+        let is_other = |last: &Click| {
+            let cmd = cmd_of(&last.target);
+            last.is_soon(now) && last.place == place && cmd.is_some() && cmd != cmd_of(hit)
+        };
+        let is_left_over = self.last_click.as_ref().is_some_and(is_other);
+        if is_left_over {
+            self.last_click = None;
+        }
+        is_left_over
     }
 
     /// Whether this is the second click on something whose first one has done
@@ -348,11 +366,11 @@ impl App {
                 Vec::new()
             }
             Target::Typed(text) => self.run_or_fill_in(text),
-            Target::Restart if self.can_restart() => self.on_restart_key(),
-            Target::Menu if self.is_same_place() => {
-                self.open_menu();
+            Target::Suggested(name) => {
+                self.fill_in(name);
                 Vec::new()
             }
+            Target::Restart if self.can_restart() => self.on_restart_key(),
             Target::Spot(spot) => {
                 let opens = is_double && !matches!(spot, Spot::Near(_) | Spot::Column(_));
                 if self.select(&spot) && opens {
@@ -364,11 +382,12 @@ impl App {
             Target::Unsaved(id, step) => self.on_step(id, step),
             Target::Post(id) => self.open_unsent(id),
             Target::Sprint(step) => self.on_sprint_step(step),
-            Target::ToSprint(name, plan) => self.move_to_sprint(&name, &plan),
+            Target::Way(cmd, name, plan) => self.go_way(cmd, &name, &plan),
             Target::Item(item) => {
                 self.open_made(&item);
                 Vec::new()
             }
+            Target::SaveReport(format) => self.save_report(format),
             Target::Folder(folder) => self.start_shell(folder),
             Target::Row(row, link) => self.on_row(&row, link.filter(|_| is_double), is_double),
             _ => Vec::new(),
@@ -377,8 +396,7 @@ impl App {
 
     /// A change needs a screen to be for something.
     fn say_what_help_is_for(&mut self, cmd: Cmd) {
-        let keys = self.keys_for(cmd).filter(|_| !cmd.is_later());
-        if let Some(keys) = keys {
+        if let Some(keys) = self.keys_for(cmd) {
             let text = match cmd {
                 Cmd::Undo => format!("Press {keys} to undo the latest change."),
                 _ => format!("Close the help first, then press {keys}."),
@@ -394,11 +412,17 @@ impl App {
             Ok(Cmd::Improve) => return self.run(Cmd::Improve),
             _ => return self.run_typed(text),
         }
-        let mut prompt = Prompt::new(Kind::Command, &self.typed_commands);
-        prompt.fill_in(text.trim_start_matches(':'));
-        prompt.is_clicked = true;
-        self.prompt = Some(prompt);
+        self.fill_in(text.trim_start_matches(':'));
         Vec::new()
+    }
+
+    /// Opens the command line with this command in it.
+    fn fill_in(&mut self, name: &str) {
+        self.run(Cmd::CommandPrompt);
+        if let Some(prompt) = &mut self.prompt {
+            prompt.fill_in(name);
+            prompt.is_clicked = true;
+        }
     }
 
     pub(super) fn select(&mut self, spot: &Spot) -> bool {

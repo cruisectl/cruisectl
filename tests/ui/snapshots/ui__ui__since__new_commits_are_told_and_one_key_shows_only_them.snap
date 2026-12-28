@@ -2,9 +2,7 @@
 source: tests/ui/since.rs
 expression: ui.text()
 ---
-  DEMO    Sprint 42   4 days left                                6 need you   2 working   1 waiting
- My work  Board                                                                      synced 20s ago
- Esc Back   a Review   o Browser   d All changes   …   : Type a command   ? All keys
+[My work 6] Board                                                     DEMO   Sprint 42, 4 days left
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  PAY-142  Retry failed webhooks                                                         In Progress
  1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
@@ -28,3 +26,69 @@ expression: ui.text()
    45   46           Err(Error::RetriesExhausted)
         47 +     // Moved.
        200 +     // Only here.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ p Send to the team   Esc Back   a Review   o Browser   d All changes   Space Menu   ? Keys

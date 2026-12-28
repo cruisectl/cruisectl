@@ -3,7 +3,7 @@
 use super::findings::Findings;
 use super::outside::Failure;
 use crate::clean::{clean, clean_code, clean_code_line, clean_lines};
-use crate::domain::review::{AiFinding, Decision, FindingState, Place, Said};
+use crate::domain::review::{AiFinding, Decision, FindingPlace, FindingState, Said};
 use crate::domain::weakened::{ControlFile, Controls, LinePart, SeenChange, WeakChange, Weakened};
 use crate::domain::work::{
     AskedChange, AskedLoss, AskedPoint, Dispute, Echo, Hold, LeftWithout, LossNow, LostChange,
@@ -177,7 +177,7 @@ fn safe_finding(finding: AiFinding) -> Option<AiFinding> {
         // It can be a comment, which can be longer than what our reviewer writes.
         words: Said::of_comment(finding.words.as_str(), false)?,
         more: finding.more.as_ref().and_then(safe),
-        place: finding.place.map(|place| Place {
+        place: finding.place.map(|place| FindingPlace {
             path: clean_code(&place.path),
             ..place
         }),

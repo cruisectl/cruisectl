@@ -2,9 +2,7 @@
 source: tests/ui/sending_notes.rs
 expression: ui.text()
 ---
- Sprint 42   4 days left                     5 need you   0 working   1 waiting
- My work  Board                                                  synced 20s ago
-
+[My work 5] Board                                        Sprint 42, 4 days left
 ────────────────────────────────────────────────────────────────────────────────
  Tell claude what to change in PAY-155
 
@@ -24,4 +22,7 @@ expression: ui.text()
 
 
 
+
  Ctrl+s Send   Ctrl+e Editor   Tab Notes   Esc Cancel
+
+                                                                synced just now

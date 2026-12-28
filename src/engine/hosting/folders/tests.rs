@@ -25,13 +25,14 @@ use crate::engine::works::{Cut, Folders, LoopCommit};
 use crate::git::tests::world::{World, environment, has_sandbox};
 use crate::git::{Address, Repo, Store, WorkFolders};
 use crate::pty::Network;
-use crate::pty::tests::fake::script;
+use crate::pty::tests::fake::{script, wait_until};
 
 mod at_commit;
 mod crashes;
 mod failures;
 mod leftovers;
 mod live;
+mod logins;
 mod prepare;
 mod reviews;
 mod texts;
@@ -421,7 +422,6 @@ async fn a_merge_without_lines_of_main_is_not_committed_and_says_which() {
     );
 }
 
-/// A big merge takes many seconds, and an open page looks at it again and again.
 #[tokio::test]
 async fn a_look_that_took_too_long_is_not_kept() {
     let (site, _) = solved("ours\n").await;
@@ -441,6 +441,7 @@ async fn a_look_that_took_too_long_is_not_kept() {
     assert_eq!(looks_like().await, LostWhat::Lines);
 }
 
+/// A big merge takes many seconds, and an open page looks at it again and again.
 #[tokio::test]
 async fn a_merge_is_compared_again_only_after_a_change() {
     let (site, head) = solved("ours\n").await;

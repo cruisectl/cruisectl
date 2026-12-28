@@ -25,7 +25,7 @@ use crate::ui::pane::way_out::WayOut;
 use crate::ui::pane::{Listed, Pane};
 
 /// Until the first frame has shown how much room there is.
-const FIRST_AREA: Rect = Rect::new(0, 0, 80, 20);
+const FIRST_AREA: Rect = Rect::new(0, 0, 80, 21);
 /// In a narrower window, panes that lie side by side are shown one at a time.
 pub(super) const WIDE: u16 = 100;
 /// What a pane shows that has nothing else.

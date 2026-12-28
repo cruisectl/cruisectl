@@ -1,6 +1,6 @@
 //! The login that the user made for all agents, and who may see it.
 
-use std::os::unix::fs::{PermissionsExt, symlink};
+use std::os::unix::fs::symlink;
 
 use super::*;
 use crate::ai::Program;
@@ -79,43 +79,25 @@ const LOGIN: &str = r#"{"claudeAiOauth":{"accessToken":"made-up-first-value-0123
 const VALUE: &str = "made-up-other-value-0123456789abcdef";
 
 #[test]
-fn a_login_is_found_in_texts_and_files() {
+fn a_login_is_found_in_a_text() {
     let stage = Stage::new();
     write(&stage.login(), LOGIN);
-    let folder = stage.fake.temp.join("result");
-    let holds = |texts: &[&str], files: &[PathBuf]| {
-        let found = stage
-            .runner
-            .holds_login(Program::Claude, false, &WORK, texts, files);
-        found.expect("can be read")
-    };
-    write(
-        &folder.join("plain"),
+    for harmless in [
         "user:sessions:claude_code_and_more max",
-    );
-    let uuid = "6f1c2f0e-5c1b-4f5e-9d0a-0d8f3f1f2a11";
-    assert!(!holds(&["nothing", uuid], std::slice::from_ref(&folder)));
-    assert!(holds(&["nothing", &format!("a{VALUE}b")], &[]));
-
-    // Wherever it is in a large file.
-    for before in [0, 1024 * 1024 - 7, 3 * 1024 * 1024] {
-        let text = [&"x".repeat(before), VALUE, "end"].concat();
-        write(&folder.join("deep/large"), &text);
-        assert!(holds(&[], std::slice::from_ref(&folder)), "{before}");
+        "6f1c2f0e-5c1b-4f5e-9d0a-0d8f3f1f2a11",
+    ] {
+        assert!(!stage.holds(WORK, harmless), "{harmless}");
     }
-    fs::remove_dir_all(&folder).expect("remove");
-    // Git also saves names, and where a link leads.
-    write(&folder.join(VALUE), "");
-    assert!(holds(&[], std::slice::from_ref(&folder)));
-    fs::remove_file(folder.join(VALUE)).expect("remove");
-    symlink(VALUE, folder.join("link")).expect("link");
-    assert!(holds(&[], std::slice::from_ref(&folder)));
+    assert!(stage.holds(WORK, &format!("a{VALUE}b")));
     // One that waits to be taken over counts as well.
     let new = stage
         .data
         .join("agent-homes/claude/sign-in/.credentials.json");
     write(&new, &LOGIN.replace("made-up-other", "made-up-newer"));
-    assert!(holds(&[&VALUE.replace("other", "newer")], &[]));
+    assert!(stage.holds(WORK, &VALUE.replace("other", "newer")));
+    // The program may still be writing it, and no agent has it yet.
+    write(&new, "{");
+    assert!(stage.holds(WORK, VALUE) && !stage.holds(WORK, "nothing"));
 }
 
 /// It puts something else in the place of the login, so that nobody finds the
@@ -132,13 +114,7 @@ async fn an_agent_can_not_hide_the_login_that_it_had() {
     ));
     write(&stage.login(), LOGIN);
     assert!(is_done(&stage.run(job()).await));
-    let holds = |text: &str| {
-        let found = stage
-            .runner
-            .holds_login(Program::Claude, false, &WORK, &[text], &[]);
-        found.expect("can be read")
-    };
-    assert!(holds(&stage.note("result")) && !holds("nothing"));
+    assert!(stage.holds(WORK, &stage.note("result")) && !stage.holds(WORK, "nothing"));
 }
 
 /// What it puts there could be in any harmless text, and then nothing would ever be
@@ -150,11 +126,6 @@ async fn a_planted_login_does_not_stop_all_work() {
     }
     let stage = Stage::playing("");
     let code = "fn a() {\n        1 // and one more\n} // ------------------------------";
-    let holds = |text: &str| {
-        stage
-            .runner
-            .holds_login(Program::Claude, false, &WORK, &[text], &[])
-    };
     for value in [
         "        ",
         "        1 // and one more",
@@ -169,10 +140,10 @@ async fn a_planted_login_does_not_stop_all_work() {
                 "printf '%s' '{login}' >\"$CLAUDE_CONFIG_DIR/.credentials.json\""
             ));
             assert!(is_done(&stage.run(job()).await), "{value}");
-            assert!(!holds(code).expect("can be read"), "{value}");
+            assert!(!stage.holds(WORK, code), "{value}");
         }
     }
-    assert!(holds(&a_token("the first login")).expect("can be read"));
+    assert!(stage.holds(WORK, &a_token("the first login")));
 }
 
 /// Each value is searched for alone, so many of them would take hours.
@@ -188,10 +159,6 @@ async fn a_login_that_holds_too_much_is_never_used() {
     for login in [many, large] {
         let stage = Stage::playing("");
         write(&stage.login(), &login);
-        let holds = stage
-            .runner
-            .holds_login(Program::Claude, false, &WORK, &["x"], &[]);
-        assert!(holds.is_err());
         let end = stage.run(job()).await;
         assert!(asks_for_login(&stage, &end));
         assert!(end.words.contains("isn't surely the one"), "{}", end.words);
@@ -206,28 +173,4 @@ async fn nobody_starts_with_a_login_that_can_not_be_read() {
         write(&stage.login(), login);
         assert!(asks_for_login(&stage, &stage.run(job()).await));
     }
-}
-
-/// Nobody may take silence for a no.
-#[test]
-fn what_can_not_be_searched_is_an_error() {
-    let stage = Stage::new();
-    let search = |files: &[PathBuf]| {
-        let runner = &stage.runner;
-        runner.holds_login(Program::Claude, false, &WORK, &["x"], files)
-    };
-    for login in ["not JSON", "{}", ""] {
-        write(&stage.login(), login);
-        assert!(search(&[]).is_err());
-    }
-    fs::remove_file(stage.login()).expect("remove");
-    assert!(search(&[]).is_err());
-
-    write(&stage.login(), LOGIN);
-    assert!(!search(&[]).expect("can be read"));
-    assert!(search(&[stage.fake.temp.join("missing")]).is_err());
-    let closed = stage.fake.temp.join("closed");
-    write(&closed, "x");
-    fs::set_permissions(&closed, fs::Permissions::from_mode(0o000)).expect("chmod");
-    assert!(search(&[closed]).is_err());
 }

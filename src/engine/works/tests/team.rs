@@ -10,7 +10,7 @@ use super::*;
 use crate::agent::PriceOf;
 use crate::ai::Program;
 use crate::domain::{Block, RichComment, Span, StoryDetails, samples};
-use crate::engine::log::Hidden;
+use crate::secrets::Hidden;
 
 /// Which answers the program of an agent lets through.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -70,6 +70,13 @@ impl Turn {
         let mut turn = Self::plans();
         turn.answer.as_mut().expect("an answer")["checks"] = checks;
         turn
+    }
+
+    /// It has nothing against any check that it was asked about.
+    fn agrees(job: &StepJob) -> Self {
+        let checks = job.data["checks"].as_array().expect("checks").iter();
+        let checks = checks.map(|check| json!({ "number": check["number"], "objection": null }));
+        Self::answers(json!({ "checks": checks.collect::<Vec<_>>() }))
     }
 
     pub fn with_checked_form(self) -> Self {
@@ -164,7 +171,10 @@ pub struct Team {
     jobs: Mutex<Vec<StepJob>>,
     /// What those do who check the story. After the last one, it is ready.
     pub checks: Mutex<VecDeque<Turn>>,
-    /// What they were told.
+    /// What those do who read the checks of the plan. After the last one, nobody objects.
+    pub judges: Mutex<VecDeque<Turn>>,
+    judge_jobs: Mutex<Vec<StepJob>>,
+    /// What those of `checks` were told.
     check_jobs: Mutex<Vec<StepJob>>,
     /// Which folder those of `jobs` worked in, and with which files.
     pub seen: Mutex<Vec<(String, String)>>,
@@ -206,6 +216,8 @@ impl Team {
             seen: Mutex::default(),
             checks: Mutex::default(),
             check_jobs: Mutex::default(),
+            judges: Mutex::default(),
+            judge_jobs: Mutex::default(),
             story: Mutex::new(Ok(story())),
             means: Mutex::new(Ok(means)),
             means_take: Mutex::default(),
@@ -262,6 +274,10 @@ impl Team {
 
     pub fn check_jobs(&self) -> Vec<StepJob> {
         self.check_jobs.lock().expect("jobs").clone()
+    }
+
+    pub fn judge_jobs(&self) -> Vec<StepJob> {
+        self.judge_jobs.lock().expect("jobs").clone()
     }
 
     /// With these agents and the real words.
@@ -329,7 +345,7 @@ impl Sources for Team {
         let mut means = self.means.lock().expect("means");
         let mut now = means.clone();
         let reviewer = *self.reviewer.lock().expect("a program");
-        if let (Step::Review, Some(program), Ok(now)) = (step, reviewer, &mut now) {
+        if let (true, Some(program), Ok(now)) = (step.is_by_reviewer(), reviewer, &mut now) {
             now.choice.program = program;
         }
         if step == Step::Review
@@ -374,9 +390,13 @@ impl StepRunner for Crew {
     ) -> AgentEnd {
         let team = &self.team;
         let is_check = job.instructions.starts_with("Decide whether");
+        let is_judge = job.instructions.contains("It has made a plan");
         let turn = if is_check {
             let turn = team.checks.lock().expect("checks").pop_front();
             turn.unwrap_or_else(|| Turn::judges("ready", "", &[]))
+        } else if is_judge {
+            let turn = team.judges.lock().expect("judges").pop_front();
+            turn.unwrap_or_else(|| Turn::agrees(&job))
         } else {
             let turn = team.turns.lock().expect("turns").pop_front();
             turn.expect("nobody should ask an agent any more")
@@ -386,6 +406,8 @@ impl StepRunner for Crew {
         assert!(is_reading || job.rights == Rights::Write);
         let jobs = if is_check {
             &team.check_jobs
+        } else if is_judge {
+            &team.judge_jobs
         } else {
             &team.jobs
         };
@@ -397,7 +419,7 @@ impl StepRunner for Crew {
         let mut truth = self.world.truth();
         let folder = truth.folders.get_mut(branch).expect("a folder");
         let seen = (branch.to_string(), folder.files.clone());
-        if !is_check {
+        if !is_check && !is_judge {
             team.seen.lock().expect("seen").push(seen);
         }
         folder.files = folder.files.replace(turn.removes, "") + turn.adds;

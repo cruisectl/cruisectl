@@ -21,7 +21,8 @@ use super::people::Heard;
 use super::questions::{Question, Questions};
 use crate::domain::proof::CriterionId;
 use crate::domain::review::{
-    About, AiFinding, Decision, FindingState, LeftOut, Place, Reply, ReviewAnswer, Said, Weight,
+    About, AiFinding, Decision, FindingPlace, FindingState, LeftOut, Reply, ReviewAnswer, Said,
+    Weight,
 };
 use crate::domain::work::{
     Answer, AskedPoint, Dispute, Echo, FindingId, FixAnswers, Hold, Need, Open, PersonsAnswers,
@@ -67,7 +68,7 @@ const IS_GONE: &str = "The reviewer doesn't see this any more, so nothing was ch
 #[derive(Clone, PartialEq, Eq)]
 pub(super) struct Comment {
     pub id: RemarkId,
-    pub place: Option<Place>,
+    pub place: Option<FindingPlace>,
     /// `None` if nobody could read them.
     pub words: Option<Said>,
     /// Which text of it these are. `None` if it isn't there.

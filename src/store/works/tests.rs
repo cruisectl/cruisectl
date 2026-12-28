@@ -100,6 +100,8 @@ fn full() -> Work {
             is_retitled: false,
             lost: 0,
             more: 1,
+            rounds: 0,
+            is_round_due: false,
         },
         ..queued(1)
     }
@@ -379,6 +381,23 @@ fn is_about_lost(hold: &Hold) -> bool {
     matches!(hold, Hold::Needs(Need::LinesLost { .. }))
 }
 
+fn is_about_checks(hold: &Hold) -> bool {
+    matches!(hold, Hold::Needs(Need::ChecksOpen(_) | Need::ChecksUnread))
+}
+
+/// The questions about how the criteria will be checked.
+fn works_about_checks() -> impl Iterator<Item = SavedWork> {
+    let asking = holds().into_iter().filter(is_about_checks).zip(120..);
+    asking.map(|(hold, number)| SavedWork {
+        work: Work {
+            phase: Phase::Doing(Step::Agree),
+            hold: Some(hold),
+            ..queued(number)
+        },
+        beside: Beside::default(),
+    })
+}
+
 fn is_about_story(hold: &Hold) -> bool {
     matches!(hold, Hold::Needs(Need::NotReady(_) | Need::NotChecked(_)))
 }
@@ -435,6 +454,21 @@ fn works_with_title() -> [SavedWork; 2] {
     [retitled, knows_checks]
 }
 
+/// One that also counts the rounds from before the user allowed more.
+fn work_with_rounds() -> SavedWork {
+    SavedWork {
+        work: Work {
+            phase: Phase::Checking,
+            counts: Counts {
+                rounds: 4,
+                ..Counts::default()
+            },
+            ..queued(402)
+        },
+        beside: Beside::default(),
+    }
+}
+
 /// Every phase and every kind of question.
 pub fn saved_works() -> Vec<SavedWork> {
     let first = SavedWork {
@@ -468,7 +502,8 @@ pub fn saved_works() -> Vec<SavedWork> {
     let about_copilot = Hold::Needs(Need::WaitedTooLong(Why::CopilotReview));
     let is_later = |hold: &Hold| {
         let is_alone = is_about_price(hold) || is_elsewhere(hold);
-        is_about_story(hold) || is_alone || is_about_lost(hold) || *hold == about_copilot
+        let is_alone = is_alone || is_about_checks(hold) || is_about_lost(hold);
+        is_about_story(hold) || is_alone || *hold == about_copilot
     };
     let others = holds().into_iter().filter(|hold| !is_later(hold));
     let (new, old): (Vec<Hold>, Vec<Hold>) = others.partition(is_new);
@@ -523,10 +558,12 @@ pub fn saved_works() -> Vec<SavedWork> {
         without_price(),
         failed_elsewhere(),
         with_note(),
-        without_lost_lines(),
-        with_agreed_loss(),
+        work_with_rounds(),
     ];
-    works.chain(last).collect()
+    let works = works.chain(last).chain(works_about_checks());
+    works
+        .chain([without_lost_lines(), with_agreed_loss()])
+        .collect()
 }
 
 /// How a check can end, and a plan that needs another one.
@@ -539,6 +576,22 @@ fn ended_checks() -> [(Step, Yield); 3] {
         (Step::Readiness, Yield::Judged(unclear)),
         (Step::Readiness, Yield::NotJudged("no answer".into())),
         (Step::Plan, Yield::Outdated),
+    ]
+}
+
+/// What can be left to do about the checks for the criteria.
+fn ends_about_checks() -> [(Step, Yield); 7] {
+    let plan = Yield::PlanWithChecks("First the form".into());
+    let list = crate::domain::agreed::Agreed::of(&["Visa works".into()]);
+    let judged = |left| (Step::Agree, Yield::Checks(left));
+    [
+        (Step::Plan, plan),
+        judged(ChecksLeft::Reply),
+        judged(ChecksLeft::Plan),
+        judged(ChecksLeft::Nothing),
+        judged(ChecksLeft::Unread),
+        (Step::Reply, Yield::Checks(ChecksLeft::Reading)),
+        (Step::Reply, Yield::Checks(ChecksLeft::Decision(list))),
     ]
 }
 
@@ -653,8 +706,8 @@ pub fn step_lines() -> Vec<StepLine> {
             lines: None,
         }],
     };
-    let new = [told_fix(), (Step::Commit, lacks), (Step::Commit, without)];
-    let later = later.chain(new);
+    let later = later.chain([told_fix()]).chain(ends_about_checks());
+    let later = later.chain([(Step::Commit, lacks), (Step::Commit, without)]);
     let later = later.map(|(step, result)| done(step, result));
     let lines = steps
         .into_iter()
@@ -1022,7 +1075,9 @@ fn what_a_step_gives_besides_is_saved_with_its_end() {
     ];
 
     let lines = &step_lines()[..2];
-    store.save_work_with(&saved, lines, &both).expect("save");
+    store
+        .save_work_with(&saved, lines, &both, None)
+        .expect("save");
 
     let id = saved.work.id;
     assert_eq!(

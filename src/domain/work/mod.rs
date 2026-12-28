@@ -7,7 +7,8 @@
 //!
 //! What an agent says is only shown. It can end in a question to the user, but
 //! nothing goes on because of it. The one exception: it can reject a comment of
-//! an AI with a reason, which the user sees.
+//! an AI with a reason, which the user sees. How the criteria of a story get checked is
+//! settled between two agents, and what they leave open is a question too.
 //!
 //! # What the engine promises
 //!
@@ -49,12 +50,13 @@
 //! - A [`Tree`] is made in the same way each time, from all files that a commit
 //!   would take. So the tested files have the ID of the commit made from them.
 //!   If a new version makes it in another way, every folder looks changed.
-//! - `Readiness`, `Plan` and `Review` only read.
+//! - `Readiness`, `Plan`, `Agree`, `Reply` and `Review` only read.
 //! - A review reads `before.head`, which is the pushed commit.
 //! - The facts are from after the last push, and `findings` is `None` until our
 //!   review of exactly that commit has been read.
 
 mod accidents;
+mod agree;
 mod copilot;
 mod ended;
 mod event;
@@ -97,6 +99,7 @@ use uuid::Uuid;
 use super::StoryKey;
 pub use super::weakened::WeakId;
 
+pub use agree::ChecksLeft;
 pub(super) use copilot::is_about_copilot;
 pub use copilot::{COPILOT_NOT_IN_SETTINGS, Copilot, CopilotPart, CopilotView, Refusal};
 pub use event::{Event, Facts, FirstError, Found, Next, Order, Told, Wish};
@@ -135,7 +138,8 @@ pub use settle::{
 };
 pub use state::{Attempt, Counts, KnownCheck, Phase, Reruns, RoundMark, Work};
 pub use step::{
-    Before, Conversation, LimitKind, Merged, Spent, Step, StepEnd, StepRecord, Tree, Yield,
+    Before, Conversation, LimitKind, Merged, PriceBefore, Spent, Step, StepEnd, StepRecord, Tree,
+    Yield,
 };
 
 pub use title::refusing_title;

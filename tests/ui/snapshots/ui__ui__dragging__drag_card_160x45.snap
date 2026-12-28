@@ -2,9 +2,7 @@
 source: tests/ui/dragging.rs
 expression: ui.text()
 ---
-  DEMO    Sprint 42   4 days left                                                                                            6 need you   2 working   1 waiting
- My work  Board  Backlog  Pipelines  Agents  Log                                                                                                 synced 20s ago
- Esc Cancel
+ My work 6 [Board] Backlog  Pipelines  Agents 2  Log                                                                              DEMO   Sprint 42, 4 days left
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  [To Do 3]                             │  In Progress 3                         │  In Review 3                          │  Done 1
                                        │                                        │ ═ Here ══════════════════════════════ │
@@ -46,4 +44,6 @@ expression: ui.text()
                                        │                                        │                                       │
                                        │                                        │                                       │
                                        │                                        │                                       │
+                                       │                                        │                                       │
  PAY-155 goes to In Review.
+ Esc Cancel                                                                                                                                     synced just now

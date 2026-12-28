@@ -157,7 +157,7 @@ impl Prompt {
     fn other_matches(&self) -> Vec<&'static str> {
         let mut matches = self.matches();
         // The whole list is long, so it has only the short form of "quit" and not
-        // the help, whose key is always at the top.
+        // the help, whose key is always in the last line.
         let hidden: &[&str] = if self.text().is_empty() {
             &["help", "quit"]
         } else {

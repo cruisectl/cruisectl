@@ -4,6 +4,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use super::{LeftWithout, LimitKind, LostFile, Noted, Picked, Step};
+use crate::domain::agreed::Agreed;
 use crate::domain::weakened::WeakId;
 use crate::domain::{Gap, PrId, ReadyAnswer, RemarkId, Sha};
 
@@ -69,6 +70,11 @@ pub enum Need {
     NotReady(ReadyAnswer),
     /// Why nobody could tell whether the story is ready.
     NotChecked(String),
+    /// The agents don't agree how to check the criteria of the story, or couldn't say it. This
+    /// is the list as the user has to see it.
+    ChecksOpen(Agreed),
+    /// This version can't read how they will be checked.
+    ChecksUnread,
     StepFailed {
         step: Step,
         #[serde(default)]

@@ -363,6 +363,11 @@ const PLACES: &[Place] = &[
     ("an engine that starts", starting),
     ("a late engine", with_a_late_engine),
     ("an agent in the list", on_running_agent),
+    (
+        "a report",
+        || super::report::showing(super::report::facts()),
+    ),
+    ("a report that isn't here yet", || at(":report", data())),
 ];
 
 /// The hidden parts of the window don't matter for what is possible.
@@ -494,7 +499,7 @@ fn every_entry_does_what_its_key_does() {
 
 #[test]
 fn every_possible_entry_does_what_its_key_does_in_lists() {
-    for place in [1, 4, 6, 7, 8, 10] {
+    for place in [1, 4, 6, 7, 8, 10, PLACES.len() - 2] {
         check_like_the_key(&PLACES[place], false);
     }
 }
@@ -606,7 +611,8 @@ fn what_the_hints_offer_is_possible() {
         ui.key(SPACE);
         ui.size = (200, 230);
         let all = entries(&ui);
-        for offer in &offers {
+        // The menu doesn't list itself.
+        for offer in offers.iter().filter(|offer| *offer != "Space Menu") {
             let (keys, _) = split(offer);
             let entry = all.iter().find(|entry| entry.keys == keys.trim());
             // The key for a new start stands for another one.
@@ -861,7 +867,7 @@ fn each_impossible_entry_says_why_in_a_story_and_a_pull_request() {
             ("2", None),
             ("R", None),
             ("c", None),
-            ("]c", Some("only in the Changes tab")),
+            (")", Some("only in the Changes tab")),
         ],
     );
     let without_pr: Reasons = (
@@ -1316,7 +1322,7 @@ fn the_chosen_row_stays_in_view_above_it() {
         assert!(!row.trim().is_empty(), "{command}\n{before}");
         ui.key(SPACE);
         let lines = ui.lines();
-        let above = lines[4..top(&ui)].join("\n");
+        let above = lines[2..top(&ui)].join("\n");
         assert!(above.contains(row[2..].trim()), "{command}\n{}", ui.text());
         assert!(!above.contains('▌'), "one cursor is enough\n{above}");
         ui.key(ESC);
@@ -1332,7 +1338,7 @@ fn the_whole_chosen_card_stays_in_view() {
     let place = ui.app.chosen_place().expect("a card");
     let title = ui.lines().swap_remove(usize::from(place.y) + 1);
     ui.key(SPACE);
-    let above = ui.lines()[4..top(&ui)].join("\n");
+    let above = ui.lines()[2..top(&ui)].join("\n");
     assert!(above.contains(title.trim()), "{title}\n{}", ui.text());
 }
 
@@ -1350,7 +1356,7 @@ fn a_long_row_is_whole_above_it() {
     ui.keys("G");
     assert!(ui.shows("end of it"), "{}", ui.text());
     ui.key(SPACE);
-    let above = ui.lines()[4..top(&ui)].join("\n");
+    let above = ui.lines()[2..top(&ui)].join("\n");
     assert!(above.contains("end of it"), "{}", ui.text());
     assert!(above.contains("PAY-19 "), "{}", ui.text());
 }
@@ -1394,7 +1400,7 @@ fn check_long_card(size: (u16, u16), rows: usize) {
         .collect();
     assert_eq!(card.len(), rows, "{card:?}\n{}", ui.text());
     ui.key(SPACE);
-    let above: Vec<_> = ui.lines()[4..top(&ui)].iter().map(of_column).collect();
+    let above: Vec<_> = ui.lines()[2..top(&ui)].iter().map(of_column).collect();
     let end = &above[above.len() - card.len()..];
     assert_eq!(end, card, "{}", ui.text());
 }
@@ -1412,7 +1418,7 @@ fn a_line_of_a_terminal_stays_in_view_above_it() {
     let line = open.ui.lines().swap_remove(usize::from(place.y));
     assert!(usize::from(place.y) > 12, "{}", open.ui.text());
     open.ui.key(SPACE);
-    let above = open.ui.lines()[3..top(&open.ui)].join("\n");
+    let above = open.ui.lines()[2..top(&open.ui)].join("\n");
     assert!(above.contains(line.trim()), "{line}\n{}", open.ui.text());
 }
 
@@ -1450,7 +1456,7 @@ fn panes_stay_where_they_are() {
     split.ui.key(SPACE);
     let top = top(&split.ui);
     assert!(usize::from(cursor.y) > top, "{}", before.join("\n"));
-    assert_eq!(split.ui.lines()[3..top], before[3..top]);
+    assert_eq!(split.ui.lines()[1..top], before[1..top]);
 }
 
 /// Else it would draw everything anew, twice.
@@ -1463,7 +1469,7 @@ fn a_program_keeps_its_size_below_the_menu() {
     let told = open.ui.app.on_tick(now());
     let is_size = |effect: &Effect| format!("{effect:?}").contains("Resize");
     assert!(!told.iter().any(is_size), "{told:?}");
-    assert_eq!(open.ui.lines()[3..8], above[3..8]);
+    assert_eq!(open.ui.lines()[1..8], above[1..8]);
 }
 
 #[test]
@@ -1494,12 +1500,19 @@ fn your_own_keys_are_shown() {
 }
 
 #[test]
+fn a_report_that_isnt_here_yet_is_no_first_day() {
+    let all = listed(at(":report", data()));
+    for keys in [":report save", "y", "h", "l", "Tab"] {
+        let entry = all.iter().find(|entry| entry.keys == keys);
+        let why = entry.expect("an entry").why.as_deref();
+        assert_eq!(why, Some("the report isn't here yet"), "{keys}");
+    }
+}
+
+#[test]
 fn what_does_nothing_yet_is_left_out() {
     let all = listed(open(":board", real_snapshot()));
-    assert!(!texts(&all).contains(&"Change status"));
-    for keys in ["m", ":report", ":demo"] {
-        assert!(all.iter().all(|entry| entry.keys != keys), "{keys}");
-    }
+    assert!(all.iter().all(|entry| entry.keys != ":demo"));
     // It is open already.
     assert!(all.iter().all(|entry| entry.keys != "Space"));
 }
@@ -1655,7 +1668,7 @@ fn the_chosen_row_stays_in_view_above_a_long_message() {
         ui.key(SPACE);
         ui.app
             .on_message(failed(1, &"Something went wrong. ".repeat(times)));
-        let above = ui.lines()[4..top(&ui)].join("\n");
+        let above = ui.lines()[2..top(&ui)].join("\n");
         let is_there = above.contains(row[2..].trim());
         assert!(above.is_empty() || is_there, "{times}\n{}", ui.text());
     }
@@ -1940,7 +1953,9 @@ fn no_entry_says_something_else_than_the_hint() {
             let first = what.split_whitespace().next().expect("a word");
             // On an own pull request, the form is only for a comment.
             let is_own = (what, &*text) == ("Review", "comment on the code");
-            let is_same = text.contains(&first.to_lowercase()) || is_own;
+            // The next step can say why.
+            let is_step = (what, &*text) == ("Give your review", "approve the code");
+            let is_same = text.contains(&first.to_lowercase()) || is_own || is_step;
             assert!(is_same, "{name}: {offer} {entry:?}");
         }
     });

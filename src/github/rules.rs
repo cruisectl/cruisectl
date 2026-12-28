@@ -3,8 +3,8 @@
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use super::answer::{GitHubAnswer, Missing};
 use super::error::{Failed, NOT_IN_PLAN, unreadable};
-use super::found::{Found, Missing};
 use super::prs::Answer;
 use super::reader::Reader;
 use crate::domain::{MergeMethod, Required, Rule};
@@ -21,7 +21,7 @@ pub(super) const METHODS: [(MergeMethod, &str); 3] = [
 
 /// These rules say who may change a branch and what its commits look like. None of
 /// them waits for something to run.
-const ABOUT_NO_CHECK: [&str; 16] = [
+pub(super) const ABOUT_NO_CHECK: [&str; 16] = [
     "branch_name_pattern",
     "commit_author_email_pattern",
     "commit_message_pattern",
@@ -93,9 +93,9 @@ struct Protection {
 
 /// A rule of a ruleset. What it wants depends on its kind.
 #[derive(Clone, Debug, Deserialize)]
-struct Raw {
+pub(super) struct Raw {
     #[serde(rename = "type")]
-    kind: String,
+    pub kind: String,
     #[serde(default)]
     parameters: Value,
 }
@@ -122,7 +122,7 @@ struct OfCheck {
 }
 
 impl Rules {
-    fn wants(&mut self, name: String, app: Option<u64>) {
+    pub fn wants(&mut self, name: String, app: Option<u64>) {
         let required = Required { name, app };
         if !self.required.contains(&required) {
             self.required.push(required);
@@ -143,7 +143,7 @@ impl Rules {
         }
     }
 
-    fn add(&mut self, raw: Raw) -> Result<(), Failed> {
+    pub fn add(&mut self, raw: Raw) -> Result<(), Failed> {
         match raw.kind.as_str() {
             "required_status_checks" => {
                 let of: OfChecks = parameters(raw)?;
@@ -193,20 +193,38 @@ fn parameters<T: serde::de::DeserializeOwned>(raw: Raw) -> Result<T, Failed> {
     serde_json::from_value(raw.parameters).map_err(|_| unreadable())
 }
 
+/// What all rulesets together ask for.
+#[derive(Debug, Default)]
+pub(super) struct Rulesets {
+    pub rules: Vec<Raw>,
+    /// What GitHub says if the plan of the repo has none.
+    pub not_in_plan: Option<String>,
+}
+
+pub(super) async fn rulesets(on: &Reader, repo: &str, branch: &str) -> Result<Rulesets, Failed> {
+    let (owner, name) = repo.split_once('/').unwrap_or((repo, ""));
+    let parts = ["repos", owner, name, "rules", "branches", branch];
+    match on.pages::<Raw>(&parts, &[], MOST_RULES).await {
+        Ok(GitHubAnswer::Whole(rules)) => Ok(Rulesets {
+            rules,
+            not_in_plan: None,
+        }),
+        Ok(GitHubAnswer::Part(..)) => Err(unreadable()),
+        // The older protection can be there all the same.
+        Err(Failed::Refused(words)) if words.starts_with(NOT_IN_PLAN) => Ok(Rulesets {
+            rules: Vec::new(),
+            not_in_plan: Some(words),
+        }),
+        Err(error) => Err(error),
+    }
+}
+
 /// If one of the two kinds can't be read, nobody knows what is asked for.
 pub(super) async fn read(on: &Reader, repo: &str, branch: &str) -> Result<Rules, Failed> {
     let (owner, name) = repo.split_once('/').unwrap_or((repo, ""));
     let mut rules = Rules::default();
-    let parts = ["repos", owner, name, "rules", "branches", branch];
-    match on.pages::<Raw>(&parts, &[], MOST_RULES).await {
-        Ok(Found::Whole(all)) => {
-            for raw in all {
-                rules.add(raw)?;
-            }
-        }
-        Ok(Found::Part(..)) => return Err(unreadable()),
-        Err(Failed::Refused(words)) if words.starts_with(NOT_IN_PLAN) => {}
-        Err(error) => return Err(error),
+    for raw in rulesets(on, repo, branch).await?.rules {
+        rules.add(raw)?;
     }
     let branch = format!("refs/heads/{branch}");
     let variables = json!({"owner": owner, "name": name, "branch": branch});

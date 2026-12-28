@@ -13,7 +13,7 @@ use super::*;
 use crate::domain::fixtures::{alex, at};
 use crate::domain::proof::CriterionId;
 use crate::domain::review::{
-    About, Decision, FindingState, Found, LeftOut, Place, Reply, Said, Weight,
+    About, Decision, FindingPlace, FindingState, LeftOut, PlaceFound, Reply, Said, Weight,
 };
 use crate::domain::work::{FindingId, LostPlace, LostWhat};
 use crate::domain::{
@@ -313,10 +313,10 @@ fn finding(id: &str, words: &str) -> AiFinding {
         id: FindingId(id.into()),
         about: About::Code,
         criterion: None,
-        place: Some(Place {
+        place: Some(FindingPlace {
             path: "src/pay.rs".into(),
             line: Some(8),
-            found: Found::Yes,
+            found: PlaceFound::Yes,
         }),
         words: said(words),
         weight: Weight::High,

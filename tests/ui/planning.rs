@@ -145,7 +145,7 @@ fn actions_without_permission_are_not_offered() {
             let mut ui = open(":backlog", data);
             ui.size = (200, 24);
             go_to(&mut ui, "PAY-160");
-            let hints = ui.lines().swap_remove(2);
+            let hints = ui.hints();
             assert_eq!(hints.contains(hint), is_offered, "{hints}");
         }
 

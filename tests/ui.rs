@@ -12,6 +12,7 @@ mod ui {
     mod busy;
     mod changes;
     mod choosing;
+    mod choosing_columns;
     mod choosing_looks;
     mod choosing_sprints;
     mod chosen_row;
@@ -44,6 +45,7 @@ mod ui {
     mod failing;
     mod failing_care;
     mod first_tab;
+    mod foot;
     mod frame;
     mod giving_comments;
     mod going_on;
@@ -88,6 +90,7 @@ mod ui {
     mod ready;
     mod ready_many;
     mod refreshing;
+    mod report;
     mod reviewing;
     mod reviewing_team;
     mod runs;
