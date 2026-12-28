@@ -6,7 +6,7 @@ use super::*;
 use crate::ai::{Choice, Program};
 use crate::domain::samples;
 use crate::domain::weakened::{ControlFile, Controls};
-use crate::engine::works::words::limits_of;
+use crate::engine::works::words::{cannot, limits_of};
 
 /// The message of a commit for the story of the tests.
 fn plan() -> Plan {
@@ -137,6 +137,13 @@ async fn cannot_is_a_question_not_a_pr() {
     assert_eq!(hold, gave_up("The service has no such call."));
     assert_nothing_is_out(&stage);
     assert_eq!(commits(&stage), 1);
+}
+
+#[test]
+fn a_question_is_only_cut_if_it_is_too_long() {
+    let asked = |length| cannot(&json!({ "cannot": "é".repeat(length) }));
+    assert_eq!(asked(4_000), Some("é".repeat(4_000)));
+    assert_eq!(asked(4_001), Some("é".repeat(4_000) + "…"));
 }
 
 /// The answer of the user reaches the agent, in the same conversation.
