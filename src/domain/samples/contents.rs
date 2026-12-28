@@ -280,6 +280,8 @@ fn waiting_merges() -> impl Iterator<Item = Content> {
             path: "/data/works/shop/pay/feat~card".into(),
             stage,
             files: one_name("src/tax.rs"),
+            commits: 2,
+            in_the_way: (stage == MergeStage::InConflict).then(|| "Another Git works.".into()),
         })
     });
     waiting.into_iter().chain([None]).map(Content::HalfMerge)
@@ -299,19 +301,22 @@ pub fn merge_ends() -> [MergeEnd; 3] {
 pub fn ended_merges() -> [MergeEnded; 3] {
     let path = || "/data/works/shop/pay/feat~card".to_string();
     let late = || LateInMerge {
-        taken_back: Some(sha()),
+        taken_back: vec![sha()],
         rescued: one_name("src/tax.rs.rescued"),
     };
     [
         MergeEnded::Undone(UndoneMerge {
             path: path(),
             to: sha(),
-            kept: Some(sha()),
+            kept: vec![sha()],
+            commits: 2,
+            is_agent_aside: true,
             left_out: one_name(".env"),
             late: late(),
         }),
         MergeEnded::Forgotten(ForgottenMerge {
             path: path(),
+            kept: vec![sha()],
             late: late(),
         }),
         MergeEnded::Asks {
@@ -321,6 +326,7 @@ pub fn ended_merges() -> [MergeEnded; 3] {
                     first: vec![lost_change(LostWhat::Lines)],
                     total: 1,
                 },
+                uncommitted: one_name("src/total.rs"),
             },
             mark: MergeMark("5f70bf18".into()),
         },

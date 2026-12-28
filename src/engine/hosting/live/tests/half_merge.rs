@@ -57,8 +57,9 @@ impl OneMerge {
 fn done() -> MergeEnded {
     MergeEnded::Forgotten(ForgottenMerge {
         path: "/works/billing".into(),
+        kept: vec![],
         late: LateInMerge {
-            taken_back: None,
+            taken_back: vec![],
             rescued: FirstOf {
                 first: Vec::new(),
                 total: 0,
@@ -162,17 +163,24 @@ async fn no_agent_starts_while_a_merge_ends() {
         merge.has_begun.notified().await;
         let answer = stage.begin_with(seen).await;
         let outcome = stage.hand_over(BRANCH).await;
+        let second = stage.engine.end_merge(&at, &MergeEnd::Undo).await;
         // A window says so before it stops the engine.
         assert!(stage.snapshot().is_at_work);
         merge.go_on.notify_one();
-        (answer, outcome)
+        (answer, outcome, second)
     };
 
     let ending = stage.engine.end_merge(&at, &MergeEnd::Undo);
-    let (ended, (answer, outcome)) = tokio::join!(ending, meanwhile);
+    let (ended, (answer, outcome, second)) = tokio::join!(ending, meanwhile);
 
     assert_eq!(ended, Ok(done()));
-    assert!(matches!(answer, AgentAnswer::Failed(_)), "{answer:?}");
+    let busy = "Something else that you have asked for is still under way on ";
+    let AgentAnswer::Failed(why) = answer else {
+        panic!("no agent may start: {answer:?}");
+    };
+    assert!(why.starts_with(busy), "{why}");
+    let why = "the branch feat/PAY-155. Try again in a moment.";
+    assert_eq!(second, Err(format!("{busy}{why}")));
     assert!(matches!(outcome, ActionOutcome::Failed(_)), "{outcome:?}");
     stage.stop().await;
 }

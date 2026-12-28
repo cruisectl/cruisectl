@@ -4,7 +4,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use super::finish::in_conflict;
-use super::story::Story;
+use super::story::{Story, only};
 use super::world::has_sandbox;
 use crate::git::{Agreed, Commit, GitError, Kept, MainMerged, Refused};
 
@@ -39,13 +39,14 @@ async fn nothing_is_undone_without_a_rescue() {
     assert_eq!((story.read("added.rs"), story.read("new.rs")), (None, None));
     assert_eq!(story.status(), "?? .env", "it was never in the commit");
     assert_eq!(story.read("run.log").as_deref(), Some("ignored\n"));
-    let kept = undone.kept.expect("kept");
+    let kept = only(undone.kept);
     assert_eq!(story.tree_of(&kept), before);
     let work = story.git(&["show", &format!("{kept}:total.rs")]);
     assert_eq!(work, "hours of work");
     let names = story.git(&["for-each-ref", "--format=%(objectname)", "refs/agent"]);
     assert_eq!(names, kept.to_string());
     assert_eq!(undone.left_out, [PathBuf::from(".env")]);
+    assert_eq!((undone.commits, undone.is_agent_aside), (0, false));
 
     // The user is asked before that goes with the work folder.
     fs::remove_file(story.path(".env")).expect("delete");
@@ -120,7 +121,7 @@ async fn commits_in_a_half_merge_are_kept_and_do_not_come_back() {
 
         assert_eq!((&undone.to, &story.head()), (&ours, &ours));
         assert_eq!(story.status(), "");
-        let kept = undone.kept.expect("kept").to_string();
+        let kept = only(undone.kept).to_string();
         let work = story.git(&["show", &format!("{kept}:total.rs")]);
         assert_eq!(work, format!("solved {is_taken_over}"));
         if is_taken_over {
@@ -128,6 +129,7 @@ async fn commits_in_a_half_merge_are_kept_and_do_not_come_back() {
         }
         let folders = &story.world.folders;
         assert!(!folders.old_agents().await.expect("old").entries.is_empty());
+        assert!(undone.is_agent_aside);
         let none = story.try_commit(&ours).await.expect("commit");
         assert_eq!(none.commit, None, "it doesn't come back");
         let main = folders.store().tip("main").await.expect("tip");
@@ -146,7 +148,7 @@ async fn a_file_that_main_deleted_and_the_agent_ignores_is_kept() {
     let undone = story.world.folders.undo_merge(&story.folder).await;
 
     // Git knew it before the merge, so it counts as a change and is kept.
-    let kept = undone.expect("undo").expect("undone").kept.expect("kept");
+    let kept = only(undone.expect("undo").expect("undone").kept);
     let work = story.git(&["show", &format!("{kept}:old.rs")]);
     assert_eq!(work, "another");
     assert_eq!(story.read("old.rs").as_deref(), Some("old\n"));
@@ -175,7 +177,7 @@ async fn what_the_user_staged_is_kept_too() {
 
     let undone = story.undo().await.expect("undone");
 
-    let kept = undone.kept.expect("kept");
+    let kept = only(undone.kept);
     assert_eq!(
         story.git(&["show", &format!("{kept}^2:total.rs")]),
         "staged"
@@ -211,7 +213,7 @@ async fn nothing_that_is_kept_gets_into_the_store() {
     let kept = story.world.folders.keep_open_changes(&story.folder).await;
     let kept = kept.expect("keep").commit.expect("a commit");
     story.write("more.rs", "and more\n");
-    let undone = story.undo().await.expect("undone").kept.expect("kept");
+    let undone = only(story.undo().await.expect("undone").kept);
 
     for commit in [kept, undone] {
         let object = format!("{commit}^{{commit}}");
@@ -248,6 +250,93 @@ async fn commits_that_are_pushed_are_not_undone() {
     assert_eq!(undone, Err(GitError::Refused(Refused::Pushed)));
 }
 
+/// Our store hears of such a push only with the next fetch.
+#[tokio::test]
+async fn commits_that_the_user_has_pushed_from_the_folder_are_not_undone() {
+    for target in ["HEAD", "HEAD:refs/heads/another"] {
+        let (story, _) = half().await;
+        story.write("total.rs", "solved\n");
+        story.git(&["commit", "--quiet", "--all", "-m", "solved"]);
+        let commit = story.head();
+        story.git(&["push", "--quiet", "origin", target]);
+
+        let undone = story.world.folders.undo_merge(&story.folder).await;
+
+        assert_eq!(undone, Err(GitError::Refused(Refused::Pushed)), "{target}");
+        assert_eq!(story.head(), commit);
+    }
+}
+
+/// Its commits are at the remote, but nobody has made them here.
+#[tokio::test]
+async fn a_newer_main_that_the_user_has_merged_does_not_stop_an_undo() {
+    for store_knows in [false, true] {
+        let (story, ours) = half().await;
+        story.world.write("repo/newer.rs", "newer\n");
+        story.world.git_in("repo", &["add", "."]);
+        story
+            .world
+            .git_in("repo", &["commit", "--quiet", "-m", "newer"]);
+        story
+            .world
+            .git_in("repo", &["push", "--quiet", "origin", "main"]);
+        story.git(&["stash", "--quiet", "--include-untracked"]);
+        // Without its name, Git doesn't note in the folder where that main is.
+        let remote = story.world.path("remote").display().to_string();
+        let from = if store_knows { &*remote } else { "origin" };
+        story.git(&["fetch", "--quiet", from, "main"]);
+        let words = [
+            "merge",
+            "--quiet",
+            "-s",
+            "ours",
+            "-m",
+            "by hand",
+            "FETCH_HEAD",
+        ];
+        story.git(&words);
+        if store_knows {
+            story.world.folders.store().fetch().await.expect("fetch");
+        }
+
+        let looked = story.world.folders.look_at_merge(&story.folder).await;
+        let undone = story.undo().await.expect("undone");
+
+        assert_eq!(looked.expect("a look").expect("it waits").commits, 1);
+        assert_eq!((undone.commits, undone.to), (1, ours));
+    }
+}
+
+#[tokio::test]
+async fn an_undo_says_how_many_commits_the_branch_loses() {
+    let (story, ours) = half().await;
+    for name in ["one.rs", "two.rs"] {
+        story.write(name, "mine\n");
+        story.git(&["add", name]);
+        story.git(&["commit", "--quiet", "-m", name]);
+    }
+    let last = story.head();
+
+    let looked = story.world.folders.look_at_merge(&story.folder).await;
+    let undone = story.undo().await.expect("undone");
+
+    assert_eq!(looked.expect("a look").expect("it waits").commits, 2);
+    assert_eq!((undone.commits, &undone.to), (2, &ours));
+    let kept = only(undone.kept);
+    story.git(&["merge-base", "--is-ancestor", last.as_str(), kept.as_str()]);
+}
+
+#[tokio::test]
+async fn a_folder_that_we_cannot_trust_is_not_looked_at() {
+    let (story, _) = half().await;
+    story.write(".git/reftable/tables.list", "");
+
+    let looked = story.world.folders.look_at_merge(&story.folder).await;
+
+    let changed = GitError::Changed(story.folder.path().to_path_buf());
+    assert_eq!(looked, Err(changed));
+}
+
 /// The user takes back their last commit first, and then the merge.
 #[tokio::test]
 async fn a_commit_that_was_taken_back_is_kept_by_an_undo() {
@@ -258,7 +347,7 @@ async fn a_commit_that_was_taken_back_is_kept_by_an_undo() {
         let undone = story.undo().await.expect("undone");
 
         assert_eq!(undone.to, story.head());
-        assert_eq!(undone.taken_back, Some(ours.clone()));
+        assert_eq!(undone.taken_back, [ours.clone()]);
         assert_eq!(story.read("mine.rs"), None);
         let contains = format!("--contains={ours}");
         let names = story.git(&["for-each-ref", &contains]);
@@ -279,5 +368,5 @@ async fn a_look_at_a_half_merge_waits_for_nobody_and_changes_nothing() {
 
     drop(lock);
     assert!(matches!(looked, Ok(Some(_))), "{looked:?}");
-    assert_eq!(looked, half);
+    assert_eq!(looked.map(|look| look.map(|look| look.half)), half);
 }

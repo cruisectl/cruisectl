@@ -14,10 +14,9 @@ use crate::domain::half_merge::{
 };
 use crate::domain::put_aside::FirstOf;
 use crate::domain::work::{LostChange, LostSeal, cut_to_room};
+use crate::engine::hosting::shown::whole;
 use crate::engine::works::{Failure, make_safe};
-use crate::git::{
-    Commit, GitError, HalfMerge, MarkedFile, Refused, StillOpen, WorkFolder, WorkFolders,
-};
+use crate::git::{Commit, GitError, HalfMerge, Refused, StillOpen, WorkFolder, WorkFolders};
 
 pub(super) const NONE_WAITS: &str = "No merge of the main branch waits here any more, so nothing \
      was changed";
@@ -36,11 +35,13 @@ pub trait HalfMerges: Send + Sync {
 impl HalfMerges for GitFolders {
     async fn waiting(&self, at: &MergeAt) -> Result<Option<WaitingMerge>, Failure> {
         let (folders, folder) = self.merge_folder(at).await?;
-        let half = folders.look_at_merge(&folder).await.map_err(failed)?;
-        Ok(half.map(|half| WaitingMerge {
+        let look = folders.look_at_merge(&folder).await.map_err(failed)?;
+        Ok(look.map(|look| WaitingMerge {
             path: shown(folder.path()),
-            stage: stage(&half),
-            files: paths(&half.files),
+            stage: stage(&look.half),
+            files: paths(&look.half.files),
+            commits: look.commits,
+            in_the_way: look.in_the_way.map(|error| whole(&failed(error))),
         }))
     }
 
@@ -77,9 +78,11 @@ async fn undo(folders: &WorkFolders, folder: &WorkFolder) -> Result<MergeEnded, 
     Ok(MergeEnded::Undone(UndoneMerge {
         path: shown(folder.path()),
         to: sha(&undone.to),
-        kept: undone.kept.as_ref().map(sha),
+        kept: undone.kept.iter().map(sha).collect(),
+        commits: undone.commits,
+        is_agent_aside: undone.is_agent_aside,
         left_out: paths(&undone.left_out),
-        late: late(undone.taken_back.as_ref(), &undone.rescued),
+        late: late(&undone.taken_back, &undone.rescued),
     }))
 }
 
@@ -98,7 +101,8 @@ async fn forget(
     match forgotten {
         Ok(Some(forgotten)) => Ok(MergeEnded::Forgotten(ForgottenMerge {
             path: shown(folder.path()),
-            late: late(forgotten.taken_back.as_ref(), &forgotten.rescued),
+            kept: forgotten.kept.iter().map(sha).collect(),
+            late: late(&forgotten.taken_back, &forgotten.rescued),
         })),
         Ok(None) => Err(question(NONE_WAITS)),
         Err(GitError::Refused(Refused::StillOpen(open))) => Ok(MergeEnded::Asks {
@@ -122,26 +126,24 @@ pub(super) fn not_undone(error: GitError) -> Failure {
     failure
 }
 
-fn late(taken_back: Option<&Commit>, rescued: &[PathBuf]) -> LateInMerge {
+fn late(taken_back: &[Commit], rescued: &[PathBuf]) -> LateInMerge {
     LateInMerge {
-        taken_back: taken_back.map(sha),
+        taken_back: taken_back.iter().map(sha).collect(),
         rescued: paths(rescued),
     }
 }
 
 pub(super) fn open_in(open: &StillOpen) -> OpenInMerge {
-    let mut marks: Vec<&MarkedFile> = open.marks.iter().collect();
-    // One on the branch and one in the work folder.
-    marks.dedup_by(|one, other| one.path == other.path);
-    let mut lacking: Vec<LostChange> = lost::changes(&open.lacking);
+    let mut lacking: Vec<LostChange> = lost::changes(&open.files.lacking);
     lacking.iter_mut().for_each(make_safe);
     cut_to_room(&mut lacking);
     OpenInMerge {
-        marks: first_of(&marks, |file| shown(&file.path)),
+        marks: first_of(&open.files.marks, |file| shown(&file.path)),
         lacking: FirstOf {
             first: lacking,
-            total: open.lacking.len(),
+            total: open.files.lacking.len(),
         },
+        uncommitted: first_of(&open.uncommitted(), |path| shown(path)),
     }
 }
 
@@ -150,12 +152,15 @@ pub(super) fn mark(open: &StillOpen) -> MergeMark {
         open.tip.to_string().into_bytes(),
         open.tree.to_string().into_bytes(),
     ];
-    for file in &open.marks {
-        parts.push(file.path.as_os_str().as_encoded_bytes().to_vec());
-        parts.push(file.id.clone().into_bytes());
+    for (place, open) in [("files", &open.files), ("branch", &open.branch)] {
+        parts.push(place.into());
+        for file in &open.marks {
+            parts.push(file.path.as_os_str().as_encoded_bytes().to_vec());
+            parts.push(file.id.clone().into_bytes());
+        }
+        let seals = open.lacking.iter().map(lost::seal);
+        parts.extend(seals.map(|LostSeal(seal)| seal.into_bytes()));
     }
-    let seals = open.lacking.iter().map(lost::seal);
-    parts.extend(seals.map(|LostSeal(seal)| seal.into_bytes()));
     MergeMark(lost::digest(&parts))
 }
 

@@ -189,28 +189,24 @@ fn without_filter(doubts: &[Doubt]) -> String {
 }
 
 fn open_in(open: &StillOpen) -> String {
-    let mut marked: Vec<&Path> = open.marks.iter().map(|file| file.path.as_path()).collect();
+    let mut marked: Vec<&Path> = open.files.marks.iter().map(|file| &*file.path).collect();
     marked.dedup();
-    let files = files_of(&open.lacking);
-    let (marks, lacking) = (
-        listed(marked.iter().copied()),
-        listed(files.iter().copied()),
-    );
+    let lacking = files_of(&open.files.lacking);
     let sentences = [
+        (" There are marks of a conflict in ", marked, "."),
         (
-            format!(" There are marks of a conflict in {marks}."),
-            &marked,
+            " The work folder may lack what main has changed in ",
+            lacking,
+            ". If an undo was cut off, undo it again.",
         ),
-        (
-            format!(
-                " The branch or the work folder may lack what main has changed in {lacking}. If an \
-                 undo was cut off, undo it again."
-            ),
-            &files,
-        ),
+        (" Not committed yet: ", open.uncommitted(), "."),
     ];
-    let sentences = sentences.into_iter().filter(|(_, files)| !files.is_empty());
-    sentences.map(|(sentence, _)| sentence).collect()
+    let sentences = sentences
+        .into_iter()
+        .filter(|(_, files, _)| !files.is_empty());
+    let sentences =
+        sentences.map(|(start, files, end)| format!("{start}{}{end}", listed(files.into_iter())));
+    sentences.collect()
 }
 
 #[cfg(test)]

@@ -228,6 +228,13 @@ impl Story {
     }
 }
 
+/// The one commit that an undo has kept.
+#[track_caller]
+pub fn only(kept: Vec<Commit>) -> Commit {
+    let [commit] = <[Commit; 1]>::try_from(kept).expect("one commit is kept");
+    commit
+}
+
 /// The names of the files alone, each once.
 pub fn files_of(missing: &[MissingChange]) -> Vec<PathBuf> {
     let mut files: Vec<PathBuf> = missing.iter().map(|change| change.path.clone()).collect();

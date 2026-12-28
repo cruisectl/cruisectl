@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use super::finish::in_conflict;
 use super::merge::conflict;
-use super::story::Story;
+use super::story::{Story, only};
 use crate::git::program::Times;
 use crate::git::stops::watch;
 use crate::git::{Commit, GitError, MainMerged, Refused};
@@ -76,7 +76,7 @@ async fn an_undo_keeps_nothing_if_nobody_changed_anything() {
 
     let undone = story.undo().await.expect("undone");
 
-    assert_eq!(undone.kept, None);
+    assert_eq!(undone.kept, []);
     assert_eq!(story.read("old.txt").as_deref(), Some("one\r\ntwo\r\n"));
 }
 
@@ -145,6 +145,7 @@ async fn a_file_that_changes_while_others_are_written_is_not_lost() {
         let undone = story.undo().await.expect("undone");
         let kept = undone
             .kept
+            .last()
             .map(|kept| story.git(&["show", &format!("{kept}:{file}")]));
         let is_there = story.read(file).as_deref() == Some("mine\n");
         assert!(is_there || kept.as_deref() == Some("mine"), "{script}");
@@ -186,7 +187,7 @@ async fn a_file_that_changes_after_it_was_moved_away_is_not_lost() {
 
     assert_eq!(merged, cut_off(Refused::Touched(vec!["total.rs".into()])));
     assert_eq!(story.read("total.rs").as_deref(), Some("late\n"));
-    let kept = story.undo().await.expect("undone").kept.expect("kept");
+    let kept = only(story.undo().await.expect("undone").kept);
     assert_eq!(story.git(&["show", &format!("{kept}:total.rs")]), "late");
 }
 
@@ -208,7 +209,7 @@ async fn work_that_comes_during_an_undo_is_not_lost() {
             assert_eq!(story.read("total.rs").as_deref(), Some("late\n"));
             story.undo().await
         };
-        let kept = undone.expect("undone").kept.expect("kept");
+        let kept = only(undone.expect("undone").kept);
         assert_eq!(story.git(&["show", &format!("{kept}:total.rs")]), "late");
         assert_eq!(story.head(), ours);
         conflict(story.merge(&ours, &main).await);
