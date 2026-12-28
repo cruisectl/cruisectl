@@ -90,16 +90,18 @@ fn nothing_is_kept_twice() {
 
 #[test]
 fn the_last_change_is_kept_before_the_end() {
-    let mut split = start(None);
-    split.tick();
-    split.others.clear();
-    split.ui.ctrl('w');
-    split.ui.keys("v");
-    let effects = split.ui.command(":q");
-    assert!(
-        matches!(&effects[..], [Effect::KeepPanes(_), Effect::Quit]),
-        "{effects:?}"
-    );
+    for (command, end) in [(":q", Effect::Quit), (":connect", Effect::SetUp)] {
+        let mut split = start(None);
+        split.tick();
+        split.others.clear();
+        split.ui.ctrl('w');
+        split.ui.keys("v");
+        let effects = split.ui.command(command);
+        assert!(
+            matches!(&effects[..], [Effect::KeepPanes(_), last] if *last == end),
+            "{command}: {effects:?}"
+        );
+    }
 }
 
 #[test]

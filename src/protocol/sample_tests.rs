@@ -143,6 +143,8 @@ fn check_that_the_sample_has_all_drafts() {
         DraftRequest::Read(_)
         | DraftRequest::Note { .. }
         | DraftRequest::Move { .. }
+        | DraftRequest::Give { .. }
+        | DraftRequest::Forget { .. }
         | DraftRequest::KeepText { .. }
         | DraftRequest::DropText(_) => {}
     };
@@ -708,7 +710,7 @@ fn deeds_to_do() -> Vec<ToEngine> {
     does.chain(whole).collect()
 }
 
-fn drafts() -> ([ToEngine; 6], [ToUi; 3]) {
+fn drafts() -> ([ToEngine; 8], [ToUi; 4]) {
     let drafts = [
         DraftRequest::Read(pr_id()),
         DraftRequest::Note {
@@ -737,10 +739,25 @@ fn drafts() -> ([ToEngine; 6], [ToUi; 3]) {
             deed: Box::new(kept_text().deed),
         },
         DraftRequest::DropText(Uuid::nil().into()),
+        DraftRequest::Give {
+            pr: pr_id(),
+            session: Uuid::nil(),
+            notes: vec![work::Noted {
+                note: review_draft().lost.remove(0),
+                commit: Some(sha()),
+                may_not_fit: true,
+                is_wanted: false,
+            }],
+        },
+        DraftRequest::Forget {
+            pr: pr_id(),
+            note: Uuid::nil(),
+        },
     ];
     let drafts = drafts.map(|request| ToEngine::Draft { ask: 1, request });
     let drafted = [
         Ok(Some(Box::new(review_draft()))),
+        Ok(Some(Box::new(given_draft()))),
         Ok(None),
         Err("The disk is full.".into()),
     ];
