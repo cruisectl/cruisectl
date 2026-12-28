@@ -67,6 +67,7 @@ impl Window {
             now,
             edited: Vec::new(),
             edits: None,
+            noticed: self.page.noticed.clone(),
         }
     }
 
@@ -202,6 +203,7 @@ pub fn typing(page: &StoryPage) -> Typing {
         now: page.version,
         edited: Vec::new(),
         edits: None,
+        noticed: page.noticed.clone(),
     }
 }
 

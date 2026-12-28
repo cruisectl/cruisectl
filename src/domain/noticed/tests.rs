@@ -751,8 +751,8 @@ mod as_a_story {
             \u{20} - Where: `src/refund.rs:12` in shop/pay\n\
             \u{20} - Why it matters: Customers get too little back.";
         assert_eq!(story.text, text);
-        assert_eq!(story.notes, [note.id()]);
-        assert_eq!(story.stories, [key("PAY-7")]);
+        assert_eq!(story.part.notes, [note.id()]);
+        assert_eq!(story.part.stories, [key("PAY-7")]);
         assert_eq!(story.left_out, 0);
     }
 
@@ -770,7 +770,7 @@ mod as_a_story {
         let start = "Agents noticed this while they worked on PAY-7 and PAY-9:\n\n- The refund";
         assert!(story.text.starts_with(start), "{}", story.text);
         assert!(story.text.contains("\n- Refunds have no test\n"));
-        assert_eq!(story.stories, [key("PAY-7"), key("PAY-9")]);
+        assert_eq!(story.part.stories, [key("PAY-7"), key("PAY-9")]);
     }
 
     /// The user would look for the file, or take the text for all that is known.
@@ -809,7 +809,7 @@ mod as_a_story {
         let note = one(json!("src/a`b.rs"), json!(null), what);
         let text = story(&[noticed(1, "PAY-7", there(""), &note)]).text;
 
-        for sign in ["<!--", "**", "[now](", "https://", "@alex", "`"] {
+        for sign in ["<!--", "**", "[now](", "https://", "`"] {
             let is_there = text.replace(r"\`", "").contains(sign);
             assert!(!is_there, "{sign} in {text}");
         }
@@ -831,6 +831,38 @@ mod as_a_story {
         }
     }
 
+    /// The path ends with the name here, which a secret doesn't.
+    #[test]
+    fn it_has_no_name_of_a_user() {
+        let note = one(json!(null), json!(null), "The key is in /home/alex");
+        let from = Origin {
+            repo: "/home/alex".into(),
+            ..origin(1, 1)
+        };
+        let story = story(&read(&json!([note])).keep(&from, |_| there("")));
+
+        for text in [&story.title, &story.text] {
+            assert!(!text.contains("alex"), "{text}");
+            assert!(text.contains('~'), "{text}");
+        }
+    }
+
+    /// A story about code is full of them. In Jira they call nobody and close nothing.
+    #[test]
+    fn a_name_behind_an_at_and_a_number_stay_as_they_are() {
+        let what = "@Transactional is missing, @types/node too, and it fixes #12 by half";
+        let story = story(&[noticed(
+            1,
+            "PAY-7",
+            there(""),
+            &one(json!(null), json!(null), what),
+        )]);
+
+        assert_eq!(story.title, what);
+        let plain = story.text.replace('\\', "");
+        assert!(plain.contains(&format!("- {what}\n")), "{}", story.text);
+    }
+
     /// Jira would refuse a longer text.
     #[test]
     fn of_very_many_notes_it_takes_the_first_ones() {
@@ -838,7 +870,7 @@ mod as_a_story {
         let story = story(&notes);
 
         let ids: Vec<_> = notes[..10].iter().map(Noticed::id).collect();
-        assert_eq!((story.notes, story.left_out), (ids, 3));
+        assert_eq!((story.part.notes, story.left_out), (ids, 3));
         assert_eq!(story.text.matches("- Where:").count(), 10);
     }
 

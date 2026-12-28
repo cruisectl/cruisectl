@@ -14,7 +14,7 @@ use super::plan::{CopyReason, apart};
 use super::sections::{Section, empty, missing};
 use super::stage::{DraftStage, SEARCH_DELAY, Try};
 use super::template::Template;
-use crate::domain::noticed::{NoticedId, NoticedStory};
+use crate::domain::noticed::{NoticedPart, NoticedStory};
 use crate::domain::{JiraAccount, StoryKey};
 
 /// Holds what the user typed, letter by letter: clean it before showing.
@@ -74,17 +74,6 @@ pub struct Draft {
     /// `None` before the first save.
     #[serde(skip)]
     pub(super) last: Option<LastSave>,
-}
-
-/// What agents noticed that a new story is made of. Once Jira has the story, it is linked to
-/// `stories`, and the notes go.
-///
-/// If this changes, [`DraftStore`](super::DraftStore) needs a new version number.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct NoticedPart {
-    pub notes: Vec<NoticedId>,
-    /// Those that the agents worked on.
-    pub stories: Vec<StoryKey>,
 }
 
 /// What this window saved or loaded last.
@@ -161,10 +150,7 @@ impl Draft {
             title: story.title.clone(),
             text: story.text.clone(),
             account: account.cloned(),
-            noticed: Some(NoticedPart {
-                notes: story.notes.clone(),
-                stories: story.stories.clone(),
-            }),
+            noticed: Some(story.part.clone()),
             ..Self::new("", "", &Template::default())
         }
     }

@@ -236,7 +236,12 @@ impl State {
         self.unread = Unread::default();
         self.synced_at = None;
         self.offline = false;
-        for source in [Source::Jira, Source::SavedBoard, Source::SavedAge] {
+        for source in [
+            Source::Jira,
+            Source::SavedBoard,
+            Source::SavedAge,
+            Source::NewStories,
+        ] {
             self.trouble.forget(source);
         }
     }

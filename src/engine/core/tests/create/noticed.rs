@@ -2,11 +2,13 @@
 
 use jiff::Timestamp;
 use serde_json::json;
+use tokio::task::JoinHandle;
 
 use super::*;
 use crate::domain::noticed::{
     Claims, InCommit, Noticed, NoticedId, NoticedPutAway, Origin, StepNoticed,
 };
+use crate::ports::LoginProblem;
 use crate::store::{Store, StoreError, saved_works};
 
 const REFUND: &str = "The refund rounds to whole francs";
@@ -58,6 +60,20 @@ impl Writer {
         all.iter().map(Noticed::id).collect()
     }
 
+    async fn put_away(&self, step: u128) {
+        let away = NoticedPutAway {
+            noticed: vec![id(step)],
+            gaps: Vec::new(),
+        };
+        self.book(move |store| store.put_noticed_away(&away)).await;
+    }
+
+    /// Creates the story, and nothing waits for it.
+    fn sending(&self, page: &StoryPage) -> JoinHandle<StoryAnswer> {
+        let (engine, request) = (self.t.engine.clone(), send(page));
+        tokio::spawn(async move { engine.new_story(None, request).await })
+    }
+
     async fn note_down(&self, notes: Vec<StepNoticed>) {
         let saved = saved_works().remove(0);
         self.book(move |store| {
@@ -74,6 +90,9 @@ impl Writer {
         }
     }
 }
+
+const LATER: &str = "PAY-201 was created, but not all of it. It isn't linked to PAY-142 yet. \
+    cruisectl does that once it can.";
 
 /// Agents have noticed three things: 1 and 2 while they worked on the same story.
 async fn noticing() -> Writer {
@@ -180,13 +199,7 @@ async fn a_note_that_can_not_be_put_away_is_told() {
 #[tokio::test(start_paused = true)]
 async fn notes_that_are_gone_are_no_story() {
     let w = noticing().await;
-    w.book(|store| {
-        store.put_noticed_away(&NoticedPutAway {
-            noticed: vec![id(1)],
-            gaps: Vec::new(),
-        })
-    })
-    .await;
+    w.put_away(1).await;
 
     let answer = w.ask(from_notes(&[1])).await;
 
@@ -356,15 +369,10 @@ async fn a_draft_opens_even_if_its_note_was_put_away() {
     let w = noticing().await;
     let page = w.story_from(&[1]).await;
     w.ask(keep(&page)).await;
-    w.book(|store| {
-        store.put_noticed_away(&NoticedPutAway {
-            noticed: vec![id(1)],
-            gaps: Vec::new(),
-        })
-    })
-    .await;
+    w.put_away(1).await;
 
-    assert_eq!(w.story_from(&[1]).await.id, page.id);
+    let again = w.story_from(&[1]).await;
+    assert_eq!((again.id, again.notes.len()), (page.id, 1));
 }
 
 #[tokio::test(start_paused = true)]
@@ -389,4 +397,288 @@ async fn notes_that_do_not_fit_are_counted_and_stay() {
     assert_eq!(page.notes[0], said);
     w.send(&page).await;
     assert_eq!(w.noticed().await, [id(11), id(12)]);
+}
+
+/// `Esc` would throw a form away that nobody has written in.
+#[tokio::test(start_paused = true)]
+async fn the_form_says_whether_it_is_a_draft_that_the_user_wrote() {
+    let w = noticing().await;
+    let page = w.story_from(&[1]).await;
+    assert!(!page.is_kept);
+
+    w.ask(keep(&page)).await;
+
+    assert!(w.story_from(&[1]).await.is_kept);
+}
+
+/// The user closed it while Jira was asked, and nothing of it was kept.
+#[tokio::test(start_paused = true)]
+async fn a_form_that_nobody_wrote_in_does_not_decide_what_the_next_one_has() {
+    let w = noticing().await;
+    let first = w.story_from(&[1]).await;
+
+    let page = w.story_from(&[1, 2, 3]).await;
+
+    assert_ne!(page.id, first.id);
+    assert!(page.input.text.contains(EXPORT), "{}", page.input.text);
+    // Two windows may show the same row.
+    assert_eq!(w.story_from(&[1, 2, 3]).await.id, page.id);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_note_that_was_put_away_does_not_come_back() {
+    let w = noticing().await;
+    w.story_from(&[1, 2]).await;
+    w.put_away(1).await;
+
+    for row in [&[2][..], &[1, 2]] {
+        let page = w.story_from(row).await;
+        assert_eq!(page.input.title, EXPORT);
+        assert!(!page.input.text.contains(REFUND), "{}", page.input.text);
+    }
+}
+
+/// Else the user believes that all of the row is in it.
+#[tokio::test(start_paused = true)]
+async fn a_draft_says_how_many_notes_of_the_row_it_lacks() {
+    let w = noticing().await;
+    let page = w.story_from(&[1]).await;
+    w.ask(keep(&page)).await;
+
+    let two = w.story_from(&[1, 2]).await;
+    let three = w.story_from(&[1, 2, 3]).await;
+
+    let one = "1 more note of this row isn't in this draft, so it stays in :noticed.";
+    assert_eq!(two.notes, [NOTICE, one]);
+    let more = "2 more notes of this row aren't in this draft, so they stay in :noticed.";
+    assert_eq!(three.notes, [NOTICE, more]);
+}
+
+/// Else the next start would have nothing left to link.
+#[tokio::test(start_paused = true)]
+async fn an_engine_that_stops_while_it_links_goes_on_at_the_next_start() {
+    let w = noticing().await;
+    let page = w.story_from(&[1]).await;
+    w.t.fake.on_relate(fake::after(20));
+    let sent = w.sending(&page);
+    wait_ms(5_000).await;
+    assert_eq!((w.count("create"), w.count("relate")), (1, 1));
+
+    w.t.engine.give_up_running();
+
+    assert_eq!(
+        sent.await.expect("an answer"),
+        StoryAnswer::Failed(LATER.into())
+    );
+    assert_eq!(w.on_disk().len(), 1);
+    assert_eq!(w.noticed().await, [id(1), id(2), id(3)]);
+    w.t.fake.on_relate(fake::after(0));
+    let w = w.restarted().await;
+    wait_ms(3_000).await;
+    assert_eq!((w.count("create"), w.count("relate")), (1, 2));
+    assert_eq!(w.noticed().await, [id(2), id(3)]);
+    assert_eq!(w.on_disk(), []);
+}
+
+/// The login is refused, or there is no way to Jira.
+#[tokio::test(start_paused = true)]
+async fn a_story_is_linked_once_jira_answers_again() {
+    let login = PortError::Login {
+        problem: LoginProblem::Rejected,
+        text: "Log in again.".into(),
+    };
+    let logged_out = PortError::NotConnected {
+        service: "Jira",
+        next: String::new(),
+    };
+    for why in [PortError::Offline, login, logged_out] {
+        let w = noticing().await;
+        let page = w.story_from(&[1]).await;
+        w.t.fake.on_relate(failing(why));
+
+        let answer = w.send(&page).await;
+
+        assert_eq!(answer, StoryAnswer::Failed(LATER.into()));
+        assert_eq!((w.on_disk().len(), w.noticed().await.len()), (1, 3));
+        w.t.fake.on_relate(fake::after(0));
+        wait_ms(1).await;
+        w.t.sync_by_hand().await;
+        wait_ms(3_000).await;
+        assert_eq!((w.count("create"), w.count("relate")), (1, 2));
+        assert_eq!(w.noticed().await, [id(2), id(3)]);
+        assert_eq!((w.on_disk(), w.t.now().problems.clone()), (vec![], vec![]));
+    }
+}
+
+/// It would be another Jira, or somebody else there.
+#[tokio::test(start_paused = true)]
+async fn another_account_meanwhile_leaves_the_draft_and_its_notes() {
+    let w = noticing().await;
+    let page = w.story_from(&[1]).await;
+    w.t.fake.on_relate(fake::Reply {
+        delay: Duration::from_secs(20),
+        ..failing(PortError::NoAnswer("Lost.".into()))
+    });
+    let sent = w.sending(&page);
+    wait_ms(5_000).await;
+
+    w.t.engine.lock().whose.account = Some(JiraAccount {
+        site: "other.atlassian.net".into(),
+        email: "alex@example.com".into(),
+        board: crate::domain::BoardId::Jira(1),
+    });
+
+    assert_eq!(
+        sent.await.expect("an answer"),
+        StoryAnswer::Failed(LATER.into())
+    );
+    assert_eq!((w.on_disk().len(), w.noticed().await.len()), (1, 3));
+}
+
+/// The draft goes last, or the next start would know neither the link nor the note.
+#[tokio::test(start_paused = true)]
+async fn a_crash_while_it_links_loses_neither_the_link_nor_the_note() {
+    let w = noticing().await;
+    let page = w.story_from(&[1]).await;
+    w.t.fake.on_relate(fake::after(20));
+    let sent = w.sending(&page);
+    wait_ms(5_000).await;
+    assert_eq!((w.count("create"), w.count("relate")), (1, 1));
+
+    sent.abort();
+    let _ = sent.await;
+
+    assert_eq!(w.on_disk().len(), 1);
+    w.t.fake.on_relate(fake::after(0));
+    let w = w.restarted().await;
+    wait_ms(3_000).await;
+    assert_eq!((w.count("create"), w.count("relate")), (1, 2));
+    assert_eq!(w.noticed().await, [id(2), id(3)]);
+    assert_eq!(w.on_disk(), []);
+}
+
+/// Jira keeps the same link only once, so to send it again does no harm.
+#[tokio::test(start_paused = true)]
+async fn a_link_without_an_answer_is_sent_once_more() {
+    let w = noticing().await;
+    let page = w.story_from(&[1]).await;
+    let lost = PortError::NoAnswer("Jira didn't answer in time.".into());
+    w.t.fake.on_relate(failing(lost));
+
+    let answer = w.send(&page).await;
+
+    let text = "PAY-201 was created, but not all of it. It's unclear whether it is linked to \
+                PAY-142: Jira didn't answer in time.";
+    assert_eq!(answer, StoryAnswer::Failed(text.into()));
+    assert_eq!(w.count("relate"), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_link_that_works_the_second_time_is_no_news() {
+    let w = noticing().await;
+    let page = w.story_from(&[1]).await;
+    w.t.fake.on_relate(fake::Reply {
+        delay: Duration::from_secs(5),
+        ..failing(PortError::NoAnswer("Jira didn't answer in time.".into()))
+    });
+    let sent = w.sending(&page);
+    wait_ms(3_000).await;
+    assert_eq!(w.count("relate"), 1);
+
+    w.t.fake.on_relate(fake::after(0));
+
+    let answer = sent.await.expect("an answer");
+    assert_eq!(answer, done("Created PAY-201 and linked it to PAY-142."));
+}
+
+/// The first one may have arrived, whatever Jira says to the second one.
+#[tokio::test(start_paused = true)]
+async fn a_no_to_the_second_try_does_not_say_what_became_of_the_first() {
+    let w = noticing().await;
+    let page = w.story_from(&[1]).await;
+    w.t.fake.on_relate(fake::Reply {
+        delay: Duration::from_secs(5),
+        ..failing(PortError::NoAnswer("Jira didn't answer in time.".into()))
+    });
+    let sent = w.sending(&page);
+    wait_ms(3_000).await;
+    w.t.fake
+        .on_relate(failing(PortError::Refused("No.".into())));
+
+    let answer = sent.await.expect("an answer");
+
+    let text = "PAY-201 was created, but not all of it. It's unclear whether it is linked to \
+                PAY-142: No.";
+    assert_eq!(answer, StoryAnswer::Failed(text.into()));
+}
+
+#[tokio::test(start_paused = true)]
+async fn one_link_that_fails_does_not_keep_the_next_one_back() {
+    let w = noticing().await;
+    let page = w.story_from(&[1, 3]).await;
+    w.t.fake
+        .on_relate(failing(PortError::Refused("No.".into())));
+
+    let answer = w.send(&page).await;
+
+    let text = "PAY-201 was created, but not all of it. It isn't linked to PAY-142: No. It isn't \
+                linked to PAY-155: No.";
+    assert_eq!(answer, StoryAnswer::Failed(text.into()));
+    assert_eq!(w.count("relate"), 2);
+}
+
+/// No window waits for it any more, and the note is gone.
+#[tokio::test(start_paused = true)]
+async fn what_is_missing_of_a_story_that_is_found_later_is_told() {
+    let w = noticing().await;
+    let page = w.story_from(&[1]).await;
+    w.t.fake.on_create(lost(1));
+    let why = "Issue linking is currently disabled.";
+    w.t.fake.on_relate(failing(PortError::Refused(why.into())));
+
+    w.send(&page).await;
+    wait_ms(3_000).await;
+
+    let text = "PAY-201 was created, but not all of it. It isn't linked to PAY-142: Issue linking \
+                is currently disabled.";
+    assert_eq!(w.t.now().problems, [text]);
+    assert_eq!(w.noticed().await, [id(2), id(3)]);
+    let day = Duration::from_secs(24 * 60 * 60);
+    sleep(day - Duration::from_secs(60)).await;
+    assert_eq!(w.t.now().problems, [text]);
+    sleep(Duration::from_secs(120)).await;
+    assert_eq!(w.t.now().problems, Vec::<String>::new());
+}
+
+/// The engine was exchanged while the form was open, before a word was typed.
+#[tokio::test(start_paused = true)]
+async fn an_open_form_still_knows_its_note_after_a_restart() {
+    let w = noticing().await;
+    let mut page = w.story_from(&[1]).await;
+    let w = w.restarted().await;
+    page.input.title = "Round refunds to the cent".into();
+
+    let StoryAnswer::Kept { id: draft, .. } = w.ask(keep(&page)).await else {
+        panic!("it is kept")
+    };
+
+    let again = w.story_from(&[1]).await;
+    assert_eq!((again.id, &again.input.title), (draft, &page.input.title));
+    let answer = w.send(&again).await;
+    assert_eq!(answer, done("Created PAY-201 and linked it to PAY-142."));
+    assert_eq!(w.noticed().await, [id(2), id(3)]);
+}
+
+/// Its note is gone, and the story of the first one has the link.
+#[tokio::test(start_paused = true)]
+async fn what_is_typed_after_the_story_was_created_is_not_about_the_note() {
+    let w = noticing().await;
+    let mut page = w.story_from(&[1]).await;
+    w.send(&page).await;
+    page.input.title = "Something else".into();
+
+    w.ask(keep(&page)).await;
+
+    let drafts = w.on_disk();
+    assert_eq!((drafts.len(), &drafts[0].noticed), (1, &None));
 }

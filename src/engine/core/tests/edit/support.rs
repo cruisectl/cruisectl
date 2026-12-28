@@ -164,6 +164,7 @@ pub fn typing(page: &StoryPage) -> Typing {
         now: page.version,
         edited: Vec::new(),
         edits: page.edit.as_ref().map(|edit| edit.key.clone()),
+        noticed: None,
     }
 }
 

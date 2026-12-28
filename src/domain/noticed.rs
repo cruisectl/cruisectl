@@ -28,7 +28,7 @@ use super::{FilePlace, StoryKey};
 use crate::clean::clean;
 
 pub use page::{MOST_SHOWN, NoticedId, NoticedPage, NoticedPutAway, NoticedStoryGap};
-pub use story::{NoticedStory, named};
+pub use story::{NoticedPart, NoticedStory, named};
 
 /// Of one step. More are only counted.
 pub const MOST_NOTICED: usize = 5;

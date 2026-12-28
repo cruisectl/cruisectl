@@ -54,6 +54,7 @@ impl Writing {
             now,
             edited: self.carried.iter().map(|one| one.text).collect(),
             edits: self.edits.clone(),
+            noticed: self.noticed.clone(),
         }
     }
 

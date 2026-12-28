@@ -4,10 +4,13 @@ use uuid::Uuid;
 
 use super::desk::Entry;
 use super::{Account, Engine, naming_fields, page};
-use crate::domain::noticed::{Noticed, NoticedId, NoticedPutAway, NoticedStory, named};
+use crate::domain::noticed::{
+    Noticed, NoticedId, NoticedPart, NoticedPutAway, NoticedStory, named,
+};
 use crate::domain::{IssueId, StoryAnswer, StoryKey};
 use crate::engine::state::State;
-use crate::story_draft::{Draft, NoticedPart};
+use crate::ports::PortError;
+use crate::story_draft::Draft;
 
 const GONE: &str = "This note isn't in :noticed any more. It was put away, or it is a story now.";
 
@@ -19,11 +22,17 @@ impl Engine {
         account: &Account,
         wanted: &[NoticedId],
     ) -> Result<StoryAnswer, String> {
-        let begun = self.lock().draft_with(account, wanted);
-        if let Some(id) = begun {
-            return self.open_story(account, id).await;
-        }
         let all = self.book().call(|store| store.noticed()).await;
+        let begun = self.lock().draft_with(account, wanted, &[]);
+        if let Some(id) = begun {
+            // Those that were put away meanwhile are nowhere any more.
+            let is_there = |id: &&NoticedId| {
+                let all = all.as_ref().map(|all| &all.items);
+                all.map_or(true, |all| all.iter().any(|note| note.id() == **id))
+            };
+            let there: Vec<_> = wanted.iter().filter(is_there).copied().collect();
+            return self.open_noticed(account, id, &there).await;
+        }
         let all = all.map_err(|why| why.to_string())?.items;
         let find = |id: &NoticedId| all.iter().find(|note| note.id() == *id).cloned();
         let notes: Vec<Noticed> = wanted.iter().filter_map(find).collect();
@@ -38,11 +47,12 @@ impl Engine {
         let draft = draft.placed(&form.project, &form.kind, &template);
         let draft = naming_fields(&draft, &form);
         said.extend(too_many(story.left_out));
-        let page = page(&draft, form, said);
+        let page = page(&draft, form, said, false);
+        let there: Vec<_> = notes.iter().map(Noticed::id).collect();
         // Another window can have begun one meanwhile.
         let begun = {
             let mut state = self.lock();
-            let begun = state.draft_with(account, wanted);
+            let begun = state.draft_with(account, wanted, &story.part.notes);
             if begun.is_none() {
                 let entry = Entry::new(draft, Some(template.text));
                 state.new_stories.open.push(entry);
@@ -50,32 +60,60 @@ impl Engine {
             begun
         };
         match begun {
-            Some(id) => self.open_story(account, id).await,
-            None => Ok(page),
+            Some(id) => self.open_noticed(account, id, &there).await,
+            None => Ok(StoryAnswer::Page(Box::new(page))),
         }
     }
 
+    /// Opens this draft for a row with these notes, and says how many of them it lacks.
+    async fn open_noticed(
+        &self,
+        account: &Account,
+        id: Uuid,
+        row: &[NoticedId],
+    ) -> Result<StoryAnswer, String> {
+        let mut answer = self.open_story(account, id).await?;
+        if let StoryAnswer::Page(page) = &mut answer {
+            let part = page.noticed.as_ref();
+            let has = |id: &NoticedId| part.is_some_and(|part| part.notes.contains(id));
+            let lacks = row.iter().filter(|id| !has(id)).count();
+            page.notes.extend(not_in_draft(lacks));
+        }
+        Ok(answer)
+    }
+
     /// Links a new story to those in which agents noticed what it is about, and takes the
-    /// notes off the list. Both can happen twice. Returns those that it is linked to.
+    /// notes off the list. Both can happen twice. Returns those that it is linked to, or
+    /// `None` if the rest has to wait: then the notes stay, and the draft has to stay too.
     pub(super) async fn finish_noticed(
         &self,
         account: &Account,
         draft: &Draft,
         id: &IssueId,
         lacks: &mut Vec<String>,
-    ) -> Vec<StoryKey> {
+    ) -> Option<Vec<StoryKey>> {
         let Some(NoticedPart { notes, stories }) = draft.noticed.clone() else {
-            return Vec::new();
+            return Some(Vec::new());
         };
         let mut linked = Vec::new();
-        for story in stories {
-            let (id, to) = (id.clone(), story.clone());
-            let call = self.ask_jira(account, async move |jira| jira.relate(&id, &to).await);
-            match call.await {
-                Ok(()) => linked.push(story),
-                Err(why) => {
-                    let story = named(std::slice::from_ref(&story));
-                    lacks.push(format!("It isn't linked to {story}: {why}"));
+        for (at, story) in stories.iter().enumerate() {
+            let name = named(std::slice::from_ref(story));
+            match self.link(account, id, story).await {
+                Ok(()) => linked.push(story.clone()),
+                Err(Unlinked::Surely(why)) => {
+                    lacks.push(format!("It isn't linked to {name}: {why}"));
+                }
+                Err(Unlinked::Perhaps(why)) => {
+                    lacks.push(format!(
+                        "It's unclear whether it is linked to {name}: {why}"
+                    ));
+                }
+                Err(Unlinked::Waits) => {
+                    let names = named(&stories[at..]);
+                    lacks.push(format!(
+                        "It isn't linked to {names} yet. cruisectl does that once it can."
+                    ));
+                    return None;
                 }
             }
         }
@@ -91,20 +129,73 @@ impl Engine {
         if let Err(why) = self.put_noticed_away(away).await {
             lacks.push(format!("{which} still in :noticed: {why}"));
         }
-        linked
+        Some(linked)
+    }
+
+    /// Jira keeps the same link only once, so it is sent again if the first answer got lost.
+    async fn link(&self, account: &Account, id: &IssueId, to: &StoryKey) -> Result<(), Unlinked> {
+        let mut is_lost = false;
+        loop {
+            let (id, to) = (id.clone(), to.clone());
+            let call = self.ask_jira(account, async move |jira| jira.relate(&id, &to).await);
+            let Err(why) = call.await else {
+                return Ok(());
+            };
+            if self.has_to_wait(account, &why) {
+                return Err(Unlinked::Waits);
+            }
+            let was_lost = is_lost;
+            is_lost |= matches!(why, PortError::NoAnswer(_) | PortError::Other(_));
+            if was_lost || !is_lost {
+                let why = why.to_string();
+                return Err(if is_lost {
+                    Unlinked::Perhaps(why)
+                } else {
+                    Unlinked::Surely(why)
+                });
+            }
+        }
+    }
+
+    /// Whether nothing can be sent for this account now, whatever it is.
+    fn has_to_wait(&self, account: &Account, why: &PortError) -> bool {
+        let state = self.lock();
+        let is_cut_off = matches!(why, PortError::Offline | PortError::NotConnected { .. });
+        state.stop.is_on || state.whose.account != *account || is_cut_off || why.closes_service()
     }
 }
 
+/// Why a new story isn't linked to another one.
+enum Unlinked {
+    Surely(String),
+    /// An answer got lost.
+    Perhaps(String),
+    /// It can still be done later.
+    Waits,
+}
+
 impl State {
-    /// The draft that the user has begun with one of these notes.
-    fn draft_with(&self, account: &Account, notes: &[NoticedId]) -> Option<Uuid> {
-        let has = |draft: &Draft| {
-            let part = draft.noticed.as_ref();
-            draft.account == *account
-                && part.is_some_and(|part| part.notes.iter().any(|note| notes.contains(note)))
+    /// The draft that the user has written about one of these notes, or a form that has
+    /// exactly the notes of `fresh`: nobody has written in that one, but two windows can show
+    /// it. Another such form is out of date, or it has less than the user wants now.
+    fn draft_with(
+        &self,
+        account: &Account,
+        notes: &[NoticedId],
+        fresh: &[NoticedId],
+    ) -> Option<Uuid> {
+        let has = |entry: &&Entry| {
+            let is_it = |part: &NoticedPart| {
+                if entry.is_kept {
+                    part.notes.iter().any(|note| notes.contains(note))
+                } else {
+                    part.notes == fresh
+                }
+            };
+            entry.draft.account == *account && entry.draft.noticed.as_ref().is_some_and(is_it)
         };
-        let mut open = self.new_stories.open.iter().map(|entry| &entry.draft);
-        open.find(|draft| has(draft)).map(|draft| draft.id)
+        let found = self.new_stories.open.iter().find(has);
+        found.map(|entry| entry.draft.id)
     }
 }
 
@@ -129,6 +220,16 @@ fn too_many(left_out: usize) -> Option<String> {
         1 => Some("1 more note doesn't fit into this story, so it stays in :noticed.".into()),
         count => Some(format!(
             "{count} more notes don't fit into this story, so they stay in :noticed."
+        )),
+    }
+}
+
+fn not_in_draft(lacks: usize) -> Option<String> {
+    match lacks {
+        0 => None,
+        1 => Some("1 more note of this row isn't in this draft, so it stays in :noticed.".into()),
+        count => Some(format!(
+            "{count} more notes of this row aren't in this draft, so they stay in :noticed."
         )),
     }
 }

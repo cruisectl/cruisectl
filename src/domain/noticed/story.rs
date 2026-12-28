@@ -1,5 +1,7 @@
 //! A new story that is made of what agents noticed.
 
+use serde::{Deserialize, Serialize};
+
 use super::{Noticed, NoticedFile, NoticedId};
 use crate::clean::clean;
 use crate::domain::pr_text::{without_names_of_homes, without_secrets};
@@ -9,16 +11,25 @@ use crate::domain::{FilePlace, StoryKey};
 /// Jira takes only so much text, and nobody reads more.
 const MOST_NOTES: usize = 10;
 
+/// What agents noticed that a new story is made of. Once Jira has the story, it is linked to
+/// `stories`, and the notes go.
+///
+/// Drafts on disk have it, so if this changes, [`DraftStore`](crate::story_draft::DraftStore)
+/// needs a new version number.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NoticedPart {
+    pub notes: Vec<NoticedId>,
+    /// Those that the agents worked on, each once.
+    pub stories: Vec<StoryKey>,
+}
+
 /// What a new story begins with. The user reads and changes it before anybody else sees it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NoticedStory {
     pub title: String,
     /// Markdown.
     pub text: String,
-    /// Those that are in the text.
-    pub notes: Vec<NoticedId>,
-    /// Those that the agents worked on, each once.
-    pub stories: Vec<StoryKey>,
+    pub part: NoticedPart,
     /// How many notes are too many for one story.
     pub left_out: usize,
 }
@@ -42,8 +53,10 @@ impl NoticedStory {
         Some(Self {
             title: for_others(first.what.as_str()),
             text: format!("{who} on {}:\n\n{}", named(&stories), entries.join("\n")),
-            notes: notes.iter().map(Noticed::id).collect(),
-            stories,
+            part: NoticedPart {
+                notes: notes.iter().map(Noticed::id).collect(),
+                stories,
+            },
             left_out: others.len(),
         })
     }
@@ -83,8 +96,8 @@ fn for_others(text: &str) -> String {
     without_names_of_homes(&without_secrets(text))
 }
 
-/// In Markdown, where they mean nothing but themselves. A template can have hints, which
-/// begin like a comment and are never sent.
+/// In Markdown, where they mean nothing but themselves. In Jira, a name behind an `@` calls
+/// nobody. A template can have hints, which begin like a comment and are never sent.
 fn words(text: &str) -> String {
     plain_in_markdown(&for_others(text)).replace("<!", r"<\!")
 }

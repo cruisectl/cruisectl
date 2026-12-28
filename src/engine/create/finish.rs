@@ -69,10 +69,12 @@ impl Engine {
             let name = self.lock().board.list_name(Some(target));
             lacks.push(format!("It isn't in {name}: {why}"));
         }
-        let linked = self.finish_noticed(account, draft, &id, &mut lacks).await;
+        let Some(linked) = self.finish_noticed(account, draft, &id, &mut lacks).await else {
+            // With its draft, the next look finds the story and does the rest.
+            return partly(&key, &lacks);
+        };
         let kept = self.story_is_there(account, draft, mark, &key).await;
         lacks.extend(kept);
-        let lacks = one_line(&lacks.join(" "));
         let result = if lacks.is_empty() {
             "ok"
         } else {
@@ -87,7 +89,7 @@ impl Engine {
                 format!("Created {key} and linked it to {}.", named(&linked))
             });
         }
-        StoryAnswer::Failed(format!("{key} was created, but not all of it. {lacks}"))
+        partly(&key, &lacks)
     }
 
     async fn estimate(&self, account: &Account, id: &IssueId, points: f32) -> Result<(), String> {
@@ -199,6 +201,11 @@ impl Engine {
         });
         problem
     }
+}
+
+fn partly(key: &StoryKey, lacks: &[String]) -> StoryAnswer {
+    let lacks = one_line(&lacks.join(" "));
+    StoryAnswer::Failed(format!("{key} was created, but not all of it. {lacks}"))
 }
 
 /// Why something wasn't added to a new story.

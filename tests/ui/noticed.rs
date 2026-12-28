@@ -2,7 +2,8 @@
 
 use crossterm::event::KeyCode;
 use cruisectl::domain::noticed::{
-    Claims, InCommit, Noticed, NoticedGap, NoticedId, NoticedPage, NoticedPutAway, Origin,
+    Claims, InCommit, Noticed, NoticedGap, NoticedId, NoticedPage, NoticedPart, NoticedPutAway,
+    Origin,
 };
 use cruisectl::domain::work::WorkRequest;
 use cruisectl::domain::{
@@ -893,4 +894,51 @@ fn a_note_that_is_no_story_any_more_is_told() {
     assert_shows(&ui, &[why, "The export has no test"]);
     let asks = ui.looks_for(now()).map(|(_, at)| at);
     assert_eq!(asks, Some(Subject::Noticed));
+}
+
+/// The engine opens a draft of the note that the user wrote before.
+#[test]
+fn a_draft_of_a_note_is_not_thrown_away_without_a_question() {
+    let kept = || {
+        let mut ui = showing(page(four()));
+        let (ask, _) = made_of(&ui.keys("w"));
+        let mut filled = new_story_support::page();
+        filled.input.title = "Round refunds to the cent".into();
+        filled.is_kept = true;
+        new_story_support::answer(&mut ui, ask, StoryAnswer::Page(Box::new(filled)));
+        ui.buffer();
+        ui
+    };
+
+    let mut ui = kept();
+    let effects = format!("{:?}", ui.key(KeyCode::Esc));
+    assert!(!effects.contains("Drop"), "{effects}");
+    assert!(!ui.shows("New story"), "{}", ui.text());
+
+    let mut ui = kept();
+    assert_eq!(ui.ctrl('x'), []);
+    assert!(ui.shows("Throw this story away?"), "{}", ui.text());
+}
+
+/// An engine that was exchanged meanwhile doesn't know the draft any more.
+#[test]
+fn what_is_typed_goes_with_the_notes_that_it_is_about() {
+    let mut ui = showing(page(four()));
+    let (ask, _) = made_of(&ui.keys("w"));
+    let part = NoticedPart {
+        notes: vec![id(1)],
+        stories: vec![story_key("PAY-142")],
+    };
+    let mut filled = new_story_support::page();
+    filled.noticed = Some(part.clone());
+    new_story_support::answer(&mut ui, ask, StoryAnswer::Page(Box::new(filled)));
+    ui.buffer();
+    ui.keys("Round refunds");
+
+    let (_, request) = new_story_support::asked(&ui.key(KeyCode::Esc));
+
+    let StoryRequest::Keep { typing, .. } = request else {
+        panic!("it is kept, not {request:?}")
+    };
+    assert_eq!(typing.noticed, Some(part));
 }

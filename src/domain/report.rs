@@ -29,8 +29,8 @@ pub use item::{
     AgentTime, Day, Done, Hours, HoursSource, Item, Missing, Place, Source, StoryLine, To, Unread,
     Who,
 };
-pub(in crate::domain) use markdown::escaped as plain_in_markdown;
 pub use markdown::markdown;
+pub(in crate::domain) use markdown::only_text as plain_in_markdown;
 pub use pages::{Page, Span, StoryPart};
 pub(super) use words::one_line;
 

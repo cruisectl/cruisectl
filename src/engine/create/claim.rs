@@ -135,6 +135,10 @@ impl State {
         }
         let mut draft = Draft::new("", "", &Template::default());
         draft.account.clone_from(account);
+        // Once there is a story, its notes are gone.
+        if self.new_stories.finished.iter().all(|one| one.id != id) {
+            draft.noticed.clone_from(&typed.typing.noticed);
+        }
         self.make_copy(&draft, id, typed, UNKNOWN)
     }
 

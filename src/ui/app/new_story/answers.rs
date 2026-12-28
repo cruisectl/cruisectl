@@ -201,6 +201,8 @@ impl App {
                 writing.edits = Some(edit.key.clone());
             }
             writing.is_typed |= page.edit.as_ref().is_some_and(|edit| edit.is_changed);
+            writing.is_typed |= page.is_kept;
+            writing.noticed.clone_from(&page.noticed);
             writing.form = Some(match writing.form.take() {
                 Some(form) => {
                     // The engine has it only in memory so far.

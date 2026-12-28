@@ -55,6 +55,8 @@ pub fn page() -> StoryPage {
         notes: Vec::new(),
         found: None,
         edit: None,
+        is_kept: false,
+        noticed: None,
     }
 }
 

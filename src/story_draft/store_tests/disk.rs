@@ -8,7 +8,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use super::*;
 use crate::domain::StoryKey;
 use crate::domain::noticed::NoticedId;
-use crate::story_draft::NoticedPart;
+use crate::domain::noticed::NoticedPart;
 
 pub(super) type Write = fn(&mut File, &[u8]) -> io::Result<()>;
 pub(super) type Rename = fn(&Path, &Path) -> io::Result<()>;

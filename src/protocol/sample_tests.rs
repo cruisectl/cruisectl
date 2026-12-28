@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use super::*;
-use crate::domain::noticed::NoticedId;
+use crate::domain::noticed::{NoticedId, NoticedPart};
 use crate::domain::samples::*;
 use crate::domain::*;
 
@@ -273,6 +273,17 @@ fn typing() -> Typing {
             version: 1,
         }],
         edits: Some(key()),
+        noticed: Some(noticed_part()),
+    }
+}
+
+fn noticed_part() -> NoticedPart {
+    NoticedPart {
+        notes: vec![NoticedId {
+            step: Uuid::from_u128(5),
+            nth: 0,
+        }],
+        stories: vec![key()],
     }
 }
 
@@ -495,6 +506,8 @@ fn story_answers() -> [StoryAnswer; 17] {
             is_changed: true,
             may_arrive: true,
         }),
+        is_kept: true,
+        noticed: Some(noticed_part()),
     };
     let texts = || vec!["Still empty: Why.".to_string()];
     [

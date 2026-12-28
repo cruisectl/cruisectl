@@ -76,6 +76,7 @@ fn typed() -> TypedPost {
                 version: 9,
             }],
             edits: None,
+            noticed: None,
         },
         input: input(),
     }

@@ -55,6 +55,8 @@ pub enum Source {
     Posts,
     /// Which drafts became stories.
     Finished,
+    /// What new stories lack that Jira had when no window waited for them any more.
+    NewStories,
     /// Logins of agents that an engine before left.
     AgentLogins,
     /// The settings of the works.
@@ -88,6 +90,13 @@ impl Trouble {
     /// an answer for that.
     pub fn clear(&mut self, source: Source) {
         self.problems.remove(&source);
+    }
+
+    /// The user had enough time to read this line.
+    pub fn end(&mut self, source: Source, line: &str) {
+        if let Some(lines) = self.problems.get_mut(&source) {
+            lines.retain(|told| told != line);
+        }
     }
 
     /// Nothing is known about this source any more, not even a pause.

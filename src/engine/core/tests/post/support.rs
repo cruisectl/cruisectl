@@ -108,6 +108,7 @@ impl Window {
                 now,
                 edited: edited.into(),
                 edits: None,
+                noticed: None,
             },
             input: self.input.clone(),
         }
