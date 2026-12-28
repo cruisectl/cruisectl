@@ -16,9 +16,9 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tokio::time::Instant;
 
+use super::answer::{GitHubAnswer, Missing};
 use super::budget::{Api, Pace};
 use super::error::Failed;
-use super::found::{Found, Missing};
 use super::prs::{self, About, Listed, WithList, WithOne};
 use super::reader::Reader;
 use super::runs::Runs;
@@ -311,7 +311,7 @@ impl<'a> Round<'a> {
         &self,
         question: &'static str,
         variables: Value,
-    ) -> Result<Found<T>, Failed> {
+    ) -> Result<GitHubAnswer<T>, Failed> {
         let found = self.on.ask(question, variables).await;
         if let Err(error) = &found {
             self.note_right(error);
