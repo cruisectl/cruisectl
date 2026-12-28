@@ -58,7 +58,8 @@ impl Work {
         self.is_tidy_up() && is_only_here && !self.tidying.has_say
     }
 
-    /// Whether it is dropped instead of this.
+    /// Whether it is dropped instead of this. A yes to the push is a wish of the user and no
+    /// trouble, and all of the work is paid for by then. So it waits for that.
     pub(super) fn is_dropped_for(&self, hold: &Hold) -> bool {
         self.asks_nobody() && matches!(hold, Hold::Weakened(_) | Hold::Needs(_))
     }

@@ -173,8 +173,10 @@ fn weakened() -> Yield {
     Yield::Inspected(vec![WeakId("a".into())])
 }
 
+type Trouble = fn(&Work) -> Next;
+
 /// What can stop a work before its first push, each from the step in which it happens.
-fn troubles() -> Vec<(Step, fn(&Work) -> Next)> {
+fn troubles() -> Vec<(Step, Trouble)> {
     fn ended(work: &Work, end: StepEnd) -> Next {
         send(work, &ends(work, end))
     }

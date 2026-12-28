@@ -32,7 +32,7 @@ const FIND: &str = "Nobody has written `story` for this repo: it only names a to
     you have looked and why nothing there is worth it, and leave all the lists of your answer \
     empty.";
 
-const THROWN_AWAY: &str = " A change that breaks one of them is thrown away.";
+const THROWN_AWAY: &str = " A change that breaks one of these rules is thrown away.";
 
 /// What such a work is about. `None` only if the topic is too long, which its type prevents.
 pub fn tidy_up_task(topic: &TidyTopic) -> Option<OwnTask> {
@@ -86,10 +86,9 @@ pub(super) fn less() -> String {
     format!(
         "You have tidied up in this folder already, but the change is too large: at most \
         {MOST_LINES} lines in at most {MOST_FILES} files may come and go. It is committed, and \
-        all of it comes from agents. Take back the parts that matter \
-        least until the rest is small enough. What is left has to be whole and has to work \
-        without them. An earlier try can have begun with that, so look first at what the folder \
-        has now."
+        all of it comes from agents. Take back the parts that matter least until the rest is \
+        small enough. What is left has to be whole and has to work without them. An earlier try \
+        can have begun with that, so look first at what the folder has now."
     )
 }
 

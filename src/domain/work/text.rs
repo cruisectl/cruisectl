@@ -156,13 +156,7 @@ fn question(need: &Need) -> String {
                  You can also take over or drop the work."
             )
         }
-        Need::NoTidyUp(why) => {
-            let why = quoted(why);
-            format!(
-                "This is more than tidying up: {why}. Go on to keep it all the same, tell the \
-                 agent what to change, or drop the work."
-            )
-        }
+        Need::NoTidyUp(why) => no_tidy_up(why),
         Need::RoundsUsed(open) => {
             let open = points(open);
             format!(
@@ -220,6 +214,14 @@ fn question(need: &Need) -> String {
         Need::ConflictUnclear => CONFLICT_UNCLEAR.into(),
         Need::ForeignCommit => FOREIGN_COMMIT.into(),
     }
+}
+
+fn no_tidy_up(why: &str) -> String {
+    let why = quoted(why);
+    format!(
+        "This is more than tidying up: {why}. Go on to keep it all the same, tell the agent what \
+         to change, or drop the work."
+    )
 }
 
 fn failed_elsewhere(name: &str, page: Option<&str>, more: &[String]) -> String {

@@ -536,7 +536,7 @@ pub fn saved_works() -> Vec<SavedWork> {
     // Those of an earlier version keep their place.
     let works = works.chain(works_with_title());
     let works = works.chain(works_with_check());
-    let last = [
+    let last = vec![
         without_copilot(about_copilot),
         from_the_form(),
         with_picked_comment(),
