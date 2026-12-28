@@ -178,6 +178,7 @@ fn it_says_why_it_was_not_put_back() {
     let answer = Err("There is another work folder in its place.".into());
     ui.app.on_message(ToUi::PutBack { ask, answer });
     assert_says(&ui, "There is another work folder in its place.");
+    ui.key(KeyCode::Esc);
     assert!(!ui.shows("Putting it back"), "{}", ui.text());
     assert!(reads_the_list_again(&mut ui));
 }
@@ -296,6 +297,7 @@ fn what_has_changed_since_is_asked_again() {
     asks(&mut ui, ask, only, mark("two"));
 
     assert_asks(&ui, "It isn't deleted yet: something in it has changed");
+    assert!(!ui.shows("Deleting it..."), "{}", ui.text());
     assert_asks(&ui, "1 staged file:");
     let (.., agreed) = delete(&ui.keys("y"));
     assert_eq!(agreed, Some(mark("two")));
@@ -320,6 +322,7 @@ fn a_rest_and_a_failure_are_told() {
         let (ask, ..) = delete(&ui.keys("y"));
         ui.app.on_message(ToUi::DeleteAside { ask, answer });
         assert_says(&ui, &text);
+        ui.key(KeyCode::Esc);
         assert!(!ui.shows("Deleting it..."), "{}", ui.text());
         assert!(reads_the_list_again(&mut ui));
     }
@@ -360,6 +363,8 @@ fn without_an_answer_nobody_says_that_it_worked() {
     delete(&ui.keys("y"));
     ui.app.on_message(ToUi::Bye);
     assert_says(&ui, "the work may be deleted already");
+    ui.app.on_message(same_version());
+    assert!(reads_the_list_again(&mut ui));
 
     let mut ui = showing(three());
     ui.keys("r");
@@ -375,6 +380,29 @@ fn without_an_answer_nobody_says_that_it_worked() {
     assert!(!ui.shows("would be lost with it, also"), "{}", ui.text());
     ui.keys("x");
     assert!(!ui.shows("would be lost with it, also"), "{}", ui.text());
+}
+
+/// The message line promises that `r` restarts it.
+#[test]
+fn without_an_engine_r_restarts_it() {
+    let mut ui = showing(three());
+    ui.app.on_message(ToUi::Bye);
+    assert!(!ui.hints().contains("Put back"), "{}", ui.hints());
+    ui.keys("r");
+    assert!(!ui.shows("Put back feat/"), "{}", ui.text());
+}
+
+/// It isn't about what lies below the story.
+#[test]
+fn an_open_story_keeps_the_keys_from_the_list() {
+    let mut ui = showing(three());
+    ui.keys("gn");
+    assert!(!ui.shows("Put aside"), "{}", ui.text());
+    for key in ["x", "r"] {
+        assert_eq!(ui.keys(key), []);
+        assert!(!ui.shows("Please confirm"), "{}", ui.text());
+    }
+    assert!(!ui.hints().contains("Put back"), "{}", ui.hints());
 }
 
 #[test]

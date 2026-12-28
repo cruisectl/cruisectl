@@ -11,7 +11,6 @@ use crate::protocol::ToEngine;
 use crate::ui::screens::Screen;
 use crate::ui::screens::put_aside::{name, page, what_is_only_there};
 use crate::ui::screens::words::count;
-use crate::ui::text::clean;
 use crate::ui::{Cmd, ScreenId};
 
 const NOTHING_HERE: &str = "there is no saved work";
@@ -151,8 +150,6 @@ impl App {
         let Some(wish) = self.saved_work.take(ask) else {
             return;
         };
-        // The question can come up under the mouse.
-        self.last_click = None;
         self.messages.take_back(LOOKS);
         self.messages.take_back(DELETES);
         self.looks.read_again(&Subject::PutAside);
@@ -173,7 +170,7 @@ impl App {
                 "Deleted {}, but not all of it. The rest is in {}, and cruisectl tries again when \
                  the engine starts.",
                 name(&wish.entry),
-                clean(&rest)
+                rest
             )),
             Err(why) => self.messages.fail(&why),
         }
@@ -231,13 +228,13 @@ fn ask_to_delete(entry: &AsideEntry, only: &OnlyAside, is_again: bool) -> Vec<St
     lines
 }
 
-/// Where the user finds it now, and what they have to do themselves.
+/// Where the user finds it now, and what they have to do themselves. The message line cleans it.
 fn where_it_is(back: &PutBack) -> String {
     match back {
-        PutBack::WorkFolder(path) => format!("The work folder is back in {}.", clean(path)),
+        PutBack::WorkFolder(path) => format!("The work folder is back in {}.", path),
         PutBack::AgentGit(path) => format!(
             "The agent has its commits again, for the work folder {}.",
-            clean(path)
+            path
         ),
         PutBack::NewFolder(rescued) => in_new_folder(rescued),
     }
@@ -248,7 +245,7 @@ fn in_new_folder(rescued: &RescuedWork) -> String {
         "There is a new work folder with {}: {}. They are on no branch. \"git log \
          --glob=refs/agent/kept\" shows them there.",
         count(rescued.commits.total, "commit", "commits"),
-        clean(&rescued.path)
+        rescued.path
     );
     let left = [
         (rescued.staged.total, "staged file", "staged files"),
