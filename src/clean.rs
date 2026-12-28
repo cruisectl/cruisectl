@@ -5,6 +5,10 @@ use std::ops::ControlFlow;
 
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
+mod codes;
+
+pub(crate) use codes::without_codes;
+
 /// The flags of England, Scotland and Wales: a black flag, the region in tag
 /// characters and the end tag. These are all that Unicode recommends. Any other
 /// tags could hide a text.
@@ -21,6 +25,10 @@ const NON_JOINER: char = '\u{200c}';
 const JOINER: char = '\u{200d}';
 /// Makes a key of the digit before it.
 const KEYCAP: char = '\u{20e3}';
+
+/// Around the number of a hidden character in its name.
+const NAME_START: &str = "<U+";
+const NAME_END: char = '>';
 
 /// What to do with a part of a text.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -139,9 +147,20 @@ pub(crate) fn without_colors(cleaned: &str) -> String {
     plain
 }
 
-/// What `hide` leaves of a cleaned text, also where the rest of a code for a color parts what
-/// it looks for: programs color a part of a word. All such rests are gone then.
+/// What `hide` leaves of a cleaned text, also where the name of a hidden character or the rest
+/// of a code for a color parts what it looks for: programs color a part of a word. All such
+/// names or rests are gone then.
 pub(crate) fn hidden_behind_colors(cleaned: &str, hide: impl Fn(&str) -> String) -> String {
+    if let Some(text) = without_names(cleaned) {
+        let safe = behind_colors(&text, &hide);
+        if safe != text {
+            return safe;
+        }
+    }
+    behind_colors(cleaned, hide)
+}
+
+fn behind_colors(cleaned: &str, hide: impl Fn(&str) -> String) -> String {
     let safe = hide(cleaned);
     let plain = without_colors(&safe);
     if plain == safe {
@@ -169,11 +188,59 @@ pub fn show_hidden(text: &str) -> String {
         if fate == Fate::Stay || matches!(part, "\t" | "\n" | "\r") {
             out.push_str(part);
         } else {
-            let name = |c| format!("<U+{:04X}>", u32::from(c));
-            out.extend(part.chars().map(name));
+            out.extend(part.chars().map(name_of));
         }
     });
     out
+}
+
+/// The text as [`clean`] shows it, but with a name for what could mislead whoever reads it:
+/// codes for the terminal, signs that turn the direction, and letters that nobody sees. Other
+/// hidden signs are in many texts and do no harm there. Tabs stay.
+pub(crate) fn show_misleading(text: &str) -> String {
+    let misleads = |c: char| {
+        c.is_control()
+            || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+            || matches!(c, '\u{e0000}'..='\u{e007f}')
+    };
+    let mut out = String::with_capacity(text.len());
+    each(text, |part, fate| match fate {
+        Fate::Stay => out.push_str(part),
+        Fate::Space if part == "\t" => out.push('\t'),
+        Fate::Space => out.push(' '),
+        Fate::Go => out.extend(part.chars().filter(|c| misleads(*c)).map(name_of)),
+    });
+    out
+}
+
+/// How [`show_hidden`] names a character.
+fn name_of(c: char) -> String {
+    format!("{NAME_START}{:04X}{NAME_END}", u32::from(c))
+}
+
+/// The text without the names of hidden characters, and also without all that belongs to a
+/// code for the terminal. `None` if it has no such name. Only for a look at what stands around
+/// them: somebody can also have written such a name.
+pub(crate) fn without_names(shown: &str) -> Option<String> {
+    let mut parts = shown.split(NAME_START);
+    let mut text = parts.next().unwrap_or_default().to_owned();
+    let mut has_any = false;
+    for part in parts {
+        let named = part.split_once(NAME_END).and_then(|(number, rest)| {
+            let is_number = (4..=6).contains(&number.len());
+            let number = u32::from_str_radix(number, 16).ok().filter(|_| is_number);
+            Some((char::from_u32(number?)?, rest))
+        });
+        if let Some((c, rest)) = named {
+            has_any = true;
+            text.push(c);
+            text += rest;
+        } else {
+            text += NAME_START;
+            text += part;
+        }
+    }
+    has_any.then(|| clean_but_tabs(&without_codes(&text)))
 }
 
 /// The text of a file as it is, for a user who judges it. All that [`clean`] would hide has

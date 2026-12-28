@@ -183,6 +183,24 @@ fn a_suggestion_is_shown_as_a_change() {
     assert!(ui.shows("-         \"customer_ref\","), "{}", ui.text());
 }
 
+/// Markdown must not take the name of a hidden sign for a tag or a link.
+#[test]
+fn hidden_signs_are_named_in_the_text_and_in_a_suggestion() {
+    let text = "Take **this**<U+202E> [one](https://a.example/<U+202E>b), `x<U+0007>`:\n\
+                ```suggestion\nlet a<U+200B> = 1;\n```\n~~~\nb<U+200B>\n~~~";
+    let ui = people_with(|all| jonas(all).remarks[0].text = text.into());
+
+    for shown in [
+        "Take **this**<U+202E> [one]",
+        "a.example/<U+202E>b",
+        "x<U+0007>",
+        "+ let a<U+200B> = 1;",
+        "b<U+200B>",
+    ] {
+        assert!(ui.shows(shown), "{shown}\n{}", ui.text());
+    }
+}
+
 #[test]
 fn enter_opens_and_folds_a_conversation() {
     let mut ui = people();

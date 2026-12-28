@@ -9,7 +9,7 @@ use crate::domain::{
     AiRemark, AiReview, Answered, FilePlace, Gap, Person, Remark, RemarkHead, RemarkId, RemarkKind,
     Repeat, Review, Row, RowKind, Sha, Talk, ThreadId, ThreadKind, ThreadRights,
 };
-use crate::github::log_text::first_lines;
+use crate::github::log_text::first_lines_of_comment;
 use crate::github::patch::patch;
 use crate::github::prs::{Account, Oid, Part, first_line, is_ai, is_same, person, verdict};
 
@@ -354,7 +354,7 @@ fn texts_of(
         };
         let is_overtaken = is_replaced && kind != RemarkKind::Thread;
         let is_settled = review.state == "DISMISSED" || is_overtaken || is_void;
-        let (text, is_cut) = first_lines(&review.body);
+        let (text, is_cut) = first_lines_of_comment(&review.body);
         let edited_by = other_editor(review.last_edited_at, review.editor.as_ref(), &author);
         alone(
             Remark {
@@ -388,7 +388,7 @@ fn below(comment: Comment, around: &Around) -> crate::domain::Thread {
 
 fn remark(comment: Comment, is_resolved: bool, around: &Around) -> Remark {
     let author = comment.author.as_ref();
-    let (text, is_cut) = first_lines(&comment.body);
+    let (text, is_cut) = first_lines_of_comment(&comment.body);
     let edited = comment.last_edited_at;
     Remark {
         by_agent: false,

@@ -176,3 +176,45 @@ fn what_is_left_of_codes_for_colors_goes() {
         assert_eq!(without_colors(&clean(text)), expected);
     }
 }
+
+#[test]
+fn only_what_can_mislead_has_a_name_in_a_text() {
+    for (text, expected) in [
+        ("a\u{202e}b\u{2066}c\u{2069}", "a<U+202E>b<U+2066>c<U+2069>"),
+        ("\u{1b}[31ma\u{7}\u{9b}m", "<U+001B>[31ma<U+0007><U+009B>m"),
+        // Letters that nobody sees.
+        ("a\u{e0041}\u{e0001}", "a<U+E0041><U+E0001>"),
+        ("@\u{200b}lena\u{ad}\u{feff} \u{200f}a", "@lena a"),
+        ("a\tb\u{2028}c\rd", "a\tb c d"),
+    ] {
+        assert_eq!(show_misleading(text), expected, "{text:?}");
+    }
+    for text in ["👩\u{200d}💻 ❤️", "می\u{200c}خواهم", FLAGS[0], "<U+202E>"] {
+        assert_eq!(show_misleading(text), text);
+    }
+}
+
+#[test]
+fn the_names_of_hidden_signs_can_be_taken_out() {
+    for text in [
+        "a\u{202e}b",
+        "a\u{1b}[31mb",
+        "a\u{1b}]0;title\u{7}b",
+        "\u{e0041}a\u{200b}\u{200b}b",
+    ] {
+        assert_eq!(without_names(&show_hidden(text)).as_deref(), Some("ab"));
+    }
+    assert_eq!(without_names("a\tb<U+200B>\nc").as_deref(), Some("a\tb\nc"));
+    for text in [
+        "",
+        "a <U+> b",
+        "<U+41>",
+        "<U+110000>",
+        "<U+200B",
+        "<U+D800>",
+        "U+200B>",
+    ] {
+        assert_eq!(without_names(text), None, "{text:?}");
+    }
+    assert_eq!(without_names("<U+<U+200B>").as_deref(), Some("<U+"));
+}

@@ -6,7 +6,7 @@
 
 use std::ops::Range;
 
-use crate::clean::{clean_but_tabs, hidden_behind_colors, without_colors};
+use crate::clean::{clean_but_tabs, hidden_behind_colors, without_colors, without_names};
 use crate::domain::{has_others, key_edges, start_of_rest};
 
 /// Stands where one was. It does nothing in Markdown.
@@ -67,7 +67,18 @@ pub(crate) fn code_without_secrets(code: &str) -> String {
 /// go through several of them. It also says whether other words were hidden with one, such as
 /// all that follows a first line: nobody can tell where that key ends.
 pub(crate) fn all_without_secrets(texts: &[String]) -> (Vec<String>, bool) {
-    let texts = texts.iter().map(|text| clean_but_tabs(text)).collect();
+    let texts: Vec<_> = texts.iter().map(|text| clean_but_tabs(text)).collect();
+    // The names of hidden signs can stand in a key as well.
+    let unnamed = |text: &String| without_names(text).unwrap_or_else(|| text.clone());
+    let plain: Vec<_> = texts.iter().map(unnamed).collect();
+    let (safe, has_more) = safe_together(plain.clone());
+    if plain == texts || safe != plain {
+        return (safe, has_more);
+    }
+    safe_together(texts)
+}
+
+fn safe_together(texts: Vec<String>) -> (Vec<String>, bool) {
     let (safe, has_more) = without_shared_keys(texts);
     // As for a single text.
     let plain: Vec<_> = safe.iter().map(|text| without_colors(text)).collect();
@@ -384,7 +395,7 @@ fn hide(text: &str, start: usize, places: &[Range<usize>]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::clean::clean_lines;
+    use crate::clean::{clean_lines, show_hidden};
 
     /// No scanner for secrets should find one in this file.
     fn made_up(start: &str) -> String {
@@ -853,6 +864,35 @@ mod tests {
         // Nothing else changes in a text without such a secret.
         let text = format!("[main] [1mb {}", made_up("ghp_"));
         assert_eq!(without_secrets(&text), "[main] [1mb (hidden)");
+    }
+
+    /// The changes show such signs by name, and a terminal would show the token whole.
+    #[test]
+    fn names_of_hidden_signs_hide_no_secret() {
+        let token = made_up("ghp_");
+        let long = format!("{token}{}", made_up(""));
+        for sign in [
+            "\u{200b}",
+            "\u{202e}",
+            "\u{7}",
+            "\u{1b}[31m",
+            "\u{1b}]0;title\u{7}",
+            "\u{e0041}\u{1b}[1m\u{200b}",
+        ] {
+            // Also behind enough of it to be a token by itself.
+            for (whole, at) in [(&token, 2), (&token, 9), (&long, token.len())] {
+                let (start, rest) = whole.split_at(at);
+                let text = show_hidden(&format!("a {start}{sign}{rest}"));
+                assert!(text.contains("<U+"), "{sign:?}");
+                assert_eq!(code_without_secrets(&text), "a (hidden)", "{sign:?} {at}");
+                let (texts, _) = all_without_secrets(&[text, "b".into()]);
+                assert_eq!(texts, ["a (hidden)", "b"], "{sign:?} {at}");
+            }
+        }
+        // Without a secret, the names stay.
+        let text = "a<U+200B>b <U+001B>[31mc <U+> <U+110000> <U+41";
+        assert_eq!(code_without_secrets(text), text);
+        assert_eq!(all_without_secrets(&[text.into()]).0, [text]);
     }
 
     #[test]

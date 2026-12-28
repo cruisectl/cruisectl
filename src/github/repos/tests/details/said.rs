@@ -351,6 +351,23 @@ async fn when_a_review_was_asked_for_is_known() {
     assert_eq!(pr.reviewers[0].asked, Some(LATE.parse().expect("a time")));
 }
 
+/// Programs put an empty sign into each `@name`, so that nobody gets a message. In a text that
+/// is harmless, but nobody should take over code that isn't what it seems.
+#[tokio::test(start_paused = true)]
+async fn hidden_signs_in_comments_have_a_name_if_they_can_mislead() {
+    let body = "Hi @\u{200b}lena\u{202e} \u{1b}[31mred\n~~~`\na\u{200b}\n~~~~\n@\u{200b}b\n\
+                ```suggestion\nlet x\u{200b} = 1;\u{2066}\n```\n@\u{200b}c";
+    let mut said = comment("1", &jonas(), EARLY);
+    said["body"] = json!(body);
+    let lists = json!({"threads": [thread(false, &[said])], "comments": [], "reviews": []});
+
+    let talk = world(with(&lists)).await.talk().await;
+
+    let expected = "Hi @lena<U+202E> <U+001B>[31mred\n~~~`\na<U+200B>\n~~~~\n@b\n\
+                    ```suggestion\nlet x<U+200B> = 1;<U+2066>\n```\n@c";
+    assert_eq!(talk.threads[0].remarks[0].text, expected);
+}
+
 /// The lists have no texts, so these are read once somebody opens them.
 #[tokio::test(start_paused = true)]
 async fn all_three_kinds_are_shown() {
