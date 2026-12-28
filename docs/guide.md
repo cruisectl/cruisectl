@@ -366,7 +366,7 @@ The agent works in a sandbox, in a folder and on a branch of its own. A new bran
 
 The first time, the agent needs a login of its own, unless its model runs on this computer. cruisectl then shows you the command for that, and `Ctrl+y` copies it.
 
-Claude Code asks at each start whether you trust the folder, also when it goes on after its end. cruisectl doesn't answer that for you: after a yes, commands in the settings of the repo run without a question, and the agent before can have changed those settings. The other questions of its first start don't come.
+In a terminal, Claude Code asks at each start whether you trust the folder, also when it goes on with an earlier conversation. cruisectl doesn't answer that for you: after a yes, commands in the settings of the repo run without a question, and the agent before can have changed those settings. The other questions of its first start don't come.
 
 An agent keeps its commits in a Git folder of its own, and the next agent for the story goes on with it. If that folder has something that isn't on the branch, for example commits that you took out with `git reset`, no agent starts. The form names these commits. `Ctrl+f` starts the agent with a fresh Git folder and without them. Two cases can't be told from new work of the agent, so there the commits come back: if you delete the branch and make it again, and once Git has forgotten that they were on the branch, after 30 days at the earliest.
 
