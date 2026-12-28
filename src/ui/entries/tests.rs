@@ -109,6 +109,7 @@ fn every_cmd() -> Vec<Cmd> {
             Mute,
             OpenNews,
             Connect,
+            NextNeed,
             Quit,
             Shutdown,
             Shell,

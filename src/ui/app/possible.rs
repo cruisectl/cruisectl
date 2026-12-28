@@ -84,6 +84,7 @@ pub(super) fn is_for_no_item(cmd: Cmd) -> bool {
             | Cmd::Sprints
             | Cmd::Sprint(_)
             | Cmd::OpenNews
+            | Cmd::NextNeed
             | Cmd::Report(_)
             | Cmd::Slides(_)
     )
@@ -321,6 +322,7 @@ impl App {
             }
             Cmd::PreviousTab if self.is_on(ScreenId::Report) => is_offered(Cmd::NextTab),
             Cmd::Unsent
+            | Cmd::NextNeed
             | Cmd::Mute
             | Cmd::Ready(ReadyCmd::Stop)
             | Cmd::MoveDown

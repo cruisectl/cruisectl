@@ -32,6 +32,7 @@ mod muting;
 mod names;
 mod new_story;
 mod news;
+mod next_need;
 mod next_step;
 mod on_screen;
 mod pane_frame;
@@ -568,7 +569,10 @@ impl App {
 
     fn close_detail(&mut self, why: &str) {
         self.messages.inform(why);
+        let seen = self.need_round().map(|round| round.seen.clone());
         self.leave_stories();
+        // Only the user ends the way through what needs them.
+        self.way.seen_needs = seen.unwrap_or_default();
         self.fell_back.set(true);
         self.prompt.take_if(|prompt| prompt.kind == Kind::Filter);
     }

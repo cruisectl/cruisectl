@@ -173,6 +173,8 @@ pub enum Cmd {
     OpenNews,
     /// Leads to the setup, also from the demo.
     Connect,
+    /// The next entry of what needs the user.
+    NextNeed,
     Quit,
     Shutdown,
     /// Opens a shell of the user.
@@ -254,6 +256,7 @@ impl Cmd {
                 | Cmd::Sprint(_)
                 | Cmd::Sync
                 | Cmd::OpenNews
+                | Cmd::NextNeed
                 | Cmd::Report(_)
                 | Cmd::Slides(_)
                 | Cmd::Connect
