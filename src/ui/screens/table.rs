@@ -23,9 +23,13 @@ const INDENT: &str = "  ";
 const AFTER_SIGN: usize = 1;
 /// Titles keep at least this many columns before others are cut too.
 const MIN_TITLE: usize = 20;
-/// Others keep at least this many before a reason is cut, and names a few more.
-const LEAST: usize = 8;
+/// What each kind of column keeps before a reason is cut. The number and the key of a pull
+/// request fit into the second one.
+const LEAST_TITLE: usize = 8;
+const LEAST: usize = 12;
 const LEAST_NAME: usize = 16;
+/// Room for the key of a story.
+const LEAST_KEY: usize = 8;
 /// From this width on, the columns stand further apart.
 const ROOMY: u16 = 100;
 
@@ -67,14 +71,15 @@ impl Column {
         match self {
             Column::Name => LEAST_NAME,
             Column::Reason => usize::MAX,
-            Column::Sign | Column::Left | Column::Right | Column::Title => LEAST,
+            Column::Title => LEAST_TITLE,
+            Column::Sign | Column::Left | Column::Right => LEAST,
         }
     }
 
     /// The same if that is still too wide. Of a key, only the end tells which one it is.
     fn least_in_a_small_window(self) -> usize {
         match self {
-            Column::Name => LEAST,
+            Column::Name => LEAST_KEY,
             _ => 1,
         }
     }

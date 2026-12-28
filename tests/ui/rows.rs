@@ -279,6 +279,14 @@ fn keys_stay_whole_in_a_very_small_window() {
     }
 }
 
+/// It leads to the story. The name of a workflow can be guessed from its beginning.
+#[test]
+fn beside_the_details_a_run_keeps_the_key_of_its_story() {
+    let mut ui = open(":pipelines", snapshot());
+    ui.size = (100, 24);
+    assert_shows(&ui, &["#90 PAY-148 ", "#85 PAY-139 ", "Deploy product…"]);
+}
+
 #[test]
 fn on_the_board_the_arrow_moves_to_the_other_column() {
     let mut ui = open(":board", snapshot());
