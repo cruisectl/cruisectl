@@ -246,6 +246,10 @@ impl Folders for World {
         path: &str,
     ) -> Result<Option<Text>, Failure> {
         sleep(SHORT).await;
+        if self.truth().plan.slow_files.iter().any(|slow| slow == path) {
+            sleep(Duration::from_secs(60)).await;
+            return Err(missing());
+        }
         let mut truth = self.truth();
         if truth.plan.has_no_commits {
             return Err(missing());

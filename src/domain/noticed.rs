@@ -23,6 +23,7 @@ use uuid::Uuid;
 use super::likeness::{OneOfMany, tidy};
 use super::review::Said;
 use super::{FilePlace, StoryKey};
+use crate::clean::clean;
 
 /// Of one step. More are only counted.
 pub const MOST_NOTICED: usize = 5;
@@ -54,12 +55,12 @@ pub fn shape() -> Value {
 }
 
 /// What an answer has, before anybody has looked whether the files are there.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Claims {
     claims: Vec<Claim>,
     /// How many more the answer had: too many, or in a form that nobody can read. Show it, or the
-    /// user thinks that this is all.
-    pub left_out: usize,
+    /// user thinks that this is all. `None` if it had no list, so that there can be any number.
+    pub left_out: Option<usize>,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -145,18 +146,25 @@ pub struct StepNoticed {
 }
 
 impl Claims {
-    /// `noticed` is that part of the answer. `None` if it is no list, also if it isn't there. Then
-    /// nobody knows whether the agent noticed anything, and the user has to see that. It is no
-    /// reason to refuse the rest of the answer.
-    pub fn read(noticed: &Value) -> Option<Self> {
-        let all = noticed.as_array()?;
+    /// `noticed` is that part of the answer. If it is no list, also if it isn't there, nobody
+    /// knows whether the agent noticed anything, and the user has to see that. It is no reason to
+    /// refuse the rest of the answer.
+    ///
+    /// `hide` takes the secrets out of a text. It gets each one as it is kept, only not cut yet.
+    pub fn read(noticed: &Value, hide: impl Fn(&str) -> String) -> Self {
+        let Some(all) = noticed.as_array() else {
+            return Self {
+                claims: Vec::new(),
+                left_out: None,
+            };
+        };
         let claims = all.iter().enumerate();
-        let claims = claims.filter_map(|(nth, claim)| Claim::read(nth, claim));
+        let claims = claims.filter_map(|(nth, claim)| Claim::read(nth, claim, &hide));
         let claims: Vec<Claim> = claims.take(MOST_NOTICED).collect();
-        Some(Self {
-            left_out: all.len() - claims.len(),
+        Self {
+            left_out: Some(all.len() - claims.len()),
             claims,
-        })
+        }
     }
 
     /// The paths of the files that somebody has to look up in the commit of the step. They come
@@ -184,32 +192,35 @@ impl Claims {
 }
 
 impl Claim {
-    fn read(nth: usize, claim: &Value) -> Option<Self> {
-        let words = |name: &str, most| Said::cut_at(claim[name].as_str()?, most);
+    fn read(nth: usize, claim: &Value, hide: impl Fn(&str) -> String) -> Option<Self> {
+        let words = |name: &str, most| Said::hidden_and_cut_at(claim[name].as_str()?, most, &hide);
         let line = claim["line"].as_u64().and_then(|it| u32::try_from(it).ok());
         Some(Self {
             nth,
             what: words("what", LONGEST_WHAT)?,
             why: words("why", LONGEST_WHY),
-            file: Claimed::read(&claim["file"], line.filter(|line| *line > 0)),
+            file: Claimed::read(&claim["file"], line.filter(|line| *line > 0), &hide),
         })
     }
 }
 
 impl Claimed {
-    fn read(path: &Value, line: Option<u32>) -> Self {
+    fn read(path: &Value, line: Option<u32>, hide: impl Fn(&str) -> String) -> Self {
         let path = match path {
             Value::Null => return Self::Nothing,
-            Value::String(path) => path.trim(),
+            Value::String(path) => clean(path),
             _ => return Self::NoPath,
         };
+        let path = path.trim();
         if path.is_empty() {
             return Self::Nothing;
         }
-        let (path, at_end) = without_line(path);
+        // Without the line a secret can lose its end, and in order a path can become one.
+        let path = hide(path);
+        let (path, at_end) = without_line(&path);
         match path_in_repo(path) {
             Some(path) => Self::Place(FilePlace {
-                path,
+                path: hide(&path),
                 line: line.or(at_end),
             }),
             None => Self::NoPath,

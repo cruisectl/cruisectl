@@ -86,7 +86,7 @@ pub(super) mod tests {
             one(Some("src/unread.rs"), None),
             one(None, why),
         ]);
-        let claims = Claims::read(&list).expect("a list");
+        let claims = Claims::read(&list, str::to_owned);
         claims.keep(
             &origin(1, Some("example.atlassian.net")),
             |path| match path {
