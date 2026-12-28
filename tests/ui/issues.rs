@@ -7,7 +7,7 @@ use cruisectl::domain::{
     Action, BoardId, BoardKind, IssueParts, ItemRef, JiraAccount, Person, Pr, Snapshot, StoryKey,
     StoryService, Subject, no_connection,
 };
-use cruisectl::protocol::ToEngine;
+use cruisectl::protocol::{ActionOutcome, ToEngine, ToUi};
 use cruisectl::ui::app::Effect;
 
 use super::detail_support::{detail, pr, show};
@@ -16,6 +16,7 @@ use super::giving_comments::{review, with_work};
 use super::kanban::kanban;
 use super::lists::*;
 use super::split_support::UP;
+use super::starting::offers_agent;
 use super::support::*;
 use super::terminal_support::{Running, with_shell};
 use super::works_support::queue;
@@ -209,6 +210,44 @@ fn an_issue_goes_to_another_column() {
     let mut ui = board();
     ui.right_click(key);
     assert_shows(&ui, &["Move to"]);
+}
+
+/// Nobody can start one yet.
+#[test]
+fn no_agent_is_offered_after_a_move_of_an_issue() {
+    let mut ui = board();
+    ui.click("shop/pay#155");
+    let sent = ui.keys("L");
+    let [Effect::Send(ToEngine::Act { id, .. })] = sent[..] else {
+        panic!("{sent:?}");
+    };
+    let mut data = real_snapshot();
+    let story = data
+        .stories
+        .iter_mut()
+        .find(|story| story.key.0 == "PAY-155");
+    story.expect("a story").status = status("In Progress");
+    receive(&mut ui, on_github(data));
+    let done = ActionOutcome::Done("Moved shop/pay#155 to In Progress.".into());
+    ui.app.on_message(ToUi::Outcome { id, outcome: done });
+    assert!(!offers_agent(&ui), "{}", ui.bottom());
+}
+
+/// Such as on a Project whose only choice is "Backlog".
+#[test]
+fn a_board_with_no_other_column_names_github() {
+    let mut data = kanban(BoardKind::BacklogColumn);
+    data.columns.truncate(1);
+    let mut ui = open(":backlog", on_github(data));
+    go_to(&mut ui, "shop/pay#160");
+    assert_eq!(ui.keys("b"), []);
+    let why = "This board has no column for that. Look at its settings on GitHub.";
+    assert!(ui.bottom().contains(why), "{}", ui.bottom());
+
+    ui.keys("j");
+    let to = carry(&mut ui, "shop/pay#160", "Board  12");
+    assert_eq!(ui.mouse(UP, to), []);
+    assert_shows(&ui, &[why]);
 }
 
 /// Without sprints, the first column is the backlog.

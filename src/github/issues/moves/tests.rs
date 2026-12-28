@@ -113,8 +113,9 @@ impl Shop {
                 "repository": {"nameWithOwner": self.repo, "planningStatuses": statuses},
             }),
         );
-        if asked["hasField"] == true {
+        if question.contains("projectItems") {
             assert_eq!(asked["field"].as_str(), self.field);
+            assert!(question.contains("includeArchived: false"));
             let choice = self
                 .choice
                 .map(|(id, name)| json!({"optionId": id, "name": name}));
@@ -157,6 +158,10 @@ impl Shop {
         self.change(|shop| {
             shop.is_open = false;
             shop.reason = Some(leak(&asked["reason"]));
+            let key = asked["reason"].as_str().unwrap_or_default().to_lowercase();
+            let mut all = shop.statuses.iter().flatten();
+            let fits = all.find(|status| status["category"]["key"] == *key);
+            shop.status = fits.map(|status| leak(&status["id"]));
             json!({"issue": shop.issue()})
         })
     }
@@ -214,7 +219,7 @@ impl World {
 
     async fn with(shop: Shop, project: Option<&str>) -> Self {
         let shop = Arc::new(Mutex::new(shop));
-        let all = (shop.clone(), shop.clone());
+        let all = (shop.clone(), shop.clone(), shop.clone());
         let mut data = Data::default()
             .person("ghp_made-up-by-alex", 101, "alex")
             .answers("ProjectFields", move |_| {
@@ -223,6 +228,9 @@ impl World {
             .answers_text("WhereIs", move |asked, question| {
                 let shop = all.1.lock().expect("lock");
                 shop.place(asked, question).after(shop.takes)
+            })
+            .answers_text("WhereOnProject", move |asked, question| {
+                all.2.lock().expect("lock").place(asked, question)
             });
         let changes: [(&str, Change); 5] = [
             ("SetStatus", Shop::set_status),
@@ -233,8 +241,17 @@ impl World {
         ];
         for (name, change) in changes {
             let shop = shop.clone();
-            data = data.answers(name, move |asked| {
-                change(&mut shop.lock().expect("lock"), asked)
+            data = data.answers_text(name, move |asked, question| {
+                let has_status = question.contains("status {");
+                let mut shop = shop.lock().expect("lock");
+                assert!(!(has_status && shop.is_old), "{question}");
+                change(&mut shop, asked).changed(|body: &mut Value| {
+                    let issue = body.pointer_mut("/data/made/issue");
+                    let issue = issue.and_then(Value::as_object_mut);
+                    if let Some(issue) = issue.filter(|_| !has_status) {
+                        issue.remove("status");
+                    }
+                })
             });
         }
         let (fake, client) = start(data).await;
@@ -266,11 +283,19 @@ impl World {
         }
     }
 
+    /// Why this can't work, also not later.
+    async fn never(&self, from: &str, to: &[&str]) -> String {
+        match self.go(from, to).await {
+            Err(PortError::Never(why)) => why,
+            other => panic!("it may work later: {other:?}"),
+        }
+    }
+
     /// The names of the changes so far.
     fn changes(&self) -> Vec<String> {
         let all = questions(&self.fake);
         let mut names: Vec<_> = all.iter().filter_map(Seen::operation).collect();
-        names.retain(|name| !["ProjectFields", "WhereIs"].contains(&&**name));
+        names.retain(|name| !["ProjectFields", "WhereIs", "WhereOnProject"].contains(&&**name));
         names
     }
 }
@@ -282,8 +307,13 @@ fn at(id: &str, name: &str) -> (String, String) {
 const BACKLOG: [&str; 4] = ["S1", "no-status", "open", "unread"];
 const DONE: [&str; 5] = ["S5", "S6", "closed", "not-planned", "duplicate"];
 /// The columns of the Project.
-const NO_CHOICE: [&str; 3] = ["no-status", "open", "unread"];
-const LAST: [&str; 4] = ["O3", "closed", "not-planned", "duplicate"];
+const NO_CHOICE: [&str; 3] = ["project:no-status", "project:open", "project:unread"];
+const LAST: [&str; 4] = [
+    "project:O3",
+    "project:closed",
+    "project:not-planned",
+    "project:duplicate",
+];
 
 #[tokio::test(start_paused = true)]
 async fn an_issue_gets_the_status_of_its_new_column() {
@@ -334,11 +364,17 @@ async fn an_issue_without_statuses_is_closed_and_reopened() {
 #[tokio::test(start_paused = true)]
 async fn on_a_project_its_own_choice_counts() {
     let world = World::on_project(Some(("O1", "Todo")), Shop::default()).await;
-    assert_eq!(world.go("O1", &["O2"]).await, Ok(at("O2", "In progress")));
-    assert_eq!(world.go("O2", &LAST).await, Ok(at("O3", "Done")));
     assert_eq!(
-        world.go("O3", &NO_CHOICE).await,
-        Ok(at("no-status", "No status"))
+        world.go("project:O1", &["project:O2"]).await,
+        Ok(at("project:O2", "In progress"))
+    );
+    assert_eq!(
+        world.go("project:O2", &LAST).await,
+        Ok(at("project:O3", "Done"))
+    );
+    assert_eq!(
+        world.go("project:O3", &NO_CHOICE).await,
+        Ok(at("project:no-status", "No status"))
     );
     assert_eq!(world.changes(), ["Choose", "Choose", "Clear"]);
     assert!(world.shop.lock().expect("lock").is_open);
@@ -355,12 +391,12 @@ async fn a_closed_issue_without_a_choice_goes_back_to_where_it_was() {
     };
     let world = World::on_project(None, shop).await;
     assert_eq!(
-        world.go("closed", &["O2"]).await,
-        Ok(at("O2", "In progress"))
+        world.go("project:closed", &["project:O2"]).await,
+        Ok(at("project:O2", "In progress"))
     );
     assert_eq!(
-        world.go("O2", &["closed"]).await,
-        Ok(at("closed", "Closed"))
+        world.go("project:O2", &["project:closed"]).await,
+        Ok(at("project:closed", "Closed"))
     );
 }
 
@@ -372,7 +408,7 @@ async fn a_closed_issue_keeps_its_choice_if_it_would_land_elsewhere() {
         ..Shop::default()
     };
     let world = World::on_project(Some(("O2", "In progress")), shop).await;
-    let why = world.refusal("O2", &NO_CHOICE).await;
+    let why = world.refusal("project:O2", &NO_CHOICE).await;
     assert!(why.contains("is closed"), "{why}");
     assert_eq!(world.changes(), [""; 0]);
 }
@@ -388,31 +424,120 @@ async fn a_project_without_a_status_leaves_that_to_the_issue() {
     assert_eq!(world.go("S2", &["S3"]).await, Ok(at("S3", "In progress")));
 }
 
-/// The board shows the issues of the repos then.
+/// Its board shows the issues of the repos then, so nobody has to ask for the Project.
 #[tokio::test(start_paused = true)]
-async fn a_project_that_is_closed_to_the_login_does_not_stop_a_move() {
-    let gone = Reply::graph(&json!({"repositoryOwner": null}), &[]);
-    let shop = Shop {
-        status: Some("S2"),
-        broken_project: Some(gone),
-        ..Shop::default()
-    };
-    let world = World::with(shop, Some("shop/7")).await;
-    assert_eq!(world.go("S2", &["S3"]).await, Ok(at("S3", "In progress")));
+async fn a_move_on_the_board_of_the_repos_leaves_the_project_alone() {
+    for broken in [
+        Reply::graph(&json!({"repositoryOwner": null}), &[]),
+        Reply::text(502, ""),
+    ] {
+        let shop = Shop {
+            status: Some("S2"),
+            broken_project: Some(broken),
+            ..Shop::default()
+        };
+        let world = World::with(shop, Some("shop/7")).await;
+        assert_eq!(world.go("S2", &["S3"]).await, Ok(at("S3", "In progress")));
+        let mut all = questions(&world.fake).into_iter();
+        // A login without a right for Projects may not even name them.
+        let is_about = |seen: Seen| seen.json()["query"].to_string().contains("roject");
+        assert!(!all.any(is_about));
+    }
 }
 
-/// Otherwise the issue could get a status that its board doesn't show.
+/// The board still shows the Project for a while, and the last column also has what is
+/// closed. Closing the issue itself would tell everybody who follows it.
 #[tokio::test(start_paused = true)]
-async fn a_project_that_can_not_be_read_right_now_does() {
+async fn a_card_of_a_project_that_is_gone_never_changes_the_issue() {
+    let place = json!(["repositoryOwner", "projectV2"]);
+    let denied = |error: Value| {
+        let data = json!({"repositoryOwner": {"projectV2": null}});
+        Reply::json(200, &json!({"data": data, "errors": [error]}))
+    };
+    let sso = json!({
+        "type": "FORBIDDEN",
+        "path": place,
+        "message": "Resource protected by organization SAML enforcement.",
+        "extensions": {"saml_failure": true},
+    });
+    let gone = json!({"type": "NOT_FOUND", "path": place, "message": "Could not resolve"});
+    let first = [&["project:O1"], &NO_CHOICE[..]].concat();
+    for (broken, says) in [
+        (Some(denied(sso)), "The Project shop/7 can't be read: "),
+        (Some(denied(gone)), "The Project shop/7 can't be read: "),
+        (None, "has no field \"Status\""),
+    ] {
+        for (is_open, statuses) in [
+            (true, None),
+            (true, Some(all_statuses())),
+            (false, None),
+            (false, Some(all_statuses())),
+        ] {
+            let shop = Shop {
+                is_open,
+                statuses,
+                broken_project: broken.clone(),
+                ..Shop::default()
+            };
+            let world = World::on_project(None, shop).await;
+            world.shop.lock().expect("lock").field = None;
+            let (from, to) = if is_open {
+                ("project:no-status", &LAST[..])
+            } else {
+                ("project:closed", &first[..])
+            };
+            for from in [from, "project:O2"] {
+                let why = world.refusal(from, to).await;
+                assert!(why.contains(says), "{why}");
+                assert!(why.contains("Sync to see"), "{why}");
+            }
+            assert_eq!(world.changes(), [""; 0]);
+        }
+    }
+    let world = World::new(Shop::default()).await;
+    let why = world.refusal("project:no-status", &LAST).await;
+    assert!(why.contains("isn't in your settings"), "{why}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_project_that_can_not_be_read_right_now_moves_nothing() {
     let shop = Shop {
-        status: Some("S2"),
         broken_project: Some(Reply::text(502, "")),
         ..Shop::default()
     };
-    let world = World::with(shop, Some("shop/7")).await;
-    let moved = world.go("S2", &["S3"]).await;
+    let world = World::on_project(None, shop).await;
+    let moved = world.go("project:no-status", &LAST).await;
     assert!(matches!(moved, Err(PortError::NotSent(_))), "{moved:?}");
     assert_eq!(world.changes(), [""; 0]);
+}
+
+/// Such as with the undo of a move that opened it.
+#[tokio::test(start_paused = true)]
+async fn a_closed_issue_has_the_status_that_github_gives_it() {
+    let todo = || Shop {
+        status: Some("S2"),
+        ..Shop::default()
+    };
+    let world = World::new(todo()).await;
+    assert_eq!(world.go("S2", &["closed"]).await, Ok(at("S5", "Done")));
+    let world = World::new(todo()).await;
+    let moved = world.go("S2", &["not-planned"]).await;
+    assert_eq!(moved, Ok(at("S6", "Not planned")));
+    assert_eq!(world.changes(), ["Close"]);
+
+    // GitHub closed it, and kept the rest to itself.
+    let made = json!({"issue": {"state": "CLOSED", "stateReason": "COMPLETED", "status": null}});
+    let hidden = Reply::graph(
+        &json!({"made": made}),
+        &[("FORBIDDEN", "made.issue.status")],
+    );
+    let world = World::new(Shop {
+        lost: Some(hidden),
+        ..todo()
+    })
+    .await;
+    let moved = world.go("S2", &["closed"]).await;
+    assert!(matches!(moved, Err(PortError::NoAnswer(_))), "{moved:?}");
 }
 
 #[tokio::test(start_paused = true)]
@@ -429,7 +554,10 @@ async fn an_issue_that_somebody_else_moved_stays_there() {
     assert_eq!(own.changes(), [""; 0]);
 
     let project = World::on_project(Some(("O2", "In progress")), shop()).await;
-    assert_eq!(project.go("O1", &["O3"]).await, theirs("In progress"));
+    assert_eq!(
+        project.go("project:O1", &["project:O3"]).await,
+        theirs("In progress")
+    );
     assert_eq!(project.changes(), [""; 0]);
 }
 
@@ -443,8 +571,8 @@ async fn an_issue_that_is_there_already_stays() {
     let world = World::new(shop).await;
     assert_eq!(world.go("S6", &DONE).await, Ok(at("S6", "Not planned")));
     let world = World::on_project(None, Shop::default()).await;
-    let stays = world.go("no-status", &NO_CHOICE).await;
-    assert_eq!(stays, Ok(at("no-status", "No status")));
+    let stays = world.go("project:no-status", &NO_CHOICE).await;
+    assert_eq!(stays, Ok(at("project:no-status", "No status")));
     assert_eq!(world.changes(), [""; 0]);
     let world = World::new(Shop {
         statuses: None,
@@ -481,8 +609,16 @@ async fn what_github_can_not_do_is_refused_with_a_way_out() {
         ..Shop::default()
     };
     let world = World::new(in_todo()).await;
-    let why = world.refusal("S2", &NO_CHOICE).await;
+    let why = world.never("S2", &BACKLOG[1..]).await;
     assert!(why.contains("can't take the status away"), "{why}");
+    let world = World::new(Shop {
+        status: Some("S5"),
+        is_open: false,
+        ..Shop::default()
+    })
+    .await;
+    let why = world.never("S5", &["no-status"]).await;
+    assert!(why.contains("To open it again"), "{why}");
 
     let duplicate = planning("S7", "Duplicate", "duplicate", "CLOSED");
     let mut statuses = all_statuses();
@@ -493,17 +629,17 @@ async fn what_github_can_not_do_is_refused_with_a_way_out() {
     };
     let world = World::new(shop).await;
     for to in ["S7", "duplicate"] {
-        let why = world.refusal("S2", &[to]).await;
+        let why = world.never("S2", &[to]).await;
         assert!(why.contains("which issue it repeats"), "{to}: {why}");
     }
 
     // Another repo has the status of that column.
-    let why = world.refusal("S2", &["T9"]).await;
+    let why = world.never("S2", &["T9"]).await;
     assert!(why.contains("shop/pay has no status"), "{why}");
     assert_eq!(world.changes(), [""; 0]);
 
     let world = World::on_project(Some(("O1", "Todo")), Shop::default()).await;
-    let why = world.refusal("O1", &["O9"]).await;
+    let why = world.never("project:O1", &["project:O9"]).await;
     assert!(why.contains("Sync"), "{why}");
     assert_eq!(world.changes(), [""; 0]);
 }
@@ -525,7 +661,7 @@ async fn an_issue_that_went_to_another_repo_is_left_alone() {
 async fn an_issue_that_left_the_project_is_left_alone() {
     let world = World::on_project(Some(("O1", "Todo")), Shop::default()).await;
     world.shop.lock().expect("lock").projects = vec![Some("PVT_1")];
-    let why = world.refusal("O1", &["O2"]).await;
+    let why = world.refusal("project:O1", &["project:O2"]).await;
     assert!(why.contains("isn't in the Project any more"), "{why}");
 
     // Perhaps it is, and GitHub didn't say so.
@@ -534,7 +670,7 @@ async fn an_issue_that_left_the_project_is_left_alone() {
             let mut shop = world.shop.lock().expect("lock");
             (shop.projects, shop.more_projects) = (projects, more_projects);
         }
-        let why = world.refusal("O1", &["O2"]).await;
+        let why = world.refusal("project:O1", &["project:O2"]).await;
         assert!(why.contains("didn't say"), "{why}");
     }
     assert_eq!(world.changes(), [""; 0]);
@@ -560,7 +696,7 @@ async fn nothing_moves_if_github_did_not_say_where_the_issue_is() {
         ..Shop::default()
     };
     let world = World::on_project(None, shop).await;
-    world.refusal("no-status", &["O2"]).await;
+    world.refusal("project:no-status", &["project:O2"]).await;
     assert_eq!(world.changes(), [""; 0]);
 }
 
@@ -572,7 +708,10 @@ async fn another_project_that_is_closed_to_the_login_does_not_matter() {
         ..Shop::default()
     };
     let world = World::on_project(Some(("O1", "Todo")), shop).await;
-    assert_eq!(world.go("O1", &["O3"]).await, Ok(at("O3", "Done")));
+    assert_eq!(
+        world.go("project:O1", &["project:O3"]).await,
+        Ok(at("project:O3", "Done"))
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -613,7 +752,7 @@ async fn a_lost_answer_leaves_open_whether_the_issue_moved() {
         let moved = own.go("no-status", &["S3"]).await;
         assert!(matches!(moved, Err(PortError::NoAnswer(_))), "{moved:?}");
         let project = World::on_project(None, shop()).await;
-        let moved = project.go("no-status", &["O2"]).await;
+        let moved = project.go("project:no-status", &["project:O2"]).await;
         assert!(matches!(moved, Err(PortError::NoAnswer(_))), "{moved:?}");
         // The next look says what became of it.
         assert_eq!(own.go("S3", &["S3"]).await, Ok(at("S3", "In progress")));
@@ -633,7 +772,7 @@ async fn a_login_that_only_reads_projects_hears_how_to_get_the_right() {
         ..Shop::default()
     };
     let world = World::on_project(Some(("O1", "Todo")), shop).await;
-    let why = world.refusal("O1", &["O2"]).await;
+    let why = world.refusal("project:O1", &["project:O2"]).await;
     assert!(why.contains("read Projects, but not change them"), "{why}");
     assert!(why.contains("gh auth refresh -s project"), "{why}");
 }

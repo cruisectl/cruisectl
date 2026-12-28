@@ -206,8 +206,8 @@ impl State {
         let made = found.and_then(|back| back.made(stories));
         let in_part = checked && step.is_some_and(|step| step.holds_for_any(stories));
         // After a plain refusal, the user may try the same undo again.
-        let spent =
-            worked || failure.is_changed() || !change.done.is_empty() || (unclear && in_part);
+        let is_over = failure.is_changed() || failure.is_final();
+        let spent = worked || is_over || !change.done.is_empty() || (unclear && in_part);
         let undo = made.map(|back| Undo::of(change, self.log.id_of(change.id), back));
         self.update_undo(change, undo, spent);
         if worked {

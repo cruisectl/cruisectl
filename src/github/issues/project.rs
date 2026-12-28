@@ -732,7 +732,10 @@ impl Plan {
             }
         }
         let stories = self.cards.iter().zip(0..).filter_map(|(card, rank)| {
-            let story = card.story(me, rank, self.today);
+            let mut story = card.story(me, rank, self.today);
+            if self.fields.status.is_some() && card.choice.is_none() {
+                story.status.id = status::on_project(&story.status.id);
+            }
             // It would be in the backlog, where nobody looks for it.
             let is_old = !sprints.is_empty() && story.sprint.is_none() && !card.is_open();
             (!is_old).then_some(story)
@@ -800,14 +803,15 @@ impl Plan {
             .into_iter()
             .map(|it| status::column(&it.name, vec![it.id]));
         let mut columns: Vec<_> = columns.collect();
-        let open: Vec<StatusId> = status::open_ones().into();
+        let ours = |ids: [StatusId; 3]| ids.map(|id| status::on_project(&id));
+        let open: Vec<StatusId> = ours(status::open_ones()).into();
         if self.has_backlog_column() {
             columns[0].statuses.extend(open);
         } else {
             columns.insert(0, status::column("No status", open));
         }
         if let Some(last) = columns.last_mut() {
-            last.statuses.extend(status::closed_ones());
+            last.statuses.extend(ours(status::closed_ones()));
         }
         (BoardKind::BacklogColumn, columns)
     }

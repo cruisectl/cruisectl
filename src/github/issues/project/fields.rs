@@ -9,6 +9,7 @@ use sha2::{Digest, Sha256};
 
 use crate::clean::clean;
 use crate::domain::{Sprint, Status, StatusId};
+use crate::github::issues::status;
 
 const STATUS: &str = "status";
 /// Of several iteration fields, these come first. Another one can stand for a quarter.
@@ -62,9 +63,14 @@ impl Chosen {
 pub(in crate::github::issues) struct Unread;
 
 impl Choice {
+    /// As GitHub has it.
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
     pub fn shown(&self) -> Status {
         Status {
-            id: StatusId(self.id.clone()),
+            id: status::on_project(&StatusId(self.id.clone())),
             name: clean(&self.name),
         }
     }

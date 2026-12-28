@@ -50,6 +50,10 @@ const CLOSED: &str = "closed";
 const NOT_PLANNED: &str = "not-planned";
 const DUPLICATE: &str = "duplicate";
 
+/// What is on the board of a Project has IDs of its own. So a move that was meant for the
+/// Project never changes the issue itself, also if the Project can't be read any more.
+const ON_PROJECT: &str = "project:";
+
 /// Whether GitHub knows the fields of the preview.
 #[derive(Debug, Default)]
 pub(super) struct Preview {
@@ -221,6 +225,15 @@ pub(super) fn closed_ones() -> [StatusId; 3] {
 pub(super) fn is_same(one: &StatusId, other: &StatusId) -> bool {
     let open = [NONE, OPEN].map(own_id);
     one == other || (open.contains(one) && open.contains(other))
+}
+
+/// The ID of the same on the board of a Project.
+pub(super) fn on_project(id: &StatusId) -> StatusId {
+    StatusId(format!("{ON_PROJECT}{}", id.0))
+}
+
+pub(super) fn is_on_project(id: &StatusId) -> bool {
+    id.0.starts_with(ON_PROJECT)
 }
 
 pub(super) fn duplicate() -> StatusId {
