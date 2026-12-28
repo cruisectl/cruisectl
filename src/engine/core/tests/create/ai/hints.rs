@@ -444,6 +444,21 @@ async fn code_that_has_to_stay_here_goes_to_no_service() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn before_a_look_the_user_reads_whether_it_costs_usage() {
+    let settings = "[ai]\nprograms = [\"opencode: ollama/qwen3:8b\"]\n".to_string()
+        + &repo(
+            "/nowhere",
+            "\"opencode: ollama/qwen3:8b\", \"claude\", \"opencode\"",
+        );
+    for (place, is_paid) in [(here(), false), (elsewhere(), true)] {
+        let a = reviewer_with(&settings).await;
+        runs_at(&a, place);
+        let (question, _) = consent(a.asks().await);
+        assert_eq!(question.contains("usage"), is_paid, "{question}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
 async fn the_same_commit_is_paid_for_once() {
     let a = reviewer().await;
     a.ai.say(Ok(answer()));

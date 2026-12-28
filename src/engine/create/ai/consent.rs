@@ -44,32 +44,47 @@ impl Purpose {
         *self == Self::Write
     }
 
-    /// The start of the question, for a program and a project, or a repo for its code.
-    fn question(self, name: &str, project: &str) -> String {
+    /// The start of the question, for a program and a project, or a repo for its code. A model
+    /// on this computer (`is_here`) costs nothing.
+    fn question(self, name: &str, project: &str, is_here: bool) -> String {
         match self {
             Self::Write => format!(
                 "May {name} write stories for {project}? It gets your note, your template, and \
                  titles and texts of stories from Jira."
             ),
-            Self::Check => format!(
-                "May {name} check whether stories of {project} are ready? It gets each story that \
-                 you check from Jira: its text, its comments, and the names of its files, \
-                 subtasks and linked stories. Each check counts towards your usage."
-            ),
+            Self::Check => {
+                let cost = if is_here {
+                    ""
+                } else {
+                    " Each check counts towards your usage."
+                };
+                format!(
+                    "May {name} check whether stories of {project} are ready? It gets each story \
+                     that you check from Jira: its text, its comments, and the names of its \
+                     files, subtasks and linked stories.{cost}"
+                )
+            }
             Self::Improve => format!(
                 "May {name} rewrite stories of {project}? It gets each story that you want to \
                  improve: its title and its description from Jira. It also gets your note and \
                  your template. You see each change before Jira gets it."
             ),
-            Self::Hints => format!(
-                "May {name} look at pull requests of {project} for you? It gets each one that you \
-                 ask about: its title, its text, its changed lines with those around them, and \
-                 the names of its files from GitHub, and the title, the description and the \
-                 criteria of its story from Jira, without the comments. \
-                 cruisectl leaves out tokens and files that look like a key or a login, but it \
-                 doesn't recognize every password. A yes counts for all repos that let {name} \
-                 see their code. Each look counts towards your usage."
-            ),
+            Self::Hints => {
+                let cost = if is_here {
+                    ""
+                } else {
+                    " Each look counts towards your usage."
+                };
+                format!(
+                    "May {name} look at pull requests of {project} for you? It gets each one \
+                     that you ask about: its title, its text, its changed lines with those \
+                     around them, and the names of its files from GitHub, and the title, the \
+                     description and the criteria of its story from Jira, without the comments. \
+                     cruisectl leaves out tokens and files that look like a key or a login, but \
+                     it doesn't recognize every password. A yes counts for all repos that let \
+                     {name} see their code.{cost}"
+                )
+            }
         }
     }
 
@@ -89,7 +104,11 @@ impl Purpose {
 }
 
 pub(super) enum Chosen {
-    Go(Choice),
+    Go {
+        choice: Choice,
+        /// Whether its model runs on this computer.
+        is_here: bool,
+    },
     /// The user has to say yes first.
     Ask(AskFirst),
 }
@@ -99,6 +118,8 @@ pub(super) struct AskFirst {
     pub problems: Vec<String>,
     pub question: String,
     pub target: AiTarget,
+    /// Whether its model runs on this computer.
+    pub is_here: bool,
 }
 
 impl AskFirst {
@@ -141,6 +162,7 @@ impl AiDesk {
                 continue;
             }
             let target = target(&choice);
+            let is_here = matches!(status.place, Some(Place::Here { .. }));
             let consent = Consent {
                 account: account.clone(),
                 target: target.clone(),
@@ -151,16 +173,17 @@ impl AiDesk {
                 if !matches!(status.place, Some(Place::Unknown { .. })) {
                     self.remember(consent).await;
                 }
-                return Ok(Chosen::Go(choice));
+                return Ok(Chosen::Go { choice, is_here });
             }
             if at == 0 && self.has(consent).await {
-                return Ok(Chosen::Go(choice));
+                return Ok(Chosen::Go { choice, is_here });
             }
-            let ask = purpose.question(program.name(), project);
+            let ask = purpose.question(program.name(), project, is_here);
             return Ok(Chosen::Ask(AskFirst {
                 problems,
                 question: question(&choice, &status, &ask),
                 target,
+                is_here,
             }));
         }
         if problems.is_empty() {

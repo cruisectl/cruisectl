@@ -38,6 +38,7 @@ impl Tab {
         self.focused
     }
 
+    #[cfg(test)]
     pub fn last_focused(&self) -> Option<PaneId> {
         self.used.first().copied()
     }
@@ -53,13 +54,5 @@ impl Tab {
 
     pub fn is_zoomed(&self) -> bool {
         self.zoomed
-    }
-
-    #[must_use]
-    pub fn renamed(&self, name: &str) -> Self {
-        Self {
-            name: name.to_string(),
-            ..self.clone()
-        }
     }
 }

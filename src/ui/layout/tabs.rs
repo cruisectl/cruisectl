@@ -1,7 +1,6 @@
 //! All tabs, and what their panes show.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::iter;
 
 use super::{Flow, MAX_PANES, PaneId, ScreenId, Shows, Tab, Zone};
 
@@ -53,15 +52,6 @@ impl Tabs {
 
     pub fn shows(&self, pane: PaneId) -> Option<&Shows> {
         self.shows.get(&pane)
-    }
-
-    /// The pane that shows this: the focused one, or else another one in the
-    /// current tab, or else one in the other tabs.
-    pub fn find(&self, what: &Shows) -> Option<PaneId> {
-        let tabs = iter::once(self.current()).chain(&self.list);
-        let panes = tabs.flat_map(|tab| tab.root.panes());
-        let mut panes = iter::once(self.current().focused).chain(panes);
-        panes.find(|pane| self.shows(*pane) == Some(what))
     }
 
     /// Gives a pane in any tab the focus, and goes to that tab.
