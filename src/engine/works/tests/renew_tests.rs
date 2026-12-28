@@ -176,3 +176,46 @@ async fn words_are_renewed_after_a_lost_answer() {
     assert!(after.contains(NEW) && !after.contains(OLD), "{after}");
     assert_eq!(after.matches("cruisectl:start").count(), 1);
 }
+
+/// Nothing but these words can be wrong too.
+#[tokio::test(start_paused = true)]
+async fn only_the_words_below_a_heading_can_be_written_anew() {
+    let sections = |plan: &str| {
+        json!([
+            section("What", "It takes cards."),
+            section("Test plan", plan)
+        ])
+    };
+    let again = |plan: &str| Turn {
+        adds: "",
+        ..writes("+form", 1, &sections(plan))
+    };
+    for (words, reviews) in [(NEW, 2), (OLD, 1)] {
+        let finding = json!([super::fix_tests::about_words("Not three")]);
+        let turns = [
+            Turn::plans(),
+            writes("+form", 0, &sections(OLD)),
+            review("met", &finding, &json!([])),
+            again(words),
+            says("gone"),
+        ];
+        let stage = Stage::with_team(with_template(), settings(), Some(Team::new(turns)));
+        stage.start().await;
+        let id = stage.works.add(new_work(1)).await.expect("add");
+        rests(&stage, id).await;
+        assert_eq!(count(&stage, id, Step::Review), reviews, "{words}");
+        assert!(body(&stage).contains(words), "{}", body(&stage));
+    }
+}
+
+/// Nothing of ours is about to arrive then.
+#[tokio::test(start_paused = true)]
+async fn the_reviewer_reads_our_part_as_a_person_has_changed_it() {
+    let (stage, id) = repaired(with_template(), &json!([section("Test plan", NEW)])).await;
+    stage.until_step(id, Step::Fix).await;
+    edit_ours(&stage);
+    rests(&stage, id).await;
+    let text = seen_by_reviewer(&stage, 4);
+    assert!(text.contains("Mine. The tests passed"), "{text}");
+    assert!(text.contains(OLD) && !text.contains(NEW), "{text}");
+}
