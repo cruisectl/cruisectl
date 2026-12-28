@@ -95,9 +95,11 @@ fn copilot_can_not_work_by_itself() {
     assert_eq!(agent(&[("pay", opencode)], None), Ok("opencode".into()));
     let codex = "agents = [\"codex\"]";
     assert_eq!(agent(&[("pay", codex)], None), Ok("codex".into()));
+    let gemini = "agents = [\"gemini\"]";
+    assert_eq!(agent(&[("pay", gemini)], None), Ok("gemini".into()));
 
-    let refusal =
-        "copilot can't work on a story by itself yet, only claude, opencode or codex can.";
+    let refusal = "copilot can't work on a story by itself yet, only claude, opencode, codex or \
+                   gemini can.";
     for wanted in [None, Some("copilot")] {
         let result = agent(&[("pay", COPILOT)], wanted);
         assert_eq!(result, Err(refusal.into()));

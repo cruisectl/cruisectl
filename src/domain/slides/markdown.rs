@@ -63,7 +63,7 @@ impl Deck {
             blocks.extend(titled(name, short_list(stories)));
         }
         let mut notes = Vec::new();
-        let unknown = "Whether these are finished could not be read:";
+        let unknown = "Not counted as finished:";
         for (name, stories) in lists.into_iter().chain([(unknown, &self.unknown)]) {
             notes.extend(titled(name, stories.iter().map(with_link)));
         }
@@ -124,7 +124,12 @@ impl Slide {
 /// `None` if no slide shows what is missing. Where and why can name an agent.
 fn gap(unread: &Unread, agents: AgentsOnSlides) -> Option<String> {
     let is_shown = match unread.what {
-        Missing::Stories | Missing::PullRequests | Missing::Something | Missing::WhoDidIt => true,
+        Missing::Stories
+        | Missing::Criteria
+        | Missing::PullRequests
+        | Missing::Finished
+        | Missing::Something
+        | Missing::WhoDidIt => true,
         Missing::Moves
         | Missing::Commits
         | Missing::Reviews
@@ -133,9 +138,10 @@ fn gap(unread: &Unread, agents: AgentsOnSlides) -> Option<String> {
         | Missing::Hours
         | Missing::RunningTime => false,
     };
-    let detail = match agents {
-        AgentsOnSlides::Named => Detail::All,
-        AgentsOnSlides::LeftOut => Detail::ForClient,
+    let detail = match (agents, unread.what) {
+        // This only names stories.
+        (AgentsOnSlides::Named, _) | (_, Missing::Finished) => Detail::All,
+        (AgentsOnSlides::LeftOut, _) => Detail::ForClient,
     };
     unread.text(detail).filter(|_| is_shown)
 }

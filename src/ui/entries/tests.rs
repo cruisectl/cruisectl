@@ -106,6 +106,7 @@ fn every_cmd() -> Vec<Cmd> {
             Redraw,
             Sync,
             Mute,
+            OpenNews,
             Quit,
             Shutdown,
             Shell,

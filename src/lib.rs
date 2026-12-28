@@ -8,6 +8,7 @@ mod clock;
 mod columns;
 pub mod commands;
 pub mod config;
+mod crash;
 pub mod demo;
 pub mod domain;
 pub mod engine;

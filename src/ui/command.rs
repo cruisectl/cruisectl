@@ -158,6 +158,8 @@ pub enum Cmd {
     Sync,
     /// No notifications, or notifications again.
     Mute,
+    /// Opens what the last message of the engine is about.
+    OpenNews,
     Quit,
     Shutdown,
     /// Opens a shell of the user.
@@ -239,6 +241,7 @@ impl Cmd {
                 | Cmd::Sprints
                 | Cmd::Sprint(_)
                 | Cmd::Sync
+                | Cmd::OpenNews
                 | Cmd::Report(_)
                 | Cmd::Quit
         )

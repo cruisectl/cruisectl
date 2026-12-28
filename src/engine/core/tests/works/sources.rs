@@ -481,11 +481,10 @@ async fn another_program_that_the_settings_allow_does_the_review() {
     assert_eq!(writes.expect("means").choice.program, Program::Claude);
 
     // Its own program would be allowed.
-    let unknown = repo + "reviewer = \"gemini\"\n";
-    let unknown = unknown.replace("[\"claude\"", "[\"claude\", \"gemini\"");
-    let refused = means_for(Step::Review, &unknown, true, &saved(None)).await;
+    let unclear = repo.replace(&format!(": {model}"), "") + "reviewer = \"opencode\"\n";
+    let refused = means_for(Step::Review, &unclear, true, &saved(None)).await;
     let refused = refused.expect_err("nobody else gets the code");
-    assert!(refused.why.contains("\"reviewer\"") && !refused.again);
+    assert!(refused.why.contains("no single model of opencode") && !refused.again);
 }
 
 /// The form has said that no AI service gets the code. A folder can come back later, or the

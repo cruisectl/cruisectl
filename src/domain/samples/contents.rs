@@ -1,8 +1,8 @@
 //! What is only read while somebody looks at it, with every variant.
 
 use super::{
-    alex, at, key, known_hints, noticed_page, place, pr_id, report, settling, sha, spent,
-    to_review, to_team,
+    alex, at, demo_material, key, known_hints, noticed_page, place, pr_id, report, settling, sha,
+    spent, to_review, to_team,
 };
 use crate::domain::proof::{
     CiJob, CriterionId, Opens, ProofFile, ProofPage, ProofState, RunBy, Seen, SeenDispute,
@@ -37,6 +37,7 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Subject::ToReview { .. }
         | Subject::Report(ReportOf::Sprint(..) | ReportOf::Days(_))
         | Subject::Noticed
+        | Subject::Slides(_)
         | Subject::ToTeam(_) => {}
     }
     match content {
@@ -57,6 +58,7 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Content::ToReview(_)
         | Content::Report(_)
         | Content::Noticed(_)
+        | Content::Slides(_)
         | Content::ToTeam(_) => {}
     }
     match body {
@@ -170,6 +172,7 @@ pub fn subjects() -> Vec<Subject> {
         },
         Subject::Report(ReportOf::Sprint(42, Zone::of(&TimeZone::UTC))),
         Subject::Report(ReportOf::Days(report().period)),
+        Subject::Slides(ReportOf::Days(report().period)),
         Subject::ToTeam(pr_id()),
         Subject::Noticed,
     ]
@@ -222,10 +225,9 @@ pub fn contents() -> Vec<Content> {
     .chain([None, Some(Box::new(known_hints()))].map(Content::Hints))
     .chain(to_review().map(Content::ToReview))
     .chain([Content::Report(Box::new(report()))])
-    .chain([
-        Content::ToTeam(Box::new(to_team())),
-        Content::Noticed(Box::new(noticed_page())),
-    ])
+    .chain([Content::Slides(Box::new(demo_material()))])
+    .chain([Content::ToTeam(Box::new(to_team()))])
+    .chain([Content::Noticed(Box::new(noticed_page()))])
     .collect()
 }
 
