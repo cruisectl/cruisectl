@@ -10,21 +10,29 @@ mod events;
 mod fault;
 mod refused;
 mod result;
+mod start;
+mod terminal;
 
 use std::time::Duration;
 
 use jiff::Timestamp;
 
+use super::agents::Known;
 use super::program::Program;
 use super::words::Words;
 use super::{AgentEnd, PriceOf, Rights, Sign, StepJob};
 use crate::domain::work::{Conversation, Spent, StepEnd};
-pub(super) use command::command;
-pub(super) use company::COMPANY;
+use command::command;
+use company::COMPANY;
 pub(super) use fault::is_usage_limit;
 use fault::{Fault, Limit};
 use refused::Refused;
 use result::Outcome;
+
+pub(super) const KNOWN: Known = Known {
+    terminal: &terminal::Terminal,
+    agent: Ok(&start::ClaudeAgent),
+};
 
 const NAME: &str = "Claude Code";
 /// What it says about a conversation that it doesn't have.

@@ -1,9 +1,11 @@
 //! `OpenCode`, whose versions 1 and 2 have other options and settings.
 
 use std::ffi::OsString;
+use std::sync::Arc;
 
 use serde_json::Value;
 
+use super::about::{About, IsSet, UPDATE};
 use super::error::explain;
 use super::events::{candidate, events};
 use super::open_code_settings::{AGENT, of_version_1, of_version_2};
@@ -19,6 +21,41 @@ use super::{
 use super::{services, user_settings};
 
 const PROGRAM: Program = Program::OpenCode;
+pub(super) const ABOUT: About = About {
+    name: "OpenCode",
+    command: "opencode",
+    login_command: "opencode auth login",
+    login_for_us: None,
+    is_usual: true,
+    receiver: "the provider of its model",
+    has_providers: true,
+    own: &[],
+    risky: &[
+        "ANTHROPIC_API_KEY",
+        "OPENAI_API_KEY",
+        "OPENROUTER_API_KEY",
+        "GEMINI_API_KEY",
+        "GOOGLE_GENERATIVE_AI_API_KEY",
+        "MISTRAL_API_KEY",
+        "GROQ_API_KEY",
+        "XAI_API_KEY",
+        "DEEPSEEK_API_KEY",
+        "GITHUB_TOKEN",
+        "AWS_ACCESS_KEY_ID",
+        "OPENCODE_API_KEY",
+        "OPENCODE_CONFIG",
+        "OPENCODE_CONFIG_DIR",
+        "OPENCODE_CONFIG_CONTENT",
+        "OPENCODE_PERMISSION",
+    ],
+    never: &["OPENCODE_"],
+    logins: &["OPENCODE_API_KEY"],
+    elsewhere,
+    usual_place: None,
+    if_outdated: UPDATE,
+    version,
+    writer: |host, choice| Ok(Arc::new(OpenCode::new(host, choice)?)),
+};
 const FALLBACK: &str = "Falling back to default agent";
 /// Version 1 finds no settings of the user in there. The login is not in this
 /// folder.
@@ -223,8 +260,16 @@ impl Found {
     }
 }
 
+/// Each provider has a variable of its own for this.
+fn elsewhere(_: IsSet<'_>, choice: &Choice) -> Vec<String> {
+    let model = choice.model.as_deref().unwrap_or_default();
+    let provider = model.split('/').next().unwrap_or_default();
+    let name = provider.to_uppercase().replace(['-', '.'], "_");
+    vec![format!("{name}_BASE_URL")]
+}
+
 /// Without options, since nobody knows yet which ones it has.
-pub(super) fn version() -> Launch {
+fn version() -> Launch {
     let mut launch = Launch::question(["--version"]);
     launch.variables = alone();
     launch

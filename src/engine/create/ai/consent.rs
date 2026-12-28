@@ -251,26 +251,20 @@ fn shown(service: &Service) -> String {
     }
 }
 
-/// Only the model tells where the texts for `OpenCode` go.
+/// For some programs, only the model tells where the texts go.
 fn provider(choice: &Choice) -> Option<&str> {
     let model = choice.model.as_deref()?;
     let provider = model.split('/').next()?;
-    (choice.program == Program::OpenCode).then_some(provider)
+    choice.program.has_providers().then_some(provider)
 }
 
 fn question(choice: &Choice, status: &Status, ask: &str) -> String {
-    let own = match choice.program {
-        Program::Claude => "Anthropic, or the service you logged in to",
-        Program::Copilot => "GitHub",
-        Program::OpenCode => "the provider of its model",
-        Program::Codex => "OpenAI",
-    };
     let mut places: Vec<String> = choice.services.iter().map(shown).collect();
     if let Some(provider) = provider(choice) {
         places.insert(0, format!("the provider {provider}"));
     }
     let place = if places.is_empty() {
-        own.to_string()
+        choice.program.receiver().to_string()
     } else {
         places.join(", ")
     };
