@@ -276,7 +276,7 @@ fn not_for_project(repo: &str, project: &str) -> String {
 
 fn not_for_all(repo: &str) -> String {
     format!(
-        "Your settings don't say which repo is {repo}, so its issues may only go to a program \
+        "Your settings don't say which repo is {repo}, so its texts may only go to a program \
          that every repo allows, and nothing was sent. {}",
         how_to_name(repo)
     )

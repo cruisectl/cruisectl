@@ -61,25 +61,24 @@ impl Engine {
         let ai = desk.ai.as_ref().ok_or(NO_AI)?;
         // The question hides them.
         let none = ShownSecrets::default();
+        // Whoever is logged in now may not know these stories.
+        let is_same_login = || {
+            let is_same = self.lock().whose.account == *account;
+            is_same.then_some(()).ok_or(OTHER_LOGIN)
+        };
         let choose = async || {
-            // Whoever is logged in now may not know these stories.
-            if self.lock().whose.account != *account {
-                return Err(OTHER_LOGIN.into());
-            }
+            is_same_login()?;
             let about = About::new(self, page);
             let mut rules = desk.rules_for_report(about.places).await?;
             if rules.stays_here.is_none() {
                 let prs: Vec<&PrId> = about.prs.iter().collect();
                 rules.stays_here = self.promise(account, &prs, &about.keys).await?;
             }
-            ai.choose(
-                account,
-                ("this report", Purpose::Report),
-                &rules,
-                agreed,
-                &none,
-            )
-            .await
+            let what = ("this report", Purpose::Report);
+            let chosen = ai.choose(account, what, &rules, agreed, &none).await?;
+            // It can take some seconds until the program has said who gets the texts.
+            is_same_login()?;
+            Ok::<_, String>(chosen)
         };
         // Whoever has to say yes first doesn't wait for the questions before this one.
         if let Chosen::Ask(first) = unless_stopped(cancel, choose()).await? {

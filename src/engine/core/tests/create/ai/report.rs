@@ -15,7 +15,10 @@ use crate::domain::{PrId, StoryKey};
 
 const RUN: Uuid = Uuid::from_u128(13);
 const SENTENCE: &str = "Payments are tried again after an error.";
-const LOCAL: &str = "opencode: ollama/qwen3:8b";
+const LOCAL: &str = "\"opencode: ollama/qwen3:8b\"";
+const CODEX: &str = "\"codex\"";
+const CLAUDE: &str = "\"claude\"";
+const BOTH: &str = "\"claude\", \"opencode: ollama/qwen3:8b\"";
 
 fn key(name: &str) -> StoryKey {
     StoryKey(name.into())
@@ -79,18 +82,18 @@ fn said(text: &str, from: &[usize]) -> Answer {
     Answer::Checked(json!({"sentences": [{"text": text, "from": from}]}))
 }
 
-/// The settings with these entries for repos: the name on GitHub or a project, and an agent.
+/// The settings with these entries for repos: the name on GitHub or a project, and its agents.
 fn settings(repos: &[(&str, &str)]) -> String {
-    let repo = |(name, agent): &(&str, &str)| {
+    let repo = |(name, agents): &(&str, &str)| {
         let name = if name.contains('/') {
             format!("github = \"{name}\"")
         } else {
             format!("jira_projects = [\"{name}\"]")
         };
-        format!("[[repos]]\npath = \"/nowhere\"\n{name}\nagents = [\"{agent}\"]\n")
+        format!("[[repos]]\npath = \"/nowhere\"\n{name}\nagents = [{agents}]\n")
     };
     let repos: String = repos.iter().map(repo).collect();
-    format!("[ai]\nprograms = [\"claude\", \"{LOCAL}\"]\n{repos}")
+    format!("[ai]\nprograms = [{BOTH}]\n{repos}")
 }
 
 async fn reporter_with(settings: &str) -> Author {
@@ -169,10 +172,10 @@ async fn a_yes_for_stories_is_none_for_the_report() {
 #[tokio::test(start_paused = true)]
 async fn a_program_that_isnt_allowed_gets_nothing() {
     for (repos, name) in [
-        (vec![("PAY", "codex")], "PAY"),
-        (vec![("shop/pay", "codex")], "shop/pay"),
+        (vec![("PAY", CODEX), ("shop/pay", BOTH)], "PAY"),
+        (vec![("shop/pay", CODEX)], "shop/pay"),
         // Each of them allows one, but nobody may read both.
-        (vec![("PAY", "claude"), ("shop/pay", LOCAL)], "shop/pay"),
+        (vec![("PAY", CLAUDE), ("shop/pay", LOCAL)], "PAY"),
     ] {
         let a = reporter_with(&settings(&repos)).await;
 
@@ -218,7 +221,7 @@ async fn a_limit_to_this_computer_holds_for_everything_on_the_page() {
             page_of(Some("shop/ops#4"), vec![retry("Retry")]),
         ),
     ] {
-        let a = reporter_with(&settings(&[(limited, LOCAL)])).await;
+        let a = reporter_with(&settings(&[(limited, LOCAL), ("shop/pay", BOTH)])).await;
         a.w.t.engine.change(|state| state.board.stories.clear());
         runs_at(&a, elsewhere());
 
@@ -233,7 +236,7 @@ async fn a_limit_to_this_computer_holds_for_everything_on_the_page() {
         assert!(!question.contains("counts towards"), "{question}");
     }
     // Nothing on this page is of that project.
-    let a = reporter_with(&settings(&[("OPS", LOCAL)])).await;
+    let a = reporter_with(&settings(&[("OPS", LOCAL), ("shop/pay", BOTH)])).await;
     told(a.ask(asking(page())).await);
 }
 
@@ -242,7 +245,7 @@ async fn what_a_pull_request_of_the_board_names_counts_too() {
     // Its branch has the key of a story.
     let of_board = merged("shop/billing-api", 91, "Token refresh");
     let page = page_of(None, vec![of_board]);
-    let a = reporter_with(&settings(&[("PAY", LOCAL)])).await;
+    let a = reporter_with(&settings(&[("PAY", LOCAL), ("shop/billing-api", BOTH)])).await;
     runs_at(&a, elsewhere());
 
     let why = failed(a.ask(asking(page)).await);

@@ -237,7 +237,9 @@ fn no_sentence_calls_somebody_or_hides_something() {
             assert_leads_nobody_astray(&sentence.text);
         }
     }
-    let token = format!("ghp_{}", "aBcD".repeat(10));
+    let sentence = told("It is in /home/somebody/shop.", &[1]).expect("a sentence");
+    assert!(!sentence.text.contains("somebody"), "{}", sentence.text);
+    let token = format!("ghp_{}", "a1B2".repeat(9));
     let sentence = told(&format!("It uses {token}."), &[1]).expect("a sentence");
     assert_eq!(sentence.text, "It uses (hidden).");
 }
