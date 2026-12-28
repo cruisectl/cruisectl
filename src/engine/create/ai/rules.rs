@@ -24,15 +24,15 @@ impl Rules {
     fn of(config: &Config, project: &str) -> Self {
         let usual: Vec<_> = Program::usual().map(Program::command).collect();
         let mut allowed = config.ai.allowed(project, &usual);
-        // An issue belongs to the repo in its key, whether the settings say so or not.
-        let of_repo = folders_of(config, project);
-        let of_repo = of_repo.iter().map(|(_, agents)| *agents);
-        let lists: Vec<_> = of_repo.filter(|agents| !agents.is_empty()).collect();
-        allowed.retain(|program| {
-            let may_read = |agents: &&[AgentEntry]| agents.iter().any(|one| one.allows(program));
-            lists.iter().all(may_read)
-        });
-        let stays_here = stays_here(config, project) || lists.iter().any(|one| are_all_local(one));
+        let are_all_off = allowed.is_empty();
+        let limits = RepoLimits::of(config, project);
+        allowed.retain(|program| limits.allow(program));
+        let stays_here = if stays_here(config, project) {
+            Some(only_here(project))
+        } else {
+            limits.stays_here(project)
+        };
+        let is_refused = limits.is_guess && allowed.is_empty() && !are_all_off;
         let programs = allowed.into_iter().filter_map(|entry| {
             let program = Program::named(&entry.name)?;
             Some((program, entry.model))
@@ -41,8 +41,8 @@ impl Rules {
             programs: programs.collect(),
             variables: config.ai.variables.clone(),
             creates: config.ai.stories(project) == AiStories::Create,
-            stays_here: stays_here.then(|| only_here(project)),
-            refusal: None,
+            stays_here,
+            refusal: is_refused.then(|| not_for_all(project)),
         }
     }
 
@@ -76,7 +76,8 @@ impl Rules {
             let theirs = &of_project.programs;
             rules.programs.retain(|program| theirs.contains(program));
             if rules.programs.is_empty() && rules.refusal.is_none() {
-                rules.refusal = Some(not_for_project(repo, project));
+                let usual = || not_for_project(repo, project);
+                rules.refusal = Some(of_project.refusal.unwrap_or_else(usual));
             }
             rules.stays_here = rules.stays_here.or(of_project.stays_here);
         }
@@ -84,6 +85,50 @@ impl Rules {
             rules.stays_here = Some(only_here(repo));
         }
         rules
+    }
+}
+
+/// What `agents` of the repos say about the issues of a repo.
+struct RepoLimits<'a> {
+    /// An issue may only go to a program that each of these allows.
+    lists: Vec<&'a [AgentEntry]>,
+    /// No entry is surely this repo, so each of them counts. Its folder can be missing, or the
+    /// repo has another name on GitHub by now. Nobody would notice that its limit is gone.
+    is_guess: bool,
+}
+
+impl<'a> RepoLimits<'a> {
+    /// None for a project of Jira.
+    fn of(config: &'a Config, repo: &str) -> Self {
+        let folders = folders_of(config, repo);
+        let is_unknown = folders.is_empty() && is_github_repo(repo);
+        let mut lists: Vec<_> = if is_unknown {
+            config.ai.projects.iter().map(|of| &*of.agents).collect()
+        } else {
+            folders.into_iter().map(|(_, agents)| agents).collect()
+        };
+        lists.retain(|agents| !agents.is_empty());
+        Self {
+            lists,
+            is_guess: is_unknown,
+        }
+    }
+
+    fn allow(&self, program: &AgentEntry) -> bool {
+        let mut lists = self.lists.iter();
+        lists.all(|agents| agents.iter().any(|one| one.allows(program)))
+    }
+
+    /// Why only a model on this computer may read the issues, if that is so.
+    fn stays_here(&self, repo: &str) -> Option<String> {
+        let is_local = self.lists.iter().any(|agents| are_all_local(agents));
+        is_local.then(|| {
+            if self.is_guess {
+                perhaps_only_here(repo)
+            } else {
+                only_here(repo)
+            }
+        })
     }
 }
 
@@ -111,6 +156,26 @@ fn not_for_project(repo: &str, project: &str) -> String {
          this pull request names, so nothing was sent. Look at \"agents\" of the repos of \
          {project}."
     )
+}
+
+fn not_for_all(repo: &str) -> String {
+    format!(
+        "Your settings don't say which repo is {repo}, so its issues may only go to a program \
+         that every repo allows, and nothing was sent. {}",
+        how_to_name(repo)
+    )
+}
+
+fn perhaps_only_here(repo: &str) -> String {
+    format!(
+        "Your settings don't say which repo is {repo}, and one repo allows only models on this \
+         computer, so nothing was sent. {}",
+        how_to_name(repo)
+    )
+}
+
+fn how_to_name(repo: &str) -> String {
+    format!("Add it under [[repos]], or write github = \"{repo}\" in its entry.")
 }
 
 /// Whoever allows only models of Ollama wants to keep everything on this computer, unless
