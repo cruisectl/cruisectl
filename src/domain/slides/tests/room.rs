@@ -33,9 +33,11 @@ fn a_long_text_needs_the_lines_that_its_words_take() {
     // A word longer than a line is broken.
     assert!(fits_twice(&"x".repeat(4 * 48)));
     assert!(!fits_twice(&"x".repeat(4 * 48 + 1)));
-    // An address is broken after its slashes, so its lines aren't full: five parts for each.
+    // An address is broken after its signs, so its lines aren't full: five parts for each.
     assert!(fits_twice(&"payments/".repeat(4 * 5)));
     assert!(!fits_twice(&"payments/".repeat(4 * 5 + 1)));
+    assert!(fits_twice(&"payments-".repeat(4 * 5)));
+    assert!(!fits_twice(&"payments-".repeat(4 * 5 + 1)));
     // It starts on a new line.
     assert!(fits_twice(&format!("See {}", "payments/".repeat(3 * 5))));
     assert!(!fits_twice(&format!(
