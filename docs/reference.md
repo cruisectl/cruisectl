@@ -114,6 +114,7 @@ On a criterion in the Overview tab, `Enter` opens [its proof](#agents-that-work-
 | `:report full` | Show everything in the report again |
 | `:demo` | Slides about what was finished in the sprint. `:demo 2026-12-01 2026-12-14` takes other days |
 | `:demo save` | Save the slides in a file. `:demo save demo.md` names it |
+| `:connect` | Close cruisectl and open [the setup](setup.md) of Jira, repos, GitHub and agents; the engine keeps running |
 | `:sync` | Get new data now |
 | `:mute` | Get no notifications and sounds until you type it again |
 | `:q` | Close cruisectl; the engine keeps running |
@@ -276,7 +277,7 @@ A proof only says that this test passed. Whether it tests the right thing, you h
 | `r` | Check the story again while cruisectl asks whether it is ready, on the Agent tab. Otherwise, have Copilot asked again. Both after a question |
 | `A` | Go on without Copilot in this story, after a question |
 | `p` | Send the pull request to the team, also from `:queue` |
-| `C` | Tell the agent what to do, on the Agent tab, when it asks something or has finished. Your notes on lines go along. `PgDn` and `PgUp` move a long question |
+| `C` | Tell the agent what to do, on the Agent tab, when it asks something or has finished. Your notes on lines go along. `PgDn` and `PgUp` move a long question. An agent in a terminal [gets only your notes](guide.md#an-agent-for-a-story) |
 | `P` | Pause the work, also before it has begun. A step that runs is cut short, and `a` lets the work go on |
 | `t` | Take over by hand, or hand the work back, each after a question |
 | `S` | Open a shell in the work folder that you have taken over, on the Agent tab |

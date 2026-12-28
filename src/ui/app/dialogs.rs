@@ -498,7 +498,7 @@ impl App {
                 self.dialogs.pop_front();
                 self.send_deed(*asked, Consent::Yes)
             }
-            Answer::Quit => self.quit(),
+            Answer::Leave(leaving) => self.leave(leaving),
             Answer::ReplaceFile(file) => {
                 self.dialogs.pop_front();
                 self.write(*file)

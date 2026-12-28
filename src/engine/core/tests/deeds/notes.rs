@@ -13,7 +13,7 @@ use crate::protocol::DraftRequest;
 const ANOTHER_ON_ITS_WAY: &str = "Another review of this is on its way. Wait for its end.";
 const CHANGED: &str = "Your notes have changed since. Close this and open it again.";
 
-fn note(line: u32, body: &str) -> LineRemark {
+pub(super) fn note(line: u32, body: &str) -> LineRemark {
     LineRemark {
         id: Uuid::nil(),
         line,
@@ -22,7 +22,7 @@ fn note(line: u32, body: &str) -> LineRemark {
     }
 }
 
-async fn change(
+pub(super) async fn change(
     w: &World,
     was: Option<&LineRemark>,
     now: Option<&LineRemark>,
@@ -37,19 +37,19 @@ async fn change(
     Ok(answer.map(|draft| *draft))
 }
 
-async fn write(w: &World, line: u32, body: &str) -> LineRemark {
+pub(super) async fn write(w: &World, line: u32, body: &str) -> LineRemark {
     let draft = change(w, None, Some(&note(line, body))).await;
     let draft = draft.expect("saves").expect("a draft");
     draft.lines.last().expect("the new one").clone()
 }
 
-async fn read(w: &World) -> Option<ReviewDraft> {
+pub(super) async fn read(w: &World) -> Option<ReviewDraft> {
     let answer = w.t.engine.draft(DraftRequest::Read(w.pr().id)).await;
     answer.expect("reads").map(|draft| *draft)
 }
 
 /// The notes on lines and those without one.
-async fn left(w: &World) -> (Vec<String>, Vec<String>) {
+pub(super) async fn left(w: &World) -> (Vec<String>, Vec<String>) {
     let texts = |notes: &[LineRemark]| notes.iter().map(|note| note.body.clone()).collect();
     let draft = read(w).await;
     draft.map_or_else(Default::default, |draft| {
@@ -57,12 +57,12 @@ async fn left(w: &World) -> (Vec<String>, Vec<String>) {
     })
 }
 
-fn texts(all: &[&str]) -> Vec<String> {
+pub(super) fn texts(all: &[&str]) -> Vec<String> {
     all.iter().map(ToString::to_string).collect()
 }
 
 /// What a form does after new commits: it finds out where the notes belong now.
-async fn move_to(w: &World, change: impl Fn(&mut ReviewDraft)) {
+pub(super) async fn move_to(w: &World, change: impl Fn(&mut ReviewDraft)) {
     let was = read(w).await.expect("a draft");
     let mut now = was.clone();
     change(&mut now);
@@ -71,7 +71,7 @@ async fn move_to(w: &World, change: impl Fn(&mut ReviewDraft)) {
     answer.expect("saves");
 }
 
-fn review(w: &World, body: &str, lines: &[LineRemark]) -> Errand {
+pub(super) fn review(w: &World, body: &str, lines: &[LineRemark]) -> Errand {
     let pr = w.pr();
     Errand {
         text: Some(Uuid::from_u128(7).into()),

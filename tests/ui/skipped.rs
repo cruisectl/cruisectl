@@ -99,6 +99,7 @@ fn a_folded_file_says_that_it_has_notes_of_the_user() {
         };
         let note = LineRemark::about("web/yarn.lock", &[&row], "Why?").expect("a note");
         s.reviews = vec![ReviewDraft {
+            given: Vec::new(),
             pr: pr.id,
             head: pr.head,
             verdict: None,

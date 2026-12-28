@@ -13,15 +13,15 @@ expression: "ui.text().replace(&all, \" of all\")"
      PAY-148  Fix date parsing       Alex   In Progress  2 pts
      PAY-139  Rename export columns  Alex   In Review    2 pts
 ━ Menu for PAY-155 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- Search co                                                            10 of all
+ Search co                                                            11 of all
 
  ❯   Edit a story or code                                                     e
      Comment on the story                                                     c
      Complete a sprint                                            :sprint close
+     Connect your accounts                                             :connect
      Type a command                                                           :
 
  Not possible now
-     Panes in columns              only on the agents screen           Ctrl+w 1
 
  Up Down Move   Enter Do it   Esc Close
 

@@ -108,6 +108,32 @@ async fn start(setup: &Setup, script: &str) -> Uuid {
     started.expect("should start")
 }
 
+/// As a real one, it doesn't take the lines of a pasted text for Enter.
+#[tokio::test]
+async fn an_agent_of_the_demo_takes_a_pasted_text_as_one_message() {
+    let setup = Setup::synced().await;
+    setup.server.engine.start_demo(setup.folder.path()).await;
+    let mut looker = Looker::connect(&setup, CLAUDE, 1 << 20).await;
+    looker.until("cargo test limit").await;
+    assert!(looker.shown.modes.paste_marks);
+
+    let input = Input::Paste {
+        number: 1,
+        text: "Rename it\n  and say why".into(),
+        confirmed: false,
+    };
+    let session = CLAUDE;
+    send(&mut looker.pipe, ToEngine::Input { session, input }).await;
+    looker.until("and say why").await;
+    assert!(!looker.text().contains("You said"), "{}", looker.text());
+    looker.enter(CLAUDE, "").await;
+    looker.until("You said: Rename it\n  and say why\n").await;
+    assert!(!looker.text().contains("200~"), "{}", looker.text());
+
+    looker.enter(CLAUDE, "go on").await;
+    looker.until("You said: go on").await;
+}
+
 #[tokio::test]
 async fn an_agent_of_the_demo_can_be_typed_in_and_ends_with_the_engine() {
     let setup = Setup::synced().await;
