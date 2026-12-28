@@ -84,7 +84,7 @@ fn current() -> Value {
         "remark_answer": answers(),
         "review_draft": drafts(),
         "last_look": [last_look()],
-        "review_hints": [saved_hints()],
+        "review_hints": all_hints(),
         "prepared_replies": [saved_replies()],
         "deed": saved_deeds(),
         "action_log": log_of(SAMPLES.len()),
@@ -102,6 +102,10 @@ fn current() -> Value {
         "noticed_gap": noticed_gaps(),
         "review_comment": kept_comments(),
     })
+}
+
+fn all_hints() -> [SavedSaid<ReviewHints>; 2] {
+    [saved_hints(), saved_said(hints_with_lines())]
 }
 
 pub(super) fn saved_hints() -> SavedSaid<ReviewHints> {
@@ -417,7 +421,7 @@ fn rows_of_every_version_can_be_read() {
             sample.known(&[last_look()], "last_look"),
         );
         let hints = store.said::<ReviewHints>();
-        assert_keeps(&hints, sample.known(&[saved_hints()], "review_hints"));
+        assert_keeps(&hints, sample.known(&all_hints(), "review_hints"));
         let replies = store.said::<Replies>();
         assert_keeps(
             &replies,

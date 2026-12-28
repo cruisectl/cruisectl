@@ -7,11 +7,10 @@ use sha2::{Digest, Sha256};
 use super::listing::Entry;
 use super::moved::Spot;
 use super::place::Lacks;
-use crate::clean::{clean, cut_to};
+use crate::clean::cut_to;
 
 /// More lines only make it harder to see what is wrong.
 const MOST_IN_FILE: usize = 20;
-const MOST_TOGETHER: usize = 200;
 /// In characters, with the mark of the cut.
 pub const LONGEST_LINE: usize = 200;
 
@@ -137,7 +136,7 @@ fn cut_off(mut found: Vec<Found<'_>>) -> (Vec<MissingLines>, usize) {
         let taken = lines.len().min(left);
         left -= taken;
         more += lines.len() - taken;
-        lines[..taken].iter().map(|line| readable(line)).collect()
+        lines[..taken].iter().map(|line| start_of(line)).collect()
     };
     let places = found.iter().map(|place| MissingLines {
         line: place.line,
@@ -150,33 +149,11 @@ fn cut_off(mut found: Vec<Found<'_>>) -> (Vec<MissingLines>, usize) {
     (places, more)
 }
 
-/// The same for all files together. Each file stays, if only with its name.
-pub(super) fn limited(mut changes: Vec<MissingChange>) -> Vec<MissingChange> {
-    let mut left = MOST_TOGETHER;
-    for change in &mut changes {
-        let (Missing::Lines { places, more, .. } | Missing::Besides { places, more, .. }) =
-            &mut change.what
-        else {
-            continue;
-        };
-        for lines in places
-            .iter_mut()
-            .flat_map(|place| [&mut place.added, &mut place.removed])
-        {
-            let all = lines.len();
-            lines.truncate(left);
-            left -= lines.len();
-            *more += all - lines.len();
-        }
-        places.retain(|place| !place.added.is_empty() || !place.removed.is_empty());
-    }
-    changes
-}
-
-/// The space at the start says where a line belongs, but [`clean`] keeps it.
-fn readable(line: &[u8]) -> String {
-    let line = clean(&String::from_utf8_lossy(line));
-    cut_to(line.trim_end(), LONGEST_LINE)
+/// Still with all signs that nobody sees: whoever looks for the line in the file has to be told
+/// if it isn't there only because of these.
+fn start_of(line: &[u8]) -> String {
+    let line = line.strip_suffix(b"\r").unwrap_or(line);
+    cut_to(&String::from_utf8_lossy(line), LONGEST_LINE)
 }
 
 #[cfg(test)]
@@ -197,7 +174,7 @@ mod tests {
     }
 
     #[test]
-    fn hostile_text_is_cleaned_and_cut_off() {
+    fn a_line_keeps_what_nobody_sees_and_a_long_one_is_cut_off() {
         let long = "x".repeat(300);
         let text = format!("\tred\u{1b}[31m \u{202e}\r\n{long}");
 
@@ -209,7 +186,7 @@ mod tests {
         else {
             panic!("{shown:?}");
         };
-        assert_eq!(places[0].added[0], " red[31m");
+        assert_eq!(places[0].added[0], "\tred\u{1b}[31m \u{202e}");
         assert_eq!(places[0].added[1], "x".repeat(199) + "…");
         assert_eq!(places[0].removed, ["\u{fffd}"]);
     }
@@ -231,20 +208,6 @@ mod tests {
         let more = "a\n".repeat(33);
         let more = shown(vec![found(1, more.as_bytes(), b"")]);
         assert!(matches!(more, Missing::Lines { more: 13, .. }));
-        let change = |what: &Missing| MissingChange {
-            path: "a".into(),
-            id: None,
-            main: None,
-            what: what.clone(),
-            moved_to: Vec::new(),
-        };
-        let all = limited(vec![change(&more); 12]);
-        let left = all.iter().filter_map(|change| match &change.what {
-            Missing::Lines { places, more, .. } => Some((places.len(), *more)),
-            _ => None,
-        });
-        let left: Vec<(usize, usize)> = left.collect();
-        assert_eq!(left[9..], [(1, 13), (0, 33), (0, 33)]);
     }
 
     #[test]

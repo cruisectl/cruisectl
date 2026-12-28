@@ -18,6 +18,7 @@ use crate::domain::{
     Action, AgentAnswer, AgentOffer, AgentRequest, ItemRef, JiraAccount, Person, Snapshot, StoryKey,
 };
 use crate::protocol::{ActionOutcome, ToEngine};
+use crate::ui::Cmd;
 use crate::ui::hits::Hits;
 use crate::ui::screens::start_agent::{AgentSheet, AgentWish, Told, WayToWork, draw_waiting};
 use crate::ui::text::clean;
@@ -644,7 +645,7 @@ impl App {
         });
         let fits = is_there && !is_worked_on && !is_built && !s.repos.is_empty();
         fits.then(|| key.clone())
-            .filter(|key| self.can_start_agent(key))
+            .filter(|key| self.can_start_agent(key) && self.gap(Cmd::StartAgent).is_none())
     }
 
     /// Whether the key and a click are about this story now.

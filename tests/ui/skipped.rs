@@ -47,7 +47,7 @@ fn a_generated_file_shows_its_name_and_why() {
     ui.click(name);
     ui.key(ENTER);
     assert!(ui.shows(INSIDE), "{}", ui.text());
-    assert_eq!(cursor(&ui), "▌▾ web/yarn.lock");
+    assert_eq!(cursor(&ui), "❯▾ web/yarn.lock");
     ui.key(ENTER);
     assert!(!ui.shows(INSIDE), "{}", ui.text());
 }

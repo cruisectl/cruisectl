@@ -46,7 +46,7 @@ impl App {
         self.end_drag();
         if self.too_small.get() {
             self.forget_keys();
-            self.forget_way_out();
+            self.panes.forget_way_out();
             return self.on_unseen_key(as_everywhere(event));
         }
         self.unseen = Unseen::default();
@@ -196,7 +196,7 @@ impl App {
 
     /// Pasted text counts only where text is typed.
     pub fn on_paste(&mut self, text: &str) -> Vec<Effect> {
-        self.forget_way_out();
+        self.panes.forget_way_out();
         if self.too_small.get() {
             return Vec::new();
         }

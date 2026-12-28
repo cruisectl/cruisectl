@@ -99,6 +99,216 @@ async fn what_the_user_has_put_back_is_committed() {
     assert!(remote.ends_with("+main+tax"), "{remote}");
 }
 
+/// The files that the page asks about.
+async fn asked(stage: &Stage, id: WorkId) -> Vec<AskedLoss> {
+    let page = stage.works.page(id).await.expect("a page");
+    match page.to_settle.expect("a question").what {
+        Unsettled::Lost(losses) => losses,
+        _ => panic!("another question"),
+    }
+}
+
+/// It counts for the file as the page shows it.
+async fn yes(stage: &Stage, id: WorkId) -> Wish {
+    let asked = asked(stage, id).await.remove(0);
+    let LossNow::Lacks(change) = asked.now else {
+        panic!("it lacks nothing");
+    };
+    Wish::DecideLoss {
+        file: asked.file,
+        agreed: Some(change.seal),
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_the_user_agrees_to_is_committed_without_it() {
+    let turns = [finds_nothing(), solves(), rejects(MEANT), finds_nothing()];
+    let (stage, id) = office_in(conflicted(), turns).await;
+    stage.until_held(id).await;
+    let shown = asked(&stage, id).await.remove(0);
+    let LossNow::Lacks(change) = &shown.now else {
+        panic!("it lacks nothing");
+    };
+    assert_eq!(
+        (&shown.file, &shown.reason),
+        (&lost_line(TAX).file, &Some(MEANT.into()))
+    );
+    assert_eq!(change.places[0].missing, [TAX]);
+
+    let yes = yes(&stage, id).await;
+    stage.wish(id, yes).await;
+    stage.until_phase(id, Phase::Clean).await;
+
+    assert_eq!(jobs(&stage).len(), 6, "only the review came after that");
+    let remote = stage.world.truth().remote["feat/pay-1"].files.clone();
+    assert!(
+        remote.contains("+main") && !remote.contains(TAX),
+        "{remote}"
+    );
+    let left_out = |lines: &str| {
+        format!("{lines} of its changes may have been left out, in `a.rs`. The person who started")
+    };
+    let body = stage.world.truth().prs[0].body.clone();
+    assert!(body.contains(&left_out("1 line")), "{body}");
+    let pr = stage.work(id).pr.expect("a pull request");
+    let (_, about) = stage.works.left_as_it_is(&pr).await.expect("a work");
+    let expected = LeftOut {
+        name: "a.rs".into(),
+        lines: Some(1),
+    };
+    assert_eq!(about.left_out, [expected]);
+}
+
+/// Then nobody knows any more how much it is, but colleagues still hear of it.
+#[tokio::test(start_paused = true)]
+async fn after_a_crash_the_pull_request_still_says_what_was_left_out() {
+    let mut uncounted = 0;
+    for point in 1.. {
+        let nothing = std::iter::repeat_with(finds_nothing).take(4);
+        let turns = [finds_nothing(), solves(), rejects(MEANT)];
+        let (mut stage, id) = office_in(conflicted(), turns.into_iter().chain(nothing)).await;
+        stage.until_held(id).await;
+        let its_yes = yes(&stage, id).await;
+        let points = stage.world.points();
+        stage.world.die_at(Some(points + point));
+        let has_died = tokio::select! {
+            () = async {
+                stage.wish(id, its_yes.clone()).await;
+                stage.until_phase(id, Phase::Clean).await;
+            } => false,
+            () = stage.world.died.notified() => true,
+        };
+        if has_died {
+            stage.world.die_at(None);
+            stage.restart().await;
+            if stage.work(id).hold.is_some() {
+                stage.wish(id, its_yes).await;
+            }
+            let is_there = |state: &WorkState| {
+                let work = &state.saved.work;
+                work.phase == Phase::Clean || work.asks_about_copilot()
+            };
+            stage.until(id, "clean", is_there).await;
+            if stage.work(id).asks_about_copilot() {
+                stage.wish(id, Wish::AskCopilot).await;
+                stage.until_phase(id, Phase::Clean).await;
+            }
+        }
+
+        let body = stage.world.truth().prs[0].body.clone();
+        let is_named = body.contains("of its changes may have been left out, in `a.rs`.");
+        assert!(is_named, "after a crash at point {point}: {body}");
+        uncounted += usize::from(body.contains("some of its changes"));
+        if !has_died {
+            break;
+        }
+    }
+    assert!(uncounted > 0, "no crash was right after the commit");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_yes_is_not_for_what_the_file_has_later() {
+    let turns = [finds_nothing(), solves(), rejects(MEANT)];
+    let (stage, id) = office_in(conflicted(), turns).await;
+    stage.until_held(id).await;
+    let yes = yes(&stage, id).await;
+    let change = |truth: &mut Truth| {
+        let folder = truth.folders.get_mut("feat/pay-1").expect("a folder");
+        folder.files.push_str("+more");
+    };
+    change(&mut stage.world.truth());
+
+    stage.wish(id, yes).await;
+    let hold = stage.until_held(id).await;
+
+    assert_eq!(needs_lines(&hold)[0].file, lost_line(TAX).file);
+    let remote = stage.world.truth().remote["feat/pay-1"].files.clone();
+    assert!(!remote.contains("main"), "{remote}");
+}
+
+/// The user has undone their change, so the file is again as it was when they said yes.
+#[tokio::test(start_paused = true)]
+async fn the_page_asks_nothing_about_a_file_as_the_user_has_agreed_to_it() {
+    let turns = [finds_nothing(), solves(), rejects(MEANT)];
+    let (stage, id) = office_in(conflicted(), turns).await;
+    stage.until_held(id).await;
+    let yes = yes(&stage, id).await;
+    let files = |truth: &mut Truth, change: fn(&mut String)| {
+        let folder = truth.folders.get_mut("feat/pay-1").expect("a folder");
+        change(&mut folder.files);
+    };
+    files(&mut stage.world.truth(), |files| files.push_str("+more"));
+    stage.wish(id, yes).await;
+    stage.until_held(id).await;
+    let changed = asked(&stage, id).await.remove(0);
+    assert!(matches!(changed.now, LossNow::Lacks(_)));
+
+    files(&mut stage.world.truth(), |files| {
+        files.truncate(files.len() - "+more".len());
+    });
+
+    let back = asked(&stage, id).await.remove(0);
+    assert!(matches!(back.now, LossNow::Agreed));
+}
+
+/// The agent only takes out what has come since, so the file is again as it was at the first yes.
+#[tokio::test(start_paused = true)]
+async fn putting_a_line_back_counts_more_than_an_older_yes() {
+    let undoes = || Turn {
+        removes: "+more",
+        ..rejects("Not needed")
+    };
+    let turns = [finds_nothing(), solves(), rejects(MEANT), undoes()];
+    let (stage, id) = office_in(conflicted(), turns).await;
+    stage.until_held(id).await;
+    let yes = yes(&stage, id).await;
+    let change = |truth: &mut Truth| {
+        let folder = truth.folders.get_mut("feat/pay-1").expect("a folder");
+        folder.files.push_str("+more");
+    };
+    change(&mut stage.world.truth());
+    stage.wish(id, yes).await;
+    stage.until_held(id).await;
+    let file = asked(&stage, id).await.remove(0).file;
+
+    let agreed = None;
+    stage.wish(id, Wish::DecideLoss { file, agreed }).await;
+    let hold = stage.until_held(id).await;
+    let is_old =
+        |need: &Need| matches!(need, Need::NoProgress { sign, .. } if *sign == Standstill::OldTree);
+    assert!(
+        matches!(&hold, Hold::Needs(need) if is_old(need)),
+        "{hold:?}"
+    );
+    stage.wish(id, Wish::Go).await;
+    let hold = stage.until_held(id).await;
+
+    let left = &needs_lines(&hold)[0];
+    assert_eq!(left.reason.as_deref(), Some("Not needed"));
+    let remote = stage.world.truth().remote["feat/pay-1"].files.clone();
+    assert!(!remote.contains("main"), "{remote}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_page_says_what_is_back_and_what_nobody_can_read() {
+    let turns = [finds_nothing(), solves(), rejects(MEANT)];
+    let (stage, id) = office_in(conflicted(), turns).await;
+    stage.until_held(id).await;
+    stage.world.truth().plan.is_lost_unread = true;
+    let unread = asked(&stage, id).await.remove(0);
+    let why = "Git can't compare the files";
+    assert!(matches!(unread.now, LossNow::Unread(text) if text == why));
+
+    let put_back = |truth: &mut Truth| {
+        truth.plan.is_lost_unread = false;
+        let folder = truth.folders.get_mut("feat/pay-1").expect("a folder");
+        folder.files.push_str(TAX);
+    };
+    put_back(&mut stage.world.truth());
+    let back = asked(&stage, id).await.remove(0);
+    assert!(matches!(back.now, LossNow::Nothing));
+}
+
 /// Nobody may take that for nothing.
 #[tokio::test(start_paused = true)]
 async fn a_look_that_fails_is_no_order_without_lines() {

@@ -13,7 +13,7 @@ pub mod agreed;
 mod ai_story;
 mod attention;
 mod checks;
-mod clean;
+mod cleanliness;
 mod closing;
 mod code_file;
 pub mod code_owners;
@@ -91,11 +91,11 @@ pub use ai_story::{
 };
 pub use attention::{
     Call, Caller, CallsNow, Cause, Failures, IN_PROGRESS, ItemRef, Kind, Pipeline, Reason,
-    WorkItem, WorkList, calls, is_done, is_mergeable, is_unstarted, newest_sessions, still_calls,
-    work_list,
+    WorkItem, WorkList, WorkReason, calls, is_done, is_mergeable, is_unstarted, newest_sessions,
+    still_calls, work_list,
 };
 pub use checks::{Check, CheckState, MORE_CHECKS, Need, Required, Sha, UNREAD_CHECKS, newest};
-pub use clean::{
+pub use cleanliness::{
     AiRemark, Answered, Cleanliness, Evidence, Flaw, Gap, JudgedChecks, NextStep, OwnAnswer,
     RemarkId, RemarkKind, Repeat, ResolvedThread, Same, TalkAnswers, cleanliness, settles,
 };
@@ -119,7 +119,7 @@ pub use edit::{
 pub use entries::{Entries, valid_line, valid_row};
 pub use given::{GivenNote, LinesSince, MOST_GIVEN, notes_in_words};
 pub use hint::{
-    CriterionHint, HintGap, HintLine, HintPlace, IsThere, NoLines, ReviewHints, RiskyPlace,
+    CriterionHint, HintGap, HintLine, HintPlace, IsThere, NoLines, PutAway, ReviewHints, RiskyPlace,
 };
 pub use issue_gap::IssueGap;
 pub use last_look::{LastLook, SeenCommit};

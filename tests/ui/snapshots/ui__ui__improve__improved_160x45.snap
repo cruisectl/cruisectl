@@ -5,24 +5,24 @@ expression: ui.text()
  My work 5  Board [Backlog] Pipelines  Agents  Log                                                                                DEMO   Sprint 42, 4 days left
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Sprint 42  active, 10 stories, 31 points
-   PAY-155    Cache customer lookup    Alex     ready          3 pts
-   PAY-157    Improve errors           Alex     unclear        5 pts
-   PAY-158    Update API docs                   ready          2 pts
-   PAY-142    Retry failed webhooks    Alex     In Progress    5 pts
-   PAY-151    Add rate limit           Alex     In Progress    3 pts
-   PAY-148    Fix date parsing         Alex     In Progress    2 pts
-   PAY-139    Rename export columns    Alex     In Review      2 pts
-   PAY-133    Audit log endpoint       Alex     In Review      5 pts
-   PAY-129    Token refresh            Lena     In Review      3 pts
-   PAY-130    Clean up old jobs        Jonas    Released       1 pt
+     PAY-155    Cache customer lookup    Alex     ready          3 pts
+     PAY-157    Improve errors           Alex     unclear        5 pts
+     PAY-158    Update API docs                   ready          2 pts
+     PAY-142    Retry failed webhooks    Alex     In Progress    5 pts
+     PAY-151    Add rate limit           Alex     In Progress    3 pts
+     PAY-148    Fix date parsing         Alex     In Progress    2 pts
+     PAY-139    Rename export columns    Alex     In Review      2 pts
+     PAY-133    Audit log endpoint       Alex     In Review      5 pts
+     PAY-129    Token refresh            Lena     In Review      3 pts
+     PAY-130    Clean up old jobs        Jonas    Released       1 pt
                                                   ┌ Please confirm ──────────────────────────────────────────┐
  Sprint 43  2 stories, 5 points                   │ Claude Code has rewritten PAY-142. This would change in  │
-   PAY-163    Export to CSV                     un│ Jira:                                                    │
-   PAY-164    Remove old login page             re│                                                          │
+     PAY-163    Export to CSV                     │ Jira:                                                    │
+     PAY-164    Remove old login page             │                                                          │
                                                   │ “Title”                                                  │
  Backlog  2 stories, 11 points                    │ ┃ - Retry webhooks                                       │
-   PAY-160    Refund webhook event              re│ ┃ + Retry failed webhooks                                │
-   PAY-161    Invoice PDF is slow               to│                                                          │
+     PAY-160    Refund webhook event              │ ┃ + Retry failed webhooks                                │
+     PAY-161    Invoice PDF is slow               │                                                          │
                                                   │ “Description”                                            │
                                                   │ 4 lines stay as they are.                                │
                                                   │ ┃   - [ ] It works                                       │

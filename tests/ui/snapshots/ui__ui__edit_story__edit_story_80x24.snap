@@ -5,7 +5,7 @@ expression: ui.text()
  My work 5  Board [Backlog] Pipelines  Agents  Log           DEMO   4 days left
 ────────────────────────────────────────────────────────────────────────────────
  ┌ Edit PAY-142 ──────────────────────────────────────────────────────────────┐
- │ ▌Title*           Retry failed webhooks                                    │
+ │ ❯Title*           Retry failed webhooks                                    │
  │  Description      7 lines                                                  │
  │  Estimate         5                                                        │
  │  Priority*        Low (locked)                                             │

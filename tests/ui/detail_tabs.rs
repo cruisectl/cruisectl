@@ -119,7 +119,7 @@ fn new_output_is_followed_until_you_move() {
     let longer = format!("{}last\nnewer", "line\n".repeat(50));
     show(&mut ui, more(&longer));
     assert!(!cursor(&ui).contains("newer"), "{}", ui.text());
-    assert_eq!(cursor(&ui), "▌line", "{before}");
+    assert_eq!(cursor(&ui), "❯line", "{before}");
     ui.keys("G");
     show(&mut ui, more(&format!("{longer}\nnewest")));
     assert!(cursor(&ui).contains("newest"));
@@ -231,6 +231,25 @@ fn earlier_sessions_come_before_the_newest() {
     let at = |part: &str| text.find(part).unwrap_or_else(|| panic!("{part}\n{text}"));
     assert!(at("copilot") < at("I made a plan."));
     assert!(at("I made a plan.") < at("I'll add the limiter"));
+}
+
+/// cruisectl keeps nothing of what an agent writes in a terminal, so nothing will come.
+#[test]
+fn a_session_without_output_does_not_promise_any() {
+    for state in [
+        SessionState::Working,
+        SessionState::Finished,
+        SessionState::Ended(How::Stopped),
+    ] {
+        let s = with(|s| {
+            let session = session_in(s, 151);
+            session.output.clear();
+            session.state = state.clone();
+        });
+        let ui = tab(s, story(151), "3");
+        assert!(ui.shows("No output was recorded."), "{}", ui.text());
+        assert!(!ui.shows("yet"), "{state:?}\n{}", ui.text());
+    }
 }
 
 #[test]

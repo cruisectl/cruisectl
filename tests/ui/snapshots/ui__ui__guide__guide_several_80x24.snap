@@ -14,7 +14,7 @@ expression: frame
  cruisectl reads their pull requests and builds.
 
    [x] ~/work/billing-api   shop/billing-api
- ▌ [x] ~/work/web-shop      shop/web-shop
+ ❯ [x] ~/work/web-shop      shop/web-shop
    [ ] ~/code/notes         alex/notes
        Another folder
 

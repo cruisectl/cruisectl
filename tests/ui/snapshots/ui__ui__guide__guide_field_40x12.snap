@@ -10,7 +10,7 @@ expression: frame
  PgDn More
  Your Jira site, such as
  example.atlassian.net
- ▌ example.atlassian.net
+ ❯ example.atlassian.net
    Go on                          Enter
    Skip this step                   Esc
  Enter Go on   Esc Skip   Ctrl+c Stop

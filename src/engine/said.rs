@@ -5,7 +5,7 @@ use std::mem;
 use super::state::State;
 use super::trouble::Source;
 use crate::domain::replies::Replies;
-use crate::domain::{Person, PrId, ReviewHints};
+use crate::domain::{AboutPr, Person, PrId, ReviewHints};
 use crate::store::{Said, SavedSaid, Store};
 
 /// Of so many pull requests, for each kind.
@@ -67,6 +67,21 @@ impl<T: Said> SaidByAi<T> {
     fn change(&mut self, pr: &PrId, said: Option<SavedSaid<T>>) {
         self.known.retain(|known| known.told.pr != *pr);
         self.known.extend(said.clone());
+        self.is_unsaved(pr, said);
+    }
+
+    /// It stays as old as it is.
+    fn replace(&mut self, said: SavedSaid<T>) {
+        let pr = said.told.pr.clone();
+        for known in &mut self.known {
+            if known.told.pr == pr {
+                *known = said.clone();
+            }
+        }
+        self.is_unsaved(&pr, Some(said));
+    }
+
+    fn is_unsaved(&mut self, pr: &PrId, said: Option<SavedSaid<T>>) {
         self.unsaved.retain(|(known, _)| known != pr);
         self.unsaved.push((pr.clone(), said));
     }
@@ -120,6 +135,24 @@ impl State {
         let old = old.map(|old| old.told.pr.clone()).collect();
         all.drop_all(old);
         self.save_said::<T>();
+    }
+
+    /// Changes what the user may see of it, in its place. `false` if there is nothing, or if
+    /// `change` says that it found nothing to change.
+    pub fn edit_said<T: KeptSaid>(
+        &mut self,
+        pr: &PrId,
+        change: impl FnOnce(&mut AboutPr<T>) -> bool,
+    ) -> bool {
+        let Some(mut said) = self.said_about::<T>(pr).cloned() else {
+            return false;
+        };
+        if !change(&mut said.told) {
+            return false;
+        }
+        T::of_mut(self).replace(said);
+        self.save_said::<T>();
+        true
     }
 
     /// Nobody asks about a pull request any more that is merged, closed or gone.

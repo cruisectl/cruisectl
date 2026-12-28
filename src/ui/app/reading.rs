@@ -238,7 +238,12 @@ impl App {
     }
 
     pub(super) fn look_again(&mut self) -> Vec<Effect> {
-        self.messages.inform("Reading GitHub again.");
+        let text = match self.list_of_noticed() {
+            // It is on this computer.
+            Some(_) => "Reading the notes again.",
+            None => "Reading GitHub again.",
+        };
+        self.messages.inform(text);
         self.sync()
     }
 

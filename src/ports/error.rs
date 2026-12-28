@@ -26,7 +26,10 @@ pub enum PortError {
     Offline,
     /// The service said no and did not make the change; the text says why.
     Refused(String),
-    /// The same for a review by Copilot, if the service says how long that lasts.
+    /// Refused like this each time, since the service has no way to do it. An undo that
+    /// ends like this doesn't stand in front of the earlier ones.
+    Never(String),
+    /// Refused for a review by Copilot, if the service says how long that lasts.
     NoCopilot {
         text: String,
         /// Until the user or somebody else changes something on the side of the service.
@@ -97,6 +100,7 @@ impl fmt::Display for PortError {
             }
             Self::Offline => f.write_str("You're offline."),
             Self::Refused(text)
+            | Self::Never(text)
             | Self::NoCopilot { text, .. }
             | Self::NotSent(text)
             | Self::NotYet(text)
