@@ -256,6 +256,11 @@ fn draw_thread(doc: &mut Doc, thread: &Thread, posted: Posted, reader: &Reader, 
     }
     if let Some(answers) = reader.answers {
         answers.draw_below(doc, thread);
+        // The empty row that follows isn't one of the answer. The cursor would end up there
+        // once the answer has gone away and has fewer rows.
+        if let Some(last) = thread.remarks.last() {
+            doc.part(part_of_remark(last));
+        }
     }
 }
 

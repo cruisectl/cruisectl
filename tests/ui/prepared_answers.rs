@@ -507,7 +507,8 @@ fn an_answer_can_be_put_away_and_brought_back() {
 
     hides(&ui, &[DRAFT]);
     shows(&ui, &["Put away: AI draft", CHANGE]);
-    ui.click("Put away: AI draft");
+    // The same key again brings it back, so the cursor has to be seen there.
+    assert!(cursor(&ui).contains("Put away"), "{}", ui.text());
     assert!(ui.hints().contains("x Bring back"), "{}", ui.hints());
     assert!(ui.hints().contains("c Answer"), "{}", ui.hints());
     let (_, back) = wish(&ui.keys("x"));
