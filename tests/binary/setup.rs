@@ -76,7 +76,7 @@ fn the_ui_opens_after_the_offer() {
     let home = Home::new();
     let mut ui = home.open(&[]);
     ui.wait_for(&["Jira isn't connected yet.", "What do you want to do first?"]);
-    ui.click("Go on without Jira");
+    ui.click("No Jira");
     ui.press("\r");
     ui.wait_for(&["My work", "Space Menu"]);
     ui.press(" ");
@@ -101,9 +101,10 @@ fn the_demo_opens_from_the_first_question() {
     ui.wait_for(&["What do you want to do first?"]);
     ui.press("\r");
     ui.wait_for(&["DEMO", "PAY-155"]);
-    ui.press("?");
-    ui.wait_for(&["Keys"]);
+    ui.press(" ");
+    ui.wait_for(&["Search"]);
     ui.press(ESC);
+    ui.wait_until("the end of the menu", |screen| !screen.contains("Search"));
     ui.quit();
     assert!(home.has_running("--demo"), "its engine goes on as always");
     let paths = home.paths(&Profile::default());
@@ -127,7 +128,10 @@ fn the_demo_opens_from_lines_of_text_too() {
     env.retain(|(name, _)| *name != "TERM");
     env.push(("TERM", "dumb".to_string()));
     let mut ui = Ui::start(home.program(), &[], &env, 80, 24);
-    ui.wait_for(&["1. Look around in a demo", "Number of your first step:"]);
+    ui.wait_for(&[
+        "1. See a demo with made-up stories",
+        "Number of your first step:",
+    ]);
     ui.press("1\r");
     ui.wait_for(&["DEMO", "PAY-155"]);
     ui.quit();
@@ -158,8 +162,9 @@ fn repos_of_the_first_start_are_there_in_the_ui() {
     ui.press(ESC);
     ui.wait_for(&["My work", "Space Menu"]);
     ui.command(":shell");
-    ui.wait_for(&["~/work/pay"]);
-    ui.press(ESC);
+    ui.wait_for(&["shell in pay"]);
+    ui.press("\x11");
+    ui.wait_until("the way out", |screen| !screen.contains("TYPING"));
     ui.quit();
     let settings = std::fs::read_to_string(home.paths(&Profile::default()).config_file);
     let settings = settings.expect("saved");

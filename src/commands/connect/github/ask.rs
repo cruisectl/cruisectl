@@ -17,7 +17,7 @@ use crate::secrets::github::{GitHubToken, entry, token_for};
 use crate::secrets::{Reading, Secret, or_variable};
 
 const WAYS: [(&str, TokenFrom); 2] = [
-    ("With the login of gh, the program of GitHub", TokenFrom::Gh),
+    ("With the login of gh", TokenFrom::Gh),
     ("With a token of your own", TokenFrom::Own),
 ];
 
@@ -69,12 +69,12 @@ impl LoginTries {
         let mut has_way = self.github.token != TokenFrom::Any;
         while self.wrong_tokens < MOST_TRIES {
             if !has_way && !self.ask_way(context)? {
-                return Self::leave(context, "skipped");
+                return Ok(LoginEnd::LeftOut(StepEnd::skipped()));
             }
             has_way = false;
             let (tried, own) = if self.github.token == TokenFrom::Own {
                 let own = match self.own_token(context, runtime) {
-                    Err(SetupError::Skipped) => return Self::leave(context, "skipped"),
+                    Err(SetupError::Skipped) => return Ok(LoginEnd::LeftOut(StepEnd::skipped())),
                     own => own?,
                 };
                 let Some(own) = own else {
@@ -100,14 +100,7 @@ impl LoginTries {
                 }
             }
         }
-        Self::leave(context, "not connected")
-    }
-
-    fn leave(context: &mut Context, why: &str) -> Result<LoginEnd, SetupError> {
-        let next = format!("run: cruisectl setup{}", context.flags);
-        let text = format!("GitHub isn't connected. To connect it, {next}");
-        say(context, &text)?;
-        Ok(LoginEnd::LeftOut(StepEnd::LeftOut(why.into())))
+        Ok(LoginEnd::LeftOut(StepEnd::LeftOut("not connected".into())))
     }
 
     /// Asks how to log in, and writes the answer into the settings at once. Returns whether
@@ -120,7 +113,9 @@ impl LoginTries {
             let ways = WAYS.map(|(text, _)| text.to_string());
             let about = AboutQuestion {
                 question: Some("How should cruisectl log in to GitHub?".into()),
-                ..AboutQuestion::meaning("It reads the pull requests and builds of your repos.")
+                ..AboutQuestion::meaning(
+                    "It reads the pull requests and builds of your repos. gh is GitHub's own program.",
+                )
             };
             let chosen = context.talk(|talk| {
                 talk.explain(about);

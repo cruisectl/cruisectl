@@ -2,15 +2,19 @@
 //! agents to choose from.
 
 use std::os::unix::fs::symlink;
+use std::time::Duration;
 
+use super::super::super::background::tests::engine_of;
 use super::super::{Next, Offered, offer as offer_first, set_up as set_up_all};
 use super::on_screen::{
-    DOWN, ENTER, ESC, LOGIN, STOP_THERE, Shown, new_user, on_screen as on_screen_of,
+    DOWN, ENTER, ESC, LEAVE, LOGIN, STOP_THERE, Shown, hang, new_user, on_screen as on_screen_of,
 };
 use super::steps::make_repo;
 use super::*;
 use crate::commands::start::{Settings, ask_first};
 use crate::config::TokenFrom;
+use crate::protocol::{PROTOCOL, ToEngine};
+use crate::secrets::SecretStore;
 
 const HAS_GH: &str = "\n[github]\nlogin = \"gh\"\n";
 const NO_AGENT: &str = "No agent may see their code yet. List agents for a repo to allow them.";
@@ -75,9 +79,9 @@ fn the_demo_needs_no_answer_but_one() {
     for part in [
         "First start",
         "Jira isn't connected yet.",
-        "▌ Look around in a demo with made-up stories",
+        "▌ See a demo with made-up stories",
         "Connect Jira",
-        "Go on without Jira, and don't ask again",
+        "No Jira, and don't ask again",
         "Not now",
         "The demo needs no account.",
         "○ Your work",
@@ -250,6 +254,9 @@ fn repos_are_found_without_a_question_for_their_folder() {
 
     assert_eq!(shown.outcome.result, Ok(()));
     let list = shown.frame("Which repos do you want to add?");
+    let of_jira = "You need an API token from";
+    assert!(shown.frame("Your Jira site").contains(of_jira));
+    assert!(!list.contains(of_jira), "that step is over:\n{list}");
     for part in [
         "▌ [ ] ~/work/api",
         "[ ] ~/work/pay",
@@ -262,6 +269,22 @@ fn repos_are_found_without_a_question_for_their_folder() {
     assert!(!shown.has("Folder to search"));
     assert_eq!(world.settings(), "", "none is ticked at first");
     assert!(tried(&world).is_empty(), "there is nothing to ask GitHub");
+}
+
+/// Such as a disk of another computer that is off.
+#[test]
+fn a_search_for_repos_can_be_left() {
+    let world = known();
+    hang(&world, "work");
+
+    let (shown, _) = on_screen(&world, &[ESC, LEAVE], set_up_all);
+
+    assert_eq!(shown.outcome.result, Ok(()));
+    assert!(shown.has("You can add [[repos]] to the file later."));
+    assert!(
+        !shown.has("Folder to search"),
+        "it is this step that was left"
+    );
 }
 
 /// Nobody can read what is in the folder of the start.
@@ -426,6 +449,70 @@ fn a_token_for_github_that_is_not_saved_is_said() {
     let reached = "! GitHub   connected as alex, but the token isn't saved";
     assert!(frame.contains(reached), "{frame}");
     assert!(frame.contains("CRUISECTL_GITHUB_TOKEN"), "{frame}");
+}
+
+/// Such as one that was revoked. It is tried once, and then the user can type another one.
+#[test]
+fn a_saved_token_for_github_that_fails_can_be_replaced() {
+    let world = with_repos("[github]\nlogin = \"own\"\n");
+    let old = crate::secrets::github::entry("github.com", &Secret::new("made-up-one"));
+    world.store.set(Service::Github, &old).expect("save");
+    let keys = [ESC, DOWN, ENTER, "typed-token", ENTER, ESC];
+
+    let (shown, _) = on_screen(&world, &keys, set_up_all);
+
+    assert_eq!(shown.outcome.result, Ok(()));
+    assert_eq!(tried(&world), [TokenFrom::Own, TokenFrom::Own]);
+    assert_eq!(world.token(Service::Github).as_deref(), Some("typed-token"));
+    let asked = shown.frame("How should cruisectl log in to GitHub?");
+    assert!(
+        asked.contains("GitHub didn't accept this login."),
+        "{asked}"
+    );
+}
+
+#[test]
+fn a_token_for_another_host_is_not_sent() {
+    let world = with_repos("[github]\nhost = \"example.ghe.com\"\nlogin = \"own\"\n");
+    let other = crate::secrets::github::entry("github.com", &Secret::new("typed-token"));
+    world.store.set(Service::Github, &other).expect("save");
+
+    let (shown, _) = on_screen(&world, &[ESC, ESC], set_up_all);
+
+    assert_eq!(shown.outcome.result, Ok(()));
+    let asked = shown.frame("How should cruisectl log in to GitHub?");
+    let why = "The token in your keyring is for another host.";
+    assert!(asked.contains(why), "{asked}");
+    assert!(tried(&world).is_empty());
+}
+
+#[test]
+fn a_running_engine_hears_of_the_answer_about_github() {
+    let world = with_repos("");
+    let engine = engine_of(&world, PROTOCOL, 0, Duration::ZERO);
+
+    let (shown, _) = on_screen(&world, &[ESC, ENTER, ESC], set_up_all);
+
+    assert_eq!(shown.outcome.result, Ok(()));
+    let heard = engine.join().expect("engine");
+    assert_eq!(heard, Some(ToEngine::LoginChanged(Service::Github)));
+}
+
+/// The rest works all the same.
+#[test]
+fn an_answer_that_can_not_be_saved_is_said() {
+    let world = with_repos("");
+    let file = world.paths().config_file;
+    let only_read = std::fs::Permissions::from_mode(0o400);
+    std::fs::set_permissions(file, only_read).expect("chmod");
+
+    let (shown, _) = on_screen(&world, &[ESC, ENTER, " ", ENTER, ENTER], set_up_all);
+
+    assert_eq!(shown.outcome.result, Ok(()));
+    assert!(shown.has("Set login = \"gh\" below [github]."));
+    assert!(shown.has("GitHub is connected as alex, with the login of gh."));
+    assert!(shown.has("Add \"claude\" to \"agents\" of the repo in ~/work/api"));
+    assert!(shown.has(NO_AGENT));
 }
 
 #[test]

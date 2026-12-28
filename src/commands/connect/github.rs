@@ -110,7 +110,12 @@ pub(super) fn set_up(context: &mut Context, reached: &Reached) -> Result<(), Str
         }) => (connected, is_saved),
         Ok(LoginEnd::LeftOut(why)) => {
             end(context, SetupStep::GitHub, why);
-            return Ok(());
+            if !context.has_guide() {
+                return Ok(());
+            }
+            let next = format!("run: cruisectl setup{}", context.flags);
+            let text = format!("GitHub isn't connected. To connect it, {next}");
+            return say(context, &text);
         }
     };
     let how = match connected.source {

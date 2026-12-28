@@ -233,6 +233,10 @@ impl Talk for Guide<'_> {
     }
 
     fn end(&mut self, step: SetupStep, end: StepEnd) {
+        if end == StepEnd::skipped() {
+            // What was said for its questions would confuse at the next ones.
+            self.said.on_try();
+        }
         self.progress.end(step, end);
     }
 

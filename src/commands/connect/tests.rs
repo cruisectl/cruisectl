@@ -360,9 +360,9 @@ fn a_start_offers_to_choose_a_board() {
 #[test]
 fn a_start_without_an_account_asks_what_to_do_first() {
     let question = "Jira isn't connected yet.\n\
-        1. Look around in a demo with made-up stories\n\
+        1. See a demo with made-up stories\n\
         2. Connect Jira\n\
-        3. Go on without Jira, and don't ask again\n\
+        3. No Jira, and don't ask again\n\
         Number of your first step: ";
     let world = with_settings("");
 

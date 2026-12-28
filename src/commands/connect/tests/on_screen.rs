@@ -481,7 +481,7 @@ fn a_stop_says_what_is_saved() {
 }
 
 /// A folder on a disk that doesn't answer.
-fn hang(world: &World, folder: &str) {
+pub(super) fn hang(world: &World, folder: &str) {
     let git = world.temp.path().join(folder).join("repo/.git");
     std::fs::create_dir_all(&git).expect("create");
     // Nobody ever writes into it, so whoever opens it waits.

@@ -91,12 +91,9 @@ pub(in crate::commands) fn offer(
 
 fn ask_first_wish(context: &mut Context) -> Result<FirstWish, SetupError> {
     let ways = [
-        (
-            "Look around in a demo with made-up stories",
-            FirstWish::Demo,
-        ),
+        ("See a demo with made-up stories", FirstWish::Demo),
         ("Connect Jira", FirstWish::Connect),
-        ("Go on without Jira, and don't ask again", FirstWish::Never),
+        ("No Jira, and don't ask again", FirstWish::Never),
     ];
     let texts = ways.each_ref().map(|(text, _)| text.to_string());
     let meaning = format!(
