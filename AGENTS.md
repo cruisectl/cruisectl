@@ -35,6 +35,7 @@ One program, two processes. The engine in the background owns all state and talk
 | `src/ai` | Asks an AI program for one answer, such as a draft of a story |
 | `src/ready`, `src/replies` | What the AI is asked about a story, and about comments of colleagues |
 | `src/problem` | The report about a problem, without anything of the user |
+| `src/crash.rs` | The last crash of the window, kept for this report |
 | `src/ui` | Screens, keys and mouse |
 | `src/commands` | What each command does, such as `login` |
 | `src/config` | The settings file and the setup |

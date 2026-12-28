@@ -8,8 +8,8 @@ use super::next::is_same;
 use super::points::each_once;
 use super::turn::Turn;
 use super::{
-    Change, Facts, Files, Folder, Hold, LeftOver, Need, Next, Open, Phase, Step, StepRecord, Told,
-    Work,
+    Change, Facts, Files, Folder, Hold, LeftOver, Need, Next, Open, Phase, RefusedNote, Step,
+    StepRecord, Told, Work,
 };
 
 impl Work {
@@ -18,8 +18,10 @@ impl Work {
     /// work that is over has left behind has to be shown.
     pub fn left_over(&self) -> Option<LeftOver> {
         let is_order = |open: &&Open| open.order().is_some();
+        let orders = self.open.iter().filter(is_order).cloned();
+        let refused = self.refused_notes.iter().map(RefusedNote::point);
         let left = LeftOver {
-            orders: self.open.iter().filter(is_order).cloned().collect(),
+            orders: orders.chain(refused).collect(),
             done: self.carried_out.clone(),
             commit: self.unpushed().cloned(),
             change: self.change(),
@@ -102,6 +104,7 @@ impl Turn<'_> {
         let work = Work {
             open: Vec::new(),
             carried_out: Vec::new(),
+            refused_notes: Vec::new(),
             ..work
         };
         self.finish(work, Phase::WithTeam)

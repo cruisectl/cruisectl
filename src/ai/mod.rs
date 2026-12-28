@@ -28,6 +28,7 @@ mod rules;
 mod run;
 mod services;
 mod shape;
+mod split;
 mod status;
 mod story;
 mod suggest;
@@ -60,10 +61,14 @@ pub(crate) use run::is_model;
 pub use run::run;
 pub use services::Service;
 pub use shape::{Field, Shape};
+pub use split::{BadSplit, ToSplit, read_split, split_job};
 pub(crate) use status::version_question;
 pub use status::{Login, Status, status};
 pub use story::{BadStory, StoryAsk, WrittenStory, read_raw, read_story, story_job};
 pub use suggest::{Backlog, BadIdeas, Known, Whole, ideas_job, read_ideas};
+#[cfg(test)]
+pub(crate) use tidy::tests::{LEADING_ASTRAY, assert_leads_nobody_astray};
+pub(crate) use tidy::tidy_line;
 pub(crate) use version::Version;
 
 use about::About;
@@ -154,13 +159,6 @@ impl Program {
     /// Whether the name of a model begins with the provider that gets the text.
     pub fn has_providers(self) -> bool {
         self.about().has_providers
-    }
-
-    /// Which program to offer if this one doesn't work. Whoever asks for it
-    /// has to tell the user, since the text then goes to another company.
-    pub fn next_allowed(self, allowed: &[Self]) -> Option<Self> {
-        let mut others = Self::ALL.into_iter().filter(|other| *other != self);
-        others.find(|other| allowed.contains(other))
     }
 }
 

@@ -10,8 +10,8 @@ use super::sprint_name::called;
 use super::work::WorkView;
 use super::{
     Cancelled, ChecksUnderWay, Doubt, Ended, ItemRef, JiraAccount, KeptText, LastLook, Person, Pr,
-    Repo, Review, ReviewDraft, Run, Session, Shell, StatusId, Story, StoryKey, Unsaved,
-    UnsavedEdit, UnsentPost, Verdict,
+    Repo, Review, ReviewDraft, Run, Session, Shell, StatusId, Story, StoryKey, StoryService,
+    Unsaved, UnsavedEdit, UnsentPost, Verdict,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -139,6 +139,8 @@ const TIME_TO_CANCEL: SignedDuration = SignedDuration::from_mins(1);
 pub struct Snapshot {
     pub revision: u64,
     pub demo: bool,
+    /// Where the stories are, which the settings say before anybody is logged in.
+    pub service: StoryService,
     /// Whose data from Jira this is, as far as it is known.
     pub account: Option<JiraAccount>,
     pub me: Person,
@@ -203,6 +205,11 @@ pub struct Snapshot {
     /// Some of it was too long and is left out, so what is missing here can still be
     /// there.
     pub is_cut: bool,
+}
+
+/// How a problem with a service that is not set up begins, and every message about it.
+pub fn no_connection(service: &str) -> String {
+    format!("No connection to {service} yet.")
 }
 
 /// A service that nobody asks for new data right now.

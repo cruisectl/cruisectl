@@ -356,7 +356,7 @@ fn a_new_head_is_announced_where_its_changes_are() {
         ui.read();
         let at = now() + SignedDuration::from_secs(20);
         let (ask, about) = ui.looks_for(at).expect("a question");
-        let answer = wait(cruisectl::demo::ports(now()).github.look(&about));
+        let answer = look_in_demo(&about);
         let Ok(Content::Changes(mut changes)) = answer else {
             panic!("no changes");
         };

@@ -5,7 +5,7 @@ use tokio::sync::OwnedMutexGuard;
 use uuid::Uuid;
 
 use super::desk::PostEntry;
-use super::{Account, Engine, GONE};
+use super::{Account, Engine, gone};
 use crate::domain::{PostAnswer, TypedPost};
 use crate::engine::create::remove_texts;
 use crate::engine::state::State;
@@ -59,7 +59,7 @@ impl Engine {
         };
         let taken = self.lock().take_post(account, typed);
         let Some(Taken { draft, moved, turn }) = taken else {
-            return Err((typed.id, GONE.into()));
+            return Err((typed.id, gone(account)));
         };
         let saved = self.save_post(&draft).await;
         self.change(|state| {

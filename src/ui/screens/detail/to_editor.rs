@@ -31,7 +31,7 @@ impl Detail {
         };
         let Some((about, file)) = self
             .about_cursor(&subject)
-            .and_then(|about| Some((about, changes.files.get(about.file())?)))
+            .and_then(|about| Some((about, changes.files.get(about.file()?)?)))
         else {
             return Some(Err(NO_FILE));
         };

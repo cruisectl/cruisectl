@@ -11,7 +11,7 @@ use serde_json::Value;
 use super::home::{Folders, LOGIN};
 use super::plain;
 use super::prints::{Print, places};
-use crate::clean::clean_lines;
+use crate::clean::{clean_lines, without_colors};
 use crate::domain::work::WorkId;
 use crate::secrets::starred;
 
@@ -52,9 +52,14 @@ impl LoginValues {
     }
 
     /// The same for words that somebody gets to read. They are cleaned before that, which can
-    /// bring together what an invisible character has parted.
+    /// bring together what an invisible character has parted. A code for a color hides nothing
+    /// from a reader either.
     pub fn are_in_words(&self, text: &str) -> bool {
-        self.are_in(text.as_bytes()) || self.are_in(clean_lines(text).as_bytes())
+        let clean = clean_lines(text);
+        let plain = without_colors(&clean);
+        [text, &clean, &plain]
+            .iter()
+            .any(|text| self.are_in(text.as_bytes()))
     }
 
     /// The text with stars in their place.
@@ -257,12 +262,15 @@ mod tests {
         }
     }
 
-    /// Whoever cleans it afterwards would show it whole.
+    /// Whoever cleans it afterwards would show it whole, or with a color inside.
     #[test]
-    fn an_invisible_sign_hides_nothing_in_words() {
-        let text = LONG.replace("up", "u\u{200b}p");
-        assert!(!both().are_in(text.as_bytes()));
-        assert!(both().are_in_words(&text));
+    fn an_invisible_sign_or_a_color_hides_nothing_in_words() {
+        for sign in ["\u{200b}", "\u{1b}[31m", "[0m", "\u{1b}[1;32m\u{200b}"] {
+            let text = LONG.replace("up", &format!("u{sign}p"));
+            assert!(!both().are_in(text.as_bytes()), "{sign:?}");
+            assert!(both().are_in_words(&text), "{sign:?}");
+        }
+        assert!(!both().are_in_words(&LONG.replace("up", "u[main]p")));
     }
 
     #[test]

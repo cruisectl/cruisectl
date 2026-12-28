@@ -299,7 +299,7 @@ fn new_data_keeps_the_tab_and_the_position() {
     let (ask, at) = ui
         .looks_for(now() + SignedDuration::from_secs(20))
         .expect("a new question");
-    let answer = wait(cruisectl::demo::ports(now()).github.look(&at));
+    let answer = look_in_demo(&at);
     let mut content = answer.expect("the changes");
     files(|files| {
         let first = FileChange {

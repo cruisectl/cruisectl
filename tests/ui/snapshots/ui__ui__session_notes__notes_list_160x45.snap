@@ -8,12 +8,12 @@ expression: ui.text()
    No agent waits for you.
 
  Running  2
-   ● claude     PAY-151    Add rate limit           billing-api    working          12m
-   ● copilot    PAY-148    Fix date parsing         billing-api    working           4m
+   ● claude     PAY-151    Add rate limit           shop/billing-api    working          12m
+   ● copilot    PAY-148    Fix date parsing         shop/billing-api    working           4m
 
  Ended  2
-   ✓ claude     PAY-142    Retry failed webhooks    billing-api    finished         35m
- ❯ ✗ claude     PAY-155    Cache customer lookup    billing-api    failed · note    12m
+   ✓ claude     PAY-142    Retry failed webhooks    shop/billing-api    finished         35m
+ ❯ ✗ claude     PAY-155    Cache customer lookup    shop/billing-api    failed · note    12m
 
 
 

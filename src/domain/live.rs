@@ -80,8 +80,11 @@ pub struct AgentRepo {
     pub name: String,
     /// The branch for the story, or why there can't be one.
     pub branch: Result<String, String>,
-    /// Those that the settings name for it. It can be none.
+    /// Those that the settings allow there, and the form begins with the first one. It can be
+    /// none.
     pub agents: Vec<AgentKind>,
+    /// Why the first one isn't the one that the settings name for the work, if they name one.
+    pub passed_over: Option<String>,
     /// Whether the settings name a command for its tests, or nobody can say that.
     pub has_tests: bool,
     /// Whether they let Copilot review what an agent builds by itself. That can cost money.
@@ -98,6 +101,20 @@ pub struct Preparing {
     pub minutes: u32,
     /// Files that Git ignores, from the user's own folder.
     pub files: Vec<CopiedFile>,
+}
+
+impl Preparing {
+    /// Whether whoever has seen this knows all that would happen `now`. A file that may have
+    /// held a secret can be harmless by then, but not the other way round.
+    pub fn tells(&self, now: &Self) -> bool {
+        let knows = |(seen, now): (&CopiedFile, &CopiedFile)| {
+            seen.path == now.path && (seen.may_be_secret || !now.may_be_secret)
+        };
+        self.setup == now.setup
+            && (self.setup.is_none() || self.minutes == now.minutes)
+            && self.files.len() == now.files.len()
+            && self.files.iter().zip(&now.files).all(knows)
+    }
 }
 
 /// The agent can read it.

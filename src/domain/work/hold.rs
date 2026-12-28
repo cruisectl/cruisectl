@@ -3,7 +3,7 @@
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use super::{LimitKind, Noted, Picked, Step};
+use super::{LeftWithout, LimitKind, LostFile, Noted, Picked, Step};
 use crate::domain::agreed::Agreed;
 use crate::domain::weakened::WeakId;
 use crate::domain::{Gap, PrId, ReadyAnswer, RemarkId, Sha};
@@ -128,6 +128,8 @@ pub enum Need {
     /// The agent has rejected these, and our reviewer still holds them up. The user decides
     /// about each.
     Disputed(Vec<Open>),
+    /// The agent did nothing about these notes of the user, who decides about each.
+    NotesRefused(Vec<Open>),
     /// People can read the pull request now, but there is still something to do
     /// for it. The user can have it finished or leave it out.
     NotFinished {
@@ -140,6 +142,13 @@ pub enum Need {
     /// The branch on GitHub has a commit that we don't know.
     ForeignCommit,
     PrClosed(PrId),
+    /// The merge of the main branch lacks something of it, and the agent has had its say.
+    LinesLost {
+        files: Vec<LeftWithout>,
+        /// The commit of the main branch. Whoever ends the merge by hand needs exactly this one,
+        /// or all that has come to the main branch since would be lost.
+        main: Sha,
+    },
     /// GitHub sees a conflict, Git sees nothing to merge.
     ConflictUnclear,
     /// A check that no agent can help with.
@@ -217,6 +226,8 @@ pub enum Open {
     Finding(FindingId),
     /// The files in conflict; empty if only GitHub has seen it.
     Conflict(Vec<String>),
+    /// The solution of the conflict lacks something of the main branch here.
+    Lost(LostFile),
     /// What the user wants, in their words.
     Wish {
         id: OrderId,
@@ -253,6 +264,12 @@ impl Open {
             _ => None,
         }
     }
+
+    /// Whether an agent can say of it that nothing has to be done. A check, a conflict or the
+    /// word of the user is there whatever it says.
+    pub(super) fn can_be_rejected(&self) -> bool {
+        matches!(self, Self::Remark(_) | Self::Finding(_) | Self::Lost(_))
+    }
 }
 
 /// What an agent says about a point that it was told about.
@@ -267,12 +284,15 @@ pub enum Settled {
     /// Only a claim. The files, the tests and the next review show whether it
     /// is true.
     Fixed,
-    /// The reason. Only the comments of an AI can be rejected.
+    /// The same for a note of the user, with what the agent says that it has changed.
+    Changed(String),
+    /// The reason. Only the comments of an AI and the notes of the user can be rejected, and
+    /// that something of the main branch is missing.
     Rejected(String),
 }
 
-/// A comment of an AI that the agent rejected. It isn't open any more, but the
-/// user sees it.
+/// A comment of an AI that the agent rejected, or something of the main branch that it has
+/// left out on purpose. It isn't open any more, but the user sees it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Rejection {
     pub point: Open,

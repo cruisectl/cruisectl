@@ -296,6 +296,25 @@ impl Area {
         Ok(is_ours(self.now(own, &self.old, path).await?))
     }
 
+    /// The copies that nobody has changed and whose originals in `from` are there.
+    pub async fn unchanged(
+        &self,
+        own: &StandIn<'_>,
+        from: &Path,
+    ) -> Result<HashSet<PathBuf>, GitError> {
+        let list = self.list().await?;
+        let mut unchanged = HashSet::new();
+        for path in list.placed() {
+            let original = from.join(&path);
+            let is_there = on_disk(move || Ok(original.is_file())).await?;
+            let now = self.now(own, &self.root, &path).await?;
+            if is_there && matches!(now, Now::File(id) if list.is_placed(&path, &id)) {
+                unchanged.insert(path);
+            }
+        }
+        Ok(unchanged)
+    }
+
     /// The IDs that Git could give to the file at this path of the work folder, whoever has
     /// written it. Fails if there is one that can't be read.
     pub async fn ids_now(&self, own: &StandIn<'_>, path: &Path) -> Result<Vec<String>, GitError> {

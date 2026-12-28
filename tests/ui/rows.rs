@@ -462,10 +462,11 @@ fn names_begin_in_the_sixth_column_of_all_lists() {
 /// The part of a window of 40 columns and 12 rows that a list gets.
 #[test]
 fn rows_stay_readable_in_a_very_small_window() {
-    // The report has no rows before the engine has answered.
+    // The report and the slides have no rows before the engine has answered.
+    let others = [ScreenId::Board, ScreenId::Report, ScreenId::Slides];
     let lists = screens::all()
         .into_iter()
-        .filter(|page| !matches!(page.id, ScreenId::Board | ScreenId::Report));
+        .filter(|page| !others.contains(&page.id));
     for page in lists {
         let (shown, _) = areas::draw(&page, &full(), (38, 8));
         let name = page.name.to_lowercase().replace(' ', "_");

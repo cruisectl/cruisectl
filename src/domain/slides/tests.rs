@@ -2,9 +2,11 @@ use super::*;
 use crate::domain::StoryKey;
 use crate::domain::report::Missing;
 
+mod choice;
 mod deck;
 mod markdown;
 mod pick;
+mod text;
 
 fn line(key: &str, title: &str) -> StoryLine {
     StoryLine {

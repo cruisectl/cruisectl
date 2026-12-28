@@ -46,7 +46,7 @@ fn by_itself(offer: AgentOffer) -> Ui {
 #[track_caller]
 fn hands_over(ui: &mut Ui) -> (u64, HandOver) {
     match asked_once(&ui.ctrl('s')) {
-        (id, WorkRequest::Start(order)) => (id, order),
+        (id, WorkRequest::Start(order)) => (id, *order),
         other => panic!("{other:?}"),
     }
 }
@@ -79,6 +79,38 @@ fn how_a_story_is_handed_over() {
 }
 
 #[test]
+fn the_user_sees_the_setup_and_each_copied_file_before_they_hand_a_story_over() {
+    let mut offer = both();
+    offer.repos[0].prepare = Preparing {
+        setup: Some("npm ci".into()),
+        minutes: 15,
+        files: vec![CopiedFile {
+            path: ".env.test".into(),
+            may_be_secret: true,
+        }],
+    };
+    let mut ui = by_itself(offer.clone());
+    assert_snapshot!(ui.text());
+    hands_over(&mut ui);
+
+    // Nobody agrees to what they can't read.
+    offer.repos[0].prepare.files = (1..=60)
+        .map(|at| CopiedFile {
+            path: format!("config/number-{at}.toml"),
+            may_be_secret: false,
+        })
+        .collect();
+    let mut ui = with_form(offer);
+    ui.size = (160, 45);
+    ui.click(LIVE);
+    assert!(ui.shows(BY_ITSELF), "{}", ui.text());
+    assert!(ui.shows("config/number-60.toml"), "{}", ui.text());
+    ui.size = (80, 24);
+    assert!(ui.shows("Make the window larger"), "{}", ui.text());
+    assert_eq!(ui.ctrl('s'), []);
+}
+
+#[test]
 fn nobody_sees_a_choice_that_cant_be_made() {
     let ui = form();
     assert!(!ui.shows(LIVE), "{}", ui.text());
@@ -98,6 +130,12 @@ fn a_story_is_handed_over_as_the_user_has_seen_and_chosen_it() {
     let s = snapshot();
     let mut offer = both();
     offer.repos[1].agents[0].by_itself = Ok(alone(Some("sonnet")));
+    let prepare = Preparing {
+        setup: Some("npm ci".into()),
+        minutes: 7,
+        files: Vec::new(),
+    };
+    offer.repos[1].prepare = prepare.clone();
     let mut ui = with_form(offer.clone());
     // To the other repo, and then to the choice of how it works.
     ui.key(KeyCode::Right);
@@ -120,6 +158,7 @@ fn a_story_is_handed_over_as_the_user_has_seen_and_chosen_it() {
         words: None,
         asks_copilot: true,
         only_here: false,
+        prepare: prepare.clone(),
     };
     assert!(wanted.me.is_some());
     assert_eq!(order, wanted);
@@ -446,7 +485,7 @@ fn the_form_follows_the_login_on_github() {
     let (id, order) = {
         let effects = ui.app.on_key(ctrl_s, later);
         match asked_once(&effects) {
-            (id, WorkRequest::Start(order)) => (id, order),
+            (id, WorkRequest::Start(order)) => (id, *order),
             other => panic!("{other:?}"),
         }
     };
@@ -1077,6 +1116,64 @@ fn what_an_agent_needs_first_is_said_before_the_start() {
     assert!(!words(&ui).contains("Start it,"), "{}", ui.text());
 }
 
+/// It only informs. Without a login, the agent doesn't start.
+#[test]
+fn a_small_window_leaves_out_why_another_agent_is_first_before_what_the_agent_needs() {
+    let first = "Your settings name GitHub Copilot CLI for shop/billing-api, but it can't start \
+                 there.";
+    let more = "An agent could use its login on GitHub, so it can't work in a \
+                terminal of cruisectl yet.";
+    let needs = "Claude Code needs a login for agents first.";
+    let mut offer = offer(STORY);
+    offer.repos.truncate(1);
+    offer.notes = vec![AgentNote {
+        agent: "claude".into(),
+        model: None,
+        price: Price::Told,
+        goes_on: true,
+        needs: Some(format!("{needs} It is another one than yours.")),
+    }];
+    let too_small = "Make the window larger to see all that you agree to.";
+    // The files that it gets take the room, since no form is there in a smaller window.
+    let shown = |offer: &AgentOffer| -> (Vec<[bool; 4]>, Vec<bool>) {
+        let filled = (0..=20).map(|files| {
+            let mut offer = offer.clone();
+            let files = (0..files).map(|at| CopiedFile {
+                path: format!("config/settings-for-the-tests-{at}.env"),
+                may_be_secret: false,
+            });
+            offer.repos[0].prepare = Preparing {
+                setup: None,
+                minutes: 15,
+                files: files.collect(),
+            };
+            let ui = with_form(offer);
+            assert_eq!(ui.size, (80, 24));
+            let words = words(&ui);
+            let texts = [first, more, needs, "It is another one than yours."];
+            (
+                texts.map(|text| words.contains(text)),
+                words.contains(too_small),
+            )
+        });
+        filled.unzip()
+    };
+
+    let without = shown(&offer);
+    offer.repos[0].passed_over = Some(format!("{first}\u{202e} {more}"));
+    let mut with = shown(&offer);
+
+    with.0.dedup();
+    let steps = [
+        [true, true, true, true],
+        [true, false, true, false],
+        [false, false, true, false],
+        [false, false, false, false],
+    ];
+    assert_eq!(with.0, steps);
+    assert_eq!(with.1, without.1, "the form has room for as much as before");
+}
+
 fn with_missing_keys(writer: (&str, Price), reviewer: (&str, Price)) -> AgentOffer {
     let mut offer = with_notes(writer, reviewer);
     for note in &mut offer.notes {
@@ -1139,6 +1236,12 @@ fn the_same_program_can_need_something_else_for_the_review() {
 }
 
 const TOO_SMALL: &str = "Make the window larger";
+const SETUP: [&str; 4] = [
+    "up to 15 minutes:",
+    "npm ci",
+    "files of yours: config/local.toml, .env.test",
+    "can read .env.test, which may hold secrets.",
+];
 
 /// They only inform, so nobody has to see all of them to start.
 #[test]
@@ -1155,7 +1258,7 @@ fn what_an_agent_needs_gives_way_to_the_start() {
     };
     let programs = [CODEX, CLAUDE, OPEN_CODE];
     let pairs = programs.map(|one| programs.map(|other| (one, other)));
-    let (mut shorter, mut gave_way) = (0, 0);
+    let (mut shorter, mut gave_way, mut agreed) = (0, 0, 0);
     for (writer, reviewer) in pairs.into_iter().flatten() {
         for (asks_copilot, has_tests, prepare) in [
             (false, true, None),
@@ -1186,10 +1289,20 @@ fn what_an_agent_needs_gives_way_to_the_start() {
                     gave_way += usize::from(!names_it);
                     if seen.contains(TOO_SMALL) {
                         let mut plain = with_notes(writer, reviewer);
-                        plain.notes.clear();
+                        // What doesn't count for the limit is agreed to as well, and beside a
+                        // setup it can need the last row.
+                        if !is_alone || prepare.is_none() {
+                            plain.notes.clear();
+                        }
                         let mut without = form(plain, is_alone);
                         without.size = size;
                         assert!(words(&without).contains(TOO_SMALL), "{}", with.text());
+                    } else if prepare.is_some() && size.0 >= 80 {
+                        // They agree to these, so all of them are there.
+                        for text in SETUP {
+                            assert!(seen.contains(text), "{text}: {}", with.text());
+                        }
+                        agreed += 1;
                     }
                 }
             }
@@ -1197,6 +1310,7 @@ fn what_an_agent_needs_gives_way_to_the_start() {
     }
     assert!(shorter > 0, "some windows only have room for what it needs");
     assert!(gave_way > 0, "some have no room for them");
+    assert!(agreed > 0, "some have room for the setup");
 }
 
 #[test]

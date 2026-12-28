@@ -218,7 +218,7 @@ fn comments_that_did_not_come_are_not_taken_for_none() {
     ui.size = (80, 90);
     ui.keys("4");
     let (ask, at) = ui.looks_for(now()).expect("a question");
-    let answer = wait(cruisectl::demo::ports(now()).github.look(&at)).map(Box::new);
+    let answer = look_in_demo(&at).map(Box::new);
     let answer = answer.map_err(|error| error.to_string());
     ui.app.on_message(ToUi::Look { ask, at, answer });
     assert!(ui.shows(INSIDE), "{}", ui.text());
@@ -252,7 +252,7 @@ fn comments_that_come_later_move_neither_cursor_nor_selection() {
 
     let at = now() + SignedDuration::from_secs(20);
     while let Some((ask, about)) = ui.looks_for(at) {
-        let answer = wait(cruisectl::demo::ports(now()).github.look(&about));
+        let answer = look_in_demo(&about);
         let mut content = answer.expect("the demo has it");
         threads(|threads| *threads = vec![asked()])(&mut content);
         let answer = Ok(Box::new(content));

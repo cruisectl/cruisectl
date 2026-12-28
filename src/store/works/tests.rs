@@ -2,6 +2,7 @@ use rusqlite::ErrorCode;
 use serde_json::json;
 
 use super::*;
+use crate::domain::noticed::StepNoticed;
 use crate::domain::samples::*;
 use crate::domain::weakened::{
     Agreed, ChangedLine, ControlFile, Controls, LinePart, WeakChange, WeakKind, Weakened,
@@ -98,6 +99,7 @@ fn full() -> Work {
             reviews: 1,
             is_merged: true,
             is_retitled: false,
+            lost: 0,
             more: 1,
             rounds: 0,
             is_round_due: false,
@@ -115,6 +117,7 @@ fn beside() -> Beside {
         words: None,
         are_words_lost: false,
         only_here: false,
+        known_secrets: Vec::new(),
         earlier: Vec::new(),
         prices: vec![
             (Uuid::from_u128(77), PriceBefore::Known(5)),
@@ -242,6 +245,16 @@ fn from_the_form() -> SavedWork {
     }
 }
 
+fn with_known_secrets() -> SavedWork {
+    SavedWork {
+        work: queued(405),
+        beside: Beside {
+            known_secrets: vec![".env.test".into()],
+            ..Beside::default()
+        },
+    }
+}
+
 /// Everything that a work keeps about its reviews by Copilot.
 fn without_copilot(hold: Hold) -> SavedWork {
     let copilot = json!({
@@ -328,6 +341,50 @@ fn failed_elsewhere() -> SavedWork {
 
 fn is_elsewhere(hold: &Hold) -> bool {
     matches!(hold, Hold::Needs(Need::CheckElsewhere { .. }))
+}
+
+/// Its merge lacks something of the main branch, and the agent has said why.
+fn without_lost_lines() -> SavedWork {
+    let point = Open::Lost(lost_file());
+    SavedWork {
+        work: Work {
+            phase: Phase::Doing(Step::Test),
+            hold: holds().into_iter().find(is_about_lost),
+            open: vec![point.clone()],
+            rejected: vec![Rejection {
+                point,
+                reason: "It is meant so.".into(),
+            }],
+            counts: Counts {
+                lost: 1,
+                ..Counts::default()
+            },
+            ..queued(117)
+        },
+        beside: Beside::default(),
+    }
+}
+
+fn is_about_lost(hold: &Hold) -> bool {
+    matches!(hold, Hold::Needs(Need::LinesLost { .. }))
+}
+
+fn is_about_notes(hold: &Hold) -> bool {
+    matches!(hold, Hold::Needs(Need::NotesRefused(_)))
+}
+
+/// It asks about notes that its agent did nothing about.
+fn with_refused_notes() -> SavedWork {
+    SavedWork {
+        work: Work {
+            phase: Phase::Checking,
+            hold: holds().into_iter().find(is_about_notes),
+            refused_notes: refused_notes(),
+            done_notes: vec![OrderId(1)],
+            ..queued(119)
+        },
+        beside: Beside::default(),
+    }
 }
 
 fn is_about_checks(hold: &Hold) -> bool {
@@ -451,7 +508,8 @@ pub fn saved_works() -> Vec<SavedWork> {
     let about_copilot = Hold::Needs(Need::WaitedTooLong(Why::CopilotReview));
     let is_later = |hold: &Hold| {
         let is_alone = is_about_price(hold) || is_elsewhere(hold);
-        let is_alone = is_alone || is_about_checks(hold);
+        let is_alone = is_alone || is_about_checks(hold) || is_about_notes(hold);
+        let is_alone = is_alone || is_about_lost(hold);
         is_about_story(hold) || is_alone || *hold == about_copilot
     };
     let others = holds().into_iter().filter(|hold| !is_later(hold));
@@ -509,7 +567,11 @@ pub fn saved_works() -> Vec<SavedWork> {
         with_note(),
         work_with_rounds(),
     ];
-    works.chain(last).chain(works_about_checks()).collect()
+    let works = works.chain(last).chain(works_about_checks());
+    works
+        .chain([without_lost_lines(), with_refused_notes()])
+        .chain([with_known_secrets()])
+        .collect()
 }
 
 /// How a check can end, and a plan that needs another one.
@@ -566,6 +628,28 @@ fn told_fix() -> (Step, Yield) {
         to_know: Some("Somebody has answered".into()),
     };
     (Step::Fix, files)
+}
+
+/// A fix that says what has become of a note.
+fn noted_fix() -> (Step, Yield) {
+    let point = refused_notes()[0].point();
+    let how = Settled::Changed("Named after the card".into());
+    let files = Yield::Files {
+        tree: Tree("t1".into()),
+        answers: vec![Answer { point, how }],
+        not_told: Vec::new(),
+        to_know: None,
+    };
+    (Step::Fix, files)
+}
+
+/// A setup after which the user has to know something.
+fn told_setup() -> (Step, Yield) {
+    let prepared = Yield::Prepared {
+        tree: Tree("t1".into()),
+        to_know: Some("All changes in a.rs are gone.".into()),
+    };
+    (Step::Prepare, prepared)
 }
 
 /// The beginning and the end of each kind of step.
@@ -641,7 +725,12 @@ pub fn step_lines() -> Vec<StepLine> {
         done(Step::Retitle, Yield::Nothing),
     ];
     let later = ended_checks().into_iter().chain(copilot_ends());
+    let lacks = Yield::Lacks {
+        files: vec![lost_file()],
+        main: sha(),
+    };
     let later = later.chain([told_fix()]).chain(ends_about_checks());
+    let later = later.chain([(Step::Commit, lacks), noted_fix(), told_setup()]);
     let later = later.map(|(step, result)| done(step, result));
     let lines = steps
         .into_iter()
@@ -797,7 +886,7 @@ const NO_NOTES: &str = "Could not read some notes about 1 work, such as what its
     cost. What is lost counts as unknown from now on.";
 
 /// All that is beside a work.
-const PARTS: [&str; 13] = [
+const PARTS: [&str; 14] = [
     "me",
     "earlier",
     "account",
@@ -811,6 +900,7 @@ const PARTS: [&str; 13] = [
     "kind",
     "words",
     "only_here",
+    "known_secrets",
 ];
 
 fn lose(beside: &mut Beside, part: &str) {
@@ -833,6 +923,8 @@ fn lose(beside: &mut Beside, part: &str) {
         }
         // Nobody may break a promise that they can't read.
         "only_here" => beside.only_here = true,
+        // Then it asks once more.
+        "known_secrets" => beside.known_secrets = none.known_secrets,
         _ => panic!("there is no {part}"),
     }
 }
@@ -846,6 +938,7 @@ fn a_damaged_part_beside_a_work_takes_no_other_with_it() {
     saved.beside.weakened = Some(weakened());
     saved.beside.earlier = vec!["b2".into()];
     saved.beside.kind = Some("Bug".into());
+    saved.beside.known_secrets = vec![".env.test".into()];
     saved.beside.words = Some(own_words());
     saved.beside.check = Some(checks()[0].clone());
     for part in PARTS {
@@ -1010,7 +1103,7 @@ fn what_a_step_gives_besides_is_saved_with_its_end() {
 
     let lines = &step_lines()[..2];
     store
-        .save_work_with(&saved, lines, &both, None)
+        .save_work_with(&saved, lines, &both, None, &StepNoticed::default())
         .expect("save");
 
     let id = saved.work.id;

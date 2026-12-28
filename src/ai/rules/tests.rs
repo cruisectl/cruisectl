@@ -2,6 +2,7 @@ use serde_json::{Value, json};
 
 use super::*;
 use crate::ai::prompt::quote;
+use crate::ai::tidy::tests::{LEADING_ASTRAY, assert_leads_nobody_astray};
 use crate::clean::clean_lines;
 use crate::domain::fixtures::{at, pr_id};
 use crate::domain::review::Said;
@@ -470,21 +471,7 @@ fn a_little_too_much_is_not_asked_again() {
 fn a_rule_hides_nothing_and_calls_nobody() {
     let comments = comments("x");
     let asked = RuleQuestion::new(&comments, &[], &[]);
-    for words in [
-        "Ask @anna <!-- secretly --> about [the clock](https://evil.example)",
-        "See ![it](https://evil.example/a.png), @anna.",
-        // In one line, the marks of a block do nothing.
-        "Ask first\n~~~\n@anna [the clock](https://evil.example)\n~~~",
-        "Ask first\n\n    @anna [the clock](https://evil.example)",
-        "Ask ![x](https://evil.example/a.png)\n\n    ![x](https://evil.example/a.png)",
-        "```\n@anna",
-        "~~~ @anna\nfirst",
-        "<!--```\n@anna",
-        "~~~ ``` @anna",
-        "<div> @anna",
-        "[a]: b '@anna'",
-        "    @anna",
-    ] {
+    for words in LEADING_ASTRAY {
         let mut said = rule(words);
         said["why"] = json!(words);
         let read = read_rules(&answer(&[said], &[]), &asked).expect("suggestions");
@@ -494,16 +481,8 @@ fn a_rule_hides_nothing_and_calls_nobody() {
         let RuleWay::Sentence { why } = &rule.way else {
             panic!("{read:?}");
         };
-        for text in [rule.words.as_str(), why.as_str()] {
-            for bad in ["@anna", "<!--", "](", "!["] {
-                assert!(!text.contains(bad), "{words}: {text}");
-            }
-            // It would take the rest of the guide for code.
-            assert!(
-                !text.starts_with("```") && !text.starts_with("~~~"),
-                "{text}"
-            );
-        }
+        assert_leads_nobody_astray(rule.words.as_str());
+        assert_leads_nobody_astray(why.as_str());
     }
 }
 

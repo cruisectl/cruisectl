@@ -36,7 +36,7 @@ fn details(number: u32, links: &[u32]) -> StoryDetails {
 }
 
 /// The Story tab of the open story gets a text with these links.
-fn read(ui: &mut Ui, number: u32, links: &[u32]) {
+pub fn read(ui: &mut Ui, number: u32, links: &[u32]) {
     ui.keys("2");
     let (ask, asked) = asked(ui, 0).expect("a question");
     assert_eq!(asked, key(number));

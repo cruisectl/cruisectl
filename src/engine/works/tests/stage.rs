@@ -3,6 +3,7 @@
 use tempfile::TempDir;
 
 use super::*;
+use crate::secrets::Hidden;
 
 /// Longer than anything here takes.
 const FOREVER: Duration = Duration::from_secs(100 * 60 * 60);
@@ -192,7 +193,7 @@ impl Stage {
         let store = Arc::new(Mutex::new(store));
         let world = Arc::new(World::new(plan));
         let book = Arc::new(Fused {
-            book: StoreBook::new(store.clone()),
+            book: StoreBook::new(store.clone(), Hidden::default()),
             world: world.clone(),
             is_full: AtomicBool::new(false),
             is_without_texts: AtomicBool::new(false),
@@ -331,6 +332,14 @@ impl Stage {
         assert_eq!(records.problems, Vec::<String>::new());
         let mut records = records.items.into_iter();
         records.find(|record| record.work == id)
+    }
+
+    /// What agents have noticed, as it is on disk, and what is missing there.
+    pub fn noticed(&self) -> (Vec<Noticed>, Vec<NoticedGap>) {
+        let store = self.store.lock().expect("the store");
+        let noticed = store.noticed().expect("load");
+        assert_eq!(noticed.problems, Vec::<String>::new());
+        (noticed.items, store.noticed_gaps().expect("load").items)
     }
 
     /// What is on disk about the work.

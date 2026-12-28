@@ -404,6 +404,10 @@ impl Screen for ReportScreen {
         table.draw(frame, area, view, |row| row.cells(view.theme));
     }
 
+    fn name_of_back(&self) -> Option<&'static str> {
+        self.list.name_of_back()
+    }
+
     fn on_cmd(&mut self, cmd: Cmd, _: &Snapshot) -> Vec<Effect> {
         self.update();
         self.notice = None;
@@ -513,7 +517,7 @@ impl Screen for ReportScreen {
 }
 
 /// When it was read, or that it comes anew.
-fn when(looks: &Looks, at: &Subject, view: &View) -> String {
+pub(super) fn when(looks: &Looks, at: &Subject, view: &View) -> String {
     if looks.awaited() == Some(at) {
         return "reading it again...".into();
     }

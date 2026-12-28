@@ -23,6 +23,9 @@ pub struct AiTarget {
     pub provider: Option<String>,
     /// Services that the user's own settings name, with their addresses.
     pub services: Vec<String>,
+    /// The hashes of the texts that seem to show a secret. A yes is only about these.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub secrets: Vec<String>,
 }
 
 /// What a story should be about.
@@ -97,6 +100,15 @@ pub enum AiRequest {
         pr: PrId,
         /// The commit that the user sees. Nothing is sent about another one.
         head: Sha,
+        agreed: Option<AiTarget>,
+    },
+    /// Prepares an answer to each comment of a colleague that waits in a pull request of the
+    /// user. The answers are only for them, see
+    /// [`Subject::Replies`](super::Subject::Replies).
+    Replies {
+        /// For [`AiRequest::Stop`].
+        id: Uuid,
+        pr: PrId,
         agreed: Option<AiTarget>,
     },
     /// Never suggests this title again.
