@@ -4,7 +4,7 @@ use super::{Piece, Round};
 use crate::domain::IssueId;
 use crate::jira::client::NotRead;
 use crate::jira::lists::{Mode, lost};
-use crate::jira::reading::{BATCH, MOST_NAMED, read_batch};
+use crate::jira::reading::{BATCH, MOST_NAMED, names, read_batch};
 use crate::jira::stories::fields;
 use crate::jira::wire::ends_all;
 use crate::ports::PortError;
@@ -68,7 +68,7 @@ impl Round<'_> {
     }
 
     async fn read_single(&mut self, ids: &[IssueId]) -> Result<(), NotRead> {
-        let batch = read_batch(self.client, ids, &fields(self.estimate())).await?;
+        let batch = read_batch(self.client, names(ids), &fields(self.estimate())).await?;
         let estimate = self.estimate().map(String::from);
         let told = self.state.known.learn(&batch.items, estimate.as_deref());
         if batch.has_errors {

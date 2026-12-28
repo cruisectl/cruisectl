@@ -62,6 +62,7 @@ impl App {
                 return self.sync();
             }
             Cmd::Mute => return self.mute(),
+            Cmd::OpenNews => self.open_last_news(),
             Cmd::Redraw => self.redraws += 1,
             Cmd::NewStory if self.help.is_none() => return self.write_story(),
             Cmd::Unsent => {

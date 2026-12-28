@@ -285,6 +285,24 @@ impl Detail {
         Vec::new()
     }
 
+    /// Goes to this tab and pull request, if they are there.
+    pub fn turn_to(&mut self, tab: Tab, pr: Option<PrId>, s: &Snapshot) {
+        let Some(subject) = Subject::find(&self.item, s) else {
+            return;
+        };
+        let before = (self.tab, self.pr.clone());
+        if subject.tabs().contains(&tab) {
+            self.tab = tab;
+        }
+        let is_there = |id: &PrId| subject.prs.iter().any(|pr| pr.id == *id);
+        if let Some(id) = pr.filter(|id| Some(id) != self.pr.as_ref() && is_there(id)) {
+            self.go_to_pr(id);
+        }
+        if before != (self.tab, self.pr.clone()) {
+            self.picked.end_selection();
+        }
+    }
+
     /// The places in the text were in the other one.
     fn go_to_pr(&mut self, id: PrId) {
         self.pr = Some(id);

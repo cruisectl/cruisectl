@@ -441,6 +441,11 @@ impl State {
         }
     }
 
+    /// Whether the board is older than the last look at Jira, because that failed.
+    pub fn has_failed_sync(&self) -> bool {
+        self.last_sync == LastSync::Failed
+    }
+
     pub fn synced_at(&self) -> Option<Timestamp> {
         self.synced_at
     }

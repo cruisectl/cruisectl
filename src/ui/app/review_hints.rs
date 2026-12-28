@@ -100,7 +100,7 @@ impl App {
         })
     }
 
-    /// The header has no room for it.
+    /// The hints have no room for it.
     pub(super) fn hints_entry(&self) -> Option<(String, Target)> {
         if self.shows_no_item() {
             return None;

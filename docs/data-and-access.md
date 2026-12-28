@@ -114,6 +114,8 @@ In your [settings](reference.md#what-agents-and-tests-can-reach):
 
 Before an AI program gets texts from your Jira account for `:ai`, `:improve` or `:ready`, cruisectl asks you and names the service. It remembers your yes, separately for writing, improving and checking. If Ollama doesn't say where a model runs, cruisectl asks each time. If the first program in your settings doesn't work, it asks again each time before it uses another one.
 
+cruisectl also looks in these texts for tokens, keys and logins in forms that it knows. In what `:ready` sends, and `:ai` without a note, it puts `(hidden)` in their place. Before `:improve`, and before `:ai` with a note, it asks you instead and says where the secret seems to be, because the issue would lack what is hidden. If you say yes, the text goes out as it is. A password in an ordinary sentence isn't found.
+
 Before an AI program looks at a pull request, or prepares answers to its comments, cruisectl asks you as well, separately for each of the two:
 
 - Only a program that `agents` allows in every folder of the repo may do it. It also has to be allowed for the projects of all issues that the pull request names.
