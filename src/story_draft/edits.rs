@@ -21,7 +21,9 @@ use crate::paths::{Paths, create_private_dir};
 
 /// Raise it whenever [`StoryEdit`] or a type in it changes.
 const VERSION: u64 = 3;
-/// Raise it too then.
+/// Never raise this one. The next `VERSION` is 4, for every file, and this constant goes
+/// away: 3 already stands for a file for GitHub, so a file for Jira with that number would
+/// be opened by a cruisectl that doesn't know what is new in it.
 const VERSION_FOR_JIRA: u64 = 2;
 /// Of a file that isn't complete yet.
 const PARTIAL: &str = "partial";

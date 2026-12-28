@@ -19,7 +19,9 @@ use crate::ports::OpenedComment;
 
 /// Raise it whenever [`PostDraft`] or a type in it changes.
 const VERSION: u64 = 2;
-/// Raise it too then.
+/// Never raise this one. The next `VERSION` is 3, for every file, and this constant goes
+/// away: 2 already stands for a file for GitHub, so a file for Jira with that number would
+/// be opened by a cruisectl that doesn't know what is new in it.
 const VERSION_FOR_JIRA: u64 = 1;
 /// Of a file that isn't complete yet.
 const PARTIAL: &str = "partial";

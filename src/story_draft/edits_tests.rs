@@ -136,7 +136,7 @@ fn only_an_edit_on_github_needs_the_newest_version() {
         store.save(&one).expect("saved");
         let file = fs::read(store.path(one.id)).expect("read");
         let file: serde_json::Value = serde_json::from_slice(&file).expect("JSON");
-        assert_eq!(file["version"], version, "{:?}", one.account);
+        assert_eq!(file["version"], version);
         assert_eq!(store.all(), (vec![one], Vec::new()));
     }
 }
