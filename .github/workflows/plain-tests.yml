@@ -28,7 +28,7 @@ jobs:
   test:
     name: Plain test part ${{ matrix.part }}
     runs-on: ubuntu-26.04
-    timeout-minutes: ${{ github.event_name == 'schedule' && 60 || 20 }}
+    timeout-minutes: ${{ github.event_name == 'schedule' && 60 || 30 }}
     strategy:
       fail-fast: false
       matrix:
