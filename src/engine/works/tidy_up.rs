@@ -2,9 +2,8 @@
 
 use serde_json::{Value, json};
 
-use super::page::start_of;
 use super::words::cannot;
-use crate::clean::{clean, clean_lines};
+use crate::clean::{clean, clean_lines, cut_after};
 use crate::domain::OwnTask;
 use crate::domain::tidy_up::{
     MOST_FILES, MOST_LINES, NoTidyUp, RefusedTidyUp, TidyChange, TidyTopic,
@@ -122,5 +121,5 @@ pub(super) fn nothing(answer: &Value) -> Option<String> {
     }
     let why = clean_lines(answer[PART].as_str()?);
     let why = why.trim();
-    (!why.is_empty()).then(|| start_of(why, MOST_WHY))
+    (!why.is_empty()).then(|| cut_after(why, MOST_WHY))
 }

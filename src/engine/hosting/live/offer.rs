@@ -82,7 +82,10 @@ impl Engine {
             hours: limits.hours,
             dollars: limits.dollars,
         };
-        self.offer_in(account, key, repos, Some(by_itself)).await
+        let to_allow = live.questions(&config, &repos).await;
+        let mut offer = self.offer_in(account, key, repos, Some(by_itself)).await?;
+        offer.shown.to_allow = to_allow;
+        Ok(offer)
     }
 
     /// With the story as Jira has it now.
@@ -191,6 +194,7 @@ fn offer_of(
             by_itself,
             local: Vec::new(),
             notes: Vec::new(),
+            to_allow: Vec::new(),
         },
         story,
     })

@@ -152,7 +152,7 @@ impl App {
             .chain(self.run_entries())
             .chain(self.pr_entries())
             .chain(self.improve_entry())
-            .chain(self.hints_entry())
+            .chain(self.advice_entries())
             .chain(self.answers_entry())
             .chain(self.ready_entries());
         for (label, target) in entries {
@@ -273,6 +273,7 @@ impl App {
             | Cmd::Improve
             | Cmd::Ready(_)
             | Cmd::Hints
+            | Cmd::ProposeSplit
             | Cmd::PrepareAnswers
                 if self.panes.open().is_some() =>
             {
@@ -440,7 +441,7 @@ impl App {
                 ONLY_ONE
             }
             Cmd::Comment if self.is_in_code() => "go to a line of code first",
-            Cmd::Hints => self.no_hints().unwrap_or(NOT_THIS),
+            Cmd::Hints | Cmd::ProposeSplit => self.no_advice().unwrap_or(NOT_THIS),
             Cmd::PrepareAnswers => self.no_answers().unwrap_or(NOT_THIS),
             Cmd::Ready(ReadyCmd::Ask) => "no open question is known",
             Cmd::Ready(ReadyCmd::No) => "you didn't call it ready",

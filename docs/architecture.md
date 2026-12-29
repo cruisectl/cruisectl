@@ -75,7 +75,7 @@ From the top to the bottom:
 
 - `src/domain` does no I/O and reads no clock. Whoever calls it says what time it is.
 - The UI and the engine talk only with the messages in `src/protocol.rs`. The UI uses the engine's code in one place, `src/ui/client.rs`, to find and start it. It never uses Jira, GitHub, Git or the database.
-- The engine reaches Jira and GitHub through the traits in `src/ports`. When an agent builds a story, it reaches the agent through `StepRunner` in `src/agent/runner.rs`, and Git through `Folders` in `src/engine/works/outside.rs`. The real ones are put in at the start, so most tests of the engine need none of them. Those in `src/engine/hosting/folders` run the real Git, in folders of their own.
+- The engine reaches Jira and GitHub through the traits in `src/ports`. When an agent builds a story, it reaches the agent through `StepRunner` in `src/agent/runner.rs`, and Git through `FolderHands` in `src/engine/works/outside.rs`. The words for agents and the search for proofs only look, so they get `Folders` from there. The real ones are put in at the start, so most tests of the engine need none of them. Those in `src/engine/hosting/folders` run the real Git, in folders of their own.
 - Jira and GitHub know nothing of each other.
 - `src/demo` stands in for Jira, GitHub and the agents. The engine puts it in when it starts.
 - An AI program says all about itself in one place: in the constant `ABOUT` beside its code in `src/ai`, and as an agent in `KNOWN` in its folder in `src/agent`. For a new program, add both, name it in `Program` in `src/ai/mod.rs` and in `src/agent/agents.rs`, and put it into the lists of the settings in `src/config/check`. The compiler and the tests tell what is missing.

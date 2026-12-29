@@ -3,16 +3,22 @@
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use jiff::{SignedDuration, Timestamp};
 use tokio::sync::{Mutex as TurnMutex, OwnedMutexGuard, Semaphore, mpsc::UnboundedSender, watch};
+use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 use super::drive::Mail;
 use super::outside::{Outside, Settings};
-use crate::domain::work::{LoopRules, Phase, Work, WorkId, WorkPlace};
+use crate::agent::News;
+use crate::domain::work::{AgentNow, LoopRules, Phase, Running, Step, Work, WorkId, WorkPlace};
 use crate::store::{LostWork, SavedWork};
 
 /// So many works may look up at once what became of their steps after a start.
 const LOOKS_AT_ONCE: usize = 2;
+
+/// Less than this isn't worth a word to all windows. A clock is set right a bit at a time.
+const SMALL_JUMP: SignedDuration = SignedDuration::from_secs(5);
 
 /// A work as others see it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -24,6 +30,20 @@ pub struct WorkState {
     /// Whether a step runs or is being looked up. While it does, nobody else may
     /// use the folder.
     pub is_busy: bool,
+}
+
+/// A step that runs. It counts as ended once this is gone.
+pub(super) struct Runs {
+    hub: Arc<Hub>,
+    work: WorkId,
+}
+
+impl Drop for Runs {
+    fn drop(&mut self) {
+        let work = self.work;
+        let is_other = |(id, _): &(WorkId, Running)| *id != work;
+        self.hub.running.send_modify(|all| all.retain(is_other));
+    }
 }
 
 struct Entry {
@@ -46,6 +66,12 @@ pub(super) struct Hub {
     pub closing: CancellationToken,
     /// Its number says nothing but that something is new.
     pub changed: watch::Sender<u64>,
+    /// The steps that run. They have a sign of their own, since their agents tell something all
+    /// the time.
+    pub running: watch::Sender<Vec<(WorkId, Running)>>,
+    /// The same moment on the clock and in the time by which the limits of steps count. That
+    /// one stands still while the computer sleeps.
+    moment: Mutex<(Timestamp, Instant)>,
     settings: Mutex<Settings>,
     shelf: Mutex<Shelf>,
     /// Whoever loads or adds works or changes the queue has to be alone.
@@ -79,11 +105,14 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl Hub {
     pub fn new(outside: Outside, settings: Settings) -> Self {
+        let moment = (outside.clock.now(), Instant::now());
         Self {
             outside,
+            moment: Mutex::new(moment),
             looks: Semaphore::new(LOOKS_AT_ONCE),
             closing: CancellationToken::new(),
             changed: watch::Sender::new(0),
+            running: watch::Sender::default(),
             settings: Mutex::new(settings),
             shelf: Mutex::default(),
             entrance: TurnMutex::default(),
@@ -108,6 +137,82 @@ impl Hub {
     fn has_changed(&self) {
         self.changed
             .send_modify(|number| *number = number.wrapping_add(1));
+    }
+
+    /// A step of this work begins now.
+    pub fn runs(self: &Arc<Self>, work: WorkId, step: Step) -> Runs {
+        let running = Running {
+            step,
+            began: self.time(),
+            limit: None,
+            heard: None,
+            agent: AgentNow::default(),
+        };
+        self.running.send_modify(|all| {
+            all.retain(|(id, _)| *id != work);
+            all.push((work, running));
+        });
+        let hub = Arc::clone(self);
+        Runs { hub, work }
+    }
+
+    /// Its agent begins now, and may take so many seconds.
+    pub fn agent_begins(&self, work: WorkId, limit: u64) {
+        let now = self.time();
+        self.change_running(work, |running| {
+            *running = Running {
+                step: running.step,
+                began: now,
+                limit: Some(limit),
+                heard: None,
+                agent: AgentNow::default(),
+            };
+        });
+    }
+
+    pub fn agent_told(&self, work: WorkId, agent: AgentNow, news: News) {
+        let now = self.time();
+        self.change_running(work, |running| {
+            if news == News::Line {
+                running.heard = Some(now);
+            }
+            running.agent = agent;
+        });
+    }
+
+    /// The time for a step that runs. Its other times follow the clock first.
+    fn time(&self) -> Timestamp {
+        self.follow_clock();
+        self.outside.clock.now()
+    }
+
+    /// Moves the times of all steps that run if the clock went on alone, such as while the
+    /// computer slept, or if somebody has set it. Else a step would look longer than it is.
+    pub fn follow_clock(&self) {
+        let mut moment = lock(&self.moment);
+        let (clock, then) = *moment;
+        let (now, passed) = (self.outside.clock.now(), then.elapsed());
+        let passed = SignedDuration::try_from(passed).unwrap_or(SignedDuration::MAX);
+        let jump = now.duration_since(clock).saturating_sub(passed);
+        if jump.abs() < SMALL_JUMP {
+            return;
+        }
+        *moment = (now, Instant::now());
+        let moved = |time: Timestamp| time.saturating_add(jump).unwrap_or(time);
+        self.running.send_if_modified(|all| {
+            for (_, running) in &mut *all {
+                running.began = moved(running.began);
+                running.heard = running.heard.map(moved);
+            }
+            !all.is_empty()
+        });
+    }
+
+    fn change_running(&self, work: WorkId, change: impl FnOnce(&mut Running)) {
+        self.running.send_if_modified(|all| {
+            let its = all.iter_mut().find(|(id, _)| *id == work);
+            its.map(|(_, running)| change(running)).is_some()
+        });
     }
 
     pub fn put(&self, saved: SavedWork, mail: UnboundedSender<Mail>) {

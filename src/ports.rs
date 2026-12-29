@@ -29,7 +29,7 @@ mod post;
 mod sprints;
 
 pub use about_repo::{AboutRepo, NamedTemplate};
-pub use error::{LOOK_AT_STORY, LOOK_FIRST, LoginProblem, PortError};
+pub use error::{LOOK_AT_STORY, LOOK_FIRST, LoginProblem, NOT_ALLOWED, PortError};
 pub use github::{
     ActivePr, Found, GitHub, GitHubActivity, GitHubAsk, GitHubData, GitHubFetched, GitHubHands,
     GitHubItem, GitHubPart, MergedPr, MergedPrs, PrTexts, RunId, Sent, other_login,
@@ -162,6 +162,17 @@ pub struct StoryWays {
     pub statuses: Option<Vec<Status>>,
     /// Where the user may move it from there. `None` if that could not be read.
     pub ways: Option<Vec<Status>>,
+    /// Why it can't go to a review at all, if the service says so.
+    pub stuck: Option<Stuck>,
+}
+
+/// What holds a story, whatever the columns and the settings say.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Stuck {
+    /// The service has no statuses for it. It can only be open or closed.
+    NoStatuses,
+    /// The login may not move it. The text says so, for the user.
+    NotAllowed(String),
 }
 
 /// A story that gets another place in its sprint or in the backlog.
