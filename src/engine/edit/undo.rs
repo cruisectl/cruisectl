@@ -223,7 +223,8 @@ impl Engine {
         let Some(back) = &undo.back else {
             let why = format!(
                 "Not undone: cruisectl doesn't know for sure what {key} had before your last \
-                 change. Look it up in Jira's history and put it back yourself."
+                 change. Look it up in {}'s history and put it back yourself.",
+                key.service().name()
             );
             self.change(|state| state.log_action(&Label::refused_edit(key), &why));
             return ActionOutcome::Failed(why);
@@ -364,11 +365,12 @@ fn after_lost_undo(
         Some((_, true, false)) => {
             let why = "Not undone: Jira's answer got lost, and the story still has your change. \
                        Try again.";
-            (failed(why.into()), Next::Again)
+            (failed(story.key.service().says(why)), Next::Again)
         }
         _ => {
             let why = format!(
-                "Jira's answer got lost, so it's unclear whether {} was undone. Look at it.",
+                "{}'s answer got lost, so it's unclear whether {} was undone. Look at it.",
+                change.key.service().name(),
                 change.key
             );
             (failed(why), Next::Unknown)

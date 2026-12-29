@@ -9,8 +9,10 @@ use super::undo::EditUndo;
 use super::words::{
     conflict_question, drops_question, has_change, held_back, label, replaced, saved_text,
 };
-use super::{Account, Engine, GONE, Typed};
-use crate::domain::{Changed, Notice, SavedChange, StoryAnswer, StoryChange, StoryValues, TITLE};
+use super::{Account, Engine, Typed, gone};
+use crate::domain::{
+    Changed, Notice, SavedChange, StoryAnswer, StoryChange, StoryService, StoryValues, TITLE,
+};
 use crate::engine::failure::Failure;
 use crate::ports::PortError;
 use crate::story_draft::{EditState, StoryEdit};
@@ -54,7 +56,7 @@ impl Engine {
         if after.is_empty() {
             return self.end_without_change(edit).await;
         }
-        if let Some(why) = self.edit_objection(&after) {
+        if let Some(why) = self.edit_objection(edit.story.key.service(), &after) {
             return not_sent(why);
         }
         let agreed = self.agreed(client, account, id, confirmed);
@@ -86,21 +88,24 @@ impl Engine {
         }
         match self.end_edit(edit).await {
             Ok(()) if edit.may_arrive => {
-                StoryAnswer::Done(format!("{NOTHING_NEW} {OLD_MAY_ARRIVE}"))
+                let old = edit.story.key.service().says(OLD_MAY_ARRIVE);
+                StoryAnswer::Done(format!("{NOTHING_NEW} {old}"))
             }
             Ok(()) => StoryAnswer::Done(NOTHING_NEW.into()),
             Err(why) => StoryAnswer::NotSent { id, why },
         }
     }
 
-    fn edit_objection(&self, after: &StoryValues) -> Option<String> {
+    fn edit_objection(&self, service: StoryService, after: &StoryValues) -> Option<String> {
         if let Some(title) = after.get(TITLE).and_then(|title| title.as_str()) {
             if title.is_empty() {
                 return Some("The story needs a title.".into());
             }
             if title.chars().count() > LONGEST_TITLE {
-                let text = format!("Jira takes at most {LONGEST_TITLE} characters for a title.");
-                return Some(text);
+                let service = service.name();
+                return Some(format!(
+                    "{service} takes at most {LONGEST_TITLE} characters for a title."
+                ));
             }
         }
         let state = self.lock();
@@ -250,7 +255,7 @@ impl Engine {
                     .await
             }
             Err(PortError::NoAnswer(_) | PortError::Other(_)) => {
-                end(LOST);
+                end(&change.key.service().says(LOST));
                 self.settle_edit(account, edit, change).await
             }
             Err(error) => {
@@ -324,7 +329,10 @@ impl Engine {
     ) -> Result<(), String> {
         let edit = {
             let mut state = self.lock();
-            let entry = state.edits.find_mut(id, account).ok_or(GONE)?;
+            let entry = state
+                .edits
+                .find_mut(id, account)
+                .ok_or_else(|| gone(account))?;
             entry.edit.state = to;
             entry.edit.clone()
         };

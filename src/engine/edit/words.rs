@@ -1,23 +1,30 @@
 //! What the engine says about an edit.
 
 use crate::clean::cut_after;
-use crate::domain::{Conflict, OpenStory, Replaced, SavedChange, StoryChange, TEXT, named, quoted};
+use crate::domain::{
+    Conflict, OpenStory, Replaced, SavedChange, StoryChange, StoryService, TEXT, named, quoted,
+};
 use crate::engine::text::{Label, one_line};
 
 /// Longer values are cut in the log.
 const LONGEST_VALUE: usize = 60;
 
 /// `ai` is the program that wrote it, or some of it.
-pub(super) fn kept(ai: Option<&str>) -> String {
+pub(super) fn kept(story: &OpenStory, ai: Option<&str>) -> String {
+    let service = story.key.service();
     match ai {
-        Some(program) => format!("{program} wrote this change, and it isn't in Jira yet."),
-        None => "These changes are from before and aren't in Jira yet.".into(),
+        Some(program) => {
+            let text = service.says("wrote this change, and it isn't in Jira yet.");
+            format!("{program} {text}")
+        }
+        None => service.says("These changes are from before and aren't in Jira yet."),
     }
 }
 
-pub(super) fn changed_since(names: &[String]) -> String {
-    let names = names.join(", ");
-    format!("Somebody changed this in Jira since you began: {names}.")
+pub(super) fn changed_since(story: &OpenStory, names: &[String]) -> String {
+    let service = story.key.service();
+    let text = service.says("Somebody changed this in Jira since you began");
+    format!("{text}: {}.", names.join(", "))
 }
 
 pub(super) fn locked_since(names: &[String]) -> String {
@@ -86,6 +93,7 @@ pub(super) fn conflict_question(
     conflicts: &[Conflict],
 ) -> String {
     let null = serde_json::Value::Null;
+    let now = story.key.service().says("In Jira now");
     let parts = conflicts.iter().map(|conflict| {
         let id = &conflict.field;
         let shown =
@@ -99,7 +107,7 @@ pub(super) fn conflict_question(
         format!(
             "{name}\n{}\n{}\n{}",
             version("Before", &old),
-            version("In Jira now", theirs),
+            version(&now, theirs),
             version("Yours", &mine)
         )
     });
@@ -129,9 +137,10 @@ pub(super) fn drops_question(names: &[String]) -> String {
 /// What others wrote at the same moment, to go on a sentence with. `None` if
 /// nothing was replaced.
 pub(super) fn replaced(story: &OpenStory, all: &[Replaced]) -> Option<String> {
+    let service = story.key.service();
     let parts = all.iter().map(|one| {
         let name = field_name(story, &one.field);
-        let how = if one.field == TEXT {
+        let how = if one.field == TEXT && service == StoryService::Jira {
             ", in the notation of Jira's history"
         } else {
             ""
@@ -146,8 +155,9 @@ pub(super) fn replaced(story: &OpenStory, all: &[Replaced]) -> Option<String> {
     (!parts.is_empty()).then(|| {
         format!(
             "somebody saved this at the same moment, and it was replaced:\n\n{}\n\n\
-             Jira's history of the story has it too.",
-            parts.join("\n\n")
+             {}'s history of the story has it too.",
+            parts.join("\n\n"),
+            service.name()
         )
     })
 }
@@ -175,7 +185,9 @@ pub(super) fn saved_text(story: &OpenStory, saved: &SavedChange, done: &str) -> 
     }
     if !saved.differs.is_empty() {
         let names = names(story, &saved.differs);
-        text = format!("{text} Jira has something else than you typed in: {names}. Look at it.");
+        let service = story.key.service().name();
+        text =
+            format!("{text} {service} has something else than you typed in: {names}. Look at it.");
     }
     text += &beside(story, &saved.replaced, saved.is_unchecked);
     for (field, why) in &saved.refused {

@@ -85,7 +85,7 @@ impl Engine {
     ) -> StoryAnswer {
         let id = edit.id;
         let Some(landed) = self.landed(account, change).await else {
-            let why = LOST.into();
+            let why = change.key.service().says(LOST);
             return StoryAnswer::NotSent { id, why };
         };
         let story = &edit.story;
@@ -172,12 +172,15 @@ impl Engine {
 }
 
 fn landed_text(story: &OpenStory, landed: &Landed, done: &str) -> String {
-    let text = format!("{done} Jira's answer got lost, but the story has it.");
-    text + &beside(story, &landed.replaced, landed.is_unchecked)
+    let lost = story
+        .key
+        .service()
+        .says("Jira's answer got lost, but the story has it.");
+    format!("{done} {lost}") + &beside(story, &landed.replaced, landed.is_unchecked)
 }
 
 fn why_not(story: &OpenStory, landed: &Landed) -> String {
-    let mut text = String::from("Jira's answer got lost.");
+    let mut text = story.key.service().says("Jira's answer got lost.");
     for (ids, what) in [
         (&landed.there, "The story has your change of"),
         (&landed.missing, "It doesn't have your change of"),

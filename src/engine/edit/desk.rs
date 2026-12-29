@@ -325,8 +325,8 @@ pub(super) fn merged(before: &StoryEdit, story: OpenStory) -> (StoryEdit, Vec<St
     let is_locked = |id: &&String| story.locked.contains_key(*id);
     let locked = named(changed.iter().filter(is_locked).collect());
     let notes = [
-        (!changed.is_empty()).then(|| words::kept(before.ai.as_deref())),
-        (!names.is_empty()).then(|| words::changed_since(&names)),
+        (!changed.is_empty()).then(|| words::kept(&story, before.ai.as_deref())),
+        (!names.is_empty()).then(|| words::changed_since(&story, &names)),
         (!locked.is_empty()).then(|| words::locked_since(&locked)),
     ];
     let notes = notes.into_iter().flatten().collect();

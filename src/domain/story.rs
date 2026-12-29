@@ -6,7 +6,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use super::StoryMark;
-use super::account::{github_host, is_github_repo};
+use super::account::{StoryService, github_host, is_github_repo};
 
 #[cfg(test)]
 #[path = "story_tests.rs"]
@@ -28,6 +28,14 @@ impl fmt::Display for IssueId {
 pub struct StoryKey(pub String);
 
 impl StoryKey {
+    /// Who has the story.
+    pub fn service(&self) -> StoryService {
+        match self.issue() {
+            Some(_) => StoryService::GitHub,
+            None => StoryService::Jira,
+        }
+    }
+
     /// For an issue on GitHub, that is its repo.
     pub fn project(&self) -> Option<&str> {
         let issue = self.issue().map(|(repo, _)| repo);

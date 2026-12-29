@@ -1,0 +1,34 @@
+---
+source: tests/ui/issues.rs
+expression: ui.text()
+---
+ My work 5  Board [Backlog] Pipelines  Agents  Log                           Sprint 42, 4 days left
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ ┌ Edit shop/pay#142 ─────────────────────────────────────────────────────────────────────────────┐
+ │ ❯Title*           Retry failed webhooks                                                        │
+ │  Description      7 lines                                                                      │
+ │  Estimate         5                                                                            │
+ │  Priority*        Low                                                                          │
+ │  Due date                                                                                      │
+ │                                                                                                │
+ │ ## Why                                                                                         │
+ │                                                                                                │
+ │ Shops really want it.                                                                          │
+ │                                                                                                │
+ │ ## Acceptance criteria                                                                         │
+ │                                                                                                │
+ │ - [ ] It works                                                                                 │
+ │                                                                                                │
+ │                                                                                                │
+ │                                                                                                │
+ │                                                                                                │
+ │                                                                                                │
+ │                                                                                                │
+ │                                                                                                │
+ │                                                                                                │
+ │                                                                                                │
+ │                                                                                                │
+ │ Tab Next   Enter Go on   Ctrl+s Save   Esc Close   Ctrl+x Throw away                           │
+ └────────────────────────────────────────────────────────────────────────────────────────────────┘
+
+                                                                                    synced just now
