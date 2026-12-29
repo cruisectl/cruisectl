@@ -41,6 +41,7 @@ fn a_sub_task_names_its_story_when_it_is_open() {
     let mut ui = list(with_a_sub_task(), &[story(151)]);
     ui.key(KeyCode::Enter);
 
+    ui.size = (120, 30);
     let title = "Sub-task of PAY-1: Add rate limit";
     assert!(ui.shows(title), "{}", ui.text());
 }

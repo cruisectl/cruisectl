@@ -2,11 +2,9 @@
 source: tests/ui/sending_notes.rs
 expression: ui.text()
 ---
-[My work 5] Board                                        Sprint 42, 4 days left
+ My work / PAY-155  Cache customer lookup                    To Do   5 need you
+ 1 Overview   2 Story  [3 Agent]  4 Changes   5 Review   6 Checks
 ────────────────────────────────────────────────────────────────────────────────
- PAY-155  Cache customer lookup                                           To Do
- 1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
-
  claude   ✓ ready for the team   9m   shop/billing-api
 
  Story         Refund a part
@@ -16,6 +14,8 @@ expression: ui.text()
  Pull request  shop/billing-api#85
 
  Last tests  27m ago
+ Command       just test
+ Result        ✗ failed with exit code 101
 ━ Please confirm ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ? Send your notes anyway? A password, a token or a key seems to stand in them.
    The agent gets (hidden) in its place.

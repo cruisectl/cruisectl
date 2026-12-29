@@ -2,11 +2,9 @@
 source: tests/ui/hints.rs
 expression: ui.text()
 ---
-[My work 6] Board                                 DEMO   Sprint 42, 4 days left
+ My work / PAY-142  Retry failed webhooks  In Progress   DEMO   5 more need you
+ 1 Overview   2 Story   3 Agent  [4 Changes]  5 Review   6 Checks
 ────────────────────────────────────────────────────────────────────────────────
- PAY-142  Retry failed webhooks                                     In Progress
- 1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
-
  #88 Retry failed webhooks   draft
 
 ❯Hints from Claude Code  2h ago, only you see this
@@ -39,6 +37,8 @@ expression: ui.text()
    config/shared.toml (looks like a key or a login)
 
  3 files   +17 -2
-                                                                     1-30 of 72
+   src/webhook/retry.rs     +8 -1
+   tests/webhook_retry.rs   +7 -0
+                                                                     1-32 of 72
 
  p Send to the team   Esc Back   a Review   o Browser   Space Menu   ? Keys

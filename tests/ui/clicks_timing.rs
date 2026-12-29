@@ -369,7 +369,7 @@ fn the_second_click_never_reaches_what_came_into_its_place() {
 fn an_action_for_another_pull_request_or_tab_does_nothing() {
     let mut ui = detail(two_prs(), story(142));
     ui.keys("4");
-    let shown = ui.lines()[5].clone();
+    let shown = ui.lines()[3].clone();
     ui.mouse(RIGHT, (12, 12));
     assert!(ui.shows("Next tab ("), "{}", ui.text());
     let mut data = two_prs();
