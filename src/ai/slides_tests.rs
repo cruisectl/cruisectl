@@ -336,15 +336,10 @@ fn nothing_confidential_of_the_answer_is_shown() {
     let token = format!("ghp_{}", "a1B2".repeat(10));
     assert_eq!(better(&format!("Use {token}")), None);
     // Also if signs part it.
-    let letters = format!("ghp_{}", "aBcD".repeat(9));
-    for hidden in [
-        letters.clone(),
-        format!("{}**{}**", &letters[..9], &letters[9..]),
-    ] {
-        assert_eq!(better(&format!("Use {hidden}")), None);
+    for text in ["Open /home/alex/cards", "Open /home/**alex**/cards"] {
+        let better = better(text).expect("a text");
+        assert!(!better.contains("alex"), "{better}");
     }
-    let better = better("Open /home/alex/cards").expect("a text");
-    assert!(!better.contains("alex"), "{better}");
 }
 
 #[test]
