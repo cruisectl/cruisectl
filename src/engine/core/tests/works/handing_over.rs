@@ -183,6 +183,21 @@ async fn copilot_is_off_once_the_repo_of_the_issue_allows_only_this_computer() {
     assert_eq!(office.works()[0].copilot, None);
 }
 
+/// The settings can change later, and the story goes on as it began.
+#[tokio::test(start_paused = true)]
+async fn a_work_remembers_whether_its_checks_are_planned() {
+    for (setting, skips_checks) in [("", false), ("plan_checks = false", true)] {
+        let office = Office::open(Plan::default()).await;
+        office.set(Ok(setting));
+
+        office.begin().await;
+
+        let book: StoreBook = office.t.engine.book();
+        let works = book.works().await.expect("works").items;
+        assert_eq!(works[0].beside.skips_checks, skips_checks, "{setting}");
+    }
+}
+
 /// The form never sends so many.
 #[tokio::test(start_paused = true)]
 async fn nothing_begins_with_words_that_are_too_long() {
