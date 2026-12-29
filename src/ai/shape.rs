@@ -61,7 +61,7 @@ impl Shape {
 
     /// The problem names only our own fields: what else is in the answer may be
     /// confidential.
-    pub(super) fn check(&self, value: &Value) -> Result<(), String> {
+    pub(crate) fn check(&self, value: &Value) -> Result<(), String> {
         self.check_at("", value)
     }
 

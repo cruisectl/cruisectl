@@ -2,6 +2,7 @@
 //! shows them and passes on what the user wants.
 
 mod answers;
+mod branches;
 mod checks;
 mod criteria;
 mod folders;
@@ -24,6 +25,7 @@ use tokio::sync::watch;
 use tokio::time::{MissedTickBehavior, interval, sleep};
 use tokio_util::sync::CancellationToken;
 
+use self::branches::BranchCodes;
 use self::checks::RepoChecks;
 pub(super) use self::folders::{AsideFolders, HalfMerges};
 use self::live::{Live, SaveSetup, SaveYes};
@@ -35,6 +37,7 @@ pub(super) use self::requests::model_of;
 pub use self::settings::ReadSettings;
 pub(super) use self::settings::Reader;
 use self::shown::view;
+pub(super) use self::sources::hides_key;
 #[cfg(test)]
 pub(super) use self::{answers::Here, shown::view as seen, sources::Now};
 use super::Engine;
@@ -77,6 +80,7 @@ pub struct Host {
     /// The merges that wait in work folders. Without it, none ever does.
     merges: Option<Arc<dyn HalfMerges>>,
     ending: CancellationToken,
+    codes: BranchCodes,
     /// Whether the logins were looked at since the start.
     is_settled: watch::Sender<bool>,
 }
@@ -98,6 +102,7 @@ impl Host {
             aside: None,
             merges: None,
             ending: CancellationToken::new(),
+            codes: BranchCodes::default(),
             is_settled: watch::Sender::new(false),
         }
     }

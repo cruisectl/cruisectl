@@ -16,7 +16,7 @@ use super::settings::{Reader, copilot_effort};
 use crate::agent::local_model;
 use crate::ai::{Choice, Program};
 use crate::clean::clean;
-use crate::config::Config;
+use crate::config::{Config, RepoConfig};
 use crate::domain::work::{Step, WorkId};
 use crate::domain::{JiraAccount, OwnTaskKind, StoryDetails, Unread};
 use crate::engine::Engine;
@@ -201,6 +201,7 @@ impl Sources for Now {
             rules: settings.rules_for(saved),
             turns: config.of_loop.turns,
             test: repo.test.clone(),
+            hides_key: hides_key(&config, name),
         })
     }
 
@@ -219,6 +220,7 @@ impl Sources for Now {
             pattern: repo.pr_title.clone(),
             template: repo.pr_template.clone(),
             public_story: tells_everybody(&config, name),
+            hides_key: hides_key(&config, name),
             copilot: copilot_effort(&config, name).filter(|_| !saved.beside.only_here),
             model,
         })
@@ -288,6 +290,16 @@ pub(super) fn tells_everybody(config: &Config, repo: &str) -> bool {
         .peekable();
     let is_missing = config.missing_repos.iter().any(|of| is_it(&of.github));
     of_repo.peek().is_some() && !is_missing && of_repo.all(|of| of.public_story)
+}
+
+/// Whether others must not read the keys of its stories. One of its folders is enough, also if
+/// it is missing right now.
+pub(in crate::engine) fn hides_key(config: &Config, repo: &str) -> bool {
+    let is_it = |name: &str| name.eq_ignore_ascii_case(repo);
+    let of_repo = |of: &&RepoConfig| of.github.as_deref().is_some_and(is_it);
+    let mut found = config.repos.iter().filter(of_repo);
+    let mut missing = config.missing_repos.iter().filter(|of| is_it(&of.github));
+    found.any(|of| !of.story_key) || missing.any(|of| !of.story_key)
 }
 
 /// The settings can change while the story is at work, also because the disk of a folder is

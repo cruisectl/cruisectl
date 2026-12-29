@@ -212,6 +212,7 @@ impl Team {
             rules: LoopRules::default(),
             turns: 50,
             test: Some("just test".into()),
+            hides_key: false,
         };
         Arc::new(Self {
             turns: Mutex::new(turns.into_iter().collect()),
