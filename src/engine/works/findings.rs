@@ -1011,6 +1011,8 @@ fn note(id: &str, json: serde_json::Value) -> Note {
 
 #[cfg(test)]
 mod tests {
+    use std::slice::from_ref;
+
     use super::*;
     use crate::domain::fixtures;
     use crate::domain::trial::TrialLeftOut;
@@ -1220,7 +1222,7 @@ mod tests {
         let mut one = finding(TRIED, FindingState::Open);
         let id = CriterionId::of(&words);
         one.criterion = Some(id.clone());
-        let note = trial(&tried(one), &[words.clone()]);
+        let note = trial(&tried(one), from_ref(&words));
         let known = Findings::of(&loaded(vec![note]), &work(&[]));
         assert_eq!(known.words_of_criterion(&id), Some(words));
     }
