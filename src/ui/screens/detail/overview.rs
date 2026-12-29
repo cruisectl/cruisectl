@@ -94,7 +94,7 @@ fn draw_waits(doc: &mut Doc, subject: &Subject, steps: &[PageStep], context: &Co
                 doc.line(vec![Span::raw(over)]);
             }
         }
-        draw_page_steps(doc, steps);
+        draw_page_steps(doc, "step", steps);
         return;
     }
     if !first.is_empty() {
@@ -103,7 +103,7 @@ fn draw_waits(doc: &mut Doc, subject: &Subject, steps: &[PageStep], context: &Co
         let needs_you = first.iter().any(|wait| wait.is_yours());
         doc.heading(if needs_you { "Needs you" } else { NEXT }, "");
         draw_wait_rows(doc, &first, 0, context);
-        draw_page_steps(doc, steps);
+        draw_page_steps(doc, "step", steps);
         doc.gap();
     }
     if !others.is_empty() {
@@ -115,7 +115,7 @@ fn draw_waits(doc: &mut Doc, subject: &Subject, steps: &[PageStep], context: &Co
         draw_wait_rows(doc, &others, names, context);
     }
     if first.is_empty() {
-        draw_page_steps(doc, steps);
+        draw_page_steps(doc, "step", steps);
     }
 }
 
@@ -161,11 +161,11 @@ fn draw_wait_rows(doc: &mut Doc, waits: &[&Wait], names: usize, context: &Contex
 }
 
 /// Each in a row of its own, to press or to click.
-fn draw_page_steps(doc: &mut Doc, steps: &[PageStep]) {
+pub fn draw_page_steps(doc: &mut Doc, part: &str, steps: &[PageStep]) {
     let keys = steps.iter().map(|step| width(&step.key)).max();
     let keys = keys.unwrap_or(0);
     for (number, step) in steps.iter().enumerate() {
-        doc.part(format!("step {number}"));
+        doc.part(format!("{part} {number}"));
         let key = format!("{}{}  ", " ".repeat(SIGN), pad(&step.key, keys));
         let end = width(&key) + width(step.what);
         doc.line(vec![
