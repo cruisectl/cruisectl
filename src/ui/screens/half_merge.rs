@@ -12,12 +12,11 @@ use super::detail::doc::Doc;
 use super::detail::pager::Pager;
 use super::failure::page::Page;
 use super::failure::text::Text;
-use super::put_aside::page::{commits, hints, names};
+use super::put_aside::page::{commit_row, day, hints, list, names};
 use super::words::count;
 use crate::domain::half_merge::{
     KeptWork, MergeAt, MergeEnd, MergeFolder, MergeStage, WaitingMerge,
 };
-use crate::domain::put_aside::{AsideCommit, FirstOf};
 use crate::domain::{Content, Subject};
 use crate::ui::app::{Hint, place};
 use crate::ui::forms::{Form, FormStep, Opened};
@@ -32,8 +31,10 @@ const DROP_FIRST: &str = "Drop the work first, with x on the Agent tab. Its bran
 const WHAT_HELPS: &str = "Undo puts all files back to how they were before the merge, and keeps \
     first what would be gone. If you have sorted out the merge by hand, say so: then cruisectl \
     forgets it and changes no file.";
-const HOW_TO_SEE: &str = "To see what is in one, run \"git show\" with its number in the work \
-    folder.";
+const KEPT: &str = "Kept before an undo";
+const HOW_TO_SEE: &str = "To see what is in one, run \"git diff HEAD\" with its number in the \
+    work folder.";
+const UNREAD: &str = "cruisectl couldn't read all that was kept here, so something can be missing.";
 
 /// What the user has in front of them when they open it.
 #[derive(Clone, Debug, PartialEq)]
@@ -247,21 +248,31 @@ impl MergePage {
             }
             None => doc.wrapped(Span::raw(""), NO_MERGE, Style::new()),
         }
-        let kept = FirstOf {
-            first: folder.kept.first.iter().map(as_commit).collect(),
-            total: folder.kept.total,
-        };
-        commits(doc, ("Kept before an undo", HOW_TO_SEE), &kept, view);
+        match &folder.kept {
+            Ok(kept) => list(doc, (KEPT, HOW_TO_SEE), kept, |doc, kept| {
+                commit_row(doc, (&kept.id, &kept.title), &after(kept, view));
+            }),
+            Err(why) => {
+                doc.gap();
+                doc.part("kept");
+                doc.wrapped(Span::raw(""), UNREAD, warning);
+                doc.wrapped(Span::raw(""), &clean(why), Style::new());
+            }
+        }
     }
 }
 
-fn as_commit(kept: &KeptWork) -> AsideCommit {
-    AsideCommit {
-        id: kept.id.clone(),
-        title: kept.title.clone(),
-        date: kept.date,
-        is_amended: false,
-    }
+/// What there is to say about it besides its title.
+fn after(kept: &KeptWork, view: &View) -> Vec<String> {
+    let others = (kept.others > 0).then(|| {
+        let others = count(kept.others, "more commit", "more commits");
+        format!("with {others}")
+    });
+    let is_on_branch = kept
+        .is_on_branch
+        .then(|| "a branch has it by now".to_owned());
+    let date = kept.date.map(|date| day(date, view));
+    [date, others, is_on_branch].into_iter().flatten().collect()
 }
 
 fn stage(stage: MergeStage) -> &'static str {

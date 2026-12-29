@@ -16,6 +16,8 @@ use crate::ui::screens::looks::Looks;
 use crate::ui::signs::LOOK;
 
 const WAITS: &str = "A merge of the main branch isn't finished here. Enter shows it.";
+const UNREAD_KEPT: &str = "cruisectl couldn't read all that was kept in the work folder. Enter \
+    shows why.";
 const UNREAD: &str = "cruisectl couldn't see whether a merge waits in the work folder.";
 
 /// Where to look for one. `None` while cruisectl itself works there, or if nobody ever has. The
@@ -62,22 +64,22 @@ pub(super) fn draw(
     doc.part(format!("{name} merge"));
     doc.gap();
     let warning = doc.theme.warning();
-    match known {
-        Some(folder) if folder.waiting.is_some() => {
+    if let Some(folder) = known {
+        if folder.waiting.is_some() {
             doc.wrapped(Span::raw(""), &format!("{LOOK} {WAITS}"), warning);
         }
-        Some(folder) => {
-            let was = if folder.kept.total == 1 {
-                "was"
-            } else {
-                "were"
-            };
-            let kept = count(folder.kept.total, "commit", "commits");
-            doc.prose_note(&format!(
-                "{kept} {was} kept when something was undone in the work folder. Enter shows more."
-            ));
+        match only_here(folder) {
+            Err(_) => doc.wrapped(Span::raw(""), UNREAD_KEPT, warning),
+            Ok(kept) if kept > 0 && folder.waiting.is_none() => {
+                let was = if kept == 1 { "was" } else { "were" };
+                let kept = count(kept, "commit", "commits");
+                doc.prose_note(&format!(
+                    "{kept} {was} kept when something was undone in the work folder. Enter shows \
+                     more."
+                ));
+            }
+            Ok(_) => {}
         }
-        None => {}
     }
     if let Some((why, style)) = problem {
         doc.wrapped(Span::raw(""), UNREAD, warning);
@@ -88,7 +90,16 @@ pub(super) fn draw(
 /// What there is to show, if there is anything.
 fn known<'a>(at: &MergeAt, looks: &'a Looks) -> Option<&'a MergeFolder> {
     let folder = looks.merge_folder(at)?;
-    (folder.waiting.is_some() || !folder.kept.is_empty()).then_some(folder)
+    let has_kept = only_here(folder) != Ok(0);
+    (folder.waiting.is_some() || has_kept).then_some(folder)
+}
+
+/// So many kept commits are on no branch, or why nobody could read them. Whoever has taken one over
+/// needs no line about it for as long as the work folder stays.
+fn only_here(folder: &MergeFolder) -> Result<usize, &str> {
+    let kept = folder.kept.as_ref().map_err(String::as_str)?;
+    let taken_over = kept.first.iter().filter(|kept| kept.is_on_branch).count();
+    Ok(kept.total.saturating_sub(taken_over))
 }
 
 impl Detail {

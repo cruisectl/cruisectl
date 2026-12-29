@@ -37,24 +37,40 @@ fn waiting(stage: MergeStage) -> MergeFolder {
             commits: 2,
             in_the_way: None,
         }),
-        kept: FirstOf {
-            first: Vec::new(),
-            total: 0,
-        },
+        kept: kept_work([]),
+    }
+}
+
+fn kept_work<const N: usize>(kept: [KeptWork; N]) -> Result<FirstOf<KeptWork>, String> {
+    Ok(FirstOf {
+        first: kept.into(),
+        total: N,
+    })
+}
+
+fn kept_commit() -> KeptWork {
+    KeptWork {
+        id: Sha("1f0c2ab99".into()),
+        title: "Open changes in feat/PAY-155".into(),
+        date: Some(ago(4 * 24 * 60)),
+        others: 0,
+        is_on_branch: false,
+    }
+}
+
+fn taken_over() -> KeptWork {
+    KeptWork {
+        id: Sha("20ab13c77".into()),
+        title: "Round up".into(),
+        is_on_branch: true,
+        ..kept_commit()
     }
 }
 
 fn kept() -> MergeFolder {
     MergeFolder {
         waiting: None,
-        kept: FirstOf {
-            first: vec![KeptWork {
-                id: Sha("1f0c2ab99".into()),
-                title: "Open changes in feat/PAY-155".into(),
-                date: Some(ago(4 * 24 * 60)),
-            }],
-            total: 1,
-        },
+        kept: kept_work([kept_commit()]),
         ..waiting(MergeStage::InConflict)
     }
 }
@@ -193,20 +209,63 @@ fn the_tab_says_what_an_undo_has_kept() {
     assert!(hints(&ui).contains("Enter Kept work"), "{}", hints(&ui));
 }
 
-/// Most stories have neither, so there is nothing to say.
+/// Most stories have neither, so there is nothing to say. Neither is there once a branch has all
+/// that was kept.
 #[test]
 fn without_a_merge_the_tab_says_nothing() {
-    let nothing = MergeFolder {
+    let with = |kept| MergeFolder {
         waiting: None,
+        kept,
         ..waiting(MergeStage::InConflict)
     };
-    for folder in [None, Some(nothing)] {
+    let nothing = with(kept_work([]));
+    let on_a_branch = with(kept_work([taken_over()]));
+    for folder in [None, Some(nothing), Some(on_a_branch)] {
         let mut ui = tab(one(over), Ok(folder));
         assert!(!ui.shows("merge of the main branch"), "{}", ui.text());
         assert!(!ui.shows("kept when something was undone"), "{}", ui.text());
         assert!(!hints(&ui).contains("Enter"), "{}", hints(&ui));
         ui.key(KeyCode::Enter);
         assert!(!ui.shows("Work folder of"), "{}", ui.text());
+    }
+}
+
+#[test]
+fn the_tab_only_counts_what_no_branch_has() {
+    let folder = MergeFolder {
+        kept: kept_work([taken_over(), kept_commit()]),
+        ..kept()
+    };
+    let ui = tab(one(over), Ok(Some(folder)));
+    assert!(ui.shows("1 commit was kept"), "{}", ui.text());
+}
+
+#[test]
+fn kept_work_that_nobody_can_read_is_not_shown_as_none() {
+    let unread = || Err("A name in it leads to\u{1b}[31m no commit.".to_owned());
+    let without = MergeFolder {
+        kept: unread(),
+        ..kept()
+    };
+    let with = MergeFolder {
+        kept: unread(),
+        ..waiting(MergeStage::InConflict)
+    };
+    for (folder, page) in [
+        (with, "Undo puts all files back"),
+        (without, "No merge waits"),
+    ] {
+        let ui = tab(one(over), Ok(Some(folder.clone())));
+        let has_merge = folder.waiting.is_some();
+        assert_eq!(ui.shows("A merge of the main branch isn't"), has_merge);
+        assert_says(&ui, "couldn't read all that was kept in the work folder.");
+        let ui = page_of(one(over), &folder);
+        assert_says(&ui, page);
+        assert_says(
+            &ui,
+            "couldn't read all that was kept here, so something can be missing.",
+        );
+        assert_says(&ui, "leads to no commit.");
     }
 }
 
@@ -279,7 +338,11 @@ fn nobody_looks_while_an_agent_works() {
 #[test]
 fn the_page_shows_all_that_is_known() {
     let mut folder = waiting(MergeStage::InConflict);
-    folder.kept = kept().kept;
+    let with_others = KeptWork {
+        others: 3,
+        ..kept_commit()
+    };
+    folder.kept = kept_work([with_others, taken_over()]);
     let ui = page_of(one(over), &folder);
     insta::assert_snapshot!("half_merge_page_80x45", ui.text());
 }
