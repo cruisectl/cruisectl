@@ -27,6 +27,7 @@ const NAME: usize = 8;
 const MOST_TRIES: usize = 50;
 const PAUSE: Duration = Duration::from_millis(100);
 
+#[derive(Clone)]
 pub(super) struct Temps {
     root: PathBuf,
     /// This start of the engine. The folders of others belong to nobody any more.

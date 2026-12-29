@@ -67,7 +67,8 @@ fn known(id: u128, body: &str) -> LineRemark {
 fn draft(lines: Vec<LineRemark>) -> ReviewDraft {
     ReviewDraft {
         given: Vec::new(),
-        pr: pr_id(HERS),
+        folder: None,
+        of: pr_id(HERS).into(),
         head: head(),
         verdict: None,
         body: String::new(),
@@ -99,7 +100,7 @@ pub fn answers(ui: &mut Ui, ask: u64, draft: Option<ReviewDraft>) -> Vec<Effect>
 fn form(ui: &mut Ui, key: &str, notes: Option<ReviewDraft>) -> Vec<Effect> {
     let effects = ui.keys(key);
     let (ask, request) = asks(&effects);
-    assert_eq!(request, DraftRequest::Read(pr_id(HERS)));
+    assert_eq!(request, DraftRequest::Read(pr_id(HERS).into()));
     answers(ui, ask, notes)
 }
 
@@ -109,13 +110,13 @@ fn saved(effects: &[Effect]) -> (u64, Option<LineRemark>, Option<LineRemark>) {
         (
             ask,
             DraftRequest::Note {
-                pr,
+                of,
                 head: at,
                 was,
                 now,
             },
         ) => {
-            assert_eq!((pr, at), (pr_id(HERS), head()));
+            assert_eq!((of, at), (pr_id(HERS).into(), head()));
             (ask, was.map(|note| *note), now.map(|note| *note))
         }
         other => panic!("{other:?}"),
@@ -346,7 +347,7 @@ fn an_approval_needs_no_text_and_the_others_do() {
 fn nothing_is_sent_before_the_notes_are_here() {
     let mut ui = changes(snapshot());
     let (_, request) = asks(&ui.keys("a"));
-    assert_eq!(request, DraftRequest::Read(pr_id(HERS)));
+    assert_eq!(request, DraftRequest::Read(pr_id(HERS).into()));
     assert_eq!(ui.ctrl('s'), []);
     shows(&ui, &["Wait until your notes are here."]);
 }
@@ -641,7 +642,7 @@ fn the_list_of_a_right_click_has_all_of_it() {
         ],
     );
     let effects = ui.click("Approve the code");
-    assert_eq!(asks(&effects).1, DraftRequest::Read(pr_id(HERS)));
+    assert_eq!(asks(&effects).1, DraftRequest::Read(pr_id(HERS).into()));
     shows(&ui, &["Verdict >"]);
     ui.key(KeyCode::Esc);
 }

@@ -103,7 +103,8 @@ fn folded((comments, notes, added): (usize, usize, u32)) -> Ui {
         let pr = pr_in(s, 88).clone();
         s.reviews = vec![ReviewDraft {
             given: Vec::new(),
-            pr: pr.id,
+            of: pr.id.into(),
+            folder: None,
             head: pr.head,
             verdict: None,
             body: String::new(),

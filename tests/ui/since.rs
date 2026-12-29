@@ -171,7 +171,7 @@ fn the_engine_hears_once_which_commit_was_seen() {
 /// The last key can be the first one, and it ends the program.
 #[test]
 fn what_was_read_counts_as_seen_at_the_end_too() {
-    for (command, end) in [(":quit", Effect::Quit), (":connect", Effect::SetUp)] {
+    for (command, end) in [(":qa", Effect::Quit), (":connect", Effect::SetUp)] {
         let mut ui = changes(known());
         let effects = ui.command(command);
         assert_eq!(effects.last(), Some(&end));
@@ -600,7 +600,8 @@ fn notes_on_older_lines_are_only_counted() {
     let attempt = "        for attempt in 0..self.max_retries {";
     s.reviews = vec![ReviewDraft {
         given: Vec::new(),
-        pr: pr.id,
+        folder: None,
+        of: pr.id.into(),
         head: pr.head,
         verdict: None,
         body: String::new(),
@@ -627,7 +628,8 @@ fn a_note_on_a_removed_line_is_only_counted() {
     let note = LineRemark::about("src/webhook/retry.rs", &[&gone], "On the old one");
     s.reviews = vec![ReviewDraft {
         given: Vec::new(),
-        pr: pr.id,
+        folder: None,
+        of: pr.id.into(),
         head: pr.head,
         verdict: None,
         body: String::new(),
