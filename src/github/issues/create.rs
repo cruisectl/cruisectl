@@ -42,9 +42,6 @@ const TELLS: &str = "GitHub sends a message to everybody whose @name is in the t
 const FIRST_PEOPLE: &str = "More people can get this issue than the list has. Give it to others on \
                             GitHub.";
 const MOST_LABELS: usize = 20;
-const NO_ISSUES: &str =
-    "Issues are turned off in this repo. Turn them on in its settings on GitHub.";
-const ARCHIVED: &str = "This repo is archived, so nobody can create issues in it.";
 
 const FORM: &str = "query IssueForm($owner: String!, $name: String!, $after: String) {
   repository(owner: $owner, name: $name) {
@@ -180,12 +177,17 @@ struct Id {
 impl Place {
     /// Why nobody can create an issue here.
     fn refusal(&self) -> Result<(), Failed> {
+        let repo = clean(&self.name.name_with_owner);
         let why = match () {
-            () if self.is_archived => ARCHIVED,
-            () if !self.has_issues_enabled => NO_ISSUES,
+            () if self.is_archived => {
+                format!("{repo} is archived, so nobody can create issues in it.")
+            }
+            () if !self.has_issues_enabled => {
+                format!("Issues are turned off in {repo}. Turn them on in its settings on GitHub.")
+            }
             () => return Ok(()),
         };
-        Err(Failed::Refused(why.into()))
+        Err(Failed::Refused(why))
     }
 
     /// GitHub drops labels, people and types of others without a word.
@@ -251,7 +253,7 @@ pub(super) async fn form(
         },
         None => false,
     };
-    let (mut fields, mut notes) = (Vec::new(), vec![TELLS.into()]);
+    let (mut fields, mut notes) = (Vec::new(), Vec::new());
     if place.takes_fields() {
         fields.push(field(LABELS, "Labels", FormKind::Names));
         let why = super::reason(missing, "repository.assignableUsers");
@@ -261,6 +263,8 @@ pub(super) async fn form(
         }
         notes.extend(short);
     }
+    // The last one, since there may not be room for all.
+    notes.push(TELLS.into());
     Ok(StoryForm {
         project: repo.into(),
         projects: Vec::new(),

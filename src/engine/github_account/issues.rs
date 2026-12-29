@@ -171,6 +171,10 @@ impl Jira for GitHubStories {
             .await
     }
 
+    async fn projects(&self) -> Result<Vec<String>, PortError> {
+        self.call(async |issues| issues.projects().await).await
+    }
+
     async fn create(&self, story: &NewStory) -> Result<Created, PortError> {
         self.call(async |issues| issues.create(story).await).await
     }

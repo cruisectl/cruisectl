@@ -111,7 +111,12 @@ impl Entry {
 
 impl State {
     /// The draft with this ID, or the one that got the text of this window since.
-    fn entry_of(&mut self, account: &Account, id: Uuid, typed: Typed) -> Option<&mut Entry> {
+    pub(super) fn entry_of(
+        &mut self,
+        account: &Account,
+        id: Uuid,
+        typed: Typed,
+    ) -> Option<&mut Entry> {
         let entries = &mut self.new_stories.open;
         let is_mine = |entry: &Entry| entry.draft.account == *account;
         let at = entries

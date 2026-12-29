@@ -1,10 +1,12 @@
 //! Issues that are written here, from the form to GitHub.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::sync::Arc;
 
 use super::*;
 use crate::domain::{Choice, FormKind, KnownDraft, StoryInput, StoryPage, Typing};
+use crate::story_draft::{Draft, DraftStage};
 
 const TWO_REPOS: &str = "\n[issues]\nrepos = [\"shop/pay\", \"shop/web\"]";
 const PUBLIC: &str = "shop/web is public, so everybody can read this story. Create it?";
@@ -12,14 +14,18 @@ const PUBLIC: &str = "shop/web is public, so everybody can read this story. Crea
 /// The issues that GitHub got: the repo, the title and the text.
 type Got = Arc<Mutex<Vec<[String; 3]>>>;
 
+/// What is different about each repo.
+type Changes = Arc<Mutex<BTreeMap<&'static str, Value>>>;
+
 /// GitHub takes issues in two repos: `shop/web`, which everybody can read, and `shop/pay`.
-fn that_takes_issues(profile: &Profile) -> Got {
+fn that_takes_issues(profile: &Profile, changes: &Changes) -> Got {
     let got = Got::default();
     let taken = got.clone();
     let found = got.clone();
-    let place = |asked: &Value| {
+    let changes = changes.clone();
+    let place = move |asked: &Value| {
         let name = asked["name"].as_str().expect("a name");
-        json!({
+        let mut repo = json!({
             "id": format!("shop/{name}"),
             "nameWithOwner": format!("shop/{name}"),
             "viewerPermission": "WRITE",
@@ -31,8 +37,16 @@ fn that_takes_issues(profile: &Profile) -> Got {
             } else {
                 Value::Null
             },
-        })
+            "label0": {"id": "L"},
+        });
+        let changes = changes.lock().expect("lock");
+        let mine = changes.get(name).and_then(Value::as_object);
+        for (part, value) in mine.into_iter().flatten() {
+            repo[part] = value.clone();
+        }
+        repo
     };
+    let before = place.clone();
     profile.both.world.fake.edit(|data| {
         *data = std::mem::take(data)
             .answers("IssueForm", move |asked| {
@@ -49,9 +63,7 @@ fn that_takes_issues(profile: &Profile) -> Got {
                 Reply::graph(&json!({"repository": repo}), &[])
             })
             .answers("BeforeIssue", move |asked| {
-                let mut repo = place(asked);
-                repo["label0"] = json!({"id": "L"});
-                Reply::graph(&json!({"repository": repo}), &[])
+                Reply::graph(&json!({"repository": before(asked)}), &[])
             })
             .answers("CreateIssue", move |asked| {
                 let part = |name: &str| asked[name].as_str().expect("a text").to_string();
@@ -104,12 +116,14 @@ struct Writer {
     profile: Profile,
     engine: Engine,
     got: Got,
+    changes: Changes,
 }
 
 impl Writer {
     async fn new(settings: &str) -> Self {
         let profile = Profile::new(settings);
-        let got = that_takes_issues(&profile);
+        let changes = Changes::default();
+        let got = that_takes_issues(&profile, &changes);
         let engine = profile.synced().await;
         let file = Some(profile.both.world.settings());
         let desk = Desk::new(drafts(&profile.dir), file);
@@ -118,7 +132,27 @@ impl Writer {
             profile,
             engine,
             got,
+            changes,
         }
+    }
+
+    /// From now on, this repo is like that.
+    fn set(&self, repo: &'static str, change: Value) {
+        self.changes.lock().expect("lock").insert(repo, change);
+    }
+
+    async fn keep(&self, page: &StoryPage) {
+        let keep = StoryRequest::Keep {
+            id: page.id,
+            typing: typing(page),
+            input: page.input.clone(),
+        };
+        let answer = self.ask(keep).await;
+        assert!(matches!(answer, StoryAnswer::Kept { .. }), "{answer:?}");
+    }
+
+    async fn open(&self, page: &StoryPage) -> StoryPage {
+        opened(self.ask(StoryRequest::Open { id: page.id }).await)
     }
 
     async fn ask(&self, request: StoryRequest) -> StoryAnswer {
@@ -205,6 +239,11 @@ async fn an_issue_goes_to_the_repo_that_was_picked() {
     );
     // This repo has no types and doesn't know Lena.
     assert_eq!(page.input.kind, "Issue");
+    let gone = [
+        "shop/web has no type Bug, so the type is Issue now.",
+        "Assignee: lena isn't in the list of shop/web, so nobody is picked now.",
+    ];
+    assert_eq!(page.notes, gone);
     let fields: Vec<_> = page.input.fields.keys().cloned().collect();
     assert_eq!(fields, ["labels"]);
     assert_eq!(page.input.title, "Round the totals");
@@ -234,6 +273,7 @@ async fn a_person_of_both_repos_stays() {
     page.input.fields = [("assignee".to_string(), alex.clone())].into();
     let page = opened(w.in_repo(&page, "shop/web").await);
     assert_eq!(page.input.fields["assignee"], alex);
+    assert_eq!(page.notes, [""; 0]);
     let FormKind::Person(people) = &page.form.fields[1].kind else {
         panic!("{:?}", page.form.fields);
     };
@@ -259,12 +299,7 @@ async fn what_nobody_knows_yet_is_said() {
     let w = Writer::new(ISSUES).await;
     let mut page = w.page().await;
     page.input.title = "Round the totals".into();
-    let keep = StoryRequest::Keep {
-        id: page.id,
-        typing: typing(&page),
-        input: page.input.clone(),
-    };
-    w.ask(keep).await;
+    w.keep(&page).await;
     let StoryAnswer::Page(kept) = w.ask(StoryRequest::Open { id: page.id }).await else {
         panic!("no page");
     };
@@ -349,4 +384,207 @@ async fn an_unclear_issue_is_not_said_to_be_in_jira() {
     };
     let why = "GitHub may have this story already.";
     assert!(question.contains(why), "{question}");
+}
+
+const STAYS: &str = "An earlier try may have created this story in shop/pay, so it stays there.";
+
+/// GitHub's no was clear, so nothing can be there.
+#[tokio::test]
+async fn a_refused_issue_can_go_to_another_repo() {
+    let w = Writer::new(TWO_REPOS).await;
+    w.set("pay", json!({"label0": null}));
+    let mut page = w.page().await;
+    page.input.title = "Round the totals".into();
+    page.input.fields = [("labels".to_string(), json!(["tax"]))].into();
+    for _ in 0..2 {
+        let StoryAnswer::NotSent { why, .. } = w.send(&page, true).await else {
+            panic!("it was sent");
+        };
+        assert!(why.starts_with("shop/pay has no label tax."), "{why}");
+        page = w.open(&page).await;
+    }
+
+    let page = opened(w.in_repo(&page, "shop/web").await);
+
+    assert_eq!(page.input.project, "shop/web");
+    w.send(&page, true).await;
+    let repos: Vec<_> = w.got().into_iter().map(|[repo, ..]| repo).collect();
+    assert_eq!(repos, ["shop/web"]);
+}
+
+/// The clear no is only about the last try.
+#[tokio::test]
+async fn a_lost_issue_stays_in_its_repo_also_after_a_refusal() {
+    let w = Writer::new(TWO_REPOS).await;
+    let mut page = w.page().await;
+    page.input.title = "Lost".into();
+    w.send(&page, true).await;
+    // Two minutes later, nothing was found and the next try was refused.
+    {
+        let mut state = w.engine.lock();
+        let account = state.whose.account.clone();
+        let entry = state.new_stories.find(page.id, account.as_ref());
+        let entry = entry.expect("the draft");
+        assert!(entry.draft.has_open_try());
+        entry.draft.stage = DraftStage::Refused("No.".into());
+    }
+    let page = w.open(&page).await;
+
+    let moved = w.in_repo(&page, "shop/web").await;
+
+    assert_eq!(moved, StoryAnswer::Failed(STAYS.into()));
+    // Another type is no other place.
+    let mut page = page;
+    page.input.kind = "Bug".into();
+    assert_eq!(opened(w.in_repo(&page, "shop/pay").await).input.kind, "Bug");
+}
+
+/// While GitHub is asked about the other repo, another window changes the text to this and
+/// sends it. Returns where the drafts are then.
+async fn repos_if_sent_meanwhile(text: &str) -> Vec<String> {
+    let w = Writer::new(TWO_REPOS).await;
+    let mut page = w.page().await;
+    page.input.title = "Lost".into();
+    w.keep(&page).await;
+    let page = w.open(&page).await;
+    let engine = w.engine.clone();
+    let (id, account) = (page.id, engine.lock().whose.account.clone());
+    let draft_now = || {
+        let mut state = engine.lock();
+        let entry = state.new_stories.find(id, account.as_ref());
+        entry.expect("the draft").draft.clone()
+    };
+    let unsent = draft_now();
+    w.send(&page, true).await;
+    let mut lost = draft_now();
+    lost.stage = DraftStage::Missing;
+    if lost.text == text {
+        lost.version = unsent.version;
+    } else {
+        lost.text = text.into();
+        lost.version = Uuid::new_v4();
+    }
+    let has = move |engine: &Engine, draft: &Draft| {
+        let mut state = engine.lock();
+        let entry = state.new_stories.find(id, account.as_ref());
+        entry.expect("the draft").draft = draft.clone();
+    };
+    has(&engine, &unsent);
+    w.profile.both.world.fake.edit(|data| {
+        *data = std::mem::take(data).answers("IssueForm", move |_| {
+            has(&engine, &lost);
+            Reply::graph(
+                &json!({"repository": {
+                    "nameWithOwner": "shop/web", "viewerPermission": "WRITE",
+                    "isArchived": false, "hasIssuesEnabled": true, "isPrivate": true,
+                    "issueTypes": null, "assignableUsers": null,
+                }}),
+                &[],
+            )
+        });
+    });
+
+    let moved = w.in_repo(&page, "shop/web").await;
+
+    assert_eq!(moved, StoryAnswer::Failed(STAYS.into()));
+    let state = w.engine.lock();
+    let drafts = state.new_stories.open.iter().map(|entry| &entry.draft);
+    drafts.map(|draft| draft.project.clone()).collect()
+}
+
+#[tokio::test]
+async fn an_issue_that_is_sent_meanwhile_stays_in_its_repo() {
+    let w = Writer::new(TWO_REPOS).await;
+    let text = w.page().await.input.text;
+    let one = Box::pin(repos_if_sent_meanwhile(&text)).await;
+    assert_eq!(one, ["shop/pay"]);
+    // The copy with the text of this window may be the same story.
+    let both = Box::pin(repos_if_sent_meanwhile("Some are wrong.")).await;
+    assert_eq!(both, ["shop/pay", "shop/pay"]);
+}
+
+#[tokio::test]
+async fn the_type_stays_if_the_other_repo_has_it() {
+    let w = Writer::new(TWO_REPOS).await;
+    let types = json!({"nodes": [{"id": "T", "name": "Bug", "isEnabled": true}]});
+    w.set("web", json!({"issueTypes": types}));
+    let mut page = w.page().await;
+    page.input.kind = "Bug".into();
+
+    let page = opened(w.in_repo(&page, "shop/web").await);
+
+    assert_eq!((&*page.input.kind, &*page.form.kind), ("Bug", "Bug"));
+    assert_eq!(page.notes, [""; 0]);
+}
+
+#[tokio::test]
+async fn a_repo_without_issues_is_not_in_the_way() {
+    let w = Writer::new(TWO_REPOS).await;
+    w.set("pay", json!({"hasIssuesEnabled": false}));
+    let page = w.page().await;
+    assert_eq!(page.input.project, "shop/web");
+    assert_eq!(page.form.projects, ["shop/pay", "shop/web"]);
+    let why = "Issues are turned off in shop/pay.";
+    assert!(page.form.notes[0].starts_with(why), "{:?}", page.form.notes);
+}
+
+#[tokio::test]
+async fn an_issue_leaves_a_repo_that_was_archived() {
+    let w = Writer::new(TWO_REPOS).await;
+    let mut page = w.page().await;
+    page.input.title = "Round the totals".into();
+    w.keep(&page).await;
+    w.set("pay", json!({"isArchived": true}));
+
+    let page = w.open(&page).await;
+
+    assert_eq!(page.form.projects, ["shop/pay", "shop/web"]);
+    assert_eq!(page.input.project, "shop/pay");
+    let why = "shop/pay is archived, so nobody can create issues in it.";
+    assert!(page.notes[0].ends_with(why), "{:?}", page.notes);
+    let page = opened(w.in_repo(&page, "shop/web").await);
+    assert_eq!(page.input.title, "Round the totals");
+    let question = w.send(&page, false).await;
+    assert_eq!(question, StoryAnswer::NeedsConfirmation(PUBLIC.into()));
+}
+
+/// Issues have no epic, so nobody may read that GitHub didn't take it.
+#[tokio::test]
+async fn the_epic_of_a_template_is_left_out() {
+    let folder = tempfile::tempdir().expect("temp dir");
+    let text = "---\nepic: PAY-7\n---\n## Why\n";
+    fs::write(folder.path().join("issue.md"), text).expect("should write");
+    let path = folder.path().display();
+    let settings = format!(
+        "{ISSUES}\n\n[[repos]]\npath = \"{path}\"\ngithub = \"shop/pay\"\n\
+         templates = {{ issue = \"issue.md\" }}\n"
+    );
+    let w = Writer::new(&settings).await;
+    let mut page = w.page().await;
+    assert_eq!(page.input.text, "## Why\n");
+    page.input.title = "Round the totals".into();
+    assert_eq!(w.send(&page, true).await, done("Created shop/pay#70."));
+}
+
+/// The names come with each form.
+#[tokio::test]
+async fn whoever_goes_is_named_also_after_a_start() {
+    let w = Writer::new(TWO_REPOS).await;
+    let mut page = w.page().await;
+    page.input.fields = [("assignee".to_string(), json!({"accountId": "lena"}))].into();
+    w.keep(&page).await;
+    let engine = w.profile.synced().await;
+    let desk = Desk::new(drafts(&w.profile.dir), None);
+    engine.keep_drafts(desk).await;
+    let w = Writer { engine, ..w };
+    let page = w.open(&page).await;
+
+    let mut page = opened(w.in_repo(&page, "shop/web").await);
+
+    let gone = "Assignee: lena isn't in the list of shop/web, so nobody is picked now.";
+    assert_eq!(page.notes, [gone]);
+    page.input.fields = [("assignee".to_string(), json!({"accountId": "jonas"}))].into();
+    let page = opened(w.in_repo(&page, "shop/pay").await);
+    let gone = "Assignee: jonas isn't in the list of shop/pay, so nobody is picked now.";
+    assert_eq!(page.notes, [gone]);
 }

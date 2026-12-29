@@ -42,7 +42,7 @@ impl Engine {
         let story = NoticedStory::of(&notes).ok_or(GONE)?;
         let form = self.form(account, None, None).await;
         let form = form.map_err(|error| error.to_string())?;
-        let (template, mut said) = self.template(&form).await?;
+        let (template, mut said) = self.template(account, &form).await?;
         let draft = Draft::of_noticed(&story, account.as_ref());
         let draft = draft.placed(&form.project, &form.kind, &template);
         let draft = naming_fields(&draft, &form);

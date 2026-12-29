@@ -955,6 +955,30 @@ fn the_repo_of_a_new_issue_can_be_chosen() {
     says(&ui, "❯Repo");
 }
 
+/// Without the row for the assignee, nothing else says that people are missing.
+#[test]
+fn a_form_with_much_to_say_shows_all_of_it() {
+    let mut ui = board();
+    ui.size = (80, 24);
+    let (ask, _) = asked(&ui.keys("w"));
+    let mut page = page();
+    page.form.projects = vec!["shop/pay".into(), "shop/web".into()];
+    page.notes = vec![
+        "shop/pay has no label good first issues. Create it on GitHub, or take it out here.".into(),
+        "/home/alex/code/shop/pay/issue.md, line 3: \"assignee\" is not known here. Use title, \
+         labels or epic."
+            .into(),
+    ];
+    page.form.notes = vec![
+        "GitHub didn't give all people who can get this issue.".into(),
+        "GitHub sends a message to everybody.".into(),
+    ];
+    answer(&mut ui, ask, StoryAnswer::Page(Box::new(page)));
+    says(&ui, "GitHub didn't give all people");
+    says(&ui, "❯Title");
+    says(&ui, "Description");
+}
+
 #[test]
 fn what_becomes_of_a_new_issue_is_said_about_github() {
     let waits = |stage: UnsavedStage| on_github(unsaved(&[(7, None, stage)]));

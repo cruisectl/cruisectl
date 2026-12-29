@@ -15,7 +15,9 @@ use super::ai::{AiDesk, Look};
 use super::keep::Late;
 use crate::ai::Programs;
 use crate::config::Config;
-use crate::domain::{JiraAccount, KnownText, StoryInput, StoryKey, Unsaved, UnsavedStage, in_line};
+use crate::domain::{
+    Choice, JiraAccount, KnownText, StoryInput, StoryKey, Unsaved, UnsavedStage, in_line,
+};
 use crate::engine::text::{REPORT, SLOW_DISK};
 use crate::story_draft::{
     Draft, DraftStage, DraftStore, EditStore, Finished, PostStore, Sources, Template, TemplateFile,
@@ -139,6 +141,8 @@ pub struct Entry {
     pub made_from: Option<KnownText>,
     /// Whether everybody could read the story, `None` if nobody knows yet.
     pub is_public: Option<bool>,
+    /// Who can be picked in the form that was asked for last, to name somebody who goes.
+    pub people: Vec<Choice>,
     /// Whether the user typed something, so that it is on disk.
     pub is_kept: bool,
     pub is_sending: bool,
@@ -164,6 +168,7 @@ impl Entry {
             template,
             made_from: None,
             is_public: None,
+            people: Vec::new(),
             is_kept: false,
             is_sending: false,
             ai: None,

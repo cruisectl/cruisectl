@@ -21,7 +21,10 @@ use crate::ui::theme::Theme;
 const LABELS: u16 = 18;
 /// Behind a value that can't be changed.
 const LOCKED: &str = " (locked)";
+/// The notes get at least this many, and more if all rows of the form are there all the same.
 const MOST_NOTES: usize = 4;
+/// How much of the description is there then.
+const MOST_OF_TEXT: usize = 3;
 /// The rows of the form get at least this many.
 const LEAST_ROWS: u16 = 5;
 
@@ -29,7 +32,11 @@ impl Form {
     pub fn draw(&self, frame: &mut Frame, body: Rect, theme: Theme, waiting: usize, hits: &Hits) {
         let inside = draw_frame(frame, body, theme, &self.title(waiting));
         hits.add(inside, Target::Pane(Pane::Dialog));
-        let notes = self.notes(usize::from(inside.width), theme);
+        // A gap and the keys.
+        let others = self.rows.len() + MOST_OF_TEXT + 2;
+        let room = usize::from(inside.height).saturating_sub(others);
+        let mut notes = self.notes(usize::from(inside.width), theme);
+        notes.truncate(room.max(MOST_NOTES));
         let notes_height = u16::try_from(notes.len()).unwrap_or(0);
         let [rows, _, below, keys] = Layout::vertical([
             Constraint::Min(LEAST_ROWS),
@@ -186,7 +193,7 @@ impl Form {
             let rows: Vec<String> = rows.collect();
             rows.into_iter().map(move |row| Line::styled(row, style))
         });
-        rows.take(MOST_NOTES).collect()
+        rows.collect()
     }
 
     /// The keys that work now.
