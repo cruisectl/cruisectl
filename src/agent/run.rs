@@ -22,7 +22,7 @@ use super::passed::without_codes;
 use super::refusal::Refusal;
 use super::watch::{Limit, Watch};
 use super::words::Words;
-use super::{AgentEnd, AgentPlace, Sign, StepJob, StepRunner, Tell};
+use super::{AgentEnd, AgentPlace, News, Sign, StepJob, StepRunner, Tell};
 use crate::ai;
 use crate::ai::local::OLLAMA_PORT;
 use crate::domain::work::{Act, AgentNow, LimitKind, StepEnd, WorkId};
@@ -199,6 +199,7 @@ impl StepRunner for Runner {
         let mut is_over = false;
         let stop_all = stop.child_token();
         let mut waits = false;
+        let mut told = program.now();
         let following = follow(&piped, &mut watch, &stop_all, |piece, watch| {
             let mut is_new = false;
             for line in lines.take(piece) {
@@ -218,11 +219,15 @@ impl StepRunner for Runner {
                 }
                 is_new = true;
             }
+            let now = program.now();
+            let act = if waits { Some(Act::Waits) } else { now.act };
+            let now = AgentNow { act, ..now };
             if is_new {
-                let now = program.now();
-                let act = if waits { Some(Act::Waits) } else { now.act };
-                tell(AgentNow { act, ..now });
+                tell(now, News::Line);
+            } else if now != told {
+                tell(now, News::Count);
             }
+            told = now;
             !is_over
         });
         let over = CancellationToken::new();

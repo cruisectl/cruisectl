@@ -2,8 +2,8 @@
 
 use super::world::*;
 use super::*;
-use crate::agent::PriceOf;
 use crate::agent::samples::{done, ended};
+use crate::agent::{News, PriceOf};
 use crate::ai::Program;
 use crate::domain::work::{Act, AgentNow, Deed};
 use crate::engine::works::outside::{Built, NoJob};
@@ -50,7 +50,7 @@ impl StepRunner for World {
             let why = "there is no such model".into();
             return AgentEnd::only(StepEnd::Failed { why, again: false });
         }
-        tell(AT_WORK);
+        tell(AT_WORK, News::Line);
         let (is_endless, is_chatty) = {
             let plan = &self.truth().plan;
             (plan.is_endless, plan.is_chatty)
@@ -58,10 +58,8 @@ impl StepRunner for World {
         let chatting = async {
             for turns in 3..=u64::MAX {
                 sleep(Duration::from_millis(100)).await;
-                tell(AgentNow {
-                    turns: Some(turns),
-                    ..AT_WORK
-                });
+                let turns = Some(turns);
+                tell(AgentNow { turns, ..AT_WORK }, News::Line);
             }
         };
         tokio::select! {

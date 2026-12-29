@@ -2,6 +2,7 @@
 
 use super::agents::AT_WORK;
 use super::*;
+use crate::agent::News;
 use crate::domain::work::{AgentNow, Running};
 
 /// All steps of a work that were seen to run until it was done, each as it was seen last.
@@ -69,4 +70,67 @@ async fn what_has_ended_does_not_run() {
     stage.until(id, "quiet", |state| !state.is_busy).await;
 
     assert_eq!(*stage.works.running().borrow(), []);
+}
+
+/// The first step runs, and its agent has told something.
+async fn at_work(is_chatty: bool) -> Stage {
+    let plan = Plan {
+        is_endless: true,
+        is_chatty,
+        ..Plan::default()
+    };
+    let (stage, ids) = Stage::with(plan, settings(), 1).await;
+    stage.until_step(ids[0], Step::Readiness).await;
+    sleep(SHORT).await;
+    stage
+}
+
+/// The two never fit exactly, and all windows would hear of it each time.
+#[tokio::test(start_paused = true)]
+async fn a_clock_that_is_only_a_bit_off_is_no_news() {
+    let stage = at_work(false).await;
+    let running = stage.works.running();
+
+    stage.world.sleeps(3);
+    stage.works.follow_clock();
+    assert!(!running.has_changed().expect("it runs"));
+
+    stage.world.sleeps(3);
+    stage.works.follow_clock();
+    assert!(running.has_changed().expect("it runs"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_sign_right_after_a_sleep_is_not_from_the_future() {
+    let stage = at_work(true).await;
+    let mut running = stage.works.running();
+    running.borrow_and_update();
+
+    stage.world.sleeps(8 * 3600);
+    running.changed().await.expect("it runs");
+    stage.works.follow_clock();
+
+    let now = stage.world.time();
+    let its = running.borrow()[0].1;
+    assert_eq!(
+        its.heard.map(|heard| now.duration_since(heard).as_secs()),
+        Some(0)
+    );
+    assert_eq!(now.duration_since(its.began).as_mins(), 0, "{its:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_we_count_ourselves_is_no_sign_of_the_agent() {
+    let stage = at_work(false).await;
+    let before = stage.works.running().borrow()[0];
+    let counted = AgentNow {
+        turns: Some(9),
+        ..AT_WORK
+    };
+    sleep(LONG).await;
+
+    stage.works.hub.agent_told(before.0, counted, News::Count);
+
+    let now = stage.works.running().borrow()[0].1;
+    assert_eq!((now.heard, now.agent), (before.1.heard, counted));
 }

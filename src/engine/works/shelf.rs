@@ -10,6 +10,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::drive::Mail;
 use super::outside::{Outside, Settings};
+use crate::agent::News;
 use crate::domain::work::{AgentNow, LoopRules, Phase, Running, Step, Work, WorkId, WorkPlace};
 use crate::store::{LostWork, SavedWork};
 
@@ -169,10 +170,12 @@ impl Hub {
         });
     }
 
-    pub fn agent_told(&self, work: WorkId, agent: AgentNow) {
+    pub fn agent_told(&self, work: WorkId, agent: AgentNow, news: News) {
         let now = self.time();
         self.change_running(work, |running| {
-            running.heard = Some(now);
+            if news == News::Line {
+                running.heard = Some(now);
+            }
             running.agent = agent;
         });
     }

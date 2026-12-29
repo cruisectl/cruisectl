@@ -658,7 +658,7 @@ impl Task {
                 let model = job.choice.model.clone();
                 let model = model.map_or(Model::ByProgram, Model::Named);
                 self.hub.agent_begins(work.id, job.limits.time.as_secs());
-                let tell = |now| self.hub.agent_told(work.id, now);
+                let tell = |now, news| self.hub.agent_told(work.id, now, news);
                 let stop = self.stop.clone();
                 let run = outside.runner.run(&work.id, place, job, stop, &tell);
                 Ok((run.await, model))

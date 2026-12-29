@@ -127,7 +127,7 @@ async fn a_stop_ends_everything() {
     let place = stage.place();
     let running = stage
         .runner
-        .run(&WORK, &place, job(), stop.clone(), &|_| {});
+        .run(&WORK, &place, job(), stop.clone(), &|_, _| {});
     let stopping = async {
         wait_until(|| stage.fake.folder.join("made").exists()).await;
         stop.cancel();
@@ -138,7 +138,10 @@ async fn a_stop_ends_everything() {
 
     // It doesn't even start.
     fs::remove_file(stage.fake.folder.join("made")).expect("remove");
-    let end = stage.runner.run(&WORK, &place, job(), stop, &|_| {}).await;
+    let end = stage
+        .runner
+        .run(&WORK, &place, job(), stop, &|_, _| {})
+        .await;
     assert_eq!(end.end, StepEnd::Stopped);
     assert!(!stage.fake.folder.join("made").exists());
 }
@@ -308,7 +311,7 @@ async fn giving_up_ends_the_agent() {
     let place = stage.place();
     let running = stage
         .runner
-        .run(&WORK, &place, job(), CancellationToken::new(), &|_| {});
+        .run(&WORK, &place, job(), CancellationToken::new(), &|_, _| {});
     tokio::select! {
         _ = running => panic!("it should go on"),
         () = wait_until(|| stage.fake.folder.join("made").exists()) => {}
@@ -370,7 +373,7 @@ async fn it_tells_what_the_agent_does_before_the_end() {
         "echo '{using}'; sleep 0.3; echo '{retry}'; sleep 0.3"
     ));
     let told = std::sync::Mutex::new(Vec::new());
-    let tell = |now: AgentNow| told.lock().expect("no panic").push(now.act);
+    let tell = |now: AgentNow, _| told.lock().expect("no panic").push(now.act);
     let place = stage.place();
     let stop = CancellationToken::new();
 

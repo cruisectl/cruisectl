@@ -63,7 +63,7 @@ pub use opencode::{local_model, quiet_here};
 pub use passed::{Ran, is_unittest_sum, names_of_passed, tests_in};
 pub use program::Sign;
 pub use run::Runner;
-pub use runner::{AgentPlace, StepRunner, Tell};
+pub use runner::{AgentPlace, News, StepRunner, Tell};
 pub use start::Logins;
 pub use test_run::{TestEnd, TestStop};
 pub(crate) use words::start_of;
