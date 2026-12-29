@@ -27,7 +27,6 @@ categories = ["command-line-utilities", "development-tools"]
 include = [
     "/build.rs",
     "/src/**/*.rs",
-    "/src/ai/suited/agent-models.json",
     "/src/protocol/sample.json",
     "/src/story_draft/included/*.md",
     "/CHANGELOG.md",
