@@ -20,6 +20,7 @@ mod facts;
 mod farewell;
 mod findings;
 mod fix;
+mod found_places;
 mod judged;
 mod left;
 mod look_up;

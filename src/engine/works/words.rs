@@ -26,6 +26,7 @@ use crate::agent::{AgentEnd, Rights, StepJob, StepLimits, quiet_here, start_of};
 use crate::ai::{Choice, with_texts};
 use crate::clean::{clean_but_tabs, clean_lines, cut_after};
 use crate::domain::Effort;
+use crate::domain::found_places::FoundPlace;
 use crate::domain::noticed::Claims;
 use crate::domain::pr_text::{Gaps, Hiding, code_without_secrets};
 use crate::domain::weakened::SeenChange;
@@ -624,6 +625,10 @@ impl Words {
                 told.changed,
             )
             .await?;
+        // Whoever goes on in a conversation knows them, or has even named them.
+        if step == Step::Plan && !conversation.is_started {
+            Self::add_places(&mut briefing, saved, record, &story);
+        }
         let (checks, to_check) = self
             .add_criteria(&mut briefing, saved, record, &story.criteria, has_begun)
             .await?;
@@ -812,6 +817,11 @@ impl Script for Words {
     fn noticed(&self, folder: &Path, end: &AgentEnd) -> Option<Claims> {
         let answer = end.answer.as_ref()?;
         Some(self.noticed_in(folder, answer))
+    }
+
+    fn found_places(&self, step: Step, folder: &Path, end: &AgentEnd) -> Vec<FoundPlace> {
+        let answer = end.answer.as_ref();
+        answer.map_or_else(Vec::new, |answer| self.places_in(step, folder, answer))
     }
 
     async fn notes(&self, work: WorkId, end: &AgentEnd) -> Vec<(NoteKind, Note)> {

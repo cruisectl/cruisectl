@@ -112,6 +112,13 @@ impl Turn {
         }))
     }
 
+    /// It names these places in the repo too.
+    pub fn finding(mut self, places: Value) -> Self {
+        let answer = self.answer.as_mut().expect("an answer");
+        answer["places"] = places;
+        self
+    }
+
     pub fn builds(adds: &'static str) -> Self {
         Self {
             adds,
