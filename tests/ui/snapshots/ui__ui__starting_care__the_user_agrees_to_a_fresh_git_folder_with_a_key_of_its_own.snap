@@ -9,14 +9,14 @@ expression: ui.text()
  │  Agent    Claude Code                                                      │
  │  Story    ← goes from To Do to In Progress →                               │
  │  Branch   feat/PAY-155-cache-customer-lookup                               │
+ │  Commits  Robin <robin@example.com>                                        │
  │                                                                            │
  │ ❯You tell the agent:                                                       │
  │  Work on the story. Read only the tests.                                   │
  │  Don't push.                                                               │
  │                                                                            │
- │  It also gets this (rows 1 to 2 of 30):                                    │
+ │  It also gets this (rows 1 to 1 of 30):                                    │
  │  Line 1 of the story                                                       │
- │  Line 2 of the story                                                       │
  │ The agent before still has commits that were taken out of the branch       │
  │ feat/PAY-155-cache-customer-lookup. The branch lacks 1 commit: 1a2b3c4d    │
  │ "Round the totals". Start with a fresh Git folder (Ctrl+f)? The old one is │

@@ -19214,6 +19214,9 @@
                   "branch": {
                     "Ok": "feat/PAY-1-pay-by-card"
                   },
+                  "commits_as": {
+                    "Ok": "Alex <alex@example.com>"
+                  },
                   "has_servers": true,
                   "has_tests": true,
                   "idea": {
@@ -19251,6 +19254,9 @@
                   "branch": {
                     "Err": "That can't be a branch."
                   },
+                  "commits_as": {
+                    "Err": "That can't be a branch."
+                  },
                   "has_servers": true,
                   "has_tests": true,
                   "idea": {
@@ -19273,6 +19279,9 @@
                   "agents": [],
                   "asks_copilot": true,
                   "branch": {
+                    "Err": "That can't be a branch."
+                  },
+                  "commits_as": {
                     "Err": "That can't be a branch."
                   },
                   "has_servers": true,
@@ -19370,6 +19379,9 @@
                   "branch": {
                     "Ok": "feat/PAY-1-pay-by-card"
                   },
+                  "commits_as": {
+                    "Ok": "Alex <alex@example.com>"
+                  },
                   "has_servers": true,
                   "has_tests": true,
                   "idea": {
@@ -19407,6 +19419,9 @@
                   "branch": {
                     "Err": "That can't be a branch."
                   },
+                  "commits_as": {
+                    "Err": "That can't be a branch."
+                  },
                   "has_servers": true,
                   "has_tests": true,
                   "idea": {
@@ -19429,6 +19444,9 @@
                   "agents": [],
                   "asks_copilot": true,
                   "branch": {
+                    "Err": "That can't be a branch."
+                  },
+                  "commits_as": {
                     "Err": "That can't be a branch."
                   },
                   "has_servers": true,

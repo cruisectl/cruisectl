@@ -10,6 +10,7 @@ expression: ui.text()
  │ ❯Works    ← by itself, and asks you when it needs you →                    │
  │  Story    ← goes from To Do to In Progress →                               │
  │  Branch   feat/PAY-155-cache-customer-lookup                               │
+ │  Commits  Robin <robin@example.com>. On GitHub, it acts as Alex.           │
  │                                                                            │
  │  It plans, builds, tests and commits the story step by step. It asks you   │
  │  before it goes on after 4 hours or $20 of work, as set under [loop]. If   │
@@ -19,7 +20,6 @@ expression: ui.text()
  │  As far as Ollama says, cruisectl sends your code to no AI service.        │
  │  qwen3:8b keeps only 4,096 tokens in mind. Agents need about 64,000        │
  │  tokens: start Ollama with OLLAMA_CONTEXT_LENGTH=64000.                    │
- │  On GitHub, it acts as Alex.                                               │
  │  You can tell the agent more:                                              │
  │                                                                            │
  │ Ctrl+s Start   Tab Next   → Change   Ctrl+e Editor   Esc Cancel            │

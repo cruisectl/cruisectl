@@ -10,6 +10,7 @@ expression: ui.text()
  │ ❯Works    ← by itself, and asks you when it needs you →                    │
  │  Story    ← goes from To Do to In Progress →                               │
  │  Branch   feat/PAY-155-cache-customer-lookup                               │
+ │  Commits  Robin <robin@example.com>. On GitHub, it acts as Alex.           │
  │                                                                            │
  │  It plans, builds, tests and commits the story step by step. It asks you   │
  │  before it goes on after 4 hours of work, as set under [loop]. Codex       │
@@ -19,7 +20,6 @@ expression: ui.text()
  │  Then a second agent reviews it: Codex.                                    │
  │  Codex needs an API key of OpenAI. An account of ChatGPT doesn't work yet. │
  │  Start it, and cruisectl shows the command for that.                       │
- │  On GitHub, it acts as Alex.                                               │
  │  You can tell the agent more:                                              │
  │                                                                            │
  │ Ctrl+s Start   Tab Next   → Change   Ctrl+e Editor   Esc Cancel            │

@@ -9,11 +9,11 @@ expression: ui.text()
  │  Agent    Claude Code                                                                                                                                      │
  │  Story    ← goes from To Do to In Progress →                                                                                                               │
  │  Branch   feat/PAY-155-cache-customer-lookup                                                                                                               │
+ │  Commits  Robin <robin@example.com>                                                                                                                        │
  │                                                                                                                                                            │
  │  You tell the agent:                                                                                                                                       │
  │  Work on the story.                                                                                                                                        │
  │  Don't push.                                                                                                                                               │
- │                                                                                                                                                            │
  │                                                                                                                                                            │
  │                                                                                                                                                            │
  │                                                                                                                                                            │

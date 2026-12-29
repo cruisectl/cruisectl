@@ -46,6 +46,29 @@ fn git_of(place: &AgentPlace) -> AgentGit {
 }
 
 #[tokio::test]
+async fn the_user_can_see_beforehand_which_address_the_commits_will_carry() {
+    let site = Site::new().await;
+    let who = async || site.folders.who_commits("shop/pay", BRANCH).await;
+    assert_eq!(who().await, Ok("Robin <robin@example.com>".into()));
+    let work = ["config", "user.email", "robin@work.example"];
+    site.world.git_in("repo", &work);
+    assert_eq!(who().await, Ok("Robin <robin@work.example>".into()));
+
+    // The user can have set another one just for this story.
+    site.folders.make(&place()).await.expect("a folder");
+    assert_eq!(who().await, Ok("Robin <robin@work.example>".into()));
+    let story = ["config", "user.email", "robin@story.example"];
+    site.world.git_in(site.folder().await, &story);
+    assert_eq!(who().await, Ok("Robin <robin@story.example>".into()));
+    let other = site.folders.who_commits("shop/pay", "feat/other").await;
+    assert_eq!(other, Ok("Robin <robin@work.example>".into()));
+
+    site.world.git_in("repo", &["config", "user.name", ""]);
+    let why = who().await.expect_err("nobody").why;
+    assert!(why.starts_with("Git doesn't know who you are."), "{why}");
+}
+
+#[tokio::test]
 async fn a_story_without_a_folder_gets_one_with_the_newest_main() {
     let site = Site::with("package_servers = [\"registry.npmjs.org\"]").await;
     if !has_sandbox(&site.world.git) {

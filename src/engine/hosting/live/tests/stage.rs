@@ -76,6 +76,7 @@ pub struct Now {
     pub script: String,
     /// The branch of the folder that an agent had before.
     pub before: Result<Option<String>, Failure>,
+    pub who_commits: Result<String, Failure>,
     pub notes: Vec<String>,
     pub opens: Result<(), NotOpen>,
     /// What the agent gets there: servers with packages, and folders with programs.
@@ -134,6 +135,7 @@ impl Fake {
         let now = Now {
             script: WAITS.into(),
             before: Ok(None),
+            who_commits: Ok("<alex@example.com>".into()),
             notes: Vec::new(),
             opens: Ok(()),
             servers: Vec::new(),
@@ -216,6 +218,12 @@ impl LiveFolders for Fake {
         self.note(format!("branch of {repo}"));
         assert_eq!(path, self.folder);
         self.now().before.clone()
+    }
+
+    async fn who_commits(&self, repo: &str, branch: &str) -> Result<String, Failure> {
+        let now = self.now();
+        let who = now.who_commits.clone();
+        who.map(|address| format!("{repo} {branch} {address}"))
     }
 
     async fn open(&self, work: &WorkPlace, fresh: Option<&str>) -> Result<Opening, NotOpen> {

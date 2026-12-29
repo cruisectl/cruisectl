@@ -163,6 +163,25 @@ impl Linked {
         self.opened(git, repo, path).await
     }
 
+    /// Whom the commits on this branch will name, also before there is a work folder for it.
+    pub async fn who_commits(&self, repo: &str, branch: &str) -> Result<String, Failure> {
+        let (git, path) = self.place(repo).await?;
+        let looks = async {
+            if let Some(folders) = self.opened(git.clone(), repo, path.clone()).await?
+                && let Some(folder) = folders.find(branch).await.map_err(failed)?
+            {
+                return folders.who_commits(&folder).await.map_err(failed);
+            }
+            git.who_commits(&path).await.map_err(failed)
+        };
+        timeout(DISK_LIMIT, looks).await.unwrap_or_else(|_| {
+            Err(Failure {
+                why: without_stop(SLOW_DISK),
+                again: true,
+            })
+        })
+    }
+
     /// Whether we have Git data of the repo, also if that is from another address.
     pub async fn has_store(&self, repo: &RepoName) -> Result<bool, Failure> {
         let store = self.data_dir.join(STORES).join(repo.as_str());

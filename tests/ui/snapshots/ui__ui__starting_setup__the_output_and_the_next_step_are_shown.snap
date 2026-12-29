@@ -9,9 +9,9 @@ expression: ui.text()
  │  Agent    Claude Code                                                      │
  │  Story    ← goes from To Do to In Progress →                               │
  │  Branch   feat/PAY-155-cache-customer-lookup                               │
+ │  Commits  Robin <robin@example.com>                                        │
  │                                                                            │
- │  You tell the agent:                                                       │
- │  Work on the story.                                                        │
+ │  You tell the agent (rows 2 to 2 of 2):                                    │
  │  Don't push.                                                               │
  │ ❯The setup wrote this (rows 38 to 40 of 40):                               │
  │  npm says 38                                                               │

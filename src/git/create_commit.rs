@@ -1,15 +1,19 @@
 //! Writes a commit without touching a branch, the index or a file.
 
+use std::path::Path;
+
 use super::blobs::one_line;
 use super::call::Call;
 use super::error::GitError;
 use super::fresh::SAVED;
+use super::program::Git;
 use super::refused::Refused;
 use super::repo::{Commit, RepoSettings};
 use super::stand_in::StandIn;
 use super::store::Store;
 use super::tree::Tree;
-use super::work_folder::WorkFolder;
+use super::user::InRepo;
+use super::work_folder::{WorkFolder, WorkFolders};
 
 /// Who makes a commit, as Git's settings say.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -19,13 +23,16 @@ pub(super) struct Author {
 }
 
 impl Author {
-    /// The settings of the work folder count more than the general ones.
+    /// The settings of the work folder count more than what Git would use in the user's repo.
     pub async fn read(store: &Store, folder: &WorkFolder) -> Result<Self, GitError> {
-        let own = RepoSettings::read(&store.git, &folder.data()).await?;
-        let general = store.user_settings().await?;
+        let here = RepoSettings::read(&store.git, &folder.data()).await?;
+        let there = store.settings_in_repo().await?;
+        Self::with(|name| here.get(name).or_else(|| there.who(name)))
+    }
+
+    fn with<'a>(value_of: impl Fn(&str) -> Option<&'a str>) -> Result<Self, GitError> {
         let get = |name: &str| {
-            let value = own.get(name).or_else(|| general.get(name));
-            let value = value.map(|value| value.trim().to_string());
+            let value = value_of(name).map(|value| value.trim().to_string());
             value.filter(|value| !value.is_empty())
         };
         let who = |role: &str| {
@@ -41,6 +48,17 @@ impl Author {
         Ok(Self { author, committer })
     }
 
+    /// For the user, who may not want everybody to see this address.
+    fn text(&self) -> String {
+        let named = |(name, email): &(String, String)| format!("{name} <{email}>");
+        let author = named(&self.author);
+        if self.author == self.committer {
+            author
+        } else {
+            format!("{author}, committed by {}", named(&self.committer))
+        }
+    }
+
     /// For commits that only keep something.
     pub fn program() -> Self {
         let us = ("cruisectl".to_string(), "cruisectl@localhost".to_string());
@@ -48,6 +66,21 @@ impl Author {
             author: us.clone(),
             committer: us,
         }
+    }
+}
+
+impl Git {
+    /// Whom the commits for a repo of the user will name, if the work folder says nothing else.
+    pub async fn who_commits(&self, repo: &Path) -> Result<String, GitError> {
+        let there = InRepo::read(self, repo).await?;
+        Ok(Author::with(|name| there.who(name))?.text())
+    }
+}
+
+impl WorkFolders {
+    /// Whom the commits in this work folder will name.
+    pub async fn who_commits(&self, folder: &WorkFolder) -> Result<String, GitError> {
+        Ok(Author::read(&self.store, folder).await?.text())
     }
 }
 

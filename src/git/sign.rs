@@ -3,7 +3,7 @@
 //! Git can't be told to go on without a signature, and would leave the user with
 //! a question in the middle of our screen. So the program that signs is called
 //! here, as Git would do it, and may take a few seconds. Only the user's general
-//! settings name it.
+//! settings name it and the key.
 
 use std::time::Duration;
 
@@ -45,12 +45,15 @@ impl WorkFolders {
         commit: Commit,
         who: &Author,
     ) -> Result<Commit, GitError> {
-        let settings = self.store.user_settings().await?;
-        if !wants_signature(&settings) {
+        let settings = self.store.settings_in_repo().await?;
+        if !settings.wants_signature() {
             return Ok(commit);
         }
         let text = read(own, &commit).await?;
-        let signature = match Signer::read(&settings) {
+        let signature = match Signer::read(settings.general()) {
+            _ if settings.has_own_key() => Err(GitError::Failed(
+                "the repo has a key of its own".to_string(),
+            )),
             Some(signer) => self.sign(own, &signer, &text, who).await,
             None => Err(GitError::Failed("this kind of key isn't known".to_string())),
         };
@@ -74,8 +77,7 @@ impl WorkFolders {
         own: &StandIn<'_>,
         commit: &Commit,
     ) -> Result<bool, GitError> {
-        let settings = self.store.user_settings().await?;
-        if !wants_signature(&settings) {
+        if !self.store.settings_in_repo().await?.wants_signature() {
             return Ok(false);
         }
         let text = read(own, commit).await?;
@@ -144,12 +146,6 @@ impl Signer {
             key,
         })
     }
-}
-
-fn wants_signature(settings: &UserSettings) -> bool {
-    let value = settings.get("commit.gpgsign").unwrap_or("false");
-    let no = ["", "0", "false", "no", "off"];
-    !no.iter().any(|no| value.eq_ignore_ascii_case(no))
 }
 
 /// A public key that is in the settings itself, for one that an SSH agent has.

@@ -10,11 +10,11 @@ expression: ui.text()
  │  Setup    ← none, but package-lock.json suggests: npm ci →                 │
  │  Story    ← goes from To Do to In Progress →                               │
  │  Branch   feat/PAY-155-cache-customer-lookup                               │
+ │  Commits  Robin <robin@example.com>                                        │
  │                                                                            │
  │  You tell the agent:                                                       │
  │  Work on the story.                                                        │
  │  Don't push.                                                               │
- │                                                                            │
  │                                                                            │
  │                                                                            │
  │  It also gets this (rows 1 to 4 of 30):                                    │

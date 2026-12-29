@@ -55,6 +55,7 @@ pub fn offer(story: &str) -> AgentOffer {
             AgentRepo {
                 name: "shop/billing-api".into(),
                 branch: Ok(branch.clone()),
+                commits_as: Ok("Robin <robin@example.com>".into()),
                 agents: vec![claude],
                 passed_over: None,
                 has_tests: true,
@@ -66,6 +67,7 @@ pub fn offer(story: &str) -> AgentOffer {
             AgentRepo {
                 name: "shop/web-shop".into(),
                 branch: Ok(branch),
+                commits_as: Ok("Robin <robin@work.example>".into()),
                 agents: vec![with_model, copilot],
                 passed_over: None,
                 has_tests: false,
@@ -140,6 +142,39 @@ fn the_user_sees_all_that_the_agent_is_told_before_it_starts() {
         let name = format!("starting_{}x{}", size.0, size.1);
         assert_snapshot!(name, ui.text());
     }
+}
+
+/// It becomes as public as the repo, so the user has to see it before.
+#[test]
+fn the_form_names_the_address_that_the_commits_carry() {
+    let mut ui = form();
+    assert!(
+        ui.shows("Commits  Robin <robin@example.com>"),
+        "{}",
+        ui.text()
+    );
+    ui.key(KeyCode::Right);
+    assert!(
+        ui.shows("Commits  Robin <robin@work.example>"),
+        "{}",
+        ui.text()
+    );
+
+    let mut offer = offer(STORY);
+    offer.repos[0].commits_as = Ok("Robin \u{1b}[31m<robin\u{202e}@example.com>".into());
+    let ui = with_form(offer.clone());
+    assert!(
+        ui.shows("Commits  Robin [31m<robin@example.com>"),
+        "{}",
+        ui.text()
+    );
+    offer.repos[0].commits_as = Err("Git doesn't \u{1b}[31mknow who\u{202e} you are.".into());
+    let ui = with_form(offer);
+    assert!(
+        ui.shows("Commits  Git doesn't [31mknow who you are."),
+        "{}",
+        ui.text()
+    );
 }
 
 /// With the window as large as this.

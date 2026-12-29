@@ -80,6 +80,9 @@ pub struct AgentRepo {
     pub name: String,
     /// The branch for the story, or why there can't be one.
     pub branch: Result<String, String>,
+    /// The name and address that the commits will carry, or why nobody knows them. It isn't
+    /// cleaned.
+    pub commits_as: Result<String, String>,
     /// Those that the settings allow there, and the form begins with the first one. It can be
     /// none.
     pub agents: Vec<AgentKind>,

@@ -67,8 +67,17 @@ impl Engine {
             };
             let hides = hide.contains(name);
             let branch = self.branch_for(Some(live), account, &story, repo, hides);
-            let offered = offer_of_repo(&config, repo, name, branch.await);
+            let branch = branch.await;
+            let commits_as = match &branch.name {
+                Ok(branch) => {
+                    let who = live.folders.who_commits(name, branch).await;
+                    who.map_err(|failure| format!("{}.", failure.why))
+                }
+                Err(why) => Err(why.clone()),
+            };
+            let offered = offer_of_repo(&config, repo, name, branch);
             repos.push(AgentRepo {
+                commits_as,
                 prepare: preparing(Some(live), repo).await,
                 ..offered
             });
@@ -226,7 +235,8 @@ fn offer_of_missing(config: &Config, name: &str, story: &StoryKey) -> Option<Age
     }
     Some(AgentRepo {
         name: name.into(),
-        branch: Err(why),
+        branch: Err(why.clone()),
+        commits_as: Err(why),
         agents,
         passed_over: None,
         has_tests: true,
@@ -252,6 +262,7 @@ fn offer_of_repo(config: &Config, repo: &RepoConfig, name: &str, branch: Branch)
     };
     AgentRepo {
         name: name.into(),
+        commits_as: branch.name.clone(),
         branch: branch.name,
         passed_over,
         agents,

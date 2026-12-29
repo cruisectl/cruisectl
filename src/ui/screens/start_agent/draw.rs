@@ -97,7 +97,8 @@ impl AgentSheet {
         let values = self.values(columns);
         let values_height = values.iter().map(|value| value.rows.len()).sum();
         let reasons = self.reasons(columns);
-        let fixed = 1 + values_height + self.branch(columns).len();
+        let below_values = self.facts(columns);
+        let fixed = 1 + values_height + below_values.len();
         let texts = if self.is_alone { 1 } else { 2 };
         let fixed = fixed + texts * LEAST_OF_TEXT;
         let height = usize::from(inside.height);
@@ -129,7 +130,7 @@ impl AgentSheet {
         let [name_of_task, room_of_task] = of_task;
         let [
             top,
-            branch,
+            facts,
             _,
             above,
             told_name,
@@ -140,7 +141,7 @@ impl AgentSheet {
             keys,
         ] = Layout::vertical([
             height(values_height),
-            height(self.branch(columns).len()),
+            height(below_values.len()),
             height(gap),
             height(about.len()),
             height(1),
@@ -155,7 +156,7 @@ impl AgentSheet {
         for value in &values {
             self.draw_value(frame, &mut rows, value, theme, hits);
         }
-        self.draw_branch(frame, branch, theme);
+        draw_facts(frame, facts, below_values, theme);
         let about: Vec<Line> = about.into_iter().map(Line::raw).collect();
         frame.render_widget(Paragraph::new(about), indented(above));
         let title = self.draw_told(frame, told, hits);
@@ -343,9 +344,6 @@ impl AgentSheet {
         }
         texts.extend(of_agent);
         texts.extend(self.about_local());
-        if let Some(me) = &self.me {
-            texts.push(format!("On GitHub, it acts as {}.", clean(me)));
-        }
         if self.repo().is_some_and(|repo| !repo.has_tests) {
             texts.push(NO_TESTS.into());
         }
@@ -406,25 +404,30 @@ impl AgentSheet {
         ]
     }
 
-    fn draw_branch(&self, frame: &mut Frame, row: Rect, theme: Theme) {
-        for (at, (part, row)) in self
-            .branch(row.width.into())
-            .into_iter()
-            .zip(row.rows())
-            .enumerate()
-        {
-            let name = if at == 0 { "Branch" } else { "" };
-            let name = Span::styled(format!(" {}", pad(name, LABELS - 1)), theme.dim());
-            frame.render_widget(Line::from(vec![name, Span::raw(part)]), row);
-        }
-    }
-
-    /// All of its name, since the user agrees to it.
-    fn branch(&self, columns: usize) -> Vec<String> {
-        match self.repo().map(|repo| &repo.branch) {
-            Some(Ok(branch)) => wrap(&clean(branch), columns.saturating_sub(LABELS)),
-            _ => Vec::new(),
-        }
+    /// Where the work goes and whom its commits name, as rows with the name of each before its
+    /// first one. All of it, since the user agrees to it.
+    fn facts(&self, columns: usize) -> Vec<(&'static str, String)> {
+        let Some((repo, branch)) = self
+            .repo()
+            .and_then(|repo| Some((repo, repo.branch.as_ref().ok()?)))
+        else {
+            return Vec::new();
+        };
+        // In one row with the name on GitHub, since a small window has none to spare.
+        let me = self.me.as_ref().filter(|_| self.is_alone);
+        let who = match (&repo.commits_as, me) {
+            (Ok(who), None) => clean(who),
+            (Err(why), None) => clean(why),
+            (Ok(who), Some(me)) => format!("{}. On GitHub, it acts as {}.", clean(who), clean(me)),
+            (Err(why), Some(me)) => format!("{} On GitHub, it acts as {}.", clean(why), clean(me)),
+        };
+        let facts = [("Branch", clean(branch)), ("Commits", who)];
+        let rows = |(name, text): (&'static str, String)| {
+            let rows = wrap(&text, columns.saturating_sub(LABELS));
+            let names = std::iter::once(name).chain(std::iter::repeat(""));
+            names.zip(rows).collect::<Vec<_>>()
+        };
+        facts.into_iter().flat_map(rows).collect()
     }
 
     fn draw_name(&self, frame: &mut Frame, area: Rect, row: Row, name: &str, theme: Theme) {
@@ -682,4 +685,11 @@ fn indented(area: Rect) -> Rect {
 
 fn small(number: usize) -> u16 {
     u16::try_from(number).unwrap_or(0)
+}
+
+fn draw_facts(frame: &mut Frame, area: Rect, facts: Vec<(&str, String)>, theme: Theme) {
+    for ((name, text), row) in facts.into_iter().zip(area.rows()) {
+        let name = Span::styled(format!(" {}", pad(name, LABELS - 1)), theme.dim());
+        frame.render_widget(Line::from(vec![name, Span::raw(text)]), row);
+    }
 }

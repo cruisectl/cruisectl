@@ -64,6 +64,7 @@ impl Engine {
         };
         let repo = |name: String| AgentRepo {
             branch: branch(&name),
+            commits_as: Ok("Alex <alex@example.com>".into()),
             name,
             agents: vec![claude.clone()],
             passed_over: None,
