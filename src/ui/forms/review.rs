@@ -37,7 +37,6 @@ const NO_PR: &str = "This pull request isn't in the list any more.";
 pub(super) const NEW_COMMITS: &str =
     "New commits came since you looked. Close this and look at them first.";
 /// Whether it is still on its way, gone or can't be read, which the page says.
-const NOTHING_HERE: &str = "There is no code here for a note.";
 const NOT_READ: &str = "Wait until your notes are here.";
 const NOT_PLACED: &str = "Wait until the changes are here, to see where your notes belong.";
 const NO_WORDS: &str = "GitHub wants a text for this. Write one first.";
@@ -68,6 +67,17 @@ pub struct Seen {
     pub named: Option<String>,
     /// The hint of an AI under the cursor. The lines are its own then.
     pub hint: Option<SeenHint>,
+    /// The note of the user under the cursor, or that the selected lines have already. The lines
+    /// are its own then.
+    pub own: Option<OwnNote>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct OwnNote {
+    pub of: NotesOf,
+    pub note: LineRemark,
+    /// Whether its lines aren't in the changes any more.
+    pub is_lost: bool,
 }
 
 /// A hint that can become a part of the review.
@@ -140,16 +150,18 @@ pub struct SeenFolder {
     pub owner: FolderOwner,
     /// `None` as long as its changes aren't here.
     pub branch: Option<NotedBranch>,
+    /// What to say where nothing can be written.
+    pub why_no_code: &'static str,
 }
 
 pub fn open_in_folder(folder: &SeenFolder, seen: Option<&Seen>) -> Result<Opened, String> {
-    let (branch, seen) = folder.branch.as_ref().zip(seen).ok_or(NOTHING_HERE)?;
+    let seen = seen.ok_or(folder.why_no_code)?;
+    let own = seen.own.as_ref().map(|own| own.of.clone());
+    let branch = || folder.branch.clone().map(NotesOf::Folder);
+    let of = own.or_else(branch).ok_or(folder.why_no_code)?;
     let lines = (seen.lines.clone()?, seen.named.clone());
-    let of = NotedCode {
-        of: NotesOf::Folder(branch.clone()),
-        changes: Subject::FolderChanges(folder.owner),
-    };
-    Ok(note::open(of, &seen.head, lines, None))
+    let changes = Subject::FolderChanges(folder.owner);
+    Ok(note::open(NotedCode { of, changes }, seen, lines))
 }
 
 pub fn open(id: &PrId, wish: Wish, seen: Option<&Seen>, s: &Snapshot) -> Result<Opened, String> {
@@ -163,19 +175,13 @@ pub fn open(id: &PrId, wish: Wish, seen: Option<&Seen>, s: &Snapshot) -> Result<
     let verdict = match wish {
         Wish::SendToTeam => return Ok(team::open(pr, head, s)),
         Wish::Note => {
-            let hint = seen.and_then(|seen| seen.hint.as_ref());
-            if let Some(hint) = hint.filter(|hint| hint.is_for_text) {
+            let seen = seen.ok_or(note::NO_CODE)?;
+            if let Some(hint) = seen.hint.as_ref().filter(|hint| hint.is_for_text) {
                 let form = ReviewForm::new(pr, head, None, is_mine).with_hint(hint);
                 return Ok(Opened::Form(Box::new(form)));
             }
-            let lines = seen.map_or(Err(note::NO_CODE), |seen| seen.lines.clone())?;
-            let named = seen.and_then(|seen| seen.named.clone());
-            return Ok(note::open(
-                NotedCode::on_pr(&pr.id),
-                head,
-                (lines, named),
-                hint,
-            ));
+            let lines = (seen.lines.clone()?, seen.named.clone());
+            return Ok(note::open(NotedCode::on_pr(&pr.id), seen, lines));
         }
         Wish::Approve => ReviewKind::Approve,
         Wish::RequestChanges => ReviewKind::RequestChanges,

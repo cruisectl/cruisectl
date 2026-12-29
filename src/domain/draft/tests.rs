@@ -469,3 +469,51 @@ fn notes_that_move_keep_all_that_is_there() {
     assert_eq!(moved.given.len(), MOST_GIVEN);
     assert_eq!(moved.given.last(), on_folder().given.last());
 }
+
+/// The ID of a work folder changes with each of its files. Nothing beside such a line tells it
+/// from others, but nothing has touched its file either.
+#[test]
+fn a_note_stays_while_its_file_is_the_same() {
+    let only = [rows(1, &["-total();"])];
+    let note = note_in(&only, "total();");
+    assert_eq!(note.near, None);
+
+    let moved = after(note.clone(), &only).expect("a place");
+    assert_eq!(moved, note);
+
+    let changed = [rows(1, &["-total();"]), rows(9, &["+log();"])];
+    assert_eq!(after(note.clone(), &changed), None);
+    let renamed = FileChange {
+        old_path: Some(PATH.into()),
+        ..file("src/new.rs", &only)
+    };
+    let moved = draft(note).moved_to(&changes("b2", vec![renamed]));
+    assert_eq!(moved.lines[0].path, "src/new.rs");
+}
+
+/// An agent can take back what it did. In a review, the words of a lost note may be in the text.
+#[test]
+fn a_lost_note_goes_back_to_its_lines_in_a_folder() {
+    let with = [rows(1, &[" fn pay() {", "+    charge();", " }"])];
+    let without = [rows(1, &[" fn pay() {", "+    refund();", " }"])];
+    let note = note_in(&with, "    charge();");
+    for (of, is_back) in [
+        (NotesOf::Folder(branch()), true),
+        (NotesOf::Pr(pr_id()), false),
+    ] {
+        let draft = ReviewDraft {
+            of,
+            ..draft(note.clone())
+        };
+        let lost = draft.moved_to(&changes("b2", vec![file(PATH, &without)]));
+        assert_eq!((lost.lines.len(), lost.lost.len()), (0, 1));
+        // Also if it got lost only now, and stands for the same files.
+        for head in ["b2", "c3"] {
+            let later = changes(head, vec![file(PATH, &with)]);
+            let back = lost.clone().moved_to(&later);
+            assert_eq!(back.lines == [note.clone()], is_back, "{head}");
+            assert_eq!(back.lost.is_empty(), is_back, "{head}");
+            assert_eq!(back.head, later.head);
+        }
+    }
+}

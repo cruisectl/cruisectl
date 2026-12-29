@@ -254,7 +254,7 @@ pub fn draw_lost(doc: &mut Doc, lost: &[LineRemark], what: &str) {
     }
     doc.prose_note(what);
     for note in lost {
-        diff::draw_note(doc, &format!("{}: ", note.place()), &note.body);
+        diff::draw_note(doc, &format!("{}: ", note.place()), note);
     }
     doc.gap();
 }

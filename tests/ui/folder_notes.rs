@@ -94,8 +94,45 @@ fn form(notes: Option<ReviewDraft>) -> (Ui, Vec<Effect>) {
     let effects = ui.keys("c");
     let (ask, request) = asks(&effects);
     assert_eq!(request, DraftRequest::Read(branch()));
-    let effects = answers(&mut ui, ask, notes);
+    let effects = effects.into_iter();
+    let effects = effects.chain(answers(&mut ui, ask, notes)).collect();
     (ui, effects)
+}
+
+/// The page with this note, and the form that opens on it.
+fn form_on(mine: &ReviewDraft, text: &str) -> (Ui, Vec<Effect>) {
+    let mut ui = changes(with(|s| s.reviews.push(mine.clone())));
+    ui.click(text);
+    let effects = ui.keys("c");
+    (ui, effects)
+}
+
+/// All that the form wants, also once it has these notes.
+fn answered(ui: &mut Ui, mut effects: Vec<Effect>, mine: ReviewDraft) -> Vec<Effect> {
+    let (ask, _) = asks(&effects);
+    effects.extend(answers(ui, ask, Some(mine)));
+    effects
+}
+
+fn look_after(ui: &mut Ui, seconds: i64) -> u64 {
+    let later = now() + SignedDuration::from_secs(seconds);
+    let (ask, about) = ui.looks_for(later).expect("a look");
+    assert_eq!(about, at());
+    ask
+}
+
+/// Another text in this line of the new file.
+fn with_line(mut found: FolderChanges, at: u32, text: &str) -> FolderChanges {
+    found.changes.head = Sha::of_files(&format!("{} {at} {text}", found.changes.head.0));
+    for file in &mut found.changes.files {
+        if let (NEW, ChangeBody::Rows(hunks)) = (file.path.as_str(), &mut file.body) {
+            let rows = hunks.iter_mut().flat_map(|hunk| &mut hunk.lines);
+            for row in rows.filter(|row| row.new == Some(at)) {
+                row.text = text.into();
+            }
+        }
+    }
+    found
 }
 
 /// What the form wants to look at.
@@ -256,7 +293,8 @@ fn a_new_note_goes_along_with_its_line_if_the_agent_goes_on() {
         panic!("{request:?}");
     };
     assert_eq!(head, now.changes.head);
-    assert_eq!(was.as_deref(), Some(&moved.lines[0]));
+    // Nobody has seen the older one here, so it stays as well.
+    assert_eq!(was, None);
     let new = new.expect("a note");
     assert_eq!((new.line, new.body.as_str()), (note("").line + 3, "Newer."));
 }
@@ -264,13 +302,11 @@ fn a_new_note_goes_along_with_its_line_if_the_agent_goes_on() {
 /// The form looks again and again. What is on its way to the engine must stay as it was sent.
 #[test]
 fn a_look_in_between_changes_nothing_that_is_on_its_way() {
-    let later = |seconds| now() + SignedDuration::from_secs(seconds);
-    let look = |ui: &mut Ui, seconds| ui.looks_for(later(seconds)).expect("a look").0;
     let was = older(vec![known("Older.")]);
     let (mut ui, effects) = form(Some(was.clone()));
     ui.keys("Newer.");
     tell(&mut ui, looks(&effects), Some(with_lines_above(3)));
-    let ask = look(&mut ui, 60);
+    let ask = look_after(&mut ui, 60);
     tell(&mut ui, ask, Some(with_lines_above(5)));
 
     // From where it was in the beginning.
@@ -281,7 +317,7 @@ fn a_look_in_between_changes_nothing_that_is_on_its_way() {
     let (was, new) = both;
     assert_eq!(request, DraftRequest::Move { was, now: new });
 
-    let other = look(&mut ui, 120);
+    let other = look_after(&mut ui, 120);
     tell(&mut ui, other, Some(with_lines_above(7)));
     let (_, request) = saved(&answers(&mut ui, ask, Some(moved.clone())));
     let DraftRequest::Note {
@@ -294,7 +330,7 @@ fn a_look_in_between_changes_nothing_that_is_on_its_way() {
         panic!("{request:?}");
     };
     assert_eq!(head, now.head);
-    assert_eq!(was.as_deref(), Some(&moved.lines[0]));
+    assert_eq!(was, None);
     assert_eq!(new.expect("a note").line, note("").line + 5);
 }
 
@@ -386,7 +422,18 @@ fn a_note_needs_a_line_of_the_folder() {
     ui.keys("4");
     assert!(ui.shows("Loading"), "{}", ui.text());
     assert_eq!(ui.keys("c"), []);
-    let why = "There is no code here for a note";
+    let why = "The changes aren't here yet. Wait a moment.";
+    assert!(ui.bottom().contains(why), "{}", ui.text());
+
+    let answer = Err("The folder can't be read.".into());
+    let ask = look_after(&mut ui, 0);
+    ui.app.on_message(ToUi::Look {
+        ask,
+        at: at(),
+        answer,
+    });
+    assert_eq!(ui.keys("c"), []);
+    let why = "The changes couldn't be read";
     assert!(ui.bottom().contains(why), "{}", ui.text());
 }
 
@@ -407,4 +454,279 @@ fn a_note_still_gets_its_place_when_a_pull_request_opens_meanwhile() {
     let now = there.clone().moved_to(&found().changes);
     let (was, now) = (Box::new(there), Box::new(now));
     assert_eq!(request, DraftRequest::Move { was, now });
+}
+
+/// The agent works on, so the page can be behind by then.
+#[test]
+fn the_first_note_also_looks_where_its_line_is() {
+    let (mut ui, effects) = form(None);
+    ui.keys("Why public?");
+    tell(&mut ui, looks(&effects), Some(with_lines_above(3)));
+    let (_, request) = saved(&ui.ctrl('s'));
+    let DraftRequest::Note { head, now, .. } = request else {
+        panic!("{request:?}");
+    };
+    assert_eq!(head, with_lines_above(3).changes.head);
+    assert_eq!(now.expect("a note").line, note("").line + 3);
+
+    // And again, for as long as somebody writes.
+    let (mut ui, effects) = form(None);
+    ui.keys("Why public?");
+    tell(&mut ui, looks(&effects), Some(found()));
+    let ask = look_after(&mut ui, 60);
+    let line = note("").line;
+    tell(
+        &mut ui,
+        ask,
+        Some(with_line(found(), line, "struct Limit {")),
+    );
+    assert!(ui.shows(GONE), "{}", ui.text());
+    assert_eq!(ui.ctrl('s'), []);
+
+    // The agent has taken it back.
+    let ask = look_after(&mut ui, 120);
+    tell(&mut ui, ask, Some(found()));
+    assert!(!ui.shows(GONE), "{}", ui.text());
+    let (_, request) = saved(&ui.ctrl('s'));
+    let DraftRequest::Note { now, .. } = request else {
+        panic!("{request:?}");
+    };
+    assert_eq!(now, Some(Box::new(note("Why public?"))));
+}
+
+/// Another window was faster with a note about newer files.
+#[test]
+fn after_a_refusal_the_form_finds_its_line_again() {
+    let (mut ui, effects) = form(None);
+    tell(&mut ui, looks(&effects), Some(found()));
+    ui.keys("Why public?");
+    let (ask, _) = saved(&ui.ctrl('s'));
+    let answer = Err("The files have changed since you looked.".into());
+    ui.app.on_message(ToUi::Draft { ask, answer });
+    ui.buffer();
+    let (ask, request) = asks(&ui.app.on_tick(now()));
+    assert_eq!(request, DraftRequest::Read(branch()));
+
+    let now = with_lines_above(3);
+    let other = LineRemark {
+        line: 1,
+        ..known("Another.")
+    };
+    let other = ReviewDraft {
+        head: now.changes.head.clone(),
+        ..draft(vec![other])
+    };
+    answers(&mut ui, ask, Some(other));
+    assert!(ui.shows("Why public?"), "{}", ui.text());
+    let ask = look_after(&mut ui, 60);
+    tell(&mut ui, ask, Some(now.clone()));
+    let effects = ui.ctrl('s');
+    let (ask, request) = asks(&effects);
+    let request = match request {
+        DraftRequest::Move { now, .. } => saved(&answers(&mut ui, ask, Some(*now))).1,
+        request => request,
+    };
+    let DraftRequest::Note { head, now: new, .. } = request else {
+        panic!("{request:?}");
+    };
+    assert_eq!(head, now.changes.head);
+    assert_eq!(new.expect("a note").line, note("").line + 3);
+}
+
+/// Whoever types at once has to see what would be replaced.
+#[test]
+fn a_note_on_the_page_is_in_the_form_at_once() {
+    let mine = older(vec![known("Older.")]);
+    let (mut ui, effects) = form_on(&mine, "Your note: Older.");
+    assert!(
+        ui.shows("Older.") && ui.shows("Ctrl+x Delete"),
+        "{}",
+        ui.text()
+    );
+    ui.keys(" Newer.");
+    let effects = answered(&mut ui, effects, mine);
+    tell(&mut ui, looks(&effects), Some(found()));
+    let (ask, request) = asks(&ui.ctrl('s'));
+    let DraftRequest::Move { now, .. } = request else {
+        panic!("{request:?}");
+    };
+    let (_, request) = saved(&answers(&mut ui, ask, Some(*now)));
+    let DraftRequest::Note { was, now, .. } = request else {
+        panic!("{request:?}");
+    };
+    assert_eq!(was.expect("the older one").id, known("").id);
+    assert_eq!(now.expect("a note").body, "Older. Newer.");
+}
+
+/// First the line above changes, then the one below. Each time, the other one tells where the
+/// line is. From how it was written, nobody can tell any more.
+#[test]
+fn the_form_keeps_its_note_while_the_lines_around_it_change() {
+    let line = note("").line;
+    let one = with_line(found(), line - 1, "// Other words about it.");
+    let two = with_line(one.clone(), line + 1, "    each_minute: u32,");
+    let mine = draft(vec![known("Older.")]);
+    assert_eq!(mine.clone().moved_to(&one.changes).lines.len(), 1);
+    assert_eq!(mine.clone().moved_to(&two.changes).lines.len(), 0);
+
+    let (mut ui, effects) = form_on(&mine, "Your note: Older.");
+    let effects = answered(&mut ui, effects, mine);
+    ui.keys(" And more.");
+    tell(&mut ui, looks(&effects), Some(one));
+    let ask = look_after(&mut ui, 60);
+    tell(&mut ui, ask, Some(two));
+    assert!(ui.shows("Ctrl+x Delete"), "{}", ui.text());
+    assert!(
+        ui.shows("Its lines aren't in the changes any more."),
+        "{}",
+        ui.text()
+    );
+
+    let (ask, request) = asks(&ui.ctrl('s'));
+    let DraftRequest::Move { now, .. } = request else {
+        panic!("{request:?}");
+    };
+    let (_, request) = saved(&answers(&mut ui, ask, Some(*now)));
+    let DraftRequest::Note { was, now, .. } = request else {
+        panic!("{request:?}");
+    };
+    assert_eq!(was, Some(Box::new(known("Older."))));
+    assert_eq!(now.expect("a note").body, "Older. And more.");
+}
+
+/// The place where a note was written counts, not the one where it was last.
+#[test]
+fn a_note_is_back_at_its_line_while_the_form_is_open() {
+    let mine = draft(vec![known("Older.")]);
+    let (mut ui, effects) = form_on(&mine, "Your note: Older.");
+    let effects = answered(&mut ui, effects, mine);
+    let line = note("").line;
+    let without = with_line(found(), line, "struct Limit {");
+    tell(&mut ui, looks(&effects), Some(without));
+    assert!(ui.shows("Its lines aren't in"), "{}", ui.text());
+    let ask = look_after(&mut ui, 60);
+    tell(&mut ui, ask, Some(found()));
+    assert!(!ui.shows("Its lines aren't in"), "{}", ui.text());
+
+    // Nothing has moved, so there is nothing to tell the engine before that.
+    ui.keys(" Newer.");
+    let (_, request) = saved(&ui.ctrl('s'));
+    let DraftRequest::Note { head, was, now, .. } = request else {
+        panic!("{request:?}");
+    };
+    assert_eq!(head, found().changes.head);
+    assert_eq!(was, Some(Box::new(known("Older."))));
+    assert_eq!(now, Some(Box::new(note("Older. Newer."))));
+}
+
+#[test]
+fn a_note_without_a_line_can_be_changed_and_deleted() {
+    let gone = LineRemark {
+        path: "src/gone.rs".into(),
+        ..known("This one is lost.")
+    };
+    let mine = ReviewDraft {
+        lost: vec![gone.clone()],
+        ..draft(vec![])
+    };
+    for (key, text) in [('s', Some("This one is lost. Or not.")), ('x', None)] {
+        let mut ui = changes(with(|s| s.reviews.push(mine.clone())));
+        ui.right_click("This one is lost.");
+        assert!(ui.shows("Change note (c)"), "{}", ui.text());
+        ui.key(ESC);
+        ui.click("This one is lost.");
+        assert!(ui.hints().contains("c Change note"), "{}", ui.text());
+        let effects = ui.keys("c");
+        assert!(
+            ui.shows("src/gone.rs") && ui.shows("Ctrl+x Delete"),
+            "{}",
+            ui.text()
+        );
+        let effects = answered(&mut ui, effects, mine.clone());
+        tell(&mut ui, looks(&effects), Some(found()));
+        ui.keys(" Or not.");
+        let (_, request) = saved(&ui.ctrl(key));
+        let DraftRequest::Note { was, now, .. } = request else {
+            panic!("{request:?}");
+        };
+        assert_eq!(was, Some(Box::new(gone.clone())));
+        assert_eq!(now.map(|now| now.body).as_deref(), text);
+    }
+}
+
+/// The agent ended, and its folder was cleared away.
+#[test]
+fn notes_outlive_their_folder() {
+    let mine = draft(vec![known("Why public?")]);
+    let other = NotedBranch::new(&found().repo, "PAY-9-other-story");
+    let other = ReviewDraft {
+        of: NotesOf::Folder(other),
+        ..draft(vec![known("Another story.")])
+    };
+    let mut ui = changes(with(|s| s.reviews.extend([mine.clone(), other])));
+    let ask = look_after(&mut ui, 60);
+    tell(&mut ui, ask, None);
+    assert!(ui.shows("There is no work folder"), "{}", ui.text());
+    assert!(
+        ui.shows("Why public?") && !ui.shows("Another story."),
+        "{}",
+        ui.text()
+    );
+
+    ui.click("Why public?");
+    let effects = ui.keys("c");
+    let (ask, request) = asks(&effects);
+    assert_eq!(request, DraftRequest::Read(branch()));
+    answers(&mut ui, ask, Some(mine));
+    let (_, request) = saved(&ui.ctrl('x'));
+    let DraftRequest::Note { of, was, now, .. } = request else {
+        panic!("{request:?}");
+    };
+    assert_eq!((of, now), (branch(), None));
+    assert_eq!(was, Some(Box::new(known("Why public?"))));
+}
+
+/// One about three lines, and one on the last of them alone.
+#[test]
+fn the_note_under_the_cursor_is_the_one_that_opens() {
+    let mut ui = changes(snapshot());
+    ui.keys("Vjj");
+    let (ask, _) = asks(&ui.keys("c"));
+    answers(&mut ui, ask, None);
+    ui.keys("About three.");
+    let (_, request) = saved(&ui.ctrl('s'));
+    let DraftRequest::Note { now, .. } = request else {
+        panic!("{request:?}");
+    };
+    let three = LineRemark {
+        id: Uuid::from_u128(5),
+        ..*now.expect("a note")
+    };
+    let (from, to) = (note("").line, note("").line + 2);
+    assert_eq!((three.from, three.line), (Some(from), to));
+    let last = LineRemark {
+        id: Uuid::from_u128(6),
+        from: None,
+        body: "About one.".into(),
+        ..three.clone()
+    };
+    let mine = draft(vec![three.clone(), last.clone()]);
+    for its in [three, last] {
+        let (mut ui, effects) = form_on(&mine, &its.body);
+        let (ask, _) = asks(&effects);
+        answers(&mut ui, ask, Some(mine.clone()));
+        assert!(ui.shows(&its.body), "{}", ui.text());
+        let (_, request) = saved(&ui.ctrl('x'));
+        let DraftRequest::Note { was, .. } = request else {
+            panic!("{request:?}");
+        };
+        assert_eq!(was, Some(Box::new(its)));
+    }
+    let ui = changes(with(|s| s.reviews.push(mine.clone())));
+    let lead = format!("Your note on lines {from}-{to}: About three.");
+    assert!(
+        ui.shows(&lead) && ui.shows("Your note: About one."),
+        "{}",
+        ui.text()
+    );
 }

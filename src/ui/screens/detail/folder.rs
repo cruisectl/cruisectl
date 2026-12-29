@@ -26,6 +26,12 @@ const IGNORED: &str = "Files that Git ignores aren't shown, also if the agent ha
 /// Between the reason why files aren't shown and their names.
 const INDENT: &str = "  ";
 
+const LOADING: &str = "The changes aren't here yet. Wait a moment.";
+const UNREAD: &str = "The changes couldn't be read, so there is no code here for a note.";
+const GONE: &str = "There is no work folder, so there is no code here for a note.";
+const NO_CODE: &str = "Go to a line of code in Changes first.";
+
+const WITHOUT_FOLDER: &str = "These notes of yours were about its lines.";
 const LOST: &str = "These notes of yours have no line here any more.";
 
 /// What is the user's own in here.
@@ -67,11 +73,40 @@ impl Detail {
     /// The same folder, for a note on its lines.
     pub(super) fn seen_folder(&self) -> Option<SeenFolder> {
         let owner = self.folder_in_front()?;
-        let found = self.looks.folder(owner).flatten();
+        let found = self.looks.folder(owner);
+        let at = [domain::Subject::FolderChanges(owner)];
+        let why_no_code = match found {
+            Some(Some(_)) => NO_CODE,
+            Some(None) => GONE,
+            None if self.looks.has_failed(&at) => UNREAD,
+            None => LOADING,
+        };
         Some(SeenFolder {
             owner,
-            branch: found.map(FolderChanges::noted_branch),
+            branch: found.flatten().map(FolderChanges::noted_branch),
+            why_no_code,
         })
+    }
+
+    /// The user's notes on what is in front, at the lines where they are now.
+    pub(super) fn placed_notes(&self, subject: &Subject) -> Vec<ReviewDraft> {
+        let all = &subject.snapshot.reviews;
+        let placed = |of: NotesOf, changes: &Changes| {
+            let mine = all.iter().filter(|draft| draft.of == of);
+            mine.map(|draft| draft.clone().moved_to(changes)).collect()
+        };
+        match self.changes_of() {
+            Some(ChangesOf::Pr(pr)) => match self.changes() {
+                Some(changes) => placed(pr.into(), changes),
+                None => Vec::new(),
+            },
+            Some(ChangesOf::Folder(owner)) => match self.looks.folder(owner) {
+                Some(Some(found)) => placed(NotesOf::Folder(found.noted_branch()), &found.changes),
+                Some(None) => without_folder(subject, owner, all),
+                None => Vec::new(),
+            },
+            None => Vec::new(),
+        }
     }
 
     /// Finds what the tabs were about in new data.
@@ -180,6 +215,25 @@ fn is_same_folder(subject: &Subject, one: Option<&ChangesOf>, other: Option<&Cha
     }
 }
 
+/// Notes on a work folder that isn't there any more, all of them without a line.
+fn without_folder(
+    subject: &Subject,
+    owner: FolderOwner,
+    drafts: &[ReviewDraft],
+) -> Vec<ReviewDraft> {
+    let is_its = |draft: &&ReviewDraft| match &draft.of {
+        NotesOf::Pr(_) => false,
+        NotesOf::Folder(branch) => subject.has_branch(owner, branch),
+    };
+    let mine = drafts.iter().filter(is_its).cloned();
+    let lost = mine.map(|mut draft| {
+        let lines = std::mem::take(&mut draft.lines);
+        draft.lost.splice(0..0, lines);
+        draft
+    });
+    lost.collect()
+}
+
 /// In one row. What a terminal would hide has a name, because the user has to judge it.
 fn in_words(text: &str) -> String {
     clean(&show_hidden(text))
@@ -202,7 +256,13 @@ pub(super) fn draw(
         return;
     };
     match found {
-        None => doc.prose_note(&format!("{no_pr} {NO_FOLDER}")),
+        None => {
+            doc.prose_note(&format!("{no_pr} {NO_FOLDER}"));
+            let drafts = without_folder(subject, owner, reader.drafts).into_iter();
+            let lost: Vec<_> = drafts.flat_map(|draft| draft.lost).collect();
+            doc.gap();
+            changes::draw_lost(doc, &lost, WITHOUT_FOLDER);
+        }
         Some(found) => {
             let from = found.from.short();
             let what = "This is what the work folder has changed, committed or not, compared with";
