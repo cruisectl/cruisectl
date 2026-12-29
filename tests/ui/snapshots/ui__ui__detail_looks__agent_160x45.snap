@@ -16,7 +16,10 @@ expression: ui.text()
    18 passed
  ● Commit  Retry failed webhooks
 
-❯Finished. Waiting for your check.
+ Finished. Waiting for your check.
+
+   p  Send to the team
+❯  4  See the changes
 
 
 
@@ -43,7 +46,4 @@ expression: ui.text()
 
 
 
-
-
-
- p Send to the team   Esc Back   e Edit   c Comment   o Browser   m Move   / Search   Tab Next tab   T Log time   s Start an agent   Space Menu   ? Keys
+ p Send to the team   Esc Back   Enter Do it   e Edit   c Comment   o Browser   m Move   / Search   Tab Next tab   T Log time   Space Menu   ? Keys
