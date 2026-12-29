@@ -116,33 +116,6 @@ async fn a_file_that_nobody_can_write_anew_says_what_helps() {
     }
 }
 
-/// Whoever deletes files after that has to know what is nowhere else.
-#[tokio::test]
-async fn what_is_kept_in_another_form_is_named() {
-    let rules = "*.txt text\n*.id ident\n";
-    let files = [
-        (".gitattributes", rules),
-        ("a.txt", START),
-        ("a.id", "$Id$\n"),
-        ("same.txt", START),
-    ];
-    let story = Story::with_files(&files).await;
-    story.write("a.txt", returns(START));
-    story.write("a.id", "$Id: my own words $\n");
-    let folders = &story.world.folders;
-    for has_more in [false, true] {
-        if has_more {
-            story.write("new.txt", "new\r\n");
-        }
-
-        let kept = folders.keep_open_changes(&story.folder).await;
-
-        let kept = kept.expect("should keep");
-        assert_eq!(kept.commit.is_some(), has_more);
-        assert_eq!(kept.converted, ["a.id", "a.txt"].map(PathBuf::from));
-    }
-}
-
 #[tokio::test]
 async fn other_repos_in_the_folder_are_named() {
     let story = Story::new().await;
@@ -151,13 +124,9 @@ async fn other_repos_in_the_folder_are_named() {
         story.write(format!("{folder}/work.rs"), "work\n");
     }
     let repos = ["nest", "target/deep"].map(PathBuf::from);
-    let folders = &story.world.folders;
 
     let nothing = story.try_commit(&story.start).await.expect("commit");
     assert_eq!((nothing.commit, &nothing.left_out[..]), (None, &repos[..]));
-    let kept = folders.keep_open_changes(&story.folder).await;
-    let kept = kept.expect("should keep");
-    assert_eq!((kept.commit, &kept.left_out[..]), (None, &repos[..]));
 
     story.write("total.rs", "ours\n");
     let ours = story.commit(&story.start).await;

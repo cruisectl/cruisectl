@@ -440,7 +440,7 @@ fn a_question_is_saved_under_the_name_of_its_kind() {
             Need::NotChecked(_) => "StoryNotChecked",
             Need::ChecksOpen(_) => "ChecksNotAgreed",
             Need::ChecksNotSettled { .. } => "ChecksNotSettled",
-            Need::StepFailed { .. } => "StepFailed",
+            Need::StepFailed { .. } | Need::NoTidyUp(_) => "StepFailed",
             Need::Stalled(_) => "Stalled",
             Need::PriceUnknown {
                 is_limited: false, ..
