@@ -201,6 +201,8 @@ pub struct Team {
     pub known: Mutex<Option<Vec<String>>>,
     /// Knows the story in place of this team.
     pub jira: Mutex<Option<Arc<dyn Sources>>>,
+    /// The settings forbid the titles of linked stories once a job with them is made.
+    pub forbids_titles: AtomicBool,
 }
 
 impl Team {
@@ -237,6 +239,7 @@ impl Team {
             is_silent: AtomicBool::new(false),
             known: Mutex::default(),
             jira: Mutex::default(),
+            forbids_titles: AtomicBool::new(false),
         })
     }
 
@@ -339,6 +342,22 @@ impl Sources for Team {
         }
         let story = self.story.lock().expect("a story").clone();
         story.map(|it| it.criteria).map_err(|failure| failure.why)
+    }
+
+    async fn may_tell(&self, saved: &SavedWork, projects: &[String]) -> Result<bool, Failure> {
+        match self.jira() {
+            Some(jira) => jira.may_tell(saved, projects).await,
+            None if projects.is_empty() => Ok(true),
+            None => {
+                let forbids = self.forbids_titles.load(Ordering::Relaxed);
+                if forbids {
+                    self.change_story(|story| {
+                        story.links.iter_mut().for_each(|one| one.title.clear());
+                    });
+                }
+                Ok(!forbids)
+            }
+        }
     }
 
     async fn means(&self, _: &SavedWork, step: Step) -> Result<Means, Failure> {

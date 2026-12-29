@@ -34,10 +34,13 @@ use crate::domain::work::{
     Strangers, TakeLess, WorkId,
 };
 use crate::domain::{Fingerprint, Linked, RerunWhat, StoryDetails};
+use crate::engine::create::projects_beside;
 use crate::ports::{GitHub, LoopDeed};
 use crate::secrets::Hidden;
 use crate::store::{Note, NoteKind, SavedWork, StoreError, ToldStory};
 
+const OTHER_LIMITS: &str =
+    "Your settings changed while this step was prepared, so no agent has started";
 const NOT_YET: &str = "This version of cruisectl can't do that yet";
 /// How long nothing may move before an agent counts as stalled.
 const QUIET: Duration = Duration::from_secs(10 * 60);
@@ -54,6 +57,10 @@ const MOST_QUESTION: usize = 4_000;
 pub trait Sources: Send + Sync {
     /// The story as it is now.
     async fn story(&self, saved: &SavedWork) -> Result<Box<StoryDetails>, Failure>;
+
+    /// Whether the agents of this work may still get titles of stories in these projects and
+    /// repos.
+    async fn may_tell(&self, saved: &SavedWork, projects: &[String]) -> Result<bool, Failure>;
 
     /// What the settings say now about this step.
     async fn means(&self, saved: &SavedWork, step: Step) -> Result<Means, Failure>;
@@ -696,6 +703,7 @@ impl Words {
                 data,
                 shape: Some(shape),
                 limits,
+                beside: projects_beside(&saved.work.story, &story),
             },
             story: Some(told),
             given: fix
@@ -764,6 +772,13 @@ impl Script for Words {
         // The conversation belongs to the other one, and its answer would get the wrong name.
         if means.choice.program != job.choice.program {
             return Err(NoJob::OtherAgent);
+        }
+        // Another try reads the story again, and leaves out what isn't allowed any more.
+        if !self.sources.may_tell(saved, &job.beside).await? {
+            return Err(NoJob::Failed(Failure {
+                why: OTHER_LIMITS.into(),
+                again: true,
+            }));
         }
         let limits = limits_of(&means, saved)?;
         let limits = match step {

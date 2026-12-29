@@ -6,8 +6,10 @@ use std::collections::HashSet;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
+use super::check::needs_yes;
 use super::compare::{Beside, Other};
 use super::consent::{Chosen, Purpose};
+use super::rules::projects_of;
 use super::secrets::ShownSecrets;
 use super::verdict::capital;
 use super::{Account, AiDesk, Engine, NO_AI, STOPPED, in_background};
@@ -55,6 +57,13 @@ struct Prepared {
     choice: Choice,
     creates: bool,
     rejected: Vec<String>,
+}
+
+/// A story or an epic as Jira has it now.
+struct Read {
+    text: Whole,
+    /// Whose limits count for it.
+    projects: Vec<String>,
 }
 
 enum Start {
@@ -116,7 +125,25 @@ impl Engine {
             Start::Go(prepared) => prepared,
             Start::Ask(question) => return Ok(question),
         };
-        let looking = self.find_ideas(account, ai, epic.as_ref(), &prepared, cancel);
+        let turn = async { Ok::<_, String>(ai.turn.lock().await) };
+        let _turn = unless_stopped(cancel, turn).await?;
+        let read = async {
+            // The board has no epics, so also its title comes from Jira itself.
+            match &epic {
+                Some(key) => Ok::<_, String>(Some(self.whole(account, key).await?)),
+                None => Ok(None),
+            }
+        };
+        let read = unless_stopped(cancel, read).await?;
+        // It can have waited for long: the epic and the settings may be others by now.
+        let projects = read.as_ref().map(|epic| epic.projects.clone());
+        let choosing = self.choose_for_ideas(account, ai, &prepared.project, projects, agreed);
+        let prepared = match unless_stopped(cancel, choosing).await? {
+            (Chosen::Go { choice, .. }, _) => Prepared { choice, ..prepared },
+            (Chosen::Ask(first), _) => return Ok(needs_yes(first)),
+        };
+        let read = read.map(|epic| epic.text);
+        let looking = self.find_ideas(account, ai, (epic.as_ref(), read), &prepared, cancel);
         let ideas = looking.await?;
         if ideas.is_empty() {
             return Ok(StoryAnswer::Done(NOTHING.into()));
@@ -144,45 +171,52 @@ impl Engine {
         if epic.is_none() && self.lock().board.stories.len() < FEWEST {
             return Err(TOO_LITTLE.into());
         }
-        let desk = self.desk().ok_or(NO_AI)?;
         let form = self.form(account, None, None).await;
         let project = form.map_err(|error| error.to_string())?.project;
-        let rules = desk.rules_for_ideas(&project, epic).await?;
-        // The question hides them.
-        let none = ShownSecrets::default();
-        let choice = match ai
-            .choose(account, (&project, Purpose::Write), &rules, agreed, &none)
-            .await?
-        {
-            Chosen::Go { choice, .. } => choice,
-            Chosen::Ask(first) => {
-                return Ok(Start::Ask(StoryAnswer::NeedsAiConsent {
-                    question: first.text(),
-                    target: Box::new(first.target),
-                    unsaved: Vec::new(),
-                }));
-            }
+        let epic = epic.map(|key| projects_of(key, key));
+        let choosing = self.choose_for_ideas(account, ai, &project, epic, agreed);
+        let (choice, creates) = match choosing.await? {
+            (Chosen::Go { choice, .. }, creates) => (choice, creates),
+            (Chosen::Ask(first), _) => return Ok(Start::Ask(needs_yes(first))),
         };
         Ok(Start::Go(Prepared {
             rejected: ai.rejected(account, &project).await,
-            creates: rules.creates,
+            creates,
             project,
             choice,
         }))
+    }
+
+    /// Which AI looks for new stories of this project, and whether a finished one goes to Jira
+    /// without a question. The limits of the projects of the epic count too.
+    async fn choose_for_ideas(
+        &self,
+        account: &Account,
+        ai: &AiDesk,
+        project: &str,
+        epic: Option<Vec<String>>,
+        agreed: Option<&AiTarget>,
+    ) -> Result<(Chosen, bool), String> {
+        let desk = self.desk().ok_or(NO_AI)?;
+        let rules = desk.rules_for_ideas(project, epic.unwrap_or_default());
+        let rules = rules.await?;
+        // The question hides them.
+        let none = ShownSecrets::default();
+        let purpose = (project, Purpose::Write);
+        let chosen = ai.choose(account, purpose, &rules, agreed, &none).await?;
+        Ok((chosen, rules.creates))
     }
 
     async fn find_ideas(
         &self,
         account: &Account,
         ai: &AiDesk,
-        epic: Option<&StoryKey>,
+        (epic, read): (Option<&StoryKey>, Option<Whole>),
         prepared: &Prepared,
         cancel: &CancellationToken,
     ) -> Result<Vec<AiIdea>, String> {
-        let turn = async { Ok::<_, String>(ai.turn.lock().await) };
-        let _turn = unless_stopped(cancel, turn).await?;
         let rejected = prepared.rejected.clone();
-        let reading = self.backlog(account, epic, prepared);
+        let reading = self.backlog(account, (epic, read), prepared);
         let backlog = unless_stopped(cancel, reading).await?;
         let job = ideas_job(&backlog);
         let reply = ai.programs.run(&prepared.choice, &job, cancel).await;
@@ -211,7 +245,7 @@ impl Engine {
     async fn backlog(
         &self,
         account: &Account,
-        epic: Option<&StoryKey>,
+        (epic, read): (Option<&StoryKey>, Option<Whole>),
         prepared: &Prepared,
     ) -> Result<Backlog, String> {
         let is_own = |project: &str| project.eq_ignore_ascii_case(&prepared.project);
@@ -246,41 +280,45 @@ impl Engine {
         if epic.is_none() && stories.len() + others.len() < FEWEST {
             return Err(TOO_FEW_TO_READ.into());
         }
-        // The board has no epics, so also its title comes from Jira itself.
-        let epic = match epic {
-            Some(key) => Some(self.whole(account, key).await?),
-            None => None,
-        };
         let is_blank = |text: &str| text.trim().is_empty();
-        if epic
+        if read
             .as_ref()
             .is_some_and(|epic| is_blank(&epic.title) && is_blank(&epic.text))
         {
             return Err(EMPTY_EPIC.into());
         }
-        let mut read = Vec::new();
+        let mut shown = Vec::new();
         for key in examples {
             // They only show the style, so it works without them.
-            if let Ok(example) = self.whole(account, &key).await {
-                read.push(example);
+            let Ok(example) = self.whole(account, &key).await else {
+                continue;
+            };
+            let others = example.projects.into_iter().filter(|one| !is_own(one));
+            let others: HashSet<String> = others.collect();
+            let wanted = others.len();
+            if desk.readable(&prepared.choice, others).await?.len() == wanted {
+                shown.push(example.text);
             }
         }
         Ok(Backlog {
-            epic,
+            epic: read,
             stories,
             others,
-            examples: read,
+            examples: shown,
             rejected: prepared.rejected.clone(),
         })
     }
 
-    async fn whole(&self, account: &Account, key: &StoryKey) -> Result<Whole, String> {
+    async fn whole(&self, account: &Account, key: &StoryKey) -> Result<Read, String> {
         let asked = key.clone();
         let details = self.ask_jira(account, async move |jira| jira.details(&asked, None).await);
         let details = details.await.map_err(|error| error.to_string())?;
-        Ok(Whole {
-            text: plain(&details.description),
-            title: details.title,
+        Ok(Read {
+            projects: projects_of(key, &details.key),
+            text: Whole {
+                text: plain(&details.description),
+                title: details.title,
+            },
         })
     }
 }
