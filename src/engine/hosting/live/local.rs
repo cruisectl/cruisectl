@@ -114,6 +114,7 @@ pub(super) mod tests {
             agents: vec![agent],
             since_main: None,
             passed_over: None,
+            why_first: None,
             has_tests: true,
             asks_copilot: false,
             checks: RepoChecks::Planned,

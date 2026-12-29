@@ -834,3 +834,51 @@ fn texts_from_outside_stay_short_and_in_quotes() {
     let unknown = NotRead("Nobody knows why.".into());
     assert_eq!(state(&facts, RepoNeed::Setup), unknown);
 }
+
+#[test]
+fn the_story_names_the_repo_and_the_criteria() {
+    let story = GuideStory::of("shop/\u{1b}web");
+    assert_eq!(story.title, "Write a short guide for agents in shop/web");
+    let (before, criteria) = story
+        .text
+        .split_once("## Acceptance criteria")
+        .expect("criteria");
+    // Nobody has looked for a guide under another name.
+    let known = "`shop/web` has no `AGENTS.md` or `CLAUDE.md` in its top folder that says";
+    assert!(before.contains(known), "{before}");
+    for word in [
+        "fewer than 60 lines",
+        "Each command in it was run.",
+        "No rule is made up",
+        "`CLAUDE.md` of the repo already says is kept",
+        "`GEMINI.md`, `.github/copilot-instructions.md` or those of an editor",
+    ] {
+        assert!(criteria.contains(word), "{word} in {criteria}");
+    }
+}
+
+#[test]
+fn only_the_title_of_its_guide_is_about_a_repo() {
+    let is_for = |title: &str| GuideStory::is_title_for(title, "shop/web");
+    for title in [
+        "Write a short guide for agents in shop/web",
+        "[Web] Write a short guide for agents in shop/web",
+        "docs:Write a short guide for agents in Shop/Web ",
+    ] {
+        assert!(is_for(title), "{title}");
+    }
+    for title in [
+        "",
+        "shop/web",
+        "Fix shop/web",
+        "Move it from shop/api to shop/web",
+        "Write a short guide for agents in shop/web-api",
+        "Write a short guide for agents in my-shop/web",
+        "Write a short guide for agents in shop/api and shop/web",
+        "Rewrite a short guide for agents in shop/web",
+        "Write a short guide for agents in shop/web: the commands",
+        "\u{e9}\u{e9}\u{e9}rite a short guide for agents in shop/web",
+    ] {
+        assert!(!is_for(title), "{title}");
+    }
+}
