@@ -121,7 +121,7 @@ pub enum Cmd {
     Filter,
     NextMatch,
     PreviousMatch,
-    /// The tab of the open story, from 1 to 6, or the screen at the top.
+    /// Detail tab, from 1 to 6.
     Tab(u8),
     NextTab,
     PreviousTab,

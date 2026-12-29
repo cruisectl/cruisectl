@@ -12,6 +12,10 @@ The most important keys. Press `?` in cruisectl for all of them.
 | `l` or `Right` | Move right |
 | `gg` or `Home` | Go to the top |
 | `G` or `End` | Go to the bottom |
+| `Tab` or `gt` | Next tab or screen |
+| `Shift+Tab` or `gT` | Previous tab or screen |
+| `Ctrl+o` or `Alt+Left` | Back to where you were |
+| `Alt+Right` or `Ctrl+i` | Forward again |
 | `gn` | Go to what needs you |
 | `gw` | Go to My work |
 | `gb` | Go to the board |
@@ -55,6 +59,12 @@ The most important keys. Press `?` in cruisectl for all of them.
 `Space` opens a menu of everything you can do. Type a word, such as `comment` or `browser`, and `Enter` does what is chosen. Each entry names its key or command, and what isn't possible now says why. In a form, in a field and in a terminal, the space stays a space.
 
 After `g`, the last line shows where the next key leads, and you can click it. `Esc` leads back to the screen from before, and to the story that was open there. If a filter or a selection is on, `Esc` ends that first.
+
+`Tab` and `Shift+Tab` go along the names in the first lines and start again at the other end: the screens above a list, the tabs above an open story. `gt` and `gT` do the same, and a number names the place: `3gt` opens the third one. In a story, `h` and `l` go to the tab beside too, and the digit alone is enough. In the Changes, Review and Checks tabs of a story with several pull requests, `h` and `l` go from one pull request to the other instead.
+
+`Ctrl+o` goes one step back, as `Esc` does, but leaves a filter, a selection or a search on. `Alt+Right` goes forward again, step by step, to the stories, screens and terminals that you came back from, and a story opens where you were reading. A number says how many steps. Once you open something else, there is nothing to go forward to.
+
+Many terminals send the same for `Ctrl+i` and `Tab`. There, `Ctrl+i` does what `Tab` does, and `Alt+Right` goes forward. In forms, `Ctrl+i` is always `Tab`.
 
 A question lies below what it is about. `Up` and `Down` go to an answer and `Enter` gives it. The key at the right gives it at once. The cursor never starts on a yes, and `Esc` never says one. If the text is longer than the window, `Down` reads on first, and a yes counts only after the end.
 
@@ -138,7 +148,7 @@ Add the keys to your settings file, `~/.config/cruisectl/default.toml`:
 [keys]
 half_down = ["ctrl+d", "z"]
 undo = ["U"]
-next_tab = ["g t"]
+go_to_log = ["g h"]
 ```
 
 A key that you set replaces the default keys of that action. For a sequence, put a space between the keys. [This list](../src/ui/actions.rs) has the names of all actions, such as `half_down`, with their default keys. The demo always uses the default keys.
@@ -149,7 +159,7 @@ What you run cruisectl in can keep keys for itself, so they never arrive. These 
 
 | Where | Takes | Use instead |
 |---|---|---|
-| Zellij | `Ctrl+q`, `Ctrl+s`, `Ctrl+n`, `Ctrl+t` | `F12` leaves a terminal, `F2` sends a form. `Ctrl+g` locks Zellij until you press it again, and then every key arrives. |
+| Zellij | `Ctrl+q`, `Ctrl+s`, `Ctrl+n`, `Ctrl+t`, `Ctrl+o`, `Alt+Left`, `Alt+Right` | `F12` leaves a terminal, `F2` sends a form, `Esc` goes back. The menu has **Forward again**. `Ctrl+g` locks Zellij until you press it again, and then every key arrives. |
 | A terminal that drops down, such as Guake or Yakuake | `F12` | In Zellij, set another key with `leave_terminal`, such as `f9` |
 | tmux | Nothing | |
 | A terminal in a browser | `Ctrl+w`, `Ctrl+t`, `Ctrl+n`, and in Firefox on Linux `Ctrl+q` | Set other keys for the panes, and `leave_terminal`. In a review, click `Ctrl+t` at the top |

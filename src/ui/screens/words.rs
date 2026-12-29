@@ -409,7 +409,7 @@ pub fn notice(cmd: Cmd, is_filtered: bool) -> Option<String> {
         Cmd::RankDown | Cmd::RankUp | Cmd::ToggleSprint | Cmd::ToSprint | Cmd::Select => {
             "Use this in :backlog."
         }
-        Cmd::NextChange | Cmd::PreviousChange | Cmd::OnlyNew => {
+        Cmd::Tab(_) | Cmd::NextChange | Cmd::PreviousChange | Cmd::OnlyNew => {
             "Use this in the details of an item."
         }
         Cmd::Type | Cmd::Copy | Cmd::SelectLines => "Use this in an open terminal.",

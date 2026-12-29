@@ -4,7 +4,9 @@ Press `Space` in cruisectl to search everything you can do, and `?` for all keys
 
 ## The first and the last line
 
-The first line names the screens, with the open one in brackets. The number at My work says how much needs you, and the one at Agents how many are at work. If agents build stories by themselves, Queue has the number that isn't finished. On the right is the sprint. While a story is open, the first line has the way back, the title of the story and its state instead.
+The first line names the screens, with the open one in brackets. The number at My work says how much needs you, and the one at Agents how many are at work. If agents build stories by themselves, Queue has the number that isn't finished. On the right is the sprint. While a story is open, the first line has the way back, the title of the story and its state instead, and its tabs stand below.
+
+`Tab` goes to the next screen or tab, and `Shift+Tab` to the one before. `Enter` opens what is chosen, `Esc` goes back, and `Alt+Right` goes forward again. If you know Vim, `gt`, `gT`, `Ctrl+o` and `Ctrl+i` do what you expect. You can also click the names.
 
 The last line begins with what you most likely want to do next with the chosen item, if there is something. The other keys that work now follow; the menu has the rest. When the data is older than ten minutes, or Jira wants no requests for now, it says so on the right.
 
@@ -77,7 +79,7 @@ In the backlog, `M` lists the sprints and the backlog, to move the story or all 
 
 `:report` shows what you and your agents did in the active sprint, day by day, or in the last 14 days if there is no sprint: stories you moved, commits, pull requests, reviews, answers, approved deployments and logged time. It asks Jira and GitHub, so it also has what you did outside of cruisectl. `:report 2026-12-01 2026-12-14` takes other days, 92 at most, and one date is enough for a single day. Of a longer sprint you see the last 92 days.
 
-`h` goes to the day before and `l` to the day after, and `Tab` shows all days together. `Enter` opens the story or the pull request, and `o` its page. A report stays as it is until you press `R`.
+`h` goes to the day before and `l` to the day after, and `d` shows all days together. `Enter` opens the story or the pull request, and `o` its page. A report stays as it is until you press `R`.
 
 If you log in to GitHub or Jira as somebody else, the report is gone and is made anew.
 

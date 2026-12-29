@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use crossterm::event::KeyCode;
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use cruisectl::domain::Snapshot;
 use cruisectl::ui::app::App;
 use cruisectl::ui::key::display;
@@ -58,11 +58,9 @@ fn keys_of_another_screen_name_it() {
 fn h_and_l_name_the_key_that_goes_to_the_side() {
     let left = " Use Ctrl+w h for the pane to the left.";
     let right = " Use Ctrl+w l for the pane to the right.";
-    let tab = " Use Tab for the next tab.";
     for (screen, before, texts) in [
         (":pipelines", None, [right, right]),
         (":pipelines", Some("Ctrl+w l"), [left, left]),
-        (DETAILS, None, [tab, tab]),
     ] {
         for (key, text) in ["h", "l"].into_iter().zip(texts) {
             let mut ui = open_any(screen, snapshot());
@@ -159,10 +157,6 @@ fn shift_tab_goes_to_the_tab_before() {
     assert_eq!(ui.text(), first);
     ui.keys("6");
     assert_eq!(ui.text(), last);
-
-    let mut ui = open(":work", snapshot());
-    ui.key(KeyCode::BackTab);
-    assert_eq!(ui.bottom(), " Use this in the details of an item.");
 }
 
 #[test]
@@ -189,6 +183,11 @@ fn press(ui: &mut Ui, keys: &str) -> usize {
                 "Shift+Tab" => ui.key(KeyCode::BackTab).len(),
                 "Esc" => ui.key(ESC).len(),
                 "Enter" => ui.key(ENTER).len(),
+                "Alt+Right" => {
+                    ui.buffer();
+                    let event = KeyEvent::new(KeyCode::Right, KeyModifiers::ALT);
+                    ui.app.on_key(event, now()).len()
+                }
                 _ => ui.keys(key).len(),
             },
         };
@@ -247,7 +246,6 @@ fn keys_without_a_use_here_say_why() {
     let details = " Use this in the details of an item.";
     for command in SCREENS {
         for (keys, text) in [
-            ("Tab", details),
             ("] c", details),
             ("[ c", details),
             ("n", " No filter is on."),
@@ -290,7 +288,7 @@ fn keys_without_a_use_in_the_details_say_why() {
     let mut ui = open(":pipelines", snapshot());
     go_to(&mut ui, "Nightly");
     ui.key(ENTER);
-    for keys in ["1", "4", "Tab"] {
+    for keys in ["1", "4"] {
         press(&mut ui, keys);
         assert_eq!(ui.bottom(), " There is no such tab here.", "{keys}");
     }

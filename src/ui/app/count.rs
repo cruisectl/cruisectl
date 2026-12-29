@@ -66,7 +66,7 @@ impl App {
                 effects.into_iter().chain(down).collect()
             }
             // As in Neovim, the number is the tab to go to.
-            Cmd::NextTab => self.run(Cmd::Tab(u8::try_from(count).unwrap_or(u8::MAX))),
+            Cmd::NextTab if self.run_on_tab_bar(cmd, Some(count)) => Vec::new(),
             // As in Neovim, this many cells.
             Cmd::Pane(cmd) if self.help.is_none() => self.run_on_panes(cmd, Some(count)),
             cmd if is_move(cmd) => self.repeat(cmd, count),

@@ -8,10 +8,10 @@ use crate::ui::{Cmd, ScreenId};
 pub(super) const OPEN_ALREADY: &str = "This screen is open already.";
 
 impl App {
-    /// `false` if the command is for something else.
-    pub(super) fn run_on_tab_bar(&mut self, cmd: Cmd) -> bool {
-        let has_tabs = self.has_story_tabs();
-        if has_tabs || !matches!(cmd, Cmd::Tab(_) | Cmd::NextTab | Cmd::PreviousTab) {
+    /// `number` is the one before the key, which names the screen. `false` if the command is for
+    /// something else.
+    pub(super) fn run_on_tab_bar(&mut self, cmd: Cmd, number: Option<usize>) -> bool {
+        if self.has_story_tabs() || !matches!(cmd, Cmd::NextTab | Cmd::PreviousTab) {
             return false;
         }
         let screens: Vec<(usize, ScreenId)> = self
@@ -21,12 +21,12 @@ impl App {
         let count = screens.len();
         let open = screens.iter().position(|(index, _)| *index == self.open);
         let open = open.unwrap_or_default();
-        let wanted = match cmd {
-            Cmd::Tab(number) => usize::from(number).checked_sub(1),
-            Cmd::NextTab => Some((open + 1) % count.max(1)),
-            _ => Some((open + count.saturating_sub(1)) % count.max(1)),
+        let wanted = match (number, cmd) {
+            (Some(number), _) => number.saturating_sub(1),
+            (None, Cmd::NextTab) => (open + 1) % count.max(1),
+            (None, _) => (open + count.saturating_sub(1)) % count.max(1),
         };
-        match wanted.and_then(|wanted| screens.get(wanted)) {
+        match screens.get(wanted) {
             Some((_, id)) if self.is_in_front(*id) => self.messages.inform(OPEN_ALREADY),
             Some((_, id)) => self.show(*id),
             None => {

@@ -135,6 +135,9 @@ fn press(ui: &mut Ui, shown: &str) -> Vec<Effect> {
             let code = KeyCode::Char(letter);
             return vec![KeyEvent::new(code, KeyModifiers::CONTROL)];
         }
+        if part == "Alt+Right" {
+            return vec![KeyEvent::new(KeyCode::Right, KeyModifiers::ALT)];
+        }
         let letters = || part.chars().map(KeyCode::Char).map(KeyEvent::from);
         named(part).unwrap_or_else(|| letters().collect())
     });
@@ -1520,7 +1523,7 @@ fn your_own_keys_are_shown() {
 #[test]
 fn a_report_that_isnt_here_yet_is_no_first_day() {
     let all = listed(at(":report", data()));
-    for keys in [":report save", "y", "h", "l", "Tab"] {
+    for keys in [":report save", "y", "h", "l", "d"] {
         let entry = all.iter().find(|entry| entry.keys == keys);
         let why = entry.expect("an entry").why.as_deref();
         assert_eq!(why, Some("the report isn't here yet"), "{keys}");

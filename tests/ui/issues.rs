@@ -776,7 +776,7 @@ fn a_terminal_offers_no_new_issue() {
 #[test]
 fn the_menu_says_why_it_is_not_possible() {
     let mut ui = board();
-    ui.size = (100, 230);
+    ui.size = (100, 250);
     ui.key(KeyCode::Char(' '));
     let lines = ui.lines();
     let is_there = |name: &str, why: &str| {

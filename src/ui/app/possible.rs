@@ -286,9 +286,9 @@ impl App {
                 let problem = session.and_then(|id| self.why_not_go_on(id));
                 return problem.map(|(_, why)| why);
             }
-            Cmd::Tab(_) | Cmd::NextTab | Cmd::PreviousTab if self.detail.is_none() => return None,
+            Cmd::NextTab | Cmd::PreviousTab if self.detail.is_none() => return None,
             Cmd::WayBack if self.leads_back() => return None,
-            Cmd::WayBack => return Some("there is nothing to go back to"),
+            Cmd::WayBack => return Some("nothing to go back to"),
             Cmd::WayForward if self.leads_forward() => return None,
             Cmd::WayForward => return Some("only after a step back"),
             Cmd::Show(_)
@@ -414,7 +414,7 @@ impl App {
             {
                 IN_BACKLOG
             }
-            Cmd::Tab(_) | Cmd::NextTab | Cmd::PreviousTab => "there is no such tab",
+            Cmd::Tab(_) | Cmd::NextTab | Cmd::PreviousTab if is_open => "there is no such tab",
             Cmd::NextMatch | Cmd::PreviousMatch => "search for something first",
             Cmd::NextChange | Cmd::PreviousChange | Cmd::OnlyNew if !is_open => {
                 "open a pull request first"
@@ -457,7 +457,7 @@ impl App {
             Cmd::Answer | Cmd::EditComment => self.no_comment_for(cmd),
             Cmd::Browser | Cmd::Reload if has_item && !is_open => OPEN_IT,
             Cmd::Reload if is_open => "only for stories",
-            Cmd::Browser | Cmd::Reload => "open a story first",
+            Cmd::Tab(_) | Cmd::Browser | Cmd::Reload => "open a story first",
             Cmd::Approve | Cmd::Link | Cmd::Merge | Cmd::SendToTeam if !self.has_pr_here() => NO_PR,
             Cmd::Stop | Cmd::Rerun if !self.has_pr_here() && !is_in_pane => {
                 "go to an agent or run first"

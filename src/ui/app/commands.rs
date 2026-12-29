@@ -50,7 +50,7 @@ impl App {
         if self.says_gap(cmd) {
             return Vec::new();
         }
-        if self.run_on_way(cmd) || self.run_on_tab_bar(cmd) {
+        if self.run_on_way(cmd) || self.run_on_tab_bar(cmd, None) {
             return Vec::new();
         }
         match cmd {
