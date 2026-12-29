@@ -368,6 +368,10 @@ impl GitHub for Demo {
         github::look(at, &self.github())
     }
 
+    fn site(&self) -> Option<String> {
+        Some("https://github.com".into())
+    }
+
     async fn activity(&self, time: Range<Timestamp>) -> Result<GitHubActivity, PortError> {
         let all = github::activity(self.now);
         Ok(GitHubActivity {

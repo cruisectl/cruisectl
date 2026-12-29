@@ -9,7 +9,7 @@ use crate::domain::{
     is_done, is_mergeable, is_unstarted, newest_sessions,
 };
 use crate::ui::command::ReadyCmd;
-use crate::ui::screens::detail::Tab;
+use crate::ui::screens::detail::{PageKeys, PageStep, Tab};
 use crate::ui::unsaved::{behind, edit_needs_you};
 use crate::ui::{Cmd, ScreenId};
 
@@ -106,6 +106,39 @@ impl App {
             };
             self.first_possible(&[(cmd, matter.look?)])
         })
+    }
+
+    /// The keys in the text of an open item. Only the one with the focus has a next step.
+    pub(super) fn page_keys(&self, has_focus: bool) -> PageKeys {
+        let shows_steps = has_focus && self.form_place().tab == Some(Tab::Overview);
+        PageKeys {
+            switch: self.switch_keys(),
+            steps: if shows_steps {
+                self.page_steps()
+            } else {
+                Vec::new()
+            },
+        }
+    }
+
+    /// The next step, and where to look before what can't be taken back.
+    fn page_steps(&self) -> Vec<PageStep> {
+        let next = self.next_step();
+        let changes = Suggestion {
+            cmd: Cmd::Tab(4),
+            what: "See the changes",
+        };
+        let is_final = next.is_some_and(|next| matches!(next.cmd, Cmd::SendToTeam | Cmd::Merge));
+        let steps = next.into_iter().chain(is_final.then_some(changes));
+        let step = |step: Suggestion| {
+            let key = self.keys_or_command(step.cmd)?;
+            Some(PageStep {
+                key,
+                cmd: step.cmd,
+                what: step.what,
+            })
+        };
+        steps.filter_map(step).collect()
     }
 
     fn first_possible(&self, steps: &[(Cmd, &'static str)]) -> Option<Suggestion> {
@@ -431,7 +464,7 @@ fn for_work(work: &WorkView) -> Option<Matter> {
     }
     let copilot = work.copilot.as_ref().filter(|it| it.is_question);
     Some(match work.hold.as_ref()? {
-        Hold::Paused => Matter::new("See how it stands", &[go_on]),
+        Hold::Paused => Matter::at(Tab::Agent, "See how it stands", &[go_on]),
         Hold::TakenOver => Matter::at(Tab::Agent, "See how it stands", &[]),
         _ if copilot.is_some() => {
             let ask = (Cmd::Rerun, "Ask Copilot");

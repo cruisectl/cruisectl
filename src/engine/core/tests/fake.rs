@@ -1213,6 +1213,10 @@ impl GitHub for Fake {
         }
     }
 
+    fn site(&self) -> Option<String> {
+        Some("https://github.com".into())
+    }
+
     fn quick_environments(&self, _: &str) -> Vec<String> {
         self.quick.lock().expect("lock").clone()
     }

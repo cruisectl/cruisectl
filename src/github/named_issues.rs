@@ -109,6 +109,11 @@ pub(super) fn issues(texts: &PrTexts, closed: Option<&Part<ClosedIssue>>) -> PrI
     }
 }
 
+/// The issues that the title of something in this repo names, also as code.
+pub fn issues_in_title(title: &str, repo: &str) -> Vec<StoryKey> {
+    in_text(title, repo, "github.com")
+}
+
 fn has(named: &[(StoryKey, Link)], key: &StoryKey) -> bool {
     named.iter().any(|(known, _)| is_same(known, key))
 }
