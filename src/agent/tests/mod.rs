@@ -2,6 +2,7 @@
 //! the program, so nothing here talks to a provider.
 
 mod agents;
+mod app;
 mod codex;
 mod company;
 mod gemini;

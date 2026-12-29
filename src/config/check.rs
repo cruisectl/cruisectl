@@ -8,6 +8,7 @@ mod notifications;
 mod prepare;
 pub(super) mod repo;
 mod sounds;
+mod start;
 mod templates;
 mod tidy;
 pub(super) mod tools;
