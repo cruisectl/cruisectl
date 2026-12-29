@@ -211,15 +211,15 @@ async fn what_the_user_has_the_agent_change_is_a_correction() {
 
 #[tokio::test(start_paused = true)]
 async fn only_what_the_user_really_sends_back_after_it_was_clean_counts() {
-    let turns = [Turn::fixes("+visa"), finds_nothing(), finds_nothing()];
-    let (stage, id) = office_in(plan(), turns).await;
+    let (stage, ids) = Stage::with(Plan::default(), settings(), 1).await;
+    let id = ids[0];
     // Before it is clean, that is part of building it.
-    stage.until_step(id, Step::Review).await;
+    stage.until_step(id, Step::Build).await;
     stage.wish(id, Wish::Pause).await;
     stage.wish(id, Wish::SendBack("Also for Visa".into())).await;
-    stage.until_step(id, Step::Fix).await;
     stage.until_phase(id, Phase::Clean).await;
     assert_eq!(corrected(&stage, id), Corrected::Unknown);
+    stage.world.truth().plan.corrected = known(0, 0, true);
     // Nobody can do anything with that.
     let blank = stage.works.wish(id, Wish::SendBack(" ".into())).await;
     assert!(blank.is_err());
@@ -227,7 +227,6 @@ async fn only_what_the_user_really_sends_back_after_it_was_clean_counts() {
     stage.wish(id, Wish::Pause).await;
     stage.wish(id, Wish::Go).await;
     stage.until_phase(id, Phase::Clean).await;
-    show_commits(&stage, None);
 
     merge(&stage, id).await;
 
@@ -249,10 +248,12 @@ async fn a_note_of_the_user_on_a_line_is_a_correction_too() {
 async fn what_an_agent_had_written_when_the_user_took_over_leaves_it_open() {
     let turns = [Turn::fixes("+visa"), finds_nothing(), finds_nothing()];
     let (stage, id) = clean(turns).await;
+    let jobs = |stage: &Stage| stage.team.as_ref().expect("a team").jobs().len();
+    let before = jobs(&stage);
     stage.wish(id, Wish::SendBack("Also for Visa".into())).await;
     stage.until_step(id, Step::Fix).await;
-    // Until the agent is at work, after the one that has reviewed it.
-    while stage.team.as_ref().expect("a team").jobs().len() < 2 {
+    // Until the agent is at work.
+    while jobs(&stage) == before {
         sleep(SHORT).await;
     }
     let write = |truth: &mut Truth| {
@@ -356,13 +357,17 @@ async fn a_work_that_the_user_has_taken_over_can_have_more() {
 /// The version that notes it can be newer than the first time.
 #[tokio::test(start_paused = true)]
 async fn a_work_that_may_have_been_clean_before_stays_unknown() {
-    let (mut stage, id) = office_in(plan(), [finds_nothing()]).await;
+    let turns = [finds_nothing(), Turn::fixes("+visa"), finds_nothing()];
+    let (mut stage, id) = office_in(plan(), turns).await;
     stage.until_step(id, Step::Review).await;
     stage.works.close().await;
     stage.damage("DELETE FROM work_records");
     stage.restart().await;
     stage.until_phase(id, Phase::Clean).await;
     assert_eq!(clean_point(&stage, id), None);
+    stage.wish(id, Wish::SendBack("Also for Visa".into())).await;
+    stage.until_step(id, Step::Fix).await;
+    stage.until_phase(id, Phase::Clean).await;
 
     merge(&stage, id).await;
 
