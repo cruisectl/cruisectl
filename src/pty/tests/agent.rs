@@ -93,6 +93,32 @@ async fn both_folders_for_temporary_files_are_empty_and_its_own() {
     }
 }
 
+/// They would win over the names in its settings, which the user has seen before the start.
+#[tokio::test]
+async fn it_does_not_get_the_names_that_the_user_has_in_the_environment() {
+    if !has_sandbox() {
+        return;
+    }
+    let fake = Fake::new();
+    let names = [
+        "AUTHOR_NAME",
+        "AUTHOR_EMAIL",
+        "COMMITTER_NAME",
+        "COMMITTER_EMAIL",
+    ];
+    let mut launch = fake.launch("env; git commit --allow-empty -qm two", fake.agent());
+    let more = names.map(|name| (format!("GIT_{name}"), "outer@example.com".to_string()));
+    launch.env.extend(more);
+
+    let (text, ended) = finish(&start(launch).expect("should start")).await;
+
+    assert!(text.contains("PATH="), "{text}");
+    assert!(!text.contains("outer"), "{text}");
+    assert_eq!(ended, Ended::Code(0), "{text}");
+    let log = fake.git(&fake.git, &["log", "-1", "--format=%ae %ce"]);
+    assert_eq!(log, "sam@example.com sam@example.com\n");
+}
+
 #[tokio::test]
 async fn it_can_commit_when_the_branches_are_packed() {
     if !has_sandbox() {

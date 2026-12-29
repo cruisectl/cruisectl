@@ -79,6 +79,8 @@ impl Words {
             disputes: standing.disputes,
             unjudged: standing.unjudged,
             wants_review: standing.wants_review,
+            // Nobody carries out the step yet, so it may not begin.
+            trial: None,
             copilot,
             weakened: Vec::new(),
             errors: Vec::new(),

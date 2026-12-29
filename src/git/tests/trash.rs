@@ -383,7 +383,14 @@ async fn an_agent_whose_work_folder_is_gone_has_left_its_git_folder() {
     assert_eq!(found.entries, slice::from_ref(&expected));
     let strange = agent.with_file_name("no..branch");
     let why = GitError::UnknownName(strange.clone());
-    assert_eq!(found.unread, [UnreadTrash { path: strange, why }]);
+    assert_eq!(
+        found.unread,
+        [UnreadTrash {
+            path: strange,
+            why,
+            is_whole_place: false
+        }]
+    );
     fs::write(folder.path(), "no folder").expect("write");
     assert_eq!(left().entries, [expected]);
 }
