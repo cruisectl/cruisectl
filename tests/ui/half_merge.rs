@@ -203,7 +203,8 @@ fn without_a_merge_the_tab_says_nothing() {
     for folder in [None, Some(nothing)] {
         let mut ui = tab(one(over), Ok(folder));
         assert!(!ui.shows("merge of the main branch"), "{}", ui.text());
-        assert!(!hints(&ui).contains("Enter Merge"), "{}", hints(&ui));
+        assert!(!ui.shows("kept when something was undone"), "{}", ui.text());
+        assert!(!hints(&ui).contains("Enter"), "{}", hints(&ui));
         ui.key(KeyCode::Enter);
         assert!(!ui.shows("Work folder of"), "{}", ui.text());
     }
