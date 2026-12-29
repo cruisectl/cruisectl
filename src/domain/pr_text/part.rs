@@ -108,19 +108,15 @@ fn with_around(text: &str, part: &str, around: Option<&TextAround>) -> Option<St
         .filter(|anew| hash_around(anew) != hash_around(text))
 }
 
-impl TextAround {
-    /// To replace what we wrote there before. `None` if nobody knows that, or if it is the same.
-    pub fn instead_of(self, before: Option<&PartHash>) -> Option<Self> {
-        let was = before?.clone();
-        let is_new = add_part(&self.text, "").is_ok_and(|new| hash_around(&new).as_ref() != before);
-        is_new.then_some(Self { was, ..self })
-    }
-}
-
 /// The hash of everything around our part, and of where that stands. `None` if nobody can tell
 /// where it is.
 pub fn hash_around(text: &str) -> Option<PartHash> {
     replace_part(text, "").ok().map(|rest| part_hash(&rest))
+}
+
+/// The hash that [`hash_around`] gives for this text once our part stands next to it.
+pub fn hash_beside(text: &str) -> Option<PartHash> {
+    hash_around(&add_part(text, "").ok()?)
 }
 
 fn within_limit(text: String) -> Result<String, PartMissing> {

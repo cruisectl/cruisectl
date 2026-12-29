@@ -198,10 +198,11 @@ impl Words {
     /// What the writer says about the comments.
     pub(super) async fn read_fix(
         &self,
-        work: &Work,
+        saved: &SavedWork,
         given: Option<&Given>,
         answer: &Value,
     ) -> Reading {
+        let work = &saved.work;
         let Some(given) = given else {
             return no_answer("nobody knows what the agent was asked");
         };
@@ -247,7 +248,7 @@ impl Words {
         let note = head.and_then(|head| known.claims_note(head, &given.asked, &built.answers));
         built.notes.extend(note);
         let new_words = if given.is_about_words() {
-            match self.new_words(work, answer).await {
+            match self.new_words(saved, answer).await {
                 Ok(new) if is_worth_a_review(&given.words, &built, new.is_some()) => Some(new),
                 Ok(_) => {
                     let reasons = read.against_user.into_iter().map(|one| one.reason);

@@ -17,7 +17,7 @@ use super::words::{Briefing, Words, unread};
 use crate::domain::work::{FixOrder, Open, Settled, Spent, StepEnd, StepRecord, Work, Yield};
 use crate::ports::PrTexts;
 use crate::secrets::Hidden;
-use crate::store::{Note, NoteKind, StepLine, StepPart, StepResult};
+use crate::store::{Note, NoteKind, SavedWork, StepLine, StepPart, StepResult};
 
 const TEXTS: &str = "- `pull_request`: the title and the description of your pull request, as \
     people read them now.\n";
@@ -74,17 +74,22 @@ impl Words {
         }))
     }
 
-    /// What to keep of the description in this answer, if it is another one.
+    /// What to keep of the description in this answer, if people would read another one with it.
     pub(super) async fn new_words(
         &self,
-        work: &Work,
+        saved: &SavedWork,
         answer: &Value,
     ) -> Result<Option<Note>, Failure> {
-        let proof = self.book.notes(NoteKind::Proof, work.id).await;
+        let proof = self.book.notes(NoteKind::Proof, saved.work.id).await;
         let old = Saying::of(&proof.map_err(|error| unread(&error))?);
-        let new = Saying::read(answer).map(|new| new.with_older(&old));
-        let new = new.filter(|new| new.is_other_description(&old));
-        Ok(new.map(|new| new.note()))
+        let Some(new) = Saying::read(answer).map(|new| new.with_older(&old)) else {
+            return Ok(None);
+        };
+        let is_other = new.has_new_summary(&old) || {
+            let changes = self.changes_outside(saved, &new).await;
+            changes.unwrap_or_else(|| new.has_other_sections(&old))
+        };
+        Ok(is_other.then(|| new.note()))
     }
 }
 

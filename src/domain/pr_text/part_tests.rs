@@ -224,17 +224,11 @@ fn the_text_around_our_part_changes_only_if_it_is_ours() {
 }
 
 #[test]
-fn new_text_replaces_only_a_known_and_other_one() {
-    let before = with_part("Old.", "one");
-    let before = hash_around(&before);
-    let new = |text: &str| TextAround {
-        text: text.into(),
-        was: PartHash(None),
-    };
-    let was = |new: TextAround, before: Option<&PartHash>| {
-        new.instead_of(before).map(|around| around.was)
-    };
-    assert_eq!(was(new("New."), before.as_ref()), before);
-    assert_eq!(was(new("Old."), before.as_ref()), None);
-    assert_eq!(was(new("New."), None), None);
+fn a_text_has_the_same_hash_before_and_after_our_part_stands_there() {
+    for text in ["", "Old.", "Old.\n", "## Why\n\n- [ ] Tried\n", "<!-- open"] {
+        let whole = with_part(text, "one");
+        assert_eq!(hash_beside(text), hash_around(&whole), "{text}");
+        assert!(hash_beside(text).is_some());
+    }
+    assert_ne!(hash_beside("Old."), hash_beside("New."));
 }

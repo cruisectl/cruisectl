@@ -47,10 +47,10 @@ pub(crate) use confidential::{
 pub use left_out::left_out;
 pub use naming::{Naming, name};
 pub(in crate::domain) use ours::is_harmless;
-pub use ours::{PartFacts, our_part};
+pub use ours::{PartFacts, TextBeside, our_part};
 pub use part::{
-    PartMissing, add_part, describe_anew, hash_around, is_around_old, own_part, part_hash,
-    replace_part,
+    PartMissing, add_part, describe_anew, hash_around, hash_beside, is_around_old, own_part,
+    part_hash, replace_part,
 };
 pub use parts::has_parts;
 pub use private::{Places, Private, StoryNames, is_two_short_words};

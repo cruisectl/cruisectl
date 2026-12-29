@@ -302,6 +302,15 @@ impl LoopHands for World {
             self.truth().requests.push(request);
             self.truth().efforts.push(*effort);
         }
+        if let LoopDeed::Describe { pr, around, .. } = deed {
+            let mut truth = self.truth();
+            if let Some((from, to)) = truth.plan.late_edit.take() {
+                truth.edit(pr, from, to);
+            }
+            if around.is_some() && std::mem::take(&mut truth.plan.loses_words) {
+                return Err(PortError::NoAnswer("The connection broke off.".into()));
+            }
+        }
         let made = self.truth().make(me, deed);
         self.point().await;
         if self.loses_answer() {
@@ -345,6 +354,32 @@ impl Truth {
     pub fn pr(&mut self, id: &PrId) -> &mut FakePr {
         let mut prs = self.prs.iter_mut();
         prs.find(|pr| pr.id == *id).expect("a pull request")
+    }
+
+    /// The only pull request, if a test begins after its opening.
+    pub fn was_opened(&mut self) {
+        self.prs = vec![FakePr {
+            id: PrId {
+                repo: "shop/pay".into(),
+                number: 1,
+            },
+            by: ME.into(),
+            branch: String::new(),
+            title: String::new(),
+            state: State::Open,
+            body: String::new(),
+            part: None,
+            asked: Vec::new(),
+            is_edited: false,
+        }];
+    }
+
+    /// Somebody changes the description.
+    pub fn edit(&mut self, id: &PrId, from: &str, to: &str) {
+        let pr = self.pr(id);
+        assert!(pr.body.contains(from), "{}", pr.body);
+        pr.body = pr.body.replace(from, to);
+        pr.is_edited = true;
     }
 
     /// GitHub starts the check for titles.
