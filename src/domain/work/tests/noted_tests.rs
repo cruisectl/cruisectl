@@ -112,6 +112,11 @@ fn notes_are_refused_if_the_agent_can_do_nothing_about_them() {
     // Its folder isn't there yet.
     let new = wish(&until(queued(), Step::Folder), Wish::Pause).work;
     refuses(&new, &one, NotNoted::NotNow);
+    // Nothing is built yet, so no line there is about the work of an agent.
+    for step in [Step::Prepare, Step::Readiness, Step::Plan] {
+        let planned = wish(&until(queued(), step), Wish::Pause).work;
+        refuses(&planned, &one, NotNoted::NotNow);
+    }
 
     let most = u64::try_from(MOST_NOTED).expect("small");
     let many: Vec<Noted> = (0..most).map(noted_at).collect();

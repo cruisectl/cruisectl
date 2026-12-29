@@ -340,6 +340,8 @@ async fn notes_reach_the_agent_as_data_beside_the_text() {
         "may_not_fit": true,
     }]);
     assert_eq!(fix.data["line_comments"], expected);
+    let explains = fix.instructions.matches("- `line_comments`: ");
+    assert_eq!(explains.count(), 1, "{}", fix.instructions);
     assert_eq!(fix.data["orders"], json!(["Also for Visa"]));
     assert!(!fix.instructions.contains("Rename it"));
     // It was carried out and pushed, and nobody gets it again.
