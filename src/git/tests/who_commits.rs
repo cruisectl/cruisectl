@@ -420,3 +420,38 @@ async fn nothing_is_made_if_the_settings_of_the_last_folder_can_not_be_read() {
     let folder = story.world.create().await;
     assert_eq!(shown_in(&story, &folder).await, general, "no settings");
 }
+
+/// The last folder of the story could be in there, with an address of its own.
+#[tokio::test]
+async fn nothing_is_made_if_the_trash_can_hide_the_last_folder() {
+    let story = Story::new().await;
+    story.git(&["config", "user.email", STORY]);
+    let before = removed(&story).await;
+    let main = story.world.commit_of("remote", "main");
+    let trash = before.path.parent().expect("trash").to_path_buf();
+    let aside = trash.with_file_name("elsewhere");
+
+    fs::rename(&trash, &aside).expect("move");
+    fs::write(&trash, "no folder").expect("write");
+    let made = story.world.folders.create(BRANCH, &main).await;
+    let why = made.map(|made| made.folder).expect_err("the whole trash");
+    assert!(why.to_string().contains(&*trash.to_string_lossy()), "{why}");
+    fs::remove_file(&trash).expect("delete");
+    fs::rename(&aside, &trash).expect("move back");
+
+    let name = before.path.file_name().expect("name").to_string_lossy();
+    let (_, branch) = name.split_once('~').expect("two parts");
+    let damaged = trash.join(format!("soon~{branch}"));
+    fs::rename(&before.path, &damaged).expect("move");
+    let made = story.world.folders.create(BRANCH, &main).await;
+    let made = made.map(|made| made.folder);
+    assert_eq!(made, Err(GitError::UnknownName(damaged.clone())));
+    assert!(!story.folder.path().exists());
+
+    fs::rename(&damaged, &before.path).expect("move back");
+    fs::write(trash.join("notes.txt"), "of the user").expect("write");
+    fs::write(trash.join(format!("soon~other~{branch}")), "").expect("write");
+    let folder = story.world.create().await;
+    let who = shown_in(&story, &folder).await;
+    assert_eq!(who, Ok(format!("Robin <{STORY}>")), "others don't matter");
+}

@@ -115,6 +115,22 @@ async fn the_user_can_see_beforehand_which_address_the_commits_will_carry() {
     assert!(why.starts_with("Git doesn't know who you are."), "{why}");
 }
 
+/// The last folder could be in there, with an address of its own.
+#[tokio::test]
+async fn nobody_is_named_if_the_trash_can_not_be_read() {
+    let site = Site::new().await;
+    let trash = site.world.path("works/trash/shop/pay");
+    fs::create_dir_all(trash.parent().expect("parent")).expect("create");
+    let who = async || site.folders.who_commits("shop/pay", BRANCH).await;
+    let before = who().await;
+    assert!(before.is_ok(), "{before:?}");
+
+    fs::write(&trash, "no folder").expect("write");
+
+    let failure = who().await.expect_err("an unreadable trash");
+    assert!(failure.why.contains("trash/shop/pay"), "{}", failure.why);
+}
+
 /// What is in the form has to be what everybody will see, whoever makes the folder anew.
 #[tokio::test]
 async fn an_address_for_one_story_is_still_the_one_after_the_start() {
