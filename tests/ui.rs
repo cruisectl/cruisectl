@@ -88,6 +88,7 @@ mod ui {
     mod on_screen;
     mod opening;
     mod other_keys;
+    mod page_head;
     mod pauses;
     mod pipelines;
     mod planning;
@@ -100,6 +101,7 @@ mod ui {
     mod prepared_answers;
     mod prompt;
     mod proofs;
+    mod proposed_split;
     mod pull_requests;
     mod pushing;
     mod put_aside;

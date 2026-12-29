@@ -676,3 +676,23 @@ async fn a_plan_waits_until_the_list_can_be_looked_up() {
     assert_eq!(team.jobs().len(), 3);
     assert_eq!(list(&stage, id)[1], (AMEX.into(), settled("The list")));
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_story_is_built_without_checks_if_the_user_wants_none() {
+    let team = Team::new([Turn::plans(), Turn::builds("+form")]);
+    team.change_story(|story| story.criteria = texts(&[VISA, AMEX]));
+    let plan = with_message("PAY-1 Pay by card");
+    let stage = Stage::with_team(plan, settings(), Some(team.clone()));
+    stage.start().await;
+    let mut new = new_work(1);
+    new.beside.skips_checks = true;
+    let id = stage.works.add(new).await.expect("add");
+    until_built(&stage, id).await;
+
+    let jobs = team.jobs();
+    assert_eq!(jobs.len(), 2);
+    assert!(!is_asked(&jobs[0]));
+    assert!(jobs[1].data.get("agreed").is_none());
+    assert_eq!(team.judge_jobs().len(), 0);
+    assert_eq!(note(&stage, id), None);
+}

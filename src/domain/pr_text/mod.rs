@@ -41,9 +41,11 @@ mod title;
 pub use accepted::accepted;
 pub use code::{fits_as_reason, span};
 pub(crate) use confidential::{
-    all_without_secrets, code_without_secrets, shows_secret, without_names_of_homes,
+    Gaps, Hiding, all_code_without_secrets, all_without_secrets, code_without_secrets,
+    cut_before_hidden, is_changed, lines_without_keys, shows_secret, without_names_of_homes,
     without_secrets,
 };
+pub use keyless::{names_key, text_without_keys, title_without_keys};
 pub use left_out::left_out;
 pub use naming::{Naming, name};
 pub(in crate::domain) use ours::is_harmless;
@@ -53,12 +55,12 @@ pub use part::{
     part_hash, replace_part,
 };
 pub use parts::has_parts;
-pub use private::{Places, Private, StoryNames, is_two_short_words};
+pub use private::{Places, Private, StoryNames, UntoldKey, is_two_short_words};
 pub(crate) use private::{safe_words, without_home};
 pub use proven::{Criteria, Proven, proven};
 pub use reason::reason;
 pub use reviewed::{Reviewed, Shown, reviewed};
-pub use stricter::stricter;
+pub use stricter::{stricter, stricter_without_keys};
 pub use summary::{Count, SecondReview, SummaryFacts, TestsRun, summary};
 pub use template::{
     Filled, Filling, Section, Template, TemplateAt, choose_template, fill, find_template, headings,

@@ -28,6 +28,7 @@ const _: fn(Verdict, RunState, Link, PrState, RepoRight) = |verdict, run, link, 
     }
     match link {
         Link::Manual
+        | Link::Own
         | Link::Closes
         | Link::Branch
         | Link::Title

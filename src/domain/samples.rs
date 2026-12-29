@@ -16,6 +16,7 @@ mod pushing;
 mod replies;
 mod repo_check;
 mod report;
+mod secrets;
 mod settling;
 mod split;
 mod works;
@@ -28,6 +29,7 @@ pub use pushing::*;
 pub use replies::*;
 pub use repo_check::*;
 pub use report::*;
+pub use secrets::*;
 pub use split::*;
 pub use works::*;
 
