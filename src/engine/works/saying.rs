@@ -30,6 +30,15 @@ pub(super) const TASK: &str = "`pull_request`: what colleagues read about the wh
     that you leave out keeps the words from before. So if something there isn't true any more, \
     write it anew, or take it away with an empty `text`. Tick no boxes.\n\n";
 
+/// The agent hears of a key in the story, and could name it in a comment or a test.
+const KEYLESS: &str = "\n- Never write the key of the story or of another one into a file, a name in \
+    the code or a comment, since colleagues who read this repo must not see it.";
+
+/// What comes behind the rules for changing files.
+pub(super) fn keyless(hides_key: bool) -> &'static str {
+    if hides_key { KEYLESS } else { "" }
+}
+
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct Saying {
     pub title: Option<String>,

@@ -323,7 +323,7 @@ impl Words {
     }
 }
 
-pub(super) fn task(order: &Order, undo: &Undo) -> String {
+pub(super) fn task(order: &Order, undo: &Undo, hides_key: bool) -> String {
     let undo = undo.words();
     let task = if order.is_left_over {
         format!("{LEFT_OVER}\n\n{NO_ANSWERS}")
@@ -336,7 +336,7 @@ pub(super) fn task(order: &Order, undo: &Undo) -> String {
     let rules = if order.given.is_about_words() {
         String::new()
     } else {
-        format!("{RULES}\n\n")
+        format!("{RULES}{}\n\n", saying::keyless(hides_key))
     };
     format!(
         "{task}\n\n{rules}{}{}\n\n{CANNOT}{undo}",

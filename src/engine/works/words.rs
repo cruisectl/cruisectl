@@ -84,6 +84,8 @@ pub struct Means {
     pub turns: u32,
     /// The command for the tests.
     pub test: Option<String>,
+    /// Whether nobody may read the key of the story in the repo.
+    pub hides_key: bool,
 }
 
 pub struct Words {
@@ -406,14 +408,22 @@ fn takes_less(saved: &SavedWork) -> bool {
     saved.work.tidying.less == TakeLess::Due
 }
 
+/// What holds for each change of the files.
+#[derive(Clone, Copy)]
+struct How<'a> {
+    undo: &'a Undo,
+    hides_key: bool,
+}
+
 /// What to do in this step, and the form of the answer.
 fn order_of(
     saved: &SavedWork,
     step: Step,
     checks: plan::Checks,
     fix: Option<&fix::Order>,
-    undo: &Undo,
+    how: How<'_>,
 ) -> (String, Value) {
+    let How { undo, hides_key } = how;
     let is_tidy_up = saved.work.is_tidy_up();
     let is_dropped = saved.work.asks_nobody();
     if step == Step::Plan {
@@ -426,11 +436,11 @@ fn order_of(
     }
     let (task, shape) = match fix {
         None if takes_less(saved) => {
-            let task = build::task_of(&tidy_up::less(), undo);
+            let task = build::task_of(&tidy_up::less(), undo, hides_key);
             (task, build::shape())
         }
-        None => (build::task(undo), build::shape()),
-        Some(fix) => (fix::task(fix, undo), fix::shape()),
+        None => (build::task(undo, hides_key), build::shape()),
+        Some(fix) => (fix::task(fix, undo, hides_key), fix::shape()),
     };
     // The rules are about changing files.
     let is_about_words = fix.is_some_and(|fix| fix.words.is_some());
@@ -551,7 +561,11 @@ impl Words {
         if let Some(fix) = &fix {
             fix.add_to(&mut briefing, &self.hidden);
         }
-        let (mut task, shape) = order_of(saved, step, checks, fix.as_ref(), &wanted.undo);
+        let how = How {
+            undo: &wanted.undo,
+            hides_key: means.hides_key,
+        };
+        let (mut task, shape) = order_of(saved, step, checks, fix.as_ref(), how);
         // That task says it already.
         let is_said = (fix.as_ref()).is_some_and(|fix| fix.is_left_over || fix.words.is_some())
             || takes_less(saved);
