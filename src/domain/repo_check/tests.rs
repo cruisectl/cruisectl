@@ -488,7 +488,6 @@ fn only_a_known_end_counts_as_failed() {
             is_setup,
             how,
             output: String::new(),
-            failed_at: None,
             blocked: Vec::new(),
             is_memory_open: false,
             at: Timestamp::UNIX_EPOCH,

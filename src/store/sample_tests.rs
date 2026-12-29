@@ -12,6 +12,7 @@ use super::rules::tests::kept_comments;
 use super::works::tests::{notes, saved_ready, saved_works, step_lines, work_id};
 use super::*;
 use crate::domain::replies::Replies;
+use crate::domain::repo_check::LastRun;
 use crate::domain::samples::*;
 use crate::domain::work::WorkId;
 use crate::domain::*;
@@ -127,19 +128,15 @@ fn setup_answers() -> [SavedSetupAnswer; 3] {
     [taken, SavedSetupAnswer::new("shop/web", None), newer]
 }
 
-/// The second one has never had a setup. Older versions didn't know where the output says what
-/// failed.
-fn main_runs() -> [SavedMainRun; 3] {
-    let with = |repo, failed_at| {
-        let mut run = last_run();
-        for part in [&mut run.setup, &mut run.tests].into_iter().flatten() {
-            part.seen.failed_at = failed_at;
-        }
-        SavedMainRun::new(repo, r#"{"test":"npm test"}"#.into(), run)
+/// The second one has never had a setup.
+fn main_runs() -> [SavedMainRun; 2] {
+    let settings = r#"{"test":"npm test"}"#;
+    let first = SavedMainRun::new("Shop/Pay", settings.into(), last_run());
+    let run = LastRun {
+        setup: None,
+        ..last_run()
     };
-    let mut without = with("shop/web", None);
-    without.run.setup = None;
-    [with("Shop/Pay", None), without, with("shop/api", Some(0))]
+    [first, SavedMainRun::new("shop/web", settings.into(), run)]
 }
 
 pub(super) fn saved_hints() -> SavedSaid<ReviewHints> {

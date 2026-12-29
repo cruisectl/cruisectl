@@ -36,7 +36,6 @@ pub fn last_run(setup: Option<TestsEnd>, tests: Option<TestsEnd>) -> LastRun {
                 "the tests wrote this"
             }
             .into(),
-            failed_at: None,
             blocked: Vec::new(),
             is_memory_open: false,
             at: ago(60),
