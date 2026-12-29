@@ -110,6 +110,11 @@ async fn another_agent_reads_the_checks_before_the_story_is_built() {
     ]);
     assert_eq!(judge.data["checks"], checks);
     assert_eq!(judge.data["story"]["criteria"], json!([VISA, AMEX]));
+    let sparing = "Search the code for names before you open files";
+    let is_sparing = |job: &StepJob| job.instructions.contains(sparing);
+    // Whoever builds goes on in a conversation that knows the code.
+    let all = [plan, judge, build].map(is_sparing);
+    assert_eq!(all, [true, true, false]);
     // Else it can object to every test of something new.
     let nothing_yet = "Nothing of the story is built yet";
     assert!(judge.instructions.contains(nothing_yet));

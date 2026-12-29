@@ -405,6 +405,12 @@ fn takes_less(saved: &SavedWork) -> bool {
     saved.work.tidying.less == TakeLess::Due
 }
 
+/// For the steps that begin a conversation and only read. An agent sends all that it has read
+/// again with each call, so many small calls cost far more than a few.
+pub(super) const READ_LITTLE: &str = "Search the code for names before you open files, and read only \
+    the parts that matter. Ask for several at once if your tools can do that. Stop as soon as \
+    your answer is clear.";
+
 /// What holds for each change of the files.
 #[derive(Clone, Copy)]
 struct How<'a> {
