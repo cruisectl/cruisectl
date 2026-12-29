@@ -7,7 +7,6 @@ use cruisectl::domain::{Snapshot, Subject};
 use cruisectl::protocol::ActionOutcome;
 use cruisectl::ui::app::Effect;
 
-use super::lists::ago;
 use super::proofs::{a_run, a_test, overview_of, page, planned, proof};
 use super::support::*;
 use super::works_support::{asked_for, asked_once, id, one};
@@ -33,7 +32,7 @@ fn set(effects: &[Effect]) -> (u64, Way) {
     let UserWish::SetCheck { criterion, way } = what else {
         panic!("{what:?}");
     };
-    let expected = (id(1), ago(9), CriterionId::of(CRITERION));
+    let expected = (id(1), now(), CriterionId::of(CRITERION));
     assert_eq!((work, seen, criterion), expected);
     (ask, way)
 }
