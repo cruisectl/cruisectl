@@ -53,6 +53,7 @@ mod ui {
     mod first_tip;
     mod folder_changes;
     mod folder_notes;
+    mod folder_notes_to_agents;
     mod foot;
     mod form_guards;
     mod form_rows;

@@ -119,6 +119,11 @@ pub trait Form: Debug {
     /// What was read for [`FormStep::Look`].
     fn on_look(&mut self, _content: &Content) {}
 
+    /// What to ask about notes now that it has that. See [`FormStep::Draft`].
+    fn draft_after_look(&mut self) -> Option<DraftRequest> {
+        None
+    }
+
     /// What to read as soon as it opens. See [`FormStep::Look`].
     fn first_look(&self) -> Option<Subject> {
         None

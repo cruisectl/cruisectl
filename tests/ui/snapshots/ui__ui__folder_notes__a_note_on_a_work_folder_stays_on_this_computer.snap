@@ -6,10 +6,10 @@ expression: ui.text()
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  Note on "src/http/limit.rs", line 3
  pub struct RateLimit {
- It stays on this computer. Once there is a pull request, it waits there for your review.
+ It stays on this computer until you give it to the agent, or send your review once there is a pull
+ request.
 
  ❯ Markdown.
-
 
 
 
