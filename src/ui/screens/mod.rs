@@ -9,6 +9,7 @@ mod board;
 pub mod detail;
 pub mod dragging;
 pub mod failure;
+pub mod half_merge;
 pub(super) mod help;
 mod list;
 mod log;

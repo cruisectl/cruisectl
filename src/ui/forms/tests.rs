@@ -14,6 +14,7 @@ fn at(tab: Tab) -> Place {
         seen: None,
         said: None,
         proof: None,
+        merge: None,
     }
 }
 

@@ -397,7 +397,7 @@ impl App {
 fn is_presentation(file: &NewFile) -> bool {
     match &file.about {
         FileAbout::Slides(slides) => slides.format == SlidesFormat::PowerPoint,
-        FileAbout::Report { .. } => false,
+        FileAbout::Report { .. } | FileAbout::ReportText { .. } => false,
     }
 }
 

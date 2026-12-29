@@ -237,6 +237,11 @@ pub trait GitHub: Send + Sync {
         Err(PortError::Refused("This is not available here.".into()))
     }
 
+    /// Where its pages are, such as `https://github.com`. `None` if nobody knows.
+    fn site(&self) -> Option<String> {
+        None
+    }
+
     /// The user logged in or out, or changed the settings, so the next call needs
     /// the login that is there now.
     fn login_changed(&self) {}

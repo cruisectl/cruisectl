@@ -14,6 +14,8 @@ use crate::ui::theme::Theme;
 const UNKNOWN: &str = "unknown";
 const TOO_FEW: &str = "too few to compare";
 const COMPARED: &str = "the middle one of each: rounds, cost, work";
+/// Explains the numbers in brackets behind the figures.
+const HOW_MANY: &str = " (how many known)";
 const HOUR: u64 = 60 * 60;
 const DAY: u64 = 24 * HOUR;
 /// In millionths of a dollar.
@@ -24,6 +26,8 @@ pub(super) struct Row {
     name: String,
     value: String,
     note: String,
+    /// The figures that are compared with those of others.
+    below: Option<String>,
 }
 
 impl Entry for Row {
@@ -38,7 +42,13 @@ impl Entry for Row {
     }
 
     fn texts(&self) -> Vec<&str> {
-        vec![&self.name, &self.value, &self.note]
+        let below = self.below.as_deref();
+        let texts = [self.name.as_str(), &self.value, &self.note];
+        texts.into_iter().chain(below).collect()
+    }
+
+    fn below(&self) -> Option<&str> {
+        self.below.as_deref()
     }
 }
 
@@ -57,6 +67,7 @@ impl Row {
             name: name.into(),
             value,
             note: note.into(),
+            below: None,
         }
     }
 }
@@ -193,6 +204,7 @@ fn reasons(of: &Figures) -> Group<Row> {
             name: why(reason.kind).into(),
             value: count(reason.works, "work", "works"),
             note: times.unwrap_or_default(),
+            below: None,
         }
     };
     let has_reasons = !of.reasons.is_empty();
@@ -235,70 +247,91 @@ pub(super) fn repos(all: &[(String, Figures)]) -> Option<Group<Row>> {
     side_by_side("Repos", rows.collect())
 }
 
+/// The figures stand below each row, since all of them next to it only fit into a wide window.
 fn side_by_side(name: &str, all: Vec<(NumberRow, String, &Figures)>) -> Option<Group<Row>> {
-    let parts: Vec<Option<[String; 4]>> = all.iter().map(|(.., of)| parts(of)).collect();
-    let is_compared = parts.iter().any(Option::is_some);
-    let mut widths = [0; 4];
-    for (index, part) in parts.iter().flatten().flat_map(|x| x.iter().enumerate()) {
-        widths[index] = width(part).max(widths[index]);
+    let compared = |of: &&Figures| !of.are_few();
+    let mut widths = [0; 3];
+    let mut note = "";
+    let mut has_unknown = false;
+    for of in all.iter().map(|(.., of)| *of).filter(compared) {
+        for (width_of, part) in widths.iter_mut().zip(middles(of)) {
+            *width_of = width(&part).max(*width_of);
+        }
+        note = COMPARED;
+        has_unknown |= [of.rounds, of.price, of.worked].iter().any(is_partly_known);
     }
-    let rows = all.into_iter().zip(parts).map(|((id, name, of), parts)| {
-        let note = parts.map(|parts| {
-            let parts = parts.iter().zip(widths);
-            let parts: Vec<String> = parts.map(|(part, width)| pad(part, width)).collect();
+    let how_many = if has_unknown { HOW_MANY } else { "" };
+    let rows = all.into_iter().map(|(id, name, of)| {
+        let is_compared = compared(&of);
+        let below = is_compared.then(|| {
+            let parts = middles(of).into_iter().zip(widths);
+            let parts: Vec<String> = parts.map(|(part, width)| pad(&part, width)).collect();
             parts.join("  ").trim_end().to_owned()
         });
         Row {
             id,
             name,
             value: format!("{} finished", of.finished),
-            note: note.unwrap_or_else(|| TOO_FEW.into()),
+            note: if is_compared {
+                needed(of.needed_me)
+            } else {
+                TOO_FEW.into()
+            },
+            below,
         }
     });
     let entries: Vec<Row> = rows.collect();
     (!entries.is_empty()).then(|| Group {
         name: name.into(),
-        note: if is_compared { COMPARED } else { "" }.into(),
+        note: format!("{note}{how_many}"),
         entries,
         empty: "",
     })
 }
 
-/// What can be compared with others. `None` if there are too few for all of it.
-fn parts(of: &Figures) -> Option<[String; 4]> {
+/// Whether its figure says of how many it is known.
+fn is_partly_known(of: &Middle) -> bool {
+    !of.are_few() && of.unknown > 0
+}
+
+fn needed(of: Share) -> String {
+    let known = of.yes + of.no;
     if of.are_few() {
-        return None;
-    }
-    let needed = of.needed_me;
-    let known = needed.yes + needed.no;
-    let needed = if needed.are_few() {
         format!("needed you: {known} known")
     } else {
-        format!("{} of {known} needed you", needed.yes)
-    };
+        format!("{} of {known} needed you", of.yes)
+    }
+}
+
+/// Rounds, cost and work, short enough for one line of a small window.
+fn middles(of: &Figures) -> [String; 3] {
     let middle = |name: &str, of: Middle, unit: Unit| {
         if of.are_few() {
             return format!("{name}: {} known", of.known);
         }
-        let (value, _) = middle_of(of, unit, true);
+        // "At least" is true for the lower one of the two, and the higher one adds nothing.
+        let between = of.between.map(|(low, high)| {
+            let high = if of.at_least > 0 { low } else { high };
+            (low, high)
+        });
+        let (value, _) = middle_of(Middle { between, ..of }, unit, true);
         let value = match (name, value.as_str()) {
             (_, UNKNOWN) => format!("{name} {UNKNOWN}"),
-            ("rounds", "1") => "1 round".into(),
+            ("rounds", "1" | "at least 1") => format!("{value} round"),
             ("rounds", _) => format!("{value} rounds"),
             _ => value,
         };
-        if of.unknown > 0 {
-            format!("{value} ({} known)", of.known)
+        if is_partly_known(&of) {
+            format!("{value} ({})", of.known)
         } else {
             value
         }
     };
-    Some([
-        needed,
+    [
         middle("rounds", of.rounds, ROUNDS),
         middle("cost", of.price, PRICE),
         middle("work", of.worked, TIME),
-    ])
+    ]
 }
 
 /// With what to say about those that nobody knows.

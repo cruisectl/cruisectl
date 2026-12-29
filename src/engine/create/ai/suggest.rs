@@ -44,6 +44,7 @@ pub(in crate::engine) enum LookKind {
     Hints,
     Replies,
     Split,
+    Report,
 }
 
 /// What a search needs before the AI gets anything.
