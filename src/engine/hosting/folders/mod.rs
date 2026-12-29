@@ -5,6 +5,7 @@
 //! a question, and by then nothing has changed.
 
 mod beside;
+mod changes;
 mod failure;
 mod finished;
 mod half_merge;
@@ -35,6 +36,8 @@ use jiff::Timestamp;
 use tokio_util::sync::CancellationToken;
 
 pub(super) use self::beside::Beside;
+pub(in crate::engine) use self::changes::ChangedFolders;
+pub(super) use self::changes::FolderPlace;
 use self::failure::{failed, question};
 pub(super) use self::finished::REST;
 pub(in crate::engine) use self::finished::{FinishedFolders, MadeFolder};

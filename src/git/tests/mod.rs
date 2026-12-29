@@ -6,6 +6,7 @@ mod agreed_losses;
 mod around;
 mod attacks;
 mod back;
+mod changes_now;
 mod commit;
 mod compare;
 mod copy;

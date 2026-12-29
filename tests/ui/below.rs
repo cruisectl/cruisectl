@@ -65,7 +65,7 @@ fn a_question_leaves_the_row_that_it_is_about_in_view() {
 #[test]
 fn the_cursor_stands_on_the_answer_that_changes_nothing() {
     let mut ui = asking();
-    assert!(ui.shows("❯ No"), "{}", ui.text());
+    assert!(ui.shows("❯ Not now"), "{}", ui.text());
     assert_snapshot!("below_question_80x24", ui.text());
     assert_eq!(ui.key(ENTER), []);
     assert!(!ui.shows("Question 1?"), "{}", ui.text());
@@ -76,12 +76,12 @@ fn the_arrows_choose_an_answer_and_enter_gives_it() {
     for (down, up) in [(DOWN, UP), (KeyCode::Char('j'), KeyCode::Char('k'))] {
         let mut ui = asking();
         ui.key(down);
-        assert!(ui.shows("❯ Yes"), "{}", ui.text());
+        assert!(ui.shows("❯ Move the story"), "{}", ui.text());
         // There is nothing behind the last one.
         ui.key(down);
-        assert!(ui.shows("❯ Yes"), "{}", ui.text());
+        assert!(ui.shows("❯ Move the story"), "{}", ui.text());
         ui.key(up);
-        assert!(ui.shows("❯ No"), "{}", ui.text());
+        assert!(ui.shows("❯ Not now"), "{}", ui.text());
         ui.key(down);
         assert_eq!(ui.key(ENTER), yes());
     }
@@ -103,7 +103,7 @@ fn keys_for_the_list_behind_a_new_question_give_no_yes() {
         let mut ui = asking();
         for at in [50, 200, 350] {
             ui.key_after(at, down);
-            assert!(ui.shows("❯ No"), "{}", ui.text());
+            assert!(ui.shows("❯ Not now"), "{}", ui.text());
             assert!(ui.shows("! That key came too soon."), "{}", ui.text());
         }
         // Each of them starts the wait again.
@@ -131,16 +131,16 @@ fn a_held_enter_does_not_close_a_question_that_nobody_has_read() {
 fn a_click_waits_when_the_answers_have_just_moved() {
     for words in [1, 20, 30] {
         let mut ui = asking();
-        let no = ui.place_of("❯ No");
-        let first = ui.place_of("Yes");
+        let no = ui.place_of("❯ Not now");
+        let first = ui.place_of("Move the story");
         ui.app.on_message(failed(2, &"word ".repeat(words)));
         ui.buffer_at(now() + Duration::from_millis(1950));
-        let has_moved = ui.place_of("Yes") != first;
+        let has_moved = ui.place_of("Move the story") != first;
         assert_eq!(ui.blind_mouse(LEFT, no, 2000), []);
         assert_eq!(ui.shows("Question 1?"), has_moved, "{}", ui.text());
         if has_moved {
             assert!(ui.shows("! That click came too soon."), "{}", ui.text());
-            let place = ui.place_of("Yes");
+            let place = ui.place_of("Move the story");
             assert_eq!(ui.blind_mouse(LEFT, place, 2400), yes());
         }
     }
@@ -150,8 +150,8 @@ fn a_click_waits_when_the_answers_have_just_moved() {
 fn only_the_word_and_the_key_of_an_answer_can_be_clicked() {
     let mut ui = asking();
     ui.size = (160, 45);
-    let (x, y) = ui.place_of("Yes");
-    for column in [x + 3, 40, 87, 90, 150] {
+    let (x, y) = ui.place_of("Move the story");
+    for column in [x + 14, 40, 87, 90, 150] {
         assert_eq!(ui.mouse(LEFT, (column, y)), [], "{column}");
     }
     let key = ui.lines()[usize::from(y)].rfind('y').expect("its key");
@@ -159,7 +159,7 @@ fn only_the_word_and_the_key_of_an_answer_can_be_clicked() {
     assert_eq!(ui.mouse(LEFT, (key, y)), yes());
 
     let mut ui = asking();
-    let (x, y) = ui.place_of("Yes");
+    let (x, y) = ui.place_of("Move the story");
     assert_eq!(ui.mouse(LEFT, (x + 2, y)), yes());
 }
 
@@ -168,13 +168,13 @@ fn only_the_word_and_the_key_of_an_answer_can_be_clicked() {
 fn no_answer_takes_the_place_of_another_once_all_was_read() {
     let mut ui = long(2, 40);
     let place = |ui: &Ui, text: &str| ui.place_of(text);
-    let before = [place(&ui, "No "), place(&ui, "Skip")];
+    let before = [place(&ui, "Not now"), place(&ui, "Skip")];
     for _ in 0..40 {
         ui.blind_mouse(MouseEventKind::ScrollDown, before[0], 1000);
         ui.buffer();
     }
-    assert!(ui.shows("Yes"), "{}", ui.text());
-    assert_eq!([place(&ui, "No "), place(&ui, "Skip")], before);
+    assert!(ui.shows("Undo  "), "{}", ui.text());
+    assert_eq!([place(&ui, "Not now"), place(&ui, "Skip")], before);
 }
 
 #[test]
@@ -183,7 +183,11 @@ fn a_question_that_comes_next_starts_at_the_harmless_answer_again() {
     ui.app.on_message(asks(2));
     ui.key(DOWN);
     ui.key(ENTER);
-    assert!(ui.shows("Question 2?") && ui.shows("❯ No"), "{}", ui.text());
+    assert!(
+        ui.shows("Question 2?") && ui.shows("❯ Not now"),
+        "{}",
+        ui.text()
+    );
 }
 
 #[test]
@@ -192,7 +196,7 @@ fn a_screen_reader_gets_the_question_first_and_then_each_answer() {
     ui.buffer();
     let place = |ui: &Ui| ui.app.chosen_place().map(|place| place.y);
     assert_eq!(place(&ui), Some(row_of(&ui, "Question 1?")));
-    for (key, answer) in [(DOWN, "❯ Yes"), (UP, "❯ No")] {
+    for (key, answer) in [(DOWN, "❯ Move the story"), (UP, "❯ Not now")] {
         ui.key(key);
         ui.buffer();
         assert_eq!(place(&ui), Some(row_of(&ui, answer)));
@@ -202,7 +206,7 @@ fn a_screen_reader_gets_the_question_first_and_then_each_answer() {
 #[test]
 fn a_long_question_is_read_to_its_end_before_the_arrows_choose() {
     let mut ui = long(1, 40);
-    assert!(!ui.shows("Yes"), "{}", ui.text());
+    assert!(!ui.shows("Move the story  "), "{}", ui.text());
     assert!(ui.shows("Down Read on"), "{}", ui.text());
     let mut at = 1000;
     // As fast as a key that is held down, and longer than there are rows.
@@ -211,13 +215,17 @@ fn a_long_question_is_read_to_its_end_before_the_arrows_choose() {
         ui.key_after(at, DOWN);
     }
     assert!(ui.shows("Row 40."), "{}", ui.text());
-    assert!(ui.shows("❯ No"), "it went on: {}", ui.text());
+    assert!(ui.shows("❯ Not now"), "it went on: {}", ui.text());
     assert!(ui.shows("Press Down again."), "{}", ui.text());
     ui.key_after(at + 400, DOWN);
-    assert!(ui.shows("❯ Yes"), "{}", ui.text());
+    assert!(ui.shows("❯ Move the story"), "{}", ui.text());
 
     ui.key_after(at + 500, UP);
-    assert!(ui.shows("❯ No") && ui.shows("Row 40."), "{}", ui.text());
+    assert!(
+        ui.shows("❯ Not now") && ui.shows("Row 40."),
+        "{}",
+        ui.text()
+    );
     assert!(ui.shows("Up Back up"), "{}", ui.text());
     ui.key_after(at + 600, UP);
     assert!(!ui.shows("Row 40."), "{}", ui.text());
@@ -233,7 +241,11 @@ fn a_key_held_down_on_the_last_row_does_not_go_on_to_a_yes() {
     }
     for at in [5000, 5600, 5630, 5660, 6050] {
         ui.key_after(at, DOWN);
-        assert!(ui.shows("Row 40.") && ui.shows("❯ No"), "{}", ui.text());
+        assert!(
+            ui.shows("Row 40.") && ui.shows("❯ Not now"),
+            "{}",
+            ui.text()
+        );
     }
 }
 
@@ -248,8 +260,8 @@ fn a_screen_reader_goes_back_to_the_text_when_that_moves() {
         ui.app.chosen_place().map(|place| place.y)
     };
     for (at, key, text) in [
-        (10_000, DOWN, "❯ Yes"),
-        (11_000, UP, "❯ No"),
+        (10_000, DOWN, "❯ Move the story"),
+        (11_000, UP, "❯ Not now"),
         (12_000, UP, "Row 2"),
     ] {
         ui.key_after(at, key);
@@ -289,7 +301,7 @@ fn a_question_takes_no_more_rows_than_it_needs_and_no_more_than_there_are() {
     let too_many = long(1, 40);
     let title = |ui: &Ui| row_of(ui, "━ Please confirm");
     assert!(title(&short) > 14, "{}", short.text());
-    assert!(many.shows("Row 1.") && many.shows("Row 12.") && many.shows("Yes"));
+    assert!(many.shows("Row 1.") && many.shows("Row 12.") && many.shows("Move the story"));
     assert_eq!(title(&too_many), 2, "{}", too_many.text());
 }
 
@@ -305,7 +317,7 @@ fn a_wide_window_makes_no_row_longer_than_people_like_to_read() {
     let longest = rows.map(|line| line.trim().chars().count()).max();
     assert!(longest.is_some_and(|longest| (70..=90).contains(&longest)));
     // A key far from its answer would be hard to find.
-    let yes = lines.iter().find(|line| line.contains("Yes"));
+    let yes = lines.iter().find(|line| line.contains("Move the story"));
     assert!(yes.is_some_and(|line| line.trim_end().chars().count() <= 92));
 }
 

@@ -20,9 +20,9 @@ expression: ui.text()
    A long line of text about this.
    A long line of text about this.
    A long line of text about this.
-   Read to the end, then you can say yes.
- ❯ No                                                                         n
+   Read to the end, then you can choose “Move the story”.
+ ❯ Not now                                                                    n
 
- Down Read on   Enter Choose   Esc No
+ Down Read on   Enter Choose   Esc Not now
 
                                                                 synced just now
