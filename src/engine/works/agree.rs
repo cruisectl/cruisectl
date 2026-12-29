@@ -41,8 +41,9 @@ const JUDGE_TASK: &str = "Say for each check whether it shows that its criterion
     there yet. Your answer has:\n\
     - `checks`: exactly one entry for each one in `checks`, with its `number`. `objection` is \
     `null` if the check is good enough. Otherwise it says in one or two sentences why it isn't: for \
-    example, it could pass although the criterion isn't met, it only shows a part of it, there is \
-    no such run, or a person is asked to look at something that a test can show. Only `null` means \
+    example, it could pass although the criterion isn't met, it only shows a part of it, it \
+    leaves out a place that its criterion is about and that no other check covers, there is no \
+    such run, or a person is asked to look at something that a test can show. Only `null` means \
     yes. Any text is an objection, also `\"ok\"`.\n\
     You are asked only once, and the other agent has to answer each objection. So leave out taste, \
     and don't object because you would do it in another way. The user can have told it to leave out \

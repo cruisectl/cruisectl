@@ -47,11 +47,14 @@ mod pasting;
 mod pauses;
 mod possible;
 mod posts;
+mod prepared_answers;
+mod put_aside;
 mod questions;
 mod reading;
 mod ready;
 mod ready_many;
 mod reports;
+mod repos;
 mod review_hints;
 mod right_click;
 mod shown;
@@ -67,6 +70,7 @@ mod stopping;
 mod subject;
 mod telling;
 mod terminals;
+mod tip;
 mod together;
 mod typed;
 mod undoing;
@@ -80,6 +84,7 @@ pub(super) use choices::list::List;
 pub(super) use hints::{Hint, place};
 pub use panes::Outer;
 pub(super) use posts::{unsent_heading, unsent_stage};
+pub use tip::FirstSetup;
 
 pub use super::saving::{FileAbout, NewFile, SavedFile, SavedGaps, SlidesFormat, SlidesInFile};
 
@@ -279,6 +284,8 @@ pub struct App {
     offer: RestartOffer,
     /// What the engine hasn't answered about works of agents.
     works_asked: Vec<works::Asked>,
+    /// What it hasn't answered about work that was put aside.
+    saved_work: put_aside::AsideWishes,
     /// What the engine hasn't answered about new stories.
     asked: Vec<new_story::Asked>,
     /// What it hasn't answered about sprints.
@@ -295,6 +302,7 @@ pub struct App {
     /// The host name of Jira.
     site: Option<String>,
     reports: reports::Reports,
+    repos: repos::ReposAsked,
     /// How often the user asked to draw everything anew.
     redraws: usize,
     /// Whether the last frame had no room for anything but a hint.
@@ -372,6 +380,7 @@ impl App {
             works_news: WorksNews::Known,
             offer: RestartOffer::Nothing,
             works_asked: Vec::new(),
+            saved_work: put_aside::AsideWishes::default(),
             asked: Vec::new(),
             sprints_asked: Vec::new(),
             agents: start_agent::Agents::default(),
@@ -382,6 +391,7 @@ impl App {
             posts: posts::Posts::default(),
             site: None,
             reports: reports::Reports::default(),
+            repos: repos::ReposAsked::default(),
             redraws: 0,
             too_small: Cell::new(false),
             covered: Cell::new(Rect::ZERO),
@@ -546,6 +556,8 @@ impl App {
             ToUi::Draft { ask, answer } => self.on_draft(ask, &answer),
             ToUi::Look { ask, answer, .. } => self.on_look(ask, answer),
             ToUi::File { ask, answer } => self.on_file(ask, answer),
+            ToUi::PutBack { ask, answer } => self.on_put_back(ask, answer),
+            ToUi::DeleteAside { ask, answer } => self.on_aside_deletion(ask, answer),
             ToUi::News {
                 text,
                 account,

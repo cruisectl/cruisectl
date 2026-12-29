@@ -1,0 +1,28 @@
+---
+source: tests/ui/repos.rs
+expression: ui.text()
+---
+ My work 6  Board  Backlog  Pipelines  Agents 2  Log [Repos]        4 days left
+────────────────────────────────────────────────────────────────────────────────
+ shop/billing-api
+   ✓ Sandbox                   Fine
+   ✓ Guide for agents          Fine
+   ✓ Setup command             Fine
+   ✓ Test command              Fine
+ ❯ ! Tests on the main branch  Gap
+   ✓ Required checks           Fine
+   ○ Protected main branch     Hint
+
+ Tests on the main branch
+ Why       If the tests don't pass in the sandbox before an agent has changed
+           anything, it looks for a mistake that isn't its own.
+ Next      The tests fail on the main branch. Look at what they wrote. If a
+           program is missing, add its folder to tools in your settings. If a
+           server is, add it to package_servers.
+ Last run  20h ago, on commit 4f06d3a: setup passed after 21s, tests failed
+           with exit code 101 after 1m 34s.
+           ! rates.example.com isn't on the list of allowed hosts
+ A larger window shows more.
+ │  test result: FAILED. 213 passed; 1 failed
+
+ Esc Back   y Copy the output   r Run the tests   Space Menu   ? Keys

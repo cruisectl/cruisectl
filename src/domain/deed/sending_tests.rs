@@ -169,7 +169,7 @@ fn a_work_that_is_not_done_needs_the_word() {
         ),
         (
             held(Hold::Weakened(vec![WeakId("w".into())])),
-            "It has a question for you: 1 check was weakened.",
+            "It has a question for you: 1 change may weaken the checks.",
         ),
         (rounds, "Rename x"),
         (paused, "You have paused it."),

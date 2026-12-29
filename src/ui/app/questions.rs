@@ -17,6 +17,7 @@ use super::keys::is_plain;
 use super::new_story::Yes;
 use super::pasted::Texts;
 use super::posts::PostYes;
+use super::put_aside::AsideWish;
 use super::shown::{Shown, TOO_SOON};
 use super::sprints;
 use super::stopping::Unsaved;
@@ -90,6 +91,8 @@ pub(super) enum Answer {
     DropWords,
     /// Tell this to a work of an agent.
     Tell(Box<WorkRequest>),
+    /// Do this with work that was put aside.
+    Aside(Box<AsideWish>),
     /// This is on GitHub. A no says that it isn't.
     Seen(Box<Doubt>),
 }
@@ -483,10 +486,10 @@ impl Question {
             } else {
                 self.why_not(event, now)
             };
-            // Whoever goes on with what they did before never gets to a yes. The letter of
-            // an answer is meant for this question more often.
-            let is_letter = event.code != KeyCode::Enter && self.is_answer(event);
-            if !is_letter {
+            // Whoever goes on with what they did before never gets to an answer. Only `y` is
+            // meant for this question more often: the others also undo, go to the next match
+            // or go back.
+            if !is_plain(event, 'y') {
                 self.shown.wait_again(now);
             }
             self.unheard = Some(why);
@@ -531,6 +534,10 @@ impl Question {
             }
             None => self.scroll_up(),
         }
+    }
+
+    pub fn wait_again(&self, now: Timestamp) {
+        self.shown.wait_again(now);
     }
 
     pub fn on_early_click(&mut self) {

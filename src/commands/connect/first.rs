@@ -80,13 +80,14 @@ pub(in crate::commands) fn offer(
         Err(error) => return Err(error.to_string()),
     };
     let now = Now::read(context)?;
-    if now.has_board() || now.has_issues {
+    if now.has_stories() {
         // Another window was faster.
         return Ok(Offered::Asked);
     }
     if matches!(wish, FirstWish::ShowIssues) {
         if now.account.is_none() {
-            issues::set_up(context, &now, !now.has_repos)?;
+            let reached = issues::set_up(context, &now, !now.has_repos)?;
+            context.follows_first_setup = reached.has_work();
         }
         return Ok(Offered::Asked);
     }
@@ -95,6 +96,7 @@ pub(in crate::commands) fn offer(
     if !now.has_repos && context.has_guide() {
         set_up_repos(context, &reached)?;
     }
+    context.follows_first_setup = reached.has_work();
     Ok(Offered::Asked)
 }
 

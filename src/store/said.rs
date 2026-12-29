@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{Loaded, Store, StoreError};
 use crate::domain::replies::Replies;
-use crate::domain::{AboutPr, PrId, ReviewHints};
+use crate::domain::{AboutPr, PrId, ProposedSplit, ReviewHints};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SavedSaid<T> {
@@ -36,9 +36,17 @@ impl Said for Replies {
     ];
 }
 
+impl Said for ProposedSplit {
+    const TABLE: &'static str = "proposed_splits";
+    const NAMES: [&'static str; 2] = [
+        "proposal to split a pull request",
+        "proposals to split pull requests",
+    ];
+}
+
 /// They have words of GitHub and are about a login of both services, so they go with either
 /// of them.
-pub(super) const SAID: [&str; 2] = [ReviewHints::TABLE, Replies::TABLE];
+pub(super) const SAID: [&str; 3] = [ReviewHints::TABLE, Replies::TABLE, ProposedSplit::TABLE];
 
 impl Store {
     /// Only the last one of each pull request is kept.

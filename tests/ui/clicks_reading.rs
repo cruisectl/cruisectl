@@ -246,7 +246,7 @@ fn a_command_in_the_help_can_be_clicked() {
 #[test]
 fn a_command_of_two_words_in_the_help_can_be_clicked() {
     let mut ui = Ui::demo();
-    ui.size = (160, 50);
+    ui.size = (160, 52);
     let mut typed = Ui::demo();
     typed.size = ui.size;
     ui.keys("?");

@@ -9,7 +9,8 @@ use cruisectl::demo;
 use cruisectl::domain::*;
 use cruisectl::engine::Engine;
 use cruisectl::ports::{
-    Ask, Fetched, Jira, PortError, Ports, RankMove, Refusal, SprintMove, StatusMove, Unplanned,
+    Ask, Fetched, Jira, PortError, Ports, RankMove, Refusal, SprintMove, StatusMove, StoryMoved,
+    Unplanned,
 };
 use cruisectl::protocol::{ActionOutcome, ToEngine, ToUi};
 use cruisectl::store::Store;
@@ -41,7 +42,7 @@ impl Jira for SlowJira {
         self.0.details(key, known).await
     }
 
-    async fn move_story(&self, change: &StatusMove) -> Result<Status, PortError> {
+    async fn move_story(&self, change: &StatusMove) -> Result<StoryMoved, PortError> {
         slowly(self.0.move_story(change)).await
     }
 

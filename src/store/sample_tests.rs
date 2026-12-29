@@ -17,7 +17,7 @@ use crate::domain::samples::*;
 use crate::domain::work::WorkId;
 use crate::domain::*;
 
-const SAMPLES: [&str; 16] = [
+const SAMPLES: [&str; 17] = [
     include_str!("sample_v1.json"),
     include_str!("sample_v2.json"),
     include_str!("sample_v3.json"),
@@ -34,6 +34,7 @@ const SAMPLES: [&str; 16] = [
     include_str!("sample_v14.json"),
     include_str!("sample_v15.json"),
     include_str!("sample_v16.json"),
+    include_str!("sample_v17.json"),
 ];
 
 const WHAT_TO_DO: &str = "Rows from an earlier version can no longer be read. \
@@ -86,7 +87,8 @@ fn current() -> Value {
         "review_draft": drafts(),
         "last_look": [last_look()],
         "review_hints": all_hints(),
-        "prepared_replies": [saved_replies()],
+        "prepared_replies": all_replies(),
+        "proposed_splits": [saved_split()],
         "deed": saved_deeds(),
         "action_log": log_of(SAMPLES.len()),
         "own_session": saved_sessions(),
@@ -109,6 +111,11 @@ fn current() -> Value {
 
 fn all_hints() -> [SavedSaid<ReviewHints>; 2] {
     [saved_hints(), saved_said(hints_with_lines())]
+}
+
+/// Older versions knew nothing of answers that were put away.
+fn all_replies() -> [SavedSaid<Replies>; 2] {
+    [saved_replies(), saved_said(replies_put_away())]
 }
 
 fn setup_answers() -> [SavedSetupAnswer; 3] {
@@ -136,6 +143,10 @@ pub(super) fn saved_hints() -> SavedSaid<ReviewHints> {
 
 pub(super) fn saved_replies() -> SavedSaid<Replies> {
     saved_said(known_replies())
+}
+
+pub(super) fn saved_split() -> SavedSaid<ProposedSplit> {
+    saved_said(known_split())
 }
 
 fn saved_said<T>(told: AboutPr<T>) -> SavedSaid<T> {
@@ -300,13 +311,9 @@ fn database(path: &Path, version: usize, sample: &Value) {
                     let sql = "INSERT INTO last_looks VALUES ('shop/pay', ?1, ?2)";
                     store.conn.execute(sql, [&id, &json])
                 }
-                "review_hints" => {
-                    let sql = "INSERT INTO review_hints VALUES ('shop/pay', ?1, ?2)";
-                    store.conn.execute(sql, [&id, &json])
-                }
-                "prepared_replies" => {
-                    let sql = "INSERT INTO prepared_replies VALUES ('shop/pay', ?1, ?2)";
-                    store.conn.execute(sql, [&id, &json])
+                "review_hints" | "prepared_replies" | "proposed_splits" => {
+                    let sql = format!("INSERT INTO {kind} VALUES ('shop/pay', ?1, ?2)");
+                    store.conn.execute(&sql, [&id, &json])
                 }
                 "review_draft" => {
                     let sql = "INSERT INTO review_drafts VALUES ('shop/pay', ?1, ?2)";
@@ -447,10 +454,9 @@ fn rows_of_every_version_can_be_read() {
         let hints = store.said::<ReviewHints>();
         assert_keeps(&hints, sample.known(&all_hints(), "review_hints"));
         let replies = store.said::<Replies>();
-        assert_keeps(
-            &replies,
-            sample.known(&[saved_replies()], "prepared_replies"),
-        );
+        assert_keeps(&replies, sample.known(&all_replies(), "prepared_replies"));
+        let splits = store.said::<ProposedSplit>();
+        assert_keeps(&splits, sample.known(&[saved_split()], "proposed_splits"));
         assert_keeps(&store.works(), sample.known(&saved_works(), "work"));
         let steps = store.work_steps(work_id(1));
         assert_keeps(&steps, sample.known(&step_lines(), "work_step"));
