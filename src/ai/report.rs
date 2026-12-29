@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use self::claims::has_only_claims_of;
+pub(super) use self::claims::has_only_claims_of;
 use super::tidy::tidy_line;
 use super::{Field, Job, Shape, start};
 use crate::clean::cut_with;
@@ -104,7 +104,7 @@ pub fn whole_texts_of_report(page: &PageToTell) -> Vec<(String, Vec<String>)> {
 }
 
 /// Whatever field it is in, so that a new one can't be forgotten.
-fn for_each_text(data: &Value, see: &mut impl FnMut(&str)) {
+pub(super) fn for_each_text(data: &Value, see: &mut impl FnMut(&str)) {
     match data {
         Value::String(text) => see(text),
         Value::Array(all) => all.iter().for_each(|one| for_each_text(one, see)),
@@ -221,7 +221,7 @@ fn read(said: &SaidSentence, entries: &[String]) -> Option<ToldSentence> {
 }
 
 /// Only our own links lead somewhere.
-fn has_address(text: &str) -> bool {
+pub(super) fn has_address(text: &str) -> bool {
     let text = text.to_lowercase();
     ["://", "www.", "mailto:"]
         .iter()
