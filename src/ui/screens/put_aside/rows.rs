@@ -240,7 +240,7 @@ fn why_unread(one: &UnreadAside) -> String {
     )
 }
 
-pub(super) fn name(entry: &AsideEntry) -> String {
+pub fn name(entry: &AsideEntry) -> String {
     format!("{} in {}", clean(&entry.branch), clean(&entry.id.repo))
 }
 

@@ -398,6 +398,16 @@ async fn the_notes_are_also_about_those_that_could_be_allowed() {
     let offer = stage.look().await;
     let about: Vec<_> = offer.notes.iter().map(|note| &*note.agent).collect();
     assert_eq!(about, ["claude", "opencode"], "none about the others");
+    let who: Vec<_> = offer
+        .notes
+        .iter()
+        .map(|note| note.receiver.is_some())
+        .collect();
+    assert_eq!(
+        who,
+        [true, false],
+        "Anthropic, and a model on this computer"
+    );
     let local = offer.local("opencode", Some("ollama/away"));
     assert!(local.is_some_and(|note| !note.is_here), "{local:?}");
 }

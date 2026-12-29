@@ -48,6 +48,10 @@ impl Agent for ClaudeAgent {
         Price::Told
     }
 
+    fn receiver(&self, _: Option<&str>) -> Option<&'static str> {
+        Some("Anthropic")
+    }
+
     fn check_model(&self, _: Option<&str>) -> Result<(), LiveError> {
         Ok(())
     }

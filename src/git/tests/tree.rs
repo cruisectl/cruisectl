@@ -3,6 +3,8 @@
 use std::fs;
 use std::os::unix::fs::symlink;
 
+use rustix::process::{Resource, getrlimit};
+
 use super::story::Story;
 use super::world::has_sandbox;
 use crate::git::{GitError, Refused};
@@ -137,9 +139,12 @@ async fn files_with_other_line_ends_than_agreed_count_as_they_are() {
 #[tokio::test]
 async fn a_huge_file_is_refused_before_it_is_read() {
     let story = Story::new().await;
+    // A terabyte without content, or as much as a test may write here.
+    let allowed = getrlimit(Resource::Fsize).current.unwrap_or(u64::MAX);
+    let huge = allowed.min(1 << 40);
     for name in ["huge.bin", "total.rs"] {
         let file = fs::File::create(story.path(name)).expect("create");
-        file.set_len(1 << 40).expect("a terabyte without content");
+        file.set_len(huge).expect("no content");
 
         let tree = story.world.folders.tree(&story.folder).await;
 

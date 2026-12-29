@@ -31,7 +31,8 @@ expression: ui.text()
  Commits of the agent  1
    The agent has a Git folder of its own in this one, .git/agent.git. Run no
    Git command inside of that: the agent could write its settings, and Git
-   starts programs that they name. Another clone of the repo can fetch from it.
+   starts programs that they name. Press r in the list to put back the whole
+   folder with these commits, or fetch them from another clone of the repo.
    9be0031  Check the date of the card   6 Mar 2026
 
  Staged files  1
@@ -49,7 +50,6 @@ expression: ui.text()
 
  These commits and files are nowhere else, going by what was last loaded from
  GitHub.
-
 
 
 

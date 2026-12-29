@@ -8,7 +8,9 @@ use serde_json::{Value, json};
 use crate::agent::agents::{Agent, agent_of};
 use crate::agent::home::{Folders, needs, prepare};
 use crate::agent::live::LiveError;
-use crate::agent::{agent_programs, check_model, check_program, goes_on_in_terminal, price_of};
+use crate::agent::{
+    agent_programs, check_model, check_program, goes_on_in_terminal, price_of, receiver_of,
+};
 use crate::ai::Program;
 use crate::domain::Price;
 
@@ -65,6 +67,24 @@ fn it_is_known_which_agents_say_what_they_cost() {
     assert_eq!(open_code("openai/gpt-6-sol"), Price::TellsSome);
     // Nobody pays for that one.
     assert_eq!(open_code("ollama/qwen3:8b"), Price::Told);
+}
+
+/// The user reads it before the start. The names have to fit the hosts that the agents reach.
+#[test]
+fn it_is_known_which_service_gets_the_code_from_an_agent() {
+    assert_eq!(receiver_of(Program::Claude, None), Some("Anthropic"));
+    assert_eq!(receiver_of(Program::Codex, None), Some("OpenAI"));
+    assert_eq!(receiver_of(Program::Gemini, None), Some("Google"));
+    let open_code = |model| receiver_of(Program::OpenCode, Some(model));
+    assert_eq!(open_code("anthropic/claude-opus-5"), Some("Anthropic"));
+    assert_eq!(open_code("openai/gpt-6-sol"), Some("OpenAI"));
+    assert_eq!(open_code("opencode/big-pickle"), Some("opencode.ai"));
+    assert_eq!(open_code("openrouter/some/model"), Some("OpenRouter"));
+    // Only Ollama can say where that one runs.
+    assert_eq!(open_code("ollama/qwen3:8b"), None);
+    // These never start.
+    assert_eq!(open_code("unknown/model"), None);
+    assert_eq!(receiver_of(Program::Copilot, None), None);
 }
 
 const TOKEN: &str = "made-up-key-0123456789";
