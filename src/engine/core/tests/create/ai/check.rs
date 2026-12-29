@@ -430,3 +430,30 @@ async fn the_question_before_an_ai_gets_an_issue_names_github() {
     assert!(question.contains(gets), "{question}");
     assert!(!question.contains("Jira"), "{question}");
 }
+
+/// Its subtasks and links are of PAY.
+#[tokio::test(start_paused = true)]
+async fn the_ai_gets_no_titles_of_stories_that_it_may_not_read() {
+    let settings = |of_pay: &str| {
+        format!(
+            "[[repos]]\npath = \"/ops\"\ngithub = \"shop/ops\"\nagents = [\"claude\"]\n\
+             [[repos]]\npath = \"/pay\"\njira_projects = [\"PAY\"]\nagents = [\"{of_pay}\"]\n"
+        )
+    };
+    let key = |name: &str| StoryKey(name.into());
+    for (of_pay, is_told) in [("claude", true), ("codex", false)] {
+        let a = checker().await;
+        let file = a.w.t.dir.path().join("settings.toml");
+        std::fs::write(file, settings(of_pay)).expect("write");
+        *a.w.t.fake.issue.lock().expect("lock") = Some((key("shop/ops#4"), key(OTHER)));
+        a.ai.say(Ok(answer("ready", "", &[])));
+
+        done(a.ask(check("shop/ops#4")).await);
+
+        let data = a.ai.runs()[0].1.to_string();
+        assert!(data.contains("PAY-143"), "{data}");
+        assert_eq!(data.contains("Store failed webhooks"), is_told, "{data}");
+        let gap = "the titles of 4 linked stories";
+        assert_eq!(data.contains(gap), !is_told, "{data}");
+    }
+}

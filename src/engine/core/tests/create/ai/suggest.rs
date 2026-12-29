@@ -308,3 +308,73 @@ async fn when_jira_is_busy_nobody_asks_it_for_epics_and_forms() {
     assert!(result.text.contains(&busy.to_string()), "{}", result.text);
     assert_eq!((a.ai.runs().len(), a.w.count("create")), (0, 0));
 }
+
+const TWO_PROJECTS: &str = "[[repos]]\npath = \"/pay\"\njira_projects = [\"PAY\"]\n\
+                            agents = [\"claude\"]\n\
+                            [[repos]]\npath = \"/ops\"\njira_projects = [\"OPS\"]\n\
+                            agents = [\"codex\"]\n";
+
+#[tokio::test(start_paused = true)]
+async fn it_gets_no_stories_of_a_project_that_does_not_allow_it() {
+    let a = author_with(TWO_PROJECTS).await;
+    a.agree();
+    let (count, title) = {
+        let mut state = a.w.t.engine.lock();
+        let stories = &mut state.board.stories;
+        stories[0].key = StoryKey("OPS-7".into());
+        (stories.len(), stories[0].title.clone())
+    };
+    says(&a, &["Pay by invoice"]);
+
+    ideas(a.ask(look(None)).await);
+
+    let data = &a.ai.runs()[0].1;
+    assert_eq!(data["others"].as_array().map(Vec::len), Some(count - 1));
+    let text = data.to_string();
+    assert!(!text.contains("OPS-7") && !text.contains(&title), "{text}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn too_few_stories_that_it_may_read_are_no_reason_to_guess() {
+    let a = author_with(TWO_PROJECTS).await;
+    a.agree();
+    for story in a.w.t.engine.lock().board.stories.iter_mut().skip(4) {
+        story.key = StoryKey(story.key.0.replace("PAY", "OPS"));
+    }
+
+    let answer = a.ask(look(None)).await;
+
+    let StoryAnswer::Failed(why) = answer else {
+        panic!("a failure, not {answer:?}")
+    };
+    assert!(why.contains("too few of these stories"), "{why}");
+    assert!(a.ai.runs().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_epic_of_a_project_that_does_not_allow_it_is_not_sent() {
+    for epic in ["OPS-1", "NEW-1"] {
+        let a = author_with(TWO_PROJECTS).await;
+        a.agree();
+
+        let answer = a.ask(look(Some(epic))).await;
+
+        let StoryAnswer::Failed(why) = answer else {
+            panic!("a failure, not {answer:?}")
+        };
+        let project = &epic[..3];
+        assert!(why.contains(&format!("those of {project}")), "{why}");
+        assert!(a.ai.runs().is_empty());
+    }
+}
+
+/// What holds for the new story holds for its epic too.
+#[tokio::test(start_paused = true)]
+async fn an_epic_of_the_same_project_has_no_other_limits() {
+    let a = author_with(&TWO_PROJECTS.replace("PAY", "NEW")).await;
+    a.agree();
+    let epic = an_epic(&a);
+    says(&a, &["Pay by invoice"]);
+
+    assert_eq!(ideas(a.ask(look(Some(&epic.0))).await).len(), 1);
+}

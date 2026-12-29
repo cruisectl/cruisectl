@@ -22,6 +22,8 @@ const FEWEST: usize = 5;
 const EXAMPLES: usize = 2;
 const TOO_LITTLE: &str = "There is too little here to suggest a story: no epic, and fewer than \
                           five stories. Say in a few words what you need, such as :ai pay by card.";
+const TOO_FEW_TO_READ: &str = "Your settings let this AI program read too few of these stories to \
+                               suggest one. Look at \"agents\" of your repos, or choose an epic.";
 const EMPTY_EPIC: &str = "This epic has neither a title nor a text that an AI could go by. Say in a \
                           few words what you need, such as :ai pay by card.";
 const NOTHING: &str = "The AI found nothing useful that is missing here.";
@@ -109,7 +111,7 @@ impl Engine {
     ) -> Result<StoryAnswer, String> {
         let desk = self.desk().ok_or(NO_AI)?;
         let ai = desk.ai.as_ref().ok_or(NO_AI)?;
-        let preparing = self.prepare(account, ai, epic.is_some(), agreed);
+        let preparing = self.prepare(account, ai, epic.as_ref(), agreed);
         let prepared = match unless_stopped(cancel, preparing).await? {
             Start::Go(prepared) => prepared,
             Start::Ask(question) => return Ok(question),
@@ -136,16 +138,16 @@ impl Engine {
         &self,
         account: &Account,
         ai: &AiDesk,
-        has_epic: bool,
+        epic: Option<&StoryKey>,
         agreed: Option<&AiTarget>,
     ) -> Result<Start, String> {
-        if !has_epic && self.lock().board.stories.len() < FEWEST {
+        if epic.is_none() && self.lock().board.stories.len() < FEWEST {
             return Err(TOO_LITTLE.into());
         }
         let desk = self.desk().ok_or(NO_AI)?;
         let form = self.form(account, None, None).await;
         let project = form.map_err(|error| error.to_string())?.project;
-        let rules = desk.rules(&project).await?;
+        let rules = desk.rules_for_ideas(&project, epic).await?;
         // The question hides them.
         let none = ShownSecrets::default();
         let choice = match ai
@@ -180,7 +182,7 @@ impl Engine {
         let turn = async { Ok::<_, String>(ai.turn.lock().await) };
         let _turn = unless_stopped(cancel, turn).await?;
         let rejected = prepared.rejected.clone();
-        let reading = self.backlog(account, epic, rejected.clone());
+        let reading = self.backlog(account, epic, prepared);
         let backlog = unless_stopped(cancel, reading).await?;
         let job = ideas_job(&backlog);
         let reply = ai.programs.run(&prepared.choice, &job, cancel).await;
@@ -210,13 +212,26 @@ impl Engine {
         &self,
         account: &Account,
         epic: Option<&StoryKey>,
-        rejected: Vec<String>,
+        prepared: &Prepared,
     ) -> Result<Backlog, String> {
+        let is_own = |project: &str| project.eq_ignore_ascii_case(&prepared.project);
+        let project_of = |story: &Story| story.key.project().unwrap_or_default().to_string();
+        let projects: HashSet<String> = {
+            let state = self.lock();
+            let projects = state.board.stories.iter().map(project_of);
+            projects.filter(|project| !is_own(project)).collect()
+        };
+        let desk = self.desk().ok_or(NO_AI)?;
+        let readable = desk.readable(&prepared.choice, projects).await?;
+        let may_read = |story: &&Story| {
+            let project = project_of(story);
+            is_own(&project) || readable.contains(&project)
+        };
         let (stories, others, examples) = {
             let state = self.lock();
-            let all = &state.board.stories;
+            let all = state.board.stories.iter().filter(may_read);
             let is_in = |story: &&Story| epic.is_some() && story.epic.as_ref() == epic;
-            let (stories, others): (Vec<&Story>, Vec<&Story>) = all.iter().partition(is_in);
+            let (stories, others): (Vec<&Story>, Vec<&Story>) = all.partition(is_in);
             let list = if stories.is_empty() {
                 &others
             } else {
@@ -228,6 +243,9 @@ impl Engine {
             let known = |list: &[&Story]| list.iter().map(|story| known(story)).collect::<Vec<_>>();
             (known(&stories), known(&others), examples)
         };
+        if epic.is_none() && stories.len() + others.len() < FEWEST {
+            return Err(TOO_FEW_TO_READ.into());
+        }
         // The board has no epics, so also its title comes from Jira itself.
         let epic = match epic {
             Some(key) => Some(self.whole(account, key).await?),
@@ -252,7 +270,7 @@ impl Engine {
             stories,
             others,
             examples: read,
-            rejected,
+            rejected: prepared.rejected.clone(),
         })
     }
 

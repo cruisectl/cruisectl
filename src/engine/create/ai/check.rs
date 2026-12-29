@@ -363,7 +363,9 @@ impl Engine {
         story: &Story,
         cancel: &CancellationToken,
     ) -> Result<ReadyRecord, Trouble> {
-        let job = ready_job(&story.details, None);
+        let desk = self.desk().ok_or(NO_AI)?;
+        let readable = desk.told_to(choice, &story.details).await?;
+        let job = ready_job(&readable, None);
         let reply = ai.programs.run(choice, &job, cancel).await?;
         let Answer::Checked(value) = reply.answer else {
             return Err(Trouble::bad_answer());
@@ -376,7 +378,7 @@ impl Engine {
             story.print.clone(),
             choice.program.name().into(),
             answer,
-            left_out(&story.details, None),
+            left_out(&readable, None),
             Timestamp::now(),
         ))
     }

@@ -4,6 +4,7 @@ use tempfile::TempDir;
 
 use super::*;
 use crate::ai::Program::{Claude, OpenCode};
+use crate::domain::{Closed, Linked};
 use crate::engine::hosting::model_of;
 use crate::paths::{Folders, Paths, Profile};
 use crate::story_draft::DraftStore;
@@ -347,5 +348,93 @@ async fn models_are_not_the_reason_if_a_repo_lacks_the_program() {
             (vec![], None),
             "{settings}"
         );
+    }
+}
+
+fn alone(key: &str) -> StoryDetails {
+    StoryDetails {
+        key: StoryKey(key.into()),
+        title: String::new(),
+        description: Vec::new(),
+        criteria: Vec::new(),
+        comments: Vec::new(),
+        older_comments: 0,
+        comment_total: 0,
+        comments_problem: None,
+        subtasks: Vec::new(),
+        links: Vec::new(),
+        attachments: Vec::new(),
+        url: String::new(),
+        closed: Closed::default(),
+        updated: None,
+    }
+}
+
+fn linked(key: &str) -> Linked {
+    Linked {
+        relation: String::new(),
+        key: StoryKey(key.into()),
+        title: format!("About {key}"),
+        status: "Done".into(),
+    }
+}
+
+/// Whether these agents get the title of `other`, which `PAY-1` is linked to.
+fn is_told(settings: &str, other: &str, agents: &[(&str, Option<&str>)]) -> bool {
+    let config = Config::parse(settings, None).expect("settings");
+    let agents: Vec<_> = agents
+        .iter()
+        .map(|(name, model)| AgentEntry {
+            name: (*name).into(),
+            model: model.map(Into::into),
+        })
+        .collect();
+    let mut story = StoryDetails {
+        subtasks: vec![linked("PAY-2"), linked(other)],
+        links: vec![linked("pay-3"), linked(other)],
+        ..alone("PAY-1")
+    };
+    leave_out_titles(&config, &mut story, &agents);
+    assert_eq!(story.subtasks[0].title, "About PAY-2");
+    assert_eq!(story.links[0].title, "About pay-3");
+    let [first, second] = [&story.subtasks[1], &story.links[1]].map(|one| !one.title.is_empty());
+    assert_eq!(first, second);
+    first
+}
+
+#[test]
+fn the_title_of_a_linked_story_follows_the_limits_of_its_own_project() {
+    let claude = [("claude", None)];
+    let local = [("opencode", Some("ollama/qwen3:8b"))];
+    let cloud = [("opencode", Some("ollama/qwen3:480b-cloud"))];
+    let ops = |agents: &str| repo("/ops", "jira_projects = [\"OPS\"]\n", agents);
+    let web = |agents: &str| repo("/web", "github = \"shop/web\"\n", agents);
+
+    for (of, other) in [
+        (&ops as &dyn Fn(&str) -> String, "OPS-7"),
+        (&web, "shop/web#7"),
+    ] {
+        assert!(is_told(&of("\"claude\", \"codex\""), other, &claude));
+        assert!(is_told(&of(LOCAL), other, &local));
+        assert!(is_told(&of(""), other, &claude), "it has no limits");
+        assert!(!is_told(&of("\"codex\""), other, &claude));
+        assert!(!is_told(&of("\"claude: haiku\""), other, &claude));
+        assert!(!is_told(&of(LOCAL), other, &cloud));
+        // All who may get it count, and each folder of the repo.
+        let both = [claude[0], ("codex", None)];
+        assert!(!is_told(&of("\"claude\""), other, &both));
+        let two = of("\"claude\"") + &of("\"codex\"").replace("path = \"/", "path = \"/2");
+        assert!(!is_told(&two, other, &claude));
+        assert!(!is_told(&of("\"claude\""), other, &[]));
+    }
+}
+
+#[test]
+fn the_title_of_a_story_of_an_unknown_project_is_left_out_if_there_are_limits() {
+    let claude = [("claude", None)];
+    for other in ["OPS-7", "shop/web#7", "strange"] {
+        assert!(!is_told(&of_pay("/pay", "\"claude\""), other, &claude));
+        assert!(is_told(&of_pay("/pay", ""), other, &claude));
+        assert!(is_told("", other, &claude));
     }
 }
