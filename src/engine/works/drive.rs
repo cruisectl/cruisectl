@@ -123,7 +123,7 @@ struct Running {
     end: Pin<Box<dyn Future<Output = Outcome> + Send>>,
 }
 
-enum News {
+pub(super) enum News {
     /// The engine has just started.
     Restart,
     Outcome(Box<Outcome>),
@@ -322,10 +322,7 @@ impl Driver {
         };
         let book = &*self.hub.outside.book;
         let answered = answered(book, &before.work, event, &work).await?;
-        let set = match news {
-            News::Mail(mail) => with_check(book, &before.work, mail).await?,
-            _ => None,
-        };
+        let set = with_check(book, &before.work, news).await?;
         let lists = list.flatten().into_iter().chain(answered).chain(set);
         notes.extend(lists.map(|list| (NoteKind::Proof, list)));
         let saved = SavedWork { work, beside };

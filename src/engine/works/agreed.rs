@@ -17,7 +17,7 @@ use std::fmt;
 use serde_json::{Value, json};
 
 use super::Works;
-use super::drive::{Mail, Said as Told, trouble};
+use super::drive::{News, Said as Told, trouble};
 use super::outside::{Book, Failure, NoJob, Reading};
 use super::plan::{self, Checks};
 use super::words::{Briefing, Words, no_answer, unread};
@@ -336,13 +336,16 @@ pub(super) async fn answered(
     Ok(kept.known().map(|list| note(&list.with(&answers))))
 }
 
-/// The list with the check that the user wants, whatever is in it by now. `None` if the mail
-/// says nothing about one.
+/// The list with the check that the user wants, whatever is in it by now. `None` if the news
+/// say nothing about one.
 pub(super) async fn with_check(
     book: &dyn Book,
     work: &Work,
-    mail: &Mail,
+    news: &News,
 ) -> Result<Option<Note>, StoreError> {
+    let News::Mail(mail) = news else {
+        return Ok(None);
+    };
     let (Event::User(Wish::SetCheck { criterion, way }), Told::Criteria(criteria)) =
         (&mail.event, &mail.said)
     else {
