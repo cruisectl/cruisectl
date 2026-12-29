@@ -31,8 +31,6 @@ const NAMES: [(ReviewKind, &str); 3] = [
 ];
 /// So many notes leave room for the text.
 const MOST_NOTES: usize = 5;
-/// So many rows more than one the text gets before notes above it are left out.
-const MORE_OF_TEXT: u16 = 2;
 const TAKE: KeyEvent = KeyEvent::new(KeyCode::Char('t'), KeyModifiers::CONTROL);
 const NO_PR: &str = "This pull request isn't in the list any more.";
 pub(super) const NEW_COMMITS: &str =
@@ -443,8 +441,7 @@ impl Form for ReviewForm {
         };
         let inside = page.draw(frame, area, view);
         let [_, inner] = beside_margin(inside);
-        let least = self.fields.least_rows() + MORE_OF_TEXT;
-        let room = usize::from(inside.height.saturating_sub(least));
+        let room = usize::from(inside.height.saturating_sub(self.fields.good_rows()));
         let rows = |most| self.rows(most, usize::from(inner.width), view);
         let mut all = (0..=MOST_NOTES).rev().map(rows);
         let rows = all.find(|all| all.len() <= room);

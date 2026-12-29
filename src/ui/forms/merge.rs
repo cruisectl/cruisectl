@@ -5,7 +5,7 @@ use ratatui::Frame;
 use ratatui::layout::Rect;
 
 use super::fields::{EDIT, Fields};
-use super::start::page::{LEAST_INSIDE, Page, draw_long_trouble, hint, that_fit};
+use super::start::page::{Page, draw_long_trouble, hint, that_fit};
 use super::{After, Form, FormStep, Opened};
 use crate::domain::{
     Cleanliness, Content, Deed, MergeMethod, MergePlan, MergeState, MergeWay, Pr, PrId, Sha,
@@ -22,9 +22,6 @@ const TEXT: &str = "Text";
 pub(super) const MOST_REASONS: usize = 3;
 /// If it can't be merged, there is nothing else to show.
 const MORE_REASONS: usize = 8;
-/// For the fields, with some of the text, and the row that sends them. For more, the reasons
-/// above give way.
-const ROWS_BELOW: u16 = 7;
 const NEW_COMMITS: &str = "New commits came since you looked. Close this and look at them first.";
 const OTHER_BASE: &str = "It goes into another branch now. Close this and look at it again.";
 const STACK: &str = "This is part of a stack. Merge it in the browser.";
@@ -376,10 +373,11 @@ fn listed(all: &[String], most: usize) -> Vec<String> {
 
 impl Form for MergeForm {
     fn draw(&self, frame: &mut Frame, area: Rect, view: &View) {
-        // With a refusal there are no fields, and the reasons are all that counts.
+        // With a refusal nobody sees the fields. Otherwise the reasons give way to them and to
+        // the row that sends them.
         let (below, least_inside) = match self.refusal() {
             Some(_) => (0, 0),
-            None => (ROWS_BELOW, LEAST_INSIDE),
+            None => (self.fields.good_rows() + 1, self.fields.least_rows()),
         };
         let page = Page {
             title: &format!("Merge {} {}", self.pr, self.name),
