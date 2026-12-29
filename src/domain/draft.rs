@@ -1,21 +1,44 @@
-//! A review that the user writes, before it is sent.
+//! A review that the user writes, before it is sent, and notes on lines that no pull request
+//! has yet.
 
 use jiff::Timestamp;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
-use super::{ChangeBody, Changes, FileChange, GivenNote, Hunk, PrId, Row, RowKind, Sha};
+use super::given::keep_newest;
+use super::{ChangeBody, Changes, FileChange, GivenNote, Hunk, Pr, PrId, Row, RowKind, Sha};
 use crate::clean::clean;
 
 #[cfg(test)]
 mod tests;
 
+/// What the user's notes are about.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum NotesOf {
+    Pr(PrId),
+    Folder(NotedBranch),
+}
+
+/// The branch of a work folder, as long as no pull request shows its changes.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NotedBranch {
+    /// In small letters, because GitHub doesn't tell others apart. Two spellings would be two
+    /// lists of notes.
+    #[serde(deserialize_with = "in_small_letters")]
+    repo: String,
+    branch: String,
+}
+
 /// It is kept on this computer until it was sent or thrown away.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReviewDraft {
-    pub pr: PrId,
-    /// The commit that the user read. The notes on lines are about this one.
+    /// Has the name of when there were only pull requests.
+    #[serde(rename = "pr")]
+    pub of: NotesOf,
+    /// The commit that the user read, or what stands for the files of a work folder: then
+    /// nobody but us knows it. The notes on lines are about this one.
     pub head: Sha,
     /// `None` as long as the user has not decided.
     pub verdict: Option<ReviewKind>,
@@ -29,6 +52,10 @@ pub struct ReviewDraft {
     /// GitHub, unless the user writes them again.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub given: Vec<GivenNote>,
+    /// The work folder from which notes have come here. If the pull request is closed, they go
+    /// back there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<NotedBranch>,
     /// When it was changed last.
     pub at: Timestamp,
 }
@@ -59,6 +86,10 @@ pub struct LineRemark {
     /// What tells these lines from others that read the same. `None` if nothing does.
     #[serde(default)]
     pub near: Option<Near>,
+    /// Stands for all that was changed in this file, as the user saw it. As long as that is the
+    /// same, the lines are where they were, whatever became of other files.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<String>,
     /// The last line where the user wrote it, if new commits have moved it since.
     #[serde(default)]
     pub written_at: Option<u32>,
@@ -124,17 +155,154 @@ impl Side {
     }
 }
 
+impl From<PrId> for NotesOf {
+    fn from(pr: PrId) -> Self {
+        Self::Pr(pr)
+    }
+}
+
+impl NotedBranch {
+    pub fn new(repo: &str, branch: &str) -> Self {
+        Self {
+            repo: repo.to_ascii_lowercase(),
+            branch: branch.into(),
+        }
+    }
+
+    pub fn repo(&self) -> &str {
+        &self.repo
+    }
+
+    pub fn branch(&self) -> &str {
+        &self.branch
+    }
+
+    /// The open pull request of this branch, which gets all that is done in the work folder.
+    pub fn open_pr<'a>(&self, prs: &'a [Pr]) -> Option<&'a PrId> {
+        self.newest(prs, Pr::is_open)
+    }
+
+    /// Where notes from this time have to go. A merged one can have been open while nobody
+    /// looked. One that was merged earlier has nothing of what they are about.
+    pub fn pr_for_notes<'a>(&self, prs: &'a [Pr], written_at: Timestamp) -> Option<&'a PrId> {
+        let is_since =
+            |pr: &Pr| pr.is_merged() && pr.state.ended().is_some_and(|at| at > written_at);
+        self.open_pr(prs).or_else(|| self.newest(prs, is_since))
+    }
+
+    /// The branch of a fork has its owner before it, so it is never the same.
+    fn newest<'a>(&self, prs: &'a [Pr], is_right: impl Fn(&Pr) -> bool) -> Option<&'a PrId> {
+        let is_same =
+            |pr: &&Pr| pr.id.repo.eq_ignore_ascii_case(&self.repo) && pr.branch == self.branch;
+        let found = prs.iter().filter(is_same).filter(|pr| is_right(pr));
+        found.map(|pr| &pr.id).max_by_key(|id| id.number)
+    }
+}
+
 impl ReviewDraft {
+    /// `None` for a work folder.
+    pub fn pr(&self) -> Option<&PrId> {
+        match &self.of {
+            NotesOf::Pr(pr) => Some(pr),
+            NotesOf::Folder(_) => None,
+        }
+    }
+
+    pub fn has_notes(&self) -> bool {
+        !(self.lines.is_empty() && self.lost.is_empty() && self.given.is_empty())
+    }
+
+    /// Whether it has this note, also if an agent got it.
+    pub fn holds(&self, note: Uuid) -> bool {
+        let given = self.given.iter().map(|given| &given.note);
+        let mut all = self.lines.iter().chain(&self.lost).chain(given);
+        all.any(|its| its.id == note)
+    }
+
+    /// What stays of a review if its notes go somewhere else. `None` if that is nothing.
+    pub fn without_notes(self) -> Option<Self> {
+        let is_empty = self.body.is_empty();
+        (!is_empty).then_some(Self {
+            lines: Vec::new(),
+            lost: Vec::new(),
+            given: Vec::new(),
+            folder: None,
+            ..self
+        })
+    }
+
+    /// Its notes go on from a work folder to the pull request, or back. The user may have
+    /// written some there already. Two notes can only find their lines together if they are
+    /// about the same files.
+    #[must_use]
+    pub fn moved_onto(self, of: NotesOf, there: Option<Self>) -> Self {
+        let folder = match (&self.of, &of) {
+            (NotesOf::Folder(from), NotesOf::Pr(_)) => Some(from.clone()),
+            _ => None,
+        };
+        let Some(mut there) = there else {
+            return Self {
+                of,
+                verdict: None,
+                body: String::new(),
+                folder,
+                ..self
+            };
+        };
+        let has_text = !there.body.is_empty();
+        if there.lines.is_empty() && there.lost.is_empty() && !has_text {
+            there.head = self.head.clone();
+        }
+        if there.head == self.head {
+            there.lines.extend(self.lines);
+        } else {
+            there.lost.extend(self.lines);
+        }
+        there.lost.extend(self.lost);
+        let given = self.given.into_iter().chain(there.given);
+        let mut given: Vec<_> = given.collect();
+        given.sort_by_key(|given| given.at);
+        keep_newest(&mut given);
+        let at = there.at.max(self.at);
+        Self {
+            of,
+            given,
+            folder,
+            at,
+            ..there
+        }
+    }
+
     /// The same review for the commit of `changes`. A note goes along if exactly one place
     /// there is surely the one that it was about. Otherwise it is lost: at a wrong line, it
     /// would say something wrong.
+    ///
+    /// In a work folder, lines come back, such as when an agent takes back what it did. A lost
+    /// note goes back to them there. In a review, the user may have its words in the text
+    /// already.
     #[must_use]
     pub fn moved_to(self, changes: &Changes) -> Self {
-        if self.head == changes.head {
-            return self;
-        }
+        let is_in_folder = self.pr().is_none();
         let mut lost = self.lost;
-        let mut lines = Vec::new();
+        let mut back = Vec::new();
+        if is_in_folder {
+            lost.retain(|note| match note.found_in(changes) {
+                Some(found) => {
+                    back.push(found);
+                    false
+                }
+                None => true,
+            });
+        }
+        if self.head == changes.head {
+            let lines = self.lines.into_iter().chain(back).collect();
+            return Self {
+                lines,
+                lost,
+                ..self
+            };
+        }
+        let mut lines = back;
         for note in self.lines {
             match note.found_in(changes) {
                 Some(moved) => lines.push(moved),
@@ -148,6 +316,10 @@ impl ReviewDraft {
             ..self
         }
     }
+}
+
+fn in_small_letters<'de, D: Deserializer<'de>>(from: D) -> Result<String, D::Error> {
+    String::deserialize(from).map(|repo| repo.to_ascii_lowercase())
 }
 
 impl LineRemark {
@@ -178,6 +350,7 @@ impl LineRemark {
             code: code(rows.iter().copied(), side),
             id: Uuid::nil(),
             near: None,
+            file: None,
             written_at: None,
             body: body.into(),
         })
@@ -200,7 +373,11 @@ impl LineRemark {
             has_lines && spots.iter().filter(|spot| near.is_beside(spot)).count() == 1
         };
         let near = near.filter(is_telling);
-        Self { near, ..self }
+        Self {
+            near,
+            file: rows_as_seen(file),
+            ..self
+        }
     }
 
     /// Such as `src/pay.rs:3-5`, and safe to show.
@@ -219,10 +396,9 @@ impl LineRemark {
     }
 
     pub fn as_sent(&self) -> SentNote {
-        let hash = Sha256::digest(&self.body);
         SentNote {
             id: self.id,
-            text: hash.iter().map(|byte| format!("{byte:02x}")).collect(),
+            text: in_hex(&Sha256::digest(&self.body)),
         }
     }
 
@@ -235,6 +411,16 @@ impl LineRemark {
     /// Whether this row of the file is the last one that it is about.
     pub fn ends_at(&self, path: &str, row: &Row) -> bool {
         self.path == path && self.side.number(row) == Some(self.line)
+    }
+
+    /// The first row that it is about, if these are the changes for which it was written.
+    pub fn first_row<'a>(&self, changes: &'a Changes) -> Option<&'a Row> {
+        let first = self.from.unwrap_or(self.line);
+        let ChangeBody::Rows(hunks) = &self.file_in(changes)?.body else {
+            return None;
+        };
+        let mut rows = hunks.iter().flat_map(|hunk| &hunk.lines);
+        rows.find(|row| self.side.number(row) == Some(first))
     }
 
     /// The same lines in these changes, as if the note were written there now. `None` if it
@@ -280,6 +466,12 @@ impl LineRemark {
 
     pub(super) fn found_in(&self, changes: &Changes) -> Option<Self> {
         let file = self.file_in(changes)?;
+        if self.file.is_some() && self.file == rows_as_seen(file) && self.reads_the_same(file) {
+            return Some(Self {
+                path: file.path.clone(),
+                ..self.clone()
+            });
+        }
         let spot = self.spot_in(file)?;
         let written_at = self.written_at.unwrap_or(self.line);
         let moved = Self {
@@ -290,6 +482,17 @@ impl LineRemark {
             ..self.clone()
         };
         Some(moved.within(file))
+    }
+
+    /// Whether its lines have the same code as when it was written.
+    fn reads_the_same(&self, file: &FileChange) -> bool {
+        let ChangeBody::Rows(hunks) = &file.body else {
+            return false;
+        };
+        let range = self.from.unwrap_or(self.line)..=self.line;
+        let rows = hunks.iter().flat_map(|hunk| &hunk.lines);
+        let is_meant = |row: &&Row| self.side.number(row).is_some_and(|at| range.contains(&at));
+        code(rows.filter(is_meant), self.side) == self.code
     }
 
     /// The place that is surely the one from before. Other lines can read the same, also
@@ -346,6 +549,23 @@ impl LineRemark {
         let rows = hunk.lines.iter();
         rows.filter(|row| self.side.number(row).is_some()).collect()
     }
+}
+
+/// `None` if there are none to compare.
+fn rows_as_seen(file: &FileChange) -> Option<String> {
+    let ChangeBody::Rows(hunks) = &file.body else {
+        return None;
+    };
+    let mut hash = Sha256::new();
+    for row in hunks.iter().flat_map(|hunk| &hunk.lines) {
+        let place = (row.kind, row.old, row.new);
+        hash.update(format!("{place:?} {}\n", row.text));
+    }
+    Some(in_hex(&hash.finalize()))
+}
+
+fn in_hex(hash: &[u8]) -> String {
+    hash.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 /// What these rows have on this side.

@@ -1,5 +1,7 @@
 mod answers;
 mod data;
+mod fix;
+mod fixed;
 
 use jiff::Timestamp;
 use serde_json::{Value, json};
@@ -11,11 +13,11 @@ use crate::domain::{
     ThreadRights,
 };
 
-const ME: &str = "me";
-const ANNA: &str = "anna";
+pub(crate) const ME: &str = "me";
+pub(crate) const ANNA: &str = "anna";
 const LENA: &str = "lena";
 
-fn person(name: &str) -> Person {
+pub(crate) fn person(name: &str) -> Person {
     Person {
         id: format!("id-of-{name}"),
         name: name.into(),
@@ -35,6 +37,7 @@ fn remark(id: &str, who: &str, text: &str) -> Remark {
         edited: None,
         edited_by: None,
         text: text.into(),
+        named: None,
         is_cut: false,
         answer: None,
         by_agent: false,
@@ -48,6 +51,7 @@ fn row(kind: RowKind, old: Option<u32>, new: Option<u32>, text: &str) -> Row {
         old,
         new,
         text: text.into(),
+        named: None,
     }
 }
 
@@ -78,7 +82,7 @@ fn thread(id: &str, remarks: Vec<Remark>) -> Thread {
 }
 
 /// A thread with one remark of this person.
-fn asked(id: &str, who: &str, text: &str) -> Thread {
+pub(crate) fn asked(id: &str, who: &str, text: &str) -> Thread {
     thread(id, vec![remark(&format!("{id}-1"), who, text)])
 }
 
@@ -93,7 +97,7 @@ fn below(id: &str, who: &str, text: &str) -> Thread {
     }
 }
 
-fn talk(threads: Vec<Thread>) -> Talk {
+pub(crate) fn talk(threads: Vec<Thread>) -> Talk {
     Talk {
         threads,
         has_pending_review: false,

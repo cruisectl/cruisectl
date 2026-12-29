@@ -2,8 +2,9 @@
 
 use super::support::*;
 use crate::domain::agreed::{
-    Agreed, Left, accepted, read_checks, read_objections, read_replies, unanswered,
+    Agreed, Left, Way, accepted, read_checks, read_objections, read_replies, unanswered,
 };
+use crate::domain::proof::CriterionId;
 use crate::domain::work::*;
 use serde_json::{Value, json};
 
@@ -287,4 +288,148 @@ fn the_question_says_if_an_agent_gave_no_answer() {
          Second agent, against it: It pays with Amex.\n\
          Agent that builds, for it: no answer"
     );
+}
+
+/// The user can't always make this agent work, and the story doesn't depend on it.
+#[test]
+fn a_step_that_settles_nothing_is_a_question_of_its_own() {
+    let fails = |again| StepEnd::Failed {
+        why: "it isn't installed".into(),
+        again,
+    };
+    for work in [judging(), replying()] {
+        let step = work.step.clone().expect("a step").step;
+        for (end, why) in [
+            (fails(false), "it isn't installed"),
+            (StepEnd::GaveUp("No.".into()), "No."),
+            (
+                StepEnd::Limit(LimitKind::Turns),
+                "the agent reached its turn limit",
+            ),
+        ] {
+            let held = send(&work, &ends(&work, end)).work;
+            let why = why.into();
+            assert_eq!(need(&held), &Need::ChecksNotSettled { step, why });
+        }
+
+        let mut work = work;
+        for _ in 1..TRIES {
+            let next = send(&work, &ends(&work, fails(true)));
+            assert_eq!(phase(&next), Phase::Doing(step));
+            work = until(next.work, step);
+        }
+        let held = send(&work, &ends(&work, StepEnd::Stalled)).work;
+        let why = "the agent kept stalling".into();
+        assert_eq!(need(&held), &Need::ChecksNotSettled { step, why });
+    }
+}
+
+/// Otherwise the first thing that goes wrong would be a question again.
+#[test]
+fn whoever_settles_the_checks_again_has_all_tries_again() {
+    for work in [judging(), replying()] {
+        let step = work.step.clone().expect("a step").step;
+        let stalls = |work: Work| {
+            (1..TRIES).fold(work, |work, _| {
+                let next = send(&work, &ends(&work, StepEnd::Stalled));
+                assert_eq!(phase(&next), Phase::Doing(step));
+                until(next.work, step)
+            })
+        };
+        let work = stalls(work);
+        let held = send(&work, &ends(&work, StepEnd::Stalled)).work;
+        assert!(matches!(need(&held), Need::ChecksNotSettled { .. }));
+
+        stalls(until(wish(&held, Wish::CheckAgain).work, step));
+    }
+}
+
+#[test]
+fn after_a_step_that_settled_nothing_the_user_goes_on_or_has_it_done_again() {
+    for work in [judging(), replying()] {
+        let step = work.step.clone().expect("a step").step;
+        let held = send(&work, &ends(&work, StepEnd::GaveUp("No.".into()))).work;
+
+        let next = wish(&held, Wish::CheckAgain);
+        assert_eq!(phase(&next), Phase::Doing(step));
+        let next = wish(&held, Wish::Go);
+        assert_eq!(phase(&next), Phase::Doing(Step::Build));
+    }
+    let other = asked(ChecksLeft::Unread);
+    assert_eq!(wish(&other, Wish::CheckAgain).work, other);
+}
+
+fn sets(criterion: &str, criteria: &[&str]) -> Wish {
+    Wish::SetCheck {
+        criterion: CriterionId::of(criterion),
+        way: Way::look("The form").expect("a check"),
+        criteria: criteria.iter().copied().map(Into::into).collect(),
+    }
+}
+
+/// Nobody has said how to check these criteria, so the user is asked about each.
+fn asked_about(criteria: &[&str]) -> Work {
+    let criteria: Vec<String> = criteria.iter().copied().map(Into::into).collect();
+    let open = Agreed::of(&criteria);
+    let open = open.clone().with(&unanswered(&open, Left::Check));
+    asked(ChecksLeft::Decision(open))
+}
+
+/// It is an answer to the question, as going on is one.
+#[test]
+fn the_last_check_of_the_user_is_a_fresh_start() {
+    let mut asking = asked_about(&[VISA]);
+    asking.counts.failed = 2;
+
+    let next = wish(&asking, sets(VISA, &[VISA])).work;
+
+    assert_eq!(next.counts.failed, 0);
+    assert_eq!(next.counts, wish(&asking, Wish::Go).work.counts);
+}
+
+/// Nobody can answer for that one any more.
+#[test]
+fn a_criterion_that_is_gone_keeps_no_question_open() {
+    let asking = asked_about(&[VISA, LOG, "Yen work"]);
+
+    let one = wish(&asking, sets(VISA, &[VISA, LOG])).work;
+    let Need::ChecksOpen(list) = need(&one) else {
+        panic!("{:?}", one.hold);
+    };
+    assert_eq!(list.points().len(), 2);
+    let next = wish(&one, sets(LOG, &[VISA, LOG]));
+    assert_eq!(phase(&next), Phase::Doing(Step::Build));
+}
+
+/// An agent gets that one before the build, so the user has nothing to decide about it yet.
+#[test]
+fn a_new_criterion_ends_no_question_about_the_others() {
+    let asking = asked_about(&[VISA, LOG]);
+    let now = [VISA, LOG, "Yen work"];
+
+    let one = wish(&asking, sets(VISA, &now)).work;
+    assert!(matches!(need(&one), Need::ChecksOpen(_)));
+    let next = wish(&one, sets(LOG, &now));
+    assert_eq!(phase(&next), Phase::Doing(Step::Build));
+}
+
+/// Once nothing is open any more, nobody has to say so.
+#[test]
+fn the_question_ends_with_the_last_check_that_the_user_sets() {
+    let asking = asked_about(&[VISA, LOG]);
+    let Need::ChecksOpen(open) = need(&asking).clone() else {
+        panic!("{:?}", asking.hold);
+    };
+    let way = || Way::look("The form").expect("a check");
+    let set = |criterion| sets(criterion, &[VISA, LOG]);
+
+    let next = wish(&asking, set(VISA));
+    let one = open.decided(&CriterionId::of(VISA), way()).expect("a list");
+    assert_eq!(need(&next.work), &Need::ChecksOpen(one));
+    let next = wish(&next.work, set(LOG));
+    assert_eq!(phase(&next), Phase::Doing(Step::Build));
+
+    assert_eq!(wish(&asking, set("Yen work")).work, asking);
+    let paused = wish(&judging(), Wish::Pause).work;
+    assert_eq!(wish(&paused, set(VISA)).work, paused);
 }

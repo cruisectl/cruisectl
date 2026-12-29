@@ -1,5 +1,7 @@
 //! Windows in which new stories are written, and an engine for them.
 
+use std::path::{Path, PathBuf};
+
 use super::*;
 
 pub const TITLE: &str = "Pay by card";
@@ -30,10 +32,16 @@ pub fn paths(dir: &TempDir) -> Paths {
 }
 
 pub async fn writer() -> Writer {
+    writer_with(|_| None).await
+}
+
+/// `settings` makes their file in this folder.
+pub async fn writer_with(settings: impl FnOnce(&Path) -> Option<PathBuf>) -> Writer {
     let t = synced_engine().await;
+    let settings = settings(t.dir.path());
     let store = drafts(&t.dir);
     let (ahead, pace) = (store.ahead.clone(), store.pace.clone());
-    t.engine.keep_drafts(Desk::new(store, None)).await;
+    t.engine.keep_drafts(Desk::new(store, settings)).await;
     Writer { t, ahead, pace }
 }
 
@@ -67,6 +75,7 @@ impl Window {
             now,
             edited: Vec::new(),
             edits: None,
+            noticed: self.page.noticed.clone(),
         }
     }
 
@@ -88,8 +97,12 @@ impl Window {
         }
     }
 
-    /// Takes the ID that the draft has now, as the UI does.
+    /// Takes the ID and the version that the draft has now, as the UI does.
     pub fn hear(&mut self, answer: &StoryAnswer) {
+        if let StoryAnswer::Kept { version, .. } = answer {
+            let last = self.seen.last().copied();
+            self.seen = [Some(*version), last].into_iter().flatten().collect();
+        }
         if let StoryAnswer::Kept { id, .. } | StoryAnswer::NotSent { id, .. } = answer {
             self.page.id = *id;
         }
@@ -149,11 +162,12 @@ impl Writer {
     /// The draft of this page is on disk, and two windows have it open.
     pub async fn in_two_windows(&self, sprint: Option<u64>) -> [Window; 2] {
         let page = self.written(sprint).await;
-        self.ask(keep(&page)).await;
-        [
-            Window::open(self, page.id).await,
-            Window::open(self, page.id).await,
-        ]
+        // Boxed, since together they would be too large for the stack.
+        Box::pin(self.ask(keep(&page))).await;
+        let one = Window::open(self, page.id);
+        let one = Box::pin(one).await;
+        let two = Window::open(self, page.id);
+        [one, Box::pin(two).await]
     }
 
     pub fn texts(&self) -> Vec<String> {
@@ -202,6 +216,7 @@ pub fn typing(page: &StoryPage) -> Typing {
         now: page.version,
         edited: Vec::new(),
         edits: None,
+        noticed: page.noticed.clone(),
     }
 }
 

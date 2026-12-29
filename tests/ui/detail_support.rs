@@ -190,17 +190,25 @@ pub fn cursor(ui: &Ui) -> String {
     marked.unwrap_or_else(|| panic!("no cursor in\n{}", ui.text()))
 }
 
-/// The texts drawn reversed in the line with the names of the tabs.
+/// What is open, from its key on. Alone in the window, it has the way back before it. On a
+/// list, this is the first row of that.
+pub fn title_of_page(ui: &Ui) -> String {
+    match ui.lines()[0].split_once(" / ") {
+        Some((_, title)) => format!(" {title}"),
+        None => body(ui)[0].clone(),
+    }
+}
+
+/// The name in brackets in the line with the tabs.
 pub fn open_tab(ui: &Ui) -> String {
-    let buffer = ui.buffer();
-    let y = 3;
-    let cells = (0..buffer.area.width).map(|x| &buffer[(x, y)]);
-    let reversed = cells.filter(|cell| {
-        let modifier = cell.modifier;
-        modifier.contains(ratatui::style::Modifier::REVERSED)
+    let names = ui.lines().into_iter().filter_map(|line| {
+        let (_, after) = line.split_once('[')?;
+        let name = after.split_once(']')?.0;
+        // The names of the screens have no number before them.
+        name.starts_with(char::is_numeric).then(|| name.to_string())
     });
-    let text: String = reversed.map(ratatui::buffer::Cell::symbol).collect();
-    text.trim().to_string()
+    let name = names.into_iter().next();
+    name.unwrap_or_else(|| panic!("no open tab in\n{}", ui.text()))
 }
 
 /// A tab in a window high enough for all of it.
@@ -224,6 +232,7 @@ pub fn read_older(ui: &mut Ui) {
     let file = FileChange {
         path: "src/queue.rs".into(),
         has_odd_path: false,
+        has_odd_old_path: false,
         old_path: None,
         kind: ChangeKind::Modified,
         added: 1,
@@ -298,8 +307,10 @@ pub fn rows(rows: &[(RowKind, Option<u32>, &str)]) -> ChangeBody {
         old: line.filter(|_| *kind != RowKind::Added),
         new: line.filter(|_| *kind != RowKind::Removed),
         text: (*text).into(),
+        named: None,
     };
     ChangeBody::Rows(vec![Hunk {
+        named: None,
         header: "@@ -1 +1 @@".into(),
         lines: rows.iter().map(row).collect(),
     }])
@@ -311,6 +322,27 @@ pub fn value(ui: &Ui, label: &str) -> String {
     let mut texts = lines.iter().map(|line| line.trim_matches(['❯', ' ']));
     let found = texts.find_map(|line| line.strip_prefix(label));
     let found = found.unwrap_or_else(|| panic!("no {label} in\n{}", ui.text()));
+    found.trim().to_string()
+}
+
+/// What the Overview says that this person or service has to do. "Next" is what the user
+/// can do, but nobody waits for.
+pub fn turn(ui: &Ui, who: &str) -> String {
+    let lines = body(ui);
+    let texts = lines.iter().map(|line| line.trim_matches(['❯', ' ']));
+    let (heading, start) = match who {
+        "You" => ("Needs you", "! ".to_string()),
+        "Next" => ("Next", String::new()),
+        _ => ("Waiting for others", format!("{who} ")),
+    };
+    let mut below = texts.skip_while(|line| *line != heading).skip(1);
+    let found = below.find_map(|line| match who {
+        "You" | "Next" => line.strip_prefix(&start),
+        _ => line
+            .trim_start_matches(['●', '○', '~', ' '])
+            .strip_prefix(&start),
+    });
+    let found = found.unwrap_or_else(|| panic!("nothing for {who} in\n{}", ui.text()));
     found.trim().to_string()
 }
 

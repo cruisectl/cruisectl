@@ -9,7 +9,8 @@ use cruisectl::domain::review::{
     Said, Weight,
 };
 use cruisectl::domain::weakened::{
-    ChangedLine, ControlFile, Controls, LinePart, WeakChange, WeakId, WeakKind, Weakened,
+    ChangedLine, ControlFile, ControlFileNamer, Controls, LinePart, WeakChange, WeakId, WeakKind,
+    Weakened,
 };
 use cruisectl::domain::work::{
     Answerer, AskedChange, AskedPoint, Dispute, Echo, FindingId, Hold, Need, Open, PersonsAnswer,
@@ -48,7 +49,7 @@ fn weak(id: &str) -> WeakId {
     WeakId(id.into())
 }
 
-fn check(id: &str, name: &str) -> WeakChange {
+pub fn check(id: &str, name: &str) -> WeakChange {
     WeakChange::Check(Weakened {
         id: weak(id),
         kind: WeakKind::TestWeaker,
@@ -81,6 +82,7 @@ pub fn workflow(lines: usize) -> WeakChange {
         files: vec![ControlFile {
             path: ".github/workflows/ci.yml".into(),
             old_path: None,
+            named_by: None,
             words: vec!["This file is new.".into()],
             lines: lines.collect(),
             hidden_old: 0,
@@ -116,6 +118,21 @@ fn changes(minutes: i64, changes: Vec<WeakChange>) -> WorkPage {
 pub fn weakened_page(all: Vec<WeakChange>) -> Ui {
     let ids = all.iter().map(|change| change.id().clone()).collect();
     settling(asking(Hold::Weakened(ids)), changes(9, all))
+}
+
+/// Whoever sees nothing happen clicks again. The first click asks for a yes, and the second one
+/// must not be it, wherever on the key it was.
+pub fn no_second_click_is_a_yes(page: impl Fn() -> Ui, keys: &[&str]) {
+    for key in keys {
+        let (left, row) = page().place_of(key);
+        for column in left..left + u16::try_from(key.len()).expect("a short key") {
+            for after in [450, 700, 1500] {
+                let mut ui = page();
+                let sent = asked_for(&ui.click_again((column, row), after));
+                assert_eq!(sent, [], "{key}, column {}, {after} ms", column - left);
+            }
+        }
+    }
 }
 
 pub fn settling(s: Snapshot, page: WorkPage) -> Ui {
@@ -406,6 +423,23 @@ fn nobody_accepts_what_they_have_not_read_to_the_end() {
     assert_eq!(asked_for(&ui.ctrl('s')).len(), 1);
 }
 
+/// The keys for moving are the same as everywhere.
+#[test]
+fn one_key_leads_to_the_end_of_a_long_check_and_one_back() {
+    let mut ui = weakened_page(vec![workflow(40)]);
+    let start = ui.text();
+    for (to_end, to_start) in [("G", "gg"), ("GG", "g")] {
+        ui.keys(to_end);
+        assert!(ui.shows("step 40"), "{}", ui.text());
+        ui.keys(to_start);
+        assert_eq!(ui.text(), start);
+    }
+    ui.ctrl('d');
+    assert_ne!(ui.text(), start);
+    ui.ctrl('u');
+    assert_eq!(ui.text(), start);
+}
+
 /// Who doesn't look up types on, and `x` and `y` are in many words.
 #[test]
 fn letters_after_an_early_a_are_never_keys() {
@@ -470,7 +504,7 @@ fn a_weakened_check_is_undone_only_after_a_yes() {
     assert_eq!(asked_for(&ui.keys("n")), []);
     assert_eq!(asked_for(&ui.keys("y")), [], "nothing was asked");
     ui.click("x Undo");
-    let (_, request) = asked_once(&ui.click("y Yes"));
+    let (_, request) = asked_once(&ui.click("y Undo"));
     assert_eq!(request, told(9, UserWish::Undo));
 
     let mut ui = weakened_page(vec![check("w1", "it_pays")]);
@@ -556,10 +590,61 @@ fn what_is_not_shown_is_named() {
         "[7 characters]",
         "Not shown here: 1 old line and 3 new lines.",
         "2 more files have no room here.",
-        "a yes counts for all of it.",
+        "what you decide counts for all of it.",
         "/home/alex/work/feat-PAY-155",
     ] {
         assert!(text.contains(part), "{part}\n{text}");
+    }
+}
+
+/// Nobody can tell whether it is a part of the check, so the page says who names it.
+#[test]
+fn a_file_that_a_check_only_names_says_where() {
+    let named = |namers: Vec<Option<ControlFileNamer>>| {
+        let mut change = workflow(1);
+        let WeakChange::Controls(controls) = &mut change else {
+            panic!("files");
+        };
+        let file = controls.files[0].clone();
+        let files = namers.into_iter().map(|named_by| ControlFile {
+            path: "calc.py".into(),
+            named_by,
+            ..file.clone()
+        });
+        controls.files = files.collect();
+        change
+    };
+    let script = || Some(ControlFileNamer::File(".github/st\u{202e}yle.py".into()));
+    let one = all_of(weakened_page(vec![named(vec![script()])]));
+    for part in [
+        "Changed file in PAY-155",
+        "This file has changed, and a check may use it.",
+        "This file names it, its folder, or a file with the same name:",
+        ".github/st<U+202E>yle.py",
+        "It can be a part of a check, or only what is checked.",
+    ] {
+        assert!(one.contains(part), "{part}\n{one}");
+    }
+    assert!(!one.contains("decides what is checked"), "{one}");
+    let command = Some(ControlFileNamer::TestCommand);
+    let two = all_of(weakened_page(vec![named(vec![script(), command.clone()])]));
+    for part in [
+        "Changed file in PAY-155",
+        "These 2 files have changed, and checks may use them.",
+        "The command for the tests names it, its folder, or a file with the same name.",
+    ] {
+        assert!(two.contains(part), "{part}\n{two}");
+    }
+    assert!(!two.contains("decides what is checked"), "{two}");
+    // One that does decide it is still called so.
+    let mixed = all_of(weakened_page(vec![named(vec![None, command])]));
+    for part in [
+        "Weakened check in PAY-155",
+        "These 2 files have changed. They decide what is checked, or a check may use them.",
+        "This file decides what is checked.",
+        "It can be a part of a check, or only what is checked.",
+    ] {
+        assert_eq!(mixed.matches(part).count(), 1, "{part}\n{mixed}");
     }
 }
 
@@ -1016,7 +1101,7 @@ fn a_reason_stays_with_its_check() {
     assert!(ui.shows("It was old"), "{}", ui.text());
     ui.key(ESC);
     ui.key(ESC);
-    assert!(ui.shows("Throw your answer away?"), "{}", ui.text());
+    assert!(ui.shows("Throw your text away?"), "{}", ui.text());
     ui.keys("n");
     assert!(ui.shows("Weakened check 1 of 2"), "{}", ui.text());
 }
@@ -1504,7 +1589,7 @@ fn what_a_yes_covers_unseen_is_said_beside_it() {
         let mut ui = weakened_page(vec![change]);
         ui.size = (120, 60);
         assert!(
-            ui.shows("Not all of it is shown here, but a yes"),
+            ui.shows("Not all of it is shown here, but what you decide"),
             "{what}\n{}",
             ui.text()
         );
@@ -1514,7 +1599,7 @@ fn what_a_yes_covers_unseen_is_said_beside_it() {
             ui.text()
         );
         ui.keys("a");
-        let beside = "Not all of it is shown here. Your yes counts for the rest too.";
+        let beside = "Not all of it is shown here. What you decide counts for the rest too.";
         assert!(ui.shows(beside), "{what}\n{}", ui.text());
     }
     for change in [check("w1", "it_pays"), workflow(3)] {
@@ -1878,4 +1963,10 @@ fn a_reason_that_waits_is_not_sent_for_another_check() {
     ui.keys("a");
     assert_eq!(asked_for(&ui.ctrl('s')), []);
     assert_eq!(ui.ctrl('e'), [Effect::EditText("It was old".into())]);
+}
+
+#[test]
+fn a_second_click_never_undoes_a_weakened_check() {
+    let page = || weakened_page(vec![check("w1", "it_pays")]);
+    no_second_click_is_a_yes(page, &["x Undo"]);
 }

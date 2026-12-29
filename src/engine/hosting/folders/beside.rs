@@ -13,25 +13,34 @@ use crate::agent::{AgentPlace, LoginValues};
 use crate::domain::Sha;
 use crate::domain::pr_text::Places;
 use crate::domain::proof::{HeadTests, Proposal};
+use crate::domain::tidy_up::TidyChange;
 use crate::domain::weakened::{Text, WeakChange};
-use crate::domain::work::{AgreedLoss, LostInMerge, Merged, Tree, WorkPlace};
+use crate::domain::work::{AgreedLoss, GivenBack, LostInMerge, Merged, Tree, WorkPlace};
 use crate::engine::own_thread::OwnThread;
 use crate::engine::works::{
-    Changed, Cut, Failure, Folders, Guide, LoopCommit, Newest, PartStart, Readied, RepoTemplate,
-    Start, Tested,
+    AppPlace, Changed, ChangedFiles, Cut, Failure, FileStamps, FolderHands, Folders, Guide,
+    LoopCommit, Newest, PartStart, Readied, RepoTemplate, Start, Tested, TrialRequest,
 };
 
 pub struct Beside<F> {
     inner: Arc<F>,
-    /// Started by the first call, and ends with this.
-    thread: Mutex<Option<OwnThread>>,
+    /// Started by the first call, and ends with the last one that has it.
+    thread: Arc<Mutex<Option<OwnThread>>>,
 }
 
 impl<F: Folders + 'static> Beside<F> {
     pub fn new(inner: F) -> Self {
         Self {
             inner: Arc::new(inner),
-            thread: Mutex::default(),
+            thread: Arc::default(),
+        }
+    }
+
+    /// Something that belongs to it, on the same thread.
+    pub(super) fn with(&self, part: impl FnOnce(&F) -> F) -> Self {
+        Self {
+            inner: Arc::new(part(&self.inner)),
+            thread: Arc::clone(&self.thread),
         }
     }
 
@@ -68,16 +77,10 @@ impl<F: Folders + 'static> Beside<F> {
 }
 
 #[async_trait]
-impl<F: Folders + 'static> Folders for Beside<F> {
+impl<F: FolderHands + 'static> FolderHands for Beside<F> {
     async fn make(&self, work: &WorkPlace) -> Result<Start, Failure> {
         let work = work.clone();
         self.run(|inner| async move { inner.make(&work).await })
-            .await
-    }
-
-    async fn find(&self, work: &WorkPlace) -> Result<Option<Start>, Failure> {
-        let work = work.clone();
-        self.run(|inner| async move { inner.find(&work).await })
             .await
     }
 
@@ -89,53 +92,6 @@ impl<F: Folders + 'static> Folders for Beside<F> {
     ) -> Result<PartStart, Failure> {
         let (work, whole, files) = (work.clone(), whole.clone(), files.to_vec());
         self.run(|inner| async move { inner.make_part(&work, &whole, &files).await })
-            .await
-    }
-
-    async fn find_part(
-        &self,
-        work: &WorkPlace,
-        whole: &Sha,
-        files: &[String],
-    ) -> Result<Option<PartStart>, Failure> {
-        let (work, whole, files) = (work.clone(), whole.clone(), files.to_vec());
-        self.run(|inner| async move { inner.find_part(&work, &whole, &files).await })
-            .await
-    }
-
-    async fn path(&self, work: &WorkPlace) -> Result<Option<PathBuf>, Failure> {
-        let work = work.clone();
-        self.run(|inner| async move { inner.path(&work).await })
-            .await
-    }
-
-    async fn is_quiet(&self, work: &WorkPlace) -> Result<bool, Failure> {
-        let work = work.clone();
-        self.run(|inner| async move { inner.is_quiet(&work).await })
-            .await
-    }
-
-    async fn tree(&self, work: &WorkPlace) -> Result<Tree, Failure> {
-        let work = work.clone();
-        self.run(|inner| async move { inner.tree(&work).await })
-            .await
-    }
-
-    async fn tree_of_agent(&self, work: &WorkPlace) -> Result<Tree, Failure> {
-        let work = work.clone();
-        self.run(|inner| async move { inner.tree_of_agent(&work).await })
-            .await
-    }
-
-    async fn logins_of(&self, work: &WorkPlace) -> Result<LoginValues, Failure> {
-        let work = work.clone();
-        self.run(|inner| async move { inner.logins_of(&work).await })
-            .await
-    }
-
-    async fn given_back(&self, work: &WorkPlace, since: &Sha) -> Result<Tree, Failure> {
-        let (work, since) = (work.clone(), since.clone());
-        self.run(|inner| async move { inner.given_back(&work, &since).await })
             .await
     }
 
@@ -157,37 +113,24 @@ impl<F: Folders + 'static> Folders for Beside<F> {
             .await
     }
 
-    async fn changed(&self, work: &WorkPlace, commit: &Sha) -> Result<Changed, Failure> {
-        let (work, commit) = (work.clone(), commit.clone());
-        self.run(|inner| async move { inner.changed(&work, &commit).await })
-            .await
-    }
-
-    async fn tests_at(
+    async fn app_place(
         &self,
         work: &WorkPlace,
-        commit: &Sha,
-        proposals: &[Proposal],
-    ) -> Result<HeadTests, Failure> {
-        let (work, commit, proposals) = (work.clone(), commit.clone(), proposals.to_vec());
-        self.run(|inner| async move { inner.tests_at(&work, &commit, &proposals).await })
+        request: &TrialRequest,
+        stop: CancellationToken,
+    ) -> Result<Cut<AppPlace>, Failure> {
+        let (work, request) = (work.clone(), request.clone());
+        self.run(|inner| async move { inner.app_place(&work, &request, stop).await })
             .await
     }
 
-    async fn text_at(
+    async fn changed_in_app(
         &self,
-        work: &WorkPlace,
-        commit: &Sha,
-        path: &str,
-    ) -> Result<Option<Text>, Failure> {
-        let (work, commit, path) = (work.clone(), commit.clone(), path.to_owned());
-        self.run(|inner| async move { inner.text_at(&work, &commit, &path).await })
-            .await
-    }
-
-    async fn is_before(&self, work: &WorkPlace, old: &Sha, new: &Sha) -> Result<bool, Failure> {
-        let (work, old, new) = (work.clone(), old.clone(), new.clone());
-        self.run(|inner| async move { inner.is_before(&work, &old, &new).await })
+        place: &AgentPlace,
+        files: &FileStamps,
+    ) -> Result<ChangedFiles, Failure> {
+        let (place, files) = (place.clone(), files.clone());
+        self.run(|inner| async move { inner.changed_in_app(&place, &files).await })
             .await
     }
 
@@ -235,6 +178,131 @@ impl<F: Folders + 'static> Folders for Beside<F> {
             .await
     }
 
+    async fn commit(
+        &self,
+        work: &WorkPlace,
+        since: &Sha,
+        files: &Tree,
+        message: &str,
+        agreed: &[AgreedLoss],
+    ) -> Result<LoopCommit, Failure> {
+        let (work, since, files) = (work.clone(), since.clone(), files.clone());
+        let (message, agreed) = (message.to_string(), agreed.to_vec());
+        self.run(|inner| async move {
+            let commit = inner.commit(&work, &since, &files, &message, &agreed);
+            commit.await
+        })
+        .await
+    }
+
+    async fn push(&self, work: &WorkPlace, commit: &Sha) -> Result<(), Failure> {
+        let (work, commit) = (work.clone(), commit.clone());
+        self.run(|inner| async move { inner.push(&work, &commit).await })
+            .await
+    }
+
+    async fn merge_main(&self, work: &WorkPlace, since: &Sha) -> Result<Merged, Failure> {
+        let (work, since) = (work.clone(), since.clone());
+        self.run(|inner| async move { inner.merge_main(&work, &since).await })
+            .await
+    }
+
+    async fn leave_merge(&self, work: &WorkPlace, head: Option<&Sha>) -> Result<(), Failure> {
+        let (work, head) = (work.clone(), head.cloned());
+        self.run(|inner| async move { inner.leave_merge(&work, head.as_ref()).await })
+            .await
+    }
+}
+
+#[async_trait]
+impl<F: Folders + 'static> Folders for Beside<F> {
+    async fn find(&self, work: &WorkPlace) -> Result<Option<Start>, Failure> {
+        let work = work.clone();
+        self.run(|inner| async move { inner.find(&work).await })
+            .await
+    }
+
+    async fn find_part(
+        &self,
+        work: &WorkPlace,
+        whole: &Sha,
+        files: &[String],
+    ) -> Result<Option<PartStart>, Failure> {
+        let (work, whole, files) = (work.clone(), whole.clone(), files.to_vec());
+        self.run(|inner| async move { inner.find_part(&work, &whole, &files).await })
+            .await
+    }
+
+    async fn path(&self, work: &WorkPlace) -> Result<Option<PathBuf>, Failure> {
+        let work = work.clone();
+        self.run(|inner| async move { inner.path(&work).await })
+            .await
+    }
+
+    async fn is_quiet(&self, work: &WorkPlace) -> Result<bool, Failure> {
+        let work = work.clone();
+        self.run(|inner| async move { inner.is_quiet(&work).await })
+            .await
+    }
+
+    async fn tree(&self, work: &WorkPlace) -> Result<Tree, Failure> {
+        let work = work.clone();
+        self.run(|inner| async move { inner.tree(&work).await })
+            .await
+    }
+
+    async fn tree_of_agent(&self, work: &WorkPlace) -> Result<Tree, Failure> {
+        let work = work.clone();
+        self.run(|inner| async move { inner.tree_of_agent(&work).await })
+            .await
+    }
+
+    async fn logins_of(&self, work: &WorkPlace) -> Result<LoginValues, Failure> {
+        let work = work.clone();
+        self.run(|inner| async move { inner.logins_of(&work).await })
+            .await
+    }
+
+    async fn given_back(&self, work: &WorkPlace, since: &Sha) -> Result<GivenBack, Failure> {
+        let (work, since) = (work.clone(), since.clone());
+        self.run(|inner| async move { inner.given_back(&work, &since).await })
+            .await
+    }
+
+    async fn changed(&self, work: &WorkPlace, commit: &Sha) -> Result<Changed, Failure> {
+        let (work, commit) = (work.clone(), commit.clone());
+        self.run(|inner| async move { inner.changed(&work, &commit).await })
+            .await
+    }
+
+    async fn tests_at(
+        &self,
+        work: &WorkPlace,
+        commit: &Sha,
+        proposals: &[Proposal],
+    ) -> Result<HeadTests, Failure> {
+        let (work, commit, proposals) = (work.clone(), commit.clone(), proposals.to_vec());
+        self.run(|inner| async move { inner.tests_at(&work, &commit, &proposals).await })
+            .await
+    }
+
+    async fn text_at(
+        &self,
+        work: &WorkPlace,
+        commit: &Sha,
+        path: &str,
+    ) -> Result<Option<Text>, Failure> {
+        let (work, commit, path) = (work.clone(), commit.clone(), path.to_owned());
+        self.run(|inner| async move { inner.text_at(&work, &commit, &path).await })
+            .await
+    }
+
+    async fn is_before(&self, work: &WorkPlace, old: &Sha, new: &Sha) -> Result<bool, Failure> {
+        let (work, old, new) = (work.clone(), old.clone(), new.clone());
+        self.run(|inner| async move { inner.is_before(&work, &old, &new).await })
+            .await
+    }
+
     async fn guide(&self, work: &WorkPlace) -> Result<Guide, Failure> {
         let work = work.clone();
         self.run(|inner| async move { inner.guide(&work).await })
@@ -263,23 +331,6 @@ impl<F: Folders + 'static> Folders for Beside<F> {
             .await
     }
 
-    async fn commit(
-        &self,
-        work: &WorkPlace,
-        since: &Sha,
-        files: &Tree,
-        message: &str,
-        agreed: &[AgreedLoss],
-    ) -> Result<LoopCommit, Failure> {
-        let (work, since, files) = (work.clone(), since.clone(), files.clone());
-        let (message, agreed) = (message.to_string(), agreed.to_vec());
-        self.run(|inner| async move {
-            let commit = inner.commit(&work, &since, &files, &message, &agreed);
-            commit.await
-        })
-        .await
-    }
-
     async fn lost(&self, work: &WorkPlace, agreed: &[AgreedLoss]) -> Result<LostInMerge, Failure> {
         let (work, agreed) = (work.clone(), agreed.to_vec());
         self.run(|inner| async move { inner.lost(&work, &agreed).await })
@@ -292,27 +343,15 @@ impl<F: Folders + 'static> Folders for Beside<F> {
             .await
     }
 
-    async fn push(&self, work: &WorkPlace, commit: &Sha) -> Result<(), Failure> {
+    async fn judge_tidy_up(&self, work: &WorkPlace, commit: &Sha) -> Result<TidyChange, Failure> {
         let (work, commit) = (work.clone(), commit.clone());
-        self.run(|inner| async move { inner.push(&work, &commit).await })
+        self.run(|inner| async move { inner.judge_tidy_up(&work, &commit).await })
             .await
     }
 
     async fn remote(&self, work: &WorkPlace) -> Result<Option<Sha>, Failure> {
         let work = work.clone();
         self.run(|inner| async move { inner.remote(&work).await })
-            .await
-    }
-
-    async fn merge_main(&self, work: &WorkPlace, since: &Sha) -> Result<Merged, Failure> {
-        let (work, since) = (work.clone(), since.clone());
-        self.run(|inner| async move { inner.merge_main(&work, &since).await })
-            .await
-    }
-
-    async fn leave_merge(&self, work: &WorkPlace, head: Option<&Sha>) -> Result<(), Failure> {
-        let (work, head) = (work.clone(), head.cloned());
-        self.run(|inner| async move { inner.leave_merge(&work, head.as_ref()).await })
             .await
     }
 }

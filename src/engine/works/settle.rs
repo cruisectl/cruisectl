@@ -4,11 +4,13 @@ use super::findings::Findings;
 use super::outside::Failure;
 use crate::clean::{clean, clean_code, clean_code_line, clean_lines};
 use crate::domain::review::{AiFinding, Decision, FindingPlace, FindingState, Said};
-use crate::domain::weakened::{ControlFile, Controls, LinePart, SeenChange, WeakChange, Weakened};
+use crate::domain::weakened::{
+    ControlFile, ControlFileNamer, Controls, LinePart, SeenChange, WeakChange, Weakened,
+};
 use crate::domain::work::{
     AskedChange, AskedLoss, AskedPoint, Dispute, Echo, Hold, LeftWithout, LossNow, LostChange,
-    LostFile, LostInMerge, Need, Open, PersonsAnswer, PersonsAnswers, RefusedNote, ToSettle,
-    Unsettled, WeakId, cut_to_room, loss_of,
+    LostFile, LostInMerge, Need, Open, PersonsAnswer, PersonsAnswers, RefusedNote, SeenFinding,
+    SeenReview, ToSettle, Unsettled, WeakId, cut_to_room, loss_of,
 };
 use crate::store::{Loaded, Note, SavedWork};
 
@@ -83,6 +85,12 @@ fn asked_losses(all: &[LeftWithout], lost: &Result<LostInMerge, Failure>) -> Vec
 
 fn safe_loss(change: &LostChange) -> LostChange {
     let mut change = change.clone();
+    make_safe(&mut change);
+    change
+}
+
+/// The lines are code that others wrote, for a user who compares them with the file.
+pub(in crate::engine) fn make_safe(change: &mut LostChange) {
     for place in &mut change.places {
         for line in place.missing.iter_mut().chain(&mut place.still_there) {
             *line = clean_code_line(line);
@@ -91,7 +99,6 @@ fn safe_loss(change: &LostChange) -> LostChange {
     for (path, _) in &mut change.elsewhere {
         *path = clean_code(path);
     }
-    change
 }
 
 fn asked_change(id: &WeakId, known: &[SeenChange]) -> AskedChange {
@@ -103,7 +110,7 @@ fn asked_change(id: &WeakId, known: &[SeenChange]) -> AskedChange {
 }
 
 /// The ID stays, since the answer names it.
-fn safe_change(change: &WeakChange) -> WeakChange {
+pub(in crate::engine) fn safe_change(change: &WeakChange) -> WeakChange {
     match change {
         WeakChange::Check(weak) => WeakChange::Check(Weakened {
             id: weak.id.clone(),
@@ -127,6 +134,9 @@ fn safe_file(file: &ControlFile) -> ControlFile {
     let mut file = file.clone();
     file.path = clean_code(&file.path);
     file.old_path = file.old_path.as_deref().map(clean_code);
+    if let Some(ControlFileNamer::File(path)) = &mut file.named_by {
+        *path = clean_code(path);
+    }
     for words in &mut file.words {
         *words = clean_code(words);
     }
@@ -171,6 +181,24 @@ fn safe_dispute(dispute: Dispute) -> Dispute {
         points: points.collect(),
         checked: dispute.checked.iter().map(|text| clean(text)).collect(),
         ..dispute
+    }
+}
+
+/// The same for what is on the page of a work.
+pub(super) fn safe_review(review: SeenReview) -> SeenReview {
+    let all = review.findings.len();
+    let findings = review.findings.into_iter().filter_map(|one| {
+        Some(SeenFinding {
+            finding: safe_finding(one.finding)?,
+            criterion: one.criterion.as_deref().map(clean_lines),
+        })
+    });
+    let findings: Vec<SeenFinding> = findings.collect();
+    SeenReview {
+        by: review.by.as_deref().map(clean),
+        has_lost_parts: review.has_lost_parts || findings.len() < all,
+        findings,
+        ..review
     }
 }
 

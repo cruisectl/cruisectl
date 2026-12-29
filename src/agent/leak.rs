@@ -121,6 +121,12 @@ impl Seen {
         let own = self.of_works.get(work).cloned().unwrap_or_default();
         self.all.clone().and(own)
     }
+
+    /// Those of all works.
+    pub fn of_all(&self) -> LoginValues {
+        let works = self.of_works.values().cloned();
+        works.fold(self.all.clone(), LoginValues::and)
+    }
 }
 
 fn add(all: &mut LoginValues, more: LoginValues) {

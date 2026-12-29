@@ -11,7 +11,8 @@ use uuid::Uuid;
 use super::Account;
 use super::check::Why;
 use crate::domain::{
-    Audience, KnownText, PostForm, PostInput, PostKind, PostStage, StoryKey, UnsentPost,
+    Audience, DAY_AND_TIME, KnownText, PostForm, PostInput, PostKind, PostStage, StoryKey,
+    UnsentPost,
 };
 use crate::ports::OpenPost;
 use crate::story_draft::{PostDraft, PostState, PostTry};
@@ -21,9 +22,6 @@ const MOST_GONE: usize = 50;
 
 /// A request is over by then, so what Jira doesn't show now was never sent.
 const PROOF: SignedDuration = SignedDuration::from_secs(45);
-
-/// How the day and time of logged work are typed.
-pub(super) const DAY_AND_TIME: &str = "%Y-%m-%d %H:%M";
 
 /// Held by whoever saves or sends one.
 type Turn = Arc<Mutex<()>>;
@@ -42,8 +40,18 @@ pub struct Asked {
     pub why: Why,
 }
 
+/// What windows call the text of a draft that already had it, for each time they typed the
+/// same. They only stand for this one version.
+struct OtherNames {
+    version: Uuid,
+    names: Vec<Uuid>,
+}
+
 pub struct PostEntry {
     pub draft: PostDraft,
+    /// Not on disk: after a new start, a window can only be told once more than needed that
+    /// there was a change.
+    other_names: OtherNames,
     /// What Jira said when it was opened last.
     pub form: Option<PostForm>,
     /// The text of the editor that it began with. Its words come from there, so
@@ -67,6 +75,10 @@ pub struct PostEntry {
 impl PostEntry {
     pub fn new(draft: PostDraft) -> Self {
         Self {
+            other_names: OtherNames {
+                version: draft.version,
+                names: Vec::new(),
+            },
             draft,
             form: None,
             made_from: None,
@@ -92,6 +104,24 @@ impl PostEntry {
 
     pub fn turn(&self) -> Turn {
         self.turn.clone()
+    }
+
+    /// A window has typed the text that the draft has, and calls it so.
+    pub fn is_also_called(&mut self, name: Uuid) {
+        let version = self.draft.version;
+        if self.other_names.version != version {
+            let names = Vec::new();
+            self.other_names = OtherNames { version, names };
+        }
+        self.other_names.names.push(name);
+    }
+
+    /// Whether a window that knows these versions knows the text of the draft.
+    pub fn is_known_to(&self, seen: &[Uuid]) -> bool {
+        let version = self.draft.version;
+        let others = &self.other_names;
+        let is_other = |name: &Uuid| others.version == version && others.names.contains(name);
+        seen.iter().any(|name| *name == version || is_other(name))
     }
 
     /// Whether the user, or whoever saves it now, still needs it.

@@ -57,6 +57,7 @@ fn proven_with(proofs: &[Proof], criteria: Criteria<'_>) -> Option<Proven> {
     let private = Private {
         places: &Places::default(),
         story: None,
+        key: None,
         without_logins: &|text| text.replace("Hunter22", "[hidden]"),
     };
     proven(proofs, criteria, &private)
@@ -149,7 +150,7 @@ fn why_a_proof_is_missing_is_told() {
         (
             Some(test()),
             ProofState::Missing(Why::NotThere),
-            "no proof. The commit doesn't have the test `takes_visa` in `tests/pay.rs`.",
+            "no proof. cruisectl can't find the test `takes_visa` in `tests/pay.rs` at this commit.",
         ),
         (
             Some(check()),
@@ -226,7 +227,7 @@ fn without_the_story_only_what_was_found_is_named() {
 
     let expected = "\
 * Criterion 4: no proof. It failed: the test that the reviewing agent names.
-* Criterion 2: no proof. The commit doesn't have the test that the reviewing agent names.
+* Criterion 2: no proof. cruisectl can't find the test that the reviewing agent names at this commit.
 * Criterion 3: no proof. cruisectl couldn't find out about the test that the reviewing agent names.
 * Criterion 1: the test `takes_visa` in `tests/pay.rs`, line 3, passed on the computer of the \
 person who started the agent.
@@ -348,6 +349,7 @@ fn names_that_the_story_has_too_stay_as_they_are() {
             texts: &texts,
             site: None,
         }),
+        key: None,
         without_logins: &|text| text.into(),
     };
     let target = Some(Target::Test {

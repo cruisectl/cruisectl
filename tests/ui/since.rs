@@ -4,9 +4,11 @@ use crossterm::event::{KeyCode, MouseEventKind};
 use cruisectl::domain::*;
 use cruisectl::protocol::{ToEngine, ToUi};
 use cruisectl::ui::app::Effect;
+use cruisectl::ui::keymap::KeyMap;
 use jiff::{SignedDuration, Timestamp};
 
 use super::detail_support::*;
+use super::lists::assert_shows;
 use super::split_support::Split;
 use super::support::*;
 
@@ -41,6 +43,7 @@ fn row(kind: RowKind, old: Option<u32>, new: Option<u32>, text: &str) -> Row {
         old,
         new,
         text: text.into(),
+        named: None,
     }
 }
 
@@ -66,11 +69,13 @@ pub fn added() -> Since {
     let file = |path: &str| FileChange {
         path: path.into(),
         has_odd_path: false,
+        has_odd_old_path: false,
         old_path: None,
         kind: ChangeKind::Modified,
         added: 1,
         removed: 1,
         body: ChangeBody::Rows(vec![Hunk {
+            named: None,
             header: "@@ -44,2 +45,2 @@".into(),
             lines: lines.clone(),
         }]),
@@ -168,7 +173,7 @@ fn the_engine_hears_once_which_commit_was_seen() {
 /// The last key can be the first one, and it ends the program.
 #[test]
 fn what_was_read_counts_as_seen_at_the_end_too() {
-    for (command, end) in [(":quit", Effect::Quit), (":connect", Effect::SetUp)] {
+    for (command, end) in [(":qa", Effect::Quit), (":connect", Effect::SetUp)] {
         let mut ui = changes(known());
         let effects = ui.command(command);
         assert_eq!(effects.last(), Some(&end));
@@ -394,6 +399,25 @@ fn a_file_from_elsewhere_is_only_counted() {
     assert!(ui.shows("1 file   +1 -1"), "{}", ui.text());
 }
 
+/// A merge brought the first one, which doesn't count.
+#[test]
+fn the_new_files_are_numbered_by_themselves() {
+    let Since::Added(mut new) = added() else {
+        panic!("no changes");
+    };
+    let mut second = new.files[1].clone();
+    second.path = "tests/webhook_retry.rs".into();
+    new.files.push(second);
+    let ui = only_new(&Ok(Since::Added(new.clone())));
+    assert!(ui.shows("file 1 of 2, +1 -1"), "{}", ui.text());
+    assert!(ui.shows("file 2 of 2, +1 -1"), "{}", ui.text());
+
+    // GitHub didn't list all that is new.
+    new.is_cut = true;
+    let ui = only_new(&Ok(Since::Added(new)));
+    assert!(ui.shows("file 2 of more than 2, +1 -1"), "{}", ui.text());
+}
+
 /// Then nobody knows which files the pull request changes.
 #[test]
 fn a_file_stays_if_the_list_of_all_files_is_cut() {
@@ -409,6 +433,7 @@ fn a_file_stays_if_the_list_of_all_files_is_cut() {
     ui.keys("d");
     read_with(&mut ui, &Ok(added()), cut);
     assert!(ui.shows("src/from_main.rs"), "{}", ui.text());
+    assert!(ui.shows("file 2 of 2, "), "{}", ui.text());
 }
 
 /// Its number is that of the version before the whole pull request.
@@ -561,8 +586,35 @@ fn a_note_on_a_new_line_is_about_the_whole_pull_request() {
     for text in ["self.log(&hook);", "// Moved.", "// Only here."] {
         let mut ui = only_new(&Ok(added()));
         assert_eq!(note_about(&mut ui, text), []);
-        let why = " This line can't have a note here. Press d to see all changes";
-        assert!(ui.bottom().starts_with(why), "{}", ui.bottom());
+        let why = "This line can't have a note here. Press Esc and then d to see all changes.";
+        assert_shows(&ui, &["Comment on #88", why]);
+    }
+}
+
+#[test]
+fn the_reason_against_a_note_names_your_own_key() {
+    let way = "Press Esc and then z";
+    for (keys, is_named) in [(vec!["z".to_string()], true), (Vec::new(), false)] {
+        let own = [("only_new".to_string(), keys)].into();
+        let keymap = KeyMap::with(&own).expect("valid keys");
+        let mut ui = list_with(keymap, known(), &[story(142)]);
+        ui.key(ENTER);
+        ui.size = (100, 90);
+        ui.keys("4");
+        read(&mut ui, &Ok(added()));
+        // The menu does it without a key, too.
+        ui.keys(" ");
+        ui.keys("only what is new");
+        ui.key(ENTER);
+        read(&mut ui, &Ok(added()));
+        note_about(&mut ui, "// Only here.");
+        assert_shows(
+            &ui,
+            &["Comment on #88", "This line can't have a note here."],
+        );
+        assert_eq!(ui.shows(way), is_named, "{}", ui.text());
+        assert!(!ui.shows("Press Esc and then {"), "{}", ui.text());
+        assert_eq!(ui.shows("to see all changes"), is_named, "{}", ui.text());
     }
 }
 
@@ -577,7 +629,8 @@ fn notes_on_older_lines_are_only_counted() {
     let attempt = "        for attempt in 0..self.max_retries {";
     s.reviews = vec![ReviewDraft {
         given: Vec::new(),
-        pr: pr.id,
+        folder: None,
+        of: pr.id.into(),
         head: pr.head,
         verdict: None,
         body: String::new(),
@@ -604,7 +657,8 @@ fn a_note_on_a_removed_line_is_only_counted() {
     let note = LineRemark::about("src/webhook/retry.rs", &[&gone], "On the old one");
     s.reviews = vec![ReviewDraft {
         given: Vec::new(),
-        pr: pr.id,
+        folder: None,
+        of: pr.id.into(),
         head: pr.head,
         verdict: None,
         body: String::new(),
@@ -644,7 +698,11 @@ fn a_note_over_two_parts_of_the_whole_pull_request_is_refused() {
         let end = lines.iter().position(|row| row.new == Some(46));
         let lines = lines.split_off(end.expect("the line"));
         let header = "@@ -40 +46,2 @@".into();
-        hunks.push(Hunk { header, lines });
+        hunks.push(Hunk {
+            named: None,
+            header,
+            lines,
+        });
     };
     let mut ui = detail(known(), story(142));
     ui.size = (100, 90);
@@ -658,8 +716,8 @@ fn a_note_over_two_parts_of_the_whole_pull_request_is_refused() {
     ui.keys("Vjj");
     assert!(ui.shows("2 lines selected"), "{}", ui.text());
     ui.keys("c");
-    let why = " This line can't have a note here. Press d to see all changes";
-    assert!(ui.bottom().starts_with(why), "{}", ui.bottom());
+    let why = "This line can't have a note here. Press Esc and then d to see all changes.";
+    assert_shows(&ui, &["Comment on #88", why]);
 }
 
 /// The changes of #88 in a pane beside a shell, which has the keys.

@@ -1,6 +1,7 @@
 //! What the settings and the user's promises say about the stories behind the comments counts
 //! as long as the comments do.
 
+use super::super::hints::{moves, only_codex_for};
 use super::*;
 use crate::engine::works::Book as _;
 
@@ -328,4 +329,76 @@ async fn an_issue_of_a_repo_that_the_settings_do_not_name_counts() {
             assert!(r.a.sent().is_empty());
         }
     }
+}
+
+/// The AI reads what the comments say about other stories.
+#[tokio::test(start_paused = true)]
+async fn an_issue_that_only_a_comment_names_counts() {
+    let mut comments = three();
+    comments.push(comment(4, "Same as in PAY-9", known(person("anna"))));
+    let r = reviewed(&comments).await;
+    r.a.hands_over("PAY-9", |saved| {
+        saved.work.repo = "shop/other".into();
+        saved.work.pr = None;
+        saved.beside.only_here = true;
+    });
+    let why = failed(r.asks().await);
+    assert!(why.contains("When you handed over PAY-9"), "{why}");
+    assert!(r.a.sent().is_empty());
+
+    let r = reviewed_with(&only_codex_for("PAY"), &comments).await;
+    let why = failed(r.asks().await);
+    let says = "stories of PAY, which these comments or rules name";
+    assert!(why.contains(says), "{why}");
+    assert!(r.a.sent().is_empty());
+}
+
+/// Before the user says yes to a service, they hear if none may have it.
+#[tokio::test(start_paused = true)]
+async fn an_issue_in_a_comment_counts_before_the_first_question() {
+    let mut comments = three();
+    comments.push(comment(4, "Same as in PAY-9", known(person("anna"))));
+    let r = reviewed_with(&only_codex_for("PAY"), &comments).await;
+    let path = r.a.w.t.dir.path().join("consents.json");
+    std::fs::remove_file(path).expect("no yes");
+
+    let why = failed(r.asks().await);
+
+    assert!(why.contains("stories of PAY"), "{why}");
+}
+
+/// A pull request goes on naming the old key.
+#[tokio::test(start_paused = true)]
+async fn the_new_key_of_a_story_that_moved_counts_too() {
+    // The work has the new key, and the pull request the old one.
+    let r = reviewed(&with_named()).await;
+    moves(&r.a, "PAY-142", "PAY-9");
+    r.a.hands_over("PAY-9", |saved| {
+        saved.work.repo = "shop/other".into();
+        saved.work.pr = None;
+        saved.beside.only_here = true;
+    });
+    let why = failed(r.asks().await);
+    assert!(why.contains("When you handed over PAY-9"), "{why}");
+    assert!(r.a.sent().is_empty());
+
+    // The other way round.
+    let r = reviewed(&with_named()).await;
+    moves(&r.a, "OLD-1", "PAY-142");
+    r.a.hands_over("OLD-1", |saved| {
+        saved.work.repo = "shop/other".into();
+        saved.work.pr = None;
+        saved.beside.only_here = true;
+    });
+    let why = failed(r.asks().await);
+    assert!(why.contains("When you handed over OLD-1"), "{why}");
+    assert!(r.a.sent().is_empty());
+
+    // Its new project has other rules.
+    let settings = only_codex_for("OPS");
+    let r = reviewed_with(&settings, &with_named()).await;
+    moves(&r.a, "PAY-142", "OPS-9");
+    let why = failed(r.asks().await);
+    assert!(why.contains("stories of OPS"), "{why}");
+    assert!(r.a.sent().is_empty());
 }

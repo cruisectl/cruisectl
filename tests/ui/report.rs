@@ -146,6 +146,7 @@ pub fn facts() -> Facts {
             seconds: 3900,
         }],
         unread: Vec::new(),
+        names: Vec::new(),
     }
 }
 
@@ -180,7 +181,7 @@ fn asked(ui: &mut Ui) -> Option<ReportOf> {
 
 /// Lets the engine answer the question that is due.
 #[track_caller]
-fn answer(ui: &mut Ui, answer: Result<Report, &str>) {
+pub fn answer(ui: &mut Ui, answer: Result<Report, &str>) {
     let (ask, at) = ui.looks_for(now()).expect("a question");
     let answer = answer.map(|report| Box::new(Content::Report(Box::new(report))));
     let answer = answer.map_err(Into::into);
@@ -200,7 +201,7 @@ fn without_sprints() -> Snapshot {
     }
 }
 
-fn copied(ui: &mut Ui) -> String {
+pub fn copied(ui: &mut Ui) -> String {
     match &ui.keys("y")[..] {
         [Effect::Copy(text)] => text.clone(),
         other => panic!("{other:?}\n{}", ui.text()),
@@ -208,7 +209,7 @@ fn copied(ui: &mut Ui) -> String {
 }
 
 #[track_caller]
-fn written(effects: &[Effect]) -> NewFile {
+pub fn written(effects: &[Effect]) -> NewFile {
     match effects {
         [Effect::Save(file)] => (**file).clone(),
         other => panic!("{other:?}"),
@@ -560,7 +561,7 @@ fn it_says_who_did_it_and_what_isnt_known() {
     let mut ui = showing(data);
     assert_shows(&ui, &["with codex", "20m of work, not logged in Jira"]);
     assert_shows(&ui, &["PAY-151"]);
-    ui.key(TAB);
+    ui.keys("d");
     assert_shows(&ui, &["no day"]);
 
     ui.command(":report client");
@@ -692,9 +693,9 @@ fn keys_and_clicks_go_from_day_to_day() {
     assert_shows(&ui, &["8 March to 10 March 2026   2h 30m of work"]);
     ui.keys("l");
     assert_shows(&ui, &["All 3 days", "There is nothing later."]);
-    ui.key(TAB);
+    ui.keys("d");
     assert_shows(&ui, &["Today"]);
-    ui.key(TAB);
+    ui.keys("d");
     assert_shows(&ui, &["All 3 days"]);
 }
 
@@ -714,8 +715,8 @@ fn a_report_with_days_to_come_starts_today() {
     assert_shows(&ui, &["All 4 days"]);
     ui.keys("h");
     assert_shows(&ui, &["Today", "Merged"]);
-    ui.key(TAB);
-    ui.key(TAB);
+    ui.keys("d");
+    ui.keys("d");
     assert_shows(&ui, &["Today", "Merged"]);
 
     ui.keys("l");
@@ -747,7 +748,7 @@ fn a_day_that_has_come_since_doesnt_look_empty() {
         facts: facts(),
     };
     answer(&mut ui, Ok(report));
-    ui.key(TAB);
+    ui.keys("d");
     let tomorrow = now() + SignedDuration::from_hours(24);
     let text = lines(&ui.buffer_at(tomorrow)).join("\n");
     assert!(text.contains("Today  Wed 11 March"), "{text}");
@@ -767,7 +768,7 @@ fn reading_it_again_on_that_day_says_what_was_found() {
     };
     let mut ui = open(":report 2026-03-10 2026-03-11", real_snapshot());
     answer(&mut ui, Ok(report.clone()));
-    ui.key(TAB);
+    ui.keys("d");
     let tomorrow = now() + SignedDuration::from_hours(24);
     ui.buffer_at(tomorrow);
     ui.keys("R");
@@ -788,7 +789,7 @@ fn days_that_are_all_to_come_begin_with_the_first() {
         facts: Facts::default(),
     };
     answer(&mut ui, Ok(report));
-    ui.key(TAB);
+    ui.keys("d");
     assert_shows(&ui, &["Fri 20 March", "hadn't come yet"]);
 }
 
@@ -840,7 +841,7 @@ fn a_single_day_has_no_page_for_all() {
     assert_shows(&ui, &["Today"]);
     ui.keys("l");
     assert_shows(&ui, &["Today", "There is nothing later."]);
-    ui.key(TAB);
+    ui.keys("d");
     assert_shows(&ui, &["Today", "This is the only day."]);
 }
 
@@ -968,7 +969,7 @@ fn copying_takes_the_page_that_is_open() {
     assert_eq!(copied(&mut ui), today);
     assert_shows(&ui, &["The filter doesn't count for it."]);
     ui.key(ESC);
-    ui.key(TAB);
+    ui.keys("d");
     let all = copied(&mut ui);
     assert!(all.starts_with("# 2026-03-08 to 2026-03-10\n"), "{all}");
 }
@@ -1052,7 +1053,7 @@ fn a_client_gets_no_page_of_a_repo_either() {
     assert_eq!(ui.keys("o"), [Effect::Browse(format!("{JIRA}/PAY-142"))]);
 }
 
-fn in_folder(mut ui: Ui) -> Ui {
+pub fn in_folder(mut ui: Ui) -> Ui {
     let app = std::mem::replace(&mut ui.app, App::new(KeyMap::default()));
     let folders = app.with_folders(Vec::new(), PathBuf::from("/home/alex"));
     ui.app = folders.with_folder(PathBuf::from("/home/alex/work"));
@@ -1114,7 +1115,7 @@ fn a_name_is_offered_for_keys_and_the_mouse() {
     let path = "/home/alex/work/report-2026-03-10.csv";
     assert_eq!(file.path, PathBuf::from(path));
 
-    ui.key(TAB);
+    ui.keys("d");
     ui.command(":report client");
     ui.command(":report save");
     let file = written(&ui.keys("1"));

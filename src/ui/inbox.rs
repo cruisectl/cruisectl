@@ -174,8 +174,9 @@ fn replaces(new: &ToUi, old: &ToUi) -> bool {
                 signal: before,
             },
         ) => session == of && discriminant(signal) == discriminant(before),
-        (ToUi::Snapshot(_), ToUi::Snapshot(_) | ToUi::Synced { .. })
-        | (ToUi::Synced { .. }, ToUi::Synced { .. }) => true,
+        (ToUi::Snapshot(_), ToUi::Snapshot(_) | ToUi::Synced { .. } | ToUi::Running(_))
+        | (ToUi::Synced { .. }, ToUi::Synced { .. })
+        | (ToUi::Running(_), ToUi::Running(_)) => true,
         _ => false,
     }
 }
@@ -184,10 +185,10 @@ fn replaces(new: &ToUi, old: &ToUi) -> bool {
 /// place matters, such as an answer or the end of a session.
 fn take_last(engine: &mut VecDeque<Input>, is_it: impl Fn(&ToUi) -> bool) -> Option<ToUi> {
     let can_pass = |input: &Input| {
-        use ToUi::{Signal, Snapshot, Synced, View};
+        use ToUi::{Running, Signal, Snapshot, Synced, View};
         matches!(
             input,
-            Input::Message(Snapshot(_) | Synced { .. } | View { .. } | Signal { .. })
+            Input::Message(Snapshot(_) | Synced { .. } | Running(_) | View { .. } | Signal { .. })
         )
     };
     let recent = (0..engine.len()).rev();

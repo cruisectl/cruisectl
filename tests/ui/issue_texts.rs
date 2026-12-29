@@ -12,7 +12,7 @@ use super::empty::never_synced;
 use super::issues::{on_github, reading, says};
 use super::lists::*;
 use super::marks::{codex, mark, unclear, with_mark};
-use super::posts_support::{answer, asked, dropped, page, typed};
+use super::posts_support::{SAVED, answer, asked, close, dropped, page, typed};
 use super::split_support::{LARGE, Split, with_shells};
 use super::support::*;
 use super::terminal_support::{Running, with_shell};
@@ -191,7 +191,7 @@ fn a_form_that_closes_says_whether_github_has_the_text() {
     let mut ui = form(|_| {});
     ui.keys("Yes. ");
     ui.ctrl('s');
-    ui.key(ESC);
+    close(&mut ui);
     says(&ui, "This is still on its way to GitHub. See :unsent.");
 
     for (stages, text) in [
@@ -206,7 +206,7 @@ fn a_form_that_closes_says_whether_github_has_the_text() {
     ] {
         let mut ui = form(|_| {});
         show(&mut ui, with_posts(&stages));
-        ui.key(ESC);
+        close(&mut ui);
         says(&ui, text);
     }
 }
@@ -215,12 +215,20 @@ fn a_form_that_closes_says_whether_github_has_the_text() {
 fn another_window_can_send_the_text_of_a_closed_form() {
     let mut ui = form(|_| {});
     ui.keys("Yes. ");
-    let effects = ui.key(ESC);
+    let effects = close(&mut ui);
     assert!(typed(&effects).input.text.contains("Yes. "));
     let (ask, _) = asked(&effects);
     show(&mut ui, with_posts(&[PostStage::Sending]));
     let (id, moved) = (Uuid::from_u128(1), None);
-    answer(&mut ui, ask, PostAnswer::Kept { id, moved });
+    answer(
+        &mut ui,
+        ask,
+        PostAnswer::Kept {
+            id,
+            version: SAVED,
+            moved,
+        },
+    );
     says(&ui, "This is still on its way to GitHub. See :unsent.");
 }
 
@@ -231,7 +239,7 @@ fn throwing_a_text_away_says_what_github_may_have() {
     says(&ui, "GitHub may have this already");
     show(&mut ui, with_posts(&[]));
     ui.keys("n");
-    ui.key(ESC);
+    close(&mut ui);
     says(&ui, "GitHub has it, or it was thrown away.");
 }
 

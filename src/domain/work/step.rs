@@ -31,6 +31,8 @@ pub enum Step {
     Open,
     AskCopilot,
     Review,
+    /// An agent starts the app and tries it, once nothing else is left to do.
+    Try,
     /// Writes our part of the text of the pull request.
     Describe,
     /// Changes the title of the pull request after a check has refused it.
@@ -59,6 +61,7 @@ impl Step {
                 | Self::Reply
                 | Self::Build
                 | Self::Review
+                | Self::Try
                 | Self::Fix
         )
     }
@@ -66,13 +69,21 @@ impl Step {
     /// Whether an agent does it that only judges what others write. It gets a conversation
     /// of its own, so that neither of them can talk the other into something.
     pub fn is_apart(self) -> bool {
-        matches!(self, Self::Readiness | Self::Agree | Self::Review)
+        matches!(
+            self,
+            Self::Readiness | Self::Agree | Self::Review | Self::Try
+        )
     }
 
     /// Whether the agent does it that the settings name for reviews, which can be another
     /// program than the one that writes.
     pub fn is_by_reviewer(self) -> bool {
-        matches!(self, Self::Agree | Self::Review)
+        matches!(self, Self::Agree | Self::Review | Self::Try)
+    }
+
+    /// Whether agents only settle in it how the criteria will be checked.
+    pub(super) fn settles_checks(self) -> bool {
+        matches!(self, Self::Agree | Self::Reply)
     }
 
     /// Whether files can be others afterwards. The agents of the other steps may
@@ -175,6 +186,12 @@ pub enum Yield {
     PlanWithChecks(String),
     /// What is left to do about these checks.
     Checks(ChecksLeft),
+    /// Nothing in the repo is worth tidying up, and why the agent thinks so.
+    NothingToTidy(String),
+    /// The commit is larger than tidying up may be.
+    TooMuchTidied,
+    /// The commit does what tidying up never may, and what that is.
+    NoTidyUp(String),
     /// Nobody began to plan, because the story isn't the one any more that was checked.
     Outdated,
     /// The files after an agent has come to its end, and what it says about the
@@ -239,6 +256,10 @@ pub enum Yield {
     /// The review has an answer that we could use. Its findings come with the
     /// facts.
     Reviewed,
+    /// The same for a trial of the app.
+    Tried,
+    /// The settings don't say any more how to start the app.
+    NothingToTry,
     MergedMain(Merged),
 }
 
@@ -372,6 +393,10 @@ pub struct StepRecord {
     /// agent keeps its slot.
     #[serde(default)]
     pub is_gone: bool,
+    /// Its program ended, or the engine did, before anybody heard how it went. A pause that comes
+    /// later doesn't change that.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_lost: bool,
     /// What was said when it failed, until a look shows whether it did.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,

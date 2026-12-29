@@ -32,7 +32,7 @@ use super::ending::micro_dollars;
 use super::program::Program;
 use super::words::Words;
 use super::{AgentEnd, PriceOf, Rights, Sign, StepJob};
-use crate::domain::work::{LimitKind, Spent, StepEnd, Yield};
+use crate::domain::work::{Act, AgentNow, LimitKind, Spent, StepEnd, Yield};
 use command::{environment, session_of};
 #[cfg(test)]
 pub(super) use company::FORBIDDEN;
@@ -75,6 +75,8 @@ pub(crate) struct OpenCode {
     turn: Option<String>,
     turns: u64,
     ended_turns: u64,
+    /// It tells of a tool only when that has ended.
+    act: Option<Act>,
     /// The agent has said or done something, so the conversation exists.
     has_answered: bool,
     /// How the last turn ended, unless something came after it.
@@ -124,6 +126,7 @@ impl OpenCode {
             turn: None,
             turns: 0,
             ended_turns: 0,
+            act: None,
             has_answered: false,
             reason: None,
             is_unreadable: false,
@@ -229,15 +232,31 @@ impl Program for OpenCode {
         events::read(self, line)
     }
 
+    fn now(&self) -> AgentNow {
+        let price = self.micro_dollars.filter(|_| !self.is_price_open);
+        AgentNow {
+            act: self.act,
+            turns: (self.turns > 0).then_some(self.turns),
+            tokens: self.tokens,
+            micro_dollars: if self.service.is_local() {
+                Some(0)
+            } else {
+                price
+            },
+        }
+    }
+
     fn end(&self, code: Option<i32>, took: Duration) -> AgentEnd {
         let shape = self.shape.as_ref();
         let answer = shape.zip(self.last_text.as_ref());
         let answer = answer.and_then(|(shape, text)| answer::find(text, shape));
         let end = self.step_end(code, answer.as_ref());
-        let said = if self.last_words.is_empty() {
-            &self.words
-        } else {
-            &self.last_words
+        let list = shape.zip(self.last_text.as_ref());
+        let list = list.and_then(|(shape, text)| answer::in_words(text, shape));
+        let said = match list {
+            Some(list) => Words::of(&list),
+            None if self.last_words.is_empty() => self.words.clone(),
+            None => self.last_words.clone(),
         };
         let words = match (&self.strange, &self.fault) {
             (Some(why), _) => events::advice(why),

@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use cruisectl::domain::numbers::{Filter, NumbersPage};
 use cruisectl::domain::{Content, Snapshot, Subject, work_list};
 use cruisectl::ui::hits::{Hits, Pane, Spot, Target};
 use cruisectl::ui::screens::looks::Looks;
@@ -15,6 +16,8 @@ use ratatui::layout::Position;
 
 use super::lists::with_log;
 use super::noticed::several;
+use super::numbers::team;
+use super::put_aside::all as put_aside;
 use super::report::{facts, report, sprint};
 use super::slides::material;
 use super::support::*;
@@ -35,16 +38,31 @@ fn screens() -> Vec<Page> {
 }
 
 fn looks() -> Looks {
+    let repos = ["shop/billing-api", "shop/web-shop"];
+    let others = (1..9).map(|number| format!("shop/tool-{number}"));
+    let names = repos.map(String::from).into_iter().chain(others).collect();
+    let repos = repos.map(|name| {
+        let at = Subject::Repo(name.into());
+        let page = wait(cruisectl::demo::ports(now()).github.look(&at));
+        (at, page.expect("a repo of the demo"))
+    });
     let mut looks = Looks::default();
     let report = Content::Report(Box::new(report(facts())));
     let slides = Content::Slides(Box::new(material()));
     let noticed = Content::Noticed(Box::new(several()));
+    let numbers = Box::new(NumbersPage::new(&team(), &Filter::default(), Vec::new()));
     let all = [
         (Subject::Report(sprint(42)), report),
         (Subject::Slides(sprint(42)), slides),
         (Subject::Noticed, noticed),
+        (Subject::PutAside, Content::PutAside(put_aside())),
+        (Subject::Repos, Content::Repos(names)),
+        (
+            Subject::Numbers(Filter::default()),
+            Content::Numbers(numbers),
+        ),
     ];
-    for (at, content) in all {
+    for (at, content) in all.into_iter().chain(repos) {
         looks.ask(1, at.clone(), &[at], now());
         looks.answer(1, Ok(Box::new(content)));
     }
@@ -64,6 +82,7 @@ pub fn draw(page: &Page, data: &Snapshot, (width, height): (u16, u16)) -> (Buffe
         now: now(),
         time_zone: &TimeZone::UTC,
         theme: Theme::default(),
+        is_on_its_way: false,
         hits: &hits,
     };
     let mut terminal = Terminal::new(TestBackend::new(width, height)).expect("a terminal");

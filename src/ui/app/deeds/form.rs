@@ -94,6 +94,7 @@ impl OpenForm {
         let [area, last] = Layout::vertical(rows).areas(body);
         let view = View {
             looks: &self.looks,
+            is_on_its_way: self.waits_for.is_some(),
             ..*view
         };
         let (text, style, key) = if self.waits_for.is_some() {
@@ -113,7 +114,8 @@ impl OpenForm {
         let for_key = key.as_ref().map_or(0, |key| key.width() + GAP);
         let room = usize::from(last.width).saturating_sub(for_key);
         let text = fit(&text, room);
-        let used = u16::try_from(width(&text) + GAP).unwrap_or(last.width);
+        let gap = if text.is_empty() { 0 } else { GAP };
+        let used = u16::try_from(width(&text) + gap).unwrap_or(last.width);
         let columns = [Constraint::Length(used), Constraint::Fill(1)];
         let [left, right] = Layout::horizontal(columns).areas(last);
         frame.render_widget(Line::styled(text, style), left);

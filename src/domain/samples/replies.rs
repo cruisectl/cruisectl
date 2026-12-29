@@ -35,6 +35,7 @@ pub fn known_replies() -> KnownReplies {
     let proposal = |what| Proposal {
         what,
         asked: AskedThread::new(&thread),
+        is_away: false,
     };
     let of_thread = [
         ThreadGap::NewestUnread,
@@ -59,4 +60,11 @@ pub fn known_replies() -> KnownReplies {
             made_up: 1,
         },
     }
+}
+
+/// The first of them put away.
+pub fn replies_put_away() -> KnownReplies {
+    let mut known = known_replies();
+    known.said.proposals[0].is_away = true;
+    known
 }

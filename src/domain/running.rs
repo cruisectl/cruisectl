@@ -16,6 +16,18 @@ impl Snapshot {
         }
     }
 
+    /// The works that belong on the screen and aren't over.
+    pub fn open_works(&self) -> impl Iterator<Item = &WorkView> {
+        let works = self.works.iter().flatten();
+        works.filter(|work| !work.phase.is_over() && self.has_here(work))
+    }
+
+    /// Whether the work belongs on the screen. One without a story belongs to no site, so it
+    /// does with every login.
+    pub fn has_here(&self, work: &WorkView) -> bool {
+        work.story.own_task().is_some() || self.is_same_site(work.account.as_ref())
+    }
+
     /// The key, with the site and the login of the session if others are shown.
     pub fn story_of(&self, session: &Session) -> String {
         self.name_of(&session.story, session.account.as_ref())
@@ -91,11 +103,25 @@ impl Snapshot {
 
     /// What a stop of the engine means for the works, if there are any.
     pub fn works_at_stop(&self) -> Option<String> {
-        let going_on = self.stories_of_works(WorkView::goes_on_later);
+        // A step counts whatever it does: tests that are cut short begin anew too. What only
+        // looks up how a step ended loses nothing.
+        let is_at_work = |work: &WorkView| work.running.is_some();
+        let going_on = self.stories_of_works(|work| work.goes_on_later() && is_at_work(work));
         let going_on = (!going_on.is_empty()).then(|| {
             let names = going_on.join(", ");
             format!("Agents work on {names}. They stop now and go on after the next start.")
         });
+        let resuming = self.stories_of_works(|work| work.goes_on_later() && !is_at_work(work));
+        let resuming = match &resuming[..] {
+            [] => None,
+            [one] => Some(format!(
+                "{one} is waiting and goes on after the next start."
+            )),
+            all => Some(format!(
+                "{} are waiting and go on after the next start.",
+                all.join(", ")
+            )),
+        };
         let waiting = self.stories_of_works(WorkView::waits_to_begin);
         let waiting = match &waiting[..] {
             [] => None,
@@ -107,7 +133,11 @@ impl Snapshot {
                 all.join(", ")
             )),
         };
-        let lines: Vec<String> = going_on.into_iter().chain(waiting).collect();
+        let lines: Vec<String> = going_on
+            .into_iter()
+            .chain(resuming)
+            .chain(waiting)
+            .collect();
         (!lines.is_empty()).then(|| lines.join(" "))
     }
 

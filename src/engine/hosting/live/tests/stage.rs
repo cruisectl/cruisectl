@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -19,22 +20,28 @@ use crate::agent::live::{LiveAgents, LiveJob, LiveLogin, NotOpened, Opened};
 use crate::agent::{AgentPlace, Logins};
 use crate::ai::Program;
 use crate::ai::local::{LocalError, LocalModel};
-use crate::config::{Config, Prepare};
+use crate::config::edit::{allow_agent, save_setup};
+use crate::config::{Config, Prepare, RepoConfig};
 use crate::domain::Reviewer;
 use crate::domain::fixtures::key;
+use crate::domain::repo_check::BranchRules;
 use crate::domain::work::{HandOver, WorkPlace, WorkRequest};
 use crate::domain::{
-    AgentAnswer, AgentOffer, AgentRequest, AgentStart, JiraAccount, OpenWork, Preparing, Session,
-    Sha, Snapshot,
+    AgentAnswer, AgentOffer, AgentRequest, AgentStart, Content, JiraAccount, OpenWork, Pr, PrId,
+    Preparing, RepoRoot, Session, Sha, Snapshot, Subject, ToPush,
 };
 use crate::engine::Engine;
-use crate::engine::hosting::folders::{AgreedSetup, LiveFolders, Look, NotOpen, NotReady, Opening};
-use crate::engine::hosting::live::Live;
+use crate::engine::hosting::folders::{
+    AgreedSetup, LiveFolders, LiveStart, Look, NotOpen, NotPushed, NotReady, Opening, PushStep,
+    SayPushStep, tools_of,
+};
+use crate::engine::hosting::live::{Live, NewSetup, SaveSetup, SaveYes, Yes};
 use crate::engine::hosting::{AgentLogins, Host};
 use crate::engine::works::tests::stage::outside;
 use crate::engine::works::tests::world::{Plan, World};
 use crate::engine::works::{Cut, Failure, Prepared, Readied};
 use crate::git::Had;
+use crate::ports::{AboutRepo, GitHub, GitHubAsk, GitHubFetched, PortError, Ports, PrTexts};
 use crate::protocol::ActionOutcome;
 use crate::pty::{self, Launch, Limits, Network};
 use crate::store::{SavedSession, Store};
@@ -59,6 +66,14 @@ pub struct Fake {
     /// What the user has agreed to, the last time.
     pub agreed: Mutex<Option<AgreedSetup>>,
     jobs: Mutex<Vec<LiveJob>>,
+    /// The repos whose files GitHub was asked for.
+    pub asked: Mutex<Vec<String>>,
+    /// How often somebody looked which programs are installed.
+    pub program_looks: AtomicUsize,
+    /// The branches whose rules it was asked for.
+    pub asked_rules: Mutex<Vec<String>>,
+    /// The repos about which it was asked whether everybody can see them.
+    pub asked_about: Mutex<Vec<String>>,
     /// Lets one work that is being put away go on, if it has to wait.
     pub go_on: Notify,
     /// The login isn't good any more.
@@ -69,6 +84,8 @@ pub struct Now {
     pub script: String,
     /// The branch of the folder that an agent had before.
     pub before: Result<Option<String>, Failure>,
+    pub who_commits: Result<String, Failure>,
+    pub since_main: Result<Option<String>, Failure>,
     pub notes: Vec<String>,
     pub opens: Result<(), NotOpen>,
     /// What the agent gets there: servers with packages, and folders with programs.
@@ -87,16 +104,36 @@ pub struct Now {
     pub open_work: Result<OpenWork, Failure>,
     pub open_work_hangs: bool,
     pub takes_over: Result<Option<String>, Failure>,
+    /// What a push would send.
+    pub to_push: Result<ToPush, Failure>,
+    /// It never ends if there is nothing, as if the engine ends while GitHub gets the commits.
+    pub pushes: Option<Result<(), NotPushed>>,
+    /// Whether GitHub has what a push sent whose answer is missing.
+    pub has_got: Result<bool, Failure>,
     pub about_login: Option<String>,
     /// What Ollama says about them. It never answers about others.
     pub models: HashMap<String, Result<LocalModel, LocalError>>,
+    /// What GitHub says about the root of a repo. Without it, it never answers.
+    pub root: Option<Result<RepoRoot, PortError>>,
+    /// The same about the rules of its main branch.
+    pub rules: Result<BranchRules, PortError>,
     pub lacks_login: Option<Program>,
+    /// Nobody can say it if there is nothing.
+    pub installed: Option<Vec<Program>>,
     pub is_slow: bool,
     /// The same for the making of the folder.
     pub opens_slowly: bool,
     pub program: PathBuf,
-    /// Is done while the login is opened.
+    /// The settings can't be written, or the engine ends right after it.
+    pub save_fails: Option<SaveFails>,
+    /// Is done while the login is opened, or before a yes is written into the settings.
     pub meanwhile: Option<Box<dyn FnOnce() + Send>>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SaveFails {
+    Before,
+    After,
 }
 
 pub fn commit() -> Sha {
@@ -115,6 +152,8 @@ impl Fake {
         let now = Now {
             script: WAITS.into(),
             before: Ok(None),
+            who_commits: Ok("<alex@example.com>".into()),
+            since_main: Ok(None),
             notes: Vec::new(),
             opens: Ok(()),
             servers: Vec::new(),
@@ -132,12 +171,19 @@ impl Fake {
             open_work: Ok(OpenWork::default()),
             open_work_hangs: false,
             takes_over: Ok(None),
+            to_push: Err(failure("Nobody has said")),
+            pushes: Some(Ok(())),
+            has_got: Ok(false),
             about_login: None,
             models: HashMap::new(),
+            root: Some(Ok(RepoRoot::default())),
+            rules: Err(PortError::Refused("Nobody has asked for them.".into())),
             lacks_login: None,
+            installed: Some(vec![Program::Claude, Program::OpenCode]),
             is_slow: false,
             opens_slowly: false,
             program: "/bin/sh".into(),
+            save_fails: None,
             meanwhile: None,
         };
         Self {
@@ -146,6 +192,10 @@ impl Fake {
             did: Mutex::default(),
             agreed: Mutex::default(),
             jobs: Mutex::default(),
+            asked: Mutex::default(),
+            asked_rules: Mutex::default(),
+            asked_about: Mutex::default(),
+            program_looks: AtomicUsize::default(),
             go_on: Notify::new(),
             bad_login: Notify::new(),
         }
@@ -194,8 +244,22 @@ impl LiveFolders for Fake {
         self.now().before.clone()
     }
 
-    async fn open(&self, work: &WorkPlace, fresh: Option<&str>) -> Result<Opening, NotOpen> {
-        let how = fresh.map_or_else(String::new, |why| format!(" afresh: {why}"));
+    async fn who_commits(&self, repo: &str, branch: &str) -> Result<String, Failure> {
+        let now = self.now();
+        let who = now.who_commits.clone();
+        who.map(|address| format!("{repo} {branch} {address}"))
+    }
+
+    async fn since_main(&self, _: &str, _: &str) -> Result<Option<String>, Failure> {
+        self.now().since_main.clone()
+    }
+
+    async fn open(&self, work: &WorkPlace, start: &LiveStart) -> Result<Opening, NotOpen> {
+        let how = match start {
+            LiveStart::New { fresh: None } => String::new(),
+            LiveStart::New { fresh: Some(why) } => format!(" afresh: {why}"),
+            LiveStart::GoesOn => " again".into(),
+        };
         self.note(format!("open {}{how}", on(work)));
         let is_slow = self.now().opens_slowly;
         if is_slow {
@@ -212,6 +276,8 @@ impl LiveFolders for Fake {
                 tools: now.tools.clone(),
                 temp: "/temp".into(),
                 variables: Vec::new(),
+                most_memory: None,
+                is_copy: false,
                 network: Network {
                     hosts: now.servers.clone(),
                     ..Network::default()
@@ -261,6 +327,10 @@ impl LiveFolders for Fake {
         Ok(())
     }
 
+    async fn tools(&self, repo: &RepoConfig) -> Result<Vec<PathBuf>, Failure> {
+        tools_of(repo, None).await
+    }
+
     async fn look(&self, _: &WorkPlace) -> Result<Look, Failure> {
         self.note("look");
         self.now().looks.clone()
@@ -284,10 +354,52 @@ impl LiveFolders for Fake {
         self.now().takes_over.clone()
     }
 
+    async fn to_push(
+        &self,
+        work: &WorkPlace,
+        unclear: &[Sha],
+        say: SayPushStep,
+    ) -> Result<ToPush, Failure> {
+        self.note(format!("look at push {}{}", on(work), after(unclear)));
+        say(PushStep::Fetches);
+        let is_slow = self.now().is_slow;
+        if is_slow {
+            self.go_on.notified().await;
+        }
+        self.now().to_push.clone()
+    }
+
+    async fn push_seen(
+        &self,
+        work: &WorkPlace,
+        commit: &Sha,
+        unclear: &[Sha],
+    ) -> Result<(), NotPushed> {
+        self.note(format!("push {} {}{}", on(work), commit.0, after(unclear)));
+        let pushed = self.now().pushes.clone();
+        match pushed {
+            Some(pushed) => pushed,
+            None => std::future::pending().await,
+        }
+    }
+
+    async fn has_got(&self, work: &WorkPlace, commit: &Sha) -> Result<bool, Failure> {
+        self.note(format!("has got {} {}", on(work), commit.0));
+        self.now().has_got.clone()
+    }
+
     async fn leave(&self, place: &AgentPlace) {
         assert_eq!(place.temp, Path::new("/temp"));
         self.note("leave");
     }
+}
+
+/// The pushes whose answers were lost.
+fn after(unclear: &[Sha]) -> String {
+    unclear
+        .iter()
+        .map(|commit| format!(" after {}", commit.0))
+        .collect()
 }
 
 #[async_trait]
@@ -332,6 +444,16 @@ impl LiveAgents for Arc<Fake> {
         let lacks = self.now().lacks_login == Some(program);
         lacks.then(|| format!("{} needs a key.", program.name()))
     }
+
+    fn installed(&self) -> Vec<Program> {
+        self.program_looks.fetch_add(1, Ordering::Relaxed);
+        let installed = self.now().installed.clone();
+        installed.unwrap_or_else(|| {
+            // Far longer than anybody waits for it.
+            std::thread::sleep(Duration::from_secs(10));
+            Vec::new()
+        })
+    }
 }
 
 struct FakeLogin(Arc<Fake>);
@@ -365,6 +487,56 @@ pub fn of_repo(rest: &str) -> String {
     format!("[[repos]]\npath = \"~/billing\"\ngithub = \"{REPO}\"\nagents = [\"claude\"]\n{rest}")
 }
 
+/// The demo, which has no files, and what the test says about those of a repo.
+struct WithFiles {
+    demo: Arc<dyn GitHub>,
+    fake: Arc<Fake>,
+}
+
+#[async_trait]
+impl GitHub for WithFiles {
+    async fn fetch(&self, ask: &GitHubAsk) -> Result<GitHubFetched, PortError> {
+        self.demo.fetch(ask).await
+    }
+
+    async fn pr(&self, id: &PrId) -> Result<Option<Pr>, PortError> {
+        self.demo.pr(id).await
+    }
+
+    async fn look(&self, at: &Subject) -> Result<Content, PortError> {
+        self.demo.look(at).await
+    }
+
+    async fn pr_texts(&self, pr: &PrId) -> Result<PrTexts, PortError> {
+        self.demo.pr_texts(pr).await
+    }
+
+    async fn about_repo(&self, repo: &str) -> Result<AboutRepo, PortError> {
+        let asked = &self.fake.asked_about;
+        asked.lock().expect("no panic").push(repo.into());
+        self.demo.about_repo(repo).await
+    }
+
+    async fn repo_root(&self, repo: &str) -> Result<RepoRoot, PortError> {
+        self.fake.asked.lock().expect("no panic").push(repo.into());
+        let root = self.fake.now().root.clone();
+        match root {
+            Some(root) => root,
+            None => std::future::pending().await,
+        }
+    }
+
+    async fn branch_rules(&self, _: &str, branch: &str) -> Result<BranchRules, PortError> {
+        let asked = &self.fake.asked_rules;
+        asked.lock().expect("no panic").push(branch.into());
+        let rules = self.fake.now().rules.clone();
+        rules.map(|rules| BranchRules {
+            branch: branch.into(),
+            ..rules
+        })
+    }
+}
+
 /// An engine with agents in terminals. Works by themselves are made up too.
 pub struct Stage {
     pub engine: Engine,
@@ -394,9 +566,10 @@ impl Stage {
             ..Plan::default()
         };
         plan.people.me = Some("github-alex".into());
+        let fake = Arc::new(Fake::new(folder));
         let stage = Self {
-            engine: engine(&dir),
-            fake: Arc::new(Fake::new(folder)),
+            engine: engine(&dir, &fake),
+            fake,
             settings: Arc::new(Mutex::new(of_repo(""))),
             works: None,
             world: Arc::new(World::new(plan)),
@@ -418,14 +591,6 @@ impl Stage {
         live
     }
 
-    /// No story can be handed over there.
-    pub async fn closed() -> Self {
-        let stage = Self::without_agents().await;
-        let host = stage.host().closed("Not yet.");
-        stage.engine.set_host(host.with_live(stage.live()));
-        stage
-    }
-
     pub fn begin_with_live(&self, live: Live) {
         self.engine.set_host(self.host().with_live(live));
     }
@@ -438,7 +603,58 @@ impl Stage {
             config.map_err(|problems| problems[0].to_string())
         };
         let outside = outside(&self.world, Arc::new(self.engine.book()));
-        Host::new(outside, Arc::new(NoLogins), Arc::new(read))
+        let host = Host::new(outside, Arc::new(NoLogins), Arc::new(read));
+        host.saving_setups(self.saver())
+            .saving_yes(self.yes_saver())
+    }
+
+    /// The same for a yes to an agent.
+    fn yes_saver(&self) -> SaveYes {
+        let (settings, home) = (self.settings.clone(), self.dir.path().to_path_buf());
+        let fake = self.fake.clone();
+        Arc::new(move |yes: &Yes, is_still: &dyn Fn(&Config) -> bool| {
+            let meanwhile = fake.now().meanwhile.take();
+            if let Some(meanwhile) = meanwhile {
+                meanwhile();
+            }
+            let fails = fake.now().save_fails;
+            if fails == Some(SaveFails::Before) {
+                return Err("The disk is full.\nWrite it yourself.\u{202e}".into());
+            }
+            let mut text = settings.lock().expect("no panic");
+            let file = home.join("config.toml");
+            std::fs::write(&file, &*text).expect("write");
+            let folders = yes.folders_from(Some(&home));
+            let allowed = allow_agent(&file, Some(&home), &folders, &yes.agent, is_still);
+            *text = std::fs::read_to_string(&file).expect("read");
+            if fails == Some(SaveFails::After) {
+                // Somebody makes a mistake in them right after it.
+                text.push_str("wrong");
+            }
+            allowed.map_err(|error| error.to_string())
+        })
+    }
+
+    /// Changes the settings as the real one does.
+    fn saver(&self) -> SaveSetup {
+        let (settings, home) = (self.settings.clone(), self.dir.path().to_path_buf());
+        let fake = self.fake.clone();
+        Arc::new(move |new: &NewSetup| {
+            let fails = fake.now().save_fails;
+            if fails == Some(SaveFails::Before) {
+                return Err("The disk is full.".into());
+            }
+            let mut text = settings.lock().expect("no panic");
+            let file = home.join("config.toml");
+            std::fs::write(&file, &*text).expect("write");
+            let seen = new.instead_of.as_deref();
+            let saved = save_setup(&file, Some(&home), &new.folder, seen, &new.command);
+            *text = std::fs::read_to_string(&file).expect("read");
+            if fails == Some(SaveFails::After) {
+                return Err("Nobody knows.".into());
+            }
+            saved.map_err(|error| error.to_string())
+        })
     }
 
     /// The settings and the folders give an agent all that they can. Returns the lines that
@@ -487,12 +703,16 @@ impl Stage {
 
     /// The next engine is there, on the same database.
     pub async fn next_engine(&mut self) {
+        self.next_without_agents().await;
+        self.begin();
+    }
+
+    pub async fn next_without_agents(&mut self) {
         if let Some(works) = self.works.take() {
             works.abort();
         }
-        self.engine = engine(&self.dir);
+        self.engine = engine(&self.dir, &self.fake);
         self.engine.sync().await;
-        self.begin();
     }
 
     /// As the last engine left them, which is closed.
@@ -544,6 +764,7 @@ impl Stage {
             asks_copilot: false,
             only_here: false,
             prepare: Preparing::default(),
+            setup: None,
         }
     }
 
@@ -608,15 +829,25 @@ pub fn yes_to(offer: &AgentOffer) -> AgentStart {
         instructions: offer.instructions.clone(),
         task: offer.task.clone(),
         prepare: repo.prepare.clone(),
+        setup: None,
         fresh: None,
     }
 }
 
-fn engine(dir: &TempDir) -> Engine {
+fn engine(dir: &TempDir, fake: &Arc<Fake>) -> Engine {
+    let demo = crate::demo::ports(Timestamp::now());
+    let github = WithFiles {
+        demo: demo.github.clone(),
+        fake: fake.clone(),
+    };
+    let ports = Ports {
+        github: Arc::new(github),
+        ..demo
+    };
     // Only there may a script play an agent.
-    Engine::new(crate::demo::ports(Timestamp::now()), open_store(dir), true)
+    Engine::new(ports, open_store(dir), true)
 }
 
-fn open_store(dir: &TempDir) -> Store {
+pub fn open_store(dir: &TempDir) -> Store {
     Store::open(&dir.path().join("data.db")).expect("store")
 }

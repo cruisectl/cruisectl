@@ -2,7 +2,7 @@
 //! also why it failed.
 
 use crossterm::event::KeyCode;
-use cruisectl::domain::work::{SeenTests, TestsEnd};
+use cruisectl::domain::work::{CLOSED_SOCKETS, OutOfMemory, SeenTests, TestsEnd};
 use cruisectl::domain::{AgentAnswer, AgentOffer, CopiedFile, Preparing};
 use insta::assert_snapshot;
 
@@ -21,6 +21,7 @@ fn preparing() -> Preparing {
         setup: Some("npm ci".into()),
         minutes: 15,
         files: vec![file("config/local.toml", false), file(".env.test", true)],
+        tries_app: false,
     }
 }
 
@@ -37,6 +38,7 @@ fn failed(how: TestsEnd, blocked: &[&str], output: &str) -> AgentAnswer {
             is_setup: true,
             how,
             output: output.into(),
+            failed_at: None,
             blocked: blocked.iter().map(ToString::to_string).collect(),
             is_memory_open: false,
             at: now(),
@@ -100,6 +102,7 @@ fn a_text_of_the_settings_can_not_change_the_screen() {
         setup: Some("npm\u{1b}[2J ci".into()),
         minutes: 1,
         files: vec![file("a\u{202e}b.env", true)],
+        ..preparing()
     };
     let ui = with_form(with_setup(strange));
     let text = ui.text();
@@ -150,6 +153,37 @@ fn a_failed_setup_with_several_lines_does_not_look_like_one() {
     let text = words(&ui);
     assert!(
         text.contains("The setup \"cd web <U+000A> # then <U+000A> make\" failed"),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_socket_that_may_have_been_missing_has_a_sentence_of_its_own() {
+    let (mut ui, ask) = sent();
+    let hosts = ["one is out", "two is out", "three is out"].map(|x| format!("example.{x}"));
+    let mut blocked: Vec<&str> = hosts.iter().map(String::as_str).collect();
+    blocked.push(CLOSED_SOCKETS);
+    answer(&mut ui, ask, failed(TestsEnd::Code(1), &blocked, "x"));
+    let text = words(&ui);
+    assert!(
+        text.contains(
+            "It could not reach everything: example.one is out, example.two is out, \
+             example.three is out. If it needs a server, add it to \"package_servers\" in your \
+             settings. If it was about a Unix socket: the sandbox has none here, see \"Unix \
+             sockets\" in the docs of cruisectl."
+        ),
+        "{text}"
+    );
+
+    let (mut ui, ask) = sent();
+    answer(
+        &mut ui,
+        ask,
+        failed(TestsEnd::Code(1), &[CLOSED_SOCKETS], "x"),
+    );
+    let text = words(&ui);
+    assert!(
+        text.contains("so no agent has started. If it was about a Unix socket:"),
         "{text}"
     );
 }
@@ -259,8 +293,14 @@ fn the_reason_says_which_setting_helps() {
             TestsEnd::Signal,
             &many,
             "was ended from outside, so no agent has started. It could not reach everything: a is \
-             out, b is out, c is out, 2 more. Add the servers that it needs to \"package_servers\" in \
+             out, b is out, c is out, 2 more. If it needs a server, add it to \"package_servers\" in \
              your settings. The",
+        ),
+        (
+            TestsEnd::OutOfMemory(OutOfMemory::Shared),
+            &[],
+            "ran out of memory, so no agent has started. Too much ran at the same time on this \
+             computer. Try again when less is running. The",
         ),
         (
             TestsEnd::Code(2),

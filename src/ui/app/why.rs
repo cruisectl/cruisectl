@@ -18,6 +18,7 @@ use crate::domain::stuck::{
     StuckBy, StuckDoubt, StuckPlace, StuckReason, StuckTurn, StuckUnread, WhyStuck,
 };
 use crate::domain::{ItemRef, PrId, Snapshot, StoryKey, no_connection};
+use crate::ui::Cmd;
 use crate::ui::below;
 use crate::ui::forms::start::list::scrolled;
 use crate::ui::hits::{Hits, Pane, Target};
@@ -60,7 +61,7 @@ impl NoWhy {
             Self::NoData => "The data isn't here yet.",
             Self::NoItem => "Go to a story or a pull request first.",
             Self::Several => "This works for one story at a time.",
-            Self::OtherSite => "This agent works at another Jira site. Look at its story there.",
+            Self::OtherSite => "The story of this agent is at another site. Look at it there.",
         }
     }
 }
@@ -502,8 +503,7 @@ impl WhyBox {
         let has_more = self.rows().len() > 1;
         let has_cause = self.cursor < self.why.reasons.len();
         let hints = [
-            (has_more, key("j", "Down", KeyCode::Char('j'))),
-            (has_more, key("k", "Up", KeyCode::Char('k'))),
+            (has_more, Hint::moves()),
             (has_cause, key("Enter", "Open it", KeyCode::Enter)),
             (true, key("Esc", "Close", KeyCode::Esc)),
         ];
@@ -519,7 +519,7 @@ fn story_of_work(item: ItemRef, s: &Snapshot) -> Result<ItemRef, NoWhy> {
     };
     let mut works = s.works.iter().flatten();
     let work = works.find(|work| work.id == id).ok_or(NoWhy::NoItem)?;
-    if s.is_same_site(work.account.as_ref()) {
+    if s.has_here(work) {
         Ok(ItemRef::Story(work.story.clone()))
     } else {
         Err(NoWhy::OtherSite)
@@ -591,6 +591,9 @@ impl App {
     }
 
     pub(super) fn open_why(&mut self) {
+        if self.help.is_some() {
+            return self.say_what_help_is_for(Cmd::Why);
+        }
         let found = self.why_item().and_then(|item| {
             let why = self.why_stuck(&item).ok_or(NoWhy::NoData)?;
             Ok((why, item))

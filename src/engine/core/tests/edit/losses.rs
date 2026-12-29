@@ -24,6 +24,15 @@ async fn with_text(e: &Editor, text: &str) -> StoryPage {
     page
 }
 
+/// They say for example whose names are missing in a list.
+#[tokio::test(start_paused = true)]
+async fn the_page_has_the_notes_about_the_form() {
+    let e = editor().await;
+    e.t.fake
+        .on_opened(|story| story.notes = vec!["Some people are missing.".into()]);
+    assert_eq!(e.open().await.form.notes, ["Some people are missing."]);
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_text_stays_if_its_field_gets_locked() {
     let e = editor().await;

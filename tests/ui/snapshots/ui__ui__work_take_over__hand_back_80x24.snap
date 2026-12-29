@@ -2,27 +2,27 @@
 source: tests/ui/work_take_over.rs
 expression: ui.text()
 ---
-[My work 6] Board                                        Sprint 42, 4 days left
+ My work / PAY-155  Cache customer lookup               To Do   5 more need you
+ 1 Overview   2 Story  [3 Agent]  4 Changes   5 Review   6 Checks
 ────────────────────────────────────────────────────────────────────────────────
- PAY-155  Cache customer lookup                                           To Do
- 1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
+ claude   ! with you   9m   shop/billing-api
 
- claude   ┌ Please confirm ──────────────────────────────────────────┐
-          │ Hand PAY-155 in shop/billing-api back?                   │
- You have │ Save and close what you have open in the work folder     │
-          │ first: the agent can change the same files from then on. │
- Story    │ cruisectl tests and commits all that is in the work      │
- Step     │ folder now, looks whether a check was weakened, and goes │
- Branch   │ on from there as before, up to the push and the reviews. │
- Work fold│ Files that look like a key or a login are left out.      │
-          │ The agent doesn't go on with its plan. Finish what is    │
- Last test│ missing first, or tell the agent once it has nothing     │
- Command  │ left to do.                                              │
- Result   │                                                          │
- ! It want│ y Yes   n No                                             │
-          └──────────────────────────────────────────────────────────┘
- │ test refund ... FAILED
- │ error: no route to host
-                                                                     1-16 of 26
+ You have taken over. Hand it back when you are done.
+
+━ Please confirm ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ? Hand PAY-155 in shop/billing-api back?
+   Save and close what you have open in the work folder first: the agent can
+   change the same files from then on.
+   cruisectl tests and commits all that is in the work folder now, looks
+   whether a check was weakened, and goes on from there as before, up to the
+   push and the reviews.
+   Files that look like a key or a login are left out.
+   The agent doesn't go on with its plan. Finish what is missing first, or tell
+   the agent once it has nothing left to do.
+
+ ❯ Not now                                                                    n
+   Hand back                                                                  y
+
+ Up Down Move   Enter Choose   Esc Not now
 
                                                                 synced just now

@@ -3,6 +3,15 @@
 
 use crate::domain::*;
 
+const _: fn(AuthorStanding) = |standing| match standing {
+    AuthorStanding::You
+    | AuthorStanding::OfRepo
+    | AuthorStanding::Outside
+    | AuthorStanding::App
+    | AuthorStanding::Gone
+    | AuthorStanding::Unclear => {}
+};
+
 const _: fn(Verdict, RunState, Link, PrState, RepoRight) = |verdict, run, link, state, right| {
     match verdict {
         Verdict::Waiting
@@ -28,6 +37,7 @@ const _: fn(Verdict, RunState, Link, PrState, RepoRight) = |verdict, run, link, 
     }
     match link {
         Link::Manual
+        | Link::Own
         | Link::Closes
         | Link::Branch
         | Link::Title
@@ -80,6 +90,7 @@ const _: fn(CheckState, Need, Flaw) = |check, need, flaw| {
 
 const _: fn(Gap) = |gap| match gap {
     Gap::NotReadYet
+    | Gap::JustChanged
     | Gap::ChecksNotReadable
     | Gap::SourceFailed(_)
     | Gap::MoreThanWeRead(_)

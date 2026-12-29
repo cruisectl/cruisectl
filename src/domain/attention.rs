@@ -12,10 +12,12 @@ use index::Index;
 use runs::{check_reasons, run_reasons};
 pub use sessions::newest_sessions;
 use sessions::{agents_waiting, agents_working, stopped_sessions};
-use works::{held_works, item_of_work, open_works, works_under_way, works_waiting};
+use works::{held_works, item_of_work, works_under_way, works_waiting};
 
 use super::work::WorkId;
-use super::{MergeState, Pr, PrId, Readiness, Review, Snapshot, Story, StoryKey, Verdict, checks};
+use super::{
+    Gap, MergeState, Pr, PrId, Readiness, Review, Snapshot, Story, StoryKey, Verdict, checks,
+};
 
 /// The reason of what has begun, but where nothing goes on.
 pub const IN_PROGRESS: &str = "in progress";
@@ -78,7 +80,7 @@ pub fn work_list(s: &Snapshot) -> WorkList {
 /// Keeps the first entry of each item that is not in an earlier group and does
 /// not belong to a done story of mine. While an agent still has the story, it stays.
 fn place(ordered: Vec<WorkItem>, s: &Index, taken: &mut HashSet<ItemRef>) -> Vec<WorkItem> {
-    let with_works: HashSet<ItemRef> = open_works(s).map(|work| item_of_work(s, work)).collect();
+    let with_works: HashSet<ItemRef> = s.open_works().map(|work| item_of_work(s, work)).collect();
     ordered
         .into_iter()
         .filter(|w| {
@@ -181,12 +183,14 @@ fn ready_to_merge(s: &Index, other_reasons: &[WorkItem]) -> Vec<WorkItem> {
         .filter(|(_, pr)| is_mergeable(pr))
         .filter(|(item, _)| !other_reasons.iter().any(|w| w.item == *item))
         .map(|(item, pr)| {
-            let reason = if pr.has_only_ai_approvals() {
-                "ready to merge, approved only by an AI"
-            } else {
-                "ready to merge"
-            };
-            work_item(item, reason, pr.updated)
+            let doubts = [
+                (pr.has_only_ai_approvals(), ", approved only by an AI"),
+                // GitHub merges it all the same, and nothing has proven it.
+                (pr.clean.gaps().contains(&Gap::NoCheckRan), ", no check ran"),
+            ];
+            let doubts = doubts.iter().filter(|(applies, _)| *applies);
+            let doubts: String = doubts.map(|(_, doubt)| *doubt).collect();
+            work_item(item, format!("ready to merge{doubts}"), pr.updated)
         })
         .collect()
 }
@@ -225,10 +229,16 @@ fn since(review: &Review) -> Timestamp {
 }
 
 fn unclear_stories(s: &Index) -> impl Iterator<Item = WorkItem> {
-    my_stories(s)
-        .filter(|story| is_unstarted(s, story) && is_up_next(s, story))
-        .filter(|story| matches!(story.readiness, Readiness::Unclear(_)))
-        .map(|story| story_item(story, "unclear"))
+    let unclear = s.stories.iter().filter(|story| asks_to_clarify(s, story));
+    unclear.map(|story| story_item(story, "unclear"))
+}
+
+/// Whether the user has to say what is meant before anybody can build the story.
+pub fn asks_to_clarify(s: &Snapshot, story: &Story) -> bool {
+    matches!(story.readiness, Readiness::Unclear(_))
+        && is_mine(s, story)
+        && is_unstarted(s, story)
+        && is_up_next(s, story)
 }
 
 /// Followed pull requests with a reviewer who has not answered, and works that go on
@@ -298,7 +308,7 @@ fn is_with_agent(s: &Index, pr: &Pr) -> bool {
 /// Whether an unstarted story belongs to the sprint at hand. Without an active
 /// sprint every story does, and on a board without sprints what isn't in its
 /// backlog.
-fn is_up_next(s: &Index, story: &Story) -> bool {
+fn is_up_next(s: &Snapshot, story: &Story) -> bool {
     if !s.board.has_sprints() {
         return !s.is_in_backlog(story);
     }
@@ -321,7 +331,7 @@ fn my_stories<'a>(s: &'a Index) -> impl Iterator<Item = &'a Story> {
     s.stories.iter().filter(|story| is_mine(s, story))
 }
 
-fn is_mine(s: &Index, story: &Story) -> bool {
+fn is_mine(s: &Snapshot, story: &Story) -> bool {
     story.assignee.as_ref().is_some_and(|a| s.is_me(a))
 }
 

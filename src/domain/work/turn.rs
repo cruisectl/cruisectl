@@ -6,7 +6,7 @@ use super::finishing::needs_a_word;
 use super::readiness::without_check;
 use super::{
     Before, Conversation, Counts, Hold, LoopRules, Need, Next, Order, Phase, REVIEWS, ROUNDS,
-    RoundMark, Step, StepRecord, TRIES, Tree, Why, Work,
+    RoundMark, Step, StepRecord, TRIALS, TRIES, Tidying, Tree, Why, Work,
 };
 
 /// One call of [`super::next`]: the rules and the time.
@@ -76,6 +76,9 @@ impl Turn<'_> {
         if is_review && work.counts.reviews >= REVIEWS {
             return Some(Need::ReviewsUsed);
         }
+        if step == Step::Try && work.counts.trials >= TRIALS {
+            return Some(Need::TrialsUsed);
+        }
         let limit = work.limit_reached(self.rules);
         limit.filter(|_| step.needs_agent()).map(Need::WorkLimit)
     }
@@ -124,7 +127,7 @@ impl Turn<'_> {
         let before = Before {
             head: match step {
                 // A merge may be only here, but others see the pushed commit.
-                Step::Review | Step::AskCopilot => work.pushed.clone(),
+                Step::Review | Step::AskCopilot | Step::Try => work.pushed.clone(),
                 _ => work.head.clone(),
             },
             tree: work.tree().cloned(),
@@ -145,6 +148,7 @@ impl Turn<'_> {
             is_stopped: false,
             is_counted: false,
             is_gone: false,
+            is_lost: false,
             why: None,
         };
         let files = if step.changes_files() {
@@ -199,10 +203,18 @@ impl Turn<'_> {
     }
 
     /// Holds the work. A question is stronger than a pause, but while the user
-    /// has the folder, nothing is asked: all of it is looked at again later.
+    /// has the folder, nothing is asked: all of it is looked at again later. A tidy-up that
+    /// nobody has seen yet is dropped instead of a question.
     pub fn hold(self, work: Work, hold: Hold) -> Next {
         if work.hold == Some(Hold::TakenOver) {
             return Next::rest(work);
+        }
+        if work.is_dropped_for(&hold) {
+            let tidying = Tidying {
+                dropped_for: Some(hold),
+                ..work.tidying
+            };
+            return self.finish(Work { tidying, ..work }, Phase::Dropped);
         }
         Next::rest(Work {
             hold: Some(hold),

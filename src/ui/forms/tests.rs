@@ -10,10 +10,12 @@ fn at(tab: Tab) -> Place {
         item: Some(ItemRef::Pr(pr())),
         tab: Some(tab),
         pr: Some(pr()),
+        folder: None,
         run: None,
         seen: None,
         said: None,
         proof: None,
+        merge: None,
     }
 }
 
@@ -38,7 +40,11 @@ fn a_key_belongs_to_the_tab_where_it_is_pressed() {
         (Cmd::Comment, Tab::Review, text(text::Wish::Reply)),
         (Cmd::Approve, Tab::Review, text(text::Wish::Agree)),
         (Cmd::Stop, Tab::Review, text(text::Wish::Reject)),
-        (Cmd::Comment, Tab::Changes, review(review::Wish::Note)),
+        (
+            Cmd::Comment,
+            Tab::Changes,
+            text(text::Wish::Whole(review::NOT_OPEN)),
+        ),
         (Cmd::Approve, Tab::Changes, review(review::Wish::Approve)),
         (
             Cmd::Stop,

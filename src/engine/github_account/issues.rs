@@ -17,15 +17,15 @@ use crate::config::IssuesConfig;
 use crate::domain::report::Facts;
 use crate::domain::{
     BoardId, Changed, Created, Denied, HistoryMark, IssueId, JiraAccount, Landed, NewStory,
-    OpenStory, PostKind, SprintContents, SprintFacts, SprintStory, Status, StoryChange,
-    StoryDetails, StoryForm, StoryKey,
+    OpenStory, PostKind, SprintContents, SprintFacts, SprintStory, StoryChange, StoryDetails,
+    StoryForm, StoryKey,
 };
 use crate::engine::settings_file::Look;
 use crate::github::Issues;
 use crate::ports::{
-    AccountNow, Ask, Current, Fetched, Jira, LostPost, NewPost, NewSprint, NotPosted, OpenPost,
-    PortError, Posted, RankMove, Refusal, SprintMove, SprintStart, StatusMove, StoryWays,
-    Unplanned,
+    AccountNow, Ask, Current, Fetched, Jira, LostPost, LostStory, LostStoryFate, NewPost,
+    NewSprint, NotPosted, OpenPost, PortError, Posted, RankMove, Refusal, SprintMove, SprintStart,
+    StatusMove, StoryMoved, StoryWays, Unplanned,
 };
 
 /// The issues of one connection. They stay until the settings name others, since they know
@@ -138,7 +138,7 @@ impl Jira for GitHubStories {
             .await
     }
 
-    async fn move_story(&self, change: &StatusMove) -> Result<Status, PortError> {
+    async fn move_story(&self, change: &StatusMove) -> Result<StoryMoved, PortError> {
         self.call(async |issues| issues.move_story(change).await)
             .await
     }
@@ -171,6 +171,10 @@ impl Jira for GitHubStories {
             .await
     }
 
+    async fn projects(&self) -> Result<Vec<String>, PortError> {
+        self.call(async |issues| issues.projects().await).await
+    }
+
     async fn create(&self, story: &NewStory) -> Result<Created, PortError> {
         self.call(async |issues| issues.create(story).await).await
     }
@@ -180,13 +184,12 @@ impl Jira for GitHubStories {
             .await
     }
 
-    async fn find_created(
-        &self,
-        project: &str,
-        marks: &[Uuid],
-        since: Timestamp,
-    ) -> Result<Option<(Uuid, Created)>, PortError> {
-        self.call(async |issues| issues.find_created(project, marks, since).await)
+    async fn relate(&self, id: &IssueId, to: &StoryKey) -> Result<(), PortError> {
+        self.call(async |issues| issues.relate(id, to).await).await
+    }
+
+    async fn find_created(&self, lost: &LostStory) -> Result<LostStoryFate, PortError> {
+        self.call(async |issues| issues.find_created(lost).await)
             .await
     }
 

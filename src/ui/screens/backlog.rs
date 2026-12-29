@@ -15,7 +15,7 @@ use super::table::{Column, Table};
 use super::words::{NO_SPRINTS, before_jira, denied, no_stories, notice};
 use super::{Screen, View, Way};
 use crate::domain::{
-    Action, BoardKind, ItemRef, ON_BOARD, Right, Snapshot, Sprint, StoryKey, is_done,
+    Action, BoardKind, ItemRef, ON_BOARD, Right, Snapshot, Sprint, StoryKey, StoryService, is_done,
 };
 use crate::ui::Cmd;
 use crate::ui::app::Effect;
@@ -41,6 +41,9 @@ const ONE_BY_ONE: &str = "On this board, stories go one at a time.";
 const NO_SPRINT: &str = "No active sprint. Start one with :sprint start.";
 const USE_TOGGLE: &str = "This board has no sprints. Use {toggle_sprint} for its backlog.";
 const NO_OTHER: &str = "There is no other sprint. Create one with :sprint create.";
+const NO_ITERATION: &str = "No sprint runs today. GitHub has them in the settings of the Project.";
+const NO_OTHER_ITERATION: &str = "There is no other sprint. Add one on GitHub, in the settings of the \
+                                  Project.";
 
 pub(super) fn screen() -> Box<dyn Screen> {
     Box::new(Backlog {
@@ -97,7 +100,7 @@ impl Screen for Backlog {
         };
         let shown = table.draw(frame, area, view, |row| cells(row, view.theme));
         self.shown.replace(Shown::new(shown, s));
-        self.mark_target(frame, view);
+        self.mark_target(frame, area, view);
     }
 
     fn forget_items(&mut self) {
@@ -337,18 +340,21 @@ impl Backlog {
         if !has_target {
             return Some("There is no story here.".into());
         }
+        let is_on_github = s.service == StoryService::GitHub;
         let text = match cmd {
             Cmd::Select if takes_several(s) => return None,
             Cmd::Select => ONE_BY_ONE,
             Cmd::RankDown => "Already last.",
             Cmd::RankUp => "Already first.",
             Cmd::ToggleSprint => match s.board {
+                BoardKind::Sprints if is_on_github => NO_ITERATION,
                 BoardKind::Sprints => NO_SPRINT,
                 BoardKind::Unclear => IS_UNCLEAR,
                 BoardKind::BacklogColumn => HAS_NO_COLUMN,
                 BoardKind::ColumnsAndBacklog => IS_FINISHED,
                 BoardKind::Columns => HAS_NO_BACKLOG,
             },
+            Cmd::ToSprint if s.board.has_sprints() && is_on_github => NO_OTHER_ITERATION,
             Cmd::ToSprint if s.board.has_sprints() => NO_OTHER,
             Cmd::ToSprint if s.board.has_backlog() => USE_TOGGLE,
             Cmd::ToSprint => return Some(NO_SPRINTS.into()),

@@ -3,15 +3,19 @@
 //! The user sees everything that an agent is told before it starts. Meanwhile, the
 //! engine watches its login and its folder, and in the end it takes over the commits.
 
+mod allow;
 mod demo;
 mod follow;
 mod left;
 mod local;
 mod notes;
 mod offer;
+mod order;
 mod prepare;
+mod push;
 mod resume;
 mod start;
+mod suggest;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -20,16 +24,20 @@ use std::time::{Duration, Instant};
 
 use tokio_util::task::TaskTracker;
 
+pub(super) use self::allow::{SaveYes, Yes};
 use self::notes::add_notes;
 use self::offer::Offer;
 pub(super) use self::prepare::preparing;
+pub(super) use self::suggest::{NewSetup, SAVED, SaveSetup};
 use super::Host;
 use super::folders::LiveFolders;
 use crate::agent::live::LiveAgents;
+use crate::ai::Program;
 use crate::blocking::Repeated;
 use crate::clean::clean;
-use crate::domain::{AgentAnswer, AgentRequest, JiraAccount, StoryKey};
+use crate::domain::{AgentAnswer, AgentOffer, AgentRequest, JiraAccount, StoryKey};
 use crate::engine::Engine;
+use crate::engine::create::DISK_LIMIT;
 use crate::terminal::{Colors, Size};
 
 /// How long the user waits for the form until nobody can say whether a file holds secrets.
@@ -50,12 +58,16 @@ pub(super) struct Live {
     /// Those that start, run or are looked after.
     tasks: TaskTracker,
     pause: Duration,
-    /// For a look into `files`.
+    /// For a look into `files`, and for `programs`.
     patience: Duration,
+    /// For a yes that goes into the settings.
+    saving: Duration,
     /// Where all work folders are.
     root: PathBuf,
     /// Looks into the files that agents get from the user, on whatever disk they are.
     files: Arc<Repeated<Vec<bool>>>,
+    /// Looks which AI programs are installed.
+    programs: Arc<Repeated<Vec<Program>>>,
 }
 
 impl Live {
@@ -69,8 +81,10 @@ impl Live {
             tasks: TaskTracker::new(),
             pause: PAUSE,
             patience: PATIENCE,
+            saving: DISK_LIMIT,
             root: data.join(WORK),
             files: Arc::default(),
+            programs: Arc::default(),
         }
     }
 }
@@ -86,9 +100,19 @@ enum Place {
 /// The repo in lowercase, and what somebody has there.
 type Part = (String, Place);
 
-/// With the time at which a setup ends that runs there now, however slow it is.
+#[derive(Clone, Copy)]
+pub(super) enum HeldBy {
+    Agent,
+    /// Its setup runs there now. It ends at this time, however slow it is.
+    SetupUntil(Instant),
+    /// Something that the user has asked for, such as an undo.
+    User,
+    /// Its work folder goes to the trash, which nobody has asked for.
+    CleanUp,
+}
+
 #[derive(Clone, Default)]
-struct Taken(Arc<Mutex<HashMap<Part, Option<Instant>>>>);
+struct Taken(Arc<Mutex<HashMap<Part, HeldBy>>>);
 
 /// Nobody else gets this work folder or this story in the same repo while somebody has this.
 pub(super) struct Claim {
@@ -110,15 +134,15 @@ fn branch_alone(repo: &str, branch: &str) -> Vec<Part> {
 impl Taken {
     /// `None` if somebody has one of them already.
     fn claim(&self, repo: &str, branch: &str, story: &StoryKey) -> Option<Claim> {
-        self.claim_all(parts(repo, branch, story))
+        self.claim_all(parts(repo, branch, story), HeldBy::Agent)
     }
 
-    fn claim_all(&self, parts: Vec<Part>) -> Option<Claim> {
+    fn claim_all(&self, parts: Vec<Part>, by: HeldBy) -> Option<Claim> {
         let mut taken = self.lock();
         if parts.iter().any(|part| taken.contains_key(part)) {
             return None;
         }
-        taken.extend(parts.iter().cloned().map(|part| (part, None)));
+        taken.extend(parts.iter().cloned().map(|part| (part, by)));
         Some(Claim {
             taken: self.clone(),
             parts,
@@ -133,8 +157,26 @@ impl Taken {
 
     fn who_has(&self, parts: &[Part], of: &str) -> String {
         let taken = self.lock();
-        let ends = parts.iter().find_map(|part| *taken.get(part)?);
+        let held: Vec<HeldBy> = parts
+            .iter()
+            .filter_map(|part| taken.get(part).copied())
+            .collect();
+        let ends = held.iter().find_map(|by| match by {
+            HeldBy::SetupUntil(end) => Some(*end),
+            HeldBy::Agent | HeldBy::User | HeldBy::CleanUp => None,
+        });
         let Some(end) = ends else {
+            if held.iter().any(|by| matches!(by, HeldBy::CleanUp)) {
+                return "Its work folder is being cleaned up, because its pull request was merged. \
+                        Try again in a moment."
+                    .into();
+            }
+            if held.iter().any(|by| matches!(by, HeldBy::User)) {
+                return format!(
+                    "Something else that you have asked for is still under way on {of}. Try again \
+                     in a moment."
+                );
+            }
             return format!(
                 "Another agent still works on {of}, or its work is being put away. Look at \
                  :agents, or try again in a moment."
@@ -149,7 +191,7 @@ impl Taken {
         )
     }
 
-    fn lock(&self) -> MutexGuard<'_, HashMap<Part, Option<Instant>>> {
+    fn lock(&self) -> MutexGuard<'_, HashMap<Part, HeldBy>> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
@@ -159,8 +201,16 @@ impl Claim {
     /// over.
     fn sets_up(&self, limit: Option<Duration>) {
         let end = limit.and_then(|limit| Instant::now().checked_add(limit));
+        let by = end.map_or(HeldBy::Agent, HeldBy::SetupUntil);
         let mut taken = self.taken.lock();
-        taken.extend(self.parts.iter().cloned().map(|part| (part, end)));
+        taken.extend(self.parts.iter().cloned().map(|part| (part, by)));
+    }
+
+    /// Others hear from now on that no agent holds it, but something else for the user.
+    fn is_for_user(&self) {
+        let mut taken = self.taken.lock();
+        let parts = self.parts.iter().cloned();
+        taken.extend(parts.map(|part| (part, HeldBy::User)));
     }
 }
 
@@ -186,14 +236,8 @@ impl Engine {
         let answer = match host.as_deref().map(|host| (host, &host.live)) {
             Some((host, Some(live))) => match request {
                 AgentRequest::Look(story) => {
-                    let offer = self.offer(host, live, account.as_ref(), &story).await;
-                    match offer {
-                        Ok(Offer { mut shown, .. }) => {
-                            add_notes(&live.agents, &mut shown).await;
-                            Ok(AgentAnswer::Offer(Box::new(shown)))
-                        }
-                        Err(why) => Err(why),
-                    }
+                    let offer = self.offer_with_notes(host, live, account.as_ref(), &story);
+                    offer.await.map(AgentAnswer::Offer)
                 }
                 AgentRequest::Start(start) => {
                     let _at_work = self.begin_work();
@@ -217,6 +261,18 @@ impl Engine {
                     let open = self.open_work_of(live, session).await;
                     open.map(AgentAnswer::OpenWork)
                 }
+                AgentRequest::LookAtPush(session) => {
+                    let _at_work = self.begin_work();
+                    Box::pin(self.look_at_push(host, live, session)).await
+                }
+                AgentRequest::Push(order) => {
+                    let _at_work = self.begin_work();
+                    Box::pin(self.push_session(host, live, *order)).await
+                }
+                AgentRequest::Allow(yes) => {
+                    let _at_work = self.begin_work();
+                    self.allow(host, live, account.as_ref(), *yes).await
+                }
             },
             _ if self.lock().demo => {
                 let made_up = self.agent_of_demo(account.as_ref(), request, screen);
@@ -225,6 +281,30 @@ impl Engine {
             _ => Err(NO_AGENTS.into()),
         };
         answer.unwrap_or_else(AgentAnswer::Failed)
+    }
+
+    /// All that the form shows before the user has decided anything.
+    async fn offer_with_notes(
+        &self,
+        host: &Host,
+        live: &Live,
+        account: Option<&JiraAccount>,
+        story: &StoryKey,
+    ) -> Result<Box<AgentOffer>, String> {
+        let Offer { mut shown, .. } = self.offer(host, live, account, story).await?;
+        self.add_notes(host, live, &mut shown).await;
+        Ok(Box::new(shown))
+    }
+
+    /// What others know about it: Ollama and GitHub. Neither waits for the other.
+    async fn add_notes(&self, host: &Host, live: &Live, offer: &mut AgentOffer) {
+        let story = offer.story.clone();
+        let names: Vec<_> = offer.repos.iter().map(|repo| repo.name.clone()).collect();
+        let ideas = self.setup_ideas(host, &story, &names);
+        let (ideas, ()) = tokio::join!(ideas, add_notes(&live.agents, offer));
+        for (at, idea) in ideas {
+            offer.repos[at].idea = Some(idea);
+        }
     }
 
     /// Where all work folders are, if there can be any.
@@ -252,14 +332,19 @@ impl Host {
             .ok_or_else(|| live.taken.why_not(repo, branch, story))
     }
 
-    /// The same for a branch whose story nobody knows for sure.
-    pub(super) fn claim_branch(&self, repo: &str, branch: &str) -> Result<Option<Claim>, String> {
+    /// The same for something that is done on a branch whose story nobody knows for sure.
+    pub(super) fn claim_branch(
+        &self,
+        repo: &str,
+        branch: &str,
+        by: HeldBy,
+    ) -> Result<Option<Claim>, String> {
         let Some(live) = &self.live else {
             return Ok(None);
         };
         let parts = branch_alone(repo, branch);
         let of = format!("the branch {}", clean(branch));
-        let claim = live.taken.claim_all(parts.clone());
+        let claim = live.taken.claim_all(parts.clone(), by);
         claim
             .map(Some)
             .ok_or_else(|| live.taken.who_has(&parts, &of))
@@ -275,4 +360,4 @@ impl Host {
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

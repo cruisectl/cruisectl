@@ -13,8 +13,12 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 use super::*;
+use crate::domain::noticed::{NoticedId, NoticedPart};
 use crate::domain::put_aside::AsideKind;
+use crate::domain::replies::{Proposed, PutReplyAway};
+use crate::domain::report::{Detail, PageToTell, StoryToTell, ToldPage, ToldSentence};
 use crate::domain::samples::*;
+use crate::domain::slides::{SlideText, SlidesByAi};
 use crate::domain::*;
 
 const WHAT_TO_DO: &str = "The format of the messages changed, so other versions no longer \
@@ -26,6 +30,8 @@ fn check_that_the_sample_has_all_variants() {
     let _ = |request: StoryRequest, answer: StoryAnswer, stage: UnsavedStage, kind: FormKind| {
         match request {
             StoryRequest::Start { .. }
+            | StoryRequest::FromNoticed { .. }
+            | StoryRequest::ForGuide { .. }
             | StoryRequest::Kind { .. }
             | StoryRequest::Open { .. }
             | StoryRequest::Edit { .. }
@@ -51,6 +57,8 @@ fn check_that_the_sample_has_all_variants() {
             | StoryAnswer::Stays(_)
             | StoryAnswer::AiEnded(_)
             | StoryAnswer::Ideas(_)
+            | StoryAnswer::Told(_)
+            | StoryAnswer::Slides(_)
             | StoryAnswer::Improved { .. }
             | StoryAnswer::NotSent { .. }
             | StoryAnswer::Done(_)
@@ -76,6 +84,7 @@ fn check_that_the_sample_has_all_variants() {
             | FormKind::Many(_)
             | FormKind::Person(_)
             | FormKind::Labels
+            | FormKind::Names
             | FormKind::Parent => {}
         }
     };
@@ -128,11 +137,15 @@ fn check_that_the_sample_has_all_ai_requests() {
         | AiRequest::Improve { .. }
         | AiRequest::Hints { .. }
         | AiRequest::Replies { .. }
+        | AiRequest::Split { .. }
         | AiRequest::Rules { .. }
         | AiRequest::DeclineRule { .. }
         | AiRequest::TakeBackRule { .. }
+        | AiRequest::Report { .. }
+        | AiRequest::Slides { .. }
         | AiRequest::Suggest { .. }
         | AiRequest::PutAway(_)
+        | AiRequest::PutReplyAway(_)
         | AiRequest::Reject { .. }
         | AiRequest::Restore { .. }
         | AiRequest::Stop { .. }
@@ -199,7 +212,12 @@ fn snapshot() -> Snapshot {
             is_made: true,
         }],
         texts: vec![kept_text()],
-        reviews: vec![review_draft()],
+        reviews: vec![
+            review_draft(),
+            folder_notes(),
+            moved_notes(),
+            notes_on_one_file(),
+        ],
         last_looks: vec![last_look()],
         cancelled: vec![Cancelled {
             repo: "shop/pay".into(),
@@ -278,6 +296,17 @@ fn typing() -> Typing {
             version: 1,
         }],
         edits: Some(key()),
+        noticed: Some(noticed_part()),
+    }
+}
+
+fn noticed_part() -> NoticedPart {
+    NoticedPart {
+        notes: vec![NoticedId {
+            step: Uuid::from_u128(5),
+            nth: 0,
+        }],
+        stories: vec![key()],
     }
 }
 
@@ -290,7 +319,7 @@ fn target() -> AiTarget {
     }
 }
 
-fn ai_requests() -> [AiRequest; 18] {
+fn ai_requests() -> [AiRequest; 22] {
     let id = Uuid::from_u128(1);
     [
         AiRequest::Write {
@@ -343,6 +372,12 @@ fn ai_requests() -> [AiRequest; 18] {
             pr: pr_id(),
             agreed: Some(target()),
         },
+        AiRequest::Split {
+            id,
+            pr: pr_id(),
+            head: sha(),
+            agreed: Some(target()),
+        },
         AiRequest::Rules {
             id,
             repo: pr_id().repo,
@@ -356,12 +391,19 @@ fn ai_requests() -> [AiRequest; 18] {
             repo: pr_id().repo,
             rule: Box::new(repo_rules().declined.remove(0)),
         },
-        AiRequest::PutAway(Box::new(PutAway {
-            pr: pr_id(),
-            head: Sha("c0ffee".into()),
-            place: hints_with_lines().said.places.remove(0),
-            is_away: true,
-        })),
+        AiRequest::Report {
+            id,
+            page: Box::new(page_to_tell()),
+            agreed: Some(target()),
+        },
+        AiRequest::Slides {
+            id,
+            goal: Some("Cards for everybody".into()),
+            stories: vec![StoryKey("PAY-1".into())],
+            agreed: Some(target()),
+        },
+        AiRequest::PutAway(Box::new(put_away())),
+        AiRequest::PutReplyAway(Box::new(put_reply_away())),
         AiRequest::Reject {
             title: "Pay by card".into(),
         },
@@ -376,11 +418,49 @@ fn ai_requests() -> [AiRequest; 18] {
     ]
 }
 
+fn put_away() -> PutAway {
+    PutAway {
+        pr: pr_id(),
+        head: Sha("c0ffee".into()),
+        place: hints_with_lines().said.places.remove(0),
+        is_away: true,
+    }
+}
+
+fn put_reply_away() -> PutReplyAway {
+    PutReplyAway {
+        pr: pr_id(),
+        thread: ThreadId("PRRT_1".into()),
+        what: Proposed::Reply("One call can fail.".into()),
+        is_away: true,
+    }
+}
+
+fn page_to_tell() -> PageToTell {
+    let facts = report().facts;
+    PageToTell {
+        detail: Detail::ForClient,
+        stories: vec![StoryToTell {
+            story: facts.stories.into_iter().next(),
+            items: facts.items,
+        }],
+        named: vec![key()],
+        sure: vec![key()],
+        is_unsure: true,
+    }
+}
+
 fn story_requests() -> Vec<StoryRequest> {
     let id = Uuid::from_u128(1);
     let input = input();
     let requests = [
         StoryRequest::Start { sprint: Some(1) },
+        StoryRequest::FromNoticed {
+            noticed: vec![NoticedId { step: id, nth: 1 }],
+        },
+        StoryRequest::ForGuide {
+            repo: "shop/web".into(),
+        },
         StoryRequest::Kind {
             id,
             typing: typing(),
@@ -476,6 +556,7 @@ fn story_form() -> StoryForm {
         FormKind::Many(options()),
         FormKind::Person(options()),
         FormKind::Labels,
+        FormKind::Names,
         FormKind::Parent,
     ];
     let field = |kind| FormField {
@@ -485,6 +566,8 @@ fn story_form() -> StoryForm {
         is_required: true,
     };
     StoryForm {
+        projects: vec!["PAY".into(), "WEB".into()],
+        is_public: true,
         project: "PAY".into(),
         kinds: vec!["Story".into()],
         kind: "Story".into(),
@@ -492,10 +575,11 @@ fn story_form() -> StoryForm {
         cannot: vec!["Region".into()],
         text: Some("## Why".into()),
         has_estimate: true,
+        notes: vec!["The list is short.".into()],
     }
 }
 
-fn story_answers() -> [StoryAnswer; 17] {
+fn story_answers() -> [StoryAnswer; 19] {
     let id = Uuid::from_u128(1);
     let page = StoryPage {
         id,
@@ -516,6 +600,8 @@ fn story_answers() -> [StoryAnswer; 17] {
             is_changed: true,
             may_arrive: true,
         }),
+        is_kept: true,
+        noticed: Some(noticed_part()),
     };
     let texts = || vec!["Still empty: Why.".to_string()];
     [
@@ -523,6 +609,24 @@ fn story_answers() -> [StoryAnswer; 17] {
             page: Box::new(page.clone()),
             replaced: Some(notice()),
         },
+        StoryAnswer::Told(ToldPage {
+            by: "Claude Code".into(),
+            sentences: vec![ToldSentence {
+                text: "Customers can pay by card.".into(),
+                from: vec![1],
+            }],
+            left_out: 1,
+        }),
+        StoryAnswer::Slides(SlidesByAi {
+            by: "Claude Code".into(),
+            texts: vec![SlideText {
+                key: StoryKey("PAY-1".into()),
+                better: "Customers can pay by card.".into(),
+                for_whom: "Shops".into(),
+                show: "Pay with a card".into(),
+            }],
+            left_out: vec![StoryKey("PAY-2".into())],
+        }),
         StoryAnswer::Improved {
             question: "Save this in Jira?".into(),
             page: Box::new(page.clone()),
@@ -530,6 +634,7 @@ fn story_answers() -> [StoryAnswer; 17] {
         StoryAnswer::Page(Box::new(page)),
         StoryAnswer::Kept {
             id,
+            version: Uuid::from_u128(2),
             remarks: texts(),
             moved: Some("Why.".into()),
         },
@@ -715,20 +820,23 @@ fn deeds_to_do() -> Vec<ToEngine> {
     does.chain(whole).collect()
 }
 
-fn drafts() -> ([ToEngine; 8], [ToUi; 4]) {
+fn drafts() -> ([ToEngine; 9], [ToUi; 4]) {
     let drafts = [
-        DraftRequest::Read(pr_id()),
+        DraftRequest::Read(pr_id().into()),
+        DraftRequest::Read(folder_notes().of),
         DraftRequest::Note {
-            pr: pr_id(),
+            of: pr_id().into(),
             head: sha(),
             was: None,
             now: Some(Box::new(review_draft().lines[0].clone())),
+            is_lost: false,
         },
         DraftRequest::Note {
-            pr: pr_id(),
+            of: pr_id().into(),
             head: sha(),
             was: Some(Box::new(review_draft().lines[1].clone())),
             now: None,
+            is_lost: false,
         },
         DraftRequest::Move {
             was: Box::new(review_draft()),
@@ -745,7 +853,7 @@ fn drafts() -> ([ToEngine; 8], [ToUi; 4]) {
         },
         DraftRequest::DropText(Uuid::nil().into()),
         DraftRequest::Give {
-            pr: pr_id(),
+            of: pr_id().into(),
             session: Uuid::nil(),
             notes: vec![work::Noted {
                 note: review_draft().lost.remove(0),
@@ -755,7 +863,7 @@ fn drafts() -> ([ToEngine; 8], [ToUi; 4]) {
             }],
         },
         DraftRequest::Forget {
-            pr: pr_id(),
+            of: pr_id().into(),
             note: Uuid::nil(),
         },
     ];
@@ -799,10 +907,34 @@ fn found_files() -> [ToUi; 2] {
     [Ok(found), Err("You're offline.".into())].map(|answer| ToUi::File { ask: 1, answer })
 }
 
+fn wishes_for_folders() -> Vec<ToEngine> {
+    let id = || aside_id(AsideKind::WorkFolder);
+    let back = ToEngine::PutBack { ask: 1, id: id() };
+    let deletions = [None, Some(aside_mark())].map(|agreed| ToEngine::DeleteAside {
+        ask: 1,
+        id: id(),
+        agreed,
+    });
+    let ends = merge_ends().map(|how| ToEngine::EndMerge {
+        ask: 1,
+        at: merge_at(),
+        how,
+    });
+    [back].into_iter().chain(deletions).chain(ends).collect()
+}
+
 fn answers_to_put_back() -> Vec<ToUi> {
     let back = put_back().map(|back| Ok(Box::new(back)));
     let back = back.into_iter().chain([Err("It isn't there.".into())]);
     back.map(|answer| ToUi::PutBack { ask: 1, answer })
+        .collect()
+}
+
+fn answers_to_end_merge() -> Vec<ToUi> {
+    let ended = ended_merges().map(|ended| Ok(Box::new(ended)));
+    let ended = ended.into_iter().chain([Err("It isn't there.".into())]);
+    ended
+        .map(|answer| ToUi::EndMerge { ask: 1, answer })
         .collect()
 }
 
@@ -829,11 +961,14 @@ fn a_changed_format_needs_a_new_sample() {
         Ok(Box::new(details())),
         Err(Unread::for_now("You're offline.")),
     ];
+    let answers = answers.into_iter();
+    let answers = answers.chain(details_by_author().map(|details| Ok(Box::new(details))));
     let answers = answers.map(|answer| ToUi::Details {
         ask: 1,
         key: key(),
         answer,
     });
+    let answers: Vec<_> = answers.collect();
     let ask = ToEngine::Details {
         ask: 1,
         key: key(),
@@ -850,7 +985,6 @@ fn a_changed_format_needs_a_new_sample() {
         at: Subject::Talk(pr_id()),
         answer,
     });
-    let seen: Vec<_> = seen.collect();
     let now = json!({
         // One line for each message that kept its shape but means something else
         // now. Other versions must not mistake it for the old one.
@@ -865,15 +999,7 @@ fn a_changed_format_needs_a_new_sample() {
             }).collect::<Vec<_>>()),
             json!(sprint::to_engine()),
             json!(looks),
-            json!(ToEngine::PutBack {
-                ask: 1,
-                id: aside_id(AsideKind::WorkFolder),
-            }),
-            json!([None, Some(aside_mark())].map(|agreed| ToEngine::DeleteAside {
-                ask: 1,
-                id: aside_id(AsideKind::WorkFolder),
-                agreed,
-            })),
+            json!(wishes_for_folders()),
             json!(deeds_to_do()),
             json!(ToEngine::Settle {
                 id: doubt().id,
@@ -884,6 +1010,7 @@ fn a_changed_format_needs_a_new_sample() {
                 id: 1,
                 request: Box::new(request),
             }).collect::<Vec<_>>()),
+            json!(repo_requests().map(|request| ToEngine::Repo { id: 1, request })),
             json!(drafts),
             json!(for_code()),
             json!(screens),
@@ -898,13 +1025,15 @@ fn a_changed_format_needs_a_new_sample() {
         "to_ui": [
             json!(ToUi::Snapshot(Box::new(snapshot()))),
             json!(ToUi::Synced(snapshot().ages())),
+            json!(ToUi::Running(running())),
             json!(outcomes()),
             json!(undo_offers()),
             json!(news().collect::<Vec<_>>()),
             json!(answers),
-            json!(seen),
+            json!(seen.collect::<Vec<_>>()),
             json!(answers_to_put_back()),
             json!(answers_to_delete_aside()),
+            json!(answers_to_end_merge()),
             json!(drafted),
             json!(found_files()),
             json!(terminal::to_ui()),

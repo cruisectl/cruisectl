@@ -11,7 +11,8 @@ use ratatui::widgets::{Block, Clear, Padding, Paragraph};
 use super::rows::{Entry, Row};
 use super::{Form, Slot};
 use crate::domain::BAR;
-use crate::ui::app::{AROUND, Hint, draw_box, place};
+use crate::ui::app::{Hint, place};
+use crate::ui::below;
 use crate::ui::hits::{Hits, Pane, Target};
 use crate::ui::text::{clean, fit, pad, width, wrap_quoted};
 use crate::ui::theme::Theme;
@@ -20,7 +21,10 @@ use crate::ui::theme::Theme;
 const LABELS: u16 = 18;
 /// Behind a value that can't be changed.
 const LOCKED: &str = " (locked)";
+/// The notes get at least this many, and more if all rows of the form are there all the same.
 const MOST_NOTES: usize = 4;
+/// How much of the description is there then.
+const MOST_OF_TEXT: usize = 3;
 /// The rows of the form get at least this many.
 const LEAST_ROWS: u16 = 5;
 
@@ -28,7 +32,11 @@ impl Form {
     pub fn draw(&self, frame: &mut Frame, body: Rect, theme: Theme, waiting: usize, hits: &Hits) {
         let inside = draw_frame(frame, body, theme, &self.title(waiting));
         hits.add(inside, Target::Pane(Pane::Dialog));
-        let notes = self.notes(usize::from(inside.width), theme);
+        // A gap and the keys.
+        let others = self.rows.len() + MOST_OF_TEXT + 2;
+        let room = usize::from(inside.height).saturating_sub(others);
+        let mut notes = self.notes(usize::from(inside.width), theme);
+        notes.truncate(room.max(MOST_NOTES));
         let notes_height = u16::try_from(notes.len()).unwrap_or(0);
         let [rows, _, below, keys] = Layout::vertical([
             Constraint::Min(LEAST_ROWS),
@@ -97,8 +105,10 @@ impl Form {
         let mark = if row.is_required() { "*" } else { "" };
         let room = usize::from(LABELS) - 3;
         let label = fit(&row.label(), room - mark.len()) + mark;
+        // The list over the form has the cursor then.
+        let sign = if self.picker.is_some() { " " } else { CURSOR };
         let (sign, style) = if is_here {
-            (CURSOR, theme.selected())
+            (sign, theme.selected())
         } else {
             (" ", theme.dim())
         };
@@ -169,7 +179,8 @@ impl Form {
         let bad = self.problem.iter().cloned().chain(mistakes);
         let similar = self.similar.join(", ");
         let similar = (!similar.is_empty()).then(|| format!("{BAR}Similar: {similar}"));
-        let news = self.page.notes.iter().chain(&self.remarks).cloned();
+        let news = self.page.notes.iter().chain(&self.remarks);
+        let news = news.chain(&self.page.form.notes).cloned();
         let locked = self.rows[self.focus].locked.iter().cloned();
         let bad = bad.map(|text| (text, theme.danger()));
         let bad = bad.chain(locked.map(|text| (text, theme.warning())));
@@ -182,7 +193,7 @@ impl Form {
             let rows: Vec<String> = rows.collect();
             rows.into_iter().map(move |row| Line::styled(row, style))
         });
-        rows.take(MOST_NOTES).collect()
+        rows.collect()
     }
 
     /// The keys that work now.
@@ -220,17 +231,21 @@ impl Form {
         let Some(list) = &self.picker else {
             return;
         };
-        let room = usize::from(body.height.saturating_sub(AROUND));
-        let mut lines = list.lines(room, theme);
-        let entries = lines.len();
         let mut hints = list.hints();
         hints.push(Hint::new("Esc", "Cancel", Target::key(KeyCode::Esc)));
+        // A blank row and the keys.
+        let height = below::height(list.len() + 2);
+        let area = below::lowest(body, height);
+        let columns = below::columns(area.width);
+        let room = usize::from(area.height).saturating_sub(3);
+        let mut lines = list.lines(room, columns, theme);
+        let entries = lines.len();
         lines.push(Line::default());
-        lines.push(hints.iter().flat_map(|hint| hint.draw(theme)).collect());
+        lines.push(list.keys(&hints, columns, theme));
         let title = self.rows[self.focus].label();
         hits.add(body, Target::Nothing);
-        let inside = draw_box(frame, body, theme, &title, &list.position(), lines);
-        hits.add(inside, Target::Pane(Pane::Dialog));
+        let inside = below::draw_lines(frame, area, &title, theme.here(), lines);
+        hits.add(area, Target::Pane(Pane::Dialog));
         list.place(hits, inside.rows().take(entries));
         if let Some(row) = inside.rows().nth(entries + 1) {
             place(hits, row, &hints);

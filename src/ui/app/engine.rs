@@ -167,7 +167,7 @@ impl App {
             None => {
                 self.offer = RestartOffer::Nothing;
                 let question = Question::restart(&self.engine_version);
-                self.dialogs.push_back(question.into());
+                self.ask_later(question);
             }
             Some(why) if !self.messages.has_news() => self.offer_later(why),
             Some(_) => {}
@@ -199,6 +199,7 @@ impl App {
         self.lose_post_answers();
         self.lose_sprint_answers();
         self.lose_agent_answers();
+        self.lose_push_answers();
         self.opening = None;
         if self.deeds.iter().any(|asked| asked.is_agreed) {
             self.messages.fail(UNKNOWN_DEED);
@@ -212,16 +213,18 @@ impl App {
         }
         self.sent.clear();
         self.lose_works();
+        self.lose_aside_wishes();
+        self.lose_merge_wishes();
         self.lose_deeds();
         self.undo = None;
         self.panes.lose(&mut self.messages);
-        let details = self.way.stories_mut().chain(&mut self.detail);
+        let others = self.panes.other_stories_and_ways_mut();
+        let details = self.way.stories_mut().chain(&mut self.detail).chain(others);
         details.for_each(Detail::forget_questions);
-        for shelved in self.panes.stories.values_mut() {
-            let details = shelved.way.iter_mut().chain([&mut shelved.detail]);
-            details.for_each(Detail::forget_questions);
-        }
         self.looks.forget_question();
+        if let Some(top) = &mut self.on_top {
+            top.looks_mut().forget_question();
+        }
         if let Some(snapshot) = &mut self.snapshot {
             snapshot.pending.clear();
             snapshot.putting_back.clear();
@@ -235,7 +238,7 @@ impl App {
     pub(super) fn ask_to_replace(&mut self, running: &Running) {
         let works = self.works_at_stop(running);
         let question = Question::replace(&self.engine_version, running, works);
-        self.dialogs.push_back(question.into());
+        self.ask_later(question);
     }
 
     /// For the key: asks first if that could end something.
@@ -275,7 +278,7 @@ impl App {
         let running = self.sessions_to_lose();
         let works = self.works_at_stop(&running);
         let question = Question::shutdown(running, works);
-        self.dialogs.push_back(question.into());
+        self.ask_later(question);
     }
 
     /// Tells the user to wait for something that only the engine can bring. Without one,
@@ -304,7 +307,7 @@ impl App {
 
     pub(super) fn other_version(&self) -> String {
         let key = self.restart_key();
-        format!("The engine is another version. Restart it with {key}, or quit with :q.")
+        format!("The engine is another version. Restart it with {key}, or quit with :qa.")
     }
 
     /// What becomes of agents that work by themselves. `running` is what the user reads

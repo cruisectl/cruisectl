@@ -12,6 +12,7 @@ mod last_looks;
 mod links;
 mod log;
 pub(crate) mod look;
+mod main_runs;
 mod noticed;
 mod numbers;
 mod remarks;
@@ -19,6 +20,7 @@ mod repo_rules;
 mod rules;
 mod said;
 mod sessions;
+mod setup_answers;
 mod wipe;
 mod works;
 
@@ -50,19 +52,24 @@ use crate::files::remove_if_there;
 pub use cache::{Cached, Loaded, Meta};
 pub use commented_prs::CommentedPrs;
 pub use deeds::{DeedState, SavedDeed};
+pub use drafts::DraftChange;
 pub use go_back::WayBack;
 pub use links::PrLink;
+pub use main_runs::SavedMainRun;
+#[cfg(test)]
+pub(crate) use numbers::tests::work_records;
 pub use remarks::RemarkAnswer;
 pub use repo_rules::{SavedRules, UnreadRules};
 pub use rules::CommentsOfPr;
 pub use said::{Said, SavedSaid};
-pub use sessions::{Program, SavedSession};
+pub use sessions::{OpenPush, Program, SavedSession};
+pub use setup_answers::SavedSetupAnswer;
 pub use wipe::{Copies, OldGitHub, is_github_marked, is_marked, mark, mark_github};
 #[cfg(test)]
 pub(crate) use works::tests::saved_works;
 pub use works::{
     Beside, LostWork, Note, NoteKind, SavedReady, SavedWork, SentDeed, StepLine, StepPart,
-    StepResult, StoryCheck, ToldStory,
+    StepResult, StoryCheck, ToldStory, TrialSecrets,
 };
 
 /// One entry per database version, oldest first. Never change a released one.
@@ -268,6 +275,24 @@ const MIGRATIONS: &[&str] = &[
         PRIMARY KEY (repo, number, kind, id)
     );
 ",
+    // How an AI would split a pull request. The same goes for it.
+    "
+    CREATE TABLE proposed_splits (
+        repo TEXT NOT NULL,
+        number INTEGER NOT NULL,
+        json TEXT NOT NULL,
+        PRIMARY KEY (repo, number)
+    );
+",
+    // Notes on lines of a work folder that has no pull request yet. They are the user's own.
+    "
+    CREATE TABLE folder_notes (
+        repo TEXT NOT NULL,
+        branch TEXT NOT NULL,
+        json TEXT NOT NULL,
+        PRIMARY KEY (repo, branch)
+    );
+",
     // What an AI suggested as rules for a repo, and what the user didn't want. It costs usage
     // to get it again. And what the pull requests of the comments say about their stories.
     "
@@ -338,6 +363,8 @@ pub enum StoreError {
     OldCopies(Vec<StoreError>),
     #[error("The saved board settings are damaged. Sync to load them again.")]
     DamagedMeta,
+    #[error("The last run of these tests can't be read any more.")]
+    DamagedMainRun,
     #[error("Something went wrong while saving. Restart cruisectl.")]
     Interrupted,
 }

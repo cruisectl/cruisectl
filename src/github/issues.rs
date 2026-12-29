@@ -1,9 +1,11 @@
 //! Issues of GitHub as stories, for boards without Jira.
 //!
-//! They can be read, commented on and moved to another column. A Project can give them columns, sprints,
-//! estimates and an order. Without one, GitHub has no sprints and no order that somebody
-//! chose, so the newest issue comes first.
+//! They can be read, commented on and moved to another column. A Project can give them
+//! columns, sprints, estimates and an order. Without one, GitHub has no sprints and no order
+//! that somebody chose, so the newest issue comes first.
 
+mod create;
+mod edit;
 mod list;
 mod look;
 mod moves;
@@ -21,19 +23,25 @@ use tokio::sync::Mutex;
 
 use self::list::Lists;
 use self::look::{Given, Look, about};
-use self::project::{Plan, Project};
+use self::moves::ways;
+use self::project::{Plan, Project, arrival, order};
 use self::status::Preview;
 use super::answer::Missing;
 use super::client::Client;
 use super::error::Failed;
 use super::reader::{Hands, Reader};
+use crate::clean::clean;
 use crate::domain::report::Facts;
-use crate::domain::{IssueGap, PostKind, Status, StoryDetails, StoryKey};
+use crate::domain::{
+    Changed, Created, HistoryMark, IssueGap, IssueId, Landed, NewStory, OpenStory, PostKind,
+    StoryChange, StoryDetails, StoryForm, StoryKey,
+};
 use crate::ports::{
-    Ask, Fetched, Jira, LostPost, NewPost, NotPosted, OpenPost, PortError, Posted, RankMove,
-    Refusal, SprintMove, StatusMove, Unplanned,
+    Ask, Fetched, Jira, LostPost, LostStory, LostStoryFate, NewPost, NotPosted, OpenPost,
+    PortError, Posted, RankMove, Refusal, SprintMove, StatusMove, StoryMoved, StoryWays, Unplanned,
 };
 
+const NO_REPO: &str = "The settings name no repo for new issues. Add one to repos, under [issues].";
 const NO_ACTIVITY: &str = "cruisectl can't read yet what you did in your issues. Look at them on \
                            GitHub.";
 
@@ -103,6 +111,27 @@ impl Issues {
         project.check().await
     }
 
+    /// What has the order and the sprints, if there is anything.
+    fn to_plan<'a>(&'a self, on: &'a Reader) -> Option<Project<'a>> {
+        Some(Project {
+            on,
+            preview: &self.preview,
+            name: self.project.as_ref()?,
+        })
+    }
+
+    /// This repo for a new issue, if the settings have it.
+    fn repo_of_new(&self, wanted: &str) -> Result<&str, PortError> {
+        let mut repos = self.repos.iter();
+        let found = repos.find(|repo| repo.eq_ignore_ascii_case(wanted));
+        found.map(|repo| &**repo).ok_or_else(|| {
+            let wanted = clean(wanted);
+            PortError::Refused(format!(
+                "The settings don't name {wanted} any more, under [issues]. Pick another repo."
+            ))
+        })
+    }
+
     fn reader(&self) -> Reader {
         Reader::new(self.client.clone())
     }
@@ -123,7 +152,7 @@ impl Jira for Issues {
             };
             match project.fetch(ask, is_urgent, &mut kept.plan).await {
                 Ok(fetched) => return Ok(kept.given.answer(fetched, ask.whole)),
-                Err(error) if is_closed_to_us(&error) => problem = Some(about(name, &error)),
+                Err(error) if error.is_closed_to_us() => problem = Some(about(name, &error)),
                 Err(error @ Failed::Refused(_)) => {
                     return Err(PortError::Refused(about(name, &error)));
                 }
@@ -163,17 +192,107 @@ impl Jira for Issues {
         Err(PortError::Refused(NO_ACTIVITY.into()))
     }
 
-    async fn move_story(&self, change: &StatusMove) -> Result<Status, PortError> {
+    async fn move_story(&self, change: &StatusMove) -> Result<StoryMoved, PortError> {
         let hands = Hands::new(&self.client, &self.client.me().id);
         moves::make(&hands, &self.preview, self.project.as_deref(), change).await
     }
 
-    async fn rank(&self, _: &RankMove) -> Result<(), PortError> {
-        Err(no_plan())
+    async fn story_ways(&self, key: &StoryKey) -> Result<StoryWays, PortError> {
+        let reader = self.reader().for_user();
+        Ok(ways::read(&reader, &self.preview, self.project.as_deref(), key).await?)
     }
 
-    async fn set_sprint(&self, _: &SprintMove) -> Result<Vec<Refusal>, Unplanned> {
-        Err(no_plan().into())
+    async fn rank(&self, change: &RankMove) -> Result<(), PortError> {
+        let hands = Hands::new(&self.client, &self.client.me().id);
+        let reader = hands.reader();
+        let project = self.to_plan(&reader).ok_or_else(no_plan)?;
+        order::rank(&hands, &project, change).await
+    }
+
+    async fn set_sprint(&self, change: &SprintMove) -> Result<Vec<Refusal>, Unplanned> {
+        let hands = Hands::new(&self.client, &self.client.me().id);
+        let reader = hands.reader();
+        let project = self.to_plan(&reader).ok_or_else(no_plan)?;
+        order::set_sprint(&hands, &project, change).await
+    }
+
+    async fn form(
+        &self,
+        project: Option<&str>,
+        kind: Option<&str>,
+    ) -> Result<StoryForm, PortError> {
+        let repos: Vec<&str> = match project {
+            Some(project) => vec![self.repo_of_new(project)?],
+            None => self.repos.iter().map(|repo| &**repo).collect(),
+        };
+        let reader = self.reader().for_user();
+        let project = self.to_plan(&reader);
+        // One repo that takes no issues must not stand in front of the others.
+        let mut closed = Vec::new();
+        for repo in repos {
+            match create::form(&reader, project.as_ref(), repo, kind).await {
+                Ok(form) => {
+                    return Ok(StoryForm {
+                        projects: self.projects().await?,
+                        notes: closed.into_iter().chain(form.notes).collect(),
+                        ..form
+                    });
+                }
+                Err(Failed::Refused(why)) => closed.push(why),
+                Err(error) if error.is_closed_to_us() => closed.push(format!("{repo}: {error}")),
+                Err(error) => return Err(error.into()),
+            }
+        }
+        if closed.is_empty() {
+            closed.push(NO_REPO.into());
+        }
+        Err(PortError::Refused(closed.join(" ")))
+    }
+
+    async fn projects(&self) -> Result<Vec<String>, PortError> {
+        let has_choice = self.repos.len() > 1;
+        Ok(self.repos.iter().filter(|_| has_choice).cloned().collect())
+    }
+
+    async fn create(&self, story: &NewStory) -> Result<Created, PortError> {
+        let repo = self.repo_of_new(&story.project)?;
+        let hands = Hands::new(&self.client, &self.client.me().id);
+        let reader = hands.reader();
+        create::create(&hands, self.to_plan(&reader).as_ref(), repo, story).await
+    }
+
+    async fn estimate(&self, id: &IssueId, points: f32) -> Result<(), PortError> {
+        let hands = Hands::new(&self.client, &self.client.me().id);
+        let reader = hands.reader();
+        let project = self.to_plan(&reader).ok_or_else(no_plan)?;
+        arrival::estimate(&hands, &project, id, points).await
+    }
+
+    async fn find_created(&self, lost: &LostStory) -> Result<LostStoryFate, PortError> {
+        let hands = Hands::new(&self.client, &self.client.me().id);
+        let reader = hands.reader();
+        // Also in a repo that the settings don't name any more.
+        Ok(create::find(&hands, self.to_plan(&reader).as_ref(), lost).await?)
+    }
+
+    async fn open_story(&self, key: &StoryKey) -> Result<OpenStory, PortError> {
+        let reader = self.reader().for_user();
+        Ok(edit::open(&reader, self.to_plan(&reader).as_ref(), key).await?)
+    }
+
+    async fn edit_story(&self, change: &StoryChange) -> Result<Changed, PortError> {
+        let hands = Hands::new(&self.client, &self.client.me().id);
+        let reader = hands.reader();
+        edit::change(&hands, self.to_plan(&reader).as_ref(), change).await
+    }
+
+    async fn history_mark(&self, key: &StoryKey) -> Result<Option<HistoryMark>, PortError> {
+        Ok(edit::mark(&self.reader().for_user(), key).await?)
+    }
+
+    async fn find_change(&self, change: &StoryChange) -> Result<Landed, PortError> {
+        let reader = self.reader().for_user();
+        Ok(edit::find(&reader, self.to_plan(&reader).as_ref(), change).await?)
     }
 
     async fn open_post(&self, key: &StoryKey, kind: &PostKind) -> Result<OpenPost, PortError> {
@@ -208,15 +327,6 @@ impl Failed {
             other => other,
         }
     }
-}
-
-/// Whether this login surely can't read the Project. After every other error it can work
-/// the next time, and until then the board stays as it is.
-fn is_closed_to_us(error: &Failed) -> bool {
-    matches!(
-        error,
-        Failed::NotFound | Failed::MissingRight { .. } | Failed::Sso { .. }
-    )
 }
 
 /// Why this part of an answer can be wrong, if anything that GitHub says can be about it.

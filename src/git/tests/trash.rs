@@ -16,7 +16,7 @@ async fn a_removed_work_folder_can_be_restored() {
     let world = World::new().await;
     let folder = world.pushed().await;
     world.remove(&folder).await.expect("remove");
-    let trash = world.folders.trash().await.expect("trash").entries;
+    let trash = world.folders.all_in("trash").await.expect("trash").entries;
     assert_eq!(trash.len(), 1);
     assert_eq!(trash[0].branch, BRANCH);
 
@@ -25,7 +25,10 @@ async fn a_removed_work_folder_can_be_restored() {
     assert_eq!(restored, Ok(folder.clone()));
     assert_eq!(world.git_in(folder.path(), &["status", "--porcelain"]), "");
     assert!(folder.path().join("round.rs").exists());
-    assert_eq!(world.folders.trash().await, Ok(TrashList::default()));
+    assert_eq!(
+        world.folders.all_in("trash").await,
+        Ok(TrashList::default())
+    );
     assert!(world.folders.restore(&trash[0]).await.is_err(), "only once");
 }
 
@@ -79,7 +82,7 @@ async fn the_trash_is_deleted_after_two_weeks() {
     let count = world.folders.clean_up(later).await;
 
     assert_eq!(count, Ok(1));
-    let left = world.folders.trash().await.expect("trash").entries;
+    let left = world.folders.all_in("trash").await.expect("trash").entries;
     let left: Vec<&str> = left.iter().map(|trashed| trashed.branch.as_str()).collect();
     assert_eq!(left, ["feat/later", "feat/new"]);
     assert!(precious.join("notes").exists(), "links are not followed");
@@ -235,7 +238,7 @@ async fn what_can_not_be_read_in_the_trash_is_named() {
         fs::create_dir(place.join(name)).expect("folder");
     }
 
-    let trash = world.folders.trash().await.expect("trash");
+    let trash = world.folders.all_in("trash").await.expect("trash");
 
     assert_eq!(trash.entries, std::slice::from_ref(&good));
     let mut unread: Vec<(PathBuf, GitError)> = Vec::new();
@@ -268,7 +271,7 @@ async fn a_full_name_that_can_not_be_read_is_the_reason() {
     fs::remove_file(&note).expect("delete");
     fs::create_dir(&note).expect("folder");
 
-    let trash = world.folders.trash().await.expect("trash");
+    let trash = world.folders.all_in("trash").await.expect("trash");
 
     assert_eq!(trash.entries, []);
     assert_eq!(trash.unread[0].path, trashed.path);
@@ -282,14 +285,17 @@ async fn a_full_name_that_can_not_be_read_is_the_reason() {
 #[tokio::test]
 async fn a_trash_that_can_not_be_read_is_not_empty() {
     let world = World::new().await;
-    assert_eq!(world.folders.trash().await, Ok(TrashList::default()));
+    assert_eq!(
+        world.folders.all_in("trash").await,
+        Ok(TrashList::default())
+    );
     let folder = world.pushed().await;
     let trashed = world.remove(&folder).await.expect("remove");
     let place = trashed.path.parent().expect("place");
     fs::rename(place, place.with_file_name("elsewhere")).expect("move");
     fs::write(place, "no folder").expect("write");
 
-    let trash = world.folders.trash().await.expect("trash");
+    let trash = world.folders.all_in("trash").await.expect("trash");
 
     assert_eq!(trash.entries, []);
     assert_eq!(trash.unread.len(), 1, "{:?}", trash.unread);
@@ -327,7 +333,7 @@ async fn the_trash_can_be_read_with_the_data_folder_alone() {
     let trash = TrashList::of_work_folders(&link, repo);
 
     assert_eq!(trash.entries.len(), 2);
-    assert_eq!(world.folders.trash().await, Ok(trash));
+    assert_eq!(world.folders.all_in("trash").await, Ok(trash));
     assert_eq!(TrashList::of_old_agents(&link, repo), TrashList::default());
     let old = data.join("git/old").join(repo.as_str());
     fs::create_dir_all(old.join("1767225600000~plain")).expect("folder");
@@ -345,7 +351,7 @@ async fn a_trash_on_a_disk_that_is_not_there_is_not_empty() {
     fs::rename(&place, world.path("away")).expect("rename");
     symlink("/not/there", &place).expect("link");
 
-    let trash = world.folders.trash().await.expect("a list");
+    let trash = world.folders.all_in("trash").await.expect("a list");
 
     assert_eq!((trash.entries.len(), trash.unread.len()), (0, 1));
 }
@@ -377,7 +383,14 @@ async fn an_agent_whose_work_folder_is_gone_has_left_its_git_folder() {
     assert_eq!(found.entries, slice::from_ref(&expected));
     let strange = agent.with_file_name("no..branch");
     let why = GitError::UnknownName(strange.clone());
-    assert_eq!(found.unread, [UnreadTrash { path: strange, why }]);
+    assert_eq!(
+        found.unread,
+        [UnreadTrash {
+            path: strange,
+            why,
+            is_whole_place: false
+        }]
+    );
     fs::write(folder.path(), "no folder").expect("write");
     assert_eq!(left().entries, [expected]);
 }

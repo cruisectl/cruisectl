@@ -75,8 +75,13 @@ const EMPTY: [&str; 11] = [
 const FIXED: [(&str, &str); 6] = [
     ("CLAUDE.md", ""),
     ("keybindings.json", "{}"),
-    // As in its first-run questions: light or dark, as the terminal is.
-    ("settings.json", r#"{"theme":"auto"}"#),
+    // Light or dark, as the terminal is: Claude Code suggests that in its first-run questions.
+    // Without `attribution`, it tells its model to sign each commit and pull request with a line
+    // about the program. The settings of a repo can still ask for one.
+    (
+        "settings.json",
+        r#"{"theme":"auto","attribution":{"commit":"","pr":"","sessionUrl":false}}"#,
+    ),
     ("settings.local.json", "{}"),
     ("remote-settings.json", "{}"),
     ("policy-limits.json", "{}"),
@@ -157,9 +162,14 @@ impl Folders {
         }
     }
 
+    /// Where the folders of all works are.
+    pub fn works(&self) -> PathBuf {
+        self.all.join("works")
+    }
+
     /// Has a folder for each conversation of this work, once there was one.
     pub fn of_work(&self, work: &WorkId) -> PathBuf {
-        self.all.join("works").join(work.0.to_string())
+        self.works().join(work.0.to_string())
     }
 
     pub fn own(&self, work: &WorkId, conversation: Uuid) -> PathBuf {

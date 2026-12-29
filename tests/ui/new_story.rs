@@ -92,6 +92,7 @@ fn what_is_typed_is_saved_step_by_step() {
         asked(&first).0,
         StoryAnswer::Kept {
             id: new,
+            version: SAVED,
             remarks,
             moved: None,
         },
@@ -457,7 +458,7 @@ fn everything_in_the_form_can_be_clicked() {
         ui.size = size;
         ui.keys("Pay");
         ui.click("Ctrl+x Throw away");
-        ui.click("n No");
+        ui.click("❯ Keep it");
         assert_eq!(typed(&ui.click("Esc Close")).title, "Pay");
     }
 }
@@ -524,10 +525,10 @@ fn the_form_tells_sprints_with_the_same_name_apart() {
     answer(&mut ui, ask, StoryAnswer::Page(Box::new(page())));
     ui.click("Sprint  ");
     for entry in [
-        "1  Backlog  ",
+        "1  Backlog",
         "2  Same (active)  ID 51",
         "3  Same  ID 52",
-        "4  Other (active)  ",
+        "4  Other (active)",
         "5  Other (active)  ID 54",
         "6  Backlog  ID 55",
     ] {

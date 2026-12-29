@@ -3,13 +3,16 @@ use serde_json::json;
 
 use super::*;
 use crate::domain::noticed::StepNoticed;
+use crate::domain::own_task::tests::own_task;
 use crate::domain::samples::*;
 use crate::domain::weakened::{
-    Agreed, ChangedLine, ControlFile, Controls, LinePart, WeakChange, WeakKind, Weakened,
+    Agreed, ChangedLine, ControlFile, ControlFileNamer, Controls, LinePart, WeakChange, WeakKind,
+    Weakened,
 };
 use crate::domain::work::*;
 use crate::domain::{
-    AskedInJira, Fingerprint as StoryPrint, Readiness, ReadyAnswer, Sha, StoryDetails, StoryKey,
+    AskedInJira, Fingerprint as StoryPrint, OwnTaskKind, Readiness, ReadyAnswer, Sha, StoryDetails,
+    StoryKey,
 };
 use crate::store::Copies;
 use crate::store::tests::{entry, temp_store};
@@ -34,6 +37,7 @@ fn record(number: u128, step: Step) -> StepRecord {
         is_stopped: true,
         is_counted: true,
         is_gone: true,
+        is_lost: false,
         why: Some("no".into()),
     }
 }
@@ -97,6 +101,7 @@ fn full() -> Work {
             is_red: false,
             merges: 1,
             reviews: 1,
+            trials: 0,
             is_merged: true,
             is_retitled: false,
             lost: 0,
@@ -117,6 +122,7 @@ fn beside() -> Beside {
         words: None,
         are_words_lost: false,
         only_here: false,
+        skips_checks: false,
         known_secrets: Vec::new(),
         earlier: Vec::new(),
         prices: vec![
@@ -132,6 +138,9 @@ fn beside() -> Beside {
         told: None,
         weakened: None,
         check: None,
+        own_task: None,
+        clean: None,
+        trial_secrets: None,
     }
 }
 
@@ -202,6 +211,7 @@ fn weakened() -> Vec<SeenChange> {
     let workflow = ControlFile {
         path: ".github/workflows/ci.yml".into(),
         old_path: Some(".github/workflows/old.yml".into()),
+        named_by: None,
         words: vec!["This file is in another place, or has another name.".into()],
         lines: vec![ChangedLine {
             is_new: true,
@@ -233,6 +243,40 @@ fn weakened() -> Vec<SeenChange> {
     ]
 }
 
+/// Something names the files that have changed, so nobody can say that they decide what is
+/// checked.
+fn with_named_files() -> SavedWork {
+    let file = |path: &str, namer| ControlFile {
+        path: path.into(),
+        old_path: None,
+        named_by: Some(namer),
+        words: vec!["This file is new.".into()],
+        lines: Vec::new(),
+        hidden_old: 0,
+        hidden_new: 1,
+    };
+    let script = ControlFileNamer::File("ci/style.py".into());
+    let controls = Controls {
+        id: WeakId("w3".into()),
+        files: vec![
+            file("calc.py", script),
+            file("test.sh", ControlFileNamer::TestCommand),
+        ],
+        more: 0,
+    };
+    let change = WeakChange::Controls(controls);
+    SavedWork {
+        work: queued(142),
+        beside: Beside {
+            weakened: Some(vec![SeenChange {
+                change,
+                agreed: None,
+            }]),
+            ..Beside::default()
+        },
+    }
+}
+
 /// With all that is known since the handover.
 fn from_the_form() -> SavedWork {
     SavedWork {
@@ -243,6 +287,66 @@ fn from_the_form() -> SavedWork {
             ..beside()
         },
     }
+}
+
+fn with_weak_changes() -> SavedWork {
+    SavedWork {
+        work: queued(100),
+        beside: Beside {
+            weakened: Some(weakened()),
+            ..Beside::default()
+        },
+    }
+}
+
+fn without_story() -> SavedWork {
+    let story = OwnTaskKind::TidyUp.key(Uuid::nil());
+    SavedWork {
+        work: Work {
+            story,
+            ..queued(500)
+        },
+        beside: Beside {
+            account: None,
+            own_task: Some(Box::new(own_task())),
+            ..Beside::default()
+        },
+    }
+}
+
+/// One that asks, since the user has a say in it, and one that was dropped instead.
+fn tidy_ups() -> [SavedWork; 2] {
+    let work = |number, phase, hold, tidying| SavedWork {
+        work: Work {
+            phase,
+            hold,
+            tidying,
+            story: without_story().work.story,
+            ..queued(number)
+        },
+        ..without_story()
+    };
+    let asks = Tidying {
+        has_say: true,
+        is_wanted: true,
+        less: TakeLess::Due,
+        may_be_on_github: true,
+        dropped_for: None,
+    };
+    let dropped = Tidying {
+        less: TakeLess::Done,
+        dropped_for: Some(no_tidy_up()),
+        ..Tidying::default()
+    };
+    let inspect = Phase::Doing(Step::Inspect);
+    [
+        work(501, inspect, Some(no_tidy_up()), asks),
+        work(502, Phase::Dropped, None, dropped),
+    ]
+}
+
+fn no_tidy_up() -> Hold {
+    Hold::Needs(Need::NoTidyUp("a test is changed: a.rs".into()))
 }
 
 fn with_known_secrets() -> SavedWork {
@@ -393,6 +497,125 @@ fn is_about_lost(hold: &Hold) -> bool {
     matches!(hold, Hold::Needs(Need::LinesLost { .. }))
 }
 
+fn is_about_conflicts(hold: &Hold) -> bool {
+    matches!(hold, Hold::Needs(Need::WaitedTooLong(Why::Conflicts)))
+}
+
+/// Each of these questions belongs to a work of its own, after those of earlier versions.
+fn has_own_work(hold: &Hold) -> bool {
+    let kinds = [
+        is_about_price,
+        is_elsewhere,
+        is_about_checks,
+        is_about_notes,
+        is_about_lost,
+        is_about_conflicts,
+        is_about_story,
+        is_about_tidying,
+        is_not_settled,
+        is_about_trials,
+    ];
+    kinds.iter().any(|is_one| is_one(hold))
+}
+
+fn is_about_tidying(hold: &Hold) -> bool {
+    matches!(hold, Hold::Needs(Need::NoTidyUp(_)))
+}
+
+fn is_about_trials(hold: &Hold) -> bool {
+    *hold == Hold::Needs(Need::TrialsUsed)
+}
+
+/// Its app was tried as often as it may be.
+fn with_trials() -> SavedWork {
+    SavedWork {
+        work: Work {
+            phase: Phase::Checking,
+            hold: holds().into_iter().find(is_about_trials),
+            tried: Some(sha()),
+            counts: Counts {
+                trials: 3,
+                ..Counts::default()
+            },
+            ..queued(145)
+        },
+        beside: Beside::default(),
+    }
+}
+
+/// The user knows what the program that tries the app can read.
+fn with_trial_secrets() -> SavedWork {
+    SavedWork {
+        work: queued(146),
+        beside: Beside {
+            trial_secrets: Some(trial_secrets()),
+            ..Beside::default()
+        },
+    }
+}
+
+fn trial_secrets() -> TrialSecrets {
+    TrialSecrets {
+        reader: "opencode:ollama".into(),
+        files: vec![".env.test".into()],
+    }
+}
+
+/// GitHub never said whether there are conflicts.
+fn without_word_on_conflicts() -> SavedWork {
+    SavedWork {
+        work: Work {
+            phase: Phase::Checking,
+            hold: holds().into_iter().find(is_about_conflicts),
+            ..queued(131)
+        },
+        beside: Beside::default(),
+    }
+}
+
+fn is_not_settled(hold: &Hold) -> bool {
+    matches!(hold, Hold::Needs(Need::ChecksNotSettled { .. }))
+}
+
+/// An agent failed at the planned checks.
+fn without_settled_checks() -> SavedWork {
+    SavedWork {
+        work: Work {
+            phase: Phase::Doing(Step::Agree),
+            hold: holds().into_iter().find(is_not_settled),
+            ..queued(134)
+        },
+        beside: Beside::default(),
+    }
+}
+
+/// Its checks were never planned.
+fn without_checks() -> SavedWork {
+    SavedWork {
+        work: queued(135),
+        beside: Beside {
+            skips_checks: true,
+            ..Beside::default()
+        },
+    }
+}
+
+/// The user has paused it when nobody could tell any more how its push went.
+fn with_lost_end() -> SavedWork {
+    SavedWork {
+        work: Work {
+            phase: Phase::Doing(Step::Push),
+            hold: Some(Hold::Paused),
+            step: Some(StepRecord {
+                is_lost: true,
+                ..record(22, Step::Push)
+            }),
+            ..queued(137)
+        },
+        beside: Beside::default(),
+    }
+}
+
 fn is_about_notes(hold: &Hold) -> bool {
     matches!(hold, Hold::Needs(Need::NotesRefused(_)))
 }
@@ -507,6 +730,32 @@ fn never_taken() -> SavedWork {
     }
 }
 
+/// The last run of its agent had too little of it.
+fn without_enough_memory() -> SavedWork {
+    SavedWork {
+        work: queued(132),
+        beside: Beside {
+            last_run: Some(RunNotes {
+                out_of_memory: Some(own_memory_full()),
+                ..run_notes()
+            }),
+            ..Beside::default()
+        },
+    }
+}
+
+/// One whose repo starts no checks.
+fn without_any_check() -> SavedWork {
+    SavedWork {
+        work: Work {
+            phase: Phase::Checking,
+            unchecked: Some(Sha("a1".into())),
+            ..queued(136)
+        },
+        beside: Beside::default(),
+    }
+}
+
 /// Every phase and every kind of question.
 pub fn saved_works() -> Vec<SavedWork> {
     let first = SavedWork {
@@ -538,12 +787,7 @@ pub fn saved_works() -> Vec<SavedWork> {
         )
     };
     let about_copilot = Hold::Needs(Need::WaitedTooLong(Why::CopilotReview));
-    let is_later = |hold: &Hold| {
-        let is_alone = is_about_price(hold) || is_elsewhere(hold);
-        let is_alone = is_alone || is_about_checks(hold) || is_about_notes(hold);
-        let is_alone = is_alone || is_about_lost(hold);
-        is_about_story(hold) || is_alone || *hold == about_copilot
-    };
+    let is_later = |hold: &Hold| has_own_work(hold) || *hold == about_copilot;
     let others = holds().into_iter().filter(|hold| !is_later(hold));
     let (new, old): (Vec<Hold>, Vec<Hold>) = others.partition(is_new);
     let held = old.into_iter().map(|hold| (Phase::Checking, Some(hold)));
@@ -557,13 +801,6 @@ pub fn saved_works() -> Vec<SavedWork> {
         work,
         beside: Beside::default(),
     });
-    let with_checks = SavedWork {
-        work: queued(100),
-        beside: Beside {
-            weakened: Some(weakened()),
-            ..Beside::default()
-        },
-    };
     let read = SavedWork {
         work: Work {
             counts: Counts {
@@ -586,11 +823,11 @@ pub fn saved_works() -> Vec<SavedWork> {
         beside: Beside::default(),
     });
     let works = std::iter::once(first).chain(rest);
-    let works = works.chain([with_checks, read]).chain(new);
+    let works = works.chain([with_weak_changes(), read]).chain(new);
     // Those of an earlier version keep their place.
     let works = works.chain(works_with_title());
     let works = works.chain(works_with_check());
-    let last = [
+    let last = vec![
         without_copilot(about_copilot),
         from_the_form(),
         with_picked_comment(),
@@ -611,7 +848,26 @@ pub fn saved_works() -> Vec<SavedWork> {
         },
         ..saved
     });
-    works.chain([never_taken(), with_agreed_loss()]).collect()
+    let works = works.chain(newest_works()).chain(tidy_ups());
+    let last = [
+        without_settled_checks(),
+        without_checks(),
+        with_trials(),
+        without_any_check(),
+        without_enough_memory(),
+        with_lost_end(),
+    ];
+    works.chain(last).chain([with_trial_secrets()]).collect()
+}
+
+fn newest_works() -> [SavedWork; 5] {
+    [
+        never_taken(),
+        with_agreed_loss(),
+        without_word_on_conflicts(),
+        without_story(),
+        with_named_files(),
+    ]
 }
 
 /// How a check can end, and a plan that needs another one.
@@ -713,6 +969,24 @@ fn without() -> (Step, Yield) {
     (Step::Commit, without)
 }
 
+fn tidied() -> [(Step, Yield); 3] {
+    [
+        (
+            Step::Plan,
+            Yield::NothingToTidy("Each file is short".into()),
+        ),
+        (Step::Inspect, Yield::TooMuchTidied),
+        (
+            Step::Inspect,
+            Yield::NoTidyUp("a test is changed: a.rs".into()),
+        ),
+    ]
+}
+
+fn tried() -> [(Step, Yield); 2] {
+    [Yield::Tried, Yield::NothingToTry].map(|result| (Step::Try, result))
+}
+
 /// The beginning and the end of each kind of step.
 pub fn step_lines() -> Vec<StepLine> {
     let tree = || Tree("t1".into());
@@ -788,6 +1062,7 @@ pub fn step_lines() -> Vec<StepLine> {
     let later = ended_checks().into_iter().chain(copilot_ends());
     let later = later.chain([told_fix()]).chain(ends_about_checks());
     let later = later.chain([lacks(), noted_fix(), told_setup(), without()]);
+    let later = later.chain(tidied()).chain(tried());
     let later = later.map(|(step, result)| done(step, result));
     let lines = steps
         .into_iter()
@@ -943,7 +1218,7 @@ const NO_NOTES: &str = "Could not read some notes about 1 work, such as what its
     cost. What is lost counts as unknown from now on.";
 
 /// All that is beside a work.
-const PARTS: [&str; 14] = [
+const PARTS: [&str; 17] = [
     "me",
     "earlier",
     "account",
@@ -957,7 +1232,10 @@ const PARTS: [&str; 14] = [
     "kind",
     "words",
     "only_here",
+    "skips_checks",
     "known_secrets",
+    "trial_secrets",
+    "own_task",
 ];
 
 fn lose(beside: &mut Beside, part: &str) {
@@ -974,14 +1252,18 @@ fn lose(beside: &mut Beside, part: &str) {
         "weakened" => beside.weakened = none.weakened,
         "check" => beside.check = none.check,
         "kind" => beside.kind = none.kind,
+        "own_task" => beside.own_task = none.own_task,
         "words" => {
             beside.words = none.words;
             beside.are_words_lost = true;
         }
         // Nobody may break a promise that they can't read.
         "only_here" => beside.only_here = true,
+        // Then the checks are planned.
+        "skips_checks" => beside.skips_checks = none.skips_checks,
         // Then it asks once more.
         "known_secrets" => beside.known_secrets = none.known_secrets,
+        "trial_secrets" => beside.trial_secrets = none.trial_secrets,
         _ => panic!("there is no {part}"),
     }
 }
@@ -995,9 +1277,12 @@ fn a_damaged_part_beside_a_work_takes_no_other_with_it() {
     saved.beside.weakened = Some(weakened());
     saved.beside.earlier = vec!["b2".into()];
     saved.beside.kind = Some("Bug".into());
+    saved.beside.skips_checks = true;
     saved.beside.known_secrets = vec![".env.test".into()];
+    saved.beside.trial_secrets = Some(trial_secrets());
     saved.beside.words = Some(own_words());
     saved.beside.check = Some(checks()[0].clone());
+    saved.beside.own_task = Some(Box::new(own_task()));
     for part in PARTS {
         let mut expected = saved.beside.clone();
         lose(&mut expected, part);

@@ -245,6 +245,7 @@ mod tests {
             is_stopped: false,
             is_counted: false,
             is_gone: false,
+            is_lost: false,
             why: None,
         }
     }
@@ -426,6 +427,7 @@ mod tests {
             pr: pr_id(number),
             part: String::new(),
             was: PartHash(None),
+            around: None,
         };
         let retitle = |number| LoopDeed::Retitle {
             pr: pr_id(number),

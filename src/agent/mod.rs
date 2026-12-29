@@ -8,12 +8,14 @@ mod about;
 mod account;
 mod agents;
 mod answer;
+mod app;
 mod claude;
 pub(crate) mod codex;
 pub(crate) mod company;
 mod copilot;
 mod copy;
 mod disks;
+mod doing;
 mod ending;
 mod follow;
 mod gemini;
@@ -25,6 +27,7 @@ mod leak;
 mod lines;
 pub mod live;
 mod login;
+mod memory;
 mod opencode;
 mod owner;
 mod passed;
@@ -48,7 +51,10 @@ mod verdict;
 mod watch;
 mod words;
 
-pub use agents::{agent_programs, check_model, check_program, goes_on_in_terminal, price_of};
+pub use agents::{
+    agent_programs, check_model, check_program, goes_on_in_terminal, price_of, receiver_of,
+};
+pub use app::{AppLog, AppStart, app_script};
 pub use ending::{AgentEnd, PriceOf};
 pub(crate) use home::has_login;
 pub use home::login_command;
@@ -57,10 +63,11 @@ pub use leak::LoginValues;
 #[cfg(test)]
 pub(crate) use opencode::opencode_answer;
 pub use opencode::{local_model, quiet_here};
-pub use passed::{Ran, names_of_passed, tests_in};
+pub use passed::{Ran, is_unittest_sum, names_of_passed, tests_in};
 pub use program::Sign;
+pub(crate) use results::OR_DROP_IT;
 pub use run::Runner;
-pub use runner::{AgentPlace, StepRunner};
+pub use runner::{AgentPlace, News, StepRunner, Tell};
 pub use start::Logins;
 pub use test_run::{TestEnd, TestStop};
 pub(crate) use words::start_of;

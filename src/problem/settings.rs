@@ -4,9 +4,9 @@ use std::fs;
 
 use super::{Part, Sources, Words, known};
 use crate::config::{
-    AGENTS, AgentEntry, AiConfig, AiProject, AiStories, Config, ConfigProblem, DEFAULT_BRANCH,
-    GitHubConfig, IssuesConfig, JiraConfig, LoopConfig, Notifications, Prepare, RepoConfig, Sound,
-    Sounds, TokenFrom,
+    AGENTS, AgentEntry, AiConfig, AiProject, AiStories, CheckPlans, Config, ConfigProblem,
+    DEFAULT_BRANCH, GitHubConfig, IssuesConfig, JiraConfig, LoopConfig, Notifications, Prepare,
+    RepoConfig, Sound, Sounds, TokenFrom,
 };
 use crate::domain::Effort;
 use crate::domain::tidy_up::{TidyEvery, TidyTopics};
@@ -71,6 +71,7 @@ fn about(config: &Config) -> Part {
         github,
         repos,
         missing_repos,
+        missing_folders,
         ai,
         of_loop,
         mouse,
@@ -124,6 +125,8 @@ fn about(config: &Config) -> Part {
         "Repos of GitHub without their folder",
         Words::of(&[&missing]),
     );
+    let unnamed = missing_folders.len();
+    part.say("Other folders that are missing", Words::of(&[&unnamed]));
     for (number, repo) in (1_usize..).zip(repos.iter().take(MOST)) {
         let repo = about_repo(repo);
         part.lines
@@ -327,11 +330,13 @@ fn about_repo(repo: &RepoConfig) -> Words {
         reviewer,
         branch,
         test,
+        check_plans,
         ask_before_push,
         copilot_review,
         pr_title,
         pr_template,
         public_story,
+        story_key,
         review_column,
         most_lines,
         templates,
@@ -346,6 +351,8 @@ fn about_repo(repo: &RepoConfig) -> Words {
             minutes: _,
             files,
         },
+        app,
+        memory_gb,
         tidy_ups,
     } = repo;
     let mut all = vec![agents(allowed)];
@@ -356,14 +363,18 @@ fn about_repo(repo: &RepoConfig) -> Words {
         (branch != DEFAULT_BRANCH, "own names for branches"),
         (test.is_some(), "a test"),
         (setup.is_some(), "a setup"),
+        (app.is_some(), "an app to start"),
+        (*check_plans == CheckPlans::Off, "no planned checks"),
         (*ask_before_push, "asks before a push"),
         (pr_title.is_some(), "own titles"),
         (pr_template.is_some(), "a template for descriptions"),
         (*public_story, "stories may be public"),
+        (!*story_key, "no keys of stories"),
         (review_column.is_some(), "a status or column for reviews"),
         (most_lines.is_some(), "a size that is too big"),
         (local_port.is_some(), "a port"),
         (model.is_some(), "a local model"),
+        (memory_gb.is_some(), "a limit for the memory"),
     ];
     all.extend(
         set.iter()
@@ -378,11 +389,7 @@ fn about_repo(repo: &RepoConfig) -> Words {
         });
     }
     if let Some(set) = tidy_ups {
-        all.push(match set.every {
-            TidyEvery::Daily => "tidying up every day".into(),
-            TidyEvery::Weekly => "tidying up every week".into(),
-            TidyEvery::Monthly => "tidying up every month".into(),
-        });
+        all.push(how_often(set.every));
     }
     // The usual ones are no choice of the user.
     let own_topics = tidy_ups
@@ -413,6 +420,14 @@ fn about_repo(repo: &RepoConfig) -> Words {
     let counts = counts.into_iter().filter(|(number, ..)| *number > 0);
     all.extend(counts.map(|(number, one, many)| count(number, one, many)));
     Words::list(&all)
+}
+
+fn how_often(tidies_up: TidyEvery) -> Words {
+    match tidies_up {
+        TidyEvery::Daily => "tidying up every day".into(),
+        TidyEvery::Weekly => "tidying up every week".into(),
+        TidyEvery::Monthly => "tidying up every month".into(),
+    }
 }
 
 #[cfg(test)]

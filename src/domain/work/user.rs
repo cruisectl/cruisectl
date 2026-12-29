@@ -1,5 +1,6 @@
 //! What the user wants from a work.
 
+use super::agree;
 use super::copilot::is_about_copilot;
 use super::files::see_theirs;
 use super::finishing::needs_a_word;
@@ -9,24 +10,39 @@ use super::readiness;
 use super::rules::LOST_TRIES;
 use super::turn::Turn;
 use super::{
-    Copilot, Counts, Hold, Need, Next, Open, Order, OrderId, Phase, Rejection, Standstill, Step,
-    StepRecord, Tree, WeakId, Why, Wish, Work,
+    Copilot, Counts, GivenBack, Hold, Need, Next, Open, Order, OrderId, Phase, Rejection,
+    Standstill, Step, StepRecord, Tidying, WeakId, Why, Wish, Work,
 };
 use crate::clean::clean;
 
 impl Turn<'_> {
+    /// Whoever wants something of a tidy-up has a say in it, but only if it changes something.
     pub(super) fn user(self, work: Work, wish: &Wish) -> Next {
+        let heard = work.clone().with_say(wish);
+        let nothing = Next::rest(heard.clone());
+        let next = self.wished(heard, wish);
+        if next == nothing {
+            Next::rest(work)
+        } else {
+            next
+        }
+    }
+
+    fn wished(self, work: Work, wish: &Wish) -> Next {
         match wish {
             // Without knowing where it belongs, nothing may begin.
             _ if !work.has_place() && !matches!(wish, Wish::Pause | Wish::Drop) => Next::rest(work),
             Wish::Pause => self.pause(work),
             Wish::Go => self.go_on(work),
             Wish::GoAs { seen, .. } if work.may_change_login(*seen) => self.go_on(work),
-            Wish::CheckAgain if readiness::is_asked(&work) => {
-                self.go_to(start_afresh(work), Step::Readiness)
-            }
+            Wish::CheckAgain => self.check_again(work),
+            Wish::SetCheck {
+                criterion,
+                way,
+                criteria,
+            } => self.set_check(work, criterion, way, criteria),
             Wish::TakeOver => self.take_over(work),
-            Wish::HandBack(tree) => self.take_back(work, tree),
+            Wish::HandBack(back) => self.take_back(work, back),
             Wish::Accept(ids) => self.accept(work, ids),
             Wish::Undo => self.undo(work),
             Wish::Decide {
@@ -44,10 +60,16 @@ impl Turn<'_> {
             Wish::StandStill => Self::stand_still(work),
             Wish::NotSent if work.is_sending => self.not_sent(work),
             Wish::MaybeSent if work.is_sending => self.maybe_sent(work),
-            Wish::GoAs { .. } | Wish::CheckAgain | Wish::NotSent | Wish::MaybeSent => {
-                Next::rest(work)
-            }
+            Wish::GoAs { .. } | Wish::NotSent | Wish::MaybeSent => Next::rest(work),
             Wish::Drop => self.finish(work, Phase::Dropped),
+        }
+    }
+
+    fn check_again(self, work: Work) -> Next {
+        let step = readiness::is_asked(&work).then_some(Step::Readiness);
+        match step.or_else(|| agree::unsettled(&work)) {
+            Some(step) => self.go_to(start_afresh(work), step),
+            None => Next::rest(work),
         }
     }
 
@@ -83,7 +105,7 @@ impl Turn<'_> {
 
     /// Everything is looked at again, whatever was there before: the user may
     /// have changed anything. A step that hasn't ended yet comes first.
-    fn take_back(self, work: Work, tree: &Tree) -> Next {
+    fn take_back(self, work: Work, back: &GivenBack) -> Next {
         if work.hold != Some(Hold::TakenOver) {
             return Next::rest(work);
         }
@@ -95,7 +117,7 @@ impl Turn<'_> {
             Phase::Doing(Step::Folder) if work.base.is_some() => Step::Prepare,
             _ => Step::Test,
         };
-        let (work, doubt) = see_theirs(start_afresh(work), tree);
+        let (work, doubt) = see_theirs(start_afresh(work), back);
         let counts = Counts {
             is_merged: false,
             ..work.counts
@@ -339,7 +361,10 @@ impl Turn<'_> {
     fn answer(self, work: Work, need: &Need) -> Next {
         match need {
             Need::NotReady(_) | Need::NotChecked(_) => self.go_to(work, Step::Plan),
-            Need::ChecksOpen(_) | Need::ChecksUnread => self.go_to(work, Step::Build),
+            // The build doesn't begin before the user has seen what is open.
+            Need::ChecksOpen(_) | Need::ChecksNotSettled { .. } | Need::ChecksUnread => {
+                self.go_to(work, Step::Build)
+            }
             Need::WorkLimit(_) => {
                 let counts = Counts {
                     more: work.counts.more.saturating_add(1),
@@ -351,6 +376,13 @@ impl Turn<'_> {
                 let others = work.reruns.iter().filter(|reruns| reruns.run != *run);
                 let reruns = others.copied().collect();
                 self.resume(Work { reruns, ..work })
+            }
+            Need::NoTidyUp(_) => {
+                let tidying = Tidying {
+                    is_wanted: true,
+                    ..work.tidying
+                };
+                self.resume(Work { tidying, ..work })
             }
             // The user may have allowed or installed what they lack. An agent would get the
             // old result, for money.
@@ -484,6 +516,7 @@ pub(super) fn start_afresh(work: Work) -> Work {
         red: 0,
         merges: 0,
         reviews: 0,
+        trials: 0,
         lost: LOST_TRIES,
         ..work.counts
     };

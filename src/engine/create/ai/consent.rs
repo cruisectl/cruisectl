@@ -40,8 +40,26 @@ pub(super) enum Purpose {
     Hints,
     /// Answers to the comments of colleagues.
     Replies,
+    /// How to split a change that is too big.
+    Split,
     /// Which rules would make review comments unnecessary.
     Rules,
+    /// Sentences about what the user did.
+    Report,
+    /// What finished stories have made better, for a demo.
+    Slides,
+}
+
+fn about_rules((name, project): (&str, &str), cost: &str) -> String {
+    format!(
+        "May {name} look for rules in the review comments of {project}? It gets up to \
+         {MOST_COMMENTS} of those that cruisectl keeps on this computer, the names of the files \
+         that they are about, the numbers of their pull requests, the texts of CLAUDE.md, \
+         GEMINI.md and AGENTS.md in this repo, and the suggestions that you didn't want. \
+         cruisectl leaves out who wrote them, tokens, and what looks like a key or a login, but \
+         it doesn't recognize every password, and names can stay in the texts. A yes counts for \
+         all repos that let {name} see their code.{cost}"
+    )
 }
 
 impl Purpose {
@@ -67,10 +85,13 @@ impl Purpose {
             }
         };
         match self {
-            Self::Write => format!(
-                "May {name} write stories for {project}? It gets your note, your template, and \
-                 titles and texts of stories from Jira."
-            ),
+            Self::Write => {
+                let cost = cost("time");
+                format!(
+                    "May {name} write stories for {project}? It gets your note, your template, \
+                     and titles and texts of stories from Jira.{cost}"
+                )
+            }
             Self::Check => {
                 let cost = cost("check");
                 format!(
@@ -79,11 +100,14 @@ impl Purpose {
                      files, subtasks and linked stories.{cost}"
                 )
             }
-            Self::Improve => format!(
-                "May {name} rewrite stories of {project}? It gets each story that you want to \
-                 improve: its title and its description from Jira. It also gets your note and \
-                 your template. You see each change before Jira gets it."
-            ),
+            Self::Improve => {
+                let cost = cost("time");
+                format!(
+                    "May {name} rewrite stories of {project}? It gets each story that you want \
+                     to improve: its title and its description from Jira. It also gets your note \
+                     and your template. You see each change before Jira gets it.{cost}"
+                )
+            }
             Self::Hints => {
                 let cost = cost("look");
                 format!(
@@ -92,8 +116,8 @@ impl Purpose {
                      around them, and the names of its files from GitHub, and the title, the \
                      description and the criteria of its story {from}, without the comments. \
                      cruisectl leaves out tokens and files that look like a key or a login, but \
-                     it doesn't recognize every password. A yes counts for all repos that let \
-                     {name} see their code.{cost}"
+                     it doesn't recognize every password. If you allow it, that counts for \
+                     all repos that let {name} see their code.{cost}"
                 )
             }
             Self::Replies => {
@@ -104,29 +128,54 @@ impl Purpose {
                      title, its text, its comments, the lines that they are about with those \
                      around them, and the names of their files. cruisectl leaves out tokens and \
                      lines of files that look like a key or a login, but it doesn't recognize \
-                     every password, and names can stay in the texts. Only you see the answers. A \
-                     yes counts for all repos that let {name} see their code.{cost}"
+                     every password, and names can stay in the texts. Only you see the answers. If \
+                     you allow it, that counts for all repos that let {name} see their code.{cost}"
                 )
             }
-            Self::Rules => {
+            Self::Split => {
                 let cost = cost("time");
                 format!(
-                    "May {name} look for rules in the review comments of {project}? It gets up \
-                     to {MOST_COMMENTS} of those that cruisectl keeps on this computer, the names \
-                     of the files that they are about, the numbers of their pull requests, the \
-                     texts of CLAUDE.md, GEMINI.md and AGENTS.md in this repo, and the \
-                     suggestions that you didn't want. cruisectl \
-                     leaves out who wrote them, tokens, and what looks like a key or a login, but \
-                     it doesn't recognize every password, and names can stay in the texts. A yes \
-                     counts for all repos that let {name} see their code.{cost}"
+                    "May {name} propose how to split pull requests of {project}? It gets each \
+                     one that you ask about: its title, its text, its changed lines with those \
+                     around them, and the names of its files from GitHub, and the title, the \
+                     description and the criteria of its story {from}, without the comments. \
+                     cruisectl leaves out tokens and files that look like a key or a login, but \
+                     it doesn't recognize every password. Only you see the proposal. If \
+                     you allow it, that counts for all repos that let {name} see their code.{cost}"
                 )
             }
+            Self::Slides => {
+                let cost = cost("time");
+                format!(
+                    "May {name} write the slides of your demos? It gets the goal of the sprint, \
+                     and of each story that has a slide its title, its description and its \
+                     criteria {from}. It gets no comments, no code and no pull requests, and not \
+                     who built it. cruisectl leaves out tokens, but it doesn't recognize every \
+                     password. Only you see the slides until you give them to somebody.{cost}"
+                )
+            }
+            Self::Report => {
+                let cost = cost("time");
+                format!(
+                    "May {name} turn your reports into sentences? It gets the page that you ask \
+                     about: the keys and titles of stories, the titles of commits and pull \
+                     requests with the names of their repos, the names of statuses and \
+                     environments, and which agent did what. It gets no hours, no code and no \
+                     comments, and of a page for a client only what the client may see. \
+                     cruisectl leaves out tokens, but it doesn't recognize every password. Only \
+                     you see the text until you give it to somebody.{cost}"
+                )
+            }
+            Self::Rules => about_rules((name, project), &cost("time")),
         }
     }
 
     /// Why no program of the settings may do it, if the rules don't know it better.
     fn refusal(self, project: &str) -> String {
-        if matches!(self, Self::Hints | Self::Replies | Self::Rules) {
+        if matches!(
+            self,
+            Self::Hints | Self::Replies | Self::Split | Self::Rules
+        ) {
             return format!(
                 "Your settings don't let the program that you said yes to see the code of \
                  {project} any more, so nothing was sent. Ask again."
@@ -362,4 +411,34 @@ fn question(choice: &Choice, status: &Status, ask: &str) -> String {
     lines.extend(status.place.as_ref().map(Place::note));
     lines.extend(status.notes.iter().cloned());
     lines.join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Purpose;
+    use crate::domain::StoryService;
+
+    #[test]
+    fn each_question_says_that_a_service_counts_it() {
+        for purpose in [
+            Purpose::Write,
+            Purpose::Check,
+            Purpose::Improve,
+            Purpose::Hints,
+            Purpose::Replies,
+            Purpose::Report,
+            Purpose::Slides,
+        ] {
+            let question =
+                |is_here| purpose.question(StoryService::Jira, ("OpenCode", "PAY"), is_here);
+            assert!(
+                question(false).contains("counts towards your usage."),
+                "{purpose:?}"
+            );
+            assert!(
+                !question(true).contains("usage"),
+                "{purpose:?} costs nothing here"
+            );
+        }
+    }
 }

@@ -45,6 +45,16 @@ pub struct TrashList {
 pub struct UnreadTrash {
     pub path: PathBuf,
     pub why: GitError,
+    /// Anything can be in it then.
+    pub is_whole_place: bool,
+}
+
+impl UnreadTrash {
+    fn can_hide(&self, branch: &str) -> bool {
+        let name = self.path.file_name().and_then(|name| name.to_str());
+        let of = name.and_then(|name| name.split_once('~'));
+        self.is_whole_place || of.is_some_and(|(_, of)| of == name_of(branch))
+    }
 }
 
 impl Trashed {
@@ -77,7 +87,7 @@ impl Trashed {
 }
 
 impl TrashList {
-    /// As [`WorkFolders::trash`], but it needs nothing outside of our data folder. The user can
+    /// All removed work folders, the newest first. It needs nothing but our data folder: the user can
     /// have taken the repo out of the settings, moved it, or have it on a disk that hangs.
     pub fn of_work_folders(data_dir: &Path, repo: &RepoName) -> Self {
         Self::of(data_dir, "trash", repo)
@@ -105,6 +115,17 @@ impl TrashList {
         Self::read_each(folder, |path| Trashed::at(path, names).map(Some))
     }
 
+    /// The newest one of this branch. Of the older ones, it has taken over what still counts.
+    /// It is an error if there can be one that nobody can read.
+    pub fn last_of(self, branch: &str) -> Result<Option<Trashed>, GitError> {
+        let mut unread = self.unread.into_iter();
+        if let Some(hidden) = unread.find(|unread| unread.can_hide(branch)) {
+            return Err(hidden.why);
+        }
+        let mut entries = self.entries.into_iter();
+        Ok(entries.find(|trashed| trashed.branch == branch))
+    }
+
     fn read_each(
         folder: &Path,
         read: impl Fn(PathBuf) -> Result<Option<Trashed>, GitError>,
@@ -117,7 +138,7 @@ impl TrashList {
                 return list;
             }
             Err(error) => {
-                list.miss(folder, GitError::file(folder, &error));
+                list.miss_whole(folder, &error);
                 return list;
             }
         };
@@ -127,7 +148,7 @@ impl TrashList {
                     Ok(trashed) => list.entries.extend(trashed),
                     Err(why) => list.miss(&entry.path(), why),
                 },
-                Err(error) => list.miss(folder, GitError::file(folder, &error)),
+                Err(error) => list.miss_whole(folder, &error),
             }
         }
         list.entries
@@ -137,7 +158,19 @@ impl TrashList {
 
     fn miss(&mut self, path: &Path, why: GitError) {
         let path = path.to_path_buf();
-        self.unread.push(UnreadTrash { path, why });
+        self.unread.push(UnreadTrash {
+            path,
+            why,
+            is_whole_place: false,
+        });
+    }
+
+    fn miss_whole(&mut self, place: &Path, error: &io::Error) {
+        self.unread.push(UnreadTrash {
+            path: place.to_path_buf(),
+            why: GitError::file(place, error),
+            is_whole_place: true,
+        });
     }
 }
 
@@ -183,11 +216,7 @@ pub(super) fn is_work_folder(folder: &Path) -> Result<bool, GitError> {
 }
 
 impl WorkFolders {
-    /// Everything in the trash, the newest first.
-    pub async fn trash(&self) -> Result<TrashList, GitError> {
-        self.all_in("trash").await
-    }
-
+    /// Everything in this folder of ours, such as the trash, the newest first.
     pub(super) async fn all_in(&self, kind: &str) -> Result<TrashList, GitError> {
         let (folder, names) = (self.place(kind), self.names());
         on_disk(move || Ok(TrashList::read(&folder, &names))).await
@@ -235,7 +264,7 @@ impl WorkFolders {
     async fn empty(&self, kind: &str, now: Timestamp) -> Result<usize, GitError> {
         let mut count = 0;
         let TrashList { entries, unread } = self.all_in(kind).await?;
-        for UnreadTrash { path, why } in unread {
+        for UnreadTrash { path, why, .. } in unread {
             tracing::warn!("kept {}: {why}", path.display());
         }
         for trashed in entries {

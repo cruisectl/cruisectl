@@ -10,19 +10,19 @@ $ cargo test
 test result: ok. 12 passed
 $
 
-          ┌ Please confirm ──────────────────────────────────────────┐
-          │ Paste 2 lines? The program may run each of them at once. │
-          │                                                          │
-          │ cd /tmp                                                  │
-          │ rm notes.txt                                             │
-          │                                                          │
-          │ y Yes   n No                                             │
-          └──────────────────────────────────────────────────────────┘
 
 
 
 
+━ Please confirm ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ? Paste 2 lines? The program may run each of them at once.
 
+   cd /tmp
+   rm notes.txt
 
+ ❯ Don't paste                                                                n
+   Paste                                                                      y
+
+ Up Down Move   Enter Choose   Esc Don't paste
 
                                                                 synced just now

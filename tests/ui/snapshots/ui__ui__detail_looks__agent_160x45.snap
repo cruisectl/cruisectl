@@ -2,11 +2,9 @@
 source: tests/ui/detail_looks.rs
 expression: ui.text()
 ---
-[My work 6] Board                                                                                                                 DEMO   Sprint 42, 4 days left
+ My work / PAY-142  Retry failed webhooks                                                                                  In Progress   DEMO   5 more need you
+ 1 Overview   2 Story  [3 Agent]  4 Changes   5 Review   6 Checks
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- PAY-142  Retry failed webhooks                                                                                                                     In Progress
- 1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
-
  claude   ✓ finished   35m   shop/billing-api
  Recorded output. Live terminals are in :agents.
 
@@ -18,7 +16,10 @@ expression: ui.text()
    18 passed
  ● Commit  Retry failed webhooks
 
-❯Finished. Waiting for your check.
+ Finished. Waiting for your check.
+
+   p  Send to the team
+❯  4  See the changes
 
 
 
@@ -45,5 +46,4 @@ expression: ui.text()
 
 
 
-
- p Send to the team   Esc Back   e Edit   c Comment   o Browser   / Search   Tab Next tab   T Log time   s Start an agent   W Why stuck   Space Menu   ? Keys
+ p Send to the team   Esc Back   Enter Do it   e Edit   c Comment   o Browser   m Move   / Search   Tab Next tab   T Log time   Space Menu   ? Keys

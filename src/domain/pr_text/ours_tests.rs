@@ -2,8 +2,8 @@ use super::*;
 use crate::domain::Sha;
 use crate::domain::pr_text::private::nothing_private;
 use crate::domain::pr_text::{
-    Proven, SecondReview, Section, SummaryFacts, Template, TestsRun, accepted, add_part, fill,
-    own_part, summary,
+    AgentWords, Proven, SecondReview, Section, SummaryFacts, Template, TestsRun, accepted,
+    add_part, fill, own_part, summary,
 };
 use crate::domain::work::LeftOut;
 
@@ -11,12 +11,12 @@ const PAGE: &str = "https://shop.example/browse/PAY-12";
 
 fn with<'a>(change: impl FnOnce(&mut PartFacts<'a>)) -> String {
     let mut facts = PartFacts {
-        key: "PAY-12",
+        key: Some("PAY-12"),
         address: Some(PAGE),
         agent: "Claude Code",
         model: Some("opus"),
         user: "alex",
-        template: None,
+        beside: TextBeside::Known,
         summary: "### Checked\n",
         accepted: None,
         left_out: &[],
@@ -46,6 +46,19 @@ Written by `Claude Code` with `opus`, started by `alex` in cruisectl.
     assert!(short.ends_with(" in cruisectl.\n"), "{short:?}");
 }
 
+/// Its address has the key in it too.
+#[test]
+fn without_its_key_the_story_is_not_named() {
+    let expected = "\
+---
+
+Written by `Claude Code` with `opus`, started by `alex` in cruisectl.
+
+### Checked
+";
+    assert_eq!(with(|facts| facts.key = None), expected);
+}
+
 #[test]
 fn without_a_known_model_nothing_is_said_about_it() {
     let text = with(|facts| facts.model = None);
@@ -73,12 +86,12 @@ fn only_a_harmless_address_becomes_a_link() {
     let part = with(|facts| facts.address = None);
     assert!(part.contains("\nStory: `PAY-12`\n"), "{part}");
     let facts = PartFacts {
-        key: "PAY-1](x) @anna",
+        key: Some("PAY-1](x) @anna"),
         address: Some(PAGE),
         agent: "",
         model: None,
         user: "@lena",
-        template: None,
+        beside: TextBeside::Known,
         summary: "",
         accepted: None,
         left_out: &[],
@@ -94,7 +107,7 @@ fn only_a_harmless_address_becomes_a_link() {
 #[test]
 fn what_is_left_of_the_template_is_told() {
     let told = |filling: &Filling| {
-        let text = with(|facts| facts.template = Some(filling));
+        let text = with(|facts| facts.beside = TextBeside::First(filling));
         let (_, rest) = text.split_once("in cruisectl.\n\n").expect("a line");
         rest.split("### Checked")
             .next()
@@ -199,13 +212,12 @@ fn the_longest_text_fits() {
         reviewed: Some(&reviewed),
         lacks_copilot: false,
         is_clean: true,
-        said: Some(&words),
-        is_withheld: false,
+        said: AgentWords::Here(&words),
     };
     let accepted = accepted(None).map(|text| text + &"fixes # 1 ".repeat(2_200));
     let summary = summary(&facts, &nothing_private());
     let part = with(|facts| {
-        facts.template = Some(&above.state);
+        facts.beside = TextBeside::First(&above.state);
         facts.summary = &summary;
         facts.accepted = accepted.as_deref();
     });

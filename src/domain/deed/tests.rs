@@ -7,7 +7,7 @@ use crate::domain::{
 };
 
 /// The snapshot knows the pull request and the run of all the sample deeds.
-pub(super) fn known(change: impl FnOnce(Pr) -> Pr) -> Snapshot {
+pub(crate) fn known(change: impl FnOnce(Pr) -> Pr) -> Snapshot {
     let deed_pr = crate::domain::samples::pr();
     let deed_run = crate::domain::samples::run();
     Snapshot {
@@ -291,6 +291,7 @@ fn a_question_does_not_say_that_nobody_approved_it_if_nobody_can_know() {
         Gap::SourceFailed("all reviews".into()),
         Gap::SourceFailed("all of the pull request".into()),
         Gap::NotReadYet,
+        Gap::JustChanged,
     ] {
         let by_ai = Review {
             verdict: Verdict::Approved,
@@ -455,6 +456,7 @@ fn a_quick_environment_needs_only_a_yes() {
     };
     let repo = |id: &str| crate::domain::Repo {
         id: id.into(),
+        has_older_runs: false,
         quick_environments: vec!["staging".into(), "test".into()],
         ..crate::domain::samples::repo()
     };
@@ -749,7 +751,7 @@ fn the_question_says_what_becomes_of_the_story() {
         let lines: Vec<String> = text.lines().skip(1).map(Into::into).collect();
         lines
     };
-    let [goes, _, stays] = to_review();
+    let [goes, _, stays, _] = to_review();
 
     let moves = "PAY-1 moves from \"In Progress\" to \"In Review\" in the column \"Review\".";
     assert_eq!(lines(goes.clone(), &clean), [moves]);

@@ -3,16 +3,20 @@
 //! The report is read once, and a page of it is one day or all days. What is on the screen
 //! is what goes into a file or into the clipboard.
 
+pub mod hours;
 mod rows;
+pub mod text;
 
 use std::cell::{Cell, RefCell};
 
+use jiff::Timestamp;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::text::{Line, Span as Words};
 use ratatui::widgets::Paragraph;
+use uuid::Uuid;
 
 use super::list::{Entry, ListState};
 use super::log::day_name;
@@ -20,7 +24,7 @@ use super::looks::Looks;
 use super::table::{Column, Group, Table};
 use super::words::{age, notice};
 use super::{Screen, View};
-use crate::domain::report::{Detail, Page, Report, ReportOf, Span, csv, markdown};
+use crate::domain::report::{Detail, Page, Report, ReportOf, Span, StoryLine, csv, markdown};
 use crate::domain::{Action, ItemRef, Snapshot, Subject, work_time};
 use crate::ui::Cmd;
 use crate::ui::app::Effect;
@@ -28,7 +32,9 @@ use crate::ui::hits::{Pane, RowId, Spot};
 use crate::ui::saving::Format;
 use crate::ui::signs::LOOK;
 use crate::ui::text::{fit, width, wrap};
+use hours::{EnteredHours, HoursByHand};
 use rows::Row;
+use text::ReportTexts;
 
 const COMING: &str = "Putting the report together. This can take half a minute.";
 /// Nobody has asked for it yet, such as without the engine.
@@ -47,6 +53,8 @@ pub(super) fn screen() -> Box<dyn Screen> {
         of: None,
         chosen: Chosen::Newest,
         detail: Detail::All,
+        hours: HoursByHand::default(),
+        texts: ReportTexts::default(),
         seen: RefCell::new(None),
         today: Cell::new(Date::MIN),
     })
@@ -60,6 +68,8 @@ pub struct ReportScreen {
     chosen: Chosen,
     /// Stays as the user left it, or the next page could go to a client with too much.
     detail: Detail,
+    pub hours: HoursByHand,
+    texts: ReportTexts,
     /// From the last frame, since commands come without it.
     seen: RefCell<Option<Seen>>,
     today: Cell<Date>,
@@ -76,12 +86,15 @@ enum Chosen {
 
 /// To make pages takes a while, so that happens once for each report.
 struct Seen {
+    /// As it was read, without what the user has entered.
     report: Report,
+    /// When it was asked for.
+    asked: Timestamp,
+    /// The version of the entered hours in the pages.
+    hours: u64,
     /// All days first, and then each one, the newest first.
     pages: Vec<Page>,
     zone: TimeZone,
-    /// The day on which it was read.
-    made: Date,
 }
 
 impl Seen {
@@ -139,6 +152,7 @@ impl ReportScreen {
     }
 
     pub fn show(&mut self, detail: Detail) {
+        self.texts.show_list();
         self.detail = detail;
     }
 
@@ -148,6 +162,12 @@ impl ReportScreen {
 
     /// What a key does here, if that isn't what it does elsewhere.
     pub fn name_of(&self, cmd: Cmd) -> Option<&'static str> {
+        match cmd {
+            Cmd::Edit if self.shows_text() => return Some("Edit the text"),
+            Cmd::Copy if self.shows_text() => return Some("Copy the text"),
+            Cmd::Reload if self.shows_text() => return Some("Write it anew"),
+            _ => {}
+        }
         let is_all = self.with_page(|_, page| matches!(page.span, Span::Whole { .. }));
         let is_all = is_all.unwrap_or(false);
         Some(match cmd {
@@ -156,10 +176,11 @@ impl ReportScreen {
             // Behind the newest day come all of them.
             Cmd::MoveRight if self.is_newest() => "On to all days",
             Cmd::MoveRight => "Later day",
-            Cmd::NextTab if is_all => "Only one day",
-            Cmd::NextTab => "All days",
+            Cmd::OnlyNew if is_all => "Only one day",
+            Cmd::OnlyNew => "All days",
             Cmd::Copy => "Copy the page",
             Cmd::Reload => "Read it again",
+            Cmd::LogTime => "Enter hours",
             _ => return None,
         })
     }
@@ -177,7 +198,49 @@ impl ReportScreen {
 
     /// The page of what the cursor is on. It comes from outside.
     pub fn link(&self) -> Option<String> {
+        if self.shows_text() {
+            return self.links_in_text().pop().map(|(_, address)| address);
+        }
         self.at_cursor()?.link
+    }
+
+    /// What the form for hours is about: the story under the cursor, the day, and the hours
+    /// in this row if the user has entered them.
+    pub fn form_for_hours(&self) -> Option<(StoryLine, Option<Date>, Option<&EnteredHours>)> {
+        let row = self.at_cursor()?;
+        let nth = row.nth_hours;
+        let key = row.story?;
+        let entered = row.hours.and_then(|hours| self.hours.find(&hours, nth));
+        let (story, of_page) = self.with_page(|_, page| {
+            let mut stories = page.stories.iter().filter_map(|part| part.story.clone());
+            let day = match page.span {
+                Span::Day(day) => Some(day),
+                Span::Whole { .. } => None,
+            };
+            Some((stories.find(|story| story.key == key)?, day))
+        })??;
+        Some((story, of_page.or(row.day), entered))
+    }
+
+    /// Whether the page has a story whose hours could be entered. `None` as long as there is
+    /// no report.
+    pub fn has_story(&self) -> Option<bool> {
+        let has_one = |_: &Seen, page: &Page| page.stories.iter().any(|part| part.story.is_some());
+        self.with_page(has_one)
+    }
+
+    pub fn has_day(&self, day: Date) -> bool {
+        let has_it = |seen: &Seen, _: &Page| {
+            let mut pages = seen.pages.iter();
+            pages.any(|page| page.span == Span::Day(day))
+        };
+        self.with_page(has_it).unwrap_or(false)
+    }
+
+    /// The versions of those that the user has entered.
+    pub fn hours_on_page(&self) -> Vec<Uuid> {
+        let hours = self.with_page(|_, page| self.hours.on(page.span));
+        hours.unwrap_or_default()
     }
 
     /// Without an ending. `None` as long as there is no report.
@@ -187,7 +250,8 @@ impl ReportScreen {
             Detail::All => "",
             Detail::ForClient => "-client",
         };
-        Some(format!("report-{days}{client}"))
+        let text = if self.shows_text() { "-text" } else { "" };
+        Some(format!("report-{days}{client}{text}"))
     }
 
     /// The open page. The filter is only for finding something.
@@ -217,7 +281,11 @@ impl ReportScreen {
         self.list.update(groups.iter().flat_map(|x| &x.entries));
     }
 
+    /// None in a text, which has no list.
     fn at_cursor(&self) -> Option<Row> {
+        if self.shows_text() {
+            return None;
+        }
         let groups = self.groups(usize::MAX)?;
         self.list.update(groups.iter().flat_map(|x| &x.entries));
         let current = self.list.current()?;
@@ -227,6 +295,7 @@ impl ReportScreen {
 
     /// Another page has other rows, so the cursor starts at the top. The filter stays.
     fn start_anew(&mut self) {
+        self.texts.show_list();
         let filter = self.list.filter().to_string();
         self.list = ListState::new();
         self.list.set_filter(&filter);
@@ -253,7 +322,9 @@ impl ReportScreen {
     }
 
     fn copy(&mut self) -> Vec<Effect> {
-        let Some(text) = self.text(Format::Markdown) else {
+        let written = self.text_to_save().map(|(_, text)| text);
+        let is_text = written.is_some();
+        let Some(text) = written.or_else(|| self.text(Format::Markdown)) else {
             self.notice = Some(NOT_HERE.into());
             return Vec::new();
         };
@@ -262,8 +333,12 @@ impl ReportScreen {
             Detail::All => "",
             Detail::ForClient => ", for a client",
         };
-        let mut said = format!("Copied {} as Markdown{client}.", days.unwrap_or_default());
-        if self.list.is_filtered() {
+        let what = if is_text { "the text for " } else { "" };
+        let mut said = format!(
+            "Copied {what}{} as Markdown{client}.",
+            days.unwrap_or_default()
+        );
+        if self.list.is_filtered() && !is_text {
             said += " The filter doesn't count for it.";
         }
         self.notice = Some(said);
@@ -282,19 +357,24 @@ impl ReportScreen {
     }
 
     /// Keeps the pages for as long as the report stays the same.
-    fn take(&self, report: Option<(&Report, Date)>, zone: &TimeZone) {
+    fn take(&self, report: Option<(&Report, Timestamp)>, zone: &TimeZone) {
         let mut seen = self.seen.borrow_mut();
-        let Some((report, made)) = report else {
+        let Some((report, asked)) = report else {
             *seen = None;
             return;
         };
-        let is_old = |seen: &Seen| seen.made != made || seen.report != *report;
+        let version = self.hours.version;
+        let is_old =
+            |seen: &Seen| seen.asked != asked || seen.hours != version || seen.report != *report;
         if seen.as_ref().is_none_or(is_old) {
+            let made = zone.to_datetime(asked).date();
+            let whole = self.hours.add_to(report, asked, zone);
             *seen = Some(Seen {
                 report: report.clone(),
-                pages: report.pages(zone, made),
+                asked,
+                hours: version,
+                pages: whole.pages(zone, made),
                 zone: zone.clone(),
-                made,
             });
         }
     }
@@ -336,6 +416,9 @@ impl ReportScreen {
         if !page.gaps(self.detail).is_empty() {
             say(&format!("{LOOK} {HAS_GAPS}"), theme.warning());
         }
+        for note in self.notes_on_text() {
+            say(&note, theme.dim());
+        }
         lines.push(Line::default());
         lines
     }
@@ -369,7 +452,6 @@ impl Screen for ReportScreen {
         };
         let at = Subject::Report(of.clone());
         let read = view.looks.read_at(&at);
-        let read = read.map(|read| view.time_zone.to_datetime(read).date());
         self.take(view.looks.report(&at).zip(read), view.time_zone);
         let columns = usize::from(area.width);
         let head = self.with_page(|seen, page| self.head((seen, page), &at, view, columns));
@@ -392,6 +474,9 @@ impl Screen for ReportScreen {
         let [top, area] =
             Layout::vertical([Constraint::Length(height), Constraint::Fill(1)]).areas(area);
         frame.render_widget(Paragraph::new(head), top);
+        if self.shows_text() {
+            return self.draw_text(frame, area, (view.hits, view.theme));
+        }
         let nothing = self.with_page(|_, page| page.nothing(self.detail));
         let table = Table {
             list: &self.list,
@@ -405,6 +490,9 @@ impl Screen for ReportScreen {
     }
 
     fn name_of_back(&self) -> Option<&'static str> {
+        if self.shows_text() {
+            return Some("Back to the list");
+        }
         self.list.name_of_back()
     }
 
@@ -423,7 +511,7 @@ impl Screen for ReportScreen {
                     self.notice = Some("There is nothing later.".into());
                 }
             }
-            Cmd::NextTab | Cmd::PreviousTab => {
+            Cmd::OnlyNew => {
                 let today = self.today.get();
                 let has_turned = self.go(|seen, index| {
                     let other = if index == 0 { seen.newest(today) } else { 0 };
@@ -434,6 +522,11 @@ impl Screen for ReportScreen {
                 }
             }
             Cmd::Copy => return self.copy(),
+            _ if self.shows_text() => {
+                if !self.on_cmd_in_text(cmd) {
+                    self.notice = notice(cmd, false);
+                }
+            }
             _ if self.list.on_cmd(cmd) => {}
             Cmd::Open => {
                 let why = self.why_closed();
@@ -450,7 +543,7 @@ impl Screen for ReportScreen {
 
     fn has_match(&self, _: &Snapshot) -> bool {
         self.update();
-        self.list.has_match()
+        !self.shows_text() && self.list.has_match()
     }
 
     fn available(&self, _: &Snapshot) -> Vec<Cmd> {
@@ -461,14 +554,18 @@ impl Screen for ReportScreen {
             // From the newest day, the key for all days says it better.
             let later = seen.later(index).filter(|later| *later > 0);
             let later = later.map(|_| Cmd::MoveRight);
-            let all = seen.has_several_days().then_some(Cmd::NextTab);
+            let all = seen.has_several_days().then_some(Cmd::OnlyNew);
             let days = [earlier, later, all].into_iter().flatten();
             days.chain([Cmd::Copy]).collect::<Vec<_>>()
         });
         let link = self.link().map(|_| Cmd::Browser);
         let again = self.of.as_ref().map(|_| Cmd::Reload);
         let days = days.into_iter().flatten();
-        days.chain(self.list.hints())
+        let list = (!self.shows_text()).then(|| self.list.hints());
+        let text = self.shows_text().then_some([Cmd::Back, Cmd::Edit]);
+        let text = text.into_iter().flatten();
+        text.chain(days)
+            .chain(list.into_iter().flatten())
             .chain(link)
             .chain(again)
             .collect()
@@ -476,14 +573,26 @@ impl Screen for ReportScreen {
 
     fn select(&mut self, spot: &Spot, _: &Snapshot) -> bool {
         self.update();
-        matches!(spot, Spot::Done(id) if self.list.go_to(id))
+        let Spot::Done(id) = spot else {
+            return false;
+        };
+        if self.shows_text() {
+            return self.select_in_text(id);
+        }
+        self.list.go_to(id)
     }
 
     fn wheel(&mut self, _: &Pane, lines: isize, _: &Snapshot) {
-        self.list.turn_wheel(lines);
+        if self.shows_text() {
+            self.wheel_in_text(lines);
+        } else {
+            self.list.turn_wheel(lines);
+        }
     }
 
+    /// It is for the list, so that comes back.
     fn set_filter(&mut self, filter: &str) {
+        self.texts.show_list();
         self.list.set_filter(filter);
     }
 

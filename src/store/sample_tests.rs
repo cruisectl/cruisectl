@@ -17,7 +17,7 @@ use crate::domain::samples::*;
 use crate::domain::work::WorkId;
 use crate::domain::*;
 
-const SAMPLES: [&str; 17] = [
+const SAMPLES: [&str; 19] = [
     include_str!("sample_v1.json"),
     include_str!("sample_v2.json"),
     include_str!("sample_v3.json"),
@@ -35,6 +35,8 @@ const SAMPLES: [&str; 17] = [
     include_str!("sample_v15.json"),
     include_str!("sample_v16.json"),
     include_str!("sample_v17.json"),
+    include_str!("sample_v18.json"),
+    include_str!("sample_v19.json"),
 ];
 
 const WHAT_TO_DO: &str = "Rows from an earlier version can no longer be read. \
@@ -85,9 +87,11 @@ fn current() -> Value {
         "pr_link": links(),
         "remark_answer": answers(),
         "review_draft": drafts(),
+        "folder_notes": [folder_notes(), notes_on_one_file()],
         "last_look": [last_look()],
         "review_hints": all_hints(),
-        "prepared_replies": [saved_replies()],
+        "prepared_replies": all_replies(),
+        "proposed_splits": [saved_split()],
         "deed": saved_deeds(),
         "action_log": log_of(SAMPLES.len()),
         "own_session": saved_sessions(),
@@ -105,11 +109,41 @@ fn current() -> Value {
         "review_comment": kept_comments(),
         "repo_rules": [saved_rules()],
         "commented_pr": [commented_pr()],
+        "setup_answer": setup_answers(),
+        "main_run": main_runs(),
     })
 }
 
 fn all_hints() -> [SavedSaid<ReviewHints>; 2] {
     [saved_hints(), saved_said(hints_with_lines())]
+}
+
+/// Older versions knew nothing of answers that were put away.
+fn all_replies() -> [SavedSaid<Replies>; 2] {
+    [saved_replies(), saved_said(replies_put_away())]
+}
+
+fn setup_answers() -> [SavedSetupAnswer; 3] {
+    let taken = SavedSetupAnswer::new("Shop/Pay", Some("npm ci".into()));
+    let newer = SavedSetupAnswer::new("shop/api", Some("make".into()));
+    let last = SavedSetupAnswer::new("shop/api", Some("make deps".into()));
+    let newer = newer.after(Some(&last), Some("make deps"));
+    [taken, SavedSetupAnswer::new("shop/web", None), newer]
+}
+
+/// The second one has never had a setup. Older versions didn't know where the output says what
+/// failed.
+fn main_runs() -> [SavedMainRun; 3] {
+    let with = |repo, failed_at| {
+        let mut run = last_run();
+        for part in [&mut run.setup, &mut run.tests].into_iter().flatten() {
+            part.seen.failed_at = failed_at;
+        }
+        SavedMainRun::new(repo, r#"{"test":"npm test"}"#.into(), run)
+    };
+    let mut without = with("shop/web", None);
+    without.run.setup = None;
+    [with("Shop/Pay", None), without, with("shop/api", Some(0))]
 }
 
 pub(super) fn saved_hints() -> SavedSaid<ReviewHints> {
@@ -129,6 +163,10 @@ pub(super) fn saved_rules() -> SavedRules {
     }
 }
 
+pub(super) fn saved_split() -> SavedSaid<ProposedSplit> {
+    saved_said(known_split())
+}
+
 fn saved_said<T>(told: AboutPr<T>) -> SavedSaid<T> {
     SavedSaid {
         asked: "5ca1ab1e".into(),
@@ -142,7 +180,7 @@ fn queue() -> [WorkId; 2] {
 }
 
 /// The first one is as older versions saved it: its notes know only their lines.
-fn drafts() -> [ReviewDraft; 3] {
+fn drafts() -> [ReviewDraft; 4] {
     let new = review_draft();
     let mut old = ReviewDraft {
         lost: Vec::new(),
@@ -158,12 +196,19 @@ fn drafts() -> [ReviewDraft; 3] {
         };
     }
     let of = |number| PrId { number, ..pr_id() };
-    let new = ReviewDraft { pr: of(13), ..new };
+    let new = ReviewDraft {
+        of: of(13).into(),
+        ..new
+    };
     let given = ReviewDraft {
-        pr: of(14),
+        of: of(14).into(),
         ..given_draft()
     };
-    [old, new, given]
+    let moved = ReviewDraft {
+        of: of(15).into(),
+        ..moved_notes()
+    };
+    [old, new, given, moved]
 }
 
 fn links() -> [PrLink; 2] {
@@ -301,12 +346,16 @@ fn database(path: &Path, version: usize, sample: &Value) {
                     let sql = "INSERT INTO last_looks VALUES ('shop/pay', ?1, ?2)";
                     store.conn.execute(sql, [&id, &json])
                 }
-                "review_hints" | "prepared_replies" => {
+                "review_hints" | "prepared_replies" | "proposed_splits" => {
                     let sql = format!("INSERT INTO {kind} VALUES ('shop/pay', ?1, ?2)");
                     store.conn.execute(&sql, [&id, &json])
                 }
                 "review_draft" => {
                     let sql = "INSERT INTO review_drafts VALUES ('shop/pay', ?1, ?2)";
+                    store.conn.execute(sql, [&id, &json])
+                }
+                "folder_notes" => {
+                    let sql = "INSERT INTO folder_notes VALUES ('shop/pay', ?1, ?2)";
                     store.conn.execute(sql, [&id, &json])
                 }
                 "work" => {
@@ -426,6 +475,8 @@ fn rows_of_every_version_can_be_read() {
         assert_reads(&store, &runs(), &sample);
         assert_reads(&store, &sessions(), &sample);
         assert_reads(&store, &[sprint()], &sample);
+        assert_reads(&store, &setup_answers(), &sample);
+        assert_reads(&store, &main_runs(), &sample);
         let meta = store.load_meta().expect(WHAT_TO_DO);
         assert!(meta.is_none_or(|meta| meta == board()), "{WHAT_TO_DO}");
         let own = store.load_sessions();
@@ -436,7 +487,12 @@ fn rows_of_every_version_can_be_read() {
         assert_keeps(&store.links(), sample.known(&links(), "pr_link"));
         assert_keeps(&store.answers(), sample.known(&answers(), "remark_answer"));
         assert_keeps(&store.deeds(), sample.known(&saved_deeds(), "deed"));
-        assert_keeps(&store.drafts(), sample.known(&drafts(), "review_draft"));
+        let (reviews, on_folders) = (drafts(), [folder_notes(), notes_on_one_file()]);
+        let known = [
+            sample.known(&reviews, "review_draft"),
+            sample.known(&on_folders, "folder_notes"),
+        ];
+        assert_keeps(&store.drafts(), &known.concat());
         assert_keeps(
             &store.last_looks(),
             sample.known(&[last_look()], "last_look"),
@@ -444,10 +500,9 @@ fn rows_of_every_version_can_be_read() {
         let hints = store.said::<ReviewHints>();
         assert_keeps(&hints, sample.known(&all_hints(), "review_hints"));
         let replies = store.said::<Replies>();
-        assert_keeps(
-            &replies,
-            sample.known(&[saved_replies()], "prepared_replies"),
-        );
+        assert_keeps(&replies, sample.known(&all_replies(), "prepared_replies"));
+        let splits = store.said::<ProposedSplit>();
+        assert_keeps(&splits, sample.known(&[saved_split()], "proposed_splits"));
         assert_keeps(&store.works(), sample.known(&saved_works(), "work"));
         let steps = store.work_steps(work_id(1));
         assert_keeps(&steps, sample.known(&step_lines(), "work_step"));

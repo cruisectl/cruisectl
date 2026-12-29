@@ -1,9 +1,14 @@
 //! What GitHub has in the demo.
 
+use uuid::Uuid;
+
 use super::*;
+use crate::domain::folder_changes::FolderOwner;
+use crate::domain::repo_check::RepoPointState;
+use crate::domain::work::WorkId;
 use crate::domain::{
-    ChangeBody, Cleanliness, Content, Flaw, Gap, MergeBlock, MergeState, Pr, PrId, RowKind,
-    RunState, Subject, is_mergeable,
+    ChangeBody, ChangeKind, Changes, Cleanliness, Content, Flaw, Gap, MergeBlock, MergeState, Pr,
+    PrId, RowKind, RunState, Subject, is_mergeable,
 };
 use crate::ports::PortError;
 
@@ -38,6 +43,25 @@ fn announced(header: &str) -> Vec<usize> {
         .collect()
 }
 
+/// Its headers, its rows and its numbers agree.
+fn adds_up(changes: Changes) {
+    for file in changes.files {
+        let hunks = match file.body {
+            ChangeBody::Rows(hunks) => hunks,
+            ChangeBody::OnlyRenamed if (file.added, file.removed) == (0, 0) => continue,
+            ChangeBody::TooLarge if file.added > 0 => continue,
+            other => panic!("{}: {other:?}", file.path),
+        };
+        let rows = || hunks.iter().flat_map(|hunk| &hunk.lines);
+        let count = |kind| rows().filter(|row| row.kind == kind).count();
+        let [same, added, removed] = [RowKind::Same, RowKind::Added, RowKind::Removed].map(count);
+        let header = announced(&hunks[0].header);
+        assert_eq!(header, [same + removed, same + added], "{}", file.path);
+        assert_eq!(file.added as usize, added, "{}", file.path);
+        assert_eq!(file.removed as usize, removed, "{}", file.path);
+    }
+}
+
 #[tokio::test]
 async fn demo_diffs_add_up() {
     let ports = ports(now());
@@ -46,23 +70,40 @@ async fn demo_diffs_add_up() {
             panic!("other content");
         };
         assert_eq!(changes.head, pr.head);
-        for file in changes.files {
-            let hunks = match file.body {
-                ChangeBody::Rows(hunks) => hunks,
-                ChangeBody::OnlyRenamed if (file.added, file.removed) == (0, 0) => continue,
-                ChangeBody::TooLarge if file.added > 0 => continue,
-                other => panic!("{}: {other:?}", file.path),
-            };
-            let rows = || hunks.iter().flat_map(|hunk| &hunk.lines);
-            let count = |kind| rows().filter(|row| row.kind == kind).count();
-            let [same, added, removed] =
-                [RowKind::Same, RowKind::Added, RowKind::Removed].map(count);
-            let header = announced(&hunks[0].header);
-            assert_eq!(header, [same + removed, same + added], "{}", file.path);
-            assert_eq!(file.added as usize, added, "{}", file.path);
-            assert_eq!(file.removed as usize, removed, "{}", file.path);
-        }
+        adds_up(changes);
     }
+}
+
+#[tokio::test]
+async fn an_agent_without_a_pull_request_has_changed_files_already() {
+    let ports = ports(now());
+    let sessions = ports.agents.sessions().await.expect("demo agents answer");
+    let working = sessions.iter().find(|x| x.story == key("PAY-151"));
+    let working = working.expect("an agent on the rate limit");
+    let prs = github(&ports).await.prs;
+    assert!(
+        prs.iter()
+            .all(|pr| pr.story.as_ref() != Some(&working.story))
+    );
+
+    let at = Subject::FolderChanges(FolderOwner::Session(working.id));
+    let Content::FolderChanges(Some(changes)) = look(&ports, &at).await else {
+        panic!("other content");
+    };
+
+    assert_eq!(changes.repo, working.repo);
+    let paths = changes
+        .changes
+        .files
+        .iter()
+        .map(|file| (&*file.path, file.kind));
+    let paths: Vec<_> = paths.collect();
+    let expected = [
+        ("src/http/limit.rs", ChangeKind::Added),
+        ("src/http/mod.rs", ChangeKind::Modified),
+    ];
+    assert_eq!(paths, expected);
+    adds_up(changes.changes);
 }
 
 #[tokio::test]
@@ -231,8 +272,42 @@ async fn what_the_demo_does_not_have_is_refused() {
         Subject::Workflows {
             repo: "shop/pay".into(),
         },
+        Subject::FolderChanges(FolderOwner::Session(Uuid::nil())),
+        Subject::FolderChanges(FolderOwner::Work(WorkId(Uuid::from_u128(151)))),
     ] {
         let answer = github.look(&at).await;
         assert!(matches!(answer, Err(PortError::Refused(_))), "{answer:?}");
     }
+}
+
+#[tokio::test]
+async fn the_demo_has_a_repo_with_a_failed_run_and_one_that_nobody_has_prepared() {
+    let ports = ports(now());
+    let Content::Repos(names) = look(&ports, &Subject::Repos).await else {
+        panic!("other content");
+    };
+    let known: Vec<String> = github(&ports)
+        .await
+        .repos
+        .into_iter()
+        .map(|x| x.id)
+        .collect();
+    assert_eq!(names, known);
+    let mut pages = Vec::new();
+    for name in names {
+        let Content::Repo(page) = look(&ports, &Subject::Repo(name.clone())).await else {
+            panic!("other content");
+        };
+        assert_eq!(page.repo, name);
+        pages.push(page);
+    }
+    let last = pages[0].runs.last.as_ref().expect("a run");
+    let tests = last.tests.as_ref().expect("they ran");
+    assert!(tests.seen.output.contains("FAILED"));
+    let has = |state: fn(&RepoPointState) -> bool| {
+        pages[1].points.iter().any(|point| state(&point.state))
+    };
+    assert!(has(|state| *state == RepoPointState::Gap));
+    assert!(has(|state| *state == RepoPointState::NotRun));
+    assert!(has(|state| matches!(state, RepoPointState::NotRead(_))));
 }

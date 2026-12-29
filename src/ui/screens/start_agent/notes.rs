@@ -5,7 +5,7 @@ use crate::domain::{AgentNote, ByItself, Price};
 use crate::ui::text::clean;
 
 const NO_WAY_BACK: &str = "Once it has ended, its conversation can't go on.";
-const HOW: &str = "Start it, and cruisectl shows the command for that.";
+pub(super) const HOW: &str = "Start it, and cruisectl shows the command for that.";
 
 /// How much is told. It only informs, so in a small window it gives way to the start.
 #[derive(Clone, Copy)]
@@ -65,6 +65,7 @@ impl AgentSheet {
     pub(super) fn about_agent(&self, detail: Detail) -> Vec<String> {
         let both = self.notes();
         let mut texts: Vec<String> = Vec::new();
+        texts.extend(self.since_main(detail));
         texts.extend(self.passed_over(detail));
         for (at, noted) in both.iter().enumerate() {
             let Some(needs) = noted.note.needs.as_ref() else {
@@ -95,6 +96,17 @@ impl AgentSheet {
             texts.push(NO_WAY_BACK.into());
         }
         texts
+    }
+
+    /// An agent that works by itself always begins a new branch, or asks.
+    fn since_main(&self, detail: Detail) -> Option<String> {
+        let told = self.repo()?.since_main.as_deref();
+        let told = clean(told.filter(|_| !self.is_alone)?);
+        match detail {
+            Detail::Whole => Some(told),
+            Detail::Short | Detail::Needs => Some(first_sentence(&told).into()),
+            Detail::Nothing => None,
+        }
     }
 
     /// Why the form begins with another agent than the settings name. Whoever has chosen one

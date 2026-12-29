@@ -78,11 +78,13 @@ mod tests {
         FileChange {
             path: path.into(),
             has_odd_path: false,
+            has_odd_old_path: false,
             old_path: None,
             kind: ChangeKind::Modified,
             added,
             removed,
             body: ChangeBody::Rows(vec![Hunk {
+                named: None,
                 header: "@@ -1 +1 @@".into(),
                 lines: Vec::new(),
             }]),

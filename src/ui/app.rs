@@ -8,6 +8,7 @@ mod address;
 mod all_actions;
 mod before;
 mod choices;
+mod closing;
 mod code;
 mod commands;
 mod count;
@@ -18,6 +19,7 @@ mod engine;
 mod frame;
 mod giving;
 mod going_on;
+mod half_merge;
 mod header;
 pub(in crate::ui) mod hints;
 mod ideas;
@@ -35,7 +37,9 @@ mod news;
 mod next_need;
 mod next_step;
 mod noticed;
+mod numbers;
 mod on_screen;
+mod on_top;
 mod pane_frame;
 mod pane_input;
 mod pane_news;
@@ -47,13 +51,18 @@ mod pasting;
 mod pauses;
 mod possible;
 mod posts;
+mod prepared_answers;
+mod pushing;
+mod put_aside;
 mod questions;
 mod reading;
 mod ready;
 mod ready_many;
 mod reports;
+mod repos;
 mod review_hints;
 mod right_click;
+mod settings;
 mod shown;
 mod slides;
 mod split;
@@ -65,8 +74,10 @@ mod sprints;
 mod start_agent;
 mod stopping;
 mod subject;
+mod tab_bar;
 mod telling;
 mod terminals;
+mod tip;
 mod together;
 mod typed;
 mod undoing;
@@ -80,7 +91,8 @@ pub(super) use choices::list::List;
 pub(super) use hints::{Hint, place};
 pub use panes::Outer;
 pub(super) use posts::{unsent_heading, unsent_stage};
-pub(super) use questions::{AROUND, draw_box};
+pub use settings::SettingsCheck;
+pub use tip::FirstSetup;
 
 pub use super::saving::{FileAbout, NewFile, SavedFile, SavedGaps, SlidesFormat, SlidesInFile};
 
@@ -102,6 +114,7 @@ use super::screens::{self, Page};
 use super::theme::Theme;
 use super::unsaved::among_others;
 use super::{Cmd, ScreenId};
+use crate::domain::work::{Running, WorkId};
 use crate::domain::{Action, FoundFile, ItemRef, PrId, Sha, Snapshot};
 use crate::protocol::{ToEngine, ToUi, UndoOffer};
 use crate::story_draft::{EditedPost, EditedText};
@@ -110,6 +123,7 @@ use dialogs::{Dialog, Sent};
 use engine::{Engine, RestartOffer, WorksNews};
 use messages::Messages;
 use mouse::Click;
+use on_top::OnTop;
 use panes::Panes;
 use split_frame::Part;
 use subject::Seen;
@@ -179,7 +193,7 @@ impl Effect {
     }
 }
 
-const HOW_TO_QUIT: &str = "Type :q to quit.";
+const HOW_TO_QUIT: &str = "Type :qa to quit.";
 
 /// A hint about the last key. It goes with the next one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -199,6 +213,7 @@ pub struct Scene {
     /// Only on the screen of the agents.
     panes: Option<Vec<Part>>,
     has_help: bool,
+    has_page: bool,
     redraws: usize,
 }
 
@@ -251,6 +266,7 @@ pub struct App {
     unseen: Unseen,
     note: Option<Note>,
     help: Option<Help>,
+    on_top: Option<OnTop>,
     /// The first one is open.
     dialogs: VecDeque<Dialog>,
     messages: Messages,
@@ -280,6 +296,9 @@ pub struct App {
     offer: RestartOffer,
     /// What the engine hasn't answered about works of agents.
     works_asked: Vec<works::Asked>,
+    /// What it hasn't answered about work that was put aside.
+    saved_work: put_aside::AsideWishes,
+    merges: half_merge::MergeWishes,
     /// What the engine hasn't answered about new stories.
     asked: Vec<new_story::Asked>,
     /// What it hasn't answered about sprints.
@@ -296,6 +315,8 @@ pub struct App {
     /// The host name of Jira.
     site: Option<String>,
     reports: reports::Reports,
+    repos: repos::ReposAsked,
+    settings: settings::OwnSettings,
     /// How often the user asked to draw everything anew.
     redraws: usize,
     /// Whether the last frame had no room for anything but a hint.
@@ -357,6 +378,7 @@ impl App {
             unseen: Unseen::default(),
             note: None,
             help: None,
+            on_top: None,
             dialogs: VecDeque::new(),
             messages: Messages::default(),
             sent: Vec::new(),
@@ -373,6 +395,8 @@ impl App {
             works_news: WorksNews::Known,
             offer: RestartOffer::Nothing,
             works_asked: Vec::new(),
+            saved_work: put_aside::AsideWishes::default(),
+            merges: half_merge::MergeWishes::default(),
             asked: Vec::new(),
             sprints_asked: Vec::new(),
             agents: start_agent::Agents::default(),
@@ -383,6 +407,8 @@ impl App {
             posts: posts::Posts::default(),
             site: None,
             reports: reports::Reports::default(),
+            repos: repos::ReposAsked::default(),
+            settings: settings::OwnSettings::default(),
             redraws: 0,
             too_small: Cell::new(false),
             covered: Cell::new(Rect::ZERO),
@@ -447,8 +473,9 @@ impl App {
         Scene {
             page: self.open,
             detail: self.detail.as_ref().map(Detail::scene),
-            panes: self.parts(),
+            panes: self.panes.parts(),
             has_help: self.help.is_some(),
+            has_page: self.on_top.is_some(),
             redraws: self.redraws,
         }
     }
@@ -472,50 +499,14 @@ impl App {
             }
             // The connection keeps the order, so the last one is the newest.
             // Revisions cannot tell, as they may start again with the engine.
-            ToUi::Snapshot(mut snapshot) => {
-                snapshot.problems.extend(self.warnings.iter().cloned());
-                let before = self.snapshot.as_ref();
-                let was_muted = before.map(Snapshot::is_muted);
-                if before.is_some_and(|before| snapshot.has_other_owner(before)) {
-                    self.put_story_back();
-                    self.forget_account();
-                    self.elsewhere = 0;
-                }
-                self.follow_report_owner(snapshot.github_me.as_ref());
-                let snapshot = among_others(*snapshot);
-                self.panes.names.follow(&snapshot);
-                self.snapshot = Some(snapshot);
-                self.settle_report();
-                self.snapshots += 1;
-                self.busy = None;
-                self.follow_muting(was_muted);
-                self.leave_missing_item();
-                self.follow_unsaved();
-                self.follow_agent_story();
-                self.follow_works();
-                self.close_saved_ideas();
-                self.tell_elsewhere();
-                self.follow_stories();
-                self.tell_unsent();
-                self.tell_works();
-                self.offer_when_idle();
-                self.panes.leave_missing_panes(&mut self.messages);
-                self.panes.follow_notes(self.snapshot.as_ref());
-                self.follow_story_held();
-                self.follow_session_held();
-                self.close_old_stops();
-                self.follow_names();
-                self.follow_deeds();
-                self.follow_all_actions();
-                self.follow_news();
-                self.follow_why();
-            }
+            ToUi::Snapshot(snapshot) => self.on_snapshot(*snapshot),
             ToUi::Synced(ages) => {
                 if let Some(snapshot) = &mut self.snapshot {
                     snapshot.take_ages(&ages);
                 }
                 self.follow_stories();
             }
+            ToUi::Running(running) => self.on_running(&running),
             ToUi::Outcome { id, outcome } => {
                 let before = self.dialogs.len();
                 self.on_outcome(id, outcome);
@@ -550,7 +541,55 @@ impl App {
                 cause,
             } => self.on_news(&text, account.as_deref(), cause),
             ToUi::Bye => self.on_goodbye(),
-            message => self.on_session(message),
+            message => self.on_saved_work(message),
+        }
+    }
+
+    fn on_snapshot(&mut self, mut snapshot: Snapshot) {
+        let were_there = self.are_open_texts_there();
+        snapshot.problems.extend(self.warnings.iter().cloned());
+        let before = self.snapshot.as_ref();
+        let was_muted = before.map(Snapshot::is_muted);
+        if before.is_some_and(|before| snapshot.has_other_owner(before)) {
+            self.put_story_back();
+            self.forget_account();
+            self.elsewhere = 0;
+        }
+        self.follow_report_owner(snapshot.github_me.as_ref());
+        let snapshot = among_others(snapshot);
+        self.panes.names.follow(&snapshot);
+        self.snapshot = Some(snapshot);
+        self.settle_report();
+        self.snapshots += 1;
+        self.busy = None;
+        self.follow_muting(was_muted);
+        self.leave_missing_item();
+        self.follow_unsaved();
+        self.follow_agent_story();
+        self.follow_works();
+        self.close_saved_ideas();
+        self.tell_elsewhere();
+        self.follow_stories();
+        self.tell_unsent();
+        self.follow_sent_hours();
+        self.tell_gone(were_there);
+        self.tell_works();
+        self.offer_when_idle();
+        self.panes.leave_missing_panes(&mut self.messages);
+        self.panes.follow_notes(self.snapshot.as_ref());
+        self.follow_story_held();
+        self.follow_session_held();
+        self.close_old_stops();
+        self.follow_names();
+        self.follow_deeds();
+        self.follow_all_actions();
+        self.follow_news();
+        self.follow_why();
+    }
+
+    fn on_running(&mut self, running: &[(WorkId, Running)]) {
+        if let Some(snapshot) = &mut self.snapshot {
+            snapshot.take_running(running);
         }
     }
 
@@ -573,7 +612,10 @@ impl App {
         // Only the user ends the way through what needs them.
         self.way.seen_needs = seen.unwrap_or_default();
         self.fell_back.set(true);
-        self.prompt.take_if(|prompt| prompt.kind == Kind::Filter);
+        // One for the page on top goes on.
+        let is_behind = self.on_top.is_none();
+        self.prompt
+            .take_if(|prompt| is_behind && prompt.kind == Kind::Filter);
     }
 
     /// Gives actions their IDs. Without an engine nothing is sent, and the user
@@ -613,7 +655,7 @@ impl App {
     fn note_text(&self, note: Note) -> String {
         match (note, self.engine) {
             (Note::HowToQuit, _) => HOW_TO_QUIT.into(),
-            (Note::QuitAgain, _) => "Type :q again to quit: a text is on its way.".into(),
+            (Note::QuitAgain, _) => "Type :qa again to quit: something would be lost.".into(),
             (Note::NoEngine, Engine::Starting) => "The engine isn't ready yet.".into(),
             (Note::NoEngine, Engine::Late) => self.late(""),
             (Note::NoEngine, Engine::OtherVersion) => self.other_version(),

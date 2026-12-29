@@ -6,6 +6,7 @@
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write as _;
+use std::iter;
 
 use jiff::Timestamp;
 use tokio::sync::Mutex;
@@ -26,6 +27,7 @@ use crate::engine::create::desk::Desk;
 use crate::engine::rules::cannot_read;
 use crate::engine::state::State;
 use crate::engine::works::is_trusted;
+use crate::github::every_story_in;
 use crate::ports::PortError;
 use crate::store::SavedRules;
 
@@ -39,6 +41,8 @@ pub(super) struct ForRepo {
     /// Whether these people may change the repo, by their IDs. The question is read twice, and
     /// GitHub has to say this only once.
     people: Mutex<HashMap<String, Option<bool>>>,
+    /// The present keys of stories, for the same reason. A move to another project changes one.
+    keys_now: Mutex<BTreeMap<StoryKey, StoryKey>>,
 }
 
 pub(super) struct BesideRules {
@@ -86,6 +90,7 @@ impl KnownComments {
             whose: whose.into(),
             repo: repo.into(),
             keys: keys.into_iter().cloned().collect(),
+            in_texts: Vec::new(),
             prs,
         }
     }
@@ -111,7 +116,28 @@ impl ForRepo {
         Self {
             repo,
             people: Mutex::default(),
+            keys_now: Mutex::default(),
         }
+    }
+
+    /// Those of these stories that have another key by now.
+    async fn new_keys(&self, engine: &Engine, named: &[StoryKey]) -> Result<Vec<StoryKey>, String> {
+        let mut known = self.keys_now.lock().await;
+        let unread = named.iter().filter(|key| !known.contains_key(key));
+        let unread: Vec<StoryKey> = unread.cloned().collect();
+        let mut now = engine.keys_that_count(&unread).await.map_err(|key| {
+            format!(
+                "{key} can be the story behind some of these comments and couldn't be read, so \
+                 nothing was sent to an AI. Try again."
+            )
+        })?;
+        for key in unread {
+            // One that is gone keeps its name.
+            let new = now.remove(&key).unwrap_or_else(|| key.clone());
+            known.insert(key, new);
+        }
+        let all = named.iter().filter_map(|key| known.get(key));
+        Ok(all.filter(|now| !named.contains(now)).cloned().collect())
     }
 
     /// Asks GitHub about everybody whose words are in these comments. `None` is somebody that
@@ -151,7 +177,7 @@ impl ForRepo {
     ) -> Result<KnownComments, String> {
         // Otherwise the whole repo could be loaded first for nothing.
         engine.has_readable_rules(&self.repo)?;
-        if let Some(why) = desk.rules_for_repo(&self.repo, &[]).await?.refusal {
+        if let Some(why) = desk.rules_for_repo(&self.repo, &[], &[]).await?.refusal {
             return Err(why);
         }
         let known = engine.known_comments(&logins.person, &self.repo).await?;
@@ -256,7 +282,14 @@ impl Inquiry for ForRepo {
             gaps: RuleGaps::default(),
             places: known.places((&logins.person, &self.repo), sources.iter().copied()),
         };
-        Ok(vec![about(&[]), about(&all)])
+        let mut most = about(&all);
+        let own: Vec<String> = iter::once(self.repo.clone())
+            .chain(most.places.projects())
+            .collect();
+        let words = known.of_use().map(|comment| comment.words.as_str());
+        let named = words.flat_map(|words| every_story_in(words, &own));
+        most.places.in_texts = named.collect();
+        Ok(vec![about(&[]), most])
     }
 
     async fn read(
@@ -316,7 +349,10 @@ impl Inquiry for ForRepo {
         let asked = asked.await?;
         let asked = asked.ok_or_else(|| self.too_little(unknown, &known))?;
         let (asked, sources, cut, older) = asked;
-        let places = known.places((&logins.person, &self.repo), sources.iter());
+        let mut places = known.places((&logins.person, &self.repo), sources.iter());
+        let new = self.new_keys(engine, &places.keys).await?;
+        places.keys.extend(new);
+        places.in_texts = asked.stories_in_texts(&self.repo, places.projects());
         let gaps = RuleGaps {
             files: guide.left_out.into_iter().chain(cut).collect(),
             older,
@@ -335,10 +371,15 @@ impl Inquiry for ForRepo {
         beside: &BesideRules,
     ) -> Result<Rules, String> {
         let places = &beside.places;
-        let mut rules = desk.rules_for_repo(&self.repo, &places.keys).await?;
+        let rules = desk.rules_for_repo(&self.repo, &places.keys, &places.in_texts);
+        let mut rules = rules.await?;
         if rules.stays_here.is_none() {
             let promise = engine.promise_about_repo(account, places);
             rules.stays_here = promise.await?;
+        }
+        let keys = places.all_keys();
+        if rules.stays_here.is_none() && !keys.is_empty() {
+            rules.stays_here = engine.promise_by_old_key(account, &keys).await?;
         }
         Ok(rules)
     }

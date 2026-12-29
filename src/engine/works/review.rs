@@ -2,8 +2,10 @@
 //!
 //! It only reads, begins without a conversation, and gets a copy of the pushed commit. It
 //! hears what the writer has said about earlier findings, but not what the writer was
-//! told or how it explains its work: a reviewer that hears that too easily agrees.
+//! told or how it explains its work: a reviewer that hears that too easily agrees. Only the
+//! planned checks can have something in them that the user has told the writer.
 
+use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::time::{Duration, Instant};
 
@@ -11,19 +13,20 @@ use serde_json::{Value, json};
 use similar::TextDiff;
 use tokio::task::spawn_blocking;
 
+use super::agreed::Planned;
 use super::answers::{Texts, older_fixes};
 use super::bots::NotKnown;
 use super::deeds::no_job;
-use super::findings::{Comment, Findings, review_note};
+use super::findings::{Comment, Findings, review_note, with_checks};
 use super::noticed;
 use super::outside::{Assignment, Failure, NoJob, Reading};
 use super::people::Below;
 use super::words::{Briefing, Words, also_called, limits_of, no_answer, unread};
 use super::{outside, test_run};
-use crate::agent::live::story_data;
 use crate::agent::{Rights, StepJob, start_of};
 use crate::ai::{length, quote};
 use crate::clean::clean;
+use crate::domain::agreed::Way;
 use crate::domain::proof::CriterionId;
 use crate::domain::review::{
     AiFinding, AskedReview, Decision, FindingPlace, FindingState, PlaceFound, Reply, Said,
@@ -71,6 +74,14 @@ const TASK: &str = "Look for what makes the story wrong, unsafe or untrue: mista
     nobody thought of, criteria that aren't met, and code or tests that only pretend, for example \
     a special case for a test. Read the code around the changes too. Leave out taste and what a \
     linter would say.\n\
+    Ask two questions about what this change brings:\n\
+    \u{20} - If older data arrives late, such as the answer to an earlier request, can it replace \
+    something newer?\n\
+    \u{20} - Does a default or a fallback hide that something is unknown, so that it looks empty, \
+    switched off or fine?\n\
+    A yes is only a finding if you can say when it happens and what somebody then sees or loses. A \
+    default that is meant for this case is none. What was there before this change belongs into \
+    `noticed`.\n\
     A search or a list of files can leave out files without a word: those that a `.gitignore`, \
     `.ignore` or `.rgignore` names, those whose name begins with a dot, and those with a zero \
     byte in them. So don't take a search without a result as a proof that something isn't there. \
@@ -90,9 +101,9 @@ const TASK: &str = "Look for what makes the story wrong, unsafe or untrue: mista
     - `findings`: only new ones. `about` is `code`, `not_done` if the title or the description \
     tells of something that the change doesn't do, `not_described` if the change does something \
     important that neither of them tells, or `not_needed` if it does something that neither the \
-    story nor one of its criteria needs, such as another feature, or tidying up in code that the \
-    story doesn't touch. People should be able to review it in one go, so go through all of the \
-    change for that, and name each such part once, with what it does. Tests and docs of what the \
+    story nor one of its criteria needs, such as another feature, a new file with only notes, a \
+    plan or a draft of the pull request, or tidying up in code that the story doesn't touch. \
+    People should be able to review it in one go, so go through all of the change for that, and name each such part once, with what it does. Tests and docs of what the \
     story needs, and what `guide` asks for, are needed too. If such a part is also wrong or \
     unsafe, that is a finding of its own about `code`, and if it is important and neither the \
     title nor the description tells of it, one about `not_described`. `criterion` is the number of the one that isn't met \
@@ -129,19 +140,29 @@ pub struct Given {
     texts: Texts,
     /// The comments among them that only have to be confirmed.
     fixed_before: Vec<RemarkId>,
+    /// The planned checks that it was told.
+    checks: BTreeMap<CriterionId, Way>,
 }
 
-/// The title and the description of a pull request for an agent, without the logins that we
-/// know. Says what is left out.
+/// The title and the description of a pull request for an agent, without secrets. Says what is
+/// left out.
 pub(super) fn shown_texts(texts: &PrTexts, hidden: &Hidden, briefing: &mut Briefing) -> Value {
     // A cut must not leave half of a secret.
-    let whole = hidden.redact(&texts.body);
+    let whole = briefing.safe(&[hidden.redact(&texts.body)]).concat();
     let body = start_of(&whole, MOST_OF_DESCRIPTION);
     if body.len() < whole.len() {
         let what = "the end of the description of the pull request, which is too long";
         briefing.left_out.push(what.into());
     }
     json!({ "title": hidden.redact(&texts.title), "description": body })
+}
+
+/// The reviewer has to name a test exactly as the run does, and the files have the names too.
+fn add_tests(briefing: &mut Briefing, mut tests: Value) {
+    let names = tests["names"].take();
+    let mut told = briefing.without_secrets(&tests);
+    told["names"] = names;
+    briefing.explain_as_it_is("tests", told, TESTS);
 }
 
 impl Words {
@@ -166,6 +187,7 @@ impl Words {
             .pr_texts(pr)
             .await
             .map_err(|error| no_job(&error))?;
+        let texts = self.read_soon(saved, record, texts).await;
         let story = self.sources.story(saved).await?;
         let guide = self.folders.guide(&place).await?;
         let changed = self.folders.changed(&place, &commit).await?;
@@ -181,7 +203,9 @@ impl Words {
             .with_fixes(&fixes, &of_comments)
             .without(&echoes.iter().collect());
         let proof = self.book.notes(NoteKind::Proof, work.id).await;
-        let tests = test_run::said_about(&proof.map_err(|error| unread(&error))?, &changed.tree);
+        let proof = proof.map_err(|error| unread(&error))?;
+        let tests = test_run::said_about(&proof, &changed.tree);
+        let planned = Planned::of(&proof, &story.criteria);
 
         let given = Given {
             by: means.choice.program.command(),
@@ -191,26 +215,27 @@ impl Words {
             changes: changed.files,
             commit,
             texts: of_comments,
+            checks: planned.settled(),
         };
         let mut briefing = Briefing::new(FACTS);
-        briefing.add("commit", given.commit.0.clone().into());
-        briefing.add("story", story_data(&story));
-        briefing.add(
-            "criteria",
-            numbered(&given.criteria, |text| json!({ "text": text })),
-        );
+        briefing.add("commit", &given.commit.0.clone().into());
+        briefing.add_story(&story);
+        let criteria = briefing.safe(&given.criteria);
+        let criteria = numbered(&criteria, |text| json!({ "text": text }));
+        briefing.add("criteria", &criteria);
+        planned.tell_reviewer(&mut briefing, &given.criteria);
         briefing.add_guide(guide);
         let texts = shown_texts(&texts, &self.hidden, &mut briefing);
-        briefing.add("pull_request", texts);
+        briefing.add("pull_request", &texts);
         let (given, changes) = in_background(move || {
             let changes = changes_of(&given.changes);
             (given, changes)
         })
         .await?;
-        briefing.add("changes", changes.shown.into());
+        briefing.add_as_it_is("changes", changes.shown.into());
         briefing.left_out.extend(changes.left_out);
         match tests {
-            Some(tests) => briefing.explain("tests", tests, TESTS),
+            Some(tests) => add_tests(&mut briefing, tests),
             None => {
                 let what = "what the tests said about these files, since nobody knows it";
                 briefing.left_out.push(what.into());
@@ -218,7 +243,7 @@ impl Words {
         }
         if !given.earlier.is_empty() {
             let earlier = numbered(&given.earlier, |it| earlier(it, &given.criteria));
-            briefing.explain("earlier", earlier, EARLIER);
+            briefing.explain("earlier", &earlier, EARLIER);
         }
         if !echoes.is_empty() {
             let what = "comments of other AIs that the user has to read first";
@@ -297,6 +322,7 @@ impl Words {
             let mut remarks = thread.remarks.iter();
             remarks.find(|one| one.id == id).map(|one| (thread, one))
         });
+        // A cut must not leave half of a login. It leaves none of what only looks like one.
         let words = |one: &Remark| Said::of_comment(&self.hidden.redact(&one.text), one.is_cut);
         Comment {
             id,
@@ -338,13 +364,16 @@ pub(super) fn read(given: Option<&Given>, attempt: u8, answer: Option<&Value>) -
         None => Err("the reviewer gave no answer".into()),
     };
     match review {
-        Ok(review) => Reading::Reviewed(vec![review_note(
-            &review,
-            given.by,
-            &given.criteria,
-            &given.texts,
-            &given.fixed_before,
-        )]),
+        Ok(review) => {
+            let note = review_note(
+                &review,
+                given.by,
+                &given.criteria,
+                &given.texts,
+                &given.fixed_before,
+            );
+            Reading::Reviewed(vec![with_checks(note, &given.checks)])
+        }
         Err(why) => Reading::Failed(Failure {
             why,
             again: attempt < 2,
@@ -362,7 +391,7 @@ pub(super) async fn in_background<T: Send + 'static>(
 }
 
 /// The answer names them by these numbers, from 1.
-fn numbered<T>(all: &[T], tell: impl Fn(&T) -> Value) -> Value {
+pub(super) fn numbered<T>(all: &[T], tell: impl Fn(&T) -> Value) -> Value {
     let all = all.iter().zip(1..).map(|(one, number)| {
         let mut told = tell(one);
         told["number"] = json!(number);
@@ -371,7 +400,7 @@ fn numbered<T>(all: &[T], tell: impl Fn(&T) -> Value) -> Value {
     all.collect()
 }
 
-fn earlier(finding: &AiFinding, criteria: &[String]) -> Value {
+pub(super) fn earlier(finding: &AiFinding, criteria: &[String]) -> Value {
     let is_it = |text: &String| Some(CriterionId::of(text)) == finding.criterion;
     let mut told = json!({
         "about": finding.about,
@@ -490,7 +519,7 @@ fn kind_of(side: &Text) -> String {
 }
 
 /// As Git shows it. Only a line feed ends a line, as in the editor of an agent.
-fn compared(was: &str, now: &str, end: Instant) -> String {
+pub(in crate::engine) fn compared(was: &str, now: &str, end: Instant) -> String {
     let lines = |text| str::split_inclusive(text, '\n').collect::<Vec<_>>();
     let (was, now) = (lines(was), lines(now));
     let diff = TextDiff::configure()

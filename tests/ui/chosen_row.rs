@@ -177,7 +177,7 @@ fn a_question_and_a_menu_take_it_from_the_list_behind() {
     assert_eq!(ui.app.chosen_place(), None, "nothing in the menu yet");
     walk(
         &mut ui,
-        &[(Down, "❯1"), (Down, "❯2"), (Down, "❯3"), (Up, "❯2")],
+        &[(Down, "❯ 1"), (Down, "❯ 2"), (Down, "❯ 3"), (Up, "❯ 2")],
     );
 }
 
@@ -204,7 +204,7 @@ fn in_a_form_it_is_the_field_without_a_cursor_of_its_own() {
 
     let mut ui = detail(snapshot(), pr(88));
     ui.keys("p");
-    walk(&mut ui, &[(TAB, "Copilot")]);
+    walk(&mut ui, &[(TAB, "❯ Copilot")]);
 }
 
 #[test]
@@ -219,9 +219,9 @@ fn the_reason_of_a_failure_and_suggestions_have_one_too() {
 
     let mut ui = suggested();
     let steps = [
-        (Down, "❯[ ] Refund in parts"),
-        (Down, "❯[ ] Show the fee"),
-        (Up, "❯[ ] Refund in parts"),
+        (Down, "❯ [ ] Refund in parts"),
+        (Down, "❯ [ ] Show the fee"),
+        (Up, "❯ [ ] Refund in parts"),
     ];
     walk(&mut ui, &steps);
 }

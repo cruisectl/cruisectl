@@ -17,7 +17,7 @@ use super::words::{Briefing, Words, unread};
 use crate::domain::work::{FixOrder, Open, Settled, Spent, StepEnd, StepRecord, Work, Yield};
 use crate::ports::PrTexts;
 use crate::secrets::Hidden;
-use crate::store::{Note, NoteKind, StepLine, StepPart, StepResult};
+use crate::store::{Note, NoteKind, SavedWork, StepLine, StepPart, StepResult};
 
 const TEXTS: &str = "- `pull_request`: the title and the description of your pull request, as \
     people read them now.\n";
@@ -30,6 +30,16 @@ pub(super) struct ForWords {
     /// The whole change, if the agent can't remember what it did. It may only read files, so
     /// it can't ask Git.
     changes: Option<Changes>,
+}
+
+/// What the writer says about the description.
+#[derive(Default)]
+pub(super) struct NewWords {
+    /// To keep, if it is something new. Also if it can't arrive now: it goes in once it can, and
+    /// until then our part says that the text around it can be old.
+    pub note: Option<Note>,
+    /// Whether people would read another description with it.
+    pub arrive: bool,
 }
 
 impl Words {
@@ -74,16 +84,26 @@ impl Words {
         }))
     }
 
-    /// What to keep of the description in this answer, if it is another one.
+    /// What this answer says about the description.
     pub(super) async fn new_words(
         &self,
-        work: &Work,
+        saved: &SavedWork,
         answer: &Value,
-    ) -> Result<Option<Note>, Failure> {
-        let proof = self.book.notes(NoteKind::Proof, work.id).await;
+    ) -> Result<NewWords, Failure> {
+        let proof = self.book.notes(NoteKind::Proof, saved.work.id).await;
         let old = Saying::of(&proof.map_err(|error| unread(&error))?);
-        let new = Saying::read(answer).filter(|new| new.is_other_description(&old));
-        Ok(new.map(|new| new.note()))
+        let Some(new) = Saying::read(answer).map(|new| new.with_older(&old)) else {
+            return Ok(NewWords::default());
+        };
+        let has_other_sections = new.has_other_sections(&old);
+        let arrive = new.has_new_summary(&old) || {
+            let changes = self.changes_outside(saved, &new).await;
+            changes.unwrap_or(has_other_sections)
+        };
+        Ok(NewWords {
+            note: (arrive || has_other_sections).then(|| new.note()),
+            arrive,
+        })
     }
 }
 
@@ -133,9 +153,9 @@ impl Order {
             return;
         };
         let texts = shown_texts(&words.texts, hidden, briefing);
-        briefing.explain("pull_request", texts, TEXTS);
+        briefing.explain("pull_request", &texts, TEXTS);
         if let Some(changes) = &words.changes {
-            briefing.explain("changes", changes.shown.clone().into(), CHANGES);
+            briefing.explain_as_it_is("changes", changes.shown.clone().into(), CHANGES);
             briefing.left_out.extend(changes.left_out.iter().cloned());
         }
     }

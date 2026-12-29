@@ -1,14 +1,19 @@
 //! The files that control the checks in the base branch, and what they use.
 
+use std::cmp::Reverse;
 use std::collections::{BTreeSet, HashSet};
 
-use super::Text;
+use toml::Spanned;
+use toml::de::DeTable;
+
 use super::controls::{controls_checks, has_commands, is_like_settings, is_manifest};
+use super::difference::visible;
 use super::links::Links;
 use super::named::{Named, TOO_MANY};
 use super::question::MAX_BYTES;
 use super::reading::{extension, file_name, folders};
 use super::tree::{Format, Node, has, read};
+use super::{ControlFileNamer, Text};
 
 const MAX_FILES: usize = 5000;
 /// Larger texts aren't read, and those of more than [`MAX_BYTES`] only as they are,
@@ -79,7 +84,7 @@ impl WantedTexts {
         let is_wanted = |path: &String| {
             // One that only looks like settings can lead to data on some computer.
             let is_data = || used.links.leads_out(path) && !used.is_named(path);
-            used.controls(path) && !empty.contains(path) && !is_data()
+            used.is_known(path) && !empty.contains(path) && !is_data()
         };
         let wanted = paths.into_iter().filter(is_wanted);
         let mut missing: BTreeSet<_> = wanted.collect();
@@ -152,18 +157,57 @@ impl WantedTexts {
 impl UsedByChecks {
     /// By its own name, or by one that a link gives it.
     pub(super) fn controls(&self, path: &str) -> bool {
+        self.is_build_script(path) || self.is_known(path)
+    }
+
+    /// Cargo runs it before the tests, and it can switch some of them off. What it names is no
+    /// part of the checks, so nobody reads its text for that.
+    pub(super) fn is_build_script(&self, path: &str) -> bool {
+        let is_one = |name: &String| {
+            let folder = name.rsplit_once('/').map_or("", |(folder, _)| folder);
+            file_name(name) == "build.rs" && self.projects.contains(folder)
+        };
+        let names = self.links.names(path);
+        names.is_some_and(|names| names.iter().any(is_one))
+    }
+
+    fn is_known(&self, path: &str) -> bool {
         let names = self.links.names(path);
         names.is_none_or(|names| names.iter().any(|name| self.has(name)))
     }
 
     fn has(&self, name: &str) -> bool {
+        self.is_settings(name) || self.is_named(name)
+    }
+
+    /// Whether it looks like settings, next to a manifest.
+    fn is_settings(&self, name: &str) -> bool {
         let folder = name.rsplit_once('/').map_or("", |(folder, _)| folder);
-        self.projects.contains(folder) && is_like_settings(name) || self.is_named(name)
+        self.projects.contains(folder) && is_like_settings(name)
     }
 
     /// Not only because it looks like settings.
     fn is_named(&self, name: &str) -> bool {
         controls_checks(name) || self.named.has(name)
+    }
+
+    /// Whether a file controls the checks by itself, and not only because something names it.
+    pub(super) fn decides(&self, path: &str) -> bool {
+        let is_known = |name: &String| {
+            self.is_settings(name) || controls_checks(name) || Named::is_too_deep(name)
+        };
+        let names = self.links.names(path);
+        names.is_none_or(|names| names.iter().any(is_known))
+    }
+
+    /// What names this file.
+    pub(super) fn namer(&self, path: &str) -> Option<ControlFileNamer> {
+        let names = self.links.names(path)?;
+        let namer = names.iter().find_map(|name| self.named.namer_of(name))?;
+        Some(match namer {
+            "" => ControlFileNamer::TestCommand,
+            path => ControlFileNamer::File(visible(path)),
+        })
     }
 
     /// Why any file could control the checks, if there was too much to read.
@@ -189,6 +233,7 @@ fn parts(path: &str, text: &str) -> Option<Vec<String>> {
     let format = match file_name(path) {
         "composer.json" | "deno.json" | "deno.jsonc" | "package.json" => Format::Json,
         "pyproject.toml" => return Some(tasks(text)),
+        "Cargo.toml" => return without_package_lists(text),
         _ if path.contains(".github/workflows/") => Format::Yaml,
         _ => return None,
     };
@@ -205,6 +250,35 @@ fn parts(path: &str, text: &str) -> Option<Vec<String>> {
     Some(texts(
         used.map(|(key, node)| (key.as_str(), node)).collect(),
     ))
+}
+
+/// All of a `Cargo.toml` but the lists of what gets published, which can name each file.
+fn without_package_lists(text: &str) -> Option<Vec<String>> {
+    let table = DeTable::parse(text).ok()?;
+    let table = table.get_ref();
+    let shared = part(table, "workspace").and_then(|all| part(all, "package"));
+    let packages = [part(table, "package"), shared];
+    let lists = packages.iter().flatten().flat_map(|package| {
+        let lists = ["exclude", "include"].map(|key| package.get(key));
+        lists.into_iter().flatten().map(Spanned::span)
+    });
+    let mut lists: Vec<_> = lists.collect();
+    lists.sort_unstable_by_key(|list| Reverse(list.start));
+    let mut text = text.to_string();
+    for list in lists {
+        text.replace_range(list, "");
+    }
+    // A comment runs nothing, and above such a list it often tells of a file in it.
+    let is_comment = |line: &&str| {
+        let line = line.trim_start();
+        line.starts_with('#') && !line.starts_with("#!")
+    };
+    let lines: Vec<_> = text.lines().filter(|line| !is_comment(line)).collect();
+    Some(vec![lines.join("\n")])
+}
+
+fn part<'t, 's>(table: &'t DeTable<'s>, key: &str) -> Option<&'t DeTable<'s>> {
+    table.get(key)?.get_ref().as_table()
 }
 
 /// The commands in the settings of Python tools that run some.

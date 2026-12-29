@@ -10,18 +10,22 @@ use jiff::Timestamp;
 use tokio_util::sync::CancellationToken;
 
 use super::agreed::AboutChecks;
+use super::app_place::{AppPlace, ChangedFiles, FileStamps, TrialRequest};
 use super::readiness::Judge;
-use super::{fix, review};
-use crate::agent::{AgentEnd, AgentPlace, LoginValues, StepJob, StepRunner, TestEnd, TestStop};
+use super::{fix, review, try_app};
+use crate::agent::{
+    AgentEnd, AgentPlace, LoginValues, OR_DROP_IT, StepJob, StepRunner, TestEnd, TestStop,
+};
 use crate::domain::agreed;
 use crate::domain::noticed::{Claims, StepNoticed};
-use crate::domain::numbers::WorkRecord;
+use crate::domain::numbers::{Corrected, WorkRecord};
 use crate::domain::pr_text::Places;
 use crate::domain::proof::{CriterionId, HeadTests, Proposal};
+use crate::domain::tidy_up::TidyChange;
 use crate::domain::weakened::{Agreed, FilePair, Text, WeakChange};
 use crate::domain::work::{
-    AgreedLoss, Answer, Facts, LeftOut, LoopLimits, LoopRules, LostFile, LostInMerge, Merged, Open,
-    Step, StepRecord, Tree, WeakId, WorkId, WorkPlace,
+    AgreedLoss, Answer, Facts, GivenBack, LeftOut, LoopLimits, LoopRules, LostFile, LostInMerge,
+    Merged, Open, Step, StepRecord, Tree, WeakId, WorkId, WorkPlace,
 };
 use crate::domain::{LogEntry, OwnAnswer, PrId, ReadyRecord, RemarkId, Sha, StoryKey, Talk};
 use crate::ports::{GitHub, LoopDeed, LoopHands};
@@ -34,7 +38,7 @@ use crate::store::{
 #[derive(Clone)]
 pub struct Outside {
     pub runner: Arc<dyn StepRunner>,
-    pub folders: Arc<dyn Folders>,
+    pub folders: Arc<dyn FolderHands>,
     pub github: Arc<dyn GitHub>,
     pub hands: Arc<dyn LoopHands>,
     pub clock: Arc<dyn Clock>,
@@ -62,6 +66,21 @@ pub struct Failure {
     pub why: String,
     /// Whether another try may help.
     pub again: bool,
+}
+
+/// The end of a text about something that the user can also leave as it is.
+pub const OR_DROP: &str = ", or drop this work";
+
+impl Failure {
+    /// The same for somebody who has no work that could be dropped.
+    #[must_use]
+    pub fn without_work(mut self) -> Self {
+        let ends = [OR_DROP, OR_DROP_IT];
+        if let Some(why) = ends.iter().find_map(|end| self.why.strip_suffix(end)) {
+            self.why = why.into();
+        }
+        self
+    }
 }
 
 /// What became of the files that a step wanted to commit.
@@ -241,25 +260,14 @@ pub struct Changed {
     pub files: Vec<FilePair>,
 }
 
-/// The work folders, and all that Git and the tests do in them. Every call ends
-/// only when nothing of it runs any more. An error of a call that only reads
-/// means that nobody could look.
+/// What can be read in the work folders. No call changes a file, commits or pushes. Some first
+/// fetch, or take over the commits that an agent has made in the folder. Unless a call says
+/// otherwise, its error means that nobody could look. Every call ends only when nothing of it
+/// runs any more.
 #[async_trait]
 pub trait Folders: Send + Sync {
-    async fn make(&self, work: &WorkPlace) -> Result<Start, Failure>;
-
     /// The folder with this branch, if it is there and whole.
     async fn find(&self, work: &WorkPlace) -> Result<Option<Start>, Failure>;
-
-    /// Makes the folder for one of several pull requests that a finished change becomes. It
-    /// begins at the newest main branch and has these files of `whole`, which nobody has
-    /// committed yet. Fails if a file isn't in the change, or if there is none.
-    async fn make_part(
-        &self,
-        work: &WorkPlace,
-        whole: &Sha,
-        files: &[String],
-    ) -> Result<PartStart, Failure>;
 
     /// The folder as it was made for these files of `whole`. `None` if there is none, if it is
     /// for another part, or if somebody has changed something in it.
@@ -287,24 +295,11 @@ pub trait Folders: Send + Sync {
     /// nobody knows it, so nothing of an agent may be sent.
     async fn logins_of(&self, work: &WorkPlace) -> Result<LoginValues, Failure>;
 
-    /// The files that are there once the user gives the folder back. Fails, with what to do
+    /// The folder once the user gives it back. Fails, with what to do
     /// about it, as long as no step can go on from there: a program of the user is still open
     /// in it, Git is in the middle of something, `since` isn't part of the branch any more, or
     /// a login of the agents is in there.
-    async fn given_back(&self, work: &WorkPlace, since: &Sha) -> Result<Tree, Failure>;
-
-    /// What an agent gets to see, with an empty folder for this step. Give it back with
-    /// [`Folders::leave_place`].
-    async fn agent_place(&self, work: &WorkPlace) -> Result<AgentPlace, Failure>;
-
-    /// A copy of what the folder has now, for the second agent while no commit has all of it. The
-    /// copies of files that Git ignores aren't in there: the user has only agreed that the agent
-    /// that builds can read them. Give it back in the same way.
-    async fn reading_place(&self, work: &WorkPlace) -> Result<AgentPlace, Failure>;
-
-    /// A copy of exactly this commit, for an agent that only reads. Nothing that anybody
-    /// does in the folder meanwhile gets into it. Give it back in the same way.
-    async fn review_place(&self, work: &WorkPlace, commit: &Sha) -> Result<AgentPlace, Failure>;
+    async fn given_back(&self, work: &WorkPlace, since: &Sha) -> Result<GivenBack, Failure>;
 
     async fn changed(&self, work: &WorkPlace, commit: &Sha) -> Result<Changed, Failure>;
 
@@ -327,6 +322,86 @@ pub trait Folders: Send + Sync {
     /// Whether `new`, a commit of the work, comes after `old`. `false` for one that the
     /// repo doesn't have, since our own ones are all there.
     async fn is_before(&self, work: &WorkPlace, old: &Sha, new: &Sha) -> Result<bool, Failure>;
+
+    /// `CLAUDE.md`, `GEMINI.md` and `AGENTS.md` as the main branch had them at the last fetch.
+    async fn guide(&self, work: &WorkPlace) -> Result<Guide, Failure>;
+
+    /// The template of the main branch as it was at the last fetch. `wanted` is its path in
+    /// the settings.
+    async fn template(
+        &self,
+        work: &WorkPlace,
+        wanted: Option<&str>,
+    ) -> Result<RepoTemplate, Failure>;
+
+    /// The names of folders of this computer that an agent can have learned here, and that
+    /// nobody else should read.
+    async fn places(&self, work: &WorkPlace) -> Result<Places, Failure>;
+
+    async fn newest(&self, work: &WorkPlace) -> Result<Newest, Failure>;
+
+    /// What the merge that waits lacks of the main branch, without what is in `agreed`. Nothing
+    /// if none waits.
+    async fn lost(&self, work: &WorkPlace, agreed: &[AgreedLoss]) -> Result<LostInMerge, Failure>;
+
+    /// The checks that this commit has weakened, also those that the user has accepted. Fails
+    /// if the branch has another one by now.
+    async fn inspect(&self, work: &WorkPlace, commit: &Sha) -> Result<Vec<WeakChange>, Failure>;
+
+    /// Whether all that the branch has changed up to this commit is only a small tidy-up. Fails
+    /// like [`Folders::inspect`].
+    async fn judge_tidy_up(&self, work: &WorkPlace, commit: &Sha) -> Result<TidyChange, Failure>;
+
+    /// The commit that the branch has on GitHub, if it is there.
+    async fn remote(&self, work: &WorkPlace) -> Result<Option<Sha>, Failure>;
+}
+
+/// All that Git and the tests do in the work folders. Whoever only looks can do with
+/// [`Folders`]. Every call ends only when nothing of it runs any more.
+#[async_trait]
+pub trait FolderHands: Folders {
+    async fn make(&self, work: &WorkPlace) -> Result<Start, Failure>;
+
+    /// Makes the folder for one of several pull requests that a finished change becomes. It
+    /// begins at the newest main branch and has these files of `whole`, which nobody has
+    /// committed yet. Fails if a file isn't in the change, or if there is none.
+    async fn make_part(
+        &self,
+        work: &WorkPlace,
+        whole: &Sha,
+        files: &[String],
+    ) -> Result<PartStart, Failure>;
+
+    /// What an agent gets to see, with an empty folder for this step. Give it back with
+    /// [`FolderHands::leave_place`].
+    async fn agent_place(&self, work: &WorkPlace) -> Result<AgentPlace, Failure>;
+
+    /// A copy of what the folder has now, for the second agent while no commit has all of it. The
+    /// copies of files that Git ignores aren't in there: the user has only agreed that the agent
+    /// that builds can read them. Give it back in the same way.
+    async fn reading_place(&self, work: &WorkPlace) -> Result<AgentPlace, Failure>;
+
+    /// A copy of exactly this commit, for an agent that only reads. Nothing that anybody
+    /// does in the folder meanwhile gets into it. Give it back in the same way.
+    async fn review_place(&self, work: &WorkPlace, commit: &Sha) -> Result<AgentPlace, Failure>;
+
+    /// A copy of exactly this commit for an agent that tries the app, with what the tests get
+    /// too: the setup has run in it, and the app has started once. All of that counts for the
+    /// time that a trial may take. Only what is [`AppPlace::Ready`] has to be given back.
+    async fn app_place(
+        &self,
+        work: &WorkPlace,
+        request: &TrialRequest,
+        stop: CancellationToken,
+    ) -> Result<Cut<AppPlace>, Failure>;
+
+    /// The files of the commit and of the user that somebody has written to since the app had
+    /// started. The app can have done that itself. Nobody looks for new ones.
+    async fn changed_in_app(
+        &self,
+        place: &AgentPlace,
+        files: &FileStamps,
+    ) -> Result<ChangedFiles, Failure>;
 
     /// Deletes what a step that is over has left in the folder for itself, and the copy if
     /// it had one. If that isn't possible now, the next start of the engine does it.
@@ -357,23 +432,6 @@ pub trait Folders: Send + Sync {
     async fn test(&self, work: &WorkPlace, stop: CancellationToken)
     -> Result<Cut<Tested>, Failure>;
 
-    /// `CLAUDE.md`, `GEMINI.md` and `AGENTS.md` as the main branch had them at the last fetch.
-    async fn guide(&self, work: &WorkPlace) -> Result<Guide, Failure>;
-
-    /// The template of the main branch as it was at the last fetch. `wanted` is its path in
-    /// the settings.
-    async fn template(
-        &self,
-        work: &WorkPlace,
-        wanted: Option<&str>,
-    ) -> Result<RepoTemplate, Failure>;
-
-    /// The names of folders of this computer that an agent can have learned here, and that
-    /// nobody else should read.
-    async fn places(&self, work: &WorkPlace) -> Result<Places, Failure>;
-
-    async fn newest(&self, work: &WorkPlace) -> Result<Newest, Failure>;
-
     /// Commits all files if they are still these, or ends the merge that waits with
     /// them. Commits that an agent has made after `since` stay. A merge may lack what is in
     /// `agreed`. Fails if a login of the agents would get into it.
@@ -386,20 +444,9 @@ pub trait Folders: Send + Sync {
         agreed: &[AgreedLoss],
     ) -> Result<LoopCommit, Failure>;
 
-    /// What the merge that waits lacks of the main branch, without what is in `agreed`. Nothing
-    /// if none waits.
-    async fn lost(&self, work: &WorkPlace, agreed: &[AgreedLoss]) -> Result<LostInMerge, Failure>;
-
-    /// The checks that this commit has weakened, also those that the user has accepted. Fails
-    /// if the branch has another one by now.
-    async fn inspect(&self, work: &WorkPlace, commit: &Sha) -> Result<Vec<WeakChange>, Failure>;
-
     /// Pushes this commit, and never over one that somebody else has pushed. Fails if a login
     /// of the agents would get to GitHub with it, also in an earlier commit.
     async fn push(&self, work: &WorkPlace, commit: &Sha) -> Result<(), Failure>;
-
-    /// The commit that the branch has on GitHub, if it is there.
-    async fn remote(&self, work: &WorkPlace) -> Result<Option<Sha>, Failure>;
 
     /// Merges the newest main branch into the one of the work, whose newest commit is
     /// this.
@@ -421,15 +468,20 @@ pub enum Reading {
     },
     /// What it says about the checks of the plan.
     Checks(AboutChecks),
+    /// Nothing is worth tidying up, and why.
+    NothingToTidy(String),
     Built(Built),
     /// The writer was only asked about the words of the pull request. With the new ones, if it
     /// has any.
     Reworded(Built, Option<Note>),
-    /// It has found no other words for these, and may say why.
-    NoWords(Vec<Open>, Option<String>),
+    /// It has found no other words for these that would arrive, and may say why. With the new ones
+    /// to keep, if it has any.
+    NoWords(Vec<Open>, Option<String>, Option<Note>),
     /// The findings of our reviewer, which are saved together with the end of
     /// the step.
     Reviewed(Vec<Note>),
+    /// What trying the app has shown, to save in the same way.
+    Tried(Note),
     /// It can't go on, in its words.
     GaveUp(String),
     Failed(Failure),
@@ -501,6 +553,7 @@ pub enum Given {
     Checks(agreed::Agreed),
     Review(review::Given),
     Fix(fix::Given),
+    Try(try_app::Given),
 }
 
 /// The words of the loop: what agents and GitHub get to read, and what the
@@ -529,7 +582,7 @@ pub trait Script: Judge {
     ) -> Reading;
 
     /// What to keep of the words of an agent that has changed files.
-    fn notes(&self, _: &StepRecord, _: &AgentEnd) -> Vec<(NoteKind, Note)> {
+    async fn notes(&self, _: WorkId, _: &AgentEnd) -> Vec<(NoteKind, Note)> {
         Vec::new()
     }
 
@@ -633,6 +686,9 @@ pub trait Book: Send + Sync {
 
     async fn save(&self, page: Page) -> Result<(), StoreError>;
 
+    /// Saves only what people have corrected, for a look that changes nothing of the work.
+    async fn save_corrected(&self, work: WorkId, corrected: Corrected) -> Result<(), StoreError>;
+
     /// Saves a note while a step runs, before something happens that it is about.
     async fn keep(&self, work: WorkId, kind: NoteKind, note: Note) -> Result<(), StoreError>;
 
@@ -661,6 +717,26 @@ pub struct Settings {
     /// Rules of single repos, such as `shop/pay`.
     pub of_repos: Vec<(String, LoopRules)>,
     pub reviewers: Vec<Reviewer>,
+    pub local_issues: LocalIssues,
+}
+
+/// The issues that only models on this computer may read, wherever the code is.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct LocalIssues {
+    /// Whether that is so for the issues of these repos.
+    pub of_repos: Vec<(String, bool)>,
+    /// The same for a repo that the settings don't know.
+    pub of_others: bool,
+}
+
+impl LocalIssues {
+    fn has(&self, story: &StoryKey) -> bool {
+        story.issue().is_some_and(|(repo, _)| {
+            let mut repos = self.of_repos.iter();
+            let known = repos.find(|(name, _)| name.eq_ignore_ascii_case(repo));
+            known.map_or(self.of_others, |(_, are_local)| *are_local)
+        })
+    }
 }
 
 /// That another program reviews in a repo than the one that has written the code.
@@ -678,11 +754,12 @@ impl Settings {
         own.map_or(self.rules, |(_, rules)| *rules)
     }
 
-    /// The same for a work. Copilot never gets code that was only for this computer.
+    /// The same for a work. Copilot never gets code or a story that is only for this computer.
     pub fn rules_for(&self, saved: &SavedWork) -> LoopRules {
         let rules = self.rules_of(&saved.work.repo);
+        let is_only_here = saved.beside.only_here || self.local_issues.has(&saved.work.story);
         LoopRules {
-            copilot: rules.copilot && !saved.beside.only_here,
+            copilot: rules.copilot && !is_only_here,
             ..rules
         }
     }

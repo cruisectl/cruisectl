@@ -6,18 +6,20 @@ use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
 
 use serde_json::Value;
+use tokio::sync::watch;
 use uuid::Uuid;
 
 use super::fault::Fault;
-use super::meter::Meter;
+use super::meter::{Count, Meter};
 use super::thread::Thread;
 use super::{NAME, failed};
 use crate::agent::answer;
+use crate::agent::doing::Doing;
 use crate::agent::lines::MOST_LINE;
 use crate::agent::program::Program;
 use crate::agent::words::{Words, identifier, name};
 use crate::agent::{AgentEnd, AgentPlace, PriceOf, Rights, Sign, StepJob};
-use crate::domain::work::{LimitKind, Spent, StepEnd, Yield};
+use crate::domain::work::{AgentNow, LimitKind, Spent, StepEnd, Yield};
 
 /// More would help nobody.
 const MOST_REFUSED: usize = 50;
@@ -40,8 +42,9 @@ enum State {
 ///
 /// It never tells a price, so nothing here holds a limit for the money.
 pub(crate) struct Codex {
-    /// What a step that only reads can't have changed.
+    /// Where a step that only reads or tries something can't have used its tool for changes.
     fixed: Vec<PathBuf>,
+    rights: Rights,
     pub(super) model: Option<String>,
     /// The JSON Schema of the answer, if there has to be one.
     shape: Option<Value>,
@@ -53,11 +56,12 @@ pub(crate) struct Codex {
     turns: u64,
     /// Those that were counted and still run.
     begun: HashSet<String>,
+    doing: Doing,
     /// The agent has said or done something.
     has_answered: bool,
     state: State,
     /// How it runs in another way than we asked for.
-    strange: Option<String>,
+    strange: Option<Strange>,
     /// The limit that we hold ourselves.
     over: Option<LimitKind>,
     /// What went wrong, unless the agent went on since.
@@ -72,16 +76,19 @@ pub(crate) struct Codex {
     tokens: Option<u64>,
     /// What the conversation had used up before this step.
     tokens_before: Option<u64>,
+    /// What its conversation says while it runs.
+    counted: Option<watch::Receiver<Count>>,
 }
 
 impl Codex {
     pub fn new(job: &StepJob, place: &AgentPlace) -> Self {
         let fixed = match job.rights {
-            Rights::Read => vec![place.folder.clone(), place.git.clone()],
+            Rights::Read | Rights::Try => vec![place.folder.clone(), place.git.clone()],
             Rights::Write => Vec::new(),
         };
         Self {
             fixed,
+            rights: job.rights,
             model: job.choice.model.clone(),
             shape: job.shape.clone(),
             most_turns: job.limits.turns.into(),
@@ -89,6 +96,7 @@ impl Codex {
             thread: None,
             turns: 0,
             begun: HashSet::new(),
+            doing: Doing::default(),
             has_answered: false,
             state: State::Open,
             strange: None,
@@ -100,6 +108,7 @@ impl Codex {
             last_text: None,
             tokens: None,
             tokens_before: None,
+            counted: None,
         }
     }
 
@@ -107,6 +116,11 @@ impl Codex {
     pub fn thread(&self) -> Option<Thread> {
         let tokens = self.tokens;
         self.thread.map(|id| Thread { id, tokens })
+    }
+
+    /// Its lines don't say how often it asks the model, so while it runs, this is told instead.
+    pub fn follow(&mut self, meter: &Meter) {
+        self.counted = Some(meter.count());
     }
 
     /// Has to be told before the end. `None` if nobody knows.
@@ -147,6 +161,7 @@ impl Codex {
             signs.push(self.is_strange(tool));
         }
         let id = item["id"].as_str().unwrap_or_default();
+        self.doing.begin(id, tool);
         if !self.begun.insert(id.into()) {
             return signs;
         }
@@ -178,8 +193,12 @@ impl Codex {
             signs = self.begin(item);
         }
         self.begun.remove(id);
+        self.doing.end(id);
         if tool == "edit" && item["status"] == "completed" && self.has_changed_fixed(item) {
-            signs.push(self.is_strange(tool));
+            signs.push(match self.rights {
+                Rights::Try => self.is_against(Strange::changed_a_file()),
+                Rights::Read | Rights::Write => self.is_strange(tool),
+            });
         }
         if was_refused(item) && self.refused.len() < MOST_REFUSED {
             let target = item["command"].as_str();
@@ -193,8 +212,9 @@ impl Codex {
         signs
     }
 
-    /// The sandbox prevents it, so something is wrong if it worked. A note in its own
-    /// temporary folder is fine.
+    /// In a step that only reads, the sandbox prevents it, so something is wrong if it worked.
+    /// One that tries the app has a copy that it can write to, but no program gets a tool for
+    /// that there. A note in its own temporary folder is fine.
     fn has_changed_fixed(&self, item: &Value) -> bool {
         if self.fixed.is_empty() {
             return false;
@@ -212,7 +232,9 @@ impl Codex {
     }
 
     fn say(&mut self, text: &str) -> Sign {
-        self.last_words = Words::of(text);
+        let shape = self.shape.as_ref();
+        let list = shape.and_then(|shape| answer::in_words(text, shape));
+        self.last_words = Words::of(list.as_deref().unwrap_or(text));
         self.last_text = Some(text.into());
         let shown = self.words.add(text);
         if shown.is_empty() {
@@ -226,9 +248,12 @@ impl Codex {
         // A repo may have chosen the name, so it can't become a sentence.
         let tool = identifier(tool, MOST_NAME);
         let tool = if tool.is_empty() { "?" } else { &tool };
-        let why = format!("{NAME} used the tool \"{tool}\"");
-        let sign = Sign::Strange(advice(&why));
-        self.strange.get_or_insert(why);
+        self.is_against(Strange::used(tool))
+    }
+
+    fn is_against(&mut self, strange: Strange) -> Sign {
+        let sign = Sign::Strange(strange.words());
+        self.strange.get_or_insert(strange);
         sign
     }
 
@@ -248,8 +273,8 @@ impl Codex {
     }
 
     fn step_end(&self, code: Option<i32>, answer: Option<&Value>) -> StepEnd {
-        if let Some(why) = &self.strange {
-            return failed(why.clone(), false);
+        if let Some(strange) = &self.strange {
+            return failed(strange.why.clone(), false);
         }
         if let Some(limit) = self.over {
             return StepEnd::Limit(limit);
@@ -294,8 +319,10 @@ impl Program for Codex {
         let Some(event @ Value::Object(_)) = event.flatten() else {
             self.state = State::Unreadable;
             self.last_text = None;
+            self.doing.lose();
             return vec![Sign::Alive];
         };
+        self.doing.goes_on();
         match event["type"].as_str().unwrap_or_default() {
             "thread.started" => {
                 let id = event["thread_id"].as_str();
@@ -335,13 +362,26 @@ impl Program for Codex {
         vec![Sign::Alive]
     }
 
+    fn now(&self) -> AgentNow {
+        let count = self.counted.as_ref().map(|count| *count.borrow());
+        let count = count.unwrap_or_default();
+        let all = count.tokens.zip(self.tokens_before);
+        AgentNow {
+            act: self.doing.act(),
+            // As at the end. Its commands alone would be far too few.
+            turns: (count.answers > 0).then(|| self.turns.max(count.answers)),
+            tokens: all.map(|(all, before)| all.saturating_sub(before)),
+            micro_dollars: None,
+        }
+    }
+
     fn end(&self, code: Option<i32>, took: Duration) -> AgentEnd {
         let shape = self.shape.as_ref();
         let answer = shape.zip(self.last_text.as_ref());
         let answer = answer.and_then(|(shape, text)| answer::find(text, shape));
         let end = self.step_end(code, answer.as_ref());
         let words = match (&self.strange, &self.fault) {
-            (Some(why), _) => advice(why),
+            (Some(strange), _) => strange.words(),
             (None, Some(fault)) if self.over.is_none() => fault.words.clone(),
             _ if self.last_words.is_empty() => self.words.text(),
             _ => self.last_words.text(),
@@ -403,10 +443,37 @@ pub(super) fn tokens(usage: &Value) -> Option<u64> {
     input.as_u64()?.checked_add(output.as_u64()?)
 }
 
-/// The same with what the user can do. A question of the work has no room for that.
-fn advice(why: &str) -> String {
-    format!(
-        "{why}, and cruisectl doesn't allow that in this step. Update cruisectl. If that doesn't \
-         help, ask whoever manages {NAME} on this computer."
-    )
+/// Something that a step may not do.
+struct Strange {
+    /// Short enough for a question of the work.
+    why: String,
+    /// How the sentence goes on, and what the user can do.
+    rest: String,
+}
+
+impl Strange {
+    fn used(tool: &str) -> Self {
+        Self {
+            why: format!("{NAME} used the tool \"{tool}\""),
+            rest: format!(
+                ", and cruisectl doesn't allow that in this step. Update cruisectl. If that doesn't help, ask whoever manages {NAME} on this \
+                 computer."
+            ),
+        }
+    }
+
+    /// An agent that writes itself a script to try the app does it. No other version of
+    /// anything helps against that.
+    fn changed_a_file() -> Self {
+        Self {
+            why: format!("{NAME} changed a file, but in this step it only tries the app"),
+            rest: ". It was a copy, so your work is as before. Let another program do this step, \
+                   for example with `reviewer = \"claude\"` in the settings of the repo."
+                .into(),
+        }
+    }
+
+    fn words(&self) -> String {
+        format!("{}{}", self.why, self.rest)
+    }
 }

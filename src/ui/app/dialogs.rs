@@ -13,7 +13,7 @@ use super::deeds::OpenForm;
 use super::ideas::Ideas;
 use super::keys::is_plain;
 use super::menu::{Menu, Picked};
-use super::new_story::{NOT_HERE, Writing};
+use super::new_story::{NOT_HERE, Writing, Yes};
 use super::pasted::Texts;
 use super::posts::Posting;
 use super::questions::{Answer, Question, ToShow};
@@ -24,6 +24,7 @@ use super::why::WhyBox;
 use super::{App, Effect};
 use crate::domain::{Action, Consent, PostRequest, StoryRequest};
 use crate::protocol::{ActionOutcome, ToEngine};
+use crate::ui::below;
 use crate::ui::hits::Hits;
 use crate::ui::theme::Theme;
 
@@ -126,10 +127,59 @@ impl Dialog {
         }
     }
 
+    /// Where it lies below the content. `None` for a form, which takes the whole place.
+    pub fn area(&self, window: Rect, body: Rect, bottom: Rect) -> Option<Rect> {
+        let area = match self {
+            Self::All(_) | Self::Why(_) => below::area(window, body, bottom),
+            Self::Menu(_) | Self::Choices(_) | Self::Sprint(_) => {
+                below::list(window, body, bottom, self.least(window.width))
+            }
+            Self::Question(_) | Self::Address(_) | Self::Ideas(_) | Self::Typed(_) => {
+                below::all(window, body, bottom)
+            }
+            Self::Story(_) | Self::Post(_) | Self::Agent(_) | Self::Form(_) => return None,
+        };
+        let (width, most) = (area.width, area.height);
+        let height = match self {
+            Self::Question(question) => question.height(width, most),
+            Self::Choices(choices) => choices.height(width, most),
+            Self::Address(address) => address.height(width, most),
+            Self::Menu(menu) => menu.height(most),
+            Self::Why(why) => why.height(width),
+            Self::Ideas(ideas) => ideas.height(width, most),
+            Self::Sprint(sprint) => sprint.height(width, most),
+            Self::Typed(typed) => typed.height(width, most),
+            _ => most,
+        };
+        Some(below::lowest(area, height))
+    }
+
+    /// The rows without which nobody can answer it, for a list.
+    fn least(&self, width: u16) -> u16 {
+        match self {
+            Self::Choices(choices) => choices.least(width),
+            Self::Sprint(sprint) => sprint.least(width),
+            Self::Menu(_) => Menu::LEAST,
+            _ => 0,
+        }
+    }
+
+    /// Another one is in front of it. Then the next key or click can still be meant for
+    /// that one.
+    pub fn step_back(&self) {
+        match self {
+            Self::Question(question) => question.step_back(),
+            Self::Choices(choices) => choices.step_back(),
+            Self::Typed(typed) => typed.step_back(),
+            // Nobody confirms anything there, or it is a form.
+            _ => {}
+        }
+    }
+
     /// Whether it was there long enough for a click to be meant for it.
     pub fn takes_answers(&self, now: Timestamp) -> bool {
         match self {
-            Self::Question(question) => question.takes_answers(now),
+            Self::Question(question) => question.takes_clicks(now),
             Self::Choices(choices) => choices.takes_answers(now),
             Self::Address(address) => address.takes_answers(now),
             Self::Menu(menu) => menu.takes_answers(now),
@@ -142,6 +192,30 @@ impl Dialog {
             Self::Agent(starting) => starting.takes_answers(now),
             Self::Form(form) => form.takes_answers(now),
             Self::Typed(typed) => typed.takes_answers(now),
+        }
+    }
+
+    /// For a click or the wheel, wherever that was. Before a question takes answers, it was
+    /// still meant for something else, and so may be the next key.
+    pub fn on_mouse(&self, now: Timestamp) {
+        if self.takes_answers(now) {
+            return;
+        }
+        match self {
+            Self::Question(question) => question.wait_again(now),
+            Self::Choices(choices) => choices.wait_again(now),
+            Self::Sprint(sprint) => sprint.wait_again(now),
+            // Whoever sees these has opened them, or has to type a word first.
+            Self::Typed(_)
+            | Self::Address(_)
+            | Self::Menu(_)
+            | Self::All(_)
+            | Self::Why(_)
+            | Self::Story(_)
+            | Self::Post(_)
+            | Self::Ideas(_)
+            | Self::Agent(_)
+            | Self::Form(_) => {}
         }
     }
 
@@ -213,15 +287,18 @@ impl Dialog {
         matches!(self, Self::Question(question) if is_it(&question.yes))
     }
 
-    pub fn is_about_form(&self) -> bool {
-        let is_it = |yes: &Answer| matches!(yes, Answer::Story(yes) if yes.is_about_form());
+    /// Whether a yes lets this request go to an AI program.
+    pub fn lets_ai(&self, ask: u64) -> bool {
+        let is_it = |yes: &Answer| matches!(yes, Answer::Story(Yes::LetAi(asked) | Yes::CheckStories(asked)) if *asked == ask);
         matches!(self, Self::Question(question) if is_it(&question.yes))
     }
 
     /// Whether it is about a report or slides, or has them in it.
     pub fn is_about_report(&self) -> bool {
         match self {
-            Self::Question(question) => matches!(question.yes, Answer::ReplaceFile(_)),
+            Self::Question(question) => {
+                matches!(question.yes, Answer::ReplaceFile(_) | Answer::WriteAnew)
+            }
             Self::Menu(menu) => menu.is_about_report(),
             _ => false,
         }
@@ -237,6 +314,7 @@ impl Dialog {
                         | Answer::Story(_)
                         | Answer::Post(_)
                         | Answer::Sprint(_)
+                        | Answer::StartAsItIs(_)
                 )
             }
             // It knows its account, and nobody wants to lose a text. The others are
@@ -318,8 +396,28 @@ impl App {
             }
             ActionOutcome::NeedsConfirmation(text) => {
                 let question = Question::action(&text, id, action);
-                self.dialogs.push_back(question.into());
+                self.ask_later(question);
             }
+        }
+    }
+
+    /// Asks something that comes by itself. The user can be doing something else by then, so
+    /// it waits behind all that is open. Otherwise it would take a key that was meant for that.
+    pub(super) fn ask_later(&mut self, question: impl Into<Dialog>) {
+        self.dialogs.push_back(question.into());
+    }
+
+    /// The same for a question about what is open. That waited for the answer and took no
+    /// text meanwhile, so the question comes before it. If it is closed by now, the question
+    /// waits like any other.
+    pub(super) fn ask_before(
+        &mut self,
+        question: impl Into<Dialog>,
+        is_its: impl Fn(&Dialog) -> bool,
+    ) {
+        match self.dialogs.iter().position(is_its) {
+            Some(place) => self.dialogs.insert(place, question.into()),
+            None => self.ask_later(question),
         }
     }
 
@@ -397,7 +495,8 @@ impl App {
         }
     }
 
-    /// Every key except the answers and those for scrolling only gets a word why. Nothing
+    /// `Enter` gives the answer under the cursor. Every key except the answers and those for
+    /// moving only gets a word why. Nothing
     /// counts before the question was drawn. A yes or a skip has to wait for a
     /// moment, and a yes also for the end of the text. A no counts at once, unless
     /// it closes a text of somebody else that is shown only here.
@@ -405,15 +504,22 @@ impl App {
         let Some(Dialog::Question(question)) = self.dialogs.front_mut() else {
             return Vec::new();
         };
+        let pressed = event;
         if !question.was_drawn() {
-            question.on_other_key(event, now);
+            question.on_other_key(pressed, now);
             return Vec::new();
         }
+        // It gives the answer under the cursor, so that one has to be on the screen first.
+        if pressed.code == KeyCode::Enter && !question.takes_answers(now) {
+            question.on_other_key(pressed, now);
+            return Vec::new();
+        }
+        let event = question.meant(pressed);
         if let Some(id) = question.undo().filter(|_| is_plain(event, SKIP)) {
             if question.takes_answers(now) {
                 return self.skip_undo(id);
             }
-            question.on_other_key(event, now);
+            question.on_other_key(pressed, now);
             return Vec::new();
         }
         if question.keeps_and_quits(event, now) {
@@ -423,11 +529,12 @@ impl App {
             return self.settle_doubt(doubt, false);
         }
         let yes = is_plain(event, 'y') && question.takes_yes(now);
-        let can_say_no = !matches!(question.yes, Answer::Seen(_));
-        let is_no = can_say_no && is_plain(event, 'n') || event.code == KeyCode::Esc;
+        let can_say_no = !matches!(question.yes, Answer::Seen(_) | Answer::Known);
+        let can_leave = !matches!(question.yes, Answer::Known);
+        let is_no = can_say_no && is_plain(event, 'n') || can_leave && event.code == KeyCode::Esc;
         let no = is_no && question.takes_no(now);
         if !(yes || no) {
-            question.on_other_key(event, now);
+            question.on_other_key(pressed, now);
             return Vec::new();
         }
         let shown = question.notice;
@@ -503,6 +610,10 @@ impl App {
                 self.dialogs.pop_front();
                 self.write(*file)
             }
+            Answer::WriteAnew => {
+                self.dialogs.pop_front();
+                self.write_text()
+            }
             Answer::OtherLogin(both) => {
                 self.dialogs.pop_front();
                 let (now, errand) = *both;
@@ -521,7 +632,27 @@ impl App {
                 self.dialogs.pop_front();
                 self.ask_works(*request)
             }
+            Answer::Aside(wish) => {
+                self.dialogs.pop_front();
+                self.ask_about_aside(*wish)
+            }
+            Answer::TellAsItIs(request) => {
+                self.dialogs.pop_front();
+                self.tell_from_form(*request, true)
+            }
+            Answer::StartAsItIs(fresh) => {
+                self.dialogs.pop_front();
+                self.start_agent(fresh, true, self.drawn_at.get())
+            }
+            Answer::EndMerge(wish) => {
+                self.dialogs.pop_front();
+                self.end_merge(*wish)
+            }
             Answer::Seen(doubt) => self.settle_doubt(*doubt, true),
+            Answer::Known => {
+                self.dialogs.pop_front();
+                Vec::new()
+            }
             // By now it would stop more than the user has read.
             Answer::Shutdown(named) if self.sessions_to_lose().has_more_than(&named) => {
                 self.dialogs.pop_front();

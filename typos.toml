@@ -23,6 +23,7 @@ unser = "unser"
 unter = "unter"
 vor = "vor"
 szenario = "szenario"
+tage = "tage"
 ist = "ist"
 reproduktion = "reproduktion"
 # French.
@@ -33,6 +34,8 @@ endeavour = "endeavour"
 xdescribe = "xdescribe"
 # TestNG runs tests of Java.
 testng = "testng"
+# A command of Vim.
+enew = "enew"
 
 [files]
 ignore-hidden = false

@@ -1,14 +1,16 @@
 //! How each criterion of a story will be checked, agreed on before an agent builds it.
 //!
 //! The criteria come from the story and never from an agent. An agent only names one by its
-//! number and says how to check it, so it can't drop, join or reword any. An answer that
-//! leaves one out counts as none.
+//! number and says how to check it, so it can't drop, join or reword any. If an answer leaves
+//! one out, the others still count, and the user hears of the one that is missing. Only an
+//! answer to the words of the user has to be whole, since nobody reads those checks again.
 //!
 //! The agent that plans proposes a check for each criterion. The one that reviews may object
 //! to each of them once, and the first one answers once: it keeps its check, and the user
 //! decides, or it gives another one. That one goes on without a question, but it isn't agreed,
-//! since the reviewer never reads it. What the user says counts more than both, and nobody asks
-//! about it again. If they say it in words, the agent that plans makes a check of them.
+//! since the reviewer only reads it with the finished change. What the user says counts more
+//! than both, and nobody asks about it again. If they say it in words, the agent that plans
+//! makes a check of them.
 
 mod answers;
 #[cfg(test)]
@@ -20,11 +22,11 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use super::proof::CriterionId;
+use super::proof::{CheckBy, CriterionId, Fit, SeenCheck, Target};
 use super::review::Said;
 pub use answers::{
-    Answers, NoAnswer, accepted, checks_shape, objections_shape, read_checks, read_objections,
-    read_replies, replies_shape, told, unanswered,
+    Answers, NoAnswer, NotWhole, accepted, checks_shape, objections_shape, read_checks,
+    read_objections, read_replies, replies_shape, told, unanswered,
 };
 pub use way::{NoWay, Way};
 
@@ -66,7 +68,8 @@ pub enum State {
         reason: Option<Said>,
     },
     /// The agent that plans gave this check instead of another one after an objection. The
-    /// reviewer hasn't read it, so it is not agreed. Say so where you show or use it.
+    /// reviewer hasn't read it before the build, so it is not agreed. Say so where you show or
+    /// use it.
     Changed {
         way: Way,
         /// What the reviewer had against the check before.
@@ -86,7 +89,8 @@ pub enum State {
         objection: Option<Said>,
     },
     /// What the agent that plans has made of the words of the user. The reviewer doesn't get
-    /// it, since it doesn't know these words, and nobody asks the user about it again.
+    /// it before the build, since it doesn't know these words, and nobody asks the user about it
+    /// again.
     AsTold(Way),
 }
 
@@ -203,6 +207,49 @@ impl Point {
             | State::Settled(way)
             | State::ByUser(way)
             | State::AsTold(way) => Some(way),
+        }
+    }
+
+    /// The check, if nobody has to say anything about it any more.
+    pub fn settled(&self) -> Option<&Way> {
+        self.way().filter(|_| self.left() == Left::Nothing)
+    }
+
+    /// The check as it stands beside the proof. The first of these targets is the shown one. The
+    /// others show the criterion too, so it is enough if one of them is the planned one. `told` is
+    /// the check that the reviewer got, who names the targets.
+    pub fn beside(&self, targets: &[&Target], told: Option<&Way>) -> SeenCheck {
+        let (way, by) = match &self.state {
+            State::Settled(way) => (way, CheckBy::Agents),
+            State::ByUser(way) => (way, CheckBy::User),
+            State::AsTold(way) => (way, CheckBy::AfterAnswer),
+            State::Changed { way, .. } => (way, CheckBy::AfterObjection),
+            State::Without => return SeenCheck::Without,
+            State::Open => return SeenCheck::Missing,
+            State::NotProposed
+            | State::Proposed(_)
+            | State::Objected { .. }
+            | State::NotRead(_)
+            | State::Disputed { .. }
+            | State::Told { .. } => return SeenCheck::Open,
+        };
+        let is_told = told.is_some_and(|told| told.is_same(way));
+        let fit = |target| {
+            if is_told {
+                way.fit(target)
+            } else {
+                Fit::NotCompared
+            }
+        };
+        let mut fits = targets.iter().map(|target| fit(target));
+        SeenCheck::Planned {
+            way: way.seen(),
+            by,
+            fit: if fits.clone().any(|fit| fit == Fit::Fits) {
+                Some(Fit::Fits)
+            } else {
+                fits.next()
+            },
         }
     }
 

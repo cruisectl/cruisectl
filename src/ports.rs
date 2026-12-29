@@ -23,19 +23,23 @@ mod about_repo;
 mod error;
 mod github;
 mod hands;
+mod lost_story;
 mod not_connected;
+mod place;
 mod post;
 mod sprints;
 
 pub use about_repo::{AboutRepo, NamedTemplate};
-pub use error::{LOOK_AT_STORY, LOOK_FIRST, LoginProblem, PortError};
+pub use error::{LOOK_AT_STORY, LOOK_FIRST, LoginProblem, NOT_ALLOWED, PortError};
 pub use github::{
     ActivePr, Found, GitHub, GitHubActivity, GitHubAsk, GitHubData, GitHubFetched, GitHubHands,
     GitHubItem, GitHubPart, MergedPr, MergedPrs, PrTexts, RunId, Sent, other_login,
 };
 pub use hands::{FewHands, LoopDeed, LoopHands};
+pub use lost_story::{LostStory, LostStoryFate, LostTry};
 use not_connected::NotConnected;
 pub use not_connected::not_connected;
+pub use place::Place;
 pub use post::{
     CommentEdit, LostPost, NewComment, NewPost, NotPosted, OpenPost, OpenedComment, Posted,
     WorkEntry,
@@ -124,6 +128,32 @@ pub struct StatusMove {
     pub fields: Vec<FieldAnswer>,
 }
 
+/// What a move made of a story.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoryMoved {
+    pub status: Status,
+    pub closed: IssueClosed,
+}
+
+/// Whether a moved story is an issue that GitHub has closed, whatever its status says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IssueClosed {
+    No,
+    Yes,
+    /// It was right before the move, and the look after it didn't work.
+    Perhaps,
+}
+
+impl StoryMoved {
+    /// For a service where only the status says whether a story is done.
+    pub fn to(status: Status) -> Self {
+        Self {
+            status,
+            closed: IssueClosed::No,
+        }
+    }
+}
+
 /// Where a story is and where it could be, as Jira has it now. A status without a
 /// name in Jira has none here either.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -134,12 +164,17 @@ pub struct StoryWays {
     pub statuses: Option<Vec<Status>>,
     /// Where the user may move it from there. `None` if that could not be read.
     pub ways: Option<Vec<Status>>,
+    /// Why it can't go to a review at all, if the service says so.
+    pub stuck: Option<Stuck>,
 }
 
+/// What holds a story, whatever the columns and the settings say.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Place {
-    Before(StoryKey),
-    After(StoryKey),
+pub enum Stuck {
+    /// The service has no statuses for it. It can only be open or closed.
+    NoStatuses,
+    /// The login may not move it. The text says so, for the user.
+    NotAllowed(String),
 }
 
 /// A story that gets another place in its sprint or in the backlog.
@@ -266,7 +301,7 @@ pub trait Jira: Send + Sync {
     /// [`PortError::Changed`], even if it is a target status: then someone else
     /// moved the story, and an undo of ours must not take that back. A story
     /// that is expected in one of the target statuses stays there.
-    async fn move_story(&self, change: &StatusMove) -> Result<Status, PortError>;
+    async fn move_story(&self, change: &StatusMove) -> Result<StoryMoved, PortError>;
 
     /// Reads where the story could go, without moving it.
     async fn story_ways(&self, _: &StoryKey) -> Result<StoryWays, PortError> {
@@ -294,6 +329,11 @@ pub trait Jira: Send + Sync {
         Err(cannot_create())
     }
 
+    /// Where new stories can go, if the user can choose. Asks nobody.
+    async fn projects(&self) -> Result<Vec<String>, PortError> {
+        Ok(Vec::new())
+    }
+
     /// Creates the story. Nothing is sent if Jira wants something that the
     /// story lacks. Call this once for a mark: Jira would take the same story
     /// twice.
@@ -306,15 +346,16 @@ pub trait Jira: Send + Sync {
         Err(cannot_create())
     }
 
-    /// Looks for a story of ours with one of these marks, among those created
-    /// `since` then. Jira's search lags behind, so `None` proves nothing for the
-    /// first minutes.
-    async fn find_created(
-        &self,
-        _project: &str,
-        _marks: &[Uuid],
-        _since: Timestamp,
-    ) -> Result<Option<(Uuid, Created)>, PortError> {
+    /// Links this story to the one with the key, as one that relates to it. If they are linked
+    /// like that already, nothing changes.
+    async fn relate(&self, _: &IssueId, _to: &StoryKey) -> Result<(), PortError> {
+        Err(cannot_link())
+    }
+
+    /// Looks for a story of ours with one of its marks, among those created since the
+    /// first try. A service without marks goes by what was sent. Jira's search lags behind,
+    /// so [`LostStoryFate::NotThere`] proves nothing for the first minutes.
+    async fn find_created(&self, _lost: &LostStory) -> Result<LostStoryFate, PortError> {
         Err(cannot_create())
     }
 
@@ -495,6 +536,10 @@ pub struct DemoAgent {
 
 fn cannot_create() -> PortError {
     PortError::NotSent("Stories can't be created here.".into())
+}
+
+fn cannot_link() -> PortError {
+    PortError::NotSent("Stories can't be linked here.".into())
 }
 
 fn cannot_edit() -> PortError {

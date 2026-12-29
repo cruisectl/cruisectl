@@ -1,15 +1,14 @@
 //! What has to be right before something is sent, and what the user is asked.
 
-use jiff::civil::DateTime;
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp, ZonedDateTime};
 use uuid::Uuid;
 
-use super::desk::{Asked, DAY_AND_TIME};
+use super::desk::Asked;
 use crate::clean::{clean, clean_lines};
 use crate::domain::{
-    PostForm, PostInput, PostKind, StoryKey, StoryService, named, quoted, readers, work_minutes,
-    work_time,
+    DAY_AND_TIME, PostForm, PostInput, PostKind, StoryKey, StoryService, named, quoted, readers,
+    work_minutes, work_start, work_time,
 };
 use crate::engine::text::Label;
 use crate::jira::{PostText, post_text};
@@ -96,15 +95,8 @@ pub(super) fn ready(draft: &PostDraft, form: &PostForm) -> Result<Ready, String>
 
 /// The day and time in the user's time zone.
 fn begun(typed: &str) -> Result<ZonedDateTime, String> {
-    let odd = || {
-        format!(
-            "\"{}\" is no day and time. Write it like 2026-12-24 09:30.",
-            typed.trim()
-        )
-    };
-    let at = DateTime::strptime(DAY_AND_TIME, typed.trim()).map_err(|_| odd())?;
-    let at = at.to_zoned_datetime(TimeZone::system());
-    let at = at.map_err(|_| odd())?;
+    let at = work_start(typed)?.to_zoned_datetime(TimeZone::system());
+    let at = at.map_err(|_| format!("{} is very far away. Check the year.", typed.trim()))?;
     let ahead = at.timestamp().duration_since(Timestamp::now());
     if ahead > FUTURE || ahead < -PAST {
         let typed = typed.trim();

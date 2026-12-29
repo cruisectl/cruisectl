@@ -7,11 +7,13 @@ use super::consent::consent;
 use super::*;
 use crate::ai::Place;
 use crate::cli::Service;
+use crate::domain::fixtures::work;
 use crate::domain::noticed::StepNoticed;
 use crate::domain::samples::account_on_github;
+use crate::domain::work::{Phase, WorkView};
 use crate::domain::{
-    BoardId, Changes, Content, HintGap, HintPlace, IsThere, JiraAccount, KnownHints, Link, PrId,
-    PrIssues, PrState, PutAway, ReviewHints, Sha, StoryKey, Subject,
+    BoardId, ChangeBody, Changes, Content, HintGap, HintPlace, IsThere, JiraAccount, KnownHints,
+    Link, PrId, PrIssues, PrState, PutAway, ReviewHints, Sha, StoryDetails, StoryKey, Subject,
 };
 use crate::engine::core::tests::database;
 use crate::engine::core::tests::github::{of_demo, tell};
@@ -263,6 +265,234 @@ async fn a_repo_that_allows_no_agent_sends_nothing() {
             "{why} with {settings}"
         );
         assert!(a.sent().is_empty(), "{settings}");
+    }
+}
+
+fn only_here(saved: &mut SavedWork) {
+    saved.beside.only_here = true;
+    saved.work.pr = None;
+}
+
+/// However it is written, and however many others stand before it.
+#[tokio::test(start_paused = true)]
+async fn each_issue_in_the_texts_of_a_pull_request_counts() {
+    let many: String = (1..=150).map(|n| format!("shop/web#{n} ")).collect();
+    let ops = |agents: &str| {
+        let folder = "path = \"/ops\"\njira_projects = [\"OPS\"]";
+        let claude = repo("/nowhere", "\"claude\"");
+        format!("{claude}[[repos]]\n{folder}\nagents = [{agents}]\n")
+    };
+    for text in [
+        "As in shop/ops#4",
+        "As in `shop/ops#4`",
+        "As in **shop/ops**#4",
+        "See https://acme.ghe.com/shop/ops/issues/4",
+        &format!("{many}shop/ops#4"),
+        "As in `OPS\u{2011}1`",
+    ] {
+        let a = reviewer_with(&ops("\"codex\"")).await;
+        a.agree_to("Hints");
+        a.has_text(text);
+        a.hands_over("shop/ops#4", only_here);
+
+        let why = failed(a.asks().await);
+
+        let is_told = why.contains("When you handed over shop/ops#4")
+            || why.contains("may also read stories of OPS");
+        assert!(is_told, "{text}: {why}");
+        assert!(a.sent().is_empty());
+    }
+}
+
+/// A yes would change nothing then.
+#[tokio::test(start_paused = true)]
+async fn nobody_is_asked_for_a_yes_if_a_text_names_a_promise() {
+    let a = reviewer_with(&repo("/nowhere", "\"claude\"")).await;
+    a.has_text("As in `shop/ops#4`");
+    a.hands_over("shop/ops#4", only_here);
+
+    let why = failed(a.asks().await);
+
+    assert!(why.contains("When you handed over shop/ops#4"), "{why}");
+}
+
+/// The texts can change while another question is under way.
+#[tokio::test(start_paused = true)]
+async fn a_text_that_names_a_promise_meanwhile_is_not_sent() {
+    let a = reviewer().await;
+    a.hands_over("shop/ops#4", only_here);
+    a.ai.take(60);
+    let other = author_story(&a).await;
+    let task = a.begin(a.hints());
+    wait_ms(1_000).await;
+    a.has_text("As in `shop/ops#4`");
+
+    let why = failed(task.await.expect("no panic"));
+
+    assert!(why.contains("When you handed over shop/ops#4"), "{why}");
+    other.await.expect("no panic");
+    assert_eq!(a.sent().len(), 1, "only the other question");
+}
+
+/// Jira answers the old key too. These settings let nobody else see the stories of `project`.
+pub(super) fn only_codex_for(project: &str) -> String {
+    let claude = repo("/nowhere", "\"claude\"");
+    format!(
+        "{claude}[[repos]]\npath = \"/other\"\njira_projects = [\"{project}\"]\nagents = \
+         [\"codex\"]\n"
+    )
+}
+
+/// A move to another project gives it a new key.
+pub(super) fn moves(a: &Author, old: &str, now: &str) {
+    *a.w.t.fake.new_key.lock().expect("lock") = Some((issue(old), issue(now)));
+    *a.w.t.fake.issue.lock().expect("lock") = Some((issue(now), issue(STORY)));
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_limits_of_both_projects_count_for_a_story_that_moved() {
+    for (project, names_it) in [("OPS", "stories of OPS"), ("PAY", "stories of PAY")] {
+        let a = reviewer_with(&only_codex_for(project)).await;
+        a.agree_to("Hints");
+        moves(&a, STORY, "OPS-9");
+
+        let why = failed(a.asks().await);
+
+        assert!(why.contains(names_it), "{why}");
+        assert!(a.sent().is_empty());
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_promise_counts_for_the_old_and_the_new_key_of_a_story() {
+    // The work has the new key, and the pull request the old one.
+    let a = reviewer().await;
+    moves(&a, STORY, "OPS-9");
+    a.hands_over("OPS-9", only_here);
+    let why = failed(a.asks().await);
+    assert!(why.contains("When you handed over OPS-9"), "{why}");
+    assert!(a.sent().is_empty());
+
+    // The other way round.
+    let a = reviewer().await;
+    moves(&a, "OLD-1", STORY);
+    a.hands_over("OLD-1", only_here);
+    let why = failed(a.asks().await);
+    assert!(why.contains("When you handed over OLD-1"), "{why}");
+    assert!(a.sent().is_empty());
+}
+
+/// If a whole project moved, the board has no story of the old one any more.
+#[tokio::test(start_paused = true)]
+async fn the_new_project_counts_also_if_the_board_lacks_the_old_one() {
+    let a = reviewer_with(&only_codex_for("OPS")).await;
+    a.agree_to("Hints");
+    has_an_empty_board(&a);
+    moves(&a, STORY, "OPS-9");
+    let why = failed(a.asks().await);
+    assert!(why.contains("stories of OPS"), "{why}");
+    assert!(a.sent().is_empty());
+
+    let a = reviewer().await;
+    has_an_empty_board(&a);
+    moves(&a, STORY, "OPS-9");
+    a.hands_over("OPS-9", only_here);
+    let why = failed(a.asks().await);
+    assert!(why.contains("When you handed over OPS-9"), "{why}");
+    assert!(a.sent().is_empty());
+}
+
+/// Each can be its story, so none of them is left out, and many names don't stop anybody.
+#[tokio::test(start_paused = true)]
+async fn each_of_many_names_is_followed_if_nobody_knows_the_story() {
+    for (moved, is_sent) in [("ABC-1", false), ("ABC-7", false), ("ABC-12", true)] {
+        let a = reviewer_with(&only_codex_for("OPS")).await;
+        a.agree_to("Hints");
+        a.ai.say(Ok(answer()));
+        a.turns(|pr| pr.also = (1..=7).map(|n| issue(&format!("ABC-{n}"))).collect())
+            .await;
+        has_an_empty_board(&a);
+        moves(&a, moved, "OPS-9");
+
+        let answer = a.asks().await;
+
+        if is_sent {
+            assert_eq!(answer, done(LOOKED));
+        } else {
+            let why = failed(answer);
+            assert!(why.contains("stories of OPS"), "{why}");
+        }
+        assert_eq!(a.sent().is_empty(), !is_sent);
+    }
+}
+
+/// The AI gets its texts too.
+#[tokio::test(start_paused = true)]
+async fn each_issue_in_the_story_of_a_pull_request_counts() {
+    let names: [fn(&mut StoryDetails); 2] = [
+        |story| story.title = "As in shop/ops#4".into(),
+        |story| story.criteria = vec!["Works as in shop/ops#4".into()],
+    ];
+    for name in names {
+        let a = reviewer().await;
+        *a.w.t.fake.reworded.lock().expect("lock") = name;
+        a.hands_over("shop/ops#4", only_here);
+
+        let why = failed(a.asks().await);
+
+        assert!(why.contains("When you handed over shop/ops#4"), "{why}");
+        assert!(a.sent().is_empty());
+    }
+}
+
+/// It can be in another repo than the pull request.
+#[tokio::test(start_paused = true)]
+async fn a_number_in_the_story_means_an_issue_beside_it() {
+    let a = reviewer().await;
+    a.turns(|pr| {
+        (pr.branch, pr.title) = ("feat/refresh".into(), "Token refresh".into());
+        pr.also.clear();
+        pr.issues.named = vec![(issue("shop/web#1"), Link::Closes)];
+    })
+    .await;
+    a.w.t
+        .engine
+        .change(|state| state.board.stories[0].key = issue("shop/web#1"));
+    *a.w.t.fake.issue.lock().expect("lock") = Some((issue("shop/web#1"), issue(STORY)));
+    *a.w.t.fake.reworded.lock().expect("lock") = |story| story.title = "As in #4".into();
+    a.hands_over("shop/web#4", only_here);
+
+    let why = failed(a.asks().await);
+
+    assert!(why.contains("When you handed over shop/web#4"), "{why}");
+    assert!(a.sent().is_empty());
+}
+
+/// In code, a number alone is mostly a color.
+#[tokio::test(start_paused = true)]
+async fn in_a_line_of_code_only_a_whole_name_means_an_issue() {
+    let handed = format!("{REPO}#444");
+    for (line, is_sent) in [("color: #444;", true), (&*format!("// {handed}"), false)] {
+        let a = reviewer().await;
+        a.ai.say(Ok(answer()));
+        a.hands_over(&handed, only_here);
+        let mut changes = a.changes().await;
+        let ChangeBody::Rows(hunks) = &mut changes.files[0].body else {
+            panic!("lines")
+        };
+        hunks[0].lines[0].text = line.into();
+        a.w.t.fake.tell_changes(changes);
+
+        let answer = a.asks().await;
+
+        if is_sent {
+            assert_eq!(answer, done(LOOKED));
+            assert!(a.sent()[0].to_string().contains(line));
+        } else {
+            let why = failed(answer);
+            assert!(why.contains("When you handed over"), "{why}");
+        }
+        assert_eq!(a.sent().is_empty(), !is_sent);
     }
 }
 
@@ -1376,6 +1606,59 @@ async fn the_issues_of_a_pull_request_are_among_what_it_names() {
         assert_eq!(named(&[("shop/pay#2024", guess)]).await, expected);
     }
     assert_eq!(named(&[]).await, (StoryOfPr::None, Vec::new()));
+}
+
+/// Nothing on GitHub names the story, if the settings say so.
+#[tokio::test(start_paused = true)]
+async fn a_pull_request_of_a_work_belongs_to_its_story() {
+    let a = reviewer().await;
+    a.turns(|pr| {
+        (pr.branch, pr.title) = ("feat/refresh".into(), "Token refresh".into());
+        pr.also.clear();
+    })
+    .await;
+    let mut state = a.w.t.engine.lock();
+    let account = state.whose.account.clone();
+    let told = |state: &mut State, account: Option<JiraAccount>| {
+        state.works = Some(vec![WorkView {
+            pr: Some(pr()),
+            account,
+            ..work(STORY, Phase::Clean, 1)
+        }]);
+        let NamedByPr { story, keys } = state.named_by_pr(&pr()).expect("it is open");
+        let mut prs = state.linked_prs(&state.shown_stories()).into_iter();
+        let shown = prs.find(|shown| shown.id == pr()).expect("it is shown");
+        (story, keys, shown.link, shown.story)
+    };
+
+    let key = issue(STORY);
+    let known = StoryOfPr::Known(key.clone());
+    let own = (known, vec![key.clone()], Link::Own, Some(key.clone()));
+    assert_eq!(told(&mut state, account.clone()), own);
+    // Another board or login of the same site has the same stories.
+    let on = |board: u64, email: &str| JiraAccount {
+        site: "shop.atlassian.net".into(),
+        email: email.into(),
+        board: BoardId::Jira(board),
+    };
+    state.whose.account = Some(on(1, "alex@example.com"));
+    for its in [on(2, "alex@example.com"), on(1, "kim@example.com")] {
+        assert_eq!(told(&mut state, Some(its)), own);
+    }
+    // The same key means another story there.
+    let elsewhere = JiraAccount {
+        site: "other.atlassian.net".into(),
+        ..on(1, "alex@example.com")
+    };
+    let none = (StoryOfPr::None, Vec::new(), Link::None, None);
+    assert_eq!(told(&mut state, Some(elsewhere.clone())), none);
+    state.whose.account.clone_from(&account);
+    assert_eq!(told(&mut state, Some(elsewhere)), none);
+
+    state.board.stories.retain(|story| story.key != key);
+    let gone = StoryOfPr::Elsewhere(key.clone());
+    let own = (gone, vec![key], Link::None, None);
+    assert_eq!(told(&mut state, account), own);
 }
 
 /// It's from the time in which the stories came from there, and may count again one day.

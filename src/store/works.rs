@@ -12,13 +12,15 @@ use uuid::Uuid;
 use super::{Loaded, Store, StoreError};
 use super::{log, noticed, numbers};
 use crate::domain::noticed::StepNoticed;
-use crate::domain::numbers::WorkRecord;
+use crate::domain::numbers::{CleanPoint, WorkRecord};
 use crate::domain::weakened::{Agreed, SeenChange, WeakId};
 use crate::domain::work::{
     CheckWord, Conversation, OwnWords, PriceBefore, RunNotes, Spent, Step, StepEnd, StepRecord,
     Work, WorkId, WorkPlace, Yield,
 };
-use crate::domain::{Fingerprint, JiraAccount, LogEntry, PrId, ReadyRecord, Sha, StoryKey};
+use crate::domain::{
+    Fingerprint, JiraAccount, LogEntry, OwnTask, PrId, ReadyRecord, Sha, StoryKey,
+};
 
 mod beside;
 mod notes;
@@ -55,7 +57,8 @@ impl fmt::Debug for SavedWork {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Beside {
-    /// Whose story it is. Another site can have a story with the same key.
+    /// Whose story it is. Another site can have a story with the same key. A work without a story
+    /// has none.
     pub account: Option<JiraAccount>,
     /// The program that the user chose, as it is called in a terminal.
     pub agent: Option<String>,
@@ -76,10 +79,17 @@ pub struct Beside {
     /// whatever the settings say later.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub only_here: bool,
+    /// The user wants the story built without settling first how its criteria get checked.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub skips_checks: bool,
     /// Files that are copied into the work folder and may hold secrets, as the user knows.
     /// Before any other one like that is copied, they are asked.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub known_secrets: Vec<String>,
+    /// The same for the one that tries the app. Works without it have only said yes to the
+    /// first agent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trial_secrets: Option<TrialSecrets>,
     /// The logins that it acted for before. What they have sent is its own too.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub earlier: Vec<String>,
@@ -98,6 +108,22 @@ pub struct Beside {
     /// The last check whether the story is ready.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub check: Option<StoryCheck>,
+    /// What it is about, if that is no story. The key of the work says whether there has to be one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub own_task: Option<Box<OwnTask>>,
+    /// When it was called clean for the first time. Also `None` if that was before anybody
+    /// noted it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub clean: Option<CleanPoint>,
+}
+
+/// Files that may hold secrets and that somebody can read who tries the app, as the user knows.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TrialSecrets {
+    /// The program, with its provider if it has several. For another one, the user is asked
+    /// again.
+    pub reader: String,
+    pub files: Vec<String>,
 }
 
 /// What was checked before the plan, and what the user said to that.

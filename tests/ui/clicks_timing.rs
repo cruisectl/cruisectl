@@ -68,7 +68,7 @@ fn a_click_on_no_or_close_waits_as_well() {
         ui
     };
     let all: [(&dyn Fn() -> Ui, &str); 5] = [
-        (&question, "n No"),
+        (&question, "❯ Not now"),
         (&choice, "Esc Cancel"),
         (&text, "Esc Cancel"),
         (&address, "Esc Close"),
@@ -91,7 +91,7 @@ fn a_click_on_no_or_close_waits_as_well() {
 fn a_question_counts_from_its_first_frame() {
     let mut ui = two_on_their_way();
     ui.app.on_message(asks(1));
-    let place = ui.place_of("y Yes");
+    let place = ui.place_of("Move the story");
     draw_at(&ui, now() + milliseconds(300));
     assert_eq!(click_at(&mut ui, place, now() + milliseconds(400)).len(), 1);
 }
@@ -101,7 +101,7 @@ fn a_question_counts_from_its_first_frame() {
 fn a_click_from_before_a_frame_is_not_for_it() {
     let mut ui = two_on_their_way();
     ui.app.on_message(asks(1));
-    let place = ui.place_of("y Yes");
+    let place = ui.place_of("Move the story");
     for before in [1, 900] {
         let at = now() - milliseconds(before);
         assert_eq!(click_at(&mut ui, place, at), [], "{before} ms before");
@@ -247,7 +247,7 @@ fn a_dialog_between_two_clicks_parts_them() {
     ui.app.on_message(ways(1, &TWO));
     ui.buffer();
     ui.blind_mouse(LEFT, place, 1100);
-    assert!(ui.shows("❯2  Skip the review"), "{}", ui.text());
+    assert!(ui.shows("❯ 2  Skip the review"), "{}", ui.text());
 }
 
 type Act<'a> = &'a dyn Fn(&mut Ui) -> Vec<Effect>;
@@ -256,7 +256,7 @@ type Act<'a> = &'a dyn Fn(&mut Ui) -> Vec<Effect>;
 fn a_click_that_fills_in_shutdown_makes_it_ask() {
     let stop = [Effect::Send(ToEngine::Shutdown)];
     let from_help = |ui: &mut Ui| {
-        ui.size = (160, 60);
+        ui.size = (160, 90);
         ui.keys("?");
         ui.click(":shutdown");
         ui.key(ENTER)
@@ -287,7 +287,7 @@ fn a_click_that_fills_in_shutdown_makes_it_ask() {
 #[test]
 fn undo_in_the_help_says_what_to_do() {
     let mut ui = Ui::demo();
-    ui.size = (160, 60);
+    ui.size = (160, 90);
     ui.keys("?");
     assert_eq!(ui.click("Undo"), []);
     assert_eq!(ui.bottom(), " Press u to undo the latest change.");
@@ -369,7 +369,7 @@ fn the_second_click_never_reaches_what_came_into_its_place() {
 fn an_action_for_another_pull_request_or_tab_does_nothing() {
     let mut ui = detail(two_prs(), story(142));
     ui.keys("4");
-    let shown = ui.lines()[5].clone();
+    let shown = ui.lines()[3].clone();
     ui.mouse(RIGHT, (12, 12));
     assert!(ui.shows("Next tab ("), "{}", ui.text());
     let mut data = two_prs();

@@ -4,15 +4,14 @@ use crossterm::event::{KeyCode, KeyEvent};
 use ratatui::Frame;
 use ratatui::layout::Rect;
 
-use super::fields::{EDIT, Fields, SEND};
-use super::start::page::{Page, draw_long_trouble, hint};
+use super::fields::{EDIT, Fields};
+use super::start::page::{Page, draw_long_trouble, hint, that_fit};
 use super::{After, Form, FormStep, Opened};
 use crate::domain::{
     Cleanliness, Content, Deed, MergeMethod, MergePlan, MergeState, MergeWay, Pr, PrId, Sha,
     Snapshot, StoryKey, Subject, in_quotes,
 };
 use crate::ui::app::hints::Hint;
-use crate::ui::hits::Target;
 use crate::ui::screens::View;
 use crate::ui::text::clean;
 
@@ -20,7 +19,7 @@ const HOW: &str = "How";
 const TITLE: &str = "Title";
 const TEXT: &str = "Text";
 /// So many reasons leave room for the rest. The question before the merge has all of them.
-const MOST_REASONS: usize = 3;
+pub(super) const MOST_REASONS: usize = 3;
 /// If it can't be merged, there is nothing else to show.
 const MORE_REASONS: usize = 8;
 const NEW_COMMITS: &str = "New commits came since you looked. Close this and look at them first.";
@@ -191,7 +190,7 @@ impl MergeForm {
     fn show(&mut self, place: usize) {
         self.shown = place;
         let Some(way) = self.ways.get(place).filter(|_| !self.has_queue()) else {
-            self.fields = Fields::default();
+            self.fields = Fields::default().and_send();
             return;
         };
         let names = self.ways.iter().map(|way| name_of(way.method)).collect();
@@ -201,10 +200,12 @@ impl MergeForm {
             MergeMethod::Merge | MergeMethod::Squash => {
                 fields.line(TITLE, &way.title).long(TEXT, &way.body)
             }
-        };
+        }
+        .and_send();
     }
 
-    fn about(&self) -> Vec<String> {
+    /// `room` is the most reasons that a list may show.
+    fn about(&self, room: usize) -> Vec<String> {
         let Some(plan) = &self.plan else {
             return Vec::new();
         };
@@ -235,8 +236,8 @@ impl MergeForm {
         } else {
             MOST_REASONS
         };
-        about.extend(listed(&reasons, most));
-        let doubts = doubts(&plan.clean, &self.head);
+        about.extend(listed(&reasons, most.min(room)));
+        let doubts = doubts(&plan.clean, &self.head, room);
         about.extend(doubts);
         if plan.has_queue && !plan.is_stacked {
             about.push(
@@ -247,22 +248,79 @@ impl MergeForm {
             .is_some_and(|way| way.method == MergeMethod::Rebase)
         {
             about.push("The commits keep their texts.".into());
+        } else if self.refusal().is_none()
+            && let Some(way) = self.way()
+            && [way.title, way.body].iter().any(|text| has_address(text))
+        {
+            about.push(format!(
+                "The text has an email address. It stays in the history of {}.",
+                in_quotes(&plan.base)
+            ));
         }
         about
     }
 
-    fn hints(&self) -> Vec<Hint> {
-        let what = if self.has_queue() {
+    fn can_send(&self) -> bool {
+        self.plan.is_some() && self.refusal().is_none()
+    }
+
+    fn verb(&self) -> &'static str {
+        if self.has_queue() {
             "Into the queue"
         } else {
             "Merge"
-        };
-        let can_send = self.plan.is_some() && self.refusal().is_none();
-        let send = can_send.then(|| Hint::new("Ctrl+s", what, Target::Key(SEND)));
+        }
+    }
+
+    fn hints(&self) -> Vec<Hint> {
+        let can_send = self.can_send();
+        let send = self.fields.send_hint(self.verb()).filter(|_| can_send);
         let fields = self.fields.hints().into_iter().filter(|_| can_send);
         let close = hint("Esc", "Cancel", KeyCode::Esc);
         send.into_iter().chain(fields).chain([close]).collect()
     }
+}
+
+/// Whether a text gives away the email address of somebody. GitHub proposes those of the
+/// commits, and nobody can take them out of a branch later.
+fn has_address(text: &str) -> bool {
+    text.match_indices('@')
+        .any(|(at, sign)| is_private_address(&text[..at], &text[at + sign.len()..]))
+}
+
+/// Any other sign ends the name or the host, since an address can stand in quotes, links and
+/// tables.
+fn is_private_address(before: &str, after: &str) -> bool {
+    let is_part = |c: char| c.is_alphanumeric() || "-._+".contains(c);
+    let name = before.rsplit(|c| !is_part(c)).next().unwrap_or_default();
+    let end = after.find(|c: char| !(c.is_alphanumeric() || "-.".contains(c)));
+    let (host, rest) = after.split_at(end.unwrap_or(after.len()));
+    let host = host.trim_end_matches(['-', '.']).to_lowercase();
+    let parts: Vec<_> = host.split('.').collect();
+    let last = parts.last().filter(|_| parts.len() > 1);
+    let has_end = last.is_some_and(|last| last.chars().count() > 1);
+    let is_nobody =
+        ["noreply", "no-reply"].contains(&&*name.to_lowercase()) || parts.contains(&"noreply");
+    let is_named = name.contains(char::is_alphanumeric);
+    is_named && has_end && !is_nobody && !is_version(&parts) && !is_place(rest)
+}
+
+/// Such as `18.3.0-next.canary`, or `2x.png` in the name of a picture. The host of an address
+/// can be a number too, such as `163.com`.
+fn is_version(parts: &[&str]) -> bool {
+    let is_number = |text: &str| !text.is_empty() && text.chars().all(|c| c.is_ascii_digit());
+    let first = parts.first().copied().unwrap_or_default();
+    let has_more = parts
+        .get(1)
+        .is_some_and(|next| next.starts_with(|c: char| c.is_ascii_digit()));
+    first.strip_suffix('x').is_some_and(is_number)
+        || has_more && is_number(first.trim_start_matches('v'))
+}
+
+/// Whether a path follows, as in the place of a repo: `git@example.com:shop/pay`.
+fn is_place(rest: &str) -> bool {
+    let path = rest.strip_prefix([':', '/']);
+    path.is_some_and(|path| path.starts_with(|c: char| !c.is_whitespace()))
 }
 
 fn name_of(method: MergeMethod) -> &'static str {
@@ -274,7 +332,7 @@ fn name_of(method: MergeMethod) -> &'static str {
 }
 
 /// Whether it is clean, with what speaks against that.
-pub(super) fn doubts(clean: &Cleanliness, head: &Sha) -> Vec<String> {
+pub(super) fn doubts(clean: &Cleanliness, head: &Sha, most: usize) -> Vec<String> {
     let (first, all) = match clean {
         Cleanliness::Clean(its) if its == head => return vec!["It is clean.".into()],
         Cleanliness::Clean(_) => return vec!["Nobody knows whether it is clean.".into()],
@@ -290,11 +348,17 @@ pub(super) fn doubts(clean: &Cleanliness, head: &Sha) -> Vec<String> {
     };
     [first.to_string()]
         .into_iter()
-        .chain(listed(&all, MOST_REASONS))
+        .chain(listed(&all, most.min(MOST_REASONS)))
         .collect()
 }
 
 fn listed(all: &[String], most: usize) -> Vec<String> {
+    match (most, all.len()) {
+        (0, 0) => return Vec::new(),
+        (0, 1) => return vec!["- 1 reason. A larger window shows it.".into()],
+        (0, count) => return vec![format!("- {count} reasons. A larger window shows more.")],
+        _ => {}
+    }
     let mut shown: Vec<_> = all
         .iter()
         .map(|text| format!("- {}", clean(text)))
@@ -309,10 +373,21 @@ fn listed(all: &[String], most: usize) -> Vec<String> {
 
 impl Form for MergeForm {
     fn draw(&self, frame: &mut Frame, area: Rect, view: &View) {
+        // With a refusal nobody sees the fields. Otherwise the reasons give way to them and to
+        // the row that sends them.
+        let (below, least_inside) = match self.refusal() {
+            Some(_) => (0, 0),
+            None => (self.fields.good_rows() + 1, self.fields.least_rows()),
+        };
         let page = Page {
             title: &format!("Merge {} {}", self.pr, self.name),
-            about: &self.about(),
+            about: &that_fit(area, below, MORE_REASONS, |most| self.about(most)),
+            least_inside,
             problem: self.problem.or_else(|| self.refusal()),
+            send: self
+                .fields
+                .send_row(self.verb())
+                .filter(|_| self.can_send()),
             hints: &self.hints(),
         };
         let inside = page.draw(frame, area, view);
@@ -323,15 +398,20 @@ impl Form for MergeForm {
         }
     }
 
+    fn is_answer(&self, key: KeyEvent) -> bool {
+        self.fields.sends(key)
+    }
+
     fn on_key(&mut self, key: KeyEvent) -> FormStep {
         self.problem = None;
         if key.code == KeyCode::Esc {
             return FormStep::Close;
-        } else if key == SEND {
+        } else if self.fields.sends(key) {
             return self.send();
         } else if let Some(text) = self.fields.to_edit().filter(|_| key == EDIT) {
             return FormStep::Edit(text);
         }
+        self.problem = self.fields.stops_enter(key);
         self.fields.on_key(key);
         self.turn();
         FormStep::Stay

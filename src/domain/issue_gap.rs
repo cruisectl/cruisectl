@@ -3,9 +3,11 @@
 /// Something that cruisectl can't do with an issue.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum IssueGap {
-    /// Into another sprint, or to another place in a list.
+    /// Into another sprint, or to another place in a list. Only a Project has these.
     Plan,
-    Edit,
+    /// By an AI. The user can edit one.
+    Improve,
+    /// By an AI, or from what an agent noticed. The user can write one.
     Create,
     /// To create, start and complete them.
     Sprints,
@@ -20,10 +22,13 @@ impl IssueGap {
     pub fn why(self) -> &'static str {
         match self {
             Self::Plan => {
-                "cruisectl can't change the order or the sprint of issues yet. Change it on GitHub."
+                "Issues have an order and sprints only in a Project. Add yours to the settings, \
+                 under [issues]."
             }
-            Self::Edit => "cruisectl can't edit issues yet. Edit this one on GitHub.",
-            Self::Create => "cruisectl can't create issues yet. Create it on GitHub.",
+            Self::Improve => "An AI can't rewrite issues yet. Edit it yourself with e.",
+            Self::Create => {
+                "An AI can't write issues yet, and notes can't become some. Write one with :new."
+            }
             Self::Sprints => "cruisectl can't change sprints of GitHub. Change them on GitHub.",
             Self::LoggedTime => "GitHub can't log time on an issue. Write a comment instead.",
             Self::Agents => "cruisectl can't start agents for issues yet.",
@@ -33,9 +38,10 @@ impl IssueGap {
     /// The same in a few words, beside the name of the command.
     pub fn in_short(self) -> &'static str {
         match self {
-            Self::Plan | Self::Edit | Self::Create | Self::Sprints => "only on GitHub",
+            Self::Plan => "only in a Project",
+            Self::Sprints => "only on GitHub",
             Self::LoggedTime => "GitHub has no logged time",
-            Self::Agents => "not for issues yet",
+            Self::Create | Self::Improve | Self::Agents => "not for issues yet",
         }
     }
 }

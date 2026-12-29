@@ -9,6 +9,7 @@ use serde_json::Value;
 
 use crate::http::text::presentable;
 use crate::http::web::{Failure, Reply};
+use crate::ports::NOT_ALLOWED;
 use crate::secrets::{Secret, redact};
 
 pub(super) const SSO: &str = "X-GitHub-SSO";
@@ -80,7 +81,7 @@ impl fmt::Display for Failed {
                  Allow your login for it on GitHub and try again.",
             ),
             Self::MissingRight { needs } => {
-                write!(f, "GitHub doesn't let your login do this: {needs}")
+                write!(f, "GitHub {NOT_ALLOWED}: {needs}")
             }
             Self::NotFound => f.write_str("Not found, or your login may not see it."),
             Self::Limit { until } => {
@@ -102,6 +103,15 @@ impl fmt::Display for Failed {
 impl std::error::Error for Failed {}
 
 impl Failed {
+    /// Whether this login surely may not see it, or it isn't there. After every other error
+    /// it can work the next time, and until then what was known before is the best guess.
+    pub(super) fn is_closed_to_us(&self) -> bool {
+        matches!(
+            self,
+            Self::NotFound | Self::MissingRight { .. } | Self::Sso { .. }
+        )
+    }
+
     /// The same for something that came before a change, which wasn't sent then.
     pub(super) fn before_change(self) -> Self {
         match self {

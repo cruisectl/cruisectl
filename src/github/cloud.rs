@@ -16,10 +16,11 @@ use super::test_history::TestHistory;
 use super::writing::WHOLE;
 use super::{
     about_rules, activity, changes, deeds, deployments, failure, file, merge_plan, now, owners,
-    repos, talk, texts, workflows, writers,
+    pr_commits, repos, talk, texts, workflows, writers,
 };
+use crate::domain::numbers::PrCommits;
 use crate::domain::repo_check::BranchRules;
-use crate::domain::{Content, Deed, Evidence, Made, Person, Pr, PrId, Sha, Subject};
+use crate::domain::{Content, Deed, Evidence, Made, Person, Pr, PrId, RepoRoot, Sha, Subject};
 use crate::ports::{
     AboutRepo, DEED_LIMIT, Found, GitHub, GitHubActivity, GitHubAsk, GitHubFetched, GitHubHands,
     LOOK_LIMIT, LoginProblem, MergedPrs, PortError, PrTexts, Sent, other_login,
@@ -113,14 +114,26 @@ impl GitHubCloud {
                 Err(Failed::NotSent("GitHub doesn't know works.".into()))
             }
             Subject::ToReview { .. } => Err(Failed::NotSent("GitHub doesn't know stories.".into())),
-            Subject::Hints(_) | Subject::Replies(_) | Subject::Rules(_) => Err(Failed::NotSent(
-                "GitHub doesn't know what an AI said.".into(),
+            Subject::Repo(_) | Subject::Repos => {
+                Err(Failed::NotSent("GitHub doesn't know the settings.".into()))
+            }
+            Subject::Hints(_) | Subject::Replies(_) | Subject::Split(_) | Subject::Rules(_) => Err(
+                Failed::NotSent("GitHub doesn't know what an AI said.".into()),
+            ),
+            Subject::Numbers(_) => Err(Failed::NotSent(
+                "GitHub doesn't know how agents get on.".into(),
             )),
             Subject::Noticed => Err(Failed::NotSent(
                 "GitHub doesn't know what agents noticed.".into(),
             )),
             Subject::PutAside | Subject::OnlyAside(_) => Err(Failed::NotSent(
                 "GitHub doesn't know what was put aside.".into(),
+            )),
+            Subject::HalfMerge(_) => Err(Failed::NotSent(
+                "GitHub doesn't know the merges in a work folder.".into(),
+            )),
+            Subject::FolderChanges(_) => Err(Failed::NotSent(
+                "GitHub doesn't know the work folders.".into(),
             )),
             Subject::Report(_) | Subject::Slides(_) => Err(Failed::NotSent(
                 "GitHub doesn't know the whole report.".into(),
@@ -155,12 +168,20 @@ impl GitHub for GitHubCloud {
         Ok(deeds::about::read(&self.reader().for_user(), repo).await?)
     }
 
+    async fn repo_root(&self, repo: &str) -> Result<RepoRoot, PortError> {
+        Ok(deeds::root::read(&self.reader().for_user(), repo).await?)
+    }
+
     async fn branch_rules(&self, repo: &str, branch: &str) -> Result<BranchRules, PortError> {
         Ok(about_rules::read(&self.reader().for_user(), repo, branch).await?)
     }
 
     async fn may_write(&self, repo: &str, person: &Person) -> Result<bool, PortError> {
         Ok(writers::read(&self.reader().for_user(), repo, person).await?)
+    }
+
+    async fn pr_commits(&self, pr: &PrId) -> Result<PrCommits, PortError> {
+        Ok(pr_commits::read(&self.reader(), pr, &self.lists.ai_reviewers()).await?)
     }
 
     async fn pr_texts(&self, pr: &PrId) -> Result<PrTexts, PortError> {

@@ -9,6 +9,7 @@ mod board;
 pub mod detail;
 pub mod dragging;
 pub mod failure;
+pub mod half_merge;
 pub(super) mod help;
 mod list;
 mod log;
@@ -16,19 +17,24 @@ pub mod looks;
 pub(super) mod new_story;
 pub(super) mod new_there;
 mod noticed;
+mod numbers;
 mod pipelines;
 pub(super) mod post;
 pub(super) mod prompt;
 pub mod proof;
+pub(super) mod put_aside;
 pub(in crate::ui) mod queue;
 pub(super) mod report;
+pub(super) mod repos;
 pub(super) mod slides;
 pub(super) mod start_agent;
 mod table;
+pub mod top_page;
 pub(in crate::ui) mod words;
 mod work;
 
 pub(super) use agents::story_of_session;
+pub(super) use board::ways_of;
 pub(super) use words::{
     GITHUB, NO_SPRINTS, is_about_connection, may_not, misses, needs_user, not_connected,
     not_loaded, notice, session_mark,
@@ -46,7 +52,8 @@ use super::app::Effect;
 use super::hits::{Hits, Pane, Spot};
 use super::theme::Theme;
 use super::{Cmd, ScreenId};
-use crate::domain::noticed::NoticedPutAway;
+use crate::domain::noticed::{NoticedId, NoticedPutAway};
+use crate::domain::put_aside::AsideEntry;
 use crate::domain::work::WorkId;
 use crate::domain::{Action, Doubt, ItemRef, Snapshot, StoryKey, Subject, WorkList, too_long_ago};
 use looks::Looks;
@@ -64,6 +71,8 @@ pub struct View<'a> {
     /// For dates and times of day.
     pub time_zone: &'a TimeZone,
     pub theme: Theme,
+    /// Whether the open form waits for an answer, so that no key changes it.
+    pub is_on_its_way: bool,
     /// Add here what can be clicked.
     pub hits: &'a Hits,
 }
@@ -199,6 +208,11 @@ pub trait Screen {
         None
     }
 
+    /// The check of the repos has these too.
+    fn repos(&self) -> Option<&repos::ReposScreen> {
+        None
+    }
+
     /// So have the slides for a demo.
     fn slides(&self) -> Option<&slides::SlidesScreen> {
         None
@@ -211,6 +225,16 @@ pub trait Screen {
     /// What the cursor is on that [`Cmd::Stop`] can delete for good.
     fn put_away(&self) -> Option<PutAway> {
         None
+    }
+
+    /// The saved work under the cursor, which `Enter` opens.
+    fn put_aside(&self) -> Option<AsideEntry> {
+        None
+    }
+
+    /// What agents noticed that the cursor is on, for a new story.
+    fn noticed(&self) -> Vec<NoticedId> {
+        Vec::new()
     }
 
     /// What a key does here, if that isn't what it does elsewhere.
@@ -261,5 +285,8 @@ pub fn all() -> Vec<Page> {
         Page::new(ScreenId::Report, "Report", report::screen()),
         Page::new(ScreenId::Slides, "Slides", slides::screen()),
         Page::new(ScreenId::Noticed, "Noticed", noticed::screen()),
+        Page::new(ScreenId::Numbers, "Numbers", numbers::screen()),
+        Page::new(ScreenId::PutAside, "Saved work", put_aside::screen()),
+        Page::new(ScreenId::Repos, "Repos", repos::screen()),
     ]
 }

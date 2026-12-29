@@ -93,7 +93,7 @@ impl App {
     /// The user leaves the open form. What they wrote goes only after a yes.
     pub(super) fn leave_form(&mut self) {
         if self.form().is_some_and(|form| form.form.has_unkept_text()) {
-            self.dialogs.push_front(Question::drop_answer().into());
+            self.dialogs.push_front(Question::drop_unkept().into());
             return;
         }
         let texts = self.snapshot.iter().flat_map(|snapshot| &snapshot.texts);
@@ -288,7 +288,7 @@ impl App {
         if let Some(item) = self.made.clone()
             && self.dialogs.is_empty()
             && self.prompt.is_none()
-            && self.help.is_none()
+            && !self.is_covered()
             && self.panes.open().is_none()
             && self.open_item(&item)
         {
@@ -301,7 +301,7 @@ impl App {
         let Some(Ok(detail)) = opened else {
             return self.messages.inform(NOT_LISTED);
         };
-        self.help = None;
+        self.uncover();
         if self.panes.open().is_some() {
             // The program there goes on without its pane.
             self.put_story(self.panes.focused(), detail);
@@ -328,19 +328,23 @@ impl App {
 
     /// Asks only if something would be lost.
     pub(in crate::ui::app) fn ask_to_leave(&mut self, leaving: Leaving) -> Vec<Effect> {
-        let slides = self.unsaved_slides();
-        let why = if self.has_text_at_risk() {
-            "Your text is still on its way.".into()
-        } else if self.reports.saving > 0 {
-            "A file is still being saved.".into()
-        } else if let Some(why) = slides {
-            why
-        } else {
+        let why = self.what_would_be_lost();
+        if why.is_empty() {
             return self.leave(leaving);
-        };
-        self.dialogs
-            .push_front(Question::leave(&why, leaving).into());
+        }
+        let question = Question::leave(&why.join(" "), leaving);
+        self.dialogs.push_front(question.into());
         Vec::new()
+    }
+
+    /// All of it: whoever says yes to one thing doesn't know of another.
+    fn what_would_be_lost(&self) -> Vec<String> {
+        let text = self.has_text_at_risk();
+        let text = text.then(|| "Your text is still on its way.".into());
+        let file = self.reports.saving > 0;
+        let file = file.then(|| "A file is still being saved.".into());
+        let unsaved = self.unsaved_pages();
+        [text, file].into_iter().chain(unsaved).flatten().collect()
     }
 
     /// Nobody will say what became of the deeds on their way. The texts stay.

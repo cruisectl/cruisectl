@@ -76,11 +76,15 @@ impl From<io::Error> for FileError {
 }
 
 impl TemplateFile {
-    /// The file that the settings name for a work type of a Jira project. If
-    /// several repos belong to the project, the first one with such a file.
+    /// The file that the settings name for a work type of a Jira project, or of a repo such as
+    /// `shop/pay`. If several repos belong to the project, the first one with such a file.
     pub fn find(config: &Config, project: &str, kind: &str) -> Option<Self> {
         let kind = work_type_key(kind);
-        let of_project = |repo: &&RepoConfig| repo.jira_projects.iter().any(|key| key == project);
+        let of_project = |repo: &&RepoConfig| {
+            let github = repo.github.as_deref();
+            github.is_some_and(|name| name.eq_ignore_ascii_case(project))
+                || repo.jira_projects.iter().any(|key| key == project)
+        };
         let mut repos = config.repos.iter().filter(of_project);
         repos.find_map(|repo| {
             Some(Self {

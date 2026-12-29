@@ -11,7 +11,7 @@ use super::line::WHOLE_READ_OF_USER;
 use super::log_text::tidy;
 use super::patch::patch;
 use super::reader::Reader;
-use crate::domain::{ChangeBody, ChangeKind, Changes, FileChange, Hunk, PrId, Sha, Since};
+use crate::domain::{ChangeBody, ChangeKind, Changes, FileChange, Hunk, PrId, Row, Sha, Since};
 use crate::http::aside::aside;
 
 /// GitHub lists no more.
@@ -251,7 +251,7 @@ async fn described(files: Vec<Listed>) -> Result<(Vec<FileChange>, usize), Faile
     let patches = files.iter().filter_map(|file| file.patch.as_ref());
     let size = patches.map(String::len).sum();
     let work = move || {
-        let mut room = Room::default();
+        let mut room = RowRoom::default();
         let files = files.into_iter().map(|file| described_one(file, &mut room));
         let files = files.collect();
         (files, room.size())
@@ -260,7 +260,7 @@ async fn described(files: Vec<Listed>) -> Result<(Vec<FileChange>, usize), Faile
     aside(size, work).await.ok_or_else(stopping)
 }
 
-fn described_one(file: Listed, room: &mut Room) -> FileChange {
+fn described_one(file: Listed, room: &mut RowRoom) -> FileChange {
     let kind = match file.status.as_str() {
         "added" => ChangeKind::Added,
         "removed" => ChangeKind::Removed,
@@ -287,10 +287,12 @@ fn described_one(file: Listed, room: &mut Room) -> FileChange {
     };
     let old_path = file.previous_filename.filter(|_| has_moved);
     let path = tidy(&file.filename);
+    let shown = old_path.as_deref().map(tidy);
     FileChange {
         has_odd_path: path != file.filename,
+        has_odd_old_path: shown != old_path,
         path,
-        old_path: old_path.map(|path| tidy(&path)),
+        old_path: shown,
         kind,
         added: file.additions,
         removed: file.deletions,
@@ -300,19 +302,22 @@ fn described_one(file: Listed, room: &mut Room) -> FileChange {
 
 /// What the files so far take.
 #[derive(Default)]
-struct Room {
+pub(crate) struct RowRoom {
     rows: usize,
     text: usize,
 }
 
-impl Room {
+impl RowRoom {
     /// Whether these still fit. If not, a smaller file can.
-    fn takes(&mut self, hunks: &[Hunk]) -> bool {
+    pub(crate) fn takes(&mut self, hunks: &[Hunk]) -> bool {
         let rows = hunks.iter().map(|hunk| hunk.lines.len() + 1);
         let rows = self.rows + rows.sum::<usize>();
         let of_hunk = |hunk: &Hunk| {
-            let lines = hunk.lines.iter().map(|row| row.text.len());
-            hunk.header.len() + lines.sum::<usize>()
+            let size = |text: &str, named: &Option<String>| {
+                text.len() + named.as_ref().map_or(0, String::len)
+            };
+            let lines = hunk.lines.iter().map(|row| size(&row.text, &row.named));
+            size(&hunk.header, &hunk.named) + lines.sum::<usize>()
         };
         let text = self.text + hunks.iter().map(of_hunk).sum::<usize>();
         let has_room = rows <= MOST_ROWS && text <= MOST_TEXT;
@@ -323,6 +328,6 @@ impl Room {
     }
 
     fn size(&self) -> usize {
-        self.text + self.rows * size_of::<crate::domain::Row>()
+        self.text + self.rows * size_of::<Row>()
     }
 }

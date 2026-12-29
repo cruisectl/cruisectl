@@ -2,21 +2,24 @@
 
 use super::super::settings::copilot_effort;
 use super::Live;
+use super::order::{Listed, RepoOrder};
 use super::prepare::preparing;
 use crate::agent::live::{Brief, INSTRUCTIONS, LiveError};
 use crate::agent::{check_model, check_program};
 use crate::ai::Program;
 use crate::clean::clean;
-use crate::config::{Config, RepoConfig};
+use crate::config::{Config, MissingFolder, RepoConfig};
+use crate::domain::work::WorkView;
 use crate::domain::{
     AgentKind, AgentOffer, AgentRepo, Alone, ByItself, JiraAccount, Preparing, Story, StoryDetails,
     StoryKey,
 };
 use crate::engine::Engine;
 use crate::engine::hosting::Host;
+use crate::engine::hosting::branches::{UntoldInBranch, branch_of};
 use crate::engine::hosting::requests::{
-    agent_of, branch_of, folders_of, is_for, is_missing, may_work, missing_for, model_of,
-    named_agent, repo_for, repos_of,
+    agent_of, asks_copilot, folders_of, is_missing, may_work, missing_for, missing_of, model_for,
+    named_agent, repos_of, stays_here,
 };
 use crate::engine::hosting::reviewer::review_after;
 use crate::engine::text::missing;
@@ -53,32 +56,86 @@ impl Engine {
         self.starts_agents()?;
         let story = self.story_on_board(account, key)?;
         let (config, _) = host.settings.read(false).await?;
-        let found = repos(&config, &story);
-        if found.is_empty() {
+        let had_agent = |repo: &str| self.had_agent(account, key, repo);
+        let found = RepoOrder::of(&config, &story, had_agent);
+        if found.repos.is_empty() {
             return Err(NO_REPOS.into());
         }
-        let names: Vec<&str> = found.iter().map(|(name, _)| *name).collect();
+        // Nothing starts in a repo whose folder is missing, so nobody asks GitHub about it.
+        let there = found.repos.iter().filter_map(|one| match one {
+            Listed::There(name, _) => Some(*name),
+            Listed::Missing(_) | Listed::Unnamed(_) => None,
+        });
+        let names: Vec<&str> = there.collect();
         let hide = self.hide_stories(&config, &names).await;
         let mut repos = Vec::new();
-        for (name, repo) in found {
-            let Some(repo) = repo else {
-                repos.extend(offer_of_missing(&config, name, key));
-                continue;
+        for one in found.repos {
+            let (name, repo) = match one {
+                Listed::There(name, repo) => (name, repo),
+                Listed::Missing(name) => {
+                    repos.extend(offer_of_missing(&config, name, key));
+                    continue;
+                }
+                Listed::Unnamed(missing) => {
+                    repos.push(offer_of_unnamed(missing));
+                    continue;
+                }
             };
-            let hides = hide.contains(name);
-            let branch = self.branch_for(Some(live), account, &story, repo, hides);
-            let offered = offer_of_repo(&config, repo, name, branch.await);
+            let untold = host.untold(&config, name, hide.contains(name));
+            let branch = self.branch_for(Some(live), account, &story, repo, untold);
+            let branch = branch.await;
+            let commits_as = match &branch.name {
+                Ok(branch) => {
+                    let who = live.folders.who_commits(name, branch).await;
+                    who.map_err(|failure| format!("{}.", failure.why))
+                }
+                Err(why) => Err(why.clone()),
+            };
+            let offered = offer_of_repo(&config, repo, name, key, branch);
+            let offered = AgentRepo {
+                since_main: since_main(live, name, &offered.branch).await,
+                ..offered
+            };
             repos.push(AgentRepo {
+                commits_as,
                 prepare: preparing(Some(live), repo).await,
                 ..offered
             });
         }
+        if let Some(first) = repos.first_mut() {
+            first.why_first = found.why_first;
+        }
+        for repo in &mut repos {
+            // Also one whose folder is missing.
+            repo.asks_copilot &= !stays_here(&config, key);
+        }
         let limits = config.of_loop;
-        let by_itself = host.closed.is_none().then_some(ByItself {
+        let by_itself = ByItself {
             hours: limits.hours,
             dollars: limits.dollars,
-        });
-        self.offer_in(account, key, repos, by_itself).await
+        };
+        let to_allow = live.questions(&config, key, &repos).await;
+        let mut offer = self.offer_in(account, key, repos, Some(by_itself)).await?;
+        offer.shown.to_allow = to_allow;
+        Ok(offer)
+    }
+
+    /// Whether an agent of this account has worked on the story in this repo, in a terminal or
+    /// by itself.
+    pub(super) fn had_agent(
+        &self,
+        account: Option<&JiraAccount>,
+        key: &StoryKey,
+        repo: &str,
+    ) -> bool {
+        let is_there = |work: &WorkView| {
+            work.story == *key
+                && work.account.as_ref() == account
+                && work.repo.eq_ignore_ascii_case(repo)
+        };
+        let state = self.lock();
+        let mut works = state.works.iter().flatten();
+        state.own.last_folder_of(account, key, repo).is_some() || works.any(is_there)
     }
 
     /// With the story as Jira has it now.
@@ -104,17 +161,16 @@ impl Engine {
         account: Option<&JiraAccount>,
         story: &Story,
         repo: &RepoConfig,
-        hides_title: bool,
+        untold: UntoldInBranch<'_>,
     ) -> Branch {
         let name = repo.github.as_deref().unwrap_or_default();
         let kept = match live {
             Some(live) => self.kept_branch(live, account, &story.key, name).await,
             None => None,
         };
-        let new = branch_of(name, &repo.branch, story, hides_title);
-        // Nobody can tell whether the title is in it: it could be an older one.
+        let new = branch_of(name, &repo.branch, story, untold);
         let not_alone = match &kept {
-            Some(Ok(kept)) if hides_title && new.as_ref() != Ok(kept) => Some(tells_title(kept)),
+            Some(Ok(kept)) => untold.why_not(kept, name, &story.key, &new),
             _ => None,
         };
         Branch {
@@ -187,56 +243,80 @@ fn offer_of(
             by_itself,
             local: Vec::new(),
             notes: Vec::new(),
+            to_allow: Vec::new(),
         },
         story,
     })
 }
 
-/// Each repo once with its name, those for the project of the story first. The folder for the
-/// story can be missing.
-fn repos<'a>(config: &'a Config, story: &Story) -> Vec<(&'a str, Option<&'a RepoConfig>)> {
-    let names = config
-        .repos
-        .iter()
-        .filter_map(|repo| repo.github.as_deref());
-    let mut found: Vec<&str> = Vec::new();
-    for name in names {
-        if !found.iter().any(|known| known.eq_ignore_ascii_case(name)) {
-            found.push(name);
-        }
-    }
-    found.sort_by_key(|name| {
-        let is_first = repos_of(config, name).any(|repo| is_for(&repo.jira_projects, &story.key));
-        !is_first && missing_for(config, name, &story.key).is_none()
-    });
-    let found = found.into_iter();
-    found
-        .map(|name| (name, repo_for(config, name, &story.key)))
-        .collect()
+/// What the user should know about a branch from earlier, see [`LiveFolders::since_main`].
+///
+/// [`LiveFolders::since_main`]: crate::engine::hosting::folders::LiveFolders::since_main
+async fn since_main(live: &Live, repo: &str, branch: &Result<String, String>) -> Option<String> {
+    let branch = branch.as_ref().ok()?;
+    live.folders
+        .since_main(repo, branch)
+        .await
+        .unwrap_or_else(|failure| {
+            let why = failure.why;
+            Some(format!(
+                "Nobody could find out whether the branch lacks newer commits: {why}."
+            ))
+        })
 }
 
 /// Nobody can say what is set there, so nothing can start.
 fn offer_of_missing(config: &Config, name: &str, story: &StoryKey) -> Option<AgentRepo> {
-    let why = format!("{}.", is_missing(missing_for(config, name, story)?));
-    let other = repos_of(config, name).next()?;
-    let mut agents = agents(config, other, name);
+    // It can be the only folder.
+    let missing = missing_for(config, name, story).or_else(|| missing_of(config, name).next())?;
+    let why = format!("{}.", is_missing(missing));
+    let other = repos_of(config, name).next();
+    let mut agents = other.map_or_else(Vec::new, |other| agents(config, other, name, story));
     for agent in &mut agents {
         agent.why_not = Some(why.clone());
         agent.by_itself = Err(why.clone());
     }
     Some(AgentRepo {
-        name: name.into(),
-        branch: Err(why),
         agents,
-        passed_over: None,
-        has_tests: true,
         asks_copilot: copilot_effort(config, name).is_some(),
-        prepare: Preparing::default(),
+        ..without_folder(name, why)
     })
 }
 
-fn offer_of_repo(config: &Config, repo: &RepoConfig, name: &str, branch: Branch) -> AgentRepo {
-    let mut agents = agents(config, repo, name);
+fn offer_of_unnamed(missing: &MissingFolder) -> AgentRepo {
+    let why = format!(
+        "The folder {} is missing, so nobody can tell which repo it has. Connect its disk, or \
+         correct the path in your settings.",
+        clean(&missing.folder)
+    );
+    without_folder(&missing.folder, why)
+}
+
+fn without_folder(name: &str, why: String) -> AgentRepo {
+    AgentRepo {
+        name: name.into(),
+        branch: Err(why.clone()),
+        commits_as: Err(why),
+        since_main: None,
+        agents: Vec::new(),
+        passed_over: None,
+        why_first: None,
+        has_tests: true,
+        asks_copilot: false,
+        prepare: Preparing::default(),
+        has_servers: true,
+        idea: None,
+    }
+}
+
+fn offer_of_repo(
+    config: &Config,
+    repo: &RepoConfig,
+    name: &str,
+    story: &StoryKey,
+    branch: Branch,
+) -> AgentRepo {
+    let mut agents = agents(config, repo, name, story);
     if let Some(why) = branch.not_alone {
         for agent in &mut agents {
             // What the settings don't allow comes first.
@@ -250,12 +330,17 @@ fn offer_of_repo(config: &Config, repo: &RepoConfig, name: &str, branch: Branch)
     };
     AgentRepo {
         name: name.into(),
+        commits_as: branch.name.clone(),
         branch: branch.name,
+        since_main: None,
         passed_over,
+        why_first: None,
         agents,
         has_tests: repo.test.is_some(),
-        asks_copilot: copilot_effort(config, name).is_some(),
+        asks_copilot: asks_copilot(config, name, story),
         prepare: Preparing::default(),
+        has_servers: !repo.network.hosts.is_empty(),
+        idea: None,
     }
 }
 
@@ -277,30 +362,25 @@ fn passed_over(config: &Config, name: &str, agents: &[AgentKind]) -> Option<Stri
     ))
 }
 
-/// An agent that works by itself pushes its branch, and everybody can read the name then.
-fn tells_title(branch: &str) -> String {
-    format!(
-        "The last agent worked on the branch {}, which can have the title of the story in its \
-         name, and everybody may be able to see this repo. Go on in a terminal, or set \
-         public_story = true in all folders of the repo.",
-        clean(branch)
-    )
-}
-
-/// What the settings say of this agent there now.
-pub(super) fn agent_now(config: &Config, repo: &str, id: &str) -> Option<AgentKind> {
+/// What the settings say now of this agent there, for this story.
+pub(super) fn agent_now(
+    config: &Config,
+    repo: &str,
+    story: &StoryKey,
+    id: &str,
+) -> Option<AgentKind> {
     let is_it = |of: &&RepoConfig| {
         let github = of.github.as_deref();
         github.is_some_and(|github| github.eq_ignore_ascii_case(repo))
     };
     let of = config.repos.iter().find(is_it)?;
-    let mut agents = agents(config, of, repo).into_iter();
+    let mut agents = agents(config, of, repo, story).into_iter();
     agents.find(|agent| agent.id == id)
 }
 
 /// All that a folder of the repo allows. Those that can start come first, and among them the one
 /// that the settings name for the work.
-fn agents(config: &Config, repo: &RepoConfig, name: &str) -> Vec<AgentKind> {
+fn agents(config: &Config, repo: &RepoConfig, name: &str, story: &StoryKey) -> Vec<AgentKind> {
     let mut ids: Vec<&str> = Vec::new();
     for entry in folders_of(config, name).iter().flat_map(|(_, all)| *all) {
         if !ids.contains(&&*entry.name) {
@@ -309,7 +389,7 @@ fn agents(config: &Config, repo: &RepoConfig, name: &str) -> Vec<AgentKind> {
     }
     let kind = |id: &str| {
         let program = program(id);
-        let model = may_start(config, repo, id, program);
+        let model = may_start(config, repo, story, id, program);
         let (model, why_not) = match model {
             Ok(model) => (model, None),
             Err(why) => (None, Some(why)),
@@ -319,7 +399,7 @@ fn agents(config: &Config, repo: &RepoConfig, name: &str) -> Vec<AgentKind> {
             name: program.map_or_else(|| clean(id), |program| program.name().into()),
             model,
             why_not,
-            by_itself: alone(config, repo, id),
+            by_itself: alone(config, repo, story, id),
         }
     };
     let mut kinds: Vec<_> = ids.into_iter().map(kind).collect();
@@ -328,11 +408,11 @@ fn agents(config: &Config, repo: &RepoConfig, name: &str) -> Vec<AgentKind> {
     kinds
 }
 
-fn alone(config: &Config, repo: &RepoConfig, id: &str) -> Result<Alone, String> {
+fn alone(config: &Config, repo: &RepoConfig, story: &StoryKey, id: &str) -> Result<Alone, String> {
     agent_of(config, repo, Some(id))?;
     Ok(Alone {
-        model: model_of(config, repo, id)?,
-        reviewer: review_after(config, repo, id)?,
+        model: model_for(config, repo, Some(story), id)?,
+        reviewer: review_after(config, repo, story, id)?,
     })
 }
 
@@ -344,21 +424,71 @@ pub(super) fn program(id: &str) -> Option<Program> {
 fn may_start(
     config: &Config,
     repo: &RepoConfig,
+    story: &StoryKey,
     id: &str,
     program: Option<Program>,
 ) -> Result<Option<String>, String> {
     let program = program.ok_or_else(|| LiveError::NotYet(clean(id)).to_string())?;
     check_program(program).map_err(|error| error.to_string())?;
     may_work(config, repo, id)?;
-    let model = model_of(config, repo, id)?;
+    let model = model_for(config, repo, Some(story), id)?;
     check_model(program, model.as_deref()).map_err(|error| error.to_string())?;
     Ok(model)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::offer_of;
+    use super::*;
+    use crate::domain::fixtures::key;
     use crate::domain::samples::details;
+
+    /// The form for an issue of `shop/web` whose code is in `shop/pay`.
+    fn for_an_issue(of_issue: &str, of_code: &str) -> AgentRepo {
+        let home = tempfile::tempdir().expect("temp dir");
+        for folder in ["web", "pay"] {
+            std::fs::create_dir(home.path().join(folder)).expect("create");
+        }
+        let repo = |name: &str, rest: &str| {
+            format!("[[repos]]\npath = \"~/{name}\"\ngithub = \"shop/{name}\"\n{rest}\n")
+        };
+        let text = repo("pay", of_code) + &repo("web", of_issue);
+        let config = Config::parse(&text, Some(home.path())).expect("settings");
+        let branch = Branch {
+            name: Ok("feat/x".into()),
+            not_alone: None,
+        };
+        let story = key("shop/web#12");
+        offer_of_repo(&config, &config.repos[0], "shop/pay", &story, branch)
+    }
+
+    #[test]
+    fn the_form_says_which_agents_may_not_have_the_issue() {
+        let both = "agents = [\"claude\", \"codex\"]";
+        let form = for_an_issue("agents = [\"codex\"]", both);
+        let [codex, claude] = &form.agents[..] else {
+            panic!("{form:?}");
+        };
+        assert_eq!((&*codex.id, &codex.why_not), ("codex", &None));
+        // Claude Code would be the other one, but may not have the issue either.
+        let alone = codex.by_itself.as_ref().expect("it can");
+        assert_eq!(alone.reviewer.id, "codex");
+        let why = "This story is an issue of shop/web, and your settings don't allow claude \
+                   there. Add it to \"agents\" of that repo too.";
+        assert_eq!(claude.id, "claude");
+        assert_eq!(claude.why_not.as_deref(), Some(why));
+        assert_eq!(claude.by_itself, Err(why.into()));
+
+        let form = for_an_issue(both, both);
+        assert!(form.agents.iter().all(|agent| agent.why_not.is_none()));
+    }
+
+    #[test]
+    fn the_form_asks_no_copilot_for_an_issue_that_stays_on_this_computer() {
+        let here = "agents = [\"opencode: ollama/qwen3:8b\"]";
+        let of_code = format!("{here}\ncopilot_review = \"lite\"");
+        assert!(for_an_issue("", &of_code).asks_copilot);
+        assert!(!for_an_issue(here, &of_code).asks_copilot);
+    }
 
     #[test]
     fn a_story_that_is_too_long_for_an_agent_is_not_offered() {

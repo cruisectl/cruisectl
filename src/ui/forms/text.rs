@@ -3,11 +3,11 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use jiff::Timestamp;
 use ratatui::Frame;
-use ratatui::layout::{Constraint, Layout, Position, Rect};
-use ratatui::text::Line;
+use ratatui::layout::Rect;
 
-use super::posting::{ToPost, names_another};
-use super::start::page::{Page, hint};
+use super::fields::Fields;
+use super::posting::{OLDER, Source, ToPost, names_another};
+use super::start::page::{LEAST_INSIDE, Page, hint};
 use super::{Form, FormStep, Opened};
 use crate::domain::{
     Answered, Deed, FilePlace, PrId, Remark, RemarkId, RemarkKind, SeenRemark, ThreadId,
@@ -17,8 +17,7 @@ use crate::ui::app::hints::Hint;
 use crate::ui::hits::Target;
 use crate::ui::screens::View;
 use crate::ui::screens::looks::place;
-use crate::ui::screens::post::Area;
-use crate::ui::text::{clean, fit};
+use crate::ui::text::clean;
 
 /// GitHub refuses longer ones.
 const MOST: usize = 65_536;
@@ -40,6 +39,7 @@ const RESOLVED: &str = "This is resolved already.";
 const EMPTY: &str = "Write something first.";
 const NO_REASON: &str = "Say why first.";
 const TOO_LONG: &str = "GitHub takes at most 65,536 characters. Make it shorter.";
+const BELOW: &str = "Your text goes below the pull request, where others read it at once.";
 const NO_THREADS: &str = "GitHub has no conversation for this. Your text goes below the pull \
     request.";
 const BY_AGENT: &str = "An agent has settled this. Take that back, or say why you reject it.";
@@ -47,6 +47,8 @@ const TO_POST: &str =
     "An agent fixed this. Change the text as you like. It gets public under your name.";
 const REASON_TO_POST: &str = "An agent wrote why. Check that everybody may read it, and change \
     it as you like. It gets public under your name.";
+const DRAFT_TO_POST: &str = "An AI wrote this and changed no code for it. Change it until it \
+    says what you mean. It gets public under your name.";
 const STAYS_HERE: &str = "The reason stays on this computer. On GitHub, nothing changes.";
 
 /// What to do with the remark under the cursor.
@@ -57,6 +59,8 @@ pub enum Wish {
     Agree,
     /// It is wrong, with a reason.
     Reject,
+    /// About all of the pull request, with why the text can't be a note on the code.
+    Whole(&'static str),
 }
 
 /// A remark as the user saw it, with what GitHub lets them do there.
@@ -72,7 +76,7 @@ pub struct Said {
     pub remark: Remark,
     pub is_mine: bool,
     pub has_pending_review: bool,
-    /// How an agent has settled it, if the user can post that.
+    /// What an AI has prepared, or how an agent has settled it, if the user can post that.
     pub to_post: Option<ToPost>,
 }
 
@@ -108,18 +112,19 @@ impl Step {
 /// What the wish does with this remark, for a hint. `None` if that is nothing.
 pub fn name(wish: Wish, said: Option<&Said>) -> Option<&'static str> {
     let step = step(wish, said).ok()?;
-    let has_answer = said.is_some_and(|said| said.to_post.is_some());
+    let from = said.and_then(|said| Some(said.to_post.as_ref()?.from));
     // One of the shortest words there is, so that it fits into 80 columns beside the others.
-    Some(match step {
-        Step::Reply | Step::Comment if has_answer => "Post",
-        step => step.name(),
+    Some(match (step, from) {
+        (Step::Reply | Step::Comment, Some(Source::Draft { .. })) => "Use draft",
+        (Step::Reply | Step::Comment, Some(_)) => "Post",
+        (step, _) => step.name(),
     })
 }
 
 /// The error is what to tell the user. It names a key by its action.
 pub fn step(wish: Wish, said: Option<&Said>) -> Result<Step, &'static str> {
     match (wish, said) {
-        (Wish::Reply, None) => Ok(Step::Comment),
+        (Wish::Reply, None) | (Wish::Whole(_), _) => Ok(Step::Comment),
         (_, None) => Err(NO_COMMENT),
         (Wish::Reply, Some(said)) => reply(said),
         (Wish::Agree, Some(said)) => agree(said),
@@ -178,11 +183,22 @@ fn reject(said: &Said) -> Result<Step, &'static str> {
     }
 }
 
-/// For the Review tab.
+/// A comment on all of the pull request, with why it is no note. The keys in the reason are
+/// filled in already.
+pub fn whole(pr: &PrId, why: &str) -> Box<dyn Form> {
+    let mut form = TextForm::comment(pr, None);
+    form.about = vec![why.into(), BELOW.into()];
+    Box::new(form)
+}
+
+/// For the Review tab, and for Changes where no note is possible.
 pub fn open(pr: &PrId, wish: Wish, said: Option<&Said>) -> Result<Opened, String> {
     let step = step(wish, said)?;
     let deed = |deed: Deed| Ok(Opened::Deed(Box::new(deed.into())));
     let form = |form: TextForm| Ok(Opened::Form(Box::new(form)));
+    if let Wish::Whole(why) = wish {
+        return Ok(Opened::Form(whole(pr, why)));
+    }
     let Some(said) = said else {
         return form(TextForm::comment(pr, None));
     };
@@ -226,6 +242,17 @@ enum To {
     },
 }
 
+/// The name of the only field.
+const TEXT: &str = "Text";
+
+fn written(to: &To, text: &str) -> Fields {
+    let empty = match to {
+        To::Remark { .. } => "Say why it is wrong.",
+        To::PullRequest | To::Thread(_) => "Markdown.",
+    };
+    Fields::default().long_or(TEXT, text, empty).and_send()
+}
+
 #[derive(Debug)]
 struct TextForm {
     pr: PrId,
@@ -233,11 +260,11 @@ struct TextForm {
     title: String,
     /// What was said, and where the text goes.
     about: Vec<String>,
-    text: Area,
+    /// Only the text, and the row that sends it.
+    text: Fields,
     /// The remark that a text below the pull request is about.
     remark: Option<Remark>,
-    /// What was in the form at its start: the reason that counts so far, or the answer that
-    /// an agent has fixed it.
+    /// What was in the form at its start: the reason that counts so far, or an answer to post.
     was: Option<String>,
     /// Whether an answer counts so far, with a reason or without.
     has_answer: bool,
@@ -247,7 +274,7 @@ struct TextForm {
 impl TextForm {
     fn new(pr: &PrId, to: To, title: String, said: Option<&Said>, note: Option<&str>) -> Self {
         let quote = said.map(|said| {
-            let text = &said.remark.text;
+            let text = said.remark.to_judge();
             // Code in one row says nothing.
             let prose = text
                 .split("```")
@@ -259,10 +286,10 @@ impl TextForm {
         });
         Self {
             pr: pr.clone(),
-            to,
             title,
             about: quote.into_iter().chain(note.map(Into::into)).collect(),
-            text: Area::new(String::new()),
+            text: written(&to, ""),
+            to,
             remark: None,
             was: None,
             has_answer: false,
@@ -285,15 +312,19 @@ impl TextForm {
         Self::new(pr, to, title, Some(said), None).with_answer(Some(said))
     }
 
-    /// With how an agent has settled it, for the user to post.
+    /// With what an AI has prepared, or how an agent has settled it, for the user to post.
     fn with_answer(mut self, said: Option<&Said>) -> Self {
-        if let Some(ToPost { text, is_reason }) = said.and_then(|said| said.to_post.as_ref()) {
-            let note = if *is_reason { REASON_TO_POST } else { TO_POST };
+        if let Some(ToPost { text, from }) = said.and_then(|said| said.to_post.as_ref()) {
+            let (note, older) = match from {
+                Source::Fixed => (TO_POST, None),
+                Source::Reason => (REASON_TO_POST, None),
+                Source::Draft { is_older } => (DRAFT_TO_POST, is_older.then_some(OLDER)),
+            };
             self.about.push(note.into());
-            self.text = Area::new(text.clone());
-            if *is_reason {
-                // The user doesn't know it yet, so they read it from its start.
-                self.text.point(0, 0);
+            self.about.extend(older.map(Into::into));
+            self.text.set(TEXT, text);
+            if *from != Source::Fixed {
+                self.text.read_from_start();
             }
             self.was = Some(text.clone());
         }
@@ -317,14 +348,14 @@ impl TextForm {
         }
         Self {
             has_answer: was.is_some() || is_of_agent,
-            text: Area::new(was.clone().unwrap_or_default()),
+            text: written(&form.to, was.as_deref().unwrap_or_default()),
             was,
             ..form
         }
     }
 
     fn deed(&self) -> Deed {
-        let (pr, body) = (self.pr.clone(), self.text.text().to_string());
+        let (pr, body) = (self.pr.clone(), self.text.text(TEXT).to_string());
         match &self.to {
             To::PullRequest => Deed::Comment { pr, body },
             To::Thread(thread) => Deed::Reply {
@@ -343,7 +374,7 @@ impl TextForm {
 
     fn send(&mut self) -> FormStep {
         let is_reason = matches!(self.to, To::Remark { .. });
-        let text = self.text.text();
+        let text = self.text.text(TEXT);
         self.problem = match text.trim().is_empty() {
             true if is_reason => Some(NO_REASON),
             true => Some(EMPTY),
@@ -366,24 +397,23 @@ impl TextForm {
         }
     }
 
-    fn hints(&self) -> Vec<Hint> {
-        let ctrl = |keys: &str, what, c| {
-            let event = KeyEvent::new(KeyCode::Char(c), KeyModifiers::CONTROL);
-            Hint::new(keys, what, Target::Key(event))
-        };
-        let send = match self.to {
+    /// What it does with the text.
+    fn verb(&self) -> &'static str {
+        match self.to {
             To::Remark { .. } => "Reject",
             To::PullRequest | To::Thread(_) => "Send",
-        };
-        [
-            Some(ctrl("Ctrl+s", send, 's')),
-            Some(ctrl("Ctrl+e", "Editor", 'e')),
-            (self.has_answer).then(|| ctrl("Ctrl+x", "Take it back", 'x')),
-            Some(hint("Esc", "Cancel", KeyCode::Esc)),
-        ]
-        .into_iter()
-        .flatten()
-        .collect()
+        }
+    }
+
+    fn hints(&self) -> Vec<Hint> {
+        let back = KeyEvent::new(KeyCode::Char('x'), KeyModifiers::CONTROL);
+        let back = Hint::new("Ctrl+x", "Take it back", Target::Key(back));
+        let send = self.text.send_hint(self.verb());
+        send.into_iter()
+            .chain(self.text.hints())
+            .chain(self.has_answer.then_some(back))
+            .chain([hint("Esc", "Cancel", KeyCode::Esc)])
+            .collect()
     }
 }
 
@@ -397,83 +427,31 @@ fn where_it_is(said: &Said) -> String {
     of.map_or(String::new(), |of| format!(" in {of}"))
 }
 
-/// Draws a text that the user writes, with the cursor. `empty` stands there before the first
-/// letter. The text of each target is the number of its row.
-pub(super) fn draw_text(
-    frame: &mut Frame,
-    area: Rect,
-    text: &Area,
-    empty: &'static str,
-    has_focus: bool,
-    view: &View,
-) {
-    // The cursor behind the last letter needs a column too.
-    let columns = usize::from(area.width).saturating_sub(1);
-    let visible = text.view(columns, usize::from(area.height));
-    let rows = text.rows();
-    let row_at = |row: usize| Target::Input {
-        text: row.to_string(),
-        limit: columns,
-    };
-    view.hits.add(area, row_at(rows.len() - 1));
-    if text.text().is_empty() {
-        let line = Line::styled(fit(empty, columns), view.theme.dim());
-        frame.render_widget(line, area);
-    }
-    for (at, line) in visible.clone().zip(area.rows()) {
-        frame.render_widget(Line::raw(text.shown(&rows[at])), line);
-        view.hits.add(line, row_at(at));
-    }
-    if !has_focus {
-        return;
-    }
-    let place = text.place();
-    let to_u16 = |number: usize| u16::try_from(number).unwrap_or(0);
-    let y = area.y + to_u16(place.row.saturating_sub(visible.start));
-    let x = (area.x + to_u16(place.column)).min(area.right().saturating_sub(1));
-    frame.set_cursor_position(Position::new(x, y));
-}
-
-/// The same, and says if there is more below. Some of these texts are from others, and nobody
-/// should send what they haven't seen.
-fn draw_long_text(frame: &mut Frame, area: Rect, text: &Area, empty: &'static str, view: &View) {
-    let columns = usize::from(area.width).saturating_sub(1);
-    let all = text.count_rows(columns);
-    if all <= usize::from(area.height) || area.height < 2 {
-        return draw_text(frame, area, text, empty, true, view);
-    }
-    let [area, last] = Layout::vertical([Constraint::Fill(1), Constraint::Length(1)]).areas(area);
-    draw_text(frame, area, text, empty, true, view);
-    let below = all - text.view(columns, usize::from(area.height)).end;
-    let more = match below {
-        0 => return,
-        1 => "1 more row below".into(),
-        _ => format!("{below} more rows below"),
-    };
-    frame.render_widget(Line::styled(fit(&more, columns), view.theme.dim()), last);
-}
-
 impl Form for TextForm {
     fn draw(&self, frame: &mut Frame, area: Rect, view: &View) {
         let page = Page {
             title: &self.title,
             about: &self.about,
+            least_inside: LEAST_INSIDE,
             problem: self.problem,
+            send: self.text.send_row(self.verb()),
             hints: &self.hints(),
         };
         let area = page.draw(frame, area, view);
-        let empty = match self.to {
-            To::Remark { .. } => "Say why it is wrong.",
-            To::PullRequest | To::Thread(_) => "Markdown.",
-        };
-        draw_long_text(frame, area, &self.text, empty, view);
+        self.text.draw(frame, area, view);
+    }
+
+    fn is_answer(&self, key: KeyEvent) -> bool {
+        self.text.sends(key)
     }
 
     fn on_key(&mut self, key: KeyEvent) -> FormStep {
+        if self.text.sends(key) {
+            return self.send();
+        }
         if key.modifiers == KeyModifiers::CONTROL {
             match key.code {
-                KeyCode::Char('s') => return self.send(),
-                KeyCode::Char('e') => return FormStep::Edit(self.text.text().into()),
+                KeyCode::Char('e') => return FormStep::Edit(self.text.text(TEXT).into()),
                 KeyCode::Char('x') => return self.take_back(),
                 _ => {}
             }
@@ -481,32 +459,30 @@ impl Form for TextForm {
         if key.code == KeyCode::Esc {
             return FormStep::Close;
         }
-        let before = self.text.text().len();
+        let before = self.text.text(TEXT).len();
         self.text.on_key(key);
-        if self.text.text().len() != before {
+        if self.text.text(TEXT).len() != before {
             self.problem = None;
         }
         FormStep::Stay
     }
 
-    fn on_point(&mut self, text: &str, _: usize, column: usize) {
-        if let Ok(row) = text.parse() {
-            self.text.point(row, column);
-        }
+    fn on_point(&mut self, text: &str, limit: usize, column: usize) {
+        self.text.on_point(text, limit, column);
     }
 
     fn on_paste(&mut self, text: &str) {
-        self.text.insert(text);
+        self.text.paste_long(text);
         self.problem = None;
     }
 
     fn on_text(&mut self, text: String) {
-        self.text = Area::new(text);
+        self.text.edited(text);
         self.problem = None;
     }
 
     fn holds(&self) -> Option<Deed> {
-        let is_new = self.was.as_deref() != Some(self.text.text());
+        let is_new = self.was.as_deref() != Some(self.text.text(TEXT));
         Some(self.deed()).filter(|deed| is_new && deed.has_text())
     }
 
@@ -535,9 +511,9 @@ impl Form for TextForm {
             ) if (pr, remark) == (&self.pr, id) => why,
             _ => return false,
         };
-        self.text = Area::new(text.clone());
-        let is_note = |line: &String| line == TO_POST || line == REASON_TO_POST;
-        self.about.retain(|line| !is_note(line));
+        self.text.set(TEXT, text);
+        let notes = [TO_POST, REASON_TO_POST, DRAFT_TO_POST, OLDER];
+        self.about.retain(|line| !notes.contains(&line.as_str()));
         true
     }
 }

@@ -11,7 +11,7 @@ use tokio::time::Instant;
 use uuid::Uuid;
 
 use super::action_log::ActionLog;
-use super::board::{Step, find};
+use super::board::{TakenStep, find};
 use super::change::Change;
 use super::create::Entries;
 use super::deeds::{Deeds, Known, Reviews, Texts};
@@ -38,7 +38,8 @@ use super::wish::Wish;
 use crate::domain::replies::Replies;
 use crate::domain::work::WorkView;
 use crate::domain::{
-    BoardKind, JiraAccount, Mute, Person, PrId, ReviewHints, Session, Snapshot, Story, StoryKey,
+    BoardKind, JiraAccount, Mute, Person, PrId, ProposedSplit, ReviewHints, Session, Snapshot,
+    Story, StoryKey,
 };
 use crate::ports::{AccountNow, Ask, Fetched, JiraData, Part, PortError};
 use crate::store::{Loaded, OldGitHub, Store, StoreError};
@@ -103,6 +104,7 @@ pub struct State {
     pub mute: Mute,
     pub hints: SaidByAi<ReviewHints>,
     pub replies: SaidByAi<Replies>,
+    pub splits: SaidByAi<ProposedSplit>,
     pub comments: ReviewComments,
     pub rules: RulesOfRepos,
     /// Answers to remarks since the start, until they are surely on the disk.
@@ -119,7 +121,7 @@ pub struct State {
     /// What waits for one of them, oldest first.
     pub wishes: Vec<Wish>,
     /// Moves that Jira took since the last sync with it began.
-    pub settled: Vec<Step>,
+    pub settled: Vec<TakenStep>,
     pub orders: Orders,
     pub recent: Recent,
     /// Stories that aren't in Jira yet.
@@ -170,6 +172,7 @@ impl State {
             mute: Mute::default(),
             hints: SaidByAi::default(),
             replies: SaidByAi::default(),
+            splits: SaidByAi::default(),
             comments: ReviewComments::default(),
             rules: RulesOfRepos::default(),
             unsaved_answers: Vec::new(),
@@ -241,7 +244,12 @@ impl State {
         self.unread = Unread::default();
         self.synced_at = None;
         self.offline = false;
-        for source in [Source::Jira, Source::SavedBoard, Source::SavedAge] {
+        for source in [
+            Source::Jira,
+            Source::SavedBoard,
+            Source::SavedAge,
+            Source::NewStories,
+        ] {
             self.trouble.forget(source);
         }
     }
@@ -417,8 +425,8 @@ impl State {
         self.unread = unread;
         self.fetched = Some((data, missing));
         self.lacks_answer = false;
-        for step in &self.settled {
-            step.apply_again(&mut board.stories);
+        for taken in &self.settled {
+            taken.apply_again(&mut board.stories);
         }
         self.keep_orders(&mut board.stories);
         self.synced_at = Some(Timestamp::now());

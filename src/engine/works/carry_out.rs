@@ -17,6 +17,8 @@ use super::readiness;
 use super::sent::prepare;
 use super::shelf::Hub;
 use super::test_run;
+use super::tidy_up;
+use super::try_app;
 use crate::agent::{AgentEnd, AgentPlace, Rights, StepJob};
 use crate::clean::clean;
 use crate::domain::numbers::Model;
@@ -84,6 +86,7 @@ pub(super) fn failed(Failure { why, again }: Failure) -> StepEnd {
 }
 
 pub(super) async fn carry_out(mut task: Task) -> Outcome {
+    let _runs = task.hub.runs(task.saved.work.id, task.record.step);
     // This clock stands still while the computer sleeps.
     let began = Instant::now();
     if task.record.step.needs_agent() {
@@ -156,6 +159,21 @@ impl Task {
         if self.record.step == Step::Inspect {
             let commit = self.record.before.head.as_ref();
             let commit = commit.ok_or_else(|| unknown("commit"));
+            let is_judged = self.saved.work.pushed.is_none() && !self.saved.work.tidying.is_wanted;
+            if let Ok(commit) = &commit
+                && is_judged
+                && self.saved.work.is_tidy_up()
+            {
+                let folders = &self.hub.outside.folders;
+                match folders.judge_tidy_up(&place, commit).await {
+                    Ok(change) => {
+                        if let Some(result) = tidy_up::judged(&change) {
+                            return Ending::Is(StepEnd::Done(result));
+                        }
+                    }
+                    Err(failure) => return Ending::Is(failed(failure)),
+                }
+            }
             let seen = match commit {
                 Ok(commit) => self.inspect(&place, commit).await,
                 Err(failure) => Err(failure),
@@ -267,6 +285,10 @@ impl Task {
                 extra
                     .notes
                     .push((NoteKind::Proof, test_run::note(&tested, now)));
+                if let Some(why) = tested.run.as_ref().and_then(test_run::why_not_known) {
+                    // The same would run out of memory again, and no agent can repair that.
+                    return Err(Failure { why, again: false });
+                }
                 let passed = tested.is_fine();
                 let tree = tested.tree;
                 Yield::Tested { tree, passed }
@@ -428,7 +450,7 @@ impl Task {
     }
 }
 
-fn unknown(what: &str) -> Failure {
+pub(super) fn unknown(what: &str) -> Failure {
     Failure {
         why: format!("nobody knows which {what} it is about"),
         again: false,
@@ -485,6 +507,9 @@ async fn let_agent(task: &Task) -> Outcome {
     };
     if task.record.step == Step::Readiness {
         return readiness::look(task, &place, conversation, unspent).await;
+    }
+    if task.record.step == Step::Try {
+        return try_app::try_it(task, &place, conversation, unspent).await;
     }
     let (end, spent, told) = match task.run_agent(&place, conversation).await {
         Ok(run) => run,
@@ -553,6 +578,7 @@ async fn let_agent(task: &Task) -> Outcome {
         notes,
         has_lost: false,
         new_secrets: Vec::new(),
+        trial_secrets: None,
         noticed: task.noticed(&folder, &end).await,
     }
 }
@@ -656,7 +682,10 @@ impl Task {
             Ok(job) => {
                 let model = job.choice.model.clone();
                 let model = model.map_or(Model::ByProgram, Model::Named);
-                let run = outside.runner.run(&work.id, place, job, self.stop.clone());
+                self.hub.agent_begins(work.id, job.limits.time.as_secs());
+                let tell = |now, news| self.hub.agent_told(work.id, now, news);
+                let stop = self.stop.clone();
+                let run = outside.runner.run(&work.id, place, job, stop, &tell);
                 Ok((run.await, model))
             }
             Err(failure) => Err(failure),
@@ -692,14 +721,23 @@ impl Task {
                 }
                 Err(failure) => failed(failure).into(),
             },
-            Reading::NoWords(points, says) => match outside.folders.tree_of_agent(place).await {
-                Ok(tree) => StepEnd::Done(Yield::OnlyWords { tree, points, says }).into(),
-                Err(failure) => failed(failure).into(),
-            },
+            Reading::NoWords(points, says, words) => {
+                match outside.folders.tree_of_agent(place).await {
+                    Ok(tree) => Heard {
+                        notes: words
+                            .map(|note| (NoteKind::Proof, note))
+                            .into_iter()
+                            .collect(),
+                        ..StepEnd::Done(Yield::OnlyWords { tree, points, says }).into()
+                    },
+                    Err(failure) => failed(failure).into(),
+                }
+            }
             Reading::Plan { text, checks } => Heard {
                 about_checks: checks,
                 ..StepEnd::Done(Yield::Plan(text)).into()
             },
+            Reading::NothingToTidy(why) => StepEnd::Done(Yield::NothingToTidy(why)).into(),
             Reading::Checks(about) => Heard {
                 about_checks: Some(about),
                 // What is left to do shows once this is in the list.
@@ -714,7 +752,7 @@ impl Task {
                         to_know: built.to_know,
                     };
                     let mut notes = about_findings(built.notes);
-                    notes.extend(script.notes(&self.record, end));
+                    notes.extend(script.notes(self.saved.work.id, end).await);
                     Heard {
                         notes,
                         ..StepEnd::Done(result).into()
@@ -725,6 +763,10 @@ impl Task {
             Reading::Reviewed(findings) => Heard {
                 notes: about_findings(findings),
                 ..StepEnd::Done(Yield::Reviewed).into()
+            },
+            Reading::Tried(note) => Heard {
+                notes: about_findings(vec![note]),
+                ..StepEnd::Done(Yield::Tried).into()
             },
             Reading::GaveUp(words) => StepEnd::GaveUp(words).into(),
             Reading::Failed(failure) => failed(failure).into(),
@@ -754,7 +796,7 @@ fn about_findings(notes: Vec<Note>) -> Notes {
     notes.map(|note| (NoteKind::Finding, note)).collect()
 }
 
-pub(super) fn run_notes(step: Uuid, end: &AgentEnd) -> RunNotes {
+pub(in crate::engine) fn run_notes(step: Uuid, end: &AgentEnd) -> RunNotes {
     RunNotes {
         step,
         words: end.words.clone(),
@@ -763,5 +805,6 @@ pub(super) fn run_notes(step: Uuid, end: &AgentEnd) -> RunNotes {
         left_out: end.left_out.clone(),
         about_login: end.about_login.clone(),
         is_memory_open: end.is_memory_open,
+        out_of_memory: end.out_of_memory,
     }
 }

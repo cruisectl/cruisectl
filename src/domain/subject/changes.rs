@@ -21,10 +21,29 @@ pub struct FileChange {
     pub has_odd_path: bool,
     /// Only if it was renamed or copied.
     pub old_path: Option<String>,
+    /// The real one has something that can't be shown.
+    pub has_odd_old_path: bool,
     pub kind: ChangeKind,
     pub added: u32,
     pub removed: u32,
     pub body: ChangeBody,
+}
+
+impl FileChange {
+    /// Whether anybody has counted its lines.
+    pub fn has_sizes(&self) -> bool {
+        let is_unread = matches!(self.body, ChangeBody::TooLarge | ChangeBody::Unreadable);
+        !is_unread || self.added > 0 || self.removed > 0
+    }
+
+    /// How many of its lines have hidden characters, added or not.
+    pub fn lines_with_hidden(&self) -> usize {
+        let ChangeBody::Rows(hunks) = &self.body else {
+            return 0;
+        };
+        let rows = hunks.iter().flat_map(|hunk| &hunk.lines);
+        rows.filter(|row| row.named.is_some()).count()
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

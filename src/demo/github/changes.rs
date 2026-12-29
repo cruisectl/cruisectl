@@ -1,6 +1,12 @@
 //! The changed files of the pull requests.
 
+use uuid::Uuid;
+
 use super::diffs;
+use super::runs::head;
+use super::{MAIN, REPO};
+use crate::domain::folder_changes::{FolderChanges, FolderOwner};
+use crate::domain::put_aside::FirstOf;
 use crate::domain::{ChangeBody, ChangeKind, Changes, FileChange, Pr, Row, RowKind, Sha, Since};
 use crate::github::patch;
 
@@ -55,6 +61,32 @@ pub(super) fn of(pr: &Pr) -> Option<Changes> {
     })
 }
 
+/// What the agent on the rate limit has changed so far. It has no pull request yet.
+pub(super) fn of_folder(owner: FolderOwner) -> Option<FolderChanges> {
+    if owner != FolderOwner::Session(Uuid::from_u128(151)) {
+        return None;
+    }
+    let new = FileChange {
+        kind: ChangeKind::Added,
+        ..file("src/http/limit.rs", diffs::RATE_LIMIT)
+    };
+    Some(FolderChanges {
+        repo: REPO.into(),
+        branch: "PAY-151-rate-limit".into(),
+        from: head(MAIN),
+        changes: Changes {
+            // Made up, as the files are.
+            head: Sha::of_files("8c2f5b7e01d94a63b8e7c5f2a1d06e93b47c8f15"),
+            files: vec![new, file("src/http/mod.rs", diffs::WITH_RATE_LIMIT)],
+            is_cut: false,
+        },
+        left_out: FirstOf {
+            first: Vec::new(),
+            total: 0,
+        },
+    })
+}
+
 /// The file with its known lines where they belong. All others are empty.
 pub(super) fn text_of(pr: &Pr, path: &str) -> Option<String> {
     let files = of(pr)?.files;
@@ -79,6 +111,7 @@ fn without_lines() -> [FileChange; 2] {
     let renamed = FileChange {
         path: "docs/audit.md".into(),
         has_odd_path: false,
+        has_odd_old_path: false,
         old_path: Some("docs/logging.md".into()),
         kind: ChangeKind::Renamed,
         added: 0,
@@ -88,6 +121,7 @@ fn without_lines() -> [FileChange; 2] {
     let large = FileChange {
         path: "Cargo.lock".into(),
         has_odd_path: false,
+        has_odd_old_path: false,
         old_path: None,
         kind: ChangeKind::Modified,
         added: 2617,
@@ -109,6 +143,7 @@ fn file(path: &str, text: &str) -> FileChange {
     FileChange {
         path: path.into(),
         has_odd_path: false,
+        has_odd_old_path: false,
         old_path: None,
         kind: ChangeKind::Modified,
         added: count(RowKind::Added),

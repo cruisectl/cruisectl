@@ -127,6 +127,7 @@ pub fn showing_works(snapshot: Snapshot, works: &[(&str, Phase, Option<Hold>)]) 
         agent: Some("claude".into()),
         phase: *phase,
         step: None,
+        running: None,
         hold: hold.clone(),
         wait: None,
         since: now(),
@@ -142,6 +143,7 @@ pub fn showing_works(snapshot: Snapshot, works: &[(&str, Phase, Option<Hold>)]) 
         puts_back: false,
         left: None,
         conflict: Vec::new(),
+        was_stopped: false,
     };
     Snapshot {
         works: Some((1..).zip(works).map(work).collect()),
@@ -237,6 +239,8 @@ pub const RIGHT: MouseEventKind = MouseEventKind::Down(MouseButton::Right);
 pub fn look_in_demo(at: &Subject) -> Result<Content, PortError> {
     match at {
         Subject::Hints(_) => Ok(Content::Hints(None)),
+        Subject::Split(_) => Ok(Content::Split(None)),
+        Subject::Replies(_) => Ok(Content::Replies(None)),
         at => wait(demo::ports(now()).github.look(at)),
     }
 }
@@ -365,6 +369,15 @@ impl Ui {
         self.mouse(LEFT, self.place_of(text))
     }
 
+    /// Two clicks on the same place, this far apart.
+    pub fn click_again(&mut self, place: (u16, u16), milliseconds: u64) -> Vec<Effect> {
+        let mut effects = self.mouse(LEFT, place);
+        let first = self.clicks * 1000;
+        self.buffer_at(now() + Duration::from_millis(first + 1));
+        effects.extend(self.blind_mouse(LEFT, place, first + milliseconds));
+        effects
+    }
+
     /// Two clicks on the same place, 100 ms apart.
     pub fn double_click(&mut self, text: &str) -> Vec<Effect> {
         let place = self.place_of(text);
@@ -437,6 +450,14 @@ impl Ui {
 
     pub fn text(&self) -> String {
         self.lines().join("\n")
+    }
+
+    /// What lies below the content, from its title on.
+    pub fn below(&self) -> Vec<String> {
+        let lines = self.lines().into_iter();
+        let rows: Vec<_> = lines.skip_while(|line| !line.starts_with('━')).collect();
+        assert!(!rows.is_empty(), "nothing lies below\n{}", self.text());
+        rows
     }
 
     /// The line for messages and the prompt.

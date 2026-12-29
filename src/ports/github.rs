@@ -8,11 +8,12 @@ use async_trait::async_trait;
 use jiff::Timestamp;
 
 use super::{AboutRepo, LoginProblem, NotConnected, PortError};
+use crate::domain::numbers::PrCommits;
 use crate::domain::repo_check::BranchRules;
 use crate::domain::report::{Facts, Unread};
 use crate::domain::{
-    Content, Deed, Evidence, ItemRef, Made, Person, Pr, PrId, PrIssues, Repo, Run, Sha, StoryKey,
-    Subject,
+    Content, Deed, Evidence, ItemRef, Made, Person, Pr, PrId, PrIssues, Repo, RepoRoot, Run, Sha,
+    StoryKey, Subject,
 };
 
 /// A run by its name, so that it can be asked for without a list.
@@ -191,6 +192,11 @@ pub trait GitHub: Send + Sync {
         Err(PortError::Refused("This is not available here.".into()))
     }
 
+    /// What the root of this repo has on its default branch.
+    async fn repo_root(&self, _repo: &str) -> Result<RepoRoot, PortError> {
+        Err(PortError::Refused("This is not available here.".into()))
+    }
+
     /// What this branch asks for before something gets into it. It is an error if GitHub has
     /// no such branch, or no rules at all in the plan of this repo: nobody forgot them then.
     async fn branch_rules(&self, _repo: &str, _branch: &str) -> Result<BranchRules, PortError> {
@@ -200,6 +206,11 @@ pub trait GitHub: Send + Sync {
     /// Whether this person may change the files of this repo. An error doesn't mean no:
     /// GitHub tells it only to those who may do so themselves.
     async fn may_write(&self, _repo: &str, _person: &Person) -> Result<bool, PortError> {
+        Err(PortError::Refused("This is not available here.".into()))
+    }
+
+    /// All commits of a pull request that its base doesn't have, in the order of GitHub.
+    async fn pr_commits(&self, _pr: &PrId) -> Result<PrCommits, PortError> {
         Err(PortError::Refused("This is not available here.".into()))
     }
 
@@ -226,6 +237,11 @@ pub trait GitHub: Send + Sync {
         Err(PortError::Refused("This is not available here.".into()))
     }
 
+    /// Where its pages are, such as `https://github.com`. `None` if nobody knows.
+    fn site(&self) -> Option<String> {
+        None
+    }
+
     /// The user logged in or out, or changed the settings, so the next call needs
     /// the login that is there now.
     fn login_changed(&self) {}
@@ -250,6 +266,12 @@ pub trait GitHub: Send + Sync {
     /// this moment. 0 if the size doesn't matter. This can block just as long.
     fn most_lines(&self, _repo: &str) -> Result<Option<u32>, PortError> {
         Ok(None)
+    }
+
+    /// Whether nobody may read the keys of stories in this repo, as the settings say at this
+    /// moment. This can block just as long.
+    fn hides_key(&self, _repo: &str) -> Result<bool, PortError> {
+        Ok(false)
     }
 }
 

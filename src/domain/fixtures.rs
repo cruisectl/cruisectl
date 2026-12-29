@@ -3,7 +3,7 @@
 use jiff::Timestamp;
 use uuid::Uuid;
 
-use super::work::{Phase, Spent, WorkId, WorkView};
+use super::work::{AgentNow, Phase, Running, Spent, Step, WorkId, WorkView};
 use super::*;
 use crate::domain::samples::{columns, status};
 
@@ -140,6 +140,7 @@ pub fn pr(number: u32) -> Pr {
         open_threads: None,
         resolved: Vec::new(),
         repeats: Vec::new(),
+        had_conflict: false,
         updated: at(1),
     }
 }
@@ -230,6 +231,7 @@ pub fn work(story: &str, phase: Phase, since: i64) -> WorkView {
         agent: Some("claude".into()),
         phase,
         step: None,
+        running: None,
         hold: None,
         wait: None,
         since: at(since),
@@ -245,5 +247,17 @@ pub fn work(story: &str, phase: Phase, since: i64) -> WorkView {
         puts_back: false,
         left: None,
         conflict: Vec::new(),
+        was_stopped: false,
+    }
+}
+
+/// A step that has just begun.
+pub fn running(step: Step) -> Running {
+    Running {
+        step,
+        began: at(1),
+        limit: None,
+        heard: None,
+        agent: AgentNow::default(),
     }
 }

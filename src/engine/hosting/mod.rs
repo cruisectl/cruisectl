@@ -2,8 +2,13 @@
 //! shows them and passes on what the user wants.
 
 mod answers;
+mod branches;
+mod checks;
 mod criteria;
+mod finished;
+mod folder_changes;
 mod folders;
+mod half_merge;
 mod live;
 mod logins;
 mod put_back;
@@ -22,24 +27,37 @@ use tokio::sync::watch;
 use tokio::time::{MissedTickBehavior, interval, sleep};
 use tokio_util::sync::CancellationToken;
 
-pub(super) use self::folders::{AsideFolders, RepoGuides};
-use self::live::Live;
+use self::branches::BranchCodes;
+use self::checks::RepoChecks;
+use self::finished::FinishedLooks;
+pub(super) use self::folders::{
+    AsideFolders, ChangedFolders, FinishedFolders, HalfMerges, RepoGuides,
+};
+use self::live::{Live, SaveSetup, SaveYes};
 pub use self::logins::AgentLogins;
 pub(super) use self::real::settings_in;
+#[cfg(test)]
+pub(super) use self::requests::model_of;
 pub(super) use self::requests::{folders_of, projects_of};
 pub use self::settings::ReadSettings;
 pub(super) use self::settings::Reader;
 use self::shown::view;
+pub(super) use self::sources::hides_key;
 #[cfg(test)]
 pub(super) use self::{answers::Here, shown::view as seen, sources::Now};
 use super::Engine;
 use super::state::State;
 use super::trouble::Source;
-use super::works::{Book, Folders, Outside, Settings, StoreBook, WorkState, Works};
+use super::works::{Book, FolderHands, Outside, Settings, StoreBook, WorkState, Works};
 use crate::agent::StepRunner;
 use crate::config::{Config, Notifications, Sounds};
+use crate::domain::work::WorkView;
 use crate::store::SavedWork;
 
+/// How often the user sees anew how far a step is.
+const BETWEEN_LOOKS: Duration = Duration::from_secs(2);
+/// How often somebody looks whether the clock has jumped.
+const BETWEEN_CLOCKS: Duration = Duration::from_secs(10);
 /// How often the settings are read again, and the logins are looked at.
 const PAUSE: Duration = Duration::from_secs(60);
 /// The longest pause between two tries to check a login.
@@ -48,21 +66,32 @@ const LONGEST_PAUSE: Duration = Duration::from_secs(5 * 60);
 /// The works and what the engine needs for them.
 pub struct Host {
     works: Works,
-    folders: Arc<dyn Folders>,
+    folders: Arc<dyn FolderHands>,
     runner: Arc<dyn StepRunner>,
     logins: Arc<dyn AgentLogins>,
     settings: Reader,
     /// Whether works wait for the settings, or may do so.
     has_waiting: AtomicBool,
-    /// Why no story can be handed over at all.
-    closed: Option<&'static str>,
     /// For agents in terminals. Without it, there are none.
     live: Option<Live>,
+    /// Looks what repos lack. Without it, nobody can ask for that.
+    checks: Option<RepoChecks>,
+    /// Writes into the settings what the user says yes to. Without it, that isn't possible.
+    save_setup: Option<SaveSetup>,
+    /// The same for a yes to an agent.
+    save_yes: Option<SaveYes>,
     /// What was put aside. Without it, nothing ever is.
     aside: Option<Arc<dyn AsideFolders>>,
     /// What the repos tell everybody who works in them. Without it, nobody knows.
     guides: Option<Arc<dyn RepoGuides>>,
+    /// The merges that wait in work folders. Without it, none ever does.
+    merges: Option<Arc<dyn HalfMerges>>,
+    /// The work folders that can go some day. Without it, none ever does.
+    finished: Option<FinishedLooks>,
+    /// What work folders have changed. Without it, there are none.
+    changed: Option<Arc<dyn ChangedFolders>>,
     ending: CancellationToken,
+    codes: BranchCodes,
     /// Whether the logins were looked at since the start.
     is_settled: watch::Sender<bool>,
 }
@@ -77,20 +106,33 @@ impl Host {
             settings: Reader::new(settings),
             // Nobody has looked yet.
             has_waiting: AtomicBool::new(true),
-            closed: None,
             live: None,
+            checks: None,
+            save_setup: None,
+            save_yes: None,
             aside: None,
             guides: None,
+            merges: None,
+            finished: None,
+            changed: None,
             ending: CancellationToken::new(),
+            codes: BranchCodes::default(),
             is_settled: watch::Sender::new(false),
         }
     }
 
-    /// Takes no story, for this reason.
     #[must_use]
-    pub fn closed(self, why: &'static str) -> Self {
+    fn saving_setups(self, save: SaveSetup) -> Self {
         Self {
-            closed: Some(why),
+            save_setup: Some(save),
+            ..self
+        }
+    }
+
+    #[must_use]
+    fn saving_yes(self, save: SaveYes) -> Self {
+        Self {
+            save_yes: Some(save),
             ..self
         }
     }
@@ -115,6 +157,30 @@ impl Host {
     pub(super) fn with_guides(self, guides: Arc<dyn RepoGuides>) -> Self {
         Self {
             guides: Some(guides),
+            ..self
+        }
+    }
+
+    #[must_use]
+    pub(super) fn with_merges(self, merges: Arc<dyn HalfMerges>) -> Self {
+        Self {
+            merges: Some(merges),
+            ..self
+        }
+    }
+
+    #[must_use]
+    pub(super) fn with_finished(self, finished: FinishedLooks) -> Self {
+        Self {
+            finished: Some(finished),
+            ..self
+        }
+    }
+
+    #[must_use]
+    pub(super) fn with_changed(self, changed: Arc<dyn ChangedFolders>) -> Self {
+        Self {
+            changed: Some(changed),
             ..self
         }
     }
@@ -152,8 +218,13 @@ impl Engine {
             tokio::join!(
                 self.look_after_logins(&host),
                 self.drive(&host),
+                self.follow_running(&host),
                 host.folders.clean_up(),
-                self.take_over_left(&host),
+                async {
+                    // What an agent has left can be nowhere else until then.
+                    self.take_over_left(&host).await;
+                    self.look_after_finished(&host).await;
+                },
             )
         };
         host.ending.run_until_cancelled(running).await;
@@ -164,7 +235,12 @@ impl Engine {
     pub(super) async fn close_works(&self) {
         if let Some(host) = self.host() {
             host.ending.cancel();
-            tokio::join!(host.works.close(), host.close_live());
+            let checks = async {
+                if let Some(checks) = &host.checks {
+                    checks.close().await;
+                }
+            };
+            tokio::join!(host.works.close(), host.close_live(), checks);
             self.show_works(&host);
         }
     }
@@ -206,6 +282,29 @@ impl Engine {
             }
             changed.borrow_and_update();
             self.show_works(host);
+        }
+    }
+
+    /// Shows how far the steps are that run. A busy agent tells something many times in a
+    /// second, and nobody can read that.
+    async fn follow_running(&self, host: &Host) {
+        let mut running = host.works.running();
+        let mut clocks = interval(BETWEEN_CLOCKS);
+        clocks.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        loop {
+            tokio::select! {
+                changed = running.changed() => if changed.is_err() {
+                    return;
+                },
+                _ = clocks.tick() => {
+                    // Whatever that moves is a change like any other.
+                    host.works.follow_clock();
+                    continue;
+                }
+            }
+            let now = running.borrow_and_update().clone();
+            self.publish_running(now);
+            sleep(BETWEEN_LOOKS).await;
         }
     }
 
@@ -253,8 +352,15 @@ impl Engine {
             let asks_copilot = host.works.rules_for(&state.saved).copilot;
             view(state, &queue, asks_copilot)
         });
-        let works = Some(works.collect());
+        let mut works: Vec<WorkView> = works.collect();
         self.change_if(|state| {
+            // How far a step is comes by itself, also before the step is seen here. Alone it
+            // is no reason to show all anew.
+            let running = self.subscribe_running();
+            for work in &mut works {
+                work.take_running(&running.borrow());
+            }
+            let works = Some(works);
             let is_new = state.github.set_judged(judged) || state.works != works;
             state.works = works;
             is_new

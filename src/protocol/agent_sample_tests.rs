@@ -11,13 +11,18 @@ fn check_that_the_sample_has_all_variants() {
             | AgentRequest::Start(_)
             | AgentRequest::Resume(_)
             | AgentRequest::ResumeAfterSetup { .. }
-            | AgentRequest::OpenWork(_) => {}
+            | AgentRequest::OpenWork(_)
+            | AgentRequest::LookAtPush(_)
+            | AgentRequest::Push(_)
+            | AgentRequest::Allow(_) => {}
         }
         match answer {
             AgentAnswer::Offer(_)
             | AgentAnswer::Changed(_)
             | AgentAnswer::Started(_)
             | AgentAnswer::OpenWork(_)
+            | AgentAnswer::ToPush(_)
+            | AgentAnswer::Pushed { .. }
             | AgentAnswer::NeedsLogin { .. }
             | AgentAnswer::NeedsFresh { .. }
             | AgentAnswer::NotPrepared { .. }
@@ -34,6 +39,26 @@ fn preparing() -> Preparing {
         files: vec![CopiedFile {
             path: ".env.test".into(),
             may_be_secret: true,
+        }],
+        tries_app: true,
+    }
+}
+
+fn to_allow() -> RepoToAllow {
+    RepoToAllow {
+        repo: "shop/pay".into(),
+        folders: vec!["~/pay".into()],
+        agents: vec![AgentToAllow {
+            id: "opencode".into(),
+            name: "OpenCode".into(),
+            model: Some("ollama/qwen3:8b".into()),
+            why_not: Some("It isn't installed.".into()),
+            loses: vec![LostStories {
+                program: "Claude Code".into(),
+                projects: vec!["PAY".into()],
+            }],
+            leaves_none: vec!["PAY".into()],
+            takes_out: vec!["OPS".into()],
         }],
     }
 }
@@ -56,14 +81,22 @@ fn offer() -> AgentOffer {
             Some(why) => Err(why.into()),
         },
     };
-    let repo = |branch, agents| AgentRepo {
+    let repo = |branch, agents, idea| AgentRepo {
         name: "shop/pay".into(),
+        commits_as: match &branch {
+            Ok(_) => Ok("Alex <alex@example.com>".into()),
+            Err(why) => Err::<String, String>(String::clone(why)),
+        },
         branch,
         agents,
+        since_main: Some("The branch lacks 2 newer commits of main.".into()),
         passed_over: Some("Codex can't start there.".into()),
+        why_first: Some("The title names shop/pay.".into()),
         has_tests: true,
         asks_copilot: true,
         prepare: preparing(),
+        has_servers: true,
+        idea: Some(idea),
     };
     AgentOffer {
         story: key(),
@@ -72,10 +105,20 @@ fn offer() -> AgentOffer {
             repo(
                 Ok("feat/PAY-1-pay-by-card".into()),
                 vec![agent("claude", Some("opus"), None)],
+                SetupIdea::Command(suggested()),
             ),
             repo(
                 Err("That can't be a branch.".into()),
                 vec![agent("copilot", None, Some("Not yet."))],
+                SetupIdea::Unread("You're offline.".into()),
+            ),
+            repo(
+                Err("That can't be a branch.".into()),
+                Vec::new(),
+                SetupIdea::Unfit {
+                    file: ".devcontainer.json".into(),
+                    why: "can't be read".into(),
+                },
             ),
         ],
         instructions: "Build it.".into(),
@@ -88,6 +131,7 @@ fn offer() -> AgentOffer {
             agent: "opencode".into(),
             model: "ollama/qwen3:8b".into(),
             is_here: true,
+            is_elsewhere: false,
             warning: Some("It keeps too little in mind.".into()),
             advice: Some("Choose another model.".into()),
         }],
@@ -95,11 +139,13 @@ fn offer() -> AgentOffer {
             .map(|price| AgentNote {
                 agent: "claude".into(),
                 model: Some("opus".into()),
+                receiver: Some("Anthropic".into()),
                 price,
                 goes_on: true,
                 needs: Some("It needs a key.".into()),
             })
             .into(),
+        to_allow: vec![to_allow()],
     }
 }
 
@@ -114,6 +160,7 @@ pub fn to_engine() -> Vec<ToEngine> {
         instructions: "Build it.".into(),
         task: "# Rules".into(),
         prepare: preparing(),
+        setup: Some(SetupAnswer::Never),
         fresh: Some("The agent before has a commit.".into()),
     };
     let requests = [
@@ -125,6 +172,14 @@ pub fn to_engine() -> Vec<ToEngine> {
             minutes: 15,
         },
         AgentRequest::OpenWork(Uuid::nil()),
+        AgentRequest::LookAtPush(Uuid::nil()),
+        AgentRequest::Push(Box::new(push_order())),
+        AgentRequest::Allow(Box::new(AgentYes {
+            story: key(),
+            seen: to_allow(),
+            agent: "opencode".into(),
+            model: Some("ollama/qwen3:8b".into()),
+        })),
     ];
     let ask = |request| ToEngine::Agent {
         ask: 1,
@@ -149,6 +204,11 @@ pub fn to_ui() -> Vec<ToUi> {
             has_more: true,
             has_repos: true,
         }),
+        AgentAnswer::ToPush(Box::new(to_push())),
+        AgentAnswer::Pushed {
+            branch: "feat/PAY-1-pay-by-card".into(),
+            commits: 21,
+        },
         AgentAnswer::NeedsLogin {
             why: "There is no login.".into(),
             command: "claude auth login".into(),
@@ -164,6 +224,7 @@ pub fn to_ui() -> Vec<ToUi> {
                 is_setup: true,
                 how: TestsEnd::Code(1),
                 output: "1 failed".into(),
+                failed_at: Some(0),
                 blocked: vec!["example.com".into()],
                 is_memory_open: true,
                 at: at(2),

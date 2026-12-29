@@ -76,7 +76,8 @@
 //! - `.gitignore`, though some tools skip what is in it, and templates of GitHub.
 //! - A dependency that behaves differently: a new one, or a newer version that
 //!   checks less. One that is gone or older asks.
-//! - Program code that switches off checks when it runs, `setup.py` for example.
+//! - Program code that switches off checks when it runs, `setup.py` for example, or a build
+//!   script of Rust that isn't called `build.rs`.
 
 mod aliases;
 mod along;
@@ -88,6 +89,7 @@ mod chain;
 mod change;
 mod checks;
 mod choices;
+mod classes;
 mod code;
 mod code_lines;
 mod collector;
@@ -164,9 +166,10 @@ mod tests;
 use std::collections::HashMap;
 
 pub use change::{
-    ChangedLine, ControlFile, Controls, FilePair, Judged, LinePart, Note, NoteKind, Text, WeakId,
-    WeakKind, Weakened, excerpt,
+    ChangedLine, ControlFile, ControlFileNamer, Controls, FilePair, Judged, LinePart, Note,
+    NoteKind, Text, WeakId, WeakKind, Weakened, excerpt,
 };
+pub use classes::classes_around;
 pub use controls::{controls_checks, is_manifest};
 pub use generated::is_generated;
 pub use old_tests::changes_old_tests;

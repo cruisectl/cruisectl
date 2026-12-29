@@ -12,7 +12,7 @@ use crate::agent::program::{Call, Program as _};
 use crate::agent::samples::{CONVERSATION, job};
 use crate::agent::{AgentEnd, Rights, Sign, StepJob};
 use crate::ai::Program;
-use crate::domain::work::{LimitKind, Spent, StepEnd, Yield};
+use crate::domain::work::{Act, AgentNow, Deed, LimitKind, Spent, StepEnd, Yield};
 use crate::pty::AgentHome;
 
 const TOOK: Duration = Duration::from_millis(95_900);
@@ -34,6 +34,13 @@ fn reader() -> StepJob {
             "properties": {"steps": {"type": "array"}},
         })),
         ..writer()
+    }
+}
+
+fn trier() -> StepJob {
+    StepJob {
+        rights: Rights::Try,
+        ..reader()
     }
 }
 
@@ -218,6 +225,15 @@ fn a_reader_gives_its_answer() {
 
     assert_eq!(end.end, StepEnd::Done(Yield::Nothing));
     assert_eq!(end.answer, Some(json!({"steps": ["a"]})));
+    assert_eq!(end.words, "steps:\n- a");
+}
+
+/// Whoever was asked for no form may have a reason to write JSON.
+#[test]
+fn the_words_of_a_writer_stay_as_they_are() {
+    let (_, end) = read(&writer(), &saying(&["{\"steps\": [\"a\"]}"]), Some(0));
+
+    assert_eq!(end.words, "{\"steps\": [\"a\"]}");
 }
 
 #[test]
@@ -263,6 +279,8 @@ fn a_tool_that_should_not_be_there_stops_it() {
         (writer(), "mcp_server_tool"),
         (reader(), "run_shell_command"),
         (reader(), "write_file"),
+        (trier(), "write_file"),
+        (trier(), "replace"),
     ] {
         let (signs, end) = read(&job, &using(tool, &worked), Some(0));
         let is_strange = |sign: &Sign| matches!(sign, Sign::Strange(_));
@@ -277,6 +295,8 @@ fn a_tool_that_should_not_be_there_stops_it() {
     }
     let (_, end) = read(&writer(), &using("write_file", &worked), Some(0));
     assert_eq!(end.end, StepEnd::Done(Yield::Nothing));
+    let (signs, _) = read(&trier(), &using("run_shell_command", &worked), Some(0));
+    assert!(!signs.iter().any(|sign| matches!(sign, Sign::Strange(_))));
 }
 
 /// The model can ask for any name, also for one that isn't there.
@@ -358,12 +378,16 @@ fn a_step_reaches_only_the_service_of_google() {
     let file = "/home/.gemini/ripgreprc";
     assert!(has(&call, "GEMINI_RESTRICTED_MODE", "true"));
     assert!(!has(&call, "RIPGREP_CONFIG_PATH", file));
-    let call = command(&reader(), &AgentHome::new("/home/.gemini".into()))
-        .ok()
-        .expect("a call");
-    assert!(call.input.contains("JSON Schema"));
-    assert!(has(&call, "GEMINI_RESTRICTED_MODE", "true"));
-    assert!(has(&call, "RIPGREP_CONFIG_PATH", file));
+    // The branch could name files that its search then leaves out.
+    for rights in [Rights::Read, Rights::Try] {
+        let job = StepJob { rights, ..reader() };
+        let call = command(&job, &AgentHome::new("/home/.gemini".into()))
+            .ok()
+            .expect("a call");
+        assert!(call.input.contains("JSON Schema"));
+        assert!(has(&call, "GEMINI_RESTRICTED_MODE", "true"));
+        assert!(has(&call, "RIPGREP_CONFIG_PATH", file));
+    }
 }
 
 /// Seen with the real Gemini CLI 0.74.1: `@@` in our words added the file `logo@2x.md`.
@@ -564,5 +588,44 @@ fn odd_events_are_no_end() {
         assert!(!matches!(end(&output).end, StepEnd::Done(_)), "{line}");
         let output = format!("{}{line}\n{}\n", begun(9), last());
         assert_eq!(end(&output).end, StepEnd::Done(Yield::Nothing), "{line}");
+    }
+}
+
+#[test]
+fn it_tells_what_it_does_while_it_runs() {
+    let mut program = Gemini::new(&writer());
+    assert_eq!(program.now(), AgentNow::default());
+    let now = BUILD.lines().map(|line| {
+        program.read(line.as_bytes());
+        let now = program.now();
+        assert_eq!((now.tokens, now.micro_dollars), (None, None));
+        (now.act.expect("it has begun"), now.turns)
+    });
+    let now: Vec<_> = now.collect();
+
+    let expected = [
+        (Act::Thinks, None),
+        (Act::Thinks, None),
+        (Act::Does(Deed::Read), Some(1)),
+        (Act::Thinks, Some(1)),
+        (Act::Does(Deed::Change), Some(2)),
+        (Act::Thinks, Some(2)),
+        (Act::Does(Deed::Run), Some(3)),
+        (Act::Thinks, Some(3)),
+        (Act::Thinks, Some(4)),
+        (Act::Thinks, Some(4)),
+    ];
+    assert_eq!(now, expected);
+    program.read(b"half a line");
+    assert_eq!(program.now().act, None);
+}
+
+/// Else the user would only read that it uses a tool.
+#[test]
+fn every_tool_has_words_for_the_user() {
+    for tool in
+        super::settings::tools(Rights::Write).filter(|tool| *tool != "list_background_processes")
+    {
+        assert_ne!(Deed::of_tool(tool), Deed::Other, "{tool}");
     }
 }

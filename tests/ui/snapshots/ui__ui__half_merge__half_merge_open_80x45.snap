@@ -1,0 +1,49 @@
+---
+source: tests/ui/half_merge.rs
+expression: ui.text()
+---
+ My work / PAY-155  Cache customer lookup                    To Do   5 need you
+────────────────────────────────────────────────────────────────────────────────
+ feat/PAY-155 in shop/billing-api
+ /home/alex/work/feat-PAY-155
+
+ A merge of the main branch waits here. Somebody has to solve its conflicts.
+
+ Undo puts all files back to how they were before the merge, and keeps first
+ what would be gone. If you have sorted out the merge by hand, say so: then
+ cruisectl forgets it and changes no file.
+
+ 2 commits were made since the merge began. An undo takes them from the branch
+ too.
+
+ Changed on both sides  2
+   src/tax.rs
+   src/total.rs
+
+
+
+
+
+━ Please confirm ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ? Count the merge in feat/PAY-155 in shop/billing-api as sorted out?
+
+   This is about /home/alex/work/feat-PAY-155.
+
+   1 file has marks of a conflict:
+   - src/tax.rs
+
+   1 file may lack something of the main branch, and your next commit would
+   take that back:
+   - src/rate.rs (lines)
+
+   1 file isn't committed yet:
+   - src/total.rs
+
+   Then cruisectl forgets the merge and changes no file.
+
+ ❯ Not now                                                                    n
+   Count as sorted out                                                        y
+
+ Up Down Move   Enter Choose   Esc Not now
+
+                                                                synced just now

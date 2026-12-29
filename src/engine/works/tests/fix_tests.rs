@@ -6,7 +6,8 @@ use serde_json::{Value, json};
 use super::review_tests::*;
 use super::reword_tests::rewords_all;
 use super::*;
-use crate::domain::review::{Decision, FindingState};
+use crate::agent::live::HIDDEN_WORDS;
+use crate::domain::review::{Decision, FindingState, LONGEST_COMMENT};
 use crate::domain::samples;
 use crate::domain::{
     Answered, FailedJob, FailedStep, FailedTests, FilePlace, Finding, LineKind, LogLine, Remark,
@@ -86,6 +87,7 @@ pub fn remark(id: &str, text: &str) -> Remark {
         sent: Some(fixtures::at(1)),
         edited: None,
         text: text.into(),
+        named: None,
         is_cut: false,
         answer: None,
         open: true,
@@ -596,6 +598,74 @@ async fn a_comment_that_the_writer_calls_fixed_is_a_question_to_the_reviewer() {
         assert_eq!(earlier[0]["path"], "src/pay.rs");
         assert_eq!(earlier[0]["state"], "the writer says that it is fixed");
     }
+}
+
+/// cruisectl doesn't know this one, so only its form tells.
+#[tokio::test(start_paused = true)]
+async fn what_looks_like_a_login_reaches_no_agent() {
+    let token = samples::token();
+    let both = Turn {
+        adds: "+fix",
+        ..rejects(WHY)
+    };
+    let mut whole = log(100);
+    for line in &mut whole.lines[80..99] {
+        line.text = format!("with {token}");
+    }
+    let plan = Plan {
+        talk: remarked(&format!("Never log {token}.")).talk,
+        failures: BTreeMap::from([(RUN, failure(vec![job_with(1, &whole)]))]),
+        logs: BTreeMap::from([(1, whole)]),
+        ..red()
+    };
+    let mut plans = Turn::plans();
+    plans.answer.as_mut().expect("a plan")["steps"][0] = format!("Send {token}").into();
+    let builds = Turn::builds("+form");
+    let turns = [plans, builds, finds_nothing(), both, says("still_there")];
+    let team = Team::new(turns);
+    team.change_story(|story| story.criteria = vec![format!("Visa {token} works")]);
+    let stage = Stage::with_team(plan, settings(), Some(team));
+    stage.start().await;
+    let id = stage.works.add(new_work(1)).await.expect("add");
+    stage.until_step(id, Step::Review).await;
+    // The end is cut off within the token.
+    let body = format!("{} {token}", "x".repeat(64 * 1024 - 20));
+    stage.world.truth().prs[0].body = body;
+    stage.until_held(id).await;
+
+    let (jobs, order) = (jobs(&stage), fix(&stage).data);
+    assert_eq!(jobs.len(), 5);
+    for job in &jobs {
+        assert!(!job.data.to_string().contains("ghp_"), "{}", job.data);
+        // Else an agent could write the mark into a file.
+        assert!(job.instructions.contains(HIDDEN_WORDS));
+    }
+    let plan = jobs[1].data["plan"].as_str().expect("a plan");
+    assert!(plan.contains("Send (hidden)"), "{plan}");
+    let criteria = json!([{ "number": 1, "text": "Visa (hidden) works" }]);
+    assert_eq!(jobs[2].data["criteria"], criteria);
+    assert_eq!(order["comments"][0]["text"], "Never log (hidden).");
+    let checks = order["failed_checks"].to_string();
+    assert!(checks.contains("with (hidden)"), "{checks}");
+    assert_eq!(jobs[4].data["earlier"][0]["words"], "Never log (hidden).");
+}
+
+/// Half of it would be left, which nobody knows for a login.
+#[tokio::test(start_paused = true)]
+async fn a_comment_is_cut_only_after_its_logins_are_hidden() {
+    let long = "x".repeat(LONGEST_COMMENT - 20);
+    let text = format!("{long} {}", samples::token());
+    let both = Turn {
+        adds: "+fix",
+        ..rejects(WHY)
+    };
+    let turns = [finds_nothing(), both, says("still_there")];
+    let (stage, id) = office_in(remarked(&text), turns).await;
+    stage.until_held(id).await;
+
+    let earlier = &jobs(&stage)[4].data["earlier"][0]["words"];
+    assert!(earlier.to_string().contains("xxx"), "{earlier}");
+    assert!(!earlier.to_string().contains("ghp"), "{earlier}");
 }
 
 #[tokio::test(start_paused = true)]
@@ -1368,4 +1438,21 @@ async fn a_fix_in_a_new_conversation_knows_the_words_of_the_user() {
         anew.data.get("first_orders").is_some(),
         "it never heard them"
     );
+}
+
+/// GitHub shows only the last lines above a comment, and people copy only a part.
+#[tokio::test(start_paused = true)]
+async fn nobody_gets_the_end_of_a_key_that_a_comment_has() {
+    let row = "a1B2".repeat(16);
+    let text = format!("Why?\n{row}\n{row}\nab=\n{}", samples::key_edge("END"));
+    let turns = [finds_nothing(), rejects(WHY), says("still_there")];
+    let (stage, id) = office_in(remarked(&text), turns).await;
+
+    stage.until_held(id).await;
+
+    for data in [&fix(&stage).data, &jobs(&stage)[4].data["earlier"][0]] {
+        let told = data.to_string();
+        assert!(told.contains("Why?"));
+        assert!(!told.contains("a1B2"));
+    }
 }

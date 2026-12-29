@@ -11,9 +11,11 @@ use rusqlite::{Connection, ErrorCode, OpenFlags};
 use super::cache::{ACCOUNT_KIND, META_KIND, of_account};
 use super::commented_prs::COMMENTED_PRS;
 use super::go_back::names_of_copies;
+use super::main_runs::DELETE_MAIN_RUNS;
 use super::repo_rules::REPO_RULES;
 use super::rules::COMMENTS;
 use super::said::{SAID, delete_all};
+use super::setup_answers::DELETE_SETUP_ANSWERS;
 use super::{BUSY_LIMIT, Cached, Store, StoreError, file_error, suffixed};
 use crate::domain::{JiraAccount, Person, Pr, Repo, Run, Sprint, Story};
 use crate::files::{self, remove_if_there};
@@ -180,6 +182,8 @@ impl Store {
         for table in WORDS_OF_GITHUB {
             self.conn.execute(&delete_all(table), [])?;
         }
+        self.conn.execute(DELETE_SETUP_ANSWERS, [])?;
+        self.conn.execute(DELETE_MAIN_RUNS, [])?;
         self.old_github = Some(OldGitHub::Copies);
         let [all, copies] = [OldGitHub::All, OldGitHub::Copies].map(|old| old.note(&self.path));
         match fs::rename(&all, copies) {
@@ -350,6 +354,8 @@ fn delete_kinds(copy: &Path, kinds: Kinds) -> rusqlite::Result<bool> {
         conn.execute(DELETE, BOARD)?;
     }
     conn.execute(DELETE, kinds)?;
+    conn.execute(DELETE_SETUP_ANSWERS, [])?;
+    conn.execute(DELETE_MAIN_RUNS, [])?;
     let of_github = WORDS_OF_GITHUB.iter().filter(|_| kinds == GITHUB);
     for table in SAID.iter().chain(of_github) {
         // Older copies don't have it.

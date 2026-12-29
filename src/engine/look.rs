@@ -1,9 +1,10 @@
 //! What somebody looks at, for as long as they do.
 
 use super::Engine;
+use super::review_story::in_time;
 use super::sync::{Feed, fetch};
 use super::trouble::Source;
-use crate::domain::{Content, Subject};
+use crate::domain::{Content, NewPr, Subject};
 use crate::ports::{LOOK_LIMIT, PortError};
 
 pub(super) const LOGIN_CHANGED: &str = "The login changed meanwhile.";
@@ -37,6 +38,10 @@ impl Engine {
                 let known = self.lock().said_about(pr).map(|saved| saved.told.clone());
                 return Ok(Box::new(Content::Replies(known.map(Box::new))));
             }
+            Subject::Split(pr) => {
+                let known = self.lock().said_about(pr).map(|saved| saved.told.clone());
+                return Ok(Box::new(Content::Split(known.map(Box::new))));
+            }
             Subject::Noticed => {
                 let page = self.noticed_page().await?;
                 return Ok(Box::new(Content::Noticed(Box::new(page))));
@@ -45,15 +50,22 @@ impl Engine {
                 let page = self.rules_page(repo).await?;
                 return Ok(Box::new(Content::Rules(Box::new(page))));
             }
-            Subject::PutAside => {
-                let list = self.put_aside().await?;
-                return Ok(Box::new(Content::PutAside(list)));
+            Subject::Numbers(filter) => {
+                let page = self.numbers_page(filter.clone()).await?;
+                return Ok(Box::new(Content::Numbers(Box::new(page))));
             }
-            Subject::OnlyAside(id) => {
-                let only = self.only_aside(id).await?;
-                return Ok(Box::new(Content::OnlyAside(Box::new(only))));
+            // The demo makes up both.
+            Subject::Repo(repo) if !self.has_made_up_repos() => {
+                let page = self.repo_page(repo).await?;
+                return Ok(Box::new(Content::Repo(Box::new(page))));
+            }
+            Subject::Repos if !self.has_made_up_repos() => {
+                return Ok(Box::new(Content::Repos(self.names_of_repos().await?)));
             }
             _ => {}
+        }
+        if let Some(content) = self.look_into_folders(&at).await? {
+            return Ok(Box::new(content));
         }
         if let Subject::ToReview { story, repo } = at {
             let to = self.story_to_review(story, repo).await?;
@@ -71,6 +83,10 @@ impl Engine {
             let material = self.demo_material(of).await?;
             return Ok(Box::new(Content::Slides(Box::new(material))));
         }
+        self.look_on_github(at).await
+    }
+
+    async fn look_on_github(&self, at: Subject) -> Result<Box<Content>, String> {
         let github = self.ports().github.clone();
         let login = *self.github_logins().borrow();
         let asked = at.clone();
@@ -92,8 +108,33 @@ impl Engine {
                 self.keep_comments(login, pr, &talk);
                 Content::Talk(self.with_reasons(pr, talk).await)
             }
+            (Subject::NewPr { repo, .. }, Content::NewPr(plan)) => {
+                let (github, repo) = (self.ports().github.clone(), repo.clone());
+                let hides_key = in_time(move || github.hides_key(&repo)).await;
+                Content::NewPr(NewPr {
+                    hides_key: hides_key.map_err(|why| why.to_string())?,
+                    ..plan
+                })
+            }
             (_, content) => content,
         }))
+    }
+
+    /// What is in the folders of cruisectl. `None` if it is about something else.
+    async fn look_into_folders(&self, at: &Subject) -> Result<Option<Content>, String> {
+        let content = match at {
+            Subject::PutAside => Content::PutAside(self.put_aside().await?),
+            Subject::OnlyAside(id) => Content::OnlyAside(Box::new(self.only_aside(id).await?)),
+            Subject::HalfMerge(at) => {
+                Content::HalfMerge(self.merge_folder(at).await?.map(Box::new))
+            }
+            // The demo makes them up.
+            Subject::FolderChanges(of) if !self.has_made_up_repos() => {
+                Content::FolderChanges(self.folder_changes(*of).await?.map(Box::new))
+            }
+            _ => return Ok(None),
+        };
+        Ok(Some(content))
     }
 
     /// Asks something that somebody waits for, with this login. The error is for the user.

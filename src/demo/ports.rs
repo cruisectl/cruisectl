@@ -22,9 +22,9 @@ use crate::domain::{
 };
 use crate::ports::{
     Agents, Ask, DemoAgent, Fetched, Found, GitHub, GitHubActivity, GitHubAsk, GitHubFetched,
-    GitHubHands, Jira, JiraData, LostPost, MergedPrs, Moving, NewPost, NewSprint, NotPosted,
-    OpenPost, Place, PortError, Ports, Posted, PrTexts, RankMove, Refusal, Sent, SprintMove,
-    SprintStart, StatusMove, StoryWays, Unplanned, other_login,
+    GitHubHands, Jira, JiraData, LostPost, LostStory, LostStoryFate, MergedPrs, Moving, NewPost,
+    NewSprint, NotPosted, OpenPost, Place, PortError, Ports, Posted, PrTexts, RankMove, Refusal,
+    Sent, SprintMove, SprintStart, StatusMove, StoryMoved, StoryWays, Unplanned, other_login,
 };
 use crate::pty::Launch;
 
@@ -199,8 +199,8 @@ impl Jira for Demo {
         Ok(self.posts().has(lost).then_some(Posted::AsSaid))
     }
 
-    async fn move_story(&self, change: &StatusMove) -> Result<Status, PortError> {
-        move_story(&mut self.lock(), change)
+    async fn move_story(&self, change: &StatusMove) -> Result<StoryMoved, PortError> {
+        move_story(&mut self.lock(), change).map(StoryMoved::to)
     }
 
     async fn story_ways(&self, key: &StoryKey) -> Result<StoryWays, PortError> {
@@ -213,6 +213,7 @@ impl Jira for Demo {
             now,
             statuses: Some(statuses),
             ways: Some(ways),
+            stuck: None,
         })
     }
 
@@ -242,14 +243,9 @@ impl Jira for Demo {
         create::estimate(&mut self.lock(), id, points)
     }
 
-    async fn find_created(
-        &self,
-        _: &str,
-        marks: &[Uuid],
-        _: Timestamp,
-    ) -> Result<Option<(Uuid, Created)>, PortError> {
+    async fn find_created(&self, lost: &LostStory) -> Result<LostStoryFate, PortError> {
         let made = self.made.lock().unwrap_or_else(PoisonError::into_inner);
-        Ok(create::find(&made, marks))
+        Ok(create::find(&made, &lost.marks()).into())
     }
 
     async fn take_back(&self, key: &StoryKey, mark: Uuid, is_sure: bool) -> Result<(), PortError> {
@@ -370,6 +366,10 @@ impl GitHub for Demo {
 
     async fn look(&self, at: &Subject) -> Result<Content, PortError> {
         github::look(at, &self.github())
+    }
+
+    fn site(&self) -> Option<String> {
+        Some("https://github.com".into())
     }
 
     async fn activity(&self, time: Range<Timestamp>) -> Result<GitHubActivity, PortError> {

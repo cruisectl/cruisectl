@@ -225,6 +225,70 @@ async fn a_mistake_in_the_setting_for_branches_does_not_stop_a_story_that_has_on
     stage.stop().await;
 }
 
+/// The form shows it, and the start works it out again.
+#[tokio::test]
+async fn a_story_can_have_a_branch_without_its_key() {
+    for (settings, start, tells) in [
+        ("story_key = false\npublic_story = true", "feat/", true),
+        ("story_key = false", "feat/change-", false),
+        (
+            "story_key = false\npublic_story = true\nbranch = \"agent/{title}\"",
+            "agent/",
+            true,
+        ),
+        (
+            "story_key = false\nbranch = \"agent/{title}\"",
+            "agent/change-",
+            false,
+        ),
+    ] {
+        let mut stage = Stage::new().await;
+        stage.run().await;
+        *stage.settings.lock().expect("no panic") = of_repo(settings);
+        let branch = stage.seen().await.branch;
+        assert!(branch.starts_with(start), "{branch}");
+        // The code is drawn by chance, so the number of the key can be in it too.
+        let (named, code) = branch.rsplit_once('-').expect("a code");
+        assert!(!named.contains("155"), "{branch}");
+        assert_eq!(code.len(), if tells { 4 } else { 8 }, "{branch}");
+        assert!(code.chars().all(|c| c.is_ascii_hexdigit()), "{branch}");
+        assert_eq!(!branch.contains("change-"), tells, "{branch}");
+
+        let outcome = stage.hand_over(&branch).await;
+
+        assert!(matches!(outcome, ActionOutcome::Done(_)), "{outcome:?}");
+        let works = stage.snapshot().works.clone().expect("works");
+        assert_eq!(works[0].branch, branch);
+        stage.stop().await;
+    }
+}
+
+/// It was named before the setting was there.
+#[tokio::test]
+async fn by_itself_an_agent_does_not_go_on_on_a_branch_with_a_key_that_is_left_out() {
+    let mut stage = Stage::new().await;
+    stage.run().await;
+    let id = stage.start().await;
+    stage.engine.terminals().stop(id).expect("runs");
+    stage.until_put_away(id).await;
+    *stage.settings.lock().expect("no panic") = of_repo("story_key = false");
+    let by_itself = async |branch: &str| {
+        stage.fake.now().before = Ok(Some(branch.into()));
+        let offer = stage.look().await;
+        assert_eq!(offer.repos[0].branch, Ok(branch.into()));
+        offer.repos[0].agents[0].by_itself.clone()
+    };
+
+    let why = by_itself(BRANCH).await.expect_err("it has the key");
+    let expected = format!("{BRANCH}, which has the key of the story");
+    assert!(why.contains(&expected), "{why}");
+    // As an engine before this one has named it.
+    assert!(by_itself("feat/change-0a1b2c3d").await.is_ok());
+    let why = by_itself("feat/older-title").await.expect_err("a title");
+    assert!(why.contains("can have the title"), "{why}");
+    stage.stop().await;
+}
+
 /// An older version named it after the story, or the repo was private then. An agent that works
 /// by itself would push that name.
 #[tokio::test]
@@ -455,6 +519,7 @@ impl Stage {
             state,
             since: jiff::Timestamp::now(),
             notes: Vec::new(),
+            open_push: None,
         }
     }
 }

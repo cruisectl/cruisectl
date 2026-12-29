@@ -22,6 +22,8 @@ const LABELS: usize = 16;
 /// Rows of the comment that is answered.
 const MOST_QUOTED: usize = 3;
 const MOST_NOTES: usize = 4;
+/// Columns between two hints, and behind the word for what letters do.
+const GAP: usize = 3;
 /// The text gets at least this many rows.
 const LEAST_TEXT: u16 = 3;
 
@@ -59,11 +61,53 @@ impl PostSheet {
             self.draw_label(frame, rows, theme);
         }
         frame.render_widget(Paragraph::new(notes), below);
-        let hints = self.hints();
+        self.draw_text(frame, text, theme, hits);
+        self.draw_keys(frame, keys, theme, hits);
+    }
+
+    /// What the keys do now, or the command that is typed.
+    fn draw_keys(&self, frame: &mut Frame, area: Rect, theme: Theme, hits: &Hits) {
+        if let Some(command) = &self.command {
+            let limit = usize::from(area.width).saturating_sub(2);
+            let (before, after) = command.text.visible(limit);
+            let line = format!("{}{before}{after}", command.sign);
+            frame.render_widget(Line::raw(line), area);
+            let column = u16::try_from(1 + width(before)).unwrap_or(0);
+            frame.set_cursor_position(Position::new(area.x + column, area.y));
+            return;
+        }
+        let mode = self.mode(theme);
+        let columns = mode.as_ref().map_or(0, |mode| mode.width() + GAP);
+        let start = u16::try_from(columns).unwrap_or(0).min(area.width);
+        let [first, keys] =
+            Layout::horizontal([Constraint::Length(start), Constraint::Min(0)]).areas(area);
+        if let Some(mode) = mode {
+            frame.render_widget(Line::from(mode), first);
+        }
+        let mut hints = self.hints();
+        // Half a hint helps nobody.
+        let mut left = usize::from(keys.width);
+        hints.retain(|hint| {
+            let fits = hint.width() <= left;
+            left = left.saturating_sub(hint.width() + GAP);
+            fits
+        });
         let line: Line = hints.iter().flat_map(|hint| hint.draw(theme)).collect();
         frame.render_widget(line, keys);
         place(hits, keys, &hints);
-        self.draw_text(frame, text, theme, hits);
+    }
+
+    /// Whether letters are text or commands, as above a terminal.
+    fn mode(&self, theme: Theme) -> Option<Span<'static>> {
+        if self.is_time() {
+            return None;
+        }
+        Some(if self.text.is_navigating() {
+            let name = format!("NAVIGATION {}", self.text.unfinished());
+            Span::styled(name.trim_end().to_string(), theme.selected())
+        } else {
+            Span::styled("TYPING", theme.typing())
+        })
     }
 
     /// What is answered, and who will see this.
@@ -93,6 +137,10 @@ impl PostSheet {
         lines.push(Line::styled(fit(&who, columns), style));
         if self.is_time() {
             let text = "The remaining estimate goes down by the same time.";
+            lines.push(Line::styled(fit(text, columns), theme.dim()));
+        }
+        if self.has_report {
+            let text = "Or leave it only in this report. Jira doesn't get it then.";
             lines.push(Line::styled(fit(text, columns), theme.dim()));
         }
         lines
@@ -244,12 +292,19 @@ impl PostSheet {
 
     /// The most important ones first, since the last ones may have no room.
     fn notes(&self, columns: usize, theme: Theme) -> Vec<Line<'static>> {
-        let bad = self.problem.iter().map(|text| (text, theme.danger()));
-        let news = self.page.form.notes.iter().map(|x| (x, theme.warning()));
-        let rows = bad.chain(news).flat_map(|(text, style)| {
-            let rows = text.lines().flat_map(|line| wrap(&clean(line), columns));
-            rows.map(move |row| Line::styled(row, style))
-        });
+        let told = self.told.map(|text| (text, theme.warning()));
+        let bad = self.problem.as_deref();
+        let bad = bad.map(|text| (text, theme.danger()));
+        let news = self.page.form.notes.iter();
+        let news = news.map(|text| (text.as_str(), theme.warning()));
+        let rows = told
+            .into_iter()
+            .chain(bad)
+            .chain(news)
+            .flat_map(|(text, style)| {
+                let rows = text.lines().flat_map(|line| wrap(&clean(line), columns));
+                rows.map(move |row| Line::styled(row, style))
+            });
         rows.take(MOST_NOTES).collect()
     }
 
@@ -268,15 +323,26 @@ impl PostSheet {
         } else {
             ctrl("Ctrl+s", send, 's')
         };
-        let next = Hint::new("Tab", "Next", Target::key(KeyCode::Tab));
-        let close = Hint::new("Esc", "Close", Target::key(KeyCode::Esc));
-        let others = [
-            main,
-            ctrl("Ctrl+e", "Editor", 'e'),
-            close,
-            ctrl("Ctrl+x", "Throw away", 'x'),
-        ];
+        let key = |keys: &str, what, code| Hint::new(keys, what, Target::key(code));
+        let next = key("Tab", "Next", KeyCode::Tab);
+        let ends_typing = !self.text.is_navigating() && self.can_navigate();
+        let close = if ends_typing { "Stop typing" } else { "Close" };
+        let close = key("Esc", close, KeyCode::Esc);
+        let editor = ctrl("Ctrl+e", "Editor", 'e');
+        let away = ctrl("Ctrl+x", "Throw away", 'x');
         let next = self.is_time().then_some(next);
+        let others = if self.has_report {
+            // The last one is cut off first, and here the text matters least.
+            vec![main, ctrl("Ctrl+o", "Only here", 'o'), close, away, editor]
+        } else if self.text.is_navigating() {
+            let write = key("i", "Type", KeyCode::Char('i'));
+            let undo = key("u", "Undo", KeyCode::Char('u'));
+            vec![write, main, close, undo, editor, away]
+        } else if self.is_time() {
+            vec![main, editor, close, away]
+        } else {
+            vec![main, close, editor, away]
+        };
         next.into_iter().chain(others).collect()
     }
 }

@@ -1,7 +1,5 @@
 //! What the engine tells the user.
 
-use std::slice;
-
 use crate::clean::{clean, cut_after};
 use crate::domain::{StoryKey, StoryService};
 use crate::ports::{PortError, Refusal};
@@ -12,6 +10,10 @@ pub const OFFLINE: &str = "You're offline. Nothing was changed. Check your conne
 /// The same in a form, where no key syncs.
 pub const OFFLINE_IN_FORM: &str = "You're offline, so nothing was sent. Check your connection. \
     cruisectl looks for Jira by itself, so try again in a moment.";
+/// Longer than what the screen says all the time without a connection, or the key would
+/// seem to do nothing.
+const OFFLINE_NO_FORM: &str = "The form needs Jira, but you're offline. Check your connection \
+    and try again.";
 pub const NOTHING_TO_UNDO: &str = "Nothing to undo.";
 pub const UNDO_GONE: &str = "This change can't be undone any more. Nothing was undone. If you \
     still want that, change it back yourself.";
@@ -54,21 +56,18 @@ pub fn who(keys: &[StoryKey]) -> String {
 
 /// Where these stories are. One change is only about those of one service.
 pub fn service_of(keys: &[StoryKey]) -> StoryService {
-    match keys.first().and_then(StoryKey::issue) {
-        Some(_) => StoryService::GitHub,
-        None => StoryService::Jira,
-    }
+    keys.first().map_or(StoryService::Jira, StoryKey::service)
 }
 
 /// The engine has the newest board already, so another sync doesn't bring the story back.
 pub fn missing(key: &StoryKey) -> String {
-    let next = service_of(slice::from_ref(key)).says("Look for it in Jira.");
+    let next = key.service().says("Look for it in Jira.");
     format!("Can't find {key} on your board. {next}")
 }
 
 /// The same for an undo, which is gone after that.
 pub fn missing_for_undo(key: &StoryKey) -> String {
-    let next = service_of(slice::from_ref(key)).says("Look for it in Jira.");
+    let next = key.service().says("Look for it in Jira.");
     format!("Can't find {key} on your board any more, so this can't be undone. {next}")
 }
 
@@ -258,6 +257,16 @@ pub fn try_again(why: String) -> String {
     }
 }
 
+/// Why the form for a story, a comment or time didn't open.
+pub fn not_opened(service: StoryService, why: &PortError) -> String {
+    match why {
+        PortError::Offline => service.says(OFFLINE_NO_FORM),
+        // It is about this text alone, so nothing on the screen says it yet.
+        PortError::Refused(why) | PortError::Never(why) => why.clone(),
+        why => format!("The form didn't open. {why}"),
+    }
+}
+
 /// For a change that must not be sent without its log entry.
 pub fn not_logged(why: &str) -> String {
     not_logged_for(StoryService::Jira, why)
@@ -272,6 +281,19 @@ pub fn not_logged_for(service: StoryService, why: &str) -> String {
 pub fn moved_on(done: &str, place: &str) -> String {
     let done = done.trim_end_matches('.');
     one_line(&format!("{done}, but it is now in {place}."))
+}
+
+pub fn still_closed(done: &str, key: &StoryKey) -> String {
+    one_line(&format!(
+        "{done} {key} is still closed on GitHub. Reopen it there if it isn't done."
+    ))
+}
+
+/// If nobody knows for sure what became of it after the move.
+pub fn was_closed(done: &str, key: &StoryKey) -> String {
+    one_line(&format!(
+        "{done} {key} was closed on GitHub just before. Look there whether it still is."
+    ))
 }
 
 pub fn unchanged(why: &str) -> String {

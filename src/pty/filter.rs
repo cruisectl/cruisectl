@@ -3,9 +3,10 @@
 //!
 //! - The keyrings of the kernel: every child inherits the one of its session.
 //! - Unix sockets: a read-only folder doesn't stop anybody from talking to a
-//!   socket in it, and abstract ones belong to the network. So no program can
-//!   make one. Pairs stay, since many programs talk to their children that way,
-//!   but not those for single messages: they can be pointed at other sockets.
+//!   socket in it. So no program can make one, unless the kernel keeps those of
+//!   others out of reach, see [`own_sockets`](super::own_sockets). Pairs stay, since
+//!   many programs talk to their children that way, but not those for single
+//!   messages: they can be pointed at other sockets.
 //! - All other kinds of sockets that the network doesn't need, such as those for
 //!   virtual machines, Bluetooth and the ciphers of the kernel.
 //! - `io_uring`, which makes sockets without a system call.
@@ -83,40 +84,53 @@ const MISSING: u32 = 0x0005_0026;
 const UNSUPPORTED: u32 = 0x0005_0061;
 
 /// The filter, step by step.
-const LENGTH: usize = 24;
+const LENGTH: usize = 25;
 /// Steps to jump to.
 const SOCKET: usize = 11;
-const PAIR: usize = 15;
-const ALLOWS: usize = 21;
-const MISSES: usize = 22;
-const REFUSES: usize = 23;
+const PAIR: usize = 16;
+const ALLOWS: usize = 22;
+const MISSES: usize = 23;
+const REFUSES: usize = 24;
 
 /// One step: the code, how many steps to skip if it is true and if not, and the
 /// value.
 type Step = (u16, u8, u8, u32);
 
-/// It has no name on the disk, so nobody can change it and nothing is left.
-static FILE: Mutex<Option<File>> = Mutex::new(None);
+/// Whether programs can make Unix sockets.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum UnixSockets {
+    /// Only if something else keeps those of others out of reach.
+    Open,
+    Closed,
+}
+
+/// They have no name on the disk, so nobody can change them and nothing is left.
+static OPEN: Mutex<Option<File>> = Mutex::new(None);
+static CLOSED: Mutex<Option<File>> = Mutex::new(None);
 
 /// The path of a file with the filter, for as long as this process lives.
 /// `None` on an unknown processor.
-pub(super) fn filter() -> io::Result<Option<PathBuf>> {
+pub(super) fn filter(sockets: UnixSockets) -> io::Result<Option<PathBuf>> {
     let Some(processor) = PROCESSOR else {
         return Ok(None);
     };
-    let mut known = FILE.lock().unwrap_or_else(PoisonError::into_inner);
+    let known = match sockets {
+        UnixSockets::Open => &OPEN,
+        UnixSockets::Closed => &CLOSED,
+    };
+    let mut known = known.lock().unwrap_or_else(PoisonError::into_inner);
     let file = match known.take() {
         Some(file) => file,
-        None => write(processor)?,
+        None => write(processor, sockets)?,
     };
     let number = known.insert(file).as_raw_fd();
     let path = format!("/proc/{}/fd/{number}", std::process::id());
     Ok(Some(path.into()))
 }
 
-fn write(processor: Processor) -> io::Result<File> {
+fn write(processor: Processor, sockets: UnixSockets) -> io::Result<File> {
     let mut file = tempfile::tempfile()?;
-    for (code, yes, no, value) in steps(processor) {
+    for (code, yes, no, value) in steps(processor, sockets) {
         file.write_all(&code.to_ne_bytes())?;
         file.write_all(&[yes, no])?;
         file.write_all(&value.to_ne_bytes())?;
@@ -124,8 +138,12 @@ fn write(processor: Processor) -> io::Result<File> {
     Ok(file)
 }
 
-fn steps(processor: Processor) -> [Step; LENGTH] {
+fn steps(processor: Processor, sockets: UnixSockets) -> [Step; LENGTH] {
     let [first, second, third] = processor.keys;
+    let (alone, message) = match sockets {
+        UnixSockets::Open => (ALLOWS, ALLOWS),
+        UnixSockets::Closed => (REFUSES, REFUSES),
+    };
     let steps = [
         // Programs for another processor, also the older 32-bit one, use other
         // numbers. They get nothing.
@@ -143,13 +161,14 @@ fn steps(processor: Processor) -> [Step; LENGTH] {
         (LOAD, 12, 12, FIRST),
         (IS_EQUAL, ALLOWS, 13, NETWORK[0]),
         (IS_EQUAL, ALLOWS, 14, NETWORK[1]),
-        (IS_EQUAL, ALLOWS, REFUSES, NETWORK[2]),
-        (LOAD, 16, 16, FIRST),
-        (IS_EQUAL, 17, REFUSES, UNIX),
-        (LOAD, 18, 18, SECOND),
-        (AND, 19, 19, TYPE),
-        (IS_EQUAL, REFUSES, 20, MESSAGES[0]),
-        (IS_EQUAL, REFUSES, ALLOWS, MESSAGES[1]),
+        (IS_EQUAL, ALLOWS, 15, NETWORK[2]),
+        (IS_EQUAL, alone, REFUSES, UNIX),
+        (LOAD, 17, 17, FIRST),
+        (IS_EQUAL, 18, REFUSES, UNIX),
+        (LOAD, 19, 19, SECOND),
+        (AND, 20, 20, TYPE),
+        (IS_EQUAL, message, 21, MESSAGES[0]),
+        (IS_EQUAL, message, ALLOWS, MESSAGES[1]),
         (RETURN, LENGTH, LENGTH, ALLOW),
         (RETURN, LENGTH, LENGTH, MISSING),
         (RETURN, LENGTH, LENGTH, UNSUPPORTED),
@@ -170,9 +189,14 @@ mod tests {
     use super::*;
 
     /// Does what the kernel does with the filter.
-    fn answer(processor: Processor, name: u32, number: u32, arguments: [u64; 2]) -> u32 {
+    fn answer(
+        (processor, sockets): (Processor, UnixSockets),
+        name: u32,
+        number: u32,
+        arguments: [u64; 2],
+    ) -> u32 {
         let low = |value: u64| u32::try_from(value & 0xffff_ffff).expect("32 bits");
-        let (steps, mut place, mut held) = (steps(processor), 0, 0);
+        let (steps, mut place, mut held) = (steps(processor, sockets), 0, 0);
         loop {
             let (code, yes, no, value) = steps[place];
             place += 1;
@@ -201,34 +225,51 @@ mod tests {
     }
 
     #[test]
+    fn each_kind_of_sandbox_gets_a_filter_of_its_own() {
+        let filters = [UnixSockets::Closed, UnixSockets::Open].map(|it| filter(it).expect("write"));
+        assert!(filters[0].is_none() || filters[0] != filters[1]);
+    }
+
+    #[test]
     fn it_refuses_the_right_calls_on_each_processor() {
         const HIGH: u64 = 0xdead_beef_0000_0000;
         const FLAGS: u64 = 0o2_004_000;
-        for one in [X86_64, AARCH64] {
-            let ask = |number, arguments| answer(one, one.name, number, arguments);
+        let all = [X86_64, AARCH64].into_iter();
+        let all = all.flat_map(|one| [(one, UnixSockets::Open), (one, UnixSockets::Closed)]);
+        for (one, sockets) in all {
+            let ask = |number, arguments| answer((one, sockets), one.name, number, arguments);
+            let unix = match sockets {
+                UnixSockets::Open => ALLOW,
+                UnixSockets::Closed => UNSUPPORTED,
+            };
             for number in one.keys.into_iter().chain([IO_URING_SETUP]) {
                 assert_eq!(ask(number, [2, 1]), MISSING);
             }
-            // Unknown, Unix, packets, TIPC, Bluetooth, the kernel's ciphers, and
-            // virtual machines.
-            for kind in [0, 1, 1 | HIGH, 17, 30, 31, 38, 40, 200] {
+            for kind in [1, 1 | HIGH] {
+                assert_eq!(ask(one.socket, [kind, 1]), unix);
+            }
+            // Unknown, packets, TIPC, Bluetooth, the kernel's ciphers, and virtual
+            // machines.
+            for kind in [0, 17, 30, 31, 38, 40, 200] {
                 assert_eq!(ask(one.socket, [kind, 1]), UNSUPPORTED);
             }
             for kind in [2, 10, 16, 2 | HIGH] {
                 assert_eq!(ask(one.socket, [kind, 1]), ALLOW);
             }
             for kind in [2, 3, 2 | FLAGS, 2 | HIGH] {
-                assert_eq!(ask(one.socketpair, [1, kind]), UNSUPPORTED);
+                assert_eq!(ask(one.socketpair, [1, kind]), unix);
             }
             for kind in [1, 5, 1 | FLAGS] {
                 assert_eq!(ask(one.socketpair, [1, kind]), ALLOW);
             }
-            assert_eq!(ask(one.socketpair, [30, 1]), UNSUPPORTED);
+            for kind in [1, 2] {
+                assert_eq!(ask(one.socketpair, [30, kind]), UNSUPPORTED);
+            }
             assert_eq!(ask(0, [1, 2]), ALLOW);
             assert_eq!(ask(one.socket | SECOND_NUMBERS, [1, 1]), MISSING);
             // The names of the 32-bit processors, where 102 is `socketcall`.
             for name in [0x4000_0003, 0x4000_0028] {
-                assert_eq!(answer(one, name, 102, [1, 1]), MISSING);
+                assert_eq!(answer((one, sockets), name, 102, [1, 1]), MISSING);
             }
         }
     }

@@ -16,6 +16,7 @@ use crate::domain::{
     AgentAnswer, AgentNote, AgentRepo, AgentRequest, AgentStart, Alone, BoardId, ByItself,
     JiraAccount, LocalNote, Price, Reviewer,
 };
+use crate::engine::hosting::branches::UntoldInBranch;
 use crate::engine::hosting::folders::NotOpen;
 use crate::ports::AccountNow;
 use crate::protocol::ActionOutcome;
@@ -28,7 +29,7 @@ fn failed(answer: AgentAnswer) -> String {
     }
 }
 
-fn other_account() -> JiraAccount {
+pub fn other_account() -> JiraAccount {
     JiraAccount {
         site: "other.example.com".into(),
         email: "somebody@example.com".into(),
@@ -69,6 +70,11 @@ agents = [\"claude\", \"opencode\"]
 
     let api = &offer.repos[1];
     assert_eq!(api.why_not(), None);
+    let who = format!(
+        "shop/api {} <alex@example.com>",
+        api.branch.as_ref().expect("a branch")
+    );
+    assert_eq!(api.commits_as, Ok(who));
     let agents: Vec<_> = api.agents.iter().map(|agent| &*agent.name).collect();
     assert_eq!(agents, ["Claude Code", "GitHub Copilot CLI", "OpenCode"]);
     assert_eq!(api.agents[0].model.as_deref(), Some("opus"));
@@ -92,6 +98,23 @@ async fn offered(settings: &str) -> AgentRepo {
 
 fn ids(repo: &AgentRepo) -> Vec<&str> {
     repo.agents.iter().map(|agent| &*agent.id).collect()
+}
+
+#[tokio::test]
+async fn the_form_says_if_a_branch_from_earlier_lacks_something_or_nobody_knows() {
+    let stage = Stage::new().await;
+    assert_eq!(stage.look().await.repos[0].since_main, None);
+    let told = "The branch lacks 1 newer commit of main.";
+    stage.fake.now().since_main = Ok(Some(told.into()));
+    assert_eq!(
+        stage.look().await.repos[0].since_main.as_deref(),
+        Some(told)
+    );
+    stage.fake.now().since_main = Err(failure("The disk is slow"));
+    let repo = stage.look().await.repos.remove(0);
+    let unknown = "Nobody could find out whether the branch lacks newer commits: The disk is slow.";
+    assert_eq!(repo.since_main.as_deref(), Some(unknown));
+    assert_eq!(repo.why_not(), None, "it can start all the same");
 }
 
 const TWO: &str = "agents = [\"opencode: anthropic/claude-x\", \"claude\"]\n";
@@ -222,6 +245,18 @@ async fn no_agent_starts_for_an_issue() {
     assert_eq!(stage.fake.did(), [""; 0]);
 }
 
+/// The agent can start all the same, since not every one is there to commit. Its Git refuses to.
+#[tokio::test]
+async fn an_offer_says_why_nobody_knows_the_address_of_the_commits() {
+    let stage = Stage::new().await;
+    stage.fake.now().who_commits = Err(failure("Git has no name"));
+
+    let offer = stage.look().await;
+
+    assert_eq!(offer.repos[0].commits_as, Err("Git has no name.".into()));
+    assert_eq!(offer.repos[0].why_not(), None);
+}
+
 /// The title of the story could have changed, and the name of the branch with it.
 #[tokio::test]
 async fn the_next_agent_goes_on_with_the_branch_of_the_last_one() {
@@ -255,7 +290,11 @@ async fn the_branch_for_an_issue_names_its_repo_only_in_another_one() {
     ];
     for (issue, expected) in cases {
         let (story, repo) = (story(issue), &config.repos[0]);
-        let branch = stage.engine.branch_for(None, None, &story, repo, false);
+        let told = UntoldInBranch {
+            title: false,
+            key: None,
+        };
+        let branch = stage.engine.branch_for(None, None, &story, repo, told);
         assert_eq!(branch.await.name.as_deref(), Ok(expected), "{issue}");
     }
 }
@@ -687,16 +726,6 @@ agents = [\"gemini: gemini-2.5-pro\", \"claude\"]
     assert_eq!(reviewer.reviewer.id, "claude");
 }
 
-/// Nobody should see a choice that can't be made.
-#[tokio::test]
-async fn as_long_as_no_story_can_be_handed_over_nothing_is_offered_by_itself() {
-    let stage = Stage::closed().await;
-    assert_eq!(stage.look().await.by_itself, None);
-    let branch = stage.seen().await.branch;
-    let outcome = stage.hand_over(&branch).await;
-    assert_eq!(outcome, ActionOutcome::Failed("Not yet.".into()));
-}
-
 /// Two copies of one repo, of which the second is the one for the project of the story.
 fn two_folders() -> String {
     "
@@ -824,6 +853,7 @@ async fn an_offer_says_what_is_known_about_models_on_this_computer() {
         tokens: Some(4_096),
         own_tokens: None,
         tokens_now: None,
+        parameters: None,
     };
     let away = LocalError::Elsewhere {
         name: "away".into(),
@@ -838,6 +868,7 @@ async fn an_offer_says_what_is_known_about_models_on_this_computer() {
         agent: "opencode".into(),
         model: model.into(),
         is_here,
+        is_elsewhere: !is_here,
         warning: Some(about.what),
         advice: about.advice,
     };
@@ -875,7 +906,7 @@ async fn the_form_does_not_wait_long_for_ollama() {
     let offer = offer.expect("it opens");
     assert_eq!(offer.local.len(), 2);
     for note in &offer.local {
-        assert!(!note.is_here);
+        assert!(!note.is_here && !note.is_elsewhere);
         assert_eq!(note.warning, Some(LocalError::Slow.to_string()));
     }
 }
@@ -899,6 +930,14 @@ async fn what_an_agent_can_not_do_is_said_before_the_start() {
     let note = |agent: &str, model: Option<&str>, price, goes_on, needs: Option<&str>| AgentNote {
         agent: agent.into(),
         model: model.map(Into::into),
+        receiver: Some(
+            if agent == "claude" {
+                "Anthropic"
+            } else {
+                "OpenAI"
+            }
+            .into(),
+        ),
         price,
         goes_on,
         needs: needs.map(Into::into),

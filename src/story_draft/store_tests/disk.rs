@@ -6,6 +6,9 @@ use std::io::{self, Write as _};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use super::*;
+use crate::domain::StoryKey;
+use crate::domain::noticed::NoticedId;
+use crate::domain::noticed::NoticedPart;
 
 pub(super) type Write = fn(&mut File, &[u8]) -> io::Result<()>;
 pub(super) type Rename = fn(&Path, &Path) -> io::Result<()>;
@@ -198,4 +201,39 @@ fn a_draft_over_4_mb_is_refused_before_it_is_written() {
     assert_eq!(all(&store), std::slice::from_ref(&old));
     let nearly = save(&store, &with_text(&old, &"a".repeat((4 << 20) - 9_000)));
     assert_eq!(all(&store), [nearly]);
+}
+
+/// An older cruisectl would drop the notes of a draft, and nobody would link its story.
+#[test]
+fn older_versions_leave_new_drafts_alone_and_theirs_are_still_read() {
+    let part = NoticedPart {
+        notes: vec![NoticedId {
+            step: Uuid::from_u128(1),
+            nth: 2,
+        }],
+        stories: vec![StoryKey("PAY-142".into())],
+    };
+    for account in [None, Some(account()), Some(account_on_github())] {
+        let home = Home::new();
+        let store = home.store("work");
+        let of_note = Draft {
+            account,
+            noticed: Some(part.clone()),
+            ..draft("a")
+        };
+        save(&store, &of_note);
+        let path = store.folder.join(format!("{}.json", of_note.id));
+        let file = fs::read(&path).expect("read");
+        let mut file: Value = serde_json::from_slice(&file).expect("JSON");
+        assert_eq!(file["version"], 6);
+        assert_eq!(all(&store)[0].noticed, Some(part.clone()));
+
+        for older in [3, 4] {
+            file["version"] = json!(older);
+            let draft = file["draft"].as_object_mut().expect("a draft");
+            draft.remove("noticed");
+            fs::write(&path, file.to_string()).expect("write");
+            assert_eq!(all(&store)[0].noticed, None);
+        }
+    }
 }

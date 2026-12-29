@@ -5,11 +5,12 @@ use serde_json::json;
 
 use super::consent::consent;
 use super::hints::{
-    after_an_upgrade, delete_copy, done, elsewhere, failed, here, on_disk, repo, runs_at,
+    after_an_upgrade, delete_copy, done, elsewhere, failed, here, moves, on_disk, only_codex_for,
+    repo, runs_at,
 };
 use super::*;
 use crate::cli::Service;
-use crate::domain::replies::{Proposed, Replies, ReplyGap};
+use crate::domain::replies::{Proposed, PutReplyAway, Replies, ReplyGap};
 use crate::domain::{
     Content, KnownReplies, Link, Person, PrId, PrState, Remark, RemarkId, RemarkKind, Subject,
     Talk, Thread, ThreadId, ThreadKind, ThreadRights,
@@ -56,6 +57,7 @@ fn remark(id: &str, text: &str) -> Remark {
         edited: None,
         edited_by: None,
         text: text.into(),
+        named: None,
         is_cut: false,
         answer: None,
         by_agent: false,
@@ -257,6 +259,30 @@ async fn comments_go_to_no_ai_service_after_a_promise() {
     }
 }
 
+/// The AI gets the comments and the text beside them.
+#[tokio::test(start_paused = true)]
+async fn each_issue_in_the_comments_counts() {
+    for (text, comment, handed) in [
+        ("As in `shop/ops#4`", COMMENT, "shop/ops#4"),
+        ("", "As in **shop/ops**#4?", "shop/ops#4"),
+        ("", "As in #4?", "shop/billing-api#4"),
+    ] {
+        let a = commented().await;
+        a.has_text(text);
+        a.w.t.fake.tell_talk(Ok(talk(vec![remark("1", comment)])));
+        a.hands_over(handed, |saved| {
+            saved.work.pr = None;
+            saved.beside.only_here = true;
+        });
+
+        let why = failed(a.prepares().await);
+
+        let told = format!("When you handed over {handed}");
+        assert!(why.contains(&told), "{why}");
+        assert!(a.sent().is_empty());
+    }
+}
+
 /// The pull request names this issue of a repo that no entry in the settings names, and one
 /// of them allows only models on this computer.
 async fn author_beside_a_local_repo(issue: &StoryKey, link: Link) -> Author {
@@ -420,6 +446,70 @@ async fn the_same_comments_are_paid_for_once() {
     assert_eq!(a.sent().len(), 2);
 }
 
+/// The only draft, put away or brought back.
+async fn put_away(a: &Author, is_away: bool) -> PutReplyAway {
+    let known = a.prepared().await.expect("answers");
+    let draft = &known.said.proposals[0];
+    PutReplyAway {
+        pr: pr(),
+        thread: draft.thread().clone(),
+        what: draft.what.clone(),
+        is_away,
+    }
+}
+
+async fn is_away(a: &Author) -> bool {
+    a.prepared().await.expect("answers").said.proposals[0].is_away
+}
+
+fn turn(wish: PutReplyAway) -> AiRequest {
+    AiRequest::PutReplyAway(Box::new(wish))
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_rejected_draft_stays_away() {
+    let a = commented().await;
+    a.prepares().await;
+    let before = a.prepared().await;
+
+    assert_eq!(a.ask(turn(put_away(&a, true).await)).await, done(""));
+
+    assert!(is_away(&a).await);
+    // The same question again costs nothing and doesn't bring it back.
+    assert_eq!(a.prepares().await, done(KNOWN));
+    assert!(is_away(&a).await);
+    let a = a.restarted().await;
+    a.has_text("Adds three attempts.");
+    assert!(is_away(&a).await);
+
+    assert_eq!(a.ask(turn(put_away(&a, false).await)).await, done(""));
+    assert_eq!(a.prepared().await, before);
+    assert_eq!(a.sent().len(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_draft_that_has_changed_meanwhile_is_not_put_away() {
+    let a = commented().await;
+    a.prepares().await;
+    let wish = put_away(&a, true).await;
+    let mut other_words = wish.clone();
+    other_words.what = Proposed::Reply("Something else.".into());
+    let mut other_thread = wish.clone();
+    other_thread.thread = ThreadId("PRRT_8".into());
+    let mut of_another = wish;
+    of_another.pr.number = 1;
+
+    for wish in [other_words, other_thread, of_another] {
+        let why = failed(a.ask(turn(wish)).await);
+        assert_eq!(
+            why,
+            "These answers have changed meanwhile. Look at them again."
+        );
+    }
+
+    assert!(!is_away(&a).await);
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_talk_that_could_not_be_read_asks_nothing() {
     let a = commented().await;
@@ -510,12 +600,16 @@ async fn comments_that_could_not_be_read_are_not_taken_for_none() {
 
 /// Nothing of Jira may get into a public answer.
 #[tokio::test(start_paused = true)]
-async fn the_story_is_neither_read_nor_sent() {
+async fn nothing_of_the_story_is_sent() {
     let a = commented().await;
-    a.w.t.fake.on_story(failing(PortError::Offline));
+    *a.w.t.fake.reworded.lock().expect("lock") = |story| {
+        story.title = "Confidential plan".into();
+        story.criteria = vec!["Confidential plan".into()];
+    };
     assert_eq!(a.prepares().await, done(PREPARED));
+    let sent = a.sent()[0].to_string();
     let title = a.w.t.story(STORY).title;
-    assert!(!a.sent()[0].to_string().contains(&title));
+    assert!(!sent.contains(&title) && !sent.contains("Confidential"));
 }
 
 #[tokio::test(start_paused = true)]
@@ -629,4 +723,39 @@ async fn a_saved_draft_is_not_written_again() {
 
     a.w.t.engine.saved().await;
     assert_eq!(store.said::<Replies>().expect("answers").items, [other]);
+}
+
+/// The AI doesn't get the story, but the code belongs to it.
+#[tokio::test(start_paused = true)]
+async fn the_limits_of_a_story_that_moved_count_for_answers_too() {
+    // The board has it, or no story of its old project any more, or wasn't read yet.
+    let boards: [fn(&mut State); 3] = [
+        |_| {},
+        |state| state.board.stories.clear(),
+        State::empty_board,
+    ];
+    for board in boards {
+        let a = author_with_comment(&only_codex_for("OPS")).await;
+        a.agree_to("Replies");
+        a.w.t.engine.change(board);
+        moves(&a, STORY, "OPS-9");
+
+        let why = failed(a.prepares().await);
+
+        assert!(why.contains("stories of OPS"), "{why}");
+        assert!(a.sent().is_empty());
+    }
+}
+
+/// Then nobody knows whose limits count.
+#[tokio::test(start_paused = true)]
+async fn no_answers_are_prepared_if_the_story_can_not_be_read() {
+    let a = commented().await;
+    a.w.t.fake.on_story(after(60));
+
+    let why = failed(a.prepares().await);
+
+    assert!(why.starts_with("PAY-142 can be the story of "), "{why}");
+    assert!(why.contains("nothing was sent"), "{why}");
+    assert!(a.sent().is_empty());
 }

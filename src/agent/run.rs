@@ -17,15 +17,17 @@ use super::follow::{Cut, Followed, follow};
 use super::home::{HomeError, is_conversation_gone, login_command};
 use super::leak::Seen;
 use super::lines::Lines;
+use super::memory::out_of_memory;
 use super::owner::{self, Registry};
 use super::passed::without_codes;
+use super::program::Program;
 use super::refusal::Refusal;
 use super::watch::{Limit, Watch};
 use super::words::Words;
-use super::{AgentEnd, AgentPlace, Sign, StepJob, StepRunner};
+use super::{AgentEnd, AgentPlace, News, Rights, Sign, StepJob, StepRunner, Tell};
 use crate::ai;
 use crate::ai::local::OLLAMA_PORT;
-use crate::domain::work::{LimitKind, StepEnd, WorkId};
+use crate::domain::work::{Act, AgentNow, LimitKind, OutOfMemory, StepEnd, WorkId};
 use crate::pty::{Launch, Limits, Piped, Size, StartError, start_piped};
 
 /// Starts a program, or says why not.
@@ -42,8 +44,8 @@ type Start = Arc<dyn Fn(Launch, Vec<u8>) -> Result<Piped, StartError> + Send + S
 /// **Call [`Runner::settle_logins`] when the engine starts.** If an engine ends while a
 /// step runs, the copy of its login stays until then. Show what it says.
 ///
-/// **Don't use it for the user yet.** Nobody has tried with the real program whether
-/// it renews its login as we expect, and what it writes beside it.
+/// Nobody has tried with the real program whether it renews its login as we expect, and
+/// what it writes beside it.
 ///
 /// One command of an agent can fill the disk within a moment, before anybody
 /// looks. It is ended then, but what it wrote stays.
@@ -176,6 +178,7 @@ impl StepRunner for Runner {
         place: &AgentPlace,
         job: StepJob,
         stop: CancellationToken,
+        tell: Tell<'_>,
     ) -> AgentEnd {
         if stop.is_cancelled() {
             return AgentEnd::only(StepEnd::Stopped);
@@ -197,17 +200,27 @@ impl StepRunner for Runner {
         // The program did something else than we asked for, or enough.
         let mut is_over = false;
         let stop_all = stop.child_token();
+        let mut teller = Teller::new(tell, program);
         let following = follow(&piped, &mut watch, &stop_all, |piece, watch| {
+            let mut is_new = false;
             for line in lines.take(piece) {
                 watch.heard();
+                teller.waits = false;
                 for sign in program.read(&line) {
                     match sign {
                         Sign::Strange(_) | Sign::Over => is_over = true,
-                        Sign::Retry { at: Some(at) } => watch.waits_until(at),
+                        Sign::Retry { at } => {
+                            teller.waits = true;
+                            if let Some(at) = at {
+                                watch.waits_until(at);
+                            }
+                        }
                         _ => {}
                     }
                 }
+                is_new = true;
             }
+            teller.look(program, is_new);
             !is_over
         });
         let over = CancellationToken::new();
@@ -224,10 +237,7 @@ impl StepRunner for Runner {
         };
         let ((mut followed, took), ()) = tokio::join!(following, watching);
         if let Some(line) = lines.last() {
-            let signs = program.read(&line);
-            is_over |= signs
-                .iter()
-                .any(|sign| matches!(sign, Sign::Strange(_) | Sign::Over));
+            is_over |= program.read(&line).iter().any(is_last);
         }
         if care.is_over() && !stop.is_cancelled() {
             // Nobody wanted it but we, and the program tells the limit.
@@ -237,6 +247,7 @@ impl StepRunner for Runner {
         let (program, care) = running.split();
         let login = care.finish().await;
         let end = program.end(followed.code, took);
+        let out_of_memory = out_of_memory(&piped).await;
         let how = self.how(end.end, &followed, is_over, &job);
         let how = match (how, login.verdict.failure()) {
             (how, _) if followed.is_left => how,
@@ -250,6 +261,11 @@ impl StepRunner for Runner {
                 let why = "The login was renewed elsewhere while the agent worked".into();
                 StepEnd::Failed { why, again: true }
             }
+            // The program itself can be what the system ended, and it can't say so.
+            (StepEnd::Failed { why, again }, None) if followed.cut.is_none() => StepEnd::Failed {
+                why: with_memory(why, out_of_memory),
+                again,
+            },
             (how, None) => how,
         };
         let end = AgentEnd {
@@ -258,6 +274,7 @@ impl StepRunner for Runner {
             left_out: piped.left_out().to_vec(),
             blocked: piped.blocked(),
             is_memory_open: !piped.has_memory_limit(),
+            out_of_memory,
             ..end
         };
         let errors = piped.errors().await;
@@ -315,6 +332,53 @@ impl Runner {
     }
 }
 
+/// Tells what an agent does.
+struct Teller<'a> {
+    tell: Tell<'a>,
+    /// The program tries again later.
+    waits: bool,
+    last: AgentNow,
+}
+
+impl<'a> Teller<'a> {
+    fn new(tell: Tell<'a>, program: &dyn Program) -> Self {
+        Self {
+            tell,
+            waits: false,
+            last: program.now(),
+        }
+    }
+
+    /// `has_line` says whether the program has told something since the last look.
+    fn look(&mut self, program: &dyn Program, has_line: bool) {
+        let now = program.now();
+        let act = if self.waits {
+            Some(Act::Waits)
+        } else {
+            now.act
+        };
+        let now = AgentNow { act, ..now };
+        if has_line {
+            (self.tell)(now, News::Line);
+        } else if now != self.last {
+            (self.tell)(now, News::Count);
+        }
+        self.last = now;
+    }
+}
+
+/// Whether nothing after it counts any more.
+fn is_last(sign: &Sign) -> bool {
+    matches!(sign, Sign::Strange(_) | Sign::Over)
+}
+
+/// Trying again ends the same way if nobody knows what the limit was.
+fn with_memory(why: String, full: Option<OutOfMemory>) -> String {
+    let Some(full) = full else { return why };
+    let advice = full.advice("It");
+    format!("{why}. The memory ran out while it worked. {advice}")
+}
+
 /// What the user should know, also about logins that were left before.
 pub(super) fn with_left(left: &Mutex<Option<About>>, login: Option<String>) -> Option<String> {
     let left = left.lock().unwrap_or_else(PoisonError::into_inner).take();
@@ -328,6 +392,9 @@ pub(super) fn with_left(left: &Mutex<Option<About>>, login: Option<String>) -> O
 fn step_for(job: &StepJob, place: &AgentPlace) -> Result<Box<dyn Step>, String> {
     let choice = &job.choice;
     let name = choice.program.name();
+    if job.rights == Rights::Try && !place.is_copy {
+        return Err("An agent can try out an app only in a copy of the work".into());
+    }
     if !choice.allowed.contains(&choice.program) {
         return Err(format!("The settings don't allow {name}"));
     }

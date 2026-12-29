@@ -2,15 +2,15 @@
 source: tests/ui/why.rs
 expression: ui.text()
 ---
-[My work 4] Board                                 DEMO   Sprint 42, 4 days left
+ My work / PAY-133  Audit log endpoint       In Review   DEMO   3 more need you
+ 1 Overview   2 Story   3 Agent   4 Changes   5 Review  [6 Checks]
 ────────────────────────────────────────────────────────────────────────────────
- PAY-133  Audit log endpoint                                          In Review
- 1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
-
  #83 Add audit log endpoint   open
 
  Other checks  Look at them on GitHub
  ✗ test   failed   1h
+
+
 
 
 
@@ -23,6 +23,6 @@ expression: ui.text()
 
      The branch has conflicts with its target. Resolve them.
 
- j Down   k Up   Enter Open it   Esc Close
+ Up Down Move   Enter Open it   Esc Close
 
                                                                 synced just now

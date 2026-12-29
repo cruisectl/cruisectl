@@ -10,11 +10,12 @@ use uuid::Uuid;
 
 use super::ai::AiPart;
 use super::hints::{TextProblem, plain};
-use super::plan::{CopyReason, apart};
+use super::plan::{CopyReason, apart, settled};
 use super::sections::{Section, empty, missing};
 use super::stage::{DraftStage, SEARCH_DELAY, Try};
 use super::template::Template;
 use crate::domain::JiraAccount;
+use crate::domain::noticed::{NoticedPart, NoticedStory};
 
 /// Holds what the user typed, letter by letter: clean it before showing.
 ///
@@ -56,6 +57,12 @@ pub struct Draft {
     /// `None` if the user writes it alone.
     #[serde(default)]
     pub ai: Option<AiPart>,
+    /// `None` if it isn't made of what agents noticed.
+    #[serde(default)]
+    pub noticed: Option<NoticedPart>,
+    /// `None` until there is a story that only its links are left for.
+    #[serde(default)]
+    pub only_links: Option<OnlyLinks>,
     /// Goes to Jira with the story, to find it again if the answer gets lost.
     /// Search for [`Draft::marks`], which has the earlier ones too.
     pub mark: Uuid,
@@ -70,6 +77,15 @@ pub struct Draft {
     /// `None` before the first save.
     #[serde(skip)]
     pub(super) last: Option<LastSave>,
+}
+
+/// A story in Jira for which only its links are left to do. The rest isn't done again,
+/// because somebody may have changed it since.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct OnlyLinks {
+    pub mark: Uuid,
+    /// What didn't work before the links, as told to the user.
+    pub lacks: Vec<String>,
 }
 
 /// What this window saved or loaded last.
@@ -130,12 +146,25 @@ impl Draft {
             account: None,
             doubt: None,
             ai: None,
+            noticed: None,
+            only_links: None,
             mark: Uuid::new_v4(),
             stage: DraftStage::Writing,
             sections: template.sections.clone(),
             tries: Vec::new(),
             confirmed: None,
             last: None,
+        }
+    }
+
+    /// A draft with what agents noticed. [`Draft::placed`] puts the template below it.
+    pub fn of_noticed(story: &NoticedStory, account: Option<&JiraAccount>) -> Self {
+        Self {
+            title: story.title.clone(),
+            text: story.text.clone(),
+            account: account.cloned(),
+            noticed: Some(story.part.clone()),
+            ..Self::new("", "", &Template::default())
         }
     }
 
@@ -169,6 +198,11 @@ impl Draft {
             Some(problem) => Err(problem),
             None => Ok(plain.text),
         }
+    }
+
+    /// The same for a story that was sent already, whose problems the user knows.
+    pub fn sent_text(&self) -> String {
+        plain(&self.text).text
     }
 
     /// What the user should know about the text before it is sent, such as a hint
@@ -221,6 +255,11 @@ impl Draft {
         self.tries.iter().map(|one| one.mark).collect()
     }
 
+    /// The same marks, each with the time of its try.
+    pub fn times_sent(&self) -> impl Iterator<Item = (Uuid, Timestamp)> {
+        self.tries.iter().map(|one| (one.mark, one.at))
+    }
+
     /// When it was sent last.
     pub fn sent_at(&self) -> Option<Timestamp> {
         self.tries.iter().map(|one| one.at).max()
@@ -229,6 +268,11 @@ impl Draft {
     /// When it was sent first. A search has to go back that far.
     pub fn first_sent_at(&self) -> Option<Timestamp> {
         self.tries.iter().map(|one| one.at).min()
+    }
+
+    /// Whether nobody knows for sure of one of the tries that it made no story.
+    pub fn has_open_try(&self) -> bool {
+        self.tries.iter().any(|one| !one.is_refused)
     }
 
     /// Whether a search that starts `now` and finds none of the [`Draft::marks`]
@@ -251,10 +295,12 @@ impl Draft {
     /// copy knows that too.
     #[must_use]
     pub fn copy(&self) -> Self {
-        let is_over = matches!(self.stage, DraftStage::Refused(_));
-        let tries = if is_over { &[] } else { &self.tries[..] };
+        let mut tries = settled(&self.tries, self.mark, &self.stage);
+        if matches!(self.stage, DraftStage::Refused(_)) {
+            tries.retain(|one| !one.is_refused);
+        }
         Self {
-            tries: tries.into(),
+            tries,
             last: None,
             ..apart(self, Uuid::new_v4())
         }

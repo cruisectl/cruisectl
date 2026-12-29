@@ -11,7 +11,7 @@ use crate::agent::Sign;
 use crate::agent::ending::micro_dollars;
 use crate::agent::lines::MOST_LINE;
 use crate::agent::words::{MOST_WORDS, Words, identifier, name};
-use crate::domain::work::LimitKind;
+use crate::domain::work::{Act, Deed, LimitKind};
 
 /// More would help nobody.
 const MOST_REFUSED: usize = 50;
@@ -32,6 +32,7 @@ pub(super) fn read(program: &mut OpenCode, line: &[u8]) -> Vec<Sign> {
         program.is_unreadable = true;
         program.last_text = None;
         program.reason = None;
+        program.act = None;
         return vec![Sign::Alive];
     };
     let part = &event["part"];
@@ -43,6 +44,7 @@ pub(super) fn read(program: &mut OpenCode, line: &[u8]) -> Vec<Sign> {
         "background_wait" => {
             let title = event["jobs"][0]["title"].as_str().unwrap_or_default();
             let title = name(title);
+            program.act = Some(Act::Does(Deed::Other));
             program.waits_for = Some(if title.is_empty() { "?".into() } else { title });
             Sign::Alive
         }
@@ -70,6 +72,7 @@ fn begin_turn(program: &mut OpenCode, part: &Value) -> Sign {
         return Sign::Alive;
     }
     program.turn = Some(message.into());
+    program.act = Some(Act::ThinksOrDoes);
     program.reason = None;
     program.is_unreadable = false;
     program.waits_for = None;
@@ -126,6 +129,7 @@ pub(super) fn tokens(tokens: &Value) -> Option<u64> {
 
 fn say(program: &mut OpenCode, part: &Value) -> Sign {
     let text = part["text"].as_str().unwrap_or_default();
+    program.act = Some(Act::ThinksOrDoes);
     program.fault = None;
     program.last_words.add(text);
     // An answer that is longer than this is none that anybody asked for.
@@ -146,6 +150,7 @@ fn say(program: &mut OpenCode, part: &Value) -> Sign {
 fn use_tool(program: &mut OpenCode, part: &Value) -> Vec<Sign> {
     program.has_answered = true;
     let tool = part["tool"].as_str().unwrap_or_default();
+    program.act = Some(Act::Did(Deed::of_tool(tool)));
     let state = &part["state"];
     let mut signs = vec![Sign::Tool(name(tool))];
     // It runs its own shell also under these names, and tells the one that the model used.

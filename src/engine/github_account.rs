@@ -15,13 +15,17 @@ use jiff::Timestamp;
 use tokio::sync::{Mutex, watch};
 
 use self::issues::LinkIssues;
+use super::hosting::hides_key;
 use super::settings_file::{Look, SettingsFile, too_slow};
 use crate::blocking::NoAnswer;
 use crate::cli::Service;
 use crate::config::setup::github_remote;
 use crate::config::{Config, GitHubConfig, IssuesConfig, RepoConfig, TokenFrom};
+use crate::domain::numbers::PrCommits;
 use crate::domain::repo_check::BranchRules;
-use crate::domain::{Content, Deed, Evidence, Made, Person, Pr, PrId, Sha, Subject, in_quotes};
+use crate::domain::{
+    Content, Deed, Evidence, Made, Person, Pr, PrId, RepoRoot, Sha, Subject, in_quotes,
+};
 use crate::github::{Connected, Connecting, Failed, GitHubCloud, Source, Wanted, Watched};
 use crate::ports::{
     AboutRepo, Found, GitHub, GitHubActivity, GitHubAsk, GitHubFetched, GitHubHands, MergedPrs,
@@ -556,6 +560,11 @@ impl GitHub for GitHubAccount {
         login.read(async |cloud| cloud.about_repo(repo).await).await
     }
 
+    async fn repo_root(&self, repo: &str) -> Result<RepoRoot, PortError> {
+        let login = self.login_now();
+        login.read(async |cloud| cloud.repo_root(repo).await).await
+    }
+
     async fn branch_rules(&self, repo: &str, branch: &str) -> Result<BranchRules, PortError> {
         let login = self.login_now();
         login
@@ -568,6 +577,11 @@ impl GitHub for GitHubAccount {
         login
             .read(async |cloud| cloud.may_write(repo, person).await)
             .await
+    }
+
+    async fn pr_commits(&self, pr: &PrId) -> Result<PrCommits, PortError> {
+        let login = self.login_now();
+        login.read(async |cloud| cloud.pr_commits(pr).await).await
     }
 
     async fn pr_texts(&self, pr: &PrId) -> Result<PrTexts, PortError> {
@@ -618,6 +632,11 @@ impl GitHub for GitHubAccount {
         }
     }
 
+    fn site(&self) -> Option<String> {
+        let settings = self.login().settings().ok()?;
+        Some(format!("https://{}", settings.github.host))
+    }
+
     /// The settings are read again each time, unlike the rest of them: whoever takes an
     /// environment out has to count on it. With another login, the same name can be
     /// another repo.
@@ -638,6 +657,10 @@ impl GitHub for GitHubAccount {
 
     fn most_lines(&self, repo: &str) -> Result<Option<u32>, PortError> {
         Ok(most_lines(&self.newest_settings()?, repo))
+    }
+
+    fn hides_key(&self, repo: &str) -> Result<bool, PortError> {
+        Ok(hides_key(&self.newest_settings()?, repo))
     }
 }
 

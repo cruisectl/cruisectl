@@ -28,13 +28,13 @@ impl Question {
     }
 
     pub fn drop_text() -> Self {
-        let text = "Throw your text away? n keeps it for next time.";
+        let text = "Throw your text away? If you keep it, it is here again the next time.";
         Self::new(vec![text.into()], Answer::DropText)
     }
 
     /// Only the open form has this one.
-    pub fn drop_answer() -> Self {
-        Self::new(vec!["Throw your answer away?".into()], Answer::DropWords)
+    pub fn drop_unkept() -> Self {
+        Self::new(vec!["Throw your text away?".into()], Answer::DropWords)
     }
 
     /// What the user saw on GitHub.

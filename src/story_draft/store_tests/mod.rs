@@ -343,7 +343,7 @@ fn a_draft_that_an_older_cruisectl_created_can_be_read() {
     let path = file(&store, &saved);
 
     rewrite(&path, |json| {
-        assert_eq!(json["version"], 3);
+        assert_eq!(json["version"], 6);
         json["version"] = 1.into();
         let draft = json["draft"].as_object_mut().expect("a draft");
         for new in ["version", "names", "account", "estimate", "sprint", "ai"] {
@@ -355,15 +355,11 @@ fn a_draft_that_an_older_cruisectl_created_can_be_read() {
     assert_eq!((drafts.len(), &*drafts[0].text), (1, "a"));
 }
 
-/// An older cruisectl knows no account on GitHub. It says so instead of calling the draft
-/// damaged, and it still opens those for Jira.
+/// An older cruisectl then says that it needs an update, instead of calling the draft damaged
+/// or dropping what it doesn't know.
 #[test]
-fn only_a_draft_for_github_needs_the_newest_version() {
-    for (account, version) in [
-        (None, 3),
-        (Some(account()), 3),
-        (Some(account_on_github()), 4),
-    ] {
+fn every_draft_has_the_newest_version() {
+    for account in [None, Some(account()), Some(account_on_github())] {
         let home = Home::new();
         let store = home.store("work");
         let one = Draft {
@@ -373,9 +369,23 @@ fn only_a_draft_for_github_needs_the_newest_version() {
         let saved = save(&store, &one);
         let file = fs::read(store.folder.join(format!("{}.json", one.id))).expect("a draft");
         let file: Value = serde_json::from_slice(&file).expect("JSON");
-        assert_eq!(file["version"], version);
+        assert_eq!(file["version"], 6);
         assert_eq!(all(&store), [saved]);
     }
+}
+
+/// It didn't note how a try ended.
+#[test]
+fn a_try_of_an_older_version_is_open() {
+    let home = Home::new();
+    let store = home.store("work");
+    let saved = save(&store, &refused(&save(&store, &sent(&draft("a")))));
+    rewrite(&file(&store, &saved), |json| {
+        json["version"] = 5.into();
+        let one = json["draft"]["tries"][0].as_object_mut().expect("a try");
+        assert_eq!(one.remove("is_refused"), Some(true.into()));
+    });
+    assert!(all(&store)[0].has_open_try());
 }
 
 #[test]
@@ -385,7 +395,7 @@ fn a_draft_from_a_newer_version_is_kept_and_named() {
     let saved = save(&store, &draft("a"));
     let path = file(&store, &saved);
     let newer = rewrite(&path, |json| {
-        json["version"] = 5.into();
+        json["version"] = 7.into();
         json["draft"] = "something new".into();
     });
 

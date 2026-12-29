@@ -16,11 +16,11 @@ use super::Server;
 use super::details::{Asking, write_details};
 use super::fit::write_snapshot;
 use super::looking::Looking;
-use crate::domain::put_aside::{AsideId, AsideMark};
-use crate::domain::work::WorkRequest;
+use crate::domain::repo_check::RepoRequest;
+use crate::domain::work::{Running, WorkId, WorkRequest};
 use crate::domain::{
-    Action, Consent, DeedId, Errand, FileWish, JiraAccount, PostRequest, Snapshot, SprintRequest,
-    StoryRequest,
+    Action, Ages, Consent, DeedId, Errand, FileWish, JiraAccount, PostRequest, Snapshot,
+    SprintRequest, StoryRequest,
 };
 use crate::engine::notify::WindowNews;
 use crate::engine::sessions::Desk;
@@ -211,8 +211,10 @@ impl Server {
                         .await;
                 }
                 Some(ToEngine::Work { id, request }) => {
-                    let place = place_in(&outcomes)?;
-                    self.ask_of_works(id, *request, place).await;
+                    self.ask_of_works(id, *request, place_in(&outcomes)?).await;
+                }
+                Some(ToEngine::Repo { id, request }) => {
+                    self.ask_of_repo(id, request, place_in(&outcomes)?).await;
                 }
                 Some(ToEngine::Settle { id, at, is_there }) => {
                     self.settle(id, at, is_there).await;
@@ -223,19 +225,14 @@ impl Server {
                 Some(ToEngine::OpenFile { ask, wish }) => {
                     self.open_file(ask, *wish, place_in(&outcomes)?).await;
                 }
-                Some(ToEngine::PutBack { ask, id }) => {
-                    self.put_back(ask, id, place_in(&outcomes)?).await;
-                }
-                Some(ToEngine::DeleteAside { ask, id, agreed }) => {
-                    let place = place_in(&outcomes)?;
-                    self.delete_aside(ask, id, agreed, place).await;
-                }
+                Some(
+                    wish @ (ToEngine::PutBack { .. }
+                    | ToEngine::DeleteAside { .. }
+                    | ToEngine::EndMerge { .. }),
+                ) => self.change_folder(wish, place_in(&outcomes)?).await,
                 Some(ToEngine::Seen { pr, head }) => self.engine.has_seen(&pr, head),
                 Some(ToEngine::OnScreen(item)) => self.engine.show_client(client, item),
-                Some(ToEngine::Sync) => {
-                    self.engine.try_login_again();
-                    self.asked.for_all();
-                }
+                Some(ToEngine::Sync) => self.sync_now(),
                 Some(ToEngine::Mute(is_muted)) => self.engine.mute(is_muted),
                 Some(ToEngine::LoginChanged(service)) => {
                     self.logged_in_to(self.engine.login_changed(service));
@@ -250,6 +247,11 @@ impl Server {
         }
         drop((outcomes, asking));
         pending().await
+    }
+
+    fn sync_now(&self) {
+        self.engine.try_login_again();
+        self.asked.for_all();
     }
 
     fn logged_in_to(&self, feeds: &[Feed]) {
@@ -282,27 +284,28 @@ impl Server {
         .await;
     }
 
-    async fn put_back(&self, ask: u64, id: AsideId, place: mpsc::OwnedPermit<ToUi>) {
+    /// Work folders, and what was put aside of them.
+    async fn change_folder(&self, wish: ToEngine, place: mpsc::OwnedPermit<ToUi>) {
         let engine = self.engine.clone();
         self.begin(async move {
-            let answer = Box::pin(engine.put_back(&id)).await.map(Box::new);
-            place.send(ToUi::PutBack { ask, answer });
-        })
-        .await;
-    }
-
-    async fn delete_aside(
-        &self,
-        ask: u64,
-        id: AsideId,
-        agreed: Option<AsideMark>,
-        place: mpsc::OwnedPermit<ToUi>,
-    ) {
-        let engine = self.engine.clone();
-        self.begin(async move {
-            let answer = Box::pin(engine.delete_aside(&id, agreed.as_ref())).await;
-            let answer = answer.map(Box::new);
-            place.send(ToUi::DeleteAside { ask, answer });
+            let answer = match wish {
+                ToEngine::PutBack { ask, id } => {
+                    let answer = Box::pin(engine.put_back(&id)).await.map(Box::new);
+                    ToUi::PutBack { ask, answer }
+                }
+                ToEngine::DeleteAside { ask, id, agreed } => {
+                    let deleting = engine.delete_aside(&id, agreed.as_ref());
+                    let answer = Box::pin(deleting).await.map(Box::new);
+                    ToUi::DeleteAside { ask, answer }
+                }
+                ToEngine::EndMerge { ask, at, how } => {
+                    let answer = Box::pin(engine.end_merge(&at, &how)).await.map(Box::new);
+                    ToUi::EndMerge { ask, answer }
+                }
+                // Nobody hands in another one.
+                _ => return,
+            };
+            place.send(answer);
         })
         .await;
     }
@@ -328,6 +331,15 @@ impl Server {
         let engine = self.engine.clone();
         self.begin(async move {
             let outcome = Box::pin(engine.work(request)).await;
+            place.send(ToUi::Outcome { id, outcome });
+        })
+        .await;
+    }
+
+    async fn ask_of_repo(&self, id: u64, request: RepoRequest, place: mpsc::OwnedPermit<ToUi>) {
+        let engine = self.engine.clone();
+        self.begin(async move {
+            let outcome = engine.ask_of_repo(request).await;
             place.send(ToUi::Outcome { id, outcome });
         })
         .await;
@@ -419,7 +431,10 @@ impl Server {
         desk: &Desk,
     ) -> Result<(), ConnectionError> {
         let mut updates = self.engine.subscribe();
-        let mut ages = self.engine.subscribe_ages();
+        let mut light = Light {
+            ages: self.engine.subscribe_ages(),
+            running: self.engine.subscribe_running(),
+        };
         let mut news = self.engine.news().subscribe();
         write_snapshot(&mut writer, newest(&mut updates)).await?;
         let mut offered = None;
@@ -437,11 +452,7 @@ impl Server {
                     updates.mark_changed();
                     None
                 }
-                // The same goes for this one.
-                _ = ages.changed() => {
-                    ages.mark_changed();
-                    None
-                }
+                () = light.changed() => None,
                 Some(details) = told.recv() => {
                     write_details(&mut writer, details).await?;
                     None
@@ -457,8 +468,8 @@ impl Server {
             // Nobody should hear of an outcome before seeing it.
             let is_new = updates.has_changed().unwrap_or(false);
             let snapshot = is_new.then(|| {
-                // The snapshot is read after the age, so it is at least as new.
-                ages.mark_unchanged();
+                // The snapshot is read after these, so it is at least as new.
+                light.mark_unchanged();
                 newest(&mut updates)
             });
             if is_new || matches!(outcome, Some(ToUi::Outcome { .. })) {
@@ -472,9 +483,8 @@ impl Server {
             }
             if let Some(snapshot) = snapshot {
                 write_snapshot(&mut writer, snapshot).await?;
-            } else if ages.has_changed().unwrap_or(false) {
-                let ages = ages.borrow_and_update().clone();
-                write_frame(&mut writer, &ToUi::Synced(ages)).await?;
+            } else {
+                light.write(&mut writer).await?;
             }
             if let Some(outcome) = outcome {
                 write_frame(&mut writer, &outcome).await?;
@@ -485,6 +495,41 @@ impl Server {
             write_frame(&mut writer, &news).await?;
         }
         Ok(write_frame(&mut writer, &ToUi::Bye).await?)
+    }
+}
+
+/// What changes often and is small, so it comes without a whole snapshot.
+struct Light {
+    ages: watch::Receiver<Ages>,
+    running: watch::Receiver<Vec<(WorkId, Running)>>,
+}
+
+impl Light {
+    /// The senders are part of the engine, so this cannot fail. The change is still there to
+    /// be written afterwards.
+    async fn changed(&mut self) {
+        tokio::select! {
+            _ = self.ages.changed() => self.ages.mark_changed(),
+            _ = self.running.changed() => self.running.mark_changed(),
+        }
+    }
+
+    /// A snapshot has all of it.
+    fn mark_unchanged(&mut self) {
+        self.ages.mark_unchanged();
+        self.running.mark_unchanged();
+    }
+
+    async fn write(&mut self, writer: &mut (impl AsyncWrite + Unpin)) -> Result<(), FrameError> {
+        if self.ages.has_changed().unwrap_or(false) {
+            let ages = self.ages.borrow_and_update().clone();
+            write_frame(writer, &ToUi::Synced(ages)).await?;
+        }
+        if self.running.has_changed().unwrap_or(false) {
+            let running = self.running.borrow_and_update().clone();
+            write_frame(writer, &ToUi::Running(running)).await?;
+        }
+        Ok(())
     }
 }
 

@@ -1,6 +1,6 @@
 # Contributing
 
-Thank you for helping. cruisectl is in early development, so please open an issue before you start on a larger change. You usually hear something within a week.
+Thank you for helping. Please open an issue before you start on a larger change. You usually hear something within a week.
 
 By taking part you agree to the [code of conduct](CODE_OF_CONDUCT.md). Please report security problems [in private](SECURITY.md).
 
@@ -57,9 +57,9 @@ New behavior needs a test. Write it first, see it fail, and then change the code
 | `src` | `cargo test --lib -p cruisectl <name>` |
 | `tests/ui`, as most tests of the screens | `cargo test --test ui -p cruisectl <name>` |
 
-If it says `0 passed`, no test in that place has this name. Both are large builds. On four cores, the first command takes about seven minutes and 11 GB of memory, the second about four minutes and 7 GB. If your computer has less memory, let GitHub run the tests.
+If it says `0 passed`, no test in that place has this name. Both are large builds. On four cores, the first command takes about seven minutes and 11 GB of memory, the second about four minutes and 7 GB. If your computer has less memory, let GitHub run the tests in your fork: open **Actions** there, allow it, choose **CI**, and then **Run workflow** with your branch.
 
-To send your change, [fork](https://github.com/cruisectl/cruisectl/fork) the repository, push a branch to your fork and open a draft PR from there. GitHub then runs all tests. For your first PR, one of us may have to allow that first.
+To send your change, [fork](https://github.com/cruisectl/cruisectl/fork) the repository, push a branch to your fork and open a draft PR from there. GitHub then checks it, but [without the tests](#quality-gates). For your first PR, one of us may have to allow that first.
 
 ## Where a change goes
 
@@ -91,11 +91,21 @@ With Nix, `nix develop` opens a shell that has all the tools for this.
 
 The tests for agents run in a sandbox. They need Linux, bubblewrap 0.8 or newer, and Perl, and are skipped where the sandbox doesn't work. `just sandbox` tells you whether it does.
 
-GitHub runs the same recipes, but a pull request runs the tests only once, in parts, while it measures the coverage. On `main` they run again without that. GitHub also makes a release build, checks the workflows and scans the code with CodeQL.
+GitHub runs the same recipes. It also makes a release build, checks the workflows and scans the code with CodeQL.
+
+A pull request doesn't run the tests. They run in the merge queue, together with the changes that are ahead, while GitHub measures the coverage. If one fails, your pull request leaves the queue and stays open. So run them yourself before. On `main` they run again without the measuring.
 
 ## AI tools
 
 Use them if you like. Read, understand and test every line before you open the PR: you are responsible for it.
+
+## Documentation
+
+- Describe what cruisectl does, so that the text stays true until the code changes. Leave out that something is new, what is coming and how often something was tried.
+- Only the README says how mature cruisectl is, and only its [roadmap](README.md#roadmap) says what is planned.
+- Say how it is, and leave it to users what they make of it.
+- Name a limit where users meet it, and change it together with the code.
+- The README stays short. Details go into `docs/`.
 
 ## Branches
 
@@ -123,6 +133,8 @@ feat(config)!: rename the config file
 - The subject starts with a lowercase letter; only updates of dependencies, `build(deps): Bump ...`, may differ
 
 Keep a PR to one change, and fill in the template. Open it as a draft while you are still working on it.
+
+If a PR changes more than about 1,000 lines, not counting tests and generated files, split it where each part works by itself. If you move or rename a lot of code, do it in a PR of its own, so that other changes don't get lost in it. If a split would make it harder to follow, say why in the description.
 
 `main` only changes through pull requests with passing checks and resolved comments.
 

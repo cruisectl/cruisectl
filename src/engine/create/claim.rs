@@ -11,7 +11,7 @@ use tokio::sync::{Mutex, OwnedMutexGuard};
 use uuid::Uuid;
 
 use super::desk::{Entry, with_input};
-use super::{Account, Engine, State};
+use super::{Account, Engine, State, says};
 use crate::domain::{StoryInput, StoryKey, Typing};
 use crate::story_draft::{Draft, DraftStage, Template};
 
@@ -35,9 +35,8 @@ impl Typed<'_> {
     /// The draft with this text.
     pub fn in_draft(self, draft: &Draft) -> Draft {
         let mut typed = with_input(draft, self.input);
-        let is_known = self.typing.seen.contains(&draft.version);
         // Without a difference, the other window goes on with it.
-        if is_known || !typed.has_content_of(draft) {
+        if !typed.has_content_of(draft) {
             typed.version = self.typing.now;
         }
         typed
@@ -100,14 +99,24 @@ impl Entry {
         if !has_same_text && self.draft.stage == DraftStage::Sent {
             return Err(SENT);
         }
-        let why = || self.draft.doubt.clone().unwrap_or_else(|| UNKNOWN.into());
+        let why = || {
+            self.draft
+                .doubt
+                .clone()
+                .unwrap_or_else(|| says(&self.draft.account, UNKNOWN))
+        };
         Ok((self.draft.id != id).then(why))
     }
 }
 
 impl State {
     /// The draft with this ID, or the one that got the text of this window since.
-    fn entry_of(&mut self, account: &Account, id: Uuid, typed: Typed) -> Option<&mut Entry> {
+    pub(super) fn entry_of(
+        &mut self,
+        account: &Account,
+        id: Uuid,
+        typed: Typed,
+    ) -> Option<&mut Entry> {
         let entries = &mut self.new_stories.open;
         let is_mine = |entry: &Entry| entry.draft.account == *account;
         let at = entries
@@ -135,11 +144,21 @@ impl State {
         }
         let mut draft = Draft::new("", "", &Template::default());
         draft.account.clone_from(account);
+        // Once there is a story, its notes are gone.
+        if self.new_stories.finished.iter().all(|one| one.id != id) {
+            draft.noticed.clone_from(&typed.typing.noticed);
+        }
         self.make_copy(&draft, id, typed, UNKNOWN)
     }
 
     /// Makes the text a draft of its own. The caller saves it.
-    fn make_copy(&mut self, original: &Draft, id: Uuid, typed: Typed, why: &str) -> Claimed {
+    fn make_copy(
+        &mut self,
+        original: &Draft,
+        id: Uuid,
+        typed: Typed,
+        why: &'static str,
+    ) -> Claimed {
         let text = with_input(original, typed.input);
         let mut finished = self.new_stories.finished.iter();
         let finished = finished.find(|one| one.id == id);
@@ -149,7 +168,7 @@ impl State {
                 "{} What you typed since is a draft of its own now.",
                 already(&one.key)
             ),
-            None => why.into(),
+            None => says(&original.account, why),
         };
         let turn = Arc::new(Mutex::new(()));
         // Nobody else knows it.

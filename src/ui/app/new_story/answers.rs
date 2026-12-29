@@ -3,11 +3,8 @@
 use uuid::Uuid;
 
 use super::ai::Request;
-use super::{
-    App, Asked, Dialog, Engine, Form, NOT_HERE, Rest, UNKNOWN, What, Writing, Yes, edit,
-    where_it_is,
-};
-use crate::domain::{Notice, StoryAnswer, StoryKey, StoryPage, Subject};
+use super::{App, Asked, Dialog, Engine, Form, NOT_HERE, Rest, UNKNOWN, What, Writing, Yes, edit};
+use crate::domain::{Notice, StoryAnswer, StoryKey, StoryPage};
 use crate::ui::app::dialogs::NOT_FOR_THIS_ACCOUNT;
 use crate::ui::app::questions::{Question, ToShow};
 use crate::ui::text::{clean, fit};
@@ -30,9 +27,9 @@ impl App {
             return;
         }
         self.read_after_edit(&asked);
-        if let What::Hint(pr) = &asked.what {
-            // Also after a failure: another window can have changed them.
-            self.read_in_all(&Subject::Hints(pr.clone()));
+        if let What::Said(at) = &asked.what {
+            // Also after a failure: another window can have changed it.
+            self.read_in_all(at);
         }
         match (answer, asked.what.clone()) {
             (StoryAnswer::Page(page), _) if is_awaited => self.show_page(*page),
@@ -41,19 +38,18 @@ impl App {
             }
             // The user has closed the form meanwhile, or the box with the ideas has
             // said it already.
-            (StoryAnswer::Page(_), _) | (StoryAnswer::Done(_), What::Idea | What::Hint(_)) => {}
-            (StoryAnswer::Kept { id, remarks, moved }, _) => {
-                self.on_kept(&asked, id, remarks, moved);
-            }
+            (StoryAnswer::Page(_), _) | (StoryAnswer::Done(_), What::Idea | What::Said(_)) => {}
+            (kept @ StoryAnswer::Kept { .. }, _) => self.on_kept(&asked, kept),
             (StoryAnswer::NeedsAgreement(problems), _) if is_awaited => {
                 let text = format!("{}\nCreate the story anyway?", problems.join("\n"));
-                self.ask_yes(&text, Yes::Agree);
+                self.ask_about_form(Question::story(&text, Yes::Agree));
             }
             (StoryAnswer::NeedsConfirmation(text), _) if is_awaited => {
-                self.ask_yes(&text, Yes::Confirm);
+                let edits = asked.edits.is_some();
+                self.ask_about_form(Question::story(&text, Yes::Confirm { edits }));
             }
             (StoryAnswer::NeedsConfirmation(text), What::Anyway(id)) => {
-                self.ask_yes(&text, Yes::CreateAnyway(id));
+                self.ask_later(Question::story(&text, Yes::CreateAnyway(id)));
             }
             (
                 StoryAnswer::WouldLose { question, yes }
@@ -61,17 +57,19 @@ impl App {
                 _,
             ) => {
                 self.messages.forget_news();
-                self.ask_yes(&question, Yes::Send(yes));
+                self.ask_later(Question::story(&question, Yes::Send(yes)));
             }
             (StoryAnswer::NeedsConfirmation(text), What::Back(id)) => {
                 self.messages.forget_news();
-                self.ask_yes(&text, Yes::TakeBack(id));
+                self.ask_later(Question::story(&text, Yes::TakeBack(id)));
             }
             (
                 answer @ (StoryAnswer::NeedsAiConsent { .. }
                 | StoryAnswer::NeedsChecks { .. }
                 | StoryAnswer::Improved { .. }
                 | StoryAnswer::Ideas(_)
+                | StoryAnswer::Told(_)
+                | StoryAnswer::Slides(_)
                 | StoryAnswer::AiEnded(_)),
                 _,
             ) => self.on_ai_answer(ai, answer),
@@ -89,8 +87,9 @@ impl App {
             }
             (StoryAnswer::NeedsConfirmation(_), What::Send) if asked.edits.is_some() => {
                 let text = format!(
-                    "{} isn't saved: Jira has a question. Edit it again.",
-                    asked.name
+                    "{} isn't saved: {} has a question. Edit it again.",
+                    asked.name,
+                    self.service().name()
                 );
                 self.messages.fail(&text);
             }
@@ -105,8 +104,8 @@ impl App {
                 if let What::Back(id) = what {
                     self.settle_made(id);
                 }
-                match ai.as_ref().and_then(Request::pr_for_hints) {
-                    Some(pr) => self.on_hints(pr, &text),
+                match ai.as_ref().and_then(Request::about_pr) {
+                    Some(at) => self.on_said(&at, &text),
                     None => self.messages.inform(&text),
                 }
             }
@@ -135,13 +134,15 @@ impl App {
             Some(form) => form.problem = Some(why),
             None => {
                 self.close_writing();
+                // The note that it was to be made of can be gone.
+                self.read_noticed_again();
                 self.messages.fail(&why);
             }
         }
     }
 
-    fn ask_yes(&mut self, text: &str, yes: Yes) {
-        self.dialogs.push_front(Question::story(text, yes).into());
+    pub(super) fn ask_about_form(&mut self, question: Question) {
+        self.ask_before(question, |dialog| matches!(dialog, Dialog::Story(_)));
     }
 
     /// Jira has some of a change, or something of others was replaced.
@@ -157,10 +158,13 @@ impl App {
             if replaced.is_some() && self.is_foreign(asked) {
                 self.messages.fail(NOT_HERE);
             } else if let Some(notice) = replaced {
-                let text = format!("{}\nGo on with what isn't saved yet?", notice.text);
+                let text = format!(
+                    "{}\nWhat isn't saved yet is still in the form.",
+                    notice.text
+                );
                 let question =
                     Question::story(&text, Yes::GoOn).with_notice(ToShow::Replaced(notice.id));
-                self.dialogs.push_front(question.into());
+                self.ask_about_form(question);
             }
             return;
         }
@@ -190,6 +194,10 @@ impl App {
         if *what == What::Send && is_awaited {
             self.close_writing();
         }
+        // The story can be made of a note, which is off the list then.
+        if matches!(what, What::Send | What::Anyway(_)) {
+            self.read_noticed_again();
+        }
     }
 
     pub(super) fn show_page(&mut self, mut page: StoryPage) {
@@ -202,6 +210,8 @@ impl App {
                 writing.edits = Some(edit.key.clone());
             }
             writing.is_typed |= page.edit.as_ref().is_some_and(|edit| edit.is_changed);
+            writing.is_typed |= page.is_kept;
+            writing.noticed.clone_from(&page.noticed);
             writing.form = Some(match writing.form.take() {
                 Some(form) => {
                     // The engine has it only in memory so far.
@@ -209,7 +219,8 @@ impl App {
                     form.with_page(page, snapshot.as_ref())
                 }
                 None => {
-                    writing.first_kind = Some(page.input.kind.clone());
+                    let input = &page.input;
+                    writing.first_place = Some((input.project.clone(), input.kind.clone()));
                     Form::new(page, snapshot.as_ref())
                 }
             });
@@ -220,7 +231,17 @@ impl App {
         }
     }
 
-    fn on_kept(&mut self, asked: &Asked, id: Uuid, remarks: Vec<String>, moved: Option<String>) {
+    /// The draft has this ID and this version now.
+    fn on_kept(&mut self, asked: &Asked, answer: StoryAnswer) {
+        let StoryAnswer::Kept {
+            id,
+            version,
+            remarks,
+            moved,
+        } = answer
+        else {
+            return;
+        };
         let is_foreign = self.is_foreign(asked);
         let writing = self.writing();
         let kept = writing.and_then(|writing| {
@@ -235,11 +256,11 @@ impl App {
             let rest = self.rest_of_draft(asked.account.as_ref(), edits, id);
             let key = edits.map(|key| clean(&key.0));
             let kept = asked.kept.as_deref();
-            let kept = kept.map(|kept| where_it_is(rest, key.as_deref(), kept));
+            let kept = kept.map(|kept| self.where_it_is(rest, key.as_deref(), kept));
             self.say_kept(kept.as_deref(), moved.as_deref(), is_foreign);
             return;
         };
-        writing.note_kept(kept);
+        writing.note_kept(kept, version);
         writing.is_agreed = writing.is_agreed && moved.is_none();
         if let Some(form) = &mut writing.form {
             form.id = id;
@@ -278,7 +299,7 @@ impl App {
                 Some(next) => format!("Not saved. {next} to try again: {why}"),
                 None => format!("Not saved: {why}{name}"),
             },
-            _ if asked.edits.is_some() => format!("Not in Jira: {why}{name}"),
+            _ if asked.edits.is_some() => format!("{}: {why}{name}", self.says("Not in Jira")),
             // An earlier try may have worked, so it says only what is known.
             What::Anyway(_) => why.into(),
             _ => format!("Not created: {why}{name}"),
@@ -323,7 +344,7 @@ impl App {
             Dialog::Story(writing) => writing.lose_engine(),
             Dialog::Post(posting) => posting.lose_engine(),
             Dialog::Ideas(_) | Dialog::Form(_) | Dialog::Agent(_) => true,
-            Dialog::Question(question) => question.is_about_improved(),
+            Dialog::Question(question) => question.is_about_improved() || question.is_only_read(),
             _ => false,
         });
         if is_unsaved {
@@ -353,6 +374,8 @@ fn asks_about_story(answer: &StoryAnswer, ai: Option<&Request>) -> bool {
         StoryAnswer::WouldLose { .. }
         | StoryAnswer::HasChanged { .. }
         | StoryAnswer::NeedsChecks { .. }
+        | StoryAnswer::Told(_)
+        | StoryAnswer::Slides(_)
         | StoryAnswer::Improved { .. } => true,
         StoryAnswer::NeedsAiConsent { .. } => ai.is_some_and(Request::is_about_story),
         _ => false,

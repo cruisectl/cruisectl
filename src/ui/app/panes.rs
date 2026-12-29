@@ -50,8 +50,8 @@ pub(super) struct Panes {
     /// Shells that have no ID yet, or that could not start. Until there is one,
     /// the arrangement has the list in their place.
     starting: BTreeMap<PaneId, Pane>,
-    /// The stories in the panes without the focus. The one with the focus is
-    /// the open story of the app.
+    /// The stories in the panes, apart from the open one. While another screen
+    /// is shown, the story of the pane with the focus is here too.
     pub stories: BTreeMap<PaneId, Shelved>,
     /// Panes with a story from the last time that hasn't been opened yet.
     pub awaited: BTreeSet<PaneId>,

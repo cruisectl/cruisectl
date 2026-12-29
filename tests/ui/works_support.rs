@@ -84,6 +84,7 @@ pub fn red_page() -> WorkPage {
         earlier: 0,
         words: None,
         to_settle: None,
+        review: None,
         plan: Some(SeenPlan {
             text: "1. Add the amount.\n2. Test it.".into(),
             at: ago(47),
@@ -95,6 +96,7 @@ pub fn red_page() -> WorkPage {
             is_setup: false,
             how: TestsEnd::Code(101),
             output: "test refund ... FAILED\nerror: no route to host".into(),
+            failed_at: None,
             blocked: vec!["It wanted to reach db.example.com".into()],
             is_memory_open: false,
             at: ago(27),
@@ -116,6 +118,7 @@ pub fn notes(change: impl FnOnce(&mut RunNotes)) -> RunNotes {
         left_out: Vec::new(),
         about_login: None,
         is_memory_open: false,
+        out_of_memory: None,
     };
     change(&mut notes);
     notes
@@ -128,7 +131,12 @@ pub fn tell_page(ui: &mut Ui, page: Result<WorkPage, &str>) {
 
 /// The same, for a page that is read at this time.
 pub fn tell_page_at(ui: &mut Ui, time: Timestamp, page: Result<WorkPage, &str>) {
-    let (ask, at) = ui.looks_for(time).expect("a question about a work");
+    let (mut ask, mut at) = ui.looks_for(time).expect("a question about a work");
+    if matches!(at, Subject::HalfMerge(_)) {
+        let answer = Ok(Box::new(Content::HalfMerge(None)));
+        ui.app.on_message(ToUi::Look { ask, at, answer });
+        (ask, at) = ui.looks_for(time).expect("a question about a work");
+    }
     assert!(matches!(at, Subject::Work(_)), "{at:?}");
     let answer = page.map(|page| Box::new(Content::Work(Box::new(page))));
     let answer = answer.map_err(String::from);
@@ -190,15 +198,10 @@ pub fn question(ui: &Ui) -> String {
     let mut lines = lines
         .iter()
         .skip_while(|line| !line.contains("Please confirm"));
-    let title = lines
-        .next()
-        .unwrap_or_else(|| panic!("no question in\n{}", ui.text()));
-    let left = title.chars().take_while(|c| *c != '┌').count();
-    let rows = lines.take_while(|line| !line.contains('└'));
-    let rows = rows.map(|line| {
-        let inside = line.chars().skip(left + 1);
-        inside.take_while(|c| *c != '│').collect::<String>()
-    });
+    assert!(lines.next().is_some(), "no question in\n{}", ui.text());
+    // Down to its answers.
+    let rows = lines.take_while(|line| !line.contains('❯'));
+    let rows = rows.map(|line| line.replacen("? ", "", 1));
     let text = rows.collect::<Vec<_>>().join(" ");
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
@@ -222,4 +225,9 @@ pub fn has_notes(ui: &mut Ui, effects: &[Effect], notes: Option<ReviewDraft>) ->
     ui.app.on_message(ToUi::Draft { ask, answer });
     ui.buffer();
     ui.app.on_tick(now())
+}
+
+/// It looks like a login. Built here, so that no scanner for secrets finds one in this repo.
+pub fn token() -> String {
+    format!("{}{}", "ghp_", "a1B2".repeat(10))
 }

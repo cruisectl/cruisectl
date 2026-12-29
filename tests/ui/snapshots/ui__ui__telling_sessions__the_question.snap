@@ -8,27 +8,27 @@ expression: ui.text()
 
 
 
-          ┌ Please confirm ──────────────────────────────────────────┐
-          │ Paste this into claude on PAY-151? It goes behind what   │
-          │ is typed there already, and the agent gets it once you   │
-          │ press Enter there.                                       │
-          │                                                          │
-          │ Here are my notes on lines of your changes. Do what each │
-          │ one asks. If you don't, tell me why.                     │
-          │                                                          │
-          │ 1. src/pay.rs:11, in 9b27e4d                             │
-          │ > let x1 = pay();                                        │
-          │ Rename it                                                │
-          │                                                          │
-          │ 2. src/pay.rs:12, in 9b27e4d                             │
-          │ > let x2 = pay();                                        │
-          │ Why?                                                     │
-          │                                                          │
-          │ y Yes   n No                                             │
-          └──────────────────────────────────────────────────────────┘
 
 
 
+━ Please confirm ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ? Paste this into claude on PAY-151? It goes behind what is typed there
+   already, and the agent gets it once you press Enter there.
 
+   Here are my notes on lines of your changes. Do what each one asks. If you
+   don't, tell me why.
+
+   1. src/pay.rs:11, in 9b27e4d
+   > let x1 = pay();
+   Rename it
+
+   2. src/pay.rs:12, in 9b27e4d
+   > let x2 = pay();
+   Why?
+
+ ❯ Not now                                                                    n
+   Paste                                                                      y
+
+ Up Down Move   Enter Choose   Esc Not now
 
                                                                 synced just now

@@ -34,7 +34,7 @@ impl Cleanliness {
 impl Flaw {
     pub fn short(&self) -> &'static str {
         match self {
-            Self::Weakened(_) => "a check was weakened",
+            Self::Weakened(_) => "a change may weaken the checks",
             Self::Conflict => "conflicts",
             Self::CheckFailed(_) | Self::FailedInRun { .. } => "checks failed",
             Self::CheckCancelled(_) => "a check was cancelled",
@@ -47,6 +47,7 @@ impl Gap {
     pub fn short(&self) -> &'static str {
         match self {
             Self::NotReadYet => "not read yet",
+            Self::JustChanged => "changed just now",
             Self::ChecksNotReadable => "checks can't be read",
             Self::SourceFailed(_) => "couldn't read all of it",
             Self::MoreThanWeRead(_) => "too much to read",
@@ -94,7 +95,7 @@ impl fmt::Display for Flaw {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Weakened(_) => f.write_str(
-                "An agent has weakened a check, and nobody has said why that is fine. \
+                "A change of an agent may weaken the checks, and nobody has said why that is fine. \
                  Look at it on the Agent tab of the story.",
             ),
             Self::Conflict => {
@@ -156,6 +157,9 @@ impl fmt::Display for Gap {
                 quoted(name)
             ),
             Self::NotReadYet => "Not read from GitHub yet. Wait for the next sync.".into(),
+            Self::JustChanged => {
+                "It has just changed, so a check may still start. Wait about a minute.".into()
+            }
             Self::ChecksNotReadable => {
                 "The checks can't be read. Log in to GitHub with a token that may read them.".into()
             }

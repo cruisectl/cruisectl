@@ -1,13 +1,16 @@
 //! What an AI says about a pull request: to its reviewer or to its author.
 
+use std::collections::BTreeMap;
+
 use super::consent::Purpose;
 use super::inquiry::{Answered, Asked, Inquiry, Logins};
 use super::rules::{NamedProjects, Rules};
 use super::suggest::LookKind;
 use super::{Account, Engine};
-use crate::domain::{AboutPr, PrId, Sha, StoryAnswer};
+use crate::domain::{AboutPr, PrId, Sha, StoryAnswer, StoryKey};
 use crate::engine::create::desk::Desk;
-use crate::engine::linking::NamedByPr;
+use crate::engine::linking::{NamedByPr, StoryOfPr};
+use crate::engine::report::MOST_KEYS;
 use crate::engine::said::KeptSaid;
 use crate::engine::state::State;
 use crate::store::SavedSaid;
@@ -42,6 +45,9 @@ pub(super) trait Wish: Sync {
 
 pub(super) struct Question<T> {
     pub named: NamedByPr,
+    /// The present key of its story, or of each that can be it. A move to another project
+    /// changes it.
+    pub keys_now: BTreeMap<StoryKey, StoryKey>,
     /// The commit that the pull request has.
     pub head: Sha,
     pub asked: Asked<T>,
@@ -49,7 +55,10 @@ pub(super) struct Question<T> {
 
 /// What of a [`Question`] the AI doesn't get.
 pub(super) struct BesidePr {
-    named: NamedByPr,
+    /// Of what the pull request names, and what the texts name that the AI would get.
+    projects: NamedProjects,
+    /// The keys of all that.
+    keys: Vec<StoryKey>,
     head: Sha,
 }
 
@@ -82,8 +91,25 @@ impl<W: Wish> Inquiry for W {
         account: &Account,
         logins: &Logins,
     ) -> Result<(BesidePr, Asked<Self::Said>), String> {
-        let Question { named, head, asked } = self.question(engine, account, logins).await?;
-        Ok((BesidePr { named, head }, asked))
+        let Question {
+            named,
+            keys_now,
+            head,
+            asked,
+        } = self.question(engine, account, logins).await?;
+        let mut projects = NamedProjects::of(&named, &keys_now);
+        // The text of its story can mean an issue beside that one.
+        let in_texts = asked.stories_in_texts(self.repo(), projects.of_story().cloned());
+        projects.also_in_pr(&in_texts);
+        let now = keys_now.into_values();
+        let keys = named.keys.into_iter().chain(in_texts).chain(now);
+        let keys = keys.collect();
+        let beside = BesidePr {
+            projects,
+            keys,
+            head,
+        };
+        Ok((beside, asked))
     }
 
     async fn rules(
@@ -93,11 +119,14 @@ impl<W: Wish> Inquiry for W {
         desk: &Desk,
         beside: &BesidePr,
     ) -> Result<Rules, String> {
-        let projects = NamedProjects::of(&beside.named);
-        let mut rules = desk.rules_for_code(&self.pr().repo, projects).await?;
+        let (pr, keys) = (self.pr(), &beside.keys);
+        let projects = beside.projects.clone();
+        let mut rules = desk.rules_for_code(&pr.repo, projects).await?;
         if rules.stays_here.is_none() {
-            let promise = engine.promise_about_pr(account, self.pr(), &beside.named.keys);
-            rules.stays_here = promise.await?;
+            rules.stays_here = engine.promise_about_prs(account, &[pr], keys).await?;
+        }
+        if rules.stays_here.is_none() && !keys.is_empty() {
+            rules.stays_here = engine.promise_by_old_key(account, keys).await?;
         }
         Ok(rules)
     }
@@ -146,5 +175,47 @@ impl<W: Wish> Inquiry for W {
                 said,
             },
         });
+    }
+}
+
+impl Engine {
+    /// The key that the story of a pull request has now, for a question without its texts. As
+    /// long as nobody can tell which one it is, that of each story that it names.
+    pub(super) async fn story_keys_now(
+        &self,
+        pr: &PrId,
+        named: &NamedByPr,
+    ) -> Result<BTreeMap<StoryKey, StoryKey>, String> {
+        let asked = match &named.story {
+            StoryOfPr::Known(key) | StoryOfPr::Elsewhere(key) => std::slice::from_ref(key),
+            StoryOfPr::Unsure | StoryOfPr::Unread => &named.keys,
+            StoryOfPr::None => &[],
+        };
+        let read = self.keys_that_count(asked).await;
+        read.map_err(|key| {
+            format!(
+                "{key} can be the story of {pr} and couldn't be read, so nothing was sent to an \
+                 AI. Try again."
+            )
+        })
+    }
+
+    /// The keys that these stories have now. Each of them counts, so none is left out, however
+    /// many there are, and the first that can't be read stops it.
+    pub(super) async fn keys_that_count(
+        &self,
+        asked: &[StoryKey],
+    ) -> Result<BTreeMap<StoryKey, StoryKey>, StoryKey> {
+        let mut all = BTreeMap::new();
+        for some in asked.chunks(MOST_KEYS) {
+            let (jira, login, _) = self.jira_of_now();
+            let some = some.iter().cloned().collect();
+            let (now, mut unknown) = self.keys_of_now(&jira, login, some).await;
+            if let Some(key) = unknown.pop_first() {
+                return Err(key);
+            }
+            all.extend(now);
+        }
+        Ok(all)
     }
 }

@@ -2,20 +2,18 @@
 source: tests/ui/pull_requests.rs
 expression: ui.text()
 ---
-[My work 6] Board                                 DEMO   Sprint 42, 4 days left
+ My work / PAY-151  Add rate limit              In Progress   DEMO   6 need you
 ────────────────────────────────────────────────────────────────────────────────
  Open a pull request
  In shop/billing-api, from "PAY-151-rate-limit", now at 4f06d3a.
 
- Title > PAY-151 rate limit
- Into  > main
- State > [Draft]    Ready for review
+ ❯ Title   PAY-151 rate limit
+   Into    main
+   State   [Draft]    Ready for review
 
- ## Why
+   ## Why
 
- ## How to test
-
-
+   ## How to test
 
 
 
@@ -23,6 +21,8 @@ expression: ui.text()
 
 
 
+
+   Open   Ctrl+s or F2
  Ctrl+s Open   Tab Next   Ctrl+e Editor   Esc Cancel
 
                                                                 synced just now

@@ -5,6 +5,7 @@ use uuid::Uuid;
 
 use crate::domain::checks::tests::check;
 use crate::domain::fixtures::{at, key, pr_id};
+use crate::domain::numbers::Corrected;
 use crate::domain::work::*;
 use crate::domain::{
     AiRemark, Check, CheckState, CopilotReview, Evidence, Readiness, RemarkId, RemarkKind, Sha,
@@ -44,9 +45,15 @@ pub fn last_files(work: &Work) -> Tree {
     last.cloned().unwrap_or(Tree("start".into()))
 }
 
+/// The user gives back the folder with these files, and nothing is left to commit.
+pub fn gives_back(files: Tree) -> Wish {
+    let commit = files.clone();
+    Wish::HandBack(GivenBack { files, commit })
+}
+
 /// The user gives back the folder and has changed nothing.
 pub fn hand_back(work: &Work) -> Next {
-    wish(work, Wish::HandBack(last_files(work)))
+    wish(work, gives_back(last_files(work)))
 }
 
 /// The same work after somebody has looked at its folder, in which nothing has
@@ -155,6 +162,7 @@ pub fn good(work: &Work) -> Yield {
         Step::Push => Yield::Pushed(head()),
         Step::Open => Yield::Opened(pr_id(1)),
         Step::Review => Yield::Reviewed,
+        Step::Try => Yield::Tried,
         Step::AskCopilot => Yield::CopilotAsked,
         Step::Describe | Step::Retitle | Step::Rerun { .. } => Yield::Nothing,
         Step::MergeMain => Yield::MergedMain(Merged::Done { commit, tree }),
@@ -210,6 +218,7 @@ pub fn facts(work: &Work) -> Facts {
         disputes: Vec::new(),
         unjudged: Vec::new(),
         wants_review: false,
+        trial: None,
         copilot: CopilotReview::None,
         weakened: Vec::new(),
         errors: Vec::new(),
@@ -219,6 +228,7 @@ pub fn facts(work: &Work) -> Facts {
         criteria: None,
         since_push: SignedDuration::from_mins(5),
         pr: PrState::Draft,
+        corrected: Corrected::Unknown,
     }
 }
 

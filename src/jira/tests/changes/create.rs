@@ -9,6 +9,7 @@ use uuid::Uuid;
 use super::*;
 use crate::domain::{Choice, FormKind, NewStory, StoryForm};
 use crate::jira::fake::create::field;
+use crate::ports::{LostStory, LostStoryFate, LostTry};
 
 const CREATE: &str = "/rest/api/3/issue";
 const KINDS: &str = "/rest/api/3/issue/createmeta/PAY/issuetypes";
@@ -22,6 +23,23 @@ fn story() -> NewStory {
         fields: BTreeMap::new(),
         estimate: None,
         mark: Uuid::from_u128(7),
+    }
+}
+
+fn lost(marks: &[Uuid], since: Timestamp) -> LostStory {
+    LostStory {
+        project: "PAY".into(),
+        tries: marks
+            .iter()
+            .map(|mark| LostTry {
+                mark: *mark,
+                at: since,
+            })
+            .collect(),
+        kind: story().kind,
+        title: story().title,
+        text: story().text,
+        fields: BTreeMap::new(),
     }
 }
 
@@ -158,11 +176,14 @@ async fn a_story_is_created_with_its_mark_and_can_be_found_by_it() {
     let mark = json!([{"key": "cruisectl.draft", "value": {"id": story.mark}}]);
     assert_eq!(body["properties"], mark);
 
-    let marks = [Uuid::from_u128(1), story.mark];
-    let found = reader.jira.find_created("PAY", &marks, since).await;
-    assert_eq!(found, Ok(Some((story.mark, created))));
-    let other = reader.jira.find_created("PAY", &marks[..1], since).await;
-    assert_eq!(other, Ok(None));
+    let other = Uuid::from_u128(1);
+    let found = lost(&[other, story.mark], since);
+    let found = reader.jira.find_created(&found).await;
+    assert_eq!(found, Ok(LostStoryFate::There(story.mark, created)));
+    for marks in [&[other][..], &[]] {
+        let found = reader.jira.find_created(&lost(marks, since)).await;
+        assert_eq!(found, Ok(LostStoryFate::NotThere));
+    }
 }
 
 #[tokio::test(start_paused = true)]
@@ -180,16 +201,17 @@ async fn the_search_goes_back_to_the_first_try_and_reads_all_pages() {
     // The query is relative, since only Jira knows its time zone.
     let hours_ago = |hours| Timestamp::now() - SignedDuration::from_hours(hours);
     let find = async |since| {
-        reader
-            .jira
-            .find_created("PAY", &[story().mark], since)
-            .await
+        let lost = lost(&[story().mark], since);
+        reader.jira.find_created(&lost).await
     };
 
     let found = find(hours_ago(3)).await.expect("an answer");
 
-    assert_eq!(found.expect("a story").1.key, key(5));
-    assert_eq!(find(hours_ago(1)).await, Ok(None));
+    let LostStoryFate::There(_, found) = found else {
+        panic!("a story, not {found:?}")
+    };
+    assert_eq!(found.key, key(5));
+    assert_eq!(find(hours_ago(1)).await, Ok(LostStoryFate::NotThere));
 }
 
 #[tokio::test(start_paused = true)]
@@ -282,7 +304,10 @@ async fn a_required_reporter_is_the_user_and_other_people_can_be_chosen() {
     assert_eq!(form.fields.iter().filter(|x| x.is_required).count(), 1);
     assert_eq!(tester.options().expect("people").len(), 1);
     let mut story = story();
-    let lena = tester.value("lena-2").expect("a value").expect("a value");
+    let lena = tester
+        .value("lena-2", None)
+        .expect("a value")
+        .expect("a value");
     story.fields.insert("customfield_8".into(), lena);
 
     reader.jira.create(&story).await.expect("created");

@@ -5,6 +5,8 @@ use jiff::civil::Date;
 use super::layout::{Arrangement, Direction, Flow};
 use super::suggest::meant_by;
 
+pub mod vim;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ScreenId {
     Work,
@@ -21,6 +23,12 @@ pub enum ScreenId {
     Slides,
     /// What agents noticed outside of their stories.
     Noticed,
+    /// How well agents get on by themselves.
+    Numbers,
+    /// Work folders and commits of agents that were put aside.
+    PutAside,
+    /// What each repo lacks before agents work in it.
+    Repos,
 }
 
 /// What can be done with panes and with the tabs that hold them.
@@ -81,6 +89,8 @@ pub enum ReportCmd {
     Client,
     /// Shows everything again.
     Full,
+    /// Lets an AI write the page as sentences, or shows what it wrote.
+    Text,
 }
 
 /// What a typed command does with the slides for a demo.
@@ -90,6 +100,8 @@ pub enum SlidesCmd {
     Open,
     /// Offers a name for the file.
     Save,
+    /// Lets an AI write what is on them, or stops it.
+    Text,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -103,7 +115,12 @@ pub enum Cmd {
     HalfDown,
     HalfUp,
     Open,
+    /// One step out, which can be the end of a filter, a selection or a search.
     Back,
+    /// To where the user was before.
+    WayBack,
+    /// And there again.
+    WayForward,
     /// Lists everything that the user can do, to search in.
     Menu,
     CommandPrompt,
@@ -166,6 +183,10 @@ pub enum Cmd {
     Improve,
     /// Let an AI say what to look at in the changes of a pull request.
     Hints,
+    /// Let an AI say how the changes of a pull request could become several ones.
+    ProposeSplit,
+    /// Let an AI prepare answers to the comments in the user's own pull request.
+    PrepareAnswers,
     Redraw,
     Show(ScreenId),
     Sync,
@@ -177,7 +198,12 @@ pub enum Cmd {
     Connect,
     /// The next entry of what needs the user.
     NextNeed,
+    /// Closes what is on top: the help, a pane or a story.
+    Close,
+    /// Ends the UI, whatever is open.
     Quit,
+    /// Opens the settings file in the user's editor.
+    Settings,
     Shutdown,
     /// Opens a shell of the user.
     Shell,
@@ -224,6 +250,8 @@ impl Cmd {
                 | Cmd::HalfUp
                 | Cmd::Open
                 | Cmd::Back
+                | Cmd::WayBack
+                | Cmd::WayForward
                 | Cmd::Menu
                 | Cmd::CommandPrompt
                 | Cmd::Filter
@@ -262,7 +290,9 @@ impl Cmd {
                 | Cmd::Report(_)
                 | Cmd::Slides(_)
                 | Cmd::Connect
+                | Cmd::Close
                 | Cmd::Quit
+                | Cmd::Settings
         )
     }
 }
@@ -290,7 +320,8 @@ const fn command(cmd: Cmd, names: &'static [&'static str], description: &'static
 pub(super) const COMMANDS: &[Command] = &[
     command(Cmd::Help, &["help"], "Show all keys"),
     command(Cmd::Menu, &["menu"], "Menu to search in"),
-    command(Cmd::Quit, &["q", "quit"], "Close, engine keeps running"),
+    command(Cmd::Close, &["q"], "Close what is on top"),
+    command(Cmd::Quit, &["qa"], "Quit, engine keeps running"),
     command(Cmd::Show(ScreenId::Work), &["work"], "Open My work"),
     command(Cmd::Show(ScreenId::Board), &["board"], "Open the board"),
     command(Cmd::Show(ScreenId::Backlog), &["backlog"], "Open the backlog"),
@@ -298,8 +329,13 @@ pub(super) const COMMANDS: &[Command] = &[
     command(Cmd::Show(ScreenId::Agents), &["agents"], "Open the agents and shells"),
     command(Cmd::Show(ScreenId::Queue), &["queue"], "Open the works of agents"),
     command(Cmd::Show(ScreenId::Noticed), &["noticed"], "Open what agents noticed"),
+    command(Cmd::Show(ScreenId::Numbers), &["numbers"], "See how well agents get on"),
+    command(Cmd::Show(ScreenId::PutAside), &["saved"], "Open the saved work"),
     command(Cmd::Why, &["why"], "See what holds a story up"),
+    command(Cmd::Show(ScreenId::Repos), &["repos"], "What repos lack for agents"),
     command(Cmd::Shell, &["shell"], "Open a shell"),
+    command(Cmd::Pane(PaneCmd::Split(Flow::Row)), &["vs", "vsplit"], "Split side by side"),
+    command(Cmd::Pane(PaneCmd::Split(Flow::Column)), &["sp"], "Split above and below"),
     command(Cmd::Link, &["link"], "Link a PR to a story"),
     command(Cmd::OpenPr, &["pr"], "Open a pull request"),
     command(Cmd::Merge, &["merge"], "Merge a pull request"),
@@ -309,14 +345,18 @@ pub(super) const COMMANDS: &[Command] = &[
     command(Cmd::Report(ReportCmd::Save), &["report save"], "Save the report in a file"),
     command(Cmd::Report(ReportCmd::Client), &["report client"], "Report for a client"),
     command(Cmd::Report(ReportCmd::Full), &["report full"], "Report for yourself"),
+    command(Cmd::Report(ReportCmd::Text), &["report text"], "Report as sentences"),
     command(Cmd::Slides(SlidesCmd::Open), &["demo"], "Slides for a demo"),
     command(Cmd::Slides(SlidesCmd::Save), &["demo save"], "Save the slides in a file"),
+    command(Cmd::Slides(SlidesCmd::Text), &["demo text"], "Let an AI write the slides"),
     command(Cmd::NewStory, &["new"], "Write a new story"),
     command(Cmd::LogTime, &["log-time"], "Log time on the story"),
     command(Cmd::Unsent, &["unsent"], "Show what isn't in Jira yet"),
     command(Cmd::AskAi, &["ai"], "Let an AI write new stories"),
     command(Cmd::Improve, &["improve"], "Let an AI rewrite the story"),
     command(Cmd::Hints, &["hints"], "AI hints for a pull request"),
+    command(Cmd::ProposeSplit, &["split"], "How to split a pull request"),
+    command(Cmd::PrepareAnswers, &["answers"], "Let an AI draft answers"),
     command(Cmd::Ready(ReadyCmd::Check), &["ready"], "Check if a story is ready"),
     command(Cmd::Ready(ReadyCmd::Ask), &["ready ask"], "Ask a story's open questions"),
     command(Cmd::Ready(ReadyCmd::Yes), &["ready yes"], "Call a story ready"),
@@ -328,13 +368,11 @@ pub(super) const COMMANDS: &[Command] = &[
     command(Cmd::Sprint(SprintCmd::Start), &["sprint start"], "Start a sprint"),
     command(Cmd::Sprint(SprintCmd::Close), &["sprint close"], "Complete a sprint"),
     command(Cmd::Connect, &["connect"], "Connect your accounts"),
+    command(Cmd::Settings, &["settings"], "Change your settings"),
     command(Cmd::Sync, &["sync"], "Get the newest data now"),
     command(Cmd::Mute, &["mute"], "Mute notifications"),
     command(Cmd::Shutdown, &["shutdown"], "Stop the engine"),
 ];
-
-/// How other programs are left. They work but are not offered.
-const OTHER_WAYS_TO_QUIT: [&str; 5] = ["q!", "qa", "wq", "x", "exit"];
 
 /// The command name in what was typed, without the colon and extra spaces.
 fn name_in(input: &str) -> String {
@@ -425,19 +463,19 @@ fn note_in(rest: &str) -> Option<String> {
 /// Reads a typed command. The error is the message to show.
 pub fn parse(input: &str) -> Result<Cmd, String> {
     let name = name_in(input);
-    if OTHER_WAYS_TO_QUIT.contains(&name.as_str()) {
-        return Ok(Cmd::Quit);
-    }
     COMMANDS
         .iter()
         .find(|command| command.names.contains(&name.as_str()))
         .map(|command| command.cmd)
+        .or_else(|| vim::command(&name))
         .ok_or_else(|| unknown(&name))
 }
 
 /// The command that a mistyped one is close to.
 pub fn meant(input: &str) -> Option<&'static str> {
     let names = COMMANDS.iter().flat_map(|command| command.names).copied();
+    // It works like ":q", but in the menu this word finds what really quits.
+    let names = names.chain(["quit"]);
     meant_by(&name_in(input), names)
 }
 
@@ -479,7 +517,10 @@ mod tests {
             (":agents", Cmd::Show(ScreenId::Agents)),
             (":queue", Cmd::Show(ScreenId::Queue)),
             (":noticed", Cmd::Show(ScreenId::Noticed)),
+            (":numbers", Cmd::Show(ScreenId::Numbers)),
+            (":saved", Cmd::Show(ScreenId::PutAside)),
             (":log", Cmd::Show(ScreenId::Log)),
+            (":repos", Cmd::Show(ScreenId::Repos)),
             (":link", Cmd::Link),
             (":run", Cmd::StartRun),
             (":help", Cmd::Help),
@@ -505,10 +546,14 @@ mod tests {
             (":report save", Cmd::Report(ReportCmd::Save)),
             (":report client", Cmd::Report(ReportCmd::Client)),
             (":report full", Cmd::Report(ReportCmd::Full)),
+            (":report text", Cmd::Report(ReportCmd::Text)),
             (":demo", Cmd::Slides(SlidesCmd::Open)),
             (":demo save", Cmd::Slides(SlidesCmd::Save)),
-            (":q", Cmd::Quit),
-            (":quit", Cmd::Quit),
+            (":demo text", Cmd::Slides(SlidesCmd::Text)),
+            (":q", Cmd::Close),
+            (":quit", Cmd::Close),
+            (":qa", Cmd::Quit),
+            (":settings", Cmd::Settings),
             (":shell", Cmd::Shell),
             (":shutdown", Cmd::Shutdown),
         ] {
@@ -627,7 +672,6 @@ mod tests {
             ":reply",
             ":retry",
             ":spent",
-            ":split",
             ":sprint state",
             ":shelve",
             ":reader",
@@ -656,7 +700,12 @@ mod tests {
         assert_eq!(complete(":bo"), ["board"]);
         assert_eq!(complete(":b"), ["backlog", "board"]);
         assert_eq!(complete("  :  b "), ["backlog", "board"]);
-        assert_eq!(complete(":s"), ["shell", "shutdown", "sprint", "sync"]);
+        assert_eq!(
+            complete(":s"),
+            [
+                "saved", "settings", "shell", "shutdown", "sp", "split", "sprint", "sync"
+            ]
+        );
         assert_eq!(
             complete(":sprint"),
             ["sprint", "sprint close", "sprint create", "sprint start"]
@@ -672,6 +721,7 @@ mod tests {
             [
                 "agents",
                 "ai",
+                "answers",
                 "backlog",
                 "board",
                 "connect",
@@ -687,19 +737,27 @@ mod tests {
                 "mute",
                 "new",
                 "noticed",
+                "numbers",
                 "pipelines",
                 "pr",
                 "q",
+                "qa",
                 "queue",
-                "quit",
                 "ready",
                 "report",
+                "repos",
                 "run",
+                "saved",
+                "settings",
                 "shell",
                 "shutdown",
+                "sp",
+                "split",
                 "sprint",
                 "sync",
                 "unsent",
+                "vs",
+                "vsplit",
                 "why",
                 "work"
             ]

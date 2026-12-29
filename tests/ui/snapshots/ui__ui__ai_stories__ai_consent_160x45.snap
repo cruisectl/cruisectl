@@ -20,16 +20,11 @@ expression: ui.text()
      PAY-163      Export to CSV                     unclear          3 pts
      PAY-164      Remove old login page             ready            2 pts
 
- Backlog  4 stories, 17 points                    ┌ Please confirm ──────────────────────────────────────────┐
-     PAY-160      Refund webhook event            │ May Claude Code write stories for PAY? It gets your      │
-     PAY-161      Invoice PDF is slow             │ note, your template, and titles and texts of stories     │
-     not saved    Pay by card                     │ from Jira. They go to: Anthropic, or the service you     │
-     not saved    Pay by card                     │ logged in to.                                            │
-                                                  │ If you logged in to a server of your own, your text goes │
-                                                  │ there.                                                   │
-                                                  │                                                          │
-                                                  │ y Yes   n No                                             │
-                                                  └──────────────────────────────────────────────────────────┘
+ Backlog  4 stories, 17 points
+     PAY-160      Refund webhook event              ready            3 pts
+     PAY-161      Invoice PDF is slow               too big          8 pts
+     not saved    Pay by card                       AI is writing    3 pts
+     not saved    Pay by card                       needs a look     3 pts
 
 
 
@@ -40,10 +35,15 @@ expression: ui.text()
 
 
 
+━ Please confirm ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ? May Claude Code write stories for PAY? It gets your note, your template, and titles
+   and texts of stories from Jira. They go to: Anthropic, or the service you logged in
+   to.
+   If you logged in to a server of your own, your text goes there.
 
+ ❯ Not now                                                                              n
+   Allow it                                                                             y
 
-
-
-
+ Up Down Move   Enter Choose   Esc Not now
 
                                                                                                                                                   AI is writing

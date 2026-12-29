@@ -1,12 +1,15 @@
 //! The recorded lines come from the real Codex 0.180.0, which got them from a made-up model
 //! without a network. The errors are its own sentences for what a service answers.
 
+use std::fs;
 use std::time::Duration;
 
 use serde_json::{Value, json};
+use tempfile::TempDir;
 use uuid::Uuid;
 
 use super::Codex;
+use super::meter::Meter;
 use super::start::command;
 use super::thread::Thread;
 use crate::agent::lines::Lines;
@@ -14,7 +17,7 @@ use crate::agent::program::Program as _;
 use crate::agent::samples::job;
 use crate::agent::{AgentEnd, AgentPlace, Rights, Sign, StepJob};
 use crate::ai::Program;
-use crate::domain::work::{LimitKind, Spent, StepEnd, Yield};
+use crate::domain::work::{Act, AgentNow, Deed, LimitKind, Spent, StepEnd, Yield};
 use crate::git::{AgentGit, LeftBehind};
 use crate::pty::AgentHome;
 
@@ -216,6 +219,15 @@ fn a_reader_gives_its_answer() {
 
     assert_eq!(end.end, StepEnd::Done(Yield::Nothing));
     assert_eq!(end.answer, Some(json!({"steps": ["a"]})));
+    assert_eq!(end.words, "steps:\n- a");
+}
+
+/// Whoever was asked for no form may have a reason to write JSON.
+#[test]
+fn the_words_of_a_writer_stay_as_they_are() {
+    let (_, end) = read(&writer(), &saying("{\"steps\": [\"a\"]}"), Some(0));
+
+    assert_eq!(end.words, "{\"steps\": [\"a\"]}");
 }
 
 #[test]
@@ -240,6 +252,22 @@ fn a_reading_step_that_changed_a_file_is_stopped() {
     let tried = BUILD.replace("\"status\":\"completed\"", "\"status\":\"failed\"");
     let (signs, _) = read(&reader(), &tried, Some(0));
     assert!(!signs.iter().any(|sign| matches!(sign, Sign::Strange(_))));
+}
+
+/// It has the tool in every step, so only what it does with it can be looked at.
+#[test]
+fn a_step_that_tries_something_ends_when_it_changes_a_file() {
+    let mut job = reader();
+    job.rights = Rights::Try;
+    let (_, end) = read(&job, BUILD, None);
+
+    let why = "Codex changed a file, but in this step it only tries the app";
+    assert_eq!(failure(&end), (false, why));
+    let words = format!(
+        "{why}. It was a copy, so your work is as before. Let another program do this step, \
+         for example with `reviewer = \"claude\"` in the settings of the repo."
+    );
+    assert_eq!(end.words, words);
 }
 
 #[test]
@@ -652,4 +680,64 @@ fn odd_events_are_no_end() {
             assert!(!matches!(end.end, StepEnd::Done(_)), "{event}");
         }
     }
+}
+
+#[test]
+fn it_tells_what_it_does_while_it_runs() {
+    let mut program = Codex::new(&writer(), &place());
+    assert_eq!(program.now(), AgentNow::default());
+    let now = BUILD.lines().map(|line| {
+        program.read(line.as_bytes());
+        // Its lines only tell the commands, and those are no answers of the model.
+        let act = program.now().act;
+        assert_eq!(
+            program.now(),
+            AgentNow {
+                act,
+                ..AgentNow::default()
+            }
+        );
+        act.expect("it has begun")
+    });
+    let now: Vec<_> = now.collect();
+
+    let expected = [
+        Act::Thinks,
+        Act::Thinks,
+        Act::Does(Deed::Run),
+        Act::Thinks,
+        Act::Does(Deed::Change),
+        Act::Thinks,
+        Act::Thinks,
+        Act::Thinks,
+    ];
+    assert_eq!(now, expected);
+    program.read(b"half a line");
+    assert_eq!(program.now().act, None);
+}
+
+#[tokio::test]
+async fn it_tells_how_often_it_has_asked_the_model_so_far() {
+    let sessions = TempDir::new().expect("temp dir");
+    let mut meter = Meter::new(sessions.path().into(), None, 9);
+    let mut program = Codex::new(&writer(), &place());
+    program.count_from(Some(0));
+    program.follow(&meter);
+    let answer = |tokens: u64| {
+        let total = json!({"input_tokens": tokens, "output_tokens": 5});
+        let about = json!({"type": "token_count", "info": {"total_token_usage": total}});
+        format!("{}\n", json!({"type": "event_msg", "payload": about}))
+    };
+    let day = sessions.path().join("2026/12/27");
+    fs::create_dir_all(&day).expect("create");
+    let file = day.join("rollout-2026-12-27T13-19-03-x.jsonl");
+    fs::write(file, answer(10) + &answer(20) + &answer(30)).expect("write");
+
+    meter.look().await;
+
+    let now = program.now();
+    assert_eq!((now.turns, now.tokens), (Some(3), Some(35)));
+    // Nobody knows how many of them are from this step.
+    program.count_from(None);
+    assert_eq!((program.now().turns, program.now().tokens), (Some(3), None));
 }

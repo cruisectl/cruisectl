@@ -8,7 +8,7 @@ use super::*;
 use crate::ai::Program;
 use crate::domain::review::{Described, FindingState, Reply, Said};
 use crate::domain::samples::refused_notes;
-use crate::domain::weakened::{ChangedLine, ControlFile, Controls, LinePart};
+use crate::domain::weakened::{ChangedLine, ControlFile, ControlFileNamer, Controls, LinePart};
 use crate::domain::work::RefusedNote;
 use crate::engine::works::settle::to_settle;
 
@@ -287,6 +287,7 @@ async fn what_is_to_settle_is_safe_to_show() {
         files: vec![ControlFile {
             path: EVIL.into(),
             old_path: Some(EVIL.into()),
+            named_by: Some(ControlFileNamer::File(EVIL.into())),
             words: vec![EVIL.into()],
             lines: vec![ChangedLine {
                 is_new: true,
@@ -351,7 +352,7 @@ async fn what_is_to_settle_is_safe_to_show() {
 
     let named = |asked| serde_json::to_string(asked).expect("json");
     let named = |asked| named(asked).matches("a<U+001B>[2J<U+202E>b").count();
-    assert_eq!([named(&all[0]), named(&all[1])], [5, 5]);
+    assert_eq!([named(&all[0]), named(&all[1])], [6, 5]);
 
     let json = serde_json::to_string(&all).expect("json");
     for hidden in ["\\u001b", "\u{202e}"] {

@@ -5,19 +5,18 @@
 
 use serde_json::{Value, json};
 
-use super::agreed::{AboutChecks, TRIES, is_small, told_way};
+use super::agreed::{AboutChecks, SafeCriteria, TRIES, is_small, told_way};
 use super::build::Undo;
 use super::outside::{Assignment, Given, NoJob, Reading};
 use super::plan::{FORM_OF_CHECK, newest};
 use super::words::{
-    Briefing, FACTS, HAS_CHANGED, Words, also_called, limits_of, no_answer, unread,
+    Briefing, FACTS, HAS_CHANGED, READ_LITTLE, Words, also_called, limits_of, no_answer, unread,
 };
-use crate::agent::live::story_data;
 use crate::agent::{Rights, StepJob};
 use crate::domain::agreed::{
-    Agreed, Left, State, objections_shape, read_objections, read_replies, replies_shape, unanswered,
+    Agreed, Left, State, objections_shape, read_objections, read_replies, replies_shape,
 };
-use crate::domain::work::{Before, Conversation, Open, Step, StepRecord};
+use crate::domain::work::{Before, Conversation, Open, Step, StepRecord, Work};
 use crate::store::SavedWork;
 
 const JUDGE_FACTS: &str = "Another agent is going to build a story of a software team. It has made \
@@ -36,16 +35,20 @@ const JUDGE_FACTS: &str = "Another agent is going to build a story of a software
     the test will be in.\n";
 
 const JUDGE_TASK: &str = "Say for each check whether it shows that its criterion is met. Look at \
-    the code and the tests that are there. Your answer has:\n\
+    the code and the tests that are there. Nothing of the story is built yet, so judge each check as \
+    it will be once the story is built, and don't object that a function, a file or a test isn't \
+    there yet. Your answer has:\n\
     - `checks`: exactly one entry for each one in `checks`, with its `number`. `objection` is \
     `null` if the check is good enough. Otherwise it says in one or two sentences why it isn't: for \
-    example, it could pass although the criterion isn't met, it only shows a part of it, there is \
-    no such run, or a person is asked to look at something that a test can show. Only `null` means \
+    example, it could pass although the criterion isn't met, it only shows a part of it, it \
+    leaves out a place that its criterion is about and that no other check covers, there is no \
+    such run, or a person is asked to look at something that a test can show. Only `null` means \
     yes. Any text is an objection, also `\"ok\"`.\n\
     You are asked only once, and the other agent has to answer each objection. So leave out taste, \
     and don't object because you would do it in another way. The user can have told it to leave out \
     or change a part of the story, and you don't get these words. So don't object that something of \
-    the story is missing in the plan.";
+    the story is missing in the plan. If a criterion is itself about tests, the tests of the other \
+    criteria can be its check, as long as they cover what it asks for.";
 
 const OBJECTIONS: &str = "- `objections`: what another agent has against some of your checks. Each \
     has the `number` and the text of the `criterion`, your `check`, and its `objection`. It has read \
@@ -72,35 +75,37 @@ impl Words {
         record: &StepRecord,
         conversation: Conversation,
     ) -> Result<Assignment, NoJob> {
-        // Without a yes of the settings, nothing else is even read.
+        // If nobody can read it, the user has to hear that, whatever the settings say.
+        let kept = self.kept_list(saved).await?;
+        // Without a yes of the settings, nothing from outside is even read.
         let means = self.sources.means(saved, record.step).await?;
         limits_of(&means, saved)?;
-        let kept = self.kept_list(saved).await?;
         let story = self.sources.story(saved).await?;
-        let list = waiting(kept, &story.criteria, Left::Reading)?;
+        let list = waiting(&saved.work, kept, &story.criteria, Left::Reading)?;
         let guide = self.folders.guide(&saved.work.place()).await?;
 
         let mut briefing = Briefing::new(JUDGE_FACTS);
-        briefing.add("story", story_data(&story));
+        briefing.add_story(&story);
         briefing.add_guide(guide);
         let steps = self.book.steps(saved.work.id).await;
         let steps = steps.map_err(|error| unread(&error))?;
         match newest(&steps.items) {
-            Some((plan, _)) => briefing.add("plan", plan.into()),
+            Some((plan, _)) => briefing.add("plan", &plan.into()),
             None => briefing
                 .left_out
                 .push("the plan, which can't be read any more".into()),
         }
+        let criteria = SafeCriteria::in_list(&list, &mut briefing);
         let checks = list.waiting_for(Left::Reading).into_iter();
         let checks = checks.map(|(number, point)| {
             json!({
                 "number": number,
-                "criterion": point.criterion(),
+                "criterion": criteria.of(number),
                 "check": point.way().map(told_way),
             })
         });
-        briefing.add("checks", checks.collect());
-        let (instructions, data) = briefing.end(JUDGE_TASK);
+        briefing.add("checks", &checks.collect());
+        let (instructions, data) = briefing.end(&format!("{JUDGE_TASK}\n\n{READ_LITTLE}"));
         // The story can take minutes. What the user has changed meanwhile counts.
         let means = self.sources.means(saved, record.step).await?;
         let limits = limits_of(&means, saved)?;
@@ -127,11 +132,11 @@ impl Words {
         record: &StepRecord,
         conversation: Conversation,
     ) -> Result<Assignment, NoJob> {
+        let kept = self.kept_list(saved).await?;
         let means = self.sources.means(saved, record.step).await?;
         limits_of(&means, saved)?;
-        let kept = self.kept_list(saved).await?;
         let story = self.sources.story(saved).await?;
-        let list = waiting(kept, &story.criteria, Left::Reply)?;
+        let list = waiting(&saved.work, kept, &story.criteria, Left::Reply)?;
         let guide = self.folders.guide(&saved.work.place()).await?;
 
         let Before { told: open, .. } = &record.before;
@@ -142,23 +147,24 @@ impl Words {
         let orders: Vec<String> = orders.collect();
         let (told, has_changed) = self.told(saved, &story, &orders);
         let mut briefing = Briefing::new(FACTS);
-        briefing.add("story", story_data(&story));
+        briefing.add_story(&story);
         briefing.add_guide(guide);
         briefing.add_first_orders(saved);
         let undo = Undo::of(&[], None);
         self.add_course(&mut briefing, saved, record, (&orders, &undo), told.changed)
             .await?;
+        let criteria = SafeCriteria::in_list(&list, &mut briefing);
         let objections = list.waiting_for(Left::Reply).into_iter();
         let objections = objections.filter_map(|(number, point)| match point.state() {
             State::Objected { way, objection } => Some(json!({
                 "number": number,
-                "criterion": point.criterion(),
+                "criterion": criteria.of(number),
                 "check": told_way(way),
                 "objection": objection.as_str(),
             })),
             _ => None,
         });
-        briefing.explain("objections", objections.collect(), OBJECTIONS);
+        briefing.explain("objections", &objections.collect(), OBJECTIONS);
         let mut task = format!("{REPLY_TASK}\n{FORM_OF_CHECK}\n{REPLY_REASON}");
         if has_changed {
             task = format!("{HAS_CHANGED}\n\n{task}");
@@ -189,9 +195,9 @@ impl Words {
 }
 
 /// The list for the story as it is now, if an agent has to say something about it.
-fn waiting(list: Agreed, criteria: &[String], left: Left) -> Result<Agreed, NoJob> {
+fn waiting(work: &Work, list: Agreed, criteria: &[String], left: Left) -> Result<Agreed, NoJob> {
     let list = list.for_story(criteria);
-    if is_small(&list) || list.left() != left {
+    if is_small(work, &list) || list.left() != left {
         return Err(NoJob::Checks(AboutChecks::nothing(&list)));
     }
     Ok(list)
@@ -225,8 +231,8 @@ pub(super) fn read(record: &StepRecord, given: Option<&Given>, answer: Option<&V
     };
     let answers = match answers {
         Ok(answers) => answers,
-        Err(why) if record.attempt < TRIES => return no_answer(&why.to_string()),
-        Err(_) => unanswered(asked, left),
+        Err(answer) if record.attempt < TRIES => return no_answer(&answer.to_string()),
+        Err(answer) => answer.said.with_rest(asked, left),
     };
     Reading::Checks(AboutChecks::of(asked, answers))
 }

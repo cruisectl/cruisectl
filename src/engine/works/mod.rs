@@ -8,6 +8,7 @@
 mod agree;
 mod agreed;
 mod answers;
+mod app_place;
 mod book;
 mod bots;
 mod build;
@@ -26,6 +27,7 @@ mod noticed;
 mod old;
 mod open_points;
 mod outside;
+mod own_commits;
 mod page;
 mod people;
 mod plan;
@@ -45,6 +47,8 @@ mod test_run;
 #[cfg(test)]
 pub(super) mod tests;
 mod texts;
+mod tidy_up;
+mod try_app;
 mod wake;
 mod words;
 
@@ -57,31 +61,40 @@ use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinSet;
 use uuid::Uuid;
 
+pub use self::app_place::{
+    AppFault, AppPlace, BrokenApp, ChangedFiles, FileStamp, FileStamps, ReadyApp, TrialRequest,
+};
 pub use self::book::{StoreBook, number_of_save};
 pub(super) use self::bots::is_trusted;
+pub(super) use self::carry_out::run_notes;
 use self::drive::{Driver, MISTAKE, Mail, NOTHING_CHANGED, Said, trouble};
 pub use self::farewell::{Farewell, farewell};
 use self::findings::Findings;
 pub use self::outside::{
-    AnswerChange, Answers, Assignment, Book, Changed, Clock, Cut, Failure, Folders, Given, Guide,
-    LoopCommit, Newest, Outside, Page, PartStart, Prepared, Readied, Reading, RealClock,
-    RepoTemplate, Reviewer, Script, Settings, Start, TestRun, Tested,
+    AnswerChange, Answers, Assignment, Book, Changed, Clock, Cut, Failure, FolderHands, Folders,
+    Given, Guide, LocalIssues, LoopCommit, Newest, OR_DROP, Outside, Page, PartStart, Prepared,
+    Readied, Reading, RealClock, RepoTemplate, Reviewer, Script, Settings, Start, TestRun, Tested,
 };
 pub use self::proofs::Around;
 use self::readiness::Anyway;
 pub use self::readiness::{Asked, FirstLook, Judge};
+pub(super) use self::review::compared;
+pub(super) use self::settle::{make_safe, safe_change};
 use self::shelf::Hub;
 pub use self::shelf::WorkState;
-pub use self::test_run::seen_now;
-pub(super) use self::texts::NO_KIND;
+pub(super) use self::test_run::why_not_set_up;
+pub use self::test_run::{seen_now, why_app_not_known};
+pub(super) use self::texts::no_kind;
 pub use self::texts::{PrMeans, ReasonTurn};
+pub use self::tidy_up::tidy_up_task;
+pub(crate) use self::try_app::reader_of;
 pub use self::words::{Means, Sources, Words};
 use crate::clean::clean;
 use crate::domain::noticed::StepNoticed;
 use crate::domain::review::Decision;
 use crate::domain::work::{
     Event, Hold, LeftOver, LoopRules, MOST_PICKED, NotNoted, NotPicked, Noted, Open, Picked,
-    WeakId, Wish, Work, WorkId,
+    Running, WeakId, Wish, Work, WorkId,
 };
 use crate::domain::{Actor, JiraAccount, StoryKey, push_first};
 use crate::store::{Beside, Loaded, NoteKind, SavedWork, StoreError};
@@ -214,8 +227,8 @@ impl Works {
         if let Some(branch) = self.hub.lost_branch(&work.place(), &new.up_to_key) {
             return Err(format!(
                 "An earlier work on the branch {} of {} can't be read, so nobody knows how far \
-                 it came. Look at that branch. If you want to begin anew, put something new before \
-                 the key in \"branch\" for this repo in your settings.",
+                 it came. Look at that branch. If you want to begin anew, put something new at \
+                 the start of \"branch\" for this repo in your settings.",
                 clean(&branch),
                 clean(&work.repo)
             ));
@@ -226,10 +239,12 @@ impl Works {
                 "{story} is with an agent already. Finish or drop that first."
             ));
         }
-        let saved = SavedWork {
-            work,
-            beside: new.beside,
-        };
+        let mut beside = new.beside;
+        if work.story.own_task().is_some() {
+            // It belongs to no site, and nothing of it may get to Jira.
+            beside.account = None;
+        }
+        let saved = SavedWork { work, beside };
         let page = Page {
             saved: saved.clone(),
             lines: Vec::new(),
@@ -414,12 +429,12 @@ impl Works {
             .as_ref()
             .or(work.base.as_ref())
             .ok_or(NOTHING_CHANGED)?;
-        let tree = self.hub.outside.folders.given_back(&place, since).await;
-        let tree = tree.map_err(|failure| {
+        let back = self.hub.outside.folders.given_back(&place, since).await;
+        let back = back.map_err(|failure| {
             let why = clean(&failure.why);
             format!("{why}. You still have the work. Put that right, then hand it back again.")
         })?;
-        self.wish(id, Wish::HandBack(tree)).await
+        self.wish(id, Wish::HandBack(back)).await
     }
 
     /// Takes a work that is over off the lists, if the user saw all that it leaves behind:
@@ -491,6 +506,16 @@ impl Works {
     /// Gives a sign whenever something about a work is new.
     pub fn changed(&self) -> watch::Receiver<u64> {
         self.hub.changed.subscribe()
+    }
+
+    /// The steps that run now. Gives a sign whenever an agent tells something.
+    pub fn running(&self) -> watch::Receiver<Vec<(WorkId, Running)>> {
+        self.hub.running.subscribe()
+    }
+
+    /// Has to be done now and then, since nobody tells when the clock jumps.
+    pub fn follow_clock(&self) {
+        self.hub.follow_clock();
     }
 
     /// What counts for this work now.

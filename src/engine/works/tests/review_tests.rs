@@ -7,9 +7,10 @@ use std::sync::atomic::AtomicUsize;
 
 use super::folders::COPY;
 use super::*;
+use crate::agent::live::{HIDDEN_BESIDE, HIDDEN_WORDS};
 use crate::ai::Program;
-use crate::domain::RemarkId;
 use crate::domain::review::{AiFinding, Decision, FindingState, Reply, ReviewAnswer};
+use crate::domain::{RemarkId, samples};
 use crate::engine::works::review::MOST_OF_DESCRIPTION;
 
 pub const WHY: &str = "Nobody pays in yen";
@@ -123,7 +124,7 @@ pub fn leaves(reason: &str) -> Decision {
     Decision::Rejects(crate::domain::review::Said::of(reason).expect("words"))
 }
 
-fn last_review(stage: &Stage, id: WorkId) -> StepRecord {
+pub(super) fn last_review(stage: &Stage, id: WorkId) -> StepRecord {
     let steps = stage.steps(id).into_iter();
     let mut reviews = steps.filter_map(|line| match line.part {
         StepPart::Began(record) if record.step == Step::Review => Some(record),
@@ -180,6 +181,16 @@ async fn the_reviewer_gets_the_change_and_what_it_should_do() {
         assert!(shape["properties"].get(part).is_some(), "{part}");
         assert!(job.instructions.contains(&format!("`{part}`")), "{part}");
     }
+    // Without the last ones, every default and all old code would be a finding.
+    for told in [
+        "If older data arrives late",
+        "hide that something is unknown",
+        "only a finding if you can say when it happens and what somebody then sees or loses",
+        "A default that is meant for this case is none.",
+        "What was there before this change belongs into `noticed`.",
+    ] {
+        assert!(job.instructions.contains(told), "{told}");
+    }
     assert!(!job.instructions.contains("Pay by card"));
 }
 
@@ -213,6 +224,71 @@ async fn the_reviewer_knows_the_rules_of_the_repo() {
     let guide = json!([{ "file": "AGENTS.md", "text": "Use tabs." }]);
     assert_eq!(data["guide"], guide);
     assert_eq!(data["left_out"], json!(["OTHER.md, since it is no text"]));
+}
+
+/// It has the files, so a mark in their lines would only be wrong.
+#[tokio::test(start_paused = true)]
+async fn the_reviewer_gets_what_is_in_the_folder_as_it_is() {
+    let token = samples::token();
+    let guide = Guide {
+        files: vec![("AGENTS.md".into(), format!("Test with {token}."))],
+        left_out: Vec::new(),
+    };
+    let plan = Plan { guide, ..plan() };
+    let adds = format!("+with {token}").leak();
+    let turns = [Turn::plans(), Turn::builds(adds), finds_nothing()];
+    let stage = Stage::with_team(plan, settings(), Some(Team::new(turns)));
+    stage.start().await;
+    let id = stage.works.add(new_work(1)).await.expect("add");
+    stage.until_phase(id, Phase::Clean).await;
+
+    let data = &jobs(&stage)[2].data;
+
+    assert_eq!(
+        data["guide"][0]["text"],
+        json!(format!("Test with {token}."))
+    );
+    let lines = data["changes"][0]["lines"].as_str().expect("lines");
+    assert!(lines.contains(&*adds), "{lines}");
+}
+
+/// It has to name a test exactly as the run does, or nobody finds the proof.
+#[tokio::test(start_paused = true)]
+async fn the_reviewer_gets_the_names_of_the_tests_as_they_are() {
+    let name = "reads postgres://shop:pa55@db.example";
+    let plan = Plan {
+        test_name: Some(name.into()),
+        ..plan()
+    };
+    let (stage, id) = office_in(plan, [finds_nothing()]).await;
+    stage.until_phase(id, Phase::Clean).await;
+
+    let job = &jobs(&stage)[2];
+
+    assert_eq!(job.data["tests"]["names"], json!(["pays", "refunds", name]));
+    assert_eq!(job.data["tests"]["passed"], true);
+    assert!(!job.instructions.contains(HIDDEN_WORDS));
+}
+
+/// Nobody can tell where a key without its last line ends.
+#[tokio::test(start_paused = true)]
+async fn the_reviewer_hears_once_that_words_were_hidden_with_a_key() {
+    let text = format!("{}\nMIIa\nVisa works", samples::key_edge("BEGIN"));
+    for is_in_both in [false, true] {
+        let (stage, id) = office([finds_nothing()]).await;
+        stage.until_step(id, Step::AskCopilot).await;
+        let team = stage.team.as_ref().expect("a team");
+        team.change_story(|story| story.criteria = vec![text.clone()]);
+        if is_in_both {
+            stage.world.truth().prs[0].body = text.clone();
+        }
+        stage.until_phase(id, Phase::Clean).await;
+
+        let data = &jobs(&stage)[2].data;
+
+        assert_eq!(data["criteria"][0]["text"], "(hidden)");
+        assert_eq!(data["left_out"], json!([HIDDEN_BESIDE]), "{is_in_both}");
+    }
 }
 
 /// Or the reviewer would say that the text lacks what comes at its end.
@@ -910,4 +986,15 @@ async fn a_review_counts_for_the_program_that_does_it() {
     for step in [Step::Plan, Step::Reply, Step::Fix] {
         assert_eq!(does(step), "claude");
     }
+}
+
+/// A draft of the description once went into a pull request like this, and nobody named it.
+#[tokio::test(start_paused = true)]
+async fn the_reviewer_looks_for_files_that_an_agent_made_only_for_itself() {
+    let (stage, id) = office([finds_nothing()]).await;
+    stage.until_phase(id, Phase::Clean).await;
+
+    let words = &jobs(&stage)[2].instructions;
+
+    assert!(words.contains("a new file with only notes, a plan or a draft of the pull request"));
 }

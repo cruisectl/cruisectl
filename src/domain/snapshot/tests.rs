@@ -299,3 +299,21 @@ fn a_story_is_in_the_backlog_by_its_status_or_by_its_list() {
         assert_eq!(found, expected, "{kind:?}");
     }
 }
+
+#[test]
+fn only_the_last_column_says_that_an_issue_is_closed() {
+    let hides = |columns: &[&str], status: &str, is_closed| {
+        let columns = columns.iter().map(|name| column(name, &[name]));
+        let (board, story) = board(columns.collect(), status);
+        let on_github = Some(Box::new(IssueParts {
+            is_closed,
+            ..IssueParts::default()
+        }));
+        board.hides_closed(&Story { on_github, ..story })
+    };
+    let columns = ["To Do", "In Review", "Done"];
+    assert!(hides(&columns, "To Do", true) && hides(&columns, "In Review", true));
+    assert!(!hides(&columns, "Done", true) && !hides(&columns, "To Do", false));
+    // The board leaves its status out, also if there is no column at all.
+    assert!(hides(&columns, "Released", true) && hides(&[], "To Do", true));
+}

@@ -2,10 +2,10 @@
 source: tests/ui/reading_looks.rs
 expression: ui.text()
 ---
-[My work 6] Board                                                                                                                 DEMO   Sprint 42, 4 days left
+ My work / PAY-142  Retry failed webhooks                                                                                  In Progress   DEMO   5 more need you
+ 1 Overview  [2 Story]  3 Agent   4 Changes   5 Review   6 Checks
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- PAY-142  Retry failed webhooks                                                                                                                     In Progress
- 1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
+ │ }
 
  ┃ ! Warning
  ┃ Two retries of the same webhook must never run at once.
@@ -44,6 +44,6 @@ expression: ui.text()
  Comments  1
  Priya   1d
 ❯  Please use the existing alert channel.
-                                                                                                                                                    27-63 of 63
+                                                                                                                                                    25-63 of 63
 
- p Send to the team   Esc Back   e Edit   c Comment   o Browser   / Search   Tab Next tab   C Answer   T Log time   s Start an agent   Space Menu   ? Keys
+ p Send to the team   Esc Back   e Edit   c Comment   o Browser   m Move   / Search   Tab Next tab   C Answer   T Log time   W Why stuck   Space Menu   ? Keys

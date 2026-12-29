@@ -92,7 +92,7 @@ impl App {
 
     /// Shows the new session where the old one was, unless the user is elsewhere by now.
     pub(super) fn on_gone_on(&mut self, old: Uuid, new: Uuid, asked: &Asked) {
-        let is_free = self.help.is_none() && self.prompt.is_none() && self.dialogs.is_empty();
+        let is_free = !self.is_covered() && self.prompt.is_none() && self.dialogs.is_empty();
         if is_free && self.current_session() == Some(old) {
             // What the user still types was meant for something else.
             self.open_pane(new, false);
@@ -109,7 +109,7 @@ impl App {
         let after = "Copy this command? Run it in a terminal, then try again here.";
         paragraphs.extend([String::new(), clean(&command), String::new(), after.into()]);
         let question = Question::new(paragraphs, Answer::Command(command));
-        self.dialogs.push_back(question.into());
+        self.ask_later(question);
     }
 
     pub(super) fn copy_command(&mut self, command: String) -> Vec<Effect> {

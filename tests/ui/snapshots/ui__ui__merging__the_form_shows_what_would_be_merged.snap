@@ -2,18 +2,16 @@
 source: tests/ui/merging.rs
 expression: ui.text()
 ---
-[My work 6] Board                                 DEMO   Sprint 42, 4 days left
+ My work / PAY-133  Audit log endpoint            In Review   DEMO   6 need you
 ────────────────────────────────────────────────────────────────────────────────
  Merge shop/billing-api#83 "Add audit log endpoint"
  Commit 5d1c0a7 into "main".
  It is clean.
 
- How   > [One commit]    Merge commit     Rebase
- Title > Add audit log endpoint (#83)
+ ❯ How     [One commit]    Merge commit     Rebase
+   Title   Add audit log endpoint (#83)
 
- Markdown.
-
-
+   Markdown.
 
 
 
@@ -23,6 +21,8 @@ expression: ui.text()
 
 
 
+
+   Merge   Ctrl+s or F2
  Ctrl+s Merge   Tab Next   → Change   Ctrl+e Editor   Esc Cancel
 
                                                                 synced just now

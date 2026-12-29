@@ -5,6 +5,7 @@ use crossterm::event::KeyCode;
 use cruisectl::domain::*;
 use cruisectl::ui::app::Effect;
 use cruisectl::ui::editor::Edited;
+use uuid::Uuid;
 
 use super::posts_support::*;
 use super::support::*;
@@ -30,6 +31,7 @@ fn what_is_typed_is_saved_by_itself() {
 
     let kept = PostAnswer::Kept {
         id: ID,
+        version: typed(&first).typing.now,
         moved: None,
     };
     answer(&mut ui, ask, kept);
@@ -37,6 +39,35 @@ fn what_is_typed_is_saved_by_itself() {
     assert_eq!(second.input.text, "It works");
     assert_eq!(second.typing.seen, [typed(&first).typing.now]);
     assert!(!tick(&mut ui, 4).iter().any(is_ours), "nothing is new");
+}
+
+/// Without a new word, the engine keeps the version of before.
+#[test]
+fn a_window_goes_on_with_the_version_that_the_engine_has() {
+    let mut ui = form();
+    let save = |ui: &mut Ui, seconds, version: Option<Uuid>| {
+        let effects = tick(ui, seconds);
+        let typing = typed(&effects).typing;
+        let version = version.unwrap_or(typing.now);
+        let kept = PostAnswer::Kept {
+            id: ID,
+            version,
+            moved: None,
+        };
+        answer(ui, asked(&effects).0, kept);
+        typing
+    };
+    ui.keys("I");
+    let one = save(&mut ui, 1, None).now;
+    ui.keys("t");
+    ui.key(BACKSPACE);
+    let two = save(&mut ui, 2, Some(one)).now;
+
+    ui.keys("t");
+    let third = save(&mut ui, 3, None);
+    assert_eq!(third.seen, [one, two]);
+    ui.keys(" works");
+    assert_eq!(typed(&tick(&mut ui, 4)).typing.seen, [third.now]);
 }
 
 #[test]
@@ -82,6 +113,7 @@ fn a_question_is_answered_before_anything_is_sent() {
 fn a_closed_form_keeps_its_text() {
     let mut ui = form();
     ui.keys("Half a tho");
+    ui.key(ESC);
     let effects = ui.key(ESC);
     assert_eq!(typed(&effects).input.text, "Half a tho");
     kept(&mut ui, asked(&effects).0);
@@ -99,6 +131,7 @@ fn looking_at_a_draft_from_before_does_not_throw_it_away() {
     page.input.text = "From yesterday".into();
     let mut ui = form_with(page);
     receive(&mut ui, unsent(PostStage::Writing));
+    ui.key(ESC);
     assert_eq!(ui.key(ESC), []);
     assert!(ui.bottom().contains("Kept as a draft"), "{}", ui.bottom());
 }
@@ -139,7 +172,7 @@ fn an_empty_form_still_asks_if_jira_may_have_something() {
     page.may_be_there = true;
     let mut ui = form_with(page);
     assert_eq!(ui.ctrl('x'), []);
-    assert!(ui.shows("y Yes"), "{}", ui.text());
+    assert!(ui.shows("Throw away  "), "{}", ui.text());
 }
 
 /// Else the change would be gone without a word, and an empty text is a mistake there.
@@ -203,6 +236,7 @@ fn a_lost_engine_leaves_the_text_in_the_form() {
     ui.ctrl('s');
     ui.app.on_disconnect();
     assert!(ui.shows("It works."));
+    ui.key(ESC);
     assert_eq!(ui.key(ESC), []);
     assert!(ui.shows("the last words aren't saved"));
 
@@ -315,4 +349,67 @@ fn one_on_its_way_cannot_be_opened() {
     at(&mut ui, "It works offline.");
     assert_eq!(ui.key(ENTER), []);
     assert!(ui.bottom().contains("on its way"), "{}", ui.bottom());
+}
+
+/// The engine crashed after the comment went out, and finds it in Jira after its restart.
+#[test]
+fn a_form_says_that_its_comment_is_in_jira_after_a_crash() {
+    const GONE: &str = "Jira has it, or it was thrown away.";
+    let back = |ui: &mut Ui| {
+        ui.app.on_disconnect();
+        ui.app.on_message(same_version());
+        receive(ui, unsent(PostStage::Unclear));
+    };
+    let mut ui = form();
+    ui.keys("It works offline.");
+    ui.ctrl('s');
+    back(&mut ui);
+    let (ask, _) = asked(&tick(&mut ui, 5));
+    receive(&mut ui, unsent(PostStage::Unclear));
+    kept(&mut ui, ask);
+    assert!(!ui.shows(GONE), "{}", ui.text());
+
+    receive(&mut ui, snapshot());
+    assert!(ui.shows(GONE), "{}", ui.text());
+    assert!(ui.shows("It works offline."), "it stays open for the user");
+    ui.key(ESC);
+    assert_eq!(ui.key(ESC), []);
+    assert!(!ui.shows("Who sees it"), "{}", ui.text());
+    assert!(ui.bottom().contains(GONE), "{}", ui.bottom());
+
+    // Whoever typed on hears it from the engine, which keeps the new words.
+    let mut ui = form();
+    ui.keys("It works offline.");
+    ui.ctrl('s');
+    back(&mut ui);
+    let (ask, _) = asked(&tick(&mut ui, 5));
+    kept(&mut ui, ask);
+    ui.keys(" Always.");
+    receive(&mut ui, snapshot());
+    assert!(!ui.shows(GONE), "{}", ui.text());
+    let saved = typed(&tick(&mut ui, 7)).input.text;
+    assert_eq!(saved, "It works offline. Always.");
+}
+
+/// Its draft was never there, so it can't be gone.
+#[test]
+fn a_new_comment_is_not_called_gone() {
+    let mut ui = form();
+    ui.keys("It works");
+    let (ask, _) = asked(&ui.ctrl('s'));
+    receive(&mut ui, unsent(PostStage::Sending));
+    receive(&mut ui, snapshot());
+    assert!(!ui.shows("thrown away"), "the answer is on its way");
+    let why = "Jira refused it.".to_string();
+    answer(&mut ui, ask, PostAnswer::NotSent { id: ID, why });
+    receive(&mut ui, snapshot());
+    assert!(!ui.shows("thrown away"), "{}", ui.text());
+
+    // A snapshot from before its save can come after the answer.
+    let mut ui = form();
+    ui.keys("It works");
+    let (ask, _) = asked(&tick(&mut ui, 5));
+    kept(&mut ui, ask);
+    receive(&mut ui, snapshot());
+    assert!(!ui.shows("thrown away"), "{}", ui.text());
 }

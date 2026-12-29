@@ -10,16 +10,19 @@ mod claim;
 mod desk;
 mod finish;
 mod found;
+mod guide;
 mod keep;
 mod known;
+mod noticed;
 mod send;
 mod settle;
 
 use std::sync::Arc;
 
+use serde_json::Value;
 use uuid::Uuid;
 
-pub(super) use self::ai::Wanted;
+pub(super) use self::ai::{Wanted, are_all_local, stays_here};
 use self::claim::Claimed;
 pub(super) use self::claim::Typed;
 pub(super) use self::desk::{DISK_LIMIT, on_disk};
@@ -30,14 +33,17 @@ use super::Engine;
 use super::core::CALL_LIMIT;
 use super::state::State;
 use super::sync::{Feed, fetch};
-use super::text::{ACCOUNT_CHANGED, STOPPING, try_again};
+use super::text::{ACCOUNT_CHANGED, STOPPING, not_opened, one_line, try_again};
 use super::trouble::Source;
 use crate::domain::{
-    FoundText, JiraAccount, KnownDraft, KnownText, StoryAnswer, StoryForm, StoryPage, StoryRequest,
-    StoryService,
+    Choice, FormKind, IssueGap, JiraAccount, KnownDraft, KnownText, StoryAnswer, StoryForm,
+    StoryInput, StoryPage, StoryRequest, StoryService,
 };
 use crate::ports::{Jira, PortError};
-use crate::story_draft::{Draft, DraftStage, Removal};
+use crate::story_draft::{Draft, DraftStage, Removal, Template};
+
+// Which AI may read the issues of a repo.
+pub(super) use self::ai::{issues_stay_here, unknown_issues_stay_here, why_no_issue};
 
 pub(super) const NO_DRAFTS: &str = "Stories can't be written here.";
 const GONE: &str = "This story isn't here any more. It was thrown away, or Jira has it. \
@@ -129,8 +135,16 @@ impl Engine {
             return StoryAnswer::Failed(NO_DRAFTS.into());
         }
         let is_step = is_step(&request);
+        let is_noticed = matches!(request, StoryRequest::FromNoticed { .. });
+        if is_noticed && self.lock().service() == StoryService::GitHub {
+            return StoryAnswer::Failed(IssueGap::Create.why().into());
+        }
         let result = match request {
             StoryRequest::Start { sprint } => self.start_story(&account, sprint).await,
+            StoryRequest::FromNoticed { noticed } => {
+                self.start_from_noticed(&account, &noticed).await
+            }
+            StoryRequest::ForGuide { repo } => self.start_for_guide(&account, &repo).await,
             StoryRequest::Kind {
                 id,
                 typing,
@@ -196,19 +210,19 @@ impl Engine {
         sprint: Option<u64>,
     ) -> Result<StoryAnswer, String> {
         let form = self.form(account, None, None).await;
-        let form = form.map_err(|error| error.to_string())?;
-        let (template, notes) = self.template(&form).await?;
+        let form = form.map_err(|why| not_opened(StoryService::of(account.as_ref()), &why))?;
+        let (template, notes) = self.template(account, &form).await?;
         let mut draft = Draft::new(&form.project, &form.kind, &template);
         draft.sprint = sprint;
         draft.account.clone_from(account);
         let draft = naming_fields(&draft, &form);
-        let page = page(&draft, form, notes);
-        let entry = Entry::new(draft, Some(template.text));
+        let entry = begun(draft.clone(), &form, Some(template.text));
+        let page = page(&draft, form, notes, false);
         self.lock().new_stories.open.push(entry);
-        Ok(page)
+        Ok(StoryAnswer::Page(Box::new(page)))
     }
 
-    /// Takes the template of the new work type, but never over a text that the
+    /// Takes the template of the new work type or repo, but never over a text that the
     /// user wrote.
     async fn change_kind(
         &self,
@@ -217,57 +231,114 @@ impl Engine {
         typed: Typed<'_>,
         kind: &str,
     ) -> Result<StoryAnswer, String> {
-        let form = self
-            .form(account, Some(&typed.input.project), Some(kind))
-            .await;
-        let form = form.map_err(|error| error.to_string())?;
-        let (template, notes) = self.template(&form).await?;
-        let claim = match self.claim(account, id, typed).await {
+        let project = &typed.input.project;
+        let before = {
+            let mut state = self.lock();
+            let entry = state.entry_of(account, id, typed);
+            let moved = entry.map(|entry| {
+                let is_moved = moves_to(&entry.draft, project)?;
+                Ok::<_, String>(is_moved.then(|| entry.draft.project.clone()))
+            });
+            moved.transpose()?.flatten()
+        };
+        // The other repo may not have this type.
+        let asks = before.is_none().then_some(kind);
+        let form = self.form(account, Some(project), asks).await;
+        let mut form = form.map_err(|error| error.to_string())?;
+        let mut said = Vec::new();
+        if before.is_some() && form.kind != kind {
+            // All types of a repo have the same fields.
+            if form.kinds.iter().any(|one| one == kind) {
+                form.kind = kind.into();
+            } else {
+                said.push(lacks_type(&form, kind));
+            }
+        }
+        let (template, notes) = self.template(account, &form).await?;
+        // Until it is sure that the draft may move, it stays where it was: a copy of it is
+        // looked for there.
+        let there = StoryInput {
+            project: before.as_ref().unwrap_or(project).clone(),
+            ..typed.input.clone()
+        };
+        let there = Typed {
+            input: &there,
+            ..typed
+        };
+        let claim = match self.claim(account, id, there).await {
             Claimed::Draft(claim) => claim,
             Claimed::Created(why) => return Err(why),
         };
         let id = claim.id;
         if claim.moved.is_some() {
-            let saved = self.save_draft(account, id, |draft| typed.in_draft(draft));
+            let saved = self.save_draft(account, id, |draft| there.in_draft(draft));
             let _ = saved.await.map_err(|(_, why)| why)?;
         }
         let mut state = self.lock();
-        let entry = state.new_stories.find(id, account.as_ref()).ok_or(GONE)?;
+        let entry = state
+            .new_stories
+            .find(id, account.as_ref())
+            .ok_or_else(|| says(account, GONE))?;
         if entry.draft.stage == DraftStage::Sent {
-            return Err(IS_SENT.into());
+            return Err(says(account, IS_SENT));
         }
+        // It can have been sent since, or it is another one now.
+        let is_moved = moves_to(&entry.draft, project)? || before.is_some();
         // Values that the new work type doesn't take stay, for the way back.
         let mut draft = naming_fields(&typed.in_draft(&entry.draft), &form);
+        if is_moved {
+            draft.fields.retain(|id, who| {
+                let stays = is_offered(&form, id, who);
+                if !stays {
+                    said.push(lacks_person(&form, id, who, &entry.people));
+                }
+                stays
+            });
+        }
+        entry.people = people(&form);
+        entry.is_public = Some(form.is_public);
         if draft.kind != form.kind {
             // The user has something of their own in mind.
             draft = draft.left_by_ai(None);
             draft.kind.clone_from(&form.kind);
         }
         let text = &typed.input.text;
-        if entry.template.as_ref() == Some(text) || text.trim().is_empty() {
-            draft.text.clone_from(&template.text);
+        let old = entry.template.as_ref();
+        // What an agent noticed stands above the template, and stays.
+        let own = old.and_then(|old| text.strip_suffix(old.as_str()));
+        let own = own.filter(|own| own.is_empty() || draft.noticed.is_some());
+        if own.is_some() || text.trim().is_empty() {
+            draft.text = format!("{}{}", own.unwrap_or_default(), template.text);
             draft.sections.clone_from(&template.sections);
             entry.template = Some(template.text);
         }
         if draft.title.trim().is_empty() {
             draft.title = template.title_prefix;
         }
+        // Another window that knows the version of before hasn't seen this.
+        if !draft.has_content_of(&entry.draft) {
+            draft.version = typed.typing.now;
+        }
         entry.draft = draft.clone();
-        let notes = claim.moved.into_iter().chain(notes);
-        Ok(page(&draft, form, notes.collect()))
+        let notes = claim.moved.into_iter().chain(said).chain(notes);
+        let page = page(&draft, form, notes.collect(), entry.is_kept);
+        Ok(StoryAnswer::Page(Box::new(page)))
     }
 
     async fn open_story(&self, account: &Account, id: Uuid) -> Result<StoryAnswer, String> {
-        let draft = {
+        let (draft, is_kept) = {
             let mut state = self.lock();
-            let entry = state.new_stories.find(id, account.as_ref()).ok_or(GONE)?;
+            let entry = state
+                .new_stories
+                .find(id, account.as_ref())
+                .ok_or_else(|| says(account, GONE))?;
             if entry.is_sending || entry.draft.stage == DraftStage::Sent {
-                return Err(IS_SENT.into());
+                return Err(says(account, IS_SENT));
             }
             if entry.ai.is_some() {
                 return Err(ai::STILL_WRITES.into());
             }
-            entry.draft.clone()
+            (entry.draft.clone(), entry.is_kept)
         };
         let place = (!draft.is_unplaced()).then_some((&*draft.project, &*draft.kind));
         let (project, kind) = place.unzip();
@@ -278,8 +349,12 @@ impl Engine {
                 (draft, form, notes)
             }
             Err(error) => {
-                let note = format!("cruisectl doesn't know what Jira wants for it: {error}");
-                let form = form_without_jira(&draft);
+                let service = StoryService::of(account.as_ref()).name();
+                let note = format!("cruisectl doesn't know what {service} wants for it: {error}");
+                let form = StoryForm {
+                    projects: self.projects(account).await,
+                    ..form_without_jira(&draft)
+                };
                 (draft, form, vec![note])
             }
         };
@@ -291,8 +366,8 @@ impl Engine {
         let found = self.found_text(&draft).await;
         let ai = ai::notes(&draft);
         let notes = refused.into_iter().chain(doubt).chain(ai).chain(notes);
-        let notes = notes.collect();
-        Ok(page_with(&draft, form, notes, found))
+        let page = page(&draft, form, notes.collect(), is_kept);
+        Ok(StoryAnswer::Page(Box::new(StoryPage { found, ..page })))
     }
 
     /// The draft now that it is open. A note that nobody could place gets its
@@ -304,7 +379,7 @@ impl Engine {
         form: &StoryForm,
     ) -> Result<(Draft, Vec<String>), String> {
         let (template, notes) = if draft.is_unplaced() {
-            let (template, notes) = self.template(form).await?;
+            let (template, notes) = self.template(account, form).await?;
             (Some(template), notes)
         } else {
             (None, Vec::new())
@@ -318,6 +393,8 @@ impl Engine {
             entry.draft = entry.draft.placed(&form.project, &form.kind, &template);
         }
         entry.draft = naming_fields(&entry.draft, form);
+        entry.is_public = Some(form.is_public);
+        entry.people = people(form);
         Ok((entry.draft.clone(), notes))
     }
 
@@ -332,9 +409,12 @@ impl Engine {
     ) -> Result<StoryAnswer, String> {
         let turn = {
             let mut state = self.lock();
-            let entry = state.new_stories.find(id, account.as_ref()).ok_or(GONE)?;
+            let entry = state
+                .new_stories
+                .find(id, account.as_ref())
+                .ok_or_else(|| says(account, GONE))?;
             if entry.is_sending {
-                return Err(IS_SENT.into());
+                return Err(says(account, IS_SENT));
             }
             if entry.ai.is_some() {
                 return Err(ai::STILL_WRITES.into());
@@ -363,10 +443,13 @@ impl Engine {
     ) -> Result<Option<StoryAnswer>, String> {
         let draft = {
             let mut state = self.lock();
-            let entry = state.new_stories.find(id, account.as_ref()).ok_or(GONE)?;
+            let entry = state
+                .new_stories
+                .find(id, account.as_ref())
+                .ok_or_else(|| says(account, GONE))?;
             if let Some(seen) = seen {
                 if entry.draft.stage == DraftStage::Sent {
-                    return Err(IS_SENT.into());
+                    return Err(says(account, IS_SENT));
                 }
                 if !seen.contains(&entry.draft.version) {
                     return Err(CHANGED_ELSEWHERE.into());
@@ -434,11 +517,23 @@ impl Engine {
 
     async fn template(
         &self,
+        account: &Account,
         form: &StoryForm,
-    ) -> Result<(crate::story_draft::Template, Vec<String>), String> {
+    ) -> Result<(Template, Vec<String>), String> {
         let desk = self.desk().ok_or(NO_DRAFTS)?;
-        desk.template(&form.project, &form.kind, form.text.clone())
-            .await
+        let found = desk.template(&form.project, &form.kind, form.text.clone());
+        let (mut template, notes) = found.await?;
+        if StoryService::of(account.as_ref()) == StoryService::GitHub {
+            // Issues have none.
+            template.epic = None;
+        }
+        Ok((template, notes))
+    }
+
+    /// Where a draft can go if the form of its own repo didn't come.
+    async fn projects(&self, account: &Account) -> Vec<String> {
+        let all = self.ask_jira(account, async |jira| jira.projects().await);
+        all.await.unwrap_or_default()
     }
 
     async fn form(
@@ -498,6 +593,11 @@ impl Engine {
     }
 }
 
+/// One of our own texts about Jira, for the service that this account belongs to.
+fn says(account: &Account, text: &'static str) -> String {
+    StoryService::of(account.as_ref()).says(text)
+}
+
 /// Remembers how Jira calls the fields, for those that another work type lacks.
 fn naming_fields(draft: &Draft, form: &StoryForm) -> Draft {
     let new = form.fields.iter().map(|x| (x.id.clone(), x.name.clone()));
@@ -506,36 +606,93 @@ fn naming_fields(draft: &Draft, form: &StoryForm) -> Draft {
     draft
 }
 
-fn page(draft: &Draft, form: StoryForm, notes: Vec<String>) -> StoryAnswer {
-    page_with(draft, form, notes, None)
-}
-
-fn page_with(
-    draft: &Draft,
-    form: StoryForm,
-    notes: Vec<String>,
-    found: Option<FoundText>,
-) -> StoryAnswer {
-    StoryAnswer::Page(Box::new(StoryPage {
+fn page(draft: &Draft, form: StoryForm, notes: Vec<String>, is_kept: bool) -> StoryPage {
+    StoryPage {
         id: draft.id,
         version: draft.version,
         form,
         input: input(draft),
-        notes,
-        found,
+        notes: notes.into_iter().chain(noticed::notice(draft)).collect(),
+        found: None,
         edit: None,
-    }))
+        is_kept,
+        noticed: draft.noticed.clone(),
+    }
+}
+
+/// Whether the user wants the draft in another project, or why it can't go there.
+fn moves_to(draft: &Draft, project: &str) -> Result<bool, String> {
+    if draft.project == project {
+        return Ok(false);
+    }
+    if draft.has_open_try() {
+        Err(stays(&draft.project))
+    } else {
+        Ok(true)
+    }
+}
+
+fn lacks_type(form: &StoryForm, kind: &str) -> String {
+    let (project, kind) = (one_line(&form.project), one_line(kind));
+    let now = one_line(&form.kind);
+    format!("{project} has no type {kind}, so the type is {now} now.")
+}
+
+/// A story that begins with this form.
+fn begun(draft: Draft, form: &StoryForm, template: Option<String>) -> Entry {
+    Entry {
+        is_public: Some(form.is_public),
+        people: people(form),
+        ..Entry::new(draft, template)
+    }
+}
+
+/// Everybody who can be picked in this form.
+fn people(form: &StoryForm) -> Vec<Choice> {
+    let people = form.fields.iter().filter_map(|field| match &field.kind {
+        FormKind::Person(people) => Some(people),
+        _ => None,
+    });
+    people.flatten().cloned().collect()
+}
+
+/// `known` has the names of the project before.
+fn lacks_person(form: &StoryForm, id: &str, who: &Value, known: &[Choice]) -> String {
+    let project = one_line(&form.project);
+    let field = form.fields.iter().find(|field| field.id == id);
+    let field = one_line(field.map_or(id, |field| &field.name));
+    let name = known.iter().find(|one| who["accountId"] == one.via);
+    let name = name.map_or("Whoever was picked".into(), |one| one_line(&one.label));
+    format!("{field}: {name} isn't in the list of {project}, so nobody is picked now.")
+}
+
+/// Whether somebody who was picked in another repo can be picked in this one too.
+fn is_offered(form: &StoryForm, id: &str, value: &Value) -> bool {
+    let field = form.fields.iter().find(|field| field.id == id);
+    let Some(FormKind::Person(people)) = field.map(|field| &field.kind) else {
+        return true;
+    };
+    people.iter().any(|one| value["accountId"] == one.via)
+}
+
+/// A search for the story of an earlier try only looks there.
+fn stays(project: &str) -> String {
+    let project = one_line(project);
+    format!("An earlier try may have created this story in {project}, so it stays there.")
 }
 
 /// Enough to go on writing.
 fn form_without_jira(draft: &Draft) -> StoryForm {
     StoryForm {
         project: draft.project.clone(),
+        projects: Vec::new(),
         kinds: vec![draft.kind.clone()],
         kind: draft.kind.clone(),
         fields: Vec::new(),
         cannot: Vec::new(),
         text: None,
         has_estimate: draft.estimate.is_some(),
+        is_public: false,
+        notes: Vec::new(),
     }
 }

@@ -19,7 +19,7 @@ use self::desk::{PostEntry, new_draft};
 use super::Engine;
 use super::create::{Account, Left, end_aside, on_disk, set_aside};
 use super::state::State;
-use super::text::{SLOW_DISK, try_again};
+use super::text::{SLOW_DISK, not_opened, try_again};
 use super::trouble::Source;
 use crate::domain::{
     KnownText, PostAnswer, PostForm, PostKind, PostPage, PostRequest, StoryKey, StoryService,
@@ -128,9 +128,10 @@ impl Engine {
             return self.open_post(account, id).await;
         }
         let open = self.read_post(account, key, kind).await;
-        let open = open.map_err(|error| error.to_string())?;
+        let service = StoryService::of(account.as_ref());
+        let open = open.map_err(|why| not_opened(service, &why))?;
         if open.is_gone {
-            return Err(StoryService::of(account.as_ref()).says(DELETED));
+            return Err(service.says(DELETED));
         }
         let draft = new_draft(account, key, kind, &open);
         let page = page(&draft, open.form.clone());
@@ -273,8 +274,13 @@ impl Engine {
             turn.ok_or_else(|| gone(account))?
         };
         let _turn = turn.lock_owned().await;
-        let draft = self.lock().draft_of(id, account)?;
-        if !seen.contains(&draft.version) {
+        let (draft, is_known) = {
+            let state = self.lock();
+            let entry = state.posts.find(id, account);
+            let is_known = entry.is_some_and(|entry| entry.is_known_to(seen));
+            (state.draft_of(id, account)?, is_known)
+        };
+        if !is_known {
             return Err(CHANGED_ELSEWHERE.into());
         }
         // An editor can save a text at this very moment.

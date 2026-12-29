@@ -1,8 +1,26 @@
 //! The start of the engine, also with a damaged database.
 
 use super::*;
+use crate::domain::{OwnTaskKind, samples};
 
 const LOADING: &str = "cruisectl is still loading. Try again in a moment.";
+
+/// Else its key could get to Jira.
+#[tokio::test(start_paused = true)]
+async fn a_work_without_a_story_belongs_to_no_account_of_jira() {
+    let stage = Stage::new(Plan::default(), settings());
+    stage.start().await;
+    for (story, has_account) in [
+        (fixtures::key("PAY-1"), true),
+        (OwnTaskKind::TidyUp.key(Uuid::nil()), false),
+    ] {
+        let mut new = new_work(1 + usize::from(has_account));
+        new.story = story;
+        new.beside.account = Some(samples::account());
+        let id = stage.works.add(new).await.expect("add");
+        assert_eq!(stage.saved(id).beside.account.is_some(), has_account);
+    }
+}
 
 /// Or a work would be there twice.
 #[tokio::test(start_paused = true)]
@@ -106,7 +124,7 @@ async fn a_work_that_can_not_be_read_keeps_its_branch() {
     again.repo = "Shop/Pay".into();
     let text = "An earlier work on the branch feat/pay-1 of Shop/Pay can't be read, so nobody \
         knows how far it came. Look at that branch. If you want to begin anew, put \
-        something new before the key in \"branch\" for this repo in your settings.";
+        something new at the start of \"branch\" for this repo in your settings.";
     assert_eq!(stage.works.add(again).await, Err(text.into()));
 
     stage.works.add(new_work(2)).await.expect("another branch");

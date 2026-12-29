@@ -17,22 +17,10 @@ expression: ui.text()
    ● PAY-148    Fix date parsing                          copilot works                  4m
 
  Waiting for others  1
-   ○ PAY-133    Audit log endpoint                ┌ Please confirm ──────────────────────────────────────────┐
-                                                  │ Sprint 42 has 3 stories that are done, and 3 not done.   │
- To do  1                                         │                                                          │
-   ○ PAY-155    Cache customer lookup             │ Still open:                                              │
-                                                  │ PAY-129 Pay by invoice                                   │
-                                                  │ PAY-142 Refunds                                          │
-                                                  │                                                          │
-                                                  │ Still open, but not on this board. They go to the        │
-                                                  │ backlogs of their own boards:                            │
-                                                  │ WEB-12 Show the new card logos in the shop               │
-                                                  │                                                          │
-                                                  │ Go on with completing Sprint 42? Nothing changes before  │
-                                                  │ you type its name.                                       │
-                                                  │                                                          │
-                                                  │ y Yes   n No                                             │
-                                                  └──────────────────────────────────────────────────────────┘
+   ○ PAY-133    Audit log endpoint                        waiting for Lena, late         5d
+
+ To do  1
+   ○ PAY-155    Cache customer lookup                     ready
 
 
 
@@ -41,9 +29,21 @@ expression: ui.text()
 
 
 
+━ Please confirm ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ? Sprint 42 has 3 stories that are done, and 3 not done.
 
+   Still open:
+   PAY-129 Pay by invoice
+   PAY-142 Refunds
 
+   Still open, but not on this board. They go to the backlogs of their own boards:
+   WEB-12 Show the new card logos in the shop
 
+   Go on with completing Sprint 42? Nothing changes before you type its name.
 
+ ❯ Not now                                                                              n
+   Go on                                                                                y
+
+ Up Down Move   Enter Choose   Esc Not now
 
                                                                                                                                                 synced just now

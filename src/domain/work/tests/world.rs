@@ -42,6 +42,10 @@ pub struct World {
     breaks_off: bool,
     /// The commit that our reviewer has read last.
     pub reviewed: Option<Sha>,
+    /// Whether the settings say how to start the app.
+    pub has_app: bool,
+    /// The commit whose app was tried last.
+    pub tried: Option<Sha>,
     /// Fixes since the user had a say, but not another try of the same one.
     pub rounds: u8,
     /// Whether a fix would be a new round.
@@ -90,6 +94,8 @@ impl World {
             asked: None,
             breaks_off: false,
             reviewed: work.reviewed.clone(),
+            has_app: false,
+            tried: work.tried.clone(),
             rounds: work.round,
             // A fix that goes on is still the same one.
             is_new_round: !matches!(work.phase, Phase::Doing(_)),
@@ -112,6 +118,7 @@ impl World {
             reruns: self.reruns,
             asked: self.asked,
             breaks_off: self.breaks_off,
+            has_app: self.has_app,
             pr: self.pr,
             ..world
         }
@@ -176,6 +183,10 @@ impl World {
                 assert_eq!(self.inspected, work.head, "nobody has looked at it");
             }
             Step::Open => assert_eq!(self.pr, None, "a second pull request"),
+            Step::Try => {
+                assert!(self.has_app, "nobody knows how to start it");
+                assert_eq!(self.reviewed, self.remote, "nobody has reviewed it");
+            }
             Step::AskCopilot => {
                 let head = record.before.head.as_ref().expect("a commit");
                 assert!(self.requests(head) < 2, "a third request costs too much");
@@ -217,6 +228,7 @@ impl World {
                 }
             }
             (_, Yield::Reviewed) => self.reviewed.clone_from(&record.before.head),
+            (_, Yield::Tried) => self.tried.clone_from(&record.before.head),
             (_, Yield::Opened(_)) => self.pr = Some(pr_id(1)),
             (_, Yield::CopilotAsked) => {
                 let head = record.before.head.clone().expect("a commit");
@@ -268,7 +280,11 @@ impl World {
     fn result(&mut self, work: &Work, record: &StepRecord, random: &mut Rng) -> Yield {
         let rarely = !self.is_calm && random.u8(..6) == 0;
         let nothing = Vec::new();
+        let is_judged = work.is_tidy_up() && work.pushed.is_none() && !work.tidying.is_wanted;
         match record.step {
+            Step::Plan if rarely && work.is_tidy_up() => Yield::NothingToTidy("no".into()),
+            Step::Inspect if rarely && is_judged && random.bool() => Yield::TooMuchTidied,
+            Step::Inspect if rarely && is_judged => Yield::NoTidyUp("a test".into()),
             Step::Test => Yield::Tested {
                 // Tests can leave something behind.
                 tree: match random.u8(..10) {
@@ -399,7 +415,7 @@ impl World {
 
     /// What the user does in the folder. They change something, bring back older
     /// files, begin again from the newest commit or only look. Sometimes they
-    /// commit it themselves.
+    /// commit it themselves, and may change more after that.
     pub fn work_by_hand(&mut self, random: &mut Rng) {
         let tree = match random.u8(..9) {
             0 => self.files_of(self.head.as_ref()),
@@ -421,6 +437,19 @@ impl World {
         self.put(Some(&tree));
         if is_new && random.u8(..4) == 0 {
             self.commit(Sha(format!("by hand {}", self.hand_backs)));
+            if random.bool() {
+                self.hand_backs += 1;
+                let change = [Mark::Change(self.hand_backs)];
+                let more = self.contents.change(&self.folder, change);
+                self.put(Some(&more));
+            }
+        }
+    }
+
+    pub fn given_back(&self) -> GivenBack {
+        GivenBack {
+            files: self.folder.clone(),
+            commit: self.files_of(self.head.as_ref()),
         }
     }
 

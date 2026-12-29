@@ -7,7 +7,8 @@ use std::collections::BTreeSet;
 
 use super::{Account, Engine};
 use crate::domain::{PrId, StoryKey};
-use crate::store::{LostWork, SavedWork, Store};
+use crate::engine::report::MOST_KEYS;
+use crate::store::{LostWork, SavedWork, Store, StoreError};
 
 /// Where code goes that an AI should get.
 struct Place<'a> {
@@ -25,32 +26,82 @@ pub(super) struct CommentPlaces {
     pub repo: String,
     /// Their numbers.
     pub prs: BTreeSet<u32>,
-    /// All that these pull requests have named so far.
+    /// All that these pull requests have named so far, also by the keys that it has now.
     pub keys: Vec<StoryKey>,
+    /// What else the texts name that the AI would get.
+    pub in_texts: Vec<StoryKey>,
+}
+
+fn kept_promise(story: &StoryKey) -> String {
+    format!(
+        "When you handed over {story}, cruisectl said that its code goes to no AI service, so \
+         nothing was sent."
+    )
+}
+
+fn lost_promise(story: &StoryKey) -> String {
+    format!(
+        "What you agreed to when you handed over {story} can't be read any more, so its code goes \
+         to no AI service."
+    )
+}
+
+fn unreadable(error: &StoreError) -> String {
+    format!(
+        "The stories that you handed over couldn't be read, so nothing was sent to an AI: {error}"
+    )
+}
+
+/// GitHub doesn't tell repos apart by capital letters, and a text can write them in any way.
+fn has_key(keys: &[StoryKey], story: &StoryKey) -> bool {
+    let mut keys = keys.iter();
+    keys.any(|key| key.0.eq_ignore_ascii_case(&story.0))
+}
+
+/// Another site can have a story with the same key.
+fn is_on_site_of(saved: &SavedWork, account: &Account) -> bool {
+    let whose = saved.beside.account.as_ref();
+    let ours = account.as_ref();
+    whose.is_none_or(|whose| ours.is_some_and(|ours| ours.has_same_site(whose)))
+}
+
+impl CommentPlaces {
+    pub fn projects(&self) -> impl Iterator<Item = String> {
+        let keys = self.keys.iter();
+        keys.filter_map(StoryKey::project).map(String::from)
+    }
+
+    pub fn all_keys(&self) -> Vec<StoryKey> {
+        [&*self.keys, &*self.in_texts].concat()
+    }
 }
 
 impl Engine {
-    /// Why the code of this pull request goes to no AI service, if the user was told so about
-    /// its story, or another one that it names.
-    pub(super) async fn promise_about_pr(
+    /// Why nothing of these pull requests goes to an AI service, if the user was told so about
+    /// their story, or another one that they name.
+    pub(super) async fn promise_about_prs(
         &self,
         account: &Account,
-        pr: &PrId,
+        prs: &[&PrId],
         keys: &[StoryKey],
     ) -> Result<Option<String>, String> {
-        let branch = {
+        let branches: Vec<(String, String)> = {
             let state = self.lock();
-            let mut prs = state.github.data.prs.iter();
-            prs.find(|known| known.id == *pr)
-                .map(|pr| pr.branch.clone())
+            let known = state.github.data.prs.iter();
+            let known = known.filter(|known| prs.contains(&&known.id));
+            known
+                .map(|pr| (pr.id.repo.clone(), pr.branch.clone()))
+                .collect()
         };
         let is_its_branch = |repo: &str, of: &str| {
-            repo.eq_ignore_ascii_case(&pr.repo) && branch.as_deref() == Some(of)
+            let mut branches = branches.iter();
+            branches.any(|(known, branch)| repo.eq_ignore_ascii_case(known) && branch == of)
         };
         let place = Place {
             keys,
             has_work: &|SavedWork { work, .. }| {
-                work.pr.as_ref() == Some(pr) || is_its_branch(&work.repo, &work.branch)
+                work.pr.as_ref().is_some_and(|pr| prs.contains(&pr))
+                    || is_its_branch(&work.repo, &work.branch)
             },
             has_lost: &|lost| is_its_branch(&lost.repo, &lost.branch),
             comments: None,
@@ -66,7 +117,7 @@ impl Engine {
     ) -> Result<Option<String>, String> {
         let is_it = |of: &str| of.eq_ignore_ascii_case(&comments.repo);
         let place = Place {
-            keys: &comments.keys,
+            keys: &comments.all_keys(),
             has_work: &|SavedWork { work, .. }| {
                 is_it(&work.repo) || work.pr.as_ref().is_some_and(|pr| is_it(&pr.repo))
             },
@@ -89,38 +140,66 @@ impl Engine {
             };
             Ok((store.works()?.items, store.lost_works()?, kept))
         };
-        let (works, lost, kept) = self.book().call(read).await.map_err(|error| {
-            format!(
-                "The stories that you handed over couldn't be read, so nothing was sent to an \
-                 AI: {error}"
-            )
-        })?;
-        let is_lost = |lost: &&LostWork| place.keys.contains(&lost.story) || (place.has_lost)(lost);
+        let (works, lost, kept) = self
+            .book()
+            .call(read)
+            .await
+            .map_err(|error| unreadable(&error))?;
+        let is_lost = |lost: &&LostWork| has_key(place.keys, &lost.story) || (place.has_lost)(lost);
         if let Some(lost) = lost.iter().find(is_lost) {
-            return Ok(Some(format!(
-                "What you agreed to when you handed over {} can't be read any more, so its code \
-                 goes to no AI service.",
-                lost.story
-            )));
+            return Ok(Some(lost_promise(&lost.story)));
         }
         let is_about_it = |saved: &&SavedWork| {
-            // Another site can have a story with the same key.
-            let is_same_site = saved.beside.account.as_ref().is_none_or(|whose| {
-                let ours = account.as_ref();
-                ours.is_some_and(|ours| ours.has_same_site(whose))
-            });
-            (place.has_work)(saved) || is_same_site && place.keys.contains(&saved.work.story)
+            (place.has_work)(saved)
+                || is_on_site_of(saved, account) && has_key(place.keys, &saved.work.story)
         };
         let mut promised = works.iter().filter(|saved| saved.beside.only_here);
         let of_work = promised.find(is_about_it).map(|saved| &saved.work.story);
         let go_along = |pr: &PrId| place.comments.is_some_and(|of| of.prs.contains(&pr.number));
         let mut kept = kept.iter().filter(|known| go_along(&known.pr));
         let story = of_work.or_else(|| kept.find_map(|known| known.stays_here.first()));
-        Ok(story.map(|story| {
-            format!(
-                "When you handed over {story}, cruisectl said that its code goes to no AI \
-                 service, so nothing was sent."
-            )
-        }))
+        Ok(story.map(kept_promise))
+    }
+
+    /// The same for stories that have another key now. The work keeps the one from the day when
+    /// it was handed over, so Jira is asked what has become of it. A task of our own is no story
+    /// there and never gets another key.
+    pub(super) async fn promise_by_old_key(
+        &self,
+        account: &Account,
+        keys: &[StoryKey],
+    ) -> Result<Option<String>, String> {
+        let read = |store: &mut Store| Ok((store.works()?.items, store.lost_works()?));
+        let read = self.book().call(read).await;
+        let (works, lost) = read.map_err(|error| unreadable(&error))?;
+        let promised = works.into_iter();
+        let promised = promised.filter(|saved| saved.beside.only_here);
+        let promised = promised.filter(|saved| is_on_site_of(saved, account));
+        let stories = promised.map(|saved| saved.work.story);
+        let stories: BTreeSet<StoryKey> = stories
+            .chain(lost.iter().map(|lost| lost.story.clone()))
+            .filter(|key| key.own_task().is_none())
+            .collect();
+        let stories: Vec<StoryKey> = stories.into_iter().collect();
+        for some in stories.chunks(MOST_KEYS) {
+            let (jira, login, _) = self.jira_of_now();
+            let old = some.iter().cloned().collect();
+            let (now, unknown) = self.keys_of_now(&jira, login, old).await;
+            if let Some((old, _)) = now.iter().find(|(_, now)| has_key(keys, now)) {
+                let is_lost = lost.iter().any(|lost| lost.story == *old);
+                return Ok(Some(if is_lost {
+                    lost_promise(old)
+                } else {
+                    kept_promise(old)
+                }));
+            }
+            if let Some(story) = unknown.first() {
+                return Ok(Some(format!(
+                    "{story} was handed over, and its code may go to no AI service. Nobody could \
+                     look up now whether this is about it, so nothing was sent. Try again."
+                )));
+            }
+        }
+        Ok(None)
     }
 }

@@ -422,6 +422,30 @@ async fn a_look_at_one_pull_request_notices_that_the_login_ended() {
     assert_eq!(world.logins(), 2);
 }
 
+/// Without it, nobody could ever tell what the team has corrected.
+#[tokio::test]
+async fn the_commits_of_a_pull_request_are_read() {
+    let world = World::new();
+    let commits = json!([{
+        "sha": "a1",
+        "commit": {"author": {"name": "Lena"}, "tree": {"sha": "f1"}},
+        "author": null,
+        "parents": [],
+    }]);
+    let path = "/repos/shop/pay/pulls/7/commits";
+    world.fake.on("GET", API, path, Reply::json(200, &commits));
+    let account = world.account();
+    repos(&account).await.expect("data");
+    let id = PrId {
+        repo: "shop/pay".into(),
+        number: 7,
+    };
+
+    let read = account.pr_commits(&id).await.expect("a list");
+
+    assert_eq!(read.commits.len(), 1);
+}
+
 #[tokio::test]
 async fn a_look_at_what_the_user_did_notices_it_too() {
     let world = World::new();
@@ -993,6 +1017,19 @@ async fn a_late_answer_never_makes_an_environment_quick() {
     assert_eq!(quick, [""; 0], "taken out meanwhile");
 }
 
+/// Also before anybody has logged in.
+#[tokio::test]
+async fn the_pages_are_on_the_host_of_the_settings() {
+    let world = World::new();
+    world.write("", &["shop/pay"]);
+    let site = |world: &World| world.account().site();
+    assert_eq!(site(&world).as_deref(), Some("https://github.com"));
+    world.write("host = \"example.ghe.com\"", &["shop/pay"]);
+    assert_eq!(site(&world).as_deref(), Some("https://example.ghe.com"));
+    world.write("host = 7", &["shop/pay"]);
+    assert_eq!(site(&world), None, "settings that can't be read");
+}
+
 #[tokio::test]
 async fn the_place_for_reviews_is_read_anew_and_never_guessed() {
     let world = World::new();
@@ -1048,6 +1085,24 @@ async fn the_size_that_is_too_big_is_read_anew() {
 
     world.write("host = \"example.ghe.com\"", &["shop/pay"]);
     assert!(most("shop/pay").is_err(), "another repo with the same name");
+}
+
+#[tokio::test]
+async fn whether_the_key_is_left_out_is_read_anew() {
+    let world = World::new();
+    world.write("", &["shop/web", "shop/pay"]);
+    world.add("story_key = false");
+    let account = world.account();
+    let hides = |repo: &str| account.hides_key(repo);
+
+    assert_eq!(hides("Shop/Pay"), Ok(true));
+    assert_eq!(hides("shop/web"), Ok(false));
+
+    world.write("", &["shop/pay"]);
+    assert_eq!(hides("shop/pay"), Ok(false), "removed");
+
+    world.add("story_key = \"no\"");
+    assert!(hides("shop/pay").is_err(), "settings that can't be read");
 }
 
 /// Also if one of the folders is on a disk that isn't plugged in.

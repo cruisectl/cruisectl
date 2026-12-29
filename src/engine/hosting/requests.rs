@@ -8,25 +8,27 @@ use tokio::task::JoinSet;
 use tokio::time::timeout;
 
 use super::Host;
-use super::live::preparing;
+use super::branches::{UntoldInBranch, start_of_branches};
+use super::live::{SAVED, preparing};
 use super::reviewer::review_after;
-use super::settings::copilot_effort;
-use super::sources::tells_everybody;
+use super::settings::{copilot_effort, plans_checks};
+use super::sources::{hides_key, tells_everybody};
 use crate::agent::agent_programs;
 use crate::ai::Program;
 use crate::clean::clean;
-use crate::config::{AgentEntry, Config, DEFAULT_BRANCH, MissingRepo, RepoConfig};
+use crate::config::{AgentEntry, Config, MissingRepo, RepoConfig};
 use crate::domain::review::{Decision, Said};
 use crate::domain::work::{
     HandOver, Hold, LostFile, Need, Noted, Open, OwnWords, UserWish, Wish, WorkId, WorkRequest,
 };
 use crate::domain::{IssueGap, LineRemark, Story, StoryKey, StoryService};
 use crate::engine::Engine;
+use crate::engine::create::{issues_stay_here, why_no_issue};
 use crate::engine::text::missing;
-use crate::engine::works::{MOVED_ON, NewWork};
-use crate::git::{branch_name, up_to_key};
+use crate::engine::works::{MOVED_ON, NewWork, reader_of};
 use crate::protocol::ActionOutcome;
-use crate::store::Beside;
+use crate::secrets::Hidden;
+use crate::store::{Beside, TrialSecrets};
 
 const ONLY_A_DEMO: &str = "In the demo, no agent builds a story for real. Nothing was changed.";
 const OTHER_ACCOUNT: &str =
@@ -76,7 +78,9 @@ impl Engine {
                             self.send_notes(&host, work, seen, text, notes).await
                         }
                         what => {
-                            let told = host.pass_on(work, seen, what).await;
+                            let told = host
+                                .pass_on(work, seen, what, &self.hidden_in_comments())
+                                .await;
                             told.map(|()| said.into())
                         }
                     },
@@ -110,11 +114,9 @@ impl Engine {
             return Err(OTHER_NOTES.into());
         }
         let wish = UserWish::SendNotes { text, notes };
-        host.pass_on(work, seen, wish).await?;
-        let is_saved = match &pr {
-            Some(pr) => self.drop_notes(pr, &own).await,
-            None => true,
-        };
+        host.pass_on(work, seen, wish, &self.hidden_in_comments())
+            .await?;
+        let is_saved = self.drop_notes(&own).await;
         let given = match own.len() {
             1 => "The agent has your note now.".into(),
             count => format!("The agent has your {count} notes now."),
@@ -126,41 +128,48 @@ impl Engine {
     }
 
     async fn hand_over(&self, host: &Host, order: HandOver) -> Result<String, String> {
-        if let Some(why) = host.closed {
-            return Err(why.into());
-        }
         self.starts_agents()?;
         let config = self.loop_settings(host).await?;
         let repo = repo_of(&config, &order.repo, &order.story)?;
         let agent = agent_of(&config, repo, order.agent.as_deref())?;
-        let model = model_of(&config, repo, &agent)?;
+        let model = model_for(&config, repo, Some(&order.story), &agent)?;
         // It comes only after the push, which is too late to hear that it can't work.
-        let reviewer = review_after(&config, repo, &agent)?;
+        let reviewer = review_after(&config, repo, &order.story, &agent)?;
         let name = name_of(&config, &order.repo).to_owned();
-        let hides = self.hides_story(&config, &name).await;
+        let untold = host.untold(&config, &name, self.hides_story(&config, &name).await);
         let words = order.words.as_ref().map_or("", OwnWords::as_str);
         let words = OwnWords::of(words)?;
         let story = self.story_for(&order)?;
         let live = host.live.as_ref();
         let account = order.account.as_ref();
-        let found = self.branch_for(live, account, &story, repo, hides).await;
+        let found = self.branch_for(live, account, &story, repo, untold).await;
         let branch = found.name?;
         if let Some(why) = found.not_alone {
             return Err(why);
         }
-        let start = up_to_key(&repo.branch);
         // A branch that is there already needs no setting, so a mistake in that stops nothing.
-        let up_to_key = branch_of(&name, start, &story, hides).unwrap_or_else(|_| branch.clone());
-        let is_as_seen = order.prepare.tells(&preparing(live, repo).await)
+        let up_to_key = start_of_branches(&name, &repo.branch, &story, untold);
+        let up_to_key = up_to_key.unwrap_or_else(|_| branch.clone());
+        let prepare = preparing(live, repo).await.after(order.setup.as_ref());
+        let is_as_seen = prepare.is_some_and(|now| order.prepare.tells(&now))
             && branch == order.branch
             && model == order.model
             && reviewer == order.reviewer
-            && copilot_effort(&config, &name).is_some() == order.asks_copilot;
+            && asks_copilot(&config, &name, &order.story) == order.asks_copilot;
         if !is_as_seen {
             return Err(OTHER_OFFER.into());
         }
+        let tries_app = order.prepare.tries_app;
         let files = order.prepare.files.into_iter();
         let known_secrets = files.filter(|file| file.may_be_secret);
+        let known_secrets: Vec<String> = known_secrets.map(|file| file.path).collect();
+        // The form has named both of them.
+        let second = reader_of(program_of(&reviewer.id)?, reviewer.model.as_deref());
+        let trial_secrets = tries_app.then(|| TrialSecrets {
+            reader: second,
+            files: known_secrets.clone(),
+        });
+        let skips_checks = !plans_checks(&config, &name);
         let new = NewWork {
             story: story.key,
             repo: name,
@@ -172,8 +181,10 @@ impl Engine {
                 me: order.me,
                 kind: Some(story.kind),
                 words,
-                only_here: order.only_here,
-                known_secrets: known_secrets.map(|file| file.path).collect(),
+                only_here: order.only_here || stays_here(&config, &order.story),
+                skips_checks,
+                known_secrets,
+                trial_secrets,
                 ..Beside::default()
             },
         };
@@ -182,7 +193,12 @@ impl Engine {
             .await?;
         // Until the work is there. From then on, a start in a terminal finds the work itself.
         let _claim = host.claim(&new.repo, &new.branch, &new.story)?;
-        host.works.add(new).await?;
+        let (of, answer) = ((&*new.repo, &new.story), order.setup.as_ref());
+        let is_saved = self.take_setup_answer(host, of, answer).await?;
+        host.works.add(new).await.map_err(|why| {
+            let more = is_saved.then(|| format!(" {SAVED}"));
+            why + &more.unwrap_or_default()
+        })?;
         Ok(text)
     }
 
@@ -228,24 +244,15 @@ impl Engine {
     }
 }
 
-/// The key is no secret, and without it nobody would find the story again.
-pub(super) fn branch_of(
-    repo: &str,
-    pattern: &str,
-    story: &Story,
-    hides_title: bool,
-) -> Result<String, String> {
-    let name = |pattern, title| branch_name(repo, pattern, &story.key, title, &story.kind);
-    let branch = if hides_title {
-        // The pattern can have nothing but the title.
-        name(pattern, "").or_else(|_| name(DEFAULT_BRANCH, ""))
-    } else {
-        name(pattern, &story.title)
-    };
-    branch.map_err(|error| error.to_string())
-}
-
 impl Host {
+    /// `title` says whether others must not read that one.
+    pub(super) fn untold(&self, config: &Config, repo: &str, title: bool) -> UntoldInBranch<'_> {
+        UntoldInBranch {
+            title,
+            key: hides_key(config, repo).then_some(&self.codes),
+        }
+    }
+
     /// Both, since the reviewer would stop only after the push.
     async fn check_company(&self, writer: Program, reviewer: Program) -> Result<(), String> {
         if let Some(why) = self.runner.why_company_stops(writer).await {
@@ -286,12 +293,24 @@ impl Host {
         files.iter().any(|left| left.file == *file)
     }
 
-    async fn pass_on(&self, work: WorkId, seen: Timestamp, wish: UserWish) -> Result<(), String> {
+    /// `hidden` has the logins that no agent may get.
+    async fn pass_on(
+        &self,
+        work: WorkId,
+        seen: Timestamp,
+        wish: UserWish,
+        hidden: &Hidden,
+    ) -> Result<(), String> {
         let wish = match wish {
             UserWish::Pause => Wish::Pause,
             UserWish::Go => Wish::Go,
             UserWish::CheckAgain => Wish::CheckAgain,
             UserWish::GoAs(me) => Wish::GoAs { me, seen },
+            UserWish::SetCheck { criterion, way } => {
+                let way = way.anew(|text| hidden.redact(text));
+                let way = way.map_err(|why| why.to_string())?;
+                return self.works.set_check(work, criterion, way).await;
+            }
             UserWish::TakeOver => Wish::TakeOver,
             UserWish::HandBack => return self.works.hand_back(work).await,
             UserWish::Accept { checks, reason } => {
@@ -435,7 +454,10 @@ pub(in crate::engine) fn projects_of(config: &Config, name: &str) -> Vec<String>
     projects
 }
 
-fn missing_of<'a>(config: &'a Config, name: &str) -> impl Iterator<Item = &'a MissingRepo> {
+pub(super) fn missing_of<'a>(
+    config: &'a Config,
+    name: &str,
+) -> impl Iterator<Item = &'a MissingRepo> {
     let missing = config.missing_repos.iter();
     missing.filter(|other| other.github.eq_ignore_ascii_case(name))
 }
@@ -511,7 +533,7 @@ pub(super) fn program_of(agent: &str) -> Result<Program, String> {
 
 /// The model for an agent that may work there, or `None` for the usual one of the
 /// program, which one with providers doesn't have. Every folder of the repo has to allow it.
-pub(super) fn model_of(
+pub(in crate::engine) fn model_of(
     config: &Config,
     repo: &RepoConfig,
     agent: &str,
@@ -552,6 +574,38 @@ pub(super) fn model_of(
             ))
         }
     }
+}
+
+/// The same for an agent that also gets this story. An issue belongs to a repo of its own, which
+/// can allow fewer agents than the one with the code.
+pub(super) fn model_for(
+    config: &Config,
+    repo: &RepoConfig,
+    story: Option<&StoryKey>,
+    agent: &str,
+) -> Result<Option<String>, String> {
+    let model = model_of(config, repo, agent)?;
+    let of_issue = story.and_then(StoryKey::issue);
+    let why = of_issue.and_then(|(of, _)| {
+        let entry = AgentEntry {
+            name: agent.into(),
+            model: model.clone(),
+        };
+        why_no_issue(config, of, &entry)
+    });
+    why.map_or(Ok(model), Err)
+}
+
+/// Whether only models on this computer may get this story, since it is an issue of a repo that
+/// allows no others.
+pub(super) fn stays_here(config: &Config, story: &StoryKey) -> bool {
+    let of_issue = story.issue();
+    of_issue.is_some_and(|(repo, _)| issues_stay_here(config, repo))
+}
+
+/// Whether Copilot reviews what an agent builds by itself for this story.
+pub(super) fn asks_copilot(config: &Config, repo: &str, story: &StoryKey) -> bool {
+    copilot_effort(config, repo).is_some() && !stays_here(config, story)
 }
 
 /// The one that every folder allows. If no agent is allowed everywhere, it is one that a

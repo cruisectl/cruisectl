@@ -1,5 +1,8 @@
 use super::*;
-use crate::domain::proof::{CriterionId, ProofPage, ProofState, Seen, SeenDispute, SeenProof, Why};
+use crate::domain::proof::{
+    CheckBy, CriterionId, Fit, ProofPage, ProofState, Seen, SeenCheck, SeenDispute, SeenProof,
+    SeenWay, Why,
+};
 use crate::domain::samples::to_team;
 
 #[test]
@@ -10,13 +13,14 @@ fn everything_that_was_left_as_it_is_has_its_reason() {
         "There may be more owners: 2 changed files have names that can't be read.",
         "It is a big change: at least 1240 lines in at least 31 files. Not all changed files \
          could be read. Not counted: 3 generated files with 7800 lines. In your settings, \
-         most_lines is 300 for this repo. The largest files:",
+         most_lines is 300 for this repo. In the Changes tab, :split asks an AI how to split it. \
+         The largest files:",
         "- \"src/pay.rs\": 700 lines",
         "These criteria have no proof:",
         "- \"Visa works\": nobody has seen it pass on this commit",
         "When the main branch was merged here, 2 lines of its changes may have been left out, in \
          \"a.rs\". You have kept the merge as it is.",
-        "You accepted these weakened checks:",
+        "You accepted these changes that may weaken the checks:",
         "- \"tests/pay.rs, line 12\", because: \"The old test was wrong.\"",
         "These points stay as they are:",
         "- \"Use a constant here.\", because: \"It is used only once.\"",
@@ -164,6 +168,7 @@ fn seen(text: &str, state: ProofState) -> SeenProof {
         words: None,
         doubt: None,
         disputes: Vec::new(),
+        check: None,
         opens: None,
     }
 }
@@ -209,7 +214,8 @@ fn missing_proofs_are_named_the_worst_first() {
         "These criteria have no proof:",
         "- \"Not met\": the reviewing agent says that it isn't met",
         "- \"Old\": the review was for an older commit",
-        "- \"Disputed\": it has a proof, but that is disputed",
+        "These criteria have a proof, but need your look:",
+        "- \"Disputed\": the proof is disputed",
     ];
     assert_eq!(with_proofs(Ok(page)), expected);
 }
@@ -227,4 +233,98 @@ fn proofs_that_nobody_could_read_are_named() {
     let silent = "cruisectl couldn't read which criteria have a proof.";
     assert_eq!(with_proofs(Ok(ProofPage::default())), [silent]);
     assert_eq!(with_proofs(Err("No disk.".into())), [silent, "No disk."]);
+}
+
+fn planned(way: SeenWay, fit: Option<Fit>) -> SeenCheck {
+    let by = CheckBy::Agents;
+    SeenCheck::Planned { way, by, fit }
+}
+
+fn at_logo() -> SeenWay {
+    SeenWay::Look {
+        at: "The logo".into(),
+    }
+}
+
+fn with_criteria(criteria: Vec<SeenProof>) -> Vec<String> {
+    with_proofs(Ok(ProofPage {
+        criteria: Some(criteria),
+        ..ProofPage::default()
+    }))
+}
+
+/// Before anybody asks the team, the user hears what was planned otherwise.
+#[test]
+fn a_proof_that_is_not_as_planned_is_named() {
+    let run = || SeenWay::Run {
+        name: "build".into(),
+    };
+    let with = |proof: SeenProof, check| SeenProof {
+        check: Some(check),
+        ..proof
+    };
+    let criteria = vec![
+        with(seen("Fits", holds()), planned(run(), Some(Fit::Fits))),
+        with(seen("File", holds()), planned(run(), Some(Fit::OtherFile))),
+        with(seen("Nobody", holds()), SeenCheck::Missing),
+        with(seen("Not yet", holds()), SeenCheck::Open),
+        with(seen("Without", holds()), SeenCheck::Without),
+        with(seen("Run", holds()), planned(run(), Some(Fit::OtherRun))),
+        with(seen("Kind", holds()), planned(run(), Some(Fit::OtherKind))),
+        with(
+            seen("Newer", holds()),
+            planned(run(), Some(Fit::NotCompared)),
+        ),
+        with(seen("Look", holds()), planned(at_logo(), None)),
+        with(
+            seen("Newer look", holds()),
+            planned(at_logo(), Some(Fit::NotCompared)),
+        ),
+        with(
+            disputed("Both", false),
+            planned(at_logo(), Some(Fit::OtherKind)),
+        ),
+        with(
+            seen("Old", ProofState::Old),
+            planned(run(), Some(Fit::OtherKind)),
+        ),
+    ];
+    let expected = [
+        "These criteria have no proof:",
+        "- \"Old\": the review was for an older commit",
+        "These criteria have a proof, but need your look:",
+        "- \"Run\": the proof isn't the check that was planned",
+        "- \"Kind\": the proof isn't the check that was planned",
+        "- \"Newer\": the reviewing agent hasn't compared the proof with the planned check",
+        "- \"Look\": you have to look at it yourself",
+        "- \"Newer look\": you have to look at it yourself",
+        "- \"Both\": the proof is disputed",
+    ];
+    assert_eq!(with_criteria(criteria), expected);
+}
+
+/// No agent can prove it, so the reason alone would send them looking for a test.
+#[test]
+fn what_only_the_user_can_see_says_so_without_a_proof() {
+    let proof = SeenProof {
+        check: Some(planned(at_logo(), None)),
+        ..seen("Logo", ProofState::Missing(Why::NoTarget))
+    };
+    let expected = "- \"Logo\": the reviewing agent names nothing that shows it, \
+        and you have to look at it yourself";
+    assert_eq!(with_criteria(vec![proof])[1], expected);
+}
+
+/// Nobody may read that something isn't proven if it is.
+#[test]
+fn a_proof_that_only_needs_a_look_is_not_called_missing() {
+    let proof = SeenProof {
+        check: Some(planned(at_logo(), None)),
+        ..seen("Logo", holds())
+    };
+    let expected = [
+        "These criteria have a proof, but need your look:",
+        "- \"Logo\": you have to look at it yourself",
+    ];
+    assert_eq!(with_criteria(vec![proof]), expected);
 }

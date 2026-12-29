@@ -133,6 +133,7 @@ fn a_text_from_the_editor_is_not_free_before_it_is_saved() {
 
     let kept = || PostAnswer::Kept {
         id: ID,
+        version: SAVED,
         moved: None,
     };
     answer(&mut ui, keeping, kept());
@@ -293,7 +294,7 @@ fn a_key_that_was_meant_for_the_form_reads_no_warning() {
         assert_eq!(ui.key_after(1, key), [], "{key}");
         assert_eq!(ui.key_after(399, key), [], "{key}");
         assert!(ui.shows("Others see it now."), "{key}");
-        assert!(has_read(&ui.key_after(400, key)), "{key}");
+        assert!(has_read(&ui.key_after(799, key)), "{key}");
     }
 }
 
@@ -309,7 +310,12 @@ fn words_for_another_comment_read_no_warning() {
 
     answer(&mut ui, ask, careful());
 
-    assert!(!has_read(&ui.key_after(1, KeyCode::Char('n'))));
+    for after in [1, 400, 2000] {
+        assert!(!has_read(&ui.key_after(after, KeyCode::Char('n'))));
+    }
+    assert!(ui.shows("Now it cannn"), "{}", ui.text());
+    assert!(!has_read(&ui.key(ESC)));
+    assert!(!has_read(&ui.key(ESC)));
     assert!(ui.shows("Others see it now."), "{}", ui.text());
 }
 
@@ -321,7 +327,7 @@ fn a_long_warning_has_to_be_read_to_its_end() {
         ui.size = (80, 24);
         answer(&mut ui, ask, careful_about(&long));
         assert!(!ui.shows("The end of it."), "{}", ui.text());
-        assert!(!ui.shows("n No"), "{}", ui.text());
+        assert!(!ui.shows("❯ Close"), "{}", ui.text());
         assert_eq!(ui.key(key), [], "{key}");
         for _ in 0..40 {
             ui.keys("j");
@@ -336,7 +342,7 @@ fn a_long_warning_has_to_be_read_to_its_end() {
     for _ in 0..40 {
         ui.keys("j");
     }
-    assert!(has_read(&ui.click("n No")));
+    assert!(has_read(&ui.click("❯ Close")));
 }
 
 #[test]
@@ -455,7 +461,8 @@ fn every_list_offers_a_comment_and_time_for_its_story() {
             };
             assert_eq!((&*key.0, kind), ("PAY-142", expected), "{screen}");
             ui.key(ESC);
-            assert!(ui.shows("c Comment   T Log time"), "{screen}");
+            assert!(ui.shows("c Comment   "), "{screen}");
+            assert!(ui.shows("T Log time"), "{screen}");
         }
     }
 }

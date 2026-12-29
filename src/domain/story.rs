@@ -6,7 +6,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use super::StoryMark;
-use super::account::{github_host, is_github_repo};
+use super::account::{StoryService, github_host, is_github_repo};
 
 #[cfg(test)]
 #[path = "story_tests.rs"]
@@ -22,7 +22,8 @@ impl fmt::Display for IssueId {
     }
 }
 
-/// The Jira key, such as `PAY-129`, or an issue on GitHub, such as `shop/pay#12`.
+/// The Jira key, such as `PAY-129`, or an issue on GitHub, such as `shop/pay#12`. A work without a
+/// story has one that looks like neither, see [`StoryKey::own_task`].
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct StoryKey(pub String);
 
@@ -39,6 +40,13 @@ impl StoryKey {
         let is_number = number.chars().all(|c| c.is_ascii_digit());
         let is_issue = is_number && is_github_repo(repo);
         Some((repo, number.parse().ok().filter(|_| is_issue)?))
+    }
+
+    pub fn service(&self) -> StoryService {
+        match self.issue() {
+            Some(_) => StoryService::GitHub,
+            None => StoryService::Jira,
+        }
     }
 
     /// The address of its page, for as long as its site has not said so itself. `None` if a
@@ -58,7 +66,11 @@ impl StoryKey {
     /// stories have the same, and that of an issue doesn't look like a key of Jira.
     pub fn in_branch(&self, repo: &str) -> String {
         let Some((home, number)) = self.issue() else {
-            return self.0.clone();
+            // Git allows no colon, and with a hyphen some programs would read `TIDY-3`.
+            return match self.own_task() {
+                Some(_) => self.0.replace(':', "."),
+                None => self.0.clone(),
+            };
         };
         if home.eq_ignore_ascii_case(repo) {
             return number.to_string();
@@ -86,6 +98,23 @@ impl fmt::Display for StoryKey {
 /// Jira's ID of a status. Two statuses can have the same name.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct StatusId(pub String);
+
+/// What is on the board of a Project of GitHub has IDs of its own. So a move that was meant
+/// for the Project never changes the issue itself, also if the Project can't be read any more.
+const ON_PROJECT: &str = "project:";
+
+impl StatusId {
+    /// The ID of the same on the board of a Project.
+    #[must_use]
+    pub fn on_project(&self) -> Self {
+        Self(format!("{ON_PROJECT}{}", self.0))
+    }
+
+    /// Whether the column is one of a Project, and no status of the issue itself.
+    pub fn is_on_project(&self) -> bool {
+        self.0.starts_with(ON_PROJECT)
+    }
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Status {
@@ -136,6 +165,10 @@ pub struct IssueParts {
     pub milestone: Option<String>,
     /// Everybody else that it is assigned to.
     pub also_assigned: Vec<Person>,
+    /// Whether GitHub has it closed. The column doesn't have to say so: a Project has
+    /// columns of its own.
+    #[serde(default)]
+    pub is_closed: bool,
 }
 
 /// Whether a story can be started.

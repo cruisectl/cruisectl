@@ -2,8 +2,8 @@
 
 use crossterm::event::KeyCode;
 use cruisectl::domain::{
-    BoardId, EditPart, EditStage, ItemRef, JiraAccount, Notice, StoryAnswer, StoryInput, StoryKey,
-    StoryPage, StoryRequest, UnsavedEdit,
+    BoardId, Choice, EditPart, EditStage, FormField, FormKind, ItemRef, JiraAccount, Notice,
+    StoryAnswer, StoryInput, StoryKey, StoryPage, StoryRequest, UnsavedEdit,
 };
 use cruisectl::protocol::ToUi;
 use cruisectl::ui::app::Effect;
@@ -102,6 +102,25 @@ fn the_form_looks_right_in_every_window() {
         let name = format!("edit_story_locked_{}x{}", size.0, size.1);
         insta::assert_snapshot!(name, ui.text());
     }
+}
+
+#[test]
+fn a_field_with_several_values_names_them_all() {
+    let mut page = edit_page(&[], false);
+    let options = ["Checkout", "Payments"].map(|name| Choice {
+        via: name.to_lowercase(),
+        label: name.into(),
+    });
+    page.form.fields.push(FormField {
+        id: "components".into(),
+        name: "Components".into(),
+        kind: FormKind::Many(options.into()),
+        is_required: false,
+    });
+    let both = serde_json::json!([{"id": "checkout"}, {"id": "payments"}]);
+    page.input.fields.insert("components".into(), both);
+    let ui = form_of(page);
+    assert!(ui.shows("Checkout, Payments"), "{}", ui.text());
 }
 
 #[test]
@@ -254,6 +273,26 @@ fn closing_keeps_a_change_but_drops_a_story_that_was_only_looked_at() {
     assert!(ui.shows("Kept, but PAY-142"), "{}", ui.text());
 }
 
+/// Then the engine has nothing to keep any more.
+#[test]
+fn a_change_that_was_typed_back_is_not_called_gone() {
+    let mut ui = edited_form();
+    ui.keys("!");
+    let (ask, _) = asked(&tick(&mut ui, 5));
+    change_shown(&mut ui, EditStage::Writing);
+    kept(&mut ui, ask);
+    ui.key(BACKSPACE);
+    let (ask, _) = asked(&tick(&mut ui, 10));
+    kept(&mut ui, ask);
+
+    let mut data = snapshot();
+    data.account = Some(account());
+    ui.app.on_message(ToUi::Snapshot(Box::new(data)));
+
+    assert!(ui.shows("Ctrl+s Save"), "{}", ui.text());
+    assert!(!ui.shows("thrown away"), "{}", ui.text());
+}
+
 #[test]
 fn a_story_without_a_change_closes_without_a_question() {
     let mut ui = edited_form();
@@ -352,4 +391,21 @@ fn the_way_to_edit_is_named_at_80_columns() {
     let hints = super::detail_support::hints(&ui);
     assert!(hints.contains("e Edit"), "{hints}");
     assert!(hints.contains("Space Menu"), "{hints}");
+}
+
+#[test]
+fn a_comma_stands_between_labels() {
+    let mut page = edit_page(&[], false);
+    page.form.fields = vec![FormField {
+        id: "labels".into(),
+        name: "Labels".into(),
+        kind: FormKind::Labels,
+        is_required: false,
+    }];
+    page.input.fields = [("labels".to_string(), serde_json::json!(["old,one"]))].into();
+    let mut ui = form_of(page);
+    ui.click("Labels");
+    ui.keys(" web, api");
+    let labels = typed(&tick(&mut ui, 1)).fields["labels"].clone();
+    assert_eq!(labels, serde_json::json!(["old,one", "web", "api"]));
 }

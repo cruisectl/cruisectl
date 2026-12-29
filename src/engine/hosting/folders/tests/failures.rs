@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::agent::{TestEnd, TestStop};
-use crate::domain::work::{Need, Step};
+use crate::domain::work::{Need, OutOfMemory, Step};
 use crate::git::{Commit, DroppedBranch, GitError, LostCommit, Refused};
 
 fn commit() -> Commit {
@@ -73,7 +73,9 @@ async fn a_half_rebase_is_not_taken_back() {
     let begun = std::path::Path::new(data.trim()).join("rebase-merge");
     fs::create_dir(&begun).expect("a rebase");
     let failure = site.folders.tree(&place()).await.expect_err("no");
-    assert_eq!(failure.why, "The work folder is in the middle of a rebase");
+    let text = "The work folder is in the middle of a rebase. Finish it there, or throw it away \
+         with \"git rebase --abort\"";
+    assert_eq!(failure.why, text);
     fs::remove_dir(&begun).expect("its end");
     site.folders.tree(&place()).await.expect("the files");
 }
@@ -184,6 +186,9 @@ fn only_a_full_disk_is_no_failure_of_the_tests() {
     assert_eq!(has_passed(TestStop::Ended, Some(1)), Ok(Some(false)));
     assert_eq!(has_passed(TestStop::Ended, None), Ok(Some(false)));
     assert_eq!(has_passed(TestStop::TimeUp, None), Ok(Some(false)));
+    // The user is asked with its output beside.
+    let full = TestStop::OutOfMemory(OutOfMemory::Shared);
+    assert_eq!(has_passed(full, None), Ok(Some(false)));
     assert_eq!(has_passed(TestStop::Stopped, None), Ok(None));
     let failure = has_passed(TestStop::DiskFull, None).expect_err("no result");
     assert_eq!(
@@ -260,9 +265,10 @@ async fn a_rewritten_branch_is_not_given_back_before_it_is_put_right() {
         let (command, _) = rest.split_once('"').expect("its end");
         let words: Vec<&str> = command.split(' ').collect();
         site.world.git_in(&folder, &words);
-        let tree = site.folders.given_back(&place(), &head).await;
+        let back = site.folders.given_back(&place(), &head).await;
+        let files = back.expect("nothing is in the way").files;
         site.folders
-            .commit(&place(), &head, &tree.expect("the files"), "Round", &[])
+            .commit(&place(), &head, &files, "Round", &[])
             .await
             .expect("a commit");
     }
@@ -271,14 +277,28 @@ async fn a_rewritten_branch_is_not_given_back_before_it_is_put_right() {
 #[tokio::test]
 async fn commits_of_the_user_are_given_back() {
     let (site, head, folder) = begun().await;
-    let same = site.folders.given_back(&place(), &head).await;
-    assert_eq!(same, site.folders.tree(&place()).await);
+    let now = async || site.folders.tree(&place()).await.expect("files");
+    let given = async || {
+        let back = site.folders.given_back(&place(), &head).await;
+        back.expect("nothing is open there")
+    };
+    let before = now().await;
+    let (files, commit) = (before.clone(), before.clone());
+    assert_eq!(given().await, GivenBack { files, commit });
     site.write("mine.rs", "mine\n").await;
     site.world.git_in(&folder, &["add", "mine.rs"]);
     site.world.git_in(&folder, &["commit", "-qm", "mine"]);
-    let tree = site.folders.given_back(&place(), &head).await;
-    assert_eq!(tree, site.folders.tree(&place()).await);
-    assert_ne!(tree, same);
+    let mine = now().await;
+    assert_ne!(mine, before);
+    let (files, commit) = (mine.clone(), mine.clone());
+    assert_eq!(given().await, GivenBack { files, commit });
+
+    // The commit is what an agent can go back to, and this would be gone then.
+    site.write("mine.rs", "mine\nand more\n").await;
+    let files = now().await;
+    assert_ne!(files, mine);
+    let commit = mine;
+    assert_eq!(given().await, GivenBack { files, commit });
 }
 
 /// The agent would write into the same files.

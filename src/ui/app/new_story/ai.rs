@@ -7,7 +7,7 @@ use super::answers::NAME;
 use super::{App, Effect, Engine, Note, What, Yes};
 use crate::domain::{
     AiIdeas, AiNote, AiRequest, AiResult, AiStory, AiTarget, ItemRef, JiraAccount, ManyStories,
-    PrId, PutAway, StoryAnswer, StoryKey, StoryRequest, Unsaved, UnsavedStage,
+    StoryAnswer, StoryKey, StoryRequest, Subject, Unsaved, UnsavedStage,
 };
 use crate::ui::app::dialogs::Dialog;
 use crate::ui::app::ideas::{Ideas, Wish};
@@ -25,9 +25,13 @@ const CHECKS: &str = "The story is being checked. Type :ready on it again to sto
 const READS: &str = "The stories are being read, to see which ones need a check.";
 const CHECKS_MANY: &str =
     "The stories are being checked, one after the other. :ready stop ends that.";
+const WRITES: &str = "The AI writes the text of this page. Type :report text again to stop it.";
 const LOST_IMPROVED: &str = "The engine stopped while an AI rewrote a story. Press : and then Up to \
                              ask again.";
+const LOST_ANSWERS: &str =
+    "The engine stopped while an AI prepared answers. Type :answers to start again.";
 const LOST_HINTS: &str = "The engine stopped while an AI was looking. Type :hints to start again.";
+const LOST_SPLIT: &str = "The engine stopped while an AI was looking. Type :split to start again.";
 const LOST_CHECK: &str =
     "The engine stopped while a story was checked. Type :ready to start again.";
 const LOST_CHECKS: &str = "The engine stopped during the checks. Type the same again for the rest.";
@@ -37,6 +41,11 @@ const LOST_NOTE: &str = "The engine stopped before your note was saved. Press : 
                          back.";
 const LOST_PICKS: &str = "The engine stopped before these picks were saved. They are still here.";
 const KEPT_PICKS: &str = "Some picks couldn't be saved. They are still in the box.";
+const LOST_REPORT: &str = "The engine stopped while an AI wrote the text of a report. Type \
+                           :report text to start again.";
+const WRITES_SLIDES: &str = "The AI writes the slides. Type :demo text again to stop it.";
+const LOST_SLIDES: &str = "The engine stopped while an AI wrote the slides. Type :demo text to \
+                           start again.";
 const LOST_LOOK: &str =
     "The engine stopped while an AI looked for stories. Type :ai to start again.";
 
@@ -62,10 +71,20 @@ pub(super) struct Request {
 }
 
 impl Request {
-    /// The pull request that an AI was to look at.
-    pub fn pr_for_hints(&self) -> Option<&PrId> {
+    /// Where the user sees what it says about a pull request.
+    pub fn about_pr(&self) -> Option<Subject> {
         match &self.wanted {
-            AiRequest::Hints { pr, .. } => Some(pr),
+            AiRequest::Hints { pr, .. } => Some(Subject::Hints(pr.clone())),
+            AiRequest::Split { pr, .. } => Some(Subject::Split(pr.clone())),
+            AiRequest::Replies { pr, .. } => Some(Subject::Replies(pr.clone())),
+            _ => None,
+        }
+    }
+
+    /// The text of a report that an AI writes, by its ID.
+    fn report(&self) -> Option<Uuid> {
+        match self.wanted {
+            AiRequest::Report { id, .. } => Some(id),
             _ => None,
         }
     }
@@ -81,9 +100,12 @@ impl Request {
                 | AiRequest::Improve { .. }
                 | AiRequest::Hints { .. }
                 | AiRequest::Replies { .. }
+                | AiRequest::Split { .. }
                 | AiRequest::Rules { .. }
                 | AiRequest::DeclineRule { .. }
                 | AiRequest::TakeBackRule { .. }
+                | AiRequest::Report { .. }
+                | AiRequest::Slides { .. }
         )
     }
 }
@@ -133,6 +155,18 @@ impl App {
                 "The AI looks at #{}. Only you see its hints. :hints again stops it.",
                 pr.number
             )),
+            AiRequest::Split { pr, .. } => self.messages.inform(&format!(
+                "The AI looks at how to split #{}. Only you see what it says. :split again stops \
+                 it.",
+                pr.number
+            )),
+            AiRequest::Replies { pr, .. } => self.messages.inform(&format!(
+                "The AI prepares answers to the comments in #{}. Only you see them. :answers \
+                 again stops it.",
+                pr.number
+            )),
+            AiRequest::Report { .. } => self.messages.inform(WRITES),
+            AiRequest::Slides { .. } => self.messages.inform(WRITES_SLIDES),
             _ => self.messages.inform(STARTS),
         }
         let story = StoryRequest::Ai(request.clone());
@@ -168,15 +202,18 @@ impl App {
     }
 
     /// No AI hears of it, so nothing says that one works.
-    pub(in crate::ui::app) fn ask_about_hint(&mut self, wish: PutAway) -> Vec<Effect> {
+    pub(in crate::ui::app) fn ask_about_said(
+        &mut self,
+        at: Subject,
+        request: AiRequest,
+        name: &str,
+    ) -> Vec<Effect> {
         if self.engine != Engine::Connected {
             self.note = Some(Note::NoEngine);
             return Vec::new();
         }
-        let what = What::Hint(wish.pr.clone());
-        let request = StoryRequest::Ai(AiRequest::PutAway(Box::new(wish)));
         let account = self.account();
-        vec![self.ask(account, request, what, "The hint")]
+        vec![self.ask(account, StoryRequest::Ai(request), What::Said(at), name)]
     }
 
     pub(in crate::ui::app) fn stop_ai(&mut self, id: Uuid) -> Vec<Effect> {
@@ -301,6 +338,21 @@ impl App {
         if asked.any(|one| matches!(one.wanted, AiRequest::Hints { .. })) {
             return Some("AI looks at a pull request".into());
         }
+        let mut asked = self.ai.asked.iter();
+        if asked.any(|one| matches!(one.wanted, AiRequest::Split { .. })) {
+            return Some("AI looks at how to split".into());
+        }
+        let mut asked = self.ai.asked.iter();
+        if asked.any(|one| matches!(one.wanted, AiRequest::Replies { .. })) {
+            return Some("AI prepares answers".into());
+        }
+        if self.ai.asked.iter().any(|one| one.report().is_some()) {
+            return Some("AI writes a report".into());
+        }
+        let mut asked = self.ai.asked.iter();
+        if asked.any(|one| matches!(one.wanted, AiRequest::Slides { .. })) {
+            return Some("AI writes slides".into());
+        }
         let mut unsaved = self.snapshot.iter().flat_map(|s| &s.unsaved);
         let is_writing = unsaved.any(|story| matches!(story.stage, UnsavedStage::AiWrites(_)));
         is_writing.then(|| "AI is writing".into())
@@ -321,6 +373,8 @@ impl App {
             } => self.on_checks_question(asked, &question, *target, stories),
             StoryAnswer::Improved { question, page } => self.on_improved(asked, &question, page),
             StoryAnswer::Ideas(ideas) => self.on_ideas(asked.and_then(|one| one.account), ideas),
+            StoryAnswer::Told(told) => self.on_told(asked.and_then(|one| one.report()), told),
+            StoryAnswer::Slides(written) => self.on_slides_written(written),
             StoryAnswer::AiEnded(result) => self.on_ai_ended(asked.as_ref(), result),
             _ => {}
         }
@@ -444,6 +498,10 @@ impl App {
         self.messages.forget_news();
         let kept_picks = self.settle_request(&asked, unsaved);
         asked.wanted = without(asked.wanted, unsaved);
+        let yes = match asked.wanted {
+            AiRequest::CheckMany { .. } => Yes::CheckStories(ask),
+            _ => Yes::LetAi(ask),
+        };
         let ids = notes_of(&asked.wanted);
         if kept_picks {
             self.messages.fail(KEPT_PICKS);
@@ -452,13 +510,16 @@ impl App {
             wanted: with_consent(asked.wanted, target),
             ..asked
         });
-        let mut question = Question::story(question, Yes::LetAi(ask));
+        let mut question = Question::story(question, yes);
         question.after_no = Some(match ids.len() {
             0 => NOTHING_WENT,
             1 => NOTE_IS_THERE,
             _ => NOTES_ARE_THERE,
         });
-        self.dialogs.push_front(question.into());
+        // The picks that weren't saved are in the box, which waited for this.
+        self.ask_before(question, |dialog| {
+            kept_picks && matches!(dialog, Dialog::Ideas(_))
+        });
     }
 
     /// All notes of this request are drafts, except for `unsaved`. Returns whether
@@ -477,6 +538,16 @@ impl App {
             return Vec::new();
         };
         self.send_to_ai(waiting.account, waiting.wanted)
+    }
+
+    /// The user hasn't agreed yet that it goes to a program, and now the page is that of
+    /// somebody else.
+    pub(in crate::ui::app) fn drop_waiting_reports(&mut self) {
+        let waiting = &mut self.ai.waiting;
+        let reports = waiting.extract_if(.., |one| one.report().is_some());
+        let asks: Vec<u64> = reports.map(|one| one.ask).collect();
+        self.dialogs
+            .retain(|dialog| !asks.iter().any(|ask| dialog.lets_ai(*ask)));
     }
 
     fn on_ai_ended(&mut self, asked: Option<&Request>, result: AiResult) {
@@ -561,6 +632,14 @@ impl App {
             LOST_IMPROVED
         } else if matches!(request, AiRequest::Hints { .. }) {
             LOST_HINTS
+        } else if matches!(request, AiRequest::Split { .. }) {
+            LOST_SPLIT
+        } else if matches!(request, AiRequest::Replies { .. }) {
+            LOST_ANSWERS
+        } else if matches!(request, AiRequest::Report { .. }) {
+            LOST_REPORT
+        } else if matches!(request, AiRequest::Slides { .. }) {
+            LOST_SLIDES
         } else if ids.is_empty() {
             LOST_LOOK
         } else if self.ideas_with(request).is_some() {
@@ -634,6 +713,25 @@ fn with_consent(request: AiRequest, target: AiTarget) -> AiRequest {
             pr,
             agreed: Some(target),
         },
+        AiRequest::Split { id, pr, head, .. } => AiRequest::Split {
+            id,
+            pr,
+            head,
+            agreed: Some(target),
+        },
+        AiRequest::Report { id, page, .. } => AiRequest::Report {
+            id,
+            page,
+            agreed: Some(target),
+        },
+        AiRequest::Slides {
+            id, goal, stories, ..
+        } => AiRequest::Slides {
+            id,
+            goal,
+            stories,
+            agreed: Some(target),
+        },
         AiRequest::Hints { id, pr, head, .. } => AiRequest::Hints {
             id,
             pr,
@@ -645,7 +743,17 @@ fn with_consent(request: AiRequest, target: AiTarget) -> AiRequest {
             repo,
             agreed: Some(target),
         },
-        other => other,
+        none @ (AiRequest::CountChecks { .. }
+        | AiRequest::CheckMany { .. }
+        | AiRequest::StopChecks
+        | AiRequest::DeclineRule { .. }
+        | AiRequest::TakeBackRule { .. }
+        | AiRequest::PutAway(_)
+        | AiRequest::PutReplyAway(_)
+        | AiRequest::Reject { .. }
+        | AiRequest::Restore { .. }
+        | AiRequest::Stop { .. }
+        | AiRequest::TakeBack { .. }) => none,
     }
 }
 
@@ -656,3 +764,6 @@ pub(super) fn writes(story: &Unsaved) -> Option<String> {
         _ => None,
     }
 }
+
+#[cfg(test)]
+mod tests;

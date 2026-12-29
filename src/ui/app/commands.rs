@@ -2,9 +2,11 @@
 
 use super::panes::LIST;
 use super::questions::Question;
+use super::review_hints::Advice;
 use super::way::not_here_yet;
 use super::{App, Effect, Engine, Leaving};
 use crate::domain::{BoardKind, Doubt, ItemRef, Snapshot, Unsaved};
+use crate::ui::command::vim::{self, VimWord};
 use crate::ui::command::{self, Cmd, ScreenId};
 use crate::ui::hits::Target;
 use crate::ui::key::display;
@@ -15,6 +17,7 @@ use crate::ui::screens::prompt::{Kind, Prompt};
 use crate::ui::unsaved::{behind, off_the_board};
 
 const NOT_HERE: &str = "Close this first.";
+const FOR_PANES: &str = "Use :sp for panes. :split is about a pull request that you open first.";
 
 impl App {
     pub(super) fn run_typed(&mut self, text: &str) -> Vec<Effect> {
@@ -33,8 +36,22 @@ impl App {
         }
         match command::parse(text) {
             Ok(Cmd::Help) if self.help.is_some() => Vec::new(),
+            Ok(Cmd::Close) => self.close_or_quit(),
+            // They are for what lies behind the help.
+            Ok(
+                Cmd::Pane(_) | Cmd::Edit | Cmd::Undo | Cmd::NewStory | Cmd::LogTime | Cmd::Sprints,
+            ) if self.help.is_some() => {
+                self.messages.inform(NOT_HERE);
+                Vec::new()
+            }
+            Ok(Cmd::ProposeSplit) if self.is_among_panes() => {
+                self.run_vim_word(VimWord::Hint(FOR_PANES))
+            }
             Ok(cmd) => self.run(cmd),
             Err(problem) => {
+                if let Some(word) = vim::read(text) {
+                    return self.run_vim_word(word);
+                }
                 let help = Target::Typed(":help");
                 let offer = command::meant(text).map_or(help, Target::Suggested);
                 self.messages.fail_with(&problem, Some(offer));
@@ -45,12 +62,23 @@ impl App {
 
     pub(super) fn run(&mut self, cmd: Cmd) -> Vec<Effect> {
         self.panes.forget_way_out();
+        self.messages.tip.on_command(cmd);
         if self.says_gap(cmd) {
             return Vec::new();
         }
+        if cmd == Cmd::Rerun && self.can_restart() {
+            return self.on_restart_key();
+        }
+        if cmd == Cmd::Rerun && self.engine == Engine::Starting {
+            return Vec::new();
+        }
+        if let Some(effects) = self.run_on_top(cmd) {
+            return effects;
+        }
+        if self.run_on_way(cmd) || self.run_on_tab_bar(cmd, None) {
+            return Vec::new();
+        }
         match cmd {
-            Cmd::Rerun if self.can_restart() => return self.on_restart_key(),
-            Cmd::Rerun if self.engine == Engine::Starting => {}
             Cmd::CommandPrompt => {
                 let mut prompt = Prompt::new(Kind::Command, &self.typed_commands);
                 prompt.story = self.story_to_comment();
@@ -82,9 +110,11 @@ impl App {
                 self.help = None;
                 return self.run_on_sprints(cmd);
             }
-            Cmd::Report(cmd) => self.run_report(cmd),
-            Cmd::Slides(cmd) => self.run_slides(cmd),
+            Cmd::Report(cmd) => return self.run_report(cmd),
+            Cmd::Slides(cmd) => return self.run_slides(cmd),
+            Cmd::Close => self.close(),
             Cmd::Quit => return self.ask_to_quit(),
+            Cmd::Settings => return self.open_settings(),
             Cmd::Connect => return self.ask_to_leave(Leaving::ForSetup),
             Cmd::Pane(cmd) if self.help.is_none() => return self.run_on_panes(cmd, None),
             Cmd::Shutdown => return self.shut_down(false),
@@ -98,18 +128,19 @@ impl App {
                 self.panes.follow_typing();
             }
             // Their forms take the keys, so there has to be something to look at.
-            Cmd::Link | Cmd::Merge | Cmd::OpenPr | Cmd::StartRun | Cmd::Ready(_) | Cmd::Hints
+            Cmd::Link
+            | Cmd::Merge
+            | Cmd::OpenPr
+            | Cmd::StartRun
+            | Cmd::Ready(_)
+            | Cmd::Hints
+            | Cmd::ProposeSplit
+            | Cmd::PrepareAnswers
                 if self.shows_no_item() =>
             {
                 self.messages.inform(NOT_HERE);
             }
-            Cmd::Help => {
-                let board = self.board();
-                self.help = match self.help {
-                    Some(_) => None,
-                    None => Some(Help::new(&self.keymap, board, self.service())),
-                }
-            }
+            Cmd::Help => self.open_or_close_help(),
             Cmd::Back if self.help.is_some() => self.help = None,
             _ => match &mut self.help {
                 Some(help) => help.on_cmd(cmd),
@@ -125,6 +156,17 @@ impl App {
         Vec::new()
     }
 
+    fn open_or_close_help(&mut self) {
+        self.help = match self.help {
+            Some(_) => None,
+            None => {
+                let here = self.possible_here();
+                let board = self.board();
+                Some(Help::new(&self.keymap, board, self.service(), here))
+            }
+        }
+    }
+
     /// What the board has. Until it is there, sprints are likely.
     pub(super) fn board(&self) -> BoardKind {
         let snapshot = self.snapshot.as_ref();
@@ -133,9 +175,10 @@ impl App {
 
     /// What the cursor is on, if the user can say that it's settled.
     pub(super) fn doubt(&self) -> Option<Doubt> {
-        let page = self.pages.get(self.open).filter(|_| {
-            self.detail.is_none() && self.help.is_none() && self.panes.open().is_none()
-        });
+        let page = self
+            .pages
+            .get(self.open)
+            .filter(|_| self.detail.is_none() && !self.is_covered() && self.panes.open().is_none());
         page?.screen.doubt(self.snapshot.as_ref()?)
     }
 
@@ -143,7 +186,7 @@ impl App {
         let Some(index) = self.pages.iter().position(|page| page.id == id) else {
             return;
         };
-        self.help = None;
+        self.uncover();
         let (was_shown, is_shown) = (self.panes.is_shown, id == ScreenId::Agents);
         if was_shown && is_shown {
             // Who asks for the list again wants to see it.
@@ -198,7 +241,7 @@ impl App {
         if let Some(effects) = self.run_on_session(cmd) {
             return effects;
         }
-        let effects = self.run_on_works(cmd).or_else(|| self.run_on_noticed(cmd));
+        let effects = self.run_on_works(cmd).or_else(|| self.run_on_list(cmd));
         if let Some(effects) = effects.or_else(|| self.run_on_told(cmd)) {
             return effects;
         }
@@ -236,7 +279,7 @@ impl App {
         if let Some(effects) = self.run_on_github(cmd) {
             return effects;
         }
-        if matches!(cmd, Cmd::ToSprint | Cmd::Status) && self.choose_way(cmd) {
+        if self.choose_way(cmd) {
             return Vec::new();
         }
         let (Some(snapshot), Some(page)) = (&self.snapshot, self.pages.get_mut(self.open)) else {
@@ -293,13 +336,22 @@ impl App {
         self.dispatch(effects)
     }
 
+    /// `None` if the command is about nothing that only one list has.
+    fn run_on_list(&mut self, cmd: Cmd) -> Option<Vec<Effect>> {
+        let effects = self.run_on_noticed(cmd);
+        let effects = effects.or_else(|| self.run_on_put_aside(cmd));
+        effects.or_else(|| self.run_on_repos(cmd))
+    }
+
     /// What an AI says about a story or a pull request, or has said. `None` if the command is for
     /// something else.
     fn run_with_ai(&mut self, cmd: Cmd) -> Option<Vec<Effect>> {
         match cmd {
             Cmd::Ready(cmd) => Some(self.run_ready(cmd)),
-            Cmd::Hints => Some(self.run_hints()),
-            _ => self.turn_hint(cmd),
+            Cmd::Hints => Some(self.run_advice(Advice::Hints)),
+            Cmd::ProposeSplit => Some(self.run_advice(Advice::Split)),
+            Cmd::PrepareAnswers => Some(self.run_answers()),
+            _ => self.turn_hint(cmd).or_else(|| self.turn_answer(cmd)),
         }
     }
 
@@ -322,29 +374,45 @@ impl App {
         }
         let awaits = self.panes.awaits_story();
         if awaits && cmd == Cmd::Back {
-            let focused = self.panes.focused();
-            self.panes.awaited.remove(&focused);
-            self.follow_story();
+            self.await_no_story();
         }
         awaits
+    }
+
+    /// Shows the list where a story from the last time should come.
+    pub(super) fn await_no_story(&mut self) {
+        let focused = self.panes.focused();
+        self.panes.awaited.remove(&focused);
+        self.follow_story();
     }
 
     /// Fills in the key of an action that a notice names as `{action}`, because
     /// screens do not know the keys of the user.
     pub(super) fn with_keys(&self, notice: String) -> String {
+        self.filled(notice)
+            .unwrap_or("This key has no use here.".into())
+    }
+
+    /// The same for a reason in a form. If the user has no key for the action, only what
+    /// stands before it is left.
+    pub(super) fn reason_with_keys(&self, why: &str) -> String {
+        let reason = || why.split(" Press ").next().unwrap_or(why).into();
+        self.filled(why.into()).unwrap_or_else(reason)
+    }
+
+    /// `None` if the user has no key for the action.
+    fn filled(&self, text: String) -> Option<String> {
         let mut bindings = self.keymap.bindings().iter();
         let name = |action: &str| format!("{{{action}}}");
-        let Some(binding) = bindings.find(|b| notice.contains(&name(b.action.name))) else {
-            return notice;
+        let Some(binding) = bindings.find(|b| text.contains(&name(b.action.name))) else {
+            return Some(text);
         };
-        let keys = binding.keys.first().map(|keys| display(keys));
-        keys.map_or("This key has no use here.".into(), |keys| {
-            notice.replace(&name(binding.action.name), &keys)
-        })
+        let keys = binding.keys.first().map(|keys| display(keys))?;
+        Some(text.replace(&name(binding.action.name), &keys))
     }
 
     /// What a notice tells the user to use: the action that it names as
-    /// `{action}`, or a command that opens a screen.
+    /// `{action}`, or a command that opens something.
     pub(super) fn offer_in(&self, notice: &str) -> Option<Target> {
         let mut bindings = self.keymap.bindings().iter();
         let action = bindings.find(|b| notice.contains(&format!("{{{}}}", b.action.name)));
@@ -352,7 +420,7 @@ impl App {
         let screen = words.find_map(|word| {
             let name = word.strip_prefix(':')?.trim_end_matches('.');
             let cmd = command::parse(name).ok()?;
-            matches!(cmd, Cmd::Show(_)).then_some(cmd)
+            matches!(cmd, Cmd::Show(_) | Cmd::Settings | Cmd::Shell).then_some(cmd)
         });
         let action = action.map(|binding| binding.action.cmd);
         action.or(screen).map(Target::Cmd)

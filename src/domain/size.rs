@@ -1,5 +1,7 @@
 //! How much there is to review before a pull request goes to the team.
 
+use std::num::NonZeroU32;
+
 use std::cmp::Reverse;
 use std::fmt::Display;
 
@@ -17,6 +19,7 @@ const MOST_NAMED: usize = 3;
 /// In columns. With its lines, a path then fits into a row of the question.
 const LONGEST: usize = 40;
 const UNREAD: &str = "cruisectl couldn't read how big the change is.";
+const HOW_TO_SPLIT: &str = "In the Changes tab, :split asks an AI how to split it.";
 
 /// What people have to read. Files that count as generated are apart.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -88,6 +91,16 @@ impl ChangeSize {
 }
 
 impl Most {
+    /// What the settings say, if they say something.
+    pub fn of(set: Option<u32>) -> Self {
+        set.map_or(Self::Usual, Self::Set)
+    }
+
+    /// With more changed lines, a change is too big. `None` if its size doesn't matter.
+    pub fn limit(self) -> Option<NonZeroU32> {
+        NonZeroU32::new(self.lines())
+    }
+
     fn lines(self) -> u32 {
         match self {
             Self::Set(most) => most,
@@ -152,6 +165,9 @@ impl HowBig {
                 "In your settings, most_lines is {most} for this repo."
             )),
             Most::Usual | Most::Set(_) => {}
+        }
+        if is_too_big {
+            says.push(HOW_TO_SPLIT.into());
         }
         let largest = size.largest.iter().filter(|_| is_too_big);
         let mut largest = largest.map(|(path, lines)| {

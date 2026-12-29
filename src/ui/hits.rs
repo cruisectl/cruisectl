@@ -17,6 +17,9 @@ use super::layout::{Border, PaneId};
 use super::saving::Format;
 use super::screens::detail::Link;
 use crate::domain::noticed::NoticedId;
+use crate::domain::numbers::{Ran, StopKind};
+use crate::domain::put_aside::AsideId;
+use crate::domain::repo_check::RepoNeed;
 use crate::domain::report::ReportOf;
 use crate::domain::slides::AgentsOnSlides;
 use crate::domain::{Action, Cause, ItemRef, Snapshot, StatusId, StoryKey};
@@ -59,8 +62,13 @@ pub enum Target {
     Row(RowId, Option<usize>),
     /// Opens this link, wherever it stands by now.
     Link(Link),
+    /// Opens the page of something that was done.
+    Deed(String),
     /// Opens this, wherever the user is.
     Item(ItemRef),
+    /// Leads back from the open story to this one before it, or else to the screen, whatever
+    /// is searched or selected.
+    BackTo(Option<ItemRef>),
     /// Opens what a message of the engine is about, or the first list if it's about more
     /// than one.
     News(Option<Cause>),
@@ -69,6 +77,10 @@ pub enum Target {
     /// Writes the slides into this file. `None` if nobody was asked about agents yet.
     SaveSlides(PathBuf, Option<AgentsOnSlides>),
     CopySlides(AgentsOnSlides),
+    /// Let an AI write the slides, also those with a text of the user or only the others.
+    WriteSlides {
+        also_own: bool,
+    },
     /// Shows the slides about this.
     OpenSlides(ReportOf),
     /// Opens a shell in this folder.
@@ -161,9 +173,35 @@ pub enum Spot {
     Session(Uuid),
     /// Something that was done, in the report.
     Done(RowId),
+    /// A repo of the settings, by its name.
+    Repo(String),
+    /// One of the things that a repo should have.
+    RepoPoint(RepoNeed),
     Noticed(NoticedRow),
     /// A story that has a slide or could have one.
     Slide(RowId),
+    Aside(AsideRow),
+    Number(NumberRow),
+}
+
+/// A row in the list of what was put aside.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AsideRow {
+    /// Something that nobody could read: its path, and which one with this path it is, from 0.
+    Unread(String, usize),
+    One(AsideId),
+}
+
+/// A row of the numbers about agents that work by themselves.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NumberRow {
+    /// One with this name.
+    Figure(&'static str),
+    Reason(StopKind),
+    /// All numbers of this program and model.
+    Agent(Ran),
+    /// All numbers of this repo.
+    Repo(String),
 }
 
 /// A row in the list of what agents noticed.

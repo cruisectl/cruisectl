@@ -78,6 +78,17 @@ fn clean_keeps_ordinary_text() {
     }
 }
 
+/// A text of printable ASCII takes a shorter way, and one more letter makes it take the long
+/// one.
+#[test]
+fn a_text_with_only_ascii_is_as_wide_as_with_others_behind_it() {
+    for c in '\0'..='\u{7f}' {
+        for text in [format!("{c}"), format!("a{c}b"), format!("\r{c}")] {
+            assert_eq!(width(&text) + 1, width(&format!("{text}é")), "{text:?}");
+        }
+    }
+}
+
 #[test]
 fn fit_never_exceeds_the_width() {
     for text in TRICKY {
@@ -114,6 +125,21 @@ fn wrap_breaks_between_words() {
     assert_eq!(wrap("move it  anyway now", 10), ["move it", "anyway now"]);
     assert_eq!(wrap("", 10), Vec::<String>::new());
     assert_eq!(wrap("anything", 0), Vec::<String>::new());
+}
+
+#[test]
+fn rows_begin_as_far_in_as_the_text() {
+    assert_eq!(
+        wrap_indented("  a list of parts", 9),
+        ["  a list", "  of", "  parts"]
+    );
+    assert_eq!(wrap_indented("a list", 9), ["a list"]);
+    // Otherwise nothing would be left of the width.
+    assert_eq!(
+        wrap_indented(&format!("{}a longer list", " ".repeat(40)), 9),
+        ["   a", "   longer", "   list"]
+    );
+    assert_eq!(wrap_indented("   ", 9), Vec::<String>::new());
 }
 
 #[test]

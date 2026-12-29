@@ -2,6 +2,7 @@
 //! The answer is kept, and nobody pays twice for the same.
 
 use std::fmt::Write as _;
+use std::iter;
 
 use jiff::Timestamp;
 use serde_json::Value;
@@ -15,11 +16,12 @@ use super::rules::Rules;
 use super::secrets::ShownSecrets;
 use super::suggest::{LookKind, unless_stopped};
 use super::{Account, AiDesk, Engine, in_background};
-use crate::ai::{Answer, Choice, Job};
-use crate::domain::{AiTarget, StoryAnswer};
+use crate::ai::{Answer, Choice, Job, for_each_text};
+use crate::domain::{AiTarget, StoryAnswer, StoryKey};
 use crate::engine::create::desk::Desk;
 use crate::engine::state::State;
 use crate::engine::text::Label;
+use crate::github::every_story_in;
 
 const NO_AI: &str = "No AI can look at code here. Look at it yourself.";
 const LOGIN_CHANGED: &str = "The login changed meanwhile, so what the AI said is gone. Once \
@@ -27,6 +29,9 @@ const LOGIN_CHANGED: &str = "The login changed meanwhile, so what the AI said is
 const OTHER_LOGIN: &str = "The login changed meanwhile, so nothing was sent. Ask again.";
 const NO_PERSON: &str = "GitHub hasn't said yet who you are, so nothing was sent. Sync, then ask \
                          again.";
+
+/// The field of a question that has code.
+const CODE: &str = "lines";
 
 /// Something to ask about code.
 pub(super) trait Inquiry: Sync {
@@ -66,7 +71,8 @@ pub(super) trait Inquiry: Sync {
         logins: &Logins,
     ) -> impl Future<Output = Result<(Self::Beside, Asked<Self::Said>), String>> + Send;
 
-    /// What the settings say about it, and what the user was told before.
+    /// What the settings say about it, and what the user was told before. That can ask Jira
+    /// which key a story has now.
     fn rules(
         &self,
         engine: &Engine,
@@ -146,6 +152,23 @@ impl<T> Asked<T> {
         all.update(beside);
         self.print = hex(&all.finalize());
         self
+    }
+
+    /// All that the texts can name which the AI would get. They are about this repo and stories
+    /// of these projects.
+    pub fn stories_in_texts(
+        &self,
+        repo: &str,
+        projects: impl Iterator<Item = String>,
+    ) -> Vec<StoryKey> {
+        let own: Vec<String> = iter::once(repo.into()).chain(projects).collect();
+        let mut found = Vec::new();
+        for_each_text(&self.job.data, &mut |field, text| {
+            // A number alone is mostly a color there.
+            let own = if field == CODE { &[][..] } else { &own };
+            found.extend(every_story_in(text, own));
+        });
+        found
     }
 
     /// Stands for the question.

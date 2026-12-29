@@ -75,6 +75,16 @@ impl WorkFolders {
     /// Uses the work folder of a branch, or creates one for a branch that the
     /// remote had at the last fetch.
     pub async fn adopt(&self, branch: &str) -> Result<Created, GitError> {
+        self.adopt_from(branch, None).await
+    }
+
+    /// The same, but a new one begins at this commit, also if somebody has fetched a newer one
+    /// meanwhile. One that is there stays as it is.
+    pub async fn adopt_at(&self, branch: &str, commit: &Commit) -> Result<Created, GitError> {
+        self.adopt_from(branch, Some(commit)).await
+    }
+
+    async fn adopt_from(&self, branch: &str, at: Option<&Commit>) -> Result<Created, GitError> {
         self.check_name(branch)?;
         let folder = self.folder_of(branch);
         let _lock = match self.enter(&folder).await {
@@ -84,6 +94,12 @@ impl WorkFolders {
         };
         if self.is_there(&folder).await? {
             return self.describe(&folder.path.clone(), folder).await;
+        }
+        if let Some(commit) = at {
+            if !self.store.contains(commit).await? {
+                return Err(GitError::NoCommit(commit.to_string()));
+            }
+            return self.build(folder, commit).await;
         }
         let tip = self.store.tip(branch).await?;
         let tip = tip.ok_or_else(|| GitError::NoCommit(format!("on the branch {branch}")))?;
@@ -171,6 +187,15 @@ impl WorkFolders {
         created: &Created,
     ) -> Result<(), GitError> {
         let folder = &created.folder;
+        let here = WorkFolder {
+            branch: folder.branch.clone(),
+            path: temp.path.clone(),
+        };
+        let last = self.all_in("trash").await?.last_of(&folder.branch)?;
+        if let Some(last) = &last {
+            self.take_over_lost(last, &here).await?;
+        }
+        self.take_over_names(last, &here).await?;
         self.replace_agent(&folder.branch, &temp.path, &folder.path)
             .await
     }

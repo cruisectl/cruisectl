@@ -441,7 +441,7 @@ impl All<'_> {
 }
 
 /// The owner and the name of a repo.
-fn names(repo: &str) -> Result<(&str, &str), Failed> {
+pub(super) fn names(repo: &str) -> Result<(&str, &str), Failed> {
     let names = repo.split_once('/');
     names.ok_or_else(|| Failed::Refused(NO_OWNER.into()))
 }
@@ -695,6 +695,7 @@ impl Issue {
                 labels: labels.map(|label| clean(&label.name)).collect(),
                 milestone: milestone.map(|milestone| clean(&milestone.title)),
                 also_assigned: people.collect(),
+                is_closed: node.state == "CLOSED",
             })),
         }
     }

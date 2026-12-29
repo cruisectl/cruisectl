@@ -126,6 +126,8 @@ pub(super) async fn ask_with(
 
 /// A program with pipes.
 pub(super) struct Started {
+    /// The program itself, or what it runs in.
+    pub id: Pid,
     pub session: Session,
     pub stdin: Option<ChildStdin>,
     pub stdout: Option<ChildStdout>,
@@ -178,6 +180,7 @@ fn plan(question: Question, bwrap: Option<&Path>, deadline: Instant) -> Result<P
         mark: None,
         go_ahead: None,
         open: None,
+        has_sockets: true,
     };
     plan.enter(sandbox, None, deadline)?;
     Ok(plan)
@@ -204,6 +207,7 @@ pub(super) fn open(mut plan: Plan, crew: fn(Pid, OsString) -> Crew) -> io::Resul
     let input = input.map(|input| ChildStdin::from_std(input.into()));
     let crew = crew(id, plan.mark.unwrap_or_default());
     Ok(Started {
+        id,
         stdin: input.transpose()?.or(child.stdin.take()),
         stdout: child.stdout.take(),
         stderr: child.stderr.take(),

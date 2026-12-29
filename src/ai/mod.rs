@@ -11,6 +11,7 @@ mod environment;
 mod error;
 mod events;
 mod folder;
+mod gaps;
 mod gemini;
 mod group;
 mod hints;
@@ -24,10 +25,12 @@ mod place;
 mod process;
 mod programs;
 mod prompt;
+mod report;
 mod rules;
 mod run;
 mod services;
 mod shape;
+mod slides;
 mod split;
 mod status;
 mod story;
@@ -51,17 +54,25 @@ use serde_json::Value;
 pub use environment::{Environment, Installed};
 pub use error::AiError;
 pub(crate) use events::objects_in;
+pub(crate) use hints::changed_lines;
 pub use hints::{BadHints, ToReviewWithHints, hints_job, read_hints};
 pub use improve::{ImproveAsk, Improved, LONGEST_TO_IMPROVE, improve_job, read_improved};
 pub use place::{Models, Ollama, Place};
 pub use programs::Programs;
 pub(crate) use prompt::{length, quote, start, with_texts};
+pub use report::{
+    BadReport, MOST_TO_TELL, for_each_text, read_report, report_job, whole_texts_of_report,
+};
 pub use rules::{RulesJob, read_rules, rules_job};
 pub(crate) use run::is_model;
 pub use run::run;
 pub use services::Service;
 pub use shape::{Field, Shape};
-pub use split::{BadSplit, ToSplit, read_split, split_job};
+pub use slides::{
+    BadSlides, MOST_SLIDES, StoryForSlide, TextsForSlides, read_slides, slides_job,
+    whole_texts_of_slides,
+};
+pub use split::{BadSplit, SplitFacts, ToSplit, read_split, split_job};
 pub(crate) use status::version_question;
 pub use status::{Login, Status, status};
 pub use story::{BadStory, StoryAsk, WrittenStory, read_raw, read_story, story_job};

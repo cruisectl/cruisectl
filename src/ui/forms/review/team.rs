@@ -9,13 +9,14 @@ use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::text::{Line, Span, Text};
 
 use crate::domain::{
-    Cleanliness, Content, Deed, Effort, Errand, Link, Pr, PrId, Review, Sha, Snapshot, StoryKey,
-    StoryService, Subject, ToReview, ToTeam, in_quotes, is_copilot,
+    BoardKind, Cleanliness, Content, Deed, Effort, Errand, Link, Pr, PrId, Review, ReviewTrip, Sha,
+    Snapshot, Story, StoryKey, StoryService, Subject, ToReview, ToTeam, by_itself, in_quotes,
+    is_copilot, is_done, left_alone,
 };
 use crate::ui::app::hints::Hint;
-use crate::ui::forms::fields::{Fields, SEND};
-use crate::ui::forms::merge::doubts;
-use crate::ui::forms::start::page::{Page, hint};
+use crate::ui::forms::fields::{Fields, beside_margin};
+use crate::ui::forms::merge::{MOST_REASONS, doubts};
+use crate::ui::forms::start::page::{Page, at_most, hint, that_fit};
 use crate::ui::forms::{After, Form, FormStep, Opened};
 use crate::ui::hits::Target;
 use crate::ui::screens::View;
@@ -24,6 +25,7 @@ use crate::ui::text::{clean, width, wrap};
 const PEOPLE: &str = "Reviewers";
 const COPILOT: &str = "Copilot";
 const STORY: &str = "Story";
+const VERB: &str = "Send";
 const MOVE: usize = 0;
 const STORY_CHOICES: [&str; 2] = ["Move to review", "Leave it"];
 const EFFORTS: [(Option<Effort>, &str); 4] = [
@@ -37,8 +39,6 @@ const MOST_NAMES: usize = 8;
 const HOW: &str = "Names of people or teams, such as lena or shop/payments, with commas between \
     them. A review by Copilot can cost money, so it has a question of its own.";
 const NOT_HERE: &str = "Choose Copilot below, it can cost money.";
-const NO_ISSUES: &str = "cruisectl can't move an issue with its pull request yet. Move it on the \
-    board.";
 const NOBODY: &str = "Name a reviewer first.";
 const WAIT_FOR_NOTES: &str = "Wait until it's clear who gets a message and how big the change is.";
 const WAIT: &str = "Wait until Jira says where the story goes, or choose to leave it.";
@@ -52,7 +52,7 @@ pub fn open(pr: &Pr, head: &Sha, s: &Snapshot) -> Opened {
 enum Its {
     /// There is none to move, and perhaps the user has to know why.
     Nothing(Option<String>),
-    /// Jira hasn't said yet where it goes.
+    /// Its service hasn't said yet where it goes.
     Asked(StoryKey),
     Known(ToReview),
 }
@@ -62,6 +62,10 @@ impl Its {
         let Some(key) = &pr.story else {
             return Self::Nothing(None);
         };
+        // The issue is only open or closed then, so it can't wait for a review anywhere.
+        if s.service == StoryService::GitHub && s.board == BoardKind::Columns {
+            return Self::Nothing(None);
+        }
         if !pr.link.is_sure() {
             let why = match pr.link {
                 Link::Number => format!("Only the number in the branch fits {key}"),
@@ -71,11 +75,9 @@ impl Its {
                 "{why}, so the story stays where it is. To have it moved, link them first."
             )));
         }
-        if s.service == StoryService::GitHub {
-            return Self::Nothing(Some(NO_ISSUES.into()));
-        }
         if s.stories.iter().all(|story| story.key != *key) {
             let why = format!("The board doesn't show {key}, so the story stays where it is.");
+            let why = why + by_itself(key, s);
             return Self::Nothing(Some(why));
         }
         Self::Asked(key.clone())
@@ -87,6 +89,11 @@ impl Its {
             Self::Asked(key) => Some(key),
             Self::Known(to) => Some(to.key()),
         }
+    }
+
+    /// Whether the user can choose what becomes of it.
+    fn is_open(&self) -> bool {
+        matches!(self, Self::Asked(_) | Self::Known(ToReview::Goes(_)))
     }
 }
 
@@ -102,6 +109,10 @@ struct TeamForm {
     /// Who was asked for the last pull request, as they are in the field, and its number.
     last: Option<(String, u32)>,
     story: Its,
+    /// Where its story is.
+    service: StoryService,
+    /// What the user has chosen for it, for when the choice isn't there.
+    story_choice: usize,
     /// Who else gets a message, as soon as that is known.
     team: Option<ToTeam>,
     /// Whether the last answer says something else than the screen.
@@ -115,14 +126,11 @@ impl TeamForm {
         let copilot = EFFORTS.map(|(_, name)| name).into();
         let last = last_asked(pr, s);
         let people = last.as_ref().map_or("", |(people, _)| people);
-        let mut fields = Fields::default()
+        let fields = Fields::default()
             .line(PEOPLE, people)
-            .choice(COPILOT, copilot, 0);
-        let story = Its::of(pr, s);
-        if story.key().is_some() {
-            fields = fields.choice(STORY, STORY_CHOICES.into(), MOVE);
-        }
-        Self {
+            .choice(COPILOT, copilot, 0)
+            .and_send();
+        let mut form = Self {
             pr: pr.id.clone(),
             name: in_quotes(&pr.title),
             head: head.clone(),
@@ -130,11 +138,31 @@ impl TeamForm {
             clean: pr.clean.clone(),
             known: known(pr, s),
             last,
-            story,
+            story: Its::of(pr, s),
+            service: s.service,
+            story_choice: MOVE,
             team: None,
             is_news: false,
             fields,
             problem: None,
+        };
+        form.fit_choice();
+        form
+    }
+
+    /// The choice is only there while the story can move, or it would say the opposite of the
+    /// text below it.
+    fn fit_choice(&mut self) {
+        match (self.story.is_open(), self.fields.chosen(STORY)) {
+            (true, None) => {
+                let fields = mem::take(&mut self.fields);
+                self.fields = fields.choice(STORY, STORY_CHOICES.into(), self.story_choice);
+            }
+            (false, Some(_)) => {
+                let chosen = self.fields.take_choice(STORY);
+                self.story_choice = chosen.unwrap_or(MOVE);
+            }
+            _ => {}
         }
     }
 
@@ -181,37 +209,38 @@ impl TeamForm {
     }
 
     fn moves_story(&self) -> bool {
-        self.fields.chosen(STORY) == Some(MOVE)
+        self.fields.chosen(STORY).unwrap_or(self.story_choice) == MOVE
     }
 
     /// What the question has to say about the story, or why that isn't known yet.
-    fn to_review(&self) -> Result<Option<ToReview>, &'static str> {
+    fn to_review(&self) -> Result<Option<ToReview>, String> {
         match &self.story {
             _ if !self.moves_story() => Ok(None),
-            Its::Asked(_) => Err(WAIT),
-            Its::Nothing(_) | Its::Known(ToReview::There { .. }) => Ok(None),
+            Its::Asked(_) => Err(self.service.says(WAIT)),
+            Its::Nothing(_)
+            | Its::Known(ToReview::There { .. } | ToReview::OnlyOpenOrClosed(_)) => Ok(None),
             Its::Known(to) => Ok(Some(to.clone())),
         }
     }
 
-    fn decided(&self) -> Result<FormStep, &'static str> {
+    fn decided(&self) -> Result<FormStep, String> {
         if self.people().iter().any(|name| is_copilot(name)) {
-            return Err(NOT_HERE);
+            return Err(NOT_HERE.into());
         }
         let story = self.to_review()?;
         if self.is_draft && self.team.is_none() {
-            return Err(WAIT_FOR_NOTES);
+            return Err(WAIT_FOR_NOTES.into());
         }
         match (self.errand(), story) {
             (Some(errand), story) => Ok(FormStep::Send(Box::new(Errand { story, ..errand }))),
             (None, Some(ToReview::Goes(trip))) => Ok(FormStep::Move(trip)),
-            (None, _) => Err(NOBODY),
+            (None, _) => Err(NOBODY.into()),
         }
     }
 
     fn send(&mut self) -> FormStep {
         self.decided().unwrap_or_else(|why| {
-            self.problem = Some(why.into());
+            self.problem = Some(why);
             FormStep::Stay
         })
     }
@@ -220,13 +249,46 @@ impl TeamForm {
     fn about_story(&self, s: &Snapshot) -> Option<String> {
         match &self.story {
             Its::Nothing(why) => why.clone(),
-            its if !self.moves_story() => Some(format!("{} stays where it is.", its.key()?)),
-            Its::Asked(key) => Some(format!("Jira is asked where {key} goes.")),
+            its if !self.moves_story() => left_alone(&[its.key()?], s),
+            Its::Asked(key) => Some(format!(
+                "{} is asked where {key} goes.",
+                self.service.name()
+            )),
             Its::Known(to) => {
-                let others = to.trip().and_then(|trip| self.other_drafts(&trip.key, s));
-                Some(to.text(s) + &others.unwrap_or_default())
+                let Some(trip) = to.trip() else {
+                    return Some(to.text(s));
+                };
+                let others = [self.other_issues(trip, s), self.other_drafts(&trip.key, s)];
+                let others = others.into_iter().flatten();
+                Some(others.fold(to.text(s), |text, other| format!("{text} {other}")))
             }
         }
+    }
+
+    /// A pull request often closes several issues, and only the first one goes along.
+    fn other_issues(&self, trip: &ReviewTrip, s: &Snapshot) -> Option<String> {
+        if self.service != StoryService::GitHub {
+            return None;
+        }
+        let pr = s.prs.iter().find(|pr| pr.id == self.pr)?;
+        // One column can join the statuses of several owners.
+        let review = s.column_with(&trip.to.id);
+        let is_there = |story: &Story| {
+            story.status.id == trip.to.id || (review.is_some() && s.column_of(story) == review)
+        };
+        let has_to_go = |key: &&StoryKey| {
+            let story = s.stories.iter().find(|story| story.key == **key);
+            story.is_some_and(|it| !is_there(it) && !is_done(s, it))
+        };
+        let others: Vec<_> = pr.also.iter().filter(has_to_go).collect();
+        let text = left_alone(&others, s)?;
+        let (they, them) = match others[..] {
+            [_] => ("it", "it"),
+            _ => ("they", "them"),
+        };
+        Some(format!(
+            "{text} If {they} should go too, move {them} on the board."
+        ))
     }
 
     /// The team would look for all of the story.
@@ -236,7 +298,7 @@ impl TeamForm {
         let mut others = others.filter(|pr| pr.story.as_ref() == Some(key));
         let other = others.next()?;
         Some(format!(
-            " Another of its pull requests is still a draft: {}.",
+            "Another of its pull requests is still a draft: {}.",
             other.id
         ))
     }
@@ -254,14 +316,15 @@ impl TeamForm {
         self.fields.set(PEOPLE, &people.join(", "));
     }
 
-    fn about(&self) -> Vec<String> {
+    /// A list shows so many reasons at the most.
+    fn about(&self, most: usize) -> Vec<String> {
         let what = if self.is_draft {
             "It is a draft now. Others get a message once it isn't."
         } else {
             "It is no draft any more."
         };
         let mut about = vec![format!("Commit {}. {what}", self.head.short())];
-        about.extend(doubts(&self.clean, &self.head));
+        about.extend(doubts(&self.clean, &self.head, most));
         if let Some((people, number)) = &self.last
             && self.fields.text(PEOPLE) == people
         {
@@ -271,11 +334,22 @@ impl TeamForm {
         about
     }
 
+    fn below(&self, area: Rect, s: &Snapshot) -> Below<'_> {
+        let [_, column] = beside_margin(area);
+        let rows = |text: String| wrap(&clean(&text), usize::from(column.width));
+        let owners = self.team.iter().flat_map(|team| team.owners.lines());
+        Below {
+            story: self.about_story(s).map(rows).unwrap_or_default(),
+            known: &self.known,
+            owners: owners.flat_map(rows).collect(),
+        }
+    }
+
     fn hints(&self) -> Vec<Hint> {
-        let send = Hint::new("Ctrl+s", "Send", Target::Key(SEND));
+        let send = self.fields.send_hint(VERB);
         let close = hint("Esc", "Cancel", KeyCode::Esc);
         let fields = self.fields.hints().into_iter();
-        [send].into_iter().chain(fields).chain([close]).collect()
+        send.into_iter().chain(fields).chain([close]).collect()
     }
 }
 
@@ -342,42 +416,56 @@ fn last_asked(pr: &Pr, s: &Snapshot) -> Option<(String, u32)> {
     Some((format!("{}, ", people.join(", ")), number))
 }
 
-impl Form for TeamForm {
-    fn draw(&self, frame: &mut Frame, area: Rect, view: &View) {
-        let page = Page {
-            title: &format!("Send {} {} to the team", self.pr, self.name),
-            about: &self.about(),
-            problem: self.problem.as_deref(),
-            hints: &self.hints(),
-        };
-        let inside = page.draw(frame, area, view);
-        let about = self.about_story(view.snapshot);
-        let about = about.map(|text| wrap(&clean(&text), usize::from(inside.width)));
-        let about = about.unwrap_or_default();
-        let owners = self.team.iter().flat_map(|team| team.owners.lines());
-        let owners = owners.flat_map(|line| wrap(&clean(&line), usize::from(inside.width)));
-        let has_field = u16::from(self.story.key().is_some());
+/// What stands below the fields: what becomes of the story, names to click and the owners.
+struct Below<'a> {
+    story: Vec<String>,
+    known: &'a [String],
+    owners: Vec<String>,
+}
+
+impl Below<'_> {
+    /// The gap above the names, and them.
+    fn for_names(&self) -> usize {
+        1 + usize::from(!self.known.is_empty())
+    }
+
+    fn rows(&self) -> u16 {
+        to_u16(self.story.len() + self.for_names() + self.owners.len())
+    }
+
+    /// Each text has a row then, which says if there is more.
+    fn least_rows(&self) -> u16 {
+        to_u16(self.story.len().min(1) + self.for_names() + self.owners.len().min(1))
+    }
+
+    fn draw(self, frame: &mut Frame, area: Rect, view: &View) {
+        let columns = usize::from(area.width);
+        let used = self.for_names() + self.owners.len().min(1);
+        let story = at_most(
+            self.story,
+            usize::from(area.height).saturating_sub(used),
+            columns,
+        );
         let rows = [
-            Constraint::Length(2 + has_field),
-            Constraint::Length(u16::try_from(about.len()).unwrap_or(u16::MAX)),
+            Constraint::Length(to_u16(story.len())),
             Constraint::Length(1),
             Constraint::Length(u16::from(!self.known.is_empty())),
             Constraint::Fill(1),
         ];
-        let [fields, story, _, names, others] = Layout::vertical(rows).areas(inside);
-        self.fields.draw(frame, fields, view);
-        let about = about
+        let [for_story, _, names, others] = Layout::vertical(rows).areas(area);
+        let owners = at_most(self.owners, usize::from(others.height), columns);
+        let story = story
             .into_iter()
             .map(|row| Line::styled(row, view.theme.dim()));
-        frame.render_widget(Text::from_iter(about), story);
-        frame.render_widget(Text::from_iter(owners.map(Line::from)), others);
+        frame.render_widget(Text::from_iter(story), for_story);
+        frame.render_widget(Text::from_iter(owners.into_iter().map(Line::from)), others);
         if self.known.is_empty() {
             return;
         }
         let title = "Known here: ";
         let mut line = vec![Span::styled(title, view.theme.dim())];
         let mut parts = vec![(width(title), None)];
-        for name in &self.known {
+        for name in self.known {
             line.extend([Span::styled(name.clone(), view.theme.key()), "  ".into()]);
             parts.extend([(width(name), Some(Target::Choice(name.clone()))), (2, None)]);
         }
@@ -386,14 +474,46 @@ impl Form for TeamForm {
             view.hits.add_row(row, parts);
         }
     }
+}
+
+fn to_u16(rows: usize) -> u16 {
+    u16::try_from(rows).unwrap_or(u16::MAX)
+}
+
+impl Form for TeamForm {
+    fn draw(&self, frame: &mut Frame, area: Rect, view: &View) {
+        let below = self.below(area, view.snapshot);
+        let for_fields = self.fields.least_rows();
+        // With the row that sends them.
+        let room = below.rows().saturating_add(for_fields + 1);
+        let page = Page {
+            title: &format!("Send {} {} to the team", self.pr, self.name),
+            about: &that_fit(area, room, MOST_REASONS, |most| self.about(most)),
+            least_inside: for_fields + below.least_rows(),
+            problem: self.problem.as_deref(),
+            send: self.fields.send_row(VERB),
+            hints: &self.hints(),
+        };
+        let inside = page.draw(frame, area, view);
+        let rows = [Constraint::Length(for_fields), Constraint::Fill(1)];
+        let [fields, rest] = Layout::vertical(rows).areas(inside);
+        self.fields.draw(frame, fields, view);
+        let [_, rest] = beside_margin(rest);
+        below.draw(frame, rest, view);
+    }
+
+    fn is_answer(&self, key: KeyEvent) -> bool {
+        self.fields.sends(key)
+    }
 
     fn on_key(&mut self, key: KeyEvent) -> FormStep {
         self.problem = None;
         if key.code == KeyCode::Esc {
             return FormStep::Close;
-        } else if key == SEND {
+        } else if self.fields.sends(key) {
             return self.send();
         }
+        self.problem = self.fields.stops_enter(key).map(Into::into);
         self.fields.on_key(key);
         FormStep::Stay
     }
@@ -430,6 +550,7 @@ impl Form for TeamForm {
             Content::ToReview(to) => {
                 self.is_news |= !matches!(&self.story, Its::Known(known) if known == to);
                 self.story = Its::Known(to.clone());
+                self.fit_choice();
             }
             Content::ToTeam(team) => {
                 // The question after the key says it too.

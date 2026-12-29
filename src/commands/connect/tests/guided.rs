@@ -89,7 +89,8 @@ fn the_demo_needs_no_answer_but_one() {
         "Jira isn't connected yet.",
         "❯ See a demo with made-up stories",
         "Connect Jira",
-        "No Jira, and don't ask again",
+        "Show issues of GitHub",
+        "Neither, and don't ask again",
         "Not now",
         "The demo needs no account, and :connect leads on from there.",
         "○ Your work",
@@ -109,14 +110,16 @@ fn the_demo_needs_no_answer_but_one() {
 fn the_start_does_not_ask_twice() {
     let started = |world: &World, keys: &[&str]| {
         let (shown, settings) = on_screen(world, keys, |context| {
-            ask_first(context, Settings::default())
+            let settings = ask_first(context, Settings::default())?;
+            assert!(!context.follows_first_setup, "there are no stories");
+            Ok(settings)
         });
         assert_eq!(shown.outcome.result, Ok(()));
         settings.flatten().expect("the UI opens");
         shown
     };
     let world = World::new();
-    started(&world, &[DOWN, DOWN, ENTER]);
+    started(&world, &[DOWN, DOWN, DOWN, ENTER]);
     assert!(started(&world, &[]).frames.is_empty(), "once is enough");
     assert_eq!(world.settings(), "");
 
@@ -135,7 +138,7 @@ fn the_ui_starts_with_what_was_just_saved() {
     let world = known();
     make_repo(&world, "pay");
     let keys = [
-        &[DOWN, ENTER][..],
+        &[DOWN][..],
         &LOGIN,
         &["pay", ENTER, " ", ENTER, "PAY", ENTER, ESC],
     ]
@@ -156,7 +159,7 @@ fn the_ui_starts_with_what_was_just_saved() {
 /// Each step, the keys that take it, and what is in the settings then.
 fn steps() -> [(&'static str, Vec<&'static str>, Vec<&'static str>); 5] {
     [
-        ("Your Jira site", LOGIN.to_vec(), vec!["[jira]"]),
+        ("Where are your stories?", LOGIN.to_vec(), vec!["[jira]"]),
         (
             "Key of your Jira project",
             vec!["pay", ENTER],
@@ -258,7 +261,7 @@ fn stopping_anywhere_keeps_what_worked() {
 #[test]
 fn repos_are_found_without_a_question_for_their_folder() {
     let world = with_everything();
-    let (shown, _) = on_screen(&world, &[ESC, ENTER], set_up_all);
+    let (shown, _) = on_screen(&world, &[ENTER, ESC, ENTER], set_up_all);
 
     assert_eq!(shown.outcome.result, Ok(()));
     let list = shown.frame("Which repos do you want to add?");
@@ -752,11 +755,13 @@ fn a_start_with_repos_asks_only_for_jira() {
     let world = with_repos("");
     let settings = world.settings().replace(&format!("{JIRA}board = 7\n"), "");
     world.write(&settings);
-    let keys = [&[DOWN, ENTER], &LOGIN[..], &["pay", ENTER]].concat();
+    let keys = [&[DOWN], &LOGIN[..], &["pay", ENTER]].concat();
 
     let (shown, offered) = on_screen(&world, &keys, |context| {
         let config = current(context)?;
-        offer_first(context, &config)
+        let offered = offer_first(context, &config)?;
+        assert!(context.follows_first_setup);
+        Ok(offered)
     });
 
     assert_eq!(shown.outcome.result, Ok(()));
@@ -835,7 +840,11 @@ fn only_agents_that_can_start_are_offered() {
 
 #[test]
 fn the_work_opens_after_a_yes() {
-    for (key, wanted) in [(ENTER, Next::Work), (ESC, Next::End), ("n\r", Next::End)] {
+    for (key, wanted) in [
+        (ENTER, Next::Work { is_first: true }),
+        (ESC, Next::End),
+        ("n\r", Next::End),
+    ] {
         let world = new_user();
         let keys = [&LOGIN[..], &["pay", ENTER, ENTER, ESC, key]].concat();
         let (shown, next) = on_screen(&world, &keys, set_up_all);
@@ -863,7 +872,7 @@ fn the_work_opens_after_a_yes() {
 /// Whoever comes from the open UI only wanted to add something.
 #[test]
 fn the_work_opens_after_more_was_added_too() {
-    for (key, wanted) in [(ENTER, Next::Work), (ESC, Next::End)] {
+    for (key, wanted) in [(ENTER, Next::Work { is_first: false }), (ESC, Next::End)] {
         let world = with_repos("[github]\nlogin = \"gh\"\n");
         let (shown, next) = on_screen(&world, &[ESC, ESC, key], set_up_all);
         assert_eq!(shown.outcome.result, Ok(()));
@@ -881,6 +890,16 @@ fn the_work_opens_after_more_was_added_too() {
         failure(shown.outcome),
         format!("Setup was cancelled. {saved}")
     );
+}
+
+/// These stories were there before, only the token is new.
+#[test]
+fn a_new_token_is_no_first_setup() {
+    let world = with_settings(&format!("{JIRA}board = 7\n"));
+    let keys = ["typed-token", ENTER, ESC, ENTER];
+    let (shown, next) = on_screen(&world, &keys, set_up_all);
+    assert_eq!(shown.outcome.result, Ok(()));
+    assert_eq!(next, Some(Next::Work { is_first: false }));
 }
 
 /// The UI would have nothing to show but this problem.

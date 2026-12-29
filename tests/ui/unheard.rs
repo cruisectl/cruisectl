@@ -12,7 +12,7 @@ use super::support::*;
 const Y: KeyCode = KeyCode::Char('y');
 const X: KeyCode = KeyCode::Char('x');
 const CLICK: &str = "! That click came too soon. Click again.";
-const NOT_READ: &str = "Read to the end, then you can say yes.";
+const NOT_READ: &str = "Read to the end, then you can choose “Move the story”.";
 
 fn too_soon(key: &str) -> String {
     format!("! That key came too soon. Press {key} again.")
@@ -58,14 +58,12 @@ fn an_early_yes_asks_for_another_one() {
 
 #[test]
 fn any_other_key_names_those_that_count() {
-    let (big_y, down) = (KeyCode::Char('Y'), KeyCode::Down);
-    // Nothing is hidden here, so moving does nothing either.
-    for key in [X, big_y, ENTER, down, KeyCode::Char('k')] {
+    for key in [X, KeyCode::Char('Y'), KeyCode::PageDown] {
         // Also one that was meant for the screen before.
         for after in [0, 1_000] {
             let mut ui = asking();
             assert_eq!(ui.key_after(after, key), []);
-            assert!(ui.shows("! Press y or n."), "{key} {}", ui.text());
+            assert!(ui.shows("! Press n, y or Enter."), "{key} {}", ui.text());
             assert!(ui.shows("Question 1?"), "{key} {}", ui.text());
         }
     }
@@ -73,11 +71,11 @@ fn any_other_key_names_those_that_count() {
     let mut ui = two_on_their_way();
     ui.app.on_message(asks(2));
     ui.key(X);
-    assert!(ui.shows("! Press y, n or u."), "{}", ui.text());
+    assert!(ui.shows("! Press n, y, u or Enter."), "{}", ui.text());
     assert_snapshot!("unheard_other_key", ui.text());
     // The last key wins.
     ui.key_after(10, Y);
-    assert!(!ui.shows("Press y, n or u."), "{}", ui.text());
+    assert!(!ui.shows("Press n, y, u or Enter."), "{}", ui.text());
     assert!(ui.shows(&too_soon("y")), "{}", ui.text());
     // And the next question knows nothing of it.
     ui.keys("u");
@@ -97,7 +95,7 @@ fn a_yes_with_ctrl_is_no_yes() {
         ui.buffer();
         let at = now() + Duration::from_millis(after);
         assert_eq!(ui.app.on_key(KeyEvent::new(Y, modifiers), at), []);
-        assert!(ui.shows("! Press y or n."), "{}", ui.text());
+        assert!(ui.shows("! Press n, y or Enter."), "{}", ui.text());
     }
 }
 
@@ -112,7 +110,7 @@ fn a_key_before_the_first_look_gets_a_word_too() {
     }
     let mut ui = asking();
     assert_eq!(ui.blind_key(X), []);
-    assert!(ui.shows("! Press y or n."), "{}", ui.text());
+    assert!(ui.shows("! Press n, y or Enter."), "{}", ui.text());
 
     // What there is to read is only known now. Another y would change nothing.
     for key in [X, Y] {
@@ -135,8 +133,8 @@ fn a_key_before_the_first_look_gets_a_word_too() {
         ("1", too_soon("1")),
         ("j", too_soon("j")),
         ("u", too_soon("u")),
-        ("3", "! Press 1-2, j, k, u or Esc.".into()),
-        ("x", "! Press 1-2, j, k, u or Esc.".into()),
+        ("3", "! Press 1-2, Up, Down, u or Esc.".into()),
+        ("x", "! Press 1-2, Up, Down, u or Esc.".into()),
     ] {
         let mut ui = two_on_their_way();
         ui.app.on_message(ways(2, &TWO));
@@ -162,7 +160,8 @@ fn an_early_skip_of_a_long_question_came_too_soon() {
     assert_eq!(ui.key_after(100, KeyCode::Char('u')), []);
     assert!(ui.shows(&too_soon("u")), "{}", ui.text());
     assert_eq!(ui.key_after(100, Y), []);
-    assert!(ui.shows(&format!("! {NOT_READ}")), "{}", ui.text());
+    let not_read = "! Read to the end, then you can choose “Undo”.";
+    assert!(ui.shows(not_read), "{}", ui.text());
 }
 
 #[test]
@@ -176,7 +175,7 @@ fn the_wheel_only_scrolls() {
         // And what a key was told stays.
         ui.key_after(after, X);
         ui.blind_mouse(down, place, after);
-        assert!(ui.shows("! Press y or n."), "{after} {}", ui.text());
+        assert!(ui.shows("! Press n, y or Enter."), "{after} {}", ui.text());
     }
     let mut ui = two_on_their_way();
     ui.app.on_message(long(1));
@@ -225,13 +224,13 @@ fn the_wheel_says_nothing_in_a_list_or_a_text() {
 
 #[test]
 fn an_early_click_asks_for_another_one() {
-    for (what, effects) in [("y Yes", 1), ("n No", 0)] {
+    for (what, effects) in [("Move the story", 1), ("❯ Not now", 0)] {
         let mut ui = asking();
         let place = ui.place_of(what);
         assert_eq!(ui.blind_mouse(LEFT, place, 399), []);
         assert!(ui.shows(CLICK), "{what} {}", ui.text());
         assert!(ui.shows("Question 1?"), "{}", ui.text());
-        assert_eq!(ui.blind_mouse(LEFT, place, 400).len(), effects);
+        assert_eq!(ui.blind_mouse(LEFT, place, 799).len(), effects);
         assert!(!ui.shows("Question 1?"), "{}", ui.text());
     }
     let mut ui = two_on_their_way();
@@ -276,7 +275,7 @@ fn a_long_question_says_when_a_yes_counts() {
     ui.keys(&"j".repeat(40));
     assert!(!ui.shows(NOT_READ), "{}", ui.text());
     ui.key(X);
-    assert!(ui.shows("! Press y or n."), "{}", ui.text());
+    assert!(ui.shows("! Press n, y or Enter."), "{}", ui.text());
     ui.keys("k");
     assert!(!ui.shows("!"), "{}", ui.text());
     assert_eq!(ui.key(Y).len(), 1);
@@ -289,7 +288,7 @@ fn a_list_names_the_keys_that_choose() {
     // Nothing is selected yet, and there is no third one.
     for key in [ENTER, KeyCode::Char('3'), X] {
         assert_eq!(ui.key(key), []);
-        assert!(ui.shows("! Press 1-2, j, k or Esc."), "{}", ui.text());
+        assert!(ui.shows("! Press 1-2, Up, Down or Esc."), "{}", ui.text());
     }
     assert_eq!(ui.key_after(399, KeyCode::Char('1')), []);
     assert!(ui.shows(&too_soon("1")), "{}", ui.text());
@@ -299,14 +298,18 @@ fn a_list_names_the_keys_that_choose() {
     assert_eq!(ui.key_after(399, ENTER), []);
     assert!(ui.shows(&too_soon("Enter")), "{}", ui.text());
     ui.key(X);
-    assert!(ui.shows("! Press Enter, j, k or Esc."), "{}", ui.text());
+    assert!(ui.shows("! Press Enter, Up, Down or Esc."), "{}", ui.text());
 
     let mut ui = two_on_their_way();
     ui.app.on_message(ways(2, &TWO));
     assert_eq!(ui.key_after(399, KeyCode::Char('u')), []);
     assert!(ui.shows(&too_soon("u")), "{}", ui.text());
     ui.key(X);
-    assert!(ui.shows("! Press 1-2, j, k, u or Esc."), "{}", ui.text());
+    assert!(
+        ui.shows("! Press 1-2, Up, Down, u or Esc."),
+        "{}",
+        ui.text()
+    );
 }
 
 #[test]
@@ -338,7 +341,7 @@ fn a_click_or_a_paste_takes_the_words_away() {
     ui.click(TWO[1]);
     assert!(!ui.shows("!"), "{}", ui.text());
     ui.key(X);
-    assert!(ui.shows("! Press Enter, j, k or Esc."), "{}", ui.text());
+    assert!(ui.shows("! Press Enter, Up, Down or Esc."), "{}", ui.text());
 
     let with_text = |after: &dyn Fn(&mut Ui)| {
         let mut form = Ui::demo();
@@ -355,8 +358,8 @@ fn a_click_or_a_paste_takes_the_words_away() {
     };
     with_text(&|ui| assert_eq!(ui.app.on_paste("because"), []));
     with_text(&|ui| {
-        let (sign, row) = ui.place_of("│ > ");
-        assert_eq!(ui.mouse(LEFT, (sign + 4, row)), []);
+        let (sign, row) = ui.place_of(" > ");
+        assert_eq!(ui.mouse(LEFT, (sign + 3, row)), []);
     });
 }
 

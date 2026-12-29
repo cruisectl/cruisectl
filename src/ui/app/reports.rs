@@ -1,5 +1,7 @@
 //! The commands for the report of what was done.
 
+mod text;
+
 use std::path::{Path, PathBuf};
 
 use jiff::ToSpan;
@@ -22,6 +24,8 @@ use crate::ui::{Cmd, ScreenId};
 const NOT_OPEN: &str = "Open the report first, with :report.";
 const OTHER_ENDING: &str =
     "The name has to end with .md or .csv, for example \":report save week.md\".";
+const NO_TABLE: &str =
+    "A text can only be saved as .md. Go back to the list first for a .csv file.";
 /// How many days before today a report has where there is no sprint.
 const DAYS_BEFORE: i64 = 13;
 /// So much of a folder fits into the title of a list.
@@ -65,14 +69,14 @@ impl App {
         self
     }
 
-    fn report_screen(&mut self) -> Option<&mut ReportScreen> {
+    pub(super) fn report_screen(&mut self) -> Option<&mut ReportScreen> {
         let mut pages = self.pages.iter_mut();
         pages.find_map(|page| page.screen.report_mut())
     }
 
     /// The report, if nothing lies on top of it.
     pub(super) fn open_report(&self) -> Option<&ReportScreen> {
-        if self.detail.is_some() || self.help.is_some() {
+        if self.detail.is_some() || self.is_covered() {
             return None;
         }
         self.pages.get(self.open)?.screen.report()
@@ -84,8 +88,8 @@ impl App {
             .is_some_and(|report| report.name_of_file().is_some())
     }
 
-    pub(super) fn run_report(&mut self, cmd: ReportCmd) {
-        self.help = None;
+    pub(super) fn run_report(&mut self, cmd: ReportCmd) -> Vec<Effect> {
+        self.uncover();
         match cmd {
             ReportCmd::Open => {
                 let of = self.usual_report();
@@ -94,7 +98,9 @@ impl App {
             ReportCmd::Save => self.offer_files(),
             ReportCmd::Client => self.show_report(Detail::ForClient),
             ReportCmd::Full => self.show_report(Detail::All),
+            ReportCmd::Text => return self.turn_to_text(),
         }
+        Vec::new()
     }
 
     fn show_report(&mut self, detail: Detail) {
@@ -106,7 +112,7 @@ impl App {
     }
 
     pub(super) fn run_typed_report(&mut self, command: Result<DaysCommand, String>) -> Vec<Effect> {
-        self.help = None;
+        self.uncover();
         match command {
             Ok(DaysCommand::Days(first, last)) => {
                 if let Some(of) = self.days(first, last) {
@@ -197,6 +203,7 @@ impl App {
 
     /// It was about somebody else.
     pub(super) fn forget_reports(&mut self) {
+        self.forget_report_texts();
         self.dialogs.retain(|dialog| !dialog.is_about_report());
         self.looks.forget_reports();
         if let Some(screen) = self.report_screen() {
@@ -213,8 +220,17 @@ impl App {
     /// `None` if the command isn't for the report, or if the report can do it by itself.
     fn run_on_report(&mut self, cmd: Cmd) -> Option<Vec<Effect>> {
         let screen = self.open_report()?;
+        if screen.shows_text() && matches!(cmd, Cmd::Reload | Cmd::Edit) {
+            return Some(self.run_on_text(cmd));
+        }
         match cmd {
             Cmd::Browser => {
+                let links = screen.links_in_text();
+                if screen.shows_text() && links.len() > 1 {
+                    let entry = |(name, link)| (name, Target::Deed(link));
+                    self.list_choices("Which page?", links.into_iter().map(entry).collect());
+                    return Some(Vec::new());
+                }
                 let link = screen.link();
                 Some(self.open_deed(link))
             }
@@ -275,10 +291,10 @@ impl App {
             let label = format!("{name}.{} {what}", format.ending());
             (label, Target::SaveReport(format))
         };
-        let entries = vec![
-            entry(Format::Markdown, "(text)"),
-            entry(Format::Csv, "(table)"),
-        ];
+        let mut entries = vec![entry(Format::Markdown, "(text)")];
+        if !screen.shows_text() {
+            entries.push(entry(Format::Csv, "(table)"));
+        }
         self.list_choices(&self.save_in(), entries);
     }
 
@@ -321,6 +337,19 @@ impl App {
             return Vec::new();
         };
         let for_client = screen.is_for_client();
+        if let Some((id, text)) = screen.text_to_save() {
+            if format == Format::Csv {
+                self.messages.fail(NO_TABLE);
+                return Vec::new();
+            }
+            return self.write(NewFile {
+                path,
+                text,
+                about: FileAbout::ReportText { for_client, id },
+                replaces: false,
+            });
+        }
+        let hours = screen.hours_on_page();
         let Some(text) = screen.text(format) else {
             self.messages.inform(NOT_HERE);
             return Vec::new();
@@ -328,7 +357,7 @@ impl App {
         self.write(NewFile {
             path,
             text,
-            about: FileAbout::Report { for_client },
+            about: FileAbout::Report { for_client, hours },
             replaces: false,
         })
     }
@@ -349,7 +378,7 @@ impl App {
             Ok(SavedFile::NeedsPandoc(why)) => self.offer_markdown(&file, &why),
             Ok(SavedFile::IsThere(behind)) => {
                 let question = Question::replace_file(file, behind);
-                self.dialogs.push_back(question.into());
+                self.ask_later(question);
             }
             Err(why) => self.messages.fail(&why),
         }
@@ -357,15 +386,24 @@ impl App {
 
     fn tell_saved(&mut self, file: &NewFile, gaps: &SavedGaps) {
         let path = file.path.to_string_lossy();
-        match &file.about {
-            FileAbout::Report { for_client: true } => {
-                self.messages.inform(&format!("Saved for a client: {path}"));
+        let screen = self.report_screen();
+        let for_client = match &file.about {
+            FileAbout::Report { for_client, hours } => {
+                if let Some(screen) = screen {
+                    screen.hours.note_saved(hours);
+                }
+                *for_client
             }
-            FileAbout::Report { for_client: false } => {
-                self.messages.inform(&format!("Saved {path}"));
+            FileAbout::ReportText { for_client, id } => {
+                if let Some(screen) = screen {
+                    screen.note_text_saved(*id, &file.text);
+                }
+                *for_client
             }
-            FileAbout::Slides(slides) => self.on_slides_saved(&path, slides, gaps),
-        }
+            FileAbout::Slides(slides) => return self.on_slides_saved(&path, slides, gaps),
+        };
+        let client = if for_client { " for a client:" } else { "" };
+        self.messages.inform(&format!("Saved{client} {path}"));
     }
 }
 

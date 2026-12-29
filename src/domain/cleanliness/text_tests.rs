@@ -18,6 +18,11 @@ fn first_gaps_with_texts() -> Vec<(Gap, NextStep, &'static str)> {
             "Not read from GitHub yet. Wait for the next sync.",
         ),
         (
+            JustChanged,
+            Wait,
+            "It has just changed, so a check may still start. Wait about a minute.",
+        ),
+        (
             ChecksNotReadable,
             AskPerson,
             "The checks can't be read. Log in to GitHub with a token that may read them.",
@@ -157,7 +162,7 @@ fn a_flaw_says_what_to_fix() {
     let cases = [
         (
             Flaw::Weakened(WeakId("w1".into())),
-            "An agent has weakened a check, and nobody has said why that is fine. \
+            "A change of an agent may weaken the checks, and nobody has said why that is fine. \
              Look at it on the Agent tab of the story.",
         ),
         (

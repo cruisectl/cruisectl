@@ -5,10 +5,12 @@ use ratatui::text::{Line, Span};
 
 use super::pauses::is_on;
 use crate::domain::Snapshot;
-use crate::ui::ScreenId;
+use crate::ui::hits::Target;
 use crate::ui::screens::View;
+use crate::ui::screens::detail::{PageEdges, PageMark};
 use crate::ui::signs::LOOK;
 use crate::ui::text::{clean, fit, width};
+use crate::ui::{Cmd, ScreenId};
 
 /// Before the sprint, if it is there.
 pub(super) const MUTED: &str = "muted";
@@ -40,7 +42,7 @@ fn sprint_in(view: &View, room: usize) -> Line<'static> {
     let mut spans = Vec::new();
     let mut left = room;
     if view.snapshot.demo {
-        let badge = Span::styled(DEMO, view.theme.warning().bold().reversed());
+        let badge = badge(view);
         left = left.saturating_sub(badge.width() + GAP.len());
         spans.extend([badge, Span::raw(GAP)]);
     }
@@ -60,6 +62,53 @@ fn sprint_in(view: &View, room: usize) -> Line<'static> {
     Line::from(spans)
 }
 
+/// What stands around the title of an open story. The sprint gives way there, but whether
+/// notifications are muted doesn't, nor that it is the demo.
+pub(super) fn around_page(
+    view: &View,
+    way_back: Option<(String, Target)>,
+    others: usize,
+) -> PageEdges {
+    // The badge has a space of its own on both sides.
+    let (gap, beside_badge) = (3, 2);
+    let is_demo = view.snapshot.demo;
+    let badge = is_demo.then(|| PageMark {
+        gap: beside_badge,
+        text: badge(view),
+        target: None,
+    });
+    let muted = view.snapshot.is_muted().then(|| PageMark {
+        gap: if is_demo { beside_badge } else { gap },
+        text: Span::raw(MUTED),
+        target: Some(Target::Unmute),
+    });
+    let marks: Vec<PageMark> = badge.into_iter().chain(muted).collect();
+    let more = if others < view.work.needs_you.len() {
+        " more"
+    } else {
+        ""
+    };
+    let verb = if others == 1 { "needs" } else { "need" };
+    let is_after_badge = is_demo && marks.len() == 1;
+    let count = (others > 0).then(|| PageMark {
+        gap: if is_after_badge { beside_badge } else { gap },
+        text: Span::styled(
+            format!("{others}{more} {verb} you"),
+            view.theme.warning().bold(),
+        ),
+        target: Some(Target::Cmd(Cmd::NextNeed)),
+    });
+    PageEdges {
+        way_back,
+        marks,
+        extra: count,
+    }
+}
+
+fn badge(view: &View) -> Span<'static> {
+    Span::styled(DEMO, view.theme.warning().bold().reversed())
+}
+
 /// How many entries of a screen need the user or are at work. `None` for the others, and
 /// where there is nothing to do.
 pub(super) fn count(id: ScreenId, view: &View) -> Option<usize> {
@@ -76,7 +125,10 @@ pub(super) fn count(id: ScreenId, view: &View) -> Option<usize> {
         | ScreenId::Log
         | ScreenId::Report
         | ScreenId::Slides
-        | ScreenId::Noticed => 0,
+        | ScreenId::Noticed
+        | ScreenId::Numbers
+        | ScreenId::PutAside
+        | ScreenId::Repos => 0,
     };
     (count > 0).then_some(count)
 }

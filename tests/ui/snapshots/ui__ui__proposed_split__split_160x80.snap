@@ -1,0 +1,84 @@
+---
+source: tests/ui/proposed_split.rs
+expression: ui.text()
+---
+ My work / PAY-142  Retry failed webhooks                                                                                  In Progress   DEMO   5 more need you
+ 1 Overview   2 Story   3 Agent  [4 Changes]  5 Review   6 Checks
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ #88 Retry failed webhooks   draft
+
+ Hints from Claude Code  2h ago, only you see this
+ It got only the changed lines and those around them. It can be wrong and miss things.
+   │ Failed webhooks are sent again.
+
+ Criteria of the story, as the AI sees them
+   Seems done      src/webhook/retry.rs
+     │ Failed webhooks are sent again
+     │ Why: The loop tries again.
+   Seems missing
+     │ An alert names the shop
+     │ Why: It has only an id.
+   Can't tell
+     │ It works for old hooks
+
+ Where to look closely
+   src/webhook/retry.rs:45
+     │ Nobody hears when the alert fails.
+   tests/webhook_retry.rs
+     │ It tests one failure only.
+   src/webhook/retry.rs, but it isn't clear where
+     │ The waiting time could be too long.
+   The texts of the pull request or its story
+     │ The title promises more.
+ 1 more hint was about a file that it didn't get, so it isn't here.
+
+ It didn't get these, so look at them yourself:
+   config/shared.toml (looks like a key or a login)
+
+❯How Claude Code would split this  2h ago, only you see this
+ It got only the changed lines and those around them. Nobody has checked that each part works without
+ the later ones.
+   │ The loop can go before its settings.
+
+   1. │ Send failed webhooks again
+      9 to 16 changed lines in 2 files
+      │ Why Send failed webhooks again stands here.
+      │ Criterion: Failed webhooks are sent again
+      src/webhook/retry.rs (9 lines)
+      tests/webhook_retry.rs (7 lines, also in another part)
+
+   2. │ Read the waiting time
+      1 to 8 changed lines in 2 files
+      │ Why Read the waiting time stands here.
+      tests/webhook_retry.rs (7 lines, also in another part)
+      config/shared.toml (1 line)
+
+ In none of the parts: 2 files
+   docs/webhooks.md (30 lines)
+   assets/logo.png (nobody counted its lines)
+ None of the parts says that it meets:
+   │ An alert names the shop
+ 1 more file was written by a program. It follows from the others.
+ It also named 1 file that isn't in this pull request.
+
+ It didn't get these, so look at them yourself:
+   assets/logo.png (not a text)
+
+ 3 files   +17 -2
+   src/webhook/retry.rs     +8 -1
+   tests/webhook_retry.rs   +7 -0
+   config/shared.toml       +2 -1
+
+ ▾ src/webhook/retry.rs                                                                                                                      file 1 of 3, +8 -1
+     1 comment is settled, about lines that aren't shown here.
+         …   impl Sender {
+   38   38       async fn deliver(&self, hook: Hook) -> Result<()> {
+   39      -         self.send(&hook).await
+        39 +         for attempt in 0..self.max_retries {
+     ✓ │ Copilot (AI), 52m: Use a retry library. Rejected by the agent: the repo already has backoff(), and a new dependency needs approval.           resolved
+        40 +             if self.send(&hook).await.is_ok() {
+        41 +                 return Ok(());
+     ✓ │ Copilot (AI), 52m: Log every failed attempt.                                                                                                  resolved
+                                                                                                                                                    1-72 of 100
+
+ p Send to the team   Esc Back   a Review   o Browser   ) Next change   c Comment   m Move   / Search   Tab Next tab   T Log time   Space Menu   ? Keys

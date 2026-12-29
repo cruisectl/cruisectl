@@ -1,6 +1,7 @@
 //! The work folders of a repo and where they are.
 
 use std::fs;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -54,15 +55,46 @@ impl WorkFolder {
 #[derive(Clone, Debug)]
 pub struct WorkFolders {
     pub(super) store: Store,
+    /// Only for those apart from the others.
+    pub(super) apart: Option<Apart>,
+}
+
+/// Where work folders come from that have a place of their own, and what they are called.
+#[derive(Clone, Debug)]
+pub(super) struct Apart {
+    /// The data folder of the profile.
+    pub from: PathBuf,
+    pub name: String,
 }
 
 impl WorkFolders {
     pub fn new(store: Store) -> Self {
-        Self { store }
+        Self { store, apart: None }
     }
 
     pub fn store(&self) -> &Store {
         &self.store
+    }
+
+    /// The same repo, but with work folders, locks and a trash of its own in the folder `data`.
+    /// It is for something that nobody goes on with: whoever deletes that folder has deleted all
+    /// of it, and no other work folder is touched.
+    ///
+    /// `data` has to be its real path, or the sandbox refuses to work there.
+    ///
+    /// `name` is what a program in there finds in place of the name of a story. Use the same one
+    /// again and again, whatever `data` is, or a database is left behind for each time. But two
+    /// that are there at the same time need two names.
+    #[must_use]
+    pub fn apart(&self, data: &Path, name: impl Into<String>) -> Self {
+        let from = self.store.data.clone();
+        Self {
+            store: self.store.clone().with_work_in(data),
+            apart: Some(Apart {
+                from,
+                name: name.into(),
+            }),
+        }
     }
 
     /// The folder that every clone reads its older commits from.
@@ -247,9 +279,13 @@ pub(super) fn is_shared(repo: &Repo, branch: &str) -> bool {
 }
 
 pub(super) fn check(path: &Path) -> Result<(), GitError> {
-    if fs::symlink_metadata(path).is_err() {
-        return Err(GitError::Missing(path.to_path_buf()));
-    }
+    match fs::symlink_metadata(path) {
+        Err(error) if error.kind() == ErrorKind::NotFound => {
+            return Err(GitError::Missing(path.to_path_buf()));
+        }
+        // Whoever can't look there doesn't know whether it is gone.
+        looked => looked.map_err(|error| GitError::file(path, &error))?,
+    };
     let data = Place::open(path).and_then(|place| place.below(Path::new(".git")));
     // Someone could have changed how branches are stored. We would see none.
     let is_ours = data.is_ok_and(|data| !data.has(Path::new("reftable")));

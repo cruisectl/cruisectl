@@ -173,11 +173,18 @@ fn questions_about_the_story() -> Vec<(Need, &'static str)> {
             "Nobody could check whether the story is ready: \"the agent kept stalling\". Check again, which costs something, go on without the check, or drop the work.",
         ),
         (
-            Need::StepFailed {
+            Need::ChecksNotSettled {
                 step: Step::Agree,
-                why: "OpenCode: It isn't installed".into(),
+                why: "OpenCode: It isn't installed.".into(),
             },
-            "Judging how the story will be checked failed: \"OpenCode: It isn't installed\". Fix the cause and go on. You can also name another \"reviewer\" for this repo in your settings.",
+            "The second agent couldn't read how the criteria will be checked: \"OpenCode: It isn't installed\". Fix the cause and check again, or go on to decide about the checks yourself. You can also name another \"reviewer\" for this repo in your settings.",
+        ),
+        (
+            Need::ChecksNotSettled {
+                step: Step::Reply,
+                why: "the agent kept stalling".into(),
+            },
+            "The agent that builds couldn't answer what the second one has against its checks: \"the agent kept stalling\". Fix the cause and check again, or go on to decide about them yourself.",
         ),
         (
             Need::ChecksOpen(open_checks(&["Visa works"])),
@@ -193,6 +200,10 @@ fn questions_about_the_story() -> Vec<(Need, &'static str)> {
 fn questions_about_the_pr() -> Vec<(Need, &'static str)> {
     let open = vec![open_check("lint"), Open::Remark(RemarkId("r".into()))];
     vec![
+        (
+            Need::NoTidyUp("a dependency is changed: Cargo.toml".into()),
+            "This is more than tidying up: \"a dependency is changed: Cargo.toml\". Go on to keep it all the same, tell the agent what to change, or drop the work.",
+        ),
         (
             Need::RerunsUsed { run: 7 },
             "Run 7 was cancelled again after 2 new starts. Find out why, then go on.",
@@ -251,7 +262,7 @@ fn questions_about_the_pr() -> Vec<(Need, &'static str)> {
         ),
         (
             Need::WaitedTooLong(Why::Jira),
-            "Jira hasn't told the type of the story, for too long now. Check your connection and your login to Jira, then go on.",
+            "The type of the story isn't known, for too long now. Check your connection and your login to Jira or GitHub, then go on.",
         ),
         (
             Need::WaitedTooLong(Why::OwnData),
@@ -434,8 +445,8 @@ fn holds_have_words_too() {
         Hold::AskPush.to_string(),
         "Ready to push. Look at the commits, then go on."
     );
-    assert!(weak(1).starts_with("1 check was weakened."));
-    assert!(weak(2).starts_with("2 checks were weakened."));
+    assert!(weak(1).starts_with("1 change may weaken the checks."));
+    assert!(weak(2).starts_with("2 changes may weaken the checks."));
     let need = Need::TestsRed;
     assert_eq!(Hold::Needs(need.clone()).to_string(), need.to_string());
 }
@@ -453,6 +464,7 @@ fn every_wait_and_step_has_words() {
         OwnReview,
         Answers,
         Unreachable,
+        Conflicts,
         Jira,
         OwnData,
         OtherHead,

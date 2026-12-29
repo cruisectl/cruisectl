@@ -7,14 +7,19 @@ use jiff::{SignedDuration, Timestamp};
 use ratatui::style::Style;
 
 use super::words::{LOADING, age};
+use crate::domain::folder_changes::{FolderChanges, FolderOwner};
+use crate::domain::half_merge::{MergeAt, MergeFolder};
 use crate::domain::noticed::NoticedPage;
+use crate::domain::numbers::NumbersPage;
 use crate::domain::proof::{ProofFile, ProofPage};
+use crate::domain::put_aside::{AsideId, AsideList, OnlyAside};
+use crate::domain::repo_check::RepoPage;
 use crate::domain::report::Report;
 use crate::domain::slides::DemoMaterial;
 use crate::domain::work::{WorkId, WorkPage};
 use crate::domain::{
-    Changes, Content, Deployments, FailedJob, Failure, FilePlace, KnownHints, Log, NoJobs, NoLog,
-    Person, PrId, Run, Since, Subject, Talk,
+    Changes, Content, Deployments, FailedJob, Failure, FilePlace, KnownHints, KnownReplies,
+    KnownSplit, Log, NoJobs, NoLog, Person, PrId, Run, Since, Subject, Talk,
 };
 use crate::ui::forms::posting::{Names, Posted};
 use crate::ui::signs::LOOK;
@@ -23,6 +28,12 @@ use crate::ui::theme::Theme;
 
 /// How often to ask while it is open.
 const REFRESH: SignedDuration = SignedDuration::from_secs(20);
+/// Each look at a work folder reads all files that an agent has changed.
+const REFRESH_FOLDER: SignedDuration = SignedDuration::from_secs(30);
+/// Each look at a repo starts its sandbox, and may ask GitHub.
+const REFRESH_REPO: SignedDuration = SignedDuration::from_secs(60);
+/// The same while its tests run, whose end somebody waits for.
+const REFRESH_RUN: SignedDuration = SignedDuration::from_secs(5);
 /// So many answers are kept for the way back.
 const KEPT: usize = 20;
 /// Of whole logs, which can be large.
@@ -61,8 +72,14 @@ impl Look {
             Some(Content::Proof(_) | Content::Since(_)) => true,
             _ => false,
         };
+        let every = match (&self.at, content) {
+            (Subject::Repo(_), Some(Content::Repo(page))) if page.is_tested_now() => REFRESH_RUN,
+            (Subject::Repo(_), Some(_)) => REFRESH_REPO,
+            (Subject::FolderChanges(_), _) => REFRESH_FOLDER,
+            _ => REFRESH,
+        };
         let waited = now.duration_since(self.asked);
-        let is_time = !(SignedDuration::ZERO..REFRESH).contains(&waited);
+        let is_time = !(SignedDuration::ZERO..every).contains(&waited);
         is_time && !is_final
     }
 }
@@ -252,6 +269,14 @@ impl Looks {
         }
     }
 
+    /// `Some(None)` if there is no such folder.
+    pub fn folder(&self, owner: FolderOwner) -> Option<Option<&FolderChanges>> {
+        match self.content(&Subject::FolderChanges(owner))? {
+            Content::FolderChanges(found) => Some(found.as_deref()),
+            _ => None,
+        }
+    }
+
     pub fn since(&self, at: &Subject) -> Option<&Since> {
         match self.content(at)? {
             Content::Since(since) => Some(since),
@@ -270,6 +295,22 @@ impl Looks {
     pub fn hints(&self, pr: &PrId) -> Option<&KnownHints> {
         match self.content(&Subject::Hints(pr.clone()))? {
             Content::Hints(known) => known.as_deref(),
+            _ => None,
+        }
+    }
+
+    /// `None` also if nobody has asked an AI.
+    pub fn split(&self, pr: &PrId) -> Option<&KnownSplit> {
+        match self.content(&Subject::Split(pr.clone()))? {
+            Content::Split(known) => known.as_deref(),
+            _ => None,
+        }
+    }
+
+    /// `None` also if nobody has asked an AI.
+    pub fn replies(&self, pr: &PrId) -> Option<&KnownReplies> {
+        match self.content(&Subject::Replies(pr.clone()))? {
+            Content::Replies(known) => known.as_deref(),
             _ => None,
         }
     }
@@ -345,12 +386,61 @@ impl Looks {
         }
     }
 
+    pub fn numbers(&self, at: &Subject) -> Option<&NumbersPage> {
+        match self.content(at)? {
+            Content::Numbers(page) => Some(page),
+            _ => None,
+        }
+    }
+
+    pub fn put_aside(&self) -> Option<&AsideList> {
+        match self.content(&Subject::PutAside)? {
+            Content::PutAside(list) => Some(list),
+            _ => None,
+        }
+    }
+
+    pub fn only_aside(&self, id: &AsideId) -> Option<&OnlyAside> {
+        match self.content(&Subject::OnlyAside(id.clone()))? {
+            Content::OnlyAside(only) => Some(only),
+            _ => None,
+        }
+    }
+
+    /// `None` also if the work folder isn't there.
+    pub fn merge_folder(&self, at: &MergeAt) -> Option<&MergeFolder> {
+        match self.content(&Subject::HalfMerge(at.clone()))? {
+            Content::HalfMerge(folder) => folder.as_deref(),
+            _ => None,
+        }
+    }
+
+    /// The names of those in the settings.
+    pub fn repos(&self) -> Option<&[String]> {
+        match self.content(&Subject::Repos)? {
+            Content::Repos(names) => Some(names),
+            _ => None,
+        }
+    }
+
     /// What slides can be about.
     pub fn material(&self, at: &Subject) -> Option<&DemoMaterial> {
         match self.content(at)? {
             Content::Slides(material) => Some(material),
             _ => None,
         }
+    }
+
+    pub fn repo(&self, name: &str) -> Option<&RepoPage> {
+        match self.content(&Subject::Repo(name.into()))? {
+            Content::Repo(page) => Some(page),
+            _ => None,
+        }
+    }
+
+    /// Why the last question brought nothing.
+    pub fn problem(&self, at: &Subject) -> Option<&str> {
+        self.find(at)?.problem.as_deref()
     }
 
     /// What was done with another login is nobody's business now.

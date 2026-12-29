@@ -8,7 +8,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::failure::{failed, question};
 use super::live::{AgreedSetup, NotReady, names};
-use super::{GitFolders, tools_of, without_stop};
+use super::{GitFolders, without_stop};
 use crate::agent::{AgentPlace, TestEnd, TestStop};
 use crate::clean::clean;
 use crate::config::{Prepare, RepoConfig};
@@ -131,12 +131,12 @@ impl GitFolders {
         let Some(command) = setup_of(repo) else {
             let left = folders.left_by_setup(folder).await.map_err(failed)?;
             return match left {
-                Some(files) => Err(has_changed(&files, folder)),
+                Some(files) => Err(self.has_changed(&files, folder)),
                 None => Ok(Cut::Done(Prepared::Nothing)),
             };
         };
         // Before anything is noted.
-        let tools = tools_of(repo).await?;
+        let tools = self.tools_for(repo).await?;
         let variables = variables(folders, folder, repo).await?;
         let temps = self.temps.several().await?;
         let [_, git, temp] = &temps;
@@ -148,7 +148,7 @@ impl GitFolders {
                     .await
             }
             Ok(Setup::Already) => Ok(Cut::Done(Prepared::Already)),
-            Ok(Setup::LeftOver(files)) => Err(has_changed(&files, folder)),
+            Ok(Setup::LeftOver(files)) => Err(self.has_changed(&files, folder)),
             Err(failure) => Err(failure),
         };
         self.temps.delete_all(&temps).await;
@@ -174,7 +174,7 @@ impl GitFolders {
         };
         let left = match changed {
             Ok(None) => None,
-            Ok(Some(files)) if !files.changed.is_empty() => Some(has_changed(&files, folder)),
+            Ok(Some(files)) if !files.changed.is_empty() => Some(self.has_changed(&files, folder)),
             // What is lost is said besides.
             Ok(Some(_)) if !run.has_passed() => None,
             Ok(Some(_)) => Some(question(HAS_UNDONE)),
@@ -190,6 +190,17 @@ impl GitFolders {
         }
     }
 
+    fn has_changed(&self, files: &SetupFiles, folder: &WorkFolder) -> Failure {
+        if self.linked.is_of_fix() {
+            // Its folder goes, and the next one is new.
+            return question(format!("{files}. Then try again"));
+        }
+        let folder = folder.path().display();
+        question(format!(
+            "{files}. Then undo these changes in {folder} and try again"
+        ))
+    }
+
     /// The same in a copy for one run of the tests. The files come from the user again, since
     /// an agent can have changed those in the work folder.
     pub(super) async fn prepare_copy(
@@ -199,25 +210,14 @@ impl GitFolders {
         place: &AgentPlace,
         stop: CancellationToken,
     ) -> Result<Cut<Option<TestRun>>, Failure> {
-        let names = &repo.prepare.files;
-        let given = folders.give_copy(folder, &place.folder, &repo.path, names);
-        let others = given.await.map_err(failed)?.files;
-        let others: Vec<GivenFile> = others.into_iter().filter(|file| file.is_other).collect();
-        if let Some(other) = others.first() {
-            return Err(question(format!(
-                "The tests can't have your file {name}, because the branch has one of its own \
-                 there. Take that out of the branch, or {name} out of \"copy_files\" in your \
-                 settings",
-                name = clean(&other.path.to_string_lossy())
-            )));
-        }
+        give_to_copy((folders, folder), repo, place, "The tests").await?;
         match setup_of(repo) {
             Some(command) => Ok(self.run_setup(command, place, stop).await?.map(Some)),
             None => Ok(Cut::Done(None)),
         }
     }
 
-    async fn run_setup(
+    pub(super) async fn run_setup(
         &self,
         command: SetupCommand<'_>,
         place: &AgentPlace,
@@ -237,6 +237,27 @@ impl GitFolders {
     }
 }
 
+/// The files of the user that the settings name, for `who` runs in this copy.
+pub(super) async fn give_to_copy(
+    (folders, folder): (&WorkFolders, &WorkFolder),
+    repo: &RepoConfig,
+    place: &AgentPlace,
+    who: &str,
+) -> Result<Vec<GivenFile>, Failure> {
+    let names = &repo.prepare.files;
+    let given = folders.give_copy(folder, &place.folder, &repo.path, names);
+    let files = given.await.map_err(failed)?.files;
+    if let Some(other) = files.iter().find(|file| file.is_other) {
+        return Err(question(format!(
+            "{who} can't have your file {name}, because the branch has one of its own \
+             there. Take that out of the branch, or {name} out of \"copy_files\" in your \
+             settings",
+            name = clean(&other.path.to_string_lossy())
+        )));
+    }
+    Ok(files)
+}
+
 /// Where the command runs, and the tests.
 pub(super) fn place(
     repo: &RepoConfig,
@@ -246,11 +267,17 @@ pub(super) fn place(
     temp: &Path,
 ) -> AgentPlace {
     AgentPlace {
+        most_memory: most_memory(repo),
         network: repo.network.clone(),
         tools,
         variables,
         ..AgentPlace::new(git, temp.to_path_buf())
     }
+}
+
+/// In bytes.
+pub(super) fn most_memory(repo: &RepoConfig) -> Option<u64> {
+    Some(u64::from(repo.memory_gb?) * 1024 * 1024 * 1024)
 }
 
 /// The name and the port of the story, which are the same in a terminal of the user.
@@ -273,7 +300,8 @@ pub(super) fn ended(command: &str, end: TestEnd, what: &str) -> Result<Cut<TestR
             again: true,
         }),
         // An agent can have written a loop without an end, and can repair it.
-        TestStop::TimeUp | TestStop::Ended => Ok(Cut::Done(TestRun {
+        // Whoever asks the user shows what it wrote until then.
+        TestStop::TimeUp | TestStop::Ended | TestStop::OutOfMemory(_) => Ok(Cut::Done(TestRun {
             command: command.into(),
             is_setup: false,
             end,
@@ -298,13 +326,6 @@ fn asks_about(files: &[PathBuf]) -> Readied {
         notes: Vec::new(),
         new_secrets,
     }
-}
-
-fn has_changed(files: &SetupFiles, folder: &WorkFolder) -> Failure {
-    let folder = folder.path().display();
-    question(format!(
-        "{files}. Then undo these changes in {folder} and try again"
-    ))
 }
 
 /// The files that the settings name, for the work folder.

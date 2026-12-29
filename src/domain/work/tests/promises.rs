@@ -21,12 +21,24 @@ pub fn assert_promises(before: &Work, event: &Event, next: &Next) {
             context()
         );
     }
+    // A program that has ended by itself can't be stopped any more.
+    let had_ended = |step: &StepRecord| step.is_gone && !step.is_stopped;
+    assert!(
+        !before.step.as_ref().is_some_and(had_ended) || !after.was_stopped(),
+        "stopped after its end: {}",
+        context()
+    );
+    // Nobody looks before the user has had their say.
+    let is_new = after.wait != before.wait || after.hold != before.hold;
+    let is_both = after.hold.is_some() && after.wait.is_some();
+    assert!(!is_new || !is_both, "waits while held: {}", context());
     assert_round_has_a_fix(before, next);
     assert_agent_is_counted(before, event, after);
     assert_facts_are_heeded(before, event, next);
     assert_ready_waits(next);
     assert_stands_still(before, next);
     assert_time_is_quiet(before, event, after);
+    assert_tidies_quietly(before, event, after);
     if let Some(Order::Do(record) | Order::LookUp(record)) = &next.order {
         assert_eq!(after.step.as_ref(), Some(record), "{}", context());
         // The user has to know when their folder is free.
@@ -68,6 +80,27 @@ fn assert_round_has_a_fix(before: &Work, next: &Next) {
     let is_fix = matches!(&next.order, Some(Order::Do(record)) if record.step == Step::Fix);
     let rounds = next.work.counts.rounds - before.counts.rounds;
     assert!(rounds <= u32::from(is_fix), "no fix: {next:?}");
+}
+
+/// Nobody hears questions about a tidy-up that they haven't seen, and nothing goes away that
+/// the user had a say in.
+fn assert_tidies_quietly(before: &Work, event: &Event, after: &Work) {
+    if after.asks_nobody() {
+        let is_question = |hold: &Hold| match hold {
+            Hold::Paused | Hold::TakenOver | Hold::AskPush | Hold::Needs(Need::NotReadable(_)) => {
+                false
+            }
+            Hold::Weakened(_) | Hold::Needs(_) => true,
+        };
+        assert!(!after.hold.as_ref().is_some_and(is_question), "{after:?}");
+    }
+    let is_new = after.phase == Phase::Dropped && before.phase != Phase::Dropped;
+    let is_wanted = *event == Event::User(Wish::Drop) || before.phase == Phase::WithTeam;
+    if is_new && !is_wanted {
+        let is_unseen = before.is_tidy_up() && before.pushed.is_none();
+        let is_ours = is_unseen && !before.tidying.has_say;
+        assert!(is_ours, "{event:?} {before:?}");
+    }
 }
 
 /// While the team gets it, nothing begins.
@@ -177,13 +210,19 @@ fn assert_clean(before: &Work, event: &Event, after: &Work) {
     assert_eq!(facts.disputes, [], "the agent has settled it alone");
     assert!(!facts.wants_review, "nobody has seen what was rejected");
     assert_eq!(facts.weakened, []);
+    if let Some(trial) = &facts.trial {
+        assert_eq!(after.tried, after.pushed, "nobody has tried this commit");
+        assert_eq!(trial.findings, Some(Vec::new()), "the app has a fault");
+        assert!(!trial.wants_another, "nobody has seen what was rejected");
+    }
 }
 
-/// Steps of an agent since the user had a say, and the reviews of them.
+/// Steps of an agent since the user had a say, and the reviews and the trials of them.
 #[derive(Default)]
 pub struct Tally {
     agents: usize,
     reviews: usize,
+    trials: usize,
 }
 
 impl Tally {
@@ -204,6 +243,19 @@ impl Tally {
             let is_review = |open: &StepRecord| open.step == Step::Review;
             self.reviews += usize::from(before.step.as_ref().is_some_and(is_review));
         }
+        if let Event::Ended {
+            end: StepEnd::Done(Yield::Tried | Yield::NothingToTry),
+            ..
+        }
+        | Event::Found {
+            found: Found::Done(Yield::Tried | Yield::NothingToTry),
+            ..
+        } = event
+        {
+            let is_trial = |open: &StepRecord| open.step == Step::Try;
+            self.trials += usize::from(before.step.as_ref().is_some_and(is_trial));
+        }
+        assert!(self.trials <= 3, "trials without end: {before:?}");
         if let Some(Order::Do(record)) = &next.order {
             self.agents += usize::from(record.step.needs_agent());
         }

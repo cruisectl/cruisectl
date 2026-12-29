@@ -49,8 +49,13 @@ impl App {
         let snapshot = self.snapshot.as_ref()?;
         let wanted = forms::wanted(cmd, &self.place_for(cmd), snapshot)?;
         let me = snapshot.github_me.as_ref().map(|me| me.id.clone());
+        if let Wanted::Text(pr, text::Wish::Whole(why), _) = &wanted {
+            let form = text::whole(pr, &self.reason_with_keys(why));
+            return Some(self.show_form(form, me));
+        }
         match forms::open(&wanted, snapshot) {
             Ok(Opened::Form(form)) => return Some(self.show_form(form, me)),
+            Ok(Opened::Page(page)) => self.show_on_top(page),
             Ok(Opened::Deed(errand)) => return Some(self.send_new(me, *errand)),
             Err(why) => {
                 if why == text::BEGUN {
@@ -102,10 +107,12 @@ impl App {
                 Some(ItemRef::Run(id)) => Some(*id),
                 _ => None,
             },
+            folder: None,
             seen: None,
             tab: None,
             said: None,
             proof: None,
+            merge: None,
             item,
         }
     }
@@ -147,11 +154,20 @@ impl App {
         wanted.is_some_and(|wanted| forms::open(&wanted, snapshot).is_ok())
     }
 
-    /// Whether a comment is for the lines of a pull request here, and not for the story.
+    /// Whether a comment here is a note on lines of code or a part of a review, and not for the
+    /// story.
     pub(super) fn is_in_code(&self) -> bool {
         let snapshot = self.snapshot.as_ref();
         let wanted = snapshot.and_then(|s| forms::wanted(Cmd::Comment, &self.form_place(), s));
-        !self.shows_no_item() && matches!(wanted, Some(forms::Wanted::Review(..)))
+        !self.shows_no_item()
+            && matches!(
+                wanted,
+                Some(
+                    forms::Wanted::Review(..)
+                        | forms::Wanted::FolderNote(..)
+                        | forms::Wanted::Nothing(_)
+                )
+            )
     }
 
     /// What the command opens for a pull request here, if it opens anything.
@@ -164,7 +180,8 @@ impl App {
         forms::open(&wanted, snapshot).is_ok().then_some(wanted)
     }
 
-    /// Whether the Review tab is in front, where a comment is for the pull request.
+    /// Whether a comment here is for all of the pull request or for what was said there: in the
+    /// Review tab, and in Changes where no note is possible.
     pub(super) fn is_in_talk(&self) -> bool {
         let snapshot = self.snapshot.as_ref();
         let wanted = snapshot.and_then(|s| forms::wanted(Cmd::Comment, &self.form_place(), s));
@@ -179,8 +196,7 @@ impl App {
     /// Asks for it again wherever it shows, also in stories that aren't in front.
     pub(super) fn read_in_all(&mut self, at: &Subject) {
         self.looks.read_again(at);
-        let others = self.panes.stories.values_mut();
-        let others = others.map(|shelved| &mut shelved.detail);
+        let others = self.panes.other_stories_mut();
         for detail in self.detail.iter_mut().chain(others) {
             detail.looks_mut().read_again(at);
         }
@@ -188,7 +204,7 @@ impl App {
 
     /// Whether a command has nothing that it could be for.
     pub(super) fn shows_no_item(&self) -> bool {
-        self.help.is_some() || self.panes.open().is_some() || self.snapshot.is_none()
+        self.is_covered() || self.panes.open().is_some() || self.snapshot.is_none()
     }
 
     /// Whether a form is open or behind a question.
@@ -220,8 +236,10 @@ impl App {
         let Some(form) = self.form().filter(|form| form.shown.was_drawn()) else {
             return Vec::new();
         };
-        if form.waits_for.is_some() {
-            if event.code == KeyCode::Esc {
+        if let Some(id) = form.waits_for {
+            if event.code == KeyCode::Esc && self.only_looks(id) {
+                self.close_form();
+            } else if event.code == KeyCode::Esc {
                 self.put_aside();
             }
             return Vec::new();
@@ -257,6 +275,14 @@ impl App {
                     form.wanted = vec![at];
                 }
             }
+            FormStep::LookNow(at) => {
+                if let Some(form) = self.form() {
+                    if form.looks.awaited() != Some(&at) {
+                        form.looks.read_again(&at);
+                    }
+                    form.wanted = vec![at];
+                }
+            }
             FormStep::Edit(text) => return vec![Effect::EditText(text)],
             FormStep::Draft(request) => return self.ask_draft_for_form(request),
             FormStep::Done => {
@@ -265,7 +291,8 @@ impl App {
                 }
                 return self.drop_text();
             }
-            FormStep::Tell(request) => return self.tell_from_form(*request),
+            FormStep::Tell(request) => return self.tell_from_form(*request, false),
+            FormStep::AskAgent(request) => return self.ask_agent_for_form(*request),
             FormStep::Give(giving) => return self.ask_to_give(*giving),
             FormStep::Send(errand) => return self.send_from_form(*errand),
             FormStep::Move(trip) => return self.move_from_form(&trip),
@@ -292,7 +319,8 @@ impl App {
         if let Some(why) = &edited.why {
             self.messages.fail(why);
         }
-        if self.on_slide_text(edited.text.as_deref()) {
+        if self.on_slide_text(edited.text.as_deref()) || self.on_report_text(edited.text.as_deref())
+        {
             return;
         }
         if self.on_agent_text(edited.text.as_deref()) {
@@ -321,6 +349,10 @@ impl App {
         ask: u64,
         answer: Result<Box<Content>, String>,
     ) -> Option<Result<Box<Content>, String>> {
+        if let Some(looks) = self.looks_at_gaps().filter(|looks| looks.waits_for(ask)) {
+            looks.answer(ask, answer);
+            return None;
+        }
         let Some(form) = self.form().filter(|form| form.looks.waits_for(ask)) else {
             return Some(answer);
         };
@@ -329,6 +361,9 @@ impl App {
         let is_wanted = awaited.is_some_and(|at| form.wanted.contains(at));
         if let Some(content) = answer.as_ref().ok().filter(|_| is_wanted) {
             form.form.on_look(content);
+            if form.next.is_none() {
+                form.next = form.form.draft_after_look().map(FormStep::Draft);
+            }
             form.follow_question();
         }
         form.looks.answer(ask, answer);
@@ -451,12 +486,10 @@ impl App {
 
     /// A question about the open form comes before it, and any other waits.
     fn ask_first(&mut self, id: u64, question: Dialog) {
-        let is_its =
-            |dialog: &Dialog| matches!(dialog, Dialog::Form(form) if form.waits_for == Some(id));
-        match self.dialogs.iter().position(is_its) {
-            Some(index) => self.dialogs.insert(index, question),
-            None => self.dialogs.push_back(question),
-        }
+        self.ask_before(
+            question,
+            |dialog| matches!(dialog, Dialog::Form(form) if form.waits_for == Some(id)),
+        );
     }
 
     pub(super) fn on_typed_key(&mut self, event: KeyEvent, now: Timestamp) -> Vec<Effect> {

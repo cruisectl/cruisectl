@@ -23,13 +23,13 @@ use crate::clock::{Clock, Moment, since_start};
 use crate::domain::report::Facts;
 use crate::domain::{
     Changed, Created, Denied, HistoryMark, IssueId, Landed, NewStory, OpenStory, Person, PostKind,
-    Sprint, SprintContents, SprintFacts, SprintStory, Status, StoryChange, StoryDetails, StoryForm,
+    Sprint, SprintContents, SprintFacts, SprintStory, StoryChange, StoryDetails, StoryForm,
     StoryKey,
 };
 use crate::ports::{
-    Ask, Fetched, Jira, JiraData, LostPost, NewPost, NewSprint, NotPosted, OpenPost, Part,
-    PortError, Posted, RankMove, Refusal, SprintMove, SprintStart, StatusMove, StoryWays,
-    Unplanned,
+    Ask, Fetched, Jira, JiraData, LostPost, LostStory, LostStoryFate, NewPost, NewSprint,
+    NotPosted, OpenPost, Part, PortError, Posted, RankMove, Refusal, SprintMove, SprintStart,
+    StatusMove, StoryMoved, StoryWays, Unplanned,
 };
 
 /// While someone looks, the engine asks more often than this, otherwise less.
@@ -139,8 +139,9 @@ impl Jira for JiraCloud {
         .await
     }
 
-    async fn move_story(&self, change: &StatusMove) -> Result<Status, PortError> {
-        self.writer(Limit::start()).move_story(change).await
+    async fn move_story(&self, change: &StatusMove) -> Result<StoryMoved, PortError> {
+        let status = self.writer(Limit::start()).move_story(change).await?;
+        Ok(StoryMoved::to(status))
     }
 
     async fn story_ways(&self, key: &StoryKey) -> Result<StoryWays, PortError> {
@@ -171,13 +172,16 @@ impl Jira for JiraCloud {
         self.writer(Limit::start()).estimate(id, points).await
     }
 
-    async fn find_created(
-        &self,
-        project: &str,
-        marks: &[Uuid],
-        since: Timestamp,
-    ) -> Result<Option<(Uuid, Created)>, PortError> {
-        create::find(&self.client, project, marks, since).await
+    async fn relate(&self, id: &IssueId, to: &StoryKey) -> Result<(), PortError> {
+        self.writer(Limit::start()).relate(id, to).await
+    }
+
+    async fn find_created(&self, lost: &LostStory) -> Result<LostStoryFate, PortError> {
+        let Some(since) = lost.since() else {
+            return Ok(LostStoryFate::NotThere);
+        };
+        let found = create::find(&self.client, &lost.project, &lost.marks(), since).await?;
+        Ok(found.into())
     }
 
     async fn open_story(&self, key: &StoryKey) -> Result<OpenStory, PortError> {

@@ -10,19 +10,19 @@ use tokio::time::sleep;
 use super::ReadSettings;
 use super::criteria::Criteria;
 use super::folders::repo_in;
-use super::requests::{agent_of, model_of, program_of};
+use super::requests::{agent_of, model_for, model_of, program_of, stays_here};
 use super::reviewer::reviewer_of;
 use super::settings::{Reader, copilot_effort};
 use crate::agent::local_model;
 use crate::ai::{Choice, Program};
 use crate::clean::clean;
-use crate::config::Config;
+use crate::config::{Config, RepoConfig};
 use crate::domain::work::{Step, WorkId};
-use crate::domain::{JiraAccount, StoryDetails, Unread};
+use crate::domain::{JiraAccount, OwnTaskKind, StoryDetails, StoryKey, StoryService, Unread};
 use crate::engine::Engine;
 use crate::engine::core::WeakEngine;
 use crate::engine::details::NoStory;
-use crate::engine::works::{Failure, Means, NO_KIND, PrMeans, Sources};
+use crate::engine::works::{Failure, Means, PrMeans, Sources, no_kind};
 use crate::store::SavedWork;
 
 /// Between two tries to read a story, each twice as long as the one before. That gives
@@ -36,6 +36,8 @@ const KIND_LOOKS: u32 = 5 * 60;
 
 const NOT_ON_BOARD: &str =
     "The story isn't on this board now, so nobody knows its acceptance criteria.";
+
+const LOST_TASK: &str = "What this work is about can't be read any more. Drop it";
 
 pub(in crate::engine) struct Now {
     engine: WeakEngine,
@@ -104,6 +106,9 @@ impl Now {
 #[async_trait]
 impl Sources for Now {
     async fn story(&self, saved: &SavedWork) -> Result<Box<StoryDetails>, Failure> {
+        if let Some(task) = own_task(saved) {
+            return task;
+        }
         let mut pauses = (0..PAUSES).map(|time| FIRST_PAUSE * 2_u32.pow(time));
         loop {
             let unread = match self.ask(saved).await? {
@@ -115,7 +120,7 @@ impl Sources for Now {
             let Some(pause) = pause else {
                 return Err(Failure {
                     again: !unread.is_final,
-                    ..question(&not_read(&unread))
+                    ..question(&not_read(&saved.work.story, &unread))
                 });
             };
             sleep(pause).await;
@@ -123,6 +128,10 @@ impl Sources for Now {
     }
 
     async fn criteria(&self, saved: &SavedWork) -> Result<Vec<String>, String> {
+        if let Some(task) = own_task(saved) {
+            let task = task.map_err(|failure| format!("{}.", failure.why))?;
+            return Ok(task.criteria);
+        }
         let id = saved.work.id;
         let updated = self.updated(saved)?;
         let turn = self.criteria.turn(id);
@@ -134,7 +143,7 @@ impl Sources for Now {
         let why = match story {
             Ok(story) => return Ok(story.criteria),
             Err(NoStory::Elsewhere(now)) => elsewhere(saved, &now),
-            Err(NoStory::Unread(unread)) => not_read(&unread),
+            Err(NoStory::Unread(unread)) => not_read(&saved.work.story, &unread),
         };
         let why = format!("{}.", question(&why).why);
         self.criteria.fail(id, why.clone());
@@ -142,6 +151,9 @@ impl Sources for Now {
     }
 
     async fn kind(&self, saved: &SavedWork) -> Result<String, Failure> {
+        if saved.work.story.own_task().is_some() {
+            return Ok(OwnTaskKind::WORK_TYPE.into());
+        }
         for _ in 0..KIND_LOOKS {
             if let Some(kind) = self.kind_now(saved)? {
                 return Ok(kind);
@@ -151,7 +163,7 @@ impl Sources for Now {
         }
         kind_before(saved).ok_or_else(|| Failure {
             again: true,
-            ..question(NO_KIND)
+            ..question(&no_kind(&saved.work.story))
         })
     }
 
@@ -162,22 +174,25 @@ impl Sources for Now {
             ..question(&why)
         })?;
         let name = &saved.work.repo;
-        let repo = repo_in(&config, name, &saved.work.story)?;
+        let story = &saved.work.story;
+        let repo = repo_in(&config, name, story)?;
         let Some(agent) = &saved.beside.agent else {
             return Err(question(
                 "Nobody knows which agent has this work. Drop it, and hand the story over again",
             ));
         };
         let agent = match step {
-            step if step.is_by_reviewer() => reviewer_of(&config, repo, agent),
+            step if step.is_by_reviewer() => reviewer_of(&config, repo, Some(story), agent),
             _ => agent_of(&config, repo, Some(agent)),
         };
         let agent = agent.map_err(|why| question(&why))?;
         let program = program_of(&agent).map_err(|why| question(&why))?;
-        let model = model_of(&config, repo, &agent).map_err(|why| question(&why))?;
+        let model = model_for(&config, repo, Some(story), &agent);
+        let model = model.map_err(|why| question(&why))?;
         if saved.beside.only_here && local_model(&agent, model.as_deref()).is_none() {
             return Err(question(&not_here(program, model.as_deref())));
         }
+        let rules = settings.rules_for(saved);
         Ok(Means {
             choice: Choice {
                 program,
@@ -186,9 +201,10 @@ impl Sources for Now {
                 services: Vec::new(),
                 variables: Vec::new(),
             },
-            rules: settings.rules_for(saved),
+            rules,
             turns: config.of_loop.turns,
             test: repo.test.clone(),
+            hides_key: hides_key(&config, name),
         })
     }
 
@@ -203,13 +219,25 @@ impl Sources for Now {
         let agent = saved.beside.agent.as_deref();
         // It only names the model, and the step that asked for one has seen it work.
         let model = agent.and_then(|agent| model_of(&config, repo, agent).ok().flatten());
+        let is_only_here = saved.beside.only_here || stays_here(&config, &saved.work.story);
         Ok(PrMeans {
             pattern: repo.pr_title.clone(),
             template: repo.pr_template.clone(),
             public_story: tells_everybody(&config, name),
-            copilot: copilot_effort(&config, name).filter(|_| !saved.beside.only_here),
+            hides_key: hides_key(&config, name),
+            copilot: copilot_effort(&config, name).filter(|_| !is_only_here),
             model,
         })
+    }
+
+    async fn has_app(&self, saved: &SavedWork) -> Result<bool, Failure> {
+        let read = self.settings.read(true).await;
+        let (config, _) = read.map_err(|why| Failure {
+            again: true,
+            ..question(&why)
+        })?;
+        let repo = repo_in(&config, &saved.work.repo, &saved.work.story)?;
+        Ok(repo.app.is_some())
     }
 
     async fn ai_reviewers(&self) -> Result<Vec<String>, Failure> {
@@ -222,22 +250,48 @@ impl Sources for Now {
     }
 }
 
+/// What the work is about, if that is no story: then there is nothing to ask a service for.
+/// `None` for a story.
+fn own_task(saved: &SavedWork) -> Option<Result<Box<StoryDetails>, Failure>> {
+    let key = &saved.work.story;
+    key.own_task()?;
+    let task = saved.beside.own_task.as_ref();
+    let task = task.map(|task| Box::new(task.details(key)));
+    Some(task.ok_or_else(|| question(LOST_TASK)))
+}
+
 /// The user is logged in to another site than the one of the story.
 fn elsewhere(saved: &SavedWork, now: &JiraAccount) -> String {
     let key = &saved.work.story;
+    let (of, of_now) = (key.service(), StoryService::of(Some(now)));
     match &saved.beside.account {
+        // The settings decide that, and no login. What to do comes first, since a question shows
+        // only the beginning of a long reason.
+        Some(_) if of != of_now => {
+            let (wanted, other, place) = match of {
+                StoryService::GitHub => ("[issues]", "[jira]", "on GitHub"),
+                StoryService::Jira => ("[jira]", "[issues]", "in Jira"),
+            };
+            format!(
+                "Put {wanted} in place of {other} in your settings, then go on. {key} is {place}"
+            )
+        }
         Some(account) => format!(
             "{key} is a story on {site}, but you are logged in to {}. Log in to {site} again, \
              then go on",
             now.site,
             site = account.site
         ),
+        None if key.issue().is_some() => {
+            format!("Nobody knows with which login {key} was read. Drop this work")
+        }
         None => format!("Nobody knows on which Jira site {key} is. Drop this work"),
     }
 }
 
-fn not_read(unread: &Unread) -> String {
-    format!("The story can't be read from Jira: {}", unread.why)
+fn not_read(key: &StoryKey, unread: &Unread) -> String {
+    let of = key.service().name();
+    format!("The story can't be read from {of}: {}", unread.why)
 }
 
 /// The kind of the story at the handover, if the board had one.
@@ -256,6 +310,16 @@ pub(super) fn tells_everybody(config: &Config, repo: &str) -> bool {
         .peekable();
     let is_missing = config.missing_repos.iter().any(|of| is_it(&of.github));
     of_repo.peek().is_some() && !is_missing && of_repo.all(|of| of.public_story)
+}
+
+/// Whether others must not read the keys of its stories. One of its folders is enough, also if
+/// it is missing right now.
+pub(in crate::engine) fn hides_key(config: &Config, repo: &str) -> bool {
+    let is_it = |name: &str| name.eq_ignore_ascii_case(repo);
+    let of_repo = |of: &&RepoConfig| of.github.as_deref().is_some_and(is_it);
+    let mut found = config.repos.iter().filter(of_repo);
+    let mut missing = config.missing_repos.iter().filter(|of| is_it(&of.github));
+    found.any(|of| !of.story_key) || missing.any(|of| !of.story_key)
 }
 
 /// The settings can change while the story is at work, also because the disk of a folder is

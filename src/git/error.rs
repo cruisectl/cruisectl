@@ -107,7 +107,10 @@ pub enum GitError {
     BranchMoved,
     #[error("The branch {0} only leads to another one. Nothing was pushed.")]
     Symbolic(String),
-    #[error("Something else than the branch of the story is checked out here.")]
+    #[error(
+        "Something else than the branch of the story is checked out here. Check out that branch \
+         again first."
+    )]
     OtherHead,
     #[error(
         "The last agent here has work that is not on the branch. Once nothing else \
@@ -165,6 +168,15 @@ pub enum GitError {
     NoSandbox,
     #[error("The remote didn't take the branch: {0}")]
     Rejected(String),
+    #[error(
+        "Files are changing here right now, so nobody can tell what is new. Look again in a moment."
+    )]
+    Changing,
+    #[error(
+        "Not all files of the main branch are here: it is being merged, that is being undone, or \
+         one of the two was cut off. Look again in a moment. If it stays like this, undo the merge."
+    )]
+    HalfWritten,
     #[error("Git failed: {0}")]
     Failed(String),
     /// Without this note, nobody knows whether something of a setup is left. Only the user can
@@ -175,6 +187,14 @@ pub enum GitError {
         path.display()
     )]
     SetupNote { path: PathBuf, why: String },
+    /// Without this note, nobody knows which commit an undo would go back to.
+    #[error(
+        "Could not read the note about the merge of the main branch, {}: {why}. Sort out the merge \
+         in the work folder by hand, delete this note, and try again. What an undo has kept is in \
+         \"git log --glob=refs/agent/kept\".",
+        path.display()
+    )]
+    MergeNote { path: PathBuf, why: String },
     #[error("Could not use {}: {why}.", path.display())]
     File { path: PathBuf, why: String },
     /// Its files belong somewhere else, so they are neither read nor deleted.
@@ -257,7 +277,11 @@ pub enum Busy {
          was cut off: remove the file .git/index.lock there."
     )]
     GitRunning,
-    #[error("The work folder is in the middle of a {0}.")]
+    #[error(
+        "The work folder is in the middle of a {0}. Finish it there, or throw it away with \
+         \"{way_out}\".",
+        way_out = .0.way_out()
+    )]
     Doing(Operation),
 }
 
@@ -271,6 +295,20 @@ pub enum Operation {
     /// Several commits to pick or revert, of which some are left.
     Series,
     Bisect,
+}
+
+impl Operation {
+    /// The command that ends it without a result.
+    fn way_out(self) -> &'static str {
+        match self {
+            Self::Rebase => "git rebase --abort",
+            Self::Merge => "git merge --abort",
+            Self::CherryPick => "git cherry-pick --abort",
+            Self::Revert => "git revert --abort",
+            Self::Series => "git cherry-pick --abort\" or \"git revert --abort",
+            Self::Bisect => "git bisect reset",
+        }
+    }
 }
 
 impl fmt::Display for Operation {

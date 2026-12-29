@@ -45,8 +45,8 @@ impl StuckBy {
             Self::AiComments(count) => format!("{count} comments of an AI are open"),
             Self::UnreadThreads(1) => "1 open thread".into(),
             Self::UnreadThreads(count) => format!("{count} open threads"),
-            Self::Weakened(1) => "a check was weakened".into(),
-            Self::Weakened(count) => format!("{count} checks were weakened"),
+            Self::Weakened(1) => "a change may weaken the checks".into(),
+            Self::Weakened(count) => format!("{count} changes may weaken the checks"),
             Self::Merge(block) => block.short(),
             Self::ClosedUnmerged => "closed without a merge".into(),
             Self::NoMoveRight(project) => {
@@ -214,6 +214,7 @@ fn stopped(kind: StopKind) -> &'static str {
         StopKind::StoryNotReady => "asks about the story first",
         StopKind::StoryNotChecked => "couldn't check whether the story is ready",
         StopKind::ChecksNotAgreed => "asks how to check the story",
+        StopKind::ChecksNotSettled => "couldn't settle how to check the story",
         StopKind::GaveUp => "gave up",
         StopKind::NothingBuilt => "changed nothing",
         StopKind::NoProgress => "makes no progress",

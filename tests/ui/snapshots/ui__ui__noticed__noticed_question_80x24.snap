@@ -9,20 +9,20 @@ expression: ui.text()
 
  shop/pay  3 notes
    ▸ The refund rounds to whole francs  3 alike  refund.rs:12  11h
-          ┌ Please confirm ──────────────────────────────────────────┐
-          │ Delete these 3 notes?                                    │
-          │                                                          │
-          │ - The refund rounds to whole francs                      │
-          │ - A refund of nothing is accepted                        │
-          │ - Refunds have no test                                   │
-          │                                                          │
-          │ Nothing can bring them back.                             │
-          │                                                          │
-          │ y Yes   n No                                             │
- The refun└──────────────────────────────────────────────────────────┘
- Why it matters: Customers get too little back.
- src/pay/refund.rs:12
- From PAY-142 in shop/pay, 15h ago
- 2 more are about the same file or say nearly the same.
+
+
+━ Please confirm ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ? Delete these 3 notes?
+
+   - The refund rounds to whole francs
+   - A refund of nothing is accepted
+   - Refunds have no test
+
+   Nothing can bring them back.
+
+ ❯ Keep it                                                                    n
+   Delete                                                                     y
+
+ Up Down Move   Enter Choose   Esc Keep it
 
                                                                 synced just now

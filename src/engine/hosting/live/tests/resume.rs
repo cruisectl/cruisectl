@@ -79,6 +79,7 @@ impl Stage {
             state: SessionState::Ended(How::Stopped),
             since: jiff::Timestamp::now(),
             notes: Vec::new(),
+            open_push: None,
         }
     }
 }
@@ -121,7 +122,7 @@ async fn an_agent_goes_on_with_its_conversation_in_the_same_folder() {
     assert!(job.brief.is_none(), "it is told nothing new");
     assert_eq!(job.choice, before.choice);
     let did = stage.fake.did();
-    let opened = format!("open {REPO} {BRANCH}");
+    let opened = format!("open {REPO} {BRANCH} again");
     assert!(did[done..].contains(&opened), "{did:?}");
     let (old, new) = (stage.session(first), stage.session(second));
     assert_ne!(first, second);
@@ -155,7 +156,7 @@ async fn an_agent_whose_commits_were_taken_out_does_not_go_on_and_the_user_hears
 
     assert!(why.starts_with("It has a commit. Start an agent"), "{why}");
     let looked = format!("branch of {REPO}");
-    let opened = format!("open {REPO} {BRANCH}");
+    let opened = format!("open {REPO} {BRANCH} again");
     assert_eq!(stage.fake.did()[done..], [looked, opened]);
     assert!(stage.session(first).can_resume);
 }
@@ -255,8 +256,8 @@ async fn an_agent_does_not_go_on_without_its_folder() {
     for (before, why) in [
         (
             Ok(None),
-            "Its work folder is gone, so the agent can't go on there. Start an agent for the \
-             story instead.",
+            "Its work folder is gone, so the agent can't go on there. If :saved lists it, \
+             put it back from there and try again. Otherwise start an agent for the story.",
         ),
         (Err(failure("The disk is away")), "The disk is away."),
     ] {
@@ -323,6 +324,48 @@ async fn an_agent_that_leaves_the_settings_meanwhile_does_not_go_on() {
     assert_eq!(did[did.len() - 2..], ["login back", "leave"], "{did:?}");
     assert!(did.len() > done);
     assert!(stage.session(id).can_resume);
+}
+
+/// It has read the issue, but the user can have changed their mind since.
+#[tokio::test]
+async fn an_agent_goes_on_with_an_issue_only_if_its_own_repo_allows_it() {
+    let mut stage = Stage::new().await;
+    stage.stop().await;
+    let mut saved = stage.saved_agent("claude");
+    saved.program = Program::Agent {
+        agent: "claude".into(),
+        story: crate::domain::fixtures::key("shop/web#12"),
+        repo: REPO.into(),
+    };
+    stage.save(std::slice::from_ref(&saved));
+    let with_web = |agents: &str| {
+        let web = "[[repos]]\npath = \"~/api\"\ngithub = \"shop/web\"";
+        format!("{}\n{web}\nagents = {agents}\n", of_repo(""))
+    };
+    let (strict, both) = (with_web("[\"codex\"]"), with_web("[\"claude\", \"codex\"]"));
+    let settings = stage.settings.clone();
+    let set = |text: &str| *settings.lock().expect("no panic") = text.into();
+    set(&strict);
+    stage.next_engine().await;
+    stage.fake.now().before = Ok(Some(BRANCH.into()));
+
+    let why = failed(stage.resume(saved.id).await);
+    let expected = "This story is an issue of shop/web, and your settings don't allow claude \
+        there. Add it to \"agents\" of that repo too.";
+    assert_eq!(why, expected);
+    assert!(!stage.fake.has_job());
+
+    set(&both);
+    let meanwhile = settings.clone();
+    stage.fake.now().meanwhile = Some(Box::new(move || {
+        *meanwhile.lock().expect("no panic") = strict;
+    }));
+    let why = failed(stage.resume(saved.id).await);
+    let changed = "Your settings changed meanwhile, so no agent has started. Try again.";
+    assert_eq!(why, changed);
+
+    set(&both);
+    started(stage.resume(saved.id).await);
 }
 
 #[tokio::test]

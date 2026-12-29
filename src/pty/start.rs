@@ -18,11 +18,11 @@ use super::environment::{CAREFUL_GIT, Variables, get, keep_path_out_of, passed, 
 use super::go_ahead::{GoAhead, NO_LOGIN};
 use super::helper::id_of;
 use super::leftovers::{self, VARIABLE};
-use super::memory::Group;
+use super::memory::{Group, kills::Counted};
 use super::network::{Internet, Network, Open, Outside, WayOut};
-use super::places::{Places, Wanted};
+use super::places::{Places, SHORT_TEMP, Wanted};
 use super::program::{check_interpreter, find};
-use super::sandbox::{self, Access as Change, MOST_TIME, Sandbox};
+use super::sandbox::{self, MOST_TIME, Sandbox};
 use super::starter::on_lasting_thread;
 use super::stop::Session;
 use super::{AgentHome, Launch, Limits, Size, StartError};
@@ -40,6 +40,8 @@ pub(super) struct Plan {
     pub go_ahead: Option<GoAhead>,
     /// Keeps the way out open, if there is one.
     pub open: Option<Open>,
+    /// Whether it can have Unix sockets of its own.
+    pub has_sockets: bool,
 }
 
 /// `bwrap` is its path, if there is one.
@@ -150,6 +152,7 @@ pub(super) fn plan(
         mark: None,
         go_ahead: None,
         open: None,
+        has_sockets: true,
     };
     match sandbox {
         Some(sandbox) => {
@@ -170,12 +173,13 @@ fn for_agent(
     let Limits::Agent {
         folder: work_folder,
         git,
-        may_write,
+        access,
         covered,
         reads,
         home: agent_home,
         temp,
         network,
+        most_memory: _,
     } = limits
     else {
         return Err(StartError::Unsafe("there are none.".into()));
@@ -202,31 +206,26 @@ fn for_agent(
         let text = format!("{} is outside of its work folder.", folder.display());
         return Err(StartError::Unsafe(text));
     }
-    let temp = places.temp.as_deref().and_then(Path::to_str);
-    variables.push(("TMPDIR".into(), temp.unwrap_or("/tmp").into()));
+    variables.push(("TMPDIR".into(), SHORT_TEMP.into()));
     // The user may have set the same ones, for their own programs.
     let ours = agent_home.iter().flat_map(|home| home.variables.clone());
     for (name, value) in ours.chain(network.variables()) {
         variables.retain(|(other, _)| *other != name);
         variables.push((name, value));
     }
-    let access = if *may_write {
-        Change::Write
-    } else {
-        Change::Read
-    };
-    let mut sandbox = Sandbox::for_agent(bwrap, &places, access);
+    let mut sandbox = Sandbox::for_agent(bwrap, &places, *access);
     sandbox.go_to(&folder);
     Ok(sandbox)
 }
 
 impl Plan {
-    /// Puts the group with its limit around all of it.
-    pub fn enter_group(&mut self, mut group: Group) {
+    /// Puts the group with its limit around all of it, and says how to follow that.
+    pub fn enter_group(&mut self, mut group: Group) -> Counted {
         group.arguments.push(self.program.clone().into());
         group.arguments.append(&mut self.arguments);
         (self.program, self.arguments) = (group.program, group.arguments);
         self.variables.extend(group.variables);
+        group.counted
     }
 
     /// Puts the sandbox around the program, and tries it out until the deadline.
@@ -239,6 +238,7 @@ impl Plan {
         self.program = sandbox.show_program(&self.program);
         self.check(&|file| sandbox.sees(file), true)?;
         sandbox.try_out(deadline).map_err(StartError::NoSandbox)?;
+        self.has_sockets = sandbox.has_sockets();
         let (way_out, open) = way.unzip();
         if way_out.is_some() {
             let (name, value) = NO_LOGIN;

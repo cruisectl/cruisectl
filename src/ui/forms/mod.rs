@@ -11,6 +11,8 @@ pub mod merge;
 mod noted;
 pub mod open;
 pub mod posting;
+pub mod push;
+mod reader;
 pub mod review;
 pub mod settle;
 pub mod start;
@@ -26,12 +28,14 @@ use ratatui::layout::Rect;
 pub(super) use self::fields::SEND;
 use super::Cmd;
 use super::screens::detail::Tab;
+use super::screens::half_merge::SeenMerge;
 use super::screens::proof::Proven;
-use super::screens::{View, failure, proof};
+use super::screens::top_page::TopPage;
+use super::screens::{View, failure, half_merge, proof};
 use crate::domain::work::{WorkRequest, WorkView};
 use crate::domain::{
-    Check, CheckState, Content, Deed, Errand, ItemRef, LineRemark, PrId, ReviewDraft, ReviewTrip,
-    Run, RunIndex, RunState, Sha, Snapshot, StoryKey, Subject, newest,
+    AgentRequest, Check, CheckState, Content, Deed, Errand, ItemRef, LineRemark, PrId, ReviewDraft,
+    ReviewTrip, Run, RunIndex, RunState, Sha, Snapshot, StoryKey, Subject, ToPush, newest,
 };
 use crate::protocol::DraftRequest;
 
@@ -51,6 +55,8 @@ pub enum FormStep {
     /// Read this from GitHub, and again every 20 seconds as long as the form is
     /// open. [`Form::on_look`] gets the answers.
     Look(Subject),
+    /// The same, but at once: what is here is old. An answer that is on its way counts.
+    LookNow(Subject),
     /// Let the user change this text in an editor of their own.
     /// [`Form::on_text`] gets the new one.
     Edit(String),
@@ -62,6 +68,8 @@ pub enum FormStep {
     Draft(DraftRequest),
     /// Tell this to a work of an agent. The form closes once the engine has it.
     Tell(Box<WorkRequest>),
+    /// Ask this about an agent in a terminal. The form waits for the answer.
+    AskAgent(Box<AgentRequest>),
     /// Show the user these notes as one message for a terminal, and ask before it goes there.
     Give(Box<tell_session::Giving>),
     /// All that was written is among those notes now, so it closes without a question.
@@ -114,6 +122,11 @@ pub trait Form: Debug {
 
     /// What was read for [`FormStep::Look`].
     fn on_look(&mut self, _content: &Content) {}
+
+    /// What to ask about notes now that it has that. See [`FormStep::Draft`].
+    fn draft_after_look(&mut self) -> Option<DraftRequest> {
+        None
+    }
 
     /// What to read as soon as it opens. See [`FormStep::Look`].
     fn first_look(&self) -> Option<Subject> {
@@ -181,6 +194,9 @@ pub trait Form: Debug {
         false
     }
 
+    /// What a push would send by now, which the user has to see before their next key.
+    fn on_to_push(&mut self, _facts: &ToPush) {}
+
     /// Who has what it has sent.
     fn waits_for(&self) -> &'static str {
         "Waiting for GitHub."
@@ -202,6 +218,8 @@ pub trait Form: Debug {
 #[derive(Debug)]
 pub enum Opened {
     Form(Box<dyn Form>),
+    /// It is only read, and the keys of the program go on.
+    Page(Box<dyn TopPage>),
     /// Nothing has to be filled in. The engine still asks before it's done.
     Deed(Box<Errand>),
 }
@@ -215,6 +233,8 @@ pub struct Place {
     pub tab: Option<Tab>,
     /// The pull request that is shown or under the cursor.
     pub pr: Option<PrId>,
+    /// Set if the changes in front are those of a work folder, without a pull request.
+    pub folder: Option<review::SeenFolder>,
     /// The run under the cursor, by its ID.
     pub run: Option<u64>,
     /// The commit and the lines in the changes that are in front.
@@ -223,6 +243,9 @@ pub struct Place {
     pub said: Option<Box<text::Said>>,
     /// The proof under the cursor, if it opens.
     pub proof: Option<Box<Proven>>,
+    /// The merge that waits in the work folder of the work under the cursor, or what is left
+    /// of one.
+    pub merge: Option<Box<SeenMerge>>,
 }
 
 /// What a command is about. Each part belongs to one file.
@@ -235,6 +258,8 @@ pub enum Wanted {
     Text(PrId, text::Wish, Option<Box<text::Said>>),
     /// Also what is on the screen, if those are its changes.
     Review(PrId, review::Wish, Option<Box<review::Seen>>),
+    /// A note on what an agent has changed in its work folder.
+    FolderNote(review::SeenFolder, Option<Box<review::Seen>>),
     Merge(PrId, Option<Sha>),
     Start(start::Wish),
     /// The run that waits, and whether it may go on.
@@ -243,6 +268,7 @@ pub enum Wanted {
     Failure(u64),
     /// What shows that a criterion is met.
     Proof(Box<Proven>),
+    HalfMerge(Box<SeenMerge>),
     /// It isn't clear what the command is for. The text says what to do.
     Nothing(&'static str),
 }
@@ -258,8 +284,14 @@ pub fn wanted(cmd: Cmd, place: &Place, s: &Snapshot) -> Option<Wanted> {
     if let (Cmd::Open, Some(proof)) = (cmd, &place.proof) {
         return Some(Wanted::Proof(proof.clone()));
     }
+    if let (Cmd::Open, Some(merge)) = (cmd, &place.merge) {
+        return Some(Wanted::HalfMerge(merge.clone()));
+    }
     if let Some(wanted) = place.run.and_then(|id| for_run(cmd, id, place.tab, s)) {
         return Some(wanted);
+    }
+    if let (Cmd::Comment, Some(folder)) = (cmd, &place.folder) {
+        return Some(Wanted::FolderNote(folder.clone(), place.seen.clone()));
     }
     let pr = place.pr.clone()?;
     if let Some(wanted) = for_deployment(cmd, place, &pr, s) {
@@ -277,7 +309,13 @@ pub fn wanted(cmd: Cmd, place: &Place, s: &Snapshot) -> Option<Wanted> {
         (Cmd::Approve, Some(Tab::Review)) => text(text::Wish::Agree),
         (Cmd::Stop, Some(Tab::Review)) => text(text::Wish::Reject),
         (Cmd::Comment, Some(Tab::Review)) => text(text::Wish::Reply),
-        (Cmd::Comment, Some(Tab::Changes)) => review(review::Wish::Note),
+        // Whoever wants to say something can say it. Else what they type next runs as keys.
+        (Cmd::Comment, Some(Tab::Changes)) => {
+            match review::no_note(&pr, place.seen.as_deref(), s) {
+                Some(why) => Some(Wanted::Text(pr, text::Wish::Whole(why), None)),
+                None => review(review::Wish::Note),
+            }
+        }
         // Who looks at a run doesn't mean the code.
         (Cmd::Approve | Cmd::Stop, Some(Tab::Checks)) => Some(Wanted::Nothing(NO_DEPLOYMENT)),
         (Cmd::Approve, _) => review(review::Wish::Approve),
@@ -368,11 +406,13 @@ pub fn open(wanted: &Wanted, s: &Snapshot) -> Result<Opened, String> {
         Wanted::Open(story) => open::open(story.as_ref(), s),
         Wanted::Text(pr, wish, said) => text::open(pr, *wish, said.as_deref()),
         Wanted::Review(pr, wish, seen) => review::open(pr, *wish, seen.as_deref(), s),
+        Wanted::FolderNote(folder, seen) => review::open_in_folder(folder, seen.as_deref()),
         Wanted::Merge(pr, seen) => merge::open(pr, seen.as_ref(), s),
         Wanted::Start(wish) => start::open(wish, s),
         Wanted::Deploy(run, approve) => deploy::open(*run, *approve, s),
         Wanted::Failure(run) => failure::open(*run, s),
         Wanted::Proof(proven) => proof::open(proven),
+        Wanted::HalfMerge(seen) => Ok(half_merge::open(seen)),
         Wanted::Nothing(why) => Err((*why).into()),
     }
 }

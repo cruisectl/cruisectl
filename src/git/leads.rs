@@ -2,6 +2,7 @@
 //! they were before. It passes over the rest, often without a word, and then nobody hears of the
 //! commits there.
 
+use std::collections::HashSet;
 use std::io::{self, BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 
@@ -31,24 +32,19 @@ const LONGEST_REST: usize = 1024 * 1024;
 /// asked for by their ID, because `--all` and `--reflog` don't find them.
 pub(super) async fn check_leads(stand_in: &StandIn<'_>) -> Result<Vec<Commit>, GitError> {
     let data = stand_in.data().to_path_buf();
-    let put_away = on_disk(move || check_files(&data)).await?;
-    let damaged = |answer: &Output| GitError::Damaged {
-        path: stand_in.data().to_path_buf(),
-        why: failure(answer).to_string(),
-    };
-    let names = stand_in.call(["for-each-ref", "--format=%(objecttype)"]);
-    let answer = stand_in.answer(&names.long()).await?;
-    // It only warns about a name that it can't read.
-    if answer.code != Some(0) || !answer.errors.is_empty() {
-        return Err(damaged(&answer));
-    }
+    let put_away = on_disk(move || {
+        let place = check_files(&data, &["refs", "logs"])?;
+        put_away_in(&data, &place)
+    });
+    let put_away = put_away.await?;
+    names(stand_in, &[]).await?;
     let head = stand_in.call(["symbolic-ref", "--quiet", "HEAD"]);
     let answer = stand_in.answer(&head).await?;
     let is_detached = match answer.code {
         // A branch without a commit is fine. The others were looked at above.
         Some(0) => false,
         Some(1) => true,
-        _ => return Err(damaged(&answer)),
+        _ => return Err(damaged(stand_in, &answer)),
     };
     let head = is_detached.then_some(("HEAD", "HEAD"));
     let of_files = put_away
@@ -72,18 +68,58 @@ pub(super) async fn check_leads(stand_in: &StandIn<'_>) -> Result<Vec<Commit>, G
     Ok(put_away.into_iter().map(|(_, commit)| commit).collect())
 }
 
-/// Returns which of [`PUT_AWAY`] are there, with their commits.
-fn check_files(data: &Path) -> Result<Vec<(&'static str, Commit)>, GitError> {
-    let damaged = |path: &Path, why: String| GitError::Damaged {
-        path: data.join(path),
-        why,
-    };
+/// The commits with a name in this folder of `refs`, each once. Fails if Git would pass over
+/// anything there, or if a name leads to something else.
+pub(super) async fn names_below(
+    stand_in: &StandIn<'_>,
+    start: &'static str,
+) -> Result<HashSet<Commit>, GitError> {
+    let data = stand_in.data().to_path_buf();
+    on_disk(move || check_files(&data, &[start]).map(drop)).await?;
+    let names = names(stand_in, &[start]).await?;
+    let commits = names.lines().map(|line| {
+        let commit = line.strip_prefix("commit ").and_then(Commit::parse);
+        commit.ok_or_else(|| GitError::Damaged {
+            path: stand_in.data().join(start),
+            why: "a name in it leads to no commit".to_string(),
+        })
+    });
+    commits.collect()
+}
+
+/// The kind and the ID of all that has a name, or a name below `start`.
+async fn names(stand_in: &StandIn<'_>, start: &[&str]) -> Result<String, GitError> {
+    let words = ["for-each-ref", "--format=%(objecttype) %(objectname)"];
+    let names = stand_in.words(&[&words[..], start].concat());
+    let answer = stand_in.answer(&names.long()).await?;
+    // It only warns about a name that it can't read.
+    if answer.code != Some(0) || !answer.errors.is_empty() {
+        return Err(damaged(stand_in, &answer));
+    }
+    Ok(String::from_utf8_lossy(&answer.text).into_owned())
+}
+
+fn damaged(stand_in: &StandIn<'_>, answer: &Output) -> GitError {
+    GitError::Damaged {
+        path: stand_in.data().to_path_buf(),
+        why: failure(answer).to_string(),
+    }
+}
+
+fn damaged_file(data: &Path, path: &Path, why: String) -> GitError {
+    let path = data.join(path);
+    GitError::Damaged { path, why }
+}
+
+/// Fails if anything in these folders can't be read, or what else Git needs for names.
+fn check_files(data: &Path, starts: &[&str]) -> Result<Place, GitError> {
+    let damaged = |path: &Path, why: String| damaged_file(data, path, why);
     let failed = |path: &Path, error: &io::Error| damaged(path, error.kind().to_string());
     let place = Place::open(data).map_err(|error| failed(Path::new(""), &error))?;
     let mut files = vec![PathBuf::from("HEAD")];
     let packed = Path::new("packed-refs");
     files.extend(place.has(packed).then(|| packed.to_path_buf()));
-    for start in ["refs", "logs"].map(Path::new) {
+    for start in starts.iter().map(Path::new) {
         let inside = match place.below(start) {
             Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
             inside => inside.map_err(|error| failed(start, &error))?,
@@ -112,6 +148,13 @@ fn check_files(data: &Path) -> Result<Vec<(&'static str, Commit)>, GitError> {
             return Err(damaged(&path, "a line in it has no commits".to_string()));
         }
     }
+    Ok(place)
+}
+
+/// Returns which of [`PUT_AWAY`] are there, with their commits.
+fn put_away_in(data: &Path, place: &Place) -> Result<Vec<(&'static str, Commit)>, GitError> {
+    let damaged = |path: &Path, why: String| damaged_file(data, path, why);
+    let failed = |path: &Path, error: &io::Error| damaged(path, error.kind().to_string());
     let mut put_away = Vec::new();
     for name in PUT_AWAY {
         let path = Path::new(name);

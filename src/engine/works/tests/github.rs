@@ -137,6 +137,14 @@ impl GitHub for World {
         Ok(!truth.plan.people.strangers.contains(&person.id))
     }
 
+    async fn pr_commits(&self, _: &PrId) -> Result<PrCommits, PortError> {
+        self.connected().await?;
+        let mut truth = self.truth();
+        truth.commit_looks += 1;
+        let commits = truth.plan.commits.clone();
+        commits.ok_or_else(|| PortError::Refused("GitHub doesn't show it.".into()))
+    }
+
     async fn pr_texts(&self, pr: &PrId) -> Result<PrTexts, PortError> {
         self.connected().await?;
         let mut truth = self.truth();
@@ -302,6 +310,15 @@ impl LoopHands for World {
             self.truth().requests.push(request);
             self.truth().efforts.push(*effort);
         }
+        if let LoopDeed::Describe { pr, around, .. } = deed {
+            let mut truth = self.truth();
+            if let Some((from, to)) = truth.plan.late_edit.take() {
+                truth.edit(pr, from, to);
+            }
+            if around.is_some() && std::mem::take(&mut truth.plan.loses_words) {
+                return Err(PortError::NoAnswer("The connection broke off.".into()));
+            }
+        }
         let made = self.truth().make(me, deed);
         self.point().await;
         if self.loses_answer() {
@@ -347,6 +364,32 @@ impl Truth {
         prs.find(|pr| pr.id == *id).expect("a pull request")
     }
 
+    /// The only pull request, if a test begins after its opening.
+    pub fn was_opened(&mut self) {
+        self.prs = vec![FakePr {
+            id: PrId {
+                repo: "shop/pay".into(),
+                number: 1,
+            },
+            by: ME.into(),
+            branch: String::new(),
+            title: String::new(),
+            state: State::Open,
+            body: String::new(),
+            part: None,
+            asked: Vec::new(),
+            is_edited: false,
+        }];
+    }
+
+    /// Somebody changes the description.
+    pub fn edit(&mut self, id: &PrId, from: &str, to: &str) {
+        let pr = self.pr(id);
+        assert!(pr.body.contains(from), "{}", pr.body);
+        pr.body = pr.body.replace(from, to);
+        pr.is_edited = true;
+    }
+
     /// GitHub starts the check for titles.
     fn check_title(&mut self, title: &str) {
         if self.plan.title_check.is_some() {
@@ -371,7 +414,13 @@ impl Truth {
 
     fn make(&mut self, me: &str, deed: &LoopDeed) -> Made {
         let is_new = match deed {
-            LoopDeed::Describe { pr, part, .. } => self.pr(pr).part.as_ref() != Some(part),
+            LoopDeed::Describe {
+                pr, part, around, ..
+            } => {
+                let pr = self.pr(pr);
+                let is_old = is_around_old(&pr.body, part, around.as_ref());
+                pr.part.as_ref() != Some(part) || is_old
+            }
             _ => true,
         };
         let done = match deed {
@@ -410,12 +459,17 @@ impl Truth {
                 self.check_title(title);
                 return Made::Opened(id);
             }
-            LoopDeed::Describe { pr, part, was } => {
+            LoopDeed::Describe {
+                pr,
+                part,
+                was,
+                around,
+            } => {
                 let pr = self.pr(pr);
                 let now = pr.part.as_deref().map_or(PartHash(None), part_hash);
                 assert_eq!(now, *was, "somebody else changed it");
                 // The body can be one that a test has written.
-                if let Ok(body) = replace_part(&pr.body, part) {
+                if let Ok(body) = describe_anew(&pr.body, part, around.as_ref()) {
                     pr.body = body;
                 }
                 pr.part = Some(part.clone());
@@ -456,7 +510,7 @@ impl Truth {
             let is_theirs = now != was || is_sent;
             return (now != title && is_theirs).then_some("The title isn't ours any more.");
         }
-        let LoopDeed::Describe { pr, was, part } = deed else {
+        let LoopDeed::Describe { pr, was, part, .. } = deed else {
             return None;
         };
         if !self.plan.has_editors {
@@ -473,7 +527,7 @@ impl Truth {
         }
         // As the real one, it doesn't say that something wasn't made if a person can have
         // changed it since.
-        if let LoopDeed::Describe { pr, part, was } = deed {
+        if let LoopDeed::Describe { pr, part, was, .. } = deed {
             let is_edited = self.pr(pr).is_edited && sent.since.is_some();
             let now = self.pr(pr).part.clone();
             let hash = now.as_deref().map_or(PartHash(None), part_hash);
@@ -504,7 +558,13 @@ impl Truth {
                     Sought::Made(Made::Opened(pr.id.clone()))
                 });
             }
-            LoopDeed::Describe { pr, part, .. } => self.pr(pr).part.as_ref() == Some(part),
+            LoopDeed::Describe {
+                pr, part, around, ..
+            } => {
+                let pr = self.pr(pr);
+                let is_old = is_around_old(&pr.body, part, around.as_ref());
+                pr.part.as_ref() == Some(part) && !is_old
+            }
             // As the real one, it can't say that nothing is on its way.
             LoopDeed::AskCopilot { pr, .. } => {
                 let is_ours = |by: &String| by == me || sent.earlier.contains(by);

@@ -2,33 +2,33 @@
 source: tests/ui/work_copilot.rs
 expression: ui.text()
 ---
-[My work 6] Board                                                            Sprint 42, 4 days left
+ My work / PAY-155  Cache customer lookup                                   To Do   5 more need you
+ 1 Overview   2 Story  [3 Agent]  4 Changes   5 Review   6 Checks
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- PAY-155  Cache customer lookup                                                               To Do
- 1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
-
  claude   ? asks you   9m   shop/billing-api
 
  It's unclear whether Copilot was asked for a review. Look at the pull request. You can go on to
  look again, have it asked once more, or go on without it.
-                    ┌ Please confirm ──────────────────────────────────────────┐
- Story         Refun│ It's unclear whether Copilot was asked for a review.     │
- Step          askin│ Look at the pull request. You can go on to look again,   │
- Branch        feat/│ have it asked once more, or go on without it.            │
- Work folder   /home│                                                          │
- Copilot       asked│ Ask Copilot for a review again?                          │
-                    │ If it is still at it or has reviewed the newest commit,  │
- Last tests  27m ago│ nothing is sent. Otherwise, also if its review is        │
- Command       just │ unclear, it is asked again, and that can cost money.     │
- Result        ✗ fai│                                                          │
- ! It wanted to reac│ y Yes   n No                                             │
-                    └──────────────────────────────────────────────────────────┘
- │ test refund ... FAILED
- │ error: no route to host
 
- Steps  the newest first
- ! testing   30m ago   3m 2s   $0.20
-   │ the tests failed
-                                                                                         1-22 of 28
+   r  Ask Copilot
+   a  Go on
+   A  Go on without Copilot
+   C  Answer it
+   t  Take over by hand
+   x  Drop it
+
+ Story         Refund a part
+━ Please confirm ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ? It's unclear whether Copilot was asked for a review. Look at the pull request. You can
+   go on to look again, have it asked once more, or go on without it.
+
+   Ask Copilot for a review again?
+   If it is still at it or has reviewed the newest commit, nothing is sent. Otherwise,
+   also if its review is unclear, it is asked again, and that can cost money.
+
+ ❯ Not now                                                                              n
+   Ask Copilot                                                                          y
+
+ Up Down Move   Enter Choose   Esc Not now
 
                                                                                     synced just now

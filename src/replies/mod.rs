@@ -1,5 +1,6 @@
 //! Prepares an answer to each comment of a colleague that waits for the author of a pull
-//! request: a draft reply, or what to change. Nothing here saves, sends or reads a clock.
+//! request: a draft reply, or what to change. If an agent makes that change, it is told here
+//! what to do, and the reply is written after it. Nothing here saves, sends or reads a clock.
 //!
 //! 1. Read what was said right before, and give it to [`replies_question`]. [`NoQuestion`]
 //!    says why there is nothing to ask. Give the job of a question to
@@ -7,20 +8,34 @@
 //! 2. Give a checked answer to [`read_replies`], with the [`Asked`] of the same question.
 //! 3. Before a proposal is used, ask [`Proposal::fits`](crate::domain::replies::Proposal::fits). Somebody may have written since.
 //!
-//! The AI gets only what is on GitHub already, so a draft can't tell anything else.
+//! For these drafts, the AI gets only what is on GitHub already, so they can't tell anything
+//! else.
+//!
+//! For a change:
+//! 1. Give an agent the [`fix_order`] for one thread, in a folder with the files of the pull
+//!    request, and its answer to [`read_fix`].
+//! 2. Ask an AI the [`fixed_question`] for the reply, and give the answer to [`read_fixed`]. It
+//!    gets the lines of the fix, which are only on this computer so far. So the reply can tell
+//!    what is in them, and has to wait until the user has taken the fix over.
 
 mod answer;
+mod fix;
+mod fixed;
 mod job;
 mod material;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 use crate::ai::Job;
 use crate::domain::replies::{AskedThread, Replies, ReplyGap};
 use crate::domain::{Person, Talk};
 
 pub use answer::{BadReplies, read_replies};
+pub use fix::{BadFix, FixOrder, FixSaid, ToFix, fix_order, read_fix};
+pub use fixed::{
+    AskedFixed, FixedQuestion, FixedReply, NoFixedQuestion, OfFix, fixed_question, read_fixed,
+};
 pub use job::replies_question;
 
 /// What an AI gets to answer the comments.

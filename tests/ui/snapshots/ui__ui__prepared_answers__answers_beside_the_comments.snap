@@ -1,0 +1,49 @@
+---
+source: tests/ui/prepared_answers.rs
+expression: ui.text()
+---
+ My work / PAY-139  Rename export columns                        In Review   DEMO   5 more need you
+ 1 Overview   2 Story   3 Agent   4 Changes  [5 Review]  6 Checks
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ #85 Rename export columns   open
+
+❯Reviewers
+ ○ Jonas   waiting   50m
+
+ Answers from Claude Code  2h ago, only you see this
+ They stand below the comments. An AI wrote them and changed no code for them. They can be wrong.
+
+ Open  2
+ ▾ src/export.rs:52
+   51   51       let header = [
+   52      -         "customer",
+        52 +         "customer_ref",
+   Jonas   8m
+   Finance imports the old name. Can we keep both until March?
+   Suggested change
+   52      -         "customer_ref",
+        52 +         "customer",
+        53 +         "customer_ref",
+   AI draft
+   │ Both names stay until March.
+
+ ▾ tests/export.rs:12   outdated
+   12   12       let header = export_header();
+   Lena   5m
+   A shorter test name would be easier to read.
+   The AI would change the code
+   │ Name the test after what it checks.
+
+ Answered  2
+ ▸ General   Lena   40m   Does the API use the new name already?
+ ▸ General   Alex (you)   30m   Yes, since the last release.
+
+
+
+
+
+
+
+
+
+ Esc Back   c Comment   e Edit   o Browser   m Move   / Search   Tab Next tab   Space Menu   ? Keys

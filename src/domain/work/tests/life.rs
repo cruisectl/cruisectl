@@ -8,6 +8,7 @@ use super::github::random_facts;
 use super::ledger::Ledger;
 use super::promises::{Tally, assert_promises};
 use super::support::*;
+use super::tidy_up_tests::new_tidy_up;
 use super::world::World;
 use crate::domain::work::*;
 
@@ -39,19 +40,26 @@ impl Life {
             }
         };
         // Few lives get far by themselves, so half of them start later.
-        let work = if random.bool() {
+        let new = if random.u8(..4) == 0 {
+            new_tidy_up()
+        } else {
             queued()
+        };
+        let work = if random.bool() {
+            new
         } else {
             // Some have few rounds left, or none.
             let round = random.u8(..=ROUNDS);
             Work {
                 round,
-                ..checking(queued())
+                ..checking(new)
             }
         };
+        let mut world = World::of(&work);
+        world.has_app = random.bool();
         Self {
             random,
-            world: World::of(&work),
+            world,
             rules,
             work,
             order: None,
@@ -266,8 +274,8 @@ impl Life {
                         self.ledger.worked_by_hand(&self.work, &self.world);
                     }
                 }
-                if let Wish::HandBack(tree) = &mut wish {
-                    tree.clone_from(&self.world.folder);
+                if let Wish::HandBack(back) = &mut wish {
+                    *back = self.world.given_back();
                 }
                 Event::User(wish)
             }
@@ -395,7 +403,7 @@ impl Life {
     fn helpful_event(&mut self) -> Event {
         let work = &self.work;
         match (&work.hold, work.phase) {
-            (Some(Hold::TakenOver), _) => Event::User(Wish::HandBack(self.world.folder.clone())),
+            (Some(Hold::TakenOver), _) => Event::User(Wish::HandBack(self.world.given_back())),
             (Some(Hold::Weakened(ids)), _) => {
                 self.world.weak.clear();
                 Event::User(Wish::Accept(ids.clone()))

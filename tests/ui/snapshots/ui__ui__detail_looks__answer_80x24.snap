@@ -2,12 +2,12 @@
 source: tests/ui/detail_looks.rs
 expression: ui.text()
 ---
-[My work 6] Board                                 DEMO   Sprint 42, 4 days left
+ My work / PAY-139  Rename export columns    In Review   DEMO   5 more need you
 ────────────────────────────────────────────────────────────────────────────────
  Answer Jonas in src/export.rs:52
  Jonas: Finance imports the old name. Can we keep both until March?
 
- Until March, then the old name goes.
+ ❯ Until March, then the old name goes.
 
 
 
@@ -22,7 +22,7 @@ expression: ui.text()
 
 
 
-
- Ctrl+s Send   Ctrl+e Editor   Esc Cancel
+   Send   Ctrl+s or F2
+ Ctrl+s Send   Tab Next   Ctrl+e Editor   Esc Cancel
 
                                                                 synced just now

@@ -6,6 +6,7 @@ use cruisectl::protocol::ActionOutcome;
 
 use super::detail_support::*;
 use super::support::*;
+use super::works_support::question;
 use super::works_support::*;
 
 const TEXT: &str = "Finance imports the old name";
@@ -34,16 +35,7 @@ fn jonas(all: &mut [Thread]) -> &mut Remark {
 
 /// The words of the question, without the page behind it.
 fn words(ui: &Ui) -> String {
-    let lines = ui.lines();
-    let inside = lines.iter().filter_map(|line| {
-        let (start, _) = line.rsplit_once('│')?;
-        Some(start.split_once('│')?.1.replace('│', " "))
-    });
-    let words = inside.flat_map(|line| {
-        let words = line.split_whitespace().map(str::to_owned);
-        words.collect::<Vec<_>>()
-    });
-    words.collect::<Vec<_>>().join(" ")
+    question(ui).replace("│ ", "")
 }
 
 fn picked(ui: &mut Ui, keys: &str) -> Picked {
@@ -97,7 +89,7 @@ fn a_comment_can_be_given_with_the_mouse_alone() {
     let mut ui = review(with_work(|_| {}), |_| {});
     ui.click("Give to agent");
     assert!(ui.shows("Give this comment to the agent?"), "{}", ui.text());
-    let effects = ui.click("y Yes");
+    let effects = ui.click("Give to the agent");
     assert_eq!(asked_for(&effects).len(), 1);
 }
 

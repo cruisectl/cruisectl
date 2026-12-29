@@ -8,7 +8,7 @@ use super::typing::leave_signals_to_ui;
 use super::{Context, Next};
 use crate::config::{Config, ConfigProblem, explain};
 use crate::files::is_missing;
-use crate::ui::app::{App, Effect, Leaving};
+use crate::ui::app::{App, Effect, FirstSetup, Leaving, SettingsCheck};
 use crate::ui::editor::Editor;
 use crate::ui::inbox::{Receiver, Sender, channel};
 use crate::ui::keeper::{self, Keeper};
@@ -38,6 +38,7 @@ pub(super) fn start(context: &mut Context, demo: bool) -> Result<Next, String> {
             None => return Ok(Next::Demo),
         };
     }
+    let is_first = !demo && is_first_window(context.follows_first_setup, &context.paths.database);
     terminal::end_on_panic(context.paths);
     let (sender, inputs) = channel();
     let link = open_link(context, demo, sender.clone())?;
@@ -47,21 +48,25 @@ pub(super) fn start(context: &mut Context, demo: bool) -> Result<Next, String> {
         settings.config.leave_terminal.as_deref(),
         terminal::is_in_zellij(),
     );
+    let first_setup = first_setup(is_first, &settings.config);
     let warnings = settings.config.warnings.into_iter().chain(wrong).collect();
     let panes = keeper::file_in(&context.paths.data_dir);
     let kept = keeper::read(&panes);
     let keeper = Keeper::start(panes, sender.clone());
+    let check = check_of(context);
     let app = App::new(settings.keymap)
         .for_demo(demo)
         .with_flags(&context.flags)
         .with_site(settings.site)
         .with_mouse(settings.config.mouse)
+        .with_settings_file((!demo).then(|| context.paths.config_file.clone()), check)
         .with_folders(folders, home())
         .with_folder(std::env::current_dir().unwrap_or_else(|_| home()))
         .with_demo_template(settings.config.demo_template)
         .with_way_out(way_out)
         .with_warnings(warnings)
-        .with_kept_panes(kept.as_deref());
+        .with_kept_panes(kept.as_deref())
+        .with_first_setup(first_setup);
     leave_signals_to_ui();
     let editor = Editor::of_user(context.paths, |name| std::env::var_os(name));
     let on_effect = |effect| match effect {
@@ -74,6 +79,23 @@ pub(super) fn start(context: &mut Context, demo: bool) -> Result<Next, String> {
     let leaving = result
         .map_err(|error| format!("Could not use this terminal: {}. Try again.", error.kind()))?;
     Ok(after(leaving, inputs))
+}
+
+/// Whether nobody has seen stories in this profile yet, as far as that is known. Whoever
+/// stopped the first setup halfway has a board, but no engine has run yet. Ask before it starts.
+fn is_first_window(follows_first_setup: bool, database: &Path) -> bool {
+    follows_first_setup || is_missing(database)
+}
+
+/// What the UI has to know for its tip. Without a board or issues there is nothing to do yet.
+fn first_setup(is_first: bool, config: &Config) -> Option<FirstSetup> {
+    let has_agents = config.repos.iter().any(|repo| !repo.agents.is_empty());
+    let has_board = config
+        .jira
+        .as_ref()
+        .is_some_and(|jira| jira.board.is_some());
+    let has_stories = has_board || config.issues.is_some();
+    (is_first && has_stories).then_some(FirstSetup { has_agents })
 }
 
 /// What comes once the UI has closed.
@@ -173,6 +195,14 @@ pub(super) struct Settings {
     /// The host name of Jira.
     pub site: Option<String>,
     pub config: Config,
+}
+
+/// For the user's own changes while the window is open.
+fn check_of(context: &Context) -> SettingsCheck {
+    let file = context.paths.config_file.clone();
+    let home = context.home.map(Path::to_path_buf);
+    let flags = context.flags.clone();
+    Box::new(move || read_settings(&file, home.as_deref(), &flags).map(|_| ()))
 }
 
 /// Checks all the settings, also those that the UI doesn't need. Without a file,
@@ -305,6 +335,40 @@ mod tests {
         let expected = format!("Saving your panes and tabs...\r{ERASE_LINE}");
         assert_eq!(String::from_utf8(output).expect("text"), expected);
         assert!(terminal::ends_on_ctrl_c(), "nobody has to wait");
+    }
+
+    #[test]
+    fn the_ui_hears_of_the_first_setup_and_its_agents() {
+        let folder = tempfile::tempdir().expect("temp dir");
+        for (agents, has_agents) in [("", false), ("\"claude\"", true)] {
+            let path = folder.path().display();
+            let repo = format!("[[repos]]\npath = \"{path}\"\nagents = [{agents}]\n");
+            let jira = "[jira]\nsite = \"a.atlassian.net\"\nemail = \"a@example.com\"\n";
+            for (source, has_stories) in [
+                (format!("{jira}board = 7\n"), true),
+                ("[issues]\nrepos = [\"shop/pay\"]\n".into(), true),
+                (jira.into(), false),
+                (String::new(), false),
+            ] {
+                let config = Config::parse(&format!("{source}{repo}"), None);
+                let config = config.expect("valid settings");
+                let setup = has_stories.then_some(FirstSetup { has_agents });
+                assert_eq!(first_setup(true, &config), setup, "{source}");
+                assert_eq!(first_setup(false, &config), None);
+            }
+        }
+    }
+
+    /// Such as after a setup that ended with the board, or without opening the work.
+    #[test]
+    fn a_window_is_the_first_until_an_engine_has_run() {
+        let folder = tempfile::tempdir().expect("temp dir");
+        let database = folder.path().join("cruisectl.db");
+        assert!(is_first_window(false, &database));
+        std::fs::write(&database, "").expect("write");
+        assert!(!is_first_window(false, &database));
+        // The setup can bring the first stories later.
+        assert!(is_first_window(true, &database));
     }
 
     #[test]

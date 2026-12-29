@@ -4,7 +4,7 @@ use tokio::sync::OwnedMutexGuard;
 use uuid::Uuid;
 
 use super::desk::{EditEntry, Words};
-use super::{Account, Engine, GONE, Typed};
+use super::{Account, Engine, Typed, gone};
 use crate::domain::StoryAnswer;
 use crate::engine::state::State;
 use crate::story_draft::{EditState, StoryEdit};
@@ -31,6 +31,7 @@ impl Engine {
         match self.take_typed(account, id, typed).await {
             Ok(kept) => StoryAnswer::Kept {
                 id: kept.edit.id,
+                version: kept.edit.version,
                 remarks: Vec::new(),
                 moved: kept.moved,
             },
@@ -52,7 +53,7 @@ impl Engine {
             None => None,
         };
         let taken = self.lock().take_typed(account, id, typed);
-        let taken = taken.ok_or_else(|| (id, GONE.to_string()))?;
+        let taken = taken.ok_or_else(|| (id, gone(account)))?;
         let Taken { edit, moved, turn } = taken;
         // The turn of a new edit, which nobody else knows.
         let turn = turn.or(guard);

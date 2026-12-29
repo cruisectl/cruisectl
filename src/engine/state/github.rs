@@ -52,7 +52,11 @@ impl State {
         let keys = stories.iter().map(|story| story.key.clone());
         let keys = LinkStories::of(self.service(), keys);
         let prs = self.github.shown_prs().into_iter();
-        prs.map(|pr| self.links.linked(pr, &keys)).collect()
+        let linked = prs.map(|pr| {
+            let own = self.own_story(&pr.id);
+            self.links.linked_with(pr, &keys, own)
+        });
+        linked.collect()
     }
 
     fn loaded_repos(&mut self) -> Vec<Repo> {
@@ -97,6 +101,7 @@ impl State {
         if is_new || self.trouble.is_in(Source::SavedPrs) {
             self.save_github();
         }
+        self.move_folder_notes();
         self.settle_turns(&doubtful);
     }
 

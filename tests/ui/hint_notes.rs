@@ -42,13 +42,14 @@ fn note(body: &str) -> LineRemark {
 
 fn draft(lines: Vec<LineRemark>) -> ReviewDraft {
     ReviewDraft {
-        pr: pr_id(88),
+        of: pr_id(88).into(),
         head: head(),
         verdict: None,
         body: String::new(),
         lines,
         lost: Vec::new(),
         given: Vec::new(),
+        folder: None,
         at: now(),
     }
 }
@@ -57,7 +58,7 @@ fn draft(lines: Vec<LineRemark>) -> ReviewDraft {
 fn form(ui: &mut Ui, notes: Option<ReviewDraft>) {
     let effects = ui.keys("c");
     let (ask, request) = asks(&effects);
-    assert_eq!(request, DraftRequest::Read(pr_id(88)));
+    assert_eq!(request, DraftRequest::Read(pr_id(88).into()));
     answers(ui, ask, notes);
 }
 
@@ -66,12 +67,13 @@ fn saved(effects: &[Effect]) -> (Option<LineRemark>, Option<LineRemark>) {
     assert_eq!(effects.len(), 1, "{effects:?}");
     match asks(effects).1 {
         DraftRequest::Note {
-            pr,
+            of,
             head: at,
             was,
             now,
+            ..
         } => {
-            assert_eq!((pr, at), (pr_id(88), head()));
+            assert_eq!((of, at), (pr_id(88).into(), head()));
             (was.map(|note| *note), now.map(|note| *note))
         }
         other => panic!("a note, not {other:?}"),
@@ -294,7 +296,7 @@ fn a_hint_about_an_older_commit_finds_its_line_or_says_so() {
         ui.click(at);
         assert!(!ui.hints().contains("c Note"), "{}", ui.text());
         assert_eq!(ui.keys("c"), []);
-        assert_eq!(ui.bottom().trim(), GONE);
+        shows(&ui, &["Comment on #88", GONE]);
     }
 }
 
@@ -541,6 +543,28 @@ fn a_hint_can_be_put_away_and_brought_back() {
     assert!(!back.is_away);
 }
 
+/// The same key again brings it back. It must not put the next one away.
+#[test]
+fn the_cursor_stays_on_a_hint_that_was_put_away() {
+    let mut now = hints();
+    let mut ui = theirs(|_| {});
+    // Its last row in the list.
+    ui.click(WORDS);
+    let (ask, put) = wish(&ui.keys("x"));
+    now.said.places[0].is_away = true;
+    answer(&mut ui, ask, StoryAnswer::Done(String::new()));
+    ui.read_changed(knows(&now));
+
+    assert!(
+        cursor(&ui).contains(&format!("Put away: {AT}")),
+        "{}",
+        ui.text()
+    );
+    let (_, back) = wish(&ui.keys("x"));
+    assert_eq!(back.place.at, put.place.at);
+    assert!(!back.is_away);
+}
+
 /// It doesn't show then.
 #[test]
 fn a_hint_behind_the_help_stays() {
@@ -549,8 +573,9 @@ fn a_hint_behind_the_help_stays() {
     ui.keys("?");
     assert!(!ui.shows(WORDS), "{}", ui.text());
     assert_eq!(ui.keys("x"), []);
-    ui.right_click("Show what was done");
-    assert!(!ui.shows("Put the hint away"), "{}", ui.text());
+    let before = ui.text();
+    ui.right_click("Half a page down");
+    assert_eq!(ui.text(), before);
 }
 
 #[test]
@@ -562,7 +587,7 @@ fn a_right_click_makes_a_note_and_puts_away() {
     let mut ui = theirs(|_| {});
     ui.right_click(AT);
     let effects = ui.click("Note (c)");
-    assert_eq!(asks(&effects).1, DraftRequest::Read(pr_id(88)));
+    assert_eq!(asks(&effects).1, DraftRequest::Read(pr_id(88).into()));
     shows(&ui, &["Note on"]);
 }
 
@@ -573,7 +598,7 @@ fn only_a_hint_goes_away() {
     ui.click(ALERT);
     assert!(!ui.hints().contains("Put away"), "{}", ui.text());
     let effects = ui.keys("x");
-    assert_eq!(asks(&effects).1, DraftRequest::Read(pr_id(88)));
+    assert_eq!(asks(&effects).1, DraftRequest::Read(pr_id(88).into()));
     shows(&ui, &["Verdict"]);
 }
 

@@ -12,17 +12,17 @@ expression: ui.text()
 
 
 
-          ┌ Please confirm ──────────────────────────────────────────┐
-          │ Question 2?                                              │
-          │ ! Press y, n or u.                                       │
-          │ y Yes   n No   u Skip                                    │
-          └──────────────────────────────────────────────────────────┘
 
 
 
 
+━ Please confirm ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ? Question 2?
+ ! Press n, y, u or Enter.
+ ❯ Not now                                                                    n
+   Undo                                                                       y
+   Skip                                                                       u
 
-
-
+ Up Down Move   Enter Choose   Esc Not now
 
                                                                 synced just now

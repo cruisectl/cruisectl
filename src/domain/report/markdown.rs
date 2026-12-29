@@ -10,15 +10,7 @@ use crate::domain::{closes_nothing, work_time};
 
 /// All that is missing in the report is named, whoever gets it.
 pub fn markdown(page: &Page, detail: Detail, zone: &TimeZone) -> String {
-    let mut blocks = vec![match page.span {
-        Span::Whole { first, last } => format!("# {first} to {last}"),
-        Span::Day(day) => format!("# {day}"),
-    }];
-    let gaps = gaps(page, detail);
-    if !gaps.is_empty() {
-        blocks.push("Not everything could be read:".into());
-        blocks.push(list(gaps.iter().map(|gap| escaped(gap))));
-    }
+    let mut blocks = top(page, detail);
     let stories = page.stories.iter().filter(|part| !part.is_empty(detail));
     let before = blocks.len();
     for part in stories {
@@ -28,6 +20,20 @@ pub fn markdown(page: &Page, detail: Detail, zone: &TimeZone) -> String {
         blocks.push(page.nothing(detail).into());
     }
     blocks.join("\n\n") + "\n"
+}
+
+/// The days, and what could not be read.
+pub(super) fn top(page: &Page, detail: Detail) -> Vec<String> {
+    let mut blocks = vec![match page.span {
+        Span::Whole { first, last } => format!("# {first} to {last}"),
+        Span::Day(day) => format!("# {day}"),
+    }];
+    let gaps = gaps(page, detail);
+    if !gaps.is_empty() {
+        blocks.push("Not everything could be read:".into());
+        blocks.push(list(gaps.iter().map(|gap| escaped(gap))));
+    }
+    blocks
 }
 
 struct Writer<'a> {
@@ -62,16 +68,22 @@ impl Writer<'_> {
         if part.hours.is_empty() {
             return None;
         }
-        let typed = part.hours.iter();
-        let typed = typed.filter(|hours| hours.source == HoursSource::Typed);
-        let typed = sum(typed.map(|hours| hours.minutes));
         let time = work_time(part.minutes());
-        Some(match (self.detail, typed) {
-            (Detail::ForClient, _) | (_, 0) => format!("Time: {time}"),
-            (Detail::All, typed) => {
-                let typed = work_time(typed);
-                format!("Time: {time} ({typed} of it not logged in Jira)")
+        let mut notes = Vec::new();
+        for (source, what) in [
+            (HoursSource::Typed, "not logged in Jira"),
+            (HoursSource::Unclear, "unclear whether Jira has it"),
+        ] {
+            let hours = part.hours.iter().filter(|hours| hours.source == source);
+            let minutes = sum(hours.map(|hours| hours.minutes));
+            if minutes > 0 && self.detail == Detail::All {
+                notes.push(format!("{} of it {what}", work_time(minutes)));
             }
+        }
+        Some(if notes.is_empty() {
+            format!("Time: {time}")
+        } else {
+            format!("Time: {time} ({})", notes.join(", "))
         })
     }
 
@@ -120,7 +132,7 @@ fn list(entries: impl IntoIterator<Item = String>) -> String {
     entries.collect::<Vec<_>>().join("\n")
 }
 
-fn linked(text: &str, address: Option<&str>) -> String {
+pub(super) fn linked(text: &str, address: Option<&str>) -> String {
     let text = escaped(text);
     address.map_or_else(|| text.clone(), |address| format!("[{text}]({address})"))
 }
@@ -134,11 +146,24 @@ fn after(what: &str, title: &str) -> String {
     format!(": {}", escaped(title))
 }
 
-/// One line of text that stays only text, also for readers that know more than plain
-/// Markdown, such as formulas and footnotes. On GitHub it calls nobody, closes no issue and
-/// links to no address, but the number of an issue or a pull request still becomes a link.
-fn escaped(line: &str) -> String {
+/// The same as [`only_text`], for GitHub: there it calls nobody and closes no issue either,
+/// but the number of an issue or a pull request still becomes a link.
+pub(super) fn escaped(line: &str) -> String {
     let line = closes_nothing(line);
+    let mut quiet = String::with_capacity(line.len());
+    for (at, c) in line.char_indices() {
+        quiet.push(c);
+        // Nothing else keeps GitHub from telling somebody of that name.
+        if c == '@' && line[at + 1..].starts_with(|next: char| !next.is_whitespace()) {
+            quiet.push(' ');
+        }
+    }
+    only_text(&quiet)
+}
+
+/// One line of text that stays only text, also for readers that know more than plain
+/// Markdown, such as formulas and footnotes. It links to no address.
+pub(in crate::domain) fn only_text(line: &str) -> String {
     let digits = line.trim_start_matches(|c: char| c.is_ascii_digit());
     let digits = line.len() - digits.len();
     let mut out = String::with_capacity(line.len());
@@ -159,10 +184,6 @@ fn escaped(line: &str) -> String {
             out.push('\\');
         }
         out.push(c);
-        // Nothing else keeps GitHub from telling somebody of that name.
-        if c == '@' && rest[1..].starts_with(|next: char| !next.is_whitespace()) {
-            out.push(' ');
-        }
         before = c;
     }
     out

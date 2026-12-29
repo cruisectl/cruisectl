@@ -5,7 +5,9 @@ use std::collections::BTreeMap;
 use serde_json::{Value, json};
 
 use super::Texts;
-use crate::domain::{Log, LogLine};
+use crate::clean::clean;
+use crate::domain::Log;
+use crate::domain::pr_text::{Gaps, is_changed, lines_without_keys};
 
 /// How many of the last lines, if there is room.
 const LAST: usize = 200;
@@ -24,28 +26,40 @@ pub(super) struct Parts {
     /// How many lines come before the first one of the log. `None` if nobody
     /// counted.
     before: Option<u64>,
+    /// Whether other words were hidden with a key, such as all that follows its first line.
+    pub lacks_words: bool,
 }
 
 /// The last lines and those around the error, as many as there is room for. Of
 /// both, the nearest ones come first.
 pub(super) fn parts(log: &Log, error: Option<usize>, room: usize, texts: &Texts) -> Parts {
-    let says_something = |line: &LogLine| !texts.line(&line.text).is_empty();
-    let last = log.lines.iter().rposition(says_something);
+    // Beside each other, since a key has many lines, and most of them say nothing about it.
+    let lines = log.lines.iter().map(|line| line.text.as_str());
+    let (lines, lacks_words) = lines_without_keys(lines);
+    let last = lines
+        .iter()
+        .rposition(|line| !clean(line).trim().is_empty());
     let mut parts = Parts {
         lines: BTreeMap::new(),
         size: 0,
         before: log.before,
+        lacks_words,
     };
     // Blank lines at the end say nothing.
     for index in in_order(error, last.map_or(0, |last| last + 1)) {
         if parts.lines.contains_key(&index) {
             continue;
         }
-        let (line, _) = texts.start(&log.lines[index].text, LONGEST_LINE);
+        let (line, _) = texts.start(&lines[index], LONGEST_LINE);
         let size = line.len() + 1;
         if parts.size + size > room {
             break;
         }
+        texts.hiding.add(Gaps {
+            has_hidden: is_changed(&lines[index], &log.lines[index].text),
+            // The part about this job says so.
+            lacks_words: false,
+        });
         parts.size += size;
         parts.lines.insert(index, line);
     }
