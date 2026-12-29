@@ -7,6 +7,7 @@ use super::*;
 use crate::ai::Program;
 use crate::domain::Remark;
 use crate::domain::tidy_up::TidyChange;
+use crate::engine::works::TrialRequest;
 use crate::ports::NamedTemplate;
 
 /// How long each call takes.
@@ -245,6 +246,8 @@ pub struct Plan {
     pub code: Option<String>,
     /// How the app starts, if the settings name one.
     pub app: Option<AppPlan>,
+    /// How long the setup and the start of the app take.
+    pub app_takes: Duration,
     /// The files that somebody writes to while the app is tried.
     pub changed_in_app: Vec<String>,
 }
@@ -254,6 +257,8 @@ pub enum AppPlan {
     Starts,
     /// It ends by itself.
     Ends,
+    /// It runs, but it isn't ready.
+    Hangs,
     /// Its setup fails.
     LacksSetup,
     /// The user has to hear of a secret first.
@@ -290,6 +295,8 @@ pub struct Truth {
     pub attempts: BTreeMap<u64, u32>,
     /// How often an app was to start.
     pub app_starts: usize,
+    /// What each of these was to know.
+    pub trials: Vec<TrialRequest>,
     /// On the disk, since the step puts the script for the app there.
     pub app_folders: Vec<TempDir>,
     /// How often a setup began.

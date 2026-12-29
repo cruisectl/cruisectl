@@ -10,7 +10,7 @@ use jiff::Timestamp;
 use tokio_util::sync::CancellationToken;
 
 use super::agreed::AboutChecks;
-use super::app_place::{AppPlace, FileStamps};
+use super::app_place::{AppPlace, ChangedFiles, FileStamps, TrialRequest};
 use super::evidence::Pictures;
 use super::readiness::Judge;
 use super::{fix, review, try_app};
@@ -372,23 +372,21 @@ pub trait FolderHands: Folders {
 
     /// A copy of exactly this commit for an agent that tries the app, with what the tests get
     /// too: the setup has run in it, and the app has started once. All of that counts for the
-    /// time that a trial may take. `known_secrets` are the files that may hold secrets, as the
-    /// user has heard. Only what is [`AppPlace::Ready`] has to be given back.
+    /// time that a trial may take. Only what is [`AppPlace::Ready`] has to be given back.
     async fn app_place(
         &self,
         work: &WorkPlace,
-        commit: &Sha,
-        known_secrets: &[String],
+        request: &TrialRequest,
         stop: CancellationToken,
     ) -> Result<Cut<AppPlace>, Failure>;
 
-    /// The files of the commit that somebody has written to since the app had started. The app
-    /// can have done that itself.
+    /// The files of the commit and of the user that somebody has written to since the app had
+    /// started. The app can have done that itself. Nobody looks for new ones.
     async fn changed_in_app(
         &self,
         place: &AgentPlace,
         files: &FileStamps,
-    ) -> Result<Vec<String>, Failure>;
+    ) -> Result<ChangedFiles, Failure>;
 
     /// Deletes what a step that is over has left in the folder for itself, and the copy if
     /// it had one. If that isn't possible now, the next start of the engine does it.

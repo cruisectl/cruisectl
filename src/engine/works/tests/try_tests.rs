@@ -6,12 +6,14 @@ use std::path::Path;
 use serde_json::{Value, json};
 
 use super::super::evidence::tests::png;
+use super::decision_tests::until_clean_or_held;
 use super::review_tests::{finds_nothing, jobs, notes, plan, rejects};
 use super::*;
 use crate::ai::Program;
-use crate::domain::review::FindingState;
+use crate::domain::review::{FindingState, Said};
 use crate::domain::trial::{TrialAnswer, TrialOutcome};
-use crate::domain::work::FindingId;
+use crate::domain::work::{FindingId, Unsettled};
+use crate::store::TrialSecrets;
 
 /// The agent has tried the only criterion, and says this.
 pub(super) fn tries(outcome: &str, findings: &Value, earlier: &Value) -> Turn {
@@ -167,7 +169,12 @@ async fn what_the_app_shows_goes_to_the_writer() {
     assert!(!fix.instructions.contains("paid twice"));
 
     let again = &trials(&stage)[1];
-    assert_eq!(again.data["earlier"][0]["steps"][1], "Press Pay twice");
+    let earlier = again.data["earlier"][0].as_object().expect("a finding");
+    assert_eq!(earlier["steps"][1], "Press Pay twice");
+    // Only a review has a place in the code.
+    for name in ["about", "path", "line"] {
+        assert!(!earlier.contains_key(name), "{name}");
+    }
     let (trial, _) = trial(&stage, id);
     let state = &trial.findings[0].finding.state;
     assert!(matches!(state, FindingState::Gone { .. }), "{state:?}");
@@ -248,6 +255,27 @@ async fn an_app_that_does_not_start_needs_no_agent() {
     assert!(output.contains("no database"), "{output}");
 }
 
+/// It has started, so the writer has to hear what was asked of it.
+#[tokio::test(start_paused = true)]
+async fn an_app_that_is_never_ready_says_what_has_to_answer() {
+    let turns = [
+        finds_nothing(),
+        Turn::ends(StepEnd::GaveUp("I can't start it either".into())),
+    ];
+    let (stage, id) = office(with_app(AppPlan::Hangs), turns).await;
+    stage.until_held(id).await;
+
+    let fix = jobs(&stage).pop().expect("a fix");
+    assert_eq!(
+        fix.data["comments"][0]["text"],
+        "The app starts, but it isn't ready. http://localhost:3000/health has to answer without \
+         a fault, and after 300 seconds it still didn't. What came back last: it answers with 404."
+    );
+    let (trial, _) = trial(&stage, id);
+    let words = trial.criteria[0].words.as_ref().map(Said::as_str);
+    assert_eq!(words, Some("The app starts, but it isn't ready."));
+}
+
 /// No agent can change what the setup needs, and the settings are the user's.
 #[tokio::test(start_paused = true)]
 async fn a_setup_that_fails_asks_the_user() {
@@ -263,13 +291,65 @@ async fn a_setup_that_fails_asks_the_user() {
 
 #[tokio::test(start_paused = true)]
 async fn a_new_secret_is_asked_about_before_anything_starts() {
-    let (stage, id) = office(with_app(AppPlan::HasSecret), [finds_nothing()]).await;
+    let (stage, id) = office(with_app(AppPlan::HasSecret), [finds_nothing(), all_works()]).await;
     let hold = stage.until_held(id).await;
     let Hold::Needs(Need::StepFailed { why, .. }) = hold else {
         panic!("{hold:?}");
     };
     assert!(why.contains(".env.test"), "{why}");
-    assert_eq!(stage.saved(id).beside.known_secrets, [".env.test"]);
+    // The program that reviews reads them, and nobody has asked for the first agent.
+    let beside = stage.saved(id).beside;
+    let heard = TrialSecrets {
+        reader: "claude".into(),
+        files: vec![".env.test".into()],
+    };
+    assert_eq!(beside.trial_secrets, Some(heard));
+    assert!(beside.known_secrets.is_empty());
+
+    stage.wish(id, Wish::Go).await;
+    stage.until_phase(id, Phase::Clean).await;
+    let asked: Vec<_> = std::mem::take(&mut stage.world.truth().trials);
+    assert_eq!(asked[1].known_secrets, [".env.test"]);
+}
+
+/// The first agent can be of another service, and so can the reviewer from before.
+#[tokio::test(start_paused = true)]
+async fn a_yes_for_another_reader_does_not_count() {
+    let heard = |reader: &str, files: &[&str]| {
+        Some(TrialSecrets {
+            reader: reader.into(),
+            files: files.iter().map(ToString::to_string).collect(),
+        })
+    };
+    let told = [
+        (None, false),
+        (heard("codex", &[".env.old", ".env.test"]), false),
+        (heard("claude", &[".env.test"]), true),
+    ];
+    for (trial_secrets, is_enough) in told {
+        let turns = [
+            Turn::plans(),
+            Turn::builds("+form"),
+            finds_nothing(),
+            all_works(),
+        ];
+        let team = Team::new(turns);
+        *team.has_app.lock().expect("settings") = Ok(true);
+        let stage = Stage::with_team(with_app(AppPlan::HasSecret), settings(), Some(team));
+        stage.start().await;
+        let mut new = new_work(1);
+        new.beside.known_secrets = vec![".env.test".into()];
+        new.beside.trial_secrets = trial_secrets;
+        let id = stage.works.add(new).await.expect("add");
+        if is_enough {
+            stage.until_phase(id, Phase::Clean).await;
+        } else {
+            let hold = stage.until_held(id).await;
+            assert!(matches!(hold, Hold::Needs(Need::StepFailed { .. })));
+            let asked = stage.saved(id).beside.trial_secrets;
+            assert_eq!(asked, heard("claude", &[".env.test"]));
+        }
+    }
 }
 
 /// The app has the files of the user, so an agent can come across what they say.
@@ -322,6 +402,7 @@ async fn what_somebody_changed_meanwhile_is_kept() {
     stage.until_phase(id, Phase::Clean).await;
     let (_, seen) = trial(&stage, id);
     assert_eq!(seen["changed"], json!(["src/pay.rs"]));
+    assert_eq!(seen["more_changed"], 3);
 }
 
 /// The settings hold the limit, so trying for as long again would end in the same way.
@@ -342,6 +423,134 @@ async fn nothing_runs_after_the_limit() {
     assert_eq!(job.limits.time, Duration::from_secs(15 * 60));
     assert_eq!(job.data["app"]["minutes"], 15);
     assert_eq!(stage.world.truth().places, 0);
+}
+
+/// The settings allow less for a step than for a trial, or the story has less left.
+#[tokio::test(start_paused = true)]
+async fn the_agent_hears_how_long_it_really_has() {
+    let (stage, id) = office(with_app(AppPlan::Starts), [finds_nothing(), all_works()]).await;
+    let team = stage.team.as_ref().expect("a team");
+    team.means
+        .lock()
+        .expect("means")
+        .as_mut()
+        .expect("means")
+        .rules
+        .step_seconds = 330;
+    stage.until_phase(id, Phase::Clean).await;
+    let [job] = &trials(&stage)[..] else {
+        panic!("one trial");
+    };
+    let asked = stage.world.truth().trials[0].most;
+    assert_eq!(asked, Duration::from_secs(330));
+    // The place for the app takes a moment, and that is gone too.
+    assert_eq!(job.limits.time + SHORT, asked);
+    assert_eq!(job.data["app"]["minutes"], 5);
+}
+
+/// The setup and the start can take longer than the agent.
+#[tokio::test(start_paused = true)]
+async fn the_time_before_the_agent_counts_too() {
+    let mut spent = Vec::new();
+    for app in [AppPlan::Starts, AppPlan::Ends] {
+        for takes in [0, 300] {
+            let plan = Plan {
+                app_takes: Duration::from_secs(takes),
+                ..with_app(app)
+            };
+            let gives_up = Turn::ends(StepEnd::GaveUp("No".into()));
+            let last = if app == AppPlan::Starts {
+                all_works()
+            } else {
+                gives_up
+            };
+            let (stage, id) = office(plan, [finds_nothing(), last]).await;
+            until_clean_or_held(&stage, id).await;
+            spent.push(stage.work(id).spent.seconds);
+            if app == AppPlan::Starts && takes > 0 {
+                let limit = trials(&stage)[0].limits.time;
+                assert_eq!(limit, Duration::from_secs(15 * 60));
+            }
+        }
+    }
+    let [short, long, broken_short, broken_long] = spent[..] else {
+        panic!("four works");
+    };
+    assert_eq!(long, short + 300);
+    assert_eq!(broken_long, broken_short + 300);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_agent_does_not_begin_once_the_time_of_the_story_is_over() {
+    let plan = Plan {
+        app_takes: Duration::from_secs(400),
+        ..with_app(AppPlan::Starts)
+    };
+    let (stage, id) = office(plan, [finds_nothing()]).await;
+    let team = stage.team.as_ref().expect("a team");
+    team.means
+        .lock()
+        .expect("means")
+        .as_mut()
+        .expect("means")
+        .rules
+        .step_seconds = 330;
+    let hold = stage.until_held(id).await;
+    let Hold::Needs(Need::StepFailed { why, .. }) = hold else {
+        panic!("{hold:?}");
+    };
+    assert!(why.contains("[loop]"), "{why}");
+    assert!(trials(&stage).is_empty());
+    assert_eq!(stage.world.truth().places, 0);
+}
+
+/// The user has handed the story to another program, maybe.
+#[tokio::test(start_paused = true)]
+async fn a_failure_names_the_program_that_tried() {
+    let failed = Turn::ends(StepEnd::Failed {
+        why: "It broke".into(),
+        again: false,
+    });
+    let (stage, id) = office(with_app(AppPlan::Starts), [finds_nothing(), failed]).await;
+    let hold = stage.until_held(id).await;
+    let Hold::Needs(Need::StepFailed { why, .. }) = hold else {
+        panic!("{hold:?}");
+    };
+    assert!(why.contains("Claude Code: It broke"), "{why}");
+}
+
+/// The end of its processes can look like a fault of the agent.
+#[tokio::test(start_paused = true)]
+async fn a_failure_after_a_stop_is_none() {
+    let failed = Turn::ends(StepEnd::Failed {
+        why: "It broke".into(),
+        again: false,
+    });
+    let (stage, id) = office(with_app(AppPlan::Starts), [finds_nothing(), failed]).await;
+    stage.until_soon(id, |_| !trials(&stage).is_empty()).await;
+    stage.wish(id, Wish::Pause).await;
+    stage.until(id, "quiet", |state| !state.is_busy).await;
+    let hold = stage.work(id).hold;
+    assert!(!matches!(hold, Some(Hold::Needs(_))), "{hold:?}");
+}
+
+/// Without a review, or if nobody can read it any more.
+#[tokio::test(start_paused = true)]
+async fn the_user_hears_who_has_tried_if_only_that_is_known() {
+    let turns = [
+        finds_nothing(),
+        shows("It is paid twice.", "2 payments"),
+        rejects("The bank stops the second one"),
+        now("still_there"),
+    ];
+    let (stage, id) = office(with_app(AppPlan::Starts), turns).await;
+    stage.until_held(id).await;
+    stage.damage("DELETE FROM findings WHERE id = 'review'");
+    let page = stage.works.page(id).await.expect("a page");
+    let Some(Unsettled::Disputed(dispute)) = page.to_settle.map(|asked| asked.what) else {
+        panic!("a dispute");
+    };
+    assert_eq!(dispute.by.as_deref(), Some("claude"));
 }
 
 #[tokio::test(start_paused = true)]
@@ -448,6 +657,21 @@ async fn another_program_tries_the_app_anew() {
     let notes = notes(&stage, id);
     let trial = notes.iter().find(|note| note.id == "trial");
     assert_eq!(trial.expect("a trial").json["by"], "opencode");
+}
+
+/// The user knows which service can read their files, and this one is another.
+#[tokio::test(start_paused = true)]
+async fn another_provider_tries_the_app_anew_too() {
+    let (stage, id) = office(with_app(AppPlan::Starts), [finds_nothing(), all_works()]).await;
+    let team = stage.team.as_ref().expect("a team");
+    let mut next = team.means.lock().expect("means").clone().expect("means");
+    next.choice.model = Some("other/opus".into());
+    team.change_at_place(&stage.world, (2, true), Ok(next));
+
+    stage.until_phase(id, Phase::Clean).await;
+
+    assert_eq!(stage.world.truth().app_starts, 2, "it is asked about anew");
+    assert_eq!(trials(&stage).len(), 1);
 }
 
 /// Nothing is copied or started for a program that may not do it.

@@ -161,11 +161,16 @@ impl Pictures {
             }
             entries => entries?,
         };
-        let sized = |entry: io::Result<fs::DirEntry>| {
-            let entry = entry?;
-            Ok((entry.metadata()?.len(), entry.path()))
-        };
-        let all = entries.map(sized).collect::<io::Result<_>>()?;
+        let mut all = Vec::new();
+        for entry in entries {
+            let path = entry?.path();
+            // If the engine ends while it writes one, half of it can stay under another name.
+            if path.extension().is_some_and(|kind| kind == "png") {
+                all.push((fs::symlink_metadata(&path)?.len(), path));
+            }
+        }
+        // An empty one would be the same as each empty text.
+        all.retain(|(size, _)| *size > 0);
         Ok(KnownPictures(all))
     }
 }

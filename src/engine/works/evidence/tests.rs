@@ -534,6 +534,22 @@ async fn a_picture_opens_only_from_our_folder() {
     assert_eq!(trial.pictures.path_of(other, &name(1)).await, None);
 }
 
+/// An empty one would be in every commit, and nothing could be pushed any more.
+#[tokio::test]
+async fn what_a_crash_left_behind_is_no_picture() {
+    let trial = Trial::new();
+    trial.write("total.png", &png());
+    trial.keep(&["total.png"]).await;
+    let folder = trial.pictures.folder_of(WORK);
+    fs::write(folder.join(format!("{STEP}-2.{STEP}.new")), "").expect("write");
+    fs::write(folder.join(format!("{STEP}-3.{STEP}.new")), "half").expect("write");
+    fs::write(folder.join(name(4)), "").expect("write");
+    let known = trial.pictures.of(WORK).expect("a look");
+    assert!(!known.have(b""));
+    assert!(!known.have(b"half"));
+    assert!(known.have(&png()));
+}
+
 /// Those of colleagues, for example.
 #[tokio::test]
 async fn an_order_without_comments_stays_as_it_is() {

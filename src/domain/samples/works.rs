@@ -246,6 +246,10 @@ pub fn holds() -> Vec<Hold> {
         Need::NotesRefused(refused_notes().iter().map(RefusedNote::point).collect()),
         Need::WaitedTooLong(Why::Conflicts),
         Need::NoTidyUp("a dependency is changed: Cargo.toml".into()),
+        Need::ChecksNotSettled {
+            step: Step::Agree,
+            why: "it isn't installed".into(),
+        },
         Need::TrialsUsed,
     ];
     let others = [
@@ -411,6 +415,7 @@ fn preparing() -> Preparing {
             path: ".env.test".into(),
             may_be_secret: true,
         }],
+        tries_app: true,
     }
 }
 

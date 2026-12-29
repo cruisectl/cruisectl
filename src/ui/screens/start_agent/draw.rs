@@ -78,7 +78,15 @@ struct Value {
     name: &'static str,
     /// All of it, since the user agrees to it.
     rows: Vec<String>,
+    /// Below it, and nothing to choose.
+    why: Vec<String>,
     is_choice: bool,
+}
+
+impl Value {
+    fn height(&self) -> usize {
+        self.rows.len() + self.why.len()
+    }
 }
 
 impl AgentSheet {
@@ -96,7 +104,7 @@ impl AgentSheet {
         hits.add(inside, Target::Pane(Pane::Dialog));
         let columns = usize::from(inside.width);
         let values = self.values(columns);
-        let values_height = values.iter().map(|value| value.rows.len()).sum();
+        let values_height = values.iter().map(Value::height).sum();
         let reasons = self.reasons(columns);
         let fixed = 1 + values_height + self.branch(columns).len();
         let texts = if self.is_alone { 1 } else { 2 };
@@ -217,11 +225,13 @@ impl AgentSheet {
         let agent = self
             .agent()
             .map(|agent| named(&agent.name, model(agent).as_deref()));
+        let why_first = self.repo().and_then(|repo| repo.why_first.as_deref());
         let mut values = vec![
             Value {
                 row: Row::Repo,
                 name: "Repo",
                 rows: counted(repo, self.repo, self.repos()),
+                why: why_first.map_or_else(Vec::new, |why| rows(&clean(why))),
                 is_choice: self.repos() > 1,
             },
             Value {
@@ -232,6 +242,7 @@ impl AgentSheet {
                     self.agent,
                     self.agents(),
                 ),
+                why: Vec::new(),
                 is_choice: self.agents() > 1,
             },
         ];
@@ -240,6 +251,7 @@ impl AgentSheet {
                 row: Row::How,
                 name: "Works",
                 rows: rows(if self.is_alone { BY_ITSELF } else { LIVE }),
+                why: Vec::new(),
                 is_choice: true,
             });
         }
@@ -248,6 +260,7 @@ impl AgentSheet {
                 row: Row::Setup,
                 name: "Setup",
                 rows: rows(&text),
+                why: Vec::new(),
                 is_choice: self.suggested().is_some(),
             });
         }
@@ -261,6 +274,7 @@ impl AgentSheet {
                 row: Row::Move,
                 name: "Story",
                 rows: rows(&text),
+                why: Vec::new(),
                 is_choice: true,
             });
         } else if let Some(column) = &self.moved_to {
@@ -268,6 +282,7 @@ impl AgentSheet {
                 row: Row::Move,
                 name: "Story",
                 rows: rows(&format!("is in {} now, so it stays there", clean(column))),
+                why: Vec::new(),
                 is_choice: false,
             });
         }
@@ -311,7 +326,7 @@ impl AgentSheet {
             let mut rows = wrapped([of_agent, who, self.about_models()].concat());
             // They have agreed to the setup already, and now what it wrote needs the room.
             if !self.is_alone && !self.has_written() {
-                rows.extend(before(&self.preparing(), columns));
+                rows.extend(before(&self.preparing(), None, columns));
             }
             return rows;
         };
@@ -328,7 +343,11 @@ impl AgentSheet {
             How::Nothing => None,
         };
         let mut rows = wrapped(how.into_iter().collect());
-        rows.extend(before(&self.preparing(), columns));
+        let prepare = self.preparing();
+        let by_itself = self.agent().and_then(|agent| agent.by_itself.as_ref().ok());
+        let second = by_itself.filter(|_| prepare.tries_app);
+        let second = second.map(|alone| &*alone.reviewer.name);
+        rows.extend(before(&prepare, second, columns));
         let mut texts = Vec::new();
         texts.push(ALL_CHANGES.into());
         if let Some(Ok(alone)) = self.agent().map(|agent| &agent.by_itself) {
@@ -346,9 +365,12 @@ impl AgentSheet {
             } else {
                 ""
             };
-            texts.push(format!(
-                "Then a second agent reviews it: {reviewer}.{copilot}"
-            ));
+            let does = if prepare.tries_app {
+                "reviews it and tries the app"
+            } else {
+                "reviews it"
+            };
+            texts.push(format!("Then a second agent {does}: {reviewer}.{copilot}"));
         }
         texts.extend(of_agent);
         // In one text, since a small window can have only one row for both.
@@ -373,7 +395,7 @@ impl AgentSheet {
         hits: &Hits,
     ) {
         let last = value.rows.len().saturating_sub(1);
-        for ((at, text), row) in value.rows.iter().enumerate().zip(rows) {
+        for ((at, text), row) in value.rows.iter().enumerate().zip(&mut *rows) {
             if at == 0 && self.focus == value.row {
                 hits.choose(row);
             }
@@ -404,6 +426,10 @@ impl AgentSheet {
                 (width(text) + 2, choice(value.row, NEXT)),
             ];
             hits.add_row(row, parts);
+        }
+        for (text, row) in value.why.iter().zip(rows) {
+            let line = pad("", LABELS) + text;
+            frame.render_widget(Line::raw(line), row);
         }
     }
 
@@ -593,8 +619,9 @@ fn titled(name: &str, visible: usize, [first, last, all]: [usize; 3]) -> String 
 }
 
 /// What happens in the folder before the first agent starts, in rows. The user agrees to
-/// all of it, so nothing of it may look like something else.
-fn before(prepare: &Preparing, columns: usize) -> Vec<String> {
+/// all of it, so nothing of it may look like something else. `second` is the agent that tries
+/// the app.
+fn before(prepare: &Preparing, second: Option<&str>, columns: usize) -> Vec<String> {
     let mut rows = Vec::new();
     if let Some(setup) = &prepare.setup {
         let minutes = match prepare.minutes {
@@ -628,6 +655,11 @@ fn before(prepare: &Preparing, columns: usize) -> Vec<String> {
             names(secret)
         );
         rows.extend(wrap(&text, columns));
+        if let Some(second) = second {
+            let second = clean(second);
+            let text = format!("The second agent, {second}, can too when it tries the app.");
+            rows.extend(wrap(&text, columns));
+        }
     }
     rows
 }

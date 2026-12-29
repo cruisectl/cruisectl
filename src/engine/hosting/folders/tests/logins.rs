@@ -251,6 +251,19 @@ fn had_picture(site: &Site, picture: &[u8]) -> PathBuf {
     folder
 }
 
+/// The search asks about empty texts too.
+#[tokio::test]
+async fn an_empty_file_that_a_crash_left_stops_no_push() {
+    let site = Site::new().await;
+    let base = site.make().await;
+    let folder = had_picture(&site, b"a picture");
+    fs::write(folder.join("2.0000.new"), "").expect("write");
+    site.write("new.rs", "harmless").await;
+    let commit = site.commit(&base).await;
+    let pushed = site.folders.push(&place(), &commit).await;
+    assert!(pushed.is_ok(), "{pushed:?}");
+}
+
 /// It can show data that is only good for tests. The writer gets a copy of it, and could put
 /// that into the repo.
 #[tokio::test]

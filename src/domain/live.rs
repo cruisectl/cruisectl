@@ -93,6 +93,9 @@ pub struct AgentRepo {
     pub agents: Vec<AgentKind>,
     /// Why the first one isn't the one that the settings name for the work, if they name one.
     pub passed_over: Option<String>,
+    /// Why the form begins with this repo, if the settings and the title of the story don't
+    /// name the same one.
+    pub why_first: Option<String>,
     /// Whether the settings name a command for its tests, or nobody can say that.
     pub has_tests: bool,
     /// Whether they let Copilot review what an agent builds by itself. That can cost money.
@@ -113,6 +116,9 @@ pub struct Preparing {
     pub minutes: u32,
     /// Files that Git ignores, from the user's own folder.
     pub files: Vec<CopiedFile>,
+    /// If the agent works by itself, the second one tries the app in the end. Then it can read
+    /// the files too.
+    pub tries_app: bool,
 }
 
 impl Preparing {
@@ -126,6 +132,7 @@ impl Preparing {
             && (self.setup.is_none() || self.minutes == now.minutes)
             && self.files.len() == now.files.len()
             && self.files.iter().zip(&now.files).all(knows)
+            && (self.tries_app || !now.tries_app)
     }
 
     /// What will happen once the settings have what the user said yes to. `None` if they have

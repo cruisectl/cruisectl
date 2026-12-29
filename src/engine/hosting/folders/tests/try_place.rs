@@ -1,11 +1,13 @@
 //! The copy in which an agent tries the app, with an app that really starts.
 
-use super::super::try_place::{Begun, changed_since, values_of};
+use super::super::try_place::{Begun, address_in_settings, changed_since};
 use super::*;
 use crate::agent::AgentPlace;
-use crate::engine::works::{AppPlace, BrokenApp, ReadyApp};
-use crate::secrets::Secret;
+use crate::engine::works::{
+    AppFault, AppPlace, BrokenApp, ChangedFiles, FileStamps, ReadyApp, TrialRequest,
+};
 
+const HOUR: Duration = Duration::from_secs(60 * 60);
 const ENV: &str = ".env.test";
 /// It looks like a secret, and the app needs it.
 const WORD: &str = "Horse-battery-7";
@@ -30,11 +32,21 @@ async fn site(script: &str, settings: &str) -> Option<(Site, Sha)> {
     Some((site, commit))
 }
 
+fn request(commit: &Sha, known: &[&str]) -> TrialRequest {
+    TrialRequest {
+        commit: commit.clone(),
+        by: "Codex",
+        known_secrets: known.iter().map(ToString::to_string).collect(),
+        most: HOUR,
+    }
+}
+
 async fn start(site: &Site, commit: &Sha, known: &[&str]) -> Result<Cut<AppPlace>, Failure> {
-    let known: Vec<String> = known.iter().map(ToString::to_string).collect();
     let stop = CancellationToken::new();
     let folders: &dyn FolderHands = &site.folders;
-    folders.app_place(&place(), commit, &known, stop).await
+    folders
+        .app_place(&place(), &request(commit, known), stop)
+        .await
 }
 
 async fn ready(site: &Site, commit: &Sha) -> Box<ReadyApp> {
@@ -57,7 +69,7 @@ fn told(end: Result<Cut<AppPlace>, Failure>) -> String {
         Ok(Cut::Done(AppPlace::NoCommand)) => "no command".into(),
         Ok(Cut::Done(AppPlace::AsksFirst { why, .. })) => format!("asks: {why}"),
         Ok(Cut::Done(AppPlace::NotSetUp(run))) => format!("not set up: {}", run.end.output),
-        Ok(Cut::Done(AppPlace::DoesNotStart(app))) => format!("{}: {}", app.why, app.output),
+        Ok(Cut::Done(AppPlace::DoesNotStart(app))) => format!("{:?}: {}", app.fault, app.output),
         Ok(Cut::Done(AppPlace::Ready(_))) => "ready".into(),
         Err(failure) => format!("{failure:?}"),
     }
@@ -110,7 +122,7 @@ async fn an_app_that_does_not_start_shows_why_but_nothing_of_the_users_files() {
 
     let app = broken(&site, &commit).await;
 
-    assert_eq!(app.why, "It ended by itself with the exit code 7");
+    assert_eq!(app.fault, AppFault::Ended(Some(7)));
     assert_eq!(app.command, "sh app.sh");
     assert!(app.output.contains("no database"), "{}", app.output);
     assert!(app.output.contains("APP_WORD=***"), "{}", app.output);
@@ -148,6 +160,8 @@ async fn a_secret_that_the_user_has_not_heard_of_is_asked_about_first() {
     };
     assert_eq!(new_secrets, [ENV]);
     assert!(why.contains(ENV) && !why.contains(WORD), "{why}");
+    // It isn't the agent that the user has read about in the form.
+    assert!(why.starts_with("Codex would"), "{why}");
     assert_eq!(site.temps(), 0);
 }
 
@@ -157,10 +171,10 @@ async fn a_stop_ends_the_start_of_an_app() {
         return;
     };
     let stop = CancellationToken::new();
-    let known = [ENV.to_owned()];
     let place = place();
+    let request = request(&commit, &[ENV]);
     let folders: &dyn FolderHands = &site.folders;
-    let starting = folders.app_place(&place, &commit, &known, stop.clone());
+    let starting = folders.app_place(&place, &request, stop.clone());
     let stopping = async {
         sleep(Duration::from_millis(500)).await;
         stop.cancel();
@@ -173,7 +187,13 @@ async fn a_stop_ends_the_start_of_an_app() {
 /// Of the setup, the start and the agent together.
 #[tokio::test]
 async fn an_agent_only_begins_if_there_is_time_left() {
-    for (setup, limit) in [("true", 40), ("sleep 600", 2)] {
+    const MINE: &str = "\"try_minutes\"";
+    let cases = [
+        ("true", 40, HOUR, MINE),
+        ("sleep 600", 2, HOUR, MINE),
+        ("true", 3600, Duration::from_secs(40), "[loop]"),
+    ];
+    for (setup, limit, most, setting) in cases {
         let settings = starting(&format!("setup = \"{setup}\""));
         let Some((site, commit)) = site("true", &settings).await else {
             return;
@@ -190,16 +210,17 @@ async fn an_agent_only_begins_if_there_is_time_left() {
             repo: &repo,
             app: &app,
             since: Instant::now(),
+            most,
         };
         let stop = CancellationToken::new();
-        let known = [ENV.to_owned()];
+        let request = request(&commit, &[ENV]);
 
-        let ended = site.folders.start_in(copy, &begun, &known, stop).await;
+        let ended = site.folders.start_in(copy, &begun, &request, stop).await;
 
         let Err(failure) = ended else {
             panic!("{}", told(ended));
         };
-        assert!(failure.why.contains("\"try_minutes\""), "{failure:?}");
+        assert!(failure.why.contains(setting), "{failure:?}");
         assert!(!failure.again);
     }
 }
@@ -225,12 +246,13 @@ async fn an_app_that_had_too_little_time_is_no_finding() {
         since: Instant::now()
             .checked_sub(nearly_over)
             .expect("a computer that runs for longer"),
+        most: HOUR,
     };
-    let known = [ENV.to_owned()];
+    let request = request(&commit, &[ENV]);
     let start = site.folders.start_in(
         copy.expect("a copy"),
         &begun,
-        &known,
+        &request,
         CancellationToken::new(),
     );
     let ended = tokio::time::timeout(Duration::from_secs(30), start).await;
@@ -259,11 +281,12 @@ async fn without_a_sandbox_the_app_gets_no_file_and_does_not_start() {
         repo: &repo,
         app: repo.app.as_ref().expect("an app"),
         since: Instant::now(),
+        most: HOUR,
     };
-    let known = [ENV.to_owned()];
+    let request = request(&commit, &[ENV]);
     let files = copy.folder.clone();
     let stop = CancellationToken::new();
-    let ended = site.folders.start_in(copy, &begun, &known, stop).await;
+    let ended = site.folders.start_in(copy, &begun, &request, stop).await;
     assert!(ended.is_err(), "{}", told(ended));
     assert!(!files.join(ENV).exists());
     assert!(!files.join("started.log").exists());
@@ -277,38 +300,88 @@ async fn it_is_known_which_files_of_the_commit_were_written_to_since_the_start()
     };
     let app = ready(&site, &commit).await;
     let changed = || changed_since(&app.place, &app.files);
-    assert_eq!(changed().await, Ok(vec![]));
+    let these = |names: &[&str]| {
+        Ok(ChangedFiles {
+            names: names.iter().map(ToString::to_string).collect(),
+            more: 0,
+        })
+    };
+    assert_eq!(changed().await, these(&[]));
 
     let file = app.place.folder.join("app.sh");
     let same = fs::read(&file).expect("read");
     fs::write(&file, same).expect("write");
     fs::write(app.place.folder.join("new.rs"), "new\n").expect("write");
-    assert_eq!(changed().await, Ok(vec!["app.sh".into()]));
+    assert_eq!(changed().await, these(&["app.sh"]));
 
     fs::remove_file(app.place.folder.join("total.rs")).expect("remove");
-    let both = vec!["app.sh".into(), "total.rs".into()];
-    assert_eq!(changed().await, Ok(both));
+    assert_eq!(changed().await, these(&["app.sh", "total.rs"]));
+
+    // With other settings than the user's, it is another app too.
+    fs::write(app.place.folder.join(ENV), "APP_WORD=other\n").expect("write");
+    let all = [ENV, "app.sh", "total.rs"];
+    assert_eq!(changed().await, these(&all));
 }
 
-#[test]
-fn only_what_could_be_a_secret_counts_as_one() {
-    for (line, value) in [
-        ("APP_WORD=Horse-battery-7", Some("Horse-battery-7")),
-        ("export APP_WORD='Horse-battery-7'", Some("Horse-battery-7")),
-        ("  \"word\": \"Horse-battery-7\",", Some("Horse-battery-7")),
-        ("DB=postgres://me:Horse-7@localhost/shop", Some("Horse-7")),
-        ("MIIEvQIBADANBgkqhkiG9w0", Some("MIIEvQIBADANBgkqhkiG9w0")),
-        ("URL=http://localhost:3000/pay", None),
-        ("HOST=localhost:3000", None),
-        ("MODE=development", None),
-        ("PORT=300000", None),
-        ("FOLDER=/var/lib/Shop7", None),
-        ("SHORT=ab7", None),
-        ("# WORD=Horse-battery-7", None),
-        ("", None),
-    ] {
-        let found = values_of(line);
-        let found: Vec<&str> = found.iter().map(Secret::expose).collect();
-        assert_eq!(found, value.into_iter().collect::<Vec<_>>(), "{line}");
+/// The names come from the repo, and a script can change all of them.
+#[tokio::test]
+async fn the_list_of_changed_files_is_short_and_safe() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let names = (0..25).map(|number| format!("{number:02}\u{1b}[2J.rs"));
+    let files: FileStamps = names.map(|name| (name.into(), None)).collect();
+    for path in files.keys() {
+        fs::write(folder.path().join(path), "new").expect("write");
+    }
+    let Some((site, commit)) = site("true", &starting("")).await else {
+        return;
+    };
+    let app = ready(&site, &commit).await;
+    let place = AgentPlace {
+        folder: folder.path().into(),
+        ..app.place.clone()
+    };
+    let changed = changed_since(&place, &files).await.expect("a look");
+    assert_eq!((changed.names.len(), changed.more), (20, 5));
+    let is_safe = |name: &String| !name.contains('\u{1b}');
+    assert!(changed.names.iter().all(is_safe), "{:?}", changed.names);
+}
+
+/// Or an agent would begin that has a minute for all of it.
+#[tokio::test]
+async fn nothing_is_copied_if_the_story_has_no_time_left() {
+    let Some((site, _)) = site("true", &starting("")).await else {
+        return;
+    };
+    // Nobody even looks for the commit, or this would fail for another reason.
+    let request = TrialRequest {
+        most: Duration::from_secs(50),
+        ..request(&Sha("0".repeat(40)), &[ENV])
+    };
+    let folders: &dyn FolderHands = &site.folders;
+    let stop = CancellationToken::new();
+    let Err(failure) = folders.app_place(&place(), &request, stop).await else {
+        panic!("there is no time for it");
+    };
+    assert!(failure.why.contains("[loop]"), "{failure:?}");
+    assert!(!failure.again);
+    assert_eq!(site.temps(), 0);
+}
+
+/// A number would be wrong the next time, and nobody could find it in the settings.
+#[tokio::test]
+async fn an_address_with_the_port_of_the_story_keeps_the_variable() {
+    let told = [
+        ("http://localhost:4173/a", "http://localhost:4173/a"),
+        (
+            "http://localhost:$CRUISECTL_PORT/",
+            "http://localhost:$CRUISECTL_PORT/",
+        ),
+    ];
+    for (setting, address) in told {
+        let site = Site::with(&starting(&format!("ready = \"{setting}\""))).await;
+        site.make().await;
+        let settings = site.folders.linked.settings_of(&place()).await;
+        let app = settings.expect("settings").1.app.expect("an app");
+        assert_eq!(address_in_settings(&app), address);
     }
 }

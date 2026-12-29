@@ -7,7 +7,20 @@ use std::time::Duration;
 use super::outside::TestRun;
 use crate::agent::AgentPlace;
 use crate::config::AppSettings;
+use crate::domain::Sha;
 use crate::secrets::Hidden;
+
+/// What a trial needs from its folder.
+#[derive(Clone, Debug)]
+pub struct TrialRequest {
+    pub commit: Sha,
+    /// The program that tries, as the user knows it.
+    pub by: &'static str,
+    /// The files that may hold secrets and that it may read, as the user has heard.
+    pub known_secrets: Vec<String>,
+    /// What the story has left for this step. The settings can allow less for a trial.
+    pub most: Duration,
+}
 
 /// How far the app of a commit has come before an agent tries it. Nothing of it runs any more.
 ///
@@ -16,7 +29,8 @@ use crate::secrets::Hidden;
 pub enum AppPlace {
     /// The settings name no command that starts it.
     NoCommand,
-    /// The user has to hear first that these files may hold secrets. Nothing was copied.
+    /// The user has to hear first that these files may hold secrets. Nothing has run, and no
+    /// copy of them is left.
     AsksFirst {
         why: String,
         new_secrets: Vec<String>,
@@ -31,12 +45,26 @@ pub enum AppPlace {
 pub struct BrokenApp {
     /// As the command stands in the settings.
     pub command: String,
-    /// As a short sentence without a full stop.
-    pub why: String,
+    pub fault: AppFault,
     /// The end of what it wrote, without what the user's own files say.
     pub output: String,
     /// What it wanted to reach and couldn't, as short sentences without a full stop.
     pub blocked: Vec<String>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum AppFault {
+    /// By itself, with this code unless a signal ended it.
+    Ended(Option<i32>),
+    /// It ran on, but not as the settings say that a ready one does.
+    NotReady {
+        /// Where it has to answer, as in the settings.
+        address: String,
+        /// How long somebody waited for that.
+        seconds: u64,
+        /// What came back last, as a short sentence without a full stop.
+        why: String,
+    },
 }
 
 /// It has started once, so an agent can try it. Give the place back.
@@ -47,8 +75,17 @@ pub struct ReadyApp {
     pub left: Duration,
     /// What the user's own files say, which are in the place but may be told to nobody.
     pub given: Hidden,
-    /// The files of the commit as they were when the app had started.
+    /// The files of the commit and those of the user, as they were when the app had started.
     pub files: FileStamps,
+}
+
+/// Files that somebody has written to.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ChangedFiles {
+    /// Safe to show.
+    pub names: Vec<String>,
+    /// Those that have no room.
+    pub more: usize,
 }
 
 /// Tells whether somebody has written to a file since, also if its text is the same again.
