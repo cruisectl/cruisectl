@@ -452,6 +452,29 @@ async fn words_that_can_not_arrive_are_not_worth_a_review() {
     }
 }
 
+/// The user leaves the finding for a reason, so no agent is asked for the words again.
+#[tokio::test(start_paused = true)]
+async fn words_that_can_not_arrive_yet_are_not_forgotten() {
+    for is_taken_back in [false, true] {
+        let (stage, id) = reworded(with_template(), &first_words(NEW), says("gone")).await;
+        stage.until_step(id, Step::Fix).await;
+        edit(&stage, "- [ ]", "- [x]");
+        rests(&stage, id).await;
+        assert!(stage.work(id).hold.is_some());
+        if is_taken_back {
+            edit(&stage, "- [x]", "- [ ]");
+        }
+        let decided = stage.works.decide(id, point(&stage, id), leaves("Fine"));
+        decided.await.expect("a decision");
+        stage.until_phase(id, Phase::Clean).await;
+        let after = body(&stage);
+        assert_eq!(after.contains(NEW), is_taken_back, "{after}");
+        assert_eq!(after.contains(OLD), !is_taken_back, "{after}");
+        assert_eq!(after.contains(IS_OLD), !is_taken_back, "{after}");
+        assert_eq!(count(&stage, id, Step::Review), 1);
+    }
+}
+
 /// Then a review too many is better than words that nobody sends.
 #[tokio::test(start_paused = true)]
 async fn other_words_count_if_nobody_can_look_whether_they_arrive() {

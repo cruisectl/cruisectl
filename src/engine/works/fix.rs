@@ -208,7 +208,7 @@ impl Words {
         };
         if let Some(why) = cannot(answer) {
             return if given.is_about_words() {
-                Reading::NoWords(given.words.clone(), Some(why))
+                Reading::NoWords(given.words.clone(), Some(why), None)
             } else {
                 Reading::GaveUp(why)
             };
@@ -249,12 +249,12 @@ impl Words {
         built.notes.extend(note);
         let new_words = if given.is_about_words() {
             match self.new_words(saved, answer).await {
-                Ok(new) if is_worth_a_review(&given.words, &built, new.is_some()) => Some(new),
-                Ok(_) => {
+                Ok(new) if is_worth_a_review(&given.words, &built, new.arrive) => Some(new.note),
+                Ok(new) => {
                     let reasons = read.against_user.into_iter().map(|one| one.reason);
                     let reasons = reasons.collect::<Vec<_>>().join(" ");
                     let says = Some(reasons).filter(|reasons| !reasons.is_empty());
-                    return Reading::NoWords(given.words.clone(), says);
+                    return Reading::NoWords(given.words.clone(), says, new.note);
                 }
                 Err(failure) => return Reading::Failed(failure),
             }

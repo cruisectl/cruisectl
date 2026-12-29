@@ -692,10 +692,18 @@ impl Task {
                 }
                 Err(failure) => failed(failure).into(),
             },
-            Reading::NoWords(points, says) => match outside.folders.tree_of_agent(place).await {
-                Ok(tree) => StepEnd::Done(Yield::OnlyWords { tree, points, says }).into(),
-                Err(failure) => failed(failure).into(),
-            },
+            Reading::NoWords(points, says, words) => {
+                match outside.folders.tree_of_agent(place).await {
+                    Ok(tree) => Heard {
+                        notes: words
+                            .map(|note| (NoteKind::Proof, note))
+                            .into_iter()
+                            .collect(),
+                        ..StepEnd::Done(Yield::OnlyWords { tree, points, says }).into()
+                    },
+                    Err(failure) => failed(failure).into(),
+                }
+            }
             Reading::Plan { text, checks } => Heard {
                 about_checks: checks,
                 ..StepEnd::Done(Yield::Plan(text)).into()

@@ -32,6 +32,16 @@ pub(super) struct ForWords {
     changes: Option<Changes>,
 }
 
+/// What the writer says about the description.
+#[derive(Default)]
+pub(super) struct NewWords {
+    /// To keep, if it is something new. Also if it can't arrive now: it goes in once it can, and
+    /// until then our part says that the text around it can be old.
+    pub note: Option<Note>,
+    /// Whether people would read another description with it.
+    pub arrive: bool,
+}
+
 impl Words {
     /// What to tell the writer about these points. `None` if only the user can settle them.
     pub(super) async fn order_for_words(
@@ -74,22 +84,26 @@ impl Words {
         }))
     }
 
-    /// What to keep of the description in this answer, if people would read another one with it.
+    /// What this answer says about the description.
     pub(super) async fn new_words(
         &self,
         saved: &SavedWork,
         answer: &Value,
-    ) -> Result<Option<Note>, Failure> {
+    ) -> Result<NewWords, Failure> {
         let proof = self.book.notes(NoteKind::Proof, saved.work.id).await;
         let old = Saying::of(&proof.map_err(|error| unread(&error))?);
         let Some(new) = Saying::read(answer).map(|new| new.with_older(&old)) else {
-            return Ok(None);
+            return Ok(NewWords::default());
         };
-        let is_other = new.has_new_summary(&old) || {
+        let has_other_sections = new.has_other_sections(&old);
+        let arrive = new.has_new_summary(&old) || {
             let changes = self.changes_outside(saved, &new).await;
-            changes.unwrap_or_else(|| new.has_other_sections(&old))
+            changes.unwrap_or(has_other_sections)
         };
-        Ok(is_other.then(|| new.note()))
+        Ok(NewWords {
+            note: (arrive || has_other_sections).then(|| new.note()),
+            arrive,
+        })
     }
 }
 
