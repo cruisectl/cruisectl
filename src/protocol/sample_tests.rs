@@ -837,7 +837,7 @@ fn for_code() -> [ToEngine; 3] {
         },
         ToEngine::OpenPicture {
             ask: 1,
-            work: work_id(1),
+            work: work::WorkId(Uuid::from_u128(1)),
             name: "total.png".into(),
         },
     ]

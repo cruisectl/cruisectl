@@ -33,7 +33,7 @@ pub struct SeenTrial {
 }
 
 /// What we know of a trial by ourselves.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AboutTrial {
     /// If it is false, no agent has tried anything.
     pub has_started: bool,

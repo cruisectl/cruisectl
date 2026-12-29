@@ -122,8 +122,8 @@ impl Link {
         let order = match effect {
             Effect::Send(message) => Order::Send(message),
             Effect::RestartEngine => Order::Restart,
-            Effect::Browse(address) => return self.open(address, Input::NoBrowser),
-            Effect::ShowPicture(path) => return self.open(path, Input::NoViewer),
+            Effect::Browse(address) => return self.open_outside(address, Input::NoBrowser),
+            Effect::ShowPicture(path) => return self.open_outside(path, Input::NoViewer),
             Effect::Save(file) => return self.save(*file),
             // These are for the terminal and the keeper.
             Effect::Quit
@@ -140,7 +140,7 @@ impl Link {
     }
 
     /// `failed` says that nothing could be started for it.
-    fn open(&self, place: String, failed: fn(String) -> Input) {
+    fn open_outside(&self, place: String, failed: fn(String) -> Input) {
         let (inputs, browser) = (self.inputs.clone(), self.browser.clone());
         thread::spawn(move || {
             if browser.open(&place).is_err() {
