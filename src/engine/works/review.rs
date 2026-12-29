@@ -5,7 +5,7 @@
 //! told or how it explains its work: a reviewer that hears that too easily agrees. Only the
 //! planned checks can have something in them that the user has told the writer.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write;
 use std::time::{Duration, Instant};
 
@@ -92,7 +92,7 @@ const ONLY_REPAIRS: &str = "An earlier review has read all of `changes` as it wa
     description. A mistake outside of `repairs` that you come across all the same is only a \
     finding if its `weight` is `high`. Leave out taste and what a linter would say.\n";
 
-const TASK: &str = "Ask two questions about what this change brings:\n\
+const TASK: &str = "Ask two questions about {all}:\n\
     \u{20} - If older data arrives late, such as the answer to an earlier request, can it replace \
     something newer?\n\
     \u{20} - Does a default or a fallback hide that something is unknown, so that it looks empty, \
@@ -129,7 +129,8 @@ const TASK: &str = "Ask two questions about what this change brings:\n\
     is wrong, when it happens and what follows from it. `weight` is `high` only if one of these is so: a \
     criterion isn't met, a user or a colleague would notice it once they work with this change, \
     somebody can lose data or money, somebody can see or do what they may not, a test only \
-    pretends, or the title or the description says something untrue. Then `words` says who \
+    pretends, or the title or the description says something untrue or leaves \
+    out something important. Then `words` says who \
     notices or loses what. All else is `low`: a test that could be stricter, a name, a comment, \
     a case that can hardly happen, and all that is only `not_needed`. A `high` one is sent back \
     to the writer and costs another round. The same mistake at another place is a new \
@@ -325,7 +326,21 @@ impl Words {
         let Ok(before) = self.folders.changed(place, before).await else {
             return Ok(None);
         };
-        let repairs = changed_since(&before.files, now);
+        let mut others = Vec::new();
+        for path in not_changed_any_more(&before.files, now) {
+            // Main can have the same by now, so only the commit tells what is there. That look
+            // follows links and reads no large files, so it can't compare these.
+            let mut its = before
+                .files
+                .iter()
+                .filter(|file| [Some(&file.path), file.old_path.as_ref()].contains(&Some(&path)));
+            let was_text = its.all(|file| is_text(file.was.as_ref()) && is_text(file.now.as_ref()));
+            match self.folders.text_at(place, commit, &path).await {
+                Ok(text) if was_text && is_text(text.as_ref()) => others.push((path, text)),
+                _ => return Ok(None),
+            }
+        }
+        let repairs = changed_since(&before.files, now, others);
         let repairs = in_background(move || changes_of(&repairs)).await?;
         Ok(Some(repairs).filter(|repairs| repairs.left_out.is_empty()))
     }
@@ -520,35 +535,79 @@ pub(super) fn changes_of(files: &[FilePair]) -> Changes {
     changes_in(files, MOST_OF_ALL)
 }
 
-/// What differs between two versions of a change, each of them compared with the main branch.
-fn changed_since(before: &[FilePair], now: &[FilePair]) -> Vec<FilePair> {
-    let is_before = |old: &FilePair, new: &FilePair| {
-        old.path == new.path || new.old_path.as_ref() == Some(&old.path)
-    };
-    let changed = now.iter().filter_map(|new| {
-        let same = before.iter().find(|old| old.path == new.path);
-        let old = same.or_else(|| before.iter().find(|old| is_before(old, new)));
-        let since = FilePair {
-            path: new.path.clone(),
-            old_path: new.old_path.clone().filter(|_| same.is_none()),
-            was: old.map_or(&new.was, |old| &old.now).clone(),
-            now: new.now.clone(),
-        };
-        (since.old_path.is_some() || since.was != since.now).then_some(since)
-    });
-    // The change has taken these back.
-    let gone = before
+/// Whether all that is there is known, also if that is nothing.
+fn is_text(side: Option<&Text>) -> bool {
+    matches!(side, None | Some(Text::Whole(_)))
+}
+
+/// The paths that differed from the main branch before, and don't any more.
+pub(in crate::engine) fn not_changed_any_more(
+    before: &[FilePair],
+    now: &[FilePair],
+) -> Vec<String> {
+    let now = ours_by_path(now);
+    let mut paths: Vec<_> = ours_by_path(before).into_keys().collect();
+    paths.retain(|path| !now.contains_key(path));
+    paths.sort_unstable();
+    paths.into_iter().map(Into::into).collect()
+}
+
+/// What a branch has at each path that differs from the main branch. A renamed file has two:
+/// nothing is at the old one.
+fn ours_by_path(files: &[FilePair]) -> HashMap<&str, Option<&Text>> {
+    let old = files.iter().filter_map(|file| file.old_path.as_deref());
+    let new = files
         .iter()
-        .filter(|old| !now.iter().any(|new| is_before(old, new)));
-    let gone = gone.map(|old| FilePair {
-        path: old.path.clone(),
+        .map(|file| (file.path.as_str(), file.now.as_ref()));
+    old.map(|path| (path, None)).chain(new).collect()
+}
+
+/// What differs between two versions of a change, each of them compared with the main branch.
+/// `others` has what is at the paths of [`not_changed_any_more`] now.
+///
+/// Git guesses anew each time which file was renamed, so each path is compared for itself.
+/// Otherwise a file that was deleted meanwhile could be missing here.
+pub(in crate::engine) fn changed_since(
+    before: &[FilePair],
+    now: &[FilePair],
+    others: Vec<(String, Option<Text>)>,
+) -> Vec<FilePair> {
+    let before = ours_by_path(before);
+    let had = |path: &str, main: Option<&Text>| {
+        let known = before.get(path).copied();
+        known.unwrap_or(main).cloned()
+    };
+    let pair = |path: &str, was, now| FilePair {
+        path: path.into(),
         old_path: None,
-        was: old.now.clone(),
-        now: old.was.clone().filter(|_| old.old_path.is_none()),
-    });
-    changed
-        .chain(gone.filter(|file| file.was != file.now))
-        .collect()
+        was,
+        now,
+    };
+    let mut since = Vec::new();
+    for new in now {
+        let main = new.was.as_ref();
+        let Some(old) = &new.old_path else {
+            let was = had(&new.path, main);
+            since.push(pair(&new.path, was, new.now.clone()));
+            continue;
+        };
+        let (there, here) = (had(old, main), had(&new.path, None));
+        if there.is_some() && here.is_none() {
+            since.push(FilePair {
+                old_path: Some(old.clone()),
+                ..pair(&new.path, there, new.now.clone())
+            });
+        } else {
+            since.push(pair(old, there, None));
+            since.push(pair(&new.path, here, new.now.clone()));
+        }
+    }
+    since.extend(others.into_iter().map(|(path, text)| {
+        let was = had(&path, None);
+        pair(&path, was, text)
+    }));
+    since.retain(|file| file.old_path.is_some() || file.was != file.now);
+    since
 }
 
 /// `room` is in bytes.
@@ -649,6 +708,8 @@ fn compared(was: &str, now: &str, end: Instant) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::slice;
+
     use super::*;
 
     fn whole(text: &str) -> Text {
@@ -705,7 +766,20 @@ mod tests {
             renamed("a.rs", "moved_before.rs", main(), new()),
         ];
 
-        let since = changed_since(&before, &now);
+        let others = [
+            ("b.rs", Some(main())),
+            ("moved_back.rs", None),
+            ("not_new_any_more.rs", None),
+            ("taken_back.rs", Some(main())),
+        ];
+        let others = others.map(|(path, text)| (path.to_owned(), text));
+        let gone = others.iter().map(|(path, _)| path.clone());
+        assert_eq!(
+            not_changed_any_more(&before, &now),
+            gone.collect::<Vec<_>>()
+        );
+
+        let since = changed_since(&before, &now, others.into());
 
         let expected = [
             file("fixed.rs", was(), new()),
@@ -713,12 +787,52 @@ mod tests {
             file("deleted.rs", main(), None),
             renamed("moved_later.rs", "elsewhere.rs", was(), was()),
             file("moved_before.rs", was(), new()),
-            file("taken_back.rs", was(), main()),
-            file("not_new_any_more.rs", was(), None),
+            file("b.rs", None, main()),
             file("moved_back.rs", was(), None),
+            file("not_new_any_more.rs", was(), None),
+            file("taken_back.rs", was(), main()),
         ];
         assert_eq!(since, expected);
-        assert_eq!(changed_since(&now, &now), []);
+        assert_eq!(changed_since(&now, &now, Vec::new()), []);
+    }
+
+    /// Git calls a new file a renamed one as soon as the file that it was copied from is gone.
+    #[test]
+    fn a_file_that_a_repair_deletes_is_told_whatever_git_calls_it() {
+        let text = || whole("a\n");
+        let copied = file("new.rs", None, text());
+        let renamed = FilePair {
+            old_path: Some("old.rs".into()),
+            ..file("new.rs", text(), text())
+        };
+        let deleted = |was| vec![file("old.rs", was, None)];
+        let now = [renamed];
+        assert_eq!(
+            changed_since(slice::from_ref(&copied), &now, Vec::new()),
+            deleted(text())
+        );
+        let changed = file("old.rs", text(), whole("b\n"));
+        assert_eq!(
+            changed_since(&[copied.clone(), changed], &now, Vec::new()),
+            deleted(whole("b\n"))
+        );
+        // The other way round, it is back.
+        assert_eq!(
+            not_changed_any_more(&now, slice::from_ref(&copied)),
+            ["old.rs"]
+        );
+        let others = vec![("old.rs".into(), Some(text()))];
+        let back = changed_since(&now, &[copied], others);
+        assert_eq!(back, [file("old.rs", None, text())]);
+    }
+
+    /// Main has the same by now, and was merged in.
+    #[test]
+    fn what_main_has_too_was_not_taken_back() {
+        let before = [file("x.rs", whole("main\n"), whole("ours\n"))];
+        assert_eq!(not_changed_any_more(&before, &[]), ["x.rs"]);
+        let others = vec![("x.rs".into(), Some(whole("ours\n")))];
+        assert_eq!(changed_since(&before, &[], others), []);
     }
 
     /// The reviewer names the places of its findings by these numbers.
