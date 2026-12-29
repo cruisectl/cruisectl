@@ -23,6 +23,7 @@ mod reading;
 mod review;
 mod room;
 mod since_main;
+mod take_fix;
 mod temp;
 mod template;
 mod tests_at;

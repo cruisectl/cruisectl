@@ -3,7 +3,7 @@
 use async_trait::async_trait;
 use serde_json::{Value, json};
 
-use super::fix::{PR, fix, folder, left, name, pr_moves_with, site_with};
+use super::fix::{PR, fix, folder, left, name, pr_moves_with, site_with, with_login};
 use super::*;
 use crate::agent::samples::{done, ended, job};
 use crate::agent::{AgentEnd, AgentPlace, Rights, StepJob, StepRunner, Tell};
@@ -86,6 +86,17 @@ fn says(answer: &str) -> AgentEnd {
     }
 }
 
+/// Git as the agent has it in its sandbox: with its own Git folder in place of that of the user.
+fn git_of_agent(place: &AgentPlace, words: &[&str]) {
+    let git = format!("--git-dir={}", place.git.display());
+    let tree = format!("--work-tree={}", place.folder.display());
+    let all: Vec<&str> = [&*git, &tree]
+        .into_iter()
+        .chain(words.iter().copied())
+        .collect();
+    git_in(&place.temp, &place.folder, &all);
+}
+
 /// Writes `round_up` into the file that the comment is about.
 fn rounds_up(place: &AgentPlace) {
     fs::write(place.folder.join("round.rs"), "round_up();\n").expect("write");
@@ -147,6 +158,12 @@ impl Stage {
         self.make_until(&CancellationToken::new()).await
     }
 
+    /// Whether the agent could start right now.
+    fn is_ready(&self) -> impl Fn() -> bool + Send + Sync + 'static {
+        let place = self.site.world.path("works/fixes").join(name(&fix(1)));
+        move || place.join("agents/shop/pay").exists()
+    }
+
     fn jobs(&self) -> usize {
         self.agent.jobs.lock().expect("no panic").len()
     }
@@ -185,6 +202,13 @@ fn none(made: Made) -> NoFix {
     match made.how {
         How::None(why) => why,
         other => panic!("it ended: {other:?}"),
+    }
+}
+
+fn why(made: Made) -> String {
+    match none(made) {
+        NoFix::Ended(StepEnd::Failed { why, .. }) => why,
+        other => panic!("another end: {other:?}"),
     }
 }
 
@@ -313,34 +337,31 @@ async fn a_stop_leaves_nothing() {
     let made = stage.make_until(&stop).await;
     assert_eq!(none(made), NoFix::Ended(StepEnd::Stopped), "no failure");
 
-    let stop = CancellationToken::new();
-    let of_rules = stop.clone();
-    stage.maker.rules = Rules::say(move || {
-        of_rules.cancel();
-        Ok(None)
-    });
-    let made = stage.make_until(&stop).await;
-    assert!(made.ran.is_none());
-    assert_eq!(none(made), NoFix::Ended(StepEnd::Stopped));
-    assert_eq!(stage.jobs(), 1, "it doesn't even start");
-    stage.assert_nothing_is_left();
+    for is_late in [false, true] {
+        let stop = CancellationToken::new();
+        let (of_rules, is_ready) = (stop.clone(), stage.is_ready());
+        stage.maker.rules = Rules::say(move || {
+            if is_ready() || !is_late {
+                of_rules.cancel();
+            }
+            Ok(None)
+        });
+        let made = stage.make_until(&stop).await;
+        assert!(made.ran.is_none());
+        assert_eq!(none(made), NoFix::Ended(StepEnd::Stopped));
+        assert_eq!(stage.jobs(), 1, "it doesn't even start");
+        stage.assert_nothing_is_left();
+    }
 }
 
-/// It has a commit, but nothing in it for the user.
 #[tokio::test]
 async fn an_agent_that_took_its_change_back_made_no_fix() {
-    let mut stage = Stage::new(says(OK), rounds_up).await;
-    let root = stage.site.world.root.clone();
-    stage.maker.runner = Arc::new(Fake {
-        act: Box::new(move |place| {
-            let git = |words: &[&str]| git_in(&root, &place.folder, words);
-            rounds_up(place);
-            git(&["commit", "--quiet", "-a", "-m", "Mine"]);
-            git(&["revert", "--no-edit", "HEAD"]);
-        }),
-        end: says(OK),
-        jobs: Mutex::default(),
-    });
+    let stage = Stage::new(says(OK), |place| {
+        rounds_up(place);
+        git_of_agent(place, &["commit", "--quiet", "-a", "-m", "Mine"]);
+        git_of_agent(place, &["revert", "--no-edit", "HEAD"]);
+    })
+    .await;
 
     let made = stage.make().await;
 
@@ -389,39 +410,46 @@ async fn no_agent_starts_after_a_setup_that_failed() {
     stage.assert_nothing_is_left();
 }
 
+/// Until the agent can start, minutes can pass.
 #[tokio::test]
 async fn no_agent_starts_that_the_settings_do_not_allow_any_more() {
-    let mut stage = Stage::with("setup = \"touch set-up\"", says(OK), rounds_up).await;
-    if !has_sandbox(&stage.site.world.git) {
-        return;
-    }
-    stage.site.main_moves(".gitignore", "set-up\n");
-    stage.head = pr_moves_with(&stage.site, ".gitignore", "set-up\n");
-    // The user takes it back while the setup runs.
-    let steps = stage.site.world.path("works/fixes").join(name(&fix(1)));
-    let folder = steps.join("work/shop/pay").join(PR.replace('/', "~"));
+    let mut stage = Stage::new(says(OK), rounds_up).await;
+    let is_ready = stage.is_ready();
     stage.maker.rules = Rules::say(move || {
-        if folder.join("set-up").exists() {
+        if is_ready() {
             Err("Claude Code isn't allowed")
         } else {
             Ok(None)
         }
     });
-    let expected = StepEnd::Failed {
-        why: "Claude Code isn't allowed".into(),
-        again: false,
-    };
     let made = stage.make().await;
     assert!(made.ran.is_none());
-    assert_eq!(none(made), NoFix::Ended(expected));
+    assert_eq!(none(made), NoFix::Ended(not_allowed()));
     assert_eq!(stage.jobs(), 0);
     stage.assert_nothing_is_left();
+}
+
+#[tokio::test]
+async fn nothing_is_loaded_for_an_agent_that_is_not_allowed() {
+    let mut stage = Stage::new(says(OK), rounds_up).await;
+    stage.maker.rules = Rules::say(|| Err("Claude Code isn't allowed"));
+    stage.head = Sha("0".repeat(40));
+    assert_eq!(none(stage.make().await), NoFix::Ended(not_allowed()));
+}
+
+fn not_allowed() -> StepEnd {
+    StepEnd::Failed {
+        why: "Claude Code isn't allowed".into(),
+        again: false,
+    }
 }
 
 #[tokio::test]
 async fn a_settled_comment_starts_no_agent() {
     let mut stage = Stage::new(says(OK), rounds_up).await;
     stage.comment.talk.threads[0].remarks[0].open = false;
+    // Loading it can take minutes, and this commit would fail then.
+    stage.head = Sha("0".repeat(40));
     let why = none(stage.make().await);
     assert_eq!(why, NoFix::Thread(NoQuestion::NobodyWaits));
     assert_eq!(stage.jobs(), 0);
@@ -429,26 +457,153 @@ async fn a_settled_comment_starts_no_agent() {
 }
 
 #[tokio::test]
-async fn a_commit_that_is_made_during_the_run_is_part_of_the_fix() {
-    let mut stage = Stage::new(says(OK), rounds_up).await;
-    let root = stage.site.world.root.clone();
-    let commits = Fake {
-        act: Box::new(move |place| {
-            rounds_up(place);
-            git_in(&root, &place.folder, &["add", "round.rs"]);
-            git_in(&root, &place.folder, &["commit", "--quiet", "-m", "Mine"]);
-        }),
-        end: says(OK),
-        jobs: Mutex::default(),
-    };
-    stage.maker.runner = Arc::new(commits);
+async fn all_that_an_agent_has_committed_and_changed_becomes_one_commit() {
+    let stage = Stage::new(says(OK), |place| {
+        rounds_up(place);
+        git_of_agent(place, &["commit", "--quiet", "-a", "-m", "Mine"]);
+        fs::write(place.folder.join("more.rs"), "more\n").expect("write");
+    })
+    .await;
 
     let made = the_fix(stage.make().await);
 
-    let folders = stage.site.next().of_fix(&fix(1).id);
-    let newest = folders.newest(&fix(1)).await.expect("a look");
+    let folders = stage.site.next();
+    let newest = folders.of_fix(&fix(1).id).newest(&fix(1)).await;
+    let newest = newest.expect("a look");
     assert_eq!((newest.commit, newest.tree), (made.commit, made.tree));
     assert_eq!(newest.parents, std::slice::from_ref(&stage.head));
+    let folder = folder(&folders, &fix(1)).await;
+    let words = ["show", "--format=%s", "--name-only", "HEAD"];
+    let shown = stage.site.world.git_in(folder, &words);
+    assert_eq!(shown, "Round up\n\nmore.rs\nround.rs");
+}
+
+/// To compare with before, many agents do that and forget it.
+#[tokio::test]
+async fn a_forgotten_stash_does_not_cost_the_fix() {
+    let stash = |place: &AgentPlace| {
+        fs::write(place.folder.join("round.rs"), "try();\n").expect("write");
+        git_of_agent(place, &["stash"]);
+    };
+    let stage = Stage::new(says(OK), move |place| {
+        stash(place);
+        rounds_up(place);
+    });
+    let stage = stage.await;
+
+    let made = stage.make().await;
+
+    let [note] = &made.to_know[..] else {
+        panic!("{:?}", made.to_know);
+    };
+    let folder = folder(&stage.site.next(), &fix(1)).await;
+    let folder = folder.display().to_string();
+    assert!(note.contains("stash") && note.contains(&folder), "{note}");
+    the_fix(made);
+
+    let stage = Stage::new(says(OK), stash).await;
+    let made = stage.make().await;
+    assert_eq!(made.to_know, [""; 0]);
+    let expected =
+        "The agent may have left its change in a Git stash, so there is no fix. Try again";
+    assert_eq!(why(made), expected);
+    stage.assert_nothing_is_left();
+}
+
+#[tokio::test]
+async fn the_user_hears_of_files_that_no_commit_takes() {
+    let key = |place: &AgentPlace| fs::write(place.folder.join(".env"), "A=1\n").expect("write");
+    let stage = Stage::new(says(OK), move |place| {
+        key(place);
+        rounds_up(place);
+    });
+    let made = stage.await.make().await;
+    let note =
+        "Not in the fix, because it looks like a key or a login, or Git can't have it: .env.";
+    assert_eq!(made.to_know, [note]);
+    the_fix(made);
+
+    let stage = Stage::new(says(OK), key).await;
+    let made = stage.make().await;
+    assert_eq!(
+        why(made),
+        "The agent has only made files that cruisectl commits for nobody, because they look like \
+         a key or a login, or Git can't have them: .env, so there is no fix. Try again"
+    );
+    stage.assert_nothing_is_left();
+}
+
+/// The folder is gone by then, and there is no work that could be dropped.
+#[tokio::test]
+async fn no_reason_sends_the_user_to_the_folder_of_the_fix() {
+    const LOGIN: &str = "made-up-value-0123456789";
+    let marks = "<<<<<<< HEAD\na\n=======\nb\n>>>>>>> main\n";
+    let large = "x".repeat(6 * 1024 * 1024);
+    for (text, expected) in [
+        (LOGIN, "your login for agents into round.rs"),
+        (marks, "marks of a conflict in round.rs"),
+        (&large, "very large ones: round.txt"),
+    ] {
+        let name = if text == large {
+            "round.txt"
+        } else {
+            "round.rs"
+        };
+        let text = text.to_owned();
+        let act = move |place: &AgentPlace| {
+            fs::write(place.folder.join(name), &text).expect("write");
+        };
+        let stage = Stage::new(says(OK), act).await;
+        with_login(&stage.site, &fix(1), LOGIN);
+        let made = stage.make().await;
+        assert!(made.ran.is_some());
+        let why = why(made);
+        assert!(why.contains(expected), "{why}");
+        assert!(why.ends_with(", so there is no fix. Try again"), "{why}");
+        assert!(!why.contains(LOGIN), "{why}");
+        stage.assert_nothing_is_left();
+    }
+}
+
+#[tokio::test]
+async fn a_setup_that_changes_files_is_to_be_changed_itself() {
+    for (setup, is_failed) in [
+        ("echo x >> round.rs", false),
+        ("echo x >> round.rs; exit 3", true),
+    ] {
+        let more = format!("setup = \"{setup}\"");
+        let stage = Stage::with(&more, says(OK), rounds_up).await;
+        if !has_sandbox(&stage.site.world.git) {
+            return;
+        }
+        let made = none(stage.make().await);
+        let why = match made {
+            NoFix::Setup { why, .. } if is_failed => why,
+            NoFix::Ended(StepEnd::Failed { why, .. }) if !is_failed => why,
+            other => panic!("{other:?}"),
+        };
+        let expected = if is_failed {
+            "your setup failed with exit code 3"
+        } else {
+            "The setup changed files that Git sees, so they would get into the pull request: \
+             round.rs. Use a command that leaves them as they are, such as npm ci. Then try again"
+        };
+        assert_eq!(why, expected);
+        assert_eq!(stage.jobs(), 0);
+        stage.assert_nothing_is_left();
+    }
+}
+
+#[tokio::test]
+async fn a_program_that_could_not_start_has_used_up_nothing() {
+    let end = StepEnd::Failed {
+        why: "Claude Code isn't installed".into(),
+        again: false,
+    };
+    let stage = Stage::new(AgentEnd::only(end.clone()), |_| {}).await;
+    let made = stage.make().await;
+    assert!(made.ran.is_none());
+    assert_eq!(none(made), NoFix::Ended(end));
 }
 
 /// The user sees them beside the fix, and it was paid for.

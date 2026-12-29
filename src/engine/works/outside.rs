@@ -12,7 +12,9 @@ use tokio_util::sync::CancellationToken;
 use super::agreed::AboutChecks;
 use super::readiness::Judge;
 use super::{fix, review};
-use crate::agent::{AgentEnd, AgentPlace, LoginValues, StepJob, StepRunner, TestEnd, TestStop};
+use crate::agent::{
+    AgentEnd, AgentPlace, LoginValues, OR_DROP_IT, StepJob, StepRunner, TestEnd, TestStop,
+};
 use crate::domain::agreed;
 use crate::domain::noticed::{Claims, StepNoticed};
 use crate::domain::numbers::WorkRecord;
@@ -63,6 +65,21 @@ pub struct Failure {
     pub why: String,
     /// Whether another try may help.
     pub again: bool,
+}
+
+/// The end of a text about something that the user can also leave as it is.
+pub const OR_DROP: &str = ", or drop this work";
+
+impl Failure {
+    /// The same for somebody who has no work that could be dropped.
+    #[must_use]
+    pub fn without_work(mut self) -> Self {
+        let ends = [OR_DROP, OR_DROP_IT];
+        if let Some(why) = ends.iter().find_map(|end| self.why.strip_suffix(end)) {
+            self.why = why.into();
+        }
+        self
+    }
 }
 
 /// What became of the files that a step wanted to commit.

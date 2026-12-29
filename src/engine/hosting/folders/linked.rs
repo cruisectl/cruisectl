@@ -58,6 +58,10 @@ impl Linked {
         }
     }
 
+    pub fn is_of_fix(&self) -> bool {
+        self.fix.is_some()
+    }
+
     async fn placed(&self, folders: WorkFolders) -> Result<WorkFolders, Failure> {
         let Some(fix) = &self.fix else {
             return Ok(folders);

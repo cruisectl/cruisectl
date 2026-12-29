@@ -10,7 +10,7 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use super::FixFolders;
-use crate::agent::{AgentEnd, Rights, StepJob, StepLimits, StepRunner, Tell};
+use crate::agent::{AgentEnd, AgentPlace, Rights, StepJob, StepLimits, StepRunner, Tell};
 use crate::ai::Choice;
 use crate::clean::clean;
 use crate::domain::numbers::Model;
@@ -21,8 +21,7 @@ use crate::domain::work::{
 use crate::domain::{Person, Sha, Talk, ThreadId};
 use crate::engine::text::REPORT;
 use crate::engine::works::{
-    Cut, Failure, FolderHands, Guide, LoopCommit, Prepared, TestRun, Tested, run_notes,
-    why_not_set_up,
+    Cut, Failure, FolderHands, Guide, Prepared, TestRun, Tested, run_notes, why_not_set_up,
 };
 use crate::replies::{BadFix, FixOrder, FixSaid, NoQuestion, ToAnswer, ToFix, fix_order, read_fix};
 
@@ -91,14 +90,15 @@ pub enum How {
     Fix(Box<Fix>),
     /// The agent says why there is none, for the user.
     Cannot(String),
-    /// No file is different from the pull request.
+    /// No file is different from the pull request. If a file was kept out of the commit, that is
+    /// said instead.
     Unchanged,
     None(NoFix),
 }
 
 #[derive(PartialEq, Eq)]
 pub struct Fix {
-    /// The newest one of the fix. It can stand on commits that the agent has made itself.
+    /// The only one of the fix, on the commit of the pull request.
     pub commit: Sha,
     /// The files of the commit.
     pub tree: Tree,
@@ -153,7 +153,8 @@ impl From<StepEnd> for NoFix {
 
 /// The reason can have words of Git or a repo in it, and the user sees it.
 impl From<Failure> for NoFix {
-    fn from(Failure { why, again }: Failure) -> Self {
+    fn from(failure: Failure) -> Self {
+        let Failure { why, again } = failure.without_work();
         let why = clean(&why);
         Self::Ended(StepEnd::Failed { why, again })
     }
@@ -205,20 +206,19 @@ impl FixMaker {
     ) -> Result<How, NoFix> {
         let place = wanted.place;
         not_stopped(stop)?;
+        // Both are asked again below. But what is known now shouldn't come after minutes.
+        self.rules.now().await?;
+        order_for(&wanted.comment, Guide::default(), None).await?;
+        not_stopped(stop)?;
         self.folders.begin_fix(place, wanted.head).await?;
         let folders = self.folders.of_fix(&place.id);
         set_up(&*folders, wanted, stop, to_know).await?;
-        let before = folders.tree(place).await?;
         let guide = folders.guide(place).await?;
-        // The setup can take minutes, and the user may change something meanwhile.
-        let means = self.rules.now().await?;
-        let order = order_for(&wanted.comment, guide, means.test.clone()).await?;
-        not_stopped(stop)?;
-        let FixOrder { asked, gaps, .. } = &order;
-        let (asked, gaps) = (asked.clone(), gaps.clone());
-        let end = self
-            .run(&*folders, place, (means, order), (stop, tell), ran)
-            .await?;
+        let agent_place = folders.agent_place(place).await?;
+        let run = self.run((wanted, guide), &agent_place, (stop, tell), ran);
+        let run = run.await;
+        folders.leave_place(&agent_place).await;
+        let (end, asked, gaps) = run?;
         let said = match &end.end {
             StepEnd::Done(Yield::Nothing) => end.answer.as_ref().map(read_fix),
             other => return Err(other.clone().into()),
@@ -226,29 +226,33 @@ impl FixMaker {
         if let FixSaid::Cannot(why) = said.unwrap_or(Err(BadFix)).map_err(bad)? {
             return Ok(How::Cannot(why));
         }
-        let tree = folders.tree_of_agent(place).await?;
-        if tree == before {
-            return Ok(How::Unchanged);
-        }
-        let Some(commit) = commit(&*folders, wanted, &tree).await? else {
+        let taken = self.folders.take_fix(place, wanted.head, wanted.message);
+        let taken = taken.await?;
+        let Some(commit) = taken.commit else {
             return Ok(How::Unchanged);
         };
+        to_know.extend(taken.to_know);
         Ok(How::Fix(Box::new(Fix {
             commit,
-            tree,
+            tree: taken.tree,
             asked,
             gaps,
         })))
     }
 
+    /// Also returns the thread as the agent got it, and what it didn't get.
     async fn run(
         &self,
-        folders: &dyn FolderHands,
-        place: &WorkPlace,
-        (means, order): (FixMeans, FixOrder),
+        (wanted, guide): (&ToMake<'_>, Guide),
+        agent_place: &AgentPlace,
         (stop, tell): (&CancellationToken, Tell<'_>),
         ran: &mut Option<Ran>,
-    ) -> Result<AgentEnd, NoFix> {
+    ) -> Result<(AgentEnd, AskedThread, Vec<ReplyGap>), NoFix> {
+        // Only now: until the place was ready, minutes can have passed, and the user may have
+        // changed something meanwhile.
+        let means = self.rules.now().await?;
+        let order = order_for(&wanted.comment, guide, means.test).await?;
+        not_stopped(stop)?;
         let model = means.choice.model.clone();
         let job = StepJob {
             choice: means.choice,
@@ -262,17 +266,15 @@ impl FixMaker {
             shape: Some(order.shape),
             limits: means.limits,
         };
-        let agent_place = folders.agent_place(place).await?;
-        let stop = stop.clone();
-        let run = self.runner.run(&place.id, &agent_place, job, stop, tell);
-        let end = run.await;
-        folders.leave_place(&agent_place).await;
-        *ran = Some(Ran {
+        let (id, stop) = (&wanted.place.id, stop.clone());
+        let end = self.runner.run(id, agent_place, job, stop, tell).await;
+        let spent = end.spent_since(PriceBefore::New);
+        *ran = (spent != Spent::NO_AGENT).then(|| Ran {
             model: model.map_or(Model::ByProgram, Model::Named),
-            spent: end.spent_since(PriceBefore::New),
-            notes: run_notes(place.id.0, &end),
+            spent,
+            notes: run_notes(id.0, &end),
         });
-        Ok(end)
+        Ok((end, order.asked, order.gaps))
     }
 
     /// Runs the tests of the repo on a fix with these files. It is there already, so neither a
@@ -283,8 +285,8 @@ impl FixMaker {
         files: &Tree,
         stop: CancellationToken,
     ) -> Result<Cut<Tested>, Failure> {
-        let tested = self.folders.of_fix(&fix.id).test(fix, stop).await?;
-        match tested {
+        let tested = self.folders.of_fix(&fix.id).test(fix, stop).await;
+        match tested.map_err(Failure::without_work)? {
             Cut::Done(tested) if tested.tree != *files => Err(Failure {
                 why: OTHER_FILES.into(),
                 again: false,
@@ -316,8 +318,9 @@ async fn set_up(
     let ready = folders.prepare(wanted.place, known, stop.clone()).await?;
     to_know.extend(ready.lost.into_iter().chain(ready.notes));
     match ready.how {
-        Ok(Cut::Done(Prepared::Failed { run, left })) => Err(NoFix::Setup {
-            why: why_not_set_up(&run, left, None),
+        // What it left in the folder goes with that.
+        Ok(Cut::Done(Prepared::Failed { run, left: _ })) => Err(NoFix::Setup {
+            why: why_not_set_up(&run, None, None),
             run: Box::new(run),
         }),
         Ok(Cut::Done(_)) => Ok(()),
@@ -357,26 +360,4 @@ async fn order_for(
         again: false,
     })?;
     order.map_err(NoFix::Thread)
-}
-
-/// `None` if nothing is new.
-async fn commit(
-    folders: &dyn FolderHands,
-    wanted: &ToMake<'_>,
-    files: &Tree,
-) -> Result<Option<Sha>, NoFix> {
-    let ToMake {
-        place,
-        head,
-        message,
-        ..
-    } = *wanted;
-    match folders.commit(place, head, files, message, &[]).await? {
-        LoopCommit::Made(commit) => Ok(commit),
-        LoopCommit::MadeWithout { .. } | LoopCommit::Lacks { .. } => Err(Failure {
-            why: "Git is in the middle of a merge in the folder of this fix".into(),
-            again: false,
-        }
-        .into()),
-    }
 }

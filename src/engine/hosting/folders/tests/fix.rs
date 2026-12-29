@@ -745,17 +745,22 @@ async fn a_repo_in_other_letters_is_not_copied_again() {
     assert_eq!(stores, ["shop"]);
 }
 
+/// The agent of this fix has had this one.
+pub(super) fn with_login(site: &Site, fix: &WorkPlace, value: &str) {
+    let home = site.world.path("works/agent-homes/claude");
+    fs::create_dir_all(home.join("works").join(name(fix))).expect("folder");
+    fs::create_dir_all(home.join("login")).expect("folder");
+    let login = format!(r#"{{"claudeAiOauth":{{"accessToken":"{value}"}}}}"#);
+    fs::write(home.join("login/.credentials.json"), login).expect("write");
+    noted(&site.world.path("works"), "claude", &name(fix), value);
+}
+
 #[tokio::test]
 async fn a_login_of_the_agent_never_gets_into_a_fix() {
     let (site, head) = site().await;
     site.folders.begin_fix(&fix(1), &head).await.expect("begin");
-    let home = site.world.path("works/agent-homes/claude");
-    fs::create_dir_all(home.join("works").join(name(&fix(1)))).expect("folder");
-    fs::create_dir_all(home.join("login")).expect("folder");
     let value = "made-up-value-0123456789";
-    let login = format!(r#"{{"claudeAiOauth":{{"accessToken":"{value}"}}}}"#);
-    fs::write(home.join("login/.credentials.json"), login).expect("write");
-    noted(&site.world.path("works"), "claude", &name(&fix(1)), value);
+    with_login(&site, &fix(1), value);
     write(&site.folders, &fix(1), value).await;
 
     let committed = commit(&site.folders, &fix(1), &head).await;
