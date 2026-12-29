@@ -313,6 +313,19 @@ async fn if_all_folders_are_missing_the_form_names_them() {
     assert_eq!(offer.repos[0].why_not(), Some(UNNAMED));
 }
 
+/// On this system they are two folders, and only one of them is for the story.
+#[tokio::test]
+async fn folders_whose_names_differ_only_in_case_are_two() {
+    let away = |name: &str, project: &str| {
+        format!("\n[[repos]]\npath = \"~/{name}\"\njira_projects = [\"{project}\"]\n")
+    };
+    let settings = settings("\"claude\"", "\"claude\"").replace("[\"PAY\"]", "[\"OPS\"]");
+    let stage = stage(settings + &away("Away", "OPS") + &away("away", "PAY")).await;
+    let offer = stage.look().await;
+    let names: Vec<_> = offer.repos.iter().map(|repo| &*repo.name).collect();
+    assert_eq!(names, ["~/away", "shop/billing-api", "shop/api", "~/Away"]);
+}
+
 /// The work folders are found under exactly this name.
 #[tokio::test]
 async fn a_repo_has_the_name_of_the_folder_that_is_there() {

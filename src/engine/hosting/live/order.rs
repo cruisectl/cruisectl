@@ -28,6 +28,14 @@ impl<'a> Listed<'a> {
         }
     }
 
+    /// GitHub takes any case for the same repo.
+    fn on_github(self) -> Option<&'a str> {
+        match self {
+            Self::There(name, _) | Self::Missing(name) => Some(name),
+            Self::Unnamed(_) => None,
+        }
+    }
+
     /// Whether a folder of the repo is for the project of the story.
     fn belongs(self, config: &Config, story: &Story) -> bool {
         match self {
@@ -105,7 +113,10 @@ impl<'a> RepoOrder<'a> {
 fn as_in_settings<'a>(config: &'a Config, story: &Story) -> Vec<Listed<'a>> {
     let mut found: Vec<Listed<'a>> = Vec::new();
     let mut add = |one: Listed<'a>| {
-        let is_it = |known: &Listed<'_>| known.name().eq_ignore_ascii_case(one.name());
+        let is_it = |known: &Listed<'_>| {
+            let names = known.on_github().zip(one.on_github());
+            names.is_some_and(|(known, name)| known.eq_ignore_ascii_case(name))
+        };
         if !found.iter().any(is_it) {
             found.push(one);
         }
