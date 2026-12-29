@@ -83,8 +83,8 @@ pub struct Work {
     pub refused: Vec<Attempt>,
     /// The checks that have refused a title. Not all of them say it by their name.
     pub title_checks: Vec<KnownCheck>,
-    /// The newest commit that got no check at all, although there was time for it. As long as
-    /// that is so, nobody has to wait for the checks of the next one.
+    /// The first commit that got no check at all, although there was time for it. As long as
+    /// none has got one since, nobody has to wait for the checks of the next one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub unchecked: Option<Sha>,
     pub spent: Spent,

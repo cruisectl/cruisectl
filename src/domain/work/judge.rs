@@ -289,7 +289,9 @@ pub(super) fn has_no_check(facts: &Facts) -> bool {
 
 /// The same, and GitHub did answer.
 pub(super) fn has_read_no_check(facts: &Facts) -> bool {
-    has_no_check(facts) && gaps_of(facts).contains(&Gap::NoCheckRan)
+    facts.evidence.runs.is_some()
+        && has_no_check(facts)
+        && gaps_of(facts).contains(&Gap::NoCheckRan)
 }
 
 fn is_for_person(gap: &Gap) -> bool {

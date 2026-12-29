@@ -435,7 +435,12 @@ fn a_repo_that_starts_no_checks_makes_only_the_first_round_wait() {
     assert_eq!(judge(&unreviewed, &facts), Verdict::Review);
     // Nothing has checked it, so the user is asked at once.
     let need = Need::Unproven(vec![Gap::NoCheckRan]);
-    assert_eq!(judge(&second, &facts), Verdict::Ask(need));
+    assert_eq!(judge(&second, &facts), Verdict::Ask(need.clone()));
+    // A long review ends when the checks of this commit had their time too.
+    for minutes in [9, 10, 30] {
+        let next = told(&second, without_checks(&second, minutes)).work;
+        assert_eq!(next.hold, Some(Hold::Needs(need.clone())), "{minutes}");
+    }
 }
 
 #[test]
@@ -464,6 +469,10 @@ fn checks_that_can_still_come_are_waited_for() {
     let work = checking(queued());
     let mut unread = without_checks(&work, 10);
     unread.evidence.gaps = vec![Gap::ChecksNotReadable];
+    assert_eq!(told(&work, unread).work.unchecked, None);
+    // One of the runs can wait for a yes.
+    let mut unread = without_checks(&work, 10);
+    unread.evidence.runs = None;
     assert_eq!(told(&work, unread).work.unchecked, None);
 }
 

@@ -318,6 +318,8 @@ fn with_unchecked(work: Work, facts: &Facts) -> Work {
     let head = Some(&facts.evidence.head).filter(|head| work.pushed.as_ref() == Some(head));
     let unchecked = match head {
         Some(_) if !has_no_check(facts) => None,
+        // The older one still says it, and this one has to be another one for that.
+        Some(_) if work.unchecked.is_some() => return work,
         Some(head) if has_read_no_check(facts) && facts.since_push >= TIME_TO_START => {
             Some(head.clone())
         }
