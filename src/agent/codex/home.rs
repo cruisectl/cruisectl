@@ -94,11 +94,8 @@ impl StepHome {
 
     /// What the conversation had used up before this step. `None` if nobody knows.
     pub fn tokens_before(&self) -> Option<UsedTokens> {
-        let nothing = UsedTokens {
-            all: 0,
-            cached: Some(0),
-        };
-        self.thread.map_or(Some(nothing), |thread| thread.used())
+        let nothing = Some(UsedTokens::NOTHING);
+        self.thread.map_or(nothing, |thread| thread.used())
     }
 
     /// Keeps the name of the conversation for the next step. Without one, or if that fails,

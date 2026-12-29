@@ -1,5 +1,7 @@
 //! Starts Gemini CLI for a step, after it has said which rules count.
 
+use std::io;
+
 use async_trait::async_trait;
 use tokio::task::spawn_blocking;
 use tokio_util::sync::CancellationToken;
@@ -11,6 +13,7 @@ use super::files::check_folder;
 use super::home::{self, StepHome};
 use super::key;
 use super::live::{ODD_FOLDER, unusable};
+use super::meter::Meter;
 use super::settings::Mode;
 use super::step::Gemini;
 use super::terminal::{HOSTS, environment, option_for_rules};

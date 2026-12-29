@@ -114,7 +114,13 @@ mod tests {
 
     #[test]
     fn a_total_that_shrinks_is_wrong() {
-        let total = |dollars, tokens| Total { dollars, tokens };
+        let total = |dollars, all| {
+            let tokens = UsedTokens {
+                all,
+                cached: Some(0),
+            };
+            Total { dollars, tokens }
+        };
         assert_eq!(total(0.5, 9).since(total(0.25, 4)), Some(total(0.25, 5)));
         assert_eq!(total(0.5, 9).since(total(0.75, 9)), None);
         assert_eq!(total(0.5, 9).since(total(0.5, 10)), None);

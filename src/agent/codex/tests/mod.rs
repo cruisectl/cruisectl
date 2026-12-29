@@ -62,7 +62,7 @@ fn place() -> AgentPlace {
 fn read(job: &StepJob, output: &str, code: Option<i32>) -> (Vec<Sign>, AgentEnd) {
     let mut program = Codex::new(job, &place());
     let signs = feed(&mut program, output);
-    program.count_from(Some(0));
+    program.count_from(Some(UsedTokens::NOTHING));
     (signs, program.end(code, TOOK))
 }
 
@@ -588,10 +588,11 @@ fn only_its_own_conversation_is_gone_on_with() {
     let day = sessions.join("2026/12/27");
     std::fs::create_dir_all(&day).expect("create");
     let id = Uuid::from_u128(7);
-    let thread = Thread {
-        id,
-        tokens: Some(3),
+    let used = UsedTokens {
+        all: 3,
+        cached: Some(2),
     };
+    let thread = Thread::new(id, Some(used));
     thread.save(folder.path()).expect("save");
     assert_eq!(Thread::read(folder.path()), Some(thread));
 
@@ -720,7 +721,7 @@ async fn it_tells_how_often_it_has_asked_the_model_so_far() {
     let sessions = TempDir::new().expect("temp dir");
     let mut meter = Meter::new(sessions.path().into(), None, 9);
     let mut program = Codex::new(&writer(), &place());
-    program.count_from(Some(0));
+    program.count_from(Some(UsedTokens::NOTHING));
     program.follow(&meter);
     let answer = |tokens: u64| {
         let total = json!({"input_tokens": tokens, "output_tokens": 5});

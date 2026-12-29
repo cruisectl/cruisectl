@@ -11,6 +11,12 @@ pub(in crate::agent) struct UsedTokens {
 }
 
 impl UsedTokens {
+    /// Before anything went through a model.
+    pub const NOTHING: Self = Self {
+        all: 0,
+        cached: Some(0),
+    };
+
     #[must_use]
     pub fn plus(self, other: Self) -> Self {
         let cached = self.cached.zip(other.cached);
