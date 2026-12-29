@@ -1,7 +1,6 @@
 //! What shows that a criterion is met, on the whole screen: the file of the reviewed commit
 //! with the test or the change, or the log of a check.
 
-use crossterm::event::{KeyCode, KeyEvent};
 use jiff::Timestamp;
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
@@ -15,15 +14,14 @@ use super::detail::frame::with_margin;
 use super::detail::pager::Pager;
 use super::detail::proofs::mark;
 use super::detail::shorten::{Long, fit_line, fit_with};
-use super::failure::page::Page;
+use super::failure::page::{Page, Reader};
 use super::failure::text::{LogOf, Text, whole};
+use super::top_page::TopPage;
 use super::words::count;
 use crate::domain::proof::{Opens, ProofFile, SeenProof, Target};
 use crate::domain::work::WorkId;
 use crate::domain::{RunState, Subject};
-use crate::ui::app::{Hint, place};
-use crate::ui::forms::{Form, FormStep, Opened};
-use crate::ui::hits;
+use crate::ui::forms::Opened;
 use crate::ui::text::clean;
 use crate::ui::theme::Theme;
 
@@ -78,7 +76,7 @@ pub fn open(proven: &Proven) -> Result<Opened, String> {
         }
         None => return Err("There is nothing to open here.".into()),
     };
-    Ok(Opened::Form(Box::new(Evidence {
+    Ok(Opened::Page(Box::new(Evidence {
         proof: proof.clone(),
         at,
         log,
@@ -122,31 +120,9 @@ impl Evidence {
         let path = Long::path(Span::raw(clean(&file.path)));
         fit_with(Vec::new(), path, after, width).0
     }
-
-    fn hints(&self) -> Vec<Hint> {
-        let key = |keys: &str, what, code| Hint::new(keys, what, hits::Target::key(code));
-        if self.page.is_typing() {
-            return vec![
-                key("Enter", "Keep", KeyCode::Enter),
-                key("Esc", "Cancel", KeyCode::Esc),
-            ];
-        }
-        let is_searching = self.page.is_searching();
-        let mut hints = Vec::new();
-        if is_searching {
-            hints.push(key("n", "Next", KeyCode::Char('n')));
-            hints.push(key("N", "Previous", KeyCode::Char('N')));
-        }
-        if self.page.has_rows() {
-            hints.push(key("/", "Search", KeyCode::Char('/')));
-        }
-        let back = if is_searching { "End search" } else { "Close" };
-        hints.push(key("Esc", back, KeyCode::Esc));
-        hints
-    }
 }
 
-impl Form for Evidence {
+impl TopPage for Evidence {
     fn draw(&self, frame: &mut Frame, area: Rect, view: &View) {
         // The column for the cursor can still have that of the page behind.
         frame.render_widget(Clear, with_margin(area));
@@ -155,9 +131,8 @@ impl Form for Evidence {
             Constraint::Length(1),
             Constraint::Length(1),
             Constraint::Fill(1),
-            Constraint::Length(1),
         ];
-        let [title, where_it_is, _, body, keys] = Layout::vertical(rows).areas(area);
+        let [title, where_it_is, _, body] = Layout::vertical(rows).areas(area);
         let width = usize::from(area.width);
         let theme = view.theme;
         let text = Span::styled(clean(&self.proof.text), theme.title());
@@ -181,35 +156,18 @@ impl Form for Evidence {
         };
         self.page
             .draw(frame, body, (view.hits, theme), (basis, make));
-
-        let hints = self.hints();
-        let line = Line::from_iter(hints.iter().flat_map(|hint| hint.draw(theme)));
-        frame.render_widget(line, keys);
-        place(view.hits, keys, hints.iter());
     }
 
-    fn on_key(&mut self, key: KeyEvent) -> FormStep {
-        if !self.page.on_key(key) && key.code == KeyCode::Esc {
-            return FormStep::Close;
-        }
-        FormStep::Stay
+    fn reader(&self) -> &Reader {
+        &self.page.reader
     }
 
-    fn on_choice(&mut self, id: &str, _is_double: bool) -> FormStep {
-        self.page.on_choice(id);
-        FormStep::Stay
+    fn reader_mut(&mut self) -> &mut Reader {
+        &mut self.page.reader
     }
 
-    fn on_point(&mut self, text: &str, limit: usize, column: usize) {
-        self.page.on_point(text, limit, column);
-    }
-
-    fn on_paste(&mut self, text: &str) {
-        self.page.on_paste(text);
-    }
-
-    fn first_look(&self) -> Option<Subject> {
-        Some(self.at.clone())
+    fn looks_at(&self) -> Subject {
+        self.at.clone()
     }
 }
 

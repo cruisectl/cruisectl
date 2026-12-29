@@ -1,6 +1,7 @@
 //! What the user can do right now, and why the rest isn't possible.
 
 use super::hints::Hint;
+use super::on_top::goes_past;
 use super::why::NoWhy;
 use super::{App, Engine, undoing};
 use crate::domain::{PrId, Snapshot};
@@ -141,6 +142,17 @@ impl App {
     pub(super) fn offers(&self) -> Offers {
         let mut cmds = self.available_here();
         let mut names = Vec::new();
+        if let Some(top) = &self.on_top {
+            let of = |cmd: &Cmd| Some((*cmd, top.name_of(*cmd)?.to_string()));
+            let known = cmds.iter().copied().chain(top.own_cmds());
+            let known = known.chain([Cmd::Reload]);
+            let names: Vec<_> = known.filter_map(|cmd| of(&cmd)).collect();
+            return Offers {
+                cmds,
+                names_here: names.clone(),
+                names,
+            };
+        }
         let mut names_here = self.names_of_place();
         let hints: Vec<Hint> = match self.panes.open() {
             Some(pane) => self.pane_hints(pane),
@@ -262,10 +274,13 @@ impl App {
         if let Some(gap) = self.gap(cmd) {
             return Some(gap.in_short());
         }
+        let on_page = self.on_top.as_ref().filter(|_| !goes_past(cmd));
+        let why = on_page.and_then(|top| top.why_not(cmd));
         match cmd {
             Cmd::Shutdown if self.engine == Engine::OtherVersion => return None,
             Cmd::Shutdown => return self.no_engine(),
             Cmd::Rerun if self.can_restart() => return None,
+            _ if why.is_some() => return why,
             // A slide is only here until it is in a file.
             Cmd::Select | Cmd::RankDown | Cmd::RankUp | Cmd::Edit
                 if self.is_on(ScreenId::Slides) => {}
@@ -316,6 +331,9 @@ impl App {
             return Some(NO_DATA);
         }
         let is_offered = offers.place(cmd).is_some();
+        if on_page.is_some() {
+            return None;
+        }
         if self.panes.awaits_story() && !is_offered && !is_general(cmd) {
             return Some("the story isn't here yet");
         }
@@ -470,7 +488,9 @@ impl App {
             Cmd::Stop | Cmd::Rerun if !self.has_pr_here() && !is_in_pane => {
                 "go to an agent or run first"
             }
-            Cmd::WithoutCopilot | Cmd::Pause | Cmd::TakeOver => self.no_work_for(cmd),
+            Cmd::WithoutCopilot | Cmd::LeaveRest | Cmd::Pause | Cmd::TakeOver => {
+                self.no_work_for(cmd)
+            }
             Cmd::Copy | Cmd::SelectLines if !is_open => NO_TERMINAL,
             Cmd::Story if self.is_on(ScreenId::Agents) => "it belongs to no story",
             Cmd::Story => ON_AGENTS,
@@ -550,6 +570,7 @@ impl App {
         };
         match cmd {
             Cmd::Pause | Cmd::TakeOver if work.phase.is_over() => "this work is over",
+            Cmd::LeaveRest => "its rounds aren't used up",
             Cmd::Pause if work.hold.is_some() => "it waits already",
             Cmd::Pause => "nothing runs that could wait",
             Cmd::TakeOver => "no work folder is there yet",

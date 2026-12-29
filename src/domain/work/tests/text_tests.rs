@@ -19,9 +19,9 @@ fn a_question_about_an_unknown_price_says_so() {
         };
         need.to_string()
     };
-    let text = "Building the story ended early: \"the agent stalled\". Nobody knows what that \
-        cost, and another try can use up all the money that is left. Go on to try again, or drop \
-        the work.";
+    let text = "Building the story ended early: \"the agent stalled\". The agent \
+        doesn't say how many dollars that cost, so no limit in dollars can count it. Go on to \
+        try again, or drop the work.";
     assert_eq!(question(Step::Build, false), text);
     let limited = text.replace("to try again", "when you can use it again");
     assert_eq!(question(Step::Build, true), limited);
@@ -262,7 +262,7 @@ fn questions_about_the_pr() -> Vec<(Need, &'static str)> {
         ),
         (
             Need::WaitedTooLong(Why::Jira),
-            "Jira hasn't told the type of the story, for too long now. Check your connection and your login to Jira, then go on.",
+            "The type of the story isn't known, for too long now. Check your connection and your login to Jira or GitHub, then go on.",
         ),
         (
             Need::WaitedTooLong(Why::OwnData),
@@ -285,6 +285,24 @@ fn each_question_says_what_to_do_next() {
     for (need, text) in all.into_iter().flatten() {
         assert_eq!(need.to_string(), text);
     }
+}
+
+/// Where only the question stands, nobody sees the answers below it.
+#[test]
+fn a_question_names_good_enough_if_it_can_be_answered_like_that() {
+    let finding = || Open::Finding(FindingId("f".into()));
+    let used_up = |open| Need::RoundsUsed(open).to_string();
+    let unchanged = |open| {
+        let sign = Standstill::NothingChanged;
+        Need::NoProgress { sign, open }.to_string()
+    };
+    let enough = "or call the findings good enough";
+    assert!(used_up(vec![finding()]).ends_with(&format!("take over, {enough}.")));
+    assert!(used_up(vec![finding(), open_check("lint")]).contains(enough));
+    assert!(!used_up(vec![open_check("lint")]).contains(enough));
+    assert!(unchanged(vec![finding()]).contains(enough));
+    // Going on settles the check too, so it can't be answered like that.
+    assert!(!unchanged(vec![finding(), open_check("lint")]).contains(enough));
 }
 
 /// Whoever reads a question has to be able to do what it says.

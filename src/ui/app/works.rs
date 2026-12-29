@@ -13,7 +13,7 @@ use crate::domain::work::{
 use crate::domain::{Person, PrId, Snapshot, Subject};
 use crate::protocol::{ActionOutcome, ToEngine};
 use crate::ui::command::{Cmd, ScreenId};
-use crate::ui::forms::{answer, settle};
+use crate::ui::forms::{answer, leave, settle};
 use crate::ui::screens::queue::UNKNOWN;
 use crate::ui::screens::start_agent::WayToWork;
 use crate::ui::screens::words::POINT;
@@ -64,6 +64,9 @@ const NOTHING_TO_TAKE: &str = "Nothing is here that you could pause or take over
 const NOTHING_HERE: &str = "Nothing is here that you could answer.";
 const AT_WORK: &str = "The agent is at work. You can answer once it asks something.";
 const NOT_BEGUN: &str = "The agent hasn't begun yet. You can answer once it asks something.";
+const WORDS_FIRST: &str = "Decide first about the title and the description.";
+const NOTHING_LEFT: &str = "Nothing is here that you could call good enough. You can once the \
+    rounds are used up and the reviewer still finds something important.";
 /// The list has no room for all that an answer is about.
 const OPEN_FIRST: &str = "Open it with Enter first. There is all that you answer to.";
 /// The same for what a work has left behind.
@@ -76,6 +79,10 @@ const NOBODY_SAW: &str = "Nobody could look for its work folder.";
 const NOBODY_LOOKED: &str = "Nobody could look for its work folder. If there is one, it stays.";
 const LOOK_THERE: &str = "Its page says where the work folder is.";
 const HAS_NO_FOLDER: &str = "It has no work folder.";
+const NO_FOLDER_ANY_MORE: &str =
+    "It has no work folder any more. If it was cleaned up after the merge, :saved has it.";
+const GOES_SOME_DAY: &str = "A week after its pull request was merged, a work folder goes to the \
+    trash by itself, unless anything is only there.";
 const SOMEWHERE: &str = "If it has a work folder, that stays. Its page says where.";
 const UNKNOWN_RESULT: &str =
     "The engine stopped before it answered about a work. Look at the work again.";
@@ -159,6 +166,7 @@ impl App {
             | Cmd::Stop
             | Cmd::Rerun
             | Cmd::WithoutCopilot
+            | Cmd::LeaveRest
             | Cmd::Pause
             | Cmd::TakeOver => true,
             // The list doesn't know where the folder is.
@@ -180,6 +188,7 @@ impl App {
             Cmd::Stop => Some("Drop"),
             Cmd::Rerun => Some("Ask Copilot"),
             Cmd::WithoutCopilot => Some("Skip Copilot"),
+            Cmd::LeaveRest => Some("Good enough"),
             Cmd::Pause => Some("Pause"),
             Cmd::TakeOver if work.can_be_handed_back() => Some("Hand back"),
             Cmd::TakeOver => Some("Take over"),
@@ -199,27 +208,19 @@ impl App {
         }
         let is_list = self.detail.is_none();
         let (work, snapshot) = self.work_at_cursor()?;
-        let refused = match cmd {
-            Cmd::Approve if work.hold == Some(Hold::Paused) => why_not_go(work),
-            Cmd::Approve if work.asks_to_settle() => is_list.then(|| OPEN_FIRST.into()),
-            Cmd::Approve => why_not_go(work).or(is_list.then(|| OPEN_FIRST.into())),
-            Cmd::Answer => why_not_told(work).or(is_list.then(|| OPEN_FIRST.into())),
-            Cmd::Rerun if work.can_check_again() => is_list.then(|| OPEN_FIRST.into()),
-            Cmd::Rerun => why_not_copilot(work, |it| it.can_ask, COPILOT_IS_ON),
-            Cmd::WithoutCopilot => why_not_copilot(work, |it| it.can_skip, COPILOT_IS_OFF),
-            Cmd::Pause => why_not_paused(work),
-            Cmd::TakeOver => why_not_taken(work),
-            _ => None,
-        };
+        let refused = why_not_now(cmd, work, is_list);
         if let Some(why) = refused {
             let offer = self.offer_in(&why);
             let why = self.with_keys(why);
             self.messages.inform_with(&why, offer);
             return Some(Vec::new());
         }
-        if cmd == Cmd::Approve
-            && let Some(form) = settle::open(work, &clean(&snapshot.story_of_work(work)))
-        {
+        let form = match cmd {
+            Cmd::Approve => settle::open(work, &clean(&snapshot.story_of_work(work))),
+            Cmd::LeaveRest => Some(leave::open(work, &clean(&snapshot.story_of_work(work)))),
+            _ => None,
+        };
+        if let Some(form) = form {
             // All that it shows comes from the engine.
             if self.engine != Engine::Connected {
                 self.note = Some(Note::NoEngine);
@@ -301,7 +302,7 @@ impl App {
             Place::Page(page) => match &page.folder {
                 Some(folder) => Ok(folder.into()),
                 None if page.is_folder_unread => Err(NOBODY_SAW),
-                None => Err(HAS_NO_FOLDER),
+                None => Err(no_folder(work)),
             },
             Place::Unread => Err(NOBODY_SAW),
             Place::List | Place::Loading => Err(STILL_READS),
@@ -358,7 +359,7 @@ impl App {
     fn why_no_work(&self, cmd: Cmd) -> Option<&'static str> {
         let is_for_one = matches!(
             cmd,
-            Cmd::Approve | Cmd::Answer | Cmd::Stop | Cmd::Pause | Cmd::TakeOver
+            Cmd::Approve | Cmd::Answer | Cmd::Stop | Cmd::LeaveRest | Cmd::Pause | Cmd::TakeOver
         );
         let page = self.pages.get(self.open)?;
         let is_list = self.detail.is_none() && page.id == ScreenId::Queue;
@@ -702,7 +703,7 @@ fn what_stays(work: &WorkView, place: &Place<'_>) -> Vec<String> {
         .filter(|step| step.changes_files() || *step == Step::Push);
     lines.extend(step.map(|step| what_becomes_of(step).into()));
     lines.extend(what_is_left(work));
-    lines.push(where_it_was(place));
+    lines.extend(where_it_was(work, place));
     lines
 }
 
@@ -726,8 +727,8 @@ fn what_is_forgotten(work: &WorkView, story: &str, place: &Place<'_>) -> Vec<Str
         lines.extend([
             "Its branch and what is on GitHub stay.".into(),
             format!("The branch is {}.", clean(&work.branch)),
-            where_it_was(place),
         ]);
+        lines.extend(where_it_was(work, place));
     } else {
         lines.extend([
             "cruisectl takes it off its lists.".into(),
@@ -758,15 +759,25 @@ fn what_is_left(work: &WorkView) -> Vec<String> {
         .collect()
 }
 
-fn where_it_was(place: &Place<'_>) -> String {
-    match place {
+fn where_it_was(work: &WorkView, place: &Place<'_>) -> Vec<String> {
+    let where_now = match place {
         Place::Page(page) => match &page.folder {
             Some(folder) => format!("The work folder stays: {}", clean(folder)),
             None if page.is_folder_unread => NOBODY_LOOKED.into(),
-            None => HAS_NO_FOLDER.into(),
+            None => return vec![no_folder(work).into()],
         },
         Place::Unread => NOBODY_LOOKED.into(),
         Place::List | Place::Loading => SOMEWHERE.into(),
+    };
+    let some_day = work.pr.is_some().then(|| GOES_SOME_DAY.into());
+    std::iter::once(where_now).chain(some_day).collect()
+}
+
+fn no_folder(work: &WorkView) -> &'static str {
+    if work.phase == Phase::Merged {
+        NO_FOLDER_ANY_MORE
+    } else {
+        HAS_NO_FOLDER
     }
 }
 
@@ -784,6 +795,36 @@ fn why_not_go(work: &WorkView) -> Option<String> {
         _ if work.phase.is_over() => OVER,
         Some(Hold::TakenOver) => WITH_USER,
         _ => NO_QUESTION,
+    };
+    Some(or_trouble(work, why))
+}
+
+/// Why the work under the cursor can't get this order. `is_list` is whether only a list shows it.
+fn why_not_now(cmd: Cmd, work: &WorkView, is_list: bool) -> Option<String> {
+    match cmd {
+        Cmd::Approve if work.hold == Some(Hold::Paused) => why_not_go(work),
+        Cmd::Approve if work.asks_to_settle() => is_list.then(|| OPEN_FIRST.into()),
+        Cmd::Approve => why_not_go(work).or(is_list.then(|| OPEN_FIRST.into())),
+        Cmd::Answer => why_not_told(work).or(is_list.then(|| OPEN_FIRST.into())),
+        Cmd::Rerun if work.can_check_again() => is_list.then(|| OPEN_FIRST.into()),
+        Cmd::Rerun => why_not_copilot(work, |it| it.can_ask, COPILOT_IS_ON),
+        Cmd::WithoutCopilot => why_not_copilot(work, |it| it.can_skip, COPILOT_IS_OFF),
+        Cmd::LeaveRest => why_not_left(work).or(is_list.then(|| OPEN_FIRST.into())),
+        Cmd::Pause => why_not_paused(work),
+        Cmd::TakeOver => why_not_taken(work),
+        _ => None,
+    }
+}
+
+fn why_not_left(work: &WorkView) -> Option<String> {
+    if work.can_leave_rest() {
+        return None;
+    }
+    let why = match &work.hold {
+        _ if work.phase.is_over() => OVER,
+        Some(Hold::TakenOver) => WITH_USER,
+        Some(hold) if !hold.findings_to_leave().is_empty() => WORDS_FIRST,
+        _ => NOTHING_LEFT,
     };
     Some(or_trouble(work, why))
 }

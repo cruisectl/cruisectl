@@ -10,7 +10,9 @@ use super::{
     CopilotView, Hold, LeftOver, LostFile, LostSeal, Need, Noted, Open, OutOfMemory, OwnWords,
     Phase, Picked, Running, Spent, Step, Waiting, WeakId, WorkId,
 };
+use crate::domain::agreed::Way;
 use crate::domain::noticed::NoticedPutAway;
+use crate::domain::proof::CriterionId;
 use crate::domain::{JiraAccount, PrId, Preparing, Reviewer, SetupAnswer, StoryKey};
 
 /// A work as the engine shows it. Its texts come from stories, agents and GitHub.
@@ -61,6 +63,9 @@ pub struct WorkView {
     /// While the user has the work: the files in which we have left the marks of a conflict
     /// with the main branch. Git itself knows of no merge there.
     pub conflict: Vec<String>,
+    /// Whether the user has stopped the step that is still open while its program ran. Otherwise
+    /// nobody knows why it has no end.
+    pub was_stopped: bool,
 }
 
 /// Its texts must not get into a log.
@@ -129,6 +134,14 @@ impl WorkView {
             None => false,
         };
         is_asking && !self.phase.is_over()
+    }
+
+    /// Whether the user can say that all that the reviewer has found is good enough as it is.
+    /// Findings about the title or the description have a page of their own.
+    pub fn can_leave_rest(&self) -> bool {
+        let has_some = |hold: &Hold| !hold.findings_to_leave().is_empty();
+        let is_asking = self.hold.as_ref().is_some_and(has_some);
+        is_asking && self.wrong_words.is_empty() && !self.phase.is_over()
     }
 
     /// Whether the agent has something to do once the user has decided about all notes that it
@@ -293,6 +306,11 @@ pub enum UserWish {
     GoAs(String),
     /// Look again whether the story is ready.
     CheckAgain,
+    /// Check this criterion in this way, whatever the agents say. It counts at any time.
+    SetCheck {
+        criterion: CriterionId,
+        way: Way,
+    },
     TakeOver,
     /// The engine looks which files the folder has now.
     HandBack,
@@ -308,6 +326,9 @@ pub enum UserWish {
         /// Why it stays as it is, or `None` to have it fixed.
         leave: Option<String>,
     },
+    /// All that our reviewer has found, and that the question names, stays as it is for this
+    /// reason.
+    LeaveRest(String),
     /// About a file that lacks something of the main branch.
     DecideLoss {
         file: LostFile,
@@ -348,15 +369,19 @@ impl UserWish {
             | Self::GoAs(_)
             | Self::Accept { .. }
             | Self::Decide { .. }
+            | Self::LeaveRest(_)
             | Self::DecideLoss { .. }
             | Self::Undo
             | Self::AskCopilot
             | Self::SendBack(_)
             | Self::SendNotes { .. }
             | Self::Forget { .. } => true,
-            Self::Pause | Self::WithoutCopilot | Self::TakeOver | Self::HandBack | Self::Drop => {
-                false
-            }
+            Self::Pause
+            | Self::SetCheck { .. }
+            | Self::WithoutCopilot
+            | Self::TakeOver
+            | Self::HandBack
+            | Self::Drop => false,
         }
     }
 }

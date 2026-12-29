@@ -2806,7 +2806,8 @@
                   }
                 ],
                 "minutes": 15,
-                "setup": "npm ci"
+                "setup": "npm ci",
+                "tries_app": true
               },
               "repo": "shop/pay",
               "reviewer": {
@@ -2844,7 +2845,8 @@
               "prepare": {
                 "files": [],
                 "minutes": 0,
-                "setup": null
+                "setup": null,
+                "tries_app": false
               },
               "repo": "shop/pay",
               "reviewer": {
@@ -3268,6 +3270,42 @@
         "Work": {
           "id": 1,
           "request": {
+            "Tell": {
+              "seen": "1970-01-01T00:00:01Z",
+              "what": {
+                "SetCheck": {
+                  "criterion": "158adf5f5a6c1b334cb14183b40badee3d038f69c792948029e370e9631b13b6",
+                  "way": {
+                    "Test": {
+                      "path": "tests/pay.rs",
+                      "shows": "Visa pays"
+                    }
+                  }
+                }
+              },
+              "work": "00000000-0000-0000-0000-000000000001"
+            }
+          }
+        }
+      },
+      {
+        "Work": {
+          "id": 1,
+          "request": {
+            "Tell": {
+              "seen": "1970-01-01T00:00:01Z",
+              "what": {
+                "LeaveRest": "Good enough for now"
+              },
+              "work": "00000000-0000-0000-0000-000000000001"
+            }
+          }
+        }
+      },
+      {
+        "Work": {
+          "id": 1,
+          "request": {
             "PutAway": {
               "gaps": [
                 "00000000-0000-0000-0000-000000000005"
@@ -3338,6 +3376,7 @@
           "request": {
             "Note": {
               "head": "a1b2c3",
+              "is_lost": false,
               "now": {
                 "body": "Why twice?",
                 "code": "pay();",
@@ -3364,6 +3403,7 @@
           "request": {
             "Note": {
               "head": "a1b2c3",
+              "is_lost": false,
               "now": null,
               "of": {
                 "number": 12,
@@ -4026,7 +4066,8 @@
                   }
                 ],
                 "minutes": 15,
-                "setup": "npm ci"
+                "setup": "npm ci",
+                "tries_app": true
               },
               "repo": "shop/pay",
               "setup": "Never",
@@ -4110,6 +4151,9 @@
                 "agents": [
                   {
                     "id": "opencode",
+                    "leaves_none": [
+                      "PAY"
+                    ],
                     "loses": [
                       {
                         "program": "Claude Code",
@@ -4120,6 +4164,9 @@
                     ],
                     "model": "ollama/qwen3:8b",
                     "name": "OpenCode",
+                    "takes_out": [
+                      "OPS"
+                    ],
                     "why_not": "It isn't installed."
                   }
                 ],
@@ -8171,6 +8218,31 @@
               "repo": "shop/pay"
             },
             "verdict": null
+          },
+          {
+            "at": "1970-01-01T00:00:06Z",
+            "body": "",
+            "head": "a1b2c3",
+            "lines": [
+              {
+                "body": "Why twice?",
+                "code": "pay();",
+                "file": "9f86d081884c7d659f86d081884c7d659f86d081884c7d659f86d081884c7d65",
+                "from": null,
+                "id": "00000000-0000-0000-0000-000000000001",
+                "line": 3,
+                "near": null,
+                "path": "src/card.rs",
+                "side": "Old",
+                "written_at": null
+              }
+            ],
+            "lost": [],
+            "pr": {
+              "branch": "PAY-160-limit",
+              "repo": "shop/pay"
+            },
+            "verdict": null
           }
         ],
         "revision": 3,
@@ -9477,6 +9549,7 @@
               "until": "1970-01-01T00:00:09Z",
               "why": "UsageLimit"
             },
+            "was_stopped": true,
             "wrong_words": [
               {
                 "Finding": "f1"
@@ -9521,6 +9594,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -9561,6 +9635,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -9601,6 +9676,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -9639,6 +9715,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -9672,6 +9749,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -9712,6 +9790,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -9752,6 +9831,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -9792,6 +9872,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -9830,6 +9911,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -9867,6 +9949,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -9914,6 +9997,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -9958,6 +10042,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -10006,6 +10091,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -10051,6 +10137,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -10086,6 +10173,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -10130,6 +10218,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -10174,6 +10263,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -10218,6 +10308,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -10258,6 +10349,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -10293,6 +10385,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -10337,6 +10430,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -10415,6 +10509,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -10496,6 +10591,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -10540,6 +10636,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -10575,6 +10672,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -10617,6 +10715,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -10695,6 +10794,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -10822,6 +10922,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -10862,6 +10963,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -10902,6 +11004,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -10944,6 +11047,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -10988,6 +11092,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -11036,6 +11141,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -11112,6 +11218,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -11149,6 +11256,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -11195,6 +11303,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -11239,6 +11348,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -11290,6 +11400,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -11332,6 +11443,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -11369,6 +11481,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -11421,6 +11534,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -11463,6 +11577,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -11513,6 +11628,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -11566,6 +11682,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -11653,6 +11770,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -11697,6 +11815,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -11741,6 +11860,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -11788,6 +11908,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -11828,6 +11949,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -11888,6 +12010,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -11943,6 +12066,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           }
         ]
@@ -14700,12 +14824,167 @@
                   "is_old": true,
                   "text": "1. Add a form"
                 },
+                "review": {
+                  "by": "codex",
+                  "commit": "a1b2c3",
+                  "description": "unsure",
+                  "findings": [
+                    {
+                      "criterion": "Yen are fine",
+                      "finding": {
+                        "about": "not_done",
+                        "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
+                        "decision": "Wants",
+                        "id": "f1",
+                        "more": "Yen are in the story",
+                        "place": {
+                          "found": "NoFile",
+                          "line": 12,
+                          "path": "src/pay.rs"
+                        },
+                        "seen": "a1b2c3",
+                        "state": "Open",
+                        "weight": "low",
+                        "words": "It forgets yen"
+                      }
+                    },
+                    {
+                      "criterion": "Yen are fine",
+                      "finding": {
+                        "about": "not_described",
+                        "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
+                        "decision": {
+                          "Rejects": "Nobody pays in yen"
+                        },
+                        "id": "f2",
+                        "more": "Yen are in the story",
+                        "place": {
+                          "found": "NoLine",
+                          "line": 12,
+                          "path": "src/pay.rs"
+                        },
+                        "seen": "a1b2c3",
+                        "state": {
+                          "Fixed": "a1b2c3"
+                        },
+                        "weight": "high",
+                        "words": "It forgets yen"
+                      }
+                    },
+                    {
+                      "criterion": "Yen are fine",
+                      "finding": {
+                        "about": "not_needed",
+                        "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
+                        "decision": null,
+                        "id": "f3",
+                        "more": "Yen are in the story",
+                        "place": {
+                          "found": "Unread",
+                          "line": 12,
+                          "path": "src/pay.rs"
+                        },
+                        "seen": "a1b2c3",
+                        "state": {
+                          "Rejected": {
+                            "reason": "Nobody pays in yen",
+                            "reply": "NotYet"
+                          }
+                        },
+                        "weight": "low",
+                        "words": "It forgets yen"
+                      }
+                    },
+                    {
+                      "criterion": "Yen are fine",
+                      "finding": {
+                        "about": "code",
+                        "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
+                        "decision": "Wants",
+                        "id": "f4",
+                        "more": "Yen are in the story",
+                        "place": {
+                          "found": "Yes",
+                          "line": 12,
+                          "path": "src/pay.rs"
+                        },
+                        "seen": "a1b2c3",
+                        "state": {
+                          "Rejected": {
+                            "reason": "Nobody pays in yen",
+                            "reply": "No"
+                          }
+                        },
+                        "weight": "high",
+                        "words": "It forgets yen"
+                      }
+                    },
+                    {
+                      "criterion": "Yen are fine",
+                      "finding": {
+                        "about": "not_done",
+                        "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
+                        "decision": {
+                          "Rejects": "Nobody pays in yen"
+                        },
+                        "id": "f5",
+                        "more": "Yen are in the story",
+                        "place": {
+                          "found": "NoFile",
+                          "line": 12,
+                          "path": "src/pay.rs"
+                        },
+                        "seen": "a1b2c3",
+                        "state": {
+                          "Rejected": {
+                            "reason": "Nobody pays in yen",
+                            "reply": "Agrees"
+                          }
+                        },
+                        "weight": "low",
+                        "words": "It forgets yen"
+                      }
+                    },
+                    {
+                      "criterion": "Yen are fine",
+                      "finding": {
+                        "about": "not_described",
+                        "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
+                        "decision": null,
+                        "id": "f6",
+                        "more": "Yen are in the story",
+                        "place": {
+                          "found": "NoLine",
+                          "line": 12,
+                          "path": "src/pay.rs"
+                        },
+                        "seen": "a1b2c3",
+                        "state": {
+                          "Gone": {
+                            "fixed": "a1b2c3"
+                          }
+                        },
+                        "weight": "high",
+                        "words": "It forgets yen"
+                      }
+                    }
+                  ],
+                  "has_lost_parts": true,
+                  "is_old": true,
+                  "left_out": {
+                    "checked": 3,
+                    "high": 1,
+                    "low": 2,
+                    "needless": 1
+                  }
+                },
                 "setup": {
                   "at": "1970-01-01T00:00:02Z",
                   "blocked": [
                     "example.com"
                   ],
                   "command": "just test",
+                  "failed_at": 0,
                   "how": "Passed",
                   "is_memory_open": true,
                   "is_setup": true,
@@ -14806,6 +15085,7 @@
                     "example.com"
                   ],
                   "command": "just test",
+                  "failed_at": 0,
                   "how": {
                     "Code": 1
                   },
@@ -14842,6 +15122,7 @@
                 "is_folder_unread": false,
                 "notes": [],
                 "plan": null,
+                "review": null,
                 "setup": null,
                 "steps": [],
                 "story_changed": null,
@@ -14851,6 +15132,7 @@
                     "example.com"
                   ],
                   "command": "just test",
+                  "failed_at": 0,
                   "how": "NotRun",
                   "is_memory_open": true,
                   "is_setup": true,
@@ -14883,6 +15165,7 @@
                 "is_folder_unread": false,
                 "notes": [],
                 "plan": null,
+                "review": null,
                 "setup": null,
                 "steps": [],
                 "story_changed": null,
@@ -14892,6 +15175,7 @@
                     "example.com"
                   ],
                   "command": "just test",
+                  "failed_at": 0,
                   "how": "Passed",
                   "is_memory_open": true,
                   "is_setup": true,
@@ -14924,6 +15208,7 @@
                 "is_folder_unread": false,
                 "notes": [],
                 "plan": null,
+                "review": null,
                 "setup": null,
                 "steps": [],
                 "story_changed": null,
@@ -14933,6 +15218,7 @@
                     "example.com"
                   ],
                   "command": "just test",
+                  "failed_at": 0,
                   "how": "Signal",
                   "is_memory_open": true,
                   "is_setup": true,
@@ -14965,6 +15251,7 @@
                 "is_folder_unread": false,
                 "notes": [],
                 "plan": null,
+                "review": null,
                 "setup": null,
                 "steps": [],
                 "story_changed": null,
@@ -14974,6 +15261,7 @@
                     "example.com"
                   ],
                   "command": "just test",
+                  "failed_at": 0,
                   "how": "TimeUp",
                   "is_memory_open": true,
                   "is_setup": true,
@@ -15006,6 +15294,7 @@
                 "is_folder_unread": false,
                 "notes": [],
                 "plan": null,
+                "review": null,
                 "setup": null,
                 "steps": [],
                 "story_changed": null,
@@ -15015,6 +15304,7 @@
                     "example.com"
                   ],
                   "command": "just test",
+                  "failed_at": 0,
                   "how": {
                     "OutOfMemory": {
                       "Own": {
@@ -15054,6 +15344,7 @@
                 "is_folder_unread": false,
                 "notes": [],
                 "plan": null,
+                "review": null,
                 "setup": null,
                 "steps": [],
                 "story_changed": null,
@@ -15063,6 +15354,7 @@
                     "example.com"
                   ],
                   "command": "just test",
+                  "failed_at": 0,
                   "how": {
                     "OutOfMemory": "Shared"
                   },
@@ -15097,6 +15389,7 @@
                 "is_folder_unread": false,
                 "notes": [],
                 "plan": null,
+                "review": null,
                 "setup": null,
                 "steps": [],
                 "story_changed": null,
@@ -15249,6 +15542,7 @@
                 "is_folder_unread": false,
                 "notes": [],
                 "plan": null,
+                "review": null,
                 "setup": null,
                 "steps": [],
                 "story_changed": null,
@@ -15583,6 +15877,7 @@
                 "is_folder_unread": false,
                 "notes": [],
                 "plan": null,
+                "review": null,
                 "setup": null,
                 "steps": [],
                 "story_changed": null,
@@ -15917,6 +16212,7 @@
                 "is_folder_unread": false,
                 "notes": [],
                 "plan": null,
+                "review": null,
                 "setup": null,
                 "steps": [],
                 "story_changed": null,
@@ -16251,6 +16547,7 @@
                 "is_folder_unread": false,
                 "notes": [],
                 "plan": null,
+                "review": null,
                 "setup": null,
                 "steps": [],
                 "story_changed": null,
@@ -16585,6 +16882,7 @@
                 "is_folder_unread": false,
                 "notes": [],
                 "plan": null,
+                "review": null,
                 "setup": null,
                 "steps": [],
                 "story_changed": null,
@@ -16919,6 +17217,7 @@
                 "is_folder_unread": false,
                 "notes": [],
                 "plan": null,
+                "review": null,
                 "setup": null,
                 "steps": [],
                 "story_changed": null,
@@ -17003,6 +17302,7 @@
                 "is_folder_unread": false,
                 "notes": [],
                 "plan": null,
+                "review": null,
                 "setup": null,
                 "steps": [],
                 "story_changed": null,
@@ -17298,6 +17598,341 @@
                         "reason": "It is meant so."
                       }
                     ]
+                  }
+                },
+                "unread": [],
+                "words": null
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "Work": {
+                "earlier": 0,
+                "earlier_notes": 0,
+                "folder": null,
+                "is_folder_unread": false,
+                "notes": [],
+                "plan": null,
+                "review": null,
+                "setup": null,
+                "steps": [],
+                "story_changed": null,
+                "tests": null,
+                "title": null,
+                "to_settle": {
+                  "since": "1970-01-01T00:00:03Z",
+                  "what": {
+                    "Left": {
+                      "by": "opencode",
+                      "checked": [
+                        "The form"
+                      ],
+                      "description": null,
+                      "left_out": {
+                        "checked": 3,
+                        "high": 1,
+                        "low": 2,
+                        "needless": 1
+                      },
+                      "points": [
+                        {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
+                          "criterion": "Yen are fine",
+                          "echo": {
+                            "bot": null,
+                            "editor": null,
+                            "stranger": null
+                          },
+                          "finding": {
+                            "about": "not_done",
+                            "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
+                            "decision": "Wants",
+                            "id": "f1",
+                            "more": "Yen are in the story",
+                            "place": {
+                              "found": "NoFile",
+                              "line": 12,
+                              "path": "src/pay.rs"
+                            },
+                            "seen": "a1b2c3",
+                            "state": "Open",
+                            "weight": "low",
+                            "words": "It forgets yen"
+                          },
+                          "is_answer_lost": false,
+                          "point": {
+                            "Finding": "f1"
+                          },
+                          "reason": "Nobody pays in yen"
+                        },
+                        {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
+                          "criterion": "Yen are fine",
+                          "echo": {
+                            "bot": null,
+                            "editor": null,
+                            "stranger": null
+                          },
+                          "finding": {
+                            "about": "not_described",
+                            "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
+                            "decision": {
+                              "Rejects": "Nobody pays in yen"
+                            },
+                            "id": "f2",
+                            "more": "Yen are in the story",
+                            "place": {
+                              "found": "NoLine",
+                              "line": 12,
+                              "path": "src/pay.rs"
+                            },
+                            "seen": "a1b2c3",
+                            "state": {
+                              "Fixed": "a1b2c3"
+                            },
+                            "weight": "high",
+                            "words": "It forgets yen"
+                          },
+                          "is_answer_lost": false,
+                          "point": {
+                            "Finding": "f2"
+                          },
+                          "reason": "Nobody pays in yen"
+                        },
+                        {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
+                          "criterion": "Yen are fine",
+                          "echo": {
+                            "bot": null,
+                            "editor": null,
+                            "stranger": null
+                          },
+                          "finding": {
+                            "about": "not_needed",
+                            "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
+                            "decision": null,
+                            "id": "f3",
+                            "more": "Yen are in the story",
+                            "place": {
+                              "found": "Unread",
+                              "line": 12,
+                              "path": "src/pay.rs"
+                            },
+                            "seen": "a1b2c3",
+                            "state": {
+                              "Rejected": {
+                                "reason": "Nobody pays in yen",
+                                "reply": "NotYet"
+                              }
+                            },
+                            "weight": "low",
+                            "words": "It forgets yen"
+                          },
+                          "is_answer_lost": false,
+                          "point": {
+                            "Finding": "f3"
+                          },
+                          "reason": "Nobody pays in yen"
+                        },
+                        {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
+                          "criterion": "Yen are fine",
+                          "echo": {
+                            "bot": null,
+                            "editor": null,
+                            "stranger": null
+                          },
+                          "finding": {
+                            "about": "code",
+                            "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
+                            "decision": "Wants",
+                            "id": "f4",
+                            "more": "Yen are in the story",
+                            "place": {
+                              "found": "Yes",
+                              "line": 12,
+                              "path": "src/pay.rs"
+                            },
+                            "seen": "a1b2c3",
+                            "state": {
+                              "Rejected": {
+                                "reason": "Nobody pays in yen",
+                                "reply": "No"
+                              }
+                            },
+                            "weight": "high",
+                            "words": "It forgets yen"
+                          },
+                          "is_answer_lost": false,
+                          "point": {
+                            "Finding": "f4"
+                          },
+                          "reason": "Nobody pays in yen"
+                        },
+                        {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
+                          "criterion": "Yen are fine",
+                          "echo": {
+                            "bot": null,
+                            "editor": null,
+                            "stranger": null
+                          },
+                          "finding": {
+                            "about": "not_done",
+                            "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
+                            "decision": {
+                              "Rejects": "Nobody pays in yen"
+                            },
+                            "id": "f5",
+                            "more": "Yen are in the story",
+                            "place": {
+                              "found": "NoFile",
+                              "line": 12,
+                              "path": "src/pay.rs"
+                            },
+                            "seen": "a1b2c3",
+                            "state": {
+                              "Rejected": {
+                                "reason": "Nobody pays in yen",
+                                "reply": "Agrees"
+                              }
+                            },
+                            "weight": "low",
+                            "words": "It forgets yen"
+                          },
+                          "is_answer_lost": false,
+                          "point": {
+                            "Finding": "f5"
+                          },
+                          "reason": "Nobody pays in yen"
+                        },
+                        {
+                          "answers": {
+                            "more": 0,
+                            "more_with_say": 0,
+                            "shown": [],
+                            "unread": 0
+                          },
+                          "criterion": "Yen are fine",
+                          "echo": {
+                            "bot": null,
+                            "editor": null,
+                            "stranger": null
+                          },
+                          "finding": {
+                            "about": "not_described",
+                            "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
+                            "decision": null,
+                            "id": "f6",
+                            "more": "Yen are in the story",
+                            "place": {
+                              "found": "NoLine",
+                              "line": 12,
+                              "path": "src/pay.rs"
+                            },
+                            "seen": "a1b2c3",
+                            "state": {
+                              "Gone": {
+                                "fixed": "a1b2c3"
+                              }
+                            },
+                            "weight": "high",
+                            "words": "It forgets yen"
+                          },
+                          "is_answer_lost": false,
+                          "point": {
+                            "Finding": "f6"
+                          },
+                          "reason": "Nobody pays in yen"
+                        },
+                        {
+                          "answers": {
+                            "more": 2,
+                            "more_with_say": 1,
+                            "shown": [
+                              {
+                                "editor": null,
+                                "is_yours": true,
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "user"
+                              },
+                              {
+                                "editor": null,
+                                "is_yours": false,
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "writer"
+                              },
+                              {
+                                "editor": null,
+                                "is_yours": false,
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "reader"
+                              },
+                              {
+                                "editor": "sam",
+                                "is_yours": false,
+                                "name": "lena",
+                                "text": "Leave it",
+                                "who": "unknown"
+                              }
+                            ],
+                            "unread": 3
+                          },
+                          "criterion": null,
+                          "echo": {
+                            "bot": "helper[bot]",
+                            "editor": "lena",
+                            "stranger": "mallory"
+                          },
+                          "finding": null,
+                          "is_answer_lost": true,
+                          "point": {
+                            "Remark": "IC_1"
+                          },
+                          "reason": null
+                        }
+                      ]
+                    }
                   }
                 },
                 "unread": [],
@@ -17637,7 +18272,18 @@
                     "words": "The form takes one"
                   },
                   {
-                    "check": null,
+                    "check": {
+                      "Planned": {
+                        "by": "User",
+                        "fit": "NotCompared",
+                        "way": {
+                          "Test": {
+                            "path": null,
+                            "shows": "The form takes a Visa card"
+                          }
+                        }
+                      }
+                    },
                     "criterion": "158adf5f5a6c1b334cb14183b40badee3d038f69c792948029e370e9631b13b6",
                     "disputes": [
                       {
@@ -19063,6 +19709,7 @@
                           "example.com"
                         ],
                         "command": "npm ci",
+                        "failed_at": 0,
                         "how": "Passed",
                         "is_memory_open": false,
                         "is_setup": true,
@@ -19077,6 +19724,7 @@
                           "example.com"
                         ],
                         "command": "npm test",
+                        "failed_at": 0,
                         "how": {
                           "Code": 1
                         },
@@ -21918,6 +22566,7 @@
                 {
                   "advice": "Choose another model.",
                   "agent": "opencode",
+                  "is_elsewhere": false,
                   "is_here": true,
                   "model": "ollama/qwen3:8b",
                   "warning": "It keeps too little in mind."
@@ -21994,7 +22643,8 @@
                       }
                     ],
                     "minutes": 15,
-                    "setup": "npm ci"
+                    "setup": "npm ci",
+                    "tries_app": true
                   },
                   "since_main": "The branch lacks 2 newer commits of main.",
                   "why_first": "The title names shop/pay."
@@ -22033,7 +22683,8 @@
                       }
                     ],
                     "minutes": 15,
-                    "setup": "npm ci"
+                    "setup": "npm ci",
+                    "tries_app": true
                   },
                   "since_main": "The branch lacks 2 newer commits of main.",
                   "why_first": "The title names shop/pay."
@@ -22065,7 +22716,8 @@
                       }
                     ],
                     "minutes": 15,
-                    "setup": "npm ci"
+                    "setup": "npm ci",
+                    "tries_app": true
                   },
                   "since_main": "The branch lacks 2 newer commits of main.",
                   "why_first": "The title names shop/pay."
@@ -22079,6 +22731,9 @@
                   "agents": [
                     {
                       "id": "opencode",
+                      "leaves_none": [
+                        "PAY"
+                      ],
                       "loses": [
                         {
                           "program": "Claude Code",
@@ -22089,6 +22744,9 @@
                       ],
                       "model": "ollama/qwen3:8b",
                       "name": "OpenCode",
+                      "takes_out": [
+                        "OPS"
+                      ],
                       "why_not": "It isn't installed."
                     }
                   ],
@@ -22116,6 +22774,7 @@
                 {
                   "advice": "Choose another model.",
                   "agent": "opencode",
+                  "is_elsewhere": false,
                   "is_here": true,
                   "model": "ollama/qwen3:8b",
                   "warning": "It keeps too little in mind."
@@ -22192,7 +22851,8 @@
                       }
                     ],
                     "minutes": 15,
-                    "setup": "npm ci"
+                    "setup": "npm ci",
+                    "tries_app": true
                   },
                   "since_main": "The branch lacks 2 newer commits of main.",
                   "why_first": "The title names shop/pay."
@@ -22231,7 +22891,8 @@
                       }
                     ],
                     "minutes": 15,
-                    "setup": "npm ci"
+                    "setup": "npm ci",
+                    "tries_app": true
                   },
                   "since_main": "The branch lacks 2 newer commits of main.",
                   "why_first": "The title names shop/pay."
@@ -22263,7 +22924,8 @@
                       }
                     ],
                     "minutes": 15,
-                    "setup": "npm ci"
+                    "setup": "npm ci",
+                    "tries_app": true
                   },
                   "since_main": "The branch lacks 2 newer commits of main.",
                   "why_first": "The title names shop/pay."
@@ -22277,6 +22939,9 @@
                   "agents": [
                     {
                       "id": "opencode",
+                      "leaves_none": [
+                        "PAY"
+                      ],
                       "loses": [
                         {
                           "program": "Claude Code",
@@ -22287,6 +22952,9 @@
                       ],
                       "model": "ollama/qwen3:8b",
                       "name": "OpenCode",
+                      "takes_out": [
+                        "OPS"
+                      ],
                       "why_not": "It isn't installed."
                     }
                   ],
@@ -22361,6 +23029,7 @@
                   "example.com"
                 ],
                 "command": "npm ci",
+                "failed_at": 0,
                 "how": {
                   "Code": 1
                 },

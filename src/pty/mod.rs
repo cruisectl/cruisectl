@@ -90,7 +90,7 @@ pub use piped::{Piped, start_piped};
 pub(crate) use places::SHORT_TEMP;
 pub use quiet::{Question, QuestionError, Reply, ask};
 pub(crate) use sandbox::find as find_bwrap;
-pub use sandbox::{Access, sandbox_works};
+pub use sandbox::{Access, is_of_system, sandbox_works};
 pub(crate) use tail::Tail;
 
 /// What to start. It has no `Debug`, since variables can hold secrets.

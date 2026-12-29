@@ -36,6 +36,7 @@ fn preparing() -> Preparing {
             path: ".env.test".into(),
             may_be_secret: true,
         }],
+        tries_app: true,
     }
 }
 
@@ -52,6 +53,8 @@ fn to_allow() -> RepoToAllow {
                 program: "Claude Code".into(),
                 projects: vec!["PAY".into()],
             }],
+            leaves_none: vec!["PAY".into()],
+            takes_out: vec!["OPS".into()],
         }],
     }
 }
@@ -124,6 +127,7 @@ fn offer() -> AgentOffer {
             agent: "opencode".into(),
             model: "ollama/qwen3:8b".into(),
             is_here: true,
+            is_elsewhere: false,
             warning: Some("It keeps too little in mind.".into()),
             advice: Some("Choose another model.".into()),
         }],
@@ -209,6 +213,7 @@ pub fn to_ui() -> Vec<ToUi> {
                 is_setup: true,
                 how: TestsEnd::Code(1),
                 output: "1 failed".into(),
+                failed_at: Some(0),
                 blocked: vec!["example.com".into()],
                 is_memory_open: true,
                 at: at(2),

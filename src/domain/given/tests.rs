@@ -316,3 +316,22 @@ fn a_note_that_can_not_be_found_again_says_nothing_about_its_lines() {
     alone.note.near = None;
     assert_eq!((blank.since(&empty), alone.since(&empty)), (None, None));
 }
+
+/// Nobody could find such a commit.
+#[test]
+fn a_message_calls_no_files_a_commit() {
+    let in_words = |commit| {
+        let one = Noted {
+            commit: Some(commit),
+            ..noted(note(3, "Why?"))
+        };
+        notes_in_words(&[one])
+    };
+    let id = "8c2f5b7e01d94a63";
+    assert!(in_words(Sha(id.into())).contains("8c2f5b7"));
+    let words = in_words(Sha::of_files(id));
+    assert!(
+        !words.contains("8c2f5b7") && !words.contains(", in"),
+        "{words}"
+    );
+}

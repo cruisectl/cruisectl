@@ -24,7 +24,20 @@ const MAX_NAME: usize = 100;
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct Sha(pub String);
 
+/// Before the ID of files that may be in no commit, so that nobody takes it for one.
+const OF_FILES: &str = "files ";
+
 impl Sha {
+    /// Stands for exactly these files, whether somebody has committed them or not.
+    pub fn of_files(id: &str) -> Self {
+        Self(format!("{OF_FILES}{id}"))
+    }
+
+    /// `None` if it only stands for files.
+    pub fn commit(&self) -> Option<&Self> {
+        Some(self).filter(|sha| !sha.0.starts_with(OF_FILES))
+    }
+
     /// Whether it can go into an address or a command as one.
     pub fn is_id(&self) -> bool {
         !self.0.is_empty() && self.0.chars().all(|c| c.is_ascii_hexdigit())

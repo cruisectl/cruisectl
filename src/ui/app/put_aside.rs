@@ -96,7 +96,10 @@ impl App {
     pub(super) fn run_on_put_aside(&mut self, cmd: Cmd) -> Option<Vec<Effect>> {
         let entry = self.list_of_put_aside()?.put_aside()?;
         match cmd {
-            Cmd::Open => Some(self.show_form(page::open(entry), None)),
+            Cmd::Open => {
+                self.show_on_top(page::open(entry));
+                Some(Vec::new())
+            }
             Cmd::Rerun => {
                 let lines = ask_to_put_back(&entry);
                 let what = AsideDeed::PutBack;

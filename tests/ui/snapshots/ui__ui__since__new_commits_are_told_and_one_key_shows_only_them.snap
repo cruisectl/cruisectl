@@ -15,12 +15,12 @@ expression: ui.text()
 
  1 comment is about files that aren't in this list. The Review tab shows all comments.
 
- ▾ src/webhook/retry.rs
+ ▾ src/webhook/retry.rs                                                                       +1 -1
      4 comments are settled, about lines that aren't shown here.
- @@ -44,2 +45,2 @@
+         …
    44      -         self.log(&hook);
         45 +         self.alerts.raise(Alert::WebhookFailed(hook.id)).await;
-     Copilot (AI)   resolved   Raise the alert only once.
+     ✓ │ Copilot (AI), 52m: Raise the alert only once.                                     resolved
    45   46           Err(Error::RetriesExhausted)
         47 +     // Moved.
        200 +     // Only here.
