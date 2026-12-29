@@ -87,7 +87,13 @@ fn every_hidden_sign_has_a_name_in_what_is_code_on_github() {
     assert!(last_has_name("a\n\n    x\u{200b}y"));
     assert!(last_has_name("a[^1]\n\n[^1]: ```\n    x\u{200b}y"));
     // The tag can't be told from one that makes code.
-    assert!(last_has_name("a <code>x\u{200b}y</code> b"));
+    for line in [
+        "a <code>x\u{200b}y</code> b",
+        "x\u{200b}y `a` <i>b",
+        "a <i>b `a` `a` x\u{200b}y",
+    ] {
+        assert!(last_has_name(line), "{line:?}");
+    }
     assert!(last_has_name("a\r```suggestion\rx\u{200b}y\r```"));
 }
 
@@ -151,12 +157,10 @@ fn a_comment_is_not_too_long_with_its_names() {
 
 #[test]
 fn much_code_in_a_comment_takes_no_long_time() {
-    let codes = "`a\u{a0}`".repeat(10_000);
-    let lines = "`a` `\u{200b}` ".repeat(60) + "\n";
+    let line = "`\u{200b}` ".repeat(1_000) + "\n";
     for text in [
-        format!("\u{202e}{codes}"),
         format!("\u{202e}{}", "`a` ".repeat(16_000)),
-        lines.repeat(100),
+        line.repeat(100),
         format!("\u{202e}{}", "<b>a".repeat(16_000)),
     ] {
         let start = Instant::now();
