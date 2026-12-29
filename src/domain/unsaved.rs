@@ -10,7 +10,6 @@ use uuid::Uuid;
 
 use super::noticed::{NoticedId, NoticedPart};
 use super::report::ToldPage;
-use super::slides::SlidesByAi;
 use super::{AiIdeas, AiRequest, AiResult, AiTarget, EditPart, StoryForm, StoryKey, quoted};
 use crate::clean::cut_after;
 
@@ -348,8 +347,6 @@ pub enum StoryAnswer {
     Ideas(AiIdeas),
     /// A page of the report as sentences. Nobody but the user has them.
     Told(ToldPage),
-    /// Texts for the slides of a demo. Nobody but the user has them.
-    Slides(SlidesByAi),
     /// An AI has rewritten a story. Jira doesn't have it: the question shows the change,
     /// and a yes sends what the page has. Without one, it waits like any other change.
     Improved {

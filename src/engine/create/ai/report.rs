@@ -185,7 +185,7 @@ impl About {
 }
 
 /// Everything only once.
-pub(super) fn add<T: Clone + Eq + Hash>(all: &mut Vec<T>, more: impl IntoIterator<Item = T>) {
+fn add<T: Clone + Eq + Hash>(all: &mut Vec<T>, more: impl IntoIterator<Item = T>) {
     // Long texts can name thousands.
     let mut known: HashSet<T> = all.iter().cloned().collect();
     all.extend(more.into_iter().filter(|one| known.insert(one.clone())));

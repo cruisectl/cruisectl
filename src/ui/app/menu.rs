@@ -58,7 +58,7 @@ impl Menu {
         })
     }
 
-    /// Whether it offers the report or the slides as a file or a copy, or a text for them.
+    /// Whether it offers the report or the slides as a file or a copy.
     pub fn is_about_report(&self) -> bool {
         let is_it = |target: &Target| {
             matches!(
@@ -66,7 +66,6 @@ impl Menu {
                 Target::SaveReport(_)
                     | Target::SaveSlides(..)
                     | Target::CopySlides(_)
-                    | Target::WriteSlides { .. }
                     | Target::OpenSlides(_)
             )
         };
