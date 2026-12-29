@@ -73,18 +73,8 @@ pub fn draw(
     };
     let talk = looks.talk(&pr.id);
     draw_state_of_talk(doc, pr, looks, context);
-    hints::draw_problem(
-        doc,
-        looks,
-        ("Hints", Subject::Hints(pr.id.clone())),
-        context,
-    );
-    hints::draw_problem(
-        doc,
-        looks,
-        ("Split", Subject::Split(pr.id.clone())),
-        context,
-    );
+    hints::draw_problem(doc, looks, &Subject::Hints(pr.id.clone()), context);
+    hints::draw_problem(doc, looks, &Subject::Split(pr.id.clone()), context);
     let all = match shown {
         Shown::Only { all, .. } => all,
         _ => changes,

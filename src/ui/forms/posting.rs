@@ -8,6 +8,7 @@ use std::collections::HashMap;
 
 use pulldown_cmark::{Event, Options, Parser, TagEnd};
 
+use crate::clean::clean_draft;
 use crate::domain::{Answered, Person, Remark, RemarkId, Talk, Thread, ThreadKind, in_quotes};
 
 /// So many characters of a remark are enough to find its first words.
@@ -56,9 +57,25 @@ fn general_ones(talk: &Talk) -> impl Iterator<Item = &Remark> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ToPost {
     pub text: String,
-    /// Whether it has words of an agent.
-    pub is_reason: bool,
+    pub from: Source,
 }
+
+/// Whose words the user would post, and so what they have to look at before.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Source {
+    /// Ours, that an agent has fixed it.
+    Fixed,
+    /// Those of an agent that says why it changes nothing.
+    Reason,
+    /// Those of an AI that prepared an answer. It has changed nothing.
+    Draft {
+        /// Whether something was written or changed since it has read the comments.
+        is_older: bool,
+    },
+}
+
+/// Beside a prepared answer, on the page and in the form.
+pub const OLDER: &str = "Something was written or changed here since, so check that it still fits.";
 
 /// What there is on GitHub, and whose answers count.
 #[derive(Clone, Copy)]
@@ -72,9 +89,9 @@ impl Posted<'_> {
     /// The answer to this remark as GitHub would get it. `None` if no agent has settled it, if
     /// others may not read why, or if the user may have answered already.
     pub fn answer_to(&self, remark: &Remark, thread: &Thread) -> Option<ToPost> {
-        let (text, is_reason) = match fixed_by_agent(remark) {
-            Some(fixed) => (fixed, false),
-            None => (self.reason_of_agent(remark)?, true),
+        let (text, from) = match fixed_by_agent(remark) {
+            Some(fixed) => (fixed, Source::Fixed),
+            None => (self.reason_of_agent(remark)?, Source::Reason),
         };
         if self.may_be_answered(remark, thread) {
             return None;
@@ -84,7 +101,25 @@ impl Posted<'_> {
         } else {
             format!("{}:\n\n{text}", self.names.name(remark)?)
         };
-        Some(ToPost { text, is_reason })
+        Some(ToPost { text, from })
+    }
+
+    /// What an AI prepared for this remark, as GitHub would get it.
+    pub fn draft_for(
+        &self,
+        remark: &Remark,
+        thread: &Thread,
+        words: &str,
+        is_older: bool,
+    ) -> ToPost {
+        let words = clean_draft(words);
+        let name = self.names.name(remark);
+        let text = match name.filter(|_| thread.kind != ThreadKind::Lines) {
+            Some(name) => format!("{name}:\n\n{words}"),
+            None => words,
+        };
+        let from = Source::Draft { is_older };
+        ToPost { text, from }
     }
 
     fn reason_of_agent(&self, remark: &Remark) -> Option<String> {
@@ -96,16 +131,32 @@ impl Posted<'_> {
         Some(format!("This stays as it is.\n\n{reason}"))
     }
 
+    /// Whether a comment below the pull request has no answer that names it. GitHub can't say
+    /// which one an answer is about, so after any answer nobody waits in any of them.
+    pub fn is_unnamed(&self, thread: &Thread) -> bool {
+        let is_answered = |remark: &Remark| {
+            let mut mine = general_ones(self.talk).filter(|one| self.is_mine(one));
+            let name = self.names.name(remark);
+            name.is_some_and(|name| mine.any(|one| self.names.text(one).contains(name)))
+        };
+        let mut remarks = thread.remarks.iter().filter(|one| !one.from_ai);
+        thread.kind != ThreadKind::Lines
+            && remarks.any(|remark| !remark.is_settled() && !is_answered(remark))
+    }
+
+    fn is_mine(&self, remark: &Remark) -> bool {
+        self.me.is_some_and(|me| remark.author.id == me.id) && !remark.from_ai
+    }
+
     /// Whether the user has written something on GitHub since that can be an answer, also if
     /// nobody knows.
     pub fn may_be_answered(&self, remark: &Remark, thread: &Thread) -> bool {
-        let Some(me) = self.me else {
+        if self.me.is_none() {
             return true;
-        };
-        let is_mine = |one: &Remark| one.author.id == me.id && !one.from_ai;
+        }
         if thread.kind == ThreadKind::Lines {
             let mut below = thread.remarks.iter().skip_while(|one| one.id != remark.id);
-            return thread.unread > 0 || below.any(is_mine);
+            return thread.unread > 0 || below.any(|one| self.is_mine(one));
         }
         let Some(name) = self.names.name(remark) else {
             return true;
@@ -113,7 +164,7 @@ impl Posted<'_> {
         let mut others = general_ones(self.talk).filter(|one| one.id != remark.id);
         self.talk.is_cut
             || others.any(|one| {
-                if is_mine(one) {
+                if self.is_mine(one) {
                     self.names.text(one).contains(name)
                 } else {
                     // An answer that names both could be about either of them.

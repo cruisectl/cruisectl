@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use super::review_column::is_about_review;
 use super::sprint_name::called;
-use super::work::WorkView;
+use super::work::{Running, WorkId, WorkView};
 use super::{
     Cancelled, ChecksUnderWay, Doubt, Ended, ItemRef, JiraAccount, KeptText, LastLook, Person, Pr,
     Repo, Review, ReviewDraft, Run, Session, Shell, StatusId, Story, StoryKey, StoryService,
@@ -268,6 +268,13 @@ impl Snapshot {
         }
     }
 
+    /// What runs now for the works. The steps of all others have ended.
+    pub fn take_running(&mut self, running: &[(WorkId, Running)]) {
+        for work in self.works.iter_mut().flatten() {
+            work.take_running(running);
+        }
+    }
+
     /// Whether an ordinary cancel didn't work, so that the user may force it.
     pub fn may_force(&self, repo: &str, run: u64, attempt: u32, now: Timestamp) -> bool {
         let is_it = |known: &&Run| known.repo == repo && known.id == run;
@@ -311,6 +318,14 @@ impl Snapshot {
     pub fn column_of(&self, story: &Story) -> Option<usize> {
         let has_it = |column: &Column| column.statuses.contains(&story.status.id);
         self.columns.iter().position(has_it)
+    }
+
+    /// Whether GitHub has closed this issue and its column doesn't say so. Only the last
+    /// one does.
+    pub fn hides_closed(&self, story: &Story) -> bool {
+        let is_closed = story.on_github.as_ref().is_some_and(|x| x.is_closed);
+        let column = self.column_of(story);
+        is_closed && (column.is_none() || column != self.done_column())
     }
 
     /// The first column of the board that has a status.

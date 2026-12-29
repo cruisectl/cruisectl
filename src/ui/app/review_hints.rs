@@ -106,7 +106,9 @@ impl App {
     /// Puts the hint under the cursor away, or brings it back. `None` if there is none.
     pub(super) fn turn_hint(&mut self, cmd: Cmd) -> Option<Vec<Effect>> {
         let wish = self.hint_to_turn(cmd)?;
-        Some(self.ask_about_hint(wish))
+        let at = Subject::Hints(wish.pr.clone());
+        let request = AiRequest::PutAway(Box::new(wish));
+        Some(self.ask_about_said(at, request, "The hint"))
     }
 
     /// Whether the command is about the hint under the cursor.
@@ -181,13 +183,14 @@ impl App {
         Advice::ALL.into_iter().filter_map(entry)
     }
 
-    /// The answer is on the way to the screen, which would only ask for it again later.
-    pub(super) fn on_advice(&mut self, at: &Subject, text: &str) {
+    /// What an AI said is on the way to the screen, which would only ask for it again later.
+    pub(super) fn on_said(&mut self, at: &Subject, text: &str) {
         self.read_in_all(at);
-        let what = match at {
+        let place = match at {
+            Subject::Replies(_) => "Its answers stand below the comments.",
             Subject::Split(_) => "Its proposal stands above the files.",
             _ => "Its hints stand above the files.",
         };
-        self.messages.inform(&format!("{text} {what}"));
+        self.messages.inform(&format!("{text} {place}"));
     }
 }

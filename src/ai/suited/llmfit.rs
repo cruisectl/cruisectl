@@ -11,9 +11,10 @@ use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio::process::Command;
 use tokio::time::timeout;
 
+use super::known::{KnownModels, newest};
 use super::{
-    AgentModel, CONTEXT, CardMemory, KNOWN, ModelPlace, Needs, SeenCard, SeenComputer,
-    SuitedModels, Way, judge, sort,
+    AgentModel, CONTEXT, CardMemory, ModelPlace, Needs, SeenCard, SeenComputer, SuitedModels, Way,
+    judge, sort,
 };
 use crate::ai::Environment;
 use crate::clean::{clean, cut_to};
@@ -91,12 +92,13 @@ pub enum LlmfitError {
 
 /// Asks llmfit which of our models suit this computer.
 pub async fn suited_models(environment: &Environment) -> Result<SuitedModels, LlmfitError> {
-    suited_within(PATIENCE, environment).await
+    suited_within(PATIENCE, environment, newest()).await
 }
 
 pub(super) async fn suited_within(
     patience: Duration,
     environment: &Environment,
+    known: impl Future<Output = KnownModels>,
 ) -> Result<SuitedModels, LlmfitError> {
     let program = environment.find(COMMAND);
     let llmfit = Llmfit {
@@ -104,7 +106,9 @@ pub(super) async fn suited_within(
         program: program.ok_or(LlmfitError::NotInstalled)?,
         bwrap: find_bwrap().ok_or(LlmfitError::NoSandbox)?,
     };
-    let list = timeout(patience, llmfit.list()).await;
+    // Without llmfit, nobody needs the list, so it isn't loaded before.
+    let known = known.await;
+    let list = timeout(patience, llmfit.list(known)).await;
     list.map_err(|_| LlmfitError::TooSlow)?
 }
 
@@ -115,38 +119,52 @@ struct Llmfit<'a> {
 }
 
 impl Llmfit<'_> {
-    async fn list(&self) -> Result<SuitedModels, LlmfitError> {
+    async fn list(&self, known: KnownModels) -> Result<SuitedModels, LlmfitError> {
         let text = match self.ask(&["system"]).await? {
             Said::Answer(text) => text,
             Said::Refusal(why) => return Err(LlmfitError::Failed(why)),
         };
         let computer = read_computer(&text)?;
         let (mut models, mut unknown) = (Vec::new(), Vec::new());
+        let mut problem = None;
         // One after the other: each time, llmfit measures how fast the memory is, and several
         // at once would slow each other down.
-        for model in &KNOWN {
-            match self.needs(model).await? {
-                Some(needs) => models.extend(judge(model, &computer, &needs)),
-                None => unknown.push(model.name),
+        for model in &known.models {
+            match self.needs(model).await {
+                Ok(Some(needs)) => models.extend(judge(model, &computer, &needs)),
+                Ok(None) => unknown.push(model.name.clone()),
+                // It can be about this model only.
+                Err(error) => {
+                    unknown.push(model.name.clone());
+                    problem.get_or_insert(error);
+                }
             }
         }
         // It must be something about all of them, such as an option with another name.
-        if unknown.len() == KNOWN.len() {
-            return Err(LlmfitError::Unclear);
+        if unknown.len() == known.models.len() {
+            return Err(problem.unwrap_or(LlmfitError::Unclear));
         }
         sort(&mut models);
         Ok(SuitedModels {
             computer,
             models,
             unknown,
+            list: known.list,
         })
     }
 
     /// What this model needs, if llmfit can say so.
     async fn needs(&self, model: &AgentModel) -> Result<Option<Needs>, LlmfitError> {
         let context = CONTEXT.to_string();
-        let name = model.in_llmfit;
-        let question = ["plan", name, "--context", &context, "--quant", model.format];
+        let name = model.in_llmfit.as_str();
+        let question = [
+            "plan",
+            name,
+            "--context",
+            &context,
+            "--quant",
+            &model.format,
+        ];
         match self.ask(&question).await? {
             Said::Refusal(_) => Ok(None),
             Said::Answer(text) => read_needs(name, &text),

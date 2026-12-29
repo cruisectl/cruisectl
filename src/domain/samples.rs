@@ -173,6 +173,7 @@ pub fn stories() -> Vec<Story> {
             labels: vec!["good first issue".into()],
             milestone: Some("Spring".into()),
             also_assigned: vec![alex()],
+            is_closed: false,
         })),
         ..story(Readiness::Unknown)
     };

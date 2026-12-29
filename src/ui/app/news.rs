@@ -144,7 +144,7 @@ impl News {
 
 /// Whether so little time has passed that the user can still be reading. The clock may have
 /// gone back.
-fn is_soon(since: Timestamp, now: Timestamp) -> bool {
+pub(super) fn is_soon(since: Timestamp, now: Timestamp) -> bool {
     (SignedDuration::ZERO..STAYS).contains(&now.duration_since(since))
 }
 

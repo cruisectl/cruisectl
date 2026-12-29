@@ -5,7 +5,7 @@ use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 
 use super::story::Story;
-use super::world::BRANCH;
+use super::world::{BRANCH, has_sandbox};
 use crate::git::{AgentGit, Commit, Copied, GitError, Tree};
 
 /// An empty folder in the place of the last one.
@@ -107,6 +107,9 @@ async fn a_folder_with_something_in_it_gets_no_copy() {
 #[tokio::test]
 async fn git_in_the_copy_knows_exactly_its_files() {
     let story = Story::new().await;
+    if !has_sandbox(&story.world.git) {
+        return;
+    }
     story.write("before.rs", "from an earlier step\n");
     let tip = story.commit(&story.start).await;
     story.write("total.rs", "changed\n");
@@ -158,6 +161,9 @@ async fn what_tests_do_with_git_ends_with_the_copy() {
 #[tokio::test]
 async fn a_copy_of_a_commit_has_only_what_that_commit_has() {
     let story = Story::new().await;
+    if !has_sandbox(&story.world.git) {
+        return;
+    }
     story.write("new.rs", "new\n");
     let commit = story.commit(&story.start).await;
     story.write("total.rs", "of a later commit\n");

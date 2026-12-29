@@ -79,8 +79,12 @@ impl<'a> Hints<'a> {
             doc.prose_note(NO_PLACE);
         }
         for (index, place) in said.places.iter().enumerate() {
+            // Each is a part of its own. Otherwise, the cursor would end up on the next one once
+            // this one is put away and has fewer rows.
+            doc.part(format!("hint {index}"));
             draw_place(doc, index, place);
         }
+        doc.part("after hints");
         match said.made_up {
             0 => {}
             1 => doc.prose_note(ONE_MADE_UP),
@@ -212,13 +216,18 @@ impl Missing {
 }
 
 /// Says why something of an AI that may be there isn't shown. That it is on its way isn't worth a
-/// word, because mostly there are none.
-pub fn draw_problem(doc: &mut Doc, looks: &Looks, (name, at): (&str, Subject), context: &Context) {
-    let state = looks.state(&at, context.now, context.theme);
+/// word, because mostly there is nothing.
+pub fn draw_problem(doc: &mut Doc, looks: &Looks, at: &Subject, context: &Context) {
+    let what = match at {
+        Subject::Replies(_) => "Answers",
+        Subject::Split(_) => "Split",
+        _ => "Hints",
+    };
+    let state = looks.state(at, context.now, context.theme);
     let problem =
         state.and_then(|(text, style)| Some((text.strip_prefix(LOOK)?.to_owned(), style)));
     if let Some((why, style)) = problem {
-        doc.wrapped(Span::raw(""), &format!("{LOOK} {name}:{why}"), style);
+        doc.wrapped(Span::raw(""), &format!("{LOOK} {what}:{why}"), style);
         doc.gap();
     }
 }

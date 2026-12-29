@@ -60,6 +60,10 @@ impl Agent for CodexAgent {
         Price::Untold
     }
 
+    fn receiver(&self, _: Option<&str>) -> Option<&'static str> {
+        Some("OpenAI")
+    }
+
     fn check_model(&self, _: Option<&str>) -> Result<(), LiveError> {
         Ok(())
     }
@@ -137,7 +141,14 @@ impl Step for Codex {
         stop: &CancellationToken,
     ) -> Result<(Piped, Box<dyn Running>), Refusal> {
         let started = runner.start_codex(work, place, job, &self, stop).await;
-        started.map(|(piped, kept)| (piped, running(*self, kept)))
+        started.map(|(piped, kept)| {
+            let mut program = *self;
+            program.count_from(kept.step.tokens_before());
+            if let Some(meter) = &kept.meter {
+                program.follow(meter);
+            }
+            (piped, running(program, kept))
+        })
     }
 }
 
@@ -155,7 +166,6 @@ impl Counted<Kept> for Codex {
         let Some(meter) = meter else {
             return;
         };
-        self.count_from(step.tokens_before());
         meter.look().await;
         self.measure(meter);
         if self.is_stuck(followed.code.filter(|_| followed.cut.is_none())) {

@@ -88,10 +88,16 @@ pub struct Plan {
     pub has_moved_main: bool,
     /// GitHub makes the next deed, but its answer gets lost.
     pub loses_answer: bool,
+    /// The next text with new words around our part never arrives, and nobody hears that.
+    pub loses_words: bool,
+    /// Somebody replaces this in a description right before our next change of it.
+    pub late_edit: Option<(&'static str, &'static str)>,
     /// The model that the settings name for agents.
     pub model: Option<String>,
     /// Agents go on until somebody stops them.
     pub is_endless: bool,
+    /// Each agent tells something ten times in a second.
+    pub is_chatty: bool,
     /// The main branch merges without a conflict.
     pub merges_cleanly: bool,
     /// The solution of a conflict has to have this.
@@ -312,6 +318,8 @@ pub struct Truth {
 pub struct World {
     truth: Mutex<Truth>,
     began: Instant,
+    /// How much the clock went on alone, in seconds.
+    slept: AtomicI64,
     /// How many points were passed, and at which one everything stands still.
     points: Mutex<(usize, Option<usize>)>,
     pub died: Notify,
@@ -336,6 +344,7 @@ impl World {
         Self {
             truth: Mutex::new(truth),
             began: Instant::now(),
+            slept: AtomicI64::new(0),
             points: Mutex::new((0, None)),
             died: Notify::new(),
         }
@@ -347,7 +356,13 @@ impl World {
 
     pub fn time(&self) -> Timestamp {
         let passed = SignedDuration::try_from(self.began.elapsed()).expect("a short time");
-        fixtures::at(1_000_000) + passed
+        let slept = SignedDuration::from_secs(self.slept.load(Ordering::Relaxed));
+        fixtures::at(1_000_000) + passed + slept
+    }
+
+    /// The clock goes on, but nothing else does, as while the computer sleeps.
+    pub fn sleeps(&self, seconds: i64) {
+        self.slept.fetch_add(seconds, Ordering::Relaxed);
     }
 
     pub fn count_agent(&self) -> Counted<'_> {

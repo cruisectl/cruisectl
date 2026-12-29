@@ -20,7 +20,7 @@ fn everything_that_was_left_as_it_is_has_its_reason() {
         "- \"Visa works\": nobody has seen it pass on this commit",
         "When the main branch was merged here, 2 lines of its changes may have been left out, in \
          \"a.rs\". You have kept the merge as it is.",
-        "You accepted these weakened checks:",
+        "You accepted these changes that may weaken the checks:",
         "- \"tests/pay.rs, line 12\", because: \"The old test was wrong.\"",
         "These points stay as they are:",
         "- \"Use a constant here.\", because: \"It is used only once.\"",

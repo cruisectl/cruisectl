@@ -46,6 +46,7 @@ mod ui {
     mod failing;
     mod failing_care;
     mod first_tab;
+    mod first_tip;
     mod foot;
     mod frame;
     mod giving_comments;
@@ -95,11 +96,13 @@ mod ui {
     mod posts_guards;
     mod posts_mouse;
     mod posts_support;
+    mod prepared_answers;
     mod prompt;
     mod proofs;
     mod proposed_split;
     mod pull_requests;
     mod put_aside;
+    mod put_aside_deeds;
     mod put_aside_page;
     mod questions;
     mod read_after_change;
@@ -110,6 +113,8 @@ mod ui {
     mod refreshing;
     mod report;
     mod report_hours;
+    mod repos;
+    mod repos_runs;
     mod reviewing;
     mod reviewing_team;
     mod rows;
@@ -143,6 +148,7 @@ mod ui {
     mod sprints;
     mod starting;
     mod starting_care;
+    mod starting_gaps;
     mod starting_setup;
     mod starting_suggested;
     mod sub_tasks;

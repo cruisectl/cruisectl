@@ -5,9 +5,11 @@
 //! what that board shows is changed. GitHub has no way to say "only if it's still where I
 //! read it", so that is read right before the change.
 
+use std::time::Duration;
+
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tokio::time::Instant;
+use tokio::time::{Instant, sleep_until};
 
 use super::list::{Nodes, key};
 use super::look::about;
@@ -20,8 +22,9 @@ use crate::github::answer::Missing;
 use crate::github::cloud::of_change;
 use crate::github::error::{Failed, unreadable};
 use crate::github::reader::{Hands, Reader};
-use crate::ports::{PortError, StatusMove};
+use crate::ports::{CHANGE_LIMIT, IssueClosed, PortError, StatusMove, StoryMoved};
 
+const CLOSED_STATE: &str = "CLOSED";
 const NOT_SAID: &str = "GitHub didn't say where this issue is now, so it wasn't moved.";
 const NO_FIELD: &str = "The Project has no field \"Status\" for its columns any more.";
 const NO_PROJECT: &str = "This board is from a Project that isn't in your settings.";
@@ -114,13 +117,20 @@ const CHOOSE: &str = "mutation Choose(
 ) {
   made: updateProjectV2ItemFieldValue(input: {
     projectId: $project, itemId: $item, fieldId: $field, value: {singleSelectOptionId: $choice}
-  }) { projectV2Item { id } }
+  }) { projectV2Item { id content { ...on Issue { state } } } }
 }";
 const CLEAR: &str = "mutation Clear($project: ID!, $item: ID!, $field: ID!) {
   made: clearProjectV2ItemFieldValue(input: {
     projectId: $project, itemId: $item, fieldId: $field
-  }) { projectV2Item { id } }
+  }) { projectV2Item { id content { ...on Issue { state } } } }
 }";
+/// For a Project that shares its statuses with the issues.
+const STATE_AFTER: &str = "query StateAfter($id: ID!) { node(id: $id) { ...on Issue { state } } }";
+/// GitHub may open the issue only after it has answered that the card moved.
+const PAUSE: Duration = Duration::from_secs(1);
+/// So long after the start, nobody looks any more. The engine waits for 20 seconds.
+const LOOK_AFTER: Duration = Duration::from_secs(17);
+const _: () = assert!(LOOK_AFTER.as_secs() < CHANGE_LIMIT.as_secs());
 
 #[derive(Deserialize)]
 struct Answer {
@@ -180,6 +190,7 @@ struct Changed {
 /// Where the issue is, and how it gets to where it should go.
 struct Plan {
     now: Status,
+    is_closed: bool,
     way: Result<Way, PortError>,
 }
 
@@ -204,14 +215,16 @@ enum Way {
     },
 }
 
-/// Moves the issue if it is still where the user saw it, and says where it is then.
+/// Moves the issue if it is still where the user saw it, and says where it is then and
+/// whether it is closed.
 pub(super) async fn make(
     hands: &Hands<'_>,
     preview: &Preview,
     project: Option<&str>,
     change: &StatusMove,
-) -> Result<Status, PortError> {
-    let on = hands.reader().until(Instant::now() + READ);
+) -> Result<StoryMoved, PortError> {
+    let start = Instant::now();
+    let on = hands.reader().until(start + READ);
     let not_sent = |failed: Failed| of_change(failed.before_change());
     let field = if status::is_on_project(&change.expected) {
         let field = field_of(&on, preview, project).await;
@@ -221,20 +234,60 @@ pub(super) async fn make(
     };
     let plan = plan(&on, preview, field.as_ref(), change).await;
     let latest = Instant::now() + FRESH;
-    let Plan { now, way } = plan.map_err(not_sent)?;
+    let Plan {
+        now,
+        is_closed,
+        way,
+    } = plan.map_err(not_sent)?;
     if !status::is_same(&now.id, &change.expected) {
         return Err(PortError::Changed { now: now.name });
     }
     if change.to.iter().any(|id| status::is_same(id, &now.id)) {
-        return Ok(now);
+        return Ok(StoryMoved {
+            status: now,
+            closed: closed_if(is_closed),
+        });
     }
     let way = way?;
     let (mutation, variables) = way.request(&change.id.0);
     let sent = hands.change_until(latest, mutation, variables).await;
     let sent = sent.map_err(|error| of_change(project::to_change(error)))?;
     let (mut data, missing) = sent.split();
-    let status = way.end(data["made"].take(), missing.as_ref());
-    status.map_err(of_change)
+    let moved = way.end(data["made"].take(), missing.as_ref(), is_closed);
+    let mut moved = moved.map_err(of_change)?;
+    if moved.closed == IssueClosed::Perhaps {
+        let on = hands.reader().until(start + LOOK_AFTER);
+        moved.closed = look_after(&on, &change.id.0, start + LOOK_AFTER).await;
+    }
+    Ok(moved)
+}
+
+/// Whether the issue is still closed after its card has moved. The move itself has worked, so
+/// nothing that goes wrong here is an error.
+async fn look_after(on: &Reader, issue: &str, end: Instant) -> IssueClosed {
+    let at = Instant::now() + PAUSE;
+    if at >= end {
+        return IssueClosed::Perhaps;
+    }
+    sleep_until(at).await;
+    let asked = on.ask::<Value>(STATE_AFTER, json!({"id": issue})).await;
+    let answer = asked.map(|asked| asked.split().0);
+    match answer
+        .as_ref()
+        .map(|answer| answer["node"]["state"].as_str())
+    {
+        Ok(Some(CLOSED_STATE)) => IssueClosed::Yes,
+        Ok(Some("OPEN")) => IssueClosed::No,
+        _ => IssueClosed::Perhaps,
+    }
+}
+
+fn closed_if(is_closed: bool) -> IssueClosed {
+    if is_closed {
+        IssueClosed::Yes
+    } else {
+        IssueClosed::No
+    }
 }
 
 /// The field that makes the columns of the Project. The board can still show a Project that
@@ -293,7 +346,7 @@ async fn plan(
 
 impl Now {
     fn is_closed(&self) -> bool {
-        self.state == "CLOSED"
+        self.state == CLOSED_STATE
     }
 
     /// The board shows only what the Project says.
@@ -345,7 +398,11 @@ impl Now {
                 } else {
                     PortError::Never(UNKNOWN_CHOICE.into())
                 });
-                return Ok(Plan { now, way });
+                return Ok(Plan {
+                    now,
+                    is_closed,
+                    way,
+                });
             }
         };
         let way = Way::Choice {
@@ -355,7 +412,11 @@ impl Now {
             choice,
             to,
         };
-        Ok(Plan { now, way: Ok(way) })
+        Ok(Plan {
+            now,
+            is_closed,
+            way: Ok(way),
+        })
     }
 
     fn by_itself(self, missing: Option<&Missing>, to: &[StatusId]) -> Result<Plan, Failed> {
@@ -371,7 +432,12 @@ impl Now {
         let statuses: Vec<_> = statuses.collect();
         let way = self.way(&statuses, without, to);
         let way = way.map_err(PortError::Never);
-        Ok(Plan { now, way })
+        let is_closed = self.is_closed();
+        Ok(Plan {
+            now,
+            is_closed,
+            way,
+        })
     }
 
     fn reason(&self) -> Option<&str> {
@@ -445,12 +511,27 @@ impl Way {
     }
 
     /// Where the issue is by the answer of GitHub. One that says nothing about it leaves
-    /// open whether the change was made.
-    fn end(self, mut made: Value, missing: Option<&Missing>) -> Result<Status, Failed> {
+    /// open whether the change was made. A choice in a Project can open or close the issue
+    /// too, but perhaps only a moment later. So one that `was_closed` needs another look.
+    fn end(
+        self,
+        mut made: Value,
+        missing: Option<&Missing>,
+        was_closed: bool,
+    ) -> Result<StoryMoved, Failed> {
         let without = match &self {
             Self::Choice { to, .. } => {
                 let is_made = made["projectV2Item"]["id"].is_string();
-                return is_made.then(|| to.clone()).ok_or_else(unreadable);
+                let closed = match made["projectV2Item"]["content"]["state"].as_str() {
+                    Some("OPEN") => IssueClosed::No,
+                    _ if was_closed => IssueClosed::Perhaps,
+                    state => closed_if(state == Some(CLOSED_STATE)),
+                };
+                let moved = is_made.then(|| StoryMoved {
+                    status: to.clone(),
+                    closed,
+                });
+                return moved.ok_or_else(unreadable);
             }
             Self::Status(_) => Without::Status,
             Self::Close { without, .. } | Self::Reopen { without } => *without,
@@ -463,12 +544,11 @@ impl Way {
             return Err(unreadable());
         }
         let reason = issue.state_reason.as_deref();
-        Ok(status::of(
-            issue.status.as_ref(),
-            without,
-            &issue.state,
-            reason,
-        ))
+        let status = status::of(issue.status.as_ref(), without, &issue.state, reason);
+        Ok(StoryMoved {
+            status,
+            closed: closed_if(issue.state == CLOSED_STATE),
+        })
     }
 }
 

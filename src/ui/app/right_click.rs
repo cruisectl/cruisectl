@@ -84,6 +84,7 @@ impl App {
         let entries = entries
             .chain(self.improve_entry())
             .chain(self.advice_entries())
+            .chain(self.answers_entry())
             .chain(self.ready_entries());
         let title = subject.name().unwrap_or_else(|| "What to do".into());
         let entries = entries.collect();

@@ -23,6 +23,8 @@ pub enum ScreenId {
     Noticed,
     /// Work folders and commits of agents that were put aside.
     PutAside,
+    /// What each repo lacks before agents work in it.
+    Repos,
 }
 
 /// What can be done with panes and with the tabs that hold them.
@@ -170,6 +172,8 @@ pub enum Cmd {
     Hints,
     /// Let an AI say how the changes of a pull request could become several ones.
     ProposeSplit,
+    /// Let an AI prepare answers to the comments in the user's own pull request.
+    PrepareAnswers,
     Redraw,
     Show(ScreenId),
     Sync,
@@ -304,6 +308,7 @@ pub(super) const COMMANDS: &[Command] = &[
     command(Cmd::Show(ScreenId::Noticed), &["noticed"], "Open what agents noticed"),
     command(Cmd::Show(ScreenId::PutAside), &["saved"], "Open the saved work"),
     command(Cmd::Why, &["why"], "See what holds a story up"),
+    command(Cmd::Show(ScreenId::Repos), &["repos"], "What repos lack for agents"),
     command(Cmd::Shell, &["shell"], "Open a shell"),
     command(Cmd::Link, &["link"], "Link a PR to a story"),
     command(Cmd::OpenPr, &["pr"], "Open a pull request"),
@@ -323,6 +328,7 @@ pub(super) const COMMANDS: &[Command] = &[
     command(Cmd::Improve, &["improve"], "Let an AI rewrite the story"),
     command(Cmd::Hints, &["hints"], "AI hints for a pull request"),
     command(Cmd::ProposeSplit, &["split"], "How to split a pull request"),
+    command(Cmd::PrepareAnswers, &["answers"], "Let an AI draft answers"),
     command(Cmd::Ready(ReadyCmd::Check), &["ready"], "Check if a story is ready"),
     command(Cmd::Ready(ReadyCmd::Ask), &["ready ask"], "Ask a story's open questions"),
     command(Cmd::Ready(ReadyCmd::Yes), &["ready yes"], "Call a story ready"),
@@ -487,6 +493,7 @@ mod tests {
             (":noticed", Cmd::Show(ScreenId::Noticed)),
             (":saved", Cmd::Show(ScreenId::PutAside)),
             (":log", Cmd::Show(ScreenId::Log)),
+            (":repos", Cmd::Show(ScreenId::Repos)),
             (":link", Cmd::Link),
             (":run", Cmd::StartRun),
             (":help", Cmd::Help),
@@ -681,6 +688,7 @@ mod tests {
             [
                 "agents",
                 "ai",
+                "answers",
                 "backlog",
                 "board",
                 "connect",
@@ -703,6 +711,7 @@ mod tests {
                 "quit",
                 "ready",
                 "report",
+                "repos",
                 "run",
                 "saved",
                 "shell",
