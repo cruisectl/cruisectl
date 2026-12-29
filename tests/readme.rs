@@ -148,6 +148,7 @@ fn the_example_for_templates_works() {
     let file = TemplateFile::find(&config, "PAY", "Story").expect("a file");
     let bug = TemplateFile::find(&config, "PAY", "Bug").expect("a file");
     let sources = Sources {
+        has_wide_labels: false,
         file: Some(&file),
         jira: None,
     };

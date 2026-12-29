@@ -228,7 +228,13 @@ impl Jira for Issues {
         let repo = self.repo_of_new(project)?;
         let reader = self.reader().for_user();
         let project = self.to_plan(&reader);
-        Ok(create::form(&reader, project.as_ref(), repo, kind).await?)
+        let form = create::form(&reader, project.as_ref(), repo, kind).await?;
+        let projects = if self.repos.len() > 1 {
+            self.repos.clone()
+        } else {
+            Vec::new()
+        };
+        Ok(StoryForm { projects, ..form })
     }
 
     async fn create(&self, story: &NewStory) -> Result<Created, PortError> {

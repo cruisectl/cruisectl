@@ -54,6 +54,10 @@ struct Shop {
     slow: HashMap<&'static str, Duration>,
     /// The name of the user, if it isn't the one that the login began with.
     renamed: Option<&'static str>,
+    /// From here on, an error comes with the list of people.
+    denied_from: Option<usize>,
+    /// From here on, GitHub gives no list of people.
+    no_people_from: Option<usize>,
     /// How many issues of a page are on the next one again, since new ones came.
     overlap: usize,
 }
@@ -67,6 +71,7 @@ impl Default for Shop {
                 "viewerPermission": "WRITE",
                 "isArchived": false,
                 "hasIssuesEnabled": true,
+                "isPrivate": true,
                 "issueTypes": {"nodes": [named("Bug"), named("Feature")]},
             }),
             labels: vec!["bug", "tax"],
@@ -83,10 +88,16 @@ impl Default for Shop {
             takes: Duration::ZERO,
             slow: HashMap::new(),
             renamed: None,
+            denied_from: None,
+            no_people_from: None,
             overlap: 0,
         }
     }
 }
+
+/// Somebody whom GitHub doesn't show.
+const HIDDEN: &str = "";
+const LACKS_PEOPLE: &str = "GitHub didn't give all people who can get this issue.";
 
 type Handler = fn(&mut Shop, &Value) -> Value;
 
@@ -98,10 +109,20 @@ impl Shop {
         let end = self.people.len().min(start + 100);
         let nodes = self.people[start..end].iter();
         let nodes: Vec<_> = nodes
-            .map(|login| json!({"id": format!("U_{login}"), "login": login}))
+            .map(|login| match *login {
+                HIDDEN => Value::Null,
+                login => json!({"id": format!("U_{login}"), "login": login}),
+            })
             .collect();
         let next = json!({"hasNextPage": end < self.people.len(), "endCursor": end.to_string()});
-        let people = json!({"assignableUsers": {"pageInfo": next, "nodes": nodes}});
+        let mut people = json!({"assignableUsers": {"pageInfo": next, "nodes": nodes}});
+        if self.denied_from.is_some_and(|from| start >= from) {
+            let denied = vec![("FORBIDDEN", "repository.assignableUsers")];
+            self.errors.insert("IssueForm", denied);
+        }
+        if self.no_people_from.is_some_and(|from| start >= from) {
+            people["assignableUsers"] = Value::Null;
+        }
         json!({"repository": with(self.place.clone(), &people)})
     }
 
@@ -332,6 +353,7 @@ async fn the_form_has_what_an_issue_can_have() {
     let people: Vec<_> = people.iter().map(|one| (&*one.via, &*one.label)).collect();
     assert_eq!(people, [("U_alex", "alex"), ("U_lena", "lena")]);
     assert!(!form.has_estimate);
+    assert_eq!(form.notes, [TELLS]);
     let of_bugs = world.issues.form(Some("Shop/Pay"), Some("Bug")).await;
     assert_eq!(of_bugs.expect("a form").kind, "Bug");
 }
@@ -387,13 +409,87 @@ async fn who_may_only_read_a_repo_gives_an_issue_no_labels_and_nobody() {
 
 #[tokio::test(start_paused = true)]
 async fn all_people_are_offered_up_to_a_limit() {
-    for (count, shown) in [(250, 250), (900, 500)] {
+    for (count, shown, notes) in [
+        (250, 250, vec![TELLS]),
+        (500, 500, vec![TELLS]),
+        (900, 500, vec![TELLS, FIRST_PEOPLE]),
+    ] {
         let world = World::new(Shop {
             people: vec!["lena"; count],
             ..Shop::default()
         });
         let form = world.await.form().await;
         assert_eq!(form.fields[1].options().expect("people").len(), shown);
+        assert_eq!(form.notes, notes);
+    }
+}
+
+/// Without a word, somebody who isn't in the list would seem to have no right for the repo.
+#[tokio::test(start_paused = true)]
+async fn a_short_list_of_people_says_so() {
+    let many = || vec!["lena"; 250];
+    let hidden = Shop {
+        people: vec!["lena", HIDDEN],
+        ..Shop::default()
+    };
+    let hidden_later = Shop {
+        people: [many(), vec![HIDDEN]].concat(),
+        ..Shop::default()
+    };
+    let refused = Shop {
+        denied_from: Some(0),
+        ..Shop::default()
+    };
+    let refused_later = Shop {
+        people: many(),
+        denied_from: Some(200),
+        ..Shop::default()
+    };
+    let gone_later = Shop {
+        people: many(),
+        no_people_from: Some(100),
+        ..Shop::default()
+    };
+    for (shop, shown) in [
+        (hidden, 1),
+        (hidden_later, 250),
+        (refused, 2),
+        (refused_later, 250),
+        (gone_later, 100),
+    ] {
+        let form = World::new(shop).await.form().await;
+        assert_eq!(form.fields[1].options().expect("people").len(), shown);
+        assert_eq!(form.notes.len(), 2);
+        assert!(form.notes[1].starts_with(LACKS_PEOPLE), "{:?}", form.notes);
+    }
+
+    let world = World::new(Shop {
+        no_people_from: Some(0),
+        denied_from: Some(0),
+        ..Shop::default()
+    })
+    .await;
+    let form = world.form().await;
+    let ids: Vec<_> = form.fields.iter().map(|field| &*field.id).collect();
+    assert_eq!(ids, ["labels"]);
+    assert!(form.notes[1].len() > LACKS_PEOPLE.len(), "{:?}", form.notes);
+}
+
+/// The first page came, so there is a form.
+#[tokio::test(start_paused = true)]
+async fn a_list_of_people_that_does_not_end_is_short() {
+    let mut shop = Shop::default();
+    for after in [Value::Null, "same".into()] {
+        let next = json!({"hasNextPage": true, "endCursor": after});
+        let people = json!({"pageInfo": next, "nodes": [{"id": "U_lena", "login": "lena"}]});
+        let place = with(shop.place.clone(), &json!({"assignableUsers": people}));
+        let answer = Reply::graph(&json!({"repository": place}), &[]);
+        shop.broken = [("IssueForm", answer)].into();
+        let world = World::new(shop).await;
+        let form = world.form().await;
+        assert_eq!(form.notes, [TELLS, LACKS_PEOPLE]);
+        assert!(world.asked().len() <= 2, "{:?}", world.asked());
+        shop = Shop::default();
     }
 }
 
@@ -540,14 +636,19 @@ async fn an_issue_is_not_sent_after_a_long_look() {
 
 #[tokio::test(start_paused = true)]
 async fn the_form_does_not_wait_for_all_names_forever() {
-    let world = World::new(Shop {
+    let world = World::on_project(Shop {
         people: vec!["lena"; 450],
         takes: Duration::from_secs(5),
         ..Shop::default()
     })
     .await;
     let start = Instant::now();
-    world.issues.form(None, None).await.expect_err("too slow");
+    let form = world.form().await;
+    let shown = form.fields[1].options().expect("people").len();
+    assert!((1..450).contains(&shown), "{shown}");
+    assert!(form.notes[1].starts_with(LACKS_PEOPLE), "{:?}", form.notes);
+    // This was asked before the names.
+    assert!(form.has_estimate);
     assert!(start.elapsed() < CHANGE_LIMIT, "{:?}", start.elapsed());
 }
 

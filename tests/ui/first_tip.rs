@@ -263,12 +263,13 @@ fn it_goes_once_it_is_followed() {
     }
 }
 
-/// Issues can't be written here yet, and an agent needs a story.
+/// Issues can be written here, but no agent starts on one yet.
 #[test]
 fn nothing_is_offered_that_is_not_possible() {
-    let issues = Snapshot {
+    let issues = |snapshot| Snapshot {
         service: StoryService::GitHub,
-        ..empty()
+        ..snapshot
     };
-    says(&seeing(issues, true), MENU);
+    says(&seeing(issues(empty()), true), WRITE);
+    says(&seeing(issues(quiet_snapshot()), true), MENU);
 }

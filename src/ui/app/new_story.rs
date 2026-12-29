@@ -51,8 +51,9 @@ pub(super) struct Writing {
     edits: Option<StoryKey>,
     /// `None` until Jira has said what it wants.
     form: Option<Form>,
-    /// The work type that the form began with. Another one alone makes no draft.
-    first_kind: Option<String>,
+    /// The repo or project and the work type that the form began with. Others alone make no
+    /// draft.
+    first_place: Option<(String, String)>,
     /// The question whose answer the user has to wait for.
     waits_for: Option<u64>,
     /// The last save on its way.
@@ -152,7 +153,7 @@ impl Writing {
             account,
             edits,
             form: None,
-            first_kind: None,
+            first_place: None,
             waits_for: Some(ask),
             keeping: None,
             seen: Vec::new(),
@@ -357,7 +358,7 @@ impl App {
         let asked = asked.find(|asked| last.is_some_and(|last| last.ask == asked.ask));
         let text = match (asked, rest) {
             (Some(asked), _) => Self::wait_for_save(kept, &mut asked.kept),
-            (None, _) => where_it_is(rest, key.as_deref(), &kept),
+            (None, _) => self.where_it_is(rest, key.as_deref(), &kept),
         };
         self.messages.inform(&text);
     }
@@ -386,7 +387,8 @@ impl App {
                 self.has_typed();
                 Vec::new()
             }
-            Wish::Kind(kind) => self.change_kind(kind),
+            Wish::Kind(kind) => self.change_place(None, Some(kind)),
+            Wish::Project(project) => self.change_place(Some(project), None),
             Wish::Edit(field) => self.edit(field),
             Wish::Send => self.send_story(false),
             Wish::Browse(url) => self.open_edited_page(&url),
@@ -401,6 +403,18 @@ impl App {
         }
     }
 
+    /// What to say about a text whose form is closed: a new story, or a change of the
+    /// story with this key. `kept` is for one that waits.
+    fn where_it_is(&self, rest: Rest, key: Option<&str>, kept: &str) -> String {
+        match (rest, key) {
+            (Rest::OnItsWay, Some(key)) => edit::on_its_way(key),
+            (Rest::OnItsWay, None) => self.says(ON_ITS_WAY),
+            (Rest::InJira | Rest::Gone, Some(key)) => edit::no_change(key),
+            (Rest::InJira | Rest::Gone, None) => self.says(GONE),
+            (Rest::OnDisk | Rest::InMemory | Rest::Unknown, _) => kept.into(),
+        }
+    }
+
     fn has_typed(&mut self) {
         let snapshot = self.snapshot.take();
         if let Some(writing) = self.writing() {
@@ -412,14 +426,17 @@ impl App {
         self.snapshot = snapshot;
     }
 
-    fn change_kind(&mut self, kind: String) -> Vec<Effect> {
+    /// Asks for the form of another repo or another work type.
+    fn change_place(&mut self, project: Option<String>, kind: Option<String>) -> Vec<Effect> {
         if self.engine != Engine::Connected {
             self.say_alone();
             return Vec::new();
         }
-        let Some((account, id, input)) = self.typed() else {
+        let Some((account, id, mut input)) = self.typed() else {
             return Vec::new();
         };
+        let kind = kind.unwrap_or_else(|| input.kind.clone());
+        input.project = project.unwrap_or(input.project);
         let Some(typing) = self.writing().map(Writing::typing) else {
             return Vec::new();
         };
@@ -527,17 +544,5 @@ impl App {
                 Vec::new()
             }
         }
-    }
-}
-
-/// What to say about a text whose form is closed: a new story, or a change of the
-/// story with this key. `kept` is for one that waits.
-fn where_it_is(rest: Rest, key: Option<&str>, kept: &str) -> String {
-    match (rest, key) {
-        (Rest::OnItsWay, Some(key)) => edit::on_its_way(key),
-        (Rest::OnItsWay, None) => ON_ITS_WAY.into(),
-        (Rest::InJira | Rest::Gone, Some(key)) => edit::no_change(key),
-        (Rest::InJira | Rest::Gone, None) => GONE.into(),
-        (Rest::OnDisk | Rest::InMemory | Rest::Unknown, _) => kept.into(),
     }
 }

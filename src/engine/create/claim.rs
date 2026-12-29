@@ -11,7 +11,7 @@ use tokio::sync::{Mutex, OwnedMutexGuard};
 use uuid::Uuid;
 
 use super::desk::{Entry, with_input};
-use super::{Account, Engine, State};
+use super::{Account, Engine, State, says};
 use crate::domain::{StoryInput, StoryKey, Typing};
 use crate::story_draft::{Draft, DraftStage, Template};
 
@@ -99,7 +99,12 @@ impl Entry {
         if !has_same_text && self.draft.stage == DraftStage::Sent {
             return Err(SENT);
         }
-        let why = || self.draft.doubt.clone().unwrap_or_else(|| UNKNOWN.into());
+        let why = || {
+            self.draft
+                .doubt
+                .clone()
+                .unwrap_or_else(|| says(&self.draft.account, UNKNOWN))
+        };
         Ok((self.draft.id != id).then(why))
     }
 }
@@ -142,7 +147,13 @@ impl State {
     }
 
     /// Makes the text a draft of its own. The caller saves it.
-    fn make_copy(&mut self, original: &Draft, id: Uuid, typed: Typed, why: &str) -> Claimed {
+    fn make_copy(
+        &mut self,
+        original: &Draft,
+        id: Uuid,
+        typed: Typed,
+        why: &'static str,
+    ) -> Claimed {
         let text = with_input(original, typed.input);
         let mut finished = self.new_stories.finished.iter();
         let finished = finished.find(|one| one.id == id);
@@ -152,7 +163,7 @@ impl State {
                 "{} What you typed since is a draft of its own now.",
                 already(&one.key)
             ),
-            None => why.into(),
+            None => says(&original.account, why),
         };
         let turn = Arc::new(Mutex::new(()));
         // Nobody else knows it.

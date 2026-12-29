@@ -172,7 +172,8 @@ impl Form {
         let bad = self.problem.iter().cloned().chain(mistakes);
         let similar = self.similar.join(", ");
         let similar = (!similar.is_empty()).then(|| format!("{BAR}Similar: {similar}"));
-        let news = self.page.notes.iter().chain(&self.remarks).cloned();
+        let news = self.page.notes.iter().chain(&self.remarks);
+        let news = news.chain(&self.page.form.notes).cloned();
         let locked = self.rows[self.focus].locked.iter().cloned();
         let bad = bad.map(|text| (text, theme.danger()));
         let bad = bad.chain(locked.map(|text| (text, theme.warning())));

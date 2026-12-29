@@ -12,8 +12,10 @@ use super::{Choice, IssueId, StoryKey};
 /// What to fill in for a story of one work type.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct StoryForm {
-    /// The key of the project, such as `PAY`.
+    /// The key of the project, such as `PAY`, or a repo such as `shop/pay`.
     pub project: String,
+    /// Where else the story can go, with this one. Empty if there is no choice.
+    pub projects: Vec<String>,
     /// The names of all work types, in Jira's order.
     pub kinds: Vec<String>,
     /// The one that this form is for.
@@ -26,6 +28,10 @@ pub struct StoryForm {
     pub text: Option<String>,
     /// Whether the board has estimates in points.
     pub has_estimate: bool,
+    /// Whether everybody can read the story, also without a login.
+    pub is_public: bool,
+    /// What to know about the form, such as that a list is short.
+    pub notes: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -50,6 +56,8 @@ pub enum FormKind {
     Person(Vec<Choice>),
     /// Words with spaces between them.
     Labels,
+    /// Names with commas between them, such as `bug, good first issue`.
+    Names,
     /// The key of the epic.
     Parent,
 }
@@ -157,6 +165,14 @@ impl FormField {
             FormKind::Many(options) => json!([{ "id": picked(options)? }]),
             FormKind::Person(options) => json!({ "accountId": picked(options)? }),
             FormKind::Labels => json!(labels(text, before)),
+            FormKind::Names => {
+                let names = text.split(',').map(str::trim);
+                let names: Vec<_> = names.filter(|name| !name.is_empty()).collect();
+                if names.is_empty() {
+                    return Ok(None);
+                }
+                json!(names)
+            }
             FormKind::Parent => {
                 let key = text.to_uppercase();
                 let number = key.rsplit_once('-').map(|(_, number)| number);
@@ -190,6 +206,10 @@ impl FormField {
             FormKind::Labels => {
                 let all = value.as_array().into_iter().flatten();
                 all.map(plain).collect::<Vec<_>>().join(" ")
+            }
+            FormKind::Names => {
+                let all = value.as_array().into_iter().flatten();
+                all.map(plain).collect::<Vec<_>>().join(", ")
             }
             _ => plain(value),
         }

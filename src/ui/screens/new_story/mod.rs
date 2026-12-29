@@ -25,6 +25,8 @@ pub(in crate::ui) enum Wish {
     Keep,
     /// Another work type.
     Kind(String),
+    /// Another repo.
+    Project(String),
     /// Writes the text of this field in the user's editor, `None` for the
     /// description.
     Edit(Option<String>),
@@ -62,14 +64,15 @@ impl Form {
         let sprints: &[Sprint] = snapshot
             .filter(|s| s.board.has_sprints())
             .map_or(&[], |s| &s.sprints);
+        let rows = match &page.edit {
+            Some(edit) => rows_to_edit(&page.form, &page.input, edit),
+            None => rows(&page.form, &page.input, sprints),
+        };
+        let title = rows.iter().position(|row| row.slot == Slot::Title);
         let form = Self {
             id: page.id,
-            rows: match &page.edit {
-                Some(edit) => rows_to_edit(&page.form, &page.input, edit),
-                None => rows(&page.form, &page.input, sprints),
-            },
-            // The title.
-            focus: usize::from(page.edit.is_none()),
+            focus: title.unwrap_or(0),
+            rows,
             picker: None,
             edited: None,
             remarks: Vec::new(),
@@ -82,15 +85,18 @@ impl Form {
         form.compared(snapshot)
     }
 
-    /// The form of another work type, with what this one couldn't save.
+    /// The form of another work type or repo, with what this one couldn't save.
     pub fn with_page(self, page: StoryPage, snapshot: Option<&Snapshot>) -> Self {
         let mut new = Self::new(page, snapshot);
+        let here = self.rows.get(self.focus).map(|row| &row.slot);
+        let focus = new.rows.iter().position(|row| Some(&row.slot) == here);
+        let focus = focus.unwrap_or(0);
         for old in self.rows.into_iter().filter(|row| row.problem().is_some()) {
             if let Some(row) = new.rows.iter_mut().find(|row| row.slot == old.slot) {
                 *row = old;
             }
         }
-        Self { focus: 0, ..new }
+        Self { focus, ..new }
     }
 
     fn compared(self, snapshot: Option<&Snapshot>) -> Self {
@@ -234,8 +240,10 @@ impl Form {
         if *picked == id {
             return Wish::Nothing;
         }
-        if row.slot == Slot::Kind {
-            return Wish::Kind(id);
+        match row.slot {
+            Slot::Project => return Wish::Project(id),
+            Slot::Kind => return Wish::Kind(id),
+            _ => {}
         }
         *picked = id;
         row.is_changed = true;

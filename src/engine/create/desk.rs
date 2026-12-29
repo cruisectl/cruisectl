@@ -90,6 +90,8 @@ impl Desk {
             let sources = Sources {
                 file: file.as_ref(),
                 jira: jira.as_deref(),
+                // Only a repo has one in its name, no project of Jira.
+                has_wide_labels: project.contains('/'),
             };
             let (template, problems) = Template::load(&kind, &sources);
             let problems = problems.iter().map(ToString::to_string);
@@ -135,6 +137,8 @@ pub struct Entry {
     /// The text of the editor that it began with. Its words come from there, so
     /// nobody needs that one any more.
     pub made_from: Option<KnownText>,
+    /// Whether everybody could read the story, `None` if nobody knows yet.
+    pub is_public: Option<bool>,
     /// Whether the user typed something, so that it is on disk.
     pub is_kept: bool,
     pub is_sending: bool,
@@ -159,6 +163,7 @@ impl Entry {
             draft,
             template,
             made_from: None,
+            is_public: None,
             is_kept: false,
             is_sending: false,
             ai: None,
