@@ -111,10 +111,10 @@ fn without_answers_an_escape_still_counts_at_once() {
     // On a busy computer, one try alone can take long.
     until("a quick Esc", || {
         ui.press("?");
-        ui.wait_for(&["Card left"]);
+        ui.wait_for(&["Show all keys"]);
         let start = Instant::now();
         ui.press("\x1b");
-        ui.wait_until("page without help", |screen| !screen.contains("Card left"));
+        ui.wait_until("page without help", |screen| !screen.contains("Show all keys"));
         start.elapsed() < Duration::from_millis(60)
     });
     ui.quit();
