@@ -83,6 +83,15 @@ impl Rules {
         }
     }
 
+    /// For stories of this project alone.
+    fn of_stories(config: &Config, project: &str) -> Self {
+        let mut rules = Self::of(config, project);
+        if rules.programs.is_empty() && rules.refusal.is_none() {
+            rules.refusal = other_models(config, project);
+        }
+        rules
+    }
+
     /// For code of this repo, together with stories of these projects. A program needs a yes
     /// for each folder of the repo, and has to be allowed for each project too.
     fn of_code(config: &Config, repo: &str, named: &NamedProjects) -> Self {
@@ -294,6 +303,79 @@ fn perhaps_only_here(repo: &str) -> String {
     )
 }
 
+/// A second model beside the first one would stop the agents of that repo, since nobody could say
+/// which one they are to use.
+const SAME_ONE: &str = "Name the same one in each, in place of the others of that program, and in \
+                        \"programs\" under [ai].";
+
+/// If each repo allows the same program and only its models differ, the user would look for the
+/// reason in vain.
+///
+/// `agents` also says who sees the code. So whoever follows this has to change nothing there as
+/// long as all repos allow some model, and never lets a service in where only models on this
+/// computer are allowed.
+fn other_models(config: &Config, project: &str) -> Option<String> {
+    let limits = RepoLimits::of(config, project);
+    let lists = config.ai.agents(project).chain(limits.lists);
+    let lists: Vec<_> = lists.filter(|agents| !agents.is_empty()).collect();
+    let programs = config.ai.programs.as_ref();
+    let names: Vec<&str> = match programs {
+        Some(programs) => programs.iter().map(|one| &*one.name).collect(),
+        None => Program::usual().map(Program::command).collect(),
+    };
+    let has = |agents: &[AgentEntry], name: &str| agents.iter().any(|one| one.name == name);
+    let is_in_all = |name: &&str| lists.iter().all(|agents| has(agents, name));
+    if lists.is_empty() || !names.iter().any(is_in_all) {
+        return None;
+    }
+    let is_for_all = |one: &&AgentEntry| {
+        let allows = |agents: &&[AgentEntry]| agents.iter().any(|other| other.allows(one));
+        names.contains(&&*one.name) && lists.iter().all(allows)
+    };
+    let shared: Vec<_> = lists.iter().copied().flatten().filter(is_for_all).collect();
+    let is_pattern = |one: &AgentEntry| one.model.as_ref().is_some_and(|x| x.ends_with('*'));
+    let of_all = if is_github_repo(project) {
+        format!("folder of {project}")
+    } else {
+        format!("repo of {project}")
+    };
+    let what = if let Some(one) = shared.iter().find(|one| !is_pattern(one)) {
+        let one = in_settings(one);
+        format!("Every {of_all} allows {one}, so add that to \"programs\" under [ai].")
+    } else if let Some(one) = shared.first() {
+        let one = in_settings(one);
+        format!(
+            "Every {of_all} allows {one}, so add the name of one such model to \"programs\" \
+             under [ai]."
+        )
+    } else if lists.iter().any(|agents| are_all_local(agents)) {
+        format!(
+            "No model is in \"agents\" of every {of_all}, and one of them allows only models on \
+             this computer. {SAME_ONE} It has to be one that runs on this computer."
+        )
+    } else {
+        format!(
+            "No model is in \"agents\" of every {of_all}. {SAME_ONE} An agent with it may then \
+             see the code there too."
+        )
+    };
+    let more = match programs {
+        Some(_) => "",
+        None => " Then only the programs in this list are asked, for all projects.",
+    };
+    Some(format!(
+        "Your settings allow no AI program for {project}, because the models differ. {what}{more}"
+    ))
+}
+
+/// As the user writes it there.
+fn in_settings(AgentEntry { name, model }: &AgentEntry) -> String {
+    match model {
+        Some(model) => format!("\"{name}: {model}\""),
+        None => format!("\"{name}\""),
+    }
+}
+
 fn how_to_name(repo: &str) -> String {
     format!("Add it under [[repos]], or write github = \"{repo}\" in its entry.")
 }
@@ -327,7 +409,7 @@ impl Desk {
             // Only then its folders matter, and their names can be on the disk.
             let is_repo = is_github_repo(&project);
             let config = if is_repo { with_names(config) } else { config };
-            Rules::of(&config, &project)
+            Rules::of_stories(&config, &project)
         };
         self.read_rules(read).await
     }

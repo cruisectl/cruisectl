@@ -40,6 +40,8 @@ pub(super) struct Plan {
     pub go_ahead: Option<GoAhead>,
     /// Keeps the way out open, if there is one.
     pub open: Option<Open>,
+    /// Whether it can have Unix sockets of its own.
+    pub has_sockets: bool,
 }
 
 /// `bwrap` is its path, if there is one.
@@ -150,6 +152,7 @@ pub(super) fn plan(
         mark: None,
         go_ahead: None,
         open: None,
+        has_sockets: true,
     };
     match sandbox {
         Some(sandbox) => {
@@ -239,6 +242,7 @@ impl Plan {
         self.program = sandbox.show_program(&self.program);
         self.check(&|file| sandbox.sees(file), true)?;
         sandbox.try_out(deadline).map_err(StartError::NoSandbox)?;
+        self.has_sockets = sandbox.has_sockets();
         let (way_out, open) = way.unzip();
         if way_out.is_some() {
             let (name, value) = NO_LOGIN;

@@ -94,6 +94,7 @@ async fn nothing_goes_out_on_an_old_reading() {
         pr: pr.clone(),
         part: "Written by an agent.".into(),
         was: PartHash(None),
+        around: None,
     };
     let delete = Deed::DeleteBranch {
         pr,

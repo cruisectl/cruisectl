@@ -7,7 +7,7 @@ use super::answers::NAME;
 use super::{App, Effect, Engine, Note, What, Yes};
 use crate::domain::{
     AiIdeas, AiNote, AiRequest, AiResult, AiStory, AiTarget, ItemRef, JiraAccount, ManyStories,
-    PrId, PutAway, StoryAnswer, StoryKey, StoryRequest, Unsaved, UnsavedStage,
+    StoryAnswer, StoryKey, StoryRequest, Subject, Unsaved, UnsavedStage,
 };
 use crate::ui::app::dialogs::Dialog;
 use crate::ui::app::ideas::{Ideas, Wish};
@@ -28,6 +28,8 @@ const CHECKS_MANY: &str =
 const WRITES: &str = "The AI writes the text of this page. Type :report text again to stop it.";
 const LOST_IMPROVED: &str = "The engine stopped while an AI rewrote a story. Press : and then Up to \
                              ask again.";
+const LOST_ANSWERS: &str =
+    "The engine stopped while an AI prepared answers. Type :answers to start again.";
 const LOST_HINTS: &str = "The engine stopped while an AI was looking. Type :hints to start again.";
 const LOST_CHECK: &str =
     "The engine stopped while a story was checked. Type :ready to start again.";
@@ -65,10 +67,11 @@ pub(super) struct Request {
 }
 
 impl Request {
-    /// The pull request that an AI was to look at.
-    pub fn pr_for_hints(&self) -> Option<&PrId> {
+    /// Where the user sees what it says about a pull request.
+    pub fn about_pr(&self) -> Option<Subject> {
         match &self.wanted {
-            AiRequest::Hints { pr, .. } => Some(pr),
+            AiRequest::Hints { pr, .. } => Some(Subject::Hints(pr.clone())),
+            AiRequest::Replies { pr, .. } => Some(Subject::Replies(pr.clone())),
             _ => None,
         }
     }
@@ -143,6 +146,11 @@ impl App {
                 "The AI looks at #{}. Only you see its hints. :hints again stops it.",
                 pr.number
             )),
+            AiRequest::Replies { pr, .. } => self.messages.inform(&format!(
+                "The AI prepares answers to the comments in #{}. Only you see them. :answers \
+                 again stops it.",
+                pr.number
+            )),
             AiRequest::Report { .. } => self.messages.inform(WRITES),
             _ => self.messages.inform(STARTS),
         }
@@ -179,15 +187,18 @@ impl App {
     }
 
     /// No AI hears of it, so nothing says that one works.
-    pub(in crate::ui::app) fn ask_about_hint(&mut self, wish: PutAway) -> Vec<Effect> {
+    pub(in crate::ui::app) fn ask_about_said(
+        &mut self,
+        at: Subject,
+        request: AiRequest,
+        name: &str,
+    ) -> Vec<Effect> {
         if self.engine != Engine::Connected {
             self.note = Some(Note::NoEngine);
             return Vec::new();
         }
-        let what = What::Hint(wish.pr.clone());
-        let request = StoryRequest::Ai(AiRequest::PutAway(Box::new(wish)));
         let account = self.account();
-        vec![self.ask(account, request, what, "The hint")]
+        vec![self.ask(account, StoryRequest::Ai(request), What::Said(at), name)]
     }
 
     pub(in crate::ui::app) fn stop_ai(&mut self, id: Uuid) -> Vec<Effect> {
@@ -311,6 +322,10 @@ impl App {
         let mut asked = self.ai.asked.iter();
         if asked.any(|one| matches!(one.wanted, AiRequest::Hints { .. })) {
             return Some("AI looks at a pull request".into());
+        }
+        let mut asked = self.ai.asked.iter();
+        if asked.any(|one| matches!(one.wanted, AiRequest::Replies { .. })) {
+            return Some("AI prepares answers".into());
         }
         if self.ai.asked.iter().any(|one| one.report().is_some()) {
             return Some("AI writes a report".into());
@@ -589,6 +604,8 @@ impl App {
             LOST_IMPROVED
         } else if matches!(request, AiRequest::Hints { .. }) {
             LOST_HINTS
+        } else if matches!(request, AiRequest::Replies { .. }) {
+            LOST_ANSWERS
         } else if matches!(request, AiRequest::Report { .. }) {
             LOST_REPORT
         } else if ids.is_empty() {
@@ -685,6 +702,7 @@ fn with_consent(request: AiRequest, target: AiTarget) -> AiRequest {
         | AiRequest::CheckMany { .. }
         | AiRequest::StopChecks
         | AiRequest::PutAway(_)
+        | AiRequest::PutReplyAway(_)
         | AiRequest::Reject { .. }
         | AiRequest::Restore { .. }
         | AiRequest::Stop { .. }

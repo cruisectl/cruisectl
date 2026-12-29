@@ -17,15 +17,15 @@ use crate::domain::samples::status;
 use crate::domain::{
     Changed, Changes, Content, Created, Denied, FormField, FormKind, HistoryMark, IssueId, Landed,
     NewStory, OpenStory, Person, PostKind, Pr, PrId, SavedChange, Session, SprintContents,
-    SprintFacts, SprintFinish, SprintItem, SprintStory, Status, StatusId, Story, StoryChange,
-    StoryDetails, StoryForm, StoryKey, Subject, Talk,
+    SprintFacts, SprintFinish, SprintItem, SprintStory, StatusId, Story, StoryChange, StoryDetails,
+    StoryForm, StoryKey, Subject, Talk,
 };
 use crate::engine::call::Call;
 use crate::ports::{
     AboutRepo, Agents, Ask, Fetched, GitHub, GitHubActivity, GitHubAsk, GitHubFetched, Jira,
     JiraData, LostPost, MergedPrs, Moving, NewPost, NewSprint, NotPosted, OpenPost, Part, Place,
     PortError, Ports, Posted, PrTexts, RankMove, Refusal, SprintMove, SprintStart, StatusMove,
-    StoryWays, Unplanned,
+    StoryMoved, StoryWays, Unplanned,
 };
 
 /// The statuses of the demo.
@@ -811,10 +811,10 @@ impl Jira for Fake {
         answer(&self.stories, details).await
     }
 
-    async fn move_story(&self, change: &StatusMove) -> Result<Status, PortError> {
+    async fn move_story(&self, change: &StatusMove) -> Result<StoryMoved, PortError> {
         let moving = async {
             let reply = self.begin().await;
-            let mut now = status(name_of(&change.expected));
+            let mut now = StoryMoved::to(status(name_of(&change.expected)));
             if reply.takes_all() {
                 now = self.world.jira.move_story(&reply.pick(change)).await?;
             }

@@ -17,6 +17,7 @@ use super::keys::is_plain;
 use super::new_story::Yes;
 use super::pasted::Texts;
 use super::posts::PostYes;
+use super::put_aside::AsideWish;
 use super::shown::{Shown, TOO_SOON};
 use super::sprints;
 use super::stopping::Unsaved;
@@ -92,6 +93,8 @@ pub(super) enum Answer {
     DropWords,
     /// Tell this to a work of an agent.
     Tell(Box<WorkRequest>),
+    /// Do this with work that was put aside.
+    Aside(Box<AsideWish>),
     /// This is on GitHub. A no says that it isn't.
     Seen(Box<Doubt>),
 }

@@ -10,7 +10,7 @@ use super::fake::{Reply, after, failing};
 use super::*;
 use crate::domain::{LogEntry, Stage, StoryDetails};
 use crate::ports::{
-    Ask, Fetched, Jira, PortError, Ports, RankMove, Refusal, SprintMove, Unplanned,
+    Ask, Fetched, Jira, PortError, Ports, RankMove, Refusal, SprintMove, StoryMoved, Unplanned,
 };
 
 pub const UNKNOWN: &str = "cruisectl ended before it could save the result, so it's unclear whether \
@@ -77,7 +77,7 @@ impl Jira for Witness {
         self.fake.details(key, known).await
     }
 
-    async fn move_story(&self, change: &StatusMove) -> Result<Status, PortError> {
+    async fn move_story(&self, change: &StatusMove) -> Result<StoryMoved, PortError> {
         self.look();
         self.fake.move_story(change).await
     }

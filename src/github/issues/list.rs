@@ -695,6 +695,7 @@ impl Issue {
                 labels: labels.map(|label| clean(&label.name)).collect(),
                 milestone: milestone.map(|milestone| clean(&milestone.title)),
                 also_assigned: people.collect(),
+                is_closed: node.state == "CLOSED",
             })),
         }
     }

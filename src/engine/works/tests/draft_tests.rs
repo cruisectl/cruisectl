@@ -228,6 +228,7 @@ async fn part_of(change: impl FnOnce(&mut SavedWork)) -> String {
     record.step = Step::Describe;
     record.before.head = Some(Sha("c1".into()));
     saved.work.pr = Some(pr_id(1));
+    stage.world.truth().was_opened();
     saved.beside.told = Some(ToldStory {
         title: TITLE.into(),
         print: Fingerprint::of_details(&samples::details()),

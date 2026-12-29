@@ -68,10 +68,13 @@ impl Purpose {
             }
         };
         match self {
-            Self::Write => format!(
-                "May {name} write stories for {project}? It gets your note, your template, and \
-                 titles and texts of stories from Jira."
-            ),
+            Self::Write => {
+                let cost = cost("time");
+                format!(
+                    "May {name} write stories for {project}? It gets your note, your template, \
+                     and titles and texts of stories from Jira.{cost}"
+                )
+            }
             Self::Check => {
                 let cost = cost("check");
                 format!(
@@ -80,11 +83,14 @@ impl Purpose {
                      files, subtasks and linked stories.{cost}"
                 )
             }
-            Self::Improve => format!(
-                "May {name} rewrite stories of {project}? It gets each story that you want to \
-                 improve: its title and its description from Jira. It also gets your note and \
-                 your template. You see each change before Jira gets it."
-            ),
+            Self::Improve => {
+                let cost = cost("time");
+                format!(
+                    "May {name} rewrite stories of {project}? It gets each story that you want \
+                     to improve: its title and its description from Jira. It also gets your note \
+                     and your template. You see each change before Jira gets it.{cost}"
+                )
+            }
             Self::Hints => {
                 let cost = cost("look");
                 format!(
@@ -374,4 +380,33 @@ fn question(choice: &Choice, status: &Status, ask: &str) -> String {
     lines.extend(status.place.as_ref().map(Place::note));
     lines.extend(status.notes.iter().cloned());
     lines.join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Purpose;
+    use crate::domain::StoryService;
+
+    #[test]
+    fn each_question_says_that_a_service_counts_it() {
+        for purpose in [
+            Purpose::Write,
+            Purpose::Check,
+            Purpose::Improve,
+            Purpose::Hints,
+            Purpose::Replies,
+            Purpose::Report,
+        ] {
+            let question =
+                |is_here| purpose.question(StoryService::Jira, ("OpenCode", "PAY"), is_here);
+            assert!(
+                question(false).contains("counts towards your usage."),
+                "{purpose:?}"
+            );
+            assert!(
+                !question(true).contains("usage"),
+                "{purpose:?} costs nothing here"
+            );
+        }
+    }
 }

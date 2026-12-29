@@ -6,8 +6,8 @@ use super::support::*;
 use crate::domain::fixtures::work;
 use crate::domain::work::{Hold, Phase, WorkView};
 use crate::domain::{
-    BoardId, EditStage, JiraAccount, Person, Pr, Session, SessionState, Snapshot, Story, Unsaved,
-    UnsavedEdit, UnsavedStage, Why, samples,
+    BoardId, EditStage, IssueParts, JiraAccount, Person, Pr, Session, SessionState, Snapshot,
+    Story, Unsaved, UnsavedEdit, UnsavedStage, Why, samples,
 };
 use crate::terminal::{Colors, Rgb};
 use crate::ui::signs;
@@ -446,4 +446,34 @@ fn a_change_that_jira_lacks_needs_you() {
         card,
         "! PAY-155 3 pts / Cache customer lookup / change not saved"
     );
+}
+
+/// The demo card of this story as an issue of GitHub.
+fn issue_card(name: &str, is_closed: bool) -> String {
+    let snapshot = with(demo_sprint(), name, |story| Story {
+        on_github: Some(Box::new(IssueParts {
+            is_closed,
+            ..IssueParts::default()
+        })),
+        ..story
+    });
+    alone(snapshot, name, 160)
+}
+
+#[test]
+fn a_card_says_that_its_issue_is_closed_in_an_open_column() {
+    assert_eq!(
+        issue_card("PAY-155", true),
+        "○ PAY-155 3 pts / Cache customer lookup / closed on GitHub"
+    );
+}
+
+#[test]
+fn a_closed_issue_in_the_last_column_needs_no_word_about_it() {
+    assert_eq!(issue_card("PAY-130", true), demo_card("PAY-130", 160));
+}
+
+#[test]
+fn the_card_of_an_open_issue_looks_as_before() {
+    assert_eq!(issue_card("PAY-155", false), demo_card("PAY-155", 160));
 }
