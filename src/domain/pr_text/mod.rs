@@ -41,8 +41,9 @@ mod title;
 pub use accepted::accepted;
 pub use code::{fits_as_reason, span};
 pub(crate) use confidential::{
-    all_code_without_secrets, all_without_secrets, code_without_secrets, shows_secret,
-    without_names_of_homes, without_secrets,
+    Gaps, Hiding, all_code_without_secrets, all_without_secrets, code_without_secrets,
+    cut_before_hidden, is_changed, lines_without_keys, shows_secret, without_names_of_homes,
+    without_secrets,
 };
 pub use keyless::{names_key, text_without_keys, title_without_keys};
 pub use left_out::left_out;
@@ -60,10 +61,10 @@ pub use proven::{Criteria, Proven, proven};
 pub use reason::reason;
 pub use reviewed::{Reviewed, Shown, reviewed};
 pub use stricter::{stricter, stricter_without_keys};
-pub use summary::{Count, SecondReview, SummaryFacts, TestsRun, summary};
+pub use summary::{AgentWords, Count, SecondReview, SummaryFacts, TestsRun, summary};
 pub use template::{
     Filled, Filling, Section, Template, TemplateAt, choose_template, fill, find_template, headings,
-    is_same_heading,
+    is_same_heading, summary_heading,
 };
 pub use title::{TitleStory, title};
 

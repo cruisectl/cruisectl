@@ -3,7 +3,7 @@ use super::*;
 /// The mistake in a head with these lines, which start at line 2.
 fn mistake(lines: &str) -> (usize, String) {
     let text = format!("---\n{lines}\n---\nbody\n");
-    let head = split(&text);
+    let head = split(&text, false);
     assert_eq!(head.text, "body\n", "{lines}");
     let [mistake] = head.mistakes.try_into().expect("one mistake");
     assert!(!mistake.serious);
@@ -15,7 +15,7 @@ fn the_head_is_read() {
     let text =
         "---\ntitle: \"[Billing] \"\n\n# a note\nlabels: api, 'web'\nepic: PAY-7\n---\n# A\n";
 
-    let head = split(text);
+    let head = split(text, false);
 
     assert_eq!(head.title, "[Billing] ");
     assert_eq!(head.labels, ["api", "web"]);
@@ -26,7 +26,10 @@ fn the_head_is_read() {
 
 #[test]
 fn other_ways_to_write_it_work() {
-    let head = split("---  \nlabels: [api, \"web\"]\ntitle: Say \"hi\": now\nepic:\n---");
+    let head = split(
+        "---  \nlabels: [api, \"web\"]\ntitle: Say \"hi\": now\nepic:\n---",
+        false,
+    );
 
     assert_eq!(head.labels, ["api", "web"]);
     assert_eq!(head.title, "Say \"hi\": now");
@@ -49,7 +52,7 @@ fn a_text_without_a_head_stays_as_it_is() {
         "---\nb: c\n\ntitle: d\n",
         "---",
     ] {
-        let head = split(text);
+        let head = split(text, false);
 
         assert_eq!((head.text, head.first_line), (text, 1));
         assert_eq!((head.title.as_str(), head.mistakes), ("", vec![]));
@@ -58,7 +61,7 @@ fn a_text_without_a_head_stays_as_it_is() {
 
 #[test]
 fn keys_count_in_any_case() {
-    let head = split("---\nTitle: a\nLABELS: api\nEpic: PAY-7\n---\n");
+    let head = split("---\nTitle: a\nLABELS: api\nEpic: PAY-7\n---\n", false);
 
     assert_eq!((&*head.title, &head.labels[..]), ("a", &["api".into()][..]));
     assert!(head.epic.is_some() && head.mistakes.is_empty());
@@ -70,7 +73,7 @@ fn keys_count_in_any_case() {
 fn a_head_without_a_known_key_is_a_mistake_and_stays() {
     let text = "---\n\nlabel: api\nkind-of: b\nempty:\n---\nbody\n";
 
-    let head = split(text);
+    let head = split(text, false);
 
     assert_eq!((head.text, head.first_line), (text, 1));
     let [mistake] = &head.mistakes[..] else {
@@ -99,7 +102,10 @@ fn a_mistake_is_named_with_its_line() {
 
 #[test]
 fn a_mistake_costs_only_its_line() {
-    let head = split("---\nlabels: a b, web\nsize: 3\ntitle: x\ntitle: y\n---\nbody");
+    let head = split(
+        "---\nlabels: a b, web\nsize: 3\ntitle: x\ntitle: y\n---\nbody",
+        false,
+    );
 
     assert_eq!((head.title.as_str(), head.text), ("x", "body"));
     assert_eq!(head.labels, ["web"]);
@@ -111,7 +117,7 @@ fn a_mistake_costs_only_its_line() {
 fn a_head_that_is_not_closed_is_text() {
     let text = "---\ntitle: a\n\n# A\n";
 
-    let head = split(text);
+    let head = split(text, false);
 
     assert_eq!((head.text, head.first_line, &*head.title), (text, 1, ""));
     let [mistake] = &head.mistakes[..] else {
@@ -120,6 +126,18 @@ fn a_head_that_is_not_closed_is_text() {
     assert_eq!(mistake.line, 1);
     let message = "The head that starts here needs another line with --- at its end.";
     assert_eq!(mistake.message, message);
+}
+
+#[test]
+fn a_label_of_github_can_have_spaces() {
+    let text = "---\nlabels: good first issue, tax\n---\n";
+    let (wide, narrow) = (split(text, true), split(text, false));
+    assert_eq!(wide.labels, ["good first issue", "tax"]);
+    assert_eq!(wide.mistakes, []);
+    assert_eq!(
+        (narrow.labels, narrow.mistakes.len()),
+        (vec!["tax".into()], 1)
+    );
 }
 
 #[test]
@@ -134,6 +152,6 @@ fn keys_of_epics_are_recognized() {
         ("PAY 7-1", false),
     ] {
         let text = format!("---\nepic: {key}\n---\n");
-        assert_eq!(split(&text).epic.is_some(), good, "{key}");
+        assert_eq!(split(&text, false).epic.is_some(), good, "{key}");
     }
 }

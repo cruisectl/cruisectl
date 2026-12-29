@@ -50,6 +50,7 @@ impl Wish for ForAuthor {
             return Err(REPORT.into());
         };
         let texts = engine.texts_of_pr(logins, pr).await?;
+        let keys_now = engine.story_keys_now(pr, &named).await?;
         let asked = in_background(move || {
             let question = replies_question(&ToAnswer {
                 title: &texts.title,
@@ -73,6 +74,7 @@ impl Wish for ForAuthor {
         };
         Ok(Question {
             named,
+            keys_now,
             head,
             asked: asked.await?.map_err(nothing)?,
         })

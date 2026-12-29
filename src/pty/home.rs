@@ -139,6 +139,15 @@ impl AgentHome {
         Err(format!("nothing can be shown at {}.", place.display()))
     }
 
+    /// Where something is shown for this agent alone, apart from what lies in its folder.
+    pub(super) fn shown(&self) -> impl Iterator<Item = &Path> {
+        let elsewhere = self.elsewhere.iter().map(|(place, _)| place);
+        let reads = self.reads.iter().chain(elsewhere);
+        std::iter::once(&self.folder)
+            .chain(reads)
+            .map(PathBuf::as_path)
+    }
+
     /// All that the agent can change.
     pub(super) fn written(&self) -> impl Iterator<Item = &PathBuf> {
         let own = self.own.iter().map(|(_, path)| path);

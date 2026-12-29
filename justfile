@@ -92,6 +92,13 @@ coverage-part part: (need "cargo-llvm-cov" "cargo install --locked cargo-llvm-co
         --input-files={{ coverage_target }}/profiles.txt --output={{ coverage_parts }}/part-{{ replace(part, "/", "-of-") }}.profraw
     {{ if part =~ '^1/' { "find " + coverage_target + "/debug -name incremental -prune -o -type f -executable ! -name '*.so' -print0 | tar --create --zstd --file " + coverage_programs + " --null --files-from -" } else { "" } }}
 
+# For the cache of CI: builds what coverage-part does, and chooses no test. Here,
+# `--no-run` would mean that only the report is made.
+
+# Build the tests that measure the coverage
+coverage-build: (need "cargo-llvm-cov" "cargo install --locked cargo-llvm-cov") (need "cargo-nextest" "cargo install --locked cargo-nextest")
+    cargo llvm-cov nextest --locked --no-tests=pass --no-report -E 'none()'
+
 # Join the parts in target/coverage-parts and check the coverage of all tests
 coverage-report: (need "cargo-llvm-cov" "cargo install --locked cargo-llvm-cov") (need "zstd" "the package zstd")
     #!/usr/bin/env bash

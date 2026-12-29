@@ -555,13 +555,13 @@ fn the_months_end_with_the_first_record() {
 }
 
 #[test]
-fn tab_turns_between_a_month_and_all_the_time() {
+fn d_turns_between_a_month_and_all_the_time() {
     let mut ui = showing(&team());
 
-    ui.key(TAB);
+    ui.keys("d");
     answer(&mut ui, &team(), &[]);
     assert!(ui.shows("March 2026"), "{}", ui.text());
-    ui.key(TAB);
+    ui.keys("d");
 
     assert!(ui.lines()[2].contains("All the time"), "{}", ui.text());
 }
@@ -847,7 +847,7 @@ fn a_month_keeps_the_filter() {
 #[test]
 fn each_way_out_stands_in_the_last_line_once() {
     let mut ui = showing(&team());
-    assert!(!ui.hints().contains("Tab"), "{}", ui.hints());
+    assert!(!ui.hints().contains("d All the time"), "{}", ui.hints());
     go_to(&mut ui, PAY);
     ui.key(KeyCode::Enter);
     answer(&mut ui, &team(), &[]);
@@ -855,7 +855,7 @@ fn each_way_out_stands_in_the_last_line_once() {
         ui.keys("h");
         answer(&mut ui, &team(), &[]);
     }
-    assert!(ui.hints().contains("Tab All the time"), "{}", ui.hints());
+    assert!(ui.hints().contains("d All the time"), "{}", ui.hints());
 
     ui.keys("/cost");
     ui.key(KeyCode::Enter);

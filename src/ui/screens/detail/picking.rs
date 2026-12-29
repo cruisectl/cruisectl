@@ -7,6 +7,7 @@ use super::answers::{self, Answers};
 use super::doc::{About, Doc, Link};
 use super::folder::ChangesOf;
 use super::hints::Hints;
+use super::own_review::{self, OwnReviews};
 use super::pager::Pager;
 use super::review::{self, Folds};
 use super::since::Shown;
@@ -25,20 +26,24 @@ use crate::ui::forms::{self, Wanted};
 
 const DO_IT: &str = "Do it";
 const NO_CODE: &str = "Go to a line of code first.";
-const ONLY_IN_NEW: &str = "This line can't have a note here. Press {only_new} to see all changes, \
-    and write it there.";
+// Why a text can't be a note on lines, for the form of a comment.
+const NO_LINE: &str = "For a note on the code, go to a line first.";
+const ONLY_IN_NEW: &str = "This line can't have a note here. Press Esc and then {only_new} to \
+    see all changes.";
+const TOO_FAR: &str = "A note can only be about lines of one part of a file.";
 const NO_FILE_ANY_MORE: &str = "This file isn't in the changes any more.";
 const FILE_IS_OLD: &str = "This file isn't among the new changes. Press {only_new} to see all \
     changes.";
 const LINE_IS_OLD: &str = "This line isn't among the new changes. Press {only_new} to see all \
     changes.";
-const TOO_FAR: &str = "Select lines of one part of a file. A note can't be about more.";
 
 /// What the user picked in the changes.
 #[derive(Default)]
 pub(super) struct Picked {
     files: BTreeMap<ChangesOf, changes::Folds>,
     folds: BTreeMap<PrId, Folds>,
+    /// What our own reviewers have found.
+    findings: own_review::Folds,
     /// The other end of the selection than the cursor. It ends with the lines
     /// that the user saw, so it never means others.
     from: Option<Pager>,
@@ -67,7 +72,10 @@ impl Detail {
     /// Whether the command is one for the changes, at a place where it works.
     pub(super) fn picks(&self, cmd: Cmd, subject: &Subject) -> bool {
         match cmd {
-            Cmd::Open if self.tab == Tab::Review => self.thread_at_cursor(subject).is_some(),
+            Cmd::Open if self.tab == Tab::Review => {
+                self.thread_at_cursor(subject).is_some()
+                    || self.finding_at_cursor(subject).is_some()
+            }
             Cmd::Open => match self.about_cursor(subject) {
                 Some(About::Hint(index)) => self.place_of_hint(index).is_some(),
                 about => about.is_some(),
@@ -129,6 +137,9 @@ impl Detail {
         let subject = Subject::find(&self.item, s)?;
         if let Some((thread, _)) = self.thread_at_cursor(&subject) {
             let is_folded = self.has_folded(&subject, thread);
+            return Some(if is_folded { "Unfold" } else { "Fold" });
+        }
+        if let Some((_, is_folded)) = self.finding_at_cursor(&subject) {
             return Some(if is_folded { "Unfold" } else { "Fold" });
         }
         if self.said_between(&subject).is_some() {
@@ -259,6 +270,11 @@ impl Detail {
 
     /// Folds the conversation with the cursor, or shows all of it.
     fn turn_thread(&mut self, subject: &Subject) {
+        if let Some((part, is_folded)) = self.finding_at_cursor(subject) {
+            self.picked.findings.insert(part.clone(), !is_folded);
+            self.show_in_review(&part, subject);
+            return;
+        }
         let found = self.thread_at_cursor(subject).map(|(thread, _)| {
             let is_folded = self.has_folded(subject, thread);
             (thread.id.clone(), review::part_of(thread), is_folded)
@@ -268,11 +284,26 @@ impl Detail {
         };
         let folds = self.picked.folds.entry(pr).or_default();
         folds.insert(id, !is_folded);
+        self.show_in_review(&part, subject);
+    }
+
+    /// Draws the page anew, with the cursor on this part.
+    fn show_in_review(&mut self, part: &str, subject: &Subject) {
         self.prepared = Prepared::default();
         let doc = self.doc(subject);
-        if let Some(row) = doc.start(&part) {
+        if let Some(row) = doc.start(part) {
             self.pagers[Tab::Review.index()].jump(&doc, row);
         }
+    }
+
+    /// The name of its rows, and whether it is folded.
+    fn finding_at_cursor(&self, subject: &Subject) -> Option<(String, bool)> {
+        let (_, pr) = self.shown_pr(subject).filter(|_| self.tab == Tab::Review)?;
+        let doc = self.doc(subject);
+        let row = doc.rows.get(self.pagers[self.tab.index()].index(&doc))?;
+        let own = OwnReviews::of(subject, pr, Some(&self.picked.findings));
+        let is_folded = own.is_folded_at(&row.part, &self.looks)?;
+        Some((row.part.clone(), is_folded))
     }
 
     fn has_folded(&self, subject: &Subject, thread: &Thread) -> bool {
@@ -290,6 +321,7 @@ impl Detail {
             me: subject.snapshot.github_me.as_ref(),
             folds: self.picked.folds(&pr.id),
             answers: Answers::of(&self.looks, pr),
+            own: OwnReviews::of(subject, pr, Some(&self.picked.findings)),
         }
     }
 
@@ -403,7 +435,16 @@ impl Detail {
     }
 
     /// A search has to see everything.
-    pub(super) fn unfold_all(&mut self) {
+    pub(super) fn unfold_all(&mut self, subject: &Subject) {
+        if let Some((_, pr)) = self.shown_pr(subject).filter(|_| self.tab == Tab::Review) {
+            let own = OwnReviews::of(subject, pr, None);
+            let all = own.parts(&self.looks).into_iter().map(|part| (part, false));
+            let all: own_review::Folds = all.collect();
+            if self.picked.findings != all {
+                self.picked.findings = all;
+                self.prepared = Prepared::default();
+            }
+        }
         if let (Some(talk), Some(pr)) = (self.talk(), self.pr().cloned()) {
             let folds = talk.threads.iter().map(|thread| (thread.id.clone(), false));
             let folds: Folds = folds.collect();
@@ -515,18 +556,18 @@ impl Detail {
             _ => None,
         });
         let (parts, rows): (Vec<_>, Vec<_>) = lines.unzip();
-        let first = parts.first().ok_or(NO_CODE)?;
+        let first = parts.first().ok_or(NO_LINE)?;
         if parts.iter().any(|part| part != first) {
             return Err(TOO_FAR);
         }
         let (file, rows) = match self.shown_changes() {
             Some(Shown::Only { new, .. }) => {
-                let path = &new.files.get(first.0).ok_or(NO_CODE)?.path;
+                let path = &new.files.get(first.0).ok_or(NO_LINE)?.path;
                 rows_in(changes, path, &rows).ok_or(ONLY_IN_NEW)?
             }
-            _ => (changes.files.get(first.0).ok_or(NO_CODE)?, rows),
+            _ => (changes.files.get(first.0).ok_or(NO_LINE)?, rows),
         };
-        let note = LineRemark::about(&file.path, &rows, "").ok_or(NO_CODE)?;
+        let note = LineRemark::about(&file.path, &rows, "").ok_or(NO_LINE)?;
         Ok(note.within(file))
     }
 
@@ -611,12 +652,8 @@ impl Detail {
         };
         self.picked.end_selection();
         self.picked.folds.entry(pr).or_default().insert(id, false);
-        self.prepared = Prepared::default();
         self.tab = Tab::Review;
-        let doc = self.doc(subject);
-        if let Some(row) = doc.start(&part) {
-            self.pagers[Tab::Review.index()].jump(&doc, row);
-        }
+        self.show_in_review(&part, subject);
     }
 
     pub(super) fn changes(&self) -> Option<&Changes> {

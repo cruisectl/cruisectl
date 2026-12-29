@@ -43,6 +43,8 @@ pub(super) enum Purpose {
     Split,
     /// Sentences about what the user did.
     Report,
+    /// What finished stories have made better, for a demo.
+    Slides,
 }
 
 impl Purpose {
@@ -125,6 +127,16 @@ impl Purpose {
                      cruisectl leaves out tokens and files that look like a key or a login, but \
                      it doesn't recognize every password. Only you see the proposal. If \
                      you allow it, that counts for all repos that let {name} see their code.{cost}"
+                )
+            }
+            Self::Slides => {
+                let cost = cost("time");
+                format!(
+                    "May {name} write the slides of your demos? It gets the goal of the sprint, \
+                     and of each story that has a slide its title, its description and its \
+                     criteria {from}. It gets no comments, no code and no pull requests, and not \
+                     who built it. cruisectl leaves out tokens, but it doesn't recognize every \
+                     password. Only you see the slides until you give them to somebody.{cost}"
                 )
             }
             Self::Report => {
@@ -396,6 +408,7 @@ mod tests {
             Purpose::Hints,
             Purpose::Replies,
             Purpose::Report,
+            Purpose::Slides,
         ] {
             let question =
                 |is_here| purpose.question(StoryService::Jira, ("OpenCode", "PAY"), is_here);

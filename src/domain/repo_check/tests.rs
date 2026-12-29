@@ -1,6 +1,6 @@
 use super::RepoPointState::{Fine, Gap, Hint, NotRead, NotRun, Old};
 use super::*;
-use crate::domain::work::SeenTests;
+use crate::domain::work::{OutOfMemory, SeenTests};
 
 const ALL: [RepoNeed; 7] = [
     RepoNeed::Sandbox,
@@ -496,11 +496,14 @@ fn only_a_known_end_counts_as_failed() {
     };
     let passed = Some(TestsEnd::Passed);
     let signal = Some(TestsEnd::Signal);
+    let no_memory = Some(TestsEnd::OutOfMemory(OutOfMemory::Shared));
     let code = Some(TestsEnd::Code(1));
     for (setup, tests, has_failed) in [
         (None, passed, false),
         (passed, signal, false),
         (signal, None, false),
+        (passed, no_memory, false),
+        (no_memory, None, false),
         (passed, code, true),
         (None, Some(TestsEnd::TimeUp), true),
         (None, Some(TestsEnd::NotRun), true),
@@ -608,6 +611,18 @@ fn a_run_that_failed_says_what_failed() {
             Gap,
             "The tests didn't start",
         ),
+        (
+            passed,
+            Some(TestsEnd::OutOfMemory(OutOfMemory::Shared)),
+            NotRun,
+            "The memory ran out while the tests ran",
+        ),
+        (
+            Some(TestsEnd::OutOfMemory(OutOfMemory::Shared)),
+            None,
+            NotRun,
+            "The memory ran out during the setup",
+        ),
         (passed, None, Gap, "The tests didn't start"),
         (None, None, Gap, "The tests didn't start"),
         (Some(TestsEnd::Code(1)), None, Gap, "The setup fails"),
@@ -628,6 +643,27 @@ fn a_run_that_failed_says_what_failed() {
         );
         let help = point.help.expect("help");
         assert!(help.starts_with(words), "{help}");
+    }
+}
+
+/// More for one doesn't help if too much ran at once, or if there is no more.
+#[test]
+fn a_run_without_enough_memory_says_what_helps() {
+    let own = |can_grow| OutOfMemory::Own {
+        most_mb: 2048,
+        can_grow,
+    };
+    for (full, has_setting) in [
+        (own(true), true),
+        (own(false), false),
+        (OutOfMemory::Shared, false),
+    ] {
+        let full = Some(TestsEnd::OutOfMemory(full));
+        for (setup, tests) in [(full, None), (None, full)] {
+            let facts = with(|facts| facts.main_run = Ok(Some(run(setup, tests))));
+            let help = help(&facts, RepoNeed::MainRun);
+            assert_eq!(help.contains("memory_gb"), has_setting, "{help}");
+        }
     }
 }
 
