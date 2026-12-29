@@ -192,6 +192,24 @@ async fn a_changed_summary_stands_there_only_once() {
     }
 }
 
+/// The login is taken out of the text there, so it has to be taken out before the two are
+/// compared.
+#[tokio::test(start_paused = true)]
+async fn a_summary_with_a_login_in_it_stands_there_only_once() {
+    const VALUE: &str = "xmade-up-value-0123456789";
+    let plan = Plan {
+        agents_login: Some(VALUE),
+        template: Some("## Summary\n".into()),
+        ..with_message("PAY-1 Pay by card")
+    };
+    let summary = format!("The form sends {VALUE} now.");
+    let said = json!({ "title": "Add a form", "summary": summary, "sections": [] });
+    let pr = opened(plan, says(&said), |_| {}).await;
+    assert_eq!(pr.body.matches("The form sends").count(), 1, "{}", pr.body);
+    assert!(pr.body.contains(IS_AROUND), "{}", pr.body);
+    assert!(!pr.body.contains(VALUE), "{}", pr.body);
+}
+
 /// A short summary can be a part of other words there.
 #[tokio::test(start_paused = true)]
 async fn a_summary_counts_only_as_whole_lines() {
