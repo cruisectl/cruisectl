@@ -170,11 +170,11 @@ enum Notes {
 
 impl Notes {
     /// What came from the engine, and what to read next.
-    fn take(draft: Option<&ReviewDraft>, head: &Sha) -> (Self, FormStep) {
+    fn take(draft: Option<&ReviewDraft>, pr: &PrId, head: &Sha) -> (Self, FormStep) {
         let draft = draft.cloned().map(Box::new);
         match draft {
             Some(draft) if draft.head != *head => {
-                let look = FormStep::Look(Subject::Changes(draft.pr.clone()));
+                let look = FormStep::Look(Subject::Changes(pr.clone()));
                 (Self::Older(draft), look)
             }
             draft => (Self::Here(draft, None), FormStep::Stay),
@@ -494,14 +494,14 @@ impl Form for ReviewForm {
     }
 
     fn first_draft(&self) -> Option<DraftRequest> {
-        Some(DraftRequest::Read(self.pr.clone()))
+        Some(DraftRequest::Read(self.pr.clone().into()))
     }
 
     fn on_draft(&mut self, answer: Result<Option<&ReviewDraft>, &str>) -> FormStep {
         let is_sending = std::mem::take(&mut self.is_sending);
         match answer {
             Ok(draft) => {
-                let (notes, next) = Notes::take(draft, &self.head);
+                let (notes, next) = Notes::take(draft, &self.pr, &self.head);
                 let old = std::mem::replace(&mut self.notes, notes);
                 if !is_sending {
                     return next;

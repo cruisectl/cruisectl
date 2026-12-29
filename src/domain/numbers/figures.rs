@@ -296,9 +296,10 @@ fn was_corrected(corrected: Corrected) -> Option<bool> {
         Corrected::Known {
             commits,
             conversations,
+            sent_back,
             is_all,
         } => {
-            let is_any = commits > 0 || conversations > 0;
+            let is_any = commits > 0 || conversations > 0 || sent_back > 0;
             (is_any || is_all).then_some(is_any)
         }
     }

@@ -124,8 +124,8 @@ impl Form for SessionForm {
         match (key.code, self.notes.given_at_cursor()) {
             (KeyCode::Esc, _) => return FormStep::Close,
             (KeyCode::Char('x'), Some(note)) => {
-                let pr = self.pr.clone();
-                return FormStep::Draft(DraftRequest::Forget { pr, note });
+                let of = self.pr.clone().into();
+                return FormStep::Draft(DraftRequest::Forget { of, note });
             }
             _ => self.notes.on_key(key),
         }

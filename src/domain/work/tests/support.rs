@@ -5,6 +5,7 @@ use uuid::Uuid;
 
 use crate::domain::checks::tests::check;
 use crate::domain::fixtures::{at, key, pr_id};
+use crate::domain::numbers::Corrected;
 use crate::domain::work::*;
 use crate::domain::{
     AiRemark, Check, CheckState, CopilotReview, Evidence, Readiness, RemarkId, RemarkKind, Sha,
@@ -227,6 +228,7 @@ pub fn facts(work: &Work) -> Facts {
         criteria: None,
         since_push: SignedDuration::from_mins(5),
         pr: PrState::Draft,
+        corrected: Corrected::Unknown,
     }
 }
 

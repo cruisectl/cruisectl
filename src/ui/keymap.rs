@@ -71,6 +71,9 @@ impl KeyMap {
             bindings.push(binding);
             problems.extend(found);
         }
+        if !overrides.contains_key(CLOSE) {
+            give_way(&mut bindings);
+        }
         problems.extend(clashes(&bindings, overrides));
         if problems.is_empty() {
             Ok(Self { bindings })
@@ -135,6 +138,22 @@ fn custom_binding(action: &'static Action, typed: &[String]) -> (Binding, Vec<Ke
         report(format!("{name} needs a key."));
     }
     (Binding { action, keys }, problems)
+}
+
+/// The setting of [`Cmd::Close`].
+const CLOSE: &str = "close";
+
+/// `q` was free for a long time, so people may use it for something else. Their settings
+/// stay right, and they still have `:q`.
+fn give_way(bindings: &mut [Binding]) {
+    let is_close = |binding: &Binding| binding.action.cmd == Cmd::Close;
+    let others = bindings.iter().filter(|binding| !is_close(binding));
+    let taken: Vec<_> = others.flat_map(|binding| binding.keys.clone()).collect();
+    if let Some(close) = bindings.iter_mut().find(|binding| is_close(binding)) {
+        close
+            .keys
+            .retain(|keys| !taken.iter().any(|other| other.starts_with(keys)));
+    }
 }
 
 fn unknown_actions(overrides: &BTreeMap<String, Vec<String>>) -> Vec<KeyProblem> {
