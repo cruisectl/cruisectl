@@ -247,12 +247,12 @@ impl Turn<'_> {
             ..work
         };
         match work.step.clone() {
-            // First it has to be clear what this step did. Another plan comes in place of those
-            // two, whatever they did.
+            // First it has to be clear what this step did, unless something else comes in its
+            // place anyway.
             Some(record)
                 if !record.is_left
                     && work.phase == Phase::Doing(record.step)
-                    && !matches!(record.step, Step::Agree | Step::Reply) =>
+                    && !is_replaced(&work, record.step) =>
             {
                 // The fix that goes on is the first of the new rounds.
                 let round = u8::from(record.step == Step::Fix);
@@ -420,6 +420,17 @@ impl Turn<'_> {
             }
             _ => self.proceed(work),
         }
+    }
+}
+
+/// Whether an order of the user comes in place of this step, whatever it did. Another plan comes
+/// for those about the planned checks. As long as nothing is on GitHub, another build comes for
+/// those that only look at the files, so the order doesn't have to wait for the first push.
+fn is_replaced(work: &Work, step: Step) -> bool {
+    match step {
+        Step::Agree | Step::Reply => true,
+        Step::Test | Step::Inspect => work.pushed.is_none(),
+        _ => false,
     }
 }
 
