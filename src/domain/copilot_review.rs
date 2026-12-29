@@ -92,6 +92,13 @@ pub(super) fn can_hide_approvals(gap: &Gap) -> bool {
     can_hide(gap, &[UNREAD_APPROVALS, UNREAD_PR])
 }
 
+/// Whether people can have asked for a change that nobody has seen.
+pub(super) fn can_hide_corrections(gap: &Gap) -> bool {
+    let parts = ["comments", UNREAD_REVIEWS, UNREAD_APPROVALS, UNREAD_PR];
+    // After a change, all of it was read. Only a check can still appear.
+    *gap != Gap::JustChanged && can_hide(gap, &parts)
+}
+
 fn can_hide(gap: &Gap, parts: &[&str]) -> bool {
     match gap {
         Gap::NotReadYet | Gap::JustChanged => true,

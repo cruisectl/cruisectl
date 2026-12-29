@@ -5,6 +5,7 @@ use jiff::Timestamp;
 
 use super::dialogs::Dialog;
 use super::{App, Effect, Note, Unseen};
+use crate::ui::command::vim::{self, VimWord};
 use crate::ui::command::{self, Cmd};
 use crate::ui::forms::SEND;
 use crate::ui::key::{Key, as_everywhere, display};
@@ -117,16 +118,12 @@ impl App {
             }
             // The same promise, for a key after half a sequence.
             Press::Nothing if restarts => self.on_restart_key(),
-            Press::Nothing if pending.is_empty() && is_plain(event, 'q') => {
-                self.note = Some(Note::HowToQuit);
-                Vec::new()
-            }
             Press::Nothing => Vec::new(),
         }
     }
 
     /// In a window without room nothing can be seen, so nothing may happen,
-    /// except that `:q` still quits.
+    /// except that `:q` and `:qa` quit.
     fn on_unseen_key(&mut self, event: KeyEvent) -> Vec<Effect> {
         let Some(prompt) = &mut self.unseen.prompt else {
             let pending = std::mem::take(&mut self.unseen.pending);
@@ -135,7 +132,8 @@ impl App {
                     self.unseen.prompt = Some(Prompt::new(Kind::Command, &[]));
                 }
                 Press::Wait(keys) => self.unseen.pending = keys,
-                Press::Nothing if is_ctrl_c(event) || is_plain(event, 'q') => {
+                Press::Run(Cmd::Close) => self.note = Some(Note::HowToQuit),
+                Press::Nothing if is_ctrl_c(event) => {
                     self.note = Some(Note::HowToQuit);
                 }
                 _ => {}
@@ -151,8 +149,13 @@ impl App {
             return Vec::new();
         }
         let prompt = self.unseen.prompt.take();
-        let quits = prompt.is_some_and(|p| command::parse(p.text()) == Ok(Cmd::Quit));
-        if typed == Typed::Submitted && quits {
+        let text = prompt.as_ref().map_or("", |prompt| prompt.text());
+        let saves = saves_before(text);
+        if typed == Typed::Submitted && saves && self.has_page_to_save() {
+            self.note = Some(Note::HowToQuit);
+            return Vec::new();
+        }
+        if typed == Typed::Submitted && (saves || leaves(text)) {
             let is_at_risk =
                 self.has_text_at_risk() || self.unsaved_pages().iter().any(Option::is_some);
             if is_at_risk && !std::mem::replace(&mut self.unseen.was_warned, true) {
@@ -306,7 +309,7 @@ impl App {
         }
     }
 
-    fn set_filter(&mut self, text: &str) {
+    pub(super) fn set_filter(&mut self, text: &str) {
         if let Some(pane) = self.panes.open_mut() {
             return pane.set_search(text);
         }
@@ -323,6 +326,15 @@ impl App {
 
 pub(super) fn is_plain(event: KeyEvent, c: char) -> bool {
     event.code == KeyCode::Char(c) && event.modifiers == KeyModifiers::NONE
+}
+
+fn leaves(command: &str) -> bool {
+    matches!(command::parse(command), Ok(Cmd::Close | Cmd::Quit))
+}
+
+/// Whether this is `:wq` or the like.
+fn saves_before(command: &str) -> bool {
+    matches!(vim::read(command), Some(VimWord::SaveAnd(_)))
 }
 
 fn is_ctrl_c(event: KeyEvent) -> bool {

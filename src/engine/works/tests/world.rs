@@ -229,6 +229,10 @@ pub struct Plan {
     /// What was said about the pull request.
     pub talk: Option<Talk>,
     pub people: Box<People>,
+    /// What people have done since it was clean, for works whose facts are made up too.
+    pub corrected: Corrected,
+    /// The commits that GitHub lists. `None` if it doesn't.
+    pub commits: Option<PrCommits>,
     /// Nobody can read or save what was said here about comments.
     pub hides_answers: bool,
     /// Why runs failed, by their ID. Nobody may read the others.
@@ -324,6 +328,8 @@ pub struct Truth {
     /// How often somebody asked which commit came first.
     pub history_looks: usize,
     pub most_looks: usize,
+    /// How often somebody asked for the commits of a pull request.
+    pub commit_looks: usize,
 }
 
 pub struct World {

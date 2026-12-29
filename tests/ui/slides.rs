@@ -106,7 +106,7 @@ fn answer(ui: &mut Ui, answer: Result<DemoMaterial, &str>) -> ReportOf {
     of
 }
 
-fn showing(material: DemoMaterial) -> Ui {
+pub fn showing(material: DemoMaterial) -> Ui {
     let ui = open(":demo", real_snapshot());
     let mut ui = in_folder(ui);
     answer(&mut ui, Ok(material));
