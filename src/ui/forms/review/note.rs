@@ -144,7 +144,7 @@ impl NoteForm {
             Change::Delete => None,
         };
         FormStep::Draft(DraftRequest::Note {
-            pr: self.pr.clone(),
+            of: self.pr.clone().into(),
             head: self.head.clone(),
             was: self.was.clone().map(Box::new),
             now,
@@ -227,7 +227,7 @@ impl Form for NoteForm {
     }
 
     fn first_draft(&self) -> Option<DraftRequest> {
-        Some(DraftRequest::Read(self.pr.clone()))
+        Some(DraftRequest::Read(self.pr.clone().into()))
     }
 
     fn on_draft(&mut self, answer: Result<Option<&ReviewDraft>, &str>) -> FormStep {
@@ -240,7 +240,7 @@ impl Form for NoteForm {
         if is_saving {
             return FormStep::Done;
         }
-        let (notes, next) = Notes::take(draft, &self.head);
+        let (notes, next) = Notes::take(draft, &self.pr, &self.head);
         self.notes = notes;
         match (self.waiting.take(), &next) {
             (Some(change), FormStep::Stay) => self.keep(change),
