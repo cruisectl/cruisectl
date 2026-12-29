@@ -352,6 +352,8 @@ pub struct World {
     /// How many points were passed, and at which one everything stands still.
     points: Mutex<(usize, Option<usize>)>,
     pub died: Notify,
+    /// The data folder.
+    pub data: TempDir,
 }
 
 /// Counts somebody as long as it lives, also if the engine dies meanwhile.
@@ -376,6 +378,7 @@ impl World {
             slept: AtomicI64::new(0),
             points: Mutex::new((0, None)),
             died: Notify::new(),
+            data: tempfile::tempdir().expect("a folder"),
         }
     }
 

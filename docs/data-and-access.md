@@ -31,6 +31,7 @@ The data folder is open only to your user, but nothing in it is encrypted. It co
 - `git`, `work`, `agents` and `trash`: copies of your repos, and the folders in which agents work. Removed work folders stay in the trash for at least two weeks. After that, cruisectl deletes them when the engine starts, unless something in them has changed or their repo isn't in your settings any more.
 - `agent-homes`: the logins of agents and their conversations. **These logins are plain files, not entries in the keyring.** Beside each conversation, a file named `had-logins` has checksums of the logins it had, so that cruisectl can recognize them. The conversations can contain your code and the output of commands. cruisectl keeps them so that you can go on with an ended agent of Claude Code, and doesn't delete them.
 - `read-only`: copies of files of pull requests that you opened in your editor. While the engine runs, it deletes them after about a day. All of them go when you run `cruisectl logout github`.
+- `trials`: pictures that an agent took while it [tried the app](reference.md#let-an-agent-try-the-app). They can show what your `copy_files` let the app show, so cruisectl never sends them to GitHub or Jira. They are deleted together with the work.
 - `agent-temp` and `ai`: temporary files. If you use Copilot to write issues, its login can be in `ai/copilot`, or in your keyring.
 - `last-crash.json`: when and where in its code the window of cruisectl crashed the last time, and its version. It has no text from Jira, GitHub or an agent, and is only for [`cruisectl bug-report`](reference.md#report-a-problem).
 - `panes.json`: which panes you have open.
@@ -78,7 +79,7 @@ It never merges and never approves anything, asks no colleague for a review and 
 More than one agent sees the code: one plans, builds and repairs, and another one reviews. The form names both before you start. Besides what the table above says, they get:
 
 - **To check whether the issue is ready:** the comments of the issue.
-- **To plan, build and repair:** what you wrote to the agent, the command for the tests and what a failed run has printed. If something on the pull request has to be repaired, also the comments of AIs there with the answers of people, the comments of colleagues that you hand to the agent, your notes, what the reviewer has found, and parts of the logs of failed checks.
+- **To plan, build and repair:** what you wrote to the agent, the command for the tests and what a failed run has printed. If something on the pull request has to be repaired, also the comments of AIs there with the answers of people, the comments of colleagues that you hand to the agent, your notes, what the reviewer has found, what an agent has found while it tried the app, with its pictures, and parts of the logs of failed checks.
 - **To review the plan:** if the issue has several criteria, the reviewer gets the issue, the plan and the planned checks before anything is built.
 - **To review the pull request:** the title, the text and the changes of the pull request, the result of the tests, what earlier reviews and AIs have found, and why the agent or you rejected some of it. If checks were planned for the criteria, it gets these too, with what it had against an earlier one. Such a check can have words of yours in it, if an agent made it of your answer.
 

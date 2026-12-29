@@ -40,6 +40,8 @@ pub struct Turn {
     /// The program didn't start, so no agent did anything.
     pub has_no_start: bool,
     pub form: Form,
+    /// What it leaves in the folder for its own files.
+    pub leaves: Vec<(&'static str, Vec<u8>)>,
 }
 
 impl Turn {
@@ -54,6 +56,7 @@ impl Turn {
             is_unpriced: false,
             has_no_start: false,
             form: Form::Any,
+            leaves: Vec::new(),
         }
     }
 
@@ -139,6 +142,7 @@ impl Turn {
             is_unpriced: false,
             has_no_start: false,
             form: Form::Any,
+            leaves: Vec::new(),
         }
     }
 }
@@ -422,6 +426,9 @@ impl StepRunner for Crew {
         };
         let is_new = !job.conversation.is_started;
         jobs.lock().expect("jobs").push(job);
+        for (name, file) in turn.leaves {
+            fs::write(place.temp.join("files").join(name), file).expect("write");
+        }
         let branch = place.folder.to_str().expect("a branch");
         let _user = self.world.enter(branch);
         sleep(LONG).await;

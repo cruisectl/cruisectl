@@ -12,7 +12,7 @@ pub(super) const COMMENTS: &str = "- `comments`: what AIs object to in your chan
     With `user_wants`, the user has decided that it has to be fixed. With `not_needed`, it is \
     about a part of your change that the story is said not to need. With `small`, it matters \
     little. With `steps`, the app itself was started and tried: do them one after the other to see \
-    it, and `output` is what the app answered. `replies` are the newest answers to it, the oldest \
+    it, `output` is what the app answered, and `picture` is a file with what it showed. `replies` are the newest answers to it, the oldest \
     of them first, and `more_replies` counts those before them. They are from the user or from \
     people who may change this repo. `unread_replies` counts even newer ones that nobody has read.\n";
 pub(super) const PICKED: &str = "- `picked_comments`: comments of people on your pull request that \

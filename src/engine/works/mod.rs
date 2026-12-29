@@ -16,6 +16,7 @@ mod carry_out;
 mod deeds;
 mod drive;
 mod entries;
+mod evidence;
 mod facts;
 mod farewell;
 mod findings;
@@ -63,6 +64,7 @@ use uuid::Uuid;
 pub use self::app_place::{AppPlace, BrokenApp, FileStamp, FileStamps, ReadyApp};
 pub use self::book::{StoreBook, number_of_save};
 use self::drive::{Driver, MISTAKE, Mail, NOTHING_CHANGED, Said, trouble};
+pub use self::evidence::Pictures;
 pub use self::farewell::{Farewell, farewell};
 use self::findings::Findings;
 pub use self::outside::{
@@ -464,6 +466,7 @@ impl Works {
         }
         let outside = &self.hub.outside;
         let lines = farewell(&state.saved, Actor::Me, outside.clock.now());
+        outside.pictures.forget(id).await;
         let forgotten = outside.book.forget(id, lines);
         forgotten.await.map_err(|error| trouble(&error))?;
         self.hub.remove(id);

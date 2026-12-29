@@ -2,6 +2,7 @@
 
 use serde_json::{Value, json};
 
+use super::super::evidence::tests::png;
 use super::review_tests::{finds_nothing, jobs, notes, plan, rejects};
 use super::*;
 use crate::ai::Program;
@@ -474,4 +475,98 @@ async fn an_agent_that_tries_the_app_is_seen() {
     };
     assert_eq!(now.step, Step::Try);
     assert_eq!(now.limit, Some(15 * 60));
+}
+
+/// It says that this picture shows what is wrong.
+fn shows_in(picture: &str, file: Vec<u8>) -> Turn {
+    let mut turn = shows("The total is wrong.", "12");
+    let answer = turn.answer.as_mut().expect("an answer");
+    answer["findings"][0]["picture"] = picture.into();
+    turn.leaves = vec![("total.png", file)];
+    turn
+}
+
+fn kept_pictures(stage: &Stage, id: WorkId) -> usize {
+    let folder = stage
+        .world
+        .data
+        .path()
+        .join("trials")
+        .join(id.0.to_string());
+    std::fs::read_dir(folder).into_iter().flatten().count()
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_writer_can_read_them_and_change_nothing() {
+    let gives_up = Turn::ends(StepEnd::GaveUp("No".into()));
+    let turns = [finds_nothing(), shows_in("total.png", png()), gives_up];
+    let (stage, id) = office(with_app(AppPlan::Starts), turns).await;
+    stage.until_held(id).await;
+
+    let (trial, seen) = trial(&stage, id);
+    let kept = trial.findings[0].picture.clone().expect("a picture");
+    assert_eq!(seen["lost_pictures"], 0);
+    let folder = stage
+        .world
+        .data
+        .path()
+        .join("trials")
+        .join(id.0.to_string());
+    let fix = jobs(&stage).pop().expect("a fix");
+    let shown = fix.data["comments"][0]["picture"].as_str().expect("a path");
+    assert!(!Path::new(shown).starts_with(&folder), "{shown}");
+    for path in [Path::new(shown), &folder.join(kept)] {
+        assert_eq!(std::fs::read(path).expect("a picture"), png());
+    }
+}
+
+/// Its finding still counts, and the user can hear that something is missing.
+#[tokio::test(start_paused = true)]
+async fn a_picture_that_is_none_takes_no_finding_with_it() {
+    let gives_up = Turn::ends(StepEnd::GaveUp("No".into()));
+    let turns = [
+        finds_nothing(),
+        shows_in("total.png", b"#!/bin/sh".to_vec()),
+        gives_up,
+    ];
+    let (stage, id) = office(with_app(AppPlan::Starts), turns).await;
+    stage.until_held(id).await;
+    let (trial, seen) = trial(&stage, id);
+    assert_eq!(trial.findings.len(), 1);
+    assert_eq!(trial.findings[0].picture, None);
+    assert_eq!(seen["lost_pictures"], 1);
+    assert_eq!(kept_pictures(&stage, id), 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_answer_that_does_not_count_leaves_no_picture() {
+    let mut unreadable = shows_in("total.png", png());
+    unreadable.answer.as_mut().expect("an answer")["checked"] = json!([]);
+    let turns = [finds_nothing(), unreadable, all_works()];
+    let (stage, id) = office(with_app(AppPlan::Starts), turns).await;
+    stage.until_phase(id, Phase::Clean).await;
+    assert_eq!(trials(&stage).len(), 2);
+    assert_eq!(kept_pictures(&stage, id), 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn pictures_go_with_the_work() {
+    let gives_up = Turn::ends(StepEnd::GaveUp("No".into()));
+    let turns = [finds_nothing(), shows_in("total.png", png()), gives_up];
+    let (stage, id) = office(with_app(AppPlan::Starts), turns).await;
+    stage.until_held(id).await;
+    assert_eq!(kept_pictures(&stage, id), 1);
+    stage.wish(id, Wish::Drop).await;
+    stage
+        .until(id, "over", |state| {
+            state.saved.work.phase.is_over() && !state.is_busy
+        })
+        .await;
+    let work = stage.work(id);
+    let forgotten = stage
+        .works
+        .forget(id, work.since, work.left_over().as_ref())
+        .await;
+    assert_eq!(forgotten, Ok(()));
+    assert_eq!(kept_pictures(&stage, id), 0);
 }

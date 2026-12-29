@@ -44,7 +44,17 @@ fn the_agent_hears_how_to_see_it() {
     assert_eq!(told["steps"], json!(["Open /pay", "Press Pay twice"]));
     assert_eq!(told["output"], "2 payments");
     assert_eq!(told["criterion"], "Visa works");
+    assert_eq!(told.get("picture"), None);
     assert_eq!(order.asked, case.told);
+}
+
+#[test]
+fn the_agent_hears_of_a_picture() {
+    let mut one = tried("The total is wrong.", "12");
+    one.picture = Some("1-1.png".into());
+    let order = case(one).order();
+    assert_eq!(order.data["comments"][0]["picture"], "1-1.png");
+    assert!(order.explains.contains("`picture`"));
 }
 
 #[test]

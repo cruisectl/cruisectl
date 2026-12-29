@@ -73,6 +73,7 @@ impl Host {
             clock,
             script: Arc::new(script),
             book,
+            pictures: Arc::new(Pictures::new(data_dir)),
         };
         let host = Self::new(outside, runner, settings);
         let host = host.with_live(live).with_checks(checks).with_aside(aside);
