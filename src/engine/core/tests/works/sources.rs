@@ -493,6 +493,10 @@ async fn a_board_that_never_comes_is_no_reason_to_guess() {
     assert!(question.contains(text), "cut off: {question}");
     let took = start.elapsed();
     assert!(took > 4 * MINUTE && took < 10 * MINUTE, "{took:?}");
+
+    ours.work.story = key("shop/web#12");
+    let kind = now(&t.engine).kind(&ours).await;
+    assert_eq!(kind, failure(&text.replace("Jira", "GitHub"), true));
 }
 
 #[tokio::test(start_paused = true)]
