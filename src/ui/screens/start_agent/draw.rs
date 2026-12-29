@@ -78,7 +78,15 @@ struct Value {
     name: &'static str,
     /// All of it, since the user agrees to it.
     rows: Vec<String>,
+    /// Below it, and nothing to choose.
+    why: Vec<String>,
     is_choice: bool,
+}
+
+impl Value {
+    fn height(&self) -> usize {
+        self.rows.len() + self.why.len()
+    }
 }
 
 impl AgentSheet {
@@ -96,7 +104,7 @@ impl AgentSheet {
         hits.add(inside, Target::Pane(Pane::Dialog));
         let columns = usize::from(inside.width);
         let values = self.values(columns);
-        let values_height = values.iter().map(|value| value.rows.len()).sum();
+        let values_height = values.iter().map(Value::height).sum();
         let reasons = self.reasons(columns);
         let fixed = 1 + values_height + self.branch(columns).len();
         let texts = if self.is_alone { 1 } else { 2 };
@@ -217,11 +225,13 @@ impl AgentSheet {
         let agent = self
             .agent()
             .map(|agent| named(&agent.name, model(agent).as_deref()));
+        let why_first = self.repo().and_then(|repo| repo.why_first.as_deref());
         let mut values = vec![
             Value {
                 row: Row::Repo,
                 name: "Repo",
                 rows: counted(repo, self.repo, self.repos()),
+                why: why_first.map_or_else(Vec::new, |why| rows(&clean(why))),
                 is_choice: self.repos() > 1,
             },
             Value {
@@ -232,6 +242,7 @@ impl AgentSheet {
                     self.agent,
                     self.agents(),
                 ),
+                why: Vec::new(),
                 is_choice: self.agents() > 1,
             },
         ];
@@ -240,6 +251,7 @@ impl AgentSheet {
                 row: Row::How,
                 name: "Works",
                 rows: rows(if self.is_alone { BY_ITSELF } else { LIVE }),
+                why: Vec::new(),
                 is_choice: true,
             });
         }
@@ -248,6 +260,7 @@ impl AgentSheet {
                 row: Row::Setup,
                 name: "Setup",
                 rows: rows(&text),
+                why: Vec::new(),
                 is_choice: self.suggested().is_some(),
             });
         }
@@ -261,6 +274,7 @@ impl AgentSheet {
                 row: Row::Move,
                 name: "Story",
                 rows: rows(&text),
+                why: Vec::new(),
                 is_choice: true,
             });
         } else if let Some(column) = &self.moved_to {
@@ -268,6 +282,7 @@ impl AgentSheet {
                 row: Row::Move,
                 name: "Story",
                 rows: rows(&format!("is in {} now, so it stays there", clean(column))),
+                why: Vec::new(),
                 is_choice: false,
             });
         }
@@ -380,7 +395,7 @@ impl AgentSheet {
         hits: &Hits,
     ) {
         let last = value.rows.len().saturating_sub(1);
-        for ((at, text), row) in value.rows.iter().enumerate().zip(rows) {
+        for ((at, text), row) in value.rows.iter().enumerate().zip(&mut *rows) {
             if at == 0 && self.focus == value.row {
                 hits.choose(row);
             }
@@ -411,6 +426,10 @@ impl AgentSheet {
                 (width(text) + 2, choice(value.row, NEXT)),
             ];
             hits.add_row(row, parts);
+        }
+        for (text, row) in value.why.iter().zip(rows) {
+            let line = pad("", LABELS) + text;
+            frame.render_widget(Line::raw(line), row);
         }
     }
 

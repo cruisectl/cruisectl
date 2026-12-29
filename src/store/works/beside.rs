@@ -85,6 +85,7 @@ impl Beside {
             are_words_lost: were_lost || are_words_lost,
             me,
             only_here,
+            skips_checks: reader.part("skips_checks"),
             known_secrets: reader.part("known_secrets"),
             trial_secrets: reader.part("trial_secrets"),
             earlier: reader.part("earlier"),
