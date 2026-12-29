@@ -66,12 +66,12 @@ fn saved(effects: &[Effect]) -> (Option<LineRemark>, Option<LineRemark>) {
     assert_eq!(effects.len(), 1, "{effects:?}");
     match asks(effects).1 {
         DraftRequest::Note {
-            pr,
+            of,
             head: at,
             was,
             now,
         } => {
-            assert_eq!((pr, at), (pr_id(88), head()));
+            assert_eq!((of, at), (pr_id(88).into(), head()));
             (was.map(|note| *note), now.map(|note| *note))
         }
         other => panic!("a note, not {other:?}"),

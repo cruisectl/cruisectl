@@ -67,7 +67,7 @@ fn known(id: u128, body: &str) -> LineRemark {
 fn draft(lines: Vec<LineRemark>) -> ReviewDraft {
     ReviewDraft {
         given: Vec::new(),
-        pr: pr_id(HERS),
+        of: pr_id(HERS).into(),
         head: head(),
         verdict: None,
         body: String::new(),
@@ -109,13 +109,13 @@ fn saved(effects: &[Effect]) -> (u64, Option<LineRemark>, Option<LineRemark>) {
         (
             ask,
             DraftRequest::Note {
-                pr,
+                of,
                 head: at,
                 was,
                 now,
             },
         ) => {
-            assert_eq!((pr, at), (pr_id(HERS), head()));
+            assert_eq!((of, at), (pr_id(HERS).into(), head()));
             (ask, was.map(|note| *note), now.map(|note| *note))
         }
         other => panic!("{other:?}"),
