@@ -216,9 +216,7 @@ impl Server {
                 Some(ToEngine::Repo { id, request }) => {
                     self.ask_of_repo(id, request, place_in(&outcomes)?).await;
                 }
-                Some(ToEngine::Settle { id, at, is_there }) => {
-                    self.settle(id, at, is_there).await;
-                }
+                Some(ToEngine::Settle { id, at, is_there }) => self.settle(id, at, is_there).await,
                 Some(ToEngine::Draft { ask, request }) => {
                     self.draft(ask, request, place_in(&outcomes)?).await;
                 }

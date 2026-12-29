@@ -10,7 +10,7 @@ use super::try_tests::{all_works, now, office, shows, shows_in, tries, with_app}
 use super::*;
 use crate::domain::pr_text::AppTrial;
 use crate::domain::trial::TrialOutcome;
-use crate::domain::work::{FindingNow, SeenTrial};
+use crate::domain::work::{AskedPoint, Dispute, FindingNow, SeenTrial, Unsettled};
 
 const LINE: &str = "running app";
 
@@ -322,4 +322,62 @@ async fn the_pull_request_counts_all_that_limits_a_trial() {
     set("'$.json.seen.has_started', json('false')");
     let not_started = stage.words().trial_for_text(&saved, &head).await;
     assert_eq!(not_started, AppTrial::NotStarted(count.findings));
+}
+
+/// The question about the only point on which two agents don't agree.
+async fn question(stage: &Stage, id: WorkId) -> (AskedPoint, Dispute) {
+    let asked = page(stage, id).await.to_settle.expect("a question");
+    let Unsettled::Disputed(mut dispute) = asked.what else {
+        panic!("another question");
+    };
+    assert_eq!(dispute.points.len(), 1);
+    (dispute.points.remove(0), dispute)
+}
+
+/// Who has to say whether it is a fault wants to see it.
+#[tokio::test(start_paused = true)]
+async fn a_question_about_the_app_says_how_to_see_it() {
+    let turns = [
+        finds_nothing(),
+        shows("It is paid twice.", "2 payments"),
+        rejects("Nobody pays twice"),
+        now("still_there"),
+    ];
+    let (stage, id) = office(with_app(AppPlan::Starts), turns).await;
+    stage.until_held(id).await;
+
+    let (point, dispute) = question(&stage, id).await;
+    assert_eq!(
+        point.finding.expect("a finding").words.as_str(),
+        "It is paid twice."
+    );
+    let trial = point.trial.expect("how it was seen");
+    assert_eq!(trial.by.as_deref(), Some("claude"));
+    assert_eq!(trial.steps, ["Open /pay", "Press Pay twice"]);
+    assert_eq!(trial.output.as_deref(), Some("2 payments"));
+    assert_eq!(trial.checked, ["Paid with a card"]);
+    // The review has seen other things.
+    assert_ne!(dispute.checked, trial.checked);
+}
+
+/// The app can write anything, and an agent repeats it.
+#[tokio::test(start_paused = true)]
+async fn a_question_about_the_app_is_safe_to_show() {
+    let odd = "a\u{1b}[31mb\u{202e}c";
+    let mut again = now("still_there");
+    again.answer.as_mut().expect("an answer")["checked"] = json!([odd]);
+    let mut first = shows(odd, odd);
+    first.answer.as_mut().expect("an answer")["findings"][0]["steps"] = json!([odd]);
+    let turns = [finds_nothing(), first, rejects("Nobody pays twice"), again];
+    let (stage, id) = office(with_app(AppPlan::Starts), turns).await;
+    stage.until_held(id).await;
+    stage.damage("UPDATE findings SET json = replace(json, '\"claude\"', '\"cl\\u001b[2Jbc\"')");
+
+    let trial = question(&stage, id).await.0.trial.expect("how it was seen");
+    let texts = [&trial.steps[0], &trial.checked[0]];
+    let others = [&trial.output, &trial.by].map(|text| text.as_ref().expect("a text"));
+    for text in texts.into_iter().chain(others) {
+        assert!(!text.contains(['\u{1b}', '\u{202e}']), "{text:?}");
+        assert!(text.contains('b') && text.contains('c'), "{text:?}");
+    }
 }

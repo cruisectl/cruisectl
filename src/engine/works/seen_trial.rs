@@ -14,7 +14,8 @@ use crate::domain::pr_text::{AppTrial, TrialCount, count_of};
 use crate::domain::review::{AiFinding, Decision, FindingState, Reply, Said};
 use crate::domain::trial::{TrialFinding, TrialOutcome};
 use crate::domain::work::{
-    AboutTrial, FindingNow, SeenCriterion, SeenFinding, SeenTrial, StepEnd, Work, WorkId, Yield,
+    AboutTrial, AskedTrial, FindingId, FindingNow, SeenCriterion, SeenFinding, SeenTrial, StepEnd,
+    Work, WorkId, Yield,
 };
 use crate::store::{Loaded, Note, NoteKind, SavedWork, StepLine, StepPart, StepResult};
 
@@ -78,6 +79,20 @@ pub(super) fn seen_trial(
         left_out: answer.left_out.high + answer.left_out.low,
         checked: answer.checked.iter().map(safe).collect(),
     }))
+}
+
+impl Trial {
+    /// How it has seen this finding. `None` if it isn't one of its own.
+    pub(super) fn asked(&self, id: &FindingId) -> Option<AskedTrial> {
+        let mut all = self.answer.findings.iter();
+        let one = all.find(|one| one.finding.id == *id)?;
+        Some(AskedTrial {
+            by: self.by.as_deref().map(clean),
+            steps: one.steps.iter().map(safe).collect(),
+            output: one.output.as_ref().map(safe),
+            checked: self.answer.checked.iter().map(safe).collect(),
+        })
+    }
 }
 
 /// When it was.

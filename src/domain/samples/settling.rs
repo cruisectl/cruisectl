@@ -12,8 +12,9 @@ use crate::domain::weakened::{
     ChangedLine, ControlFile, ControlFileNamer, Controls, LinePart, WeakChange, WeakKind, Weakened,
 };
 use crate::domain::work::{
-    Answerer, AskedChange, AskedLoss, AskedPoint, Dispute, Echo, FindingId, LossNow, LostChange,
-    LostPlace, LostSeal, LostWhat, Open, PersonsAnswer, PersonsAnswers, Unsettled, WeakId,
+    Answerer, AskedChange, AskedLoss, AskedPoint, AskedTrial, Dispute, Echo, FindingId, LossNow,
+    LostChange, LostPlace, LostSeal, LostWhat, Open, PersonsAnswer, PersonsAnswers, Unsettled,
+    WeakId,
 };
 
 /// With each kind of change, and each thing that a reviewer can say about a point.
@@ -197,6 +198,7 @@ fn asked_points() -> Vec<AskedPoint> {
             }),
             criterion: Some("Yen are fine".into()),
             reason: Some("Nobody pays in yen".into()),
+            trial: (number == 1).then(asked_trial),
             is_answer_lost: false,
             answers: PersonsAnswers::default(),
             echo: Echo::default(),
@@ -220,6 +222,7 @@ fn asked_points() -> Vec<AskedPoint> {
         finding: None,
         criterion: None,
         reason: None,
+        trial: None,
         is_answer_lost: true,
         answers: PersonsAnswers {
             shown: answers.collect(),
@@ -234,4 +237,13 @@ fn asked_points() -> Vec<AskedPoint> {
         },
     };
     points.chain([lost]).collect()
+}
+
+fn asked_trial() -> AskedTrial {
+    AskedTrial {
+        by: Some("opencode".into()),
+        steps: vec!["Open /pay".into()],
+        output: Some("0 yen".into()),
+        checked: vec!["Paid in yen".into()],
+    }
 }

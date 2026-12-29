@@ -84,10 +84,25 @@ pub struct AskedPoint {
     pub criterion: Option<String>,
     /// Why the writer has rejected it, as far as it's known.
     pub reason: Option<String>,
+    /// `None` if it isn't about the app, or if nobody can read what the trial has shown.
+    pub trial: Option<AskedTrial>,
     /// The user has decided about it, but nobody can read any more what.
     pub is_answer_lost: bool,
     pub answers: PersonsAnswers,
     pub echo: Echo,
+}
+
+/// How an agent has seen a finding in the app, for whoever has to say if it is one.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AskedTrial {
+    /// The program that tried, or `None` if nobody knows.
+    pub by: Option<String>,
+    /// What to do to see it, one after the other.
+    pub steps: Vec<String>,
+    /// What the app showed.
+    pub output: Option<String>,
+    /// What the agent says that it has tried.
+    pub checked: Vec<String>,
 }
 
 /// Why the comment of an AI can hold the words of somebody else. Everybody can get a bot to

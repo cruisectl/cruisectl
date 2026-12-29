@@ -839,6 +839,7 @@ impl Findings {
                 finding: finding.cloned(),
                 criterion: criterion.and_then(|id| self.words_of_criterion(id)),
                 reason: reason.map(|old| old.reason.clone()),
+                trial: id.as_ref().and_then(|id| self.trial.as_ref()?.asked(id)),
                 is_answer_lost: id.as_ref().is_some_and(|id| self.unread.contains(id)),
                 answers: PersonsAnswers::default(),
                 echo: Echo::default(),
@@ -851,7 +852,7 @@ impl Findings {
         let points = asked.collect();
         let Some(review) = self.review else {
             return Dispute {
-                by: self.trial.and_then(|trial| trial.by),
+                by: self.by,
                 points,
                 description: None,
                 checked: Vec::new(),

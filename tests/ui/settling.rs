@@ -13,8 +13,9 @@ use cruisectl::domain::weakened::{
     Weakened,
 };
 use cruisectl::domain::work::{
-    Answerer, AskedChange, AskedPoint, Dispute, Echo, FindingId, Hold, Need, Open, PersonsAnswer,
-    PersonsAnswers, Phase, Step, ToSettle, Unsettled, UserWish, WorkPage, WorkRequest,
+    Answerer, AskedChange, AskedPoint, AskedTrial, Dispute, Echo, FindingId, Hold, Need, Open,
+    PersonsAnswer, PersonsAnswers, Phase, Step, ToSettle, Unsettled, UserWish, WorkPage,
+    WorkRequest,
 };
 use cruisectl::domain::{Content, RemarkId, Sha, Snapshot};
 use cruisectl::protocol::{ActionOutcome, ToUi};
@@ -299,6 +300,7 @@ fn point(id: &str, words: &str) -> AskedPoint {
         }),
         criterion: None,
         reason: Some(WHY.into()),
+        trial: None,
         is_answer_lost: false,
         answers: PersonsAnswers::default(),
         echo: Echo::default(),
@@ -1931,4 +1933,81 @@ fn a_reason_that_waits_is_not_sent_for_another_check() {
     ui.keys("a");
     assert_eq!(asked_for(&ui.ctrl('s')), []);
     assert_eq!(ui.ctrl('e'), [Effect::EditText("It was old".into())]);
+}
+
+/// A point that an agent has seen in the app.
+fn point_of_the_app() -> AskedPoint {
+    let mut asked = point("trial/1", "It is paid twice");
+    asked.finding.as_mut().expect("a finding").place = None;
+    asked.trial = Some(AskedTrial {
+        by: Some("codex".into()),
+        steps: vec!["Open /pay".into(), "Press Pay twice".into()],
+        output: Some("2 payments\n    of 5 euros".into()),
+        checked: vec!["Paid with a card".into()],
+    });
+    asked
+}
+
+/// Without the steps nobody could tell which of the two agents is right.
+#[test]
+fn a_question_about_the_app_shows_how_to_see_it() {
+    let text = all_of(dispute_page(dispute(vec![point_of_the_app()])));
+    let parts = [
+        "The agent that tried the app (codex) has found this and calls it important:",
+        "│ It is paid twice",
+        "This is how to see it in the app:",
+        "│ 1. Open /pay",
+        "│ 2. Press Pay twice",
+        "The app showed this:",
+        "│ 2 payments",
+        "│     of 5 euros",
+        "says why this is wrong:",
+        "The agent that tried the app (codex) hasn't agreed",
+        "The agent that tried the app (codex) tried this:",
+        "│ Paid with a card",
+    ];
+    let mut rest = &text[..];
+    for part in parts {
+        let at = rest.find(part);
+        let at = at.unwrap_or_else(|| panic!("{part} isn't there or too early\n{text}"));
+        rest = &rest[at + part.len()..];
+    }
+    // The reviewer has never seen the app.
+    for not_there in ["opencode", "The form", "The reviewer"] {
+        assert!(!text.contains(not_there), "{not_there}\n{text}");
+    }
+}
+
+#[test]
+fn a_question_about_the_app_can_know_only_a_part() {
+    let mut asked = point_of_the_app();
+    let trial = asked.trial.as_mut().expect("a trial");
+    (trial.by, trial.output) = (None, None);
+    (trial.steps, trial.checked) = (Vec::new(), Vec::new());
+    let text = all_of(dispute_page(dispute(vec![asked])));
+    assert!(
+        text.contains("The agent that tried the app has found this"),
+        "{text}"
+    );
+    for not_there in ["how to see it", "The app showed", "tried this:", "The form"] {
+        assert!(!text.contains(not_there), "{not_there}\n{text}");
+    }
+}
+
+#[test]
+fn a_lost_point_says_which_agent_has_found_it() {
+    for (id, who) in [
+        ("f1", "the reviewer (opencode)"),
+        ("trial/1", "the agent that tried the app"),
+    ] {
+        let mut asked = point(id, "");
+        asked.finding = None;
+        let text = all_of(dispute_page(dispute(vec![asked])));
+        let text = text.replace(['│', '\n'], " ");
+        let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(
+            text.contains(&format!("What {who} has found can't be read any more")),
+            "{text}"
+        );
+    }
 }
