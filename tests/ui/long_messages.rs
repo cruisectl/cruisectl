@@ -217,6 +217,9 @@ fn a_long_message_changes_no_pane() {
         let mut split = Split::of(waiting_with(with_shells(2), size));
         split.open("alpha");
         split.beside('v', "bravo");
+        // Takes away that there is room for only one of them.
+        split.ctrl('w');
+        split.key(ESC);
         let (text, before) = (split.ui.text(), split.size_of("bravo"));
         let long = format!("{REFUSAL} {REFUSAL}");
         split.ui.app.on_message(failed(1, &long));

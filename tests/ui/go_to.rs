@@ -218,11 +218,12 @@ fn your_own_keys_are_shown() {
 
     ui.size = (120, 90);
     ui.keys("?");
-    assert!(
-        ui.shows("gz                      Go to the board"),
-        "{}",
-        ui.text()
-    );
+    let lines = ui.lines();
+    let is_there = lines.iter().any(|line| {
+        let rest = line.split_once(" gz ").map(|(_, rest)| rest.trim_start());
+        rest.is_some_and(|rest| rest.starts_with("Go to the board"))
+    });
+    assert!(is_there, "{}", ui.text());
 }
 
 #[test]

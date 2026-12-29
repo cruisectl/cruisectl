@@ -29,6 +29,9 @@ struct Row {
     keys: String,
     what: String,
     target: Target,
+    /// Whether the row above is about the same. Its text stands further to the right if
+    /// its keys are long, so that they don't make the whole column wider.
+    is_further: bool,
 }
 
 impl Group {
@@ -143,14 +146,11 @@ fn groups(keymap: &KeyMap, board: BoardKind, service: StoryService) -> Vec<Group
         let Some(what) = entry.and_then(Entry::key_text) else {
             continue;
         };
-        let row = key_row(binding, what);
+        let mut rows = key_rows(binding, what);
         let name = binding.action.group;
         match groups.iter_mut().find(|group| group.name == name) {
-            Some(group) => group.rows.push(row),
-            None => groups.push(Group {
-                name,
-                rows: vec![row],
-            }),
+            Some(group) => group.rows.append(&mut rows),
+            None => groups.push(Group { name, rows }),
         }
     }
     groups
@@ -164,37 +164,33 @@ fn command_row(entry: &Entry, service: StoryService) -> Option<Row> {
         what: service.says(entry.command_text()?),
         // Several names are the same command.
         target: Target::Typed(names.first()?),
+        is_further: false,
     })
 }
 
-fn key_row(binding: &Binding, what: &str) -> Row {
-    Row {
-        keys: match &binding.keys[..] {
-            [] => "no key".to_string(),
-            [first, others @ ..] => (others.iter()).fold(display(first), |mut text, keys| {
-                text.push_str(&further(first, keys));
-                text
-            }),
-        },
+/// One row, or more if there are several ways to type it that begin alike, such as
+/// `Ctrl+w q` and `Ctrl+w c`: side by side they would be too wide.
+fn key_rows(binding: &Binding, what: &str) -> Vec<Row> {
+    let begin = |keys: &[Key]| keys.split_last().map(|(_, start)| start.to_vec());
+    let first = binding.keys.first().and_then(|keys| begin(keys));
+    let is_alike = |keys: &[Key]| keys.len() > 1 && begin(keys) == first;
+    let row = |keys: String, is_further| Row {
+        keys,
         what: what.to_string(),
         target: Target::Cmd(binding.action.cmd),
-    }
-}
-
-/// Another way to type the same, as short as it can be: with `Ctrl+w c` beside `Ctrl+w q`,
-/// two columns would no longer fit into 80 characters.
-fn further(first: &[Key], keys: &[Key]) -> String {
-    match (first, keys) {
-        ([start @ .., _], [same @ .., last]) if start == same && !start.is_empty() => {
-            // The guide has them, and who knows `Ctrl+w h` tries them anyway.
-            if last.is_arrow() {
-                String::new()
-            } else {
-                format!("/{}", display(&[*last]))
-            }
-        }
-        _ => format!(", {}", display(keys)),
-    }
+        is_further,
+    };
+    let Some((first, others)) = binding.keys.split_first() else {
+        return vec![row("no key".to_string(), false)];
+    };
+    let (below, beside): (Vec<_>, Vec<_>) = others.iter().partition(|keys| is_alike(keys));
+    let beside = [first].into_iter().chain(beside);
+    let beside: Vec<_> = beside.map(|keys| display(keys)).collect();
+    let below = below.into_iter().map(|keys| row(display(keys), true));
+    [row(beside.join(", "), false)]
+        .into_iter()
+        .chain(below)
+        .collect()
 }
 
 /// Groups below each other.
@@ -202,13 +198,15 @@ struct Column<'a>(&'a [Group]);
 
 impl Column<'_> {
     fn keys_width(&self) -> usize {
-        let keys = self.rows().map(|row| width(&row.keys));
-        keys.max().unwrap_or(0)
+        let rows = self.rows().filter(|row| !row.is_further);
+        rows.map(|row| width(&row.keys)).max().unwrap_or(0)
     }
 
     fn width(&self) -> usize {
-        let texts = self.rows().map(|row| width(&row.what));
-        self.keys_width() + 2 + texts.max().unwrap_or(0)
+        let keys_width = self.keys_width();
+        let rows = self.rows();
+        let widths = rows.map(|row| width(&row.keys).max(keys_width) + 2 + width(&row.what));
+        widths.max().unwrap_or(0)
     }
 
     fn rows(&self) -> impl Iterator<Item = &Row> {
@@ -295,15 +293,15 @@ mod tests {
     }
 
     #[test]
-    fn keys_that_begin_alike_are_written_in_short() {
+    fn keys_that_begin_alike_stand_below_each_other() {
         let groups = groups(&KeyMap::default(), BoardKind::Columns, StoryService::Jira);
         let keys_of = |what: &str| {
-            let mut rows = groups.iter().flat_map(|group| &group.rows);
-            rows.find(|row| row.what == what).map(|row| &row.keys[..])
+            let rows = groups.iter().flat_map(|group| &group.rows);
+            let rows = rows.filter(|row| row.what == what);
+            rows.map(|row| &row.keys[..]).collect::<Vec<_>>()
         };
-        assert_eq!(keys_of("Close the pane"), Some("Ctrl+w q/c"));
-        assert_eq!(keys_of("Left pane"), Some("Ctrl+w h"));
-        assert_eq!(keys_of("Next change"), Some("), ]c"));
+        assert_eq!(keys_of("Close the pane"), ["Ctrl+w q", "Ctrl+w c"]);
+        assert_eq!(keys_of("Next change"), ["), ]c"]);
     }
 
     #[test]
