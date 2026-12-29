@@ -9,6 +9,7 @@ use cruisectl::protocol::{ToEngine, ToUi};
 use cruisectl::ui::app::Effect;
 use insta::assert_snapshot;
 use std::path::PathBuf;
+use std::time::Duration;
 
 use uuid::Uuid;
 
@@ -279,8 +280,14 @@ fn a_yes_right_after_something_new_does_not_count() {
     let mut ui = page(&old);
     let (ask, _) = asked(&ui.keys("y"));
     answer(&mut ui, ask, to_push(&new));
-    assert_eq!(to_agents(&ui.key_after(100, KeyCode::Char('y'))), 0);
-    let (_, request) = asked(&ui.keys("y"));
+    let shown = now() + Duration::from_secs(5);
+    ui.buffer_at(shown);
+    let mut yes_after = |milliseconds| {
+        let at = shown + Duration::from_millis(milliseconds);
+        ui.app.on_key(KeyCode::Char('y').into(), at)
+    };
+    assert_eq!(to_agents(&yes_after(100)), 0);
+    let (_, request) = asked(&yes_after(1000));
     assert_eq!(request, order(&new, None));
 }
 
