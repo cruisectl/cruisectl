@@ -485,10 +485,10 @@ impl Question {
             } else {
                 self.why_not(event, now)
             };
-            // Whoever goes on with what they did before never gets to a yes. The letter of
-            // an answer is meant for this question more often.
-            let is_letter = event.code != KeyCode::Enter && self.is_answer(event);
-            if !is_letter {
+            // Whoever goes on with what they did before never gets to an answer. Only `y` is
+            // meant for this question more often: the others also undo, go to the next match
+            // or go back.
+            if !is_plain(event, 'y') {
                 self.shown.wait_again(now);
             }
             self.unheard = Some(why);
@@ -533,6 +533,10 @@ impl Question {
             }
             None => self.scroll_up(),
         }
+    }
+
+    pub fn wait_again(&self, now: Timestamp) {
+        self.shown.wait_again(now);
     }
 
     pub fn on_early_click(&mut self) {

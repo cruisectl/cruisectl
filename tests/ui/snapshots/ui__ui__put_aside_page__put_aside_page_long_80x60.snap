@@ -1,0 +1,64 @@
+---
+source: tests/ui/put_aside_page.rs
+expression: ui.text()
+---
+ My work 6  Board  Backlog  Pipelines  Agents 2  Log [Saved work]   4 days left
+────────────────────────────────────────────────────────────────────────────────
+❯feat/PAY-142-card-form in shop/pay
+ A whole work folder, put aside 3d ago.
+ It stays until 21 Mar at least. After that, cruisectl deletes it when the
+ engine starts, unless something in it was changed since it was put aside.
+ /home/me/.local/share/cruisectl/trash/shop/pay/1772884800000~feat~PAY-142-card
+ -form
+
+ To get a file back, copy it out of this folder.
+
+ Commits  1
+   To get one back, use Git in this folder, for example "git show" with its
+   number.
+   1f0c2ab  Take the date of the card from the bank and not from the form Take
+            the date of the card from the bank and not from the form Take the
+            date of the card from the bank and not from the form
+            an earlier version   6 Mar 2026
+
+ Staged files  3
+   services/one/deep-folder/deep-folder/deep-folder/deep-folder/deep-folder/
+     deep-folder/deep-folder/deep-folder/src/main/java/com/example/shop/
+     PaymentController.java
+   services/two/deep-folder/deep-folder/deep-folder/deep-folder/deep-folder/
+     deep-folder/deep-folder/deep-folder/src/main/java/com/example/shop/
+     PaymentController.java
+   xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+     xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+     xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+
+ These commits and files are nowhere else, going by what was last loaded from
+ GitHub.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ / Search   Esc Close
+
+                                                                synced just now
