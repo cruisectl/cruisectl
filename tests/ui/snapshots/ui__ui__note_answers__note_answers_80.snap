@@ -11,7 +11,7 @@ expression: ui.text()
  all the same, or leave it. You can also tell the agent more.
 
    a  Decide
-   C  Tell it what to do
+   C  Answer it
    t  Take over by hand
    x  Drop it
 

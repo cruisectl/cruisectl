@@ -5,7 +5,7 @@ use jiff::Timestamp;
 use ratatui::style::Style;
 use ratatui::text::Span;
 
-use super::doc::{Doc, GAP, LABEL, Link as RowLink};
+use super::doc::{Doc, GAP, LABEL, Link as RowLink, part_of_step};
 use super::shorten::{Long, name};
 use super::subject::{NoChecks, Subject};
 use super::waiting::{Wait, WaitGoes, Whose, waits, waits_for_pr};
@@ -94,7 +94,7 @@ fn draw_waits(doc: &mut Doc, subject: &Subject, steps: &[PageStep], context: &Co
                 doc.line(vec![Span::raw(over)]);
             }
         }
-        draw_page_steps(doc, "step", steps);
+        draw_page_steps(doc, "waiting", steps);
         return;
     }
     if !first.is_empty() {
@@ -103,7 +103,7 @@ fn draw_waits(doc: &mut Doc, subject: &Subject, steps: &[PageStep], context: &Co
         let needs_you = first.iter().any(|wait| wait.is_yours());
         doc.heading(if needs_you { "Needs you" } else { NEXT }, "");
         draw_wait_rows(doc, &first, 0, context);
-        draw_page_steps(doc, "step", steps);
+        draw_page_steps(doc, "waiting", steps);
         doc.gap();
     }
     if !others.is_empty() {
@@ -115,7 +115,7 @@ fn draw_waits(doc: &mut Doc, subject: &Subject, steps: &[PageStep], context: &Co
         draw_wait_rows(doc, &others, names, context);
     }
     if first.is_empty() {
-        draw_page_steps(doc, "step", steps);
+        draw_page_steps(doc, "others", steps);
     }
 }
 
@@ -160,12 +160,13 @@ fn draw_wait_rows(doc: &mut Doc, waits: &[&Wait], names: usize, context: &Contex
     }
 }
 
-/// Each in a row of its own, to press or to click.
-pub fn draw_page_steps(doc: &mut Doc, part: &str, steps: &[PageStep]) {
+/// Each in a row of its own, to press or to click. `above` is the part that they belong to.
+pub fn draw_page_steps(doc: &mut Doc, above: &str, steps: &[PageStep]) {
     let keys = steps.iter().map(|step| width(&step.key)).max();
     let keys = keys.unwrap_or(0);
-    for (number, step) in steps.iter().enumerate() {
-        doc.part(format!("{part} {number}"));
+    for step in steps {
+        // Its words, because one command can mean something else after a change.
+        doc.part(part_of_step(above, step.what));
         let key = format!("{}{}  ", " ".repeat(SIGN), pad(&step.key, keys));
         let end = width(&key) + width(step.what);
         doc.line(vec![

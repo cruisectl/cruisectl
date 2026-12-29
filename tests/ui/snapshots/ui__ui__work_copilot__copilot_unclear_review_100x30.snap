@@ -13,7 +13,7 @@ expression: ui.text()
    r  Ask Copilot
    a  Go on
    A  Go on without Copilot
-   C  Tell it what to do
+   C  Answer it
    t  Take over by hand
    x  Drop it
 

@@ -53,7 +53,7 @@ pub fn draw(
     draw_left(doc, work);
     if !answers.is_empty() {
         doc.gap();
-        draw_page_steps(doc, &format!("{name} step"), answers);
+        draw_page_steps(doc, &name, answers);
     }
     super::half_merge::draw(doc, (&name, merge), looks, context);
     let page = looks.work(work.id);

@@ -11,7 +11,7 @@ expression: ui.text()
  tell the agent what to try, or take over.
 
    a  Go on
-   C  Tell it what to do
+   C  Answer it
    t  Take over by hand
    x  Drop it
 

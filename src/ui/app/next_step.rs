@@ -153,8 +153,10 @@ impl App {
             Some(SoleAgent::Terminal) => return self.next_steps(),
             Some(SoleAgent::Work(work)) => work,
         };
+        // Trouble alone asks nothing. It goes on by itself, or says what to do elsewhere.
+        let asks = work.hold.is_some() || work.trouble.is_none() && work.needs_user();
         // Without the engine, some of their keys do something else.
-        if !work.needs_user() || self.engine != Engine::Connected {
+        if !asks || self.engine != Engine::Connected {
             return Vec::new();
         }
         let answers = answers(work).into_iter();
@@ -512,10 +514,11 @@ fn answers(work: &WorkView) -> Vec<(Cmd, &'static str)> {
         (Cmd::Approve, go_on),
         (Cmd::Rerun, again),
         (Cmd::WithoutCopilot, "Go on without Copilot"),
-        (Cmd::Answer, "Tell it what to do"),
+        (Cmd::Answer, ANSWER),
         (Cmd::TakeOver, take),
     ];
-    if work.can_be_handed_back() {
+    // The folder is free only then.
+    if work.can_be_handed_back() && work.step.is_none() {
         all.push((Cmd::Shell, "Open a shell there"));
     }
     all.push((Cmd::Stop, "Drop it"));
@@ -546,13 +549,18 @@ fn for_work(work: &WorkView) -> Option<Matter> {
         ) => Matter::at(Tab::Agent, WHY_STOPPED, &[go_on]),
         _ => {
             let answer = (Cmd::Answer, ANSWER);
-            let is_open_question = matches!(
+            let wants_words = matches!(
                 work.hold,
-                Some(Hold::Needs(Need::GaveUp(_) | Need::NotReady(_)))
+                Some(Hold::Needs(
+                    Need::GaveUp(_)
+                        | Need::NotReady(_)
+                        | Need::NoChange
+                        | Need::NotCleanWithTeam(_)
+                ))
             );
             let then = if work.asks_to_settle() {
                 [(Cmd::Approve, "Decide"), answer]
-            } else if is_open_question {
+            } else if wants_words {
                 [answer, go_on]
             } else {
                 [go_on, answer]

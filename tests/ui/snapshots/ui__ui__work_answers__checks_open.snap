@@ -17,7 +17,7 @@ expression: ui.text()
  │ Agent that builds, for it: The bank prints it.
 
    a  Go on
-   C  Tell it what to do
+   C  Answer it
    t  Take over by hand
    x  Drop it
 
