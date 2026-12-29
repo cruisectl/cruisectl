@@ -794,14 +794,14 @@ fn tell_of_work(ui: &mut Ui, ask: u64, found: FolderChanges) {
 
 /// The look that the form wants.
 fn look_of_work(effects: &[Effect]) -> u64 {
-    let looks = effects.iter().filter_map(|effect| match effect {
+    let mut looks = effects.iter().filter_map(|effect| match effect {
         Effect::Send(ToEngine::Look { ask, at, .. }) => {
             assert_eq!(*at, Subject::FolderChanges(FolderOwner::Work(id(1))));
             Some(*ask)
         }
         _ => None,
     });
-    looks.last().expect("a look")
+    looks.next_back().expect("a look")
 }
 
 #[test]
@@ -871,8 +871,8 @@ fn files_of_another_branch_place_no_notes() {
 
 #[test]
 fn the_user_hears_why_an_agent_can_not_have_notes_yet() {
-    let mine = || vec![draft(vec![known("Why public?")])];
     type Change = fn(&mut WorkView);
+    let mine = || vec![draft(vec![known("Why public?")])];
     let cases: [(Change, &str); 3] = [
         (|work| work.hold = None, "Pause it on the Agent tab"),
         (
