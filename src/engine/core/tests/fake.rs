@@ -50,6 +50,8 @@ pub struct Reply {
     pub missing: &'static [Option<u64>],
     /// Whether the client sends its old copies of these stories.
     pub has_copies: bool,
+    /// Why a look for a change finds no story any more.
+    pub gone: Option<&'static str>,
 }
 
 pub fn after(seconds: u64) -> Reply {
@@ -1019,7 +1021,9 @@ impl Jira for Fake {
 
     async fn find_change(&self, change: &StoryChange) -> Result<Landed, PortError> {
         self.note(format!("look {}", change.key));
-        answer(&self.searches, self.world.jira.find_change(change).await?).await
+        let mut landed = self.world.jira.find_change(change).await?;
+        landed.gone = self.searches.lock().expect("lock").gone.map(Into::into);
+        answer(&self.searches, landed).await
     }
 
     async fn sprints(&self) -> Result<Vec<SprintFacts>, PortError> {

@@ -156,6 +156,8 @@ impl Engine {
         let why = format!("{} {gone} {COPY}", edit.story.key.service().says(NO_ANSWER));
         self.change(|state| {
             state.log_action(label, &one_line(&why));
+            // It may have been saved.
+            state.cannot_undo(account, id, &edit.story.key);
             if let Some(entry) = state.edits.find_mut(id, account) {
                 entry.sender = None;
                 entry.edit.may_arrive = true;
@@ -238,8 +240,8 @@ impl State {
         }
     }
 
-    /// The story has a change of this window now that nobody can take back. An undo
-    /// would take back an older one otherwise.
+    /// The story has, or may have, a change of this window now that nobody can take back.
+    /// An undo would take back an older one otherwise.
     fn cannot_undo(&mut self, account: &Account, id: Uuid, key: &StoryKey) {
         let sender = self.edits.find(id, account).and_then(|entry| entry.sender);
         if let Some(sender) = sender {
