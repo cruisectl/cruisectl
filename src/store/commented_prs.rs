@@ -8,9 +8,9 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use super::cache::{parse, problems};
 use super::rules::CommentsOfPr;
-use super::{Store, StoreError};
+use super::{Store, StoreError, promised_stories};
 use crate::domain::rule::CommentedPr;
-use crate::domain::{PrId, StoryKey};
+use crate::domain::{JiraAccount, PrId, StoryKey};
 
 /// It has words of GitHub, so it goes with it.
 pub(super) const COMMENTED_PRS: &str = "commented_prs";
@@ -49,16 +49,17 @@ impl Store {
     }
 
     /// The user was told that the code of this story goes to no AI service, and its work is
-    /// about to be forgotten. `own` is the pull request of the work. If nobody has read it yet,
-    /// it is only noted for `whose`.
+    /// about to be forgotten. The account is that of the story, if anybody knows it. `own` is the
+    /// pull request of the work. If nobody has read it yet, it is only noted for `whose`.
     pub fn keep_promise(
         &mut self,
-        story: &StoryKey,
+        (story, account): (&StoryKey, Option<&JiraAccount>),
         own: Option<&PrId>,
         whose: Option<&str>,
         now: Timestamp,
     ) -> Result<(), StoreError> {
         let tx = self.conn.transaction()?;
+        promised_stories::note(&tx, story, account, now)?;
         let sql = "SELECT json, whose FROM commented_prs";
         let mut known: Vec<(CommentedPr, String)> = Vec::new();
         {
@@ -245,7 +246,7 @@ pub(super) mod tests {
             (Some(&nobody), None),
         ] {
             store
-                .keep_promise(&story, own, whose, at(60))
+                .keep_promise((&story, None), own, whose, at(60))
                 .expect("keep");
         }
         // They can be read again later.
@@ -279,7 +280,7 @@ pub(super) mod tests {
         store.keep_comments(&naming(&["PAY-2"])).expect("save");
         let own = pr_id();
         store
-            .keep_promise(&key("PAY-1"), Some(&own), Some(ME), at(60))
+            .keep_promise((&key("PAY-1"), None), Some(&own), Some(ME), at(60))
             .expect("keep");
 
         let known = store.commented_prs(ME, &pr_id().repo).expect("load");
@@ -303,7 +304,7 @@ pub(super) mod tests {
             let (_dir, mut store) = temp_store();
             store.keep_comments(&naming(&["PAY-1"])).expect("save");
             store
-                .keep_promise(&key("PAY-1"), Some(&pr_id()), Some(ME), at(60))
+                .keep_promise((&key("PAY-1"), None), Some(&pr_id()), Some(ME), at(60))
                 .expect("keep");
             if is_damaged {
                 let damage = "UPDATE commented_prs SET json = 'x'";

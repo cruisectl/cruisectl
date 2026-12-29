@@ -12,6 +12,7 @@ use super::cache::{ACCOUNT_KIND, META_KIND, of_account};
 use super::commented_prs::COMMENTED_PRS;
 use super::go_back::names_of_copies;
 use super::main_runs::DELETE_MAIN_RUNS;
+use super::promised_stories::PROMISED_STORIES;
 use super::repo_rules::REPO_RULES;
 use super::rules::COMMENTS;
 use super::said::{SAID, delete_all};
@@ -95,8 +96,10 @@ const DELETE: &str = "DELETE FROM cache WHERE kind IN (?1, ?2, ?3, ?4)";
 type Kinds = [&'static str; 4];
 const BOARD: Kinds = [Sprint::KIND, Story::KIND, META_KIND, ACCOUNT_KIND];
 const GITHUB: Kinds = [Person::KIND, Repo::KIND, Pr::KIND, Run::KIND];
-/// What also goes with GitHub. Each row tells whose it is.
+/// What GitHub told, or what came from it. Each row tells whose it is.
 const WORDS_OF_GITHUB: [&str; 3] = [COMMENTS, COMMENTED_PRS, REPO_RULES];
+/// What also goes with GitHub.
+const GO_WITH_GITHUB: [&str; 4] = [COMMENTS, COMMENTED_PRS, REPO_RULES, PROMISED_STORIES];
 
 impl Store {
     /// Deletes the whole board, such as after a logout. If another program
@@ -179,7 +182,7 @@ impl Store {
         if self.old_github != Some(OldGitHub::All) {
             return Ok(());
         }
-        for table in WORDS_OF_GITHUB {
+        for table in GO_WITH_GITHUB {
             self.conn.execute(&delete_all(table), [])?;
         }
         self.conn.execute(DELETE_SETUP_ANSWERS, [])?;
@@ -356,7 +359,7 @@ fn delete_kinds(copy: &Path, kinds: Kinds) -> rusqlite::Result<bool> {
     conn.execute(DELETE, kinds)?;
     conn.execute(DELETE_SETUP_ANSWERS, [])?;
     conn.execute(DELETE_MAIN_RUNS, [])?;
-    let of_github = WORDS_OF_GITHUB.iter().filter(|_| kinds == GITHUB);
+    let of_github = GO_WITH_GITHUB.iter().filter(|_| kinds == GITHUB);
     for table in SAID.iter().chain(of_github) {
         // Older copies don't have it.
         if conn.table_exists(None, *table)? {

@@ -6,7 +6,7 @@ use jiff::{SignedDuration, Timestamp};
 use rusqlite::{OptionalExtension, Transaction, params};
 
 use super::cache::{parse, problems};
-use super::{Loaded, Store, StoreError, commented_prs};
+use super::{Loaded, Store, StoreError, commented_prs, promised_stories};
 use crate::domain::rule::{CommentSourceId, KeptComment};
 use crate::domain::{PrId, StoryKey};
 
@@ -91,7 +91,8 @@ impl Store {
         let oldest = (now - KEPT).as_second();
         let sql = "DELETE FROM review_comments WHERE at < ?1";
         self.conn.execute(sql, [oldest])?;
-        commented_prs::forget_old(&self.conn, oldest)
+        commented_prs::forget_old(&self.conn, oldest)?;
+        promised_stories::forget_old(&self.conn, oldest)
     }
 
     /// Those of this repo that this person has read, the oldest first, each with when it was

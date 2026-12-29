@@ -13,7 +13,7 @@ use super::*;
 use crate::domain::replies::Proposed;
 use crate::domain::review;
 use crate::domain::samples::{alex, pr_id};
-use crate::domain::{Person, Pr, Repo, Run, Story, samples};
+use crate::domain::{Person, Pr, Repo, Run, Story, StoryKey, samples};
 
 pub const TITLE: &str = "A title that nobody else may read";
 
@@ -805,12 +805,20 @@ fn known_comments(store: &Store, whose: &str) -> usize {
     kept.items.len()
 }
 
+/// About a story that no pull request here names.
+fn keeps_a_promise(store: &mut Store) {
+    let story = (&StoryKey("OPS-9".into()), None);
+    let now = samples::at(60);
+    store.keep_promise(story, None, None, now).expect("keep");
+}
+
 #[test]
 fn comments_of_reviews_go_with_a_logout_from_github() {
     let dir = tempfile::tempdir().expect("temp dir");
     let path = dir.path().join("data.db");
     let mut store = Store::open(&path).expect("open");
     store.keep_comments(&comments_of("a1")).expect("save");
+    keeps_a_promise(&mut store);
     drop(store);
     let mut store = open_next(&path);
     assert_eq!(known_comments(&store, "a1"), 3);
@@ -822,18 +830,19 @@ fn comments_of_reviews_go_with_a_logout_from_github() {
     assert_eq!(known_comments(&store, "a1"), 3);
     let in_copy = || {
         let copy = Connection::open(copy_of(&path)).expect("open");
-        ["review_comments", "commented_prs"].map(|table| {
+        ["review_comments", "commented_prs", "promised_stories"].map(|table| {
             let sql = format!("SELECT count(*) FROM {table}");
             let count: i64 = copy.query_row(&sql, [], |row| row.get(0)).expect("count");
             count
         })
     };
-    assert_eq!(in_copy(), [3, 1]);
+    assert_eq!(in_copy(), [3, 1, 1]);
 
     store.forget_github().expect("log out");
 
     assert_eq!(known_comments(&store, "a1"), 0);
-    assert_eq!(in_copy(), [0, 0]);
+    assert_eq!(in_copy(), [0, 0, 0]);
+    assert_eq!(store.promised_stories().expect("load"), []);
     assert!(!files_hold(dir.path(), TITLE), "while the store is open");
     drop(store);
     assert!(!files_hold(dir.path(), TITLE));
@@ -844,11 +853,13 @@ fn comments_of_reviews_go_with_a_logout_from_github() {
 fn comments_go_too_if_new_data_takes_the_place_of_the_old() {
     let (_dir, mut store) = temp_store();
     store.keep_comments(&comments_of("a1")).expect("save");
+    keeps_a_promise(&mut store);
     store.old_github = Some(OldGitHub::All);
 
     store.save_github(&[], &[], &[], &[]).expect("save");
 
     assert_eq!(known_comments(&store, "a1"), 0);
+    assert_eq!(store.promised_stories().expect("load"), []);
 }
 
 #[test]

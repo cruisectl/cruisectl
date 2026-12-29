@@ -300,7 +300,8 @@ fn keep_for_rules(store: &mut Store, saved: &SavedWork, hidden: &Hidden) -> Resu
     let own = saved.work.pr.as_ref();
     if saved.beside.only_here {
         let now = Timestamp::now();
-        store.keep_promise(&saved.work.story, own, whose.as_deref(), now)?;
+        let story = (&saved.work.story, saved.beside.account.as_ref());
+        store.keep_promise(story, own, whose.as_deref(), now)?;
     }
     let Some((pr, whose)) = own.cloned().zip(whose) else {
         return Ok(());

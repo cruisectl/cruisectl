@@ -15,6 +15,7 @@ pub(crate) mod look;
 mod main_runs;
 mod noticed;
 mod numbers;
+mod promised_stories;
 mod remarks;
 mod repo_rules;
 mod rules;
@@ -58,6 +59,7 @@ pub use links::PrLink;
 pub use main_runs::SavedMainRun;
 #[cfg(test)]
 pub(crate) use numbers::tests::work_records;
+pub use promised_stories::PromisedStory;
 pub use remarks::RemarkAnswer;
 pub use repo_rules::{SavedRules, UnreadRules};
 pub use rules::CommentsOfPr;
@@ -294,7 +296,8 @@ const MIGRATIONS: &[&str] = &[
     );
 ",
     // What an AI suggested as rules for a repo, and what the user didn't want. It costs usage
-    // to get it again. And what the pull requests of the comments say about their stories.
+    // to get it again. What the pull requests of the comments say about their stories. And the
+    // stories whose code goes to no AI service, once the works on them are gone.
     "
     CREATE TABLE repo_rules (
         whose TEXT NOT NULL,
@@ -309,6 +312,12 @@ const MIGRATIONS: &[&str] = &[
         read INTEGER NOT NULL,
         json TEXT NOT NULL,
         PRIMARY KEY (repo, number)
+    );
+    CREATE TABLE promised_stories (
+        story TEXT NOT NULL,
+        site TEXT NOT NULL,
+        kept INTEGER NOT NULL,
+        PRIMARY KEY (story, site)
     );
 ",
 ];

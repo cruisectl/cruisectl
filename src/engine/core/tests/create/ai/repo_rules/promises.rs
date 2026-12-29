@@ -3,6 +3,7 @@
 
 use super::super::hints::{moves, only_codex_for};
 use super::*;
+use crate::domain::JiraAccount;
 use crate::engine::works::Book as _;
 
 /// The first of them is of a pull request that names PAY-142.
@@ -400,5 +401,168 @@ async fn the_new_key_of_a_story_that_moved_counts_too() {
     moves(&r.a, "PAY-142", "OPS-9");
     let why = failed(r.asks().await);
     assert!(why.contains("stories of OPS"), "{why}");
+    assert!(r.a.sent().is_empty());
+}
+
+/// The agents' work is somewhere else, so only its story can tell.
+fn hands_over_elsewhere(r: &Reviewed, story: &str, account: Option<JiraAccount>) {
+    r.a.hands_over(story, |saved| {
+        saved.work.repo = "shop/other".into();
+        saved.work.pr = None;
+        saved.beside.only_here = true;
+        saved.beside.account = account;
+    });
+}
+
+async fn forgets_the_work(r: &Reviewed) {
+    let works = open_store(&r.a.w.t.dir).works().expect("works").items;
+    let book = r.a.w.t.engine.book();
+    book.forget(works[0].work.id, Vec::new())
+        .await
+        .expect("forget");
+}
+
+/// In each case, the first of the comments is of a pull request that names PAY-142.
+#[tokio::test(start_paused = true)]
+async fn both_keys_of_a_story_count_as_long_as_the_comments_do() {
+    for (work, from, to) in [
+        ("OLD-1", "OLD-1", "PAY-142"),
+        ("PAY-9", "PAY-142", "PAY-9"),
+        ("PAY-142", "PAY-1", "PAY-2"),
+    ] {
+        let r = reviewed(&with_named()).await;
+        moves(&r.a, from, to);
+        hands_over_elsewhere(&r, work, None);
+        forgets_the_work(&r).await;
+
+        let why = failed(r.asks().await);
+
+        let says = format!("When you handed over {work}");
+        assert!(why.contains(&says), "{why}");
+        assert!(r.a.sent().is_empty(), "{work}");
+    }
+}
+
+/// Jira can't tell its key any more, and nobody had read the pull request before.
+#[tokio::test(start_paused = true)]
+async fn a_story_that_is_gone_still_counts_for_the_comments() {
+    let r = reviewed(&three()).await;
+    hands_over_elsewhere(&r, "GONE-1", None);
+    forgets_the_work(&r).await;
+    let read = CommentsOfPr {
+        whose: r.me(),
+        pr: three()[0].from.pr.clone(),
+        comments: Vec::new(),
+        is_whole: false,
+        named: Some(vec![StoryKey("gone-1".into())]),
+        read_at: Timestamp::now(),
+    };
+    open_store(&r.a.w.t.dir).keep_comments(&read).expect("keep");
+
+    let why = failed(r.asks().await);
+
+    assert!(why.contains("When you handed over GONE-1"), "{why}");
+    assert!(r.a.sent().is_empty());
+}
+
+/// Another site can have a story with the same key.
+#[tokio::test(start_paused = true)]
+async fn a_story_of_another_site_does_not_count_for_the_comments() {
+    let ours = samples::account();
+    let other = JiraAccount {
+        site: "other.atlassian.net".into(),
+        ..ours.clone()
+    };
+    for (account, may_go) in [(ours.clone(), false), (other, true)] {
+        let r = reviewed(&with_named()).await;
+        let engine = &r.a.w.t.engine;
+        engine.lock().whose.account = Some(ours.clone());
+        let agreed =
+            json!([{"account": ours, "target": target(Program::Claude), "purpose": "Rules"}]);
+        let path = r.a.w.t.dir.path().join("consents.json");
+        std::fs::write(path, agreed.to_string()).expect("write");
+        moves(&r.a, "PAY-142", "PAY-9");
+        hands_over_elsewhere(&r, "PAY-9", Some(account));
+        forgets_the_work(&r).await;
+
+        let rules = AiRequest::Rules {
+            id: RUN,
+            repo: REPO.into(),
+            agreed: None,
+        };
+        let answer = engine.new_story(Some(ours.clone()), StoryRequest::Ai(rules));
+        let answer = answer.await;
+
+        if may_go {
+            assert_eq!(answer, done(LOOKED));
+        } else {
+            let why = failed(answer);
+            assert!(why.contains("When you handed over PAY-9"), "{why}");
+        }
+        assert_eq!(r.a.sent().is_empty(), !may_go);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn nothing_goes_out_if_nobody_knows_the_key_of_a_forgotten_story() {
+    let r = reviewed(&with_named()).await;
+    hands_over_elsewhere(&r, "OPS-7", None);
+    forgets_the_work(&r).await;
+    let late = std::time::Duration::from_secs(60);
+    *r.a.w.t.fake.slow.lock().expect("lock") = Some((StoryKey("OPS-7".into()), late));
+
+    let why = failed(r.asks().await);
+
+    assert!(why.contains("OPS-7 was handed over"), "{why}");
+    assert!(r.a.sent().is_empty());
+}
+
+/// Whoever names it in a comment knows only its new key.
+#[tokio::test(start_paused = true)]
+async fn the_new_key_of_a_story_counts_in_a_comment_too() {
+    let mut comments = three();
+    comments.push(comment(4, "Same as in PAY-9", known(person("anna"))));
+    let r = reviewed(&comments).await;
+    moves(&r.a, "OLD-1", "PAY-9");
+    hands_over_elsewhere(&r, "OLD-1", None);
+
+    let why = failed(r.asks().await);
+
+    assert!(why.contains("When you handed over OLD-1"), "{why}");
+    assert!(r.a.sent().is_empty());
+}
+
+/// Whoever writes a comment could stop every question with it.
+#[tokio::test(start_paused = true)]
+async fn an_issue_of_an_unknown_repo_in_a_comment_stops_nothing() {
+    let settings = repo("/nowhere", "\"claude\"")
+        + "[[repos]]\npath = \"/app\"\nagents = [\"opencode: ollama/*\"]\n";
+    let mut comments = three();
+    comments.push(comment(4, "Same as in shop/pay#1", known(person("anna"))));
+    let r = reviewed_with(&settings, &comments).await;
+
+    assert_eq!(r.asks().await, done(LOOKED));
+}
+
+/// The number means an issue of the repo that the pull request names.
+#[tokio::test(start_paused = true)]
+async fn a_number_in_a_comment_counts_for_the_repos_that_the_pull_requests_name() {
+    let mut comments = three();
+    comments.push(comment(1, "Same as in #12", known(person("anna"))));
+    let r = reviewed(&comments).await;
+    let read = CommentsOfPr {
+        whose: r.me(),
+        pr: comments[0].from.pr.clone(),
+        comments: Vec::new(),
+        is_whole: false,
+        named: Some(vec![StoryKey("shop/pay#1".into())]),
+        read_at: Timestamp::now(),
+    };
+    open_store(&r.a.w.t.dir).keep_comments(&read).expect("keep");
+    hands_over_elsewhere(&r, "shop/pay#12", None);
+
+    let why = failed(r.asks().await);
+
+    assert!(why.contains("When you handed over shop/pay#12"), "{why}");
     assert!(r.a.sent().is_empty());
 }

@@ -381,6 +381,10 @@ impl Inquiry for ForRepo {
         if rules.stays_here.is_none() && !keys.is_empty() {
             rules.stays_here = engine.promise_by_old_key(account, &keys).await?;
         }
+        if rules.stays_here.is_none() && !places.keys.is_empty() {
+            let promise = engine.promise_of_forgotten(account, &places.keys);
+            rules.stays_here = promise.await?;
+        }
         Ok(rules)
     }
 

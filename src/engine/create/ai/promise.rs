@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 use super::{Account, Engine};
 use crate::domain::{PrId, StoryKey};
 use crate::engine::report::MOST_KEYS;
-use crate::store::{LostWork, SavedWork, Store, StoreError};
+use crate::store::{LostWork, PromisedStory, SavedWork, Store, StoreError};
 
 /// Where code goes that an AI should get.
 struct Place<'a> {
@@ -43,6 +43,13 @@ fn lost_promise(story: &StoryKey) -> String {
     format!(
         "What you agreed to when you handed over {story} can't be read any more, so its code goes \
          to no AI service."
+    )
+}
+
+fn unknown_key(story: &StoryKey) -> String {
+    format!(
+        "{story} was handed over, and its code may go to no AI service. Nobody could look up now \
+         whether this is about it, so nothing was sent. Try again."
     )
 }
 
@@ -180,24 +187,52 @@ impl Engine {
             .chain(lost.iter().map(|lost| lost.story.clone()))
             .filter(|key| key.own_task().is_none())
             .collect();
+        Ok(match self.one_with_new_key(stories, keys).await {
+            Ok(Some(old)) if lost.iter().any(|lost| lost.story == old) => Some(lost_promise(&old)),
+            Ok(old) => old.as_ref().map(kept_promise),
+            Err(story) => Some(unknown_key(&story)),
+        })
+    }
+
+    /// The same for stories whose works cruisectl has forgotten. For the comments of pull
+    /// requests that name such a story, what it said still counts, by whichever key they do.
+    pub(super) async fn promise_of_forgotten(
+        &self,
+        account: &Account,
+        named: &[StoryKey],
+    ) -> Result<Option<String>, String> {
+        let read = self.book().call(|store| store.promised_stories()).await;
+        let forgotten: Vec<PromisedStory> = read.map_err(|error| unreadable(&error))?;
+        let forgotten = forgotten.into_iter();
+        let forgotten = forgotten.filter(|known| known.is_on_site_of(account.as_ref()));
+        let stories: BTreeSet<StoryKey> = forgotten.map(|known| known.story).collect();
+        if let Some(story) = stories.iter().find(|story| has_key(named, story)) {
+            return Ok(Some(kept_promise(story)));
+        }
+        Ok(match self.one_with_new_key(stories, named).await {
+            Ok(old) => old.as_ref().map(kept_promise),
+            Err(story) => Some(unknown_key(&story)),
+        })
+    }
+
+    /// The first of these stories that has one of these keys by now, or the first whose key
+    /// nobody knows.
+    async fn one_with_new_key(
+        &self,
+        stories: BTreeSet<StoryKey>,
+        keys: &[StoryKey],
+    ) -> Result<Option<StoryKey>, StoryKey> {
         let stories: Vec<StoryKey> = stories.into_iter().collect();
         for some in stories.chunks(MOST_KEYS) {
             let (jira, login, _) = self.jira_of_now();
             let old = some.iter().cloned().collect();
-            let (now, unknown) = self.keys_of_now(&jira, login, old).await;
-            if let Some((old, _)) = now.iter().find(|(_, now)| has_key(keys, now)) {
-                let is_lost = lost.iter().any(|lost| lost.story == *old);
-                return Ok(Some(if is_lost {
-                    lost_promise(old)
-                } else {
-                    kept_promise(old)
-                }));
+            let (now, mut unknown) = self.keys_of_now(&jira, login, old).await;
+            let mut now = now.into_iter();
+            if let Some((old, _)) = now.find(|(_, now)| has_key(keys, now)) {
+                return Ok(Some(old));
             }
-            if let Some(story) = unknown.first() {
-                return Ok(Some(format!(
-                    "{story} was handed over, and its code may go to no AI service. Nobody could \
-                     look up now whether this is about it, so nothing was sent. Try again."
-                )));
+            if let Some(story) = unknown.pop_first() {
+                return Err(story);
             }
         }
         Ok(None)
