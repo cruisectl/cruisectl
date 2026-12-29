@@ -311,7 +311,7 @@ fn an_end_that_nobody_knows_is_not_called_fine() {
     assert!(ui.shows("12 earlier steps"), "{}", ui.text());
 
     // Nothing runs any more.
-    let ui = open_work(one(|x| x.hold = Some(Hold::Paused)), page);
+    let ui = open_work(one(|x| x.hold = Some(asks_about_tests())), page);
     assert!(ui.shows("~ building the story"), "{}", ui.text());
     assert!(!ui.shows("● building"), "{}", ui.text());
 }
