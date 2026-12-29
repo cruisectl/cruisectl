@@ -525,3 +525,34 @@ async fn the_reviewer_reads_our_part_as_a_person_has_changed_it() {
     assert!(text.contains("Mine. The tests passed"), "{text}");
     assert!(text.contains(OLD) && !text.contains(NEW), "{text}");
 }
+
+/// Also in a part of the template that is written anew.
+#[tokio::test(start_paused = true)]
+async fn new_words_have_no_key_that_is_left_out() {
+    let again = json!([section("Test plan", "Five tests for PAY-1, all pass.")]);
+    let private = Plan {
+        message: Some("Pay by card".into()),
+        ..with_template()
+    };
+    let turns = [
+        Turn::plans(),
+        writes("+form", 0, &first_words(OLD)),
+        finds_one(),
+        writes("+yen", 1, &again),
+        says("gone"),
+    ];
+    let team = Team::new(turns);
+    team.pr.lock().expect("means").hides_key = true;
+    let stage = Stage::with_team(private, settings(), Some(team));
+    stage.start().await;
+    let id = stage.works.add(new_work(1)).await.expect("add");
+
+    stage.until_phase(id, Phase::Clean).await;
+
+    let after = body(&stage);
+    assert!(
+        after.contains("Five tests for the story, all pass."),
+        "{after}"
+    );
+    assert!(!after.contains("PAY-1"), "{after}");
+}
