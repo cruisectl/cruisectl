@@ -544,6 +544,9 @@ async fn make_room(
         originals,
         ..Agreed::default()
     };
+    // The next folder takes over what the user still has to hear, but nobody looks in the trash
+    // what a setup that was cut off has undone.
+    folders.left_by_setup(folder).await.map_err(failed)?;
     let removed = folders.remove(folder, &agreed, None).await;
     removed.map_err(NoRoom::Kept)
 }
