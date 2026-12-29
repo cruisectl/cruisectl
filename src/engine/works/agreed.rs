@@ -420,7 +420,7 @@ impl Words {
         };
         let list = list.for_story(criteria);
         // A part is built after everything was settled that anybody wanted to settle.
-        let is_first = is_first && work.part.is_none();
+        let is_first = is_first && saved.work.part.is_none();
         if is_first && !is_left_out(saved, &list) && list.left() != Left::Nothing {
             return Err(NoJob::Checks(AboutChecks::nothing(&list)));
         }

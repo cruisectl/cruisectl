@@ -8,6 +8,7 @@
 mod agree;
 mod agreed;
 mod answers;
+mod begin;
 mod book;
 mod bots;
 mod build;
@@ -52,15 +53,15 @@ mod words;
 
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, PoisonError};
 
 use jiff::Timestamp;
-use tokio::sync::{mpsc, oneshot, watch};
-use tokio::task::JoinSet;
-use uuid::Uuid;
+use tokio::sync::{oneshot, watch};
 
+pub use self::begin::NewWork;
+use self::begin::{Starter, Tasks};
 pub use self::book::{StoreBook, number_of_save};
-use self::drive::{Driver, MISTAKE, Mail, NOTHING_CHANGED, Said, trouble};
+use self::drive::{MISTAKE, Mail, NOTHING_CHANGED, Said, trouble};
 pub use self::farewell::{Farewell, farewell};
 use self::findings::Findings;
 pub use self::outside::{
@@ -80,14 +81,13 @@ pub use self::texts::{PrMeans, ReasonTurn};
 pub use self::tidy_up::tidy_up_task;
 pub use self::words::{Means, Sources, Words};
 use crate::clean::clean;
-use crate::domain::noticed::StepNoticed;
 use crate::domain::review::Decision;
 use crate::domain::work::{
-    Event, Hold, LeftOver, LoopRules, MOST_PICKED, NotNoted, NotPicked, Noted, Open, PartOf,
-    Picked, Running, WeakId, Wish, Work, WorkId,
+    Event, Hold, LeftOver, LoopRules, MOST_PICKED, NotNoted, NotPicked, Noted, Open, Picked,
+    Running, WeakId, Wish, WorkId,
 };
-use crate::domain::{Actor, JiraAccount, StoryKey, push_first};
-use crate::store::{Beside, Loaded, NoteKind, SavedWork, StoreError};
+use crate::domain::{Actor, push_first};
+use crate::store::{Loaded, NoteKind, SavedWork, StoreError};
 
 const LOADING: &str = "cruisectl is still loading. Try again in a moment.";
 const GONE: &str = "This work isn't there any more.";
@@ -118,24 +118,11 @@ const NO_REASON: &str = "Write why this is fine. Nothing was changed.";
 const NO_QUEUE: &str = "Could not read in which order new works begin, so the oldest comes first. \
      Move them if you want another order.";
 
-/// A story that the user hands over.
-#[derive(Clone, Debug)]
-pub struct NewWork {
-    pub story: StoryKey,
-    pub repo: String,
-    pub branch: String,
-    /// The branch that the settings would give it now, without what comes after the key.
-    pub up_to_key: String,
-    /// If it is a part of a work that was split.
-    pub part: Option<PartOf>,
-    pub beside: Beside,
-}
-
 /// All works of a profile. They stop at once when this is dropped, as if the
 /// engine had been killed.
 pub struct Works {
     hub: Arc<Hub>,
-    tasks: Mutex<JoinSet<()>>,
+    tasks: Arc<Tasks>,
     proofs: proofs::Memory,
 }
 
@@ -143,7 +130,7 @@ impl Works {
     pub fn new(outside: Outside, settings: Settings) -> Self {
         Self {
             hub: Arc::new(Hub::new(outside, settings)),
-            tasks: Mutex::default(),
+            tasks: Arc::default(),
             proofs: proofs::Memory::default(),
         }
     }
@@ -174,26 +161,22 @@ impl Works {
         }
         let records = records.items.into_iter();
         let mut records: HashMap<_, _> = records.map(|record| (record.work, record)).collect();
+        let starter = self.starter();
         for saved in works.items {
             let record = records.remove(&saved.work.id);
-            self.drive(saved, |driver| driver.after_restart(record));
+            starter.drive(saved, |driver| driver.after_restart(record));
         }
-        self.spawn(wake::wake(self.hub.clone()));
-        self.spawn(old::forget_old(self.hub.clone()));
+        starter.spawn(wake::wake(self.hub.clone()));
+        starter.spawn(old::forget_old(self.hub.clone()));
         self.hub.is_loaded.store(true, Ordering::Release);
         Ok([works.problems, queue.problems].concat())
     }
 
-    fn drive(&self, saved: SavedWork, begin: impl FnOnce(Driver) -> Driver) {
-        let (sender, mail) = mpsc::unbounded_channel();
-        self.hub.put(saved.clone(), sender);
-        let driver = Driver::new(self.hub.clone(), saved, mail);
-        self.spawn(begin(driver).drive());
-    }
-
-    fn spawn(&self, task: impl Future<Output = ()> + Send + 'static) {
-        let mut tasks = self.tasks.lock().unwrap_or_else(PoisonError::into_inner);
-        tasks.spawn(task);
+    fn starter(&self) -> Starter {
+        Starter {
+            hub: self.hub.clone(),
+            tasks: Arc::downgrade(&self.tasks),
+        }
     }
 
     /// Before that, nobody knows which works there are.
@@ -207,99 +190,7 @@ impl Works {
 
     /// Puts a story at the end of the queue. An error is for the user.
     pub async fn add(&self, new: NewWork) -> Result<WorkId, String> {
-        let _alone = self.hub.entrance.lock().await;
-        self.check_loaded()?;
-        if self.hub.closing.is_cancelled() {
-            return Err(ENDING.into());
-        }
-        let id = WorkId(Uuid::new_v4());
-        let now = self.hub.outside.clock.now();
-        let work = Work {
-            part: new.part,
-            ..Work::new(id, new.story, new.repo, new.branch, now)
-        };
-        if let Some(owner) = self.hub.owner(&work.place()) {
-            return Err(format!(
-                "{} already works on the branch {}. Finish or drop that first.",
-                owner.story.0, owner.branch
-            ));
-        }
-        if let Some(branch) = self.hub.lost_branch(&work.place(), &new.up_to_key) {
-            return Err(format!(
-                "An earlier work on the branch {} of {} can't be read, so nobody knows how far \
-                 it came. Look at that branch. If you want to begin anew, put something new at \
-                 the start of \"branch\" for this repo in your settings.",
-                clean(&branch),
-                clean(&work.repo)
-            ));
-        }
-        if let Some(why) = self.why_not_beside_others(&work, new.beside.account.as_ref()) {
-            return Err(why);
-        }
-        let mut beside = new.beside;
-        if work.story.own_task().is_some() {
-            // It belongs to no site, and nothing of it may get to Jira.
-            beside.account = None;
-        }
-        let book = &self.hub.outside.book;
-        let checks = match work.part {
-            Some(part) => {
-                let notes = book.notes(NoteKind::Proof, part.split).await;
-                agreed::for_part(&notes.map_err(|error| error.to_string())?)
-            }
-            None => None,
-        };
-        let saved = SavedWork { work, beside };
-        let page = Page {
-            saved: saved.clone(),
-            lines: Vec::new(),
-            notes: checks
-                .map(|note| (NoteKind::Proof, note))
-                .into_iter()
-                .collect(),
-            record: None,
-            noticed: StepNoticed::default(),
-        };
-        book.save(page).await.map_err(|error| trouble(&error))?;
-        self.drive(saved, |driver| driver);
-        if self.save_queue(self.hub.queue()).await.is_err() {
-            // Without a place in it, the work comes last, which is right too.
-            tracing::warn!("the queue of the works could not be saved");
-        }
-        Ok(id)
-    }
-
-    /// Why it can't begin, for the user. A story has one work that isn't over, whatever its
-    /// branch is called. Only one that was split has another beside it: the part that comes
-    /// next.
-    fn why_not_beside_others(&self, new: &Work, account: Option<&JiraAccount>) -> Option<String> {
-        let is_same_site = |saved: &SavedWork| match (&saved.beside.account, account) {
-            (Some(its), Some(new)) => its.has_same_site(new),
-            (its, new) => its.is_none() && new.is_none(),
-        };
-        let states = self.states();
-        let others = states.iter().map(|state| &state.saved);
-        let others = others.filter(|saved| {
-            is_same_site(saved) && saved.work.story == new.story && !saved.work.phase.is_over()
-        });
-        let is_split = |saved: &&SavedWork| Some(saved.work.id) == new.part.map(|part| part.split);
-        let (split, others): (Vec<_>, Vec<_>) = others.partition(is_split);
-        let story = clean(&new.story.0);
-        if !others.is_empty() {
-            return Some(format!(
-                "{story} is with an agent already. Finish or drop that first."
-            ));
-        }
-        let part = new.part?;
-        let is_wanted = |saved: &SavedWork| {
-            let is_its_repo = saved.work.repo.eq_ignore_ascii_case(&new.repo);
-            let works = states.iter().map(|state| &state.saved.work);
-            is_its_repo && saved.work.part_to_begin(works) == Some(part.number)
-        };
-        let is_wanted = split.first().is_some_and(|saved| is_wanted(saved));
-        (!is_wanted).then(|| {
-            format!("Nobody waits for this part of {story}. Look at the work that was split.")
-        })
+        self.starter().add(new).await
     }
 
     /// Moves a work that hasn't begun to this place among those that wait. An error
@@ -316,14 +207,7 @@ impl Works {
         };
         queue.remove(old);
         queue.insert(place.min(queue.len()), id);
-        self.save_queue(queue).await
-    }
-
-    async fn save_queue(&self, queue: Vec<WorkId>) -> Result<(), String> {
-        let saved = self.hub.outside.book.save_queue(queue.clone()).await;
-        saved.map_err(|error| trouble(&error))?;
-        self.hub.set_queue(queue);
-        Ok(())
+        self.hub.save_queue(queue).await
     }
 
     /// Tells a work what the user wants. It counts once this returns without an

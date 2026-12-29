@@ -70,6 +70,7 @@ use jiff::{SignedDuration, Timestamp};
 use tokio::sync::Notify;
 use tokio::time::{Instant, sleep};
 use tokio_util::sync::CancellationToken;
+use uuid::Uuid;
 
 use self::stage::*;
 use self::team::*;
@@ -91,9 +92,9 @@ use crate::domain::weakened::{Agreed, FilePair, SeenChange, Text, WeakChange, We
 use crate::domain::work::*;
 use crate::domain::{
     Actor, AiReview, Check, CheckState, Cleanliness, Content, CopilotReview, Deed, Effort,
-    Evidence, FailedJob, Failure as WhyFailed, Finding, Gap, Log, LogEntry, Made,
+    Evidence, FailedJob, Failure as WhyFailed, Finding, Gap, JiraAccount, Log, LogEntry, Made,
     Need as CheckNeed, OwnAnswer, PartHash, Person, Pr, PrId, PrState as State, Readiness,
-    ReadyAnswer, ReadyRecord, RemarkId, RerunWhat, Review, Sha, Source, Subject, Talk,
+    ReadyAnswer, ReadyRecord, RemarkId, RerunWhat, Review, Sha, Source, StoryKey, Subject, Talk,
     Verdict as Said,
 };
 use crate::git::{branch_name, up_to_key};
@@ -103,5 +104,5 @@ use crate::ports::{
 };
 use crate::pty::Network;
 use crate::store::{
-    Loaded, LostWork, Note, NoteKind, SavedReady, StepLine, StepPart, StepResult, Store,
+    Beside, Loaded, LostWork, Note, NoteKind, SavedReady, StepLine, StepPart, StepResult, Store,
 };

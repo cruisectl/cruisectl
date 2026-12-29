@@ -8,7 +8,7 @@ use tokio::sync::{Mutex as TurnMutex, OwnedMutexGuard, Semaphore, mpsc::Unbounde
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
-use super::drive::Mail;
+use super::drive::{Mail, trouble};
 use super::outside::{Outside, Settings};
 use crate::agent::News;
 use crate::domain::work::{AgentNow, LoopRules, Phase, Running, Step, Work, WorkId, WorkPlace};
@@ -276,6 +276,13 @@ impl Hub {
     pub fn set_queue(&self, queue: Vec<WorkId>) {
         lock(&self.shelf).queue = queue;
         self.has_changed();
+    }
+
+    pub async fn save_queue(&self, queue: Vec<WorkId>) -> Result<(), String> {
+        let saved = self.outside.book.save_queue(queue.clone()).await;
+        saved.map_err(|error| trouble(&error))?;
+        self.set_queue(queue);
+        Ok(())
     }
 
     pub fn set_lost(&self, lost: Vec<LostWork>) {
