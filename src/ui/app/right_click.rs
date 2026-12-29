@@ -146,7 +146,6 @@ impl App {
                 // The hints have it already.
                 Wanted::Review(_, Wish::SendToTeam, _) if self.offers_team() => return None,
                 Wanted::Review(_, Wish::SendToTeam, _) => "Send to the team",
-                Wanted::FolderNote(..) => "Write a note on these lines",
                 Wanted::Merge(..) => "Merge",
                 Wanted::Open(Some(_)) => "Open a pull request",
                 _ => return None,

@@ -64,3 +64,25 @@ pub enum WhyLeftOut {
     /// It isn't as empty as cruisectl leaves its folder. Nobody looks into it either.
     Submodule,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::samples::folder_changes;
+
+    /// Otherwise notes would be gone once somebody writes the name of the repo in another way.
+    #[test]
+    fn notes_belong_to_the_branch_however_the_repo_is_written() {
+        let found = folder_changes();
+        let in_large = FolderChanges {
+            repo: found.repo.to_uppercase(),
+            ..found.clone()
+        };
+        assert_eq!(in_large.noted_branch(), found.noted_branch());
+        let other = FolderChanges {
+            branch: found.branch.to_uppercase(),
+            ..found.clone()
+        };
+        assert_ne!(other.noted_branch(), found.noted_branch());
+    }
+}

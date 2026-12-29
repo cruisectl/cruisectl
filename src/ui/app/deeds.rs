@@ -149,14 +149,18 @@ impl App {
         wanted.is_some_and(|wanted| forms::open(&wanted, snapshot).is_ok())
     }
 
-    /// Whether a comment is for the lines of a pull request here, and not for the story.
+    /// Whether a comment is for lines of code here, and not for the story.
     pub(super) fn is_in_code(&self) -> bool {
         let snapshot = self.snapshot.as_ref();
         let wanted = snapshot.and_then(|s| forms::wanted(Cmd::Comment, &self.form_place(), s));
         !self.shows_no_item()
             && matches!(
                 wanted,
-                Some(forms::Wanted::Review(..) | forms::Wanted::Nothing(_))
+                Some(
+                    forms::Wanted::Review(..)
+                        | forms::Wanted::FolderNote(..)
+                        | forms::Wanted::Nothing(_)
+                )
             )
     }
 
