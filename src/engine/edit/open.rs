@@ -166,7 +166,7 @@ impl Engine {
         } else {
             STILL_UNCLEAR
         };
-        let page = page(&entry.edit, vec![note.into()]);
+        let page = page(&entry.edit, vec![entry.edit.story.key.service().says(note)]);
         entry.is_unclear().then_some(page)
     }
 
@@ -191,7 +191,10 @@ impl Engine {
         if now.id == *id {
             return Ok(now);
         }
-        let why = format!("{key} is another story in Jira now. Look for the old one there.");
+        let text = key
+            .service()
+            .says("is another story in Jira now. Look for the old one there.");
+        let why = format!("{key} {text}");
         Err(PortError::Refused(why))
     }
 }

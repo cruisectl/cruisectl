@@ -26,7 +26,8 @@ pub(super) async fn forget_old(hub: Arc<Hub>) {
         }
         let now = hub.outside.clock.now();
         let states = hub.states().into_iter();
-        for state in states.filter(|state| is_old(state, now)) {
+        let is_told = |state: &WorkState| !hub.waits_for(&state.saved.work);
+        for state in states.filter(|state| is_old(state, now) && is_told(state)) {
             let id = state.saved.work.id;
             if let Err(why) = hub.outside.pictures.forget(id).await {
                 tracing::warn!("the pictures of an old work could not be deleted: {why}");

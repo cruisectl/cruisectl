@@ -1,0 +1,28 @@
+---
+source: tests/ui/issues.rs
+expression: ui.text()
+---
+ Backlog / shop/pay#142  Retry failed webhooks         In Progress   5 need you
+────────────────────────────────────────────────────────────────────────────────
+ ┌ Edit shop/pay#142 ─────────────────────────────────────────────────────────┐
+ │ ❯Title*           Retry failed webhooks                                    │
+ │  Description      7 lines                                                  │
+ │  Estimate         5                                                        │
+ │  Labels           bug, urgent, good first issue                            │
+ │  Assignee         lena, kim (locked)                                       │
+ │                                                                            │
+ │ ## Why                                                                     │
+ │                                                                            │
+ │ Shops really want it.                                                      │
+ │                                                                            │
+ │ ## Acceptance criteria                                                     │
+ │                                                                            │
+ │ - [ ] It works                                                             │
+ │                                                                            │
+ │                                                                            │
+ │                                                                            │
+ │ GitHub can send a message to everybody whose @name you add to the text.    │
+ │ Tab Next   Enter Go on   Ctrl+s Save   Esc Close   Ctrl+x Throw away       │
+ └────────────────────────────────────────────────────────────────────────────┘
+
+                                                                synced just now

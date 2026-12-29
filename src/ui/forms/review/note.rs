@@ -23,8 +23,8 @@ const TEXT: &str = "Text";
 const VERB: &str = "Save";
 const EMPTY: &str = "Write something first.";
 const STAYS_HERE: &str = "It stays on this computer until you send your review.";
-const STAYS_WITH_FOLDER: &str = "It stays on this computer. Once there is a pull request, it waits \
-    there for your review.";
+const STAYS_WITH_FOLDER: &str = "It stays on this computer until you give it to the agent, or send your \
+    review once there is a pull request.";
 const LINES_GONE: &str =
     "These lines have changed since you looked. Copy your text, close this and look at them first.";
 const LINES_LOST: &str = "Its lines aren't in the changes any more. You can still change the \
@@ -309,6 +309,10 @@ impl Form for NoteForm {
 
     fn on_point(&mut self, text: &str, limit: usize, column: usize) {
         self.fields.on_point(text, limit, column);
+    }
+
+    fn fields(&mut self) -> Option<&mut Fields> {
+        Some(&mut self.fields)
     }
 
     fn on_paste(&mut self, text: &str) {

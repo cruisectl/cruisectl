@@ -155,15 +155,40 @@ impl Pictures {
 
     /// To find out whether a file is one of them. It blocks.
     pub fn of(&self, work: WorkId) -> io::Result<KnownPictures> {
-        let entries = match fs::read_dir(self.folder_of(work)) {
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                return Ok(KnownPictures::default());
+        KnownPictures::in_folder(&self.folder_of(work))
+    }
+
+    /// Those of all works that nobody has deleted yet, for a branch on which agents of several
+    /// can have worked. It blocks. An error comes with the place that can't be read.
+    pub fn of_all(&self) -> Result<KnownPictures, (PathBuf, io::Error)> {
+        let folders = all_in(&self.root).map_err(|error| (self.root.clone(), error))?;
+        let mut all = KnownPictures::default();
+        for folder in folders {
+            match KnownPictures::in_folder(&folder) {
+                Ok(known) => all.0.extend(known.0),
+                Err(error) => return Err((folder, error)),
             }
-            entries => entries?,
-        };
+        }
+        Ok(all)
+    }
+}
+
+/// Nothing if there is no such folder.
+fn all_in(folder: &Path) -> io::Result<Vec<PathBuf>> {
+    match fs::read_dir(folder) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
+        entries => entries?.map(|entry| Ok(entry?.path())).collect(),
+    }
+}
+
+/// The pictures of one work or more, by their size in bytes.
+#[derive(Clone, Default)]
+pub struct KnownPictures(Vec<(u64, PathBuf)>);
+
+impl KnownPictures {
+    fn in_folder(folder: &Path) -> io::Result<Self> {
         let mut all = Vec::new();
-        for entry in entries {
-            let path = entry?.path();
+        for path in all_in(folder)? {
             // If the engine ends while it writes one, half of it can stay under another name.
             if path.extension().is_some_and(|kind| kind == "png") {
                 all.push((fs::symlink_metadata(&path)?.len(), path));
@@ -171,15 +196,9 @@ impl Pictures {
         }
         // An empty one would be the same as each empty text.
         all.retain(|(size, _)| *size > 0);
-        Ok(KnownPictures(all))
+        Ok(Self(all))
     }
-}
 
-/// The pictures of one work, by their size in bytes.
-#[derive(Clone, Default)]
-pub struct KnownPictures(Vec<(u64, PathBuf)>);
-
-impl KnownPictures {
     /// Whether this is what one of them has, byte for byte. One that can't be read any more
     /// counts as the same.
     pub fn have(&self, file: &[u8]) -> bool {

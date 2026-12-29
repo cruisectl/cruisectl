@@ -74,6 +74,7 @@ mod noted;
 mod order_text;
 mod own_words;
 mod page;
+mod part;
 mod pick;
 mod points;
 mod progress;
@@ -126,13 +127,15 @@ pub use next::next;
 pub use noted::{LONGEST_NOTED, MOST_NOTED, MOST_SEEN_NOTES, NotNoted, Noted, RefusedNote};
 pub use order_text::{
     FixAnswers, FixOrder, LOST_PART, MOST_CHECKS, MOST_JOBS, NO_ANSWERS, NoAnswers, NotTold,
-    PointFacts, answers_shape, fix_order, needs_code, read_answers, settle_findings, words_order,
+    PointFacts, answers_shape, fix_order, needs_code, notes_order, read_answers, settle_findings,
+    words_order,
 };
 pub use own_words::OwnWords;
 pub use page::{
     CLOSED_SOCKETS, HowEnded, NoteEnd, PastEnd, PastStep, SeenFinding, SeenNote, SeenPlan,
     SeenReview, SeenTests, TestsEnd, Tried, WorkPage,
 };
+pub use part::{Part, PartEnd, PartOf, PartState};
 pub use pick::{MOST_PICKED, NotPicked, Picked};
 pub(super) use points::each_once;
 pub use points::{failed_checks, page_of};

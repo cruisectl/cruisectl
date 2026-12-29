@@ -432,7 +432,7 @@ fn leaving_the_form_keeps_the_notes_without_a_question() {
     assert!(!ui.shows("Please confirm"), "{}", ui.text());
 }
 
-/// It has no notes before it has a pull request.
+/// Whoever has written none on its files answers at once.
 #[test]
 fn an_answer_without_a_pull_request_asks_for_no_notes() {
     let s = one(|work| {

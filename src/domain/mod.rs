@@ -25,6 +25,7 @@ mod draft;
 mod edit;
 mod entries;
 pub mod folder_changes;
+pub mod found_places;
 mod given;
 mod grouped;
 pub mod half_merge;
@@ -85,6 +86,7 @@ pub(crate) mod fixtures;
 #[cfg(test)]
 pub(crate) mod samples;
 
+pub use self::live::{PushOrder, ToPush};
 pub use cruisectl_weakened as weakened;
 
 pub use about_pr::{AboutPr, KnownHints, KnownReplies, KnownSplit};

@@ -5,6 +5,7 @@ use serde_json::Value;
 use super::fault::{BAD_LOGIN, Fault, Limit, explain};
 use super::{NAME, failed};
 use crate::agent::ending::micro_dollars;
+use crate::agent::used::UsedTokens;
 use crate::agent::words::{Words, shown};
 use crate::domain::work::{LimitKind, StepEnd, Yield};
 
@@ -41,7 +42,7 @@ pub(super) struct Outcome {
     fault: Option<String>,
     pub turns: Option<u64>,
     /// Of this result alone.
-    pub tokens: Option<u64>,
+    pub tokens: Option<UsedTokens>,
     /// Of the whole conversation so far.
     pub micro_dollars: Option<u64>,
     pub answer: Option<Value>,
@@ -72,7 +73,7 @@ impl Outcome {
                 fault.map(|fault| fault.kind)
             },
             turns: event["num_turns"].as_u64().filter(known),
-            tokens: tokens(&event["usage"]).filter(known),
+            tokens: tokens(&event["usage"]).filter(|used| known(&used.all)),
             micro_dollars: price.filter(known),
             answer: answer.map(shown),
             words: words(event),
@@ -192,7 +193,7 @@ fn words(event: &Value) -> Words {
 }
 
 /// All that went through the model in this run.
-fn tokens(usage: &Value) -> Option<u64> {
+pub(super) fn tokens(usage: &Value) -> Option<UsedTokens> {
     let counts = [
         "input_tokens",
         "cache_creation_input_tokens",
@@ -200,5 +201,7 @@ fn tokens(usage: &Value) -> Option<u64> {
         "output_tokens",
     ]
     .map(|name| usage[name].as_u64());
-    counts.into_iter().flatten().reduce(u64::saturating_add)
+    let all = counts.into_iter().flatten().reduce(u64::saturating_add)?;
+    let cached = Some(counts[2].unwrap_or(0));
+    Some(UsedTokens { all, cached })
 }

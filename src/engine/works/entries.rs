@@ -35,6 +35,9 @@ pub(super) fn learned(beside: &Beside, before: &Work, outcome: Option<&Outcome>)
     if outcome.weakened.is_some() {
         beside.weakened.clone_from(&outcome.weakened);
     }
+    if outcome.found_places.is_some() {
+        beside.found_places.clone_from(&outcome.found_places);
+    }
     if is_answered(before, &outcome.event) {
         beside.sent = None;
     }

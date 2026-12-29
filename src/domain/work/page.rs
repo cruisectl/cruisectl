@@ -214,6 +214,9 @@ pub struct SeenTests {
     pub how: TestsEnd,
     /// The end of what they wrote.
     pub output: String,
+    /// The row of `output` where they begin to say what failed, from 0. `None` if they failed
+    /// without a clear word, or if they passed.
+    pub failed_at: Option<usize>,
     /// What the sandbox kept from them.
     pub blocked: Vec<String>,
     /// Nothing limited their memory.
@@ -252,6 +255,7 @@ mod tests {
             is_setup: true,
             how: TestsEnd::Code(1),
             output: "a secret".into(),
+            failed_at: None,
             blocked: vec!["a secret".into()],
             is_memory_open: false,
             at: Timestamp::UNIX_EPOCH,

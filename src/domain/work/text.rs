@@ -45,6 +45,9 @@ impl fmt::Display for Step {
 impl fmt::Display for Why {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
+            Self::Part { number, of } => {
+                return write!(f, "Waits until part {number} of {of} is merged");
+            }
             Self::Slot => "Waits for a free agent",
             Self::UsageLimit => "Waits for the end of a usage limit",
             Self::ChecksRunning => "The checks are running",
@@ -111,7 +114,7 @@ fn limit_reached(whose: &str, kind: LimitKind) -> String {
     format!("{whose} reached its {kind} limit. Go on for as much again, or drop the work.")
 }
 
-/// The limit for the price can't count what nobody knows, so the user has to.
+/// The limit for the price can't count what the program doesn't tell, so the user has to.
 fn price_unknown(step: Step, why: &str, is_limited: bool) -> String {
     let go_on = if is_limited {
         "Go on when you can use it again"
@@ -119,8 +122,8 @@ fn price_unknown(step: Step, why: &str, is_limited: bool) -> String {
         "Go on to try again"
     };
     let text = format!(
-        "{} ended early: {why}. Nobody knows what that cost, and another try can use up all the \
-         money that is left. {go_on}, or drop the work.",
+        "{} ended early: {why}. The agent doesn't say how many dollars that cost, so no limit in \
+         dollars can count it. {go_on}, or drop the work.",
         capital(step)
     );
     if step.is_by_reviewer() {
@@ -231,6 +234,8 @@ fn question(need: &Need) -> String {
              then go on."
         ),
         Need::WaitedTooLong(why) => format!("{why}, for too long now. Look into it, then go on."),
+        Need::PartDropped { number, of } => part_dropped(*number, *of),
+        Need::PartGone { number, of } => part_gone(*number, *of),
         Need::NotReadable(parts) => not_readable(parts),
         Need::UsageLimit => USAGE_LIMIT.into(),
         Need::NoChange => NO_CHANGE.into(),
@@ -245,6 +250,20 @@ fn disputed(points: usize) -> String {
     format!(
         "Only you can settle {points}. Decide each one: have it fixed, or leave it for a reason. \
          You can also drop the work."
+    )
+}
+
+fn part_dropped(number: u8, of: u8) -> String {
+    format!(
+        "Part {number} of {of} is over without a merge. Go on to keep its files in this pull \
+         request, or drop the work."
+    )
+}
+
+fn part_gone(number: u8, of: u8) -> String {
+    format!(
+        "cruisectl no longer has part {number} of {of}, so it doesn't know whether that was \
+         merged. Go on to keep its files in this pull request, or drop the work."
     )
 }
 

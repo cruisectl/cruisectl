@@ -52,18 +52,24 @@ impl GitFolders {
         .await
     }
 
-    pub(super) async fn read_text(
+    /// `None` for each path that the commit doesn't have.
+    pub(super) async fn read_texts(
         &self,
         work: &WorkPlace,
         commit: &Sha,
-        path: &str,
-    ) -> Result<Option<Text>, Failure> {
+        paths: &[String],
+    ) -> Result<Vec<Option<Text>>, Failure> {
         let listed = self.list(work, commit).await?;
-        match listed.files.get(path).map(|file| file.kind) {
-            None => Ok(None),
-            Some(FileKind::Submodule) => Ok(Some(Text::Submodule(String::new()))),
-            Some(_) => Ok(listed.texts(&[path.into()]).await?.pop()),
-        }
+        let kind = |path: &String| listed.files.get(path).map(|file| file.kind);
+        let has_text = |path: &&String| !matches!(kind(path), None | Some(FileKind::Submodule));
+        let needed: Vec<String> = paths.iter().filter(has_text).cloned().collect();
+        let mut texts = listed.texts(&needed).await?.into_iter();
+        let texts = paths.iter().map(|path| match kind(path) {
+            None => None,
+            Some(FileKind::Submodule) => Some(Text::Submodule(String::new())),
+            Some(_) => texts.next(),
+        });
+        Ok(texts.collect())
     }
 
     pub(super) async fn comes_before(

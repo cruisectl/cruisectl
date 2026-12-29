@@ -8,6 +8,7 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use super::consent::{AskFirst, Chosen, Purpose};
+use super::rules::projects_of;
 use super::secrets::ShownSecrets;
 use super::suggest::{LookKind, unless_stopped};
 use super::{Account, AiDesk, Engine};
@@ -29,11 +30,21 @@ const BAD_ANSWER: &str = "The AI didn't answer as asked, so the story isn't chec
 /// A story as it was just read.
 pub(super) struct Story {
     site: String,
+    /// The key by which somebody asked for it.
+    asked: StoryKey,
+    /// The one that it has now.
     key: StoryKey,
     details: StoryDetails,
     print: Fingerprint,
     /// What was known about it before.
     known: Option<ReadyRecord>,
+}
+
+impl Story {
+    /// Whose limits count for it.
+    fn projects(&self) -> Vec<String> {
+        projects_of(&self.asked, &self.key)
+    }
 }
 
 /// What can be told without an AI.
@@ -145,12 +156,14 @@ impl Engine {
         let cancel = self.begin_look(id, LookKind::Check)?;
         let work = async {
             let first = unless_stopped(&cancel, self.look_first(account, key)).await?;
-            if let First::Known(told) = first {
-                return Ok(told.into_answer());
-            }
-            let project = key.project().unwrap_or_default();
+            let story = match first {
+                First::Known(told) => return Ok(told.into_answer()),
+                First::Ask(story) => story,
+            };
+            let projects = story.projects();
+            let named = projects.join(", ");
             // Whoever has to say yes first doesn't wait for the checks before this one.
-            let choose = self.choose_checker(account, (project, project), agreed);
+            let choose = self.choose_checker(account, (&projects, &named), agreed);
             if let Chosen::Ask(first) = unless_stopped(&cancel, choose).await? {
                 return Ok(needs_yes(first));
             }
@@ -172,16 +185,16 @@ impl Engine {
         })
     }
 
-    /// Which AI checks a story of this project. `named` is what the question calls it.
+    /// Which AI checks a story of these projects. `named` is what the question calls them.
     pub(super) async fn choose_checker(
         &self,
         account: &Account,
-        (project, named): (&str, &str),
+        (projects, named): (&[String], &str),
         agreed: Option<&AiTarget>,
     ) -> Result<Chosen, String> {
         let desk = self.desk().ok_or(NO_AI)?;
         let ai = desk.ai.as_ref().ok_or(NO_AI)?;
-        let rules = desk.rules(project).await?;
+        let rules = desk.rules_for_story(projects).await?;
         // The question hides them.
         let none = ShownSecrets::default();
         ai.choose(account, (named, Purpose::Check), &rules, agreed, &none)
@@ -205,9 +218,10 @@ impl Engine {
             First::Known(told) => return Ok(Checked::Known(told)),
             First::Ask(story) => story,
         };
-        let project = key.project().unwrap_or_default();
+        let projects = story.projects();
+        let named = projects.join(", ");
         // The settings can have changed meanwhile too.
-        let choose = self.choose_checker(account, (project, project), agreed);
+        let choose = self.choose_checker(account, (&projects, &named), agreed);
         let choice = match unless_stopped(cancel, choose).await? {
             Chosen::Go { choice, .. } => choice,
             Chosen::Ask(first) => return Ok(Checked::NeedsYes(first)),
@@ -285,6 +299,7 @@ impl Engine {
         let known = self.book().ready_of(&site, &details.key).await;
         Ok(Story {
             site,
+            asked: key.clone(),
             key: details.key.clone(),
             print: Fingerprint::of_details(&details),
             details,
@@ -363,7 +378,9 @@ impl Engine {
         story: &Story,
         cancel: &CancellationToken,
     ) -> Result<ReadyRecord, Trouble> {
-        let job = ready_job(&story.details, None);
+        let desk = self.desk().ok_or(NO_AI)?;
+        let readable = desk.told_to(choice, &story.asked, &story.details).await?;
+        let job = ready_job(&readable, None);
         let reply = ai.programs.run(choice, &job, cancel).await?;
         let Answer::Checked(value) = reply.answer else {
             return Err(Trouble::bad_answer());
@@ -376,7 +393,7 @@ impl Engine {
             story.print.clone(),
             choice.program.name().into(),
             answer,
-            left_out(&story.details, None),
+            left_out(&readable, None),
             Timestamp::now(),
         ))
     }

@@ -29,6 +29,7 @@ mod noticed_tests;
 mod old_tests;
 mod own_check_tests;
 mod page_tests;
+mod part_tests;
 mod people_tests;
 mod pick_tests;
 mod planned_review_tests;

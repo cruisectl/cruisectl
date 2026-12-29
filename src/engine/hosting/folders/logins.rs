@@ -51,6 +51,37 @@ impl GitFolders {
         held.map_or(Ok(()), |held| Err(private.refused(&held)))
     }
 
+    /// The same for a push that the user asks for. Several agents can have worked on the
+    /// branch, also some that nobody remembers, so all logins count that any of them had, and
+    /// all pictures that are still there. A picture goes with its work, but the branch stays:
+    /// from then on, nobody finds a copy of it there.
+    pub(super) async fn check_all_commits(
+        &self,
+        folders: &WorkFolders,
+        folder: &WorkFolder,
+        commit: &Commit,
+    ) -> Result<(), Failure> {
+        let runner = Arc::clone(&self.runner);
+        let read = on_disk(move || runner.all_logins()).await;
+        let read = read.map_err(|why| question(without_stop(&why)))?;
+        let private = Private {
+            logins: read.map_err(question)?,
+            pictures: self.all_pictures().await?,
+            has_picture: Arc::default(),
+        };
+        let looked = folders.search_commits(folder, commit, private.is_in());
+        match looked.await.map_err(failed)? {
+            None => Ok(()),
+            Some(Held::Commit(commit)) => Err(question(format!(
+                "{} is in the commit {}, so cruisectl doesn't push the branch. Take it out of all \
+                 its commits first",
+                private.found(),
+                &commit.as_str()[..SHORT]
+            ))),
+            Some(held) => Err(private.refused(&held)),
+        }
+    }
+
     /// Fails if this message has a login of the agents.
     pub(super) async fn check_message(
         &self,
@@ -81,6 +112,21 @@ impl GitFolders {
             logins,
             pictures,
             has_picture: Arc::default(),
+        })
+    }
+
+    async fn all_pictures(&self) -> Result<KnownPictures, Failure> {
+        let pictures = self.pictures.clone();
+        let known = on_disk(move || pictures.of_all()).await;
+        let known = known.map_err(|why| question(without_stop(&why)))?;
+        known.map_err(|(place, error)| {
+            question(format!(
+                "Nobody can tell whether a picture of a trial of the app is in the commits, since \
+                 cruisectl can't read {} ({}). If you can't put that right, look through the \
+                 commits yourself, and push them with Git",
+                clean(&place.to_string_lossy()),
+                error.kind()
+            ))
         })
     }
 
@@ -123,13 +169,18 @@ impl Private {
         })
     }
 
-    /// Nothing of the text there is told.
-    fn refused(&self, held: &Held) -> Failure {
-        let what = if self.has_picture.load(Ordering::Relaxed) {
+    /// What the search has found.
+    fn found(&self) -> &'static str {
+        if self.has_picture.load(Ordering::Relaxed) {
             "A picture that only this computer may have, from a trial of the app,"
         } else {
             "Your login for agents"
-        };
+        }
+    }
+
+    /// Nothing of the text there is told.
+    fn refused(&self, held: &Held) -> Failure {
+        let what = self.found();
         let named = |place: &str| format!("{what} is in {place}. Take it out{OR_DROP}");
         question(match held {
             Held::File(path) => {

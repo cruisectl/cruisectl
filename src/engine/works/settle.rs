@@ -110,7 +110,7 @@ fn asked_change(id: &WeakId, known: &[SeenChange]) -> AskedChange {
 }
 
 /// The ID stays, since the answer names it.
-fn safe_change(change: &WeakChange) -> WeakChange {
+pub(in crate::engine) fn safe_change(change: &WeakChange) -> WeakChange {
     match change {
         WeakChange::Check(weak) => WeakChange::Check(Weakened {
             id: weak.id.clone(),

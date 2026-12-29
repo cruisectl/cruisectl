@@ -31,13 +31,14 @@ fn with_setup(prepare: Preparing) -> AgentOffer {
     offer
 }
 
-fn failed(how: TestsEnd, blocked: &[&str], output: &str) -> AgentAnswer {
+pub fn failed(how: TestsEnd, blocked: &[&str], output: &str) -> AgentAnswer {
     AgentAnswer::NotPrepared {
         run: Box::new(SeenTests {
             command: Some("npm ci".into()),
             is_setup: true,
             how,
             output: output.into(),
+            failed_at: None,
             blocked: blocked.iter().map(ToString::to_string).collect(),
             is_memory_open: false,
             at: now(),
@@ -264,12 +265,13 @@ fn the_output_and_the_next_step_are_shown() {
 
     assert_snapshot!(ui.text());
     ui.key(KeyCode::Home);
-    assert!(ui.shows("npm says 1 "), "{}", ui.text());
+    let is_first = |row: &String| row.trim() == "npm says 1";
+    assert!(ui.lines().iter().any(is_first), "{}", ui.text());
     assert!(!ui.shows("npm says 40"), "{}", ui.text());
     // The task is there again for the next start.
     ui.click("shop/billing-api");
     assert!(!ui.shows("npm says"), "{}", ui.text());
-    assert!(ui.shows("It also gets this"), "{}", ui.text());
+    assert!(ui.shows(FOLDED), "{}", ui.text());
 }
 
 #[test]
@@ -320,7 +322,7 @@ fn a_setup_that_wrote_nothing_leaves_the_task_there() {
     let (mut ui, ask) = sent();
     answer(&mut ui, ask, failed(TestsEnd::Code(1), &[], " \n"));
     assert!(words(&ui).contains("It wrote nothing."), "{}", ui.text());
-    assert!(ui.shows("It also gets this"), "{}", ui.text());
+    assert!(ui.shows(FOLDED), "{}", ui.text());
 }
 
 /// It goes on without the form.

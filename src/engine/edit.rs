@@ -89,12 +89,9 @@ impl Engine {
         account: &Account,
         request: &StoryRequest,
     ) -> Option<StoryAnswer> {
-        let begins = matches!(
-            request,
-            StoryRequest::Edit { .. } | StoryRequest::Ai(AiRequest::Improve { .. })
-        );
-        if begins && self.lock().service() == StoryService::GitHub {
-            return Some(StoryAnswer::Failed(IssueGap::Edit.why().into()));
+        let is_for_ai = matches!(request, StoryRequest::Ai(AiRequest::Improve { .. }));
+        if is_for_ai && self.lock().service() == StoryService::GitHub {
+            return Some(StoryAnswer::Failed(IssueGap::Improve.why().into()));
         }
         let result = match request {
             StoryRequest::Edit { key } => self.open_edit(account, key).await,
@@ -167,13 +164,18 @@ impl Engine {
         seen: Option<&[Uuid]>,
         texts: &[KnownText],
     ) -> Result<StoryAnswer, String> {
-        let turn = self.lock().edits.find(id, account).ok_or(GONE)?.turn();
+        let turn = self
+            .lock()
+            .edits
+            .find(id, account)
+            .ok_or_else(|| gone(account))?
+            .turn();
         let _turn = turn.lock_owned().await;
         let edit = self
             .lock()
             .edits
             .find(id, account)
-            .ok_or(GONE)?
+            .ok_or_else(|| gone(account))?
             .edit
             .clone();
         if let EditState::Sent(_) = &edit.state {
@@ -182,7 +184,8 @@ impl Engine {
                 let entry = state.edits.find(id, account);
                 entry.is_some_and(|entry| entry.is_sending)
             };
-            return Err(if is_sending { IS_SENT } else { UNCLEAR_STAYS }.into());
+            let why = if is_sending { IS_SENT } else { UNCLEAR_STAYS };
+            return Err(edit.story.key.service().says(why));
         }
         if seen.is_some_and(|seen| !seen.contains(&edit.version)) {
             return Err(CHANGED_ELSEWHERE.into());
@@ -208,13 +211,14 @@ impl Engine {
         }
         self.remove_edit(edit).await?;
         let text = if edit.may_arrive { MAY_ARRIVE } else { "" };
-        Ok(StoryAnswer::Done(text.into()))
+        Ok(StoryAnswer::Done(edit.story.key.service().says(text)))
     }
 
     /// The text of the user goes, and what a window has to show stays.
     async fn keep_notice(&self, edit: &StoryEdit, notice: &Notice) -> Result<StoryAnswer, String> {
         let text = if edit.may_arrive {
-            format!("{MAY_ARRIVE}\n{}", notice.text)
+            let first = edit.story.key.service().says(MAY_ARRIVE);
+            format!("{first}\n{}", notice.text)
         } else {
             notice.text.clone()
         };
@@ -315,6 +319,10 @@ impl Engine {
     }
 }
 
+fn gone(account: &Account) -> String {
+    StoryService::of(account.as_ref()).says(GONE)
+}
+
 /// Names all texts of the editor that would go with this edit.
 fn would_lose(edit: &StoryEdit, seen: Option<&[Uuid]>, left: &Left) -> StoryAnswer {
     let (id, story) = (edit.id, &edit.story);
@@ -338,7 +346,7 @@ fn would_lose(edit: &StoryEdit, seen: Option<&[Uuid]>, left: &Left) -> StoryAnsw
 fn page(edit: &StoryEdit, mut notes: Vec<String>) -> StoryPage {
     let story = &edit.story;
     if edit.may_arrive {
-        notes.push(OLDER_MAY_ARRIVE.into());
+        notes.push(story.key.service().says(OLDER_MAY_ARRIVE));
     }
     StoryPage {
         id: edit.id,
