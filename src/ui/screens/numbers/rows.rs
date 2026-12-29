@@ -13,6 +13,7 @@ use crate::ui::theme::Theme;
 
 const UNKNOWN: &str = "unknown";
 const TOO_FEW: &str = "too few to compare";
+const COMPARED: &str = "the middle one of each: rounds, cost, work";
 const HOUR: u64 = 60 * 60;
 const DAY: u64 = 24 * HOUR;
 /// In millionths of a dollar.
@@ -60,6 +61,32 @@ impl Row {
     }
 }
 
+/// How to say a figure that has a middle.
+#[derive(Clone, Copy)]
+struct Unit {
+    say: fn(u64) -> String,
+    /// What is true for those of which only a part is known.
+    more: &'static str,
+    /// "At least" less than this says nothing.
+    least: u64,
+}
+
+const ROUNDS: Unit = Unit {
+    say: |rounds| rounds.to_string(),
+    more: "had more",
+    least: 0,
+};
+const TIME: Unit = Unit {
+    say: long,
+    more: "took longer",
+    least: 0,
+};
+const PRICE: Unit = Unit {
+    say: money,
+    more: "cost more",
+    least: CENT,
+};
+
 /// If the figures are of one month.
 #[derive(Clone, Copy)]
 pub(super) struct InMonth {
@@ -93,7 +120,11 @@ fn stories(of: &Figures, month: Option<InMonth>) -> Group<Row> {
     let closed = "on GitHub, after the team had it";
     let closed = some("Closed", of.closed, closed);
     let paid = total(of.paid).map(|paid| {
-        let note = "of all that is over";
+        // What a story has cost can be more: its tries from before are in that.
+        let note = match month {
+            Some(_) => "of all that ended in this month",
+            None => "of all that is over",
+        };
         Row::figure("Cost of all", paid, note)
     });
     let more = [undated, dropped, closed, paid].into_iter().flatten();
@@ -112,12 +143,18 @@ fn each(of: &Figures) -> Group<Row> {
         _ if of.are_few() => format!("only {number}, {TOO_FEW}"),
         _ => format!("the middle one of {number}"),
     };
+    let tries = match (of.tried_before, number) {
+        (0, _) => "",
+        (_, 1) => "with its earlier tries",
+        _ => "with their earlier tries",
+    };
+    let note = joined(&note, tries);
     let share = |name, share: Share, note: &str| {
         let (value, known) = share_of(share, of.are_few());
         Row::figure(name, value, joined(&known, note))
     };
-    let middle = |name, middle: Middle, say: fn(u64) -> String, note: &str| {
-        let (value, known) = middle_of(middle, say, of.are_few());
+    let middle = |name, middle: Middle, unit: Unit, note: &str| {
+        let (value, known) = middle_of(middle, unit, of.are_few());
         Row::figure(name, value, joined(&known, note))
     };
     let called_clean = of.corrected.yes + of.corrected.no + of.corrected.unknown;
@@ -134,15 +171,10 @@ fn each(of: &Figures) -> Group<Row> {
         share("Needed you", of.needed_me, ""),
         share("You stepped in", of.stepped_in, stepped_in),
         corrected,
-        middle(
-            "Rounds of fixes",
-            of.rounds,
-            |rounds| rounds.to_string(),
-            "",
-        ),
-        middle("Work", of.worked, long, worked),
-        middle("Cost", of.price, money, ""),
-        middle("From start to merge", of.lasted, long, ""),
+        middle("Rounds of fixes", of.rounds, ROUNDS, ""),
+        middle("Work", of.worked, TIME, worked),
+        middle("Cost", of.price, PRICE, ""),
+        middle("From start to merge", of.lasted, TIME, ""),
     ];
     Group {
         name: "Each finished story".into(),
@@ -164,18 +196,24 @@ fn reasons(of: &Figures) -> Group<Row> {
         }
     };
     let has_reasons = !of.reasons.is_empty();
-    let missing = of.without_notes;
-    let note = (missing > 0 && has_reasons)
-        .then(|| format!("{missing} more may have stopped, but nobody noted it"));
+    // Some of them can be in the list, with only a part of their reasons.
+    let missing = match of.without_notes {
+        0 => None,
+        1 => Some("1 work lacks notes".to_owned()),
+        more => Some(format!("{more} works lack notes")),
+    };
+    let empty = if missing.is_some() {
+        "No work got stuck, as far as anybody noted it."
+    } else {
+        "No work got stuck in this time."
+    };
+    let missing = missing.filter(|_| has_reasons);
+    let note = missing.map(|missing| format!("there may be more, since {missing}"));
     Group {
         name: "Why works stopped".into(),
         note: note.unwrap_or_default(),
         entries: of.reasons.iter().map(row).collect(),
-        empty: if missing > 0 {
-            "Nobody noted whether and why works stopped."
-        } else {
-            "No work stopped in this time."
-        },
+        empty,
     }
 }
 
@@ -199,6 +237,7 @@ pub(super) fn repos(all: &[(String, Figures)]) -> Option<Group<Row>> {
 
 fn side_by_side(name: &str, all: Vec<(NumberRow, String, &Figures)>) -> Option<Group<Row>> {
     let parts: Vec<Option<[String; 4]>> = all.iter().map(|(.., of)| parts(of)).collect();
+    let is_compared = parts.iter().any(Option::is_some);
     let mut widths = [0; 4];
     for (index, part) in parts.iter().flatten().flat_map(|x| x.iter().enumerate()) {
         widths[index] = width(part).max(widths[index]);
@@ -219,7 +258,7 @@ fn side_by_side(name: &str, all: Vec<(NumberRow, String, &Figures)>) -> Option<G
     let entries: Vec<Row> = rows.collect();
     (!entries.is_empty()).then(|| Group {
         name: name.into(),
-        note: String::new(),
+        note: if is_compared { COMPARED } else { "" }.into(),
         entries,
         empty: "",
     })
@@ -237,27 +276,28 @@ fn parts(of: &Figures) -> Option<[String; 4]> {
     } else {
         format!("{} of {known} needed you", needed.yes)
     };
-    let middle = |name: &str, of: Middle, say: fn(u64) -> String, unit: fn(&str) -> String| {
+    let middle = |name: &str, of: Middle, unit: Unit| {
         if of.are_few() {
             return format!("{name}: {} known", of.known);
         }
-        let (value, _) = middle_of(of, say, true);
-        unit(&value)
-    };
-    let rounds = |value: &str| {
-        let unit = if value == "1" { "round" } else { "rounds" };
-        format!("{value} {unit}")
-    };
-    let as_it_is = |value: &str| value.to_owned();
-    let cost = |value: &str| match value {
-        UNKNOWN => format!("cost {UNKNOWN}"),
-        value => value.into(),
+        let (value, _) = middle_of(of, unit, true);
+        let value = match (name, value.as_str()) {
+            (_, UNKNOWN) => format!("{name} {UNKNOWN}"),
+            ("rounds", "1") => "1 round".into(),
+            ("rounds", _) => format!("{value} rounds"),
+            _ => value,
+        };
+        if of.unknown > 0 {
+            format!("{value} ({} known)", of.known)
+        } else {
+            value
+        }
     };
     Some([
         needed,
-        middle("rounds", of.rounds, |rounds| rounds.to_string(), rounds),
-        middle("cost", of.price, money, cost),
-        middle("time", of.worked, long, as_it_is),
+        middle("rounds", of.rounds, ROUNDS),
+        middle("cost", of.price, PRICE),
+        middle("work", of.worked, TIME),
     ])
 }
 
@@ -272,11 +312,11 @@ fn share_of(share: Share, all_are_few: bool) -> (String, String) {
     (format!("{} of {known}", share.yes), note)
 }
 
-fn middle_of(middle: Middle, say: fn(u64) -> String, all_are_few: bool) -> (String, String) {
+fn middle_of(middle: Middle, unit: Unit, all_are_few: bool) -> (String, String) {
     let Some((low, high)) = middle.between else {
         return (UNKNOWN.into(), String::new());
     };
-    let value = match (say(low), say(high)) {
+    let value = match ((unit.say)(low), (unit.say)(high)) {
         (low, high) if low == high => low,
         (low, high) => format!("{low} to {high}"),
     };
@@ -286,8 +326,8 @@ fn middle_of(middle: Middle, say: fn(u64) -> String, all_are_few: bool) -> (Stri
         return (value, known);
     }
     // A single one that was more can move the middle.
-    let more = format!("{} cost more", middle.at_least);
-    (at_least(high, &value), joined(&known, &more))
+    let more = format!("{} {}", middle.at_least, unit.more);
+    (at_least(low, &value, unit), joined(&known, &more))
 }
 
 fn known_of(known: usize, unknown: usize, is_few: bool) -> String {
@@ -307,13 +347,12 @@ fn total(total: Total) -> Option<String> {
         (None, false) => None,
         (None, true) => Some(UNKNOWN.into()),
         (Some(known), false) => Some(money(known)),
-        (Some(known), true) => Some(at_least(known, &money(known))),
+        (Some(known), true) => Some(at_least(known, &money(known), PRICE)),
     }
 }
 
-/// Only a price can be more than anybody knows.
-fn at_least(micro_dollars: u64, said: &str) -> String {
-    if micro_dollars < CENT {
+fn at_least(value: u64, said: &str, unit: Unit) -> String {
+    if value < unit.least {
         return UNKNOWN.into();
     }
     format!("at least {said}")

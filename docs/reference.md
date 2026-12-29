@@ -337,9 +337,9 @@ Once a pull request is merged, or you drop a story, cruisectl forgets the agent'
 
 - Everything is counted on your computer from what cruisectl has noted itself, and nothing of it is sent anywhere.
 - The time, the cost and the rounds are those of the story in the middle, so a single bad one doesn't change much. If two are in the middle, you see both.
-- What nobody noted is `unknown`, never zero. If only some of it is known, the row says of how many stories, and a price that lacks a part is `at least` that much.
+- What nobody noted is `unknown`, never zero. If only some of it is known, the row says of how many stories, and what lacks a part is `at least` that much.
 - With fewer than five finished stories, an agent or a repo is `too few to compare`.
-- A story counts in the month in which it was merged. If you dropped it before and handed it over again, the numbers are about all tries together.
+- A story counts in the month in which it was merged. If you dropped it before and handed it over again, the numbers of each story are about all tries together. `Cost of all` is what the tries cost that ended in this month, so a single story can have cost more.
 - cruisectl doesn't look yet at what the team corrected after it had called a pull request clean, so that is `unknown`.
 
 Claude Code, OpenCode, Codex and Gemini CLI can work by themselves. If you name a model, as in `"claude: opus"`, all folders of the repo have to allow the same one. For OpenCode:
