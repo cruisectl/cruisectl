@@ -52,6 +52,8 @@ pub enum FormStep {
     /// Read this from GitHub, and again every 20 seconds as long as the form is
     /// open. [`Form::on_look`] gets the answers.
     Look(Subject),
+    /// The same, but at once: what is here is old. An answer that is on its way counts.
+    LookNow(Subject),
     /// Let the user change this text in an editor of their own.
     /// [`Form::on_text`] gets the new one.
     Edit(String),

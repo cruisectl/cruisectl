@@ -206,10 +206,18 @@ impl Engine {
                     let of = state.where_now(of, None);
                     return Ok(state.reviews.of(&of).cloned().map(Box::new));
                 }
-                DraftRequest::Note { of, head, was, now } => {
+                DraftRequest::Note {
+                    of,
+                    head,
+                    was,
+                    now,
+                    is_lost,
+                } => {
                     let of = state.where_now(of, was.as_ref().map(|was| was.id));
                     let now = now.map(|now| *now);
-                    let note = state.change_note(&of, &head, was.as_deref(), now)?;
+                    // Without lines, no state of the files can have them.
+                    let head = (&head, !is_lost);
+                    let note = state.change_note(&of, head, was.as_deref(), now)?;
                     (of, note)
                 }
                 DraftRequest::Move { was, now } => {
@@ -346,11 +354,12 @@ impl State {
         self.reviews.unsaved.clear();
     }
 
-    /// Returns the note as it is known from now on, unless it is gone.
+    /// `head` is what the user sees, and whether it has the lines of the note. Returns the note
+    /// as it is known from now on, unless it is gone.
     fn change_note(
         &mut self,
         of: &NotesOf,
-        head: &Sha,
+        (head, has_lines): (&Sha, bool),
         was: Option<&LineRemark>,
         now: Option<LineRemark>,
     ) -> Result<Option<Uuid>, &'static str> {
@@ -388,7 +397,7 @@ impl State {
         let place = find(&draft.lines);
         let is_older = draft.head != *head;
         // One that is there needs no other place for a new text.
-        if is_older && place.is_none() && now.is_some() {
+        if is_older && has_lines && place.is_none() && now.is_some() {
             return Err(match of {
                 NotesOf::Pr(_) => OTHER_COMMIT,
                 NotesOf::Folder(_) => OTHER_FILES,
@@ -399,7 +408,8 @@ impl State {
             && !now.as_ref().is_some_and(is_new)
         {
             // The window has nothing of its own to save, only what was there before.
-            if draft.lines.iter().any(|note| note.id == was.id) {
+            let mut all = draft.lines.iter().chain(&draft.lost);
+            if all.any(|note| note.id == was.id) {
                 return Err(OTHER_TEXT);
             } else if self.known.has_sent(was) {
                 return Err(SENT);
@@ -410,7 +420,7 @@ impl State {
             (Some(at), Some(now)) => {
                 let id = draft.lines[at].id;
                 kept = Some(id);
-                let now = if is_older {
+                let now = if is_older || !has_lines {
                     let body = now.body;
                     LineRemark {
                         body,
@@ -433,7 +443,8 @@ impl State {
             // get lost with it.
             (None, Some(now)) => {
                 let is_it = |note: &LineRemark| note.is_at(&now) && note.body == now.body;
-                if !draft.lines.iter().any(is_it) {
+                let there = if has_lines { &draft.lines } else { &draft.lost };
+                if !there.iter().any(is_it) {
                     // It stays the same note, so that its old text is known if that went out.
                     let old = was.map(|was| was.id).filter(|id| !id.is_nil());
                     let given = draft.given.iter().map(|given| &given.note);
@@ -442,8 +453,14 @@ impl State {
                     let id = old.filter(is_free).unwrap_or_else(Uuid::new_v4);
                     kept = Some(id);
                     let now = LineRemark { id, ..now };
+                    // At its old line, one without lines would stand below other code or nowhere.
+                    let there = if has_lines {
+                        &mut draft.lines
+                    } else {
+                        &mut draft.lost
+                    };
                     if !self.known.has_sent(&now) {
-                        draft.lines.push(now);
+                        there.push(now);
                     }
                 }
             }

@@ -4,7 +4,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::Frame;
 use ratatui::layout::Rect;
 
-use super::{CHANGED, FromHint, NEW_COMMITS, NOT_READ, NotedCode, Notes, Seen};
+use super::{CHANGED, FromHint, NEW_COMMITS, NOT_PLACED, NOT_READ, NotedCode, Notes, Seen};
 use crate::domain::folder_changes::FolderChanges;
 use crate::domain::{
     Changes, Content, Deed, LineRemark, NotesOf, PrId, ReviewDraft, ReviewKind, Sha, Subject,
@@ -205,10 +205,12 @@ impl NoteForm {
             None
         } else if self.outdated.is_some() {
             self.outdated
-        } else if !matches!(self.notes, Notes::Here(..)) {
-            Some(NOT_READ)
         } else {
-            None
+            match self.notes {
+                Notes::Asked => Some(NOT_READ),
+                Notes::Older(_) => Some(NOT_PLACED),
+                Notes::Here(..) => None,
+            }
         };
         if self.problem.is_some() {
             return FormStep::Stay;
@@ -227,6 +229,7 @@ impl NoteForm {
             head: self.head.clone(),
             was: self.was.clone().map(Box::new),
             now,
+            is_lost: self.is_lost,
         })
     }
 
@@ -339,6 +342,9 @@ impl Form for NoteForm {
         if let (Notes::Older(_), Some(changes)) = (&self.notes, &self.seen) {
             self.notes.place(changes);
             next = FormStep::Stay;
+        } else if self.is_in_folder() && self.seen.is_none() {
+            // After a refusal, the user can't save again before that.
+            next = FormStep::LookNow(self.on.changes.clone());
         }
         match (self.waiting.take(), &next) {
             (Some(change), FormStep::Stay) => self.keep(change),
