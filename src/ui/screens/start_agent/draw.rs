@@ -107,8 +107,20 @@ impl AgentSheet {
         let inside = draw_frame(frame, body, theme, &title(&self.offer.story.0));
         hits.add(inside, Target::Pane(Pane::Dialog));
         if self.is_asking() {
-            return self.draw_question(frame, inside, theme, hits, doing);
+            self.draw_question(frame, inside, theme, hits, doing);
+        } else {
+            self.draw_form(frame, inside, theme, hits, (doing, gaps));
         }
+    }
+
+    fn draw_form(
+        &self,
+        frame: &mut Frame,
+        inside: Rect,
+        theme: Theme,
+        hits: &Hits,
+        (doing, gaps): (Option<&str>, Option<&str>),
+    ) {
         let columns = usize::from(inside.width);
         let values = self.values(columns);
         let values_height = values.iter().map(Value::height).sum();
