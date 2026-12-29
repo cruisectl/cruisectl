@@ -23,7 +23,7 @@ use crate::engine::Engine;
 use crate::engine::core::WeakEngine;
 use crate::engine::create::{leave_out_titles, may_read_all};
 use crate::engine::details::NoStory;
-use crate::engine::works::{Failure, Means, NO_KIND, PrMeans, Sources};
+use crate::engine::works::{Failure, Means, PrMeans, Sources, no_kind};
 use crate::store::SavedWork;
 
 /// Between two tries to read a story, each twice as long as the one before. That gives
@@ -181,7 +181,7 @@ impl Sources for Now {
         }
         kind_before(saved).ok_or_else(|| Failure {
             again: true,
-            ..question(NO_KIND)
+            ..question(&no_kind(&saved.work.story))
         })
     }
 
@@ -306,7 +306,15 @@ fn moved_to(config: &Config, saved: &SavedWork, now: &StoryKey) -> Result<(), St
 
 fn elsewhere(saved: &SavedWork, now: &JiraAccount) -> String {
     let key = &saved.work.story;
+    let (of, of_now) = (key.service(), StoryService::of(Some(now)));
     match &saved.beside.account {
+        // The settings decide that, and no login.
+        Some(_) if of != of_now => format!(
+            "{key} is on {of}, but your stories come from {} now. Choose {of} again with \
+             \"cruisectl setup\", then go on",
+            of_now.name(),
+            of = of.name()
+        ),
         Some(account) => format!(
             "{key} is a story on {site}, but you are logged in to {}. Log in to {site} again, \
              then go on",
@@ -321,12 +329,8 @@ fn elsewhere(saved: &SavedWork, now: &JiraAccount) -> String {
 }
 
 fn not_read(key: &StoryKey, unread: &Unread) -> String {
-    let of = if key.issue().is_some() {
-        StoryService::GitHub
-    } else {
-        StoryService::Jira
-    };
-    format!("The story can't be read from {}: {}", of.name(), unread.why)
+    let of = key.service().name();
+    format!("The story can't be read from {of}: {}", unread.why)
 }
 
 /// The kind of the story at the handover, if the board had one.

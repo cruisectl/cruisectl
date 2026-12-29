@@ -988,7 +988,7 @@ async fn an_agent_gets_no_title_of_a_linked_story_that_it_may_not_read() {
 async fn a_title_that_an_agent_of_another_repo_may_not_read_is_left_out_for_all() {
     let rest = |agent: &str| {
         format!(
-            "\n[[repos]]\npath = \"~/app\"\ngithub = \"shop/app\"\nagents = [\"{agent}\"]\n\
+            "\n[[repos]]\npath = \"~/folder\"\ngithub = \"shop/app\"\nagents = [\"{agent}\"]\n\
              \n[[repos]]\npath = \"~/api\"\njira_projects = [\"OPS\"]\nagents = [\"claude\"]\n"
         )
     };

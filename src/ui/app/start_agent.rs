@@ -18,7 +18,7 @@ use crate::domain::pr_text::shows_secret;
 use crate::domain::work::{HandOver, OwnWords};
 use crate::domain::{
     Action, AgentAnswer, AgentOffer, AgentRequest, ItemRef, JiraAccount, Person, Snapshot,
-    StoryKey, StoryService, Subject,
+    StoryKey, Subject,
 };
 use crate::protocol::{ActionOutcome, ToEngine};
 use crate::ui::Cmd;
@@ -129,12 +129,8 @@ impl Starting {
                 );
             }
             None => {
-                let service = match self.story.issue() {
-                    Some(_) => StoryService::GitHub,
-                    None => StoryService::Jira,
-                };
-                let doing = (&*self.story.0, &*service.says(LOOKING));
-                draw_waiting(frame, body, theme, hits, doing);
+                let doing = self.story.service().says(LOOKING);
+                draw_waiting(frame, body, theme, hits, (&self.story.0, &doing));
             }
         }
     }
