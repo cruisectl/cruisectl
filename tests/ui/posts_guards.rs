@@ -326,7 +326,7 @@ fn a_long_warning_has_to_be_read_to_its_end() {
         ui.size = (80, 24);
         answer(&mut ui, ask, careful_about(&long));
         assert!(!ui.shows("The end of it."), "{}", ui.text());
-        assert!(!ui.shows("❯ No"), "{}", ui.text());
+        assert!(!ui.shows("❯ Close"), "{}", ui.text());
         assert_eq!(ui.key(key), [], "{key}");
         for _ in 0..40 {
             ui.keys("j");
@@ -341,7 +341,7 @@ fn a_long_warning_has_to_be_read_to_its_end() {
     for _ in 0..40 {
         ui.keys("j");
     }
-    assert!(has_read(&ui.click("❯ No")));
+    assert!(has_read(&ui.click("❯ Close")));
 }
 
 #[test]
@@ -460,7 +460,8 @@ fn every_list_offers_a_comment_and_time_for_its_story() {
             };
             assert_eq!((&*key.0, kind), ("PAY-142", expected), "{screen}");
             ui.key(ESC);
-            assert!(ui.shows("c Comment   T Log time"), "{screen}");
+            assert!(ui.shows("c Comment   "), "{screen}");
+            assert!(ui.shows("T Log time"), "{screen}");
         }
     }
 }

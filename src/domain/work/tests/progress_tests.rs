@@ -21,6 +21,7 @@ fn times_lines_and_temporary_folders_do_not_matter() {
         ("FAILED in 0.35s", "FAILED in 12.1s"),
         ("timeout (350ms)", "timeout (12ms)"),
         ("no /tmp/a1b2/card.json", "no /tmp/x9/card.json"),
+        ("no /tmp/own/a1b2/card.json", "no /tmp/own/x9/card.json"),
         ("no '/var/folders/x1/T/card'", "no '/var/folders/y2/T/card'"),
         (r"no C:\Temp\a1\card", r"no C:\Temp\b2\card"),
         ("no   card", "no card "),

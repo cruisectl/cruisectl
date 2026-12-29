@@ -3,7 +3,8 @@
 use rusqlite::Transaction;
 
 use super::{Loaded, Store, StoreError};
-use crate::domain::numbers::WorkRecord;
+use crate::domain::numbers::{Corrected, WorkRecord};
+use crate::domain::work::WorkId;
 
 const NAMES: [&str; 2] = ["record of an agent's work", "records of agents' work"];
 
@@ -16,6 +17,26 @@ pub(super) fn put(tx: &Transaction<'_>, record: &WorkRecord) -> Result<(), Store
 }
 
 impl Store {
+    /// Changes only what people have corrected. A record that isn't there or can't be read
+    /// stays as it is.
+    pub fn save_corrected(&mut self, work: WorkId, corrected: Corrected) -> Result<(), StoreError> {
+        let tx = self.conn.transaction()?;
+        let known: Loaded<WorkRecord> = {
+            let mut query = tx.prepare("SELECT json FROM work_records WHERE work = ?1")?;
+            Loaded::from_rows(query.query([work.0.to_string()])?, NAMES)?
+        };
+        for record in known.items {
+            put(
+                &tx,
+                &WorkRecord {
+                    corrected,
+                    ..record
+                },
+            )?;
+        }
+        Ok(tx.commit()?)
+    }
+
     /// In the order in which the works began. Whoever shows figures has to show the problems
     /// too, since a record that can't be read is missing in them.
     pub fn work_records(&self) -> Result<Loaded<WorkRecord>, StoreError> {
@@ -30,7 +51,7 @@ pub(super) mod tests {
     use super::*;
     use crate::domain::StoryKey;
     use crate::domain::noticed::StepNoticed;
-    use crate::domain::numbers::{Corrected, End, Ending, Model, Ran, Stop, StopKind};
+    use crate::domain::numbers::{End, Ending, Model, Ran, Stop, StopKind};
     use crate::domain::samples::at;
     use crate::domain::work::Spent;
     use crate::store::tests::temp_store;
@@ -67,6 +88,7 @@ pub(super) mod tests {
             corrected: Corrected::Known {
                 commits: 1,
                 conversations: 2,
+                sent_back: 0,
                 is_all: true,
             },
         };
@@ -124,6 +146,43 @@ pub(super) mod tests {
         store.forget_work(saved.work.id, &[]).expect("forget");
 
         assert_eq!(store.work_records().expect("load").items, [second]);
+    }
+
+    #[test]
+    fn what_people_have_corrected_is_saved_alone() {
+        let (_dir, mut store) = temp_store();
+        let record = work_records().remove(0);
+        let saved = saved_works().remove(0);
+        assert_eq!(saved.work.id, record.work);
+        let corrected = Corrected::Known {
+            commits: 3,
+            conversations: 4,
+            sent_back: 5,
+            is_all: false,
+        };
+        // Nobody has begun a record of it.
+        store.save_corrected(record.work, corrected).expect("save");
+        assert_eq!(store.work_records().expect("load").items, []);
+        store
+            .save_work_with(&saved, &[], &[], Some(&record), &StepNoticed::default())
+            .expect("save");
+
+        store.save_corrected(record.work, corrected).expect("save");
+
+        let id = record.work;
+        let changed = WorkRecord {
+            corrected,
+            ..record
+        };
+        assert_eq!(store.work_records().expect("load").items, [changed]);
+        let json = "SELECT json FROM work_records";
+        let read = |store: &Store| -> String {
+            (store.conn.query_row(json, [], |row| row.get(0))).expect("a row")
+        };
+        let damage = "UPDATE work_records SET json = 'x'";
+        store.conn.execute_batch(damage).expect("damage");
+        store.save_corrected(id, corrected).expect("save");
+        assert_eq!(read(&store), "x");
     }
 
     /// Or a kill between the two would leave a work whose record is wrong for good.

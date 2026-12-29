@@ -8,7 +8,7 @@ use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::text::Text;
 
 use super::start::list::{draw_text, is_arrow, row_line, scrolled};
-use super::start::page::{Page, draw_long_trouble, hint};
+use super::start::page::{LEAST_INSIDE, Page, draw_long_trouble, hint};
 use super::{Form, FormStep, Opened};
 use crate::domain::{
     Content, Deed, Deployment, Deployments, Run, RunState, Sha, Snapshot, Subject, in_quotes,
@@ -328,7 +328,9 @@ impl Form for DeployForm {
         let mut page = Page {
             title: &self.title,
             about: &about,
+            least_inside: LEAST_INSIDE,
             problem: self.problem.as_deref(),
+            send: None,
             hints: &[],
         };
         let columns = usize::from(area.width);
