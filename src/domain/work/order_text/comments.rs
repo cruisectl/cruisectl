@@ -160,8 +160,14 @@ pub(super) fn about_words(
     all
 }
 
-/// The small ones of the newest trial.
-pub(super) fn small_of_trial(known: &PointFacts, texts: &Texts) -> Vec<(Open, Comment)> {
+/// The small ones that need a change of the code, also those of the newest trial.
+pub(super) fn small_in_code(known: &PointFacts, texts: &Texts) -> Vec<(Open, Comment)> {
+    let mut all = small(known, texts, needs_code);
+    all.extend(small_of_trial(known, texts));
+    all
+}
+
+fn small_of_trial(known: &PointFacts, texts: &Texts) -> Vec<(Open, Comment)> {
     let trial = known.trial.filter(|trial| trial.commit == *known.head);
     let Some(trial) = trial else {
         return Vec::new();
@@ -176,7 +182,7 @@ pub(super) fn small_of_trial(known: &PointFacts, texts: &Texts) -> Vec<(Open, Co
 }
 
 /// The small findings of the newest review that `is_meant` takes.
-pub(super) fn small(
+fn small(
     known: &PointFacts,
     texts: &Texts,
     is_meant: fn(&AiFinding) -> bool,
@@ -209,8 +215,8 @@ fn of_finding(finding: &AiFinding, looked_at: &Sha, known: &PointFacts, texts: &
     if let Some(more) = &finding.more {
         data["added"] = texts.line(more.as_str()).into();
     }
-    if let Some(criterion) = criterion(finding, known.criteria) {
-        data["criterion"] = texts.start_of_line(criterion, LONGEST).into();
+    if let Some(criterion) = criterion(finding, known.criteria, texts) {
+        data["criterion"] = texts.start_of_line(&criterion, LONGEST).into();
     }
     if let Some(place) = &finding.place {
         add_place(&mut data, &place.path, place.line, texts);
@@ -233,12 +239,12 @@ fn of_finding(finding: &AiFinding, looked_at: &Sha, known: &PointFacts, texts: &
     data
 }
 
-/// The words of the criterion that isn't met because of it.
-fn criterion<'a>(finding: &AiFinding, criteria: &'a [String]) -> Option<&'a str> {
+/// The words of the criterion that isn't met because of it. A key can go through several.
+fn criterion(finding: &AiFinding, criteria: &[String], texts: &Texts) -> Option<String> {
     let id = finding.criterion.as_ref()?;
-    let mut criteria = criteria.iter();
-    let found = criteria.find(|text| CriterionId::of(text) == *id);
-    found.map(String::as_str)
+    let mut all = criteria.iter();
+    let place = all.position(|text| CriterionId::of(text) == *id)?;
+    Some(texts.hiding.one_of(criteria, place))
 }
 
 /// `answers` are those in the same talk.

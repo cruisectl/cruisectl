@@ -18,7 +18,7 @@ use super::environment::{CAREFUL_GIT, Variables, get, keep_path_out_of, passed, 
 use super::go_ahead::{GoAhead, NO_LOGIN};
 use super::helper::id_of;
 use super::leftovers::{self, VARIABLE};
-use super::memory::Group;
+use super::memory::{Group, kills::Counted};
 use super::network::{Internet, Network, Open, Outside, WayOut};
 use super::places::{Places, Wanted};
 use super::program::{check_interpreter, find};
@@ -179,6 +179,7 @@ fn for_agent(
         home: agent_home,
         temp,
         network,
+        most_memory: _,
     } = limits
     else {
         return Err(StartError::Unsafe("there are none.".into()));
@@ -219,12 +220,13 @@ fn for_agent(
 }
 
 impl Plan {
-    /// Puts the group with its limit around all of it.
-    pub fn enter_group(&mut self, mut group: Group) {
+    /// Puts the group with its limit around all of it, and says how to follow that.
+    pub fn enter_group(&mut self, mut group: Group) -> Counted {
         group.arguments.push(self.program.clone().into());
         group.arguments.append(&mut self.arguments);
         (self.program, self.arguments) = (group.program, group.arguments);
         self.variables.extend(group.variables);
+        group.counted
     }
 
     /// Puts the sandbox around the program, and tries it out until the deadline.

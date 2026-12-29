@@ -289,7 +289,7 @@ impl Dialog {
 
     /// Whether a yes lets this request go to an AI program.
     pub fn lets_ai(&self, ask: u64) -> bool {
-        let is_it = |yes: &Answer| matches!(yes, Answer::Story(Yes::LetAi(asked)) if *asked == ask);
+        let is_it = |yes: &Answer| matches!(yes, Answer::Story(Yes::LetAi(asked) | Yes::CheckStories(asked)) if *asked == ask);
         matches!(self, Self::Question(question) if is_it(&question.yes))
     }
 
@@ -314,6 +314,7 @@ impl Dialog {
                         | Answer::Story(_)
                         | Answer::Post(_)
                         | Answer::Sprint(_)
+                        | Answer::StartAsItIs(_)
                 )
             }
             // It knows its account, and nobody wants to lose a text. The others are
@@ -634,6 +635,14 @@ impl App {
             Answer::Aside(wish) => {
                 self.dialogs.pop_front();
                 self.ask_about_aside(*wish)
+            }
+            Answer::TellAsItIs(request) => {
+                self.dialogs.pop_front();
+                self.tell_from_form(*request, true)
+            }
+            Answer::StartAsItIs(fresh) => {
+                self.dialogs.pop_front();
+                self.start_agent(fresh, true, self.drawn_at.get())
             }
             Answer::EndMerge(wish) => {
                 self.dialogs.pop_front();

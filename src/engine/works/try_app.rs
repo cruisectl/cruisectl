@@ -28,7 +28,6 @@ use super::outside::{self, Assignment, Cut, Failure, NoJob, Reading, TestRun};
 use super::review::{earlier, numbered};
 use super::test_run::why_not_set_up;
 use super::words::{Briefing, Words, also_called, limits_of, no_answer};
-use crate::agent::live::story_data;
 use crate::agent::{AgentEnd, AgentPlace, Rights, StepJob, app_script};
 use crate::ai::Program;
 use crate::clean::clean;
@@ -184,15 +183,14 @@ impl Words {
             seen: Seen::default(),
         };
         let mut briefing = Briefing::new(FACTS);
-        briefing.add("commit", given.commit.0.clone().into());
-        briefing.add("story", story_data(&story));
-        briefing.add(
-            "criteria",
-            numbered(&given.criteria, |text| json!({ "text": text })),
-        );
+        briefing.add("commit", &given.commit.0.clone().into());
+        briefing.add_story(&story);
+        let criteria = numbered(&given.criteria, |text| json!({ "text": text }));
+        briefing.add("criteria", &criteria);
         if !given.earlier.is_empty() {
             let told = |it: &TrialFinding| earlier_trial(it, &given.criteria);
-            briefing.explain("earlier", numbered(&given.earlier, told), EARLIER);
+            let earlier = numbered(&given.earlier, told);
+            briefing.explain("earlier", &earlier, EARLIER);
         }
         if !known.is_complete {
             let what = "some of what earlier trials have found, which can't be read any more";

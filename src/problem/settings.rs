@@ -349,6 +349,7 @@ fn about_repo(repo: &RepoConfig) -> Words {
             files,
         },
         app,
+        memory_gb,
         tidy_ups,
     } = repo;
     let mut all = vec![agents(allowed)];
@@ -370,6 +371,7 @@ fn about_repo(repo: &RepoConfig) -> Words {
         (most_lines.is_some(), "a size that is too big"),
         (local_port.is_some(), "a port"),
         (model.is_some(), "a local model"),
+        (memory_gb.is_some(), "a limit for the memory"),
     ];
     all.extend(
         set.iter()

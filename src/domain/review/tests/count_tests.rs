@@ -1,6 +1,7 @@
 //! Doubled, very many and very long parts, and what counts.
 
 use super::*;
+use crate::domain::samples::{key_edge, token};
 
 #[test]
 fn low_findings_start_no_round() {
@@ -190,6 +191,17 @@ fn long_words_are_cut_and_say_so() {
     assert!(words.ends_with('…'));
 }
 
+/// Half of a secret is found by nobody later.
+#[test]
+fn words_are_cut_before_a_secret_and_not_within_it() {
+    let start = "word ".repeat(LONGEST_WORDS / 5 - 2);
+    let words = Said::of(&format!("{start}{} is there", token())).expect("words");
+    assert_eq!(words.as_str(), format!("{start}…"));
+    let start = "word ".repeat(LONGEST_COMMENT / 5 - 2);
+    let words = Said::of_comment(&format!("{start}{}", token()), false).expect("words");
+    assert_eq!(words.as_str(), format!("{start}…"));
+}
+
 /// What differs only behind the cut is still another finding.
 #[test]
 fn the_cut_joins_no_findings() {
@@ -216,4 +228,30 @@ fn a_huge_answer_takes_no_minute() {
 
     assert_eq!(review.left_out.high, 8_000 - MOST_FINDINGS);
     assert!(began.elapsed() < std::time::Duration::from_secs(20));
+}
+
+/// GitHub shows only the last lines above a comment, and people copy only a part.
+#[test]
+fn the_end_of_a_key_is_hidden_before_its_lines_become_one() {
+    let row = "a1B2".repeat(16);
+    let end = key_edge("END");
+    let text = format!("Why?\n{row}\n{row}\nab=\n{end}\nIt is old.");
+
+    let words = Said::of(&text).expect("words");
+
+    assert_eq!(words.as_str(), "Why? (hidden) It is old.");
+}
+
+/// The user has to see what an agent or a colleague says, and whoever tells it to an agent hides
+/// it then.
+#[test]
+fn a_secret_that_is_still_found_in_one_line_stays_until_later() {
+    for secret in [
+        token(),
+        format!("{}\nMIIa\n{}", key_edge("BEGIN"), key_edge("END")),
+    ] {
+        let text = format!("Take\n{secret}\nout.");
+        let words = Said::of(&text).expect("words");
+        assert_eq!(words.as_str(), text.replace('\n', " "));
+    }
 }

@@ -47,7 +47,7 @@ pub(super) use self::live::{
     AgreedSetup, LiveFolders, LiveStart, Look, NotOpen, NotReady, Opening,
 };
 pub(super) use self::main_tests::{MainRan, MainTests, NO_COMMAND};
-use self::prepare::{ended, place, variables};
+use self::prepare::{ended, most_memory, place, variables};
 pub(in crate::engine) use self::put_aside::AsideFolders;
 use self::room::NoRoom;
 use self::since_main::RemoteWaits;
@@ -276,6 +276,7 @@ impl FolderHands for GitFolders {
         let variables = variables(&folders, &folder, &repo).await?;
         let temp = self.temps.create().await?;
         Ok(AgentPlace {
+            most_memory: most_memory(&repo),
             network: repo.network,
             tools,
             variables,

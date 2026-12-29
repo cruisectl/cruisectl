@@ -43,7 +43,7 @@ Every agent runs in a sandbox, which needs Linux and bubblewrap. Without a worki
 
 | | |
 |---|---|
-| **Reads** | The issue with the titles of its subtasks and linked issues and the names of its attachments, but not the text of its comments. Your name and email address for Git. All files in its work folder, also those that Git ignores. The whole history of the repo with all branches. The programs of your system, some files in `/etc`, and the folders you name under `tools` |
+| **Reads** | The issue with the titles of its subtasks and linked issues and the names of its attachments, but not the text of its comments. The names and email addresses that your commits in this repo carry. All files in its work folder, also those that Git ignores. The whole history of the repo with all branches. The programs of your system, some files in `/etc`, and the folders you name under `tools` |
 | **Changes** | Its work folder, a Git folder of its own and its temporary files |
 | **Reaches** | The service of its AI, or one model of Ollama on your computer, and the servers you name under `package_servers` |
 | **Doesn't see** | The rest of your home folder, your SSH keys, your keyring, your Jira and GitHub tokens, the other programs that are running, their Unix sockets, such as the one of Docker, and your local network |
@@ -81,7 +81,7 @@ More than one agent sees the code: one plans, builds and repairs, and another on
 - **To review the pull request:** the title, the text and the changes of the pull request, the result of the tests, what earlier reviews and AIs have found, and why the agent or you rejected some of it. If checks were planned for the criteria, it gets these too, with what it had against an earlier one. Such a check can have words of yours in it, if an agent made it of your answer.
 - **To try the app:** if your settings have a [`start`](reference.md#let-an-agent-try-the-app) for the repo, the issue, its criteria, and what earlier trials have shown, with why the agent or you rejected some of it. The app runs beside this agent with your `copy_files`, so the agent can read them and all that the app shows.
 
-cruisectl hides the logins that it knows in these texts, but not every secret.
+cruisectl hides the logins that it knows in these texts. In them and in the issue, it also puts `(hidden)` in the place of tokens, keys and logins in forms that it knows. An agent in a terminal gets the issue in the same way. What you write to an agent in a form goes out as it is, so cruisectl asks you first if a secret seems to be in there. In your notes on lines and your reasons, it hides the secret instead, and it says so before it sends such a note. A password in an ordinary sentence isn't found, and nothing is hidden in the files of the repo, in changes of them and in the names of its tests.
 
 ## What is sent to whom
 

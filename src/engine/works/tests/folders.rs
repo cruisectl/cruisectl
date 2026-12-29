@@ -51,12 +51,16 @@ fn main_branch() -> Sha {
     Sha("main".into())
 }
 
-fn test_run(is_fine: bool, blocked: &str) -> TestRun {
+fn test_run(is_fine: bool, plan: &Plan) -> TestRun {
+    let blocked = plan.blocked.as_deref().unwrap_or("example.com");
+    let another = plan.test_name.as_deref();
+    let command = plan.test_command.as_deref();
     let (code, output, names) = if is_fine {
         (0, "2 passed", vec!["pays", "refunds"])
     } else {
         (101, "the form is missing", vec!["refunds"])
     };
+    let names = names.into_iter().chain(another);
     let passed = |name: &str| Written {
         form: Form::Cargo,
         name: name.into(),
@@ -67,13 +71,13 @@ fn test_run(is_fine: bool, blocked: &str) -> TestRun {
         how: TestStop::Ended,
         code: Some(code),
         output: output.into(),
-        tests: names.into_iter().map(passed).collect(),
+        tests: names.map(passed).collect(),
         is_whole: true,
         is_memory_open: false,
         blocked: vec![format!("It wanted to reach {blocked}")],
     };
     TestRun {
-        command: "just test".into(),
+        command: command.unwrap_or("just test").into(),
         is_setup: false,
         end,
     }
@@ -118,6 +122,7 @@ fn place_of_copy(truth: &mut Truth, work: &WorkPlace, files: String) -> AgentPla
         temp: "temp".into(),
         network: Network::default(),
         variables: Vec::new(),
+        most_memory: None,
         is_copy: true,
     }
 }
@@ -191,7 +196,7 @@ impl World {
             AppPlan::LacksSetup => AppPlace::NotSetUp(TestRun {
                 command: "just setup".into(),
                 is_setup: true,
-                ..test_run(false, "example.com")
+                ..test_run(false, &Plan::default())
             }),
         }))
     }
@@ -226,6 +231,7 @@ impl FolderHands for World {
             temp: "temp".into(),
             network: Network::default(),
             variables: Vec::new(),
+            most_memory: None,
             is_copy: false,
         })
     }
@@ -311,16 +317,25 @@ impl FolderHands for World {
         work: &WorkPlace,
         stop: CancellationToken,
     ) -> Result<Cut<Tested>, Failure> {
-        let tested = self.in_folder(work, |truth| {
+        let takes = self.truth().plan.test_run_takes;
+        let end = self.in_folder(work, |truth| {
             let files = truth.folder(work).files.clone();
             let wants = truth.plan.tests_want.as_ref();
             let is_fine = !files.contains("conflict") && wants.is_none_or(|x| files.contains(x));
-            let blocked = truth.plan.blocked.as_deref().unwrap_or("example.com");
+            let mut run = test_run(is_fine, &truth.plan);
+            if let Some(full) = truth.plan.tests_out_of_memory {
+                run.end.how = TestStop::OutOfMemory(full);
+                run.end.code = None;
+            }
             Tested {
-                run: (!truth.plan.has_no_tests).then(|| test_run(is_fine, blocked)),
+                run: (!truth.plan.has_no_tests).then_some(run),
                 tree: Tree(files),
             }
         });
+        let tested = async {
+            sleep(takes.unwrap_or_default()).await;
+            end.await
+        };
         tokio::select! {
             tested = tested => Ok(Cut::Done(tested)),
             () = stop.cancelled() => Ok(Cut::Stopped),
