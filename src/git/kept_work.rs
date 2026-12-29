@@ -45,7 +45,7 @@ impl WorkFolders {
         let ids: Vec<&str> = named.iter().map(Commit::as_str).collect();
         let which = [&["--no-walk=sorted"], &ids[..]].concat();
         let commits = lost_commits(&own, &which, "", None).await?;
-        // It leaves out what it can't find.
+        // It leaves out what has gone since the names were read.
         if commits.len() != named.len() {
             return Err(GitError::Failed(
                 "commits that were kept are missing".into(),
