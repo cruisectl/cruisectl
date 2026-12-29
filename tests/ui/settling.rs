@@ -1069,7 +1069,7 @@ fn a_reason_stays_with_its_check() {
     assert!(ui.shows("It was old"), "{}", ui.text());
     ui.key(ESC);
     ui.key(ESC);
-    assert!(ui.shows("Throw your answer away?"), "{}", ui.text());
+    assert!(ui.shows("Throw away what you wrote?"), "{}", ui.text());
     ui.keys("n");
     assert!(ui.shows("Weakened check 1 of 2"), "{}", ui.text());
 }

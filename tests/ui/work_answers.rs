@@ -255,7 +255,7 @@ fn an_answer_is_thrown_away_only_after_a_yes() {
     ui.keys("C");
     ui.keys("Use the mock");
     ui.key(ESC);
-    assert!(ui.shows("Throw your answer away?"), "{}", ui.text());
+    assert!(ui.shows("Throw away what you wrote?"), "{}", ui.text());
     ui.keys("n");
     assert!(ui.shows("Use the mock"), "{}", ui.text());
     ui.key(ESC);

@@ -93,7 +93,7 @@ impl App {
     /// The user leaves the open form. What they wrote goes only after a yes.
     pub(super) fn leave_form(&mut self) {
         if self.form().is_some_and(|form| form.form.has_unkept_text()) {
-            self.dialogs.push_front(Question::drop_answer().into());
+            self.dialogs.push_front(Question::drop_words().into());
             return;
         }
         let texts = self.snapshot.iter().flat_map(|snapshot| &snapshot.texts);
