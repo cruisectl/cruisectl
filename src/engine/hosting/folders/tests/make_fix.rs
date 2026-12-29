@@ -600,16 +600,20 @@ async fn an_agent_that_ends_with_words_about_a_work_says_none_of_them() {
     assert_eq!(why(stage.make().await), "The list can't be read");
 }
 
-/// The next fix gets the same file from the branch again.
+/// Without a word about a folder that is gone by then.
 #[tokio::test]
-async fn a_file_of_the_branch_in_the_place_of_a_copy_is_named_as_that() {
-    let more = "copy_files = [\"round.rs\"]";
-    let stage = Stage::with(more, says(OK), rounds_up).await;
-    stage.site.world.write("repo/round.rs", "of the user\n");
+async fn a_file_of_the_branch_in_the_place_of_a_copy_is_named_before_an_agent_starts() {
+    let more = "copy_files = [\"values.txt\"]";
+    let mut stage = Stage::with(more, says(OK), rounds_up).await;
+    stage.head = pr_moves_with(&stage.site, "values.txt", "of the branch\n");
+    stage.site.world.write("repo/values.txt", "of the user\n");
     let made = stage.make().await;
-    let note =
-        "Not copied, because the branch has another file there: round.rs. The agent had that one.";
-    assert_eq!(made.to_know, [note]);
+    assert!(made.ran.is_none());
+    let why = why(made);
+    assert!(why.contains("not on the main branch: values.txt"), "{why}");
+    assert!(!why.contains("work folder"), "{why}");
+    assert_eq!(stage.jobs(), 0);
+    stage.assert_nothing_is_left();
 }
 
 #[tokio::test]

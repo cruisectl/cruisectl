@@ -113,7 +113,7 @@ impl GitFolders {
                 None
             }
         };
-        let notes = about(given, folder, self.linked.is_of_fix());
+        let notes = about(given, folder);
         Readied {
             how,
             lost,
@@ -343,24 +343,16 @@ fn lost_in(files: &[PathBuf], folder: &WorkFolder) -> Option<String> {
     })
 }
 
-/// Where the agent has something else than the user would think. The folder of a fix is always a
-/// new one, so what is there comes from the branch.
-fn about(given: &Given, folder: &WorkFolder, is_of_fix: bool) -> Vec<String> {
+/// Where the agent has something else than the user would think.
+fn about(given: &Given, folder: &WorkFolder) -> Vec<String> {
     let others = given.files.iter().filter(|file| file.is_other);
     let others: Vec<PathBuf> = others.map(of).collect();
     let others = (!others.is_empty()).then(|| {
-        let others = names(folder.path(), &others);
-        if is_of_fix {
-            format!(
-                "Not copied, because the branch has another file there: {others}. The agent had \
-                 that one."
-            )
-        } else {
-            format!(
-                "Not copied, because the work folder has another file there: {others}. Move that \
-                 one away to have yours copied the next time."
-            )
-        }
+        format!(
+            "Not copied, because the work folder has another file there: {}. Move that one \
+             away to have yours copied the next time.",
+            names(folder.path(), &others)
+        )
     });
     let left = (!given.left.is_empty()).then(|| {
         format!(
