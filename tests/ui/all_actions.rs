@@ -1187,6 +1187,10 @@ fn it_finds_what_people_call_differently() {
     for (typed, keys) in [
         ("sign in", ":connect"),
         ("transition", "m"),
+        ("assign", "e"),
+        ("label", "e"),
+        ("points", "e"),
+        ("priority", "e"),
         ("preferences", ":connect"),
         ("config", ":connect"),
         ("token", ":connect"),
@@ -1204,7 +1208,6 @@ fn it_finds_what_people_call_differently() {
         ("push", ":pr"),
         ("url", "o"),
         ("status", "m"),
-        ("priority", "J"),
         ("reorder", "J"),
         ("blocked", "W"),
         ("silence", "Q"),

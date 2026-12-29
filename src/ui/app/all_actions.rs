@@ -419,9 +419,13 @@ fn other_words(cmd: Cmd) -> &'static [&'static str] {
         ],
         Cmd::Status => &["Change the status", "Transition"],
         Cmd::Shell => &["Bash"],
-        Cmd::RankUp | Cmd::RankDown => &["Priority", "Reorder"],
+        Cmd::RankUp | Cmd::RankDown => &["Reorder"],
         Cmd::Approve => &["Give a review"],
         Cmd::Rerun => &["Resume", "Continue"],
+        // What stands in its form.
+        Cmd::Edit => &[
+            "Assign", "Assignee", "Labels", "Priority", "Points", "Estimate", "Rename",
+        ],
         Cmd::Undo => &["Revert"],
         Cmd::Why => &["Blocked", "Waiting"],
         Cmd::Browser => &["URL", "Web page"],
