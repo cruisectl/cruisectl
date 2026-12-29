@@ -129,7 +129,7 @@ fn an_answer_without_tokens_leaves_them_unknown() {
 
     let end = end(&format!("{start}\n{answer}\n"), 1);
 
-    assert_eq!(used(&end), (Some(1), None, None));
+    assert_eq!(used(&end), (None, None, None));
 }
 
 /// Whoever ends a step early still has paid for its answers. Each comes in several lines.
