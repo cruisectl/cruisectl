@@ -219,8 +219,13 @@ impl Planned {
         }
     }
 
-    /// The check of this criterion. The targets are those of [`Point::beside`].
-    pub(super) fn beside(&self, criterion: &CriterionId, targets: &[&Target]) -> Option<SeenCheck> {
+    /// The check of this criterion of a work. The targets are those of [`Point::beside`].
+    pub(super) fn beside(
+        &self,
+        work: &Work,
+        criterion: &CriterionId,
+        targets: &[&Target],
+    ) -> Option<SeenCheck> {
         let Self::List(list) = self else {
             return None;
         };
@@ -228,13 +233,14 @@ impl Planned {
         let point = points.find(|point| point.id() == *criterion)?;
         let check = point.beside(targets);
         let is_left = matches!(check, SeenCheck::Missing | SeenCheck::Open);
-        (!is_left || !is_small(list)).then_some(check)
+        (!is_left || !is_small(work, list)).then_some(check)
     }
 }
 
-/// Whether nobody settles anything about this story.
-pub(super) fn is_small(list: &Agreed) -> bool {
-    list.points().len() < FEWEST
+/// Whether nobody settles anything about this work. The criteria of a tidy-up are ours, and no
+/// check can show each of them.
+pub(super) fn is_small(work: &Work, list: &Agreed) -> bool {
+    work.is_tidy_up() || list.points().len() < FEWEST
 }
 
 /// The end of a step that is about the checks, with what is left to do about them, and the
@@ -270,7 +276,7 @@ pub(super) async fn settled(
                 Some(about) => about.put_into(list),
                 None => list,
             };
-            if is_small(&list) {
+            if is_small(work, &list) {
                 (ChecksLeft::Nothing, (!is_new).then_some(list))
             } else {
                 (ChecksLeft::of(&list), Some(list))
@@ -338,17 +344,17 @@ impl Words {
     async fn add_agreed(
         &self,
         briefing: &mut Briefing,
-        work: WorkId,
+        work: &Work,
         criteria: &[String],
         is_first: bool,
     ) -> Result<(), NoJob> {
-        let Some(list) = self.kept_checks(work).await?.list() else {
+        let Some(list) = self.kept_checks(work.id).await?.list() else {
             let what = "how the criteria will be checked, which can't be read any more";
             briefing.left_out.push(what.into());
             return Ok(());
         };
         let list = list.for_story(criteria);
-        if is_first && !is_small(&list) && list.left() != Left::Nothing {
+        if is_first && !is_small(work, &list) && list.left() != Left::Nothing {
             return Err(NoJob::Checks(AboutChecks::nothing(&list)));
         }
         let settled = |point: &Point| point.settled().map(told_way);
@@ -375,7 +381,7 @@ impl Words {
         let nothing = (Checks::NotAsked, None);
         if record.step != Step::Plan {
             let is_first = record.step == Step::Build && !(has_begun && is_built(saved, record));
-            self.add_agreed(briefing, saved.work.id, criteria, is_first)
+            self.add_agreed(briefing, &saved.work, criteria, is_first)
                 .await?;
             return Ok(nothing);
         }
@@ -383,7 +389,7 @@ impl Words {
             return Ok(nothing);
         };
         let list = list.for_story(criteria);
-        if is_small(&list) || list.left() != Left::Check {
+        if is_small(&saved.work, &list) || list.left() != Left::Check {
             return Ok(nothing);
         }
         let checks = match record.attempt.cmp(&TRIES) {

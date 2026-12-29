@@ -18,6 +18,7 @@ use crate::domain::noticed::{Claims, StepNoticed};
 use crate::domain::numbers::WorkRecord;
 use crate::domain::pr_text::Places;
 use crate::domain::proof::{CriterionId, HeadTests, Proposal};
+use crate::domain::tidy_up::TidyChange;
 use crate::domain::weakened::{Agreed, FilePair, Text, WeakChange};
 use crate::domain::work::{
     AgreedLoss, Answer, Facts, GivenBack, LeftOut, LoopLimits, LoopRules, LostFile, LostInMerge,
@@ -394,6 +395,10 @@ pub trait Folders: Send + Sync {
     /// if the branch has another one by now.
     async fn inspect(&self, work: &WorkPlace, commit: &Sha) -> Result<Vec<WeakChange>, Failure>;
 
+    /// Whether all that the branch has changed up to this commit is only a small tidy-up. Fails
+    /// like [`Folders::inspect`].
+    async fn judge_tidy_up(&self, work: &WorkPlace, commit: &Sha) -> Result<TidyChange, Failure>;
+
     /// Pushes this commit, and never over one that somebody else has pushed. Fails if a login
     /// of the agents would get to GitHub with it, also in an earlier commit.
     async fn push(&self, work: &WorkPlace, commit: &Sha) -> Result<(), Failure>;
@@ -421,6 +426,8 @@ pub enum Reading {
     },
     /// What it says about the checks of the plan.
     Checks(AboutChecks),
+    /// Nothing is worth tidying up, and why.
+    NothingToTidy(String),
     Built(Built),
     /// The writer was only asked about the words of the pull request. With the new ones, if it
     /// has any.
