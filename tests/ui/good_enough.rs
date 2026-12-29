@@ -132,7 +132,8 @@ fn words_that_have_just_come_can_not_be_sent_away_unread() {
     };
     let ctrl_s = KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL);
     for key in [ctrl_s, KeyCode::Enter.into()] {
-        for (mut ui, page) in [first(), other()] {
+        for is_first in [true, false] {
+            let (mut ui, page) = if is_first { first() } else { other() };
             ui.key(KeyCode::Tab);
             ui.buffer_at(after(5_000));
             assert_eq!(asked_for(&ui.app.on_key(key, after(6_000))), []);
