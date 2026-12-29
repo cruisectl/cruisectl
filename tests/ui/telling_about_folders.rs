@@ -123,7 +123,7 @@ fn a_folder_that_cannot_be_read_says_why() {
     let answer = Err("The work folder can't be read.".into());
     ui.app.on_message(ToUi::Look { ask, at, answer });
     assert!(ui.shows("The work folder can't be read."), "{}", ui.text());
-    assert!(!ui.shows("You have no notes here"), "{}", ui.text());
+    assert!(!ui.shows("You have no notes"), "{}", ui.text());
     assert_eq!(ui.ctrl('s'), []);
 }
 
@@ -144,7 +144,8 @@ fn another_branch_has_its_own_notes() {
     let effects = ui.app.on_tick(later);
     assert_eq!(draft_ask(&effects).1, DraftRequest::Read(of));
     has_notes(&mut ui, &effects, None);
-    assert!(ui.shows("You have no notes here"), "{}", ui.text());
+    let why = "You have no notes on the branch that this agent is on now.";
+    assert!(ui.shows(why), "{}", ui.text());
 }
 
 #[test]
