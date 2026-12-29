@@ -20,6 +20,7 @@ mod mouse;
 mod need_round;
 mod notes;
 mod overview;
+mod own_review;
 pub(super) mod pager;
 mod picking;
 mod prepared;
@@ -318,7 +319,7 @@ impl Detail {
             Cmd::OnlyNew => self.turn_new(s),
             _ => {
                 if matches!(cmd, Cmd::NextMatch | Cmd::PreviousMatch) {
-                    self.unfold_all();
+                    self.unfold_all(&subject);
                 }
                 self.move_in_text(cmd, &subject);
             }
@@ -450,12 +451,12 @@ impl Detail {
         let before = self.before_search.get_or_insert(self.pagers[index].clone());
         self.pagers[index] = before.clone();
         self.search = text.into();
-        if !text.is_empty() {
-            self.unfold_all();
-        }
         let Some(subject) = Subject::find(&self.item, s) else {
             return;
         };
+        if !text.is_empty() {
+            self.unfold_all(&subject);
+        }
         let doc = self.doc(&subject);
         let at = self.pagers[index].index(&doc);
         let rows = search::starts(&self.prepared.matches(&doc, text));

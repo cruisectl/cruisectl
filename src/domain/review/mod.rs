@@ -290,7 +290,7 @@ impl AiFinding {
     }
 
     /// Whether it still speaks against the change.
-    fn stands(&self) -> bool {
+    pub fn stands(&self) -> bool {
         match (&self.decision, &self.state) {
             (Some(Decision::Rejects(_)), _) | (_, FindingState::Gone { .. }) => false,
             (None, FindingState::Rejected { reply, .. }) => *reply != Reply::Agrees,

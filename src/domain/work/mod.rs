@@ -124,8 +124,8 @@ pub use order_text::{
 };
 pub use own_words::OwnWords;
 pub use page::{
-    CLOSED_SOCKETS, HowEnded, NoteEnd, PastEnd, PastStep, SeenNote, SeenPlan, SeenTests, TestsEnd,
-    Tried, WorkPage,
+    CLOSED_SOCKETS, HowEnded, NoteEnd, PastEnd, PastStep, SeenFinding, SeenNote, SeenPlan,
+    SeenReview, SeenTests, TestsEnd, Tried, WorkPage,
 };
 pub use pick::{MOST_PICKED, NotPicked, Picked};
 pub(super) use points::each_once;
