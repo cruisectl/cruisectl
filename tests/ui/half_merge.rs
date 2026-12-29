@@ -263,7 +263,12 @@ fn nobody_looks_while_an_agent_works() {
         work.phase = Phase::Dropped;
         work.has_begun = false;
     });
-    for s in [running, not_begun] {
+    // It has no work folders.
+    let demo = Snapshot {
+        demo: true,
+        ..one(over)
+    };
+    for s in [running, not_begun, demo] {
         let mut ui = open_work(s, red_page());
         let next = ui.looks_for(now()).map(|(_, at)| at);
         assert!(!matches!(next, Some(Subject::HalfMerge(_))), "{next:?}");
@@ -380,6 +385,18 @@ fn what_is_still_open_comes_before_the_yes() {
     answer(&mut ui, ask, Ok(MergeEnded::Forgotten(forgotten)));
     assert_says(&ui, "The merge counts as sorted out.");
     assert_reads_again(&mut ui);
+}
+
+/// The engine may take a while, and nobody has to wait on the page.
+#[test]
+fn the_question_also_comes_once_the_page_is_closed() {
+    let mut ui = page(MergeStage::InConflict);
+    let (ask, ..) = end(&ui.keys("a"));
+    ui.key(KeyCode::Esc);
+    answer(&mut ui, ask, Ok(asks("one")));
+    assert!(ui.shows("Count the merge in feat/PAY-155"), "{}", ui.text());
+    let (_, _, how) = end(&ui.keys("y"));
+    assert_eq!(how, MergeEnd::Forget(Some(MergeMark("one".into()))));
 }
 
 #[test]
