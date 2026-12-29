@@ -309,6 +309,41 @@ fn without_story() -> SavedWork {
     }
 }
 
+/// One that asks, since the user has a say in it, and one that was dropped instead.
+fn tidy_ups() -> [SavedWork; 2] {
+    let work = |number, phase, hold, tidying| SavedWork {
+        work: Work {
+            phase,
+            hold,
+            tidying,
+            story: without_story().work.story,
+            ..queued(number)
+        },
+        ..without_story()
+    };
+    let asks = Tidying {
+        has_say: true,
+        is_wanted: true,
+        less: TakeLess::Due,
+        may_be_on_github: true,
+        dropped_for: None,
+    };
+    let dropped = Tidying {
+        less: TakeLess::Done,
+        dropped_for: Some(no_tidy_up()),
+        ..Tidying::default()
+    };
+    let inspect = Phase::Doing(Step::Inspect);
+    [
+        work(501, inspect, Some(no_tidy_up()), asks),
+        work(502, Phase::Dropped, None, dropped),
+    ]
+}
+
+fn no_tidy_up() -> Hold {
+    Hold::Needs(Need::NoTidyUp("a test is changed: a.rs".into()))
+}
+
 fn with_known_secrets() -> SavedWork {
     SavedWork {
         work: queued(405),
@@ -471,8 +506,13 @@ fn has_own_work(hold: &Hold) -> bool {
         is_about_lost,
         is_about_conflicts,
         is_about_story,
+        is_about_tidying,
     ];
     kinds.iter().any(|is_one| is_one(hold))
+}
+
+fn is_about_tidying(hold: &Hold) -> bool {
+    matches!(hold, Hold::Needs(Need::NoTidyUp(_)))
 }
 
 /// GitHub never said whether there are conflicts.
@@ -672,7 +712,7 @@ pub fn saved_works() -> Vec<SavedWork> {
     // Those of an earlier version keep their place.
     let works = works.chain(works_with_title());
     let works = works.chain(works_with_check());
-    let last = [
+    let last = vec![
         without_copilot(about_copilot),
         from_the_form(),
         with_picked_comment(),
@@ -693,7 +733,7 @@ pub fn saved_works() -> Vec<SavedWork> {
         },
         ..saved
     });
-    works.chain(newest_works()).collect()
+    works.chain(newest_works()).chain(tidy_ups()).collect()
 }
 
 fn newest_works() -> [SavedWork; 5] {
@@ -880,6 +920,17 @@ pub fn step_lines() -> Vec<StepLine> {
     let later = ended_checks().into_iter().chain(copilot_ends());
     let later = later.chain([told_fix()]).chain(ends_about_checks());
     let later = later.chain([lacks(), noted_fix(), told_setup(), without()]);
+    let later = later.chain([
+        (
+            Step::Plan,
+            Yield::NothingToTidy("Each file is short".into()),
+        ),
+        (Step::Inspect, Yield::TooMuchTidied),
+        (
+            Step::Inspect,
+            Yield::NoTidyUp("a test is changed: a.rs".into()),
+        ),
+    ]);
     let later = later.map(|(step, result)| done(step, result));
     let lines = steps
         .into_iter()

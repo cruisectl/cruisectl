@@ -41,6 +41,8 @@ pub(super) enum Purpose {
     Replies,
     /// How to split a change that is too big.
     Split,
+    /// Sentences about what the user did.
+    Report,
 }
 
 impl Purpose {
@@ -123,6 +125,18 @@ impl Purpose {
                      cruisectl leaves out tokens and files that look like a key or a login, but \
                      it doesn't recognize every password. Only you see the proposal. A yes \
                      counts for all repos that let {name} see their code.{cost}"
+                )
+            }
+            Self::Report => {
+                let cost = cost("time");
+                format!(
+                    "May {name} turn your reports into sentences? It gets the page that you ask \
+                     about: the keys and titles of stories, the titles of commits and pull \
+                     requests with the names of their repos, the names of statuses and \
+                     environments, and which agent did what. It gets no hours, no code and no \
+                     comments, and of a page for a client only what the client may see. \
+                     cruisectl leaves out tokens, but it doesn't recognize every password. Only \
+                     you see the text until you give it to somebody.{cost}"
                 )
             }
         }
@@ -381,6 +395,7 @@ mod tests {
             Purpose::Improve,
             Purpose::Hints,
             Purpose::Replies,
+            Purpose::Report,
         ] {
             let question =
                 |is_here| purpose.question(StoryService::Jira, ("OpenCode", "PAY"), is_here);

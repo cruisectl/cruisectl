@@ -70,6 +70,7 @@ impl App {
                 | StoryAnswer::NeedsChecks { .. }
                 | StoryAnswer::Improved { .. }
                 | StoryAnswer::Ideas(_)
+                | StoryAnswer::Told(_)
                 | StoryAnswer::AiEnded(_)),
                 _,
             ) => self.on_ai_answer(ai, answer),
@@ -369,6 +370,7 @@ fn asks_about_story(answer: &StoryAnswer, ai: Option<&Request>) -> bool {
         StoryAnswer::WouldLose { .. }
         | StoryAnswer::HasChanged { .. }
         | StoryAnswer::NeedsChecks { .. }
+        | StoryAnswer::Told(_)
         | StoryAnswer::Improved { .. } => true,
         StoryAnswer::NeedsAiConsent { .. } => ai.is_some_and(Request::is_about_story),
         _ => false,
