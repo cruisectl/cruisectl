@@ -22,10 +22,10 @@ use super::passed::without_codes;
 use super::refusal::Refusal;
 use super::watch::{Limit, Watch};
 use super::words::Words;
-use super::{AgentEnd, AgentPlace, Sign, StepJob, StepRunner};
+use super::{AgentEnd, AgentPlace, Sign, StepJob, StepRunner, Tell};
 use crate::ai;
 use crate::ai::local::OLLAMA_PORT;
-use crate::domain::work::{LimitKind, StepEnd, WorkId};
+use crate::domain::work::{Act, AgentNow, LimitKind, StepEnd, WorkId};
 use crate::pty::{Launch, Limits, Piped, Size, StartError, start_piped};
 
 /// Starts a program, or says why not.
@@ -176,6 +176,7 @@ impl StepRunner for Runner {
         place: &AgentPlace,
         job: StepJob,
         stop: CancellationToken,
+        tell: Tell<'_>,
     ) -> AgentEnd {
         if stop.is_cancelled() {
             return AgentEnd::only(StepEnd::Stopped);
@@ -197,16 +198,30 @@ impl StepRunner for Runner {
         // The program did something else than we asked for, or enough.
         let mut is_over = false;
         let stop_all = stop.child_token();
+        let mut waits = false;
         let following = follow(&piped, &mut watch, &stop_all, |piece, watch| {
+            let mut is_new = false;
             for line in lines.take(piece) {
                 watch.heard();
+                waits = false;
                 for sign in program.read(&line) {
                     match sign {
                         Sign::Strange(_) | Sign::Over => is_over = true,
-                        Sign::Retry { at: Some(at) } => watch.waits_until(at),
+                        Sign::Retry { at } => {
+                            waits = true;
+                            if let Some(at) = at {
+                                watch.waits_until(at);
+                            }
+                        }
                         _ => {}
                     }
                 }
+                is_new = true;
+            }
+            if is_new {
+                let now = program.now();
+                let act = if waits { Some(Act::Waits) } else { now.act };
+                tell(AgentNow { act, ..now });
             }
             !is_over
         });

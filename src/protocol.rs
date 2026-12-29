@@ -18,7 +18,7 @@ pub use terminal::{HISTORY_PAGE, Input, MAX_INPUT, Signal};
 use crate::cli::Service;
 use crate::domain::put_aside::{AsideDeletion, AsideId, AsideMark, PutBack};
 use crate::domain::repo_check::RepoRequest;
-use crate::domain::work::{Noted, WorkRequest};
+use crate::domain::work::{Noted, Running, WorkId, WorkRequest};
 use crate::domain::{
     Action, AgentAnswer, AgentRequest, Ages, Cause, Choice, Consent, Content, Deed, DeedId, Errand,
     FieldAsk, FileWish, FoundFile, ItemRef, JiraAccount, LineRemark, MadeItem, Notice, PostAnswer,
@@ -345,6 +345,9 @@ pub enum ToUi {
     /// The services answered at these times, and nothing else changed since the last
     /// snapshot.
     Synced(Ages),
+    /// The steps that run now, with how far they are. Nothing else changed since the last
+    /// snapshot.
+    Running(Vec<(WorkId, Running)>),
     Outcome {
         id: u64,
         outcome: ActionOutcome,

@@ -5,7 +5,16 @@ use super::*;
 use crate::agent::PriceOf;
 use crate::agent::samples::{done, ended};
 use crate::ai::Program;
+use crate::domain::work::{Act, AgentNow, Deed};
 use crate::engine::works::outside::{Built, NoJob};
+
+/// What each agent tells of its work, right after its start.
+pub const AT_WORK: AgentNow = AgentNow {
+    act: Some(Act::Does(Deed::Run)),
+    turns: Some(2),
+    tokens: None,
+    micro_dollars: None,
+};
 
 #[async_trait]
 impl StepRunner for World {
@@ -20,6 +29,7 @@ impl StepRunner for World {
         place: &AgentPlace,
         job: StepJob,
         stop: CancellationToken,
+        tell: Tell<'_>,
     ) -> AgentEnd {
         self.point().await;
         let step = job.instructions.clone();
@@ -40,6 +50,7 @@ impl StepRunner for World {
             let why = "there is no such model".into();
             return AgentEnd::only(StepEnd::Failed { why, again: false });
         }
+        tell(AT_WORK);
         let is_endless = self.truth().plan.is_endless;
         tokio::select! {
             () = sleep(LONG), if !is_endless => {}

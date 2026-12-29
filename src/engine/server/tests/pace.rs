@@ -3,6 +3,9 @@
 use jiff::SignedDuration;
 
 use super::*;
+use crate::domain::fixtures::work;
+use crate::domain::samples::running;
+use crate::domain::work::{Phase, Step};
 use crate::domain::{IssueId, Pause};
 use crate::jira::refused;
 use crate::ports::LoginProblem;
@@ -251,6 +254,44 @@ async fn without_news_a_client_only_hears_of_the_age() {
         assert_eq!(syncing.now().synced_at, Some(at), "for the next client");
     }
     assert_eq!(syncing.now().revision, shown.revision);
+}
+
+/// An agent tells something all the time, and the snapshot is large.
+#[tokio::test(start_paused = true)]
+async fn how_far_a_step_is_comes_alone() {
+    let setup = Setup::synced().await;
+    let engine = &setup.server.engine;
+    let id = work("PAY-1", Phase::Doing(Step::Build), 1).id;
+    engine.change(|state| {
+        state.works = Some(vec![work("PAY-1", Phase::Doing(Step::Build), 1)]);
+    });
+    let (mut client, _served) = setup.connect(1 << 20).await;
+    let shown = loop {
+        if let Some(ToUi::Snapshot(shown)) = read(&mut client).await {
+            break shown;
+        }
+    };
+    let (_, running) = running()[0];
+
+    engine.publish_running(vec![(id, running)]);
+
+    let message = read(&mut client).await;
+    let Some(ToUi::Running(told)) = message else {
+        panic!("unexpected: {message:?}");
+    };
+    assert_eq!(told, [(id, running)]);
+    let now = engine.subscribe().borrow().clone();
+    assert_eq!(now.revision, shown.revision);
+    let for_the_next = now.works.as_ref().expect("works")[0].running;
+    assert_eq!(for_the_next, Some(running));
+
+    // Also with the next change of anything else.
+    engine.change(|_| {});
+    let message = read(&mut client).await;
+    let Some(ToUi::Snapshot(next)) = message else {
+        panic!("unexpected: {message:?}");
+    };
+    assert_eq!(next.works.expect("works")[0].running, Some(running));
 }
 
 /// It gets the age and the news at once, and the news is newer.

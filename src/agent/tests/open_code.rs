@@ -494,7 +494,10 @@ async fn a_stop_before_the_start_ends_everything() {
     );
     let stop = CancellationToken::new();
     let place = stage.0.place();
-    let running = stage.0.runner.run(&WORK, &place, open_job(), stop.clone());
+    let running = stage
+        .0
+        .runner
+        .run(&WORK, &place, open_job(), stop.clone(), &|_| {});
     let stopping = async {
         wait_until(|| stage.0.fake.temp.join("here").exists()).await;
         stop.cancel();
@@ -681,7 +684,10 @@ async fn nothing_is_asked_after_a_stop() {
     });
     let stop = CancellationToken::new();
     let place = stage.0.place();
-    let running = stage.0.runner.run(&WORK, &place, open_job(), stop.clone());
+    let running = stage
+        .0
+        .runner
+        .run(&WORK, &place, open_job(), stop.clone(), &|_| {});
     let stopping = async {
         wait_until(|| stage.0.fake.temp.join("here").exists()).await;
         stop.cancel();

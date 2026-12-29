@@ -38,6 +38,7 @@ mod record_tests;
 mod review_tests;
 mod reviewed_tests;
 mod reword_tests;
+mod running_tests;
 mod saving_tests;
 mod seen_notes_tests;
 mod settle_tests;
@@ -70,7 +71,7 @@ use self::world::*;
 use super::outside::Written;
 use super::*;
 use crate::agent::{
-    AgentEnd, AgentPlace, Rights, StepJob, StepLimits, StepRunner, TestEnd, TestStop,
+    AgentEnd, AgentPlace, Rights, StepJob, StepLimits, StepRunner, Tell, TestEnd, TestStop,
 };
 use crate::ai;
 use crate::domain::fixtures;

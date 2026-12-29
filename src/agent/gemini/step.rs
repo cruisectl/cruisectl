@@ -11,11 +11,12 @@ use super::fault::Fault;
 use super::settings::tools;
 use super::{NAME, failed};
 use crate::agent::answer;
+use crate::agent::doing::Doing;
 use crate::agent::lines::MOST_LINE;
 use crate::agent::program::Program;
 use crate::agent::words::{Words, identifier, name};
 use crate::agent::{AgentEnd, PriceOf, Sign, StepJob};
-use crate::domain::work::{LimitKind, Spent, StepEnd, Yield};
+use crate::domain::work::{AgentNow, LimitKind, Spent, StepEnd, Yield};
 
 /// More would help nobody.
 const MOST_REFUSED: usize = 50;
@@ -56,6 +57,7 @@ pub(crate) struct Gemini {
     is_answered: bool,
     /// The tools that still run, by their ID.
     begun: HashMap<String, String>,
+    doing: Doing,
     state: State,
     /// How it runs in another way than we asked for.
     strange: Option<String>,
@@ -83,6 +85,7 @@ impl Gemini {
             turns: 0,
             is_answered: true,
             begun: HashMap::new(),
+            doing: Doing::default(),
             state: State::Open,
             strange: None,
             fault: None,
@@ -141,6 +144,7 @@ impl Gemini {
         let tool = event["tool_name"].as_str().unwrap_or_default();
         let id = event["tool_id"].as_str().unwrap_or_default();
         self.begun.insert(id.into(), tool.into());
+        self.doing.begin(id, tool);
         signs.push(Sign::Tool(name(tool)));
         signs
     }
@@ -148,6 +152,7 @@ impl Gemini {
     fn finish(&mut self, event: &Value) -> Sign {
         self.is_answered = true;
         let id = event["tool_id"].as_str().unwrap_or_default();
+        self.doing.end(id);
         // Its start was in a line that nobody could read, such as one with a large file.
         let Some(tool) = self.begun.remove(id) else {
             return Sign::Alive;
@@ -248,8 +253,10 @@ impl Program for Gemini {
             self.state = State::Unreadable;
             self.pieces.clear();
             self.last_text = None;
+            self.doing.end_all();
             return vec![Sign::Alive];
         };
+        self.doing.goes_on();
         match event["type"].as_str().unwrap_or_default() {
             "init" => self.is_unread = false,
             // It repeats the task first.
@@ -269,6 +276,14 @@ impl Program for Gemini {
             _ => {}
         }
         vec![Sign::Alive]
+    }
+
+    fn now(&self) -> AgentNow {
+        AgentNow {
+            act: self.doing.act(),
+            turns: (self.turns > 0).then_some(self.turns),
+            ..AgentNow::default()
+        }
     }
 
     fn end(&self, code: Option<i32>, took: Duration) -> AgentEnd {

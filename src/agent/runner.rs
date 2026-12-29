@@ -8,7 +8,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::{AgentEnd, StepJob};
 use crate::ai::Program;
-use crate::domain::work::WorkId;
+use crate::domain::work::{AgentNow, WorkId};
 use crate::git::AgentGit;
 use crate::pty::{AgentHome, Limits, Network};
 
@@ -96,6 +96,9 @@ impl AgentPlace {
     }
 }
 
+/// Hears what an agent does while it runs.
+pub type Tell<'a> = &'a (dyn Fn(AgentNow) + Send + Sync);
+
 /// Runs an agent for one step.
 #[async_trait]
 pub trait StepRunner: Send + Sync {
@@ -106,12 +109,13 @@ pub trait StepRunner: Send + Sync {
     }
 
     /// Ends only when nothing of the agent runs any more, also after `stop`. What it says never
-    /// has its login in it.
+    /// has its login in it. `tell` hears each time that the program tells something.
     async fn run(
         &self,
         work: &WorkId,
         place: &AgentPlace,
         job: StepJob,
         stop: CancellationToken,
+        tell: Tell<'_>,
     ) -> AgentEnd;
 }

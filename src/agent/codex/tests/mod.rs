@@ -14,7 +14,7 @@ use crate::agent::program::Program as _;
 use crate::agent::samples::job;
 use crate::agent::{AgentEnd, AgentPlace, Rights, Sign, StepJob};
 use crate::ai::Program;
-use crate::domain::work::{LimitKind, Spent, StepEnd, Yield};
+use crate::domain::work::{Act, AgentNow, Deed, LimitKind, Spent, StepEnd, Yield};
 use crate::git::{AgentGit, LeftBehind};
 use crate::pty::AgentHome;
 
@@ -652,4 +652,29 @@ fn odd_events_are_no_end() {
             assert!(!matches!(end.end, StepEnd::Done(_)), "{event}");
         }
     }
+}
+
+#[test]
+fn it_tells_what_it_does_while_it_runs() {
+    let mut program = Codex::new(&writer(), &place());
+    assert_eq!(program.now(), AgentNow::default());
+    let now = BUILD.lines().map(|line| {
+        program.read(line.as_bytes());
+        let now = program.now();
+        assert_eq!((now.tokens, now.micro_dollars), (None, None));
+        (now.act.expect("it has begun"), now.turns)
+    });
+    let now: Vec<_> = now.collect();
+
+    let expected = [
+        (Act::Thinks, None),
+        (Act::Thinks, None),
+        (Act::Does(Deed::Run), Some(1)),
+        (Act::Thinks, Some(1)),
+        (Act::Does(Deed::Change), Some(2)),
+        (Act::Thinks, Some(2)),
+        (Act::Thinks, Some(2)),
+        (Act::Thinks, Some(2)),
+    ];
+    assert_eq!(now, expected);
 }

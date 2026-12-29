@@ -8,7 +8,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::drive::Mail;
 use super::outside::{Outside, Settings};
-use crate::domain::work::{LoopRules, Phase, Work, WorkId, WorkPlace};
+use crate::domain::work::{AgentNow, LoopRules, Phase, Running, Step, Work, WorkId, WorkPlace};
 use crate::store::{LostWork, SavedWork};
 
 /// So many works may look up at once what became of their steps after a start.
@@ -24,6 +24,20 @@ pub struct WorkState {
     /// Whether a step runs or is being looked up. While it does, nobody else may
     /// use the folder.
     pub is_busy: bool,
+}
+
+/// A step that runs. It counts as ended once this is gone.
+pub(super) struct Runs {
+    hub: Arc<Hub>,
+    work: WorkId,
+}
+
+impl Drop for Runs {
+    fn drop(&mut self) {
+        let work = self.work;
+        let is_other = |(id, _): &(WorkId, Running)| *id != work;
+        self.hub.running.send_modify(|all| all.retain(is_other));
+    }
 }
 
 struct Entry {
@@ -46,6 +60,9 @@ pub(super) struct Hub {
     pub closing: CancellationToken,
     /// Its number says nothing but that something is new.
     pub changed: watch::Sender<u64>,
+    /// The steps that run. They have a sign of their own, since their agents tell something all
+    /// the time.
+    pub running: watch::Sender<Vec<(WorkId, Running)>>,
     settings: Mutex<Settings>,
     shelf: Mutex<Shelf>,
     /// Whoever loads or adds works or changes the queue has to be alone.
@@ -84,6 +101,7 @@ impl Hub {
             looks: Semaphore::new(LOOKS_AT_ONCE),
             closing: CancellationToken::new(),
             changed: watch::Sender::new(0),
+            running: watch::Sender::default(),
             settings: Mutex::new(settings),
             shelf: Mutex::default(),
             entrance: TurnMutex::default(),
@@ -108,6 +126,52 @@ impl Hub {
     fn has_changed(&self) {
         self.changed
             .send_modify(|number| *number = number.wrapping_add(1));
+    }
+
+    /// A step of this work begins now.
+    pub fn runs(self: &Arc<Self>, work: WorkId, step: Step) -> Runs {
+        let running = Running {
+            step,
+            began: self.outside.clock.now(),
+            limit: None,
+            heard: None,
+            agent: AgentNow::default(),
+        };
+        self.running.send_modify(|all| {
+            all.retain(|(id, _)| *id != work);
+            all.push((work, running));
+        });
+        let hub = Arc::clone(self);
+        Runs { hub, work }
+    }
+
+    /// Its agent begins now, and may take so many seconds.
+    pub fn agent_begins(&self, work: WorkId, limit: u64) {
+        let now = self.outside.clock.now();
+        self.change_running(work, |running| {
+            *running = Running {
+                step: running.step,
+                began: now,
+                limit: Some(limit),
+                heard: None,
+                agent: AgentNow::default(),
+            };
+        });
+    }
+
+    pub fn agent_told(&self, work: WorkId, agent: AgentNow) {
+        let now = self.outside.clock.now();
+        self.change_running(work, |running| {
+            running.heard = Some(now);
+            running.agent = agent;
+        });
+    }
+
+    fn change_running(&self, work: WorkId, change: impl FnOnce(&mut Running)) {
+        self.running.send_if_modified(|all| {
+            let its = all.iter_mut().find(|(id, _)| *id == work);
+            its.map(|(_, running)| change(running)).is_some()
+        });
     }
 
     pub fn put(&self, saved: SavedWork, mail: UnboundedSender<Mail>) {
