@@ -129,6 +129,8 @@ impl App {
         closed.extend(self.detail.take());
         self.way.seen_needs.clear();
         self.open_last_story();
+        // The pane of a story can close with it, and the way forward begins where that leads.
+        self.follow_story();
         self.has_closed(&was, closed);
     }
 

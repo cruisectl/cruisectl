@@ -8,7 +8,7 @@ use cruisectl::ui::keymap::KeyMap;
 
 use super::accounts;
 use super::clicks::without;
-use super::detail_support::{open_tab, show, title_of_page};
+use super::detail_support::{open_tab, session_in, show, title_of_page};
 use super::split_support::{LARGE, Split};
 use super::support::*;
 use super::way_back::{first, follow, read};
@@ -381,6 +381,47 @@ fn a_story_beside_the_agents_opens_again() {
     assert_ne!(ui.lines()[..28], before);
     forward(&mut ui);
     assert_eq!(ui.lines()[..28], before);
+}
+
+/// How many panes show a story.
+fn stories(split: &Split) -> usize {
+    split.ui.places_of("1 Overview").len()
+}
+
+/// Its pane closes with it, so the way forward begins in the list beside.
+#[test]
+fn a_story_in_a_pane_beside_the_list_opens_again() {
+    // Without a terminal, all there is of an agent is its recorded output in the story.
+    for has_terminal in [true, false] {
+        for is_escape in [true, false] {
+            let mut split = Split::new(LARGE);
+            split.keys("/PAY-151");
+            split.key(KeyCode::Enter);
+            if has_terminal {
+                split.window("v");
+                split.keys("gs");
+            } else {
+                split.without_terminal = vec![session_in(&mut snapshot(), 151).id];
+                split.window("v");
+            }
+            let case = format!("terminal: {has_terminal}, Esc: {is_escape}");
+            assert_eq!((split.lists(), stories(&split)), (1, 1), "{case}");
+
+            if is_escape {
+                split.key(ESC);
+            } else {
+                split.ctrl('o');
+            }
+            assert_eq!((split.lists(), stories(&split)), (1, 0), "{case}");
+            forward(&mut split.ui);
+            split.tick();
+            let text = split.ui.text();
+            assert_eq!(stories(&split), 1, "{case}\n{text}");
+            assert!(!text.contains(NOTHING_AHEAD), "{case}\n{text}");
+            split.key(ESC);
+            assert_eq!((split.lists(), stories(&split)), (1, 0), "{case}");
+        }
+    }
 }
 
 #[test]
