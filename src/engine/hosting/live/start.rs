@@ -18,7 +18,7 @@ use crate::domain::work::{Conversation, Work, WorkId, WorkPlace};
 use crate::domain::{AgentAnswer, AgentKind, AgentStart, JiraAccount, SetupAnswer};
 use crate::engine::Engine;
 use crate::engine::hosting::Host;
-use crate::engine::hosting::folders::{AgreedSetup, NotOpen, Opening, repo_in};
+use crate::engine::hosting::folders::{AgreedSetup, LiveStart, NotOpen, Opening, repo_in};
 use crate::engine::sessions::NewSession;
 use crate::engine::works::{Book, Failure};
 use crate::pty::{Launch, Network};
@@ -150,9 +150,13 @@ impl Engine {
             agreed,
             answer,
         } = ready;
+        let start = match resumes {
+            None => LiveStart::New { fresh },
+            Some(_) => LiveStart::GoesOn,
+        };
         let conversation = job.conversation.id;
         let continues = job.continues_after_limit;
-        let mut opening = match live.folders.open(&work, fresh.as_deref()).await {
+        let mut opening = match live.folders.open(&work, &start).await {
             Ok(opening) => opening,
             // Only the form can ask.
             Err(NotOpen::NeedsFresh { why, .. }) if resumes.is_some() => {

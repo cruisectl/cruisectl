@@ -375,7 +375,7 @@ impl App {
             return help.draw(frame, area, self.theme, &self.hits);
         }
         if let (Some(detail), Some(view)) = (&self.detail, view) {
-            return detail.draw(frame, area, view, &self.switch_keys());
+            return detail.draw(frame, area, view, self.page_keys(true));
         }
         self.draw_page(frame, area, view);
     }

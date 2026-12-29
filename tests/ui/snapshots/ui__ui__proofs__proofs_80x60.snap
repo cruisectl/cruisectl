@@ -7,9 +7,19 @@ expression: ui.text()
  PAY-155  Cache customer lookup                                           To Do
  1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
 
-❯Waiting for
- claude        building the story   now
+❯Waiting for others
+ ● claude        building the story   now
 
+ ✓ Plan  ● Build  ○ Test  ○ Checks  ○ Your check  ○ Team  ○ Merge
+
+ Acceptance criteria  3 of 5 have a proof at 1a2b3c4
+ ✓ Part of a payment can be refunded   test "refunds_a_part"
+ ! Refunds work in every currency      disputed
+ ~ The customer gets a mail            not proven
+ ✗ Nobody can refund twice             not met
+ ✓ All pages still load                check "unit tests"
+
+ Facts
  Status        To Do
  Person        Alex (you)
  Points        3
@@ -18,7 +28,7 @@ expression: ui.text()
  Agent         claude   ● working   now   shop/billing-api
  Pull request  None yet
 
- Proof  3 of 5 criteria have a proof at 1a2b3c4
+ Proof
  ✗ Nobody can refund twice
    The reviewing agent says that it isn't met, and names the test
    "refunds_a_part" in src/refund.rs.
@@ -39,16 +49,6 @@ expression: ui.text()
 
  ✓ All pages still load
    The check "unit tests" passed.
-
-
-
-
-
-
-
-
-
-
 
 
 
