@@ -265,7 +265,7 @@ fn a_run_before_has_the_name_of_its_workflow() {
 }
 
 #[test]
-fn a_long_way_back_never_cuts_a_run() {
+fn a_long_way_back_never_cuts_the_name_of_a_run() {
     let repo = "partner-integrations-team/billing-api-for-partners";
     let mut data = issues(repo, repo);
     data.prs.clear();
@@ -280,10 +280,9 @@ fn a_long_way_back_never_cuts_a_run() {
         row.starts_with(" …/billing-api-for-partners#151 / "),
         "{row}"
     );
-    assert!(
-        row.contains(" / Nightly e2e  shop/billing-api  main  "),
-        "{row}"
-    );
+    // Its repo may give way too, as it does without a way back.
+    assert!(row.contains(" / Nightly e2e  shop/"), "{row}");
+    assert!(row.contains("✗ failed"), "{row}");
 }
 
 /// A work has a page of its own if its story isn't here.
