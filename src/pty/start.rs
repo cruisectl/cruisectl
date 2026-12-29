@@ -20,7 +20,7 @@ use super::helper::id_of;
 use super::leftovers::{self, VARIABLE};
 use super::memory::Group;
 use super::network::{Internet, Network, Open, Outside, WayOut};
-use super::places::{Places, Wanted};
+use super::places::{Places, SHORT_TEMP, Wanted};
 use super::program::{check_interpreter, find};
 use super::sandbox::{self, MOST_TIME, Sandbox};
 use super::starter::on_lasting_thread;
@@ -205,8 +205,7 @@ fn for_agent(
         let text = format!("{} is outside of its work folder.", folder.display());
         return Err(StartError::Unsafe(text));
     }
-    let temp = places.temp.as_deref().and_then(Path::to_str);
-    variables.push(("TMPDIR".into(), temp.unwrap_or("/tmp").into()));
+    variables.push(("TMPDIR".into(), SHORT_TEMP.into()));
     // The user may have set the same ones, for their own programs.
     let ours = agent_home.iter().flat_map(|home| home.variables.clone());
     for (name, value) in ours.chain(network.variables()) {
