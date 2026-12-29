@@ -55,7 +55,7 @@ use super::words::{CLEAR_SEARCH, CLEAR_SELECTION};
 use super::{View, words};
 use crate::domain::work::WorkView;
 use crate::domain::{
-    self, Closed, ItemRef, Pr, PrId, Session, Snapshot, StoryDetails, StoryKey, Unread,
+    self, Closed, ItemRef, Pr, PrId, ReviewDraft, Session, Snapshot, StoryDetails, StoryKey, Unread,
 };
 use crate::ui::Cmd;
 use crate::ui::app::Effect;
