@@ -39,6 +39,12 @@ enum AsideDeed {
     Delete(Option<AsideMark>),
 }
 
+impl AsideWish {
+    pub(super) fn deletes(&self) -> bool {
+        matches!(self.what, AsideDeed::Delete(_))
+    }
+}
+
 /// What the engine hasn't answered yet, with the numbers.
 #[derive(Debug, Default)]
 pub(super) struct AsideWishes(Vec<(u64, AsideWish)>);

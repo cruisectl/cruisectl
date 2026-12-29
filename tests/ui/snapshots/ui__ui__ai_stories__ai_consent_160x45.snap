@@ -41,9 +41,9 @@ expression: ui.text()
    to.
    If you logged in to a server of your own, your text goes there.
 
- ❯ No                                                                                   n
-   Yes                                                                                  y
+ ❯ Not now                                                                              n
+   Send to the AI                                                                       y
 
- Up Down Move   Enter Choose   Esc No
+ Up Down Move   Enter Choose   Esc Not now
 
                                                                                                                                                   AI is writing

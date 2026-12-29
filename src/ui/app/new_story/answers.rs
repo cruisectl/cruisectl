@@ -48,7 +48,8 @@ impl App {
                 self.ask_about_form(Question::story(&text, Yes::Agree));
             }
             (StoryAnswer::NeedsConfirmation(text), _) if is_awaited => {
-                self.ask_about_form(Question::story(&text, Yes::Confirm));
+                let edits = asked.edits.is_some();
+                self.ask_about_form(Question::story(&text, Yes::Confirm { edits }));
             }
             (StoryAnswer::NeedsConfirmation(text), What::Anyway(id)) => {
                 self.ask_later(Question::story(&text, Yes::CreateAnyway(id)));

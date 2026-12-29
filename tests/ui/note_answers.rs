@@ -216,7 +216,7 @@ fn a_note_is_left_after_a_yes_and_without_a_reason() {
     assert_eq!(asked_for(&ui.keys("n")), []);
     assert!(!ui.shows(question), "{}", ui.text());
     ui.keys("a");
-    let (number, request) = asked_once(&ui.click("Yes"));
+    let (number, request) = asked_once(&ui.click("y Leave it"));
     assert_eq!(request, decides(&notes[0], Some("")));
     ui.app
         .on_message(outcome(number, ActionOutcome::Done(String::new())));

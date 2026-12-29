@@ -668,6 +668,10 @@ impl SettleForm {
             }
             Point::Loss(_) => ("It's fine", "Put back"),
         };
+        let sure = |way| match way {
+            Way::Act => refuse,
+            Way::Leave => accept,
+        };
         let hints = match self.stage {
             _ if self.is_over => vec![
                 self.has_reason().then(|| ctrl("Ctrl+e", "Editor", 'e')),
@@ -689,7 +693,10 @@ impl SettleForm {
                 Some(ctrl("Ctrl+e", "Editor", 'e')),
                 Some(hint("Esc", "Back", KeyCode::Esc)),
             ],
-            Stage::Sure(_) => vec![Some(letter("y", "Yes", 'y')), Some(letter("n", "No", 'n'))],
+            Stage::Sure(way) => vec![
+                Some(letter("y", sure(way), 'y')),
+                Some(letter("n", "Not now", 'n')),
+            ],
         };
         hints.into_iter().flatten().collect()
     }

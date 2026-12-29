@@ -326,7 +326,7 @@ fn a_long_warning_has_to_be_read_to_its_end() {
         ui.size = (80, 24);
         answer(&mut ui, ask, careful_about(&long));
         assert!(!ui.shows("The end of it."), "{}", ui.text());
-        assert!(!ui.shows("❯ No"), "{}", ui.text());
+        assert!(!ui.shows("❯ Not now"), "{}", ui.text());
         assert_eq!(ui.key(key), [], "{key}");
         for _ in 0..40 {
             ui.keys("j");
@@ -341,7 +341,7 @@ fn a_long_warning_has_to_be_read_to_its_end() {
     for _ in 0..40 {
         ui.keys("j");
     }
-    assert!(has_read(&ui.click("❯ No")));
+    assert!(has_read(&ui.click("❯ Not now")));
 }
 
 #[test]

@@ -63,7 +63,8 @@ fn asked_about(only: OnlyAside) -> Ui {
 /// The text of the question, without the breaks of its lines.
 fn question(ui: &Ui) -> String {
     let rows = ui.below().into_iter().skip(1);
-    let rows = rows.take_while(|row| !row.trim_start_matches([' ', '❯']).starts_with("No "));
+    let is_answer = |row: &String| ["❯ Not now", "❯ Keep it"].iter().any(|no| row.contains(no));
+    let rows = rows.take_while(|row| !is_answer(row));
     let rows: Vec<_> = rows.map(|row| row.trim().to_owned()).collect();
     rows.join(" ")
 }
@@ -446,7 +447,7 @@ fn both_work_with_the_mouse() {
     let mut ui = showing(three());
     ui.click("Put back");
     assert_asks(&ui, "Put back feat/PAY-142-card-form");
-    ui.click("❯ No");
+    ui.click("❯ Not now");
     let (_, what, _) = delete(&ui.click("Delete"));
     assert_eq!(what, id());
 }

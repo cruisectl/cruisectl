@@ -41,9 +41,9 @@ expression: ui.text()
 
    Nothing can bring it back.
 
- ❯ No                                                                         n
-   Yes                                                                        y
+ ❯ Keep it                                                                    n
+   Delete                                                                     y
 
- Up Down Move   Enter Choose   Esc No
+ Up Down Move   Enter Choose   Esc Keep it
 
                                                                 synced just now

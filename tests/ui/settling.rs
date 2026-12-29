@@ -470,7 +470,7 @@ fn a_weakened_check_is_undone_only_after_a_yes() {
     assert_eq!(asked_for(&ui.keys("n")), []);
     assert_eq!(asked_for(&ui.keys("y")), [], "nothing was asked");
     ui.click("x Undo");
-    let (_, request) = asked_once(&ui.click("y Yes"));
+    let (_, request) = asked_once(&ui.click("y Undo"));
     assert_eq!(request, told(9, UserWish::Undo));
 
     let mut ui = weakened_page(vec![check("w1", "it_pays")]);

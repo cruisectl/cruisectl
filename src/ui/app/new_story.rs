@@ -112,8 +112,10 @@ pub(super) enum What {
 pub(super) enum Yes {
     /// Send it in spite of these problems.
     Agree,
-    /// The whole team may see it.
-    Confirm,
+    /// The whole team may see it. `edits` if it is a change of a story that is there.
+    Confirm {
+        edits: bool,
+    },
     ThrowAway,
     /// Send this story again, and the whole team may see it.
     CreateAnyway(Uuid),
@@ -514,7 +516,7 @@ impl App {
                 }
                 self.send_story(false)
             }
-            Yes::Confirm => self.send_story(true),
+            Yes::Confirm { .. } => self.send_story(true),
             Yes::CreateAnyway(id) => self.create_anyway(id, true),
             Yes::Send(request) => self.drop_known(*request),
             Yes::LetAi(ask) => self.on_ai_allowed(ask),

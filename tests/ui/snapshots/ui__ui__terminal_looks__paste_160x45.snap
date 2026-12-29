@@ -41,9 +41,9 @@ $
    cd /tmp
    rm notes.txt
 
- ❯ No                                                                                   n
-   Yes                                                                                  y
+ ❯ Don't paste                                                                          n
+   Paste                                                                                y
 
- Up Down Move   Enter Choose   Esc No
+ Up Down Move   Enter Choose   Esc Don't paste
 
                                                                                                                                                 synced just now
