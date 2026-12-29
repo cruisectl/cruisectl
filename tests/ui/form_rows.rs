@@ -177,7 +177,9 @@ fn the_wheel_never_moves_the_keys_to_another_row() {
         ui.click("Rebase");
         ui
     };
-    for mut ui in [merging(|_| {}), rebased(), reviewing_team::form(85)] {
+    let all: [fn() -> Ui; 3] = [|| merging(|_| {}), rebased, || reviewing_team::form(85)];
+    for open in all {
+        let mut ui = open();
         for _ in 0..5 {
             let row = chosen(&ui);
             for way in [MouseEventKind::ScrollDown, MouseEventKind::ScrollUp] {
