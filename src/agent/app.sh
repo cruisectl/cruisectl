@@ -16,6 +16,22 @@ most=$(ulimit -H -i)
 if [ "$most" != unlimited ] && [ "$most" -le "$mark" ]; then
     mark=$((most - 1))
 fi
+# The one around the app can have it by chance, and then a stop would end that too.
+if [ "$(ulimit -S -i)" = "$mark" ]; then
+    mark=$((mark - 1))
+fi
+
+# Two at once would start the app twice, and the second one finds its port taken. Nobody keeps
+# the turn while they wait for the app, and it is free again whatever ends its owner.
+take_turn() {
+    exec {turn}>>"$state/turn" && flock -w 60 "$turn" && return
+    echo "Another start or stop of the app isn't over yet."
+    exit 6
+}
+
+end_turn() {
+    exec {turn}>&-
+}
 
 # Keeps the end of what the app writes. Each `dd` takes only what is there, because some hold
 # back a block until the next one comes.
@@ -67,6 +83,7 @@ is_open() {
 
 start_app() {
     if is_open && [ ! -s "$state/code" ]; then
+        end_turn
         wait_for_app
         return
     fi
@@ -94,11 +111,12 @@ start_app() {
             run_app
             echo "$?" >"$state/code"
         } 2>&1 | keep_log
-    } </dev/null >/dev/null 2>&1 &
+    } </dev/null >/dev/null 2>&1 {turn}>&- &
     echo "$!" >"$state/shell"
     # Otherwise bash tells how it ended, with lines of this script.
     disown
     set +m
+    end_turn
     wait_for_app
 }
 
@@ -228,9 +246,9 @@ stop_app() {
 }
 
 case "${1-}" in
-start) start_app ;;
-stop) stop_app ;;
-restart) stop_app && start_app ;;
+start) take_turn && start_app ;;
+stop) take_turn && stop_app ;;
+restart) take_turn && stop_app && start_app ;;
 log) last_words "${2-}" ;;
 *)
     echo "Say what to do: start, stop, restart or log. After \"log\", a number says how many lines."

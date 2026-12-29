@@ -123,12 +123,18 @@ async fn an_app_that_answers_is_ready() {
     assert!(log.contains(asked), "{log}");
 }
 
+fn has_ipv6() -> bool {
+    let interfaces = fs::read_to_string("/proc/net/if_inet6").unwrap_or_default();
+    if interfaces.is_empty() {
+        eprintln!("SKIPPED, because this computer has no IPv6");
+    }
+    !interfaces.is_empty()
+}
+
 /// Some servers take `localhost` for this address alone.
 #[tokio::test]
 async fn an_app_at_the_newer_localhost_is_ready_too() {
-    let interfaces = fs::read_to_string("/proc/net/if_inet6").unwrap_or_default();
-    if !has_sandbox() || interfaces.is_empty() {
-        eprintln!("SKIPPED, because this computer has no IPv6");
+    if !has_sandbox() || !has_ipv6() {
         return;
     }
     let serving = serving("HTTP/1.1 200 OK")
@@ -229,21 +235,41 @@ async fn a_silent_app_runs_into_the_limit() {
     assert!(begun.elapsed() < Duration::from_secs(9));
 }
 
-/// Then each call waits for minutes, though nobody ever takes it.
+/// No time at all would mean to wait without an end.
+#[tokio::test]
+async fn an_app_that_is_silent_at_both_addresses_runs_into_the_limit() {
+    if !has_sandbox() || !has_ipv6() {
+        return;
+    }
+    let script = "exec perl -MIO::Socket::IP -e '
+        @s = map { IO::Socket::IP->new(Listen => 5, LocalHost => $_, V6Only => 1,
+            LocalPort => $ENV{CRUISECTL_PORT}) or die } q(127.0.0.1), q(::1);
+        sleep 1000'";
+    let begun = Instant::now();
+    let end = stage().end_of(script, SHORT).await;
+    let silent = "something listens at port 23456, but doesn't answer";
+    assert_eq!(end, format!("not ready, {silent}: "));
+    assert!(begun.elapsed() < Duration::from_secs(10));
+}
+
+/// Listens, but each call waits for minutes, though nobody ever takes it.
+const FULL: &str = "perl -MIO::Socket::INET -e '
+    $s = IO::Socket::INET->new(Listen => 1, LocalAddr => q(127.0.0.1),
+        LocalPort => $ENV{CRUISECTL_PORT}) or die;
+    $port = $s->sockport;
+    push @all, IO::Socket::INET->new(PeerAddr => qq(127.0.0.1:$port), Blocking => 0)
+        for 1..5;
+    open U, q(>up);
+    sleep 1000'";
+
 #[tokio::test]
 async fn an_app_that_takes_no_calls_keeps_its_log() {
     if !has_sandbox() {
         return;
     }
-    let script = "echo begun\nexec perl -MIO::Socket::INET -e '
-        $s = IO::Socket::INET->new(Listen => 1, LocalAddr => q(127.0.0.1),
-            LocalPort => $ENV{CRUISECTL_PORT}) or die;
-        $port = $s->sockport;
-        push @all, IO::Socket::INET->new(PeerAddr => qq(127.0.0.1:$port), Blocking => 0)
-            for 1..5;
-        sleep 1000'";
+    let script = format!("echo begun\nexec {FULL}");
     let begun = Instant::now();
-    let end = stage().end_of(script, SHORT).await;
+    let end = stage().end_of(&script, SHORT).await;
     let silent = "something listens at port 23456, but doesn't answer";
     assert_eq!(end, format!("not ready, {silent}: begun\n"));
     assert!(begun.elapsed() < Duration::from_secs(9));
@@ -448,6 +474,106 @@ async fn an_agent_can_start_it_anew_and_read_its_log() {
     );
     assert_eq!(lines[4], "closed", "{said}");
     assert_eq!(lines.last(), Some(&"refused"), "{said}");
+}
+
+/// It could keep the look at the port for minutes.
+#[tokio::test]
+async fn whoever_takes_no_calls_has_the_port_too() {
+    if !has_sandbox() {
+        return;
+    }
+    let ask = format!(
+        "{FULL} & until [ -e up ]; do sleep 0.05; done
+         timeout 10 bash \"$TMPDIR/app\" start || echo \"refused $?\"; kill $!"
+    );
+    let app = app(&serving("HTTP/1.1 200 OK"), LONG);
+    let said = stage().with_script(&app, &ask).await;
+    let why = "Something else listens at port 23456 already, so nobody could tell whether the \
+               app does.";
+    assert_eq!(said, format!("{why}\nrefused 6\n"));
+}
+
+/// An agent can do more than one thing at a time.
+#[tokio::test]
+async fn two_starts_at_once_start_it_once() {
+    if !has_sandbox() {
+        return;
+    }
+    let app = app(&serving("HTTP/1.1 200 OK"), LONG);
+    let ask = "for _ in 1 2 3; do app start & done; wait; pgrep -xc perl
+               app restart & app restart & wait; pgrep -xc perl
+               app stop & app stop & wait; pgrep -x perl || echo none";
+    let said = stage().with_script(&app, ask).await;
+    let ready = "The app is ready.\n";
+    assert_eq!(
+        said,
+        format!("{}1\n{}1\nnone\n", ready.repeat(3), ready.repeat(2))
+    );
+}
+
+#[tokio::test]
+async fn a_start_that_is_cut_off_is_in_nobodys_way() {
+    if !has_sandbox() {
+        return;
+    }
+    let slow = format!("sleep 2\n{}", serving("HTTP/1.1 200 OK"));
+    // The app itself goes on, and the next ones find it.
+    let ask = "timeout -s KILL 1 bash \"$TMPDIR/app\" start || echo cut
+               timeout 20 bash \"$TMPDIR/app\" start
+               timeout 20 bash \"$TMPDIR/app\" stop; pgrep -x perl || echo none";
+    let said = stage().with_script(&app(&slow, LONG), ask).await;
+    assert!(said.ends_with("cut\nThe app is ready.\nnone\n"), "{said}");
+}
+
+/// A slow app keeps the first start busy for a minute.
+#[tokio::test]
+async fn a_stop_does_not_wait_for_an_app_that_is_not_ready() {
+    if !has_sandbox() {
+        return;
+    }
+    let slow = format!("touch begun; sleep 777\n{}", serving("HTTP/1.1 200 OK"));
+    for more in ["", "app start & sleep 1;"] {
+        let ask = format!(
+            "app start >said & until [ -e begun ]; do sleep 0.05; done; {more}
+             timeout 20 bash \"$TMPDIR/app\" stop && echo stopped; rm begun; wait
+             pgrep sleep || echo none"
+        );
+        let said = stage().with_script(&app(&slow, LONG), &ask).await;
+        assert!(said.contains("stopped\n"), "{more}: {said}");
+        assert!(said.ends_with("none\n"), "{more}: {said}");
+    }
+}
+
+/// It could come between the parts of a start.
+#[tokio::test]
+async fn a_stop_waits_for_its_turn() {
+    if !has_sandbox() {
+        return;
+    }
+    let ask = "app start
+               flock \"$TMPDIR\"/cruisectl-app-*/turn sh -c 'echo >held; sleep 2; echo >free' &
+               until [ -e held ]; do sleep 0.05; done
+               app stop; test -e free && echo waited; pgrep -x perl || echo none";
+    let app = app(&serving("HTTP/1.1 200 OK"), LONG);
+    let said = stage().with_script(&app, ask).await;
+    assert_eq!(said, "The app is ready.\nwaited\nnone\n");
+}
+
+/// The limit that marks the app can be the one of everything around it.
+#[tokio::test]
+async fn a_stop_ends_only_the_app() {
+    if !has_sandbox() {
+        return;
+    }
+    let app = app(&serving("HTTP/1.1 200 OK"), LONG);
+    for limit in ["-S -i 4321", "-i 500", "-S -i 499; ulimit -H -i 500"] {
+        let ask = format!(
+            "ulimit {limit}; sleep 777 & app start; app stop
+             pgrep -x perl || echo none; pgrep -xc sleep; kill $!"
+        );
+        let said = stage().with_script(&app, &ask).await;
+        assert_eq!(said, "The app is ready.\nnone\n1\n", "{limit}");
+    }
 }
 
 /// Such a server often lets the port go only after a moment.
