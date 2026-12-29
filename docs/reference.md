@@ -22,6 +22,7 @@ The most important keys. Press `?` in cruisectl for all of them. It begins with 
 | `go` | Go to the log |
 | `Enter` | Open what is chosen |
 | `Esc` | Go back |
+| `q` | Close what is on top |
 | `/` | Filter or search |
 | `H` | Card left |
 | `L` | Card right |
@@ -60,7 +61,7 @@ A question lies below what it is about, and each answer says what it does, such 
 
 `gn` opens the first story, pull request or run under **Needs you** in My work and says why it is there. Press it again for the next one. `Esc` leads back to where you began. In a pane with a program, the program goes on without its pane, and `Esc` leads to the list of agents.
 
-A number before a key repeats a move: `7j` goes down 7 times, and `7G` goes to line 7.
+A number before a key repeats a move: `7j` goes down 7 times, and `7G` or `:7` goes to line 7.
 
 On the board, `/@lena` shows the cards of one person and `/@me` your own. More words after the name search in these cards.
 
@@ -128,8 +129,16 @@ The Overview tab begins with what needs you, the next step with its key, and wha
 | `:connect` | Close cruisectl and open [the setup](setup.md) of Jira, repos, GitHub and agents; the engine keeps running |
 | `:sync` | Get new data now |
 | `:mute` | Get no notifications and sounds until you type it again |
-| `:q` | Close cruisectl; the engine keeps running |
+| `:settings` | Open your settings file in your editor |
+| `:vs` | Split the pane side by side |
+| `:sp` | Split the pane above and below |
+| `:q` or `:quit` | Close the help, the pane or the story on top. If nothing is open, close cruisectl |
+| `:qa` | Close cruisectl, whatever is open; the engine keeps running |
 | `:shutdown` | Stop the engine |
+
+Other words that Vim users know work as well: `:w` saves the report or the slides on the screen, `:wq` and `:x` are `:q` where nothing has to be saved first, `:close` closes without ever ending cruisectl, `:noh` ends a filter, `:u` undoes, `:e` edits, `:term` opens a shell and `:tabnew` a tab of panes.
+
+While you type a line, `Home` or `Ctrl+a` goes to its start and `End` or `Ctrl+e` to its end. In a form that opens your editor with `Ctrl+e`, only `End` does. `Ctrl+w` deletes a word and `Ctrl+u` everything before the cursor.
 
 ## Your own keys
 

@@ -240,7 +240,7 @@ fn a_command_in_the_help_can_be_clicked() {
     ui.click(":backlog");
     assert!(ui.shows("Sprint 42  active"), "{}", ui.text());
     ui.keys("?");
-    assert_eq!(ui.click(":q, :quit"), [Effect::Quit]);
+    assert_eq!(ui.click(":qa"), [Effect::Quit]);
 }
 
 #[test]

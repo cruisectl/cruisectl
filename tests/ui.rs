@@ -176,6 +176,7 @@ mod ui {
     mod undoing;
     mod unheard;
     mod unsaved;
+    mod vim;
     mod way_back;
     mod wheel;
     mod whose_turn;
