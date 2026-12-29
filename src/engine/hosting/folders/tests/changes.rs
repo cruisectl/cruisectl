@@ -370,9 +370,10 @@ async fn nothing_is_shown_if_nobody_can_tell_which_logins_there_were() {
         fs::write(note, "damaged").expect("write");
     }
 
-    let look = site.folders.changes_in("shop/pay", &on(BRANCH), &AGENTS);
+    let at = on(BRANCH);
+    let look = site.folders.changes_in("shop/pay", &at, &AGENTS).await;
 
-    let why = look.await.expect_err("nobody can tell").why;
+    let why = look.expect_err("nobody can tell").why;
     assert!(why.starts_with("Nobody can tell whether a login"), "{why}");
     assert!(!why.contains("drop this work"), "{why}");
 }
@@ -408,9 +409,10 @@ async fn a_look_after_a_new_address_loads_nothing_and_says_so() {
     let before = known_of_remote(&site);
     site.set_remote("moved/shop/pay");
 
-    let look = site.folders.changes_in("shop/pay", &on(BRANCH), &AGENTS);
+    let at = on(BRANCH);
+    let look = site.folders.changes_in("shop/pay", &at, &AGENTS).await;
 
-    let why = look.await.expect_err("another address").why;
+    let why = look.expect_err("another address").why;
     assert!(
         why.starts_with("The address of its repo has changed"),
         "{why}"

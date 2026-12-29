@@ -18403,9 +18403,32 @@
                 "from": "a1b2c3",
                 "left_out": {
                   "first": [
-                    ".env"
+                    {
+                      "path": ".env",
+                      "why": "LooksPrivate"
+                    },
+                    {
+                      "path": null,
+                      "why": "AgentLogin"
+                    },
+                    {
+                      "path": "local.toml",
+                      "why": "Hidden"
+                    },
+                    {
+                      "path": "a.lock",
+                      "why": "NotForGit"
+                    },
+                    {
+                      "path": "vendor/card",
+                      "why": "OtherRepo"
+                    },
+                    {
+                      "path": "vendor/tax",
+                      "why": "Submodule"
+                    }
                   ],
-                  "total": 1
+                  "total": 6
                 },
                 "repo": "shop/pay"
               }

@@ -1,8 +1,11 @@
 //! What a story has changed so far, with the files as they are in its folder.
 
+use std::cell::Cell;
 use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
@@ -13,7 +16,7 @@ use super::late::cut_off_without;
 use super::story::{Story, key_file};
 use super::world::has_sandbox;
 use crate::domain::folder_changes::WhyLeftOut;
-use crate::git::stops::run_until;
+use crate::git::stops::{run_until, watch};
 use crate::git::{ChangesNow, Commit, FilePair, GitError, MOST_CHANGED, Text};
 
 async fn look(story: &Story, main: &Commit) -> ChangesNow {
@@ -217,7 +220,8 @@ async fn a_key_is_not_read_on_either_side() {
     fs::remove_file(story.path(".env")).expect("delete");
     fs::remove_file(story.path("gone.txt")).expect("delete");
     fs::rename(story.path("was.key"), story.path("now.txt")).expect("move");
-    story.write("mine.txt", &key);
+    // Another one, or Git takes it for the old file.
+    story.write("mine.txt", key_file("RSA PRIVATE KEY") + "of my own\n");
     story.write(".env.local", "B=2\n");
     story.git(&["add", "--force", "mine.txt", ".env.local"]);
     story.git(&["commit", "--quiet", "-m", "By hand"]);
@@ -241,16 +245,60 @@ async fn nothing_is_told_while_files_of_main_are_missing() {
     assert_eq!(merging, Err(GitError::HalfWritten));
 
     let (story, _, main) = in_conflict().await;
-    let mut was_cut = false;
-    for after in [40, 80] {
-        let done = run_until(after, Box::pin(story.undo())).await;
-        was_cut |= done.is_none();
-        let folders = &story.world.folders;
+    let folders = &story.world.folders;
+    let before = folders.changes_now(&story.folder, &main).await;
+    let mut was_half = false;
+    for after in [20, 40, 60, 80] {
+        if run_until(after, Box::pin(story.undo())).await.is_some() {
+            break;
+        }
         let looked = folders.changes_now(&story.folder, &main).await;
-        let is_right = done.is_some() || looked == Err(GitError::HalfWritten);
-        assert!(is_right, "after {after}: {looked:?}");
+        let is_half = looked == Err(GitError::HalfWritten);
+        was_half |= is_half;
+        assert!(is_half || looked == before, "after {after}: {looked:?}");
     }
-    assert!(was_cut);
+    assert!(was_half);
+}
+
+/// Its files are main's, although the branch didn't have main yet when the look began.
+#[tokio::test]
+async fn a_merge_in_the_middle_of_a_look_does_not_count_as_ours() {
+    let story = Story::new().await;
+    story.write("total.rs", "ours\n");
+    let ours = story.commit(&story.start).await;
+    let main = story.main_moves(&[("src/tax.rs", "theirs\n")], &[]).await;
+    story.git(&["merge", "--quiet", "--no-edit", main.as_str()]);
+    let merged = story.head();
+    let folder = story.folder.path().to_path_buf();
+    let set_to = move |commit: &Commit| {
+        let words = ["reset", "--quiet", "--hard", commit.as_str()];
+        let git = Command::new("git")
+            .arg("-C")
+            .arg(&folder)
+            .args(words)
+            .status();
+        assert!(git.expect("Git").success());
+    };
+
+    for step in 0.. {
+        set_to(&ours);
+        let done = Rc::new(Cell::new(false));
+        let (is_done, set_to, merged) = (done.clone(), set_to.clone(), merged.clone());
+        let mut steps = 0;
+        let merge = move || {
+            if steps == step {
+                set_to(&merged);
+                is_done.set(true);
+            }
+            steps += 1;
+        };
+        let looked = watch(merge, look(&story, &main)).await;
+        assert_eq!(now(&looked), [("total.rs", Some("ours\n"))], "step {step}");
+        if !done.get() {
+            assert!(step > 10, "it was in the middle");
+            break;
+        }
+    }
 }
 
 #[tokio::test]
@@ -307,7 +355,7 @@ async fn a_pipe_in_place_of_a_file_with_rules_is_an_error_at_once() {
     for name in [".gitattributes", "src/.gitignore"] {
         let story = Story::new().await;
         let pipe = story.path(name);
-        let made = std::process::Command::new("mkfifo").arg(&pipe).status();
+        let made = Command::new("mkfifo").arg(&pipe).status();
         assert!(made.expect("mkfifo").success());
 
         let folders = &story.world.folders;

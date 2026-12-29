@@ -96,6 +96,8 @@ async fn the_logins_of_all_agents_in_the_repo_count() {
         let conversation = saved.conversation.expect("a conversation");
         WorkId(conversation.parse().expect("an ID"))
     };
+    stage.engine.terminals().stop(session).expect("runs");
+    stage.until_put_away(session).await;
     stage.run().await;
     let outcome = stage.hand_over(BRANCH).await;
     assert!(matches!(outcome, ActionOutcome::Done(_)), "{outcome:?}");
@@ -107,8 +109,6 @@ async fn the_logins_of_all_agents_in_the_repo_count() {
         let has_both = agents.contains(&work) && agents.contains(&conversation);
         assert!(has_both, "{of:?}: {agents:?}");
     }
-    stage.engine.terminals().stop(session).expect("runs");
-    stage.until_put_away(session).await;
     stage.stop().await;
 }
 
