@@ -115,8 +115,10 @@ pub(super) fn repo_checks(config: &Config, repo: &str) -> RepoChecks {
     let is_it = |name: &str| name.eq_ignore_ascii_case(repo);
     let mut of_repo = config.repos.iter();
     let is_any_missing = config.missing_repos.iter().any(|of| is_it(&of.github));
-    let mut does_one =
-        || of_repo.any(|of| of.plan_checks && of.github.as_deref().is_some_and(is_it));
+    let mut does_one = || {
+        of_repo
+            .any(|of| of.checks == RepoChecks::Planned && of.github.as_deref().is_some_and(is_it))
+    };
     if is_any_missing || does_one() {
         RepoChecks::Planned
     } else {

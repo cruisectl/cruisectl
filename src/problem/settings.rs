@@ -8,8 +8,8 @@ use crate::config::{
     GitHubConfig, IssuesConfig, JiraConfig, LoopConfig, Notifications, Prepare, RepoConfig, Sound,
     Sounds, TokenFrom,
 };
-use crate::domain::Effort;
 use crate::domain::tidy_up::{TidyEvery, TidyTopics};
+use crate::domain::{Effort, RepoChecks};
 use crate::files::is_missing;
 use crate::paths::Paths;
 use crate::pty::Network;
@@ -327,12 +327,13 @@ fn about_repo(repo: &RepoConfig) -> Words {
         reviewer,
         branch,
         test,
-        plan_checks,
+        checks,
         ask_before_push,
         copilot_review,
         pr_title,
         pr_template,
         public_story,
+        story_key,
         review_column,
         most_lines,
         templates,
@@ -357,11 +358,12 @@ fn about_repo(repo: &RepoConfig) -> Words {
         (branch != DEFAULT_BRANCH, "own names for branches"),
         (test.is_some(), "a test"),
         (setup.is_some(), "a setup"),
-        (!*plan_checks, "no planned checks"),
+        (*checks == RepoChecks::LeftOut, "no planned checks"),
         (*ask_before_push, "asks before a push"),
         (pr_title.is_some(), "own titles"),
         (pr_template.is_some(), "a template for descriptions"),
         (*public_story, "stories may be public"),
+        (!*story_key, "no keys of stories"),
         (review_column.is_some(), "a status or column for reviews"),
         (most_lines.is_some(), "a size that is too big"),
         (local_port.is_some(), "a port"),

@@ -42,8 +42,8 @@ pub use notifications::Notifications;
 pub use quiet::Quiet;
 pub use sounds::{Play, Sound, Sounds, Tone};
 
-use crate::domain::Effort;
 use crate::domain::tidy_up::TidyUps;
+use crate::domain::{Effort, RepoChecks};
 pub(crate) use crate::domain::{cloud_site, github_host};
 use crate::files;
 use crate::paths::with_profile;
@@ -106,8 +106,7 @@ pub struct RepoConfig {
     pub reviewer: Option<String>,
     pub branch: String,
     pub test: Option<String>,
-    /// Whether agents settle how the criteria of a story get checked before they build it.
-    pub plan_checks: bool,
+    pub checks: RepoChecks,
     pub ask_before_push: bool,
     /// How thoroughly Copilot reviews what agents built by themselves, if it does.
     /// Each review costs money.
@@ -121,6 +120,8 @@ pub struct RepoConfig {
     /// Whether their titles, commits and descriptions may tell everybody about a story.
     /// It only matters for a repo that is public.
     pub public_story: bool,
+    /// Whether they and the names of branches may have the key of the story.
+    pub story_key: bool,
     /// The status or the column of the stories that wait for the team. Without it, one is
     /// found by its name.
     pub review_column: Option<String>,
@@ -202,6 +203,7 @@ pub struct MissingRepo {
     pub quick_environments: Vec<String>,
     pub review_column: Option<String>,
     pub most_lines: Option<u32>,
+    pub story_key: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

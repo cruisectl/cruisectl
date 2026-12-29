@@ -57,6 +57,7 @@ fn proven_with(proofs: &[Proof], criteria: Criteria<'_>) -> Option<Proven> {
     let private = Private {
         places: &Places::default(),
         story: None,
+        key: None,
         without_logins: &|text| text.replace("Hunter22", "[hidden]"),
     };
     proven(proofs, criteria, &private)
@@ -348,6 +349,7 @@ fn names_that_the_story_has_too_stay_as_they_are() {
             texts: &texts,
             site: None,
         }),
+        key: None,
         without_logins: &|text| text.into(),
     };
     let target = Some(Target::Test {
