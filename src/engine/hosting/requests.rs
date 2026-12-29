@@ -11,7 +11,7 @@ use super::Host;
 use super::branches::{UntoldInBranch, start_of_branches};
 use super::live::{SAVED, preparing};
 use super::reviewer::review_after;
-use super::settings::copilot_effort;
+use super::settings::{copilot_effort, plans_checks};
 use super::sources::{hides_key, tells_everybody};
 use crate::agent::agent_programs;
 use crate::ai::Program;
@@ -156,6 +156,7 @@ impl Engine {
         }
         let files = order.prepare.files.into_iter();
         let known_secrets = files.filter(|file| file.may_be_secret);
+        let skips_checks = !plans_checks(&config, &name);
         let new = NewWork {
             story: story.key,
             repo: name,
@@ -168,6 +169,7 @@ impl Engine {
                 kind: Some(story.kind),
                 words,
                 only_here: order.only_here,
+                skips_checks,
                 known_secrets: known_secrets.map(|file| file.path).collect(),
                 ..Beside::default()
             },

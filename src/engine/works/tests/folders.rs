@@ -113,6 +113,7 @@ fn place_of_copy(truth: &mut Truth, work: &WorkPlace, files: String) -> AgentPla
         temp: "temp".into(),
         network: Network::default(),
         variables: Vec::new(),
+        is_copy: true,
     }
 }
 
@@ -145,6 +146,7 @@ impl FolderHands for World {
             temp: "temp".into(),
             network: Network::default(),
             variables: Vec::new(),
+            is_copy: false,
         })
     }
 
