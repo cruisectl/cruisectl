@@ -277,7 +277,7 @@ If others shouldn't see the keys of your stories, for example because your Jira 
 
 Commits carry the name and email address that the settings of Git say for your own folder of the repo, also if you set them only there or with `includeIf`. Variables such as `GIT_AUTHOR_EMAIL` don't count, for agents neither. The form before the start shows the names, and everybody who can see the repo can read them. If cruisectl can't read the settings of that folder, it commits nothing.
 
-- To use another address for one story, run `git config user.email` in its work folder. If cruisectl makes that folder anew within two weeks, the new one keeps the address.
+- To use another address for one story, run `git config user.email` in its work folder. If cruisectl makes that folder anew within two weeks, the new one keeps the address. If it can't read what it has put aside, it makes no new folder and says so.
 - If you commit in a work folder yourself, Git looks only at the settings of that folder and at your general ones. So set the address there too if the repo has one of its own.
 - If a repo has several folders in your settings, the first one counts for every story.
 - cruisectl looks the names up again for each of its commits. So a change of your settings counts at once, and with `includeIf "onbranch:…"` it matters which branch you have checked out in your own folder at that moment.
@@ -493,6 +493,7 @@ The port is one that no other story of this profile has, but cruisectl doesn't l
 A repo is "Ready" only if the tests have passed on the newest commit of the main branch, with your settings of now. After a new commit or a changed setting, the last result is marked as "Old", and you can run the tests again. Without an answer from GitHub, it is "Maybe old".
 
 - `r` runs the setup and the tests once, in the sandbox and in a new copy of the main branch. That works as it does for a story, also with your `copy_files`. No agent takes part. It goes on after you close cruisectl, only one repo is tested at a time, and `x` stops it.
+- `w` or `:new` on a missing guide opens the form for a new story that asks for one, already filled in. Nothing is created before you save it. Then give the story to an agent as usual with `s`: [the form begins with the repo in its title](guide.md#an-agent-for-a-story). You read the guide in its pull request before you merge it.
 - `y` copies the line for your settings that a point suggests, or the end of what the last run wrote.
 - `o` opens the repo on GitHub, or the page with its rules if the cursor is on one of these points. Changing them takes admin rights.
 - `R` asks GitHub again. Otherwise an answer counts for five minutes.
