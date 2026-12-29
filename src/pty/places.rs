@@ -57,6 +57,10 @@ impl Wanted<'_> {
         let taken = |path: &&Path| path.starts_with(short) || short.starts_with(path);
         match all.find(taken) {
             None => Ok(()),
+            // Every home is in there, which matters more.
+            Some(path) if path.parent().is_none() => {
+                Err(format!("{} holds the whole home folder.", path.display()))
+            }
             Some(path) => Err(format!(
                 "{} can't be shown, since agents have their temporary files at {SHORT_TEMP}.",
                 path.display()
