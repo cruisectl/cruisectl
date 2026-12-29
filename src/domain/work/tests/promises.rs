@@ -25,6 +25,7 @@ pub fn assert_promises(before: &Work, event: &Event, next: &Next) {
     assert_agent_is_counted(before, event, after);
     assert_facts_are_heeded(before, event, next);
     assert_ready_waits(next);
+    assert_first_push_waits(next);
     assert_stands_still(before, next);
     assert_time_is_quiet(before, event, after);
     assert_tidies_quietly(before, event, after);
@@ -151,6 +152,15 @@ fn assert_facts_are_heeded(before: &Work, event: &Event, next: &Next) {
     }
     if before.phase != Phase::WithTeam && after.phase == Phase::WithTeam {
         assert_eq!(before.left_over(), None, "left behind: {before:?}");
+    }
+}
+
+/// What the user wants before others can see it doesn't come after that.
+fn assert_first_push_waits(next: &Next) {
+    if let Some(Order::Do(record)) = &next.order {
+        let work = &next.work;
+        let waits = work.pushed.is_none() && work.open.iter().any(|open| open.order().is_some());
+        assert!(record.step != Step::Push || !waits, "a push: {work:?}");
     }
 }
 

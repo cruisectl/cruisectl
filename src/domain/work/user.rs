@@ -425,7 +425,7 @@ impl Turn<'_> {
 
 /// Whether an order of the user comes in place of this step, whatever it did. Another plan comes
 /// for those about the planned checks. As long as nothing is on GitHub, another build comes for
-/// those that only look at the files, so the order doesn't have to wait for the first push.
+/// those that only look at the files, so nobody waits for tests that count for nothing then.
 fn is_replaced(work: &Work, step: Step) -> bool {
     match step {
         Step::Agree | Step::Reply => true,
@@ -435,6 +435,12 @@ fn is_replaced(work: &Work, step: Step) -> bool {
 }
 
 impl Work {
+    /// Whether the user wants something that no agent has done yet, and nothing is on GitHub.
+    /// They want it before others can see the change, and a push can't be taken back.
+    pub(super) fn has_orders_to_build(&self) -> bool {
+        self.pushed.is_none() && self.open.iter().any(|open| open.order().is_some())
+    }
+
     /// Whether nothing is under way that an order of the user would have to wait for.
     pub(super) fn takes_orders(&self) -> bool {
         let rests = matches!(self.phase, Phase::Checking | Phase::Clean | Phase::WithTeam);

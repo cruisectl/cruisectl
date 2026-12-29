@@ -819,10 +819,9 @@ fn why_not_copilot(
 
 /// The same beside the changes of its work folder, where the user has notes on them.
 fn why_no_notes(work: &WorkView) -> Option<String> {
-    let rests = work.can_be_told();
-    let why = if rests && work.phase.is_before_build() {
+    let why = if work.phase.is_before_build() && work.hold != Some(Hold::TakenOver) {
         NOT_BUILT
-    } else if !rests && work.can_pause() {
+    } else if !work.can_be_told() && work.can_pause() {
         PAUSE_FIRST
     } else {
         return why_not_told(work);

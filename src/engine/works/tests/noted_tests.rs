@@ -227,6 +227,51 @@ async fn notes_on_the_files_are_built_before_the_first_push() {
     assert_eq!(asks(&stage.work(id)).len(), 1);
 }
 
+/// Whenever it comes, the first push has it.
+#[tokio::test(start_paused = true)]
+async fn a_note_goes_into_the_first_push_whatever_step_was_paused() {
+    for step in [Step::Build, Step::Test, Step::Commit, Step::Inspect, Step::Push] {
+        let turns = vec![says_of_note("+name", "fixed", "Named it."), finds_nothing()];
+        let notes = vec![note_on_files(1, "Rename it.")];
+        let turns = match step {
+            // Its first build comes again, or has ended already.
+            Step::Build => [vec![Turn::builds("+form")], turns].concat(),
+            _ => turns,
+        };
+        let (stage, id) = with_notes_in(step, turns, notes).await;
+        let is_out = |stage: &Stage| {
+            let deeds = stage.world.truth().deeds.clone();
+            deeds.iter().any(|deed| deed.starts_with("push"))
+        };
+        assert!(!is_out(&stage), "{step:?}");
+        stage.until_phase(id, Phase::Doing(Step::Open)).await;
+        assert!(is_out(&stage), "{step:?}");
+        let ends = seen(&stage, id).await;
+        assert!(matches!(&ends[0].1, NoteEnd::Changed { .. }), "{step:?}: {ends:?}");
+    }
+}
+
+/// Such as a token that the user has copied from the files into their note.
+#[tokio::test(start_paused = true)]
+async fn a_build_hears_no_login_from_a_note() {
+    let (stage, id) = office([Turn::builds("+name"), finds_nothing()]).await;
+    let team = stage.team.as_ref().expect("a team");
+    team.hidden.add(vec![Secret::new(TOKEN)]);
+    stage.until_step(id, Step::Test).await;
+    stage.wish(id, Wish::Pause).await;
+    stage.until(id, "quiet", |state| !state.is_busy).await;
+    let mut note = note_on_files(1, &format!("Not {TOKEN} here."));
+    note.note.code = format!("pay({TOKEN});");
+    let sent = stage.works.send_notes(id, String::new(), vec![note]).await;
+    assert_eq!(sent, Ok(()));
+    stage.until_step(id, Step::Build).await;
+    stage.until(id, "told", |_| jobs(&stage).len() > 2).await;
+    let told = jobs(&stage).pop().expect("a job");
+    let note = &told.data["line_comments"][0];
+    assert_eq!(note["text"], "Not *** here.");
+    assert!(!format!("{:?}{}", told.data, told.instructions).contains(TOKEN));
+}
+
 /// Without a word about a note, nobody knows whether it was done.
 #[tokio::test(start_paused = true)]
 async fn an_answer_that_leaves_the_notes_out_counts_for_nothing() {

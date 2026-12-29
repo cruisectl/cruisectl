@@ -873,10 +873,19 @@ fn files_of_another_branch_place_no_notes() {
 fn the_user_hears_why_an_agent_can_not_have_notes_yet() {
     type Change = fn(&mut WorkView);
     let mine = || vec![draft(vec![known("Why public?")])];
-    let cases: [(Change, &str); 3] = [
+    let cases: [(Change, &str); 5] = [
         (|work| work.hold = None, "Pause it on the Agent tab"),
         (
             |work| work.phase = Phase::Doing(Step::Plan),
+            "The agent hasn't built anything yet",
+        ),
+        (
+            // It isn't stopped for nothing.
+            |work| (work.phase, work.hold) = (Phase::Doing(Step::Plan), None),
+            "The agent hasn't built anything yet",
+        ),
+        (
+            |work| (work.phase, work.hold) = (Phase::Queued, None),
             "The agent hasn't built anything yet",
         ),
         (|work| work.hold = Some(Hold::TakenOver), "You have"),
