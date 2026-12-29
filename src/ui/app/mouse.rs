@@ -58,6 +58,10 @@ impl App {
             self.panes.forget_way_out();
             self.made = None;
         }
+        let does_something = matches!(event.kind, MouseEventKind::Down(_)) || is_scroll(event.kind);
+        if let Some(dialog) = self.dialog().filter(|_| does_something) {
+            dialog.on_mouse(now);
+        }
         if let Some(effects) = self.on_story_mouse(event, now) {
             return effects;
         }
@@ -274,7 +278,7 @@ impl App {
                 Vec::new()
             }
             (Target::Choice(id), Some(Dialog::Sprint(sprint))) => {
-                if sprint.select(id) && is_double {
+                if sprint.select(id, now) && is_double {
                     return self.on_clicked_key(KeyCode::Enter.into(), now);
                 }
                 Vec::new()
@@ -301,7 +305,7 @@ impl App {
                 Vec::new()
             }
             (Target::Choice(id), Some(Dialog::Choices(choices))) => {
-                if choices.select(id) && is_double {
+                if choices.select(id, now) && is_double {
                     return self.on_clicked_key(KeyCode::Enter.into(), now);
                 }
                 Vec::new()
@@ -486,8 +490,8 @@ impl App {
         match self.dialogs.front_mut() {
             Some(Dialog::Question(question)) => question.on_wheel(key == KeyCode::Down),
             Some(Dialog::Typed(typed)) => typed.on_wheel(key),
-            Some(Dialog::Choices(choices)) => choices.on_wheel(key),
-            Some(Dialog::Sprint(sprint)) => sprint.on_wheel(key),
+            Some(Dialog::Choices(choices)) => choices.on_wheel(key, now),
+            Some(Dialog::Sprint(sprint)) => sprint.on_wheel(key, now),
             _ => return self.on_dialog_key(key.into(), now),
         }
         Vec::new()

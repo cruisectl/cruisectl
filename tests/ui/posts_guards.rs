@@ -294,7 +294,7 @@ fn a_key_that_was_meant_for_the_form_reads_no_warning() {
         assert_eq!(ui.key_after(1, key), [], "{key}");
         assert_eq!(ui.key_after(399, key), [], "{key}");
         assert!(ui.shows("Others see it now."), "{key}");
-        assert!(has_read(&ui.key_after(400, key)), "{key}");
+        assert!(has_read(&ui.key_after(799, key)), "{key}");
     }
 }
 
