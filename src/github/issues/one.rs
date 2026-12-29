@@ -13,11 +13,12 @@ use super::status::{self, Planning, Preview, Without, with_and_without_preview};
 use crate::adf;
 use crate::clean::clean;
 use crate::domain::{
-    Block, Closed, Linked, RepoRight, RichComment, StoryDetails, StoryKey, criteria, is_cut,
+    AuthorStanding, Block, Closed, IssueAuthor, Linked, Person, RepoRight, RichComment,
+    StoryDetails, StoryKey, criteria, is_cut,
 };
 use crate::github::answer::Missing;
 use crate::github::error::{Failed, unreadable};
-use crate::github::prs::{About, Account, Answer, denied, person};
+use crate::github::prs::{About, Account, Answer, denied, person, person_or_bot};
 use crate::github::reader::Reader;
 use crate::http::aside::aside;
 
@@ -69,7 +70,7 @@ macro_rules! whole_issue {
         pageInfo { hasPreviousPage startCursor }
         nodes {
           fullDatabaseId createdAt body isMinimized minimizedReason
-          author { __typename login ...on User { databaseId } ...on Bot { databaseId } }
+          author { ...Who }
         }
       }
     }
@@ -77,6 +78,14 @@ macro_rules! whole_issue {
 }
 fragment Whole on Issue {
   number url title body updatedAt locked
+  viewerDidAuthor authorAssociation
+  author { ...Who }
+  lastEditedAt
+  userContentEdits(first: 100) { pageInfo { hasNextPage } nodes { by: editor { ...Who } } }
+  timelineItems(first: 100, itemTypes: [RENAMED_TITLE_EVENT]) {
+    pageInfo { hasNextPage }
+    nodes { ...on RenamedTitleEvent { by: actor { ...Who } } }
+  }
   repository { nameWithOwner }
   subIssues(first: 100) { totalCount nodes ",
             $crate::github::issues::one::other!($of_issue),
@@ -93,6 +102,10 @@ fragment Whole on Issue {
   duplicateOf ",
             $crate::github::issues::one::other!($of_issue),
             "
+}
+fragment Who on Actor {
+  __typename login ...on User { databaseId } ...on Bot { databaseId }
+  ...on Mannequin { databaseId }
 }"
         )
     };
@@ -128,11 +141,37 @@ struct Whole {
     body: String,
     updated_at: Timestamp,
     locked: bool,
+    viewer_did_author: bool,
+    author_association: String,
+    author: Option<Account>,
+    /// Only for the text, not for the title.
+    last_edited_at: Option<Timestamp>,
+    user_content_edits: Option<Changes>,
+    timeline_items: Option<Changes>,
     sub_issues: Option<Others>,
     blocked_by: Option<Others>,
     blocking: Option<Others>,
     relates_to: Option<Others>,
     duplicate_of: Option<Other>,
+}
+
+/// Who changed the text or the title, one entry each time.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Changes {
+    page_info: More,
+    nodes: Vec<Option<Change>>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct More {
+    has_next_page: bool,
+}
+
+#[derive(Debug, Deserialize)]
+struct Change {
+    by: Option<Account>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -297,6 +336,72 @@ fn page_of((answer, missing): (Answer<WithPage>, Option<Missing>)) -> Result<Fou
     })
 }
 
+/// Only somebody of whom GitHub says so belongs to the repo. If it `has_all`, GitHub gave all
+/// that we asked for, and somebody who is missing is gone.
+fn author_of(issue: &Whole, has_all: bool) -> IssueAuthor {
+    let account = issue.author.as_ref();
+    let standing = match account {
+        _ if issue.viewer_did_author => AuthorStanding::You,
+        None if has_all => AuthorStanding::Gone,
+        None => AuthorStanding::Unclear,
+        Some(account) if account.is_bot() => AuthorStanding::App,
+        Some(account) if account.is_placeholder() => AuthorStanding::Outside,
+        Some(account) if !account.is_user() => AuthorStanding::Unclear,
+        Some(_) => match &*issue.author_association {
+            "OWNER" | "MEMBER" | "COLLABORATOR" => AuthorStanding::OfRepo,
+            "CONTRIBUTOR" | "FIRST_TIME_CONTRIBUTOR" | "FIRST_TIMER" | "MANNEQUIN" | "NONE" => {
+                AuthorStanding::Outside
+            }
+            _ => AuthorStanding::Unclear,
+        },
+    };
+    IssueAuthor {
+        person: account.map(|account| person(Some(account))),
+        standing,
+        changed_by: changed_by(issue, has_all),
+    }
+}
+
+/// See [`IssueAuthor::changed_by`]. GitHub doesn't say what the others are to the repo: an app,
+/// or somebody who could edit the issue before it was moved here, can be nobody of it.
+fn changed_by(issue: &Whole, has_all: bool) -> Option<Vec<Person>> {
+    let of_text = issue.user_content_edits.as_ref();
+    let is_edited = issue.last_edited_at.is_some();
+    let is_told = match of_text {
+        Some(edits) => !(is_edited && edits.nodes.is_empty()),
+        // GitHub can have refused the time too, which looks the same as none.
+        None => !is_edited && has_all,
+    };
+    if !is_told {
+        return None;
+    }
+    let author = issue.author.as_ref();
+    let mut others: Vec<Person> = Vec::new();
+    for changes in of_text.into_iter().chain([issue.timeline_items.as_ref()?]) {
+        if changes.page_info.has_next_page {
+            return None;
+        }
+        for change in &changes.nodes {
+            let by = change.as_ref()?.by.as_ref();
+            if by.is_none() && !has_all {
+                return None;
+            }
+            let is_author = match (by, author) {
+                (Some(by), Some(author)) => by.is_surely(author),
+                // Nobody can tell two accounts apart that are gone. The first entry is the text
+                // as the author wrote it.
+                (None, None) => true,
+                _ => false,
+            };
+            let who = person_or_bot(by);
+            if !is_author && !others.contains(&who) {
+                others.push(who);
+            }
+        }
+    }
+    Some(others)
+}
+
 fn details_of(first: First) -> StoryDetails {
     let First {
         issue: whole,
@@ -304,6 +409,7 @@ fn details_of(first: First) -> StoryDetails {
         is_archived,
         mut has_all,
     } = first;
+    let author = author_of(&whole, has_all);
     let mut linked = |others: Option<Others>, relation: &str| -> Vec<Linked> {
         let Some(others) = others else {
             return Vec::new();
@@ -334,6 +440,7 @@ fn details_of(first: First) -> StoryDetails {
     StoryDetails {
         key: whole.named.key(),
         title: clean(&whole.title),
+        author: Some(author),
         description,
         criteria,
         comments: Vec::new(),

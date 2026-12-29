@@ -6,9 +6,9 @@ use std::slice;
 use crossterm::event::KeyCode;
 use cruisectl::domain::report::ReportOf;
 use cruisectl::domain::{
-    Action, BoardId, BoardKind, Content, IssueParts, ItemRef, JiraAccount, Person, Pr, Readiness,
-    ReviewTrip, Snapshot, StatusId, StoryAnswer, StoryKey, StoryRequest, StoryService, Subject,
-    ToReview, UnsavedStage, is_done, no_connection,
+    Action, AuthorStanding, BoardId, BoardKind, Content, IssueAuthor, IssueParts, ItemRef,
+    JiraAccount, Person, Pr, Readiness, ReviewTrip, Snapshot, StatusId, StoryAnswer, StoryDetails,
+    StoryKey, StoryRequest, StoryService, Subject, ToReview, UnsavedStage, is_done, no_connection,
 };
 use cruisectl::protocol::{ActionOutcome, ToEngine, ToUi};
 use cruisectl::ui::app::Effect;
@@ -19,6 +19,7 @@ use super::giving_comments::{review, with_work};
 use super::kanban::kanban;
 use super::lists::*;
 use super::new_story_support::{answer, asked, page, unsaved};
+use super::reading::whole;
 use super::signs::{in_colors, look_of, on_white};
 use super::split_support::UP;
 use super::starting::offers_agent;
@@ -665,6 +666,111 @@ fn the_details_show_what_only_an_issue_has() {
     says(&plain, "Readiness");
     for label in ["Labels", "Milestone", "Also assigned"] {
         assert!(!plain.shows(label), "{}", plain.text());
+    }
+}
+
+fn person(name: &str) -> Person {
+    Person {
+        id: name.into(),
+        name: name.into(),
+    }
+}
+
+/// The Story tab of an issue by this author.
+fn written_by(author: IssueAuthor) -> Ui {
+    let mut ui = reading("shop/pay#155");
+    ui.size = (100, 30);
+    ui.keys("2");
+    let sent = ui.app.on_tick(now());
+    let ask = sent.iter().find_map(|effect| match effect {
+        Effect::Send(ToEngine::Details { ask, .. }) => Some(*ask),
+        _ => None,
+    });
+    let key = StoryKey("shop/pay#155".into());
+    ui.app.on_message(ToUi::Details {
+        ask: ask.expect("a question"),
+        key: key.clone(),
+        answer: Ok(Box::new(StoryDetails {
+            key,
+            author: Some(author),
+            ..whole(155)
+        })),
+    });
+    ui
+}
+
+/// Everybody can write an issue in a public repo, so the user has to see whether to trust it.
+#[test]
+fn the_story_tab_says_who_wrote_an_issue() {
+    for (standing, says_so) in [
+        (AuthorStanding::You, "You wrote this issue."),
+        (
+            AuthorStanding::OfRepo,
+            "Written by sam, who belongs to shop/pay.",
+        ),
+        (
+            AuthorStanding::Outside,
+            "Written by sam. GitHub lists them as somebody from outside shop/pay.",
+        ),
+        (AuthorStanding::App, "Written by sam, which is an app."),
+        (
+            AuthorStanding::Unclear,
+            "Written by sam. GitHub didn't say whether they belong to shop/pay.",
+        ),
+    ] {
+        let ui = written_by(IssueAuthor {
+            person: Some(person("sam\u{202e}")),
+            standing,
+            changed_by: Some(Vec::new()),
+        });
+        says(&ui, says_so);
+        assert!(!ui.shows("Changed since"), "{}", ui.text());
+    }
+    for (standing, says_so) in [
+        (
+            AuthorStanding::Gone,
+            "The account that wrote this issue is gone.",
+        ),
+        (
+            AuthorStanding::Unclear,
+            "GitHub didn't say who wrote this issue.",
+        ),
+    ] {
+        let ui = written_by(IssueAuthor {
+            person: None,
+            standing,
+            changed_by: Some(Vec::new()),
+        });
+        says(&ui, says_so);
+    }
+}
+
+/// Then the text isn't only the word of the author any more.
+#[test]
+fn the_story_tab_says_who_else_has_changed_an_issue() {
+    let people = |names: &[&str]| names.iter().map(|name| person(name)).collect::<Vec<_>>();
+    for (changed_by, says_so) in [
+        (
+            Some(people(&["sy\u{202e}nc[bot]"])),
+            "Changed since by sync[bot].",
+        ),
+        (
+            Some(people(&["kim", "lena"])),
+            "Changed since by kim and lena.",
+        ),
+        (
+            Some(people(&["kim", "lena", "max", "ole", "pia"])),
+            "Changed since by kim, lena, max and 2 others.",
+        ),
+        (None, "GitHub didn't say who has changed it since."),
+    ] {
+        let ui = written_by(IssueAuthor {
+            person: Some(person("sam")),
+            standing: AuthorStanding::You,
+            changed_by,
+        });
+        says(&ui, "You wrote this issue.");
+        says(&ui, says_so);
     }
 }
 

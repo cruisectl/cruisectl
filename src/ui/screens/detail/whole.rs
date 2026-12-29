@@ -21,6 +21,10 @@ pub fn draw(doc: &mut Doc, short: &Story, details: &StoryDetails, context: &Cont
 
     doc.part("description");
     doc.heading("Description", "");
+    if let (Some(author), Some((repo, _))) = (&details.author, details.key.issue()) {
+        doc.prose_note(&author.told(repo));
+        doc.gap();
+    }
     if details.description.is_empty() {
         doc.note("None written yet.");
     }

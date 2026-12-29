@@ -339,6 +339,7 @@ impl Turn<'_> {
             (Step::Push | Step::Open, _) => self.go_to(work, Step::AskCopilot),
             (Step::AskCopilot, _) => self.after_copilot(work),
             (Step::Review, _) => self.reviewed(work),
+            (Step::Try, _) => self.tried_app(work, result),
             _ => self.check(work),
         }
     }

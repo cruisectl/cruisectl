@@ -13,11 +13,13 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
 mod figures;
+mod page;
 mod stop;
 #[cfg(test)]
 mod tests;
 
 pub use figures::{Figures, Middle, Reason, Share, Total};
+pub use page::NumbersPage;
 pub use stop::StopKind;
 
 use self::figures::Tries;
@@ -135,7 +137,7 @@ pub enum Corrected {
 }
 
 /// Which works count.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Filter {
     /// `None` for all repos.
     pub repo: Option<String>,
@@ -144,7 +146,7 @@ pub struct Filter {
 }
 
 /// The figures of all works that count, and of each program and model.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Numbers {
     pub all: Figures,
     /// By name. Which one is better is for the user to say. If another one has tried a story

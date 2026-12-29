@@ -19,7 +19,7 @@ use crate::engine::hosting::requests::{is_missing, missing_for, repo_for, repos_
 use crate::engine::hosting::settings::Reader;
 use crate::engine::text::SLOW_DISK;
 use crate::engine::works::Failure;
-use crate::git::{Address, Git, GitError, Repo, RepoName, Store, WorkFolders};
+use crate::git::{Address, Git, GitError, Repo, RepoName, Store, TrashList, WorkFolders};
 
 /// The place of all that was ever linked, in the data folder.
 const STORES: &str = "git/stores";
@@ -84,12 +84,7 @@ impl Linked {
     pub async fn folders(&self, repo: &str) -> Result<WorkFolders, Failure> {
         let (git, path) = self.place(repo).await?;
         let address = address(&git, &path).await?;
-        let known = self.known(repo, &git);
-        let known = known.filter(|folders| {
-            let known = folders.store().repo();
-            known.path == path && Some(&known.address) == address.as_ref()
-        });
-        match known {
+        match self.known_at(repo, &git, &path, address.as_ref()) {
             Some(folders) => Ok(folders),
             None => self.link(&git, repo, path).await,
         }
@@ -163,6 +158,49 @@ impl Linked {
         self.opened(git, repo, path).await
     }
 
+    /// Whom the commits on this branch will name, also before there is a work folder for it.
+    pub async fn who_commits(&self, repo: &str, branch: &str) -> Result<String, Failure> {
+        let (git, path) = self.place(repo).await?;
+        let looks = async {
+            if let Some(folders) = self.opened(git.clone(), repo, path.clone()).await?
+                && let Some(folder) = folders.find(branch).await.map_err(failed)?
+            {
+                return folders.who_commits(&folder).await.map_err(failed);
+            }
+            // A new one takes over what the user has set in the last one.
+            let (data, name) = (
+                self.data_dir.clone(),
+                RepoName::parse(repo).map_err(failed)?,
+            );
+            let trash = on_disk(move || TrashList::of_work_folders(&data, &name)).await;
+            let trash = trash.map_err(|why| Failure { why, again: true })?;
+            let last = trash.last_of(branch).map_err(failed)?;
+            let who = git.who_commits(&path, last.as_ref()).await;
+            who.map_err(failed)
+        };
+        timeout(DISK_LIMIT, looks).await.unwrap_or_else(|_| {
+            Err(Failure {
+                why: without_stop(SLOW_DISK),
+                again: true,
+            })
+        })
+    }
+
+    /// The same for somebody who also needs the main branch. That is the one that the remote
+    /// had when the repo was last linked.
+    pub async fn existing_with_main(&self, repo: &str) -> Result<Option<WorkFolders>, Failure> {
+        let (git, path) = self.place(repo).await?;
+        let address = address(&git, &path).await?;
+        if let Some(known) = self.known_at(repo, &git, &path, address.as_ref()) {
+            return Ok(Some(known));
+        }
+        let Some(folders) = self.opened(git, repo, path).await? else {
+            return Ok(None);
+        };
+        let store = folders.store().clone().with_noted_branch().await;
+        Ok(Some(WorkFolders::new(store.map_err(failed)?)))
+    }
+
     /// Whether we have Git data of the repo, also if that is from another address.
     pub async fn has_store(&self, repo: &RepoName) -> Result<bool, Failure> {
         let store = self.data_dir.join(STORES).join(repo.as_str());
@@ -217,9 +255,25 @@ impl Linked {
             Err(GitError::NotLinked(_)) => Store::link(git.clone(), &self.data_dir, &repo).await,
             store => store,
         };
-        let folders = WorkFolders::new(store.map_err(failed)?);
+        let store = store.map_err(failed)?;
+        store.note_branch().await.map_err(failed)?;
+        let folders = WorkFolders::new(store);
         lock(&self.repos).insert(name.into(), folders.clone());
         Ok(folders)
+    }
+
+    /// Only if the repo is still in the same place and has the same address.
+    fn known_at(
+        &self,
+        repo: &str,
+        git: &Git,
+        path: &Path,
+        address: Option<&Address>,
+    ) -> Option<WorkFolders> {
+        self.known(repo, git).filter(|folders| {
+            let known = folders.store().repo();
+            known.path == path && Some(&known.address) == address
+        })
     }
 
     /// With a sandbox if there is one by now.
