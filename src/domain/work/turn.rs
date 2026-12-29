@@ -32,6 +32,7 @@ impl Turn<'_> {
             Step::Folder => self.begin(work, step),
             _ if work.files.is_unread() => self.begin(work, Step::ReadFolder),
             Step::AskCopilot if !self.asks_copilot(&work) => self.after_copilot(work),
+            Step::Push if work.has_orders_to_build() => self.go_to(work, Step::Build),
             Step::Push if needs_a_word(&work) => self.ask_to_finish(work),
             Step::Push if self.rules.ask_before_push => self.hold(work, Hold::AskPush),
             _ => self.go_at_once(work, step),
@@ -80,7 +81,7 @@ impl Turn<'_> {
             return Some(Need::TrialsUsed);
         }
         let limit = work.limit_reached(self.rules);
-        limit.filter(|_| step.needs_agent()).map(Need::WorkLimit)
+        limit.filter(|_| step.needs_agent())
     }
 
     /// The next step of an agent that had to wait. It asks nothing, as `Start`
@@ -95,6 +96,10 @@ impl Turn<'_> {
 
     /// Orders the step now. For an agent, the work needs a slot first.
     pub fn begin(self, work: Work, step: Step) -> Next {
+        if step == Step::Push && work.has_orders_to_build() {
+            // The user gave them while this push was looked up, and it didn't happen.
+            return self.go_to(Work { step: None, ..work }, Step::Build);
+        }
         if step == Step::Push && needs_a_word(&work) {
             // It was only looked at so far, or the last try has ended.
             return self.ask_to_finish(Work { step: None, ..work });

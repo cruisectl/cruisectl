@@ -15,7 +15,7 @@ use crate::agent::Runner;
 use crate::config::edit::{allow_agent, save_setup};
 use crate::config::{Config, explain};
 use crate::engine::Engine;
-use crate::engine::works::{Clock, FolderHands, Outside, RealClock, ReasonTurn, Words};
+use crate::engine::works::{Clock, FolderHands, Outside, Pictures, RealClock, ReasonTurn, Words};
 use crate::paths::Paths;
 use crate::ports::FewHands;
 use crate::secrets::Hidden;
@@ -77,6 +77,7 @@ impl Host {
             clock,
             script: Arc::new(script),
             book,
+            pictures: Arc::new(Pictures::new(data_dir)),
         };
         let host = Self::new(outside, runner, settings);
         let host = host.with_live(live).with_checks(checks).with_aside(aside);

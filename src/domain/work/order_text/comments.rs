@@ -101,6 +101,9 @@ fn of_trial(one: &TrialFinding, tried: &Sha, known: &PointFacts, texts: &Texts) 
     if let Some(output) = &one.output {
         data["output"] = texts.line(output.as_str()).into();
     }
+    if let Some(picture) = &one.picture {
+        data["picture"] = picture.as_str().into();
+    }
     data
 }
 
@@ -309,7 +312,7 @@ pub(super) fn noted(noted: &Noted, texts: &Texts) -> Value {
     if !note.code.is_empty() {
         data["code"] = texts.start(&note.code, LONGEST_CODE).0.into();
     }
-    if let Some(commit) = &noted.commit {
+    if let Some(commit) = noted.commit.as_ref().and_then(Sha::commit) {
         data["commit"] = texts.line(&commit.0).into();
     }
     if noted.may_not_fit {

@@ -7,8 +7,9 @@ use crate::agent::opencode_answer;
 use crate::domain::Sha;
 use crate::domain::agreed::{Agreed, read_checks};
 use crate::domain::review::{AskedReview, read_review};
+use crate::domain::samples::{noted, wish};
 use crate::domain::trial::{self, AskedTrial, read_trial};
-use crate::domain::work::{FindingId, Open, read_answers};
+use crate::domain::work::{Answer, FindingId, Open, OrderId, Settled, read_answers};
 use crate::engine::works::outside::Reading;
 use crate::engine::works::plan::Checks;
 use crate::engine::works::tests::team::story;
@@ -71,15 +72,15 @@ fn a_plan_of_opencode_with_checks_is_read() {
 
 #[test]
 fn what_opencode_says_after_building_is_read() {
-    let shape = build::shape();
+    let shape = build::shape(false);
     let text = json!({"title": "Add a form", "summary": "It has one.", "sections": []});
     let built = json!({"pull_request": text, "cannot": null});
     let stuck = json!({"pull_request": text, "cannot": "The tests need a server."});
     for answer in [&built, &stuck] {
         assert_eq!(find(answer, &shape).as_ref(), Some(answer));
     }
-    assert!(matches!(build::read(&built), Reading::Built(_)));
-    assert!(matches!(build::read(&stuck), Reading::GaveUp(_)));
+    assert!(matches!(build::read(&built, &[]), Reading::Built(_)));
+    assert!(matches!(build::read(&stuck, &[]), Reading::GaveUp(_)));
 
     for bad in [
         json!({}),
@@ -89,6 +90,31 @@ fn what_opencode_says_after_building_is_read() {
         json!({"pull_request": text, "cannot": null, "steps": []}),
     ] {
         assert_eq!(find(&bad, &shape), None, "{bad}");
+    }
+}
+
+#[test]
+fn what_opencode_says_about_notes_after_building_is_read() {
+    let shape = build::shape(true);
+    let text = json!({"title": "Add a form", "summary": "It has one.", "sections": []});
+    let with = |answers: Value| json!({"answers": answers, "pull_request": text, "cannot": null});
+    let good = with(json!([{ "number": 1, "how": "rejected", "reason": "It is used." }]));
+    assert_eq!(find(&good, &shape).as_ref(), Some(&good));
+    let without = json!({"pull_request": text, "cannot": null});
+    assert_eq!(find(&without, &shape), None);
+
+    let id = OrderId(4);
+    let point = Open::Noted { id, note: noted() };
+    let told = [wish(), point.clone()];
+    let Reading::Built(built) = build::read(&good, &told) else {
+        panic!("it was built");
+    };
+    let how = Settled::Rejected("It is used.".into());
+    assert_eq!(built.answers, [Answer { point, how }]);
+    // The agent would be asked again, and what it did to the files stays.
+    let unknown = with(json!([{ "number": 2, "how": "fixed", "reason": null }]));
+    for bad in [&without, &unknown] {
+        assert!(matches!(build::read(bad, &told), Reading::Failed(why) if why.again));
     }
 }
 
@@ -258,8 +284,12 @@ fn an_answer_of_opencode_counts_whatever_it_has_noticed() {
             json!({"steps": ["a"], "tests": [], "risks": [], "checks": [], "cannot": null}),
         ),
         (
-            build::shape(),
+            build::shape(false),
             json!({"pull_request": text, "cannot": null}),
+        ),
+        (
+            build::shape(true),
+            json!({"answers": [], "pull_request": text, "cannot": null}),
         ),
         (
             fix::shape(),

@@ -125,7 +125,7 @@ impl Page<'_> {
             return inside;
         }
         if let Some(row) = self.send {
-            row.draw(frame, send, view);
+            row.draw(frame, send, view.theme, view.hits);
         }
         let line: Line = self
             .hints

@@ -274,7 +274,7 @@ fn without_line(path: &str) -> (&str, Option<u32>) {
 
 /// The path as Git names it. `None` if it leads out of the repo, is the repo itself or is too
 /// long. A part of a long one could be another file.
-fn path_in_repo(path: &str) -> Option<String> {
+pub(super) fn path_in_repo(path: &str) -> Option<String> {
     if path.chars().nth(LONGEST_PATH).is_some() {
         return None;
     }

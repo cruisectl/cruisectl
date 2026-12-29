@@ -1,7 +1,11 @@
 //! Trying the app: what the agent gets, and what follows from its answer.
 
+use std::fs;
+use std::path::Path;
+
 use serde_json::{Value, json};
 
+use super::super::evidence::tests::png;
 use super::decision_tests::until_clean_or_held;
 use super::proof_tests::{around, page};
 use super::review_tests::{finds_nothing, jobs, notes, plan, rejects};
@@ -12,6 +16,7 @@ use crate::domain::review::{FindingState, Said};
 use crate::domain::samples::{key_edge, token};
 use crate::domain::trial::{TrialAnswer, TrialOutcome};
 use crate::domain::work::{FindingId, OutOfMemory, Unsettled};
+use crate::domain::{Linked, StoryKey};
 use crate::store::TrialSecrets;
 
 /// The agent has tried the only criterion, and says this.
@@ -145,6 +150,33 @@ async fn the_agent_gets_no_words_of_the_writer() {
     let mut names: Vec<&String> = job.data.as_object().expect("data").keys().collect();
     names.sort();
     assert_eq!(names, ["app", "commit", "criteria", "story"]);
+}
+
+/// The settings can take the title back until the agent begins, so its project is named.
+#[tokio::test(start_paused = true)]
+async fn the_agent_hears_of_a_linked_story_like_any_other() {
+    let first = [Turn::plans(), Turn::builds("+form")];
+    let turns = [finds_nothing(), all_works()];
+    let team = Team::new(first.into_iter().chain(turns));
+    *team.has_app.lock().expect("settings") = Ok(true);
+    team.change_story(|story| {
+        story.links = vec![Linked {
+            relation: "blocks".into(),
+            key: StoryKey("OPS-7".into()),
+            title: "Rotate the keys".into(),
+            status: "Done".into(),
+        }];
+    });
+    let stage = Stage::with_team(with_app(AppPlan::Starts), settings(), Some(team));
+    stage.start().await;
+    let id = stage.works.add(new_work(1)).await.expect("add");
+    stage.until_phase(id, Phase::Clean).await;
+
+    let [job] = &trials(&stage)[..] else {
+        panic!("one trial");
+    };
+    assert!(job.data["story"].to_string().contains("Rotate the keys"));
+    assert_eq!(job.beside, ["OPS"]);
 }
 
 /// The step after it says who is right, and the writer hears what the app has shown.
@@ -830,6 +862,100 @@ async fn an_agent_that_tries_the_app_is_seen() {
     };
     assert_eq!(now.step, Step::Try);
     assert_eq!(now.limit, Some(15 * 60));
+}
+
+/// It says that this picture shows what is wrong.
+fn shows_in(picture: &str, file: Vec<u8>) -> Turn {
+    let mut turn = shows("The total is wrong.", "12");
+    let answer = turn.answer.as_mut().expect("an answer");
+    answer["findings"][0]["picture"] = picture.into();
+    turn.leaves = vec![("total.png", file)];
+    turn
+}
+
+fn kept_pictures(stage: &Stage, id: WorkId) -> usize {
+    let folder = stage
+        .world
+        .data
+        .path()
+        .join("trials")
+        .join(id.0.to_string());
+    fs::read_dir(folder).into_iter().flatten().count()
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_writer_can_read_them_and_change_nothing() {
+    let gives_up = Turn::ends(StepEnd::GaveUp("No".into()));
+    let turns = [finds_nothing(), shows_in("total.png", png()), gives_up];
+    let (stage, id) = office(with_app(AppPlan::Starts), turns).await;
+    stage.until_held(id).await;
+
+    let (trial, seen) = trial(&stage, id);
+    let kept = trial.findings[0].picture.clone().expect("a picture");
+    assert_eq!(seen["lost_pictures"], 0);
+    let folder = stage
+        .world
+        .data
+        .path()
+        .join("trials")
+        .join(id.0.to_string());
+    let fix = jobs(&stage).pop().expect("a fix");
+    let shown = fix.data["comments"][0]["picture"].as_str().expect("a path");
+    assert!(!Path::new(shown).starts_with(&folder), "{shown}");
+    for path in [Path::new(shown), &folder.join(kept)] {
+        assert_eq!(fs::read(path).expect("a picture"), png());
+    }
+}
+
+/// Its finding still counts, and the user can hear that something is missing.
+#[tokio::test(start_paused = true)]
+async fn a_picture_that_is_none_takes_no_finding_with_it() {
+    let gives_up = Turn::ends(StepEnd::GaveUp("No".into()));
+    let turns = [
+        finds_nothing(),
+        shows_in("total.png", b"#!/bin/sh".to_vec()),
+        gives_up,
+    ];
+    let (stage, id) = office(with_app(AppPlan::Starts), turns).await;
+    stage.until_held(id).await;
+    let (trial, seen) = trial(&stage, id);
+    assert_eq!(trial.findings.len(), 1);
+    assert_eq!(trial.findings[0].picture, None);
+    assert_eq!(seen["lost_pictures"], 1);
+    assert_eq!(kept_pictures(&stage, id), 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_answer_that_does_not_count_leaves_no_picture() {
+    let mut unreadable = shows_in("total.png", png());
+    unreadable.answer.as_mut().expect("an answer")["checked"] = json!([]);
+    let turns = [finds_nothing(), unreadable, all_works()];
+    let (stage, id) = office(with_app(AppPlan::Starts), turns).await;
+    stage.until_phase(id, Phase::Clean).await;
+    assert_eq!(trials(&stage).len(), 2);
+    assert_eq!(kept_pictures(&stage, id), 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn pictures_go_with_the_work() {
+    let gives_up = Turn::ends(StepEnd::GaveUp("No".into()));
+    let turns = [finds_nothing(), shows_in("total.png", png()), gives_up];
+    let (stage, id) = office(with_app(AppPlan::Starts), turns).await;
+    stage.until_held(id).await;
+    assert_eq!(kept_pictures(&stage, id), 1);
+    stage.wish(id, Wish::Drop).await;
+    stage
+        .until(id, "over", |state| {
+            state.saved.work.phase.is_over() && !state.is_busy
+        })
+        .await;
+    let work = stage.work(id);
+    let forgotten = stage
+        .works
+        .forget(id, work.since, work.left_over().as_ref())
+        .await;
+    assert_eq!(forgotten, Ok(()));
+    assert_eq!(kept_pictures(&stage, id), 0);
 }
 
 /// Another title could get into a public text later, through words of the agent.

@@ -229,7 +229,7 @@ impl FolderHands for World {
             covered: Vec::new(),
             reads: Vec::new(),
             tools: Vec::new(),
-            temp: "temp".into(),
+            temp: self.data.path().into(),
             network: Network::default(),
             variables: Vec::new(),
             most_memory: None,
@@ -576,7 +576,11 @@ impl Folders for World {
     async fn changed(&self, work: &WorkPlace, commit: &Sha) -> Result<Changed, Failure> {
         let look = |truth: &mut Truth| {
             let code = truth.plan.code.clone();
+            let is_lost = truth.plan.loses_changes;
             let folder = truth.folder(work);
+            if is_lost && newest(folder).sha != *commit {
+                return Err(missing());
+            }
             let text = |files: &str| Some(text_of(code.as_ref(), files));
             let was = Some(text_of(None, &folder.commits[0].files));
             let its = folder.commits.iter().rev().find(|one| one.sha == *commit);
@@ -635,6 +639,20 @@ impl Folders for World {
             LOGO => Some(Text::NotText("its hash".into())),
             _ => None,
         })
+    }
+
+    async fn texts_at(
+        &self,
+        work: &WorkPlace,
+        commit: &Sha,
+        paths: &[String],
+    ) -> Result<Vec<Option<Text>>, Failure> {
+        self.truth().asked_texts.push(paths.to_vec());
+        let mut texts = Vec::new();
+        for path in paths {
+            texts.push(self.text_at(work, commit, path).await?);
+        }
+        Ok(texts)
     }
 
     async fn is_before(&self, work: &WorkPlace, old: &Sha, new: &Sha) -> Result<bool, Failure> {

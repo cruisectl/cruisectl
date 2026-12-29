@@ -9654,6 +9654,8 @@
               ]
             },
             "me": "a1",
+            "part": null,
+            "parts": [],
             "phase": {
               "Doing": "Fix"
             },
@@ -9670,6 +9672,7 @@
                 "act": {
                   "Does": "Read"
                 },
+                "cached": 1000,
                 "micro_dollars": 25000,
                 "tokens": 1200,
                 "turns": 3
@@ -9681,11 +9684,13 @@
             },
             "since": "1970-01-01T00:00:01Z",
             "spent": {
+              "cached": 2,
               "is_price_complete": false,
               "micro_dollars": 4,
               "seconds": 9,
               "tokens": 3,
-              "turns": 2
+              "turns": 2,
+              "unpriced": 1
             },
             "step": {
               "Rerun": {
@@ -9726,6 +9731,33 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [
+              {
+                "number": 1,
+                "state": "Merged",
+                "work": "00000000-0000-0000-0000-000000000001"
+              },
+              {
+                "number": 2,
+                "state": "Kept",
+                "work": "00000000-0000-0000-0000-000000000002"
+              },
+              {
+                "number": 3,
+                "state": "Dropped",
+                "work": "00000000-0000-0000-0000-000000000003"
+              },
+              {
+                "number": 4,
+                "state": "Gone",
+                "work": "00000000-0000-0000-0000-000000000004"
+              },
+              {
+                "number": 5,
+                "state": "Open"
+              }
+            ],
             "phase": "Queued",
             "place": null,
             "pr": null,
@@ -9767,6 +9799,12 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": {
+              "number": 1,
+              "of": 4,
+              "split": "00000000-0000-0000-0000-000000000002"
+            },
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -9808,6 +9846,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Clean",
             "place": null,
             "pr": null,
@@ -9847,6 +9887,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "WithTeam",
             "place": null,
             "pr": null,
@@ -9881,6 +9923,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Merged",
             "place": null,
             "pr": null,
@@ -9922,6 +9966,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Dropped",
             "place": null,
             "pr": null,
@@ -9963,6 +10009,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -10004,6 +10052,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -10043,6 +10093,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -10081,6 +10133,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -10129,6 +10183,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -10174,6 +10230,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -10223,6 +10281,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -10269,6 +10329,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -10305,6 +10367,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -10350,6 +10414,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -10395,6 +10461,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -10440,6 +10508,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -10481,6 +10551,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -10517,6 +10589,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -10562,6 +10636,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -10641,6 +10717,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -10723,6 +10801,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -10768,6 +10848,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -10804,6 +10886,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -10847,6 +10931,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -10926,6 +11012,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -11054,6 +11142,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -11095,6 +11185,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -11136,6 +11228,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -11179,6 +11273,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -11224,6 +11320,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -11273,6 +11371,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -11350,6 +11450,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -11388,6 +11490,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -11435,6 +11539,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -11480,6 +11586,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -11532,6 +11640,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -11575,6 +11685,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -11613,6 +11725,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -11666,6 +11780,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -11709,6 +11825,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -11760,6 +11878,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -11814,6 +11934,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -11902,6 +12024,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -11947,6 +12071,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -11992,6 +12118,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -12040,6 +12168,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -12081,6 +12211,203 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
+            "phase": "Checking",
+            "place": null,
+            "pr": null,
+            "puts_back": false,
+            "repo": "shop/pay",
+            "round": 2,
+            "running": null,
+            "since": "1970-01-01T00:00:01Z",
+            "spent": {
+              "is_price_complete": true,
+              "micro_dollars": null,
+              "seconds": 0,
+              "tokens": null,
+              "turns": null
+            },
+            "step": null,
+            "story": "PAY-1",
+            "trouble": null,
+            "wait": null,
+            "was_stopped": false,
+            "wrong_words": []
+          },
+          {
+            "account": null,
+            "agent": null,
+            "branch": "feat/pay-1",
+            "conflict": [],
+            "copilot": null,
+            "has_begun": true,
+            "hold": {
+              "Needs": {
+                "PartDropped": {
+                  "number": 1,
+                  "of": 3
+                }
+              }
+            },
+            "id": "00000000-0000-0000-0000-000000000033",
+            "last_run": null,
+            "left": null,
+            "me": null,
+            "part": null,
+            "parts": [],
+            "phase": "Checking",
+            "place": null,
+            "pr": null,
+            "puts_back": false,
+            "repo": "shop/pay",
+            "round": 2,
+            "running": null,
+            "since": "1970-01-01T00:00:01Z",
+            "spent": {
+              "is_price_complete": true,
+              "micro_dollars": null,
+              "seconds": 0,
+              "tokens": null,
+              "turns": null
+            },
+            "step": null,
+            "story": "PAY-1",
+            "trouble": null,
+            "wait": null,
+            "was_stopped": false,
+            "wrong_words": []
+          },
+          {
+            "account": null,
+            "agent": null,
+            "branch": "feat/pay-1",
+            "conflict": [],
+            "copilot": {
+              "can_ask": false,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "AsksAgain": "It is busy."
+              }
+            },
+            "has_begun": true,
+            "hold": {
+              "Needs": {
+                "PartGone": {
+                  "number": 1,
+                  "of": 3
+                }
+              }
+            },
+            "id": "00000000-0000-0000-0000-000000000034",
+            "last_run": null,
+            "left": null,
+            "me": null,
+            "part": null,
+            "parts": [],
+            "phase": "Checking",
+            "place": null,
+            "pr": null,
+            "puts_back": false,
+            "repo": "shop/pay",
+            "round": 2,
+            "running": null,
+            "since": "1970-01-01T00:00:01Z",
+            "spent": {
+              "is_price_complete": true,
+              "micro_dollars": null,
+              "seconds": 0,
+              "tokens": null,
+              "turns": null
+            },
+            "step": null,
+            "story": "PAY-1",
+            "trouble": null,
+            "wait": null,
+            "was_stopped": false,
+            "wrong_words": []
+          },
+          {
+            "account": null,
+            "agent": null,
+            "branch": "feat/pay-1",
+            "conflict": [],
+            "copilot": {
+              "can_ask": true,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "LeftOut": "It never came."
+              }
+            },
+            "has_begun": true,
+            "hold": {
+              "Needs": {
+                "WaitedTooLong": {
+                  "Part": {
+                    "number": 1,
+                    "of": 3
+                  }
+                }
+              }
+            },
+            "id": "00000000-0000-0000-0000-000000000035",
+            "last_run": null,
+            "left": null,
+            "me": null,
+            "part": null,
+            "parts": [],
+            "phase": "Checking",
+            "place": null,
+            "pr": null,
+            "puts_back": false,
+            "repo": "shop/pay",
+            "round": 2,
+            "running": null,
+            "since": "1970-01-01T00:00:01Z",
+            "spent": {
+              "is_price_complete": true,
+              "micro_dollars": null,
+              "seconds": 0,
+              "tokens": null,
+              "turns": null
+            },
+            "step": null,
+            "story": "PAY-1",
+            "trouble": null,
+            "wait": null,
+            "was_stopped": false,
+            "wrong_words": []
+          },
+          {
+            "account": null,
+            "agent": null,
+            "branch": "feat/pay-1",
+            "conflict": [],
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": {
+                "Off": "No reviews are left."
+              }
+            },
+            "has_begun": true,
+            "hold": {
+              "Needs": {
+                "TokensUsed": {
+                  "limit": 30000000,
+                  "used": 31200000
+                }
+              }
+            },
+            "id": "00000000-0000-0000-0000-000000000036",
+            "last_run": null,
+            "left": null,
+            "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -12142,6 +12469,8 @@
             },
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Queued",
             "place": null,
             "pr": null,
@@ -12198,6 +12527,8 @@
             },
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Queued",
             "place": null,
             "pr": null,
@@ -12267,6 +12598,7 @@
               "act": {
                 "Does": "Read"
               },
+              "cached": 1000,
               "micro_dollars": 25000,
               "tokens": 1200,
               "turns": 3
@@ -12284,6 +12616,7 @@
               "act": {
                 "Did": "Read"
               },
+              "cached": 1000,
               "micro_dollars": 25000,
               "tokens": 1200,
               "turns": 3
@@ -12301,6 +12634,7 @@
               "act": {
                 "Does": "Search"
               },
+              "cached": 1000,
               "micro_dollars": 25000,
               "tokens": 1200,
               "turns": 3
@@ -12318,6 +12652,7 @@
               "act": {
                 "Did": "Search"
               },
+              "cached": 1000,
               "micro_dollars": 25000,
               "tokens": 1200,
               "turns": 3
@@ -12335,6 +12670,7 @@
               "act": {
                 "Does": "Change"
               },
+              "cached": 1000,
               "micro_dollars": 25000,
               "tokens": 1200,
               "turns": 3
@@ -12352,6 +12688,7 @@
               "act": {
                 "Did": "Change"
               },
+              "cached": 1000,
               "micro_dollars": 25000,
               "tokens": 1200,
               "turns": 3
@@ -12369,6 +12706,7 @@
               "act": {
                 "Does": "Run"
               },
+              "cached": 1000,
               "micro_dollars": 25000,
               "tokens": 1200,
               "turns": 3
@@ -12386,6 +12724,7 @@
               "act": {
                 "Did": "Run"
               },
+              "cached": 1000,
               "micro_dollars": 25000,
               "tokens": 1200,
               "turns": 3
@@ -12403,6 +12742,7 @@
               "act": {
                 "Does": "Other"
               },
+              "cached": 1000,
               "micro_dollars": 25000,
               "tokens": 1200,
               "turns": 3
@@ -12420,6 +12760,7 @@
               "act": {
                 "Did": "Other"
               },
+              "cached": 1000,
               "micro_dollars": 25000,
               "tokens": 1200,
               "turns": 3
@@ -12435,6 +12776,7 @@
           {
             "agent": {
               "act": "Thinks",
+              "cached": 1000,
               "micro_dollars": 25000,
               "tokens": 1200,
               "turns": 3
@@ -12450,6 +12792,7 @@
           {
             "agent": {
               "act": "ThinksOrDoes",
+              "cached": 1000,
               "micro_dollars": 25000,
               "tokens": 1200,
               "turns": 3
@@ -12465,6 +12808,7 @@
           {
             "agent": {
               "act": "Waits",
+              "cached": 1000,
               "micro_dollars": 25000,
               "tokens": 1200,
               "turns": 3
@@ -15162,11 +15506,13 @@
                       "at": "1970-01-01T00:00:02Z",
                       "how": "Done",
                       "spent": {
+                        "cached": 2,
                         "is_price_complete": false,
                         "micro_dollars": 4,
                         "seconds": 9,
                         "tokens": 3,
-                        "turns": 2
+                        "turns": 2,
+                        "unpriced": 1
                       }
                     },
                     "id": "00000000-0000-0000-0000-000000000002",
@@ -15181,11 +15527,13 @@
                         "Found": "the tests failed"
                       },
                       "spent": {
+                        "cached": 2,
                         "is_price_complete": false,
                         "micro_dollars": 4,
                         "seconds": 9,
                         "tokens": 3,
-                        "turns": 2
+                        "turns": 2,
+                        "unpriced": 1
                       }
                     },
                     "id": "00000000-0000-0000-0000-000000000003",
@@ -15200,11 +15548,13 @@
                         "Failed": "The disk is full"
                       },
                       "spent": {
+                        "cached": 2,
                         "is_price_complete": false,
                         "micro_dollars": 4,
                         "seconds": 9,
                         "tokens": 3,
-                        "turns": 2
+                        "turns": 2,
+                        "unpriced": 1
                       }
                     },
                     "id": "00000000-0000-0000-0000-000000000004",
@@ -15217,11 +15567,13 @@
                       "at": "1970-01-01T00:00:02Z",
                       "how": "Unknown",
                       "spent": {
+                        "cached": 2,
                         "is_price_complete": false,
                         "micro_dollars": 4,
                         "seconds": 9,
                         "tokens": 3,
-                        "turns": 2
+                        "turns": 2,
+                        "unpriced": 1
                       }
                     },
                     "id": "00000000-0000-0000-0000-000000000005",
@@ -22644,7 +22996,8 @@
             "Offer": {
               "by_itself": {
                 "dollars": 20,
-                "hours": 4
+                "hours": 4,
+                "million_tokens": 30
               },
               "instructions": "Build it.",
               "local": [
@@ -22852,7 +23205,8 @@
             "Changed": {
               "by_itself": {
                 "dollars": 20,
-                "hours": 4
+                "hours": 4,
+                "million_tokens": 30
               },
               "instructions": "Build it.",
               "local": [

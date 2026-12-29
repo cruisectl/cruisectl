@@ -1,6 +1,8 @@
 //! Agents that get the real words, and a story that somebody can change meanwhile.
 
 use std::collections::VecDeque;
+use std::fs;
+use std::path::Path;
 
 use serde_json::{Value, json};
 
@@ -40,6 +42,8 @@ pub struct Turn {
     /// The program didn't start, so no agent did anything.
     pub has_no_start: bool,
     pub form: Form,
+    /// What it leaves in the folder for its own files.
+    pub leaves: Vec<(&'static str, Vec<u8>)>,
 }
 
 impl Turn {
@@ -54,6 +58,7 @@ impl Turn {
             is_unpriced: false,
             has_no_start: false,
             form: Form::Any,
+            leaves: Vec::new(),
         }
     }
 
@@ -112,6 +117,13 @@ impl Turn {
         }))
     }
 
+    /// It names these places in the repo too.
+    pub fn finding(mut self, places: Value) -> Self {
+        let answer = self.answer.as_mut().expect("an answer");
+        answer["places"] = places;
+        self
+    }
+
     pub fn builds(adds: &'static str) -> Self {
         Self {
             adds,
@@ -139,6 +151,7 @@ impl Turn {
             is_unpriced: false,
             has_no_start: false,
             form: Form::Any,
+            leaves: Vec::new(),
         }
     }
 }
@@ -203,6 +216,8 @@ pub struct Team {
     pub known: Mutex<Option<Vec<String>>>,
     /// Knows the story in place of this team.
     pub jira: Mutex<Option<Arc<dyn Sources>>>,
+    /// The settings forbid the titles of linked stories once a job with them is made.
+    pub forbids_titles: AtomicBool,
 }
 
 impl Team {
@@ -240,6 +255,7 @@ impl Team {
             is_silent: AtomicBool::new(false),
             known: Mutex::default(),
             jira: Mutex::default(),
+            forbids_titles: AtomicBool::new(false),
         })
     }
 
@@ -344,6 +360,22 @@ impl Sources for Team {
         story.map(|it| it.criteria).map_err(|failure| failure.why)
     }
 
+    async fn may_tell(&self, saved: &SavedWork, projects: &[String]) -> Result<bool, Failure> {
+        match self.jira() {
+            Some(jira) => jira.may_tell(saved, projects).await,
+            None if projects.is_empty() => Ok(true),
+            None => {
+                let forbids = self.forbids_titles.load(Ordering::Relaxed);
+                if forbids {
+                    self.change_story(|story| {
+                        story.links.iter_mut().for_each(|one| one.title.clear());
+                    });
+                }
+                Ok(!forbids)
+            }
+        }
+    }
+
     async fn means(&self, _: &SavedWork, step: Step) -> Result<Means, Failure> {
         let time = *self.means_take.lock().expect("a time");
         sleep(time).await;
@@ -422,6 +454,10 @@ impl StepRunner for Crew {
             &team.jobs
         };
         let is_new = !job.conversation.is_started;
+        for (name, file) in turn.leaves {
+            let folder = job.data["app"]["files"].as_str().expect("a folder");
+            fs::write(Path::new(folder).join(name), file).expect("write");
+        }
         jobs.lock().expect("jobs").push(job);
         let branch = place.folder.to_str().expect("a branch");
         let _user = self.world.enter(branch);

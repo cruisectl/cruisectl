@@ -228,9 +228,9 @@ pub fn read_review(answer: &Value, asked: &AskedReview) -> Result<ReviewAnswer, 
     let told = raw.description.filter(|_| asked.has_description);
     // What nobody asked for is easily forgotten in the description too.
     let explains = |it: &AiFinding| it.is_about_description() || it.about == About::NotNeeded;
-    if told == Some(Described::Differs) && !is_told(&explains) {
-        return Err(NoReview::NoWords);
-    }
+    let (is_explained, is_empty) = (is_told(&explains), !is_told(&|_| true));
+    let told = told.map(|told| explained_word(told, is_explained, is_empty));
+    let told = told.transpose()?;
     let mut unexplained = Vec::new();
     for one in criteria.iter().filter(|it| it.is(Answer::NotMet)) {
         if !is_told(&|it| one.is_against(it)) {
@@ -279,6 +279,24 @@ pub fn read_review(answer: &Value, asked: &AskedReview) -> Result<ReviewAnswer, 
         checked: checked.into_iter().take(MOST_CHECKED).collect(),
         left_out,
     })
+}
+
+/// What the review says about the description, as far as something that it has found explains it.
+/// `is_empty` is whether it has found nothing at all.
+fn explained_word(
+    told: Described,
+    is_explained: bool,
+    is_empty: bool,
+) -> Result<Described, NoReview> {
+    match told {
+        Described::Differs if is_explained => Ok(told),
+        // Without a word about anything, it is no review.
+        Described::Differs if is_empty => Err(NoReview::NoWords),
+        // Its other findings count all the same. Nobody knows what to correct, but nobody can
+        // say that it fits either.
+        Described::Differs => Ok(Described::Unsure),
+        _ => Ok(told),
+    }
 }
 
 /// Whether there is an object wherever one belongs. A list would be read as its

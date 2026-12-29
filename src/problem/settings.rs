@@ -254,6 +254,7 @@ fn about_loop(limits: LoopConfig) -> Words {
         turns,
         hours,
         dollars,
+        million_tokens,
     } = limits;
     Words::list(&[
         Words::of(&[&agents, &" at once"]),
@@ -262,6 +263,7 @@ fn about_loop(limits: LoopConfig) -> Words {
         Words::of(&[&turns, &" turns"]),
         Words::of(&[&hours, &" hours"]),
         Words::of(&[&dollars, &" dollars"]),
+        Words::of(&[&million_tokens, &" million tokens"]),
     ])
 }
 

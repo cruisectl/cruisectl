@@ -334,8 +334,6 @@ fn the_description_has_to_be_compared() {
 
     // Bad code says nothing about the description.
     let of_code = json!([finding(2, LEAK)]);
-    let differs = case.read(&changed(differs, "/findings", of_code.clone()));
-    assert_eq!(differs, Err(NoReview::NoWords));
     let fits = case.review(&with("/findings", of_code));
     assert_eq!(fits.description, Some(Described::Fits));
 
@@ -347,6 +345,28 @@ fn the_description_has_to_be_compared() {
     for answer in [left_out, nothing_found()] {
         assert_eq!(case.review(&answer).description, None);
     }
+}
+
+/// The findings would be lost, and the next review costs as much again.
+#[test]
+fn findings_stay_if_the_reviewer_does_not_say_where_the_description_differs() {
+    let differs = with("/description", json!("differs"));
+    for weight in ["high", "low"] {
+        let mut leak = finding(2, LEAK);
+        leak["weight"] = json!(weight);
+        let answer = changed(differs.clone(), "/findings", json!([leak]));
+        let review = Case::new().review(&answer);
+
+        assert_eq!(words(&review), [LEAK]);
+        // Nobody can say that it fits, and nobody knows what to correct.
+        assert_eq!(review.description, Some(Described::Unsure));
+    }
+
+    let first = Case::new().review(&with("/findings", json!([finding(2, LEAK)])));
+    let answer = changed(earlier("still_there"), "/description", json!("differs"));
+    let next = Case::after(&first, CODE).review(&answer);
+    assert_eq!(words(&next), [LEAK]);
+    assert_eq!(next.description, Some(Described::Unsure));
 }
 
 #[test]

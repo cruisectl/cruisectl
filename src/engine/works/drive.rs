@@ -25,6 +25,7 @@ use super::outside::{Book, Page};
 use super::record::{Change, with_clean_point};
 use super::shelf::Hub;
 use crate::domain::Fingerprint;
+use crate::domain::found_places::FoundPlaces;
 use crate::domain::noticed::StepNoticed;
 use crate::domain::numbers::{Model, WorkRecord};
 use crate::domain::weakened::SeenChange;
@@ -88,6 +89,7 @@ pub(super) struct Outcome {
     pub trial_secrets: Option<TrialSecrets>,
     /// What an agent has noticed outside of its story.
     pub noticed: StepNoticed,
+    pub found_places: Option<FoundPlaces>,
 }
 
 impl From<Event> for Outcome {
@@ -107,6 +109,7 @@ impl From<Event> for Outcome {
             new_secrets: Vec::new(),
             trial_secrets: None,
             noticed: StepNoticed::default(),
+            found_places: None,
         }
     }
 }

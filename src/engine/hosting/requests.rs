@@ -21,7 +21,7 @@ use crate::domain::review::{Decision, Said};
 use crate::domain::work::{
     HandOver, Hold, LostFile, Need, Noted, Open, OwnWords, UserWish, Wish, WorkId, WorkRequest,
 };
-use crate::domain::{IssueGap, LineRemark, Story, StoryKey, StoryService};
+use crate::domain::{IssueGap, LineRemark, NotedBranch, NotesOf, Story, StoryKey, StoryService};
 use crate::engine::Engine;
 use crate::engine::create::{issues_stay_here, why_no_issue};
 use crate::engine::text::missing;
@@ -106,10 +106,13 @@ impl Engine {
         let its = its.map(|state| state.saved.work);
         let is_ahead = |one: &Noted| its.as_ref().is_some_and(|work| work.is_ahead_of(one));
         let is_older = notes.iter().any(is_ahead);
-        let pr = its.and_then(|work| work.pr);
+        let of = its.map(|work| match work.pr {
+            Some(pr) => NotesOf::Pr(pr),
+            None => NotesOf::Folder(NotedBranch::new(&work.repo, &work.branch)),
+        });
         let own: Vec<LineRemark> = notes.iter().map(|one| one.note.clone()).collect();
-        if let Some(pr) = &pr
-            && !self.lock().has_notes(pr, &own)
+        if let Some(of) = &of
+            && !self.lock().has_notes(of, &own)
         {
             return Err(OTHER_NOTES.into());
         }
@@ -175,6 +178,7 @@ impl Engine {
             repo: name,
             branch,
             up_to_key,
+            part: None,
             beside: Beside {
                 account: order.account,
                 agent: Some(agent.clone()),
@@ -452,6 +456,12 @@ pub(in crate::engine) fn projects_of(config: &Config, name: &str) -> Vec<String>
     projects.sort();
     projects.dedup();
     projects
+}
+
+/// All agents that may see the code of a repo, whoever works there in the end.
+pub(super) fn agents_of(config: &Config, name: &str) -> Vec<AgentEntry> {
+    let folders = folders_of(config, name).into_iter();
+    folders.flat_map(|(_, agents)| agents).cloned().collect()
 }
 
 pub(super) fn missing_of<'a>(
