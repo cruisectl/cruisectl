@@ -347,7 +347,10 @@ fn a_reason_is_not_lost_without_a_question() {
     ui.app.on_paste("Nobody pays in yen");
     ui.key(KeyCode::Esc);
     ui.key(KeyCode::Esc);
-    assert!(ui.shows("Throw your answer away?"), "{}", ui.text());
+    assert!(ui.shows("Throw away"), "{}", ui.text());
+    ui.keys("n");
+    ui.keys("a");
+    assert!(ui.shows("Nobody pays in yen"), "{}", ui.text());
 }
 
 /// An agent chooses the titles of its commits.
