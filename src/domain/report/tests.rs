@@ -6,6 +6,7 @@ mod merge;
 mod pages;
 mod period;
 mod random;
+mod told;
 
 /// Central Europe, without asking the computer for its list of time zones.
 fn zone() -> TimeZone {

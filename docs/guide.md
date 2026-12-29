@@ -89,6 +89,16 @@ If Jira's answer gets lost, the line says that it's unclear whether Jira has the
 
 Hours that aren't in Jira are only in the open window, so save the report before you close it. cruisectl asks before they get lost.
 
+### A report as text
+
+`:report text` lets an AI turn the open page into sentences for somebody who wasn't there. It asks you before the first time and names the program and its service. The same command stops it.
+
+Each sentence stands on entries of the page, and the links behind it come from these entries, not from the AI. cruisectl leaves out a sentence without such an entry, or with a number, a length of time, an issue, a pull request or an address that isn't there, and says how many it left out. For numbers and times in words, it knows the usual ones in English, German, French and Spanish. It also says how many entries the text doesn't tell of. Hours never go to the AI, so add them yourself if somebody needs them. An AI can still get something wrong, so read the text before you give it to anybody.
+
+`e` opens the text in your editor. `y` copies it and `:report save` saves it, as Markdown. `R` lets the AI write it anew, and cruisectl asks before that replaces your changes. `Esc` goes back to the list, which stays as it was. The text is only in the open window, so save it before you close it.
+
+What the AI gets is in [Data and access](data-and-access.md#a-report-as-text).
+
 If something couldn't be read, the report says so above the list. How long an agent ran is no time of work, so it never counts as such. This is what a report can't know:
 
 - stories in projects from which your board shows nothing
@@ -156,7 +166,6 @@ If your stories are [issues on GitHub](setup.md#issues-on-github-instead-of-jira
 
 - editing and creating issues. Do that on GitHub: `o` opens the issue there.
 - creating, starting and completing sprints. GitHub has them in the settings of the Project.
-- moving an issue when its pull request goes to the team. Move it on the board.
 - starting an agent for an issue. Everybody can write an issue in a public repo, and an agent does what it reads.
 - logging time, because GitHub has no place for it
 - your issues in `:report`
@@ -169,6 +178,8 @@ What a move changes depends on where your columns come from:
 - **Neither of them:** "Closed" closes the issue as completed, and "Open" opens it again.
 
 An issue can be closed and still stand in any column but the last, for example in one of a Project. Its card, its row in the backlog and its page then say `closed on GitHub`, and the message after a move or `u` says it too. Reopen it on GitHub if it isn't done.
+
+`p` also moves the issue of a pull request to where your team looks for reviews, as for stories of Jira. If GitHub has statuses for your issues, it often does that by itself once the pull request is no draft any more, and cruisectl then says that the issue is there already. If the pull request closes several issues, only the first one goes along, and the form names the others. An issue that can only be open or closed stays as it is.
 
 **The order and the sprints** are those of your Project. Issues without a Project have neither. A Project has one order for all its items, so a new place in a sprint can also change where the issue is in other views of the Project. The sprints are the iterations that aren't over, and they are there once an issue is or was in one. When an iteration ends, GitHub leaves its open issues in it, and cruisectl shows them in the backlog. A closed issue stays in its sprint, because the backlog only has open ones. If you put many issues into a sprint at once and GitHub is slow, cruisectl can stop before the last ones, and says which these are. It reads the whole Project before each change, so archive there what is done if that takes too long.
 
@@ -250,7 +261,7 @@ If new commits came in between, your notes move along with their lines, and the 
 
 `p` sends a pull request to the team: it is no draft any more, and the people and teams you name are asked for a review. For a draft that nobody was asked for yet, the form starts with the reviewers of your last pull request in the repo. It also names the owners of the changed files from `CODEOWNERS`, whom GitHub asks by itself, or says why they aren't known. If a draft is big, the question before it goes out says how many lines and files it has, and which files have the most. From which size on a change is big is up to you, see `most_lines` in the [settings of the repo](reference.md#agents-that-work-by-themselves). You can ask Copilot too. That can cost money, so it has a field and a question of its own. If Copilot is still busy with a review, GitHub doesn't begin a second one. You get the one that is running, with its own effort, and it can be about an older commit. If Copilot can't review, for example because it isn't switched on for the repo or its quota is used up, cruisectl says why.
 
-`p` also moves the story to where your team looks for reviews. The form asks Jira where that is and says so, and you can choose to leave the story. The question before it names the move too, and whose story it is if it isn't yours. The story moves once GitHub is done. `u` takes the move back, but the pull request stays with the team. cruisectl finds the place by its name, such as "In Review". If there is no such name, more than one, or one that may be for another review, the story stays where it is and the form says why. Then name the status or the column as `review_column` of the repo in your settings. That is one name for each repo, so a story of another Jira project whose statuses have other names stays too. A story also stays if the link between them is a guess, if it was moved somewhere else in the meantime, or if Jira wants something for the move, such as a field. In the last case, press `p` again and name nobody: the pull request is with the team already, so only the story moves, and cruisectl shows you Jira's question. The same works after a colleague has sent the story back.
+`p` also moves the story to where your team looks for reviews. The form asks Jira or GitHub where that is and says so, and you can choose to leave the story. The question before it names the move too, and whose story it is if it isn't yours. The story moves once GitHub is done. `u` takes the move back, but the pull request stays with the team. cruisectl finds the place by its name, such as "In Review". If there is no such name, more than one, or one that may be for another review, the story stays where it is and the form says why. Then name the status or the column as `review_column` of the repo in your settings. That is one name for each repo, so a story of another Jira project whose statuses have other names stays too. A story also stays if the link between them is a guess, if it was moved somewhere else in the meantime, or if Jira wants something for the move, such as a field. In the last case, press `p` again and name nobody: the pull request is with the team already, so only the story moves, and cruisectl shows you Jira's question. The same works after a colleague has sent the story back.
 
 `:merge` shows the commit, the branch it goes into, whether GitHub would merge it, and the ways the repo allows. You can change the title and the text that GitHub proposes. If they have an email address, such as the one of a co-author, the form says so, because it stays in the branch for good. A merge queue decides about these itself. After the merge, cruisectl offers to delete the branch. It also offers to move the story to the last column, if this was the last open pull request of the story, the link between them isn't a guess and it went into the default branch. It does neither by itself, and it forgets the offer if you close it before. It doesn't offer to move an issue on GitHub, because GitHub itself closes those that the pull request says it closes.
 

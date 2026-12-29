@@ -26,7 +26,7 @@ use tokio_util::sync::CancellationToken;
 
 use self::checks::RepoChecks;
 pub(super) use self::folders::{AsideFolders, HalfMerges};
-use self::live::{Live, SaveSetup};
+use self::live::{Live, SaveSetup, SaveYes};
 pub use self::logins::AgentLogins;
 pub(super) use self::real::settings_in;
 pub(super) use self::requests::folders_of;
@@ -65,6 +65,8 @@ pub struct Host {
     checks: Option<RepoChecks>,
     /// Writes into the settings what the user says yes to. Without it, that isn't possible.
     save_setup: Option<SaveSetup>,
+    /// The same for a yes to an agent.
+    save_yes: Option<SaveYes>,
     /// What was put aside. Without it, nothing ever is.
     aside: Option<Arc<dyn AsideFolders>>,
     /// The merges that wait in work folders. Without it, none ever does.
@@ -87,6 +89,7 @@ impl Host {
             live: None,
             checks: None,
             save_setup: None,
+            save_yes: None,
             aside: None,
             merges: None,
             ending: CancellationToken::new(),
@@ -98,6 +101,14 @@ impl Host {
     fn saving_setups(self, save: SaveSetup) -> Self {
         Self {
             save_setup: Some(save),
+            ..self
+        }
+    }
+
+    #[must_use]
+    fn saving_yes(self, save: SaveYes) -> Self {
+        Self {
+            save_yes: Some(save),
             ..self
         }
     }

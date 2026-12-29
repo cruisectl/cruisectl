@@ -21,10 +21,7 @@ impl About<'_> {
     }
 
     fn of_blocks(&self, pr: &Pr) -> Vec<StuckReason> {
-        let by = match &pr.merge {
-            MergeState::Blocked { by, .. } => &by[..],
-            MergeState::Ready | MergeState::Unknown(_) => &[],
-        };
+        let by = pr.merge.blocks();
         // The list of pull requests and GitHub's word on merging can be of different ages.
         let others = [
             (pr.has_conflict(), MergeBlock::Conflict),

@@ -9,6 +9,7 @@ use serde_json::Value;
 
 use crate::http::text::presentable;
 use crate::http::web::{Failure, Reply};
+use crate::ports::NOT_ALLOWED;
 use crate::secrets::{Secret, redact};
 
 pub(super) const SSO: &str = "X-GitHub-SSO";
@@ -80,7 +81,7 @@ impl fmt::Display for Failed {
                  Allow your login for it on GitHub and try again.",
             ),
             Self::MissingRight { needs } => {
-                write!(f, "GitHub doesn't let your login do this: {needs}")
+                write!(f, "GitHub {NOT_ALLOWED}: {needs}")
             }
             Self::NotFound => f.write_str("Not found, or your login may not see it."),
             Self::Limit { until } => {
