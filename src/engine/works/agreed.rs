@@ -244,14 +244,15 @@ impl Planned {
     }
 }
 
-/// Whether nobody settles anything about this story.
-pub(super) fn is_small(list: &Agreed) -> bool {
-    list.points().len() < FEWEST
+/// Whether nobody settles anything about this work. The criteria of a tidy-up are ours, and no
+/// check can show each of them.
+pub(super) fn is_small(work: &Work, list: &Agreed) -> bool {
+    work.is_tidy_up() || list.points().len() < FEWEST
 }
 
 /// The same, or the user doesn't want it for this one.
 fn is_left_out(saved: &SavedWork, list: &Agreed) -> bool {
-    saved.beside.skips_checks || is_small(list)
+    saved.beside.skips_checks || is_small(&saved.work, list)
 }
 
 /// The end of a step that is about the checks, with what is left to do about them, and the
