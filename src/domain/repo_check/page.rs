@@ -95,11 +95,12 @@ impl LastRun {
         self.tests.as_ref().or(self.setup.as_ref())
     }
 
-    /// Whether the tests didn't pass. If something ended them from outside, nobody knows.
+    /// Whether the tests didn't pass. If something ended them from outside, or the memory ran
+    /// out, nobody knows.
     pub fn has_failed(&self) -> bool {
         self.last_part().is_some_and(|part| match part.seen.how {
             TestsEnd::Passed => self.tests.is_none(),
-            TestsEnd::Signal => false,
+            TestsEnd::Signal | TestsEnd::OutOfMemory(_) => false,
             TestsEnd::Code(_) | TestsEnd::TimeUp | TestsEnd::NotRun => true,
         })
     }

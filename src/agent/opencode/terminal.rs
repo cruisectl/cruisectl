@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 use super::{KEY, NO_OTHERS, Service, Source, environment, session_of};
 use crate::agent::live::{Adapter, Ask, Command, LiveError, Names};
 use crate::ai::Program;
+use crate::pty::SHORT_TEMP;
 
 pub(super) struct Terminal;
 
@@ -46,7 +47,7 @@ impl Adapter for Terminal {
 /// A rule with a mistake is left out without a word, and then `OpenCode` asks for
 /// nothing. So it is asked before each start whether it has them all.
 fn settings(model: &str, source: &Source, places: &Names) -> Value {
-    let Names { folder, home, temp } = places;
+    let Names { folder, home } = places;
     let rule = |action, resource: &str, effect| json!({ "action": action, "resource": resource, "effect": effect });
     // A command of the agent can still read it.
     let key = format!("{home}/{KEY}");
@@ -78,7 +79,7 @@ fn settings(model: &str, source: &Source, places: &Names) -> Value {
             rule("glob", "*", "allow"),
             rule("grep", "*", "allow"),
             rule("question", "*", "allow"),
-            rule("external_directory", &format!("{temp}/*"), "allow"),
+            rule("external_directory", &format!("{SHORT_TEMP}/*"), "allow"),
             // The whole of what a tool gave, if it was too long for the model.
             rule("external_directory", &format!("{home}/data/opencode/tool-output/*"), "allow"),
             // A program that the agent writes. Some of what it can do asks for nothing, such

@@ -29,6 +29,7 @@ fn edit(title: &str) -> StoryEdit {
         base: Base::new([(TITLE.to_string(), json!("Old"))].into(), String::new()),
         fields: Vec::new(),
         locked: [].into(),
+        notes: Vec::new(),
     };
     let mut input = story.input();
     input.title = title.into();
@@ -219,13 +220,29 @@ fn an_edit_of_the_first_version_is_one_of_the_user() {
     assert_eq!(store.all(), (vec![one], Vec::new()));
 }
 
+/// The notes came later, and a file without them has the same version.
+#[test]
+fn an_edit_without_notes_can_be_read() {
+    let home = tempfile::tempdir().expect("temp dir");
+    let store = store(home.path());
+    let one = edit("New");
+    store.save(&one).expect("saved");
+    let path = store.files.file(one.id);
+    let mut file: serde_json::Value =
+        serde_json::from_slice(&fs::read(&path).expect("read")).expect("JSON");
+    let story = file["edit"]["story"].as_object_mut().expect("fields");
+    assert_eq!(story.remove("notes"), Some(json!([])));
+    fs::write(&path, file.to_string()).expect("written");
+    assert_eq!(store.all(), (vec![one], Vec::new()));
+}
+
 /// The same as with drafts of new stories.
 #[test]
 fn only_an_edit_on_github_needs_the_newest_version() {
     for (account, version) in [
         (None, 2),
         (Some(account()), 2),
-        (Some(account_on_github()), 3),
+        (Some(account_on_github()), 4),
     ] {
         let home = tempfile::tempdir().expect("temp dir");
         let store = store(home.path());

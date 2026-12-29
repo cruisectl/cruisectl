@@ -94,6 +94,7 @@ impl OpenForm {
         let [area, last] = Layout::vertical(rows).areas(body);
         let view = View {
             looks: &self.looks,
+            is_on_its_way: self.waits_for.is_some(),
             ..*view
         };
         let (text, style, key) = if self.waits_for.is_some() {
@@ -101,8 +102,6 @@ impl OpenForm {
             (self.form.waits_for().into(), Style::new(), Some(close))
         } else if let Some((text, style)) = self.state(&view) {
             let again = Hint::new("Ctrl+r", "Try again", Target::Key(TRY_AGAIN));
-            let is_said = self.has_failed() && self.form.says_problem();
-            let text = if is_said { String::new() } else { text };
             (text, style, self.has_failed().then_some(again))
         } else {
             return self.form.draw(frame, body, &view);

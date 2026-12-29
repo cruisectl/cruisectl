@@ -70,6 +70,11 @@ agents = [\"claude\", \"opencode\"]
 
     let api = &offer.repos[1];
     assert_eq!(api.why_not(), None);
+    let who = format!(
+        "shop/api {} <alex@example.com>",
+        api.branch.as_ref().expect("a branch")
+    );
+    assert_eq!(api.commits_as, Ok(who));
     let agents: Vec<_> = api.agents.iter().map(|agent| &*agent.name).collect();
     assert_eq!(agents, ["Claude Code", "GitHub Copilot CLI", "OpenCode"]);
     assert_eq!(api.agents[0].model.as_deref(), Some("opus"));
@@ -238,6 +243,18 @@ async fn no_agent_starts_for_an_issue() {
     assert_eq!(failed(look), why);
     assert_eq!(failed(stage.begin_with(start).await), why);
     assert_eq!(stage.fake.did(), [""; 0]);
+}
+
+/// The agent can start all the same, since not every one is there to commit. Its Git refuses to.
+#[tokio::test]
+async fn an_offer_says_why_nobody_knows_the_address_of_the_commits() {
+    let stage = Stage::new().await;
+    stage.fake.now().who_commits = Err(failure("Git has no name"));
+
+    let offer = stage.look().await;
+
+    assert_eq!(offer.repos[0].commits_as, Err("Git has no name.".into()));
+    assert_eq!(offer.repos[0].why_not(), None);
 }
 
 /// The title of the story could have changed, and the name of the branch with it.
@@ -851,6 +868,7 @@ async fn an_offer_says_what_is_known_about_models_on_this_computer() {
         agent: "opencode".into(),
         model: model.into(),
         is_here,
+        is_elsewhere: !is_here,
         warning: Some(about.what),
         advice: about.advice,
     };
@@ -888,7 +906,7 @@ async fn the_form_does_not_wait_long_for_ollama() {
     let offer = offer.expect("it opens");
     assert_eq!(offer.local.len(), 2);
     for note in &offer.local {
-        assert!(!note.is_here);
+        assert!(!note.is_here && !note.is_elsewhere);
         assert_eq!(note.warning, Some(LocalError::Slow.to_string()));
     }
 }

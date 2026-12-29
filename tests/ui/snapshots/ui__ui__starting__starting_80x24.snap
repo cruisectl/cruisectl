@@ -9,6 +9,7 @@ expression: ui.text()
  │  Agent    Claude Code                                                      │
  │  Story    ← goes from To Do to In Progress →                               │
  │  Branch   feat/PAY-155-cache-customer-lookup                               │
+ │  Commits  Robin Example <12345678+robin-example@users.noreply.github.com>  │
  │                                                                            │
  │  You tell the agent:                                                       │
  │  Work on the story.                                                        │
@@ -16,12 +17,11 @@ expression: ui.text()
  │                                                                            │
  │                                                                            │
  │                                                                            │
- │  It also gets this (rows 1 to 5 of 30):                                    │
+ │  It also gets this (rows 1 to 4 of 30):                                    │
  │  Line 1 of the story                                                       │
  │  Line 2 of the story                                                       │
  │  Line 3 of the story                                                       │
  │  Line 4 of the story                                                       │
- │  Line 5 of the story                                                       │
  │ Ctrl+s Start   Tab Next   → Change   Ctrl+e Editor   Esc Cancel            │
  └────────────────────────────────────────────────────────────────────────────┘
 

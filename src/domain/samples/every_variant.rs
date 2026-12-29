@@ -3,6 +3,15 @@
 
 use crate::domain::*;
 
+const _: fn(AuthorStanding) = |standing| match standing {
+    AuthorStanding::You
+    | AuthorStanding::OfRepo
+    | AuthorStanding::Outside
+    | AuthorStanding::App
+    | AuthorStanding::Gone
+    | AuthorStanding::Unclear => {}
+};
+
 const _: fn(Verdict, RunState, Link, PrState, RepoRight) = |verdict, run, link, state, right| {
     match verdict {
         Verdict::Waiting

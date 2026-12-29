@@ -95,6 +95,7 @@ fn remark() -> LineRemark {
             after: None,
             is_alone: true,
         }),
+        file: None,
         written_at: None,
         body: String::new(),
     }

@@ -9,7 +9,7 @@ fn gap_of(cmd: Cmd) -> Option<IssueGap> {
     match cmd {
         Cmd::RankDown | Cmd::RankUp | Cmd::ToggleSprint | Cmd::ToSprint => Some(IssueGap::Plan),
         Cmd::Edit | Cmd::Improve => Some(IssueGap::Edit),
-        Cmd::NewStory | Cmd::AskAi => Some(IssueGap::Create),
+        Cmd::AskAi => Some(IssueGap::Create),
         Cmd::Sprints | Cmd::Sprint(_) => Some(IssueGap::Sprints),
         Cmd::LogTime => Some(IssueGap::LoggedTime),
         Cmd::StartAgent => Some(IssueGap::Agents),

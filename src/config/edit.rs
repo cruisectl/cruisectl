@@ -301,6 +301,9 @@ fn allow_in(
     let missing = config.missing_repos.iter_mut();
     let missing = missing.filter(|repo| expand_home(&repo.folder, home) == path);
     missing.for_each(|repo| repo.agents.push(agent.clone()));
+    let unnamed = config.missing_folders.iter_mut();
+    let unnamed = unnamed.filter(|one| expand_home(&one.folder, home) == path);
+    unnamed.for_each(|one| one.agents.push(agent.clone()));
     true
 }
 

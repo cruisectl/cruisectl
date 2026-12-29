@@ -104,6 +104,11 @@ impl GitFolders {
     }
 }
 
+pub(super) fn is_in(logins: &LoginValues) -> IsIn {
+    let logins = logins.clone();
+    Arc::new(move |text| logins.are_in(text))
+}
+
 impl Private {
     fn is_in(&self) -> IsIn {
         let (logins, pictures) = (self.logins.clone(), self.pictures.clone());

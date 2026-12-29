@@ -31,6 +31,7 @@ use serde_json::{Map, Value, json};
 
 use super::{LostChange, LostInMerge, Open};
 use crate::clean::{clean, clean_code_line, clean_lines, cut_after};
+use crate::domain::pr_text::{Gaps, Hiding};
 use crate::domain::review::{About, AiFinding, FindingState, ReviewAnswer, Weight};
 use crate::domain::trial::TrialAnswer;
 use crate::domain::{Failure, Log, RemarkId, Sha, Talk};
@@ -53,6 +54,10 @@ pub const MOST_CHECKS: usize = 50;
 const MOST_LOST: usize = 50;
 /// Of the files in conflict. Most of the others have marks that an agent can look for.
 const MOST_FILES: usize = 200;
+
+/// The part of the data with lines that the agent looks for in its files. What only looks like a
+/// secret stays in them: the agent has the file, and it could write the mark into it.
+pub const LOST_PART: &str = "lost_in_merge";
 
 /// What the engine has read about the points.
 #[derive(Clone, Copy)]
@@ -84,7 +89,8 @@ pub struct PointFacts<'a> {
     pub criteria: &'a [String],
     /// What the merge in the folder lacks of the main branch now.
     pub lost: &'a LostInMerge,
-    /// Blanks the secrets that cruisectl knows. Every text goes through it
+    /// Blanks the secrets that cruisectl knows. Those that only look like one are
+    /// hidden here. Every text goes through both
     /// before it is cut here, so that no half of one is left. Whoever has cut a
     /// text before has to do the same.
     pub hide: &'a dyn Fn(&str) -> String,
@@ -104,6 +110,8 @@ pub struct FixOrder {
     pub asked: Vec<Open>,
     /// The points that aren't in the order. They stay open.
     pub not_told: Vec<(Open, NotTold)>,
+    /// What was hidden in the data.
+    pub gaps: Gaps,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -134,7 +142,7 @@ pub enum NotTold {
 /// The small findings of our reviewer go along if there is anything to do at all. Nobody
 /// starts an agent for them alone.
 pub fn fix_order(told: &[Open], known: &PointFacts) -> FixOrder {
-    let texts = Texts { hide: known.hide };
+    let texts = Texts::new(known.hide);
     let answers = known.talk.map(Talk::answers);
     let mut not_told = Vec::new();
     let mut comments = Vec::new();
@@ -196,8 +204,7 @@ pub fn fix_order(told: &[Open], known: &PointFacts) -> FixOrder {
     let has_orders = told.iter().any(|point| point.order().is_some());
     let has_run = checks.iter().any(|check| check.run.is_some());
     if has_orders || has_run || !(comments.is_empty() && files.is_empty() && lost.is_empty()) {
-        comments.extend(comments::small(known, &texts, needs_code));
-        comments.extend(comments::small_of_trial(known, &texts));
+        comments.extend(comments::small_in_code(known, &texts));
     } else {
         // An agent could only guess why these failed.
         let checks = checks.drain(..).map(|check| check.as_point());
@@ -232,10 +239,11 @@ pub fn fix_order(told: &[Open], known: &PointFacts) -> FixOrder {
     }
     if !lost.is_empty() {
         let all = lost::all(asked.len(), &lost, known.lost.main.as_ref(), &texts);
-        order.add("lost_in_merge", all, words::LOST, words::FIX_LOST);
+        order.add(LOST_PART, all, words::LOST, words::FIX_LOST);
         asked.extend(lost.into_iter().map(|(point, _)| point));
     }
-    order.end(how_to_answer(has_others, has_notes), asked, not_told)
+    let answers = how_to_answer(has_others, has_notes);
+    order.end(answers, asked, not_told, texts.hiding.gaps())
 }
 
 fn how_to_answer(has_others: bool, has_notes: bool) -> impl Iterator<Item = &'static str> {
@@ -252,7 +260,7 @@ fn how_to_answer(has_others: bool, has_notes: bool) -> impl Iterator<Item = &'st
 /// for an agent that writes the description anew and changes no file. The small ones go along,
 /// and what is too much for one order stays open.
 pub fn words_order(told: &[Open], known: &PointFacts) -> FixOrder {
-    let texts = Texts { hide: known.hide };
+    let texts = Texts::new(known.hide);
     let mut comments = comments::about_words(told, known, &texts);
     comments.sort_by_key(|(_, comment)| comment.rank);
     comments.truncate(fitting(&comments));
@@ -262,7 +270,8 @@ pub fn words_order(told: &[Open], known: &PointFacts) -> FixOrder {
         order.add("comments", all, words::COMMENTS, words::FIX_WORDS);
     }
     let asked = comments.into_iter().map(|(point, _)| point);
-    order.end([words::ANSWERS].into_iter(), asked.collect(), Vec::new())
+    let answers = [words::ANSWERS].into_iter();
+    order.end(answers, asked.collect(), Vec::new(), texts.hiding.gaps())
 }
 
 fn numbered(comments: &[(Open, Comment)]) -> Value {
@@ -341,6 +350,7 @@ impl Writer {
         answers: impl Iterator<Item = &'static str>,
         asked: Vec<Open>,
         not_told: Vec<(Open, NotTold)>,
+        gaps: Gaps,
     ) -> FixOrder {
         if !self.tasks.is_empty() {
             self.tasks.insert(0, words::TASK);
@@ -352,6 +362,7 @@ impl Writer {
             task: self.tasks.join("\n\n"),
             asked,
             not_told,
+            gaps,
         }
     }
 }
@@ -359,22 +370,35 @@ impl Writer {
 /// Makes text from outside fit for an order.
 struct Texts<'a> {
     hide: &'a dyn Fn(&str) -> String,
+    /// For what only looks like a secret.
+    hiding: Hiding,
 }
 
-impl Texts<'_> {
-    /// Without signs that nobody sees and without secrets. Lines and tabs stay,
-    /// since they matter in code.
+impl<'a> Texts<'a> {
+    fn new(hide: &'a dyn Fn(&str) -> String) -> Self {
+        Self {
+            hide,
+            hiding: Hiding::default(),
+        }
+    }
+
+    /// Without signs that nobody sees and without secrets, also those that only look like
+    /// one. Lines and tabs stay, since they matter in code.
     fn whole(&self, text: &str) -> String {
+        self.hiding.safe(&self.without_known(text))
+    }
+
+    fn without_known(&self, text: &str) -> String {
         let parts = text.split('\t').map(clean_lines);
         (self.hide)(&parts.collect::<Vec<_>>().join("\t"))
     }
 
     /// A line that the agent looks for in a file, with a name for each sign that nobody sees. A
-    /// secret that such a sign splits is still one, so there they go.
+    /// secret that such a sign splits is still one, so there they go. See [`LOST_PART`].
     fn code(&self, line: &str) -> String {
         let (whole, hidden) = (
             line.split('\t').map(clean).collect::<Vec<_>>(),
-            self.whole(line),
+            self.without_known(line),
         );
         if hidden == whole.join("\t") {
             clean_code_line(line)
@@ -384,7 +408,17 @@ impl Texts<'_> {
     }
 
     fn line(&self, text: &str) -> String {
-        (self.hide)(&clean(text)).trim().to_owned()
+        self.hiding
+            .safe(&(self.hide)(&clean(text)))
+            .trim()
+            .to_owned()
+    }
+
+    /// The same for lines that stand below each other, since a key can go through several.
+    fn lines<'b>(&self, all: impl Iterator<Item = &'b str>) -> Vec<String> {
+        let known: Vec<String> = all.map(|text| (self.hide)(&clean(text))).collect();
+        let safe = self.hiding.all(&known);
+        safe.iter().map(|text| text.trim().to_owned()).collect()
     }
 
     /// So many characters of the text, and whether that is all of it.

@@ -2,8 +2,8 @@
 
 use cruisectl::domain::trial::TrialOutcome;
 use cruisectl::domain::work::{
-    AboutTrial, FindingId, FindingNow, Hold, Need, Open, SeenCriterion, SeenFinding, SeenTrial,
-    Step, WorkId, WorkPage,
+    AboutTrial, FindingId, FindingNow, Hold, Need, Open, SeenCriterion, SeenTrial,
+    SeenTrialFinding, Step, WorkId, WorkPage,
 };
 use cruisectl::protocol::{ToEngine, ToUi};
 use cruisectl::ui::app::Effect;
@@ -25,8 +25,8 @@ fn criterion(words: &str, outcome: TrialOutcome, says: &str) -> SeenCriterion {
     }
 }
 
-fn finding(words: &str, state: FindingNow) -> SeenFinding {
-    SeenFinding {
+fn finding(words: &str, state: FindingNow) -> SeenTrialFinding {
+    SeenTrialFinding {
         words: words.into(),
         state,
         steps: vec!["Open /refund".into(), "Press Refund twice".into()],

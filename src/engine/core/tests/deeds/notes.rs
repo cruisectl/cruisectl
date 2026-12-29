@@ -28,10 +28,11 @@ pub(super) async fn change(
     now: Option<&LineRemark>,
 ) -> Result<Option<ReviewDraft>, String> {
     let request = DraftRequest::Note {
-        pr: w.pr().id,
+        of: w.pr().id.into(),
         head: w.pr().head,
         was: was.cloned().map(Box::new),
         now: now.cloned().map(Box::new),
+        is_lost: false,
     };
     let answer = w.t.engine.draft(request).await?;
     Ok(answer.map(|draft| *draft))
@@ -44,7 +45,7 @@ pub(super) async fn write(w: &World, line: u32, body: &str) -> LineRemark {
 }
 
 pub(super) async fn read(w: &World) -> Option<ReviewDraft> {
-    let answer = w.t.engine.draft(DraftRequest::Read(w.pr().id)).await;
+    let answer = w.t.engine.draft(DraftRequest::Read(w.pr().id.into())).await;
     answer.expect("reads").map(|draft| *draft)
 }
 
@@ -185,10 +186,11 @@ async fn a_note_is_never_put_beside_those_of_another_commit() {
     let w = world().await;
     write(&w, 5, "One").await;
     let request = DraftRequest::Note {
-        pr: w.pr().id,
+        of: w.pr().id.into(),
         head: Sha("0ld".into()),
         was: None,
         now: Some(Box::new(note(9, "Two"))),
+        is_lost: false,
     };
 
     let answer = w.t.engine.draft(request).await;

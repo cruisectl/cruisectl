@@ -14,8 +14,8 @@ use crate::domain::weakened::{
 };
 use crate::domain::work::{
     Answerer, AskedChange, AskedLoss, AskedPoint, Dispute, Echo, FindingId, LossNow, LostChange,
-    LostPlace, LostSeal, LostWhat, Open, PersonsAnswer, PersonsAnswers, PointTrial, Unsettled,
-    WeakId,
+    LostPlace, LostSeal, LostWhat, Open, PersonsAnswer, PersonsAnswers, PointTrial, SeenFinding,
+    SeenReview, Unsettled, WeakId,
 };
 
 /// With each kind of change, and each thing that a reviewer can say about a point.
@@ -143,6 +143,30 @@ fn losses() -> Vec<AskedLoss> {
         reason: Some("It is meant so.".into()),
     })
     .collect()
+}
+
+/// With every state that a finding can have.
+pub fn seen_review() -> SeenReview {
+    let findings = asked_points().into_iter().filter_map(|asked| {
+        Some(SeenFinding {
+            finding: asked.finding?,
+            criterion: asked.criterion,
+        })
+    });
+    SeenReview {
+        by: Some("codex".into()),
+        commit: Some(sha().short()),
+        is_old: true,
+        findings: findings.collect(),
+        description: Some(Described::Unsure),
+        left_out: LeftOut {
+            high: 1,
+            low: 2,
+            needless: 1,
+            checked: 3,
+        },
+        has_lost_parts: true,
+    }
 }
 
 fn asked_points() -> Vec<AskedPoint> {
