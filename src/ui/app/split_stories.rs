@@ -9,7 +9,7 @@ use crate::ui::screens::detail::Detail;
 use crate::ui::screens::words::{LOADING, NO_GITHUB_DATA, before_jira, no_stories};
 use crate::ui::screens::{GITHUB, not_connected};
 
-/// A story in a pane without the focus.
+/// A story in a pane that isn't the open one.
 pub(super) struct Shelved {
     pub detail: Detail,
     /// The stories whose links led to it.
@@ -162,7 +162,7 @@ fn could_know(snapshot: &Snapshot, item: &ItemRef) -> bool {
     }
 }
 
-/// The stories in the panes without the focus. The open story isn't among them.
+/// The stories in the panes, apart from the open one.
 impl Panes {
     pub(super) fn other_stories_mut(&mut self) -> impl Iterator<Item = &mut Detail> {
         let others = self.stories.values_mut();
