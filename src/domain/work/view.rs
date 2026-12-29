@@ -34,9 +34,6 @@ pub struct WorkView {
     /// How far that is, as far as anybody knows. It changes all the time, so there is a message
     /// of its own for it.
     pub running: Option<Running>,
-    /// Whether the driver is running a step that requires an agent.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub is_agent_running: bool,
     pub hold: Option<Hold>,
     pub wait: Option<Waiting>,
     /// Since when the phase or the hold is as it is.

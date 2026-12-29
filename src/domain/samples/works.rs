@@ -316,7 +316,6 @@ pub fn work_views() -> Vec<WorkView> {
         phase: Phase::Doing(Step::Fix),
         step: Some(Step::Rerun { run: 5, attempt: 1 }),
         running: Some(running()[0].1),
-        is_agent_running: false,
         hold: None,
         wait: Some(Waiting {
             why: Why::UsageLimit,

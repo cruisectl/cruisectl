@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
-use cruisectl::domain::work::{Hold, Phase, Step};
+use cruisectl::domain::work::{AgentNow, Hold, Phase, Running, Step, WorkView};
 use cruisectl::domain::{SessionState, Shell, Snapshot};
 use cruisectl::protocol::{ToEngine, ToUi};
 use cruisectl::ui::app::{App, Effect};
@@ -201,44 +201,60 @@ fn shutdown_asks_if_works_can_not_be_seen() {
 /// They go on by themselves after the next start, which has to be known before.
 #[test]
 fn shutdown_names_the_stories_that_agents_go_on_with_later() {
-    let mut ui = Ui::showing(with_works(quiet_snapshot()));
+    let mut ui = Ui::showing(at_work(with_works(quiet_snapshot())));
 
     assert_eq!(ui.command(":shutdown"), []);
-    let expected = "PAY-151, PAY-155 are waiting and go on after the next start.";
+    let expected = "Agents work on PAY-151, PAY-155. They stop now and go on after the next start.";
     assert!(question(&ui).contains(expected), "{}", ui.text());
     assert!(!ui.shows("will end"), "{}", ui.text());
     assert_eq!(ui.keys("y"), [Effect::Send(ToEngine::Shutdown)]);
 
     // With sessions, which don't go on.
-    let mut ui = Ui::showing(with_works(real_snapshot()));
+    let mut ui = Ui::showing(at_work(with_works(real_snapshot())));
     ui.command(":shutdown");
     assert!(ui.shows("2 sessions are running and will end"));
-    assert!(ui.shows("PAY-151, PAY-155 are waiting"));
+    assert!(ui.shows("Agents work on PAY-151, PAY-155."));
 }
 
+/// With a step that runs in each of its works.
+fn at_work(mut snapshot: Snapshot) -> Snapshot {
+    for work in works_in(&mut snapshot) {
+        begin(work, Step::Build);
+    }
+    snapshot
+}
+
+fn begin(work: &mut WorkView, step: Step) {
+    work.step = Some(step);
+    work.running = Some(Running {
+        step,
+        began: now(),
+        limit: None,
+        heard: None,
+        agent: AgentNow::default(),
+    });
+}
+
+/// The words are the same as those of `cruisectl stop`.
 #[test]
-fn shutdown_shows_the_same_story_summary_as_stop() {
-    let mut shown = showing_works(
-        quiet_snapshot(),
-        &[
-            ("PAY-1", Phase::Doing(Step::Build), None),
-            ("PAY-2", Phase::Checking, None),
-            ("PAY-3", Phase::Doing(Step::Build), None),
-            ("PAY-4", Phase::Doing(Step::Test), None),
-            ("PAY-5", Phase::Queued, None),
-            ("PAY-6", Phase::Doing(Step::Build), None),
-        ],
-    );
-    let works = works_in(&mut shown);
-    works[0].step = Some(Step::Build);
-    works[0].is_agent_running = true;
-    works[5].step = Some(Step::Build);
-    works[3].trouble = Some("Step failed".into());
-    let mut ui = Ui::showing(shown);
+fn shutdown_tells_stories_whose_step_it_cuts_short_from_those_that_wait() {
+    let works = [
+        ("PAY-151", Phase::Doing(Step::Build), None),
+        ("PAY-152", Phase::Checking, None),
+        ("PAY-155", Phase::Doing(Step::Test), None),
+        ("PAY-157", Phase::Queued, None),
+        ("PAY-159", Phase::Checking, None),
+    ];
+    let mut snapshot = showing_works(quiet_snapshot(), &works);
+    begin(&mut works_in(&mut snapshot)[0], Step::Build);
+    begin(&mut works_in(&mut snapshot)[2], Step::Test);
+    let mut ui = Ui::showing(snapshot);
+
     assert_eq!(ui.command(":shutdown"), []);
-    let expected = "Agents work on PAY-1. They stop now and go on after the next start. \
-        PAY-2, PAY-3, PAY-4, PAY-6 are waiting and go on after the next start. \
-        PAY-5 waits to begin and will do so by itself after the next start.";
+
+    let expected = "Agents work on PAY-151, PAY-155. They stop now and go on after the next start. \
+        PAY-152, PAY-159 are waiting and go on after the next start. \
+        PAY-157 waits to begin and will do so by itself after the next start.";
     assert!(question(&ui).contains(expected), "{}", ui.text());
 }
 

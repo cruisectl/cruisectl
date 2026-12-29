@@ -457,12 +457,12 @@ impl Driver {
                     (Doing::Facts, Box::pin(read_facts(hub, saved)))
                 }
                 _ => {
-                    self.hub.set_idle(self.id());
+                    self.hub.set_busy(self.id(), false);
                     return;
                 }
             };
         self.running = Some(Running { what, stop, end });
-        self.hub.publish(&self.saved, self.is_busy());
+        self.hub.set_busy(self.id(), self.is_busy());
     }
 }
 
@@ -504,7 +504,7 @@ struct Watch(Arc<Hub>, WorkId);
 impl Drop for Watch {
     fn drop(&mut self) {
         if std::thread::panicking() {
-            self.0.set_idle(self.1);
+            self.0.set_busy(self.1, false);
             self.0.set_trouble(self.1, Some(MISTAKE.into()));
         }
     }

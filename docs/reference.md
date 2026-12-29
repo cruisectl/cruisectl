@@ -387,7 +387,7 @@ With `agents = ["opencode: ollama/qwen3.5:9b"]`, the agent works with this model
 
 Changes count within a minute. If the settings have a mistake or the file is gone, the last good ones stay, and after a start no work goes on before you have fixed it.
 
-When the engine stops, the steps that run are ended, and the work goes on after the next start. Stories that wait to begin still do so then. cruisectl names all of them both times.
+When the engine stops, the steps that run are ended, and the work goes on after the next start. Stories that wait to begin still do so then. cruisectl names all of them both times. Before a stop it also says which stories only wait, for example for checks on GitHub. A stop cuts nothing of theirs short.
 
 ## Find a model for your computer
 

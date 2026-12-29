@@ -30,7 +30,6 @@ pub struct WorkState {
     /// Whether a step runs or is being looked up. While it does, nobody else may
     /// use the folder.
     pub is_busy: bool,
-    pub is_agent_running: bool,
 }
 
 /// A step that runs. It counts as ended once this is gone.
@@ -220,7 +219,6 @@ impl Hub {
         let state = WorkState {
             // Its driver looks first what became of it.
             is_busy: saved.work.step.is_some(),
-            is_agent_running: false,
             saved,
             trouble: None,
         };
@@ -320,19 +318,12 @@ impl Hub {
         });
     }
 
-    pub fn set_agent_running(&self, id: WorkId, is_running: bool) {
-        self.change(id, |state| state.is_agent_running = is_running);
-    }
-
     pub fn set_trouble(&self, id: WorkId, trouble: Option<String>) {
         self.change(id, |state| state.trouble = trouble);
     }
 
-    pub fn set_idle(&self, id: WorkId) {
-        self.change(id, |state| {
-            state.is_busy = false;
-            state.is_agent_running = false;
-        });
+    pub fn set_busy(&self, id: WorkId, is_busy: bool) {
+        self.change(id, |state| state.is_busy = is_busy);
     }
 
     /// The other work that has this folder and isn't over yet.
