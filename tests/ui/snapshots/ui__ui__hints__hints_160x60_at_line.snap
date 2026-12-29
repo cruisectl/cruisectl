@@ -2,13 +2,13 @@
 source: tests/ui/hints.rs
 expression: ui.text()
 ---
-[My work 6] Board                                                                                                                 DEMO   Sprint 42, 4 days left
+ My work / PAY-142  Retry failed webhooks                                                                                  In Progress   DEMO   5 more need you
+ 1 Overview   2 Story   3 Agent  [4 Changes]  5 Review   6 Checks
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- PAY-142  Retry failed webhooks                                                                                                                     In Progress
- 1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
-
  #88 Retry failed webhooks   draft
 
+   src/webhook/retry.rs, but it isn't clear where
+     │ The waiting time could be too long.
    The texts of the pull request or its story
      │ The title promises more.
  1 more hint was about a file that it didn't get, so it isn't here.
@@ -59,6 +59,6 @@ expression: ui.text()
     4      - timeout_seconds = 10
          4 + timeout_seconds = 30
          5 + max_retries = 5
-                                                                                                                                                    22-71 of 71
+                                                                                                                                                    20-71 of 71
 
  p Send to the team   Esc Back   c Note   a Review   e Open in editor   o Browser   ) Next change   Enter Fold   / Search   W Why stuck   Space Menu   ? Keys

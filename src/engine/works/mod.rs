@@ -63,9 +63,9 @@ use self::drive::{Driver, MISTAKE, Mail, NOTHING_CHANGED, Said, trouble};
 pub use self::farewell::{Farewell, farewell};
 use self::findings::Findings;
 pub use self::outside::{
-    AnswerChange, Answers, Assignment, Book, Changed, Clock, Cut, Failure, Folders, Given, Guide,
-    LoopCommit, Newest, Outside, Page, PartStart, Prepared, Readied, Reading, RealClock,
-    RepoTemplate, Reviewer, Script, Settings, Start, TestRun, Tested,
+    AnswerChange, Answers, Assignment, Book, Changed, Clock, Cut, Failure, FolderHands, Folders,
+    Given, Guide, LoopCommit, Newest, Outside, Page, PartStart, Prepared, Readied, Reading,
+    RealClock, RepoTemplate, Reviewer, Script, Settings, Start, TestRun, Tested,
 };
 pub use self::proofs::Around;
 use self::readiness::Anyway;
@@ -216,8 +216,8 @@ impl Works {
         if let Some(branch) = self.hub.lost_branch(&work.place(), &new.up_to_key) {
             return Err(format!(
                 "An earlier work on the branch {} of {} can't be read, so nobody knows how far \
-                 it came. Look at that branch. If you want to begin anew, put something new before \
-                 the key in \"branch\" for this repo in your settings.",
+                 it came. Look at that branch. If you want to begin anew, put something new at \
+                 the start of \"branch\" for this repo in your settings.",
                 clean(&branch),
                 clean(&work.repo)
             ));

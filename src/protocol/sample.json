@@ -3991,6 +3991,49 @@
             "rows": 24
           }
         }
+      },
+      {
+        "Agent": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "ask": 1,
+          "request": {
+            "Allow": {
+              "agent": "opencode",
+              "model": "ollama/qwen3:8b",
+              "seen": {
+                "agents": [
+                  {
+                    "id": "opencode",
+                    "loses": [
+                      {
+                        "program": "Claude Code",
+                        "projects": [
+                          "PAY"
+                        ]
+                      }
+                    ],
+                    "model": "ollama/qwen3:8b",
+                    "name": "OpenCode",
+                    "why_not": "It isn't installed."
+                  }
+                ],
+                "folders": [
+                  "~/pay"
+                ],
+                "repo": "shop/pay"
+              },
+              "story": "PAY-1"
+            }
+          },
+          "size": {
+            "columns": 80,
+            "rows": 24
+          }
+        }
       }
     ]
   ],
@@ -7329,6 +7372,39 @@
               "repo": "shop/pay"
             },
             "link": "Branch",
+            "merge": "Ready",
+            "open_threads": 2,
+            "remarks": null,
+            "resolved": [],
+            "reviewers": [],
+            "state": "Open",
+            "story": "PAY-1",
+            "title": "Add card form",
+            "updated": "1970-01-01T00:00:03Z",
+            "url": "https://github.com/shop/pay/pull/12"
+          },
+          {
+            "also": [
+              "PAY-2"
+            ],
+            "author": {
+              "id": "a1",
+              "name": "Alex"
+            },
+            "base": "main",
+            "branch": "feat/card",
+            "checks": [],
+            "clean": {
+              "Unknown": []
+            },
+            "draft": true,
+            "had_conflict": false,
+            "head": "a1b2c3",
+            "id": {
+              "number": 24,
+              "repo": "shop/pay"
+            },
+            "link": "Own",
             "merge": "Ready",
             "open_threads": 2,
             "remarks": null,
@@ -13380,6 +13456,7 @@
                   "repo": "shop/pay"
                 },
                 "head": "a1b2c3",
+                "hides_key": true,
                 "title": "Add card form"
               }
             }
@@ -17858,6 +17935,24 @@
         "Look": {
           "answer": {
             "Ok": {
+              "ToReview": {
+                "OnlyOpenOrClosed": "PAY-1"
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
               "Report": {
                 "facts": {
                   "agent_time": [
@@ -20722,7 +20817,31 @@
               ],
               "story": "PAY-1",
               "task": "# Rules",
-              "title": "Pay by card"
+              "title": "Pay by card",
+              "to_allow": [
+                {
+                  "agents": [
+                    {
+                      "id": "opencode",
+                      "loses": [
+                        {
+                          "program": "Claude Code",
+                          "projects": [
+                            "PAY"
+                          ]
+                        }
+                      ],
+                      "model": "ollama/qwen3:8b",
+                      "name": "OpenCode",
+                      "why_not": "It isn't installed."
+                    }
+                  ],
+                  "folders": [
+                    "~/pay"
+                  ],
+                  "repo": "shop/pay"
+                }
+              ]
             }
           },
           "ask": 1
@@ -20884,7 +21003,31 @@
               ],
               "story": "PAY-1",
               "task": "# Rules",
-              "title": "Pay by card"
+              "title": "Pay by card",
+              "to_allow": [
+                {
+                  "agents": [
+                    {
+                      "id": "opencode",
+                      "loses": [
+                        {
+                          "program": "Claude Code",
+                          "projects": [
+                            "PAY"
+                          ]
+                        }
+                      ],
+                      "model": "ollama/qwen3:8b",
+                      "name": "OpenCode",
+                      "why_not": "It isn't installed."
+                    }
+                  ],
+                  "folders": [
+                    "~/pay"
+                  ],
+                  "repo": "shop/pay"
+                }
+              ]
             }
           },
           "ask": 1

@@ -137,6 +137,135 @@ async fn create_anyway_looks_once_more_before_it_sends() {
     assert_eq!(w.count("create"), 1);
 }
 
+/// Something is there that can be the story, and no mark tells.
+#[tokio::test(start_paused = true)]
+async fn the_user_decides_whether_a_similar_story_is_the_lost_one() {
+    let w = writer().await;
+    let unsure = |why: &str| *w.t.fake.unsure.lock().expect("lock") = Some(why.into());
+    unsure("PAY-7 has the same title.");
+    w.t.fake.on_create(lost(0));
+    let page = w.written(None).await;
+    w.send(&page).await;
+    wait_ms(3_000).await;
+    let id = page.id;
+    // The story itself may still turn up.
+    let early = w.ask(StoryRequest::LookAgain { id }).await;
+    let text = "It can't be known yet whether there is a story: Jira can take two minutes to \
+                show it. cruisectl goes on looking.";
+    assert_eq!(early, done(text));
+    assert_eq!(w.stages(), [UnsavedStage::Unclear]);
+    w.ahead.store(125, Ordering::Relaxed);
+
+    let answer = w.ask(StoryRequest::LookAgain { id }).await;
+    let text = "PAY-7 has the same title. If your story isn't there, you can create it again.";
+    assert_eq!(answer, done(text));
+    assert_eq!(w.stages(), [UnsavedStage::NotFound]);
+
+    let asks = |why: &str| StoryAnswer::NeedsConfirmation(format!("{why} Create this one too?"));
+    let first = StoryRequest::CreateAnyway {
+        id,
+        confirmed: false,
+    };
+    assert_eq!(w.ask(first).await, asks("PAY-7 has the same title."));
+    // The yes was about something else.
+    unsure("PAY-8 has the same title.");
+    assert_eq!(
+        w.ask(anyway(&page)).await,
+        asks("PAY-8 has the same title.")
+    );
+    assert_eq!(w.count("create"), 1);
+    assert_eq!(w.stages(), [UnsavedStage::NotFound]);
+
+    w.t.fake.on_create(after(0));
+    assert_eq!(w.ask(anyway(&page)).await, done("Created PAY-201."));
+}
+
+/// Whoever says no, looks at the other story and comes back has not agreed to anything.
+#[tokio::test(start_paused = true)]
+async fn a_yes_only_counts_for_the_question_right_before() {
+    let w = writer().await;
+    let similar = "PAY-7 has the same title.";
+    *w.t.fake.unsure.lock().expect("lock") = Some(similar.into());
+    w.t.fake.on_create(lost(0));
+    // The sprint is active, which is another question.
+    let page = w.written(Some(42)).await;
+    w.send(&page).await;
+    w.ahead.store(125, Ordering::Relaxed);
+    let id = page.id;
+    w.ask(StoryRequest::LookAgain { id }).await;
+    let asks = StoryAnswer::NeedsConfirmation(format!("{similar} Create this one too?"));
+    let is_about_the_sprint = |answer: &StoryAnswer| {
+        let StoryAnswer::NeedsConfirmation(text) = answer else {
+            return false;
+        };
+        text.contains("Sprint 42") && !text.contains(similar)
+    };
+    let first = || StoryRequest::CreateAnyway {
+        id,
+        confirmed: false,
+    };
+
+    for _ in 0..2 {
+        let answer = w.ask(first()).await;
+        assert!(is_about_the_sprint(&answer), "{answer:?}");
+        assert_eq!(w.ask(anyway(&page)).await, asks);
+    }
+    assert_eq!(w.count("create"), 1);
+
+    // GitHub or Jira refuses it, and then it is sent from the form.
+    w.t.fake
+        .on_create(failing(PortError::Refused("The title is taken.".into())));
+    let refused = w.ask(anyway(&page)).await;
+    assert!(
+        matches!(refused, StoryAnswer::NotSent { .. }),
+        "{refused:?}"
+    );
+    let StoryAnswer::Page(open) = w.ask(StoryRequest::Open { id }).await else {
+        panic!("no page")
+    };
+    let unconfirmed = || StoryRequest::Send {
+        id,
+        typing: typing(&open),
+        input: open.input.clone(),
+        agreed: true,
+        confirmed: false,
+    };
+    for _ in 0..2 {
+        let answer = w.ask(unconfirmed()).await;
+        assert!(is_about_the_sprint(&answer), "{answer:?}");
+        assert_eq!(w.send(&open).await, asks);
+    }
+    assert_eq!(w.count("create"), 2);
+    w.t.fake.on_create(after(0));
+    assert_eq!(w.send(&open).await, done("Created PAY-201."));
+}
+
+/// Without another question, this one comes each time.
+#[tokio::test(start_paused = true)]
+async fn a_similar_story_is_asked_about_until_the_user_agrees() {
+    let w = writer().await;
+    *w.t.fake.unsure.lock().expect("lock") = Some("PAY-7 has the same title.".into());
+    w.t.fake.on_create(lost(0));
+    let page = w.written(None).await;
+    w.send(&page).await;
+    w.ahead.store(125, Ordering::Relaxed);
+    let id = page.id;
+    w.ask(StoryRequest::LookAgain { id }).await;
+
+    for _ in 0..3 {
+        let first = StoryRequest::CreateAnyway {
+            id,
+            confirmed: false,
+        };
+        let answer = w.ask(first).await;
+        assert!(
+            matches!(answer, StoryAnswer::NeedsConfirmation(_)),
+            "{answer:?}"
+        );
+    }
+    assert_eq!(w.count("create"), 1);
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_failed_sprint_step_keeps_the_story() {
     let w = writer().await;
@@ -207,6 +336,28 @@ async fn the_next_start_finds_a_story_whose_answer_got_lost() {
     let stories = w.t.fake.stories().await;
     let story = stories.iter().find(|story| story.title == TITLE);
     assert_eq!(story.expect("the story").sprint, Some(43));
+}
+
+/// GitHub keeps no marks, so only what was sent can tell whether an issue is ours.
+#[tokio::test(start_paused = true)]
+async fn the_search_knows_what_was_sent() {
+    let w = writer().await;
+    w.t.fake.on_create(lost(1));
+    let mut page = w.written(None).await;
+    page.input.title = format!(" {TITLE} ");
+    page.input.text = "One <!-- a hint --> two".into();
+    page.input.fields = [("labels".to_string(), serde_json::json!(["totals"]))].into();
+    w.send(&page).await;
+    wait_ms(60_000).await;
+
+    let looked_for = w.t.fake.looked_for.lock().expect("lock").clone();
+    let looked_for = looked_for.expect("a search");
+    let sent = w.t.fake.sent_text();
+    assert!(!sent.contains("hint"), "{sent}");
+    assert_eq!((&*looked_for.title, looked_for.text), (TITLE, sent));
+    assert_eq!(looked_for.kind, page.input.kind);
+    let labels = serde_json::json!(["totals"]);
+    assert_eq!(looked_for.fields, [("labels".to_string(), labels)].into());
 }
 
 #[tokio::test(start_paused = true)]

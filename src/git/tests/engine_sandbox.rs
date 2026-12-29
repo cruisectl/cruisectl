@@ -10,7 +10,7 @@ use super::traps::Trapped;
 use super::world::{World, environment, has_sandbox};
 use crate::agent::AgentPlace;
 use crate::git::{AgentGit, Imported, WorkFolder};
-use crate::pty::{Ended, Launch, Network, Size, start};
+use crate::pty::{Access, Ended, Launch, Network, Size, start};
 
 /// Runs a script as the agent, and returns what it wrote.
 async fn run(world: &World, agent: &AgentGit, script: &str) -> (String, Ended) {
@@ -30,7 +30,7 @@ async fn run(world: &World, agent: &AgentGit, script: &str) -> (String, Ended) {
             rows: 24,
             columns: 80,
         },
-        limits: AgentPlace::new(agent, temp).limits(None, true, Network::default()),
+        limits: AgentPlace::new(agent, temp).limits(None, Access::Write, Network::default()),
     });
     let running = running.expect("should start");
     let reading = async {

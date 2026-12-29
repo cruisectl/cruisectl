@@ -10,7 +10,7 @@ use super::super::watch::Limit;
 use super::*;
 use crate::agent::TestStop;
 use crate::domain::work::{LimitKind, OutOfMemory};
-use crate::pty::{Limits, MemoryFull, Network, start_piped};
+use crate::pty::{Access, Limits, MemoryFull, Network, start_piped};
 
 const LONG: Duration = Duration::from_secs(3600);
 
@@ -219,7 +219,7 @@ fn a_place_can_have_its_own_limit_for_the_memory() {
             most_memory: most,
             ..stage.place()
         };
-        let limits = place.limits(None, true, Network::default());
+        let limits = place.limits(None, Access::Write, Network::default());
         let Limits::Agent { most_memory, .. } = limits else {
             panic!("no agent");
         };

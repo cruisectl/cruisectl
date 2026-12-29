@@ -32,6 +32,7 @@ impl GitFolders {
             // Who only reads runs nothing that needs a server.
             Ok(copied) => Ok(AgentPlace {
                 most_memory: most_memory(&repo),
+                is_copy: true,
                 ..AgentPlace::new(&copied.git, temp.clone())
             }),
             Err(error) => {

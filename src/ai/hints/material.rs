@@ -105,24 +105,8 @@ impl<'a> Material<'a> {
             "text": self.text,
             "story": self.story.as_ref().map(Story::data),
             "files": files,
-            "left_out": self.left_out(),
+            "left_out": left_out(&self.gaps),
         })
-    }
-
-    /// Only so many, since thousands of files can be missing.
-    fn left_out(&self) -> Vec<String> {
-        let mut room = LEFT_OUT;
-        let mut names = Vec::new();
-        for gap in &self.gaps {
-            let words = code_without_secrets(&gap.words());
-            let Some(rest) = room.checked_sub(size_of(&words)) else {
-                names.push(format!("and {} more", self.gaps.len() - names.len()));
-                break;
-            };
-            room = rest;
-            names.push(words);
-        }
-        names
     }
 }
 
@@ -273,7 +257,7 @@ impl<'a> Shown<'a> {
         lines.find(|line| name_of(*line) == name)
     }
 
-    fn data(&self) -> Value {
+    pub fn data(&self) -> Value {
         let lines = self.lines.iter().map(|(_, text)| text.as_str());
         let cut = self.is_cut.then_some(CUT);
         json!({
@@ -285,8 +269,24 @@ impl<'a> Shown<'a> {
     }
 }
 
+/// For the AI. Only so many, since thousands of files can be missing.
+pub(super) fn left_out(gaps: &[HintGap]) -> Vec<String> {
+    let mut room = LEFT_OUT;
+    let mut names = Vec::new();
+    for gap in gaps {
+        let words = code_without_secrets(&gap.words());
+        let Some(rest) = room.checked_sub(size_of(&words)) else {
+            names.push(format!("and {} more", gaps.len() - names.len()));
+            break;
+        };
+        room = rest;
+        names.push(words);
+    }
+    names
+}
+
 /// What the AI gets of the files, and what is missing.
-fn files(changes: &Changes) -> (Vec<Shown<'_>>, Vec<HintGap>) {
+pub(super) fn files(changes: &Changes) -> (Vec<Shown<'_>>, Vec<HintGap>) {
     let mut found: Vec<_> = changes.files.iter().map(Shown::of).collect();
     // The smallest ones first, so that a huge one doesn't push out all others.
     let mut order: Vec<_> = found.iter_mut().collect();

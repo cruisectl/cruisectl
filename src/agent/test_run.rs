@@ -13,7 +13,7 @@ use super::words::readable;
 use super::{AgentPlace, Runner};
 use crate::domain::proof::Written;
 use crate::domain::work::{CLOSED_SOCKETS, OutOfMemory};
-use crate::pty::Tail;
+use crate::pty::{Access, Tail};
 
 /// How much of the end of the output is kept, in bytes.
 const MOST_OUTPUT: usize = 64 * 1024;
@@ -113,7 +113,7 @@ impl Runner {
             "/bin/bash",
             args.into(),
             place,
-            place.limits(None, true, network),
+            place.limits(None, Access::Write, network),
         );
         let started = self.start(move || Ok((launch, Vec::new()))).await;
         let piped = started.map_err(|refusal| refusal.to_string())?;

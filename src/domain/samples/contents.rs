@@ -228,6 +228,7 @@ pub fn contents() -> Vec<Content> {
             title: "Add card form".into(),
             body: "## Why".into(),
             existing: Some(pr_id()),
+            hides_key: true,
         }),
         Content::Failure(failure()),
         Content::Log(log_lines()),

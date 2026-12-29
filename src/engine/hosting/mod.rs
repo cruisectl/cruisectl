@@ -2,6 +2,7 @@
 //! shows them and passes on what the user wants.
 
 mod answers;
+mod branches;
 mod checks;
 mod criteria;
 mod folders;
@@ -24,9 +25,10 @@ use tokio::sync::watch;
 use tokio::time::{MissedTickBehavior, interval, sleep};
 use tokio_util::sync::CancellationToken;
 
+use self::branches::BranchCodes;
 use self::checks::RepoChecks;
 pub(super) use self::folders::{AsideFolders, HalfMerges};
-use self::live::{Live, SaveSetup};
+use self::live::{Live, SaveSetup, SaveYes};
 pub use self::logins::AgentLogins;
 pub(super) use self::real::settings_in;
 pub(super) use self::requests::folders_of;
@@ -35,12 +37,13 @@ pub(super) use self::requests::model_of;
 pub use self::settings::ReadSettings;
 pub(super) use self::settings::Reader;
 use self::shown::view;
+pub(super) use self::sources::hides_key;
 #[cfg(test)]
 pub(super) use self::{answers::Here, shown::view as seen, sources::Now};
 use super::Engine;
 use super::state::State;
 use super::trouble::Source;
-use super::works::{Book, Folders, Outside, Settings, StoreBook, WorkState, Works};
+use super::works::{Book, FolderHands, Outside, Settings, StoreBook, WorkState, Works};
 use crate::agent::StepRunner;
 use crate::config::{Config, Notifications, Sounds};
 use crate::domain::work::WorkView;
@@ -58,7 +61,7 @@ const LONGEST_PAUSE: Duration = Duration::from_secs(5 * 60);
 /// The works and what the engine needs for them.
 pub struct Host {
     works: Works,
-    folders: Arc<dyn Folders>,
+    folders: Arc<dyn FolderHands>,
     runner: Arc<dyn StepRunner>,
     logins: Arc<dyn AgentLogins>,
     settings: Reader,
@@ -70,11 +73,14 @@ pub struct Host {
     checks: Option<RepoChecks>,
     /// Writes into the settings what the user says yes to. Without it, that isn't possible.
     save_setup: Option<SaveSetup>,
+    /// The same for a yes to an agent.
+    save_yes: Option<SaveYes>,
     /// What was put aside. Without it, nothing ever is.
     aside: Option<Arc<dyn AsideFolders>>,
     /// The merges that wait in work folders. Without it, none ever does.
     merges: Option<Arc<dyn HalfMerges>>,
     ending: CancellationToken,
+    codes: BranchCodes,
     /// Whether the logins were looked at since the start.
     is_settled: watch::Sender<bool>,
 }
@@ -92,9 +98,11 @@ impl Host {
             live: None,
             checks: None,
             save_setup: None,
+            save_yes: None,
             aside: None,
             merges: None,
             ending: CancellationToken::new(),
+            codes: BranchCodes::default(),
             is_settled: watch::Sender::new(false),
         }
     }
@@ -103,6 +111,14 @@ impl Host {
     fn saving_setups(self, save: SaveSetup) -> Self {
         Self {
             save_setup: Some(save),
+            ..self
+        }
+    }
+
+    #[must_use]
+    fn saving_yes(self, save: SaveYes) -> Self {
+        Self {
+            save_yes: Some(save),
             ..self
         }
     }

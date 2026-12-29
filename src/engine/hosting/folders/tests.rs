@@ -20,11 +20,12 @@ use crate::domain::fixtures::key;
 use crate::domain::tidy_up::TidyChange;
 use crate::domain::weakened::{WeakChange, WeakKind};
 use crate::domain::work::{
-    AgreedLoss, LeftOut, LostChange, LostFile, LostWhat, Merged, WorkId, WorkPlace,
+    AgreedLoss, GivenBack, LeftOut, LostChange, LostFile, LostInMerge, LostWhat, Merged, WorkId,
+    WorkPlace,
 };
-use crate::engine::works::{Cut, Folders, LoopCommit};
+use crate::engine::works::{Cut, FolderHands, Folders, Guide, LoopCommit};
 use crate::git::tests::world::{World, environment, has_sandbox};
-use crate::git::{Address, AgentGit, LeftBehind, Repo, Store, WorkFolders};
+use crate::git::{Address, AgentGit, LeftBehind, Missing, Repo, Store, WorkFolders};
 use crate::pty::Network;
 use crate::pty::tests::fake::{script, wait_until};
 
@@ -1237,6 +1238,7 @@ async fn the_sandbox_of_a_step_is_noticed() {
         network: Network::default(),
         variables: Vec::new(),
         most_memory: None,
+        is_copy: false,
     };
     let (stop, limit) = (CancellationToken::new(), Duration::from_secs(60));
     let runner = &site.folders.runner;
