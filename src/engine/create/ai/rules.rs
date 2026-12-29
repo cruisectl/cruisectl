@@ -414,7 +414,7 @@ fn how_to_name(repo: &str) -> String {
 
 /// Whoever allows only models of Ollama wants to keep everything on this computer, unless
 /// they name one of the internet themselves.
-fn stays_here(config: &Config, project: &str) -> bool {
+pub(in crate::engine) fn stays_here(config: &Config, project: &str) -> bool {
     config.ai.agents(project).any(are_all_local)
 }
 
