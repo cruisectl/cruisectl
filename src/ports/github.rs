@@ -261,6 +261,12 @@ pub trait GitHub: Send + Sync {
     fn most_lines(&self, _repo: &str) -> Result<Option<u32>, PortError> {
         Ok(None)
     }
+
+    /// Whether nobody may read the keys of stories in this repo, as the settings say at this
+    /// moment. This can block just as long.
+    fn hides_key(&self, _repo: &str) -> Result<bool, PortError> {
+        Ok(false)
+    }
 }
 
 /// Acts in the user's name. Never give this to code that runs for an agent.

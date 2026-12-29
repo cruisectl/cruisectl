@@ -2,6 +2,7 @@
 
 use super::panes::LIST;
 use super::questions::Question;
+use super::review_hints::Advice;
 use super::way::not_here_yet;
 use super::{App, Effect, Engine, Leaving};
 use crate::domain::{BoardKind, Doubt, ItemRef, Snapshot, Unsaved};
@@ -105,6 +106,7 @@ impl App {
             | Cmd::StartRun
             | Cmd::Ready(_)
             | Cmd::Hints
+            | Cmd::ProposeSplit
             | Cmd::PrepareAnswers
                 if self.shows_no_item() =>
             {
@@ -318,7 +320,8 @@ impl App {
     fn run_with_ai(&mut self, cmd: Cmd) -> Option<Vec<Effect>> {
         match cmd {
             Cmd::Ready(cmd) => Some(self.run_ready(cmd)),
-            Cmd::Hints => Some(self.run_hints()),
+            Cmd::Hints => Some(self.run_advice(Advice::Hints)),
+            Cmd::ProposeSplit => Some(self.run_advice(Advice::Split)),
             Cmd::PrepareAnswers => Some(self.run_answers()),
             _ => self.turn_hint(cmd).or_else(|| self.turn_answer(cmd)),
         }

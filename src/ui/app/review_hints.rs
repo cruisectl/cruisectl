@@ -1,4 +1,5 @@
-//! `:hints`: an AI looks at the changes that the user reviews, and only they see what it says.
+//! `:hints` and `:split`: an AI looks at the changes in front of the user, and only they see
+//! what it says.
 
 use uuid::Uuid;
 
@@ -8,20 +9,64 @@ use crate::ui::command::Cmd;
 use crate::ui::hits::Target;
 use crate::ui::screens::detail::Detail;
 
-/// For the menu that a right click opens.
-const GET: &str = "Get hints from an AI (:hints)";
-const STOP: &str = "Stop getting hints (:hints)";
+/// What an AI can say about changes.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Advice {
+    /// Where to look closely.
+    Hints,
+    /// How they could become several pull requests.
+    Split,
+}
+
+impl Advice {
+    const ALL: [Self; 2] = [Self::Hints, Self::Split];
+
+    fn cmd(self) -> Cmd {
+        match self {
+            Self::Hints => Cmd::Hints,
+            Self::Split => Cmd::ProposeSplit,
+        }
+    }
+
+    fn request(self, pr: PrId, head: Sha) -> AiRequest {
+        let (id, agreed) = (Uuid::new_v4(), None);
+        match self {
+            Self::Hints => AiRequest::Hints {
+                id,
+                pr,
+                head,
+                agreed,
+            },
+            Self::Split => AiRequest::Split {
+                id,
+                pr,
+                head,
+                agreed,
+            },
+        }
+    }
+
+    /// For the menu that a right click opens.
+    fn entry(self, is_under_way: bool) -> &'static str {
+        match (self, is_under_way) {
+            (Self::Hints, false) => "Get hints from an AI (:hints)",
+            (Self::Hints, true) => "Stop getting hints (:hints)",
+            (Self::Split, false) => "Ask an AI how to split it (:split)",
+            (Self::Split, true) => "Stop asking how to split it (:split)",
+        }
+    }
+}
 
 /// Why there is nothing that an AI could look at.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum NoHints {
+enum NoAdvice {
     NoPr,
     OtherTab,
     Closed,
     NotRead,
 }
 
-impl NoHints {
+impl NoAdvice {
     fn message(self) -> &'static str {
         match self {
             Self::NoPr | Self::OtherTab => "Open the Changes tab of a pull request first.",
@@ -42,26 +87,20 @@ impl NoHints {
 
 impl App {
     /// The same command again stops it.
-    pub(super) fn run_hints(&mut self) -> Vec<Effect> {
+    pub(super) fn run_advice(&mut self, advice: Advice) -> Vec<Effect> {
         // Also once the pull request is closed: it goes on, and costs usage.
-        if let Some(id) = self.hints_under_way() {
+        if let Some(id) = self.advice_under_way(advice) {
             return self.stop_ai(id);
         }
-        let (pr, head) = match self.pr_for_hints() {
+        let (pr, head) = match self.pr_for_advice() {
             Ok(both) => both,
             Err(why) => {
                 self.messages.inform(why.message());
                 return Vec::new();
             }
         };
-        let request = AiRequest::Hints {
-            id: Uuid::new_v4(),
-            pr,
-            head,
-            agreed: None,
-        };
         let account = self.account();
-        self.send_to_ai(account, request)
+        self.send_to_ai(account, advice.request(pr, head))
     }
 
     /// Puts the hint under the cursor away, or brings it back. `None` if there is none.
@@ -93,53 +132,55 @@ impl App {
     }
 
     /// Why there is nothing to look at, for the menu with all actions.
-    pub(super) fn no_hints(&self) -> Option<&'static str> {
-        self.pr_for_hints().err().map(NoHints::short)
+    pub(super) fn no_advice(&self) -> Option<&'static str> {
+        self.pr_for_advice().err().map(NoAdvice::short)
     }
 
-    /// The pull request whose changes are in front, and their commit. The hints have to be
-    /// about what the user sees.
-    fn pr_for_hints(&self) -> Result<(PrId, Sha), NoHints> {
+    /// The pull request whose changes are in front, and their commit. What the AI says has to
+    /// be about what the user sees.
+    fn pr_for_advice(&self) -> Result<(PrId, Sha), NoAdvice> {
         let (detail, pr) = self.pr_in_changes()?;
         if !pr.is_open() {
-            return Err(NoHints::Closed);
+            return Err(NoAdvice::Closed);
         }
-        let changes = detail.looks().changes(&pr.id).ok_or(NoHints::NotRead)?;
+        let changes = detail.looks().changes(&pr.id).ok_or(NoAdvice::NotRead)?;
         Ok((pr.id.clone(), changes.head.clone()))
     }
 
-    fn pr_in_changes(&self) -> Result<(&Detail, &Pr), NoHints> {
+    fn pr_in_changes(&self) -> Result<(&Detail, &Pr), NoAdvice> {
         let both = self.detail.as_ref().zip(self.snapshot.as_ref());
-        let (detail, snapshot) = both.ok_or(NoHints::NoPr)?;
+        let (detail, snapshot) = both.ok_or(NoAdvice::NoPr)?;
         // The page of a story is no pull request, but one can be in another tab.
         let page = detail
             .page(snapshot)
             .filter(|(_, is_in_changes)| *is_in_changes);
-        let (pr, _) = page.ok_or(NoHints::OtherTab)?;
+        let (pr, _) = page.ok_or(NoAdvice::OtherTab)?;
         Ok((detail, pr))
     }
 
     /// For the pull request in front.
-    fn hints_under_way(&self) -> Option<Uuid> {
+    fn advice_under_way(&self, advice: Advice) -> Option<Uuid> {
         let (_, of) = self.pr_in_changes().ok()?;
-        self.request_under_way(|wanted| match wanted {
-            AiRequest::Hints { id, pr, .. } if *pr == of.id => Some(*id),
+        self.request_under_way(|wanted| match (advice, wanted) {
+            (Advice::Hints, AiRequest::Hints { id, pr, .. })
+            | (Advice::Split, AiRequest::Split { id, pr, .. })
+                if *pr == of.id =>
+            {
+                Some(*id)
+            }
             _ => None,
         })
     }
 
-    /// The hints have no room for it.
-    pub(super) fn hints_entry(&self) -> Option<(String, Target)> {
-        if self.shows_no_item() {
-            return None;
-        }
-        let text = if self.hints_under_way().is_some() {
-            STOP
-        } else {
-            self.pr_for_hints().ok()?;
-            GET
+    /// The last row has no room for them.
+    pub(super) fn advice_entries(&self) -> impl Iterator<Item = (String, Target)> {
+        let entry = |advice: Advice| {
+            let is_under_way = self.advice_under_way(advice).is_some();
+            let is_possible = is_under_way || self.pr_for_advice().is_ok();
+            let entry = (advice.entry(is_under_way).into(), Target::Cmd(advice.cmd()));
+            (is_possible && !self.shows_no_item()).then_some(entry)
         };
-        Some((text.into(), Target::Cmd(Cmd::Hints)))
+        Advice::ALL.into_iter().filter_map(entry)
     }
 
     /// What an AI said is on the way to the screen, which would only ask for it again later.
@@ -147,6 +188,7 @@ impl App {
         self.read_in_all(at);
         let place = match at {
             Subject::Replies(_) => "Its answers stand below the comments.",
+            Subject::Split(_) => "Its proposal stands above the files.",
             _ => "Its hints stand above the files.",
         };
         self.messages.inform(&format!("{text} {place}"));

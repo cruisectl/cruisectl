@@ -15,6 +15,7 @@ use jiff::Timestamp;
 use tokio::sync::{Mutex, watch};
 
 use self::issues::LinkIssues;
+use super::hosting::hides_key;
 use super::settings_file::{Look, SettingsFile, too_slow};
 use crate::blocking::NoAnswer;
 use crate::cli::Service;
@@ -650,6 +651,10 @@ impl GitHub for GitHubAccount {
 
     fn most_lines(&self, repo: &str) -> Result<Option<u32>, PortError> {
         Ok(most_lines(&self.newest_settings()?, repo))
+    }
+
+    fn hides_key(&self, repo: &str) -> Result<bool, PortError> {
+        Ok(hides_key(&self.newest_settings()?, repo))
     }
 }
 
