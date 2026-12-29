@@ -11,7 +11,7 @@ use ratatui::widgets::Paragraph;
 use super::notes::Detail;
 use super::{AgentSheet, Problem, Row};
 use crate::clean::{clean_code, in_one_line};
-use crate::domain::{AgentKind, CopiedFile, Preparing, Reviewer};
+use crate::domain::{AgentKind, CopiedFile, Preparing, Reviewer, with_provider};
 use crate::ui::app::{Hint, place};
 use crate::ui::hits::{Hits, Pane, Target};
 use crate::ui::screens::new_story::draw_frame;
@@ -346,8 +346,9 @@ impl AgentSheet {
         let prepare = self.preparing();
         let by_itself = self.agent().and_then(|agent| agent.by_itself.as_ref().ok());
         let second = by_itself.filter(|_| prepare.tries_app);
-        let second = second.map(|alone| &*alone.reviewer.name);
-        rows.extend(before(&prepare, second, columns));
+        let second = second.map(|alone| &alone.reviewer);
+        let second = second.map(|agent| with_provider(&agent.name, agent.model.as_deref()));
+        rows.extend(before(&prepare, second.as_deref(), columns));
         let mut texts = Vec::new();
         texts.push(ALL_CHANGES.into());
         if let Some(Ok(alone)) = self.agent().map(|agent| &agent.by_itself) {

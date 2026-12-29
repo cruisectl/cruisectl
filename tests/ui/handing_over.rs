@@ -1247,6 +1247,19 @@ fn the_form_says_that_the_second_agent_tries_the_app() {
     says(&ui, reads);
     says(&ui, trial);
 
+    // The same program can ask another service, and that one gets the file then.
+    let mut other = offer.clone();
+    let alone = other.repos[0].agents[0].by_itself.as_mut().expect("it can");
+    alone.reviewer.name = "OpenCode".into();
+    alone.reviewer.model = Some("openai/gpt-5".into());
+    let mut ui = with_form(other);
+    ui.size = (160, 45);
+    ui.click(LIVE);
+    says(
+        &ui,
+        "The second agent, OpenCode (openai), can too when it tries",
+    );
+
     // Without such a file, there is nothing else to agree to.
     offer.repos[0].prepare.files.clear();
     let mut ui = with_form(offer);

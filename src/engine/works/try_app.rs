@@ -33,12 +33,12 @@ use crate::agent::{AgentEnd, AgentPlace, Rights, StepJob, app_script};
 use crate::ai::Program;
 use crate::clean::clean;
 use crate::config::{AppSettings, PORT_OF_STORY};
-use crate::domain::Sha;
 use crate::domain::review::Said;
 use crate::domain::trial::{AskedTrial, TrialAnswer, TrialFinding, read_trial, shape};
 use crate::domain::work::{
     Conversation, Event, LimitKind, Step, StepEnd, StepRecord, WorkPlace, Yield,
 };
+use crate::domain::{Sha, with_provider};
 use crate::engine::create::on_disk;
 use crate::files;
 use crate::pty::is_of_system;
@@ -257,7 +257,7 @@ pub(super) async fn try_it(
     let reader = reader_of(job.choice.program, job.choice.model.as_deref());
     let request = TrialRequest {
         commit,
-        by: job.choice.program.name(),
+        by: with_provider(job.choice.program.name(), job.choice.model.as_deref()),
         known_secrets: known_to(&reader, task.saved.beside.trial_secrets.as_ref()),
         most: job.limits.time,
     };
@@ -342,7 +342,6 @@ async fn what_it_said(
                 _ => failed(unknown("trial")),
             }
         }
-        StepEnd::Failed { .. } if task.stop.is_cancelled() => StepEnd::Stopped,
         other => other.clone(),
     };
     (end, Vec::new())

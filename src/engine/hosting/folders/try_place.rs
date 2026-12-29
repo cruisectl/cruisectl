@@ -162,13 +162,7 @@ impl GitFolders {
             again: true,
         })?;
         let broken = |fault: AppFault, log: AppLog| {
-            let hide = |text: String| given.redact(&text);
-            AppPlace::DoesNotStart(BrokenApp {
-                command: app.start.clone(),
-                fault,
-                output: hide(log.output),
-                blocked: log.blocked.into_iter().map(hide).collect(),
-            })
+            AppPlace::DoesNotStart(broken_app(app.start.clone(), (fault, log), &given))
         };
         let place = match started {
             AppStart::Stopped => return Ok(Cut::Stopped),
@@ -183,7 +177,7 @@ impl GitFolders {
                 let fault = AppFault::NotReady {
                     address: address_in_settings(app),
                     seconds: (of_start.limit / 4).as_secs(),
-                    why: given.redact(&why),
+                    why,
                 };
                 return Ok(Cut::Done(broken(fault, log)));
             }
@@ -205,6 +199,32 @@ impl GitFolders {
     }
 }
 
+/// Without what the files of the user say. The app has read them, and can write that anywhere.
+pub(super) fn broken_app(
+    command: String,
+    (fault, log): (AppFault, AppLog),
+    given: &Hidden,
+) -> BrokenApp {
+    let hide = |text: String| given.redact(&text);
+    BrokenApp {
+        command,
+        fault: match fault {
+            AppFault::NotReady {
+                address,
+                seconds,
+                why,
+            } => AppFault::NotReady {
+                address,
+                seconds,
+                why: hide(why),
+            },
+            ended @ AppFault::Ended(_) => ended,
+        },
+        output: hide(log.output),
+        blocked: log.blocked.into_iter().map(hide).collect(),
+    }
+}
+
 /// The port of a story is another one each time, so it stays the variable.
 pub(super) fn address_in_settings(app: &AppSettings) -> String {
     let Some(ready) = &app.ready else {
@@ -217,7 +237,7 @@ pub(super) fn address_in_settings(app: &AppSettings) -> String {
 
 /// The files whose secrets the user hasn't heard of. An agent can read all that is there, and
 /// it can be of another service than the one that builds.
-fn asks_about(files: &[GivenFile], request: &TrialRequest) -> Option<AppPlace> {
+pub(super) fn asks_about(files: &[GivenFile], request: &TrialRequest) -> Option<AppPlace> {
     let known = &request.known_secrets;
     let is_known = |file: &&GivenFile| known.iter().any(|name| Path::new(name) == file.path);
     let files = files.iter().filter(|file| file.may_be_secret);
@@ -229,7 +249,7 @@ fn asks_about(files: &[GivenFile], request: &TrialRequest) -> Option<AppPlace> {
         return None;
     }
     let named: Vec<String> = new_secrets.iter().map(|path| clean(path)).collect();
-    let by = request.by;
+    let by = clean(&request.by);
     let why = format!(
         "{by} would try the app next, and could read this, which may hold secrets: {}. Go on if \
          it may, or take it out of \"copy_files\" in your settings first",

@@ -421,6 +421,23 @@ async fn nothing_runs_after_the_limit() {
     assert_eq!(stage.world.truth().places, 0);
 }
 
+/// More minutes for a trial wouldn't help then.
+#[tokio::test(start_paused = true)]
+async fn at_the_limit_of_the_story_the_user_hears_about_that_one() {
+    let turns = [finds_nothing(), Turn::ends(StepEnd::Limit(LimitKind::Time))];
+    let (stage, id) = office(with_app(AppPlan::Starts), turns).await;
+    let team = stage.team.as_ref().expect("a team");
+    let mut means = team.means.lock().expect("means");
+    means.as_mut().expect("means").rules.step_seconds = 330;
+    drop(means);
+    let hold = stage.until_held(id).await;
+    let limit = Need::StepLimit {
+        step: Step::Try,
+        kind: LimitKind::Time,
+    };
+    assert_eq!(hold, Hold::Needs(limit));
+}
+
 /// The settings allow less for a step than for a trial, or the story has less left.
 #[tokio::test(start_paused = true)]
 async fn the_agent_hears_how_long_it_really_has() {
@@ -667,6 +684,8 @@ async fn another_provider_tries_the_app_anew_too() {
     stage.until_phase(id, Phase::Clean).await;
 
     assert_eq!(stage.world.truth().app_starts, 2, "it is asked about anew");
+    // The question about secrets says which one it is.
+    assert_eq!(stage.world.truth().trials[1].by, "Claude Code (other)");
     assert_eq!(trials(&stage).len(), 1);
 }
 

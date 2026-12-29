@@ -403,7 +403,7 @@ The program that reviews does it, in a new conversation. It gets the story, its 
 
 The agent is told to change no file. If one of the commit or of your `copy_files` has changed all the same since the app started, by the agent or by the app, the result counts, and cruisectl saves up to 20 names and the number of the others with it. It doesn't notice new files.
 
-cruisectl hides what your `copy_files` say in all that the agent answers and in what the app shows of itself. It finds a value of six or more characters if it doesn't look like a word in small letters, a number, a path or an address, and any other one if its name ends like `PASSWORD`, `SECRET`, `TOKEN` or `KEY`, or is `PIN`. In addresses, it looks for the password and for long parts that mix digits with small and capital letters. It doesn't find a value over several lines, or one that the app shows in another form.
+cruisectl hides what your `copy_files` say in all that the agent answers and in what the app shows of itself. It finds a value of six or more characters if it doesn't look like a word in small letters, a number, a path or an address. If its name ends like `PASSWORD`, `SECRET`, `TOKEN` or `KEY`, or is `PASS` or `PIN`, six characters of any kind are enough, or four if it isn't a word in small letters. In addresses, it looks for the password and for long parts that mix digits with small and capital letters, and in a text such as `host=db password=…` for the password. It doesn't find a value over several lines, one that the app shows in another form, or the single password in a line of a `.netrc` or `.pgpass` file.
 
 The time of the setup and the start counts for the story, like that of the agent. Nothing starts once the story has no time left.
 

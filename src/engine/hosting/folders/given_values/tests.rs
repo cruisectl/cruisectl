@@ -42,8 +42,34 @@ fn the_name_says_that_a_value_is_a_secret() {
         ("API_KEYS=/9j4AAQSkZJRgABAQ", "/9j4AAQSkZJRgABAQ"),
         ("appSecret=changemenow", "changemenow"),
         (r#"{"pin": "48213377"}"#, "48213377"),
+        ("PIN=4821", "4821"),
+        ("DB_PASS=ab12x", "ab12x"),
+        ("SMTP_PASS: hunter", "hunter"),
+        ("ADMIN_PASSWORDS=hunter", "hunter"),
     ] {
         assert_eq!(found(line), [value], "{line}");
+    }
+}
+
+/// As programs name a database. The whole text counts too, since it looks like no word.
+#[test]
+fn the_password_in_a_text_with_several_values_is_found() {
+    for text in [
+        "Server=db;User=sa;Password=Horse-battery-7",
+        "Server=db;Password='Horse-battery-7';User=sa",
+        "host=db user=me password=Horse-battery-7",
+    ] {
+        for line in [format!("DB=\"{text}\""), format!("DB={text}"), text.into()] {
+            let found = found(&line);
+            assert!(
+                found.contains(&"Horse-battery-7".into()),
+                "{line}: {found:?}"
+            );
+            assert!(
+                !found.iter().any(|one| one == "db" || one == "sa"),
+                "{found:?}"
+            );
+        }
     }
 }
 
@@ -77,6 +103,9 @@ fn what_everybody_may_read_stays() {
         "FOLDER=/var/lib/Shop7",
         "SHORT=ab7",
         "PASSWORD=password",
+        // Hiding these would hide usual words everywhere.
+        "DB_PASS=root",
+        "PIN=482",
         "PINNED=development",
         "# WORD=Horse-battery-7",
         "// WORD=Horse-battery-7",
