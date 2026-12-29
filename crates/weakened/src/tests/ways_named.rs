@@ -214,6 +214,46 @@ fn it_is_followed_one_step() {
     }
 }
 
+/// These lists only say which files belong to the package that others download.
+#[test]
+fn what_a_package_holds_is_not_what_checks_it() {
+    let lists = "include = ['/src/protocol/sample.json', '!/src/http/fake.rs']\n\
+        exclude = ['/tools/pay.rs']\n";
+    let base = |rest: &str| format!("[package]\nname = 'pay'\n{lists}{rest}");
+    for path in [
+        "src/protocol/sample.json",
+        "src/http/fake.rs",
+        "src/github/fake.rs",
+        "tools/pay.rs",
+    ] {
+        for (manifest, rest) in [("Cargo.toml", ""), ("crates/pay/Cargo.toml", "[lib]\n")] {
+            let base = [(manifest, base(rest))];
+            let base = base.each_ref().map(|(path, text)| (*path, text.as_str()));
+            assert!(!asks(&[pair(path, "a\n", "b\n")], &base), "{path}");
+        }
+    }
+    // The rest of such a file still counts, and so does the same list elsewhere.
+    for text in [
+        base("build = './tools/pay.rs'\n"),
+        base("[[test]]\npath = './tools/pay.rs'\n"),
+        base("[dependencies.pay]\npath = './tools/pay.rs'\n"),
+        "[package.metadata.gate]\ninclude = ['/tools/pay.rs']\n".into(),
+        "[workspace]\nexclude = ['/tools/pay.rs']\n".into(),
+        // Nobody can tell the parts apart.
+        format!("[package\n{lists}"),
+    ] {
+        let base = [("Cargo.toml", text.as_str())];
+        let files = [pair("tools/pay.rs", "a\n", "b\n")];
+        assert!(asks(&files, &base), "{text}");
+    }
+    // Something else runs it.
+    let base = [
+        ("Cargo.toml", &*base("")),
+        (CI, "run: cargo run ./tools/pay.rs"),
+    ];
+    assert!(asks(&[pair("tools/pay.rs", "a\n", "b\n")], &base));
+}
+
 /// Settings and instructions list what they are about, and patterns a sort of
 /// files.
 #[test]

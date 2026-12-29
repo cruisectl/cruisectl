@@ -214,6 +214,7 @@ fn parts(path: &str, text: &str) -> Option<Vec<String>> {
     let format = match file_name(path) {
         "composer.json" | "deno.json" | "deno.jsonc" | "package.json" => Format::Json,
         "pyproject.toml" => return Some(tasks(text)),
+        "Cargo.toml" => return without_package_lists(text),
         _ if path.contains(".github/workflows/") => Format::Yaml,
         _ => return None,
     };
@@ -230,6 +231,20 @@ fn parts(path: &str, text: &str) -> Option<Vec<String>> {
     Some(texts(
         used.map(|(key, node)| (key.as_str(), node)).collect(),
     ))
+}
+
+/// All of a `Cargo.toml` but the lists of what gets published, which can name each file.
+fn without_package_lists(text: &str) -> Option<Vec<String>> {
+    let Some(Node::Map(mut entries)) = read(text, Format::Toml) else {
+        return None;
+    };
+    for (key, node) in &mut entries {
+        if let (true, Node::Map(package)) = (key == "package", node) {
+            package.retain(|(key, _)| !has("exclude include", key));
+        }
+    }
+    let entries = entries.iter().map(|(key, node)| (key.as_str(), node));
+    Some(texts(entries.collect()))
 }
 
 /// The commands in the settings of Python tools that run some.
