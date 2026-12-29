@@ -10,7 +10,9 @@ use super::Context;
 use super::doc::{Doc, GAP};
 use super::shorten::{Long, fit_path};
 use super::subject::Subject;
-use crate::domain::review::{About, AiFinding, Decision, FindingState, LeftOut, Reply, Weight};
+use crate::domain::review::{
+    About, AiFinding, Decision, FindingPlace, FindingState, LeftOut, PlaceFound, Reply, Weight,
+};
 use crate::domain::work::{SeenFinding, SeenReview, WorkId, WorkView};
 use crate::domain::{self, Pr};
 use crate::ui::forms::settle::words::{Agents, Text, doubt_of_description, left_out, of_seen};
@@ -31,6 +33,8 @@ pub type Folds = BTreeMap<String, bool>;
 /// The works that build this pull request, and how the user wants to see their reviews.
 pub struct OwnReviews<'a> {
     works: Vec<&'a WorkView>,
+    /// The short name of the newest commit on GitHub.
+    head: String,
     folds: Option<&'a Folds>,
 }
 
@@ -50,7 +54,8 @@ fn part(work: WorkId, finding: &AiFinding) -> String {
 impl<'a> OwnReviews<'a> {
     pub fn of(subject: &Subject<'a>, pr: &Pr, folds: Option<&'a Folds>) -> Self {
         let works = works(subject, pr);
-        Self { works, folds }
+        let head = pr.head.short();
+        Self { works, head, folds }
     }
 
     pub fn is_empty(&self) -> bool {
@@ -113,7 +118,7 @@ impl<'a> OwnReviews<'a> {
             writer: work.agent.clone(),
             reviewer: review.by.clone(),
         };
-        draw_start(doc, review, &agents);
+        draw_start(doc, review, &self.head, &agents);
         let mut findings: Vec<&SeenFinding> = review.findings.iter().collect();
         // What matters most comes first, and otherwise the oldest.
         findings.sort_by_key(|one| {
@@ -143,10 +148,11 @@ fn counts(review: &SeenReview) -> String {
 }
 
 /// What it was about, and how far it can be trusted.
-fn draw_start(doc: &mut Doc, review: &SeenReview, agents: &Agents) {
+fn draw_start(doc: &mut Doc, review: &SeenReview, head: &str, agents: &Agents) {
     let reviewer = agents.reviewer();
     if let Some(commit) = &review.commit {
-        let newer = if review.is_old {
+        // A work only knows what it has pushed itself, and anybody else can push too.
+        let newer = if review.is_old || commit != head {
             " It hasn't seen the newer commits yet."
         } else {
             ""
@@ -207,6 +213,8 @@ fn draw_finding(doc: &mut Doc, one: &SeenFinding, is_folded: bool, agents: &Agen
 
 fn place(finding: &AiFinding) -> String {
     match (&finding.place, finding.about) {
+        // The reviewer can write anything there, which isn't for a row of ours.
+        (Some(place), _) if !is_known(place) => "A file that wasn't found".into(),
         (Some(place), _) => {
             let path = clean(&place.path);
             place
@@ -215,6 +223,14 @@ fn place(finding: &AiFinding) -> String {
         }
         (None, About::NotDone | About::NotDescribed) => "Title or description".into(),
         (None, About::Code | About::NotNeeded) => "General".into(),
+    }
+}
+
+/// Whether the pull request has such a file.
+fn is_known(place: &FindingPlace) -> bool {
+    match place.found {
+        PlaceFound::Yes | PlaceFound::NoLine => true,
+        PlaceFound::NoFile | PlaceFound::Unread => false,
     }
 }
 
@@ -235,17 +251,20 @@ fn state(finding: &AiFinding) -> (&'static str, Tone, String) {
             let state = format!("{weight}, said to be fixed in {}", fix.short());
             (signs::UNSURE, Tone::Quiet, state)
         }
-        (_, FindingState::Rejected { reply, .. }) => match reply {
-            Reply::Agrees if finding.decision.is_none() => {
-                (signs::OVER, Tone::Quiet, "taken back".into())
-            }
+        // Nobody asks about it any more.
+        (Some(Decision::Wants), _) => {
+            let state = format!("{weight}, you want it fixed");
+            (signs::WAITS, Tone::Quiet, state)
+        }
+        (None, FindingState::Rejected { reply, .. }) => match reply {
+            Reply::Agrees => (signs::OVER, Tone::Quiet, "taken back".into()),
             Reply::NotYet => {
                 let state = format!("{weight}, rejected by the writer");
                 (signs::UNSURE, Tone::Quiet, state)
             }
-            Reply::No | Reply::Agrees => (signs::LOOK, Tone::Ask, format!("{weight}, disputed")),
+            Reply::No => (signs::LOOK, Tone::Ask, format!("{weight}, disputed")),
         },
-        (_, FindingState::Open) => match finding.weight {
+        (None, FindingState::Open) => match finding.weight {
             Weight::High => (signs::LOOK, Tone::Ask, weight.into()),
             Weight::Low => (signs::WAITS, Tone::Quiet, weight.into()),
         },

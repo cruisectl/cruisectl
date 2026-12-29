@@ -222,6 +222,14 @@ fn a_reader_gives_its_answer() {
     assert_eq!(end.words, "steps:\n- a");
 }
 
+/// Whoever was asked for no form may have a reason to write JSON.
+#[test]
+fn the_words_of_a_writer_stay_as_they_are() {
+    let (_, end) = read(&writer(), &saying("{\"steps\": [\"a\"]}"), Some(0));
+
+    assert_eq!(end.words, "{\"steps\": [\"a\"]}");
+}
+
 #[test]
 fn another_answer_than_the_form_is_a_failure() {
     let long = format!("{{\"steps\": [\"{}\"]}}", "a".repeat(300 * 1024));

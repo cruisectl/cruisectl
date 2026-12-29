@@ -100,3 +100,30 @@ async fn a_finding_shows_what_was_said_about_it_since() {
     assert!(!found.stands());
     assert_eq!(found.id, only_finding(&stage, id).id);
 }
+
+/// What was saved can be damaged, so the page cleans it once more.
+#[tokio::test(start_paused = true)]
+async fn a_damaged_finding_is_safe_to_show_or_counts_as_lost() {
+    let two = json!([
+        finding("It forgets yen", "low"),
+        finding("The name is odd", "low"),
+    ]);
+    let (stage, id) = office([review("met", &two, &json!([]))]).await;
+    stage.until_phase(id, Phase::Clean).await;
+    assert!(!seen(&stage, id).await.has_lost_parts);
+
+    stage.damage(r#"UPDATE findings SET json = replace(json, 'forgets yen', 'for\u202egets yen')"#);
+    let review = seen(&stage, id).await;
+    let words = |review: &SeenReview| -> Vec<String> {
+        let findings = review.findings.iter();
+        let words = findings.map(|one| one.finding.words.as_str().to_owned());
+        words.collect()
+    };
+    assert_eq!(words(&review), ["It forgets yen", "The name is odd"]);
+    assert!(!review.has_lost_parts);
+
+    stage.damage("UPDATE findings SET json = replace(json, 'The name is odd', '!')");
+    let review = seen(&stage, id).await;
+    assert_eq!(words(&review), ["It forgets yen"]);
+    assert!(review.has_lost_parts);
+}

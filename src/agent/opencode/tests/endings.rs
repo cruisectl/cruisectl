@@ -29,6 +29,16 @@ fn a_reader_gives_its_answer() {
     assert_eq!(end.answer, Some(answer));
 }
 
+/// Whoever was asked for no form may have a reason to write JSON.
+#[test]
+fn the_words_of_a_writer_stay_as_they_are() {
+    let text = "{\"steps\": [\"a\"]}";
+    let output = with(PLAN, "text", |event| event["part"]["text"] = json!(text));
+    let (_, end) = read(&writer(), output.as_bytes(), Some(0));
+
+    assert_eq!(end.words, text);
+}
+
 /// Neither one in another form counts, nor one before the end.
 #[test]
 fn a_missing_answer_is_a_failure() {

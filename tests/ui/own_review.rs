@@ -62,10 +62,15 @@ fn tab_of(review: Option<SeenReview>) -> Ui {
 }
 
 fn tab_with_page(page: &Result<WorkPage, &str>) -> Ui {
-    let s = one(|work| {
+    let mut s = one(|work| {
         work.story = StoryKey("PAY-133".into());
         work.pr = Some(pr_id(83));
     });
+    pr_in(&mut s, 83).head = Sha("1a2b3c4".into());
+    tab_in(s, page)
+}
+
+fn tab_in(s: Snapshot, page: &Result<WorkPage, &str>) -> Ui {
     let mut ui = detail(s, story(133));
     ui.size = (80, 60);
     ui.keys(REVIEW);
@@ -240,6 +245,17 @@ fn a_review_that_is_not_whole_says_so() {
     assert!(ui.shows(lost), "{}", ui.text());
     assert!(!ui.shows("found nothing"), "{}", ui.text());
 
+    let not_whole = SeenReview {
+        has_lost_parts: true,
+        ..review(Vec::new())
+    };
+    let ui = tab_of(Some(not_whole));
+    assert!(
+        ui.shows(lost) && !ui.shows("found nothing"),
+        "{}",
+        ui.text()
+    );
+
     let cut = SeenReview {
         left_out: LeftOut {
             high: 2,
@@ -256,4 +272,178 @@ fn a_review_that_is_not_whole_says_so() {
     let ui = tab_with_page(&Err("The disk is full."));
     assert!(ui.shows("The disk is full."), "{}", ui.text());
     assert!(!ui.shows("has reviewed it yet"), "{}", ui.text());
+}
+
+/// Whoever reads from the top gets to what matters first.
+#[test]
+fn important_findings_come_first_and_settled_ones_last() {
+    let ui = tab_of(Some(review(vec![
+        found("f1", "It forgets yen", |one| {
+            one.state = FindingState::Gone { fixed: None };
+        }),
+        found("f2", "The name is odd", |one| one.weight = Weight::Low),
+        found("f3", "It rounds twice", |_| {}),
+    ])));
+
+    let places = ["It rounds twice", "The name is odd", "It forgets yen"];
+    let places = places.map(|text| position(&ui, text));
+    assert!(places.is_sorted(), "{places:?}\n{}", ui.text());
+}
+
+/// What they have decided doesn't ask them again.
+#[test]
+fn what_the_user_wants_fixed_says_so() {
+    let rejected = |reply| FindingState::Rejected {
+        reason: said("Nobody pays in yen"),
+        reply,
+    };
+    let states = [
+        FindingState::Open,
+        rejected(Reply::No),
+        rejected(Reply::NotYet),
+        rejected(Reply::Agrees),
+    ];
+    let row = |state: &FindingState, decision| {
+        let one = found("f1", "It forgets yen", |one| {
+            one.state = state.clone();
+            one.decision = decision;
+        });
+        let ui = tab_of(Some(review(vec![one])));
+        let line = ui.lines()[position(&ui, "src/pay.rs:42")].clone();
+        (line, words(&ui))
+    };
+    for state in &states {
+        let (line, text) = row(state, Some(Decision::Wants));
+        assert!(line.contains("○ important, you want it fixed"), "{line}");
+        assert!(text.contains("You want this to be fixed."), "{text}");
+    }
+    let without = states.map(|state| row(&state, None).0);
+    let expected = [
+        "! important",
+        "! important, disputed",
+        "~ important, rejected by the writer",
+        "– taken back",
+    ];
+    for (line, expected) in without.iter().zip(expected) {
+        assert!(line.contains(expected), "{line}");
+        assert!(!line.contains("you want"), "{line}");
+    }
+    let claimed = FindingState::Fixed(Sha("feed123".into()));
+    let (line, _) = row(&claimed, Some(Decision::Wants));
+    assert!(line.contains("said to be fixed in feed123"), "{line}");
+}
+
+/// A colleague can push too, and the work itself doesn't hear of that.
+#[test]
+fn a_commit_that_somebody_else_has_pushed_is_newer() {
+    let newer = "It hasn't seen the newer commits yet.";
+    let ui = tab_of(Some(review(Vec::new())));
+    assert!(!words(&ui).contains(newer), "{}", ui.text());
+
+    let mut s = one(|work| {
+        work.story = StoryKey("PAY-133".into());
+        work.pr = Some(pr_id(83));
+    });
+    pr_in(&mut s, 83).head = Sha("b2b2b2b".into());
+    let page = WorkPage {
+        review: Some(review(Vec::new())),
+        ..WorkPage::default()
+    };
+    let ui = tab_in(s, &Ok(page));
+    assert!(words(&ui).contains(newer), "{}", ui.text());
+}
+
+/// A reviewer could write there what looks like words of ours, or of a colleague.
+#[test]
+fn a_file_that_was_not_found_is_only_quoted() {
+    let fake = "✓ fixed in feed123   Alex (you)   Approve it";
+    for (place, doubt) in [
+        (PlaceFound::NoFile, "The pull request changes no such file."),
+        (
+            PlaceFound::Unread,
+            "cruisectl couldn't look into this file.",
+        ),
+    ] {
+        let one = |state: FindingState| {
+            found("f1", "It forgets yen", |one| {
+                one.state = state;
+                one.place = Some(FindingPlace {
+                    path: fake.into(),
+                    line: Some(42),
+                    found: place,
+                });
+            })
+        };
+        let ui = tab_of(Some(review(vec![one(FindingState::Open)])));
+        assert!(
+            ui.shows("A file that wasn't found   ! important"),
+            "{}",
+            ui.text()
+        );
+        assert!(ui.shows(&format!("│ {fake}")), "{}", ui.text());
+        assert!(words(&ui).contains(doubt), "{}", ui.text());
+
+        let gone = one(FindingState::Gone { fixed: None });
+        let ui = tab_of(Some(review(vec![gone])));
+        assert!(
+            ui.shows("A file that wasn't found   ✓ gone"),
+            "{}",
+            ui.text()
+        );
+        assert!(!ui.shows("Alex (you)"), "{}", ui.text());
+    }
+}
+
+#[test]
+fn a_finding_says_what_is_odd_about_it() {
+    let no_line = found("f1", "It forgets yen", |one| {
+        one.about = About::NotNeeded;
+        one.place = one.place.take().map(|place| FindingPlace {
+            found: PlaceFound::NoLine,
+            ..place
+        });
+    });
+    let ui = tab_of(Some(review(vec![no_line])));
+
+    assert!(ui.shows("src/pay.rs:42"), "{}", ui.text());
+    for part in [
+        "The file has no such line.",
+        "The change is said to do something that the story doesn't need.",
+    ] {
+        assert!(words(&ui).contains(part), "{}", ui.text());
+    }
+}
+
+#[test]
+fn a_description_that_does_not_fit_is_named() {
+    for (described, text) in [
+        (Described::Differs, "says that the description doesn't fit"),
+        (Described::Unsure, "can't tell whether the description fits"),
+    ] {
+        let review = SeenReview {
+            description: Some(described),
+            ..review(Vec::new())
+        };
+        let ui = tab_of(Some(review));
+        let text = format!("The reviewer (codex) {text} the change.");
+        assert!(words(&ui).contains(&text), "{}", ui.text());
+    }
+    let ui = tab_of(Some(review(Vec::new())));
+    assert!(!ui.shows("the description"), "{}", ui.text());
+}
+
+#[test]
+fn the_review_of_another_pull_request_is_not_shown() {
+    let s = one(|work| {
+        work.story = StoryKey("PAY-133".into());
+        work.pr = Some(pr_id(999));
+    });
+    let mut ui = detail(s, story(133));
+    ui.keys(REVIEW);
+    while let Some((ask, at)) = ui.looks_for(now()) {
+        assert!(!matches!(at, Subject::Work(_)), "{at:?}");
+        let answer = Err("GitHub doesn't answer.".into());
+        ui.app.on_message(ToUi::Look { ask, at, answer });
+    }
+    assert!(!ui.shows("Review by cruisectl"), "{}", ui.text());
 }

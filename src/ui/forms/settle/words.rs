@@ -466,17 +466,20 @@ fn of_criterion(words: Option<&str>) -> Vec<Text> {
     texts
 }
 
-/// All that there is to read about a finding on a page, where its place stands above.
+/// All that there is to read about a finding on a page, where its place stands above if the pull
+/// request has it.
 pub fn of_seen(seen: &SeenFinding, agents: &Agents) -> Vec<Text> {
     let finding = &seen.finding;
     let mut texts = quoted(finding.words.as_str());
     texts.extend(of_about(finding.about).map(ours));
-    let place = finding.place.as_ref();
-    texts.extend(
-        place
-            .and_then(|place| doubt_of_place(place.found))
-            .map(ours),
-    );
+    match &finding.place {
+        // Only a file of the pull request is named above.
+        Some(place) if matches!(place.found, PlaceFound::NoFile | PlaceFound::Unread) => {
+            texts.extend(of_place(place));
+        }
+        Some(place) => texts.extend(doubt_of_place(place.found).map(ours)),
+        None => {}
+    }
     if finding.criterion.is_some() {
         texts.extend(of_criterion(seen.criterion.as_deref()));
     }
@@ -510,7 +513,7 @@ fn of_place(place: &FindingPlace) -> Vec<Text> {
 }
 
 /// If a reviewer names a place that we couldn't find.
-pub fn doubt_of_place(found: PlaceFound) -> Option<&'static str> {
+fn doubt_of_place(found: PlaceFound) -> Option<&'static str> {
     match found {
         PlaceFound::Yes => None,
         PlaceFound::NoFile => Some("The pull request changes no such file."),

@@ -251,8 +251,8 @@ impl Program for OpenCode {
         let answer = shape.zip(self.last_text.as_ref());
         let answer = answer.and_then(|(shape, text)| answer::find(text, shape));
         let end = self.step_end(code, answer.as_ref());
-        let last_text = self.last_text.as_ref().filter(|_| self.shape.is_some());
-        let list = last_text.and_then(|text| answer::in_words(text));
+        let list = shape.zip(self.last_text.as_ref());
+        let list = list.and_then(|(shape, text)| answer::in_words(text, shape));
         let said = match list {
             Some(list) => Words::of(&list),
             None if self.last_words.is_empty() => self.words.clone(),

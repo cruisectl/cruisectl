@@ -61,7 +61,7 @@ pub struct SeenReview {
     pub by: Option<String>,
     /// The short name of the commit that it has read. `None` if the review can't be read.
     pub commit: Option<String>,
-    /// GitHub has another commit by now.
+    /// cruisectl has pushed another commit by now. It may not know those of others.
     pub is_old: bool,
     /// All that was ever found, also what is settled.
     pub findings: Vec<SeenFinding>,
