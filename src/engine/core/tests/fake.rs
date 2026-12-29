@@ -17,15 +17,15 @@ use crate::domain::samples::status;
 use crate::domain::{
     Changed, Changes, Content, Created, Denied, FormField, FormKind, HistoryMark, IssueId, Landed,
     NewStory, OpenStory, Person, PostKind, Pr, PrId, SavedChange, Session, SprintContents,
-    SprintFacts, SprintFinish, SprintItem, SprintStory, Status, StatusId, Story, StoryChange,
-    StoryDetails, StoryForm, StoryKey, Subject, Talk,
+    SprintFacts, SprintFinish, SprintItem, SprintStory, StatusId, Story, StoryChange, StoryDetails,
+    StoryForm, StoryKey, Subject, Talk,
 };
 use crate::engine::call::Call;
 use crate::ports::{
     AboutRepo, Agents, Ask, Fetched, GitHub, GitHubActivity, GitHubAsk, GitHubFetched, Jira,
     JiraData, LostPost, MergedPrs, Moving, NewPost, NewSprint, NotPosted, OpenPost, Part, Place,
     PortError, Ports, Posted, PrTexts, RankMove, Refusal, SprintMove, SprintStart, StatusMove,
-    StoryWays, Unplanned,
+    StoryMoved, StoryWays, Unplanned,
 };
 
 /// The statuses of the demo.
@@ -189,6 +189,7 @@ pub struct Fake {
     creations: Mutex<Reply>,
     searches: Mutex<Reply>,
     estimates: Mutex<Reply>,
+    links: Mutex<Reply>,
     deletions: Mutex<Reply>,
     edits: Mutex<Reply>,
     /// What else Jira tells of a saved change.
@@ -289,6 +290,7 @@ impl Fake {
             creations: Mutex::default(),
             searches: Mutex::default(),
             estimates: Mutex::default(),
+            links: Mutex::default(),
             deletions: Mutex::default(),
             edits: Mutex::default(),
             news: Mutex::default(),
@@ -364,6 +366,11 @@ impl Fake {
     pub fn on_estimate(&self, reply: Reply) {
         self.no_estimate.store(true, SeqCst);
         *self.estimates.lock().expect("lock") = reply;
+    }
+
+    /// For links between stories.
+    pub fn on_relate(&self, reply: Reply) {
+        *self.links.lock().expect("lock") = reply;
     }
 
     /// For stories that go again.
@@ -804,10 +811,10 @@ impl Jira for Fake {
         answer(&self.stories, details).await
     }
 
-    async fn move_story(&self, change: &StatusMove) -> Result<Status, PortError> {
+    async fn move_story(&self, change: &StatusMove) -> Result<StoryMoved, PortError> {
         let moving = async {
             let reply = self.begin().await;
-            let mut now = status(name_of(&change.expected));
+            let mut now = StoryMoved::to(status(name_of(&change.expected)));
             if reply.takes_all() {
                 now = self.world.jira.move_story(&reply.pick(change)).await?;
             }
@@ -894,6 +901,11 @@ impl Jira for Fake {
         self.note(format!("estimate {id}: {points}"));
         answer(&self.estimates, ()).await?;
         self.world.jira.estimate(id, points).await
+    }
+
+    async fn relate(&self, id: &IssueId, to: &StoryKey) -> Result<(), PortError> {
+        self.note(format!("relate {id}: {to}"));
+        answer(&self.links, ()).await
     }
 
     async fn find_created(

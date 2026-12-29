@@ -9,7 +9,7 @@ use crate::ui::screens::detail::Detail;
 use crate::ui::screens::words::{LOADING, NO_GITHUB_DATA, before_jira, no_stories};
 use crate::ui::screens::{GITHUB, not_connected};
 
-/// A story in a pane without the focus.
+/// A story in a pane that isn't the open one.
 pub(super) struct Shelved {
     pub detail: Detail,
     /// The stories whose links led to it.
@@ -48,15 +48,6 @@ impl App {
             self.panes.forget_start(pane);
             self.panes.set(self.panes.tabs.show(pane, next));
         }
-    }
-
-    /// For a pane that waits for its item.
-    pub(super) fn why_waits(&self, pane: PaneId) -> String {
-        let why = match (self.panes.tabs.shows(pane), &self.snapshot) {
-            (Some(Shows::Item(item)), Some(s)) => why_missing(item, s),
-            _ => None,
-        };
-        why.unwrap_or_else(|| LOADING.into())
     }
 
     pub(super) fn put_story_away(&mut self) {
@@ -171,7 +162,55 @@ fn could_know(snapshot: &Snapshot, item: &ItemRef) -> bool {
     }
 }
 
+/// The stories in the panes, apart from the open one.
 impl Panes {
+    pub(super) fn other_stories_mut(&mut self) -> impl Iterator<Item = &mut Detail> {
+        let others = self.stories.values_mut();
+        others.map(|shelved| &mut shelved.detail)
+    }
+
+    pub(super) fn other_stories_in_view(&self) -> impl Iterator<Item = &Detail> {
+        let visible = self.visible();
+        let others = self.stories.iter();
+        let others = others.filter(move |(pane, _)| visible.contains(pane));
+        others.map(|(_, shelved)| &shelved.detail)
+    }
+
+    pub(super) fn other_stories_in_view_mut(&mut self) -> impl Iterator<Item = &mut Detail> {
+        let visible = self.visible();
+        let others = self.stories.iter_mut();
+        let others = others.filter(move |(pane, _)| visible.contains(pane));
+        others.map(|(_, shelved)| &mut shelved.detail)
+    }
+
+    /// Each with the stories that led to it.
+    pub(super) fn other_stories_and_ways_mut(&mut self) -> impl Iterator<Item = &mut Detail> {
+        let others = self.stories.values_mut();
+        others.flat_map(|shelved| shelved.way.iter_mut().chain([&mut shelved.detail]))
+    }
+
+    /// Nobody will answer a story out of view any more, so it asks again once it shows.
+    pub(super) fn lose_hidden_questions(&mut self) {
+        let visible = self.visible();
+        let stories = self.stories.iter_mut();
+        let hidden = stories.filter(|(pane, _)| !visible.contains(pane));
+        let readings = hidden.filter_map(|(_, shelved)| shelved.detail.reading_mut());
+        for reading in readings.filter(|reading| reading.is_waiting()) {
+            reading.forget_question();
+        }
+    }
+}
+
+impl Panes {
+    /// For a pane that waits for its item.
+    pub(super) fn why_waits(&self, pane: PaneId, snapshot: Option<&Snapshot>) -> String {
+        let why = match (self.tabs.shows(pane), snapshot) {
+            (Some(Shows::Item(item)), Some(s)) => why_missing(item, s),
+            _ => None,
+        };
+        why.unwrap_or_else(|| LOADING.into())
+    }
+
     /// Whether the pane with the focus waits for its story from the last time.
     pub(super) fn awaits_story(&self) -> bool {
         self.is_shown && self.awaited.contains(&self.focused())

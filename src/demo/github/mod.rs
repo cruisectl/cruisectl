@@ -155,12 +155,15 @@ pub(super) fn look(at: &Subject, site: &Site) -> Result<Content, PortError> {
         | Subject::Proof(..)
         | Subject::ToReview { .. }
         | Subject::Hints(_)
+        | Subject::Repo(_)
         | Subject::Replies(_)
+        | Subject::Split(_)
         | Subject::Noticed
         | Subject::Report(_)
         | Subject::Slides(_)
         | Subject::PutAside
-        | Subject::OnlyAside(_) => None,
+        | Subject::OnlyAside(_)
+        | Subject::HalfMerge(_) => None,
     };
     content.ok_or_else(|| PortError::Refused("The demo doesn't have this.".into()))
 }

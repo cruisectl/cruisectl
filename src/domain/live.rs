@@ -4,8 +4,8 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::StoryKey;
 use super::work::SeenTests;
+use super::{SetupAnswer, SetupIdea, StoryKey};
 
 /// How to start an agent for a story. Nothing is sent to an agent by looking.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -34,6 +34,9 @@ pub struct AgentNote {
     pub agent: String,
     /// As in the settings.
     pub model: Option<String>,
+    /// Who runs the model and so gets the code, in words for the user. `None` if it should run
+    /// on this computer.
+    pub receiver: Option<String>,
     pub price: Price,
     /// Whether its conversation in a terminal can go on after it has ended.
     pub goes_on: bool,
@@ -90,6 +93,10 @@ pub struct AgentRepo {
     /// Whether they let Copilot review what an agent builds by itself. That can cost money.
     pub asks_copilot: bool,
     pub prepare: Preparing,
+    /// Whether the settings name servers that a setup may load packages from.
+    pub has_servers: bool,
+    /// The setup that the repo suggests, if the user should say something to it.
+    pub idea: Option<SetupIdea>,
 }
 
 /// What happens in the work folder before an agent starts there, as the settings have it.
@@ -114,6 +121,20 @@ impl Preparing {
             && (self.setup.is_none() || self.minutes == now.minutes)
             && self.files.len() == now.files.len()
             && self.files.iter().zip(&now.files).all(knows)
+    }
+
+    /// What will happen once the settings have what the user said yes to. `None` if they have
+    /// another setup by now than the user saw.
+    pub fn after(self, answer: Option<&SetupAnswer>) -> Option<Self> {
+        let Some(SetupAnswer::Use { setup, instead_of }) = answer else {
+            return Some(self);
+        };
+        // It can be there already, from a start that failed later.
+        let is_there = self.setup.as_ref() == Some(&setup.command);
+        (is_there || self.setup == *instead_of).then(|| Self {
+            setup: Some(setup.command.clone()),
+            ..self
+        })
     }
 }
 
@@ -170,7 +191,10 @@ pub struct AgentStart {
     pub instructions: String,
     /// As in the [`AgentOffer`] that they saw.
     pub task: String,
+    /// With the setup that they say yes to.
     pub prepare: Preparing,
+    /// What they say to a setup that the repo suggests.
+    pub setup: Option<SetupAnswer>,
     /// The agent gets a fresh Git folder if this is still why it needs one, as in
     /// [`AgentAnswer::NeedsFresh`].
     pub fresh: Option<String>,
@@ -267,10 +291,11 @@ impl AgentOffer {
     pub fn is_as_seen(&self, start: &AgentStart) -> bool {
         let repo = self.repo(&start.repo);
         let agent = repo.and_then(|repo| repo.agent(&start.agent));
+        let prepare = repo.and_then(|repo| repo.prepare.clone().after(start.setup.as_ref()));
         self.story == start.story
             && self.task == start.task
             && repo.is_some_and(|repo| repo.branch.as_ref() == Ok(&start.branch))
-            && repo.is_some_and(|repo| repo.prepare == start.prepare)
+            && prepare.as_ref() == Some(&start.prepare)
             && agent.is_some_and(|agent| agent.model == start.model)
     }
 }

@@ -5,7 +5,7 @@
 //!
 //! - The title is one line, with a space between `@` and a name.
 //! - The template of the repo stays as it is, but it calls nobody. An agent only gives
-//!   words for its headings.
+//!   words for its headings, and these take the place of the hints there.
 //! - Of the words of an agent, only paragraphs, lists and code are left. Whatever means
 //!   something to GitHub stands in code, where it is shown as it is and does nothing.
 //! - Everything else from a repo, such as the lines of a file, stands in code too.
@@ -32,6 +32,7 @@ mod quiet;
 mod reason;
 mod reviewed;
 mod said;
+mod signature;
 mod stricter;
 mod summary;
 mod template;
@@ -46,8 +47,11 @@ pub(crate) use confidential::{
 pub use left_out::left_out;
 pub use naming::{Naming, name};
 pub(in crate::domain) use ours::is_harmless;
-pub use ours::{PartFacts, our_part};
-pub use part::{PartMissing, add_part, own_part, part_hash, replace_part};
+pub use ours::{PartFacts, TextBeside, our_part};
+pub use part::{
+    PartMissing, add_part, describe_anew, hash_around, hash_beside, is_around_old, own_part,
+    part_hash, replace_part,
+};
 pub use parts::has_parts;
 pub use private::{Places, Private, StoryNames, is_two_short_words};
 pub(crate) use private::{safe_words, without_home};
@@ -58,6 +62,7 @@ pub use stricter::stricter;
 pub use summary::{Count, SecondReview, SummaryFacts, TestsRun, summary};
 pub use template::{
     Filled, Filling, Section, Template, TemplateAt, choose_template, fill, find_template, headings,
+    is_same_heading,
 };
 pub use title::{TitleStory, title};
 

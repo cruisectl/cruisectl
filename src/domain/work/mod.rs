@@ -102,7 +102,7 @@ pub use super::weakened::WeakId;
 pub use agree::ChecksLeft;
 pub(super) use copilot::is_about_copilot;
 pub use copilot::{COPILOT_NOT_IN_SETTINGS, Copilot, CopilotPart, CopilotView, Refusal};
-pub use event::{Event, Facts, FirstError, Found, Next, Order, Told, Wish};
+pub use event::{Event, Facts, FirstError, Found, GivenBack, Next, Order, Told, Wish};
 pub use files::{Files, Folder};
 pub use hold::{
     Answer, Change, FindingId, Hold, LeftOver, Need, Open, OrderId, Rejection, Settled, Standstill,
@@ -121,7 +121,8 @@ pub use order_text::{
 };
 pub use own_words::OwnWords;
 pub use page::{
-    HowEnded, NoteEnd, PastEnd, PastStep, SeenNote, SeenPlan, SeenTests, TestsEnd, Tried, WorkPage,
+    CLOSED_SOCKETS, HowEnded, NoteEnd, PastEnd, PastStep, SeenNote, SeenPlan, SeenTests, TestsEnd,
+    Tried, WorkPage,
 };
 pub use pick::{MOST_PICKED, NotPicked, Picked};
 pub(super) use points::each_once;

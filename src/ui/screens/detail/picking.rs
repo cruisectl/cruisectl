@@ -149,9 +149,8 @@ impl Detail {
             }
             Cmd::Copy => {
                 let lines = self.picked_lines(subject);
-                let code: Vec<&str> = lines.iter().map(|(code, _)| *code).collect();
-                let cut = lines.iter().filter(|(_, is_cut)| *is_cut).count();
-                let notice = copied(&code, cut);
+                let code: Vec<&str> = lines.iter().map(|row| row.code().0).collect();
+                let notice = copied(&lines);
                 let effect = Effect::Copy(code.join("\n"));
                 self.picked.end_selection();
                 self.notice = Some(notice);
@@ -366,12 +365,10 @@ impl Detail {
         Some(from.min(to)..=from.max(to))
     }
 
-    /// The selected lines, or else the one with the cursor, and whether each was
-    /// cut.
-    fn picked_lines(&self, subject: &Subject) -> Vec<(&str, bool)> {
+    /// The selected lines, or else the one with the cursor.
+    fn picked_lines(&self, subject: &Subject) -> Vec<&Row> {
         let picked = self.picked_places(subject).into_iter();
-        let lines = picked.filter_map(|about| self.line(about));
-        lines.map(Row::code).collect()
+        picked.filter_map(|about| self.line(about)).collect()
     }
 
     /// What the selected rows stand for. A note below a line stands for that one too.
@@ -397,9 +394,13 @@ impl Detail {
             Some((lines, hint)) => (lines, Some(hint)),
             None => (self.note_at_cursor(changes, &subject), None),
         };
+        let first = lines.as_ref().ok();
+        let first = first.and_then(|lines| lines.first_row(changes));
+        let named = first.and_then(|row| row.named.clone());
         Some(Seen {
             head: changes.head.clone(),
             lines,
+            named,
             hint,
         })
     }
@@ -583,17 +584,23 @@ fn rows_in<'a>(
     is_one.then_some((file, rows))
 }
 
-/// What to say about copied lines, of which some were `cut`.
-fn copied(lines: &[&str], cut: usize) -> String {
+/// What to say about copied lines.
+fn copied(lines: &[&Row]) -> String {
     let what = match lines {
-        [line] => words::count(line.chars().count(), "character", "characters"),
+        [line] => words::count(line.code().0.chars().count(), "character", "characters"),
         lines => format!("{} lines", lines.len()),
     };
+    let cut = lines.iter().filter(|line| line.code().1).count();
     let missing = match cut {
         0 => String::new(),
         1 if lines.len() == 1 => " The line was too long and is cut.".into(),
         1 => " One was too long and is cut.".into(),
         cut => format!(" {cut} were too long and are cut."),
     };
-    format!("Copied {what}.{missing}")
+    let hidden = if lines.iter().any(|line| line.is_missing_some()) {
+        " Hidden characters were left out."
+    } else {
+        ""
+    };
+    format!("Copied {what}.{missing}{hidden}")
 }

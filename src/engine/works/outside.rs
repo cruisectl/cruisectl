@@ -20,8 +20,8 @@ use crate::domain::pr_text::Places;
 use crate::domain::proof::{CriterionId, HeadTests, Proposal};
 use crate::domain::weakened::{Agreed, FilePair, Text, WeakChange};
 use crate::domain::work::{
-    AgreedLoss, Answer, Facts, LeftOut, LoopLimits, LoopRules, LostFile, LostInMerge, Merged, Open,
-    Step, StepRecord, Tree, WeakId, WorkId, WorkPlace,
+    AgreedLoss, Answer, Facts, GivenBack, LeftOut, LoopLimits, LoopRules, LostFile, LostInMerge,
+    Merged, Open, Step, StepRecord, Tree, WeakId, WorkId, WorkPlace,
 };
 use crate::domain::{LogEntry, OwnAnswer, PrId, ReadyRecord, RemarkId, Sha, StoryKey, Talk};
 use crate::ports::{GitHub, LoopDeed, LoopHands};
@@ -287,11 +287,11 @@ pub trait Folders: Send + Sync {
     /// nobody knows it, so nothing of an agent may be sent.
     async fn logins_of(&self, work: &WorkPlace) -> Result<LoginValues, Failure>;
 
-    /// The files that are there once the user gives the folder back. Fails, with what to do
+    /// The folder once the user gives it back. Fails, with what to do
     /// about it, as long as no step can go on from there: a program of the user is still open
     /// in it, Git is in the middle of something, `since` isn't part of the branch any more, or
     /// a login of the agents is in there.
-    async fn given_back(&self, work: &WorkPlace, since: &Sha) -> Result<Tree, Failure>;
+    async fn given_back(&self, work: &WorkPlace, since: &Sha) -> Result<GivenBack, Failure>;
 
     /// What an agent gets to see, with an empty folder for this step. Give it back with
     /// [`Folders::leave_place`].
@@ -425,8 +425,9 @@ pub enum Reading {
     /// The writer was only asked about the words of the pull request. With the new ones, if it
     /// has any.
     Reworded(Built, Option<Note>),
-    /// It has found no other words for these, and may say why.
-    NoWords(Vec<Open>, Option<String>),
+    /// It has found no other words for these that would arrive, and may say why. With the new ones
+    /// to keep, if it has any.
+    NoWords(Vec<Open>, Option<String>, Option<Note>),
     /// The findings of our reviewer, which are saved together with the end of
     /// the step.
     Reviewed(Vec<Note>),
@@ -529,7 +530,7 @@ pub trait Script: Judge {
     ) -> Reading;
 
     /// What to keep of the words of an agent that has changed files.
-    fn notes(&self, _: &StepRecord, _: &AgentEnd) -> Vec<(NoteKind, Note)> {
+    async fn notes(&self, _: WorkId, _: &AgentEnd) -> Vec<(NoteKind, Note)> {
         Vec::new()
     }
 

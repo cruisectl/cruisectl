@@ -14,6 +14,7 @@ mod moves;
 mod pairs;
 mod posts;
 mod rank;
+mod relate;
 mod slow;
 mod sprint_ends;
 mod sprint_guards;
@@ -31,7 +32,9 @@ use crate::domain::{IssueId, Spot, Status, StatusId, StoryKey};
 use crate::jira::fake::Seen;
 use crate::jira::fake::data::{Data, Issue};
 use crate::jira::fake::writes::{Loss, Way, way};
-use crate::ports::{Ask, Jira, Moving, Place, RankMove, Refusal, SprintMove, StatusMove};
+use crate::ports::{
+    Ask, Jira, Moving, Place, RankMove, Refusal, SprintMove, StatusMove, StoryMoved,
+};
 
 const RANK: &str = "/rest/agile/1.0/issue/rank";
 const TO_DO: &str = "1";

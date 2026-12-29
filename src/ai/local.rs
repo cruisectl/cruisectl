@@ -14,6 +14,7 @@ use tokio::time::timeout;
 
 use super::local_answer::{Info, Object, Running, Shown};
 use crate::clean::clean_start;
+use crate::domain::grouped;
 use crate::http::web::{Failure, Reply, Web};
 
 /// Where Ollama listens, unless somebody has changed it.
@@ -196,19 +197,6 @@ pub(super) fn is_small(billions: u64) -> bool {
 
 fn is_too_few(tokens: u64) -> bool {
     tokens < ENOUGH_TOKENS
-}
-
-/// With a comma before every three digits, as in 64,000.
-pub fn grouped(number: u64) -> String {
-    let digits = number.to_string();
-    let mut text = String::new();
-    for (at, digit) in digits.chars().enumerate() {
-        if at > 0 && (digits.len() - at).is_multiple_of(3) {
-            text.push(',');
-        }
-        text.push(digit);
-    }
-    text
 }
 
 /// Fails if this model doesn't surely run on this computer, or if Ollama takes too long to say.

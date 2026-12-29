@@ -24,14 +24,14 @@ use crate::config::JiraConfig;
 use crate::domain::report::Facts;
 use crate::domain::{
     BoardId, Changed, Created, Denied, HistoryMark, IssueId, JiraAccount, Landed, NewStory,
-    OpenStory, PostKind, SprintContents, SprintFacts, SprintStory, Status, StoryChange,
-    StoryDetails, StoryForm, StoryKey,
+    OpenStory, PostKind, SprintContents, SprintFacts, SprintStory, StoryChange, StoryDetails,
+    StoryForm, StoryKey,
 };
 use crate::jira::{JiraCloud, Limit, Memory, Web, Writer, connect_over, secret_forms};
 use crate::ports::{
     AccountNow, Ask, Current, Fetched, Jira, LostPost, NewPost, NewSprint, NotPosted, OpenPost,
-    PortError, Posted, RankMove, Refusal, SprintMove, SprintStart, StatusMove, StoryWays,
-    Unplanned,
+    PortError, Posted, RankMove, Refusal, SprintMove, SprintStart, StatusMove, StoryMoved,
+    StoryWays, Unplanned,
 };
 use crate::secrets::jira::{JiraToken, token_for};
 use crate::secrets::{Hidden, Reading, Secret, SecretStore, or_variable};
@@ -67,8 +67,10 @@ impl Access {
                 // profile without stories, whose board would go.
                 return Err(PortError::NotSent(ON_GITHUB.into()));
             }
-            let jira = config.jira.and_then(|jira| Some((jira.board?, jira)));
-            let (board, jira) = jira.ok_or_else(|| self.not_connected("setup"))?;
+            let Some(jira) = config.jira else {
+                return Err(self.without_source());
+            };
+            let board = jira.board.ok_or_else(|| self.not_connected("setup"))?;
             Ok((jira, board))
         }))
     }
@@ -76,6 +78,15 @@ impl Access {
     fn settings(&self, look: Look) -> Settings {
         let settings = self.settings_in_time(look);
         settings.unwrap_or_else(|error| Err(too_slow(error)))
+    }
+
+    /// Whoever has chosen nothing yet may not have Jira at all. The command comes first,
+    /// because a small window cuts the end.
+    fn without_source(&self) -> PortError {
+        let flags = &self.flags;
+        not_connected(format!(
+            "Run: cruisectl setup{flags} (also for issues on GitHub)"
+        ))
     }
 
     fn not_connected(&self, command: &str) -> PortError {
@@ -319,9 +330,10 @@ impl Jira for Login {
         self.read(async |jira| jira.details(key, known).await).await
     }
 
-    async fn move_story(&self, change: &StatusMove) -> Result<Status, PortError> {
+    async fn move_story(&self, change: &StatusMove) -> Result<StoryMoved, PortError> {
         self.change(async |jira| jira.move_story(change).await)
             .await
+            .map(StoryMoved::to)
     }
 
     async fn story_ways(&self, key: &StoryKey) -> Result<StoryWays, PortError> {
@@ -361,6 +373,10 @@ impl Jira for Login {
     async fn estimate(&self, id: &IssueId, points: f32) -> Result<(), PortError> {
         self.change(async |jira| jira.estimate(id, points).await)
             .await
+    }
+
+    async fn relate(&self, id: &IssueId, to: &StoryKey) -> Result<(), PortError> {
+        self.change(async |jira| jira.relate(id, to).await).await
     }
 
     async fn find_created(
@@ -501,7 +517,7 @@ impl Jira for Account {
         self.login_now().details(key, known).await
     }
 
-    async fn move_story(&self, change: &StatusMove) -> Result<Status, PortError> {
+    async fn move_story(&self, change: &StatusMove) -> Result<StoryMoved, PortError> {
         self.login_now().move_story(change).await
     }
 
@@ -531,6 +547,10 @@ impl Jira for Account {
 
     async fn estimate(&self, id: &IssueId, points: f32) -> Result<(), PortError> {
         self.login_now().estimate(id, points).await
+    }
+
+    async fn relate(&self, id: &IssueId, to: &StoryKey) -> Result<(), PortError> {
+        self.login_now().relate(id, to).await
     }
 
     async fn find_created(

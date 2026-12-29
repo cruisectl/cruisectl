@@ -24,7 +24,7 @@ use crate::ports::{
     Agents, Ask, DemoAgent, Fetched, Found, GitHub, GitHubActivity, GitHubAsk, GitHubFetched,
     GitHubHands, Jira, JiraData, LostPost, MergedPrs, Moving, NewPost, NewSprint, NotPosted,
     OpenPost, Place, PortError, Ports, Posted, PrTexts, RankMove, Refusal, Sent, SprintMove,
-    SprintStart, StatusMove, StoryWays, Unplanned, other_login,
+    SprintStart, StatusMove, StoryMoved, StoryWays, Unplanned, other_login,
 };
 use crate::pty::Launch;
 
@@ -199,8 +199,8 @@ impl Jira for Demo {
         Ok(self.posts().has(lost).then_some(Posted::AsSaid))
     }
 
-    async fn move_story(&self, change: &StatusMove) -> Result<Status, PortError> {
-        move_story(&mut self.lock(), change)
+    async fn move_story(&self, change: &StatusMove) -> Result<StoryMoved, PortError> {
+        move_story(&mut self.lock(), change).map(StoryMoved::to)
     }
 
     async fn story_ways(&self, key: &StoryKey) -> Result<StoryWays, PortError> {

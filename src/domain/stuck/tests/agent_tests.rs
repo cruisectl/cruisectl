@@ -3,7 +3,7 @@
 use super::*;
 use crate::domain::samples;
 use crate::domain::work::{Hold, Need as Question, Phase, Step, Why as Cause};
-use crate::domain::{Limit, PrId, SessionState, Why};
+use crate::domain::{Limit, OwnTaskKind, PrId, SessionState, Why};
 
 const SECRET: &str = "Secret of the shop";
 
@@ -159,7 +159,7 @@ fn a_work_without_a_question_waits_for_something_or_gets_on() {
     };
     let building = Phase::Doing(Step::Build);
     let queued = |place| with(Phase::Queued, None, place);
-    let checks = "claude waits: Waits for the checks to start";
+    let checks = "claude waits: Waits for checks that may still start";
     let cases = [
         (queued(None), 5, "claude waits to begin"),
         (queued(Some(0)), 5, "claude waits to begin"),
@@ -234,6 +234,29 @@ fn a_pull_request_has_the_work_that_made_it_and_that_of_its_story() {
     assert_eq!(with(None, Some(pr_id(2))), 0);
     assert_eq!(with(Some(key("PAY-1")), Some(pr_id(2))), 0);
     assert_eq!(with(Some(key("PAY-2")), None), 0);
+}
+
+/// It belongs to no account of Jira, so it counts with every login.
+#[test]
+fn a_pull_request_has_its_work_without_a_story_on_every_site() {
+    let story = OwnTaskKind::TidyUp.key(Uuid::nil());
+    let paused = WorkView {
+        hold: Some(Hold::Paused),
+        pr: Some(pr_id(1)),
+        ..work(&story.0, Phase::Checking, 5)
+    };
+    for account in [None, Some(samples::account())] {
+        let s = Snapshot {
+            account,
+            prs: vec![Pr {
+                story: None,
+                ..fine()
+            }],
+            ..with_work(paused.clone())
+        };
+        let why = WhyStuck::of_pr(&pr_id(1), &s);
+        assert_eq!(texts(&why), ["claude is paused"]);
+    }
 }
 
 #[test]

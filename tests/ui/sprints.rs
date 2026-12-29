@@ -367,6 +367,40 @@ fn the_wheel_before_the_list_of_places_was_seen_says_nothing() {
     assert!(ui.shows("Enter Choose"), "{}", ui.text());
 }
 
+/// They were meant for the question before, or for the list behind it.
+#[test]
+fn an_early_mouse_puts_the_stories_nowhere() {
+    let wheel = crossterm::event::MouseEventKind::ScrollDown;
+    for kind in [wheel, LEFT] {
+        let mut ui = told(&report(), None);
+        assert_eq!(ui.keys("y"), []);
+        let place = ui.place_of("The backlog");
+        for at in [200, 450] {
+            assert_eq!(ui.blind_mouse(kind, place, at), []);
+            assert!(!ui.shows("Enter Choose"), "it moved: {}", ui.text());
+            assert!(ui.shows("too soon."), "{}", ui.text());
+        }
+        assert_eq!(ui.key_after(849, ENTER), []);
+        assert!(ui.shows("Where do the 2 open stories go?"), "{}", ui.text());
+    }
+}
+
+/// Whoever still holds it down has read none of the questions.
+#[test]
+fn enter_held_down_starts_no_sprint() {
+    let mut ui = Ui::demo();
+    let (ask, _) = asked(&ui.command(":sprint start"));
+    let start = SprintAnswer::Start {
+        sprint: sprint(43, SprintState::Future),
+        active: Vec::new(),
+    };
+    answer(&mut ui, ask, start);
+    for at in (30..3_000).step_by(30) {
+        assert_eq!(ui.key_after(at, ENTER), [], "after {at} ms");
+    }
+    assert!(ui.shows("Start Sprint 43 (1 of 3)"), "{}", ui.text());
+}
+
 /// Nobody wants to lose its lines only because a sprint starts.
 #[test]
 fn a_goal_of_several_lines_stays_as_it_is() {
@@ -460,7 +494,7 @@ fn open_stories_go_to_the_chosen_one_of_two_sprints_with_the_same_name() {
         };
         answer(&mut ui, ask, end);
         ui.keys("y");
-        let entries = ["1  Same  ID 43", "2  Same  ID 44", "3  Other  "];
+        let entries = ["1  Same  ID 43", "2  Same  ID 44", "3  Other"];
         for entry in entries {
             assert!(ui.shows(entry), "{entry}\n{}", ui.text());
         }
@@ -668,7 +702,7 @@ fn every_box_says_which_of_two_sprints_with_the_same_name_ends() {
     ui.command(":sprint close");
     let (ask, request) = asked(&ui.keys("2"));
     assert_eq!(request, SprintRequest::BeforeEnd { sprint: 43 });
-    assert!(ui.shows("┌ Complete Same  ID 43 ─"), "{}", ui.text());
+    assert!(ui.shows("━ Complete Same  ID 43 ━"), "{}", ui.text());
 
     let end = SprintAnswer::End {
         report: called_same(43),
@@ -679,14 +713,14 @@ fn every_box_says_which_of_two_sprints_with_the_same_name_ends() {
         assert!(ui.shows(text), "{text}\n{}", ui.text());
     }
     ui.keys("y");
-    let title = "┌ Complete Same  ID 43 (1 of 2) ─";
+    let title = "━ Complete Same  ID 43 (1 of 2) ━";
     assert!(ui.shows(title), "{}", ui.text());
     ui.keys("1");
-    let title = "┌ Complete Same  ID 43 (2 of 2) ─";
+    let title = "━ Complete Same  ID 43 (2 of 2) ━";
     assert!(ui.shows(title), "{}", ui.text());
 
     assert_eq!(write(&mut ui, "Same ID 43").len(), 1);
-    assert!(ui.shows("┌ Complete Same  ID 43 ─"), "{}", ui.text());
+    assert!(ui.shows("━ Complete Same  ID 43 ━"), "{}", ui.text());
     ui.app.on_disconnect();
     let unclear = "It's unclear whether Same (ID 43) was completed.";
     assert!(ui.bottom().contains(unclear), "{}", ui.bottom());
@@ -712,7 +746,7 @@ fn the_name_alone_does_not_end_one_of_two_sprints_with_the_same_name() {
         ui.keys("y");
         let question = "Type the name and the ID to complete the sprint";
         assert!(ui.shows(question), "{}", ui.text());
-        assert!(ui.shows("Same ID 42 "), "{}", ui.text());
+        assert!(ui.shows("Same ID 42"), "{}", ui.text());
 
         for typed in ["Same", "42", "ID 42", "Same 42", "Same ID 43", "Same ID 4"] {
             assert_eq!(write(&mut ui, typed), [], "{typed}");
@@ -735,14 +769,14 @@ fn every_box_says_which_of_two_sprints_with_the_same_name_starts() {
     let mut ui = Ui::showing(with_sprints(1, &["Same", "Same"]));
     let (ask, request) = asked(&ui.command(":sprint start"));
     assert_eq!(request, SprintRequest::BeforeStart { sprint: 43 });
-    assert!(ui.shows("┌ Start Same  ID 43 ─"), "{}", ui.text());
+    assert!(ui.shows("━ Start Same  ID 43 ━"), "{}", ui.text());
     let sprint = SprintFacts {
         name: "Same".into(),
         ..sprint(43, SprintState::Future)
     };
     let active = vec!["Sa\u{202e}me (ID 42)".into()];
     answer(&mut ui, ask, SprintAnswer::Start { sprint, active });
-    assert!(ui.shows("┌ Start Same  ID 43 (1 of 3) ─"), "{}", ui.text());
+    assert!(ui.shows("━ Start Same  ID 43 (1 of 3) ━"), "{}", ui.text());
     for part in [
         "Same (ID 42) is still active.",
         "first day of",
@@ -782,7 +816,7 @@ fn the_mouse_completes_a_sprint_too() {
         note: None,
     };
     answer(&mut ui, ask, end);
-    assert_eq!(ui.click("y Yes"), []);
+    assert_eq!(ui.click("Yes"), []);
     assert_eq!(ui.double_click("The backlog"), []);
     ui.buffer();
     ui.app.on_paste("Sprint 42");

@@ -177,8 +177,13 @@ pub struct Remark {
     /// copy doesn't tell. Only the name of a bot ends with `[bot]`.
     #[serde(default)]
     pub edited_by: Option<Person>,
-    /// As it was written, in Markdown.
+    /// As it was written, in Markdown, without hidden characters.
     pub text: String,
+    /// The same with a name such as `<U+202E>` for each hidden character that can mislead, if
+    /// there is any. In code, all of them have one. Only for the screen: neither an AI nor an
+    /// answer on GitHub gets the names.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub named: Option<String>,
     /// Whether the text goes on.
     pub is_cut: bool,
     /// What the user said about it here, or that the thread is resolved.
@@ -203,6 +208,11 @@ impl Remark {
     /// When others could see it for the first time, as far as anybody knows.
     pub fn shown_at(&self) -> Timestamp {
         self.sent.unwrap_or(self.at)
+    }
+
+    /// For a user who judges it, so that it can't read differently from what it is.
+    pub fn to_judge(&self) -> &str {
+        self.named.as_ref().unwrap_or(&self.text)
     }
 }
 

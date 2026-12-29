@@ -23,7 +23,7 @@ use crate::engine::works::Failure;
 use crate::files::was_never_there;
 use crate::git::{
     GitError, GivenUp, LostCommit, OnlyThere, RepoName, Rescued, Taken, TrashList, Trashed,
-    UnreadTrash, WorkFolders,
+    UnreadTrash, WorkFolder, WorkFolders,
 };
 
 /// Of each kind of thing in an entry. Nobody reads more, and a folder can have thousands.
@@ -154,8 +154,12 @@ async fn check_visitor(found: &Trashed) -> Result<(), Failure> {
 
 /// Fails if one of our programs still runs where the work of an entry was.
 async fn check_quiet(folders: &WorkFolders, found: &Trashed) -> Result<(), Failure> {
-    let folder = folders.folder_of(&found.branch);
-    if is_folder_quiet(&folder).await? {
+    check_folder(&folders.folder_of(&found.branch)).await
+}
+
+/// The same for a work folder.
+pub(super) async fn check_folder(folder: &WorkFolder) -> Result<(), Failure> {
+    if is_folder_quiet(folder).await? {
         return Ok(());
     }
     let path = shown(folder.path());
@@ -217,10 +221,15 @@ impl GitFolders {
     /// One of them, and the work folders of its repo.
     async fn open_aside(&self, id: &AsideId) -> Result<(Trashed, WorkFolders), Failure> {
         let found = self.find_aside(id).await?;
-        if let Some(folders) = self.linked.existing(&id.repo).await? {
-            return Ok((found, folders));
+        Ok((found, self.with_git_data(&id.repo).await?))
+    }
+
+    /// The work folders of a repo that we have linked before. It asks no remote.
+    pub(super) async fn with_git_data(&self, repo: &str) -> Result<WorkFolders, Failure> {
+        if let Some(folders) = self.linked.existing(repo).await? {
+            return Ok(folders);
         }
-        let repo = RepoName::parse(&id.repo).map_err(failed)?;
+        let repo = RepoName::parse(repo).map_err(failed)?;
         let has_store = self.linked.has_store(&repo).await?;
         Err(question(if has_store { MOVED } else { NO_STORE }))
     }
@@ -449,7 +458,7 @@ pub(super) fn rescued_work(rescued: &Rescued) -> RescuedWork {
     }
 }
 
-fn paths(paths: &[PathBuf]) -> FirstOf<String> {
+pub(super) fn paths(paths: &[PathBuf]) -> FirstOf<String> {
     first_of(paths, |path| shown(path))
 }
 
@@ -462,14 +471,14 @@ fn commit(commit: &LostCommit) -> AsideCommit {
     }
 }
 
-fn first_of<T, S>(all: &[T], show: impl Fn(&T) -> S) -> FirstOf<S> {
+pub(super) fn first_of<T, S>(all: &[T], show: impl Fn(&T) -> S) -> FirstOf<S> {
     FirstOf {
         first: all.iter().take(MOST).map(show).collect(),
         total: all.len(),
     }
 }
 
-fn shown(path: &Path) -> String {
+pub(super) fn shown(path: &Path) -> String {
     clean(&path.display().to_string())
 }
 

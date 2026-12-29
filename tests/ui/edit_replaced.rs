@@ -59,6 +59,22 @@ fn edits(effects: &[Effect], name: &str) -> bool {
     requests(effects).contains(&&StoryRequest::Edit { key })
 }
 
+/// `n` also goes to the next match of a search, and `Esc` goes back several steps.
+#[test]
+fn keys_pressed_on_and_on_do_not_close_a_text_unread() {
+    for no in [KeyCode::Char('n'), ESC] {
+        let (mut ui, ask) = sent();
+        ui.key(ESC);
+        ui.key(ESC);
+        answer(&mut ui, ask, replaced("Theirs"));
+        for at in [200, 450, 700, 1099] {
+            assert_eq!(ui.key_after(at, no), [], "{no} after {at} ms");
+            assert!(ui.shows("Theirs"), "{no} after {at} ms\n{}", ui.text());
+        }
+        assert!(is_shown(&ui.key_after(1499, no)), "{}", ui.text());
+    }
+}
+
 /// The number of an undo on its way.
 fn undo_on_its_way(ui: &mut Ui) -> u64 {
     ui.app.on_message(can_undo(0, "the edit of PAY-139"));
@@ -84,7 +100,7 @@ fn a_no_right_after_it_came_closes_nothing() {
             let too_soon = format!("! That key came too soon. Press {name} again.");
             assert!(ui.shows(&too_soon), "{}", ui.text());
             assert!(ui.shows("│ Theirs"), "{}", ui.text());
-            assert!(is_shown(&ui.key_after(400, no)));
+            assert!(is_shown(&ui.key_after(799, no)));
             assert!(!ui.shows("│ Theirs"), "{}", ui.text());
         }
     }
@@ -114,7 +130,7 @@ fn a_no_waits_for_the_end_of_the_text() {
     let (mut ui, ask) = sent();
     answer(&mut ui, ask, replaced(&long()));
     assert!(ui.shows("Line 0") && !ui.shows("Line 59"), "{}", ui.text());
-    assert!(!ui.shows("n No"), "{}", ui.text());
+    assert!(!ui.shows("❯ No"), "{}", ui.text());
     for no in [KeyCode::Char('n'), KeyCode::Esc] {
         assert!(ui.shows("Read to the end, then you can answer."));
         assert_eq!(ui.key_after(2000, no), []);
@@ -143,7 +159,7 @@ fn a_no_that_came_first_says_that_it_waits_for_the_end() {
 fn a_no_to_another_question_counts_at_once() {
     let (mut ui, ask) = sent();
     answer(&mut ui, ask, StoryAnswer::NeedsConfirmation(long()));
-    assert!(ui.shows("n No"), "{}", ui.text());
+    assert!(ui.shows("❯ No"), "{}", ui.text());
     ui.key_after(0, KeyCode::Esc);
     assert!(!ui.shows("Line 0"), "{}", ui.text());
 }

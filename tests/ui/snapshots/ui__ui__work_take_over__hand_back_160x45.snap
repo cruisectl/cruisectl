@@ -18,32 +18,32 @@ expression: ui.text()
 
  Last tests  27m ago
  Command       just test
- Result        ✗ failed with exit code 101        ┌ Please confirm ──────────────────────────────────────────┐
- ! It wanted to reach db.example.com              │ Hand PAY-155 in shop/billing-api back?                   │
-                                                  │ Save and close what you have open in the work folder     │
- │ test refund ... FAILED                         │ first: the agent can change the same files from then on. │
- │ error: no route to host                        │ cruisectl tests and commits all that is in the work      │
-                                                  │ folder now, looks whether a check was weakened, and goes │
- Steps  the newest first                          │ on from there as before, up to the push and the reviews. │
- ! testing   30m ago   3m 2s   $0.20              │ Files that look like a key or a login are left out.      │
-   │ the tests failed                             │ The agent doesn't go on with its plan. Finish what is    │
- ✓ building the story   40m ago   3m 2s   $0.20   │ missing first, or tell the agent once it has nothing     │
- ✓ planning   50m ago   3m 2s   $0.20             │ left to do.                                              │
-                                                  │                                                          │
- Plan  47m ago                                    │ y Yes   n No                                             │
- │ 1. Add the amount.                             └──────────────────────────────────────────────────────────┘
- │ 2. Test it.
+ Result        ✗ failed with exit code 101
+ ! It wanted to reach db.example.com
 
+ │ test refund ... FAILED
+ │ error: no route to host
 
+ Steps  the newest first
+ ! testing   30m ago   3m 2s   $0.20
+   │ the tests failed
+ ✓ building the story   40m ago   3m 2s   $0.20
+ ✓ planning   50m ago   3m 2s   $0.20
 
+ Plan  47m ago
+━ Please confirm ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ? Hand PAY-155 in shop/billing-api back?
+   Save and close what you have open in the work folder first: the agent can change the
+   same files from then on.
+   cruisectl tests and commits all that is in the work folder now, looks whether a check
+   was weakened, and goes on from there as before, up to the push and the reviews.
+   Files that look like a key or a login are left out.
+   The agent doesn't go on with its plan. Finish what is missing first, or tell the agent
+   once it has nothing left to do.
 
+ ❯ No                                                                                   n
+   Yes                                                                                  y
 
-
-
-
-
-
-
-
+ Up Down Move   Enter Choose   Esc No
 
                                                                                                                                                 synced just now

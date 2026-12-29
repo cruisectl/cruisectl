@@ -1,4 +1,5 @@
-//! Changes our own part of a description, and nothing else in it.
+//! Changes our own part of a description, and what we wrote around it, as long as nobody else
+//! has changed anything there.
 //!
 //! GitHub only takes a whole description, and has no way to say "only if it's still the
 //! one that I read". So it is read right before, and the number of its versions tells
@@ -9,8 +10,10 @@ use serde::Deserialize;
 use serde_json::json;
 
 use super::now::{Answer, Count, WithPr, check_open, gone, latest, unclear, whole};
-use crate::domain::pr_text::{PartMissing, add_part, own_part, part_hash, replace_part};
-use crate::domain::{Deed, Made, PartHash, PrId};
+use crate::domain::pr_text::{
+    PartMissing, add_part, describe_anew, is_around_old, own_part, part_hash,
+};
+use crate::domain::{Deed, Made, PartHash, PrId, TextAround};
 use crate::github::error::Failed;
 use crate::github::prs::Part;
 use crate::github::reader::{Hands, Reader};
@@ -64,16 +67,16 @@ struct Changed {
 }
 
 pub(super) async fn make(hands: &Hands<'_>, deed: &Deed) -> Result<Made, Failed> {
-    let (pr, part, was) = parts(deed)?;
+    let (pr, new) = parts(deed)?;
     // The log forgets what was written, and nobody could find an empty one again.
-    if part.trim().is_empty() {
+    if new.part.trim().is_empty() {
         return Err(Failed::Refused(EMPTY.into()));
     }
     let now = read(&hands.reader(), pr).await;
     let now = now.map_err(Failed::before_change)?;
     let now = now.ok_or_else(|| gone(pr))?;
     let latest = latest();
-    if has(&now.body, part) {
+    if new.is_in(&now.body) {
         return Ok(Made::Done);
     }
     check_open(pr, &now.state)?;
@@ -81,13 +84,13 @@ pub(super) async fn make(hands: &Hands<'_>, deed: &Deed) -> Result<Made, Failed>
         let needs = format!("changing the description of {pr}");
         return Err(Failed::MissingRight { needs });
     }
-    let body = with_part(&now.body, part, was)?;
+    let body = new.written_into(&now.body)?;
     let variables = json!({"pr": now.id, "body": body});
     let changed = hands.change_until(latest, DESCRIBE, variables).await?;
     let (mut data, _) = changed.split();
     let changed = data["updatePullRequest"]["pullRequest"].take();
     let changed: Changed = serde_json::from_value(changed).map_err(|_| unclear())?;
-    if !has(&changed.body, part) {
+    if !new.is_in(&changed.body) {
         return Err(unclear());
     }
     // Our change is one more, and the first one ever makes two. If GitHub doesn't say how
@@ -100,11 +103,11 @@ pub(super) async fn make(hands: &Hands<'_>, deed: &Deed) -> Result<Made, Failed>
 
 /// Looks for the deed, and never sends anything.
 pub(super) async fn find(on: &Reader, deed: &Deed, sent: &Sent) -> Result<Found, Failed> {
-    let (pr, part, was) = parts(deed)?;
+    let (pr, new) = parts(deed)?;
     // It would say nothing about the text.
     let now = read(on, pr).await?.ok_or_else(|| gone(pr))?;
     let has_two = now.has_two_since(sent.since);
-    if !part.trim().is_empty() && has(&now.body, part) {
+    if !new.part.trim().is_empty() && new.is_in(&now.body) {
         return Ok(Found::Made(if has_two == Some(true) {
             Made::DoneOver
         } else {
@@ -114,8 +117,8 @@ pub(super) async fn find(on: &Reader, deed: &Deed, sent: &Sent) -> Result<Found,
     // If ours arrived and somebody undid it, that made two versions. Then nobody may say
     // that it wasn't made, or our part would come back.
     let can_be_undone = match own_part(&now.body) {
-        Ok(known) if part_hash(known) == *was => has_two.unwrap_or(false),
-        Err(PartMissing::Gone) if was.0.is_none() => {
+        Ok(known) if part_hash(known) == *new.was => has_two.unwrap_or(false),
+        Err(PartMissing::Gone) if new.was.0.is_none() => {
             has_two.unwrap_or_else(|| now.versions().is_none_or(|count| count > 2))
         }
         _ => true,
@@ -147,25 +150,36 @@ impl Now {
     }
 }
 
-/// The description with this part in the place of the one that the user saw.
-fn with_part(body: &str, part: &str, was: &PartHash) -> Result<String, Failed> {
-    let changed = match (own_part(body), &was.0) {
-        (Err(PartMissing::Gone), None) => add_part(body, part),
-        (Err(why), _) => Err(why),
-        (Ok(_), None) => return Err(Failed::Theirs(UNKNOWN.into())),
-        (Ok(known), Some(_)) if part_hash(known) != *was => {
-            return Err(Failed::Theirs(CHANGED.into()));
-        }
-        (Ok(_), Some(_)) => replace_part(body, part),
-    };
-    changed.map_err(|why| match why {
-        PartMissing::TooLong => Failed::Refused(why.to_string()),
-        why => Failed::Theirs(why.to_string()),
-    })
+/// The texts of a deed.
+struct NewTexts<'a> {
+    part: &'a str,
+    was: &'a PartHash,
+    around: Option<&'a TextAround>,
 }
 
-fn has(body: &str, part: &str) -> bool {
-    own_part(body).is_ok_and(|known| part_hash(known) == part_hash(part))
+impl NewTexts<'_> {
+    /// The description with this part in the place of the one that the user saw.
+    fn written_into(&self, body: &str) -> Result<String, Failed> {
+        let changed = match (own_part(body), &self.was.0) {
+            (Err(PartMissing::Gone), None) => add_part(body, self.part),
+            (Err(why), _) => Err(why),
+            (Ok(_), None) => return Err(Failed::Theirs(UNKNOWN.into())),
+            (Ok(known), Some(_)) if part_hash(known) != *self.was => {
+                return Err(Failed::Theirs(CHANGED.into()));
+            }
+            (Ok(_), Some(_)) => describe_anew(body, self.part, self.around),
+        };
+        changed.map_err(|why| match why {
+            PartMissing::TooLong => Failed::Refused(why.to_string()),
+            why => Failed::Theirs(why.to_string()),
+        })
+    }
+
+    /// Whether nothing is left to write there.
+    fn is_in(&self, body: &str) -> bool {
+        let is_there = own_part(body).is_ok_and(|known| part_hash(known) == part_hash(self.part));
+        is_there && !is_around_old(body, self.part, self.around)
+    }
 }
 
 async fn read(on: &Reader, pr: &PrId) -> Result<Option<Now>, Failed> {
@@ -178,9 +192,17 @@ async fn read(on: &Reader, pr: &PrId) -> Result<Option<Now>, Failed> {
     Ok(read.repository.pull_request)
 }
 
-fn parts(deed: &Deed) -> Result<(&PrId, &str, &PartHash), Failed> {
+fn parts(deed: &Deed) -> Result<(&PrId, NewTexts<'_>), Failed> {
     match deed {
-        Deed::Describe { pr, part, was } => Ok((pr, part, was)),
+        Deed::Describe {
+            pr,
+            part,
+            was,
+            around,
+        } => {
+            let around = around.as_ref();
+            Ok((pr, NewTexts { part, was, around }))
+        }
         _ => Err(Failed::NotSent("This changes no description.".into())),
     }
 }

@@ -5,6 +5,7 @@ fn file(path: &str, added: u32, removed: u32) -> FileChange {
     FileChange {
         path: path.into(),
         has_odd_path: false,
+        has_odd_old_path: false,
         old_path: None,
         kind: ChangeKind::Modified,
         added,

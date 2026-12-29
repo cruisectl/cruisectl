@@ -67,10 +67,19 @@ impl WorkFolders {
     ) -> Result<Vec<(String, String)>, GitError> {
         self.check(folder).await?;
         let root = self.store.data.join("work");
-        let (repo, branch) = (self.store.repo().name.as_str(), name_of(&folder.branch));
-        let name = format!("{repo}/{branch}");
+        let repo = self.store.repo().name.as_str().to_owned();
+        let name = format!("{repo}/{}", name_of(&folder.branch));
         let (place, path) = (root.clone(), folder.path.clone());
+        let apart = self.apart.clone();
         let own = on_disk(move || {
+            if let Some(apart) = apart {
+                return Ok(Own {
+                    path: real(&path)?.ok_or(GitError::Missing(path))?,
+                    // No story has this name, since each one has a branch between two `/`.
+                    name: format!("{repo}//{}", apart.name),
+                    profile: profile_of(&apart.from.join("work")),
+                });
+            }
             // With links among the folders, a shell finds it under the name of the real one.
             if let Some(own) = Own::around(&place, &path)? {
                 return Ok(own);

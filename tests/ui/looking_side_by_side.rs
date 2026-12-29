@@ -135,6 +135,21 @@ fn a_pull_request_in_another_tab_is_asked_for_again_once_it_shows() {
     asks_for(&mut ui, 3, &changes(88));
 }
 
+#[test]
+fn reload_is_offered_only_for_a_failure_in_view() {
+    for is_side_by_side in [true, false] {
+        let mut ui = two(is_side_by_side);
+        let (ask, at) = asks_for(&mut ui, 1, &changes(88));
+        let answer = Err("GitHub can't be reached.".into());
+        ui.app.on_message(ToUi::Look { ask, at, answer });
+        assert!(ui.shows("R Reload"), "{}", ui.text());
+
+        window(&mut ui, if is_side_by_side { "l" } else { "n" });
+
+        assert_eq!(ui.shows("R Reload"), is_side_by_side, "{}", ui.text());
+    }
+}
+
 /// The form asks before anything behind it.
 #[test]
 fn a_form_leaves_no_neighbor_without_an_answer() {

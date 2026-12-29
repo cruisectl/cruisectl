@@ -444,3 +444,13 @@ fn a_home_folder_is_told_without_its_name() {
         assert_eq!(shown(text), expected, "{text}");
     }
 }
+
+/// Our own part says that an agent wrote the change.
+#[test]
+fn the_signature_of_an_agent_program_is_left_out() {
+    let signed =
+        "Cards are checked.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)";
+    assert_eq!(shown(signed), "Cards are checked.");
+    let alone = "🤖 Generated with [Claude Code](https://claude.com/claude-code)";
+    assert_eq!(said(alone, MANY), None);
+}

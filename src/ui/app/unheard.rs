@@ -11,6 +11,7 @@ use crate::ui::theme::Theme;
 
 /// For a click, whose place showed something else before.
 pub(super) const CLICK: &str = "That click came too soon. Click again.";
+pub(super) const WHEEL: &str = "The wheel turned too soon. Turn it again.";
 /// For a letter of a text.
 pub(super) const LETTER: &str = "That key came too soon. Type it again.";
 
@@ -23,7 +24,9 @@ pub(super) fn too_soon(event: KeyEvent) -> String {
 
 /// It isn't one of these.
 pub(super) fn others(hints: &[Hint]) -> String {
-    let keys: Vec<&str> = hints.iter().map(|hint| hint.keys.as_str()).collect();
+    // Some hints name two keys.
+    let keys = hints.iter().flat_map(|hint| hint.keys.split(' '));
+    let keys: Vec<&str> = keys.collect();
     match keys.split_last() {
         Some((last, [])) => format!("Press {last}."),
         Some((last, before)) => format!("Press {} or {last}.", before.join(", ")),

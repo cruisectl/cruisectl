@@ -16,10 +16,10 @@ expression: ui.text()
  │  others are at work, it waits. :queue shows how far it is.                 │
  │  All changes in its work folder go into the pull request, also your own.   │
  │  Then a second agent reviews it: OpenCode with the same model.             │
- │  As far as Ollama says, cruisectl sends your code to no AI service.        │
+ │  As far as Ollama says, cruisectl sends your code to no AI service. On     │
+ │  GitHub, it acts as Alex.                                                  │
  │  qwen3:8b keeps only 4,096 tokens in mind. Agents need about 64,000        │
  │  tokens: start Ollama with OLLAMA_CONTEXT_LENGTH=64000.                    │
- │  On GitHub, it acts as Alex.                                               │
  │  You can tell the agent more:                                              │
  │                                                                            │
  │ Ctrl+s Start   Tab Next   → Change   Ctrl+e Editor   Esc Cancel            │

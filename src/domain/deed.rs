@@ -2,6 +2,8 @@
 //!
 //! A deed is no [`Action`](super::Action): it moves no card and can't be undone.
 
+use std::fmt;
+
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
@@ -104,6 +106,9 @@ pub enum Deed {
         part: String,
         /// The part that the user saw. Another one was changed by somebody else.
         was: PartHash,
+        /// Also new words around our part. Left out if somebody else has changed anything there.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        around: Option<TextAround>,
     },
     Retitle {
         pr: PrId,
@@ -213,7 +218,10 @@ impl Deed {
                 title.clear();
                 body.clear();
             }
-            Self::Describe { part, .. } => part.clear(),
+            Self::Describe { part, around, .. } => {
+                part.clear();
+                *around = None;
+            }
             Self::Retitle { title, was, .. } => {
                 title.clear();
                 was.clear();
@@ -256,6 +264,22 @@ impl Deed {
 /// The hash of our part of a description, or `None` if there is none yet.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PartHash(pub Option<String>);
+
+/// What stands around our part of a description: the template of the repo with words of an agent.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TextAround {
+    pub text: String,
+    /// The hash of what we wrote there last. If something else is there, it isn't ours any more.
+    pub was: PartHash,
+}
+
+/// Without the text, which has words of an agent.
+impl fmt::Debug for TextAround {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut parts = f.debug_struct("TextAround");
+        parts.field("was", &self.was).finish_non_exhaustive()
+    }
+}
 
 /// GitHub ends the names of bots with `[bot]` in some answers and not in others.
 pub fn plain_login(login: &str) -> String {

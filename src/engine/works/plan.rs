@@ -26,19 +26,23 @@ pub(super) const FORM_OF_CHECK: &str = "\u{20} - `kind`: `test` for a test that 
     `run` for a run of a pipeline on the pull request, or `look` for something that only a person \
     can see in the app. Take `test` wherever a test can show it.\n\
     \u{20} - `what`: what the test shows, the name of the run, or where to look and what has to be \
-    there. One or two short sentences.\n\
+    there. One or two short sentences. If people can see in several places what the \
+    criterion asks for, a `test` or a `look` names each of them, such as a list and a page.\n\
     \u{20} - `path`: the file that the test will be in, from the root of the repo. `null` if it isn't \
     a test.";
 
 const LEFT_OUT: &str = "\u{20} Name a check also for a criterion that the user doesn't want or has \
     changed. It is about the criterion as it is in the story, and you don't have to build it for \
-    that.";
+    that. If a criterion is itself about tests, its check is these tests, also if they belong to \
+    other criteria: say in `what` what they cover together, and give the file with most of them as \
+    `path`.";
 
 /// Whether the answer has to name checks.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Checks {
     NotAsked,
-    /// An answer without them, or with others than we asked for, is none.
+    /// An answer that lacks most of them is none. If the user has said how to check one, an
+    /// answer that lacks any is none.
     Whole,
     /// They are asked for, but an answer counts whatever it has there. The programs of the
     /// agents refuse one as a whole if a part has another form, and the plan would be lost.

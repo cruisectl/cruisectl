@@ -8,7 +8,7 @@ use tokio::task::spawn_blocking;
 
 use super::local::add_local_notes;
 use crate::agent::live::LiveAgents;
-use crate::agent::{goes_on_in_terminal, price_of};
+use crate::agent::{goes_on_in_terminal, price_of, receiver_of};
 use crate::ai::Program;
 use crate::domain::{AgentNote, AgentOffer};
 
@@ -43,6 +43,7 @@ fn notes(agents: &dyn LiveAgents, offer: &AgentOffer) -> Vec<AgentNote> {
         Some(AgentNote {
             agent: id.clone(),
             model: model.clone(),
+            receiver: receiver_of(program, name).map(Into::into),
             price: price_of(program, name),
             goes_on: goes_on_in_terminal(program),
             needs: agents.needs(program, name),

@@ -426,6 +426,7 @@ mod tests {
             pr: pr_id(number),
             part: String::new(),
             was: PartHash(None),
+            around: None,
         };
         let retitle = |number| LoopDeed::Retitle {
             pr: pr_id(number),

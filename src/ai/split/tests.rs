@@ -16,15 +16,18 @@ fn file(path: &str, lines: u32, text: &str) -> FileChange {
         old: None,
         new: Some(number),
         text: text.into(),
+        named: None,
     };
     FileChange {
         path: path.into(),
         has_odd_path: false,
+        has_odd_old_path: false,
         old_path: None,
         kind: ChangeKind::Modified,
         added: lines,
         removed: 0,
         body: ChangeBody::Rows(vec![Hunk {
+            named: None,
             header: "@@ -1 +1 @@".into(),
             lines: (1..=lines).map(row).collect(),
         }]),
@@ -456,6 +459,43 @@ fn what_the_ai_says_is_short_and_safe_to_show() {
     }
 }
 
+/// What the AI didn't get can change while the question stays the same.
+#[test]
+fn a_known_split_has_the_newest_files_and_criteria() {
+    let before = three();
+    let old = story(&["Takes cards"]);
+    let answer = answer(&[
+        part("One", &["a.rs", "b.rs"], &["1"]),
+        part("Two", &["c.rs"], &[]),
+    ]);
+    let mut split = read_split(&answer, &about(&before, Some(&old))).expect("a split");
+    let mut now = three();
+    now.files[1].added = 7;
+    now.files.insert(0, file("Cargo.lock", 900, "pay"));
+    now.files.insert(0, file("0.rs", 4, "pay();"));
+    now.files[0].body = ChangeBody::TooLarge;
+    now.files.retain(|file| file.path != "c.rs");
+    let new = story(&["Takes cards", "Sends a receipt"]);
+
+    SplitFacts::of(&about(&now, Some(&new))).renew(&mut split);
+
+    let known = |path: &str, lines| SplitFile {
+        path: path.into(),
+        lines,
+    };
+    let files = [known("0.rs", 4), known("a.rs", 3), known("b.rs", 7)];
+    assert_eq!(split.files, files);
+    assert_eq!(files_of(&split), [vec![1, 2], vec![]]);
+    assert_eq!(left(&split), ["0.rs"]);
+    assert_eq!(split.generated, ["Cargo.lock"]);
+    assert_eq!(split.criteria_left(), ["Sends a receipt"]);
+    let gap = HintGap::File {
+        path: "0.rs".into(),
+        why: NoLines::TooLarge,
+    };
+    assert_eq!(split.gaps, [gap]);
+}
+
 #[test]
 fn no_words_of_a_split_call_somebody_or_hide_something() {
     let changes = three();
@@ -471,4 +511,25 @@ fn no_words_of_a_split_call_somebody_or_hide_something() {
             assert_leads_nobody_astray(text);
         }
     }
+}
+
+/// The AI got only the second one, so the part can't mean the first one.
+#[test]
+fn of_two_files_with_one_name_a_known_split_keeps_the_right_one() {
+    let mut odd = file("a.rs", 50, "pay();");
+    odd.has_odd_path = true;
+    odd.body = ChangeBody::TooLarge;
+    let mut changes = three();
+    changes.files.insert(0, odd);
+    let said = answer(&[
+        part("One", &["a.rs"], &[]),
+        part("Two", &["b.rs", "c.rs"], &[]),
+    ]);
+    let mut split = read_split(&said, &about(&changes, None)).expect("a split");
+    assert_eq!(files_of(&split), [vec![1], vec![2, 3]]);
+    let before = split.clone();
+
+    SplitFacts::of(&about(&changes, None)).renew(&mut split);
+
+    assert_eq!(split, before);
 }

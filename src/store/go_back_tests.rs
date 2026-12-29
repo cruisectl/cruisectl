@@ -381,12 +381,12 @@ fn the_steps_in_the_docs_open_the_old_data() {
         panic!("one block with the steps: {steps:?}")
     };
     let folder = "~/.local/share/cruisectl/default";
-    assert!(
-        steps.contains(folder) && steps.contains(".before-v16"),
-        "{steps}"
-    );
+    let newest = format!("v{}", MIGRATIONS.len());
+    assert!(steps.contains(folder), "{steps}");
+    let mut copies = updates.split(".before-").skip(1);
+    assert!(copies.all(|copy| copy.starts_with(&newest)), "not {newest}");
     let here = path.parent().expect("a folder").display().to_string();
-    let steps = steps.replace(folder, &here).replace("v16", "v2");
+    let steps = steps.replace(folder, &here).replace(&newest, "v2");
 
     run(&steps);
 

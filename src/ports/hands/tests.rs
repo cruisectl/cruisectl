@@ -44,6 +44,7 @@ fn for_github() -> Vec<LoopDeed> {
             pr: pr_id(),
             part: "Clean".into(),
             was: PartHash(None),
+            around: None,
         },
         LoopDeed::AskCopilot {
             pr: pr_id(),

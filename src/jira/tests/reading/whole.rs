@@ -354,7 +354,16 @@ async fn it_waits_while_jira_is_busy() {
 #[tokio::test(start_paused = true)]
 async fn nothing_is_sent_for_an_odd_key() {
     let reader = Reader::new(Data::scrum());
-    for key in ["", "..", "PAY-1/comment", "PAY-1?x", "PAY 1", "PÄY-1"] {
+    for key in [
+        "",
+        "..",
+        "PAY-1/comment",
+        "PAY-1?x",
+        "PAY 1",
+        "PÄY-1",
+        // A work without a story has such a key.
+        "tidy:3f2a9c0b",
+    ] {
         let read = reader.jira.details(&StoryKey(key.into()), None).await;
         assert!(matches!(read, Err(PortError::Refused(_))), "{key}");
     }

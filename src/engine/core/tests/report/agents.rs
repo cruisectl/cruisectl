@@ -1,6 +1,7 @@
 //! What agents did, by themselves or beside the user.
 
 use super::*;
+use crate::domain::OwnTaskKind;
 
 #[tokio::test(start_paused = true)]
 async fn an_agents_commit_with_my_name_stands_under_the_agent() {
@@ -92,6 +93,36 @@ async fn a_work_of_another_site_gives_no_story() {
     let commit = commit.expect("a commit");
     assert_eq!((&commit.who, &commit.story), (&claude(), &None));
     assert_eq!(facts.agent_time, []);
+}
+
+/// Jira doesn't know its key, so nobody asks it.
+#[tokio::test(start_paused = true)]
+async fn a_work_without_a_story_is_in_the_report_and_jira_hears_nothing_of_it() {
+    for is_forgotten in [false, true] {
+        let two = Two::new().await;
+        let mut saved = work(None);
+        let story = OwnTaskKind::TidyUp.key(Uuid::nil());
+        saved.work.story = story.clone();
+        two.t.save_work(&saved, &steps());
+        if is_forgotten {
+            let lines = farewell(&saved, Actor::Engine, at("2027-01-10T00:00:00Z"));
+            let mut store = open_store(&two.t.dir);
+            store.forget_work(saved.work.id, &lines).expect("forget");
+        }
+        let commits = [commit(later(10), REPO, "a1")];
+        two.t.fake.did_on_github(github(REPO, "patch-1", commits));
+
+        let facts = two.t.report().await;
+
+        let commit = facts.items.iter().find(|item| item.at == Some(later(10)));
+        let commit = commit.expect("a commit");
+        assert_eq!(commit.who, claude(), "{is_forgotten}");
+        assert_eq!(facts.agent_time.len(), 1, "{is_forgotten}");
+        assert_eq!(facts.agent_time[0].story, story);
+        assert_eq!(missing(&facts), [], "{is_forgotten}");
+        let asked = two.t.fake.details_of.lock().expect("lock").clone();
+        assert_eq!(asked, [], "{is_forgotten}");
+    }
 }
 
 /// The keys of two sites can be the same.
