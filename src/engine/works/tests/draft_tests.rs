@@ -279,7 +279,7 @@ async fn a_repo_can_hear_of_a_story_without_its_key() {
     let words = format!("Done for PAY-1, see {PAGE}.");
     let turn = says(&json!({
         "title": "PAY-1 Add a form",
-        "summary": words,
+        "summary": format!("In short: {words}"),
         "sections": [{ "heading": "Why", "text": words }],
     }));
     for is_public in [false, true] {
