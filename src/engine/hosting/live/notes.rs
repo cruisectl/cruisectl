@@ -37,6 +37,8 @@ fn notes(agents: &dyn LiveAgents, offer: &AgentOffer) -> Vec<AgentNote> {
             found.insert((&alone.reviewer.id, &alone.reviewer.model));
         }
     }
+    let to_allow = offer.agents_to_allow();
+    found.extend(to_allow.map(|agent| (&agent.id, &agent.model)));
     let note = |(id, model): (&String, &Option<String>)| {
         let program = Program::named(id)?;
         let name = model.as_deref();
