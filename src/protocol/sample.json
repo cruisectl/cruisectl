@@ -11648,6 +11648,46 @@
             "branch": "feat/pay-1",
             "conflict": [],
             "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": "OffByUser"
+            },
+            "has_begun": true,
+            "hold": {
+              "Needs": "TrialsUsed"
+            },
+            "id": "00000000-0000-0000-0000-000000000032",
+            "last_run": null,
+            "left": null,
+            "me": null,
+            "phase": "Checking",
+            "place": null,
+            "pr": null,
+            "puts_back": false,
+            "repo": "shop/pay",
+            "round": 2,
+            "running": null,
+            "since": "1970-01-01T00:00:01Z",
+            "spent": {
+              "is_price_complete": true,
+              "micro_dollars": null,
+              "seconds": 0,
+              "tokens": null,
+              "turns": null
+            },
+            "step": null,
+            "story": "PAY-1",
+            "trouble": null,
+            "wait": null,
+            "wrong_words": []
+          },
+          {
+            "account": null,
+            "agent": null,
+            "branch": "feat/pay-1",
+            "conflict": [],
+            "copilot": {
               "can_ask": false,
               "can_skip": true,
               "is_question": false,
@@ -11737,46 +11777,6 @@
             "left": null,
             "me": null,
             "phase": "Queued",
-            "place": null,
-            "pr": null,
-            "puts_back": false,
-            "repo": "shop/pay",
-            "round": 2,
-            "running": null,
-            "since": "1970-01-01T00:00:01Z",
-            "spent": {
-              "is_price_complete": true,
-              "micro_dollars": null,
-              "seconds": 0,
-              "tokens": null,
-              "turns": null
-            },
-            "step": null,
-            "story": "PAY-1",
-            "trouble": null,
-            "wait": null,
-            "wrong_words": []
-          },
-          {
-            "account": null,
-            "agent": null,
-            "branch": "feat/pay-1",
-            "conflict": [],
-            "copilot": {
-              "can_ask": true,
-              "can_skip": false,
-              "is_question": false,
-              "part": "OffByUser"
-            },
-            "has_begun": true,
-            "hold": {
-              "Needs": "TrialsUsed"
-            },
-            "id": "00000000-0000-0000-0000-000000000032",
-            "last_run": null,
-            "left": null,
-            "me": null,
-            "phase": "Checking",
             "place": null,
             "pr": null,
             "puts_back": false,
