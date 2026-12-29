@@ -9,9 +9,7 @@ use super::agreed::{AboutChecks, SafeCriteria, TRIES, is_small, told_way};
 use super::build::Undo;
 use super::outside::{Assignment, Given, NoJob, Reading};
 use super::plan::{FORM_OF_CHECK, newest};
-use super::words::{
-    Briefing, FACTS, HAS_CHANGED, Words, also_called, limits_of, no_answer, unread,
-};
+use super::words::{FACTS, HAS_CHANGED, Words, also_called, limits_of, no_answer, unread};
 use crate::agent::{Rights, StepJob};
 use crate::domain::agreed::{
     Agreed, Left, State, objections_shape, read_objections, read_replies, replies_shape,
@@ -84,7 +82,7 @@ impl Words {
         let list = waiting(&saved.work, kept, &story.criteria, Left::Reading)?;
         let guide = self.folders.guide(&saved.work.place()).await?;
 
-        let mut briefing = Briefing::new(JUDGE_FACTS);
+        let mut briefing = self.briefing(JUDGE_FACTS);
         briefing.add_story(&story);
         briefing.add_guide(guide);
         let steps = self.book.steps(saved.work.id).await;
@@ -146,7 +144,7 @@ impl Words {
         });
         let orders: Vec<String> = orders.collect();
         let (told, has_changed) = self.told(saved, &story, &orders);
-        let mut briefing = Briefing::new(FACTS);
+        let mut briefing = self.briefing(FACTS);
         briefing.add_story(&story);
         briefing.add_guide(guide);
         briefing.add_first_orders(saved);

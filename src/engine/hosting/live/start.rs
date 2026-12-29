@@ -10,7 +10,7 @@ use super::prepare::{Refused, agreed, in_one};
 use super::suggest::SAVED;
 use super::{Claim, Live};
 use crate::agent::AgentPlace;
-use crate::agent::live::{Brief, LiveJob, LiveLogin, NotOpened};
+use crate::agent::live::{LiveJob, LiveLogin, NotOpened};
 use crate::agent::quiet_here;
 use crate::ai::Choice;
 use crate::config::Prepare;
@@ -77,6 +77,7 @@ impl Engine {
         // The engine waits for it when it stops.
         let token = live.tasks.token();
         let offer = self.offer(host, live, account, &start.story).await?;
+        let brief = offer.brief(&start.instructions);
         let mut shown = offer.shown;
         let repo = shown.repo(&start.repo);
         let agent = repo.and_then(|repo| repo.agent(&start.agent)).cloned();
@@ -109,7 +110,7 @@ impl Engine {
                 variables: Vec::new(),
             },
             conversation,
-            brief: Some(Brief::new(start.instructions, &offer.story)),
+            brief: Some(brief),
             continues_after_limit: config.continue_after_limit,
         };
         // Before anything is made for it.

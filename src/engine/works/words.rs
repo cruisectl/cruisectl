@@ -27,7 +27,7 @@ use crate::ai::{Choice, with_texts};
 use crate::clean::{clean_but_tabs, clean_lines, cut_after};
 use crate::domain::Effort;
 use crate::domain::noticed::Claims;
-use crate::domain::pr_text::{Gaps, Hiding, code_without_secrets};
+use crate::domain::pr_text::{Gaps, Hiding, KnownLogins, code_without_secrets};
 use crate::domain::weakened::SeenChange;
 use crate::domain::work::{
     Conversation, Facts, FixOrder, LOST_PART, LoopRules, Open, OwnWords, Step, StepRecord,
@@ -151,6 +151,11 @@ const HAS_BEGUN_FIX: &str = "This folder can already have changes from an earlie
     that are only half done. Look at them first, and go on from there.";
 
 impl Words {
+    /// For what an agent gets.
+    pub(super) fn briefing(&self, facts: &str) -> Briefing {
+        Briefing::new(facts, &self.hidden.for_agents())
+    }
+
     async fn request(&self, saved: &SavedWork, record: &StepRecord) -> Result<LoopDeed, Failure> {
         let to = saved.work.pr.clone().zip(record.before.head.clone());
         let (pr, head) = to.ok_or_else(|| Failure {
@@ -243,12 +248,12 @@ pub(super) struct Briefing {
 }
 
 impl Briefing {
-    pub(super) fn new(facts: &str) -> Self {
+    pub(super) fn new(facts: &str, known: &KnownLogins) -> Self {
         Self {
             data: Map::new(),
             words: facts.into(),
             left_out: Vec::new(),
-            hiding: Hiding::default(),
+            hiding: Hiding::new(known),
         }
     }
 
@@ -287,10 +292,16 @@ impl Briefing {
         self.hiding.all(texts)
     }
 
+    /// The user's own words. See [`Hiding::of_user`].
+    pub(super) fn of_user(&self, words: &str) -> String {
+        self.hiding.of_user(words)
+    }
+
     pub(super) fn add_story(&mut self, story: &StoryDetails) {
-        let (data, has_hidden) = story_data(story);
+        let hiding = self.hiding.anew();
+        let data = story_data(story, &hiding);
         self.hiding.add(Gaps {
-            has_hidden,
+            has_hidden: hiding.gaps().has_hidden,
             // The story says so itself.
             lacks_words: false,
         });
@@ -312,7 +323,8 @@ impl Briefing {
     /// What the user has told with the story.
     pub(super) fn add_first_orders(&mut self, saved: &SavedWork) {
         if let Some(words) = &saved.beside.words {
-            self.explain_as_it_is("first_orders", words.as_str().into(), FIRST_ORDERS);
+            let words = self.of_user(words.as_str());
+            self.explain_as_it_is("first_orders", words.into(), FIRST_ORDERS);
         }
         if saved.beside.are_words_lost {
             let what = "what the user told you with the story, which can't be read any more";
@@ -395,6 +407,7 @@ impl Words {
             }
         }
         if !orders.is_empty() {
+            let orders: Vec<String> = orders.iter().map(|one| briefing.of_user(one)).collect();
             briefing.explain_as_it_is("orders", orders.into(), ORDERS);
         }
         if let Some(doubts) = doubts(saved, record) {
@@ -440,8 +453,15 @@ impl Words {
         let mut texts = before.map_or_else(Vec::new, |before| before.texts.clone());
         let words = saved.beside.words.iter().map(OwnWords::as_str);
         let words = words.chain(wanted.iter().map(String::as_str));
-        add_new(&mut texts, story_texts(story).iter().map(String::as_str));
-        add_new(&mut texts, words.flat_map(telling_sentences));
+        // As the agent reads them.
+        let hiding = Hiding::new(&self.hidden.for_agents());
+        let words: Vec<String> = words.map(|words| hiding.of_user(words)).collect();
+        let of_story = story_texts(story, &hiding);
+        add_new(&mut texts, of_story.iter().map(String::as_str));
+        add_new(
+            &mut texts,
+            words.iter().flat_map(|words| telling_sentences(words)),
+        );
         let told = ToldStory {
             title: story.title.clone(),
             print,
@@ -586,14 +606,20 @@ impl Words {
         let limits = limits_of(&means, saved)?;
         let (mut told, has_changed) = self.told(saved, &story, &wanted.in_own_words(&self.hidden));
         if let Some(doubts) = doubts(saved, record) {
-            add_new(&mut told.texts, doubts.texts().iter().map(String::as_str));
+            add_new(
+                &mut told.texts,
+                doubts
+                    .texts(&self.hidden.for_agents())
+                    .iter()
+                    .map(String::as_str),
+            );
         }
         let check = saved.beside.check.as_ref();
         if step == Step::Plan && check.is_some_and(|check| check.is_outdated(&told.print)) {
             return Err(NoJob::Outdated);
         }
 
-        let mut briefing = Briefing::new(FACTS);
+        let mut briefing = self.briefing(FACTS);
         briefing.add_story(&story);
         briefing.add_guide(guide);
         let words = if means.test.is_some() {

@@ -212,7 +212,7 @@ impl Words {
             commit,
             texts: of_comments,
         };
-        let mut briefing = Briefing::new(FACTS);
+        let mut briefing = self.briefing(FACTS);
         briefing.add("commit", &given.commit.0.clone().into());
         briefing.add_story(&story);
         let criteria = briefing.safe(&given.criteria);
