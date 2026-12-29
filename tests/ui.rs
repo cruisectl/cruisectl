@@ -52,6 +52,7 @@ mod ui {
     mod first_tab;
     mod first_tip;
     mod folder_changes;
+    mod folder_notes;
     mod foot;
     mod form_guards;
     mod form_rows;

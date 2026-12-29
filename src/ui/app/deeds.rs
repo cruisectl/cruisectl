@@ -107,7 +107,7 @@ impl App {
                 Some(ItemRef::Run(id)) => Some(*id),
                 _ => None,
             },
-            is_folder: false,
+            folder: None,
             seen: None,
             tab: None,
             said: None,
@@ -154,14 +154,19 @@ impl App {
         wanted.is_some_and(|wanted| forms::open(&wanted, snapshot).is_ok())
     }
 
-    /// Whether a comment here is a note on lines of a pull request, or a part of its review.
+    /// Whether a comment here is a note on lines of code or a part of a review, and not for the
+    /// story.
     pub(super) fn is_in_code(&self) -> bool {
         let snapshot = self.snapshot.as_ref();
         let wanted = snapshot.and_then(|s| forms::wanted(Cmd::Comment, &self.form_place(), s));
         !self.shows_no_item()
             && matches!(
                 wanted,
-                Some(forms::Wanted::Review(..) | forms::Wanted::Nothing(_))
+                Some(
+                    forms::Wanted::Review(..)
+                        | forms::Wanted::FolderNote(..)
+                        | forms::Wanted::Nothing(_)
+                )
             )
     }
 
@@ -265,6 +270,14 @@ impl App {
             FormStep::Close => self.leave_form(),
             FormStep::Look(at) => {
                 if let Some(form) = self.form() {
+                    form.wanted = vec![at];
+                }
+            }
+            FormStep::LookNow(at) => {
+                if let Some(form) = self.form() {
+                    if form.looks.awaited() != Some(&at) {
+                        form.looks.read_again(&at);
+                    }
                     form.wanted = vec![at];
                 }
             }

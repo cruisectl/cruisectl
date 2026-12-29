@@ -18423,6 +18423,31 @@
         "repo": "shop/pay"
       },
       "verdict": null
+    },
+    {
+      "at": "1970-01-01T00:00:06Z",
+      "body": "",
+      "head": "a1b2c3",
+      "lines": [
+        {
+          "body": "Why twice?",
+          "code": "pay();",
+          "file": "9f86d081884c7d659f86d081884c7d659f86d081884c7d659f86d081884c7d65",
+          "from": null,
+          "id": "00000000-0000-0000-0000-000000000001",
+          "line": 3,
+          "near": null,
+          "path": "src/card.rs",
+          "side": "Old",
+          "written_at": null
+        }
+      ],
+      "lost": [],
+      "pr": {
+        "branch": "PAY-160-limit",
+        "repo": "shop/pay"
+      },
+      "verdict": null
     }
   ]
 }
