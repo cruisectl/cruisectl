@@ -199,11 +199,14 @@ async fn the_pull_request_says_that_there_is_no_command() {
 async fn the_pull_request_has_no_words_of_a_trial() {
     let mut low = shows("A crooked button", "Secret plan");
     let answer = low.answer.as_mut().expect("an answer");
+    // Nobody has to repair it, so the work gets clean with it.
     answer["findings"][0]["weight"] = "low".into();
+    answer["findings"][0]["criterion"] = json!(null);
+    answer["criteria"][0]["outcome"] = "works".into();
     let (stage, id) = office(with_app(AppPlan::Starts), [finds_nothing(), low]).await;
     stage.until_phase(id, Phase::Clean).await;
     let line = told(&stage);
-    assert!(line.contains("1 criterion doesn't work."), "{line}");
+    assert!(line.contains("1 criterion works."), "{line}");
     assert!(line.contains("It found 1 point: 1 open."), "{line}");
     let part = stage.world.truth().prs[0].part.clone().expect("our part");
     for word in ["crooked", "Secret plan", "Open /pay", "It took the card"] {

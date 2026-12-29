@@ -47,6 +47,7 @@ async fn people_read_what_the_reviewer_has_found() {
 
     let expected = "\
 * Another agent has reviewed it and found 1 point: 1 open.
+* Nobody tried the running app, because cruisectl knows no command to start it.
 
 ### Acceptance criteria
 

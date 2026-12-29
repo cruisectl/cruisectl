@@ -78,9 +78,12 @@ impl Pictures {
     /// Lets an agent see the pictures of the comments in its order: copies in its temporary
     /// folder, so that it can change none of ours. One that isn't there any more is `null` then.
     pub(super) async fn show(&self, work: WorkId, step: Uuid, temp: &Path, order: &mut Value) {
-        let comments = order["comments"].as_array_mut().into_iter().flatten();
-        let mut pictures: Vec<&mut Value> =
-            comments.filter_map(|one| one.get_mut("picture")).collect();
+        let comments = order.get_mut("comments").and_then(Value::as_array_mut);
+        let mut pictures: Vec<&mut Value> = comments
+            .into_iter()
+            .flatten()
+            .filter_map(|one| one.get_mut("picture"))
+            .collect();
         let names = pictures.iter().map(|picture| picture.as_str());
         let names: Vec<String> = names.map(|name| name.unwrap_or_default().into()).collect();
         if names.is_empty() {
