@@ -751,7 +751,7 @@ fn the_question_says_what_becomes_of_the_story() {
         let lines: Vec<String> = text.lines().skip(1).map(Into::into).collect();
         lines
     };
-    let [goes, _, stays] = to_review();
+    let [goes, _, stays, _] = to_review();
 
     let moves = "PAY-1 moves from \"In Progress\" to \"In Review\" in the column \"Review\".";
     assert_eq!(lines(goes.clone(), &clean), [moves]);

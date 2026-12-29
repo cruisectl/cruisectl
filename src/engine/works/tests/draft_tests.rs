@@ -165,6 +165,37 @@ async fn a_public_repo_hears_nothing_about_the_story() {
     assert!(pr.body.contains(&format!("Story: [PAY-1]({PAGE})")));
 }
 
+/// Everybody may read about the story there, but not in which project it is.
+#[tokio::test(start_paused = true)]
+async fn a_repo_can_hear_of_a_story_without_its_key() {
+    let words = format!("Done for PAY-1, see {PAGE}.");
+    let turn = says(&json!({
+        "title": "PAY-1 Add a form",
+        "summary": words,
+        "sections": [{ "heading": "Why", "text": words }],
+    }));
+    for is_public in [false, true] {
+        let title = if is_public { "Add a form" } else { TITLE };
+        let plan = Plan {
+            is_public,
+            template: Some("## Why\n".into()),
+            ..with_message(title)
+        };
+        let pr = opened(plan, turn.clone(), |team| {
+            team.pr.lock().expect("means").hides_key = true;
+        })
+        .await;
+
+        assert_eq!(pr.title, title);
+        let small = pr.body.to_lowercase();
+        for word in ["pay-1", "story:", "atlassian"] {
+            assert!(!small.contains(word), "{word} is in:\n{}", pr.body);
+        }
+        assert!(pr.body.contains("Written by `claude`"), "{}", pr.body);
+        assert!(pr.body.contains("Done for the story"), "{}", pr.body);
+    }
+}
+
 /// Nobody can take a commit back either, and it comes before the pull request.
 #[tokio::test(start_paused = true)]
 async fn a_commit_in_a_repo_that_nobody_could_look_at_counts_as_public() {
@@ -228,6 +259,7 @@ async fn part_of(change: impl FnOnce(&mut SavedWork)) -> String {
     record.step = Step::Describe;
     record.before.head = Some(Sha("c1".into()));
     saved.work.pr = Some(pr_id(1));
+    stage.world.truth().was_opened();
     saved.beside.told = Some(ToldStory {
         title: TITLE.into(),
         print: Fingerprint::of_details(&samples::details()),

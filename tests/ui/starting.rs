@@ -61,6 +61,7 @@ pub fn offer(story: &str) -> AgentOffer {
                 // As long as those that GitHub gives to people who hide theirs.
                 commits_as: Ok(ADDRESS.into()),
                 agents: vec![claude],
+                since_main: None,
                 passed_over: None,
                 has_tests: true,
                 asks_copilot: false,
@@ -73,6 +74,7 @@ pub fn offer(story: &str) -> AgentOffer {
                 branch: Ok(branch),
                 commits_as: Ok(AT_WORK.into()),
                 agents: vec![with_model, copilot],
+                since_main: None,
                 passed_over: None,
                 has_tests: false,
                 asks_copilot: true,
@@ -86,6 +88,7 @@ pub fn offer(story: &str) -> AgentOffer {
         by_itself: None,
         local: Vec::new(),
         notes: Vec::new(),
+        to_allow: Vec::new(),
     }
 }
 
@@ -207,6 +210,47 @@ fn the_form_says_why_it_does_not_begin_with_the_agent_of_the_settings() {
     ui.click("in a terminal, with you");
     assert!(ui.text().contains("by itself, and"), "{}", ui.text());
     assert!(ui.text().contains(PASSED_OVER), "{}", ui.text());
+}
+
+#[test]
+fn the_form_says_that_main_has_moved_on_since_the_branch_began() {
+    let mut offer = offer(STORY);
+    let told = "The branch lacks 2 newer commits of main.";
+    offer.repos[0].since_main = Some(format!("{told} To get them, merge main\u{202e} first."));
+    offer.by_itself = Some(ByItself {
+        hours: 4,
+        dollars: 20,
+    });
+    let mut ui = with_form(offer);
+    ui.size = (160, 45);
+    let whole = format!("{told} To get them, merge main first.");
+    assert!(ui.text().contains(&whole), "{}", ui.text());
+    ui.size = (80, 24);
+    assert!(ui.text().contains(told), "{}", ui.text());
+    ui.size = (160, 45);
+    // One that works by itself never goes on with it.
+    ui.click("in a terminal, with you");
+    assert!(!ui.text().contains(told), "{}", ui.text());
+    ui.click("by itself, and");
+    assert!(ui.text().contains(&whole), "{}", ui.text());
+    ui.click("shop/billing-api");
+    assert!(!ui.text().contains(told), "{}", ui.text());
+}
+
+#[test]
+fn a_small_window_says_too_that_the_branch_begins_again() {
+    let mut offer = offer(STORY);
+    let told = "This branch has nothing of its own, so it begins again with the newest main.";
+    let rest = "If something would get lost in its work folder /work/shop, it stays as it is.";
+    offer.repos[0].since_main = Some(format!("{told} {rest}"));
+    let mut ui = with_form(offer);
+    ui.size = (80, 24);
+    let text = ui.text();
+    let words: Vec<&str> = text
+        .split_whitespace()
+        .filter(|part| *part != "│")
+        .collect();
+    assert!(words.join(" ").contains(told), "{text}");
 }
 
 #[test]

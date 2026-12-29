@@ -1,6 +1,6 @@
 //! What a repo needs before an agent or the tests, with real commands in the sandbox.
 
-use super::super::live::{AgreedSetup, LiveFolders, Next, NotReady, given_in};
+use super::super::live::{AgreedSetup, LiveFolders, LiveStart, Next, NotReady, given_in};
 use super::super::prepare::{give, place as place_for, setup_of};
 use super::*;
 use crate::config::Prepare;
@@ -28,13 +28,13 @@ pub(super) fn known() -> [String; 1] {
 
 async fn ready(site: &Site) -> Readied {
     let stop = CancellationToken::new();
-    let readied = Folders::prepare(&site.folders, &place(), &known(), stop).await;
+    let readied = FolderHands::prepare(&site.folders, &place(), &known(), stop).await;
     readied.expect("a folder")
 }
 
 async fn prepare(site: &Site) -> Result<Prepared, Failure> {
     let stop = CancellationToken::new();
-    match Folders::prepare(&site.folders, &place(), &known(), stop)
+    match FolderHands::prepare(&site.folders, &place(), &known(), stop)
         .await?
         .how?
     {
@@ -120,7 +120,7 @@ async fn a_failed_setup_runs_again() {
     }
     let stop = CancellationToken::new();
     stop.cancel();
-    let stopped = Folders::prepare(&site.folders, &place(), &known(), stop).await;
+    let stopped = FolderHands::prepare(&site.folders, &place(), &known(), stop).await;
     assert_eq!(stopped.expect("a folder").how, Ok(Cut::Stopped));
     assert_eq!(site.temps(), 0);
 }
@@ -219,7 +219,7 @@ async fn what_a_stopped_setup_undid_is_named() {
         wait_until(|| folder.join("done.log").exists()).await;
         stop.cancel();
     };
-    let preparing = Folders::prepare(&site.folders, &place, &[], stop.clone());
+    let preparing = FolderHands::prepare(&site.folders, &place, &[], stop.clone());
     let (stopped, ()) = tokio::join!(preparing, stopping);
     let stopped = stopped.expect("a folder");
     assert_eq!(stopped.how, Ok(Cut::Stopped));
@@ -318,7 +318,7 @@ async fn a_work_asks_before_it_copies_a_secret_that_the_user_has_not_heard_of() 
     let folder = site.folder().await;
     let with = async |known: &[String]| {
         let stop = CancellationToken::new();
-        let readied = Folders::prepare(&site.folders, &place(), known, stop).await;
+        let readied = FolderHands::prepare(&site.folders, &place(), known, stop).await;
         readied.expect("a folder")
     };
 
@@ -365,7 +365,7 @@ async fn a_question_names_every_file_that_may_hold_a_secret() {
     }
 
     let stop = CancellationToken::new();
-    let readied = Folders::prepare(&site.folders, &place(), &[], stop).await;
+    let readied = FolderHands::prepare(&site.folders, &place(), &[], stop).await;
 
     let readied = readied.expect("a folder");
     assert_eq!(readied.new_secrets, names);
@@ -391,7 +391,7 @@ async fn what_a_setup_changed_before_a_takeover_is_asked_about_after_it() {
         }
         stop.cancel();
     };
-    let preparing = Folders::prepare(&site.folders, &place, &[], stop.clone());
+    let preparing = FolderHands::prepare(&site.folders, &place, &[], stop.clone());
     let (stopped, ()) = tokio::join!(preparing, stopping);
     assert_eq!(stopped.expect("a folder").how, Ok(Cut::Stopped));
     site.write("own.rs", "of the user\n").await;
@@ -922,7 +922,107 @@ async fn a_setup_that_nobody_could_follow_counts_as_cut_off() {
     let ran = site.folders.run_begun(both, command, &place, stop).await;
     assert!(ran.expect_err("it can't start").again);
 
+    // Nobody has looked yet what it has left.
+    let folder = folder.path().to_owned();
+    stays_although_main_moves_on(&site, &folder).await;
+
     site.write("total.rs", "of what still runs\n").await;
     let failure = prepare(&site).await.expect_err("a question");
     assert!(failure.why.contains("total.rs"), "{failure:?}");
+}
+
+async fn stays_although_main_moves_on(site: &Site, folder: &Path) {
+    let had = site.world.commit_of(folder, "HEAD");
+    let main = site.main_moves("other.rs", "other\n");
+    let start = LiveStart::New { fresh: None };
+    let opened = LiveFolders::open(&site.folders, &place(), &start).await;
+    let opened = opened.expect("opens");
+    assert_ne!(opened.commit, main);
+    assert_eq!(site.world.commit_of(folder, "HEAD"), had);
+}
+
+const UNDOES: &str = "setup = \"git checkout --quiet HEAD -- total.rs; exit 1\"";
+
+/// The answer never got to them, for example because the engine ended.
+#[tokio::test]
+async fn a_folder_with_lost_changes_that_the_user_has_not_heard_of_does_not_begin_again() {
+    let Some(site) = site(UNDOES).await else {
+        return;
+    };
+    site.write("total.rs", "of the user\n").await;
+    let lost = ready(&site).await.lost;
+    assert!(lost.is_some());
+
+    stays_although_main_moves_on(&site, &site.folder().await).await;
+
+    assert_eq!(ready(&site).await.lost, lost);
+}
+
+/// The user has dropped a work before they could read it, and hands the story over again.
+#[tokio::test]
+async fn a_work_that_begins_again_still_tells_of_lost_changes() {
+    let Some(site) = site(UNDOES).await else {
+        return;
+    };
+    let folder = site.folder().await;
+    site.write("total.rs", "of the user\n").await;
+    assert!(ready(&site).await.lost.is_some());
+    let main = site.main_moves("other.rs", "other\n");
+
+    let start = site.folders.make(&place()).await.expect("a new one");
+
+    assert_eq!(start.base, main);
+    set(&site, "");
+    let readied = ready(&site).await;
+    assert_eq!(readied.how, Ok(Cut::Done(Prepared::Nothing)));
+    assert_eq!(readied.lost, Some(gone(&folder)));
+
+    let told = LiveFolders::told_of_lost(&site.folders, &place()).await;
+    told.expect("a note");
+    site.folders.make(&place()).await.expect("a new one");
+    assert_eq!(ready(&site).await.lost, None);
+}
+
+/// The disk was full, or the engine ended.
+#[tokio::test]
+async fn lost_changes_are_told_although_the_new_folder_could_not_be_made_at_first() {
+    let Some(site) = site(UNDOES).await else {
+        return;
+    };
+    site.write("total.rs", "of the user\n").await;
+    let lost = ready(&site).await.lost;
+    assert!(lost.is_some());
+    let (folders, folder) = site.folders.open(&place()).await.expect("open");
+    let removed = folders.remove(&folder, &Agreed::default(), None).await;
+    let trashed = removed.expect("in the trash");
+
+    site.folders.make(&place()).await.expect("a new one");
+
+    assert_eq!(ready(&site).await.lost, lost);
+    // Whoever changes something there keeps it from being deleted.
+    let later = trashed.stays_until();
+    assert_eq!(folders.clean_up(later).await, Ok(1));
+}
+
+/// Such as with the engine, so nobody has looked yet what it has undone.
+#[tokio::test]
+async fn a_work_that_begins_again_tells_what_a_setup_undid_that_was_cut_off() {
+    let Some(site) = site("setup = \"true\"").await else {
+        return;
+    };
+    let before = site.read("total.rs").await;
+    site.write("total.rs", "of the user\n").await;
+    let (folders, folder) = site.folders.open(&place()).await.expect("open");
+    let git = site.world.path("setup-git");
+    fs::create_dir(&git).expect("folder");
+    let begun = folders.begin_setup(&folder, "true", &git).await;
+    assert!(
+        matches!(begun, Ok(crate::git::Setup::Ready(_))),
+        "{begun:?}"
+    );
+    site.write("total.rs", &before).await;
+
+    site.folders.make(&place()).await.expect("a new one");
+
+    assert_eq!(ready(&site).await.lost, Some(gone(folder.path())));
 }

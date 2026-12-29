@@ -17,15 +17,15 @@ use crate::domain::samples::status;
 use crate::domain::{
     Changed, Changes, Content, Created, Denied, FormField, FormKind, HistoryMark, IssueId, Landed,
     NewStory, OpenStory, Person, PostKind, Pr, PrId, SavedChange, Session, SprintContents,
-    SprintFacts, SprintFinish, SprintItem, SprintStory, Status, StatusId, Story, StoryChange,
-    StoryDetails, StoryForm, StoryKey, Subject, Talk,
+    SprintFacts, SprintFinish, SprintItem, SprintStory, StatusId, Story, StoryChange, StoryDetails,
+    StoryForm, StoryKey, Subject, Talk,
 };
 use crate::engine::call::Call;
 use crate::ports::{
     AboutRepo, Agents, Ask, Fetched, GitHub, GitHubActivity, GitHubAsk, GitHubFetched, Jira,
     JiraData, LostPost, MergedPrs, Moving, NewPost, NewSprint, NotPosted, OpenPost, Part, Place,
     PortError, Ports, Posted, PrTexts, RankMove, Refusal, SprintMove, SprintStart, StatusMove,
-    StoryWays, Unplanned,
+    StoryMoved, StoryWays, Unplanned,
 };
 
 /// The statuses of the demo.
@@ -177,6 +177,8 @@ pub struct Fake {
     /// What the settings say about every repo.
     pub review_column: Mutex<Result<Option<String>, PortError>>,
     pub most_lines: Mutex<Result<Option<u32>, PortError>>,
+    /// The repo in which nobody may read the keys of stories.
+    pub hides_key_of: Mutex<Option<String>>,
     /// Happens while the settings are read for `review_column`.
     pub meanwhile: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     /// Changes what Jira says about where a story can go, or says why it doesn't.
@@ -282,6 +284,7 @@ impl Fake {
             quick: Mutex::default(),
             review_column: Mutex::new(Ok(None)),
             most_lines: Mutex::new(Ok(None)),
+            hides_key_of: Mutex::default(),
             meanwhile: Mutex::default(),
             ways: Mutex::new(Ok),
             is_public: Mutex::default(),
@@ -811,10 +814,10 @@ impl Jira for Fake {
         answer(&self.stories, details).await
     }
 
-    async fn move_story(&self, change: &StatusMove) -> Result<Status, PortError> {
+    async fn move_story(&self, change: &StatusMove) -> Result<StoryMoved, PortError> {
         let moving = async {
             let reply = self.begin().await;
-            let mut now = status(name_of(&change.expected));
+            let mut now = StoryMoved::to(status(name_of(&change.expected)));
             if reply.takes_all() {
                 now = self.world.jira.move_story(&reply.pick(change)).await?;
             }
@@ -1208,6 +1211,10 @@ impl GitHub for Fake {
         }
     }
 
+    fn site(&self) -> Option<String> {
+        Some("https://github.com".into())
+    }
+
     fn quick_environments(&self, _: &str) -> Vec<String> {
         self.quick.lock().expect("lock").clone()
     }
@@ -1221,6 +1228,14 @@ impl GitHub for Fake {
 
     fn most_lines(&self, _: &str) -> Result<Option<u32>, PortError> {
         self.most_lines.lock().expect("lock").clone()
+    }
+
+    fn hides_key(&self, repo: &str) -> Result<bool, PortError> {
+        self.hides_key_of
+            .lock()
+            .expect("lock")
+            .as_ref()
+            .map_or(Ok(false), |of| Ok(of == repo))
     }
 }
 

@@ -1,0 +1,34 @@
+---
+source: tests/ui/report_text.rs
+expression: ui.text()
+---
+ My work 6  Board  Backlog  Pipelines  Agents 2  Log [Report]                          Sprint 42, 4 days left
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Today  Tue 10 March 2026   1h 30m of work                                                      read just now
+ Claude Code wrote this. Read it before you give it to somebody.
+ 2 entries of the list aren't in it.
+
+ ❯2026-03-10
+
+  Failed webhooks are sent again (PAY-142, 4f2a9c1, shop/billing-api#93, by claude).
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ Here is the text. The list stays: Esc goes back to it.
+ Esc Back to the list   e Edit the text   h Earlier day   Tab All days   Space Menu   ? Keys

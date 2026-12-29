@@ -3,6 +3,7 @@
 //! Below the list stands what is known about the one under the cursor. Only that one is looked
 //! into, since it is work for Git.
 
+mod loss;
 pub mod page;
 mod rows;
 
@@ -13,6 +14,9 @@ use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::Style;
 use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
+
+pub use loss::{some, what_is_only_there};
+pub use rows::name;
 
 use super::list::ListState;
 use super::table::{Column, Table};
@@ -37,6 +41,9 @@ const COLUMNS: [Column; 7] = [
 const NOTHING: &str = "Nothing is put aside. When cruisectl replaces a work folder or what an \
     agent has committed, the old one is listed here, so that no work gets lost.";
 const NONE_IN_DEMO: &str = "The demo puts nothing aside.";
+const NOT_THIS: &str = "Nobody could read this, so cruisectl can't put it back or delete it.";
+/// Also while nobody knows yet whether there is any.
+const NONE_CHOSEN: &str = "No saved work is chosen here.";
 const TOO_SMALL: &str = "The window is too small for the rest.";
 /// The list keeps so many rows, however much there is to say.
 const LEAST_ROWS: u16 = 6;
@@ -133,7 +140,12 @@ impl Screen for PutAsideScreen {
         self.update();
         self.notice = None;
         if !self.list.on_cmd(cmd) {
-            self.notice = notice(cmd, self.list.is_filtered());
+            let is_unread = self.list.current().is_some() && self.put_aside().is_none();
+            self.notice = match cmd {
+                Cmd::Rerun | Cmd::Stop if is_unread => Some(NOT_THIS.into()),
+                Cmd::Rerun | Cmd::Stop => Some(NONE_CHOSEN.into()),
+                _ => notice(cmd, self.list.is_filtered()),
+            };
         }
         Vec::new()
     }
@@ -152,8 +164,8 @@ impl Screen for PutAsideScreen {
     }
 
     fn available(&self, _: &Snapshot) -> Vec<Cmd> {
-        let open = self.put_aside().map(|_| Cmd::Open);
-        open.into_iter().chain(self.list.hints()).collect()
+        let own = self.put_aside().map(|_| [Cmd::Open, Cmd::Rerun, Cmd::Stop]);
+        own.into_iter().flatten().chain(self.list.hints()).collect()
     }
 
     fn set_filter(&mut self, filter: &str) {
@@ -187,6 +199,14 @@ impl Screen for PutAsideScreen {
         };
         let list = self.seen.borrow();
         list.entries.iter().find(|entry| entry.id == id).cloned()
+    }
+
+    fn name_of(&self, cmd: Cmd) -> Option<&'static str> {
+        match cmd {
+            Cmd::Rerun => Some("Put back"),
+            Cmd::Stop => Some("Delete"),
+            _ => None,
+        }
     }
 
     fn take_notice(&mut self) -> Option<String> {

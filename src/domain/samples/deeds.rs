@@ -148,7 +148,7 @@ pub fn to_team() -> ToTeam {
     }
 }
 
-pub fn to_review() -> [ToReview; 3] {
+pub fn to_review() -> [ToReview; 4] {
     let trip = ReviewTrip {
         key: key(),
         account: None,
@@ -166,6 +166,7 @@ pub fn to_review() -> [ToReview; 3] {
             key: key(),
             why: "Nobody can tell where it goes.".into(),
         },
+        ToReview::OnlyOpenOrClosed(key()),
     ]
 }
 
@@ -328,6 +329,10 @@ fn changes_of_the_pr() -> Vec<Deed> {
             pr: pr_id(),
             part: "How to test it".into(),
             was: PartHash(Some("9f8e".into())),
+            around: Some(TextAround {
+                text: "## Tests".into(),
+                was: PartHash(Some("7c6b".into())),
+            }),
         },
         Deed::Retitle {
             pr: pr_id(),

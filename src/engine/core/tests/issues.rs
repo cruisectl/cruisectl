@@ -1,6 +1,7 @@
 //! A board of issues, which comes with the login of GitHub.
 
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use async_trait::async_trait;
 use jiff::{SignedDuration, Timestamp};
@@ -14,8 +15,8 @@ use super::*;
 use crate::domain::report::Detail;
 use crate::domain::samples::account_on_github;
 use crate::domain::{
-    AiRequest, BoardId, Content, IssueGap, LogEntry, PostAnswer, PostKind, PostRequest, StatusId,
-    StoryAnswer, StoryDetails, StoryRequest, StoryService, Subject,
+    AiRequest, BoardId, Content, IssueGap, IssueParts, LogEntry, PostAnswer, PostKind, PostRequest,
+    StatusId, StoryAnswer, StoryDetails, StoryRequest, StoryService, Subject, ToReview,
 };
 use crate::engine::Desk;
 use crate::engine::github_account::issues::tests::{Both, ISSUES, JIRA, list, of};
@@ -24,7 +25,8 @@ use crate::engine::report::tests::{days, later, line};
 use crate::github::fake::Reply;
 use crate::jira::refused;
 use crate::ports::{
-    AccountNow, Ask, Fetched, Jira, LoginProblem, Ports, RankMove, Refusal, SprintMove, Unplanned,
+    AccountNow, Ask, Fetched, IssueClosed, Jira, LoginProblem, Ports, RankMove, Refusal,
+    SprintMove, StoryMoved, Unplanned,
 };
 use crate::secrets::SecretStore;
 use crate::store::mark_github;
@@ -628,6 +630,213 @@ async fn an_issue_goes_to_another_column_and_back() {
     assert_eq!(column_of(&engine), "Backlog");
 }
 
+/// The status of the only issue. Its repo has these, and "In review" is where the team looks.
+#[derive(Clone)]
+struct Moving {
+    now: std::sync::Arc<Mutex<&'static str>>,
+    /// What GitHub says about the repo and the login when it is asked where the issue can go.
+    has_statuses: std::sync::Arc<Mutex<bool>>,
+    may_move: std::sync::Arc<Mutex<bool>>,
+}
+
+impl Moving {
+    /// Somebody works on the issue.
+    fn new(profile: &Profile) -> Self {
+        let moving = Self {
+            now: std::sync::Arc::new(Mutex::new("S3")),
+            has_statuses: std::sync::Arc::new(Mutex::new(true)),
+            may_move: std::sync::Arc::new(Mutex::new(true)),
+        };
+        let (listed, which, at, set) = (
+            moving.clone(),
+            moving.clone(),
+            moving.clone(),
+            moving.clone(),
+        );
+        profile.both.world.fake.edit(|data| {
+            *data = std::mem::take(data)
+                .answers("Issues", move |asked| listed.list(asked))
+                .answers("WhichIssue", move |asked| {
+                    let may_move = *which.may_move.lock().expect("lock");
+                    let id = asked["number"].to_string();
+                    let issue = json!({"id": id, "viewerCanSetStatus": may_move});
+                    Reply::graph(&json!({"repository": {"issue": issue}}), &[])
+                })
+                .answers("WhereIs", move |asked| at.place(asked))
+                .answers("SetStatus", move |asked| {
+                    let to = asked["status"].as_str().expect("an ID");
+                    let known = ["S3", "S4", "S5"].into_iter().find(|id| *id == to);
+                    set.put(known.expect("a status of the repo"));
+                    let issue = json!({"state": "OPEN", "stateReason": null, "status": set.now()});
+                    Reply::graph(&json!({"made": {"issue": issue}}), &[])
+                });
+        });
+        moving
+    }
+
+    fn status(id: &str) -> Value {
+        let (name, key, state) = match id {
+            "S3" => ("In progress", "started", "OPEN"),
+            "S4" => ("In review", "started", "OPEN"),
+            _ => ("Done", "completed", "CLOSED"),
+        };
+        json!({"id": id, "name": name, "category": {"key": key, "state": state}})
+    }
+
+    fn all() -> Value {
+        let all = ["S3", "S4", "S5"].map(Self::status);
+        json!({"nodes": all})
+    }
+
+    fn put(&self, id: &'static str) {
+        *self.now.lock().expect("lock") = id;
+    }
+
+    fn now(&self) -> Value {
+        Self::status(*self.now.lock().expect("lock"))
+    }
+
+    fn list(&self, asked: &Value) -> Reply {
+        list(asked).changed(|body: &mut Value| {
+            let repo = &mut body["data"]["repository"];
+            repo["planningStatuses"] = Self::all();
+            for issue in repo["issues"]["nodes"].as_array_mut().expect("a list") {
+                issue["status"] = self.now();
+            }
+        })
+    }
+
+    fn place(&self, asked: &Value) -> Reply {
+        // The list has another ID for the only issue.
+        let number = asked["id"].as_str().and_then(|id| id.parse().ok());
+        let has_statuses = *self.has_statuses.lock().expect("lock");
+        let all = has_statuses.then(Self::all);
+        let issue = json!({
+            "number": number.unwrap_or(1_u64),
+            "state": "OPEN",
+            "stateReason": null,
+            "repository": {"nameWithOwner": "shop/pay", "planningStatuses": all},
+            "status": has_statuses.then(|| self.now()),
+        });
+        Reply::graph(&json!({"node": issue}), &[])
+    }
+}
+
+async fn where_to(engine: &Engine, key: &str) -> ToReview {
+    let at = Subject::ToReview {
+        story: StoryKey(key.into()),
+        repo: "shop/pay".into(),
+    };
+    match *engine.look_at(at).await.expect("an answer") {
+        Content::ToReview(to) => to,
+        other => panic!("{other:?}"),
+    }
+}
+
+async fn why_it_stays(engine: &Engine) -> String {
+    match where_to(engine, "shop/pay#1").await {
+        ToReview::Stays { why, .. } => why,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn an_issue_waits_for_the_review_of_its_pull_request_in_its_own_column() {
+    let profile = Profile::new(ISSUES);
+    Moving::new(&profile);
+    let engine = profile.synced().await;
+
+    let to = where_to(&engine, "shop/pay#1").await;
+    let trip = to.trip().expect("a way");
+    let ids = [&trip.from, &trip.to].map(|status| status.id.0.as_str());
+    assert_eq!(ids, ["S3", "S4"]);
+    assert_eq!(trip.column.as_deref(), Some("In review"));
+
+    let ToReview::Stays { why, .. } = where_to(&engine, "shop/pay#9").await else {
+        panic!("the board doesn't show it");
+    };
+    assert!(why.ends_with("Move it on GitHub."), "{why}");
+}
+
+/// GitHub moves an issue itself once its pull request is no draft any more, and that can be
+/// between the look of the form and our move.
+#[tokio::test]
+async fn an_issue_that_github_has_moved_already_is_left_there() {
+    let me = Uuid::new_v4();
+    for (meanwhile, says) in [
+        ("S4", "shop/pay#1 is in In review already."),
+        ("S5", "shop/pay#1 was in In progress and is now in Done."),
+    ] {
+        let profile = Profile::new(ISSUES);
+        let moving = Moving::new(&profile);
+        let engine = profile.synced().await;
+        let to = where_to(&engine, "shop/pay#1").await;
+        let trip = to.trip().expect("a way");
+        moving.put(meanwhile);
+
+        let account = trip.account.as_ref();
+        let moved = engine.act_for(account, me, 0, trip.action(), true).await;
+
+        let (Done(text) | ActionOutcome::Failed(text)) = moved else {
+            panic!("{moved:?}");
+        };
+        assert!(text.contains(says), "{text}");
+        assert_eq!(*moving.now.lock().expect("lock"), meanwhile);
+        assert!(engine.undo_offer(me).is_none(), "{meanwhile}");
+    }
+}
+
+#[tokio::test]
+async fn an_issue_comes_back_from_the_review() {
+    let profile = Profile::new(ISSUES);
+    let moving = Moving::new(&profile);
+    let engine = profile.synced().await;
+    let to = where_to(&engine, "shop/pay#1").await;
+    let trip = to.trip().expect("a way");
+    let me = Uuid::new_v4();
+
+    let account = trip.account.as_ref();
+    let moved = engine.act_for(account, me, 0, trip.action(), true).await;
+    assert_eq!(moved, done("Moved shop/pay#1 to In review."));
+    assert_eq!(*moving.now.lock().expect("lock"), "S4");
+
+    let offer = engine.undo_offer(me).expect("an undo");
+    let undone = engine.act(me, 1, Action::undo(offer.change), true).await;
+    assert!(matches!(undone, Done(_)), "{undone:?}");
+    assert_eq!(*moving.now.lock().expect("lock"), "S3");
+}
+
+/// The other issues of the board can have statuses, so only the issue itself tells it.
+#[tokio::test]
+async fn an_issue_without_statuses_can_not_wait_for_a_review() {
+    let profile = Profile::new(ISSUES);
+    let moving = Moving::new(&profile);
+    let engine = profile.synced().await;
+    *moving.has_statuses.lock().expect("lock") = false;
+
+    let key = "shop/pay#1";
+    let to = where_to(&engine, key).await;
+
+    assert_eq!(to, ToReview::OnlyOpenOrClosed(StoryKey(key.into())));
+}
+
+#[tokio::test]
+async fn an_issue_that_the_login_may_not_move_stays() {
+    let profile = Profile::new(ISSUES);
+    let moving = Moving::new(&profile);
+    let engine = profile.synced().await;
+    *moving.may_move.lock().expect("lock") = false;
+
+    let why = why_it_stays(&engine).await;
+    let start = "Your login may not change the status of this issue";
+    assert!(why.starts_with(start), "{why}");
+
+    // Then nobody has to move it.
+    moving.put("S4");
+    let to = where_to(&engine, "shop/pay#1").await;
+    assert!(matches!(to, ToReview::There { .. }), "{to:?}");
+}
+
 #[tokio::test]
 async fn a_move_of_an_issue_that_got_lost_names_github() {
     let profile = Profile::new(ISSUES);
@@ -680,7 +889,7 @@ impl Jira for Stuck {
         Err(PortError::Offline)
     }
 
-    async fn move_story(&self, _: &StatusMove) -> Result<Status, PortError> {
+    async fn move_story(&self, _: &StatusMove) -> Result<StoryMoved, PortError> {
         Err(PortError::Offline)
     }
 
@@ -922,4 +1131,277 @@ async fn without_a_login_github_has_not_said_whose_issues_these_are() {
 
     let why = "GitHub hasn't said yet whose stories these are. Try again later.";
     assert_eq!(answer, StoryAnswer::Failed(why.into()));
+}
+
+/// The demo, but its stories are issues that GitHub has closed or not, whatever column
+/// they are in.
+struct Issuelike {
+    fake: Arc<Fake>,
+    is_closed: AtomicBool,
+    /// Whether nobody can look after a move.
+    is_unsure: AtomicBool,
+    /// How long a fetch takes to read the issues, and then to answer.
+    pace: Mutex<[Duration; 2]>,
+}
+
+impl Issuelike {
+    fn is_closed(&self) -> bool {
+        self.is_closed.load(Ordering::Relaxed)
+    }
+}
+
+#[async_trait]
+impl Jira for Issuelike {
+    async fn fetch(&self, ask: &Ask) -> Result<Fetched, PortError> {
+        let [to_read, to_answer] = *self.pace.lock().expect("lock");
+        sleep(to_read).await;
+        let is_closed = self.is_closed();
+        // The fake doesn't know what is closed, so it would leave out such news.
+        let ask = Ask {
+            whole: true,
+            ..ask.clone()
+        };
+        let mut fetched = self.fake.fetch(&ask).await?;
+        for story in fetched.data.iter_mut().flat_map(|data| &mut data.stories) {
+            story.on_github = Some(Box::new(IssueParts {
+                is_closed,
+                ..IssueParts::default()
+            }));
+        }
+        sleep(to_answer).await;
+        Ok(fetched)
+    }
+
+    async fn details(&self, key: &StoryKey, known: Option<u64>) -> Result<StoryDetails, PortError> {
+        self.fake.details(key, known).await
+    }
+
+    async fn move_story(&self, change: &StatusMove) -> Result<StoryMoved, PortError> {
+        let moved = self.fake.move_story(change).await?;
+        Ok(StoryMoved {
+            closed: match (self.is_closed(), self.is_unsure.load(Ordering::Relaxed)) {
+                (false, _) => IssueClosed::No,
+                (true, false) => IssueClosed::Yes,
+                (true, true) => IssueClosed::Perhaps,
+            },
+            ..moved
+        })
+    }
+
+    async fn rank(&self, change: &RankMove) -> Result<(), PortError> {
+        self.fake.rank(change).await
+    }
+
+    async fn set_sprint(&self, change: &SprintMove) -> Result<Vec<Refusal>, Unplanned> {
+        self.fake.set_sprint(change).await
+    }
+}
+
+async fn issuelike(is_closed: bool) -> (Setup, Arc<Issuelike>) {
+    let t = new_engine();
+    let issues = Arc::new(Issuelike {
+        fake: t.fake.clone(),
+        is_closed: AtomicBool::new(is_closed),
+        is_unsure: AtomicBool::default(),
+        pace: Mutex::default(),
+    });
+    let ports = Ports {
+        jira: issues.clone(),
+        ..t.fake.ports()
+    };
+    let engine = Engine::with_pause(ports, open_store(&t.dir), true, Duration::ZERO);
+    let t = Setup { engine, ..t };
+    t.engine.sync().await;
+    t.engine.saved().await;
+    (t, issues)
+}
+
+fn is_shown_closed(t: &Setup, name: &str) -> bool {
+    t.story(name).on_github.expect("an issue").is_closed
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_undo_says_that_the_issue_is_still_closed() {
+    let (t, issues) = issuelike(false).await;
+    issues.is_closed.store(true, Ordering::Relaxed);
+    let moved = t.act(move_to("PAY-142", "Done")).await;
+    assert_eq!(moved, done("Moved PAY-142 to Done."), "that is expected");
+
+    let undone = t.undo().await;
+
+    let text = "Undone: moved PAY-142 to In Progress. PAY-142 is still closed on GitHub. \
+        Reopen it there if it isn't done.";
+    assert_eq!(undone, done(text));
+    assert!(is_shown_closed(&t, "PAY-142"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_move_back_to_an_open_column_says_that_the_issue_is_still_closed() {
+    let (t, _) = issuelike(true).await;
+
+    let moved = t.act(move_to("PAY-130", "To Do")).await;
+
+    let text = "Moved PAY-130 to To Do. PAY-130 is still closed on GitHub. Reopen it there if it isn't done.";
+    assert_eq!(moved, done(text));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_move_without_an_answer_still_tells_that_the_issue_is_closed() {
+    let (t, _) = issuelike(true).await;
+    t.fake.on_change(FakeReply {
+        takes: 1,
+        ..failing(PortError::NoAnswer("No answer.".into()))
+    });
+
+    let moved = t.act(move_to("PAY-130", "To Do")).await;
+
+    let text = "Moved PAY-130 to To Do. PAY-130 is still closed on GitHub. Reopen it there if it isn't done.";
+    assert_eq!(moved, done(text));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_move_that_opens_the_issue_again_says_nothing_about_it() {
+    let (t, issues) = issuelike(true).await;
+    issues.is_closed.store(false, Ordering::Relaxed);
+
+    let moved = t.act(move_to("PAY-130", "To Do")).await;
+
+    assert_eq!(moved, done("Moved PAY-130 to To Do."));
+    assert!(!is_shown_closed(&t, "PAY-130"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_open_issue_is_moved_and_put_back_as_before() {
+    let (t, _) = issuelike(false).await;
+
+    let moved = t.act(move_to("PAY-142", "Done")).await;
+    let undone = t.undo().await;
+
+    assert_eq!(moved, done("Moved PAY-142 to Done."));
+    assert_eq!(undone, done("Undone: moved PAY-142 to In Progress."));
+    assert!(!is_shown_closed(&t, "PAY-142"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_sync_from_before_a_move_does_not_say_what_the_issue_was() {
+    let moves = [
+        ("PAY-130", "To Do", false),
+        ("PAY-155", "In Progress", true),
+    ];
+    for (name, column, is_closed) in moves {
+        let (t, issues) = issuelike(!is_closed).await;
+        *issues.pace.lock().expect("lock") = [Duration::ZERO, Duration::from_secs(1)];
+        let sync = t.start_sync().await;
+        issues.is_closed.store(is_closed, Ordering::Relaxed);
+        t.act(move_to(name, column)).await;
+        assert!(!sync.is_finished(), "the move came first");
+        assert_eq!(is_shown_closed(&t, name), is_closed, "{name} at once");
+
+        sync.await.expect("synced");
+
+        assert_eq!(t.column(name), column);
+        assert_eq!(is_shown_closed(&t, name), is_closed, "{name}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_sync_that_saw_the_move_knows_better_whether_the_issue_is_closed() {
+    let (t, issues) = issuelike(true).await;
+    *issues.pace.lock().expect("lock") = [Duration::from_secs(1), Duration::ZERO];
+    let sync = t.start_sync().await;
+    t.act(move_to("PAY-130", "To Do")).await;
+    assert!(is_shown_closed(&t, "PAY-130"));
+    // A colleague opens it again before the sync reads it.
+    issues.is_closed.store(false, Ordering::Relaxed);
+    assert!(!sync.is_finished(), "the move came first");
+
+    sync.await.expect("synced");
+
+    assert!(!is_shown_closed(&t, "PAY-130"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_move_without_a_look_afterwards_says_only_what_was_before() {
+    let (t, issues) = issuelike(true).await;
+    issues.is_unsure.store(true, Ordering::Relaxed);
+
+    let moved = t.act(move_to("PAY-130", "To Do")).await;
+
+    let text = "Moved PAY-130 to To Do. PAY-130 was closed on GitHub just before. Look there \
+        whether it still is.";
+    assert_eq!(moved, done(text));
+    assert!(is_shown_closed(&t, "PAY-130"), "until a sync knows better");
+}
+
+/// The first message is about the first move, though the board shows the second one already.
+#[tokio::test(start_paused = true)]
+async fn a_move_to_the_last_column_says_nothing_about_the_move_after_it() {
+    let (t, _) = issuelike(true).await;
+    t.fake.on_change(after(2));
+
+    let first = t.start(move_to("PAY-142", "Done")).await;
+    let second = t.start(move_to("PAY-142", "In Review")).await;
+
+    assert_eq!(t.column("PAY-142"), "In Review");
+    let first = first.await.expect("moved");
+    assert_eq!(first, done("Moved PAY-142 to Done."));
+    let text = "Moved PAY-142 to In Review. PAY-142 is still closed on GitHub. Reopen it there \
+        if it isn't done.";
+    assert_eq!(second.await.expect("moved"), done(text));
+}
+
+/// GitHub opens it after the card has moved, and a sync looks just between the two.
+#[tokio::test(start_paused = true)]
+async fn an_answer_and_a_sync_that_differ_leave_open_what_is_true() {
+    let (t, issues) = issuelike(true).await;
+    t.fake.on_change(after(2));
+    let moved = t.start(move_to("PAY-130", "To Do")).await;
+    t.engine.sync().await;
+    issues.is_closed.store(false, Ordering::Relaxed);
+
+    let text = "Moved PAY-130 to To Do. PAY-130 was closed on GitHub just before. Look there \
+        whether it still is.";
+    assert_eq!(moved.await.expect("moved"), done(text));
+
+    t.engine.sync().await;
+    assert!(!is_shown_closed(&t, "PAY-130"));
+}
+
+/// As with the workflow "Auto-close issue" and somebody who is quicker than it.
+#[tokio::test(start_paused = true)]
+async fn an_issue_that_is_closed_after_a_quick_undo_is_shown_by_the_next_sync() {
+    let (t, issues) = issuelike(false).await;
+    t.act(move_to("PAY-142", "Done")).await;
+    let undone = t.undo().await;
+    assert_eq!(undone, done("Undone: moved PAY-142 to In Progress."));
+    issues.is_closed.store(true, Ordering::Relaxed);
+    assert!(!is_shown_closed(&t, "PAY-142"));
+
+    t.engine.sync().await;
+
+    assert_eq!(t.column("PAY-142"), "In Progress");
+    assert!(is_shown_closed(&t, "PAY-142"));
+}
+
+/// The engine reaches GitHub through the accounts, which have to pass the answer on.
+#[tokio::test]
+async fn the_accounts_pass_on_that_an_issue_is_closed() {
+    let profile = Profile::new(ISSUES);
+    that_moves(&profile);
+    let (_, jira) = profile.both.accounts();
+    jira.prepare().await;
+    let fetched = jira.fetch(&Ask::everything()).await.expect("issues");
+    let story = fetched.data.expect("data").stories.remove(0);
+
+    let change = StatusMove {
+        id: story.id,
+        key: story.key,
+        expected: story.status.id,
+        to: vec![StatusId("closed".into())],
+        via: None,
+        fields: Vec::new(),
+    };
+    let moved = jira.move_story(&change).await.expect("moved");
+
+    assert_eq!(moved.closed, IssueClosed::Yes);
 }

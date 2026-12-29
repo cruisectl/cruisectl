@@ -10,12 +10,15 @@ use crate::domain::work::LeftOut;
 /// How many headings are named.
 const MOST_NAMED: usize = 10;
 
+const OLD: &str = "The text outside of this part can be about an older commit: somebody has changed \
+    it, so cruisectl left it as it is.";
 const AGREED: &str = " The person who started the agent has looked at that and kept the merge as it \
     is.";
 
 #[derive(Clone, Copy)]
 pub struct PartFacts<'a> {
-    pub key: &'a str,
+    /// `None` if nobody may read it.
+    pub key: Option<&'a str>,
     /// The page of the story.
     pub address: Option<&'a str>,
     /// The program that wrote the change.
@@ -24,9 +27,7 @@ pub struct PartFacts<'a> {
     pub model: Option<&'a str>,
     /// Who started it.
     pub user: &'a str,
-    /// What became of the template. Only for the first text, since people can fill in the
-    /// rest afterwards.
-    pub template: Option<&'a Filling>,
+    pub beside: TextBeside<'a>,
     /// The text of [`summary`](super::summary).
     pub summary: &'a str,
     /// The text of [`accepted`](super::accepted).
@@ -35,14 +36,32 @@ pub struct PartFacts<'a> {
     pub left_out: &'a [LeftOut],
 }
 
+/// What our part says about the text that stands around it.
+#[derive(Clone, Copy)]
+pub enum TextBeside<'a> {
+    /// What became of the template. Only for the first text, since people can fill in the
+    /// rest afterwards.
+    First(&'a Filling),
+    /// Nothing.
+    Known,
+    /// The agent has newer words for it, but they can't go in any more.
+    Old,
+}
+
 /// Our part without its marks. The same facts always give the same text, or a look couldn't
 /// tell later whether it has arrived.
 pub fn our_part(facts: &PartFacts<'_>) -> String {
     let blocks = [
         Some("---".into()),
-        Some(format!("Story: {}", story(facts.key, facts.address))),
+        facts
+            .key
+            .map(|key| format!("Story: {}", story(key, facts.address))),
         Some(written_by(facts)),
-        facts.template.and_then(about_template),
+        match facts.beside {
+            TextBeside::First(template) => about_template(template),
+            TextBeside::Known => None,
+            TextBeside::Old => Some(OLD.into()),
+        },
         left_out(facts.left_out, span).map(|text| text + AGREED),
         facts.accepted.map(|text| text.trim().into()),
         Some(facts.summary.trim().into()),

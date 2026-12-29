@@ -78,6 +78,11 @@ pub enum FileAbout {
         /// The hours in it that the user has entered.
         hours: Vec<Uuid>,
     },
+    /// The same page as an AI and the user wrote it, by the ID of the text.
+    ReportText {
+        for_client: bool,
+        id: Uuid,
+    },
     Slides(Box<SlidesInFile>),
 }
 
@@ -197,7 +202,9 @@ pub fn save(file: &NewFile, pandoc: &Pandoc) -> Result<SavedFile, String> {
         return Ok(SavedFile::IsThere(behind(path)));
     }
     let (bytes, gaps) = match &file.about {
-        FileAbout::Report { .. } => (Cow::from(text.as_bytes()), SavedGaps::default()),
+        FileAbout::Report { .. } | FileAbout::ReportText { .. } => {
+            (Cow::from(text.as_bytes()), SavedGaps::default())
+        }
         FileAbout::Slides(slides) => match slides.format {
             SlidesFormat::Markdown => {
                 let missing = slides.missing_pictures();

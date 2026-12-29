@@ -18,6 +18,7 @@ mod engine;
 mod frame;
 mod giving;
 mod going_on;
+mod half_merge;
 mod header;
 pub(in crate::ui) mod hints;
 mod ideas;
@@ -47,6 +48,7 @@ mod pasting;
 mod pauses;
 mod possible;
 mod posts;
+mod prepared_answers;
 mod put_aside;
 mod questions;
 mod reading;
@@ -69,6 +71,7 @@ mod stopping;
 mod subject;
 mod telling;
 mod terminals;
+mod tip;
 mod together;
 mod typed;
 mod undoing;
@@ -82,6 +85,7 @@ pub(super) use choices::list::List;
 pub(super) use hints::{Hint, place};
 pub use panes::Outer;
 pub(super) use posts::{unsent_heading, unsent_stage};
+pub use tip::FirstSetup;
 
 pub use super::saving::{FileAbout, NewFile, SavedFile, SavedGaps, SlidesFormat, SlidesInFile};
 
@@ -103,6 +107,7 @@ use super::screens::{self, Page};
 use super::theme::Theme;
 use super::unsaved::among_others;
 use super::{Cmd, ScreenId};
+use crate::domain::work::{Running, WorkId};
 use crate::domain::{Action, FoundFile, ItemRef, PrId, Sha, Snapshot};
 use crate::protocol::{ToEngine, ToUi, UndoOffer};
 use crate::story_draft::{EditedPost, EditedText};
@@ -281,6 +286,9 @@ pub struct App {
     offer: RestartOffer,
     /// What the engine hasn't answered about works of agents.
     works_asked: Vec<works::Asked>,
+    /// What it hasn't answered about work that was put aside.
+    saved_work: put_aside::AsideWishes,
+    merges: half_merge::MergeWishes,
     /// What the engine hasn't answered about new stories.
     asked: Vec<new_story::Asked>,
     /// What it hasn't answered about sprints.
@@ -375,6 +383,8 @@ impl App {
             works_news: WorksNews::Known,
             offer: RestartOffer::Nothing,
             works_asked: Vec::new(),
+            saved_work: put_aside::AsideWishes::default(),
+            merges: half_merge::MergeWishes::default(),
             asked: Vec::new(),
             sprints_asked: Vec::new(),
             agents: start_agent::Agents::default(),
@@ -475,53 +485,14 @@ impl App {
             }
             // The connection keeps the order, so the last one is the newest.
             // Revisions cannot tell, as they may start again with the engine.
-            ToUi::Snapshot(mut snapshot) => {
-                let were_there = self.are_open_texts_there();
-                snapshot.problems.extend(self.warnings.iter().cloned());
-                let before = self.snapshot.as_ref();
-                let was_muted = before.map(Snapshot::is_muted);
-                if before.is_some_and(|before| snapshot.has_other_owner(before)) {
-                    self.put_story_back();
-                    self.forget_account();
-                    self.elsewhere = 0;
-                }
-                self.follow_report_owner(snapshot.github_me.as_ref());
-                let snapshot = among_others(*snapshot);
-                self.panes.names.follow(&snapshot);
-                self.snapshot = Some(snapshot);
-                self.settle_report();
-                self.snapshots += 1;
-                self.busy = None;
-                self.follow_muting(was_muted);
-                self.leave_missing_item();
-                self.follow_unsaved();
-                self.follow_agent_story();
-                self.follow_works();
-                self.close_saved_ideas();
-                self.tell_elsewhere();
-                self.follow_stories();
-                self.tell_unsent();
-                self.follow_sent_hours();
-                self.tell_gone(were_there);
-                self.tell_works();
-                self.offer_when_idle();
-                self.panes.leave_missing_panes(&mut self.messages);
-                self.panes.follow_notes(self.snapshot.as_ref());
-                self.follow_story_held();
-                self.follow_session_held();
-                self.close_old_stops();
-                self.follow_names();
-                self.follow_deeds();
-                self.follow_all_actions();
-                self.follow_news();
-                self.follow_why();
-            }
+            ToUi::Snapshot(snapshot) => self.on_snapshot(*snapshot),
             ToUi::Synced(ages) => {
                 if let Some(snapshot) = &mut self.snapshot {
                     snapshot.take_ages(&ages);
                 }
                 self.follow_stories();
             }
+            ToUi::Running(running) => self.on_running(&running),
             ToUi::Outcome { id, outcome } => {
                 let before = self.dialogs.len();
                 self.on_outcome(id, outcome);
@@ -556,7 +527,55 @@ impl App {
                 cause,
             } => self.on_news(&text, account.as_deref(), cause),
             ToUi::Bye => self.on_goodbye(),
-            message => self.on_session(message),
+            message => self.on_saved_work(message),
+        }
+    }
+
+    fn on_snapshot(&mut self, mut snapshot: Snapshot) {
+        let were_there = self.are_open_texts_there();
+        snapshot.problems.extend(self.warnings.iter().cloned());
+        let before = self.snapshot.as_ref();
+        let was_muted = before.map(Snapshot::is_muted);
+        if before.is_some_and(|before| snapshot.has_other_owner(before)) {
+            self.put_story_back();
+            self.forget_account();
+            self.elsewhere = 0;
+        }
+        self.follow_report_owner(snapshot.github_me.as_ref());
+        let snapshot = among_others(snapshot);
+        self.panes.names.follow(&snapshot);
+        self.snapshot = Some(snapshot);
+        self.settle_report();
+        self.snapshots += 1;
+        self.busy = None;
+        self.follow_muting(was_muted);
+        self.leave_missing_item();
+        self.follow_unsaved();
+        self.follow_agent_story();
+        self.follow_works();
+        self.close_saved_ideas();
+        self.tell_elsewhere();
+        self.follow_stories();
+        self.tell_unsent();
+        self.follow_sent_hours();
+        self.tell_gone(were_there);
+        self.tell_works();
+        self.offer_when_idle();
+        self.panes.leave_missing_panes(&mut self.messages);
+        self.panes.follow_notes(self.snapshot.as_ref());
+        self.follow_story_held();
+        self.follow_session_held();
+        self.close_old_stops();
+        self.follow_names();
+        self.follow_deeds();
+        self.follow_all_actions();
+        self.follow_news();
+        self.follow_why();
+    }
+
+    fn on_running(&mut self, running: &[(WorkId, Running)]) {
+        if let Some(snapshot) = &mut self.snapshot {
+            snapshot.take_running(running);
         }
     }
 

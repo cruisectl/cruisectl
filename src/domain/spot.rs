@@ -13,7 +13,11 @@ pub struct Spot {
 impl Spot {
     pub fn of(stories: &[Story], key: &StoryKey) -> Option<Self> {
         let sprint = stories.iter().find(|story| story.key == *key)?.sprint;
-        let order = ranked(stories, sprint);
+        Self::among(&ranked(stories, sprint), sprint, key)
+    }
+
+    /// The same if `order` has the stories of this sprint, or of the backlog.
+    pub fn among(order: &[StoryKey], sprint: Option<u64>, key: &StoryKey) -> Option<Self> {
         let at = order.iter().position(|other| other == key)?;
         Some(Self {
             sprint,

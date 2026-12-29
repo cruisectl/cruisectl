@@ -2,8 +2,10 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use serde_json::{Value, json};
 
-use crate::domain::pr_text::{PartMissing, add_part, own_part, part_hash, replace_part};
-use crate::domain::{Deed, Made, PartHash};
+use crate::domain::pr_text::{
+    PartMissing, add_part, hash_around, own_part, part_hash, replace_part,
+};
+use crate::domain::{Deed, Made, PartHash, TextAround};
 use crate::github::client::Client;
 use crate::github::deeds::fixture::{
     about, changes, found, found_since, found_without_time, github, pr, send,
@@ -113,6 +115,7 @@ fn describe(was: Option<&str>) -> Deed {
         pr: pr(),
         part: NEW.into(),
         was: was.map_or(PartHash(None), part_hash),
+        around: None,
     }
 }
 
@@ -142,6 +145,67 @@ async fn only_our_part_changes() {
         changes(&fake)[0].json()["variables"],
         json!({"pr": "PR_7", "body": body(NEW)})
     );
+}
+
+/// With new words around our part, in the place of these.
+fn describe_around(part: &str, was: &str) -> Deed {
+    let around = TextAround {
+        text: "## Why\n\nThey came twice.\n".into(),
+        was: hash_around(&whole(was)).expect("a hash"),
+    };
+    Deed::Describe {
+        pr: pr(),
+        part: part.into(),
+        was: part_hash(was),
+        around: Some(around),
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn our_words_around_the_part_change_with_it() {
+    // Also if our part stays the same.
+    for part in [NEW, OLD] {
+        let there = There::new(&whole(OLD));
+        let (fake, client) = there.github().await;
+        let deed = describe_around(part, OLD);
+
+        assert_eq!(send(&client, &deed).await, Ok(Made::Done));
+
+        assert_eq!(there.body(), below("## Why\n\nThey came twice.\n", part));
+        assert_eq!(changes(&fake).len(), 1);
+        // Once more changes nothing.
+        assert_eq!(send(&client, &deed).await, Ok(Made::Done));
+        assert_eq!(changes(&fake).len(), 1);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn words_of_a_person_around_our_part_stay() {
+    let body = |part: &str| format!("{}\nAsk Lena.", whole(part));
+    let there = There::new(&body(OLD));
+    let (_fake, client) = there.github().await;
+    let deed = describe_around(NEW, OLD);
+
+    assert_eq!(send(&client, &deed).await, Ok(Made::Done));
+
+    assert_eq!(there.body(), body(NEW));
+}
+
+#[tokio::test(start_paused = true)]
+async fn new_words_are_found_only_with_all_that_belongs_to_them() {
+    let deed = describe_around(OLD, OLD);
+    let new = below("## Why\n\nThey came twice.\n", OLD);
+    for (body, expected) in [
+        (new, Found::Made(Made::Done)),
+        (whole(OLD), Found::NotMade(None)),
+        (
+            format!("{}\nAsk Lena.", whole(OLD)),
+            Found::Made(Made::Done),
+        ),
+    ] {
+        let there = There::new(&body);
+        assert_eq!(found(there.data(), &deed, None).await, expected, "{body}");
+    }
 }
 
 #[tokio::test(start_paused = true)]

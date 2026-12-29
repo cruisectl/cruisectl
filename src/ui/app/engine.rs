@@ -212,15 +212,14 @@ impl App {
         }
         self.sent.clear();
         self.lose_works();
+        self.lose_aside_wishes();
+        self.lose_merge_wishes();
         self.lose_deeds();
         self.undo = None;
         self.panes.lose(&mut self.messages);
-        let details = self.way.stories_mut().chain(&mut self.detail);
+        let others = self.panes.other_stories_and_ways_mut();
+        let details = self.way.stories_mut().chain(&mut self.detail).chain(others);
         details.for_each(Detail::forget_questions);
-        for shelved in self.panes.stories.values_mut() {
-            let details = shelved.way.iter_mut().chain([&mut shelved.detail]);
-            details.for_each(Detail::forget_questions);
-        }
         self.looks.forget_question();
         if let Some(snapshot) = &mut self.snapshot {
             snapshot.pending.clear();

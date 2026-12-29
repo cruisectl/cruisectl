@@ -212,7 +212,7 @@ fn the_author_is_told_what_stops_the_merge() {
             pr.clean = clean;
             pr.merge = merge;
         }));
-        let row = value(&ui, "You");
+        let row = turn(&ui, "You");
         assert!(row.starts_with(hint), "{hint}\n{}", ui.text());
     }
 }
@@ -321,7 +321,7 @@ fn a_review_that_takes_too_long_stands_out_everywhere() {
     ] {
         let ui = overview(asked(hours));
         let mark = if is_too_long { ", late" } else { "" };
-        let row = value(&ui, "Lena");
+        let row = turn(&ui, "Lena");
         assert_eq!(row, format!("Review #83   {waited}{mark}"));
 
         let mut ui = Ui::showing(asked(hours));
@@ -354,7 +354,7 @@ fn nothing_else_takes_too_long() {
         }
     });
     let ui = tab(s.clone(), story(142), "1");
-    assert!(value(&ui, "You").ends_with("10d"), "{}", ui.text());
+    assert!(turn(&ui, "You").ends_with("10d"), "{}", ui.text());
     assert!(!ui.shows("late"), "{}", ui.text());
     let mut ui = Ui::showing(s);
     ui.size = (160, 45);
@@ -371,8 +371,8 @@ fn a_comment_without_an_answer_takes_too_long_too() {
         }
     });
     let ui = tab(s, story(139), "1");
-    let row = value(&ui, "You");
+    let row = turn(&ui, "You");
     assert_eq!(row, "Answer 2 comments on #85   4d, late");
     // Jonas was only asked just now.
-    assert!(value(&ui, "Jonas").ends_with("50m"), "{}", ui.text());
+    assert!(turn(&ui, "Jonas").ends_with("50m"), "{}", ui.text());
 }

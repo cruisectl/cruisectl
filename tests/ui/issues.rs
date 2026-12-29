@@ -1,16 +1,18 @@
 //! A board with issues of GitHub. What can't be done with them yet isn't offered, and
 //! whoever tries it learns why.
 
+use std::slice;
+
 use crossterm::event::KeyCode;
 use cruisectl::domain::report::ReportOf;
 use cruisectl::domain::{
-    Action, BoardId, BoardKind, IssueParts, ItemRef, JiraAccount, Person, Pr, Snapshot, StoryKey,
-    StoryService, Subject, no_connection,
+    Action, BoardId, BoardKind, Content, IssueParts, ItemRef, JiraAccount, Person, Pr, ReviewTrip,
+    Snapshot, StatusId, StoryKey, StoryService, Subject, ToReview, is_done, no_connection,
 };
 use cruisectl::protocol::{ActionOutcome, ToEngine, ToUi};
 use cruisectl::ui::app::Effect;
 
-use super::detail_support::{detail, pr, show};
+use super::detail_support::{detail, pr, pr_id, show};
 use super::dragging::carry;
 use super::giving_comments::{review, with_work};
 use super::kanban::kanban;
@@ -21,10 +23,8 @@ use super::support::*;
 use super::terminal_support::{Running, with_shell};
 use super::works_support::queue;
 
-const NO_PLAN: &str = "cruisectl can't change the order or the sprint of issues yet. Change it on \
-                       GitHub.";
-const NO_REVIEW: &str = "cruisectl can't move an issue with its pull request yet. Move it on the \
-                         board.";
+const NO_PLAN: &str = "Issues have an order and sprints only in a Project. Add yours to the \
+                       settings, under [issues].";
 const NO_EDIT: &str = "cruisectl can't edit issues yet. Edit this one on GitHub.";
 const NO_NEW: &str = "cruisectl can't create issues yet. Create it on GitHub.";
 const NO_SPRINTS: &str = "cruisectl can't change sprints of GitHub. Change them on GitHub.";
@@ -57,6 +57,13 @@ pub fn on_github(mut data: Snapshot) -> Snapshot {
         sessions: Vec::new(),
         ..data
     }
+}
+
+/// The same with the issues of repos alone.
+fn without_project(mut data: Snapshot) -> Snapshot {
+    let account = data.account.as_mut().expect("an account");
+    account.board = BoardId::of_issues(None);
+    data
 }
 
 fn board() -> Ui {
@@ -98,10 +105,6 @@ pub fn says(ui: &Ui, why: &str) {
 #[test]
 fn what_can_not_be_done_with_an_issue_says_so() {
     let everywhere: &[(&str, &str)] = &[
-        ("J", NO_PLAN),
-        ("K", NO_PLAN),
-        ("M", NO_PLAN),
-        ("b", NO_PLAN),
         ("e", NO_EDIT),
         ("w", NO_NEW),
         ("B", NO_SPRINTS),
@@ -111,7 +114,7 @@ fn what_can_not_be_done_with_an_issue_says_so() {
     for (open, keys) in [
         (board as fn() -> Ui, everywhere),
         (backlog, everywhere),
-        (|| reading("shop/pay#155"), &everywhere[4..]),
+        (|| reading("shop/pay#155"), everywhere),
     ] {
         for (key, why) in keys {
             let mut ui = open();
@@ -141,9 +144,7 @@ fn no_hint_offers_it() {
     for open in [board as fn() -> Ui, backlog, || reading("shop/pay#155")] {
         let mut ui = open();
         ui.size = (300, 45);
-        for name in [
-            "Edit", "New", "Sprints", "Log time", "agent", "Rank", "sprint",
-        ] {
+        for name in ["Edit", "New", "Sprints", "Log time", "agent"] {
             assert!(!ui.hints().contains(name), "{name}: {}", ui.hints());
         }
         assert!(ui.hints().contains("Comment"), "{}", ui.hints());
@@ -155,15 +156,7 @@ fn a_right_click_does_not_offer_it() {
     for mut ui in [board(), backlog()] {
         ui.right_click("shop/pay#155");
         assert_shows(&ui, &["shop/pay#155", "Comment", "Check if it's ready"]);
-        for name in [
-            "Edit",
-            "Log time",
-            "agent",
-            "Rewrite",
-            "Move to a sprint",
-            "(b)",
-            ":improve",
-        ] {
+        for name in ["Edit", "Log time", "agent", "Rewrite", ":improve"] {
             assert!(!ui.text().contains(name), "{name}\n{}", ui.text());
         }
     }
@@ -253,22 +246,106 @@ fn a_board_with_no_other_column_names_github() {
 /// Without sprints, the first column is the backlog.
 #[test]
 fn an_issue_leaves_a_backlog_that_is_a_column() {
-    let mut ui = open(":backlog", on_github(kanban(BoardKind::BacklogColumn)));
-    ui.size = (100, 40);
-    go_to(&mut ui, "shop/pay#160");
-    assert!(ui.hints().contains("b Board or backlog"), "{}", ui.hints());
-    let to_do = status("To Do").id.0;
-    let sent = ui.keys("b");
-    assert_eq!(sent_to(&sent), Some(("shop/pay#160", &*to_do)));
+    let data = on_github(kanban(BoardKind::BacklogColumn));
+    for data in [without_project(data.clone()), data] {
+        let mut ui = open(":backlog", data);
+        ui.size = (100, 40);
+        go_to(&mut ui, "shop/pay#160");
+        assert!(ui.hints().contains("b Board or backlog"), "{}", ui.hints());
+        let to_do = status("To Do").id.0;
+        let sent = ui.keys("b");
+        assert_eq!(sent_to(&sent), Some(("shop/pay#160", &*to_do)));
 
-    ui.keys("M");
-    says(&ui, "This board has no sprints. Use b for its backlog.");
+        ui.keys("M");
+        says(&ui, "This board has no sprints. Use b for its backlog.");
+    }
+}
+
+/// The order that this issue shall get: the one that comes after it then.
+fn ranked(sent: &[Effect]) -> Option<(&str, Option<&str>)> {
+    match sent {
+        [
+            Effect::Send(ToEngine::Act {
+                action: Action::Rank { key, before },
+                ..
+            }),
+        ] => Some((&key.0, before.as_ref().map(|key| &*key.0))),
+        _ => None,
+    }
+}
+
+/// The issues that shall get this sprint.
+fn planned(sent: &[Effect]) -> Option<(Vec<&str>, Option<u64>)> {
+    match sent {
+        [
+            Effect::Send(ToEngine::Act {
+                action: Action::SetSprint { keys, sprint, .. },
+                ..
+            }),
+        ] => Some((keys.iter().map(|key| &*key.0).collect(), *sprint)),
+        _ => None,
+    }
 }
 
 #[test]
-fn an_issue_can_not_be_dragged_in_the_backlog() {
-    for onto in ["shop/pay#142", "Sprint 43  2"] {
+fn an_issue_of_a_project_gets_another_place_and_sprint() {
+    let key = "shop/pay#157";
+    for keys in ["J", "K"] {
         let mut ui = backlog();
+        go_to(&mut ui, key);
+        assert!(ui.hints().contains("Rank"), "{}", ui.hints());
+        let sent = ui.keys(keys);
+        assert_eq!(ranked(&sent).map(|it| it.0), Some(key), "{}", ui.text());
+    }
+    let mut ui = backlog();
+    go_to(&mut ui, key);
+    let sent = ui.keys("b");
+    let (issues, _) = planned(&sent).expect("another sprint");
+    assert_eq!(issues, [key]);
+
+    let mut ui = backlog();
+    let to = carry(&mut ui, key, "shop/pay#142");
+    let sent = ui.mouse(UP, to);
+    assert!(
+        ranked(&sent).is_some() || planned(&sent).is_some(),
+        "{sent:?}"
+    );
+
+    let mut ui = backlog();
+    ui.right_click(key);
+    assert_shows(&ui, &["(b)"]);
+}
+
+/// GitHub has neither for them.
+#[test]
+fn issues_without_a_project_have_no_order_and_no_sprints() {
+    for screen in [":board", ":backlog"] {
+        let open = || {
+            let mut ui = open(screen, without_project(on_github(real_snapshot())));
+            ui.size = (100, 230);
+            ui
+        };
+        for key in ["J", "K", "M", "b"] {
+            let mut ui = open();
+            assert_eq!(ui.keys(key), [], "{key}");
+            says(&ui, NO_PLAN);
+        }
+        let ui = open();
+        for name in ["Rank", "sprint"] {
+            assert!(!ui.hints().contains(name), "{name}: {}", ui.hints());
+        }
+        let mut ui = open();
+        ui.key(KeyCode::Char(' '));
+        let lines = ui.lines();
+        for name in ["Rank up", "Rank down", "Toggle sprint", "Move to a sprint"] {
+            let is_line = |line: &&String| line.trim().starts_with(name);
+            let line = lines.iter().find(is_line).expect("a line");
+            assert!(line.contains("only in a Project"), "{line}");
+        }
+    }
+    for onto in ["shop/pay#142", "Sprint 43  2"] {
+        let mut ui = open(":backlog", without_project(on_github(real_snapshot())));
+        ui.size = (100, 30);
         let to = carry(&mut ui, "shop/pay#155", onto);
         assert_eq!(ui.mouse(UP, to), [], "{onto}");
         says(&ui, NO_PLAN);
@@ -282,7 +359,13 @@ fn no_other_key_changes_an_issue() {
         for key in ('a'..='z').chain('A'..='Z') {
             let mut ui = open();
             let sent = ui.keys(&key.to_string());
-            if matches!(key, 'H' | 'L') && sent_to(&sent).is_some() {
+            let is_known = match key {
+                'H' | 'L' => sent_to(&sent).is_some(),
+                'J' | 'K' => ranked(&sent).is_some(),
+                'b' => planned(&sent).is_some(),
+                _ => false,
+            };
+            if is_known {
                 continue;
             }
             let changes = sent.iter().filter(|effect| {
@@ -298,16 +381,247 @@ fn no_other_key_changes_an_issue() {
     }
 }
 
-#[test]
-fn an_issue_stays_when_its_pull_request_goes_to_the_team() {
-    let data = on_github(snapshot());
-    let mut prs = data.prs.iter();
+/// The number of a draft whose issue is sure.
+fn draft_of_issue(data: &Snapshot) -> &Pr {
     let of_issue = |pr: &&Pr| pr.draft && pr.story.is_some() && pr.link.is_sure();
-    let number = prs.find(of_issue).expect("a draft").id.number;
+    data.prs.iter().find(of_issue).expect("a draft")
+}
+
+#[test]
+fn an_issue_goes_to_the_team_with_its_pull_request() {
+    let data = on_github(snapshot());
+    let draft = draft_of_issue(&data);
+    let (number, key) = (draft.id.number, draft.story.clone().expect("an issue"));
+    let trip = ReviewTrip {
+        key: key.clone(),
+        account: data.account.clone(),
+        from: status("In progress"),
+        to: status("In review"),
+        column: Some("In review".into()),
+    };
     let mut ui = detail(data, pr(number));
     ui.keys("p");
-    says(&ui, NO_REVIEW);
+    says(&ui, &format!("GitHub is asked where {key} goes."));
+    assert_eq!(ui.ctrl('s'), []);
+    says(&ui, "Wait until GitHub says where the story goes");
+
+    let (ask, at) = ui.looks_for(now()).expect("a question");
+    let repo = pr_id(number).repo;
+    assert_eq!(
+        at,
+        Subject::ToReview {
+            story: key.clone(),
+            repo
+        }
+    );
+    let to = Content::ToReview(ToReview::Goes(Box::new(trip)));
+    let answer = Ok(Box::new(to));
+    ui.app.on_message(ToUi::Look { ask, at, answer });
+
+    says(
+        &ui,
+        &format!("{key} moves from \"In progress\" to \"In review\"."),
+    );
+    says(&ui, "Move to review");
+}
+
+/// The form for the draft of an issue, after GitHub has said where the issue goes. The pull
+/// request also closes these.
+fn to_the_team(mut data: Snapshot, also: &[StoryKey], say: impl Fn(ReviewTrip) -> ToReview) -> Ui {
+    let draft = draft_of_issue(&data);
+    let (number, key) = (draft.id.number, draft.story.clone().expect("an issue"));
+    for pr in &mut data.prs {
+        if pr.id.number == number {
+            pr.also = also.to_vec();
+        }
+    }
+    let trip = ReviewTrip {
+        key,
+        account: data.account.clone(),
+        from: status("In progress"),
+        to: status("In review"),
+        column: Some("In review".into()),
+    };
+    let mut ui = detail(data, pr(number));
+    ui.size = (160, 45);
+    ui.keys("p");
+    let (ask, at) = ui.looks_for(now()).expect("a question");
+    let answer = Ok(Box::new(Content::ToReview(say(trip))));
+    ui.app.on_message(ToUi::Look { ask, at, answer });
+    ui
+}
+
+/// The same board, but with the columns of a Project.
+fn with_columns_of_project(mut data: Snapshot) -> Snapshot {
+    for column in &mut data.columns {
+        for id in &mut column.statuses {
+            *id = id.on_project();
+        }
+    }
+    for story in &mut data.stories {
+        story.status.id = story.status.id.on_project();
+    }
+    data
+}
+
+/// Issues other than that of the draft, which aren't done.
+fn others(data: &Snapshot) -> Vec<StoryKey> {
+    let own = draft_of_issue(data).story.clone();
+    let others = data.stories.iter().filter(|story| !is_done(data, story));
+    let others = others.map(|story| story.key.clone());
+    others.filter(|key| Some(key) != own.as_ref()).collect()
+}
+
+fn goes(trip: ReviewTrip) -> ToReview {
+    ToReview::Goes(Box::new(trip))
+}
+
+/// Only the first one goes to the review.
+#[test]
+fn the_form_names_the_other_issues_of_the_pull_request() {
+    let data = with_columns_of_project(on_github(snapshot()));
+    let others = others(&data);
+    let (one, two) = (&others[0], &others[1]);
+    let done = data.stories.iter().find(|story| is_done(&data, story));
+    let done = done.expect("one that is done").key.clone();
+    let hidden = StoryKey("shop/pay#99999".into());
+
+    let ui = to_the_team(data.clone(), slice::from_ref(one), goes);
+    let left = "stays where it is. If it should go too, move it on the board.";
+    says(&ui, &format!("{one} {left}"));
+
+    let ui = to_the_team(data.clone(), &[one.clone(), two.clone()], goes);
+    let left = "stay where they are. If they should go too, move them on the board.";
+    says(&ui, &format!("{one} and {two} {left}"));
+
+    let ui = to_the_team(data.clone(), &[done, hidden], goes);
+    assert!(!ui.shows("where they are"), "{}", ui.text());
+    assert!(!ui.shows("where it is"), "{}", ui.text());
+
+    let there = |trip: ReviewTrip| ToReview::There {
+        key: trip.key,
+        status: "In review".into(),
+    };
+    let ui = to_the_team(data, slice::from_ref(one), there);
+    assert!(!ui.shows("where it is"), "{}", ui.text());
+}
+
+/// One that waits for its review already needs no move.
+#[test]
+fn an_issue_that_is_there_already_is_not_named() {
+    let data = with_columns_of_project(on_github(snapshot()));
+    let one = others(&data)[0].clone();
+    let mut stories = data.stories.iter();
+    let there = stories.find(|story| story.key == one).expect("an issue");
+    let there = there.status.clone();
+    let ui = to_the_team(data, &[one], |trip| {
+        goes(ReviewTrip {
+            to: there.clone(),
+            ..trip
+        })
+    });
+    assert!(!ui.shows("where it is"), "{}", ui.text());
+}
+
+/// The board joins the statuses of two owners in one column if their names are the same.
+#[test]
+fn an_issue_of_another_owner_counts_by_its_column() {
+    let mut data = on_github(snapshot());
+    let one = others(&data)[0].clone();
+    let [ours, theirs] = ["S4", "T4"].map(|id| StatusId(id.into()));
+    let last = data.columns.len() - 1;
+    let mut column = data.columns[last].clone();
+    column.name = "In review".into();
+    column.statuses = vec![ours.clone(), theirs.clone()];
+    data.columns.insert(last, column);
+    let to_ours = |trip: ReviewTrip| {
+        let mut to = trip.to.clone();
+        to.id = ours.clone();
+        goes(ReviewTrip { to, ..trip })
+    };
+    let ui = to_the_team(data.clone(), slice::from_ref(&one), to_ours);
+    says(&ui, &format!("cruisectl leaves {one} where it is."));
+
+    let mut stories = data.stories.iter_mut();
+    let there = stories.find(|story| story.key == one).expect("an issue");
+    there.status.id = theirs;
+    let ui = to_the_team(data, &[one], to_ours);
+    assert!(!ui.shows("where it is"), "{}", ui.text());
+}
+
+/// GitHub moves a linked issue once its draft is ready, but not on a Project with a field of
+/// its own.
+#[test]
+fn no_word_promises_what_github_may_change() {
+    let data = on_github(snapshot());
+    let key = draft_of_issue(&data).story.clone().expect("an issue");
+    let stays = |trip: ReviewTrip| ToReview::Stays {
+        key: trip.key,
+        why: "Nobody knows where it goes.".into(),
+    };
+    let may = "GitHub may move it by itself.";
+    let still = "Nobody knows where it goes. GitHub may still move it by itself.";
+
+    let mut ui = to_the_team(data.clone(), &[], goes);
+    ui.click("Leave it");
+    says(&ui, &format!("cruisectl leaves {key} where it is. {may}"));
+    says(&to_the_team(data.clone(), &[], stays), still);
+    let two = others(&data)[..2].to_vec();
+    let ui = to_the_team(data.clone(), &two, goes);
+    says(&ui, "GitHub may move them by itself.");
+    let mut unseen = data.clone();
+    unseen.stories.retain(|story| story.key != key);
+    let number = draft_of_issue(&unseen).id.number;
+    let mut ui = detail(unseen, pr(number));
+    ui.size = (160, 45);
+    ui.keys("p");
+    says(&ui, "GitHub may still move it by itself.");
+
+    // GitHub has done it by then, if it does it at all.
+    let mut ready = data.clone();
+    let number = draft_of_issue(&ready).id.number;
+    ready.prs.retain(|pr| pr.id.number == number);
+    ready.prs[0].draft = false;
+    let mut ui = detail(ready, pr(number));
+    ui.keys("p");
+    ui.click("Leave it");
+    says(&ui, &format!("{key} stays where it is."));
+
+    let data = with_columns_of_project(data);
+    let mut ui = to_the_team(data.clone(), &[], goes);
+    ui.click("Leave it");
+    says(&ui, &format!("{key} stays where it is."));
+    assert!(!ui.shows("by itself"), "{}", ui.text());
+    let ui = to_the_team(data, &[], stays);
+    assert!(!ui.shows("by itself"), "{}", ui.text());
+}
+
+/// Other issues of the board can have statuses, so only GitHub's answer tells it.
+#[test]
+fn an_issue_that_can_only_be_open_or_closed_stays_without_a_question() {
+    let data = on_github(snapshot());
+    let ui = to_the_team(data, &[], |trip| ToReview::OnlyOpenOrClosed(trip.key));
+    says(&ui, "so it stays as it is.");
     assert!(!ui.shows("Move to review"), "{}", ui.text());
+    assert!(!ui.shows("by itself"), "{}", ui.text());
+    assert!(!ui.shows("review_column"), "{}", ui.text());
+}
+
+/// An issue that is only open or closed can't wait for a review.
+#[test]
+fn without_statuses_the_form_says_nothing_about_the_issue() {
+    let data = Snapshot {
+        board: BoardKind::Columns,
+        ..on_github(snapshot())
+    };
+    let draft = draft_of_issue(&data);
+    let (number, key) = (draft.id.number, draft.story.clone().expect("an issue"));
+    let mut ui = detail(data, pr(number));
+    ui.keys("p");
+    says(&ui, "to the team");
+    assert!(!ui.shows("Move to review"), "{}", ui.text());
+    assert!(!ui.shows(&format!("where {key} goes")), "{}", ui.text());
+    assert!(!ui.shows("so the story stays"), "{}", ui.text());
 }
 
 #[test]
@@ -323,6 +637,7 @@ fn the_details_show_what_only_an_issue_has() {
         labels: vec!["bug".into(), "good first issue".into()],
         milestone: Some("Spring".into()),
         also_assigned: vec![jonas],
+        is_closed: false,
     }));
     let mut ui = open(":backlog", data);
     ui.size = (100, 40);
@@ -344,6 +659,36 @@ fn the_details_show_what_only_an_issue_has() {
     for label in ["Labels", "Milestone", "Also assigned"] {
         assert!(!plain.shows(label), "{}", plain.text());
     }
+}
+
+/// The page is the only place for it in the column that is the backlog, which has no cards.
+#[test]
+fn the_details_say_that_an_issue_is_closed_in_any_column_but_the_last() {
+    let status_of = |name: &str, board, is_closed| {
+        let mut data = on_github(real_snapshot());
+        data.board = board;
+        for story in &mut data.stories {
+            story.on_github = Some(Box::new(IssueParts {
+                is_closed,
+                ..IssueParts::default()
+            }));
+        }
+        let mut ui = open(":backlog", data);
+        ui.size = (120, 40);
+        go_to(&mut ui, name);
+        ui.key(ENTER);
+        ui.keys("1");
+        let lines = ui.lines();
+        let mut rows = lines.iter().filter_map(|line| line.split_once("Status "));
+        let row = rows.next().map(|(_, rest)| rest.trim().to_string());
+        row.unwrap_or_else(|| panic!("no status: {}", ui.text()))
+    };
+    let (sprints, column) = (BoardKind::Sprints, BoardKind::BacklogColumn);
+    let first = "shop/pay#155";
+    assert_eq!(status_of(first, sprints, true), "To Do, closed on GitHub");
+    assert_eq!(status_of(first, column, true), "To Do, closed on GitHub");
+    assert_eq!(status_of(first, column, false), "To Do");
+    assert_eq!(status_of("shop/pay#130", sprints, true), "Released");
 }
 
 /// These keys do something else there, which works with issues too.
@@ -384,10 +729,6 @@ fn the_menu_says_why_it_is_not_possible() {
         lines.any(|line| line.trim().starts_with(name) && line.contains(why))
     };
     let on_github = [
-        "Rank up",
-        "Rank down",
-        "Toggle sprint",
-        "Move to a sprint",
         "Edit a story or code",
         "Let an AI rewrite the story",
         "Write a new story",
@@ -466,4 +807,94 @@ fn the_help_speaks_of_github() {
     ui.command(":help");
     says(&ui, "Show what isn't on GitHub yet");
     assert!(!ui.text().contains("Jira"), "{}", ui.text());
+}
+
+/// A Project whose issues are all in the backlog.
+fn none_in_a_sprint() -> Snapshot {
+    let mut data = on_github(real_snapshot());
+    for story in &mut data.stories {
+        story.sprint = None;
+    }
+    data
+}
+
+/// GitHub has breaks between sprints, and only its own page can change them.
+#[test]
+fn between_two_sprints_nobody_is_sent_to_a_command_that_does_not_work() {
+    let mut data = none_in_a_sprint();
+    for sprint in &mut data.sprints {
+        sprint.active = false;
+    }
+    // My work only says it if it has nothing to list.
+    let mut idle = without_data(data.clone());
+    idle.stories = data.stories.clone();
+    for story in &mut idle.stories {
+        story.assignee = None;
+    }
+    for (screen, data) in [(":board", data.clone()), (":work", idle)] {
+        let ui = open(screen, data);
+        says(
+            &ui,
+            "No sprint of the Project runs today. Its issues are in :backlog.",
+        );
+        assert!(!ui.shows(":sprint"), "{}", ui.text());
+    }
+    let mut ui = open(":backlog", data.clone());
+    go_to(&mut ui, "shop/pay#157");
+    assert_eq!(ui.keys("b"), []);
+    let why = "No sprint runs today. GitHub has them in the settings of the Project.";
+    says(&ui, why);
+
+    data.sprints.clear();
+    let mut ui = open(":backlog", data);
+    go_to(&mut ui, "shop/pay#157");
+    assert_eq!(ui.keys("M"), []);
+    says(&ui, "There is no other sprint. Add one on GitHub, in the");
+}
+
+/// Such as right after it began.
+#[test]
+fn a_board_whose_sprint_is_empty_says_where_the_issues_are() {
+    let mut data = none_in_a_sprint();
+    data.problems.clear();
+    let name = data.sprints.iter().find(|sprint| sprint.active);
+    let name = name.expect("an active one").name.clone();
+    let line = format!("{name} is empty. Everything else is in :backlog.");
+    says(&open(":board", data.clone()), &line);
+
+    // Perhaps it has issues that weren't read. Some problems stay, such as a draft.
+    let mut in_trouble = data.clone();
+    in_trouble.problems = vec!["shop/7 has a draft, which isn't shown.".into()];
+    let ui = open(":board", in_trouble.clone());
+    let line = format!("Nothing to show of {name}. Everything else is in :backlog.");
+    says(&ui, &line);
+    assert!(!ui.shows("is empty"), "{}", ui.text());
+
+    // The board has no column for this one.
+    let mut hidden = data.clone();
+    hidden.stories[0].sprint = data.sprints.iter().find(|it| it.active).map(|it| it.id);
+    hidden.stories[0].status.id = StatusId("elsewhere".into());
+    let ui = open(":board", hidden);
+    assert!(!ui.shows("is empty"), "{}", ui.text());
+
+    // The backlog has none either.
+    let mut nothing = data.clone();
+    nothing.stories.clear();
+    let ui = open(":board", nothing);
+    assert!(!ui.shows(":backlog"), "{}", ui.text());
+
+    let mut strange = data.clone();
+    for sprint in &mut strange.sprints {
+        sprint.name = "Sprint\n42".into();
+    }
+    says(&open(":board", strange), "Sprint 42 is empty.");
+
+    let mut other = data.sprints[0].clone();
+    (other.id, other.active) = (999, true);
+    data.sprints.push(other);
+    let line = "Each active sprint is empty. Everything else is in :backlog.";
+    says(&open(":board", data.clone()), line);
+    data.problems = in_trouble.problems;
+    let line = "Nothing to show of the active sprints. Everything else is in :backlog.";
+    says(&open(":board", data), line);
 }

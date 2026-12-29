@@ -198,16 +198,17 @@ impl Words {
     /// What the writer says about the comments.
     pub(super) async fn read_fix(
         &self,
-        work: &Work,
+        saved: &SavedWork,
         given: Option<&Given>,
         answer: &Value,
     ) -> Reading {
+        let work = &saved.work;
         let Some(given) = given else {
             return no_answer("nobody knows what the agent was asked");
         };
         if let Some(why) = cannot(answer) {
             return if given.is_about_words() {
-                Reading::NoWords(given.words.clone(), Some(why))
+                Reading::NoWords(given.words.clone(), Some(why), None)
             } else {
                 Reading::GaveUp(why)
             };
@@ -247,13 +248,13 @@ impl Words {
         let note = head.and_then(|head| known.claims_note(head, &given.asked, &built.answers));
         built.notes.extend(note);
         let new_words = if given.is_about_words() {
-            match self.new_words(work, answer).await {
-                Ok(new) if is_worth_a_review(&given.words, &built, new.is_some()) => Some(new),
-                Ok(_) => {
+            match self.new_words(saved, answer).await {
+                Ok(new) if is_worth_a_review(&given.words, &built, new.arrive) => Some(new.note),
+                Ok(new) => {
                     let reasons = read.against_user.into_iter().map(|one| one.reason);
                     let reasons = reasons.collect::<Vec<_>>().join(" ");
                     let says = Some(reasons).filter(|reasons| !reasons.is_empty());
-                    return Reading::NoWords(given.words.clone(), says);
+                    return Reading::NoWords(given.words.clone(), says, new.note);
                 }
                 Err(failure) => return Reading::Failed(failure),
             }
@@ -320,7 +321,7 @@ impl Words {
     }
 }
 
-pub(super) fn task(order: &Order, undo: &Undo) -> String {
+pub(super) fn task(order: &Order, undo: &Undo, hides_key: bool) -> String {
     let undo = undo.words();
     let task = if order.is_left_over {
         format!("{LEFT_OVER}\n\n{NO_ANSWERS}")
@@ -333,7 +334,7 @@ pub(super) fn task(order: &Order, undo: &Undo) -> String {
     let rules = if order.given.is_about_words() {
         String::new()
     } else {
-        format!("{RULES}\n\n")
+        format!("{RULES}{}\n\n", saying::keyless(hides_key))
     };
     format!(
         "{task}\n\n{rules}{}{}\n\n{CANNOT}{undo}",

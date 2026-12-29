@@ -5,6 +5,8 @@ use std::ops::ControlFlow;
 
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
+use crate::columns::is_printable_ascii;
+
 /// The flags of England, Scotland and Wales: a black flag, the region in tag
 /// characters and the end tag. These are all that Unicode recommends. Any other
 /// tags could hide a text.
@@ -34,6 +36,9 @@ enum Fate {
 /// The text in one line, without anything that could control the terminal or
 /// hide and reorder what is shown.
 pub fn clean(text: &str) -> String {
+    if is_printable_ascii(text) {
+        return text.into();
+    }
     let text = text.replace("\r\n", "\n");
     let mut out = String::with_capacity(text.len());
     each(&text, |part, fate| match fate {
@@ -84,7 +89,7 @@ pub fn clean_start(text: &str, chars: usize) -> String {
     let mut out = String::new();
     let mut count = 0;
     let mut is_return = false;
-    each_until(text, None, |part, fate| {
+    each_until(text, stays_away, |part, fate| {
         // Both together are one line break.
         let is_second = is_return && part == "\n";
         is_return = part == "\r";
@@ -165,14 +170,18 @@ pub fn clean_draft(text: &str) -> String {
 /// so that a user can judge it. Tabs and line breaks stay.
 pub fn show_hidden(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
-    each_until(text, NAMED, |part, fate| {
-        if fate == Fate::Stay || matches!(part, "\t" | "\n" | "\r") {
-            out.push_str(part);
-        } else {
-            push_names(&mut out, part);
-        }
-        ControlFlow::Continue(())
-    });
+    each_until(
+        text,
+        |_| NAMED,
+        |part, fate| {
+            if fate == Fate::Stay || matches!(part, "\t" | "\n" | "\r") {
+                out.push_str(part);
+            } else {
+                push_names(&mut out, part);
+            }
+            ControlFlow::Continue(())
+        },
+    );
     out
 }
 
@@ -183,23 +192,72 @@ pub fn show_hidden(text: &str) -> String {
 pub fn name_hidden(line: &str, chars: usize) -> Option<String> {
     let mut out = String::new();
     let (mut count, mut has_hidden) = (0, false);
-    each_until(line, NAMED, |part, fate| {
-        let stays = (fate == Fate::Stay && !part.contains(is_odd_space)) || part == "\t";
-        has_hidden |= !stays;
-        if count < chars {
-            let start = out.len();
-            if stays {
-                out.push_str(part);
-            } else {
-                push_names(&mut out, part);
+    each_until(
+        line,
+        |_| NAMED,
+        |part, fate| {
+            let stays = (fate == Fate::Stay && !part.contains(is_odd_space)) || part == "\t";
+            has_hidden |= !stays;
+            if count < chars {
+                let start = out.len();
+                if stays {
+                    out.push_str(part);
+                } else {
+                    push_names(&mut out, part);
+                }
+                count += out[start..].chars().count();
+            } else if has_hidden {
+                return ControlFlow::Break(());
             }
-            count += out[start..].chars().count();
-        } else if has_hidden {
-            return ControlFlow::Break(());
+            ControlFlow::Continue(())
+        },
+    );
+    has_hidden.then_some(out)
+}
+
+/// The same for a line of a comment, where only what can mislead has a name: many texts have
+/// other hidden characters, which do no harm there. Where `is_code` says so, all have one.
+pub fn name_misleading(line: &str, is_code: impl Fn(usize) -> bool) -> Option<String> {
+    let mut out = String::with_capacity(line.len());
+    let mut has_names = false;
+    let mut start = 0;
+    let instead = |at: usize| NAMED.filter(|_| is_code(at) || misleads(line, at));
+    each_until(line, instead, |part, fate| {
+        let at = start;
+        start += part.len();
+        let is_hidden = match fate {
+            Fate::Go => instead(at).is_some(),
+            Fate::Stay => part.contains(is_odd_space) && is_code(at),
+            Fate::Space => part != "\t" && is_code(at),
+        };
+        has_names |= is_hidden;
+        match fate {
+            _ if is_hidden => push_names(&mut out, part),
+            Fate::Space if part != "\t" => out.push(' '),
+            Fate::Stay | Fate::Space => out.push_str(part),
+            Fate::Go => {}
         }
         ControlFlow::Continue(())
     });
-    has_hidden.then_some(out)
+    has_names.then_some(out)
+}
+
+/// Whether the hidden character here can make a text look different from what it is, or hide
+/// a text of its own: codes for the terminal, those that turn the direction, letters that
+/// nobody sees, and more than one choice of a look in a row. The marks for the direction of
+/// Hebrew and Arabic texts are left out, since these are full of them.
+fn misleads(line: &str, at: usize) -> bool {
+    let is_look = |c: char| matches!(c, '\u{fe00}'..='\u{fe0f}' | '\u{e0100}'..='\u{e01ef}');
+    let mut after = line[at..].chars();
+    match after.next() {
+        Some(c) if is_look(c) => after.next().is_some_and(is_look) || line[..at].ends_with(is_look),
+        Some(c) => {
+            c.is_control()
+                || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+                || matches!(c, '\u{e0000}'..='\u{e007f}')
+        }
+        None => false,
+    }
 }
 
 /// Whether it looks like a space and is none. Also between the words of French and Japanese
@@ -243,20 +301,25 @@ pub fn can_stay(c: char) -> bool {
 }
 
 fn each(text: &str, mut take: impl FnMut(&str, Fate)) {
-    each_until(text, None, |part, fate| {
+    each_until(text, stays_away, |part, fate| {
         take(part, fate);
         ControlFlow::Continue(())
     });
+}
+
+/// Nothing stands there instead of what goes.
+fn stays_away(_: usize) -> Option<char> {
+    None
 }
 
 /// The end of a name, which stands there instead of what goes.
 const NAMED: Option<char> = Some('>');
 
 /// Ends early if `take` breaks. `instead` is the last character of what `take` puts where
-/// something goes, since the next one depends on it.
+/// something goes, by its place, since the next one depends on it.
 fn each_until(
     text: &str,
-    instead: Option<char>,
+    instead: impl Fn(usize) -> Option<char>,
     mut take: impl FnMut(&str, Fate) -> ControlFlow<()>,
 ) {
     let mut rest = text;
@@ -272,7 +335,7 @@ fn each_until(
             return;
         }
         before = match fate {
-            Fate::Go => instead.or(before),
+            Fate::Go => instead(text.len() - rest.len()).or(before),
             Fate::Stay | Fate::Space => Some(c),
         };
         rest = after;

@@ -231,6 +231,11 @@ pub trait GitHub: Send + Sync {
         Err(PortError::Refused("This is not available here.".into()))
     }
 
+    /// Where its pages are, such as `https://github.com`. `None` if nobody knows.
+    fn site(&self) -> Option<String> {
+        None
+    }
+
     /// The user logged in or out, or changed the settings, so the next call needs
     /// the login that is there now.
     fn login_changed(&self) {}
@@ -255,6 +260,12 @@ pub trait GitHub: Send + Sync {
     /// this moment. 0 if the size doesn't matter. This can block just as long.
     fn most_lines(&self, _repo: &str) -> Result<Option<u32>, PortError> {
         Ok(None)
+    }
+
+    /// Whether nobody may read the keys of stories in this repo, as the settings say at this
+    /// moment. This can block just as long.
+    fn hides_key(&self, _repo: &str) -> Result<bool, PortError> {
+        Ok(false)
     }
 }
 

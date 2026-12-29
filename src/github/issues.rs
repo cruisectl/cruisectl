@@ -1,8 +1,8 @@
 //! Issues of GitHub as stories, for boards without Jira.
 //!
-//! They can be read, commented on and moved to another column. A Project can give them columns, sprints,
-//! estimates and an order. Without one, GitHub has no sprints and no order that somebody
-//! chose, so the newest issue comes first.
+//! They can be read, commented on and moved to another column. A Project can give them
+//! columns, sprints, estimates and an order. Without one, GitHub has no sprints and no order
+//! that somebody chose, so the newest issue comes first.
 
 mod list;
 mod look;
@@ -21,17 +21,18 @@ use tokio::sync::Mutex;
 
 use self::list::Lists;
 use self::look::{Given, Look, about};
-use self::project::{Plan, Project};
+use self::moves::ways;
+use self::project::{Plan, Project, order};
 use self::status::Preview;
 use super::answer::Missing;
 use super::client::Client;
 use super::error::Failed;
 use super::reader::{Hands, Reader};
 use crate::domain::report::Facts;
-use crate::domain::{IssueGap, PostKind, Status, StoryDetails, StoryKey};
+use crate::domain::{IssueGap, PostKind, StoryDetails, StoryKey};
 use crate::ports::{
     Ask, Fetched, Jira, LostPost, NewPost, NotPosted, OpenPost, PortError, Posted, RankMove,
-    Refusal, SprintMove, StatusMove, Unplanned,
+    Refusal, SprintMove, StatusMove, StoryMoved, StoryWays, Unplanned,
 };
 
 const NO_ACTIVITY: &str = "cruisectl can't read yet what you did in your issues. Look at them on \
@@ -103,6 +104,15 @@ impl Issues {
         project.check().await
     }
 
+    /// What has the order and the sprints, if there is anything.
+    fn to_plan<'a>(&'a self, on: &'a Reader) -> Option<Project<'a>> {
+        Some(Project {
+            on,
+            preview: &self.preview,
+            name: self.project.as_ref()?,
+        })
+    }
+
     fn reader(&self) -> Reader {
         Reader::new(self.client.clone())
     }
@@ -163,17 +173,28 @@ impl Jira for Issues {
         Err(PortError::Refused(NO_ACTIVITY.into()))
     }
 
-    async fn move_story(&self, change: &StatusMove) -> Result<Status, PortError> {
+    async fn move_story(&self, change: &StatusMove) -> Result<StoryMoved, PortError> {
         let hands = Hands::new(&self.client, &self.client.me().id);
         moves::make(&hands, &self.preview, self.project.as_deref(), change).await
     }
 
-    async fn rank(&self, _: &RankMove) -> Result<(), PortError> {
-        Err(no_plan())
+    async fn story_ways(&self, key: &StoryKey) -> Result<StoryWays, PortError> {
+        let reader = self.reader().for_user();
+        Ok(ways::read(&reader, &self.preview, self.project.as_deref(), key).await?)
     }
 
-    async fn set_sprint(&self, _: &SprintMove) -> Result<Vec<Refusal>, Unplanned> {
-        Err(no_plan().into())
+    async fn rank(&self, change: &RankMove) -> Result<(), PortError> {
+        let hands = Hands::new(&self.client, &self.client.me().id);
+        let reader = hands.reader();
+        let project = self.to_plan(&reader).ok_or_else(no_plan)?;
+        order::rank(&hands, &project, change).await
+    }
+
+    async fn set_sprint(&self, change: &SprintMove) -> Result<Vec<Refusal>, Unplanned> {
+        let hands = Hands::new(&self.client, &self.client.me().id);
+        let reader = hands.reader();
+        let project = self.to_plan(&reader).ok_or_else(no_plan)?;
+        order::set_sprint(&hands, &project, change).await
     }
 
     async fn open_post(&self, key: &StoryKey, kind: &PostKind) -> Result<OpenPost, PortError> {

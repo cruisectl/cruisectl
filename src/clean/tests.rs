@@ -219,3 +219,59 @@ fn what_stands_behind_a_name_is_named_too() {
         assert_eq!(clean(&show_hidden(line)), show_hidden(line));
     }
 }
+
+#[test]
+fn only_what_can_mislead_has_a_name_in_a_comment() {
+    let named = |text: &str| name_misleading(text, |_| false);
+    for (text, expected) in [
+        ("a\u{202e}b\u{2066}c\u{2069}", "a<U+202E>b<U+2066>c<U+2069>"),
+        ("\u{1b}[31ma\u{7}\u{9b}m", "<U+001B>[31ma<U+0007><U+009B>m"),
+        // Letters that nobody sees, and looks that can hold a text.
+        ("a\u{e0041}\u{e0001}", "a<U+E0041><U+E0001>"),
+        ("a\u{fe01}\u{e0101}\u{fe0f}", "a<U+FE01><U+E0101><U+FE0F>"),
+        // The others go.
+        (
+            "\u{7}@\u{200b}lena\u{ad} \u{200f}a\u{fe01}",
+            "<U+0007>@lena a",
+        ),
+        ("\u{7}a\tb\u{2028}c\rd\u{a0}e", "<U+0007>a\tb c d\u{a0}e"),
+        // What stays depends on what stands before it then.
+        ("\u{7}👩\u{200b}\u{200d}💻", "<U+0007>👩\u{200d}💻"),
+    ] {
+        assert_eq!(named(text).as_deref(), Some(expected), "{text:?}");
+        let shown = clean(expected).replace(' ', "");
+        assert_eq!(shown, expected.replace([' ', '\t'], ""), "{text:?}");
+    }
+    for text in [
+        "a\u{200b}b\u{fe01}",
+        "👩\u{200d}💻 ❤️",
+        "می\u{200c}خواهم",
+        FLAGS[0],
+        "<U+202E>",
+        "a\u{a0}b",
+    ] {
+        assert_eq!(named(text), None, "{text:?}");
+    }
+}
+
+#[test]
+fn every_hidden_character_has_a_name_in_the_code_of_a_comment() {
+    let text = "\u{200b}a\u{200b}b\u{a0}\tc\r\u{fe01}";
+    let named = name_misleading(text, |at| at >= 4);
+    assert_eq!(
+        named.as_deref(),
+        Some("a<U+200B>b<U+00A0>\tc<U+000D><U+FE01>")
+    );
+    assert_eq!(name_misleading("👩\u{200d}💻\ta", |_| true), None);
+}
+
+/// A text of printable ASCII takes a shorter way, and one more letter makes it take the long
+/// one.
+#[test]
+fn a_text_with_only_ascii_is_cleaned_like_any_other() {
+    for c in '\0'..='\u{7f}' {
+        for text in [format!("{c}"), format!("a{c}b"), format!("\r{c}")] {
+            assert_eq!(clean(&text) + "é", clean(&format!("{text}é")), "{text:?}");
+        }
+    }
+}

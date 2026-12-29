@@ -146,6 +146,7 @@ pub fn facts() -> Facts {
             seconds: 3900,
         }],
         unread: Vec::new(),
+        names: Vec::new(),
     }
 }
 
@@ -180,7 +181,7 @@ fn asked(ui: &mut Ui) -> Option<ReportOf> {
 
 /// Lets the engine answer the question that is due.
 #[track_caller]
-fn answer(ui: &mut Ui, answer: Result<Report, &str>) {
+pub fn answer(ui: &mut Ui, answer: Result<Report, &str>) {
     let (ask, at) = ui.looks_for(now()).expect("a question");
     let answer = answer.map(|report| Box::new(Content::Report(Box::new(report))));
     let answer = answer.map_err(Into::into);
@@ -200,7 +201,7 @@ fn without_sprints() -> Snapshot {
     }
 }
 
-fn copied(ui: &mut Ui) -> String {
+pub fn copied(ui: &mut Ui) -> String {
     match &ui.keys("y")[..] {
         [Effect::Copy(text)] => text.clone(),
         other => panic!("{other:?}\n{}", ui.text()),
@@ -208,7 +209,7 @@ fn copied(ui: &mut Ui) -> String {
 }
 
 #[track_caller]
-fn written(effects: &[Effect]) -> NewFile {
+pub fn written(effects: &[Effect]) -> NewFile {
     match effects {
         [Effect::Save(file)] => (**file).clone(),
         other => panic!("{other:?}"),
@@ -1052,7 +1053,7 @@ fn a_client_gets_no_page_of_a_repo_either() {
     assert_eq!(ui.keys("o"), [Effect::Browse(format!("{JIRA}/PAY-142"))]);
 }
 
-fn in_folder(mut ui: Ui) -> Ui {
+pub fn in_folder(mut ui: Ui) -> Ui {
     let app = std::mem::replace(&mut ui.app, App::new(KeyMap::default()));
     let folders = app.with_folders(Vec::new(), PathBuf::from("/home/alex"));
     ui.app = folders.with_folder(PathBuf::from("/home/alex/work"));

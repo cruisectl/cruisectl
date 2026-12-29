@@ -13,13 +13,14 @@ fn everything_that_was_left_as_it_is_has_its_reason() {
         "There may be more owners: 2 changed files have names that can't be read.",
         "It is a big change: at least 1240 lines in at least 31 files. Not all changed files \
          could be read. Not counted: 3 generated files with 7800 lines. In your settings, \
-         most_lines is 300 for this repo. The largest files:",
+         most_lines is 300 for this repo. In the Changes tab, :split asks an AI how to split it. \
+         The largest files:",
         "- \"src/pay.rs\": 700 lines",
         "These criteria have no proof:",
         "- \"Visa works\": nobody has seen it pass on this commit",
         "When the main branch was merged here, 2 lines of its changes may have been left out, in \
          \"a.rs\". You have kept the merge as it is.",
-        "You accepted these weakened checks:",
+        "You accepted these changes that may weaken the checks:",
         "- \"tests/pay.rs, line 12\", because: \"The old test was wrong.\"",
         "These points stay as they are:",
         "- \"Use a constant here.\", because: \"It is used only once.\"",

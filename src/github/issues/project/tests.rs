@@ -37,12 +37,12 @@ fn status(choices: &[(&str, &str)]) -> Value {
 }
 
 /// One of 14 days that started so many days ago.
-fn iteration(id: &str, title: &str, days_ago: i64) -> Value {
+pub(super) fn iteration(id: &str, title: &str, days_ago: i64) -> Value {
     let starts = today() - days_ago.days();
     json!({"id": id, "title": title, "startDate": starts, "duration": 14})
 }
 
-fn sprints(iterations: &[Value]) -> Value {
+pub(super) fn sprints(iterations: &[Value]) -> Value {
     let all = json!({"configuration": {"iterations": iterations}});
     with(field("F_sprint", "Iteration", "ITERATION"), &all)
 }
@@ -60,7 +60,7 @@ fn chosen(id: &str, name: &str) -> Value {
 }
 
 /// An issue of `shop/pay` on the Project, with the values of its fields by their names.
-fn item(mut issue: Value, values: &Value) -> Value {
+pub(super) fn item(mut issue: Value, values: &Value) -> Value {
     issue["__typename"] = "Issue".into();
     if issue["repository"].is_null() {
         issue["repository"] = json!({"nameWithOwner": "shop/pay"});
@@ -68,40 +68,49 @@ fn item(mut issue: Value, values: &Value) -> Value {
     json!({"type": "ISSUE", "content": issue, "values": values})
 }
 
-fn todo(number: u32) -> Value {
+pub(super) fn todo(number: u32) -> Value {
     item(issue(number), &json!({"Status": chosen("O1", "Todo")}))
 }
 
-fn other(kind: &str, content: &Value) -> Value {
+pub(super) fn other(kind: &str, content: &Value) -> Value {
     json!({"type": kind, "content": content, "values": {}})
 }
 
 /// What the Project has, and what goes wrong with it.
-struct Shop {
-    fields: Vec<Value>,
-    items: Vec<Value>,
-    statuses: Option<Vec<Value>>,
+pub(super) struct Shop {
+    pub fields: Vec<Value>,
+    pub items: Vec<Value>,
+    pub statuses: Option<Vec<Value>>,
     /// The answer to every question about the Project.
-    broken: Option<Reply>,
+    pub broken: Option<Reply>,
     /// The answer to a question for fields.
-    broken_fields: Option<Reply>,
+    pub broken_fields: Option<Reply>,
     /// The answer to a question for items.
-    broken_items: Option<Reply>,
+    pub broken_items: Option<Reply>,
     /// Errors as pairs of type and path.
-    errors: Vec<(&'static str, &'static str)>,
-    field_errors: Vec<(&'static str, &'static str)>,
+    pub errors: Vec<(&'static str, &'static str)>,
+    pub field_errors: Vec<(&'static str, &'static str)>,
     /// What the pages say about these fields if that is something else by now.
-    new_ids: HashMap<&'static str, Value>,
-    takes: Duration,
-    cursor: Option<&'static str>,
+    pub new_ids: HashMap<&'static str, Value>,
+    pub takes: Duration,
+    pub cursor: Option<&'static str>,
     /// There is always another page, with a new cursor.
-    is_endless: bool,
+    pub is_endless: bool,
     /// What happens after the first page.
-    then: Option<fn(&mut Shop)>,
+    pub then: Option<fn(&mut Shop)>,
     /// What GitHub says instead of the real number of items.
-    total: Option<usize>,
+    pub total: Option<usize>,
+    /// The answer to the last look at some items before a change, and errors beside it.
+    pub broken_again: Option<Reply>,
+    pub errors_again: Vec<(&'static str, &'static str)>,
     /// The answer to every question for the issues of a repo.
-    broken_repos: Option<Reply>,
+    pub broken_repos: Option<Reply>,
+    /// What GitHub doesn't change, by the names of the results: the type of the error.
+    pub refused: HashMap<&'static str, &'static str>,
+    /// The answer to every change, which isn't made then.
+    pub refusal: Option<Reply>,
+    /// What each change answers after it was made.
+    pub lost: Option<Reply>,
 }
 
 impl Default for Shop {
@@ -124,7 +133,12 @@ impl Default for Shop {
             is_endless: false,
             then: None,
             total: None,
+            broken_again: None,
+            errors_again: Vec::new(),
             broken_repos: None,
+            refused: HashMap::new(),
+            refusal: None,
+            lost: None,
         }
     }
 }
@@ -145,7 +159,7 @@ impl Shop {
         Self::answer(&owner, &self.field_errors)
     }
 
-    fn items(&self, asked: &Value) -> Reply {
+    pub fn items(&self, asked: &Value) -> Reply {
         if let Some(reply) = self.broken.as_ref().or(self.broken_items.as_ref()) {
             return reply.clone();
         }
@@ -195,51 +209,172 @@ impl Shop {
         }
         Self::answer(&json!({"projectV2": project}), &self.errors).after(self.takes)
     }
+
+    /// In which sprints some items are.
+    fn sprints_now(&self, asked: &Value) -> Reply {
+        if let Some(reply) = self.broken.as_ref().or(self.broken_again.as_ref()) {
+            return reply.clone();
+        }
+        let ids = asked["items"].as_array().expect("a list");
+        let mut errors: Vec<(&str, String)> = Vec::new();
+        let nodes = ids.iter().enumerate().map(|(at, id)| {
+            let ours = |item: &&Value| {
+                let own = item["content"]["id"].as_str();
+                own.is_some_and(|own| *id == format!("PVTI_{own}"))
+            };
+            let Some(item) = self.items.iter().find(ours) else {
+                errors.push(("NOT_FOUND", format!("nodes.{at}")));
+                return Value::Null;
+            };
+            let name = asked["sprint"].as_str().expect("a name");
+            let is_archived = item["isArchived"] == true;
+            json!({"id": id, "isArchived": is_archived, "sprint": item["values"][name]})
+        });
+        let nodes: Vec<_> = nodes.collect();
+        let mut errors: Vec<_> = errors.iter().map(|(kind, path)| (*kind, &**path)).collect();
+        errors.extend(&self.errors_again);
+        Reply::graph(&json!({"nodes": nodes}), &errors).after(self.takes)
+    }
+
+    fn position(&self, item: &Value) -> usize {
+        let id = item.as_str().and_then(|id| id.strip_prefix("PVTI_"));
+        let id = id.expect("an item");
+        let mut items = self.items.iter();
+        let at = items.position(|item| item["content"]["id"] == id);
+        at.expect("an item of this Project")
+    }
+
+    /// Right behind the other one, or to the top.
+    fn put(&mut self, item: &Value, after: &Value) {
+        let one = self.items.remove(self.position(item));
+        let to = if after.is_null() {
+            0
+        } else {
+            self.position(after) + 1
+        };
+        self.items.insert(to, one);
+    }
+
+    fn rank(&mut self, asked: &Value) -> Reply {
+        assert_eq!(asked["project"], "PVT_7");
+        if let Some(reply) = &self.refusal {
+            return reply.clone();
+        }
+        self.put(&asked["item"], &asked["after"]);
+        let made = json!({"made": {"clientMutationId": null}});
+        let answer = Reply::graph(&made, &[]).after(self.takes);
+        self.lost.clone().unwrap_or(answer)
+    }
+
+    /// Several issues get another sprint, or none, and a place.
+    fn plan(&mut self, asked: &Value) -> Reply {
+        assert_eq!(asked["project"], "PVT_7");
+        assert_eq!(asked["field"], "F_sprint");
+        if let Some(reply) = &self.refusal {
+            return reply.clone();
+        }
+        let mut of_field = self.fields.iter();
+        let field = of_field.find(|field| field["id"] == "F_sprint");
+        let all = &field.expect("a field")["configuration"]["iterations"];
+        let mut all = all.as_array().expect("a list").iter();
+        let to = all.find(|iteration| iteration["id"] == asked["sprint"]);
+        let to = to.map_or(Value::Null, within);
+        assert_eq!(to.is_null(), asked["sprint"].is_null(), "{asked}");
+        let (mut results, mut errors) = (json!({}), Vec::new());
+        for number in 0.. {
+            let item = &asked[format!("item{number}")];
+            if item.is_null() {
+                break;
+            }
+            let (set, place) = (format!("set{number}"), format!("place{number}"));
+            if let Some((name, kind)) = self.refused.get_key_value(&*set) {
+                errors.push((*kind, *name));
+                results[&set] = Value::Null;
+            } else {
+                let at = self.position(item);
+                self.items[at]["values"]["Iteration"] = to.clone();
+                results[&set] = json!({"projectV2Item": {"id": item}});
+            }
+            if asked[format!("moves{number}")] != true {
+                continue;
+            }
+            if let Some((name, kind)) = self.refused.get_key_value(&*place) {
+                errors.push((*kind, *name));
+                results[&place] = Value::Null;
+            } else {
+                self.put(item, &asked[format!("after{number}")]);
+                results[&place] = json!({"clientMutationId": null});
+            }
+        }
+        let answer = Reply::graph(&results, &errors).after(self.takes);
+        self.lost.clone().unwrap_or(answer)
+    }
 }
 
-struct World {
-    fake: Fake,
-    shop: Arc<Mutex<Shop>>,
-    issues: Issues,
+/// A change that somebody asks for, and the answer.
+type Change = fn(&mut Shop, &Value) -> Reply;
+
+pub(super) struct World {
+    pub fake: Fake,
+    pub shop: Arc<Mutex<Shop>>,
+    pub issues: Issues,
 }
 
 impl World {
     /// The Project `shop/7`. The repo `shop/pay` has only issue 99.
-    async fn new(shop: Shop) -> Self {
+    pub async fn new(shop: Shop) -> Self {
         Self::with(shop, "shop/7", vec!["shop/pay".into()]).await
     }
 
-    async fn with(shop: Shop, name: &str, repos: Vec<String>) -> Self {
+    pub async fn with(shop: Shop, name: &str, repos: Vec<String>) -> Self {
         let shop = Arc::new(Mutex::new(shop));
-        let (fields, items, of_repo) = (shop.clone(), shop.clone(), shop.clone());
-        let data = Data::default()
+        let (fields, of_repo) = (shop.clone(), shop.clone());
+        let mut data = Data::default()
             .person("ghp_made-up-by-alex", 101, "alex")
             .answers("ProjectFields", move |asked| {
                 assert_eq!(*asked, json!({"owner": "shop", "number": 7}));
                 fields.lock().expect("lock").fields()
             })
-            .answers("ProjectItems", move |asked| {
+            .answers("Issues", move |asked| {
+                let broken = of_repo.lock().expect("lock").broken_repos.clone();
+                broken.unwrap_or_else(|| Repo::of(vec![issue(99)]).list("shop/pay", asked))
+            });
+        for name in ["ProjectItems", "ProjectOrder"] {
+            let items = shop.clone();
+            data = data.answers(name, move |asked| {
                 let mut shop = items.lock().expect("lock");
                 let reply = shop.items(asked);
                 if let Some(then) = shop.then.take() {
                     then(&mut shop);
                 }
                 reply
-            })
-            .answers("Issues", move |asked| {
-                let broken = of_repo.lock().expect("lock").broken_repos.clone();
-                broken.unwrap_or_else(|| Repo::of(vec![issue(99)]).list("shop/pay", asked))
             });
+        }
+        let again = shop.clone();
+        data = data.answers("SprintsNow", move |asked| {
+            again.lock().expect("lock").sprints_now(asked)
+        });
+        let changes: [(&str, Change); 3] = [
+            ("Rank", Shop::rank),
+            ("Plan", Shop::plan),
+            ("Unplan", Shop::plan),
+        ];
+        for (name, change) in changes {
+            let shop = shop.clone();
+            data = data.answers(name, move |asked| {
+                change(&mut shop.lock().expect("lock"), asked)
+            });
+        }
         let (fake, client) = start(data).await;
         let issues = Issues::new(client, repos).with_project(name.into());
         Self { fake, shop, issues }
     }
 
-    fn edit(&self, change: impl FnOnce(&mut Shop)) {
+    pub fn edit(&self, change: impl FnOnce(&mut Shop)) {
         change(&mut self.shop.lock().expect("lock"));
     }
 
-    async fn all(&self) -> Fetched {
+    pub async fn all(&self) -> Fetched {
         let fetched = self.issues.fetch(&Ask::everything()).await;
         fetched.expect("should be read")
     }
@@ -255,7 +390,7 @@ impl World {
     }
 
     /// The names of the questions so far.
-    fn asked(&self) -> Vec<String> {
+    pub fn asked(&self) -> Vec<String> {
         let names = questions(&self.fake);
         names.iter().filter_map(Seen::operation).collect()
     }
@@ -289,7 +424,7 @@ async fn read(shop: Shop) -> Fetched {
     World::new(shop).await.all().await
 }
 
-fn of(items: Vec<Value>) -> Shop {
+pub(super) fn of(items: Vec<Value>) -> Shop {
     Shop {
         items,
         ..Shop::default()
@@ -297,7 +432,7 @@ fn of(items: Vec<Value>) -> Shop {
 }
 
 /// With a sprint that runs, the next one, and one that is over.
-fn with_sprints(items: Vec<Value>) -> Shop {
+pub(super) fn with_sprints(items: Vec<Value>) -> Shop {
     let mut shop = of(items);
     shop.fields.push(sprints(&[
         iteration("next", "Sprint 9", -11),
@@ -306,7 +441,7 @@ fn with_sprints(items: Vec<Value>) -> Shop {
     shop
 }
 
-fn in_sprint(issue: Value, sprint: &Value) -> Value {
+pub(super) fn in_sprint(issue: Value, sprint: &Value) -> Value {
     item(
         issue,
         &json!({"Status": chosen("O2", "In progress"), "Iteration": within(sprint)}),
@@ -453,6 +588,22 @@ async fn the_status_of_the_project_counts() {
     assert_eq!(status_of(&fetched, 1), ("project:no-status", "No status"));
 }
 
+/// The column doesn't tell, so the story has to.
+#[tokio::test(start_paused = true)]
+async fn an_issue_can_be_closed_in_any_column() {
+    let in_first = |issue| item(issue, &json!({"Status": chosen("O1", "Todo")}));
+    let fetched = read(of(vec![in_first(issue(1)), in_first(closed(2, 5))])).await;
+
+    let stories = data(&fetched).stories.iter();
+    let seen: Vec<_> = stories
+        .map(|it| {
+            let issue = it.on_github.as_ref().expect("an issue");
+            (&*it.status.name, issue.is_closed)
+        })
+        .collect();
+    assert_eq!(seen, [("Todo", false), ("Todo", true)]);
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_status_that_belongs_to_the_issue_is_read_too() {
     let value = json!({"issueFieldValue": chosen("O2", "In progress")});
@@ -572,22 +723,42 @@ async fn an_iteration_that_only_an_issue_names_is_a_sprint_too() {
 
 /// The board would be empty otherwise.
 #[tokio::test(start_paused = true)]
-async fn iterations_that_nobody_uses_or_extends_make_no_sprints() {
+async fn iterations_that_nobody_ever_used_make_no_sprints() {
+    let fetched = read(with_sprints(vec![todo(1), todo(2)])).await;
+    assert_eq!(data(&fetched).board, BoardKind::BacklogColumn);
+    assert!(data(&fetched).sprints.is_empty());
+    let mut stories = data(&fetched).stories.iter();
+    assert!(stories.all(|story| story.sprint.is_none()));
+}
+
+/// GitHub leaves the issues in the last one when it ends, and somebody has to put the first
+/// one into the next.
+#[tokio::test(start_paused = true)]
+async fn a_new_iteration_is_a_sprint_before_it_has_an_issue() {
     let old = iteration("old", "Sprint 7", 17);
-    let items = vec![
+    let items = vec![todo(1), in_sprint(issue(2), &old)];
+    let fetched = read(with_sprints(items)).await;
+    assert_eq!(data(&fetched).board, BoardKind::Sprints);
+    let names: Vec<_> = data(&fetched).sprints.iter().map(|it| &*it.name).collect();
+    assert_eq!(names, ["Sprint 8", "Sprint 9"]);
+    let mut stories = data(&fetched).stories.iter();
+    assert!(stories.all(|story| story.sprint.is_none()));
+}
+
+/// Nobody plans with them any more.
+#[tokio::test(start_paused = true)]
+async fn a_project_whose_iterations_are_all_over_has_no_sprints() {
+    let old = iteration("old", "Sprint 7", 17);
+    let mut shop = of(vec![
         todo(1),
         in_sprint(issue(2), &old),
         in_sprint(closed(3, 5), &old),
-    ];
-    let fetched = read(with_sprints(items)).await;
+    ]);
+    shop.fields.push(sprints(&[]));
+    let fetched = read(shop).await;
     assert_eq!(data(&fetched).board, BoardKind::BacklogColumn);
     assert!(data(&fetched).sprints.is_empty());
-    let sprints: Vec<_> = data(&fetched)
-        .stories
-        .iter()
-        .map(|story| story.sprint)
-        .collect();
-    assert_eq!(sprints, [None, None, None]);
+    assert_eq!(data(&fetched).stories.len(), 3);
 }
 
 #[tokio::test(start_paused = true)]

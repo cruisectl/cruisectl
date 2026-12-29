@@ -25,7 +25,7 @@ const SAYS: usize = 16;
 /// In front of a hint between the code.
 const MARK: &str = "    AI hint ";
 /// So many of the files that the AI didn't get are named. The rest is only counted.
-const FILES: usize = 10;
+pub const FILES: usize = 10;
 
 const LIMITS: &str =
     "It got only the changed lines and those around them. It can be wrong and miss things.";
@@ -79,8 +79,12 @@ impl<'a> Hints<'a> {
             doc.prose_note(NO_PLACE);
         }
         for (index, place) in said.places.iter().enumerate() {
+            // Each is a part of its own. Otherwise, the cursor would end up on the next one once
+            // this one is put away and has fewer rows.
+            doc.part(format!("hint {index}"));
             draw_place(doc, index, place);
         }
+        doc.part("after hints");
         match said.made_up {
             0 => {}
             1 => doc.prose_note(ONE_MADE_UP),
@@ -211,15 +215,19 @@ impl Missing {
     }
 }
 
-/// Says why hints that may be there aren't shown. That they are on their way isn't worth a
-/// word, because mostly there are none.
-pub fn draw_problem(doc: &mut Doc, looks: &Looks, pr: &PrId, context: &Context) {
-    let at = Subject::Hints(pr.clone());
-    let state = looks.state(&at, context.now, context.theme);
+/// Says why something of an AI that may be there isn't shown. That it is on its way isn't worth a
+/// word, because mostly there is nothing.
+pub fn draw_problem(doc: &mut Doc, looks: &Looks, at: &Subject, context: &Context) {
+    let what = match at {
+        Subject::Replies(_) => "Answers",
+        Subject::Split(_) => "Split",
+        _ => "Hints",
+    };
+    let state = looks.state(at, context.now, context.theme);
     let problem =
         state.and_then(|(text, style)| Some((text.strip_prefix(LOOK)?.to_owned(), style)));
     if let Some((why, style)) = problem {
-        doc.wrapped(Span::raw(""), &format!("{LOOK} Hints:{why}"), style);
+        doc.wrapped(Span::raw(""), &format!("{LOOK} {what}:{why}"), style);
         doc.gap();
     }
 }
@@ -268,7 +276,7 @@ fn draw_place(doc: &mut Doc, index: usize, place: &RiskyPlace) {
     }
 }
 
-fn draw_gaps(doc: &mut Doc, gaps: &[HintGap]) {
+pub fn draw_gaps(doc: &mut Doc, gaps: &[HintGap]) {
     if gaps.is_empty() {
         return;
     }
@@ -317,6 +325,6 @@ fn draw_file_gap(doc: &mut Doc, gap: &HintGap) {
     doc.line_with(vec![before], path, vec![after]);
 }
 
-fn one_line(text: &str) -> String {
+pub fn one_line(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }

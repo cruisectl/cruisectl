@@ -566,6 +566,26 @@ async fn a_folder_that_nobody_can_look_for_is_not_called_gone() {
     }
 }
 
+#[test]
+fn what_a_step_said_is_only_cut_if_it_is_too_long() {
+    let ends: [fn(String) -> StepResult; 5] = [
+        |why| StepResult::Said(StepEnd::Failed { why, again: false }),
+        |words| StepResult::Seen(Yield::Noted(words)),
+        |why| StepResult::Seen(Yield::NotJudged(why)),
+        |why| StepResult::Seen(Yield::NothingToTidy(why)),
+        |why| StepResult::Seen(Yield::NoTidyUp(why)),
+    ];
+    for (at, end) in ends.into_iter().enumerate() {
+        let shown = |count| match how_ended(end("ä".repeat(count))) {
+            HowEnded::Failed(text) | HowEnded::Found(text) => text,
+            _ => panic!("{at} says nothing"),
+        };
+        let whole = "ä".repeat(4_000);
+        assert!(shown(4_000).ends_with(&whole), "{at}");
+        assert!(shown(4_001).ends_with(&format!("{whole}…")), "{at}");
+    }
+}
+
 /// An agent can write as much as it likes.
 #[tokio::test(start_paused = true)]
 async fn of_a_long_plan_the_start_is_shown() {
@@ -618,6 +638,18 @@ fn a_check_of_the_story_says_how_it_ended() {
         (
             Yield::NotJudged("no \u{1b}answer".into()),
             HowEnded::Failed("no answer".into()),
+        ),
+        (
+            Yield::NothingToTidy("Each file\u{1b} is short".into()),
+            found("nothing is worth a change: Each file is short"),
+        ),
+        (
+            Yield::TooMuchTidied,
+            found("the change is too large for tidying up"),
+        ),
+        (
+            Yield::NoTidyUp("a test\u{1b} is changed: a.rs".into()),
+            found("a test is changed: a.rs"),
         ),
         (
             Yield::Outdated,

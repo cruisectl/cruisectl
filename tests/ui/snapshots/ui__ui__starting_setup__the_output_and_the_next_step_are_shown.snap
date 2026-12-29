@@ -11,7 +11,8 @@ expression: ui.text()
  │  Branch   feat/PAY-155-cache-customer-lookup                               │
  │  Commits  Robin Example <12345678+robin-example@users.noreply.github.com>  │
  │                                                                            │
- │  You tell the agent (rows 2 to 2 of 2):                                    │
+ │  You tell the agent:                                                       │
+ │  Work on the story.                                                        │
  │  Don't push.                                                               │
  │ ❯The setup wrote this (rows 38 to 40 of 40):                               │
  │  npm says 38                                                               │
@@ -19,8 +20,7 @@ expression: ui.text()
  │  npm says 40                                                               │
  │ The setup "npm ci" failed with exit code 1, so no agent has started. It    │
  │ could not reach everything: example.com isn't on the list of allowed       │
- │ hosts. Add the servers that it needs to "package_servers" in your          │
- │ settings.                                                                  │
+ │ hosts. If it needs a server, add it to "package_servers" in your settings. │
  │ The branch was on GitHub already.                                          │
  │ Ctrl+s Start   Tab Next   Ctrl+e Editor   Esc Cancel                       │
  └────────────────────────────────────────────────────────────────────────────┘

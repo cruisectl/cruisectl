@@ -116,11 +116,15 @@ impl App {
             | Answer::Sprint(_)
             | Answer::Leave(_)
             | Answer::ReplaceFile(_)
+            | Answer::WriteAnew
             | Answer::OtherLogin(_)
             | Answer::DropText
             | Answer::DropWords
             | Answer::Tell(_)
-            | Answer::Seen(_) => Vec::new(),
+            | Answer::Aside(_)
+            | Answer::EndMerge(_)
+            | Answer::Seen(_)
+            | Answer::Known => Vec::new(),
         }
     }
 
@@ -235,7 +239,7 @@ impl App {
             self.note = None;
             self.forget_keys();
             self.messages.drop_seen();
-            self.messages.engine.on_input(false, now);
+            self.messages.on_input(false, now);
             if self.prompt.is_some() {
                 self.leave_prompt();
             }

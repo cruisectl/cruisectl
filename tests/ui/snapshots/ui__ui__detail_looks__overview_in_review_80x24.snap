@@ -7,22 +7,22 @@ expression: ui.text()
  PAY-139  Rename export columns                                       In Review
  1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
 
-❯Waiting for
- You           Answer 2 comments on #85   8m
- Jonas         Review #85                 50m
- CI            Runs for #85               3m
+❯Needs you
+ ! Answer 2 comments on #85   8m
+   5  Read the comments
 
- Status        In Review
- Person        Alex (you)
- Points        2
- Sprint        Sprint 42
- Readiness     Not checked yet
- Agent         None
+ Waiting for others
+ ○ Jonas         Review #85     50m
+ ● CI            Runs for #85   3m
 
  Pull request  #85 Rename export columns   open
  State         ~ Not proven
                ~ The check "CI" isn't finished. Wait for it.
                ~ The check "integration" isn't finished. Wait for it.
-                                                                     1-16 of 22
+               ~ The check "security scan" isn't finished. Wait for it.
+               ~ The check "unit tests" isn't finished. Wait for it.
+ Merge         ! Blocked: an approval is missing, "unit tests" isn't finished
+ Checks        ● 1 running, 2 queued, 1 passed
+                                                                     1-16 of 26
 
  5 Read the comments   Esc Back   e Edit   c Comment   Space Menu   ? Keys

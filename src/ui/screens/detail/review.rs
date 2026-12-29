@@ -7,13 +7,15 @@ use ratatui::style::Style;
 use ratatui::text::Span;
 
 use super::Context;
+use super::answers::{self, Answers};
 use super::diff::{draw_row, number_columns};
 use super::doc::{Doc, GAP};
+use super::hints;
 use super::shorten::{Long, fit_path, name};
 use super::words::{age, count, verdict_mark};
 use crate::domain::{
     Answered, Person, Pr, Remark, RemarkId, RemarkKind, Row, RowKind, Subject, Talk, Thread,
-    ThreadId, ThreadKind,
+    ThreadId, ThreadKind, suggestions,
 };
 use crate::ui::forms::posting::Posted;
 use crate::ui::screens::looks::{self, Looks};
@@ -24,7 +26,6 @@ const INDENT: usize = 2;
 /// So many lines of code are enough to know the place, if the remark is about fewer.
 const FEW_LINES: usize = 8;
 const MOST_LINES: usize = 30;
-const FENCE: &str = "```";
 const NOT_SENT: &str = "You began a review on GitHub and didn't send it. Until you send or delete \
     it there, you can't answer in a conversation.";
 const LACKS_LINES: &str = "GitHub didn't send the lines that this is about.";
@@ -41,6 +42,8 @@ pub type Folds = BTreeMap<ThreadId, bool>;
 pub struct Reader<'a> {
     pub me: Option<&'a Person>,
     pub folds: Option<&'a Folds>,
+    /// What an AI prepared for them.
+    pub answers: Option<Answers<'a>>,
 }
 
 pub fn draw(doc: &mut Doc, pr: &Pr, looks: &Looks, reader: &Reader, context: &Context) {
@@ -68,6 +71,7 @@ pub fn draw(doc: &mut Doc, pr: &Pr, looks: &Looks, reader: &Reader, context: &Co
         doc.wrapped(Span::raw(""), &state, style);
         doc.gap();
     }
+    hints::draw_problem(doc, looks, &Subject::Replies(pr.id.clone()), context);
     if let Some(posted) = looks.posted(&pr.id, reader.me) {
         draw_talk(doc, posted, reader, context);
     }
@@ -106,9 +110,17 @@ impl Standing {
 }
 
 /// What nobody waits for shows only one row until the user wants to see more.
-pub fn is_folded(thread: &Thread, folds: Option<&Folds>) -> bool {
-    let chosen = folds.and_then(|folds| folds.get(&thread.id)).copied();
-    chosen.unwrap_or(Standing::of(thread) != Standing::Open)
+pub fn is_settled(thread: &Thread) -> bool {
+    Standing::of(thread) != Standing::Open
+}
+
+impl Reader<'_> {
+    /// Whether only one row of it is shown.
+    pub fn has_folded(&self, posted: Posted, thread: &Thread) -> bool {
+        let chosen = self.folds.and_then(|folds| folds.get(&thread.id)).copied();
+        let is_left = |answers: Answers| answers.is_left(posted, thread);
+        chosen.unwrap_or_else(|| is_settled(thread) && !self.answers.is_some_and(is_left))
+    }
 }
 
 /// The name of the rows above what was said.
@@ -125,10 +137,10 @@ pub(super) fn part_of_id(id: &RemarkId) -> String {
 }
 
 /// The conversation with this part of the text, and the remark if the part is only that
-/// one's.
+/// one's. An answer of an AI is for the whole conversation.
 pub fn at_part<'a>(talk: &'a Talk, part: &str) -> Option<(&'a Thread, Option<&'a Remark>)> {
     talk.threads.iter().find_map(|thread| {
-        if part_of(thread) == part {
+        if part_of(thread) == part || answers::part(&thread.id) == part {
             return Some((thread, None));
         }
         let mut remarks = thread.remarks.iter();
@@ -147,6 +159,9 @@ fn draw_talk(doc: &mut Doc, posted: Posted, reader: &Reader, context: &Context) 
         let why = if talk.is_refused { REFUSED } else { TOO_MANY };
         doc.wrapped(Span::raw(""), why, context.theme.warning());
         doc.gap();
+    }
+    if let Some(answers) = reader.answers {
+        answers.draw(doc, posted, context);
     }
     if talk.threads.is_empty() {
         if !talk.is_cut {
@@ -168,7 +183,7 @@ fn draw_talk(doc: &mut Doc, posted: Posted, reader: &Reader, context: &Context) 
         }
         doc.heading(standing.name(), &threads.len().to_string());
         for thread in threads {
-            if is_folded(thread, reader.folds) {
+            if reader.has_folded(posted, thread) {
                 draw_folded(doc, thread, reader, context);
             } else {
                 draw_thread(doc, thread, posted, reader, context);
@@ -196,7 +211,7 @@ fn draw_folded(doc: &mut Doc, thread: &Thread, reader: &Reader, context: &Contex
         let all = count(thread.remarks.len(), "comment", "comments");
         row.push(doc.dim(format!("{GAP}{all}")));
     }
-    let mut lines = first.text.lines().map(clean);
+    let mut lines = first.to_judge().lines().map(clean);
     row.push(match lines.find(|line| !line.trim().is_empty()) {
         Some(line) => Span::raw(format!("{GAP}{}", line.trim())),
         None => doc.dim(format!("{GAP}{NO_TEXT}")),
@@ -205,6 +220,7 @@ fn draw_folded(doc: &mut Doc, thread: &Thread, reader: &Reader, context: &Contex
     for remark in &thread.remarks {
         doc.stands_for(part_of_remark(remark));
     }
+    doc.stands_for(answers::part(&thread.id));
 }
 
 fn draw_thread(doc: &mut Doc, thread: &Thread, posted: Posted, reader: &Reader, context: &Context) {
@@ -243,6 +259,14 @@ fn draw_thread(doc: &mut Doc, thread: &Thread, posted: Posted, reader: &Reader, 
         let is_told = remark.by_agent && posted.may_be_answered(remark, thread);
         if let Some(answer) = answer(remark, if is_told { "" } else { ONLY_HERE }) {
             doc.wrapped(Span::raw(" ".repeat(INDENT)), &answer, Style::new());
+        }
+    }
+    if let Some(answers) = reader.answers {
+        answers.draw_below(doc, posted, thread);
+        // The empty row that follows isn't one of the answer. The cursor would end up there
+        // once the answer has gone away and has fewer rows.
+        if let Some(last) = thread.remarks.last() {
+            doc.part(part_of_remark(last));
         }
     }
 }
@@ -302,19 +326,21 @@ fn draw_code(doc: &mut Doc, thread: &Thread) {
 }
 
 fn draw_text(doc: &mut Doc, thread: &Thread, remark: &Remark) {
-    if clean(&remark.text).trim().is_empty() {
+    if clean(remark.to_judge()).trim().is_empty() {
         doc.note(&format!("{}{NO_TEXT}", " ".repeat(INDENT)));
         return;
     }
     let pieces = match thread.kind {
-        ThreadKind::Lines => pieces(&remark.text),
-        _ => vec![Piece::Prose(remark.text.clone())],
+        ThreadKind::Lines => pieces(remark.to_judge()),
+        _ => vec![Piece::Prose(remark.to_judge().into())],
     };
     let mut goes_on = remark.is_cut;
     for piece in pieces {
         match piece {
             Piece::Prose(text) => doc.prose(INDENT, &text),
-            Piece::Suggestion(lines) => goes_on |= draw_suggestion(doc, thread, &lines),
+            Piece::Suggestion(lines) => {
+                goes_on |= draw_suggestion(doc, thread, &lines, remark.named.is_some());
+            }
         }
     }
     if goes_on {
@@ -329,40 +355,22 @@ enum Piece<'a> {
 }
 
 fn pieces(text: &str) -> Vec<Piece<'_>> {
+    let lines: Vec<&str> = text.lines().collect();
     let mut pieces = Vec::new();
-    let mut prose = Vec::new();
-    // Another block of code can show how to write a suggestion.
-    let mut other_fence = None;
-    let mut lines = text.lines();
-    while let Some(line) = lines.next() {
-        let mark = line.trim_start();
-        let ticks = mark.len() - mark.trim_start_matches('`').len();
-        let rest = mark[ticks..].trim();
-        let is_fence = ticks >= FENCE.len();
-        let closes = |open: usize| is_fence && ticks >= open && rest.is_empty();
-        if let Some(open) = other_fence {
-            other_fence = (!closes(open)).then_some(open);
-        } else if is_fence && rest == "suggestion" {
-            pieces.push(Piece::Prose(std::mem::take(&mut prose).join("\n")));
-            let ends = |line: &&str| {
-                let line = line.trim();
-                line.len() >= ticks && line.trim_matches('`').is_empty()
-            };
-            let suggested = lines.by_ref().take_while(|line| !ends(line));
-            pieces.push(Piece::Suggestion(suggested.collect()));
-            continue;
-        } else if is_fence && !rest.contains('`') {
-            other_fence = Some(ticks);
-        }
-        prose.push(line);
+    let mut from = 0;
+    for suggested in suggestions(text) {
+        // Without the lines that begin and end it.
+        pieces.push(Piece::Prose(lines[from..suggested.start - 1].join("\n")));
+        from = (suggested.end + 1).min(lines.len());
+        pieces.push(Piece::Suggestion(lines[suggested].to_vec()));
     }
-    pieces.push(Piece::Prose(prose.join("\n")));
+    pieces.push(Piece::Prose(lines[from..].join("\n")));
     pieces
 }
 
 /// As a change of the lines that the thread is about, if all of them are known.
 /// Returns whether a line is too long to show.
-fn draw_suggestion(doc: &mut Doc, thread: &Thread, lines: &[&str]) -> bool {
+fn draw_suggestion(doc: &mut Doc, thread: &Thread, lines: &[&str], has_names: bool) -> bool {
     let old = suggested_against(thread);
     let title = match (&old, lines.is_empty()) {
         (Some(_), true) => "Suggested change: remove these lines".into(),
@@ -391,9 +399,13 @@ fn draw_suggestion(doc: &mut Doc, thread: &Thread, lines: &[&str]) -> bool {
     });
     let is_cut = |row: &Row| row.code().1;
     // The mark of a line that was cut would look like code.
-    let whole = |row: Row| Row {
-        text: row.code().0.into(),
-        ..row
+    let whole = |row: Row| {
+        let text = row.code().0;
+        Row {
+            text: text.into(),
+            named: has_names.then(|| text.into()),
+            ..row
+        }
     };
     let added: Vec<Row> = added.collect();
     let has_cut = added.iter().any(is_cut);

@@ -10,6 +10,7 @@ use ratatui::widgets::{Clear, Paragraph, Wrap};
 
 use super::dialogs::Dialog;
 use super::header::{self, MUTED};
+use super::hints::Hint;
 use super::pane_frame::HELD;
 use super::{App, Engine, Note};
 use crate::cli::report_command;
@@ -41,7 +42,8 @@ struct Message {
     style: Style,
     /// What a click on it does.
     offer: Option<Target>,
-    offers_agent: bool,
+    /// What the user can do about it, behind the text.
+    beside: Option<Hint>,
     /// Whether it takes more rows if one is too short for it.
     may_grow: bool,
     /// What it says instead if there is only one row, and that is too short.
@@ -76,7 +78,7 @@ impl Message {
             more: 0,
             style,
             offer: None,
-            offers_agent: false,
+            beside: None,
             may_grow: true,
             short: None,
             name: None,
@@ -373,7 +375,7 @@ impl App {
             return help.draw(frame, area, self.theme, &self.hits);
         }
         if let (Some(detail), Some(view)) = (&self.detail, view) {
-            return detail.draw(frame, area, view, &self.switch_keys());
+            return detail.draw(frame, area, view, self.page_keys(true));
         }
         self.draw_page(frame, area, view);
     }
@@ -513,18 +515,17 @@ impl App {
             more => format!(" ({more} more)"),
         };
         let wanted = width(&text) + width(&more);
-        let agent = if message.offers_agent {
-            self.draw_agent_offer()
-        } else {
-            Vec::new()
+        let (hint, of_hint) = match message.beside {
+            Some(hint) => (self.draw_beside(&hint), hint.target),
+            None => (Vec::new(), None),
         };
-        let beside = with_gap(&agent);
+        let beside = with_gap(&hint);
         let undo = |columns| match &message.offer {
             Some(Target::Undo(undo)) => self.draw_undo(undo, &says, columns),
             _ => Vec::new(),
         };
-        // Beside an agent the text says the same, so that counts more.
-        let least = (room / 2).saturating_sub(taken(&agent));
+        // Beside a hint the text says the same, so that counts more.
+        let least = (room / 2).saturating_sub(taken(&hint));
         let mut undone = undo(room.saturating_sub(wanted + GAP.len() + beside).max(least));
         let mut left = room.saturating_sub(beside + with_gap(&undone));
         if most > 1 && wanted > left {
@@ -537,8 +538,7 @@ impl App {
         } else {
             (None, message.offer)
         };
-        let agent = (agent, Some(Target::Cmd(Cmd::StartAgent)));
-        let mut offers = vec![agent, (undone, of_undo)];
+        let mut offers = vec![(hint, of_hint), (undone, of_undo)];
         offers.retain(|(spans, _)| !spans.is_empty());
         Bottom {
             rows: in_rows(&text, &more, columns, left, most),
@@ -554,9 +554,18 @@ impl App {
     fn first_message(&self, is_dragging: bool) -> Option<Message> {
         if is_dragging || self.prompt.is_some() {
             self.messages.engine.is_covered();
+            self.messages.tip.is_covered();
             return None;
         }
-        self.message()
+        let message = self.message();
+        if message.is_some() {
+            self.messages.tip.is_covered();
+            return message;
+        }
+        self.first_tip().map(|tip| Message {
+            beside: Some(tip.hint),
+            ..Message::new(tip.text.into(), Style::new())
+        })
     }
 
     /// The most important message. It counts as seen.
@@ -585,9 +594,10 @@ impl App {
                     .offer
                     .filter(|offer| self.still_offers(offer))
                     .cloned(),
-                offers_agent: shown
+                beside: shown
                     .agent_for
-                    .is_some_and(|story| self.can_start_agent(story)),
+                    .filter(|story| self.can_start_agent(story))
+                    .and_then(|_| self.agent_hint()),
                 may_grow: shown.is_ours,
                 name: shown.name.map(Into::into),
                 ..Message::new(text, style)
@@ -683,14 +693,17 @@ impl App {
     }
 
     /// Looks as the offer to undo beside it.
-    fn draw_agent_offer(&self) -> Vec<Span<'static>> {
-        let Some(key) = self.keys_for(Cmd::StartAgent) else {
-            return Vec::new();
-        };
+    fn draw_beside(&self, hint: &Hint) -> Vec<Span<'static>> {
         vec![
-            Span::styled(key + " ", self.theme.key()),
-            Span::raw("Start an agent"),
+            Span::styled(format!("{} ", hint.keys), self.theme.key()),
+            Span::raw(hint.what),
         ]
+    }
+
+    fn agent_hint(&self) -> Option<Hint> {
+        let key = self.keys_for(Cmd::StartAgent)?;
+        let target = Target::Cmd(Cmd::StartAgent);
+        Some(Hint::new(key, "Start an agent", target))
     }
 
     /// The engine may know of a newer change by now, or that this one is gone.

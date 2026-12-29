@@ -7,7 +7,7 @@ use super::{
     App, Asked, Dialog, Engine, Form, NOT_HERE, Rest, UNKNOWN, What, Writing, Yes, edit,
     where_it_is,
 };
-use crate::domain::{Notice, StoryAnswer, StoryKey, StoryPage, Subject};
+use crate::domain::{Notice, StoryAnswer, StoryKey, StoryPage};
 use crate::ui::app::dialogs::NOT_FOR_THIS_ACCOUNT;
 use crate::ui::app::questions::{Question, ToShow};
 use crate::ui::text::{clean, fit};
@@ -30,9 +30,9 @@ impl App {
             return;
         }
         self.read_after_edit(&asked);
-        if let What::Hint(pr) = &asked.what {
-            // Also after a failure: another window can have changed them.
-            self.read_in_all(&Subject::Hints(pr.clone()));
+        if let What::Said(at) = &asked.what {
+            // Also after a failure: another window can have changed it.
+            self.read_in_all(at);
         }
         match (answer, asked.what.clone()) {
             (StoryAnswer::Page(page), _) if is_awaited => self.show_page(*page),
@@ -41,7 +41,7 @@ impl App {
             }
             // The user has closed the form meanwhile, or the box with the ideas has
             // said it already.
-            (StoryAnswer::Page(_), _) | (StoryAnswer::Done(_), What::Idea | What::Hint(_)) => {}
+            (StoryAnswer::Page(_), _) | (StoryAnswer::Done(_), What::Idea | What::Said(_)) => {}
             (kept @ StoryAnswer::Kept { .. }, _) => self.on_kept(&asked, kept),
             (StoryAnswer::NeedsAgreement(problems), _) if is_awaited => {
                 let text = format!("{}\nCreate the story anyway?", problems.join("\n"));
@@ -70,6 +70,7 @@ impl App {
                 | StoryAnswer::NeedsChecks { .. }
                 | StoryAnswer::Improved { .. }
                 | StoryAnswer::Ideas(_)
+                | StoryAnswer::Told(_)
                 | StoryAnswer::AiEnded(_)),
                 _,
             ) => self.on_ai_answer(ai, answer),
@@ -103,8 +104,8 @@ impl App {
                 if let What::Back(id) = what {
                     self.settle_made(id);
                 }
-                match ai.as_ref().and_then(Request::pr_for_hints) {
-                    Some(pr) => self.on_hints(pr, &text),
+                match ai.as_ref().and_then(Request::about_pr) {
+                    Some(at) => self.on_said(&at, &text),
                     None => self.messages.inform(&text),
                 }
             }
@@ -339,7 +340,7 @@ impl App {
             Dialog::Story(writing) => writing.lose_engine(),
             Dialog::Post(posting) => posting.lose_engine(),
             Dialog::Ideas(_) | Dialog::Form(_) | Dialog::Agent(_) => true,
-            Dialog::Question(question) => question.is_about_improved(),
+            Dialog::Question(question) => question.is_about_improved() || question.is_only_read(),
             _ => false,
         });
         if is_unsaved {
@@ -369,6 +370,7 @@ fn asks_about_story(answer: &StoryAnswer, ai: Option<&Request>) -> bool {
         StoryAnswer::WouldLose { .. }
         | StoryAnswer::HasChanged { .. }
         | StoryAnswer::NeedsChecks { .. }
+        | StoryAnswer::Told(_)
         | StoryAnswer::Improved { .. } => true,
         StoryAnswer::NeedsAiConsent { .. } => ai.is_some_and(Request::is_about_story),
         _ => false,
