@@ -397,6 +397,10 @@ fn the_menu_says_the_same() {
         "Open the board",
         "Write a new story",
         "Go to the top",
+        "A page down",
+        "Scroll up a line",
+        "Next group or paragraph",
+        "Cursor to the middle",
     ];
     for row in possible.map(|text| entry(&ui, text)) {
         assert!(!row.contains("first") && !row.contains("not for"), "{row}");
