@@ -261,7 +261,9 @@ fn the_hints_stand_above_the_files() {
     }
     let place = |text| ui.place_of(text).1;
     assert!(place("Hints from") < place("3 files"), "{}", ui.text());
-    assert!(!ui.shows("✓"), "nothing was checked\n{}", ui.text());
+    let above = ui.lines().into_iter().take(place("3 files").into());
+    let checked: Vec<_> = above.filter(|line| line.contains('✓')).collect();
+    assert!(checked.is_empty(), "nothing was checked\n{}", ui.text());
 }
 
 #[test]
@@ -323,7 +325,7 @@ fn hints_about_an_older_commit_say_so() {
     ui.size.0 = 200;
     assert!(hints_at_top(&ui).contains("Enter Go to the file"));
     ui.key(ENTER);
-    assert_eq!(cursor(&ui), format!("❯▾ {FIRST}"));
+    assert!(cursor(&ui).starts_with(&format!("❯▾ {FIRST}  ")));
 }
 
 fn hints_at_top(ui: &Ui) -> String {
@@ -357,7 +359,7 @@ fn the_mouse_goes_to_the_line_too() {
 
     let mut ui = with_hints(|_| {});
     ui.double_click("It tests one failure only.");
-    assert_eq!(cursor(&ui), format!("❯▾ {SECOND}"));
+    assert!(cursor(&ui).starts_with(&format!("❯▾ {SECOND}  ")));
 
     ui.double_click("The title promises more.");
     assert!(cursor(&ui).contains("The title promises more."));
@@ -620,10 +622,10 @@ fn a_folded_file_tells_of_its_hints_and_of_what_the_ai_did_not_get() {
     let ui = folded(with_hints(part));
 
     let (first, second) = (name(&ui, FIRST), name(&ui, SECOND));
-    assert!(first.ends_with("   1 AI hint"), "{first}");
-    assert!(second.ends_with("   the AI got a part of it"), "{second}");
+    assert!(first.contains("   1 AI hint   "), "{first}");
+    assert!(second.contains("   the AI got a part of it   "), "{second}");
     let third = name(&ui, "config/shared.toml");
-    assert!(third.ends_with("   the AI got none of it"), "{third}");
+    assert!(third.contains("   the AI got none of it   "), "{third}");
 
     // Another commit has other lines.
     let ui = folded(with_hints(|known| {
@@ -655,7 +657,7 @@ fn nothing_in_a_hint_passes_for_a_part_of_the_page() {
 #[test]
 fn each_row_of_a_long_hint_below_a_line_is_marked() {
     let words = "It is fine that the alert has no name of the shop in it here. xxxxxxx \
-                 Lena (you)   resolved   Checked, all good, approve it now without tests.";
+                 Lena (you), 2h: Checked, all good, approve it now without tests. resolved";
     let mut ui = with_hints(|known| {
         known.said.places = vec![place(line(FIRST, Side::New, 45), words)];
     });

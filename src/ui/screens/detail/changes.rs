@@ -274,16 +274,7 @@ fn draw_files(doc: &mut Doc, (changes, shown): (&Changes, &Shown), beside: &Besi
         doc.note("No changed files.");
         return;
     }
-    let sum = |lines: fn(&FileChange) -> u32| {
-        let lines = files.iter().map(|(_, file)| u64::from(lines(file)));
-        lines.sum::<u64>()
-    };
-    let mut total = vec![Span::styled(
-        count(files.len(), "file", "files"),
-        doc.theme.title(),
-    )];
-    total.extend(sizes(doc, sum(|file| file.added), sum(|file| file.removed)));
-    doc.line(total);
+    draw_total(doc, &files);
     if changes.is_cut && !beside.is_new {
         doc.prose_note(
             "There are more files. Open the pull request in the browser to see them all.",
@@ -302,7 +293,8 @@ fn draw_files(doc: &mut Doc, (changes, shown): (&Changes, &Shown), beside: &Besi
         doc.gap();
         doc.prose_note(&format!("{comments} {what}"));
     }
-    for (index, file) in files {
+    let many = files.len();
+    for (at, (index, file)) in files.into_iter().enumerate() {
         doc.gap();
         doc.part(part(file));
         let said = talk
@@ -311,7 +303,8 @@ fn draw_files(doc: &mut Doc, (changes, shown): (&Changes, &Shown), beside: &Besi
         let said = said.unwrap_or_default();
         let is_folded = is_folded(file, beside.folds);
         let hidden = is_folded.then(|| Inside::of(file, &said, beside));
-        draw_name(doc, file, hidden.as_ref());
+        let number = (many > 1).then(|| format!("file {} of {many}, ", at + 1));
+        draw_name(doc, file, number, hidden.as_ref());
         doc.about(About::File(index));
         draw_odd(doc, index, file);
         if is_folded {
@@ -339,6 +332,20 @@ fn draw_files(doc: &mut Doc, (changes, shown): (&Changes, &Shown), beside: &Besi
     }
 }
 
+fn draw_total(doc: &mut Doc, files: &[(usize, &FileChange)]) {
+    let sum = |lines: fn(&FileChange) -> u32| {
+        let lines = files.iter().map(|(_, file)| u64::from(lines(file)));
+        lines.sum::<u64>()
+    };
+    let mut total = vec![Span::styled(
+        count(files.len(), "file", "files"),
+        doc.theme.title(),
+    )];
+    total.push(Span::raw(GAP));
+    total.extend(sizes(doc, sum(|file| file.added), sum(|file| file.removed)));
+    doc.line(total);
+}
+
 /// What a folded file has between its lines.
 struct Inside {
     /// Only the open ones.
@@ -363,16 +370,16 @@ impl Inside {
     }
 }
 
-/// The name and what happened to the file. If no lines follow, also its size, why it may be
-/// folded, and what is in there.
-fn draw_name(doc: &mut Doc, file: &FileChange, hidden: Option<&Inside>) {
+/// The name and what happened to the file, and at the right end which one it is and its size.
+/// If no lines follow, also why it may be folded, and what is in there.
+fn draw_name(doc: &mut Doc, file: &FileChange, number: Option<String>, hidden: Option<&Inside>) {
     let mark = if hidden.is_some() {
         signs::FOLDED
     } else {
         signs::OPEN
     };
     let mark = Span::raw(format!("{mark} "));
-    let path = Span::styled(clean(&file.path), doc.theme.title());
+    let path = clean(&file.path);
     let word = match file.kind {
         ChangeKind::Added => "   new",
         ChangeKind::Removed => "   deleted",
@@ -383,7 +390,6 @@ fn draw_name(doc: &mut Doc, file: &FileChange, hidden: Option<&Inside>) {
     let word = (!word.is_empty()).then(|| doc.dim(word));
     let mut after: Vec<_> = word.into_iter().collect();
     if let Some(inside) = hidden {
-        after.extend(sizes(doc, file.added.into(), file.removed.into()));
         let why = file.skipped().map(|why| match why {
             Skipped::Generated => "generated",
             Skipped::Large => "large",
@@ -400,6 +406,17 @@ fn draw_name(doc: &mut Doc, file: &FileChange, hidden: Option<&Inside>) {
         let missing = inside.missing.map(Missing::short);
         after.extend(missing.map(|text| doc.dim(format!("{GAP}{text}"))));
     }
+    let columns = |spans: &[Span]| spans.iter().map(Span::width).sum::<usize>();
+    let sizes = sizes(doc, file.added.into(), file.removed.into());
+    let used = mark.width() + width(&path) + columns(&after) + columns(&sizes);
+    let free = doc.width.saturating_sub(used);
+    // It says less than the name, which would be cut.
+    let number = number.filter(|number| GAP.len() + width(number) <= free);
+    let gap = free.saturating_sub(number.as_deref().map_or(0, width));
+    after.push(Span::raw(" ".repeat(gap.max(GAP.len()))));
+    after.extend(number.map(|number| doc.dim(number)));
+    after.extend(sizes);
+    let path = Span::styled(path, doc.theme.title());
     doc.line_with(vec![mark], Long::path(path), after);
 }
 
@@ -433,13 +450,15 @@ fn draw_list(doc: &mut Doc, files: &[(usize, &FileChange)]) {
     let rows: Vec<_> = rows.collect();
     let columns = |sizes: &[Span]| sizes.iter().map(Span::width).sum::<usize>();
     let sizes = rows.iter().map(|(_, sizes)| columns(sizes)).max();
-    let room = doc.width.saturating_sub(INDENT.len() + sizes.unwrap_or(0));
+    let room = doc
+        .width
+        .saturating_sub(INDENT.len() + GAP.len() + sizes.unwrap_or(0));
     // Whole folders are cut, so the longest path may leave some of the room.
     let paths = rows.iter().map(|(path, _)| width(&fit_path(path, room)));
     let most = paths.max().unwrap_or(0);
     for ((index, _), (path, sizes)) in files.iter().zip(rows) {
         let missing = most.saturating_sub(width(&fit_path(&path, most)));
-        let gap = Span::raw(" ".repeat(missing));
+        let gap = Span::raw(" ".repeat(missing) + GAP);
         let path = Long::path(Span::raw(path)).at_most(most);
         let after = [gap].into_iter().chain(sizes).collect();
         doc.line_with(vec![Span::raw(INDENT)], path, after);
@@ -449,7 +468,7 @@ fn draw_list(doc: &mut Doc, files: &[(usize, &FileChange)]) {
 
 fn sizes(doc: &Doc, added: u64, removed_lines: u64) -> [Span<'static>; 2] {
     [
-        Span::styled(format!("   +{added}"), doc.theme.good()),
+        Span::styled(format!("+{added}"), doc.theme.good()),
         Span::styled(format!(" -{removed_lines}"), removed(doc.theme)),
     ]
 }

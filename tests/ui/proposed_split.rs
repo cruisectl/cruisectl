@@ -271,7 +271,9 @@ fn the_parts_stand_above_the_files_with_all_that_they_leave_out() {
     }
     let place = |text| ui.place_of(text).1;
     assert!(place("How Claude") < place("3 files"), "{}", ui.text());
-    assert!(!ui.shows("✓"), "nothing was checked\n{}", ui.text());
+    let above = ui.lines().into_iter().take(place("3 files").into());
+    let checked: Vec<_> = above.filter(|line| line.contains('✓')).collect();
+    assert!(checked.is_empty(), "nothing was checked\n{}", ui.text());
     assert!(!ui.shows("No known file"), "{}", ui.text());
     assert!(!ui.shows("splits nothing"), "{}", ui.text());
 }
