@@ -1004,6 +1004,7 @@ fn an_answer_stays_where_the_work_takes_none_any_more() {
     assert!(ui.shows("Use the mock"), "{}", ui.text());
     assert_eq!(asked_for(&ui.ctrl('s')), []);
     assert!(ui.shows("It takes no answer now."), "{}", ui.text());
+    assert!(!ui.shows("Ctrl+s "), "{}", ui.text());
     // The next sync brings nothing new about it, so the keys go on working.
     let again = one(|x| x.since = ago(1));
     ui.app.on_message(ToUi::Snapshot(Box::new(again)));
@@ -1014,6 +1015,7 @@ fn an_answer_stays_where_the_work_takes_none_any_more() {
     // As soon as it asks again, the text can be for that.
     show(&mut ui, asks_again());
     assert!(ui.shows("Which bank?"), "{}", ui.text());
+    assert!(ui.shows("Send   Ctrl+s or F2"), "{}", ui.text());
     let (_, request) = asked_once(&ui.ctrl('s'));
     assert_eq!(request, told(1, 1, answer("Use the mock")));
 

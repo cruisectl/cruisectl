@@ -1,6 +1,6 @@
 //! Forms with one text end with the same row as the others, which sends them.
 
-use crossterm::event::KeyCode;
+use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use cruisectl::domain::*;
 use cruisectl::protocol::ToEngine;
 use cruisectl::ui::app::Effect;
@@ -92,6 +92,20 @@ fn each_text_can_be_sent_from_the_last_row() {
         assert!(is_sent(&sent), "{sent:?}\n{}", ui.text());
         assert_eq!(sent, without_name(written().ctrl('s')), "{what}");
         assert_eq!(sent, without_name(written().click(SEND_ROW)), "{what}");
+    }
+}
+
+#[test]
+fn enter_is_held_back_on_the_last_row_until_it_was_seen() {
+    for (what, open) in ALL {
+        let mut ui = open();
+        ui.keys("Fine by me");
+        ui.key(TAB);
+        assert_eq!(ui.key_after(100, ENTER), [], "{what}, too early");
+        let held = KeyEvent::new_with_kind(ENTER, KeyModifiers::NONE, KeyEventKind::Repeat);
+        let later = now() + jiff::SignedDuration::from_secs(1);
+        assert_eq!(ui.app.on_key(held, later), [], "{what}, held");
+        assert!(is_sent(&ui.key(ENTER)), "{what}\n{}", ui.text());
     }
 }
 
