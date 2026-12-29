@@ -200,6 +200,7 @@ impl Script for World {
                 turns: 1,
                 dollars: None,
             },
+            beside: Vec::new(),
         };
         Ok(Assignment {
             job,

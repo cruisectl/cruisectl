@@ -457,3 +457,33 @@ async fn the_ai_gets_no_titles_of_stories_that_it_may_not_read() {
         assert_eq!(data.contains(gap), !is_told, "{data}");
     }
 }
+
+/// Jira still finds it by its old key.
+#[tokio::test(start_paused = true)]
+async fn a_story_that_moved_to_a_project_that_does_not_allow_it_is_not_sent() {
+    let settings = |of_ops: &str| {
+        format!(
+            "[[repos]]\npath = \"/pay\"\njira_projects = [\"PAY\"]\nagents = [\"claude\"]\n\
+             [[repos]]\npath = \"/ops\"\njira_projects = [\"OPS\"]\nagents = [\"{of_ops}\"]\n"
+        )
+    };
+    let key = |name: &str| StoryKey(name.into());
+    for (of_ops, is_sent) in [("claude", true), ("codex", false)] {
+        let a = checker().await;
+        let file = a.w.t.dir.path().join("settings.toml");
+        std::fs::write(file, settings(of_ops)).expect("write");
+        *a.w.t.fake.new_key.lock().expect("lock") = Some((key(BARE), key("OPS-9")));
+        *a.w.t.fake.issue.lock().expect("lock") = Some((key("OPS-9"), key(OTHER)));
+        a.ai.say(Ok(answer("ready", "", &[])));
+
+        let answer = a.ask(check(BARE)).await;
+
+        assert_eq!(a.ai.runs().len(), usize::from(is_sent), "{answer:?}");
+        if !is_sent {
+            let StoryAnswer::Failed(why) = answer else {
+                panic!("a failure, not {answer:?}")
+            };
+            assert!(why.contains("the story belongs by now"), "{why}");
+        }
+    }
+}

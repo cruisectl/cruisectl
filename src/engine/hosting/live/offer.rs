@@ -144,7 +144,7 @@ impl Engine {
         if let Some(config) = config {
             // The text is the same for all of them.
             let agents = repos.iter().flat_map(|repo| agents_of(config, &repo.name));
-            leave_out_titles(config, &mut details, &agents.collect::<Vec<_>>());
+            leave_out_titles(config, key, &mut details, &agents.collect::<Vec<_>>());
         }
         let mut offer = offer_of(details, repos, by_itself)?;
         offer.shown.strangers = strangers;

@@ -21,7 +21,7 @@ use crate::domain::work::{Step, WorkId};
 use crate::domain::{JiraAccount, OwnTaskKind, StoryDetails, StoryKey, StoryService, Unread};
 use crate::engine::Engine;
 use crate::engine::core::WeakEngine;
-use crate::engine::create::leave_out_titles;
+use crate::engine::create::{leave_out_titles, may_read_all};
 use crate::engine::details::NoStory;
 use crate::engine::works::{Failure, Means, NO_KIND, PrMeans, Sources};
 use crate::store::SavedWork;
@@ -96,7 +96,7 @@ impl Now {
             ..question(&why)
         })?;
         let agents = agents_of(&config, &saved.work.repo);
-        leave_out_titles(&config, &mut story, &agents);
+        leave_out_titles(&config, &saved.work.story, &mut story, &agents);
         Ok(story)
     }
 
@@ -182,6 +182,16 @@ impl Sources for Now {
             again: true,
             ..question(NO_KIND)
         })
+    }
+
+    async fn may_tell(&self, saved: &SavedWork, projects: &[String]) -> Result<bool, Failure> {
+        let read = self.settings.read(true).await;
+        let (config, _) = read.map_err(|why| Failure {
+            again: true,
+            ..question(&why)
+        })?;
+        let agents = agents_of(&config, &saved.work.repo);
+        Ok(may_read_all(&config, projects, &agents))
     }
 
     async fn means(&self, saved: &SavedWork, step: Step) -> Result<Means, Failure> {
