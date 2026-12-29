@@ -452,7 +452,17 @@ async fn all_that_was_kept_can_be_listed_with_the_newest_first() {
 
     let later = "alias.later=!GIT_COMMITTER_DATE=2099-01-01T00:00:00Z git commit-tree -m later";
     let newest = story.git(&["-c", later, "later", &format!("{work}^{{tree}}")]);
-    story.git(&["update-ref", &format!("refs/agent/kept/{newest}"), &newest]);
+    // Behind all others by its name, so only its date can bring it to the front.
+    story.git(&["update-ref", "refs/agent/kept/z", &newest]);
     let ids: Vec<String> = kept().await.iter().map(ToString::to_string).collect();
     assert_eq!(ids, [newest, work.to_string()]);
+}
+
+#[tokio::test]
+async fn a_folder_that_belongs_to_another_branch_has_no_list() {
+    let (mut story, _) = half().await;
+    story.folder.branch = "feat/other".into();
+    let kept = story.world.folders.kept_work(&story.folder).await;
+    let changed = GitError::Changed(story.folder.path().to_path_buf());
+    assert_eq!(kept, Err(changed));
 }
