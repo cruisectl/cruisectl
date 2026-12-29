@@ -1000,10 +1000,14 @@ pub fn step_lines() -> Vec<StepLine> {
         ),
     ]);
     let tidied = Yield::NoTidyUp("a test is changed: a.rs".into());
-    // All others are from versions that don't tell the cached tokens apart.
+    // All others are from versions that don't tell the cached tokens apart, and this one from
+    // before the tokens without a price were.
     let with_cached = (
         done(Step::Inspect, tidied),
-        Some(crate::domain::samples::spent()),
+        Some(Spent {
+            unpriced: None,
+            ..crate::domain::samples::spent()
+        }),
     );
     let later = later.map(|(step, result)| done(step, result));
     let lines = steps
