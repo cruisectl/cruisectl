@@ -2,13 +2,16 @@
 
 use serde_json::{Value, json};
 
+use super::super::words::Briefing;
 use super::agree_tests::{changes, judges, keeps, office_with, replies};
 use super::agreed_tests::look;
 use super::fix_tests::remarked;
 use super::review_tests::{finds_nothing, says};
 use super::*;
-use crate::agent::live::HIDDEN_WORDS;
-use crate::domain::samples::token;
+use crate::agent::live::{HIDDEN_BESIDE, HIDDEN_WORDS};
+use crate::domain::pr_text::Gaps;
+use crate::domain::samples::{key_edge, token};
+use crate::domain::work::{FixOrder, LOST_PART};
 
 /// Each of these parts has the mark in at least one of the jobs, and no part of any has the
 /// login.
@@ -146,4 +149,48 @@ async fn what_looks_like_a_login_is_hidden_in_all_else() {
     let earlier = &jobs[5].data["earlier"][0];
     assert_eq!(earlier["words"], "Never log (hidden)");
     assert_eq!(earlier["reason"], "Nobody pays with (hidden)");
+}
+
+/// Nobody can tell where a key without its last line ends.
+#[tokio::test(start_paused = true)]
+async fn who_repairs_hears_that_a_comment_lacks_words() {
+    let comment = format!("Never log {}\nIt also forgets yen.", key_edge("BEGIN"));
+    let turns = [
+        Turn::plans(),
+        Turn::builds("+a"),
+        finds_nothing(),
+        Turn::builds("+fix"),
+    ];
+    let team = Team::new(turns);
+    let stage = Stage::with_team(remarked(&comment), settings(), Some(team.clone()));
+    stage.start().await;
+    let id = stage.works.add(new_work(1)).await.expect("add");
+    stage.until_step(id, Step::Fix).await;
+    stage.until(id, "read", |_| team.jobs().len() == 4).await;
+
+    let job = &team.jobs()[3];
+
+    assert_eq!(job.data["comments"][0]["text"], "Never log (hidden)");
+    assert_eq!(job.data["left_out"], json!([HIDDEN_BESIDE]));
+    assert!(job.instructions.contains(HIDDEN_WORDS));
+}
+
+/// The agent has the file. With the mark, it would look for a line that isn't there.
+#[test]
+fn only_the_lines_that_a_merge_has_lost_stay_as_they_are() {
+    let parts = [LOST_PART, "another"].map(|name| (name.into(), token().into()));
+    let order = FixOrder {
+        data: parts.into_iter().collect(),
+        explains: String::new(),
+        task: String::new(),
+        asked: Vec::new(),
+        not_told: Vec::new(),
+        gaps: Gaps::default(),
+    };
+    let mut briefing = Briefing::new("");
+    briefing.add_order(&order);
+
+    let (_, data) = briefing.end("");
+
+    assert_eq!(data, json!({ LOST_PART: token(), "another": "(hidden)" }));
 }

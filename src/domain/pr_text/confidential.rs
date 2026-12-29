@@ -544,6 +544,7 @@ mod tests {
             // No other backslash goes, or somebody would be called.
             (format!(r"\@log \*{escaped}\*"), r"\@log \*(hidden)\*"),
             (format!("{token} and {escaped}"), "(hidden) and (hidden)"),
+            (format!("{escaped} and {token}"), "(hidden) and (hidden)"),
             (
                 r"postgres\://shop\:pa55@db".into(),
                 r"postgres\://(hidden)@db",
@@ -554,6 +555,42 @@ mod tests {
         }
         for text in [r"C:\_new\table \@log", r"\\_", r"a\"] {
             assert_eq!(code_without_secrets(text), text);
+        }
+    }
+
+    /// Half of a secret is found by nobody later, except if it still looks like one up to the cut.
+    #[test]
+    fn a_text_is_cut_beside_its_secrets() {
+        let token = made_up("ghp_");
+        let row = "a1B2".repeat(16);
+        let end = format!("-----END {} KEY-----", "PRIVATE");
+        for (text, most, expected) in [
+            // The first `@` would end a password that goes on.
+            (
+                "postgres://shop:pa@55word@db".into(),
+                21,
+                "postgres://…".into(),
+            ),
+            // The last line would be found alone, but not the one above it.
+            (
+                format!("For it:\n{row}\n{token}\n{end}"),
+                100,
+                "For it:\n…".into(),
+            ),
+            (
+                format!("For [31mghp_[0m{} it", &token[4..]),
+                12,
+                "For …".into(),
+            ),
+            (
+                format!("For it {token}"),
+                41,
+                format!("For it {}…", &token[..34]),
+            ),
+            ("See [31mred[0m words".into(), 9, "See [31mr…".into()),
+            (token.clone(), 44, token.clone()),
+        ] {
+            assert_eq!(cut_beside_secrets(&text, most), expected);
         }
     }
 

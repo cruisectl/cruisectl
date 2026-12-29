@@ -557,6 +557,14 @@ fn an_order_says_that_words_were_hidden_with_a_key() {
             assert_eq!(order.gaps, gaps, "{:?}", order.data);
         }
     }
+    let beside = Case {
+        criteria: vec!["Visa".into(), key_edge("BEGIN")],
+        ..Case::with_findings(vec![AiFinding {
+            criterion: Some(CriterionId::of("Visa")),
+            ..finding("f", "Logs it")
+        }])
+    };
+    assert_eq!(beside.order().gaps, Gaps::default(), "of another criterion");
     let order = with_everywhere("a (hidden), b").order();
     assert_eq!(order.gaps, Gaps::default(), "somebody wrote it");
 }

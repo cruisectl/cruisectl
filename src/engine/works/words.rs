@@ -3,7 +3,6 @@
 //! Only our own words are instructions. The story, the guide of the repo, the output of
 //! tests and also the orders of the user are data beside them.
 
-use std::mem;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -259,19 +258,9 @@ impl Briefing {
     }
 
     /// See [`add`](Self::add).
-    pub(super) fn without_secrets(&mut self, value: &Value) -> Value {
+    pub(super) fn without_secrets(&self, value: &Value) -> Value {
         let hiding = &self.hiding;
-        let safe = with_texts(value, |text| hiding.safe(text));
-        self.tell_gaps();
-        safe
-    }
-
-    /// Nobody has to guess that other words went with a key.
-    fn tell_gaps(&mut self) {
-        let is_told = self.left_out.iter().any(|what| what == HIDDEN_BESIDE);
-        if self.hiding.gaps().lacks_words && !is_told {
-            self.left_out.push(HIDDEN_BESIDE.into());
-        }
+        with_texts(value, |text| hiding.safe(text))
     }
 
     /// Only for the user's own words, about which they were asked, and for what the agent finds
@@ -292,10 +281,8 @@ impl Briefing {
 
     /// The same for texts that stand below each other, such as criteria: a key can go through
     /// several of them.
-    pub(super) fn safe(&mut self, texts: &[String]) -> Vec<String> {
-        let safe = self.hiding.all(texts);
-        self.tell_gaps();
-        safe
+    pub(super) fn safe(&self, texts: &[String]) -> Vec<String> {
+        self.hiding.all(texts)
     }
 
     pub(super) fn add_story(&mut self, story: &StoryDetails) {
@@ -317,7 +304,6 @@ impl Briefing {
                 self.add(name, value);
             }
         }
-        self.tell_gaps();
         self.words.push_str(&order.explains);
     }
 
@@ -349,14 +335,16 @@ impl Briefing {
     /// The instructions and the data.
     pub(super) fn end(mut self, task: &str) -> (String, Value) {
         // Names of files are in it.
-        let left_out = mem::take(&mut self.left_out);
-        self.left_out = left_out.iter().map(|one| self.hiding.safe(one)).collect();
-        self.tell_gaps();
-        if !self.left_out.is_empty() {
-            let left_out = json!(self.left_out);
-            self.explain_as_it_is("left_out", left_out, LEFT_OUT);
+        let left_out = self.left_out.iter();
+        let mut left_out: Vec<String> = left_out.map(|one| self.hiding.safe(one)).collect();
+        let gaps = self.hiding.gaps();
+        if gaps.lacks_words {
+            left_out.push(HIDDEN_BESIDE.into());
         }
-        if self.hiding.gaps().has_hidden {
+        if !left_out.is_empty() {
+            self.explain_as_it_is("left_out", left_out.into(), LEFT_OUT);
+        }
+        if gaps.has_hidden {
             self.words.push_str(HIDDEN_WORDS);
             self.words.push('\n');
         }

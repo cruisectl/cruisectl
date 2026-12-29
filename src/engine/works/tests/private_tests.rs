@@ -507,7 +507,9 @@ async fn public_after(words: &str, title: &str, summary: &str) -> FakePr {
         fix,
         finds_nothing(),
     ];
-    let stage = Stage::with_team(plan, settings(), Some(Team::new(turns)));
+    let team = Team::new(turns);
+    team.hidden.add(vec![Secret::new(LOGIN)]);
+    let stage = Stage::with_team(plan, settings(), Some(team));
     stage.start().await;
     let mut new = new_work(1);
     new.beside.agent = Some("claude".into());
@@ -538,13 +540,16 @@ async fn the_words_of_a_note_stay_out_of_a_public_description() {
 #[tokio::test(start_paused = true)]
 async fn the_words_beside_a_secret_stay_out_of_a_public_description() {
     let (before, after) = ("Contoso pays with ", " until March");
-    let [written, told] = [&*token(), "(hidden)"].map(|with| format!("{before}{with}{after}"));
+    let with = |secret: &str| format!("{before}{secret}{after}");
+    for (secret, mark) in [(&*token(), "(hidden)"), (LOGIN, "***")] {
+        let summary = format!("It takes cards. {}.", with(mark));
+        let pr = public_after(&format!("{}.", with(secret)), NAMELESS, &summary).await;
+        let part = pr.part.expect("our part");
+        assert!(part.contains("It takes cards."), "{part}");
+        assert!(!part.contains("Contoso"), "{part}");
+    }
 
-    let summary = format!("It takes cards. {told}.");
-    let pr = public_after(&format!("{written}."), NAMELESS, &summary).await;
-    let part = pr.part.expect("our part");
-    assert!(part.contains("It takes cards."), "{part}");
-    assert!(!part.contains("Contoso"), "{part}");
+    let [written, told] = [&*token(), "(hidden)"].map(with);
 
     let words = format!("It has a form. {told}. Nobody knows.");
     for title in [&written, &written.replace('_', "\\_")] {
