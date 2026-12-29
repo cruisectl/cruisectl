@@ -8965,6 +8965,20 @@
             "puts_back": true,
             "repo": "shop/pay",
             "round": 2,
+            "running": {
+              "agent": {
+                "act": {
+                  "Does": "Read"
+                },
+                "micro_dollars": 25000,
+                "tokens": 1200,
+                "turns": 3
+              },
+              "began": "1970-01-01T00:00:01Z",
+              "heard": "1970-01-01T00:00:02Z",
+              "limit": 3600,
+              "step": "Build"
+            },
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": false,
@@ -9017,6 +9031,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -9056,6 +9071,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -9095,6 +9111,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -9132,6 +9149,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -9164,6 +9182,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -9203,6 +9222,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -9242,6 +9262,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -9281,6 +9302,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -9318,6 +9340,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -9354,6 +9377,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -9400,6 +9424,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -9443,6 +9468,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -9490,6 +9516,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -9534,6 +9561,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -9568,6 +9596,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -9611,6 +9640,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -9654,6 +9684,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -9697,6 +9728,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -9736,6 +9768,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -9770,6 +9803,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -9813,6 +9847,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -9890,6 +9925,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -9970,6 +10006,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -10013,6 +10050,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -10047,6 +10085,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -10088,6 +10127,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -10165,6 +10205,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -10291,6 +10332,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -10330,6 +10372,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -10369,6 +10412,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -10410,6 +10454,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -10453,6 +10498,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -10500,6 +10546,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -10575,6 +10622,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -10611,6 +10659,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -10656,6 +10705,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -10699,6 +10749,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -10749,6 +10800,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -10790,6 +10842,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -10826,6 +10879,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -10877,6 +10931,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -10918,6 +10973,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -10967,6 +11023,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -11019,6 +11076,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -11105,6 +11163,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -11148,6 +11207,7 @@
             "puts_back": false,
             "repo": "shop/pay",
             "round": 2,
+            "running": null,
             "since": "1970-01-01T00:00:01Z",
             "spent": {
               "is_price_complete": true,
@@ -11199,6 +11259,240 @@
           ]
         ]
       }
+    },
+    {
+      "Running": [
+        [
+          "00000000-0000-0000-0000-000000000001",
+          {
+            "agent": {
+              "act": {
+                "Does": "Read"
+              },
+              "micro_dollars": 25000,
+              "tokens": 1200,
+              "turns": 3
+            },
+            "began": "1970-01-01T00:00:01Z",
+            "heard": "1970-01-01T00:00:02Z",
+            "limit": 3600,
+            "step": "Build"
+          }
+        ],
+        [
+          "00000000-0000-0000-0000-000000000002",
+          {
+            "agent": {
+              "act": {
+                "Did": "Read"
+              },
+              "micro_dollars": 25000,
+              "tokens": 1200,
+              "turns": 3
+            },
+            "began": "1970-01-01T00:00:01Z",
+            "heard": "1970-01-01T00:00:02Z",
+            "limit": 3600,
+            "step": "Build"
+          }
+        ],
+        [
+          "00000000-0000-0000-0000-000000000003",
+          {
+            "agent": {
+              "act": {
+                "Does": "Search"
+              },
+              "micro_dollars": 25000,
+              "tokens": 1200,
+              "turns": 3
+            },
+            "began": "1970-01-01T00:00:01Z",
+            "heard": "1970-01-01T00:00:02Z",
+            "limit": 3600,
+            "step": "Build"
+          }
+        ],
+        [
+          "00000000-0000-0000-0000-000000000004",
+          {
+            "agent": {
+              "act": {
+                "Did": "Search"
+              },
+              "micro_dollars": 25000,
+              "tokens": 1200,
+              "turns": 3
+            },
+            "began": "1970-01-01T00:00:01Z",
+            "heard": "1970-01-01T00:00:02Z",
+            "limit": 3600,
+            "step": "Build"
+          }
+        ],
+        [
+          "00000000-0000-0000-0000-000000000005",
+          {
+            "agent": {
+              "act": {
+                "Does": "Change"
+              },
+              "micro_dollars": 25000,
+              "tokens": 1200,
+              "turns": 3
+            },
+            "began": "1970-01-01T00:00:01Z",
+            "heard": "1970-01-01T00:00:02Z",
+            "limit": 3600,
+            "step": "Build"
+          }
+        ],
+        [
+          "00000000-0000-0000-0000-000000000006",
+          {
+            "agent": {
+              "act": {
+                "Did": "Change"
+              },
+              "micro_dollars": 25000,
+              "tokens": 1200,
+              "turns": 3
+            },
+            "began": "1970-01-01T00:00:01Z",
+            "heard": "1970-01-01T00:00:02Z",
+            "limit": 3600,
+            "step": "Build"
+          }
+        ],
+        [
+          "00000000-0000-0000-0000-000000000007",
+          {
+            "agent": {
+              "act": {
+                "Does": "Run"
+              },
+              "micro_dollars": 25000,
+              "tokens": 1200,
+              "turns": 3
+            },
+            "began": "1970-01-01T00:00:01Z",
+            "heard": "1970-01-01T00:00:02Z",
+            "limit": 3600,
+            "step": "Build"
+          }
+        ],
+        [
+          "00000000-0000-0000-0000-000000000008",
+          {
+            "agent": {
+              "act": {
+                "Did": "Run"
+              },
+              "micro_dollars": 25000,
+              "tokens": 1200,
+              "turns": 3
+            },
+            "began": "1970-01-01T00:00:01Z",
+            "heard": "1970-01-01T00:00:02Z",
+            "limit": 3600,
+            "step": "Build"
+          }
+        ],
+        [
+          "00000000-0000-0000-0000-000000000009",
+          {
+            "agent": {
+              "act": {
+                "Does": "Other"
+              },
+              "micro_dollars": 25000,
+              "tokens": 1200,
+              "turns": 3
+            },
+            "began": "1970-01-01T00:00:01Z",
+            "heard": "1970-01-01T00:00:02Z",
+            "limit": 3600,
+            "step": "Build"
+          }
+        ],
+        [
+          "00000000-0000-0000-0000-00000000000a",
+          {
+            "agent": {
+              "act": {
+                "Did": "Other"
+              },
+              "micro_dollars": 25000,
+              "tokens": 1200,
+              "turns": 3
+            },
+            "began": "1970-01-01T00:00:01Z",
+            "heard": "1970-01-01T00:00:02Z",
+            "limit": 3600,
+            "step": "Build"
+          }
+        ],
+        [
+          "00000000-0000-0000-0000-00000000000b",
+          {
+            "agent": {
+              "act": "Thinks",
+              "micro_dollars": 25000,
+              "tokens": 1200,
+              "turns": 3
+            },
+            "began": "1970-01-01T00:00:01Z",
+            "heard": "1970-01-01T00:00:02Z",
+            "limit": 3600,
+            "step": "Build"
+          }
+        ],
+        [
+          "00000000-0000-0000-0000-00000000000c",
+          {
+            "agent": {
+              "act": "ThinksOrDoes",
+              "micro_dollars": 25000,
+              "tokens": 1200,
+              "turns": 3
+            },
+            "began": "1970-01-01T00:00:01Z",
+            "heard": "1970-01-01T00:00:02Z",
+            "limit": 3600,
+            "step": "Build"
+          }
+        ],
+        [
+          "00000000-0000-0000-0000-00000000000d",
+          {
+            "agent": {
+              "act": "Waits",
+              "micro_dollars": 25000,
+              "tokens": 1200,
+              "turns": 3
+            },
+            "began": "1970-01-01T00:00:01Z",
+            "heard": "1970-01-01T00:00:02Z",
+            "limit": 3600,
+            "step": "Build"
+          }
+        ],
+        [
+          "00000000-0000-0000-0000-00000000000e",
+          {
+            "agent": {
+              "act": null,
+              "micro_dollars": null,
+              "tokens": null,
+              "turns": null
+            },
+            "began": "1970-01-01T00:00:01Z",
+            "heard": null,
+            "limit": null,
+            "step": "Build"
+          }
+        ]
+      ]
     },
     [
       {
