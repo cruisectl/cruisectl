@@ -986,6 +986,38 @@ async fn going_on_without_the_reader_names_checks_that_nobody_can_read() {
     assert_eq!(note(&stage, id), Some(kept));
 }
 
+/// Else the same question comes back each time that the user goes on.
+#[tokio::test(start_paused = true)]
+async fn checks_that_nobody_can_read_are_named_even_if_no_agent_may_begin() {
+    for (before, step) in [(Step::Plan, Step::Agree), (Step::Agree, Step::Reply)] {
+        let reads = judges(&[None, Some("Too short.")]);
+        let (stage, team, id) = office_with([reads], [plans()]).await;
+        stage.until_step(id, before).await;
+        sleep(SHORT).await;
+        *team.means.lock().expect("means") = Err(Failure {
+            why: "No program can review here".into(),
+            again: false,
+        });
+        until_asked_about(&stage, id, step).await;
+        let kept = Note {
+            version: 2,
+            ..note(&stage, id).expect("a list")
+        };
+        save(&stage, id, kept);
+        let jobs = team.jobs().len() + team.judge_jobs().len();
+
+        stage.wish(id, Wish::Go).await;
+        let is_unread =
+            |state: &WorkState| state.saved.work.hold == Some(Hold::Needs(Need::ChecksUnread));
+        stage.until(id, "unread", is_unread).await;
+        assert_eq!(
+            team.jobs().len() + team.judge_jobs().len(),
+            jobs,
+            "{step:?}"
+        );
+    }
+}
+
 #[tokio::test(start_paused = true)]
 async fn the_reader_can_try_once_more() {
     let reads = judges(&[None, None]);
