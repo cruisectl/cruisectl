@@ -7,7 +7,7 @@ use jiff::Timestamp;
 use ratatui::text::Span;
 
 use super::Context;
-use super::diff::{self, Below};
+use super::diff::{self, Below, ReadFrom};
 use super::doc::{About, Doc, GAP, removed};
 use super::hints::{self, Hints, Missing};
 use super::said::{self, ByFile, Said};
@@ -100,6 +100,7 @@ pub fn draw(
     // Always, so that the cursor stays on its file when hints come above it.
     doc.part("files");
     let beside = Beside {
+        from: ReadFrom::GitHub,
         hints,
         notes: &notes,
         talk,
@@ -111,6 +112,23 @@ pub fn draw(
         },
     };
     draw_files(doc, (changes, shown), &beside);
+}
+
+/// Those of a work folder. Nobody has said anything about them.
+pub fn draw_folder(doc: &mut Doc, changes: &Changes, folds: Option<&Folds>, context: &Context) {
+    let beside = Beside {
+        from: ReadFrom::Folder,
+        hints: None,
+        notes: &[],
+        talk: None,
+        folds,
+        is_new: false,
+        reader: said::Reader {
+            me: None,
+            now: context.now,
+        },
+    };
+    draw_files(doc, (changes, &Shown::All(changes)), &beside);
 }
 
 pub fn ago(now: Timestamp, at: Timestamp) -> String {
@@ -162,6 +180,7 @@ fn draw_what_it_is(doc: &mut Doc, state: &State, shown: &Shown, looks: &Looks, c
 
 /// What stands beside the changes themselves.
 struct Beside<'a> {
+    from: ReadFrom,
     hints: Option<Hints<'a>>,
     notes: &'a [LineRemark],
     talk: Option<&'a Talk>,
@@ -264,10 +283,7 @@ fn draw_files(doc: &mut Doc, (changes, shown): (&Changes, &Shown), beside: &Besi
         }
     }
     if files.is_empty() && changes.is_cut {
-        doc.prose_note(
-            "GitHub listed no files, but there are some. \
-             Open the pull request in the browser to see them.",
-        );
+        doc.prose_note(none_listed(beside.from));
         return;
     }
     if files.is_empty() {
@@ -285,9 +301,7 @@ fn draw_files(doc: &mut Doc, (changes, shown): (&Changes, &Shown), beside: &Besi
     total.extend(sizes(doc, sum(|file| file.added), sum(|file| file.removed)));
     doc.line(total);
     if changes.is_cut && !beside.is_new {
-        doc.prose_note(
-            "There are more files. Open the pull request in the browser to see them all.",
-        );
+        doc.prose_note(more_files(beside.from));
     }
     if files.len() > 1 {
         draw_list(doc, &files);
@@ -329,6 +343,7 @@ fn draw_files(doc: &mut Doc, (changes, shown): (&Changes, &Shown), beside: &Besi
             row.about = Some(About::File(index));
         }
         let below = Below {
+            from: beside.from,
             notes: beside.notes,
             hints: beside.hints,
             is_new: beside.is_new,
@@ -336,6 +351,27 @@ fn draw_files(doc: &mut Doc, (changes, shown): (&Changes, &Shown), beside: &Besi
             reader: beside.reader,
         };
         diff::draw(doc, index, file, &below);
+    }
+}
+
+fn none_listed(from: ReadFrom) -> &'static str {
+    match from {
+        ReadFrom::GitHub => {
+            "GitHub listed no files, but there are some. \
+             Open the pull request in the browser to see them."
+        }
+        ReadFrom::Folder => {
+            "Files have changed, but none is listed here. The work folder has them."
+        }
+    }
+}
+
+fn more_files(from: ReadFrom) -> &'static str {
+    match from {
+        ReadFrom::GitHub => {
+            "There are more files. Open the pull request in the browser to see them all."
+        }
+        ReadFrom::Folder => "There are more files. The work folder has them all.",
     }
 }
 
@@ -383,7 +419,7 @@ fn draw_name(doc: &mut Doc, file: &FileChange, hidden: Option<&Inside>) {
     let word = (!word.is_empty()).then(|| doc.dim(word));
     let mut after: Vec<_> = word.into_iter().collect();
     if let Some(inside) = hidden {
-        after.extend(sizes(doc, file.added.into(), file.removed.into()));
+        after.extend(sizes_of(doc, file));
         let why = file.skipped().map(|why| match why {
             Skipped::Generated => "generated",
             Skipped::Large => "large",
@@ -427,7 +463,7 @@ fn draw_odd(doc: &mut Doc, index: usize, file: &FileChange) {
 /// Every file with its sizes, which start in the same column.
 fn draw_list(doc: &mut Doc, files: &[(usize, &FileChange)]) {
     let rows = files.iter().map(|(_, file)| {
-        let sizes = sizes(doc, file.added.into(), file.removed.into());
+        let sizes = sizes_of(doc, file);
         (clean(&file.path), sizes)
     });
     let rows: Vec<_> = rows.collect();
@@ -444,6 +480,14 @@ fn draw_list(doc: &mut Doc, files: &[(usize, &FileChange)]) {
         let after = [gap].into_iter().chain(sizes).collect();
         doc.line_with(vec![Span::raw(INDENT)], path, after);
         doc.about(About::Listed(*index));
+    }
+}
+
+fn sizes_of(doc: &Doc, file: &FileChange) -> Vec<Span<'static>> {
+    if file.has_sizes() {
+        sizes(doc, file.added.into(), file.removed.into()).into()
+    } else {
+        Vec::new()
     }
 }
 

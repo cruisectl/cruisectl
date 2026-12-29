@@ -63,7 +63,7 @@ async fn a_finished_work_leaves_a_record() {
     assert_eq!(record.rounds, Some(0));
     assert_eq!(record.spent, Some(work.spent));
     assert!(work.spent.micro_dollars.is_some());
-    // Nobody has looked yet what the team changed.
+    // The made-up facts don't say what the team has changed.
     assert_eq!(record.corrected, Corrected::Unknown);
     let saved = serde_json::to_string(&stage.record(id)).expect("JSON");
     assert!(!saved.contains("alex"), "{saved}");

@@ -99,6 +99,7 @@ impl State {
         if is_new || self.trouble.is_in(Source::SavedPrs) {
             self.save_github();
         }
+        self.move_folder_notes();
         self.settle_turns(&doubtful);
     }
 
