@@ -99,7 +99,13 @@ impl App {
                 self.panes.follow_typing();
             }
             // Their forms take the keys, so there has to be something to look at.
-            Cmd::Link | Cmd::Merge | Cmd::OpenPr | Cmd::StartRun | Cmd::Ready(_) | Cmd::Hints
+            Cmd::Link
+            | Cmd::Merge
+            | Cmd::OpenPr
+            | Cmd::StartRun
+            | Cmd::Ready(_)
+            | Cmd::Hints
+            | Cmd::PrepareAnswers
                 if self.shows_no_item() =>
             {
                 self.messages.inform(NOT_HERE);
@@ -306,7 +312,8 @@ impl App {
         match cmd {
             Cmd::Ready(cmd) => Some(self.run_ready(cmd)),
             Cmd::Hints => Some(self.run_hints()),
-            _ => self.turn_hint(cmd),
+            Cmd::PrepareAnswers => Some(self.run_answers()),
+            _ => self.turn_hint(cmd).or_else(|| self.turn_answer(cmd)),
         }
     }
 

@@ -222,6 +222,21 @@ If the AI writes something new in a conversation that you rejected, or that is r
 
 If you leave the form, it asks whether to keep your text. If GitHub's answer gets lost, cruisectl looks for your comment and doesn't send it a second time by itself.
 
+## Answers prepared by an AI
+
+`:answers` in the Review tab of your own pull request lets an AI prepare an answer to each comment of a colleague that waits for you. A right click there has it too. Before anything is sent for the first time, cruisectl asks you and names the program. [Data and access](data-and-access.md#what-is-sent-to-whom) says what it gets. `:answers` again stops it, and until you type it, no AI reads the comments.
+
+What it says then stands below each comment, and only you see it. Nothing goes to GitHub by itself. It is one of these:
+
+- A draft of an answer. With the cursor on it, `c` opens the form with this text. The AI has changed no code for it, and it can be wrong, so change it until it says what you mean. Nobody sees it on GitHub until you press `Ctrl+s`, and then it stands there under your name. On the comment itself, `c` opens an empty form as always.
+- What it would change in the code. Nothing is changed yet.
+- That only you can answer, and why.
+- That nobody waits for an answer there, for example after thanks.
+
+`x` puts what is under the cursor away, and one row stays. `x` on that row brings it back. Once you have answered on GitHub, what the AI said about the comment is gone. General comments share one place there, so after an answer to one of them, what the AI said about the others stays under "Answered" until you have answered them too or put it away.
+
+If somebody has written there since, or the pull request has new commits, the page and the form say so, and `:answers` asks again. What the AI didn't get, such as lines that look like a key, is named too. It doesn't get comments of other AIs and of bots to answer.
+
 ## From a branch to a merge
 
 `:pr` opens a pull request for a branch that is on GitHub. In a story, it finds the branch by its key if a workflow has run there. The text comes from the template of the repo, and the pull request is a draft unless you choose otherwise.

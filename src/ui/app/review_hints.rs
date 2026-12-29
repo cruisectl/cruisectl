@@ -67,7 +67,9 @@ impl App {
     /// Puts the hint under the cursor away, or brings it back. `None` if there is none.
     pub(super) fn turn_hint(&mut self, cmd: Cmd) -> Option<Vec<Effect>> {
         let wish = self.hint_to_turn(cmd)?;
-        Some(self.ask_about_hint(wish))
+        let at = Subject::Hints(wish.pr.clone());
+        let request = AiRequest::PutAway(Box::new(wish));
+        Some(self.ask_about_said(at, request, "The hint"))
     }
 
     /// Whether the command is about the hint under the cursor.
@@ -140,10 +142,13 @@ impl App {
         Some((text.into(), Target::Cmd(Cmd::Hints)))
     }
 
-    /// The hints are on the way to the screen, which would only ask for them again later.
-    pub(super) fn on_hints(&mut self, pr: &PrId, text: &str) {
-        self.read_in_all(&Subject::Hints(pr.clone()));
-        let text = format!("{text} Its hints stand above the files.");
-        self.messages.inform(&text);
+    /// What an AI said is on the way to the screen, which would only ask for it again later.
+    pub(super) fn on_said(&mut self, at: &Subject, text: &str) {
+        self.read_in_all(at);
+        let place = match at {
+            Subject::Replies(_) => "Its answers stand below the comments.",
+            _ => "Its hints stand above the files.",
+        };
+        self.messages.inform(&format!("{text} {place}"));
     }
 }

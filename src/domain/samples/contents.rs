@@ -2,8 +2,8 @@
 
 use super::settling::lost_change;
 use super::{
-    alex, at, demo_material, hints_with_lines, key, known_replies, known_split, noticed_page,
-    place, pr_id, repo_page, report, settling, sha, spent, to_review, to_team,
+    alex, at, demo_material, hints_with_lines, key, known_split, noticed_page, place, pr_id,
+    replies_put_away, repo_page, report, settling, sha, spent, to_review, to_team,
 };
 use crate::domain::half_merge::{
     ForgottenMerge, KeptWork, LateInMerge, MergeAt, MergeEnd, MergeEnded, MergeFolder, MergeMark,
@@ -256,7 +256,7 @@ pub fn contents() -> Vec<Content> {
     )
     .chain([Content::Proofs(proof_page()), Content::Proof(proof_file())])
     .chain([None, Some(Box::new(hints_with_lines()))].map(Content::Hints))
-    .chain([None, Some(Box::new(known_replies()))].map(Content::Replies))
+    .chain([None, Some(Box::new(replies_put_away()))].map(Content::Replies))
     .chain([None, Some(Box::new(known_split()))].map(Content::Split))
     .chain(to_review().map(Content::ToReview))
     .chain([Content::Report(Box::new(report()))])

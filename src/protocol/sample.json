@@ -802,6 +802,31 @@
           "ask": 1,
           "request": {
             "Ai": {
+              "PutReplyAway": {
+                "is_away": true,
+                "pr": {
+                  "number": 12,
+                  "repo": "shop/pay"
+                },
+                "thread": "PRRT_1",
+                "what": {
+                  "Reply": "One call can fail."
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "NewStory": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "ask": 1,
+          "request": {
+            "Ai": {
               "Reject": {
                 "title": "Pay by card"
               }
@@ -16771,6 +16796,7 @@
                           }
                         ]
                       },
+                      "is_away": true,
                       "what": {
                         "Reply": "One call can fail."
                       }
@@ -16817,6 +16843,7 @@
                           }
                         ]
                       },
+                      "is_away": false,
                       "what": {
                         "Change": "Call it once."
                       }
@@ -16863,6 +16890,7 @@
                           }
                         ]
                       },
+                      "is_away": false,
                       "what": {
                         "Decide": "Only you know the plan."
                       }
@@ -16909,6 +16937,7 @@
                           }
                         ]
                       },
+                      "is_away": false,
                       "what": "Nothing"
                     }
                   ]
