@@ -70,9 +70,13 @@ impl App {
         let at = Subject::HalfMerge(wish.at.clone());
         self.read_merge_again(&at);
         match answer.map(|ended| *ended) {
-            Ok(MergeEnded::Undone(undone)) => self.messages.inform(&what_it_did(&undone)),
+            Ok(MergeEnded::Undone(undone)) => {
+                self.messages.inform(&what_it_did(&undone));
+                self.name_rescued(&wish, &undone.late.rescued);
+            }
             Ok(MergeEnded::Forgotten(forgotten)) => {
                 self.messages.inform(&what_is_left(&forgotten));
+                self.name_rescued(&wish, &forgotten.late.rescued);
             }
             Ok(MergeEnded::Asks { open, mark }) => {
                 let is_again = wish.how != MergeEnd::Forget(None);
@@ -80,12 +84,37 @@ impl App {
                 let how = MergeEnd::Forget(Some(mark));
                 let wish = MergeWish { how, ..wish };
                 let question = Question::new(lines, Answer::EndMerge(Box::new(wish)));
-                // The page about it stays open behind the question.
-                let is_its = |dialog: &Dialog| matches!(dialog, Dialog::Form(form) if form.wanted.contains(&at));
-                self.ask_before(question, is_its);
+                self.ask_on_page(question, &at);
             }
             Err(why) => self.messages.fail(&why),
         }
+    }
+
+    /// The page about it stays open behind the question.
+    fn ask_on_page(&mut self, question: Question, at: &Subject) {
+        let is_its =
+            |dialog: &Dialog| matches!(dialog, Dialog::Form(form) if form.wanted.contains(at));
+        self.ask_before(question, is_its);
+    }
+
+    /// Files that no screen names later. A message would go with the next key.
+    fn name_rescued(&mut self, wish: &MergeWish, rescued: &FirstOf<String>) {
+        if rescued.is_empty() {
+            return;
+        }
+        let mut lines = vec![
+            format!("Somebody wrote to files in {} meanwhile.", name(&wish.at)),
+            String::new(),
+            which(wish),
+            "What they wrote is beside those files. Take over what you need, because cruisectl \
+             doesn't name them again."
+                .into(),
+            String::new(),
+        ];
+        let file = |name: &String| format!("- {}", clean(name));
+        lines.extend(some(rescued, ("file", "files"), file));
+        let question = Question::new(lines, Answer::Known);
+        self.ask_on_page(question, &Subject::HalfMerge(wish.at.clone()));
     }
 
     /// What is known about it is old now, wherever it is shown.
@@ -165,28 +194,58 @@ fn ask_to_forget(wish: &MergeWish, open: &OpenInMerge, is_again: bool) -> Vec<St
         which(wish),
     ]);
     let file = |name: &String| format!("- {}", clean(name));
+    let is_long = |change: &&LostChange| change.what == LostWhat::TooLong;
+    // If the file is gone, its lines are gone too.
+    let is_more = |change: &&LostChange| change.what == LostWhat::Besides && !change.is_gone;
+    let changes = |is_it: &dyn Fn(&&LostChange) -> bool| {
+        let first: Vec<_> = open.lacking.first.iter().filter(is_it).cloned().collect();
+        let total = first.len();
+        FirstOf { first, total }
+    };
     let lacks = |change: &LostChange| {
         let what = what_is_lacking(change);
         format!("- {} ({what})", clean(&change.file.name))
     };
-    let marks = ("file has", "files have");
+    let only_name = |change: &LostChange| file(&change.file.name);
+    let lacking = changes(&|change| !is_long(change) && !is_more(change));
     let parts = [
-        some(&open.marks, marks, file),
-        some(&open.lacking, ("file lacks", "files lack"), lacks),
-        some(&open.uncommitted, ("file isn't", "files aren't"), file),
+        (
+            some(&open.marks, ("file has", "files have"), file),
+            "marks of a conflict",
+        ),
+        (
+            some(&lacking, ("file may", "files may"), lacks),
+            "lack something of the main branch, and your next commit would take that back",
+        ),
+        (
+            some(&changes(&is_more), ("file has", "files have"), only_name),
+            "all of the main branch, but also something that neither side had",
+        ),
+        (
+            some(&changes(&is_long), ("file", "files"), only_name),
+            "took too long to compare, so nobody knows whether they lack something",
+        ),
+        (
+            some(&open.uncommitted, ("file isn't", "files aren't"), file),
+            "committed yet",
+        ),
     ];
-    let ends = [
-        "marks of a conflict",
-        "something of the main branch, and your next commit would take that back",
-        "committed yet",
-    ];
-    for (mut part, end) in parts.into_iter().zip(ends) {
+    for (mut part, end) in parts {
         let Some(head) = part.first_mut() else {
             continue;
         };
         *head = format!("{} {end}:", head.trim_end_matches(':'));
         lines.push(String::new());
         lines.extend(part);
+    }
+    // The engine names only the first ones, so nobody here knows what is with the others.
+    let unnamed = open.lacking.total.saturating_sub(open.lacking.first.len());
+    if unnamed > 0 {
+        let files = count(unnamed, "more file isn't", "more files aren't");
+        lines.push(String::new());
+        lines.push(format!(
+            "{files} named here, and may lack something of the main branch too."
+        ));
     }
     let after = "After a yes, cruisectl forgets the merge and changes no file.";
     lines.extend([String::new(), after.into()]);
@@ -195,14 +254,13 @@ fn ask_to_forget(wish: &MergeWish, open: &OpenInMerge, is_again: bool) -> Vec<St
 
 fn what_is_lacking(change: &LostChange) -> &'static str {
     match change.what {
-        LostWhat::TooLong => "too long to compare",
         _ if change.is_gone => "not there",
         LostWhat::Lines => "lines",
         LostWhat::Deletion => "deleted there",
         LostWhat::LineEnds => "ends of lines",
         LostWhat::Kind => "program or link",
-        LostWhat::Content => "content",
-        LostWhat::Besides => "something that neither side had",
+        // The last two have words of their own.
+        LostWhat::Content | LostWhat::Besides | LostWhat::TooLong => "content",
     }
 }
 
@@ -223,7 +281,7 @@ fn what_it_did(undone: &UndoneMerge) -> String {
         let files = files(&undone.left_out);
         texts.push(format!("Not kept, but still in the work folder: {files}."));
     }
-    texts.extend(late(&undone.late));
+    texts.extend(taken_back(&undone.late));
     texts.join(" ")
 }
 
@@ -236,25 +294,17 @@ fn what_is_left(forgotten: &ForgottenMerge) -> String {
              missing."
         ));
     }
-    texts.extend(late(&forgotten.late));
+    texts.extend(taken_back(&forgotten.late));
     texts.join(" ")
 }
 
-fn late(late: &LateInMerge) -> Vec<String> {
-    let mut texts = Vec::new();
-    if !late.taken_back.is_empty() {
+fn taken_back(late: &LateInMerge) -> Option<String> {
+    (!late.taken_back.is_empty()).then(|| {
         let ids = ids(&late.taken_back);
-        texts.push(format!(
+        format!(
             "Somebody had taken work from before the merge off the branch. It is kept as {ids}."
-        ));
-    }
-    if !late.rescued.is_empty() {
-        let files = files(&late.rescued);
-        texts.push(format!(
-            "Somebody wrote to files meanwhile. What they wrote is in {files}."
-        ));
-    }
-    texts
+        )
+    })
 }
 
 fn ids(commits: &[Sha]) -> String {

@@ -122,7 +122,8 @@ impl App {
             | Answer::Tell(_)
             | Answer::Aside(_)
             | Answer::EndMerge(_)
-            | Answer::Seen(_) => Vec::new(),
+            | Answer::Seen(_)
+            | Answer::Known => Vec::new(),
         }
     }
 

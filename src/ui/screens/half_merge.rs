@@ -31,7 +31,7 @@ const DROP_FIRST: &str = "Drop the work first, with x on the Agent tab. Its bran
 const WHAT_HELPS: &str = "Undo puts all files back to how they were before the merge, and keeps \
     first what would be gone. If you have sorted out the merge by hand, say so: then cruisectl \
     forgets it and changes no file.";
-const KEPT: &str = "Kept before an undo";
+const KEPT: &str = "Kept in the work folder";
 const HOW_TO_SEE: &str = "To see what is in one, run \"git diff HEAD\" with its number in the \
     work folder.";
 const UNREAD: &str = "cruisectl couldn't read all that was kept here, so something can be missing.";

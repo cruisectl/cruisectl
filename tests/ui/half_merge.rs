@@ -153,23 +153,26 @@ fn undone() -> UndoneMerge {
     }
 }
 
-fn open_in_merge() -> OpenInMerge {
-    let change = LostChange {
+fn change(name: &str, what: LostWhat, is_gone: bool) -> LostChange {
+    LostChange {
         file: LostFile {
-            id: LostId("a".into()),
-            name: "src/rate.rs".into(),
+            id: LostId(name.into()),
+            name: name.into(),
         },
         seal: LostSeal("a".into()),
-        what: LostWhat::Lines,
-        is_gone: false,
+        what,
+        is_gone,
         places: Vec::new(),
         elsewhere: Vec::new(),
         more: 0,
-    };
+    }
+}
+
+fn open_in_merge() -> OpenInMerge {
     OpenInMerge {
         marks: names(&["src/tax.rs"]),
         lacking: FirstOf {
-            first: vec![change],
+            first: vec![change("src/rate.rs", LostWhat::Lines, false)],
             total: 1,
         },
         uncommitted: names(&["src/total.rs"]),
@@ -203,9 +206,12 @@ fn the_tab_says_that_a_merge_waits() {
 }
 
 #[test]
-fn the_tab_says_what_an_undo_has_kept() {
+fn the_tab_says_what_is_kept() {
     let ui = tab(one(over), Ok(Some(kept())));
-    assert!(ui.shows("1 commit was kept"), "{}", ui.text());
+    assert_says(
+        &ui,
+        "1 commit is kept in the work folder, and no branch has it.",
+    );
     assert!(hints(&ui).contains("Enter Kept work"), "{}", hints(&ui));
 }
 
@@ -223,7 +229,7 @@ fn without_a_merge_the_tab_says_nothing() {
     for folder in [None, Some(nothing), Some(on_a_branch)] {
         let mut ui = tab(one(over), Ok(folder));
         assert!(!ui.shows("merge of the main branch"), "{}", ui.text());
-        assert!(!ui.shows("kept when something was undone"), "{}", ui.text());
+        assert!(!ui.shows("kept in the work folder"), "{}", ui.text());
         assert!(!hints(&ui).contains("Enter"), "{}", hints(&ui));
         ui.key(KeyCode::Enter);
         assert!(!ui.shows("Work folder of"), "{}", ui.text());
@@ -237,7 +243,10 @@ fn the_tab_only_counts_what_no_branch_has() {
         ..kept()
     };
     let ui = tab(one(over), Ok(Some(folder)));
-    assert!(ui.shows("1 commit was kept"), "{}", ui.text());
+    assert_says(
+        &ui,
+        "1 commit is kept in the work folder, and no branch has it.",
+    );
 }
 
 #[test]
@@ -313,6 +322,7 @@ fn only_the_newest_work_on_a_branch_has_the_folder() {
     assert_eq!(looks(newer(|_| {})), 1, "both are over");
     assert_eq!(looks(newer(|work| work.phase = Phase::Checking)), 0);
     assert_eq!(looks(newer(|work| work.branch = "feat/other".into())), 2);
+    assert_eq!(looks(newer(|work| work.repo = "shop/other".into())), 2);
 }
 
 /// While an agent works, its merge is none of the user's business.
@@ -449,6 +459,152 @@ fn what_is_still_open_comes_before_the_yes() {
     answer(&mut ui, ask, Ok(MergeEnded::Forgotten(forgotten)));
     assert_says(&ui, "The merge counts as sorted out.");
     assert_reads_again(&mut ui);
+}
+
+/// Nothing of the main branch is lacking in some of these files, so nobody is told so.
+#[test]
+fn each_open_file_is_named_for_what_it_is() {
+    let changes = vec![
+        change("lines.rs", LostWhat::Lines, false),
+        change("gone.rs", LostWhat::Besides, true),
+        change("both.rs", LostWhat::Besides, false),
+        change("long.rs", LostWhat::TooLong, false),
+        change("long-gone.rs", LostWhat::TooLong, true),
+    ];
+    let open = OpenInMerge {
+        marks: names(&[]),
+        lacking: FirstOf {
+            first: changes,
+            total: 9,
+        },
+        uncommitted: names(&[]),
+    };
+    let mark = MergeMark("one".into());
+    let mut ui = page(MergeStage::InConflict);
+    let (ask, ..) = end(&ui.keys("a"));
+    answer(&mut ui, ask, Ok(MergeEnded::Asks { open, mark }));
+    assert_says(
+        &ui,
+        "2 files may lack something of the main branch, and your next commit would take that \
+         back: - lines.rs (lines) - gone.rs (not there)",
+    );
+    assert_says(
+        &ui,
+        "1 file has all of the main branch, but also something that neither side had: - both.rs",
+    );
+    assert_says(
+        &ui,
+        "2 files took too long to compare, so nobody knows whether they lack something: - \
+         long.rs - long-gone.rs",
+    );
+    assert_says(&ui, "4 more files aren't named here");
+}
+
+#[test]
+fn the_question_says_how_many_files_it_leaves_out() {
+    let all = ["a.rs", "b.rs", "c.rs", "d.rs", "e.rs", "f.rs", "g.rs"];
+    let open = OpenInMerge {
+        marks: names(&all),
+        ..open_in_merge()
+    };
+    let mark = MergeMark("one".into());
+    let mut ui = page(MergeStage::InConflict);
+    let (ask, ..) = end(&ui.keys("a"));
+    answer(&mut ui, ask, Ok(MergeEnded::Asks { open, mark }));
+    assert_says(&ui, "7 files have marks of a conflict: - a.rs");
+    assert_says(&ui, "- e.rs - and 2 more");
+}
+
+#[test]
+fn it_says_all_that_was_there_when_the_merge_was_forgotten() {
+    let forgotten = ForgottenMerge {
+        path: FOLDER.into(),
+        kept: vec![Sha("1f0c2ab99".into())],
+        late: LateInMerge {
+            taken_back: vec![Sha("5e5e5e5".into())],
+            rescued: names(&["src/tax.rs.cruisectl-1"]),
+        },
+    };
+    let mut ui = page(MergeStage::InConflict);
+    ui.size = (200, 45);
+    let (ask, ..) = end(&ui.keys("a"));
+    answer(&mut ui, ask, Ok(MergeEnded::Forgotten(forgotten)));
+    for text in [
+        "had kept files as 1f0c2ab",
+        "5e5e5e5",
+        "src/tax.rs.cruisectl-1",
+    ] {
+        assert_says(&ui, text);
+    }
+}
+
+/// No screen names these files later, so a key that was meant for something else must not take
+/// them away.
+#[test]
+fn files_beside_others_are_named_until_the_user_has_read_it() {
+    let undone = || UndoneMerge {
+        late: LateInMerge {
+            taken_back: Vec::new(),
+            rescued: names(&["src/tax.rs.cruisectl-1"]),
+        },
+        ..undone()
+    };
+    for is_page_open in [true, false] {
+        let mut ui = page(MergeStage::InConflict);
+        ui.keys("u");
+        let (ask, ..) = end(&ui.keys("y"));
+        if !is_page_open {
+            ui.key(KeyCode::Esc);
+        }
+        answer(&mut ui, ask, Ok(MergeEnded::Undone(undone())));
+        for key in ['j', 'n', 'u'] {
+            assert_eq!(ui.keys(&key.to_string()), []);
+            assert_says(&ui, "- src/tax.rs.cruisectl-1");
+        }
+        assert_says(&ui, FOLDER);
+        assert!(!hints(&ui).contains("No"), "{}", hints(&ui));
+        if is_page_open {
+            ui.keys("y");
+        } else {
+            ui.click("I have read it");
+        }
+        assert!(!ui.shows("src/tax.rs.cruisectl-1"), "{}", ui.text());
+        assert_eq!(ui.shows("Undo puts all files back"), is_page_open);
+    }
+}
+
+#[test]
+fn many_files_beside_others_are_not_all_named() {
+    let undone = UndoneMerge {
+        late: LateInMerge {
+            taken_back: Vec::new(),
+            rescued: FirstOf {
+                total: 40,
+                ..names(&["a.cruisectl-1", "b.cruisectl-1"])
+            },
+        },
+        left_out: FirstOf {
+            total: 12,
+            ..names(&["one.key", "two.key", "three.key", "four.key"])
+        },
+        ..undone()
+    };
+    let mut ui = page(MergeStage::InConflict);
+    ui.size = (200, 45);
+    ui.keys("u");
+    let (ask, ..) = end(&ui.keys("y"));
+    answer(&mut ui, ask, Ok(MergeEnded::Undone(undone)));
+    assert_says(&ui, "one.key, two.key, three.key and 9 more");
+    assert_says(&ui, "- b.cruisectl-1 - and 38 more");
+}
+
+#[test]
+fn without_an_engine_the_user_hears_why() {
+    let mut ui = page(MergeStage::InConflict);
+    ui.app.on_disconnect();
+    assert_eq!(ui.keys("a"), []);
+    assert!(!ui.shows("Looking at what is still open"), "{}", ui.text());
+    assert_says(&ui, "engine");
 }
 
 /// The engine may take a while, and nobody has to wait on the page.

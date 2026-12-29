@@ -71,10 +71,14 @@ pub(super) fn draw(
         match only_here(folder) {
             Err(_) => doc.wrapped(Span::raw(""), UNREAD_KEPT, warning),
             Ok(kept) if kept > 0 && folder.waiting.is_none() => {
-                let was = if kept == 1 { "was" } else { "were" };
+                let (is, them) = if kept == 1 {
+                    ("is", "it")
+                } else {
+                    ("are", "them")
+                };
                 let kept = count(kept, "commit", "commits");
                 doc.prose_note(&format!(
-                    "{kept} {was} kept when something was undone in the work folder. Enter shows \
+                    "{kept} {is} kept in the work folder, and no branch has {them}. Enter shows \
                      more."
                 ));
             }

@@ -98,6 +98,8 @@ pub(super) enum Answer {
     EndMerge(Box<MergeWish>),
     /// This is on GitHub. A no says that it isn't.
     Seen(Box<Doubt>),
+    /// Nothing more. The text is only to be read, but no other key may take it away.
+    Known,
 }
 
 /// A text that the engine keeps until the user has closed the question that shows it,
@@ -737,11 +739,10 @@ impl Question {
 
     /// All answers, with whether they count already. The first one changes nothing.
     fn all_replies(&self) -> impl Iterator<Item = (bool, Reply)> {
-        let is_seen = matches!(self.yes, Answer::Seen(_));
-        let (yes, no) = if is_seen {
-            ("It is there", "It isn't there")
-        } else {
-            ("Yes", "No")
+        let (yes, no) = match self.yes {
+            Answer::Seen(_) => ("It is there", "It isn't there"),
+            Answer::Known => ("I have read it", ""),
+            _ => ("Yes", "No"),
         };
         let can_say_no = self.notice.is_none() || self.was_read();
         let first = match self.yes {
@@ -757,10 +758,14 @@ impl Question {
         let first = first.map(|reply| (true, reply));
         let yes = (self.was_read(), Reply::letter('y', yes));
         let no = (can_say_no, Reply::letter('n', no));
-        let both = if is_seen { [yes, no] } else { [no, yes] };
+        let both = match self.yes {
+            Answer::Seen(_) => [Some(yes), Some(no)],
+            Answer::Known => [Some(yes), None],
+            _ => [Some(no), Some(yes)],
+        };
         first
             .into_iter()
-            .chain(both)
+            .chain(both.into_iter().flatten())
             .chain(skip.map(|reply| (true, reply)))
     }
 
@@ -791,12 +796,12 @@ impl Question {
         };
         if !replies.is_empty() {
             hints.push(key("Enter", "Choose", KeyCode::Enter));
-            let is_seen = matches!(self.yes, Answer::Seen(_));
-            hints.push(key(
-                "Esc",
-                if is_seen { NOT_NOW } else { "No" },
-                KeyCode::Esc,
-            ));
+            let no = match self.yes {
+                Answer::Seen(_) => Some(NOT_NOW),
+                Answer::Known => None,
+                _ => Some("No"),
+            };
+            hints.extend(no.map(|no| key("Esc", no, KeyCode::Esc)));
         }
         hints
     }

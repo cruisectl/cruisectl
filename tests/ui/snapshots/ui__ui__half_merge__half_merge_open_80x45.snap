@@ -32,8 +32,8 @@ expression: ui.text()
    1 file has marks of a conflict:
    - src/tax.rs
 
-   1 file lacks something of the main branch, and your next commit would take
-   that back:
+   1 file may lack something of the main branch, and your next commit would
+   take that back:
    - src/rate.rs (lines)
 
    1 file isn't committed yet:

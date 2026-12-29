@@ -20,7 +20,7 @@ expression: ui.text()
    src/tax.rs
    src/total.rs
 
- Kept before an undo  2
+ Kept in the work folder  2
    To see what is in one, run "git diff HEAD" with its number in the work
    folder.
    1f0c2ab  Open changes in feat/PAY-155   6 Mar 2026   with 3 more commits
