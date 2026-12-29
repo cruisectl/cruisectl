@@ -146,6 +146,7 @@ pub fn read_fixed(answer: &Value, asked: &AskedFixed) -> Result<FixedReply, BadR
         proposal: Proposal {
             what,
             asked: asked.thread.clone(),
+            is_away: false,
         },
         gaps: asked.gaps.clone(),
         of_fix: asked.of_fix.clone(),
