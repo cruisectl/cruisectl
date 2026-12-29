@@ -51,8 +51,21 @@ impl StepRunner for World {
             return AgentEnd::only(StepEnd::Failed { why, again: false });
         }
         tell(AT_WORK);
-        let is_endless = self.truth().plan.is_endless;
+        let (is_endless, is_chatty) = {
+            let plan = &self.truth().plan;
+            (plan.is_endless, plan.is_chatty)
+        };
+        let chatting = async {
+            for turns in 3..=u64::MAX {
+                sleep(Duration::from_millis(100)).await;
+                tell(AgentNow {
+                    turns: Some(turns),
+                    ..AT_WORK
+                });
+            }
+        };
         tokio::select! {
+            () = chatting, if is_chatty => {}
             () = sleep(LONG), if !is_endless => {}
             () = stop.cancelled() => {
                 // It takes a moment to end.

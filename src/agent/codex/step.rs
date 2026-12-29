@@ -6,10 +6,11 @@ use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
 
 use serde_json::Value;
+use tokio::sync::watch;
 use uuid::Uuid;
 
 use super::fault::Fault;
-use super::meter::Meter;
+use super::meter::{Count, Meter};
 use super::thread::Thread;
 use super::{NAME, failed};
 use crate::agent::answer;
@@ -74,6 +75,8 @@ pub(crate) struct Codex {
     tokens: Option<u64>,
     /// What the conversation had used up before this step.
     tokens_before: Option<u64>,
+    /// What its conversation says while it runs.
+    counted: Option<watch::Receiver<Count>>,
 }
 
 impl Codex {
@@ -103,6 +106,7 @@ impl Codex {
             last_text: None,
             tokens: None,
             tokens_before: None,
+            counted: None,
         }
     }
 
@@ -110,6 +114,11 @@ impl Codex {
     pub fn thread(&self) -> Option<Thread> {
         let tokens = self.tokens;
         self.thread.map(|id| Thread { id, tokens })
+    }
+
+    /// Its lines don't say how often it asks the model, so while it runs, this is told instead.
+    pub fn follow(&mut self, meter: &Meter) {
+        self.counted = Some(meter.count());
     }
 
     /// Has to be told before the end. `None` if nobody knows.
@@ -299,7 +308,7 @@ impl Program for Codex {
         let Some(event @ Value::Object(_)) = event.flatten() else {
             self.state = State::Unreadable;
             self.last_text = None;
-            self.doing.end_all();
+            self.doing.lose();
             return vec![Sign::Alive];
         };
         self.doing.goes_on();
@@ -343,10 +352,15 @@ impl Program for Codex {
     }
 
     fn now(&self) -> AgentNow {
+        let count = self.counted.as_ref().map(|count| *count.borrow());
+        let count = count.unwrap_or_default();
+        let all = count.tokens.zip(self.tokens_before);
         AgentNow {
             act: self.doing.act(),
-            turns: (self.turns > 0).then_some(self.turns),
-            ..AgentNow::default()
+            // As at the end. Its commands alone would be far too few.
+            turns: (count.answers > 0).then(|| self.turns.max(count.answers)),
+            tokens: all.map(|(all, before)| all.saturating_sub(before)),
+            micro_dollars: None,
         }
     }
 

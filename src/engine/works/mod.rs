@@ -497,6 +497,11 @@ impl Works {
         self.hub.running.subscribe()
     }
 
+    /// Has to be done now and then, since nobody tells when the clock jumps.
+    pub fn follow_clock(&self) {
+        self.hub.follow_clock();
+    }
+
     /// What counts for this work now.
     pub fn rules_for(&self, saved: &SavedWork) -> LoopRules {
         self.hub.rules_for(saved)

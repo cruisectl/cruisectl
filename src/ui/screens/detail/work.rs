@@ -330,13 +330,11 @@ struct RunningRows {
     so_far: Vec<String>,
 }
 
-const LATER: &str = "the rest is known when the step ends";
+const LATER: &str = "more is known when the step ends";
 const ALL_LATER: &str = "known when the step ends";
 
 fn running(work: &WorkView, context: &Context) -> Option<RunningRows> {
-    // The message about it can come after the end of the step.
-    let running = work.running.as_ref();
-    let running = running.filter(|running| Some(running.step) == work.step)?;
+    let running = work.running.as_ref()?;
     let took = context.now.duration_since(running.began).as_mins();
     let time = minutes(u64::try_from(took).unwrap_or(0));
     let Some(limit) = running.limit else {
@@ -352,7 +350,7 @@ fn running(work: &WorkView, context: &Context) -> Option<RunningRows> {
         (Some(heard), Some(act)) => format!("{act}, last sign {}", ago(heard, context)),
     };
     Some(RunningRows {
-        time: format!("{time}, at most {}", minutes(limit / 60)),
+        time: format!("{time}, at most {}", minutes(limit.div_ceil(60))),
         agent: Some(agent),
         so_far: so_far(&running.agent),
     })
@@ -364,7 +362,8 @@ fn so_far(agent: &AgentNow) -> Vec<String> {
         turns: agent.turns,
         tokens: agent.tokens,
         micro_dollars: agent.micro_dollars,
-        is_price_complete: true,
+        // Whoever counts the tokens would tell the price too, if there was one.
+        is_price_complete: agent.tokens.is_none() || agent.micro_dollars.is_some(),
     };
     let turns = turns(&counted);
     let tokens = agent
@@ -374,7 +373,7 @@ fn so_far(agent: &AgentNow) -> Vec<String> {
         .into_iter()
         .flatten()
         .collect();
-    let later = match (counted.is_empty(), agent.micro_dollars) {
+    let later = match (counted.is_empty(), agent.tokens.or(agent.micro_dollars)) {
         (true, _) => Some(ALL_LATER),
         (false, None) => Some(LATER),
         (false, Some(_)) => None,

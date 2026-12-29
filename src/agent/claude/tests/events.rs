@@ -326,6 +326,10 @@ fn it_tells_what_it_does_while_it_runs() {
     assert_eq!(after(&ended("b").to_string()), (thinks, Some(1)));
     let other = using("msg_2", &[("d", "Edit")]).to_string();
     assert_eq!(after(&other), (does(Deed::Change), Some(2)));
+    // It could be the end of that, or the begin of something else.
+    assert_eq!(after("half a line"), (None, Some(2)));
+    let other = using("msg_3", &[("e", "Read")]).to_string();
+    assert_eq!(after(&other), (does(Deed::Read), Some(3)));
 }
 
 /// Else the user would only read that it uses a tool.

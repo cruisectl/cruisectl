@@ -253,7 +253,7 @@ impl Program for Gemini {
             self.state = State::Unreadable;
             self.pieces.clear();
             self.last_text = None;
-            self.doing.end_all();
+            self.doing.lose();
             return vec![Sign::Alive];
         };
         self.doing.goes_on();

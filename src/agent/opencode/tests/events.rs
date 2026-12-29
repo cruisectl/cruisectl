@@ -158,14 +158,28 @@ fn it_tells_what_it_has_done_while_it_runs() {
     let now: Vec<_> = now.collect();
 
     let expected = [
-        (Act::Thinks, Some(1), None),
-        (Act::Thinks, Some(1), None),
+        (Act::ThinksOrDoes, Some(1), None),
+        (Act::ThinksOrDoes, Some(1), None),
         (Act::Did(Deed::Read), Some(1), None),
         (Act::Did(Deed::Read), Some(1), Some(12_500)),
-        (Act::Thinks, Some(2), Some(12_500)),
+        (Act::ThinksOrDoes, Some(2), Some(12_500)),
         (Act::Did(Deed::Change), Some(2), Some(12_500)),
     ];
     assert_eq!(now, expected);
+}
+
+#[test]
+fn it_says_when_it_waits_for_a_tool_and_when_nobody_can_know() {
+    let mut program = program(&writer());
+    let mut after = |line: &[u8]| {
+        program.read(line);
+        program.now().act
+    };
+    let waits = br#"{"type":"background_wait","jobs":[{"title":"tests"}]}"#;
+    assert_eq!(after(waits), Some(Act::Does(Deed::Other)));
+    assert_eq!(after(b"half a line"), None);
+    let next = BUILD.lines().next().expect("a start");
+    assert_eq!(after(next.as_bytes()), Some(Act::ThinksOrDoes));
 }
 
 /// Else it would look as if that was all.

@@ -29,10 +29,15 @@ impl Doing {
         self.open.retain(|(open, _)| open != id);
     }
 
-    /// The model goes on, so none of them runs any more. The end of one can be in a line that
-    /// is too long to read.
+    /// The model goes on, so none of them runs any more.
     pub fn end_all(&mut self) {
         self.open.clear();
+    }
+
+    /// Nobody could read what the program told, so it may do anything now, until it tells the
+    /// next thing.
+    pub fn lose(&mut self) {
+        *self = Self::default();
     }
 
     pub fn act(&self) -> Option<Act> {

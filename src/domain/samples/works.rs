@@ -280,7 +280,9 @@ pub fn running() -> Vec<(WorkId, Running)> {
     let acts = deeds
         .into_iter()
         .flat_map(|deed| [Act::Does(deed), Act::Did(deed)]);
-    let acts = acts.chain([Act::Thinks, Act::Waits]).map(Some);
+    let acts = acts
+        .chain([Act::Thinks, Act::ThinksOrDoes, Act::Waits])
+        .map(Some);
     let steps = acts.chain([None]).zip(1..).map(|(act, number)| {
         let is_told = act.is_some();
         let running = Running {

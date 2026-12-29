@@ -42,7 +42,7 @@ pub(super) fn read(claude: &mut Claude, line: &[u8]) -> Vec<Sign> {
     let event = (line.len() <= MOST_LINE).then(|| serde_json::from_slice(line).ok());
     let Some(event @ Value::Object(_)) = event.flatten() else {
         claude.rest = Rest::Unreadable;
-        claude.doing.end_all();
+        claude.doing.lose();
         return vec![Sign::Alive];
     };
     take(claude, &event)

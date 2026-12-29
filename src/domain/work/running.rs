@@ -37,6 +37,8 @@ pub struct AgentNow {
 pub enum Act {
     /// Its model has the word.
     Thinks,
+    /// One of both. Some programs tell of a tool only when that has ended.
+    ThinksOrDoes,
     /// The program tries again later, since its service gave no answer.
     Waits,
     Does(Deed),
@@ -72,6 +74,7 @@ impl fmt::Display for Act {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::Thinks => "thinks",
+            Self::ThinksOrDoes => "thinks or uses a tool",
             Self::Waits => "waits for its AI service",
             Self::Does(deed) => match deed {
                 Deed::Read => "reads a file",

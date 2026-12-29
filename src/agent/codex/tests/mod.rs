@@ -1,12 +1,15 @@
 //! The recorded lines come from the real Codex 0.180.0, which got them from a made-up model
 //! without a network. The errors are its own sentences for what a service answers.
 
+use std::fs;
 use std::time::Duration;
 
 use serde_json::{Value, json};
+use tempfile::TempDir;
 use uuid::Uuid;
 
 use super::Codex;
+use super::meter::Meter;
 use super::start::command;
 use super::thread::Thread;
 use crate::agent::lines::Lines;
@@ -660,21 +663,56 @@ fn it_tells_what_it_does_while_it_runs() {
     assert_eq!(program.now(), AgentNow::default());
     let now = BUILD.lines().map(|line| {
         program.read(line.as_bytes());
-        let now = program.now();
-        assert_eq!((now.tokens, now.micro_dollars), (None, None));
-        (now.act.expect("it has begun"), now.turns)
+        // Its lines only tell the commands, and those are no answers of the model.
+        let act = program.now().act;
+        assert_eq!(
+            program.now(),
+            AgentNow {
+                act,
+                ..AgentNow::default()
+            }
+        );
+        act.expect("it has begun")
     });
     let now: Vec<_> = now.collect();
 
     let expected = [
-        (Act::Thinks, None),
-        (Act::Thinks, None),
-        (Act::Does(Deed::Run), Some(1)),
-        (Act::Thinks, Some(1)),
-        (Act::Does(Deed::Change), Some(2)),
-        (Act::Thinks, Some(2)),
-        (Act::Thinks, Some(2)),
-        (Act::Thinks, Some(2)),
+        Act::Thinks,
+        Act::Thinks,
+        Act::Does(Deed::Run),
+        Act::Thinks,
+        Act::Does(Deed::Change),
+        Act::Thinks,
+        Act::Thinks,
+        Act::Thinks,
     ];
     assert_eq!(now, expected);
+    program.read(b"half a line");
+    assert_eq!(program.now().act, None);
+}
+
+#[tokio::test]
+async fn it_tells_how_often_it_has_asked_the_model_so_far() {
+    let sessions = TempDir::new().expect("temp dir");
+    let mut meter = Meter::new(sessions.path().into(), None, 9);
+    let mut program = Codex::new(&writer(), &place());
+    program.count_from(Some(0));
+    program.follow(&meter);
+    let answer = |tokens: u64| {
+        let total = json!({"input_tokens": tokens, "output_tokens": 5});
+        let about = json!({"type": "token_count", "info": {"total_token_usage": total}});
+        format!("{}\n", json!({"type": "event_msg", "payload": about}))
+    };
+    let day = sessions.path().join("2026/12/27");
+    fs::create_dir_all(&day).expect("create");
+    let file = day.join("rollout-2026-12-27T13-19-03-x.jsonl");
+    fs::write(file, answer(10) + &answer(20) + &answer(30)).expect("write");
+
+    meter.look().await;
+
+    let now = program.now();
+    assert_eq!((now.turns, now.tokens), (Some(3), Some(35)));
+    // Nobody knows how many of them are from this step.
+    program.count_from(None);
+    assert_eq!((program.now().turns, program.now().tokens), (Some(3), None));
 }

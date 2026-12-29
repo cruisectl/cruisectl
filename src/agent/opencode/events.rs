@@ -32,6 +32,7 @@ pub(super) fn read(program: &mut OpenCode, line: &[u8]) -> Vec<Sign> {
         program.is_unreadable = true;
         program.last_text = None;
         program.reason = None;
+        program.act = None;
         return vec![Sign::Alive];
     };
     let part = &event["part"];
@@ -43,6 +44,7 @@ pub(super) fn read(program: &mut OpenCode, line: &[u8]) -> Vec<Sign> {
         "background_wait" => {
             let title = event["jobs"][0]["title"].as_str().unwrap_or_default();
             let title = name(title);
+            program.act = Some(Act::Does(Deed::Other));
             program.waits_for = Some(if title.is_empty() { "?".into() } else { title });
             Sign::Alive
         }
@@ -70,7 +72,7 @@ fn begin_turn(program: &mut OpenCode, part: &Value) -> Sign {
         return Sign::Alive;
     }
     program.turn = Some(message.into());
-    program.act = Some(Act::Thinks);
+    program.act = Some(Act::ThinksOrDoes);
     program.reason = None;
     program.is_unreadable = false;
     program.waits_for = None;
@@ -127,7 +129,7 @@ pub(super) fn tokens(tokens: &Value) -> Option<u64> {
 
 fn say(program: &mut OpenCode, part: &Value) -> Sign {
     let text = part["text"].as_str().unwrap_or_default();
-    program.act = Some(Act::Thinks);
+    program.act = Some(Act::ThinksOrDoes);
     program.fault = None;
     program.last_words.add(text);
     // An answer that is longer than this is none that anybody asked for.

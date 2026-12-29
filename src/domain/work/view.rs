@@ -74,9 +74,11 @@ impl fmt::Debug for WorkView {
 }
 
 impl WorkView {
-    /// Takes what is known of its step from this list. Whatever isn't there doesn't run.
+    /// Takes what is known of its step from this list. Whatever isn't there doesn't run. The
+    /// list can already have the next step, or still the last one.
     pub fn take_running(&mut self, running: &[(WorkId, Running)]) {
-        let its = running.iter().find(|(id, _)| *id == self.id);
+        let mut its = running.iter().filter(|(id, _)| *id == self.id);
+        let its = its.find(|(_, running)| Some(running.step) == self.step);
         self.running = its.map(|(_, running)| *running);
     }
 

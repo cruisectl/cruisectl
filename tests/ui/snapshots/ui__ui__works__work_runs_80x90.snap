@@ -13,7 +13,7 @@ expression: ui.text()
  Step          building the story
  Runs for      52m, at most 2h
  Agent         runs a command, last sign 3m ago
- So far        12 turns   the rest is known when the step ends
+ So far        12 turns   more is known when the step ends
  Branch        feat/PAY-155
  Work folder   /home/alex/work/feat-PAY-155
  Used before   22m 5s   41 turns   $1.23

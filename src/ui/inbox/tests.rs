@@ -69,9 +69,9 @@ fn only_the_newest_steps_that_run_wait() {
         running(3),
     ]);
 
-    let newest = |count: usize| format!("{:?}", ToUi::Running(all[..count].to_vec()));
-    let expected = ["one".into(), newest(3), "x".into()];
-    assert_eq!(left.len(), expected.len(), "{left:?}");
+    let newest = format!("{:?}", running(3));
+    let expected = ["x", "one", &newest];
+    assert_eq!(left, expected);
 }
 
 #[test]

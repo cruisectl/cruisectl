@@ -872,7 +872,7 @@ fn a_step_that_runs_says_how_long_and_what_its_agent_does() {
         "Step building the story",
         "Runs for 52m, at most 2h",
         "Agent runs a command, last sign 3m ago",
-        "So far 12 turns the rest is known when the step ends",
+        "So far 12 turns more is known when the step ends",
         "Used before 22m 5s 41 turns $1.23",
     ] {
         assert!(words.contains(text), "{text}: {}", ui.text());
@@ -897,7 +897,26 @@ fn what_a_program_counts_meanwhile_is_shown() {
         words.contains("So far 12 turns 90,000 tokens $0.12"),
         "{words}"
     );
-    assert!(!words.contains("the rest is known"), "{words}");
+    assert!(!words.contains("is known"), "{words}");
+}
+
+/// Nobody knows it after the end either.
+#[test]
+fn a_price_that_no_program_knows_is_not_promised() {
+    let s = building(|running| running.agent.tokens = Some(90_000));
+    let words = words(&open_work(s, red_page()));
+
+    let expected = "So far 12 turns 90,000 tokens price unknown Branch";
+    assert!(words.contains(expected), "{words}");
+}
+
+#[test]
+fn a_short_limit_is_not_called_less_than_a_minute() {
+    let s = building(|running| (running.began, running.limit) = (now(), Some(30)));
+    let words = words(&open_work(s, red_page()));
+
+    let expected = "Runs for less than a minute, at most 1m";
+    assert!(words.contains(expected), "{words}");
 }
 
 #[test]
@@ -937,14 +956,19 @@ fn a_step_without_an_agent_only_says_how_long_it_runs() {
     assert!(!words.contains("told anything"), "{words}");
 }
 
-/// The message about it can come after the end of the step.
+/// The message about it can come before the page knows the step, or after its end.
 #[test]
 fn how_far_another_step_was_is_not_shown() {
     for step in [None, Some(Step::Test)] {
         let mut s = building(|_| {});
-        works_in(&mut s)[0].step = step;
-        let words = words(&open_work(s, red_page()));
+        let work = &mut works_in(&mut s)[0];
+        work.step = step;
+        let running = (work.id, work.running.take().expect("it runs"));
+        let mut ui = open_work(s, red_page());
 
+        ui.app.on_message(ToUi::Running(vec![running]));
+
+        let words = words(&ui);
         assert!(!words.contains("Runs for"), "{words}");
         assert!(words.contains("Used 22m 5s"), "{words}");
     }

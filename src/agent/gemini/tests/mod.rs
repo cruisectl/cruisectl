@@ -592,6 +592,8 @@ fn it_tells_what_it_does_while_it_runs() {
         (Act::Thinks, Some(4)),
     ];
     assert_eq!(now, expected);
+    program.read(b"half a line");
+    assert_eq!(program.now().act, None);
 }
 
 /// Else the user would only read that it uses a tool.
