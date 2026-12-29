@@ -5,8 +5,12 @@ use std::path::Path;
 
 use super::call::{Call, Settings};
 use super::error::GitError;
+use super::files::on_disk;
 use super::program::Git;
 use super::repo::{RepoSettings, git_folder};
+use super::trash::Trashed;
+use super::work_folder::{WorkFolder, WorkFolders};
+use crate::files::was_never_there;
 
 /// Everything from the user's and the system's files, as Git would see it in
 /// the user's own repo: which file counts can depend on where the repo is and
@@ -72,6 +76,53 @@ const SIGNING: [(&str, Option<&str>); 7] = [
     ("gpg.ssh.program", None),
     ("gpg.ssh.defaultkeycommand", None),
 ];
+
+/// Whom a commit names. The user can set these for one story, in its work folder.
+const WHO: [&str; 6] = [
+    "user.name",
+    "user.email",
+    "author.name",
+    "author.email",
+    "committer.name",
+    "committer.email",
+];
+
+impl RepoSettings {
+    /// Those of a work folder in the trash. If it has none any more, nothing is set there.
+    pub async fn of_trashed(git: &Git, last: &Trashed) -> Result<Self, GitError> {
+        let data = last.path.join(".git");
+        let config = data.join("config");
+        if on_disk(move || Ok(was_never_there(&config))).await? {
+            return Ok(Self::default());
+        }
+        Self::read(git, &data).await
+    }
+}
+
+impl WorkFolders {
+    /// For a folder that isn't in its place yet: whom the last one of the same branch named in
+    /// commits, and which key it had. The user has set that for the story, and doesn't see that
+    /// its folder is a new one. Without it, others would see the general address.
+    ///
+    /// Nothing else is taken over, since only these count for our commits.
+    pub(super) async fn take_over_names(
+        &self,
+        last: &Trashed,
+        new: &WorkFolder,
+    ) -> Result<(), GitError> {
+        let git = &self.store.git;
+        let before = RepoSettings::of_trashed(git, last).await?;
+        let config = new.data().join("config");
+        for name in WHO.into_iter().chain(SIGNING.map(|(name, _)| name)) {
+            if let Some(value) = before.get(name) {
+                // Git knows best how to write a value that it can read again.
+                let call = Call::new(Settings::Ours, ["config", "--file"]);
+                git.ask(&call.path(&config).path(name).path(value)).await?;
+            }
+        }
+        Ok(())
+    }
+}
 
 /// Reads all settings that Git would use with this Git folder. It runs nothing for that.
 fn list(folder: &Path) -> Call {

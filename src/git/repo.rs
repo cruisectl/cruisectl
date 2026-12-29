@@ -122,6 +122,7 @@ pub(super) fn path_in_folder(inside: &Path) -> Result<Option<PathBuf>, GitError>
 
 /// The settings file of a repo, read as plain data: Git runs nothing for it
 /// and opens no other file that it names.
+#[derive(Default)]
 pub(super) struct RepoSettings(Vec<(String, String)>);
 
 impl RepoSettings {

@@ -267,7 +267,7 @@ If others shouldn't see the keys of your stories, for example because your Jira 
 
 Commits carry the name and email address that the settings of Git say for your own folder of the repo, also if you set them only there or with `includeIf`. Variables such as `GIT_AUTHOR_EMAIL` don't count, for agents neither. The form before the start shows the names, and everybody who can see the repo can read them. If cruisectl can't read the settings of that folder, it commits nothing.
 
-- To use another address for one story, run `git config user.email` in its work folder.
+- To use another address for one story, run `git config user.email` in its work folder. If cruisectl makes that folder anew within two weeks, the new one keeps the address.
 - If you commit in a work folder yourself, Git looks only at the settings of that folder and at your general ones. So set the address there too if the repo has one of its own.
 - If a repo has several folders in your settings, the first one counts for every story.
 - cruisectl looks the names up again for each of its commits. So a change of your settings counts at once, and with `includeIf "onbranch:…"` it matters which branch you have checked out in your own folder at that moment.

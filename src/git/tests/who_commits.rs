@@ -5,8 +5,8 @@ use std::fs;
 
 use super::story::Story;
 use super::traps::{SETTINGS, Trapped};
-use super::world::{World, has_sandbox};
-use crate::git::{Commit, GitError, Refused};
+use super::world::{BRANCH, World, has_sandbox};
+use crate::git::{Commit, GitError, PartOfChange, Refused, Trashed, WorkFolder};
 
 const WORK: &str = "robin@work.example";
 
@@ -107,7 +107,7 @@ fn assert_failed<T: std::fmt::Debug>(found: &Result<T, GitError>, what: &str) {
 
 async fn assert_nothing_is_known(story: &Story, what: &str) {
     let repo = story.world.path("repo");
-    assert_failed(&story.world.git.who_commits(&repo).await, what);
+    assert_failed(&story.world.git.who_commits(&repo, None).await, what);
     assert_failed(&story.try_commit(&story.start).await, what);
 }
 
@@ -118,7 +118,7 @@ async fn a_repo_without_a_settings_file_uses_the_general_names() {
     let world = &story.world;
     fs::remove_file(world.path("repo/.git/config")).expect("delete");
 
-    let who = world.git.who_commits(&world.path("repo")).await;
+    let who = world.git.who_commits(&world.path("repo"), None).await;
 
     assert_eq!(who, Ok("Robin <robin@example.com>".into()));
 }
@@ -274,7 +274,7 @@ async fn looking_for_the_names_runs_nothing() {
         let text = format!("{good}\n{}\n", trapped.filled(setting));
         world.write("repo/.git/config", &text);
 
-        let who = world.git.who_commits(&world.path("repo")).await;
+        let who = world.git.who_commits(&world.path("repo"), None).await;
 
         if setting.contains("{broken}") {
             assert!(
@@ -300,4 +300,123 @@ async fn the_user_hears_of_both_if_somebody_else_commits() {
     let who = folders.who_commits(&story.folder).await;
     let both = format!("Robin <{WORK}>, committed by Robin <robin@example.com>");
     assert_eq!(who, Ok(both));
+}
+
+const STORY: &str = "robin@story.example";
+
+/// Removes the work folder of the story. The repo has an address of its own.
+async fn removed(story: &Story) -> Trashed {
+    set(story, "user.email", WORK);
+    let trashed = story.world.remove(&story.folder).await;
+    trashed.expect("should remove")
+}
+
+/// What the form says before there is a folder.
+async fn shown(story: &Story, before: &Trashed) -> Result<String, GitError> {
+    let repo = story.world.path("repo");
+    story.world.git.who_commits(&repo, Some(before)).await
+}
+
+async fn shown_in(story: &Story, folder: &WorkFolder) -> Result<String, GitError> {
+    story.world.folders.who_commits(folder).await
+}
+
+/// The user has set it for this story, and nobody else should see the other address.
+#[tokio::test]
+async fn an_address_for_one_story_stays_if_its_folder_is_made_anew() {
+    for way in ["new", "from the remote", "a part"] {
+        let story = Story::new().await;
+        let world = &story.world;
+        story.git(&["config", "user.email", STORY]);
+        let odd = "Robin \"R\\\" #1; ";
+        story.git(&["config", "author.name", odd]);
+        story.git(&["config", "core.editor", "touch /tmp/never"]);
+        let before = removed(&story).await;
+        let main = world.commit_of("remote", "main");
+
+        let made = match way {
+            "new" => world.folders.create(BRANCH, &main).await,
+            "from the remote" => {
+                world.git_in("remote", &["branch", BRANCH, "main"]);
+                world.folders.store().fetch().await.expect("fetch");
+                world.folders.adopt(BRANCH).await
+            }
+            _ => {
+                let whole = world.create_for("feat/whole").await;
+                world.work(&whole, "round.rs");
+                let part = PartOfChange {
+                    whole: &world.push(&whole).await.expect("push"),
+                    files: &["round.rs".into()],
+                };
+                let made = world.folders.create_part(BRANCH, &main, &part).await;
+                made.map(|part| part.created)
+            }
+        };
+
+        let folder = made.expect(way).folder;
+        let get = |name: &str| world.git_in(folder.path(), &["config", "--local", name]);
+        assert_eq!(get("author.name"), odd.trim_end(), "{way}");
+        let names = ["config", "--local", "--name-only", "--list"];
+        let names = world.git_in(folder.path(), &names);
+        assert!(!names.contains("core.editor"), "{way}: {names}");
+        let now = shown_in(&story, &folder).await.expect(way);
+        assert!(now.ends_with(&format!("Robin <{STORY}>")), "{way}: {now}");
+        assert_eq!(shown(&story, &before).await, Ok(now), "{way}");
+    }
+}
+
+#[tokio::test]
+async fn only_the_last_folder_of_the_same_branch_counts() {
+    let story = Story::new().await;
+    let world = &story.world;
+    story.git(&["config", "user.email", STORY]);
+    removed(&story).await;
+    let other = world.create_for("feat/other").await;
+    let general = format!("Robin <{WORK}>");
+    assert_eq!(shown_in(&story, &other).await, Ok(general.clone()));
+
+    let second = world.create().await;
+    world.git_in(second.path(), &["config", "--unset", "user.email"]);
+    let before = world.remove(&second).await.expect("should remove");
+    assert_eq!(shown(&story, &before).await, Ok(general.clone()));
+    let third = world.create().await;
+    assert_eq!(shown_in(&story, &third).await, Ok(general));
+}
+
+/// Else the key from the general settings would tell others who the user is.
+#[tokio::test]
+async fn a_key_for_one_story_stays_too() {
+    let story = Story::new().await;
+    for (name, value) in [("user.signingKey", "DEF"), ("gpg.ssh.program", "/bin/no")] {
+        story.git(&["config", name, value]);
+    }
+    removed(&story).await;
+    let folder = story.world.create().await;
+    let get = |name: &str| {
+        let words = ["config", "--local", name];
+        story.world.git_in(folder.path(), &words)
+    };
+    assert_eq!(get("user.signingKey"), "DEF");
+    assert_eq!(get("gpg.ssh.program"), "/bin/no");
+}
+
+/// It can have said another address than the one that everybody would see then.
+#[tokio::test]
+async fn nothing_is_made_if_the_settings_of_the_last_folder_can_not_be_read() {
+    let story = Story::new().await;
+    let before = removed(&story).await;
+    let config = before.path.join(".git/config");
+    fs::write(&config, "[user\n").expect("write");
+    let main = story.world.commit_of("remote", "main");
+
+    assert_failed(&shown(&story, &before).await, "the form");
+    let made = story.world.folders.create(BRANCH, &main).await;
+    assert_failed(&made, "a new folder");
+    assert!(!story.folder.path().exists());
+
+    fs::remove_file(&config).expect("delete");
+    let general = Ok(format!("Robin <{WORK}>"));
+    assert_eq!(shown(&story, &before).await, general, "no settings");
+    let folder = story.world.create().await;
+    assert_eq!(shown_in(&story, &folder).await, general, "no settings");
 }

@@ -11,6 +11,7 @@ use super::refused::Refused;
 use super::repo::{Commit, RepoSettings};
 use super::stand_in::StandIn;
 use super::store::Store;
+use super::trash::Trashed;
 use super::tree::Tree;
 use super::user::InRepo;
 use super::work_folder::{WorkFolder, WorkFolders};
@@ -88,10 +89,20 @@ impl Author {
 }
 
 impl Git {
-    /// Whom the commits for a repo of the user will name, if the work folder says nothing else.
-    pub async fn who_commits(&self, repo: &Path) -> Result<String, GitError> {
+    /// Whom the commits for a repo of the user will name in a new work folder. `before` is the
+    /// last one of the same branch, see [`WorkFolders::take_over_names`].
+    pub async fn who_commits(
+        &self,
+        repo: &Path,
+        before: Option<&Trashed>,
+    ) -> Result<String, GitError> {
         let there = InRepo::read(self, repo).await?;
-        Author::with(|name| there.who(name))?.text(self).await
+        let here = match before {
+            Some(last) => RepoSettings::of_trashed(self, last).await?,
+            None => RepoSettings::default(),
+        };
+        let author = Author::with(|name| here.get(name).or_else(|| there.who(name)))?;
+        author.text(self).await
     }
 }
 
