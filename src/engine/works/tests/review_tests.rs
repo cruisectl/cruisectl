@@ -180,11 +180,15 @@ async fn the_reviewer_gets_the_change_and_what_it_should_do() {
         assert!(shape["properties"].get(part).is_some(), "{part}");
         assert!(job.instructions.contains(&format!("`{part}`")), "{part}");
     }
-    for question in [
+    // Without the last ones, every default and all old code would be a finding.
+    for told in [
         "If older data arrives late",
         "hide that something is unknown",
+        "only a finding if you can say when it happens and what somebody then sees or loses",
+        "A default that is meant for this case is none.",
+        "What was there before this change belongs into `noticed`.",
     ] {
-        assert!(job.instructions.contains(question), "{question}");
+        assert!(job.instructions.contains(told), "{told}");
     }
     assert!(!job.instructions.contains("Pay by card"));
 }
