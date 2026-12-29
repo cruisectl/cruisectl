@@ -43,7 +43,7 @@ Every agent runs in a sandbox, which needs Linux and bubblewrap. Without a worki
 
 | | |
 |---|---|
-| **Reads** | The issue with the titles of its subtasks and linked issues and the names of its attachments, but not the text of its comments. Your name and email address for Git. All files in its work folder, also those that Git ignores. The whole history of the repo with all branches. The programs of your system, some files in `/etc`, and the folders you name under `tools` |
+| **Reads** | The issue with the titles of its subtasks and linked issues and the names of its attachments, but not the text of its comments. The names and email addresses that your commits in this repo carry. All files in its work folder, also those that Git ignores. The whole history of the repo with all branches. The programs of your system, some files in `/etc`, and the folders you name under `tools` |
 | **Changes** | Its work folder, a Git folder of its own and its temporary files |
 | **Reaches** | The service of its AI, or one model of Ollama on your computer, and the servers you name under `package_servers` |
 | **Doesn't see** | The rest of your home folder, your SSH keys, your keyring, your Jira and GitHub tokens, the other programs that are running, their Unix sockets, such as the one of Docker, and your local network |
