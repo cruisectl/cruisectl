@@ -40,6 +40,7 @@ pub struct Piped {
     left_out: Vec<String>,
     refusals: Refusals,
     has_memory_limit: bool,
+    has_sockets: bool,
 }
 
 /// Starts an agent, writes `input` to its standard input, and closes that then.
@@ -72,6 +73,7 @@ pub(crate) fn start_piped_with(
         plan.enter_group(group);
     }
     let open = plan.open.take();
+    let has_sockets = plan.has_sockets;
     let refusals = open.as_ref().map(Open::refusals).unwrap_or_default();
     let started = on_lasting_thread({
         let runtime = runtime.clone();
@@ -85,6 +87,7 @@ pub(crate) fn start_piped_with(
     let _runtime = runtime.enter();
     let mut piped = Piped::new(started, input, left_out);
     piped.has_memory_limit = has_memory_limit;
+    piped.has_sockets = has_sockets;
     piped.refusals = refusals;
     Ok(piped)
 }
@@ -114,6 +117,7 @@ impl Piped {
             left_out,
             refusals: Refusals::default(),
             has_memory_limit: false,
+            has_sockets: false,
         }
     }
 
@@ -134,6 +138,12 @@ impl Piped {
     /// Without systemd nothing does. So show this.
     pub fn has_memory_limit(&self) -> bool {
         self.has_memory_limit
+    }
+
+    /// Whether it can have Unix sockets of its own. Without them, some tests fail, so
+    /// show [`CLOSED_SOCKETS`](super::CLOSED_SOCKETS) then.
+    pub fn has_sockets(&self) -> bool {
+        self.has_sockets
     }
 
     /// The next piece of what the program writes, and `None` at the end. It may

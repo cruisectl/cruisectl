@@ -259,7 +259,7 @@ fn the_reason_says_which_setting_helps() {
             TestsEnd::Signal,
             &many,
             "was ended from outside, so no agent has started. It could not reach everything: a is \
-             out, b is out, c is out, 2 more. Add the servers that it needs to \"package_servers\" in \
+             out, b is out, c is out, 2 more. If it needs a server, add it to \"package_servers\" in \
              your settings. The",
         ),
         (

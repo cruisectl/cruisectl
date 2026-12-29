@@ -62,6 +62,12 @@ pub enum Command {
         #[arg(required = true)]
         ports: Vec<u16>,
     },
+    /// Start a program in a sandbox that reaches only its own Unix sockets, for the engine
+    #[command(hide = true)]
+    OwnSockets {
+        #[arg(required = true, last = true)]
+        command: Vec<OsString>,
+    },
     /// Stop the background process
     Stop {
         /// Stop even if agents or shells are running

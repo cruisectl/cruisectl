@@ -139,6 +139,10 @@ pub fn run(cli: Cli) -> ExitCode {
     if let Some(Command::OpenNetwork { ports }) = &cli.command {
         return open_network(ports);
     }
+    if let Some(Command::OwnSockets { command }) = &cli.command {
+        let error = crate::pty::with_own_sockets(command);
+        return only_for_the_engine(&error);
+    }
     // It has to work without a home folder.
     if let (Some(Command::BugReport), Ok(profile)) = (&cli.command, profile_of(&cli)) {
         return end(bug_report::run(&profile));
@@ -267,11 +271,13 @@ fn end(result: Result<(), String>) -> ExitCode {
 fn open_network(ports: &[u16]) -> ExitCode {
     match crate::pty::open_network(ports) {
         Ok(()) => ExitCode::SUCCESS,
-        Err(error) => {
-            eprintln!("Only the engine can use this command: {}.", error.kind());
-            ExitCode::FAILURE
-        }
+        Err(error) => only_for_the_engine(&error),
     }
+}
+
+fn only_for_the_engine(error: &io::Error) -> ExitCode {
+    eprintln!("Only the engine can use this command: {}.", error.kind());
+    ExitCode::FAILURE
 }
 
 fn profile_of(cli: &Cli) -> Result<Profile, PathError> {
@@ -284,7 +290,9 @@ fn profile_of(cli: &Cli) -> Result<Profile, PathError> {
 
 fn dispatch(cli: &Cli, context: &mut Context) -> Result<Next, String> {
     let done = match cli.command {
-        Some(Command::OpenNetwork { .. } | Command::BugReport) => Ok(()),
+        Some(Command::OpenNetwork { .. } | Command::OwnSockets { .. } | Command::BugReport) => {
+            Ok(())
+        }
         Some(Command::Setup | Command::Login { .. } | Command::Logout { .. }) if cli.demo => {
             Err(DEMO_NEEDS_NOTHING.to_string())
         }

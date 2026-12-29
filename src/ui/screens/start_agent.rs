@@ -612,7 +612,7 @@ fn unprepared(run: &SeenTests) -> String {
         text.extend([
             " It could not reach everything: ",
             &blocked.join(", "),
-            ". Add the servers that it needs to \"package_servers\" in your settings.",
+            ". If it needs a server, add it to \"package_servers\" in your settings.",
         ]);
     }
     text

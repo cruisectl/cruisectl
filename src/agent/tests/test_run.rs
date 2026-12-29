@@ -6,6 +6,7 @@ use super::*;
 use crate::agent::names_of_passed;
 use crate::pty::network_tests::{HOST, ask, echo};
 use crate::pty::tests::fake::SECRET;
+use crate::pty::{CLOSED_SOCKETS, own_sockets_are_possible};
 
 const LONG: Duration = Duration::from_secs(3600);
 
@@ -146,8 +147,8 @@ async fn only_the_end_of_much_output_is_kept() {
     assert_eq!(names_of_passed(&end.tests), ["early"]);
 }
 
-/// A database for tests can listen on this computer, but only over TCP: with
-/// local sockets, a program could reach those of the user.
+/// Over TCP everywhere, and over Unix sockets where the kernel can keep those of the
+/// user out of reach.
 #[tokio::test]
 async fn tests_can_talk_to_a_server_of_their_own() {
     if !has_sandbox() || !std::path::Path::new("/usr/bin/python3").exists() {
@@ -159,14 +160,48 @@ server = socket.create_server(("127.0.0.1", 0))
 client = socket.create_connection(server.getsockname())
 server.accept()[0].sendall(b"hello over tcp")
 print(client.recv(99).decode())
-try:
-    socket.socket(socket.AF_UNIX)
-    print("local")
-except OSError:
-    print("refused")
+server = socket.socket(socket.AF_UNIX)
+server.bind("own.sock")
+server.listen()
+client = socket.socket(socket.AF_UNIX)
+client.connect("own.sock")
+server.accept()[0].sendall(b"hello over a file")
+print(client.recv(99).decode())
 END"#;
     let end = Stage::new().test(script, LONG).await;
-    assert_eq!(end.output, "hello over tcp\nrefused\n");
+    let mut lines = end.output.lines();
+    assert_eq!(lines.next(), Some("hello over tcp"));
+    let last = lines.last().unwrap_or_default();
+    if own_sockets_are_possible() {
+        assert_eq!((last, end.code), ("hello over a file", Some(0)));
+        assert!(end.blocked.is_empty(), "{:?}", end.blocked);
+    } else {
+        assert!(last.contains("Address family not supported"), "{last}");
+        assert_eq!(end.blocked, [CLOSED_SOCKETS]);
+    }
+}
+
+/// Otherwise an agent would look for the reason in the code.
+#[tokio::test]
+async fn closed_sockets_are_only_named_where_one_was_missing() {
+    if !has_sandbox() {
+        return;
+    }
+    let stage = Stage::new();
+    let is_closed = !own_sockets_are_possible();
+    for (script, is_named) in [
+        (
+            "echo 'Address family not supported by protocol'; exit 1",
+            is_closed,
+        ),
+        ("echo '{ code: \"EAFNOSUPPORT\" }' >&2; exit 1", is_closed),
+        ("echo 'Address family not supported by protocol'", false),
+        ("echo 'another reason'; exit 1", false),
+    ] {
+        let end = stage.test(script, LONG).await;
+        let expected: &[&str] = if is_named { &[CLOSED_SOCKETS] } else { &[] };
+        assert_eq!(end.blocked, expected, "{script}");
+    }
 }
 
 #[tokio::test]
