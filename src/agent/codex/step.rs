@@ -40,7 +40,7 @@ enum State {
 ///
 /// It never tells a price, so nothing here holds a limit for the money.
 pub(crate) struct Codex {
-    /// What a step that only reads can't have changed.
+    /// Where a step that only reads or tries something can't have used its tool for changes.
     fixed: Vec<PathBuf>,
     pub(super) model: Option<String>,
     /// The JSON Schema of the answer, if there has to be one.
@@ -77,7 +77,7 @@ pub(crate) struct Codex {
 impl Codex {
     pub fn new(job: &StepJob, place: &AgentPlace) -> Self {
         let fixed = match job.rights {
-            Rights::Read => vec![place.folder.clone(), place.git.clone()],
+            Rights::Read | Rights::Try => vec![place.folder.clone(), place.git.clone()],
             Rights::Write => Vec::new(),
         };
         Self {

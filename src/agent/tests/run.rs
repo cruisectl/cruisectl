@@ -82,6 +82,71 @@ async fn who_may_only_read_can_not_change_the_files() {
     assert!(!stage.fake.folder.join("new").exists());
 }
 
+/// Plays a step that has a shell, but no tool for changing files.
+fn trying(body: &str) -> (Stage, StepJob) {
+    let mut stage = Stage::new();
+    let lines = good().replace("\"Edit\", \"Write\", ", "");
+    stage.play_only(&format!("cat >/dev/null\n{body}\n{lines}"));
+    stage.is_copy = true;
+    let mut job = job();
+    job.rights = Rights::Try;
+    (stage, job)
+}
+
+/// What programs write there would otherwise get into the pull request.
+#[tokio::test]
+async fn what_it_writes_never_reaches_the_work_folder() {
+    if !has_sandbox() {
+        return;
+    }
+    let (mut stage, job) = trying("echo built >made && echo fine >\"$TMPDIR/note\"");
+    stage.is_copy = false;
+    let end = stage.run(job.clone()).await;
+    let StepEnd::Failed { why, again: false } = &end.end else {
+        panic!("{:?}", end.end);
+    };
+    assert!(why.contains("only in a copy"), "{why}");
+    assert!(!stage.fake.folder.join("made").exists() && !stage.fake.temp.join("note").exists());
+
+    stage.is_copy = true;
+    let end = stage.run(job).await;
+    assert!(is_done(&end), "{:?}: {}", end.end, end.words);
+    // A build has to write there.
+    assert!(stage.fake.folder.join("made").exists());
+    assert_eq!(stage.note("note"), "fine\n");
+}
+
+#[tokio::test]
+async fn it_cannot_commit_or_push() {
+    if !has_sandbox() {
+        return;
+    }
+    let (stage, job) = trying(
+        "git log --format=%s >\"$TMPDIR/log\"; echo two >file; git status --short >\"$TMPDIR/status\"
+         { git commit -qam two; echo \"$?\"; git push -q origin HEAD:refs/heads/new; echo \"$?\"
+         git config made.up x; echo \"$?\"; echo x >.git/hooks/pre-commit; echo \"$?\"
+         } 2>/dev/null >\"$TMPDIR/ends\"",
+    );
+    let branches = |stage: &Stage| {
+        let fake = &stage.fake;
+        let heads = ["log", "--all", "--format=%s %D"];
+        [&fake.git, &fake.store].map(|git| fake.git(git, &heads))
+    };
+    let before = branches(&stage);
+    let end = stage.run(job).await;
+    assert!(is_done(&end), "{:?}: {}", end.end, end.words);
+
+    // It can still look.
+    assert_eq!(stage.note("log"), "one\n");
+    assert_eq!(stage.note("status"), " M file\n");
+    let ends = stage.note("ends");
+    assert!(
+        ends.lines().count() == 4 && !ends.lines().any(|end| end == "0"),
+        "{ends}"
+    );
+    assert_eq!(branches(&stage), before);
+}
+
 #[tokio::test]
 async fn time_up_keeps_the_files() {
     if !has_sandbox() {
@@ -354,4 +419,12 @@ async fn an_agent_reaches_its_service_and_not_much_else() {
         assert_eq!(end.blocked.len(), hosts.len() - reached);
     }
     assert_eq!(internet.connected().len(), 5);
+    // An app can need both, such as a database on this computer.
+    let mut job = job();
+    job.rights = Rights::Try;
+    stage.is_copy = true;
+    let end = stage.run(job).await;
+    let answers = stage.note("answers");
+    assert_eq!(answers.matches("welcome").count(), 4, "{answers}");
+    assert_eq!(end.blocked.len(), 1);
 }
