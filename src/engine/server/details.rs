@@ -14,6 +14,8 @@ const TOO_LARGE_ISSUE: &str = "This issue is too large to show here. Open it on 
 const TOO_LARGE_TO_LOOK: &str = "This is too large to show here. Open it on GitHub.";
 const TOO_LARGE_SLIDES: &str =
     "There are too many stories to show here. Choose another sprint, or fewer days.";
+const TOO_LARGE_FOLDER: &str =
+    "These changes are too large to show here. Look at them in the work folder.";
 const TOO_LARGE_REPORT: &str = "This report is too large to show. Choose fewer days.";
 
 /// The last questions of a client. A new one ends the one before of the same
@@ -74,6 +76,7 @@ pub(super) async fn write_details(
             let why = match at {
                 Subject::Report(_) => TOO_LARGE_REPORT,
                 Subject::Slides(_) => TOO_LARGE_SLIDES,
+                Subject::FolderChanges(_) => TOO_LARGE_FOLDER,
                 _ => TOO_LARGE_TO_LOOK,
             };
             let answer = Err(why.into());

@@ -17,7 +17,14 @@ fn load(repo: &TempDir, path: &str, jira: Option<&str>) -> (Template, Vec<Templa
         repo: repo.path().to_path_buf(),
     };
     let file = Some(&file);
-    Template::load("Story", &Sources { file, jira })
+    Template::load(
+        "Story",
+        &Sources {
+            file,
+            jira,
+            has_wide_labels: false,
+        },
+    )
 }
 
 fn included(kind: &str) -> Template {
@@ -44,7 +51,11 @@ fn a_file_wins_over_jira_and_the_included_one() {
 #[test]
 fn jira_wins_over_the_included_one() {
     let jira = |jira| {
-        let sources = Sources { file: None, jira };
+        let sources = Sources {
+            file: None,
+            jira,
+            has_wide_labels: false,
+        };
         Template::load("Story", &sources).0.text
     };
 

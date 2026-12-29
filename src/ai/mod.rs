@@ -30,11 +30,11 @@ mod rules;
 mod run;
 mod services;
 mod shape;
+mod slides;
 mod split;
 mod status;
 mod story;
 mod suggest;
-mod suited;
 mod talk;
 mod tidy;
 mod user_settings;
@@ -66,15 +66,15 @@ pub(crate) use run::is_model;
 pub use run::run;
 pub use services::Service;
 pub use shape::{Field, Shape};
+pub use slides::{
+    BadSlides, MOST_SLIDES, StoryForSlide, TextsForSlides, read_slides, slides_job,
+    whole_texts_of_slides,
+};
 pub use split::{BadSplit, SplitFacts, ToSplit, read_split, split_job};
 pub(crate) use status::version_question;
 pub use status::{Login, Status, status};
 pub use story::{BadStory, StoryAsk, WrittenStory, read_raw, read_story, story_job};
 pub use suggest::{Backlog, BadIdeas, Known, Whole, ideas_job, read_ideas};
-pub use suited::{
-    AgentModel, CardMemory, LlmfitError, ModelList, ModelPlace, SeenCard, SeenComputer,
-    SuitedModel, SuitedModels, suited_models,
-};
 #[cfg(test)]
 pub(crate) use tidy::tests::{LEADING_ASTRAY, assert_leads_nobody_astray};
 pub(crate) use tidy::tidy_line;

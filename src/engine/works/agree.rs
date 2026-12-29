@@ -5,14 +5,13 @@
 
 use serde_json::{Value, json};
 
-use super::agreed::{AboutChecks, TRIES, is_small, told_way};
+use super::agreed::{AboutChecks, SafeCriteria, TRIES, is_small, told_way};
 use super::build::Undo;
 use super::outside::{Assignment, Given, NoJob, Reading};
 use super::plan::{FORM_OF_CHECK, newest};
 use super::words::{
     Briefing, FACTS, HAS_CHANGED, READ_LITTLE, Words, also_called, limits_of, no_answer, unread,
 };
-use crate::agent::live::story_data;
 use crate::agent::{Rights, StepJob};
 use crate::domain::agreed::{
     Agreed, Left, State, objections_shape, read_objections, read_replies, replies_shape,
@@ -86,25 +85,26 @@ impl Words {
         let guide = self.folders.guide(&saved.work.place()).await?;
 
         let mut briefing = Briefing::new(JUDGE_FACTS);
-        briefing.add("story", story_data(&story));
+        briefing.add_story(&story);
         briefing.add_guide(guide);
         let steps = self.book.steps(saved.work.id).await;
         let steps = steps.map_err(|error| unread(&error))?;
         match newest(&steps.items) {
-            Some((plan, _)) => briefing.add("plan", plan.into()),
+            Some((plan, _)) => briefing.add("plan", &plan.into()),
             None => briefing
                 .left_out
                 .push("the plan, which can't be read any more".into()),
         }
+        let criteria = SafeCriteria::in_list(&list, &mut briefing);
         let checks = list.waiting_for(Left::Reading).into_iter();
         let checks = checks.map(|(number, point)| {
             json!({
                 "number": number,
-                "criterion": point.criterion(),
+                "criterion": criteria.of(number),
                 "check": point.way().map(told_way),
             })
         });
-        briefing.add("checks", checks.collect());
+        briefing.add("checks", &checks.collect());
         let (instructions, data) = briefing.end(&format!("{JUDGE_TASK}\n\n{READ_LITTLE}"));
         // The story can take minutes. What the user has changed meanwhile counts.
         let means = self.sources.means(saved, record.step).await?;
@@ -147,23 +147,24 @@ impl Words {
         let orders: Vec<String> = orders.collect();
         let (told, has_changed) = self.told(saved, &story, &orders);
         let mut briefing = Briefing::new(FACTS);
-        briefing.add("story", story_data(&story));
+        briefing.add_story(&story);
         briefing.add_guide(guide);
         briefing.add_first_orders(saved);
         let undo = Undo::of(&[], None);
         self.add_course(&mut briefing, saved, record, (&orders, &undo), told.changed)
             .await?;
+        let criteria = SafeCriteria::in_list(&list, &mut briefing);
         let objections = list.waiting_for(Left::Reply).into_iter();
         let objections = objections.filter_map(|(number, point)| match point.state() {
             State::Objected { way, objection } => Some(json!({
                 "number": number,
-                "criterion": point.criterion(),
+                "criterion": criteria.of(number),
                 "check": told_way(way),
                 "objection": objection.as_str(),
             })),
             _ => None,
         });
-        briefing.explain("objections", objections.collect(), OBJECTIONS);
+        briefing.explain("objections", &objections.collect(), OBJECTIONS);
         let mut task = format!("{REPLY_TASK}\n{FORM_OF_CHECK}\n{REPLY_REASON}");
         if has_changed {
             task = format!("{HAS_CHANGED}\n\n{task}");

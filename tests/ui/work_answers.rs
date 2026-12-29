@@ -200,6 +200,37 @@ fn the_user_answers_in_their_own_words() {
     assert!(!ui.shows("The big one"), "{}", ui.text());
 }
 
+/// The agent and its service get to know it.
+#[test]
+fn an_answer_with_a_login_goes_out_only_after_a_yes() {
+    let mut ui = opened(asking(asks_about_tests()));
+    ui.size = (80, 24);
+    let text = format!("Use {}", token());
+    ui.keys("C");
+    ui.keys(&text);
+    assert_eq!(asked_for(&ui.ctrl('s')), []);
+    assert!(ui.shows("Please confirm"), "{}", ui.text());
+    assert!(ui.shows("Send it to the agent anyway?"), "{}", ui.text());
+
+    assert_eq!(asked_for(&ui.keys("n")), []);
+    assert!(!ui.shows("Please confirm"), "{}", ui.text());
+    assert!(ui.shows("Use ghp_"), "{}", ui.text());
+
+    ui.ctrl('s');
+    let (number, request) = asked_once(&ui.keys("y"));
+    assert_eq!(request, told(1, 9, answer(&text)));
+    // As without the question, the form waits for the engine.
+    assert!(ui.shows("Use ghp_"), "{}", ui.text());
+    assert_eq!(asked_for(&ui.ctrl('s')), []);
+    ui.app.on_message(failed(number, "The disk is full."));
+    assert!(ui.shows("Use ghp_"), "{}", ui.text());
+    ui.ctrl('s');
+    let (number, _) = asked_once(&ui.keys("y"));
+    ui.app
+        .on_message(outcome(number, ActionOutcome::Done(String::new())));
+    assert!(!ui.shows("Use ghp_"), "{}", ui.text());
+}
+
 #[test]
 fn a_refused_answer_is_still_there() {
     let mut ui = opened(asking(asks_about_tests()));
@@ -270,7 +301,7 @@ fn quitting_with_an_open_answer_asks_first() {
     ui.keys("Use the mock");
     ui.ctrl('s');
     ui.key(ESC);
-    let effects = ui.command(":q");
+    let effects = ui.command(":qa");
     assert!(
         !effects.contains(&cruisectl::ui::app::Effect::Quit),
         "{effects:?}"

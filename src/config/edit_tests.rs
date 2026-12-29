@@ -634,6 +634,7 @@ fn a_folder_that_is_missing_right_now_counts_too() {
     let config = settings.config();
     assert_eq!(config.repos[0].agents, [entry("claude")]);
     assert_eq!(config.missing_repos[0].agents, [entry("claude")]);
+    assert_eq!(config.missing_folders[0].agents, [entry("claude")]);
     assert_eq!(agents(&config)[2], [entry("claude")]);
 }
 
