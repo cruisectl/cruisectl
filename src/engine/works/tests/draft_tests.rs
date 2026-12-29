@@ -317,23 +317,26 @@ async fn nothing_of_this_computer_gets_into_the_texts() {
     let leaks = json!({
         "title": "Read /home/alex/works/feat/pay-1/src/pay.rs with hunter22",
         "summary": words,
-        "sections": [{ "heading": "Why", "text": words }],
+        "sections": [{ "heading": "Risks", "text": words }],
     });
-    let plan = Plan {
-        is_public: true,
-        template: Some("## Why\n".into()),
-        ..with_message("Read src/pay.rs with ***")
-    };
-    let pr = opened(plan, says(&leaks), |team| {
-        team.hidden.add(vec![Secret::new("hunter22")]);
-    })
-    .await;
+    // Without a heading for it, the summary stands in our part.
+    for template in ["## Why\n\n## Risks\n", "## Risks\n"] {
+        let plan = Plan {
+            is_public: true,
+            template: Some(template.into()),
+            ..with_message("Read src/pay.rs with ***")
+        };
+        let pr = opened(plan, says(&leaks), |team| {
+            team.hidden.add(vec![Secret::new("hunter22")]);
+        })
+        .await;
 
-    assert_eq!(pr.title, "Read src/pay.rs with ***");
-    for word in ["/home", "hunter22", "12ab34cd", "works/feat"] {
-        assert!(!pr.body.contains(word), "{word} is in:\n{}", pr.body);
+        assert_eq!(pr.title, "Read src/pay.rs with ***");
+        for word in ["/home", "hunter22", "12ab34cd", "works/feat"] {
+            assert!(!pr.body.contains(word), "{word} is in:\n{}", pr.body);
+        }
+        assert_eq!(pr.body.matches("src/pay.rs").count(), 2, "{}", pr.body);
     }
-    assert_eq!(pr.body.matches("src/pay.rs").count(), 2, "{}", pr.body);
 }
 
 /// Our part for this work, which has a pull request in a public repo.
