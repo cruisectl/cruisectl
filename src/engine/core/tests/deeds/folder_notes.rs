@@ -433,8 +433,10 @@ async fn notes_go_back_if_their_pull_request_is_gone() {
     w.t.engine.sync().await;
     assert_eq!(everywhere(&w), [at(900, "One")]);
 
-    w.tell(|data| data.prs.retain(|pr| pr.id != id)).await;
+    let long_ago = Timestamp::now() - SignedDuration::from_hours(30 * 24);
+    pr_is(&w, 900, PrState::Closed(long_ago)).await;
     w.t.engine.sync().await;
+    assert!(w.t.now().prs.iter().all(|pr| pr.id != id));
     assert_eq!(everywhere(&w), [at(0, "One")]);
 }
 
@@ -481,9 +483,9 @@ async fn a_note_that_github_has_leaves_the_folder_too() {
         ..deed.into()
     };
     w.agree_to(1, &errand).await;
-    let doubt = w.t.now().doubts[0].clone();
     close_pr(&w).await;
 
+    let doubt = w.t.now().doubts[0].clone();
     w.t.engine.settle(&doubt.id, doubt.at, true).await;
 
     assert_eq!(everywhere(&w), []);
