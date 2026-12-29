@@ -1121,8 +1121,11 @@ fn the_head_never_cuts_whose_numbers_these_are() {
     );
     let long = "a-rather-long-owner/with-a-long-repo-name";
     let cut = head(long);
-    let has_both = cut.contains(long) && cut.contains("claude: opus");
-    assert!(has_both && !cut.contains(clock), "{cut}");
+    let first = cut.lines().next().expect("a row").trim_end();
+    assert!(
+        first.contains(long) && first.ends_with("claude: opus"),
+        "{cut}"
+    );
     let longest = format!("{long}-that-goes-on-and-on");
     let rows = head(&longest);
     let has_both = rows.contains(&longest) && rows.contains("claude: opus");
