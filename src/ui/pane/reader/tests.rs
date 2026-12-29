@@ -123,7 +123,7 @@ fn the_line_of_the_cursor_goes_to_the_middle() {
 /// As in Vim, so that `V}` selects a paragraph and nothing of the next one.
 #[test]
 fn paragraphs_end_at_the_empty_lines() {
-    let (_, mut reader) = reading("a\nb\n  \n\nc\nd");
+    let (_, mut reader) = reading("a\nb\n\u{1b}[41m  \u{1b}[0m\n\nc\nd");
     let mut after = |cmd| {
         run(&mut reader, &[cmd]);
         (reader.cursor().line, reader.cursor().column)

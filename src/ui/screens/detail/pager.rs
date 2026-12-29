@@ -305,3 +305,74 @@ fn mark(frame: &mut Frame, row: Rect, doc: &Doc, found: &Match) {
     let style = doc.theme.found();
     frame.buffer_mut().set_style(place.intersection(row), style);
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ui::theme::Theme;
+
+    /// Three paragraphs of nine rows, in a window of ten.
+    fn text(follows: bool) -> (Pager, Doc) {
+        let mut doc = Doc::new(20, Theme::default());
+        let part = "row\n".repeat(9);
+        doc.prose(0, &[&*part; 3].join("\n"));
+        doc.follows = follows;
+        let pager = Pager::default();
+        pager.height.set(10);
+        (pager, doc)
+    }
+
+    #[test]
+    fn a_page_leaves_two_rows_in_view() {
+        let (mut pager, doc) = text(false);
+        pager.on_cmd(Cmd::PageDown, &doc);
+        assert_eq!((pager.index(&doc), pager.row.get()), (8, 0));
+        pager.on_cmd(Cmd::PageUp, &doc);
+        assert_eq!(pager.index(&doc), 0);
+    }
+
+    #[test]
+    fn braces_lead_to_the_empty_rows() {
+        let (mut pager, doc) = text(false);
+        let mut after = |cmd| {
+            pager.on_cmd(cmd, &doc);
+            pager.index(&doc)
+        };
+        assert_eq!(after(Cmd::NextBlock), 9);
+        assert_eq!(after(Cmd::NextBlock), 19);
+        assert_eq!(after(Cmd::NextBlock), 28);
+        assert_eq!(after(Cmd::PreviousBlock), 19);
+    }
+
+    #[test]
+    fn the_cursor_goes_to_the_middle() {
+        let (mut pager, doc) = text(false);
+        pager.on_cmd(Cmd::PageDown, &doc);
+        pager.on_cmd(Cmd::Center, &doc);
+        assert_eq!((pager.index(&doc), pager.row.get()), (8, 5));
+    }
+
+    /// Whoever is at the end of a text that grows wants to see what comes next.
+    #[test]
+    fn a_text_that_grows_is_followed_from_its_end_on() {
+        for cmd in [Cmd::PageDown, Cmd::Center, Cmd::ScrollDown, Cmd::NextBlock] {
+            let (mut pager, doc) = text(true);
+            pager.on_cmd(cmd, &doc);
+            assert!(pager.place.is_none(), "{cmd:?}");
+        }
+        let (mut pager, doc) = text(true);
+        pager.on_cmd(Cmd::PreviousBlock, &doc);
+        assert_eq!(pager.index(&doc), 19);
+        pager.on_cmd(Cmd::NextBlock, &doc);
+        assert!(pager.place.is_none());
+    }
+
+    #[test]
+    fn only_a_text_that_is_cut_can_scroll() {
+        let (pager, doc) = text(false);
+        assert!(!pager.has_nothing_for(Cmd::ScrollDown, &doc));
+        pager.height.set(29);
+        assert!(pager.has_nothing_for(Cmd::ScrollDown, &doc));
+        assert!(!pager.has_nothing_for(Cmd::PageDown, &doc));
+    }
+}

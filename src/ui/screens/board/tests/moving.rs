@@ -71,8 +71,10 @@ fn braces_pass_over_columns_without_cards() {
     let mut ui = Ui::showing(sprint(&["A", "B", "C"], &cards), LARGE);
     ui.keys("}");
     assert_eq!(ui.card().as_deref(), Some("PAY-2"));
+    ui.keys("{");
+    assert_eq!(ui.card().as_deref(), Some("PAY-1"));
     // From an empty column too.
-    ui.keys("h");
+    ui.keys("l");
     assert_eq!(ui.column(), "B 0");
     ui.keys("}");
     assert_eq!(ui.card().as_deref(), Some("PAY-2"));

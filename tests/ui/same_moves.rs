@@ -91,6 +91,18 @@ fn braces_go_to_the_rows_that_a_filter_leaves() {
     assert!(cursor_row(&ui).contains(&key), "{}", ui.text());
 }
 
+/// The first row of a group may be one that the filter hides.
+#[test]
+fn braces_go_to_the_first_row_that_is_left_of_a_group() {
+    let mut ui = open(":backlog", snapshot());
+    ui.keys("/lo");
+    ui.key(ENTER);
+    ui.keys("gg}");
+    assert_eq!(story_at(&ui), 164, "{}", ui.text());
+    ui.keys("}");
+    assert_eq!(story_at(&ui), 161, "{}", ui.text());
+}
+
 #[test]
 fn the_row_of_the_cursor_goes_to_the_middle_of_a_list() {
     let mut ui = long_list();
