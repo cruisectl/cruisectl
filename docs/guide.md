@@ -4,7 +4,9 @@ Press `Space` in cruisectl to search everything you can do, and `?` for all keys
 
 ## The first and the last line
 
-The first line names the screens, with the open one in brackets. The number at My work says how much needs you, and the one at Agents how many are at work. If agents build stories by themselves, Queue has the number that isn't finished. On the right is the sprint. While a story is open, the first line has the way back, the title of the story and its state instead.
+The first line names the screens, with the open one in brackets. The number at My work says how much needs you, and the one at Agents how many are at work. If agents build stories by themselves, Queue has the number that isn't finished. On the right is the sprint. While a story is open, the first line has the way back, the title of the story and its state instead, and its tabs stand below.
+
+`Tab` goes to the next screen or tab, and `Shift+Tab` to the one before. `Enter` opens what is chosen, `Esc` goes back, and `Alt+Right` goes forward again. You can also click the names. From Vim you may know `gt` and `gT`, which do the same as `Tab` and `Shift+Tab`, and `Ctrl+o`, which goes back to the page before, but not to an earlier line of the same page.
 
 The last line begins with what you most likely want to do next with the chosen item, if there is something. The other keys that work now follow; the menu has the rest. When the data is older than ten minutes, or Jira wants no requests for now, it says so on the right.
 
@@ -77,7 +79,7 @@ In the backlog, `M` lists the sprints and the backlog, to move the story or all 
 
 `:report` shows what you and your agents did in the active sprint, day by day, or in the last 14 days if there is no sprint: stories you moved, commits, pull requests, reviews, answers, approved deployments and logged time. It asks Jira and GitHub, so it also has what you did outside of cruisectl. `:report 2026-12-01 2026-12-14` takes other days, 92 at most, and one date is enough for a single day. Of a longer sprint you see the last 92 days.
 
-`h` goes to the day before and `l` to the day after, and `Tab` shows all days together. `Enter` opens the story or the pull request, and `o` its page. A report stays as it is until you press `R`.
+`h` goes to the day before and `l` to the day after, and `d` shows all days together. `Enter` opens the story or the pull request, and `o` its page. A report stays as it is until you press `R`.
 
 If you log in to GitHub or Jira as somebody else, the report is gone and is made anew.
 
@@ -424,6 +426,8 @@ path = "~/work/web"
 jira_projects = ["PAY"] # these stories find this repo first
 agents = ["claude"] # or "claude: opus" for a model
 ```
+
+If `agents` is missing or empty there, the form asks whether an agent may see the code of this repo. Choose one with `←` and `→`: the form says what it would see, who gets that, and what changes for your stories. `Ctrl+s` allows it and writes it into `agents`, in each folder of the repo, and the form goes on with that agent. Nothing starts until you press `Ctrl+s` once more. To take it back, take the agent out of `agents` again, in each folder of the repo. If the agent can't work on your computer, the form says why and changes nothing.
 
 OpenCode needs version 2, the name of a model, and an API key or Ollama with a model on this computer. How to write that is [in the reference](reference.md#agents-that-work-by-themselves). In the terminal, it has only this one model, and you can't switch to another. Codex needs version 0.180.0 or newer, but below 1.0, and an API key of OpenAI; an account of ChatGPT doesn't work. Without a model, as in `"codex"`, it takes the newest one, which can change with an update and cost more; `"codex: gpt-6-sol"` avoids that. Gemini CLI, as `"gemini"`, needs version 0.74.1 or newer, but below 1.0, and an [API key of Google](https://aistudio.google.com/apikey); an account of Google doesn't work. Without a model, it picks one for each question, so name one, such as `"gemini: gemini-2.5-pro"`, if you want to know what it costs.
 

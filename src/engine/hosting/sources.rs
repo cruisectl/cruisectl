@@ -18,11 +18,11 @@ use crate::ai::{Choice, Program};
 use crate::clean::clean;
 use crate::config::{Config, RepoConfig};
 use crate::domain::work::{Step, WorkId};
-use crate::domain::{JiraAccount, OwnTaskKind, StoryDetails, Unread};
+use crate::domain::{JiraAccount, OwnTaskKind, StoryDetails, StoryKey, StoryService, Unread};
 use crate::engine::Engine;
 use crate::engine::core::WeakEngine;
 use crate::engine::details::NoStory;
-use crate::engine::works::{Failure, Means, NO_KIND, PrMeans, Sources};
+use crate::engine::works::{Failure, Means, PrMeans, Sources, no_kind};
 use crate::store::SavedWork;
 
 /// Between two tries to read a story, each twice as long as the one before. That gives
@@ -120,7 +120,7 @@ impl Sources for Now {
             let Some(pause) = pause else {
                 return Err(Failure {
                     again: !unread.is_final,
-                    ..question(&not_read(&unread))
+                    ..question(&not_read(&saved.work.story, &unread))
                 });
             };
             sleep(pause).await;
@@ -143,7 +143,7 @@ impl Sources for Now {
         let why = match story {
             Ok(story) => return Ok(story.criteria),
             Err(NoStory::Elsewhere(now)) => elsewhere(saved, &now),
-            Err(NoStory::Unread(unread)) => not_read(&unread),
+            Err(NoStory::Unread(unread)) => not_read(&saved.work.story, &unread),
         };
         let why = format!("{}.", question(&why).why);
         self.criteria.fail(id, why.clone());
@@ -163,7 +163,7 @@ impl Sources for Now {
         }
         kind_before(saved).ok_or_else(|| Failure {
             again: true,
-            ..question(NO_KIND)
+            ..question(&no_kind(&saved.work.story))
         })
     }
 
@@ -249,19 +249,35 @@ fn own_task(saved: &SavedWork) -> Option<Result<Box<StoryDetails>, Failure>> {
 /// The user is logged in to another site than the one of the story.
 fn elsewhere(saved: &SavedWork, now: &JiraAccount) -> String {
     let key = &saved.work.story;
+    let (of, of_now) = (key.service(), StoryService::of(Some(now)));
     match &saved.beside.account {
+        // The settings decide that, and no login. What to do comes first, since a question shows
+        // only the beginning of a long reason.
+        Some(_) if of != of_now => {
+            let (wanted, other, place) = match of {
+                StoryService::GitHub => ("[issues]", "[jira]", "on GitHub"),
+                StoryService::Jira => ("[jira]", "[issues]", "in Jira"),
+            };
+            format!(
+                "Put {wanted} in place of {other} in your settings, then go on. {key} is {place}"
+            )
+        }
         Some(account) => format!(
             "{key} is a story on {site}, but you are logged in to {}. Log in to {site} again, \
              then go on",
             now.site,
             site = account.site
         ),
+        None if key.issue().is_some() => {
+            format!("Nobody knows with which login {key} was read. Drop this work")
+        }
         None => format!("Nobody knows on which Jira site {key} is. Drop this work"),
     }
 }
 
-fn not_read(unread: &Unread) -> String {
-    format!("The story can't be read from Jira: {}", unread.why)
+fn not_read(key: &StoryKey, unread: &Unread) -> String {
+    let of = key.service().name();
+    format!("The story can't be read from {of}: {}", unread.why)
 }
 
 /// The kind of the story at the handover, if the board had one.

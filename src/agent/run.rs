@@ -17,6 +17,7 @@ use super::follow::{Cut, Followed, follow};
 use super::home::{HomeError, is_conversation_gone, login_command};
 use super::leak::Seen;
 use super::lines::Lines;
+use super::memory::out_of_memory;
 use super::owner::{self, Registry};
 use super::passed::without_codes;
 use super::program::Program;
@@ -26,7 +27,7 @@ use super::words::Words;
 use super::{AgentEnd, AgentPlace, News, Rights, Sign, StepJob, StepRunner, Tell};
 use crate::ai;
 use crate::ai::local::OLLAMA_PORT;
-use crate::domain::work::{Act, AgentNow, LimitKind, StepEnd, WorkId};
+use crate::domain::work::{Act, AgentNow, LimitKind, OutOfMemory, StepEnd, WorkId};
 use crate::pty::{Launch, Limits, Piped, Size, StartError, start_piped};
 
 /// Starts a program, or says why not.
@@ -236,10 +237,7 @@ impl StepRunner for Runner {
         };
         let ((mut followed, took), ()) = tokio::join!(following, watching);
         if let Some(line) = lines.last() {
-            let signs = program.read(&line);
-            is_over |= signs
-                .iter()
-                .any(|sign| matches!(sign, Sign::Strange(_) | Sign::Over));
+            is_over |= program.read(&line).iter().any(is_last);
         }
         if care.is_over() && !stop.is_cancelled() {
             // Nobody wanted it but we, and the program tells the limit.
@@ -249,6 +247,7 @@ impl StepRunner for Runner {
         let (program, care) = running.split();
         let login = care.finish().await;
         let end = program.end(followed.code, took);
+        let out_of_memory = out_of_memory(&piped).await;
         let how = self.how(end.end, &followed, is_over, &job);
         let how = match (how, login.verdict.failure()) {
             (how, _) if followed.is_left => how,
@@ -262,6 +261,11 @@ impl StepRunner for Runner {
                 let why = "The login was renewed elsewhere while the agent worked".into();
                 StepEnd::Failed { why, again: true }
             }
+            // The program itself can be what the system ended, and it can't say so.
+            (StepEnd::Failed { why, again }, None) if followed.cut.is_none() => StepEnd::Failed {
+                why: with_memory(why, out_of_memory),
+                again,
+            },
             (how, None) => how,
         };
         let end = AgentEnd {
@@ -270,6 +274,7 @@ impl StepRunner for Runner {
             left_out: piped.left_out().to_vec(),
             blocked: piped.blocked(),
             is_memory_open: !piped.has_memory_limit(),
+            out_of_memory,
             ..end
         };
         let errors = piped.errors().await;
@@ -360,6 +365,18 @@ impl<'a> Teller<'a> {
         }
         self.last = now;
     }
+}
+
+/// Whether nothing after it counts any more.
+fn is_last(sign: &Sign) -> bool {
+    matches!(sign, Sign::Strange(_) | Sign::Over)
+}
+
+/// Trying again ends the same way if nobody knows what the limit was.
+fn with_memory(why: String, full: Option<OutOfMemory>) -> String {
+    let Some(full) = full else { return why };
+    let advice = full.advice("It");
+    format!("{why}. The memory ran out while it worked. {advice}")
 }
 
 /// What the user should know, also about logins that were left before.

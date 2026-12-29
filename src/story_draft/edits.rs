@@ -17,11 +17,13 @@ use super::record::version_for;
 use crate::domain::{JiraAccount, Notice, OpenStory, StoryChange, StoryInput};
 use crate::paths::Paths;
 
-/// Raise it whenever [`StoryEdit`] or a type in it changes.
-const VERSION: u64 = 3;
-/// Never raise this one. The next `VERSION` is 4, for every file, and this constant goes
-/// away: 3 already stands for a file for GitHub, so a file for Jira with that number would
-/// be opened by a cruisectl that doesn't know what is new in it.
+/// Raise it whenever [`StoryEdit`] or a type in it changes. A file for Jira has the other
+/// number as long as it has nothing that an older cruisectl can't read or would lose. The
+/// form of an issue does: its labels are names with commas between them.
+const VERSION: u64 = 4;
+/// Never raise this one. Once something new is in the files for Jira too, all files get the
+/// next `VERSION`, and this constant goes away: the numbers in between stand for files for
+/// GitHub, so a cruisectl that knows them would open one for Jira without knowing what is new.
 const VERSION_FOR_JIRA: u64 = 2;
 /// How long a story that was only opened is remembered. A window can still have
 /// it open, also over weeks: a closed one forgets it by itself.

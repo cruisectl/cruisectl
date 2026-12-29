@@ -189,6 +189,32 @@ fn a_question_that_has_just_changed_can_not_be_answered_at_once() {
     assert!(start.fresh.is_some());
 }
 
+/// Whoever holds the key down has agreed to the reason before, not to this one.
+#[test]
+fn one_long_press_agrees_to_one_reason_only() {
+    let (mut ui, ask) = sent();
+    answer(&mut ui, ask, needs_fresh(LEFT));
+    let (ask, _) = starts(&ui.ctrl('f'));
+    answer(
+        &mut ui,
+        ask,
+        needs_fresh("The branch lacks 2 commits by now."),
+    );
+    let later = now() + std::time::Duration::from_secs(10);
+    ui.buffer_at(later);
+    let event = KeyEvent::new(KeyCode::Char('f'), KeyModifiers::CONTROL);
+    for at in (500..3_000).step_by(33) {
+        let at = later + std::time::Duration::from_millis(at);
+        assert_eq!(ui.app.on_key(event, at), [], "{at}");
+        ui.buffer_at(at);
+    }
+    let (_, start) = starts(
+        &ui.app
+            .on_key(event, later + std::time::Duration::from_secs(4)),
+    );
+    assert!(start.fresh.is_some());
+}
+
 /// The other repo has another folder.
 #[test]
 fn a_yes_to_a_fresh_git_folder_is_only_for_what_was_asked() {

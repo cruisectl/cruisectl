@@ -266,6 +266,7 @@ impl LiveFolders for Fake {
                 tools: now.tools.clone(),
                 temp: "/temp".into(),
                 variables: Vec::new(),
+                most_memory: None,
                 is_copy: false,
                 network: Network {
                     hosts: now.servers.clone(),
