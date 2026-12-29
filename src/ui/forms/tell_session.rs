@@ -66,7 +66,7 @@ impl SessionForm {
         let is_in_notes = has_notes && self.last.is_resting();
         let is_given = is_in_notes && self.notes.given_at_cursor().is_some();
         [
-            has_notes.then(|| self.last.send_hint(SEND)),
+            self.last.send_hint(SEND).filter(|_| has_notes),
             has_notes.then(|| hint("Tab", "Next", KeyCode::Tab)),
             is_in_notes.then(|| hint("Space", self.notes.verb(), KeyCode::Char(' '))),
             is_given.then(|| hint("x", "Delete", KeyCode::Char('x'))),

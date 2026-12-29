@@ -140,6 +140,7 @@ impl AnswerForm {
     fn renew(&mut self, work: Option<&WorkView>) {
         let open = work.filter(|work| work.can_be_told());
         self.is_open = open.is_some();
+        self.text.let_send(self.is_open);
         self.about = open.map(question).unwrap_or_default();
         self.top.set(0);
         if let Some(work) = open {
@@ -179,7 +180,7 @@ impl AnswerForm {
         let top = self.top.get();
         let below = top < self.last_top.get();
         let first = [
-            Some(self.text.send_hint(SEND)),
+            self.text.send_hint(SEND),
             below.then(|| hint("PgDn", "Read on", KeyCode::PageDown)),
             (top > 0).then(|| hint("PgUp", "Back", KeyCode::PageUp)),
             self.text

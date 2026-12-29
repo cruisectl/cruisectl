@@ -394,8 +394,8 @@ impl TextForm {
     fn hints(&self) -> Vec<Hint> {
         let back = KeyEvent::new(KeyCode::Char('x'), KeyModifiers::CONTROL);
         let back = Hint::new("Ctrl+x", "Take it back", Target::Key(back));
-        [self.text.send_hint(self.verb())]
-            .into_iter()
+        let send = self.text.send_hint(self.verb());
+        send.into_iter()
             .chain(self.text.hints())
             .chain(self.has_answer.then_some(back))
             .chain([hint("Esc", "Cancel", KeyCode::Esc)])

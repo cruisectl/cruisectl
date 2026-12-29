@@ -701,7 +701,7 @@ impl SettleForm {
                 (self.current + 1 < self.points.len()).then(|| hint("→", "Next", KeyCode::Right)),
                 Some(hint("Esc", "Close", KeyCode::Esc)),
             ],
-            Stage::Reason => [Some(self.reason.send_hint(SEND)), below, above]
+            Stage::Reason => [self.reason.send_hint(SEND), below, above]
                 .into_iter()
                 .chain(self.reason.hints().into_iter().map(Some))
                 .chain([Some(hint("Esc", "Back", KeyCode::Esc))])

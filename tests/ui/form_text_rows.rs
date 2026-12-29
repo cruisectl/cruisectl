@@ -2,6 +2,7 @@
 
 use crossterm::event::KeyCode;
 use cruisectl::domain::*;
+use cruisectl::protocol::ToEngine;
 use cruisectl::ui::app::Effect;
 
 use super::detail_support::*;
@@ -63,6 +64,14 @@ fn is_sent(effects: &[Effect]) -> bool {
     matches!(effects, [Effect::Send(_)])
 }
 
+/// Each form gives its text a name that nobody can foresee.
+fn without_name(mut effects: Vec<Effect>) -> Vec<Effect> {
+    if let [Effect::Send(ToEngine::Do { errand, .. })] = &mut effects[..] {
+        errand.text = None;
+    }
+    effects
+}
+
 #[test]
 fn each_text_can_be_sent_from_the_last_row() {
     for (what, open) in ALL {
@@ -79,10 +88,10 @@ fn each_text_can_be_sent_from_the_last_row() {
         assert_eq!(chosen(&ui), [format!(" ❯ {what}   {SEND_ROW}")]);
         assert!(ui.shows(&format!("Enter {what}")), "{}", ui.text());
 
-        let sent = ui.key(ENTER);
+        let sent = without_name(ui.key(ENTER));
         assert!(is_sent(&sent), "{sent:?}\n{}", ui.text());
-        assert_eq!(sent, written().ctrl('s'), "{what}");
-        assert_eq!(sent, written().click(SEND_ROW), "{what}");
+        assert_eq!(sent, without_name(written().ctrl('s')), "{what}");
+        assert_eq!(sent, without_name(written().click(SEND_ROW)), "{what}");
     }
 }
 

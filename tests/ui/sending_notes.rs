@@ -130,7 +130,7 @@ fn a_note_can_be_left_out_with_keys_and_mouse() {
     let first = || wish("", vec![as_sent(note(1, "Rename it"), Some(head()), false)]);
 
     let mut ui = form(notes());
-    ui.key(TAB);
+    ui.key(KeyCode::BackTab);
     ui.key(KeyCode::Down);
     ui.keys(" ");
     shows(
@@ -167,9 +167,11 @@ pub fn notes_of(count: u128) -> ReviewDraft {
 fn without_a_note_only_the_text_goes() {
     let mut ui = form(None);
     assert!(!ui.shows("go along"), "{}", ui.text());
-    assert!(!ui.shows("Tab"), "{}", ui.text());
+    assert!(!ui.shows("Space "), "{}", ui.text());
     assert_eq!(asked_for(&ui.ctrl('s')), []);
     shows(&ui, &["Write something first."]);
+    // Once round, since there is only the text and the last row.
+    ui.key(TAB);
     ui.key(TAB);
     ui.keys("Round down");
     assert_eq!(sent(&ui.ctrl('s')), UserWish::SendBack("Round down".into()));
@@ -344,7 +346,7 @@ fn a_long_list_moves_with_the_cursor() {
     let mut ui = form(Some(notes_of(9)));
     shows(&ui, &["9 of 9 go along", "Note 1", "Note 4"]);
     assert!(!ui.shows("Note 5"), "{}", ui.text());
-    ui.key(TAB);
+    ui.key(KeyCode::BackTab);
     for _ in 0..20 {
         ui.key(KeyCode::Down);
     }
@@ -422,15 +424,15 @@ fn only_one_place_has_the_keys() {
     let mut ui = form(Some(notes_of(2)));
     let marked = |ui: &Ui| ui.lines().iter().any(|line| line.contains("❯[x]"));
     assert!(!marked(&ui), "{}", ui.text());
-    shows(&ui, &["Tab Notes", "Ctrl+e Editor"]);
+    shows(&ui, &["Tab Next", "Ctrl+e Editor"]);
     assert!(is_in_text(&ui));
-    ui.key(TAB);
+    ui.key(KeyCode::BackTab);
     assert!(marked(&ui), "{}", ui.text());
     assert!(!is_in_text(&ui));
     ui.key(KeyCode::Down);
     assert!(read(&ui).contains("Note 2"), "{}", read(&ui));
     ui.key(KeyCode::Up);
-    shows(&ui, &["Space Leave out", "Tab Text"]);
+    shows(&ui, &["Space Leave out", "Tab Next"]);
     ui.keys(" ");
     shows(&ui, &["Space Take along"]);
     ui.click("Take along");
@@ -474,7 +476,7 @@ fn a_list_that_is_empty_by_now_gives_the_keys_back() {
     for left in [None, Some(notes_of(1))] {
         let mut ui = form(Some(notes_of(3)));
         ui.keys("Go");
-        ui.key(TAB);
+        ui.key(KeyCode::BackTab);
         for _ in 0..3 {
             ui.key(KeyCode::Down);
         }

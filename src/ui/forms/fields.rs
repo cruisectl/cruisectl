@@ -154,13 +154,13 @@ impl Fields {
     /// would send them from the last row, and not every terminal tells that a key is held.
     pub fn stops_enter(&self, key: KeyEvent) -> Option<&'static str> {
         let is_last = self.has_send && self.focus + 1 == self.all.len();
-        let is_text = matches!(self.all.last()?.value, Value::Text(_));
+        let is_text = matches!(self.all.last()?.value, Value::Text(..));
         (key.code == KeyCode::Enter && is_last && !is_text).then_some(THEN_SEND)
     }
 
     /// So many rows they need, to show each one with a row of the long text.
     pub fn least_rows(&self) -> u16 {
-        let is_long = |field: &Field| matches!(field.value, Value::Text(_));
+        let is_long = |field: &Field| matches!(field.value, Value::Text(..));
         let gap = self.all.len() > 1 && self.all.iter().any(is_long);
         u16::try_from(self.all.len() + usize::from(gap)).unwrap_or(u16::MAX)
     }
