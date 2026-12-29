@@ -3,6 +3,7 @@
 mod cells;
 
 use std::iter;
+use std::ops::Range;
 
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
@@ -19,6 +20,8 @@ use crate::ui::theme::Theme;
 
 /// Before each row. The sign of the cursor has its place there.
 const INDENT: &str = "  ";
+/// Before the line below a row, which starts a bit further in than the row.
+const BELOW: &str = "    ";
 /// Between a sign and the text that it belongs to.
 const AFTER_SIGN: usize = 1;
 /// From this width on, the columns stand further apart.
@@ -99,6 +102,8 @@ enum Row<'a, E> {
     Heading(&'a Group<E>, Option<usize>),
     Empty(&'a Group<E>),
     Entry(&'a E),
+    /// What the entry of the row before has to say below it.
+    Below(&'a E, &'a str),
 }
 
 impl<E: Entry> Row<'_, E> {
@@ -111,7 +116,7 @@ impl<E: Entry> Row<'_, E> {
                 let first = entries.find(|entry| list.matches(*entry))?;
                 Some(first.spot().near())
             }
-            Row::Entry(entry) => Some(entry.spot()),
+            Row::Entry(entry) | Row::Below(entry, _) => Some(entry.spot()),
         }
     }
 
@@ -119,21 +124,23 @@ impl<E: Entry> Row<'_, E> {
     fn group(&self) -> Option<&Group<E>> {
         match self {
             Row::Heading(group, _) | Row::Empty(group) => Some(group),
-            Row::Blank | Row::Entry(_) => None,
+            Row::Blank | Row::Entry(_) | Row::Below(..) => None,
         }
     }
 }
 
-/// The row under the cursor, with its lines.
+/// The row under the cursor, with its lines and those below it.
 struct Current {
     row: usize,
+    /// How many rows of the table it is, with the one below it.
+    rows: usize,
     lines: Vec<Line<'static>>,
 }
 
 impl Current {
     /// How many lines it takes more than other rows.
     fn extra(&self) -> usize {
-        self.lines.len() - 1
+        self.lines.len() - self.rows
     }
 }
 
@@ -164,13 +171,14 @@ impl<E: Entry> Table<'_, E> {
             current = self.at_cursor(&rows, &look, &cells);
         }
         let (cursor, extra) = (current.row, current.extra());
+        let its_lines = cursor..cursor + current.lines.len();
         let is_cut = rows.len() + extra > usize::from(area.height);
         let area = draw_footer(frame, area, theme, self.list, is_cut);
-        let first = self.first_line(&rows, cursor, extra, usize::from(area.height));
+        let first = self.first_line(&rows, its_lines.clone(), extra, usize::from(area.height));
 
         // Only the rows in view are worth making lines of.
         let above = rows[..cursor].iter().skip(first);
-        let below = rows[cursor + 1..].iter();
+        let below = rows[cursor + current.rows..].iter();
         let one = |row: &Row<E>| {
             let spot = row.spot(self.list);
             let group = self.index_of(row);
@@ -186,7 +194,7 @@ impl<E: Entry> Table<'_, E> {
             .chain(below.flat_map(one));
         view.hits.add(area, Target::Pane(Pane::List));
         let from = cursor.saturating_sub(first);
-        let end = (cursor + extra + 1).saturating_sub(first);
+        let end = its_lines.end.saturating_sub(first);
         let place = area.rows().take(end).skip(from).reduce(Rect::union);
         if let Some(place) = place.filter(|_| look.current.is_some()) {
             view.hits.choose(place);
@@ -224,8 +232,15 @@ impl<E: Entry> Table<'_, E> {
             _ => false,
         };
         let row = rows.iter().position(is_current).unwrap_or(0);
-        let lines = self.lines(&rows[row], look, cells);
-        Current { row, lines }
+        let below = rows.get(row + 1);
+        let below = below.filter(|below| matches!(below, Row::Below(..)));
+        let its_rows = [&rows[row]].into_iter().chain(below);
+        let lines = its_rows.flat_map(|row| self.lines(row, look, &cells));
+        Current {
+            row,
+            rows: 1 + usize::from(below.is_some()),
+            lines: lines.collect(),
+        }
     }
 
     /// Scrolls if the wheel was turned. `true` if the cursor had to come along.
@@ -248,7 +263,7 @@ impl<E: Entry> Table<'_, E> {
             let first = view.start.saturating_sub(extra).max(cursor + 1);
             self.list.hold(first);
             (first..rows.len()).find_map(entry)
-        } else if cursor + extra >= view.end {
+        } else if cursor + current.lines.len() > view.end {
             (0..view.end.min(cursor)).rev().find_map(entry)
         } else {
             None
@@ -289,6 +304,20 @@ impl<E: Entry> Table<'_, E> {
             Row::Empty(group) => {
                 let text = format!("{INDENT}{}", group.empty);
                 return vec![Line::styled(text, look.theme.dim())];
+            }
+            Row::Below(entry, text) => {
+                let has_cursor = look.current == Some(entry.id());
+                let style = look.theme.dim();
+                let style = if has_cursor {
+                    look.theme.chosen(style)
+                } else {
+                    style
+                };
+                let text = fit(text, look.width.saturating_sub(BELOW.len()));
+                return vec![Line::from(vec![
+                    Span::raw(BELOW),
+                    Span::styled(text, style),
+                ])];
             }
             Row::Entry(entry) => entry,
         };
@@ -353,7 +382,7 @@ impl<E: Entry> Table<'_, E> {
         let mut rows = Vec::new();
         for group in self.groups {
             let entries = group.entries.iter().filter(|e| self.list.matches(*e));
-            let entries: Vec<_> = entries.map(Row::Entry).collect();
+            let entries: Vec<_> = entries.collect();
             if entries.is_empty() && is_filtered {
                 continue;
             }
@@ -365,22 +394,35 @@ impl<E: Entry> Table<'_, E> {
             if entries.is_empty() {
                 rows.push(Row::Empty(group));
             }
-            rows.extend(entries);
+            for entry in entries {
+                rows.push(Row::Entry(entry));
+                rows.extend(entry.below().map(|text| Row::Below(entry, text)));
+            }
         }
         rows
     }
 
     /// The first line in view. Brings the row under the cursor into view, with
     /// what stands above it, so that the first heading can be reached, and with
-    /// the end of the list. The row takes `extra` lines more than others.
-    fn first_line(&self, rows: &[Row<E>], cursor: usize, extra: usize, height: usize) -> usize {
+    /// the end of the list. There are `extra` lines more than rows.
+    fn first_line(
+        &self,
+        rows: &[Row<E>],
+        cursor: Range<usize>,
+        extra: usize,
+        height: usize,
+    ) -> usize {
         let is_entry = |row: &Row<E>| matches!(row, Row::Entry(_));
-        let above = rows[..cursor].iter().rposition(is_entry);
+        let is_other = |row: &Row<E>| matches!(row, Row::Entry(_) | Row::Below(..));
+        let above = rows[..cursor.start].iter().rposition(is_other);
         let start = above.map_or(0, |row| row + 1);
-        let is_last = !rows.iter().skip(cursor + 1).any(is_entry);
-        let end = if is_last { rows.len() } else { cursor + 1 };
-        let see = start..end + extra;
-        let cursor = cursor..cursor + 1 + extra;
+        let is_last = !rows.iter().skip(cursor.start + 1).any(is_entry);
+        let end = if is_last {
+            rows.len() + extra
+        } else {
+            cursor.end
+        };
+        let see = start..end;
         self.list.scroll(see, cursor, rows.len() + extra, height)
     }
 

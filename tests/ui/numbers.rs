@@ -1,6 +1,6 @@
 //! `:numbers`, how well agents get on with stories by themselves.
 
-use crossterm::event::KeyCode;
+use crossterm::event::{KeyCode, MouseEventKind};
 use cruisectl::domain::numbers::{
     Corrected, End, Ending, Filter, Model, NumbersPage, Ran, Stop, StopKind, WorkRecord,
 };
@@ -344,9 +344,10 @@ fn agents_and_models_stand_side_by_side_and_too_few_are_marked() {
     assert_rows(
         &ui,
         &[
-            "claude: opus 6 finished 3 of 6 needed you 1 round $1.00 35m 0s",
+            "claude: opus 6 finished 3 of 6 needed you",
+            "1 round $1.00 35m 0s",
             "codex, its own model 2 finished too few to compare",
-            "shop/pay 6 finished 3 of 6 needed you 1 round $1.00 35m 0s",
+            "shop/pay 6 finished 3 of 6 needed you",
             "shop/web 2 finished too few to compare",
         ],
     );
@@ -368,7 +369,8 @@ fn a_figure_of_an_agent_that_is_hardly_known_is_not_compared() {
     assert_rows(
         &ui,
         &[
-            "claude: opus 5 finished needed you: 4 known rounds: 4 known cost: 4 known work: 4 known",
+            "claude: opus 5 finished needed you: 4 known",
+            "rounds: 4 known cost: 4 known work: 4 known",
         ],
     );
 }
@@ -918,8 +920,7 @@ fn a_price_of_an_agent_that_is_hardly_known_says_so() {
 
     let ui = showing(&records);
 
-    let row = row(&ui, "claude: opus");
-    assert!(row.contains("1 round cost unknown 35m 0s"), "{row}");
+    assert_rows(&ui, &["1 round cost unknown 35m 0s"]);
 }
 
 /// All of them are known, but there are fewer than finished stories.
@@ -968,9 +969,7 @@ fn rounds_and_times_that_lack_a_part_are_at_least_that_much() {
             "From start to merge at least 5h 0m 5 took longer",
         ],
     );
-    let row = row(&ui, "claude: opus");
-    let expected = "at least 3 rounds at least $1.00 at least 35m 0s";
-    assert!(row.ends_with(expected), "{row}");
+    assert_rows(&ui, &["at least 3 rounds at least $1.00 at least 35m 0s"]);
 }
 
 /// Five of twenty would look like all of them.
@@ -992,11 +991,144 @@ fn an_agent_s_row_says_of_how_many_a_figure_is_known() {
 
     let ui = showing(&records);
 
-    assert_eq!(
-        row(&ui, "claude: opus"),
-        "claude: opus 20 finished 0 of 20 needed you 1 round (5 known) $1.00 (5 known) \
-         35m 0s (5 known)"
+    assert_rows(
+        &ui,
+        &[
+            "Agents and models the middle one of each: rounds, cost, work (how many known)",
+            "claude: opus 20 finished 0 of 20 needed you",
+            "1 round (5) $1.00 (5) 35m 0s (5)",
+        ],
     );
+}
+
+/// Twenty stories of one agent, of which only some are known, and ten of another one whose
+/// middle lies between two that differ.
+fn two_agents() -> Vec<WorkRecord> {
+    let first = (1..=20).map(|number| {
+        let record = merged(number, "2026-02-10");
+        let (rounds, spent) = (record.rounds, record.spent);
+        WorkRecord {
+            rounds: rounds.filter(|_| number <= 16),
+            spent: spent.filter(|_| number <= 5),
+            ..record
+        }
+    });
+    let second = (31..=40).map(|number| WorkRecord {
+        ran: ran("codex", Model::Named("gpt-5-codex-high".into())),
+        rounds: Some(if number <= 35 { 12 } else { 13 }),
+        spent: Some(Spent {
+            seconds: if number <= 35 { 3700 } else { 7300 },
+            ..cost(Some(u64::from(number / 36 + 1) * 100 * DOLLAR), true)
+        }),
+        ..merged(number, "2026-02-10")
+    });
+    first.chain(second).collect()
+}
+
+#[test]
+fn two_agents_can_be_compared_in_a_small_window() {
+    let mut ui = showing(&two_agents());
+    ui.size = (80, 40);
+
+    assert_rows(
+        &ui,
+        &[
+            "Agents and models the middle one of each: rounds, cost, work (how many known)",
+            "claude: opus 20 finished 0 of 20 needed you",
+            "1 round (16) $1.00 (5) 35m 0s (5)",
+            "codex: gpt-5-codex-high 10 finished 0 of 10 needed you",
+            "12 to 13 rounds $100.00 to $200.00 1h 1m to 2h 1m",
+        ],
+    );
+    insta::assert_snapshot!("numbers_side_by_side", ui.text());
+}
+
+/// Both ends together would leave no room for the others, and the higher one says less.
+#[test]
+fn side_by_side_at_least_names_only_the_lower_one() {
+    let records = (1..=6).flat_map(|number| {
+        let (rounds, price) = if number <= 3 {
+            (1, DOLLAR)
+        } else {
+            (2, 2 * DOLLAR)
+        };
+        let first = WorkRecord {
+            rounds: None,
+            spent: None,
+            ..ended(merged(number, "2026-02-09"), Ending::Dropped)
+        };
+        let second = WorkRecord {
+            work: WorkId(Uuid::from_u128(u128::from(number) + 100)),
+            rounds: Some(rounds),
+            spent: Some(cost(Some(price), true)),
+            ..merged(number, "2026-02-10")
+        };
+        [first, second]
+    });
+    let records: Vec<_> = records.collect();
+
+    let ui = showing(&records);
+
+    assert_rows(&ui, &["at least 1 round at least $1.00 at least 35m 0s"]);
+}
+
+#[test]
+fn a_click_on_the_figures_of_an_agent_is_one_on_its_row() {
+    let mut ui = showing(&two_agents());
+
+    ui.click("12 to 13 rounds");
+
+    assert!(cursor_row(&ui).contains("codex: gpt-5-codex-high"));
+}
+
+#[test]
+fn the_filter_finds_the_figures_of_an_agent() {
+    let mut ui = showing(&two_agents());
+
+    ui.keys("/12 to 13");
+    ui.key(KeyCode::Enter);
+
+    assert!(cursor_row(&ui).contains("codex: gpt-5-codex-high"));
+    assert!(ui.shows("12 to 13 rounds") && !ui.shows("claude: opus"));
+}
+
+#[test]
+fn the_figures_of_the_chosen_agent_are_in_view() {
+    let mut ui = showing(&two_agents());
+    ui.size = (80, 24);
+
+    // From above, so that they come into view as the last ones.
+    for (name, figures) in [("claude", "1 round (16)"), ("codex", "12 to 13 rounds")] {
+        go_to(&mut ui, name);
+        assert!(ui.shows(figures), "{}", ui.text());
+    }
+}
+
+/// The wheel moves the view by lines, so the second line of a row can be the first in view.
+#[test]
+fn the_wheel_goes_past_rows_of_two_lines() {
+    let mut ui = showing(&two_agents());
+    ui.size = (80, 24);
+    ui.keys("G");
+    let last = ui.text();
+    let mut seen = vec![last.clone()];
+    for direction in [MouseEventKind::ScrollUp, MouseEventKind::ScrollDown] {
+        for _ in 0..12 {
+            ui.mouse(direction, (10, 8));
+            let text = ui.text();
+            assert!(!cursor_row(&ui).is_empty(), "{text}");
+            if seen.last() != Some(&text) {
+                seen.push(text);
+            }
+        }
+        let end = seen.last().expect("a text");
+        let name = if direction == MouseEventKind::ScrollUp {
+            "Stories"
+        } else {
+            "12 to 13"
+        };
+        assert!(end.contains(name), "{end}");
+    }
 }
 
 #[test]
@@ -1103,7 +1235,8 @@ fn the_head_never_cuts_whose_numbers_these_are() {
         }
         let mut ui = showing(&records);
         for name in [repo, "claude: opus"] {
-            go_to(&mut ui, name);
+            // The list may cut or wrap it.
+            go_to(&mut ui, &name[..name.len().min(30)]);
             ui.key(KeyCode::Enter);
             if name == repo {
                 answer(&mut ui, &records, &[]);
@@ -1130,6 +1263,30 @@ fn the_head_never_cuts_whose_numbers_these_are() {
     let rows = head(&longest);
     let has_both = rows.contains(&longest) && rows.contains("claude: opus");
     assert!(has_both && rows.contains(clock), "{rows}");
+
+    // More than one row of their own.
+    let words = ["owner/repo", "with", "a", "name"].join("-");
+    let over = format!("{}{}", words.repeat(4), "x".repeat(20));
+    let rows = head(&over);
+    let without_breaks: String = rows.split_whitespace().collect();
+    assert!(
+        without_breaks.contains(&format!("{over}claude:opus")),
+        "{rows}"
+    );
+    assert!(rows.contains(clock), "{rows}");
+
+    // Of 78 columns, "All the time" and a gap take 14, the agent and a gap 15, and the clock
+    // with a gap another 15.
+    let first = |length: usize| {
+        let repo = "r".repeat(length);
+        let rows = head(&repo);
+        let first = rows.lines().next().expect("a row").to_owned();
+        (first.contains(&repo), first.contains(clock))
+    };
+    assert_eq!(first(34), (true, true));
+    assert_eq!(first(35), (true, false));
+    assert_eq!(first(49), (true, false));
+    assert_eq!(first(50), (false, true));
 }
 
 #[test]
