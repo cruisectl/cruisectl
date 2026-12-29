@@ -36,6 +36,15 @@ impl Runner {
         logins_of(&self.data_dir, &self.seen, work)
     }
 
+    /// The same for several.
+    pub fn logins_of_all(&self, works: &[WorkId]) -> Result<LoginValues, String> {
+        let mut all = LoginValues::default();
+        for work in works {
+            all = all.and(self.logins_of(work)?);
+        }
+        Ok(all)
+    }
+
     /// The same for a branch: all that agents of any work or conversation had. Several can have
     /// worked on it, and nobody knows any more which.
     ///
@@ -77,6 +86,10 @@ impl Runner {
     }
 }
 
+/// The end of a text that is about a work.
+pub(crate) const OR_DROP_IT: &str =
+    ". If you can't put that right, drop this work, and hand the story over again";
+
 fn logins_of(data_dir: &Path, seen: &Mutex<Seen>, work: &WorkId) -> Result<LoginValues, String> {
     let mut all = LoginValues::default();
     // Also those that can't be agents: they may have been, and nobody can forget a new one.
@@ -85,8 +98,7 @@ fn logins_of(data_dir: &Path, seen: &Mutex<Seen>, work: &WorkId) -> Result<Login
         let had = had::of_work(&folders, work).map_err(|error| {
             format!(
                 "Nobody can tell whether a login is in the work, since cruisectl can't read which \
-                 logins the agents of this work had ({}). It is in the file {}. If you can't put \
-                 that right, drop this work, and hand the story over again",
+                 logins the agents of this work had ({}). It is in the file {}{OR_DROP_IT}",
                 error.kind(),
                 file_of(&folders, work).display()
             )

@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use super::reader::{Reader, is_plain};
 use super::settle::words::{Text, of_change, ours, quoted};
-use super::start::page::{Page, hint};
+use super::start::page::{LEAST_INSIDE, Page, hint};
 use super::text::draw_text;
 use super::{Form, FormStep};
 use crate::domain::{AgentRequest, PushOrder, ToPush};
@@ -228,7 +228,9 @@ impl Form for PushForm {
         let page = Page {
             title: &self.title(),
             about: &step,
+            least_inside: LEAST_INSIDE,
             problem: self.problem,
+            send: None,
             hints: &self.hints(),
         };
         let inside = page.draw(frame, area, view);

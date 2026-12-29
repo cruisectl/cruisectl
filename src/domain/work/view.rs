@@ -7,8 +7,8 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::{
-    CopilotView, Hold, LeftOver, LostFile, LostSeal, Need, Noted, Open, OwnWords, Phase, Picked,
-    Running, Spent, Step, Waiting, WeakId, WorkId,
+    CopilotView, Hold, LeftOver, LostFile, LostSeal, Need, Noted, Open, OutOfMemory, OwnWords,
+    Phase, Picked, Running, Spent, Step, Waiting, WeakId, WorkId,
 };
 use crate::domain::noticed::NoticedPutAway;
 use crate::domain::{JiraAccount, PrId, Preparing, Reviewer, SetupAnswer, StoryKey};
@@ -224,6 +224,9 @@ pub struct RunNotes {
     /// Nothing limited its memory.
     #[serde(default)]
     pub is_memory_open: bool,
+    /// A program that it started was ended for that. The agent may have gone on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub out_of_memory: Option<OutOfMemory>,
 }
 
 /// Without the texts of the agent.

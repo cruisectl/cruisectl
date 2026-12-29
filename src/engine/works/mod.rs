@@ -26,6 +26,7 @@ mod noticed;
 mod old;
 mod open_points;
 mod outside;
+mod own_commits;
 mod page;
 mod people;
 mod plan;
@@ -70,6 +71,7 @@ pub use self::outside::{
 pub use self::proofs::Around;
 use self::readiness::Anyway;
 pub use self::readiness::{Asked, FirstLook, Judge};
+pub(super) use self::review::compared;
 pub(super) use self::settle::{make_safe, safe_change};
 use self::shelf::Hub;
 pub use self::shelf::WorkState;

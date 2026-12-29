@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use super::filter::{self, UnixSockets};
 use super::go_ahead::{GoAhead, WITH_FILTER, WITH_LIMIT};
 use super::network::WayOut;
-use super::places::Places;
+use super::places::{Places, SHORT_TEMP};
 use super::{AgentHome, helper, own_sockets};
 
 /// Where `bwrap` may be. A `PATH` could lead to another program.
@@ -88,9 +88,11 @@ pub fn sandbox_works() -> Result<(), String> {
 }
 
 /// Whether the folder of the program and its Git folder can be changed.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Access {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Access {
     Read,
+    /// Only the folder. So no commit is possible, and no other setting of Git.
+    WriteFiles,
     Write,
 }
 
@@ -152,13 +154,14 @@ impl Sandbox {
         for path in &places.reads {
             self.show("--ro-bind", path, path);
         }
-        let how = match access {
-            Access::Read => "--ro-bind",
-            Access::Write => "--bind",
+        let (how, how_git) = match access {
+            Access::Read => ("--ro-bind", "--ro-bind"),
+            Access::WriteFiles => ("--bind", "--ro-bind"),
+            Access::Write => ("--bind", "--bind"),
         };
         self.show(how, &places.folder, &places.folder);
         if let Some(git) = &places.git {
-            self.show(how, git, &places.folder.join(".git"));
+            self.show(how_git, git, &places.folder.join(".git"));
         }
         // A folder that something is mounted on can't be renamed. Otherwise the
         // cover would move along, and leave its place free.
@@ -170,6 +173,7 @@ impl Sandbox {
         }
         if let Some(temp) = &places.temp {
             self.show("--bind", temp, temp);
+            self.bind("--bind", temp, Path::new(SHORT_TEMP));
         }
     }
 
@@ -206,8 +210,9 @@ impl Sandbox {
             sandbox.add_setting(path);
         }
         sandbox.add(["--proc", "/proc", "--dev", "/dev"]);
-        sandbox.memory(Path::new("/tmp"));
-        sandbox.memory(Path::new("/dev/shm"));
+        for path in ["/tmp", "/var/tmp", "/dev/shm"] {
+            sandbox.memory(Path::new(path));
+        }
         sandbox
     }
 

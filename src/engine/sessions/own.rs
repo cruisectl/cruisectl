@@ -189,6 +189,21 @@ impl Own {
         (found.saved.program != Program::Shell).then(|| found.saved.clone())
     }
 
+    /// Whether it still runs or not.
+    pub fn saved(&self, id: Uuid) -> Option<SavedSession> {
+        let found = self.0.iter().find(|x| x.saved.id == id)?;
+        Some(found.saved.clone())
+    }
+
+    /// The conversations of all agents in this repo, whether they still run or not.
+    pub fn conversations_in(&self, repo: &str) -> Vec<Uuid> {
+        let agents = self.0.iter().filter(|x| {
+            matches!(&x.saved.program, Program::Agent { repo: at, .. } if at.eq_ignore_ascii_case(repo))
+        });
+        let ids = agents.filter_map(|x| x.saved.conversation.as_deref()?.parse().ok());
+        ids.collect()
+    }
+
     /// An ended session with a conversation that can go on.
     pub fn resumable(&self, id: Uuid) -> Option<SavedSession> {
         let found = self.0.iter().find(|x| x.saved.id == id)?;

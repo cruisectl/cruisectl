@@ -5,7 +5,10 @@
 //! a question, and by then nothing has changed.
 
 mod beside;
+mod changes;
 mod failure;
+mod fix;
+mod fix_place;
 mod half_merge;
 mod inspect;
 mod linked;
@@ -35,6 +38,8 @@ use jiff::Timestamp;
 use tokio_util::sync::CancellationToken;
 
 pub(super) use self::beside::Beside;
+pub(in crate::engine) use self::changes::ChangedFolders;
+pub(super) use self::changes::FolderPlace;
 use self::failure::{failed, question};
 pub(in crate::engine) use self::half_merge::HalfMerges;
 use self::linked::Linked;
@@ -43,7 +48,7 @@ pub(super) use self::live::{
     AgreedSetup, LiveFolders, LiveStart, Look, NotOpen, NotReady, Opening,
 };
 pub(super) use self::main_tests::{MainRan, MainTests, NO_COMMAND};
-use self::prepare::{ended, place, variables};
+use self::prepare::{ended, most_memory, place, variables};
 pub(super) use self::push::{NotPushed, PushStep, SayPushStep};
 pub(in crate::engine) use self::put_aside::AsideFolders;
 use self::room::NoRoom;
@@ -265,6 +270,7 @@ impl FolderHands for GitFolders {
         let variables = variables(&folders, &folder, &repo).await?;
         let temp = self.temps.create().await?;
         Ok(AgentPlace {
+            most_memory: most_memory(&repo),
             network: repo.network,
             tools,
             variables,
@@ -560,7 +566,16 @@ async fn main_of(folders: &WorkFolders) -> Result<Commit, Failure> {
 /// Git ignores don't count.
 async fn untouched(folders: &WorkFolders, folder: &WorkFolder) -> Result<Option<Start>, Failure> {
     let main = main_of(folders).await?;
-    let state = folders.state(folder, Some(&main)).await.map_err(failed)?;
+    untouched_since(folders, folder, &main).await
+}
+
+/// The same for one that didn't begin at the main branch.
+async fn untouched_since(
+    folders: &WorkFolders,
+    folder: &WorkFolder,
+    base: &Commit,
+) -> Result<Option<Start>, Failure> {
+    let state = folders.state(folder, Some(base)).await.map_err(failed)?;
     let is_new = state.head == Head::Branch(folder.branch().into())
         && state.doing.is_none()
         && state.changed == 0

@@ -110,9 +110,11 @@ pub(super) mod tests {
         let repo = AgentRepo {
             name: "shop/pay".into(),
             branch: Ok("feat/pay".into()),
+            commits_as: Ok("Alex <alex@example.com>".into()),
             agents: vec![agent],
             since_main: None,
             passed_over: None,
+            why_first: None,
             has_tests: true,
             asks_copilot: false,
             prepare: crate::domain::Preparing::default(),

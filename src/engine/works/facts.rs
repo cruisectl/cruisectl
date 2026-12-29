@@ -7,8 +7,10 @@ use jiff::{SignedDuration, Timestamp};
 
 use super::deeds::no_look;
 use super::findings::Findings;
+use super::own_commits::own_commits;
 use super::texts::NoTitle;
 use super::words::Words;
+use crate::domain::numbers::{CleanPoint, Corrected, WorkCommits};
 use crate::domain::proof::CriterionId;
 use crate::domain::work::{
     Facts, FirstError, Found, Phase, PrState, StepEnd, Work, Yield, failed_checks, refusing_title,
@@ -32,6 +34,12 @@ impl Words {
         let read = match &work.pr {
             Some(id) => github.pr_with_evidence(id).await.ok().flatten(),
             None => None,
+        };
+        let corrected = match (&saved.beside.clean, &read) {
+            (Some(clean), Some((pr, evidence))) => {
+                self.corrected(github, work, clean, (pr, evidence)).await
+            }
+            _ => Corrected::Unknown,
         };
         let pushes = self.pushes(work).await;
         // As long as nobody can look, nobody has reviewed it.
@@ -79,6 +87,8 @@ impl Words {
             disputes: standing.disputes,
             unjudged: standing.unjudged,
             wants_review: standing.wants_review,
+            // Nobody carries out the step yet, so it may not begin.
+            trial: None,
             copilot,
             weakened: Vec::new(),
             errors: Vec::new(),
@@ -88,6 +98,7 @@ impl Words {
             criteria: self.criteria_of(saved).await,
             since_push: self.since_push(work, &pushes),
             pr: state,
+            corrected,
         };
         self.add_judged(github, saved, base.as_deref(), &mut facts)
             .await;
@@ -96,6 +107,30 @@ impl Words {
             self.add_title(saved, &mut facts).await;
         }
         facts
+    }
+
+    async fn corrected(
+        &self,
+        github: &dyn GitHub,
+        work: &Work,
+        clean: &CleanPoint,
+        (pr, evidence): (&Pr, &Evidence),
+    ) -> Corrected {
+        let (commits, ours) = if evidence.head == clean.commit {
+            (None, None)
+        } else {
+            (
+                github.pr_commits(&pr.id).await.ok(),
+                self.commits_of(work).await,
+            )
+        };
+        clean.corrected((pr, evidence), commits.as_ref(), ours.as_ref())
+    }
+
+    /// `None` if there may be others.
+    async fn commits_of(&self, work: &Work) -> Option<WorkCommits> {
+        let steps = self.book.steps(work.id).await.ok()?;
+        (steps.problems.is_empty()).then(|| own_commits(&steps.items))
     }
 
     /// `None` if nobody can tell them.

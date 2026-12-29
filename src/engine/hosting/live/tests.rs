@@ -3,8 +3,10 @@
 mod after;
 mod allowed;
 mod before;
+mod folder_changes;
 mod half_merge;
 mod notifications;
+mod order;
 mod prepared;
 mod push;
 mod put_back;
