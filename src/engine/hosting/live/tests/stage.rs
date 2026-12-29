@@ -47,10 +47,10 @@ use crate::ports::{
 use crate::protocol::ActionOutcome;
 use crate::pty::{self, Launch, Limits, Network};
 use crate::store::{SavedSession, Store};
+use crate::terminal::{Colors, Size};
 
 // For the story that others are linked to.
 use crate::domain::{Linked, StoryDetails, StoryKey};
-use crate::terminal::{Colors, Size};
 
 /// Far more than anything here takes.
 const PATIENCE: Duration = Duration::from_secs(60);
