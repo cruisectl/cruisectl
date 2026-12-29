@@ -174,9 +174,9 @@ fn comment() -> Comment {
     }
 }
 
-fn the_fix(made: Made) -> Box<Fix> {
+fn the_fix(made: Made) -> Fix {
     match made.how {
-        How::Fix(fix) => fix,
+        How::Fix(fix) => *fix,
         other => panic!("no fix: {other:?}"),
     }
 }
@@ -202,7 +202,7 @@ async fn an_agent_makes_a_fix_that_waits_here() {
     let newest = newest.expect("a look");
     assert_eq!(newest.commit, made.commit);
     assert_eq!(newest.tree, made.tree);
-    assert_eq!(newest.parents, [stage.head.clone()]);
+    assert_eq!(newest.parents, std::slice::from_ref(&stage.head));
     let folder = folder(&folders, &fix(1)).await;
     let message = stage
         .site
@@ -448,7 +448,7 @@ async fn a_commit_that_is_made_during_the_run_is_part_of_the_fix() {
     let folders = stage.site.next().of_fix(&fix(1).id);
     let newest = folders.newest(&fix(1)).await.expect("a look");
     assert_eq!((newest.commit, newest.tree), (made.commit, made.tree));
-    assert_eq!(newest.parents, [stage.head.clone()]);
+    assert_eq!(newest.parents, std::slice::from_ref(&stage.head));
 }
 
 /// The user sees them beside the fix, and it was paid for.
