@@ -304,7 +304,7 @@ fn a_long_comment_leaves_room_for_the_code() {
     let ui = with_threads(vec![thread]);
 
     assert!(ui.shows("Row 8.") && !ui.shows("Row 9."), "{}", ui.text());
-    assert!(ui.shows("This goes on. Press Enter"), "{}", ui.text());
+    assert!(ui.shows("This goes on. Open it"), "{}", ui.text());
     assert!(
         ui.shows("6 more comments in the Review tab"),
         "{}",

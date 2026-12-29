@@ -295,7 +295,7 @@ fn a_long_list_is_cut_and_says_how_to_see_the_rest() {
     assert_asks(&ui, "- src/part_5.rs");
     assert_asks(&ui, "- and 2 more");
     assert!(!ui.shows("part_6"), "{}", ui.text());
-    assert_asks(&ui, "say no and press Enter in the list");
+    assert_asks(&ui, "say no and open it in the list");
 
     for only in [
         OnlyAside {
@@ -307,7 +307,7 @@ fn a_long_list_is_cut_and_says_how_to_see_the_rest() {
             ..nothing()
         },
     ] {
-        assert_asks(&asked_about(only), "say no and press Enter in the list");
+        assert_asks(&asked_about(only), "say no and open it in the list");
     }
 
     let ui = asked_about(OnlyAside {
