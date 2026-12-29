@@ -28,6 +28,7 @@ pub(super) mod repos;
 pub(super) mod slides;
 pub(super) mod start_agent;
 mod table;
+pub mod top_page;
 pub(in crate::ui) mod words;
 mod work;
 

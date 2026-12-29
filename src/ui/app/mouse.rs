@@ -472,6 +472,9 @@ impl App {
 
     pub(super) fn select_row(&mut self, row: &RowId) -> bool {
         let is_same = self.is_same_place();
+        if let Some(top) = self.page_on_top_mut() {
+            return is_same && top.select(row);
+        }
         let both = self.detail.as_mut().zip(self.snapshot.as_ref());
         both.is_some_and(|(detail, snapshot)| is_same && detail.select(row, snapshot))
     }
@@ -479,6 +482,14 @@ impl App {
     fn on_row(&mut self, row: &RowId, link: Option<usize>, opens: bool) -> Vec<Effect> {
         if !self.select_row(row) || !opens {
             return Vec::new();
+        }
+        if let Some(top) = self.page_on_top() {
+            let can_open = top.available().contains(&Cmd::Open);
+            return if can_open {
+                self.run(Cmd::Open)
+            } else {
+                Vec::new()
+            };
         }
         let links = self.links_at_cursor().unwrap_or_default();
         let both = self.detail.as_ref().zip(self.snapshot.as_ref());
@@ -520,6 +531,10 @@ impl App {
             return steps.flat_map(|_| self.on_dialog_wheel(key, now)).collect();
         }
         if !self.is_same_place() || self.fell_back.get() {
+            return Vec::new();
+        }
+        if let Some(top) = self.page_on_top_mut() {
+            top.wheel(lines);
             return Vec::new();
         }
         let page = self.pages.get_mut(self.open);

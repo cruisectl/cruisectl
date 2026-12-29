@@ -5,6 +5,7 @@ use jiff::Timestamp;
 use super::address::Address;
 use super::dialogs::Dialog;
 use super::menu::Menu;
+use super::on_top::OnTop;
 use super::{App, Effect, Engine, Note};
 use crate::domain::{Content, StoryDetails, StoryKey, Unread, no_connection};
 use crate::protocol::ToEngine;
@@ -101,7 +102,10 @@ impl App {
                 return None;
             }
             match self.ask_for_form(now) {
-                None if !self.has_form() => self.ask_for_look(now),
+                None if self.has_form() => None,
+                // Nobody sees what is behind the page.
+                None if self.on_top.is_some() => self.ask_for_page_on_top(now),
+                None => self.ask_for_look(now),
                 look => look,
             }
         });
@@ -189,11 +193,16 @@ impl App {
         for form in self.all_forms().filter(|form| !form.looks.waits_for(ask)) {
             form.looks.forget_question();
         }
+        let on_top = self.on_top.as_mut().map(OnTop::looks_mut);
+        if let Some(looks) = on_top.filter(|looks| !looks.waits_for(ask)) {
+            looks.forget_question();
+        }
     }
 
     /// The question may be from a story or from the screen behind it.
     pub(super) fn on_look(&mut self, ask: u64, answer: Result<Box<Content>, String>) {
-        let Some(answer) = self.take_form_look(ask, answer) else {
+        let answer = self.take_form_look(ask, answer);
+        let Some(answer) = answer.and_then(|answer| self.take_look_on_top(ask, answer)) else {
             return;
         };
         let others = self.panes.other_stories_mut();
@@ -227,6 +236,7 @@ impl App {
     pub(super) fn look_again(&mut self) -> Vec<Effect> {
         let text = match self.list_of_noticed() {
             // Both are on this computer.
+            _ if self.on_top.is_some() => "Reading this page again.",
             Some(_) => "Reading the notes again.",
             None if self.is_on(ScreenId::PutAside) => "Reading the saved work again.",
             None => "Reading GitHub again.",
@@ -239,6 +249,9 @@ impl App {
     /// again at once.
     pub(super) fn sync(&mut self) -> Vec<Effect> {
         self.looks.retry();
+        if let Some(top) = &mut self.on_top {
+            top.looks_mut().retry();
+        }
         let others = self.panes.other_stories_mut();
         for detail in self.detail.iter_mut().chain(others) {
             detail.looks_mut().retry();

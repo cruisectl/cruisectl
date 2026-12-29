@@ -50,9 +50,16 @@ impl App {
         if self.says_gap(cmd) {
             return Vec::new();
         }
+        if cmd == Cmd::Rerun && self.can_restart() {
+            return self.on_restart_key();
+        }
+        if cmd == Cmd::Rerun && self.engine == Engine::Starting {
+            return Vec::new();
+        }
+        if let Some(effects) = self.run_on_top(cmd) {
+            return effects;
+        }
         match cmd {
-            Cmd::Rerun if self.can_restart() => return self.on_restart_key(),
-            Cmd::Rerun if self.engine == Engine::Starting => {}
             Cmd::CommandPrompt => {
                 let mut prompt = Prompt::new(Kind::Command, &self.typed_commands);
                 prompt.story = self.story_to_comment();
@@ -142,9 +149,10 @@ impl App {
 
     /// What the cursor is on, if the user can say that it's settled.
     pub(super) fn doubt(&self) -> Option<Doubt> {
-        let page = self.pages.get(self.open).filter(|_| {
-            self.detail.is_none() && self.help.is_none() && self.panes.open().is_none()
-        });
+        let page = self
+            .pages
+            .get(self.open)
+            .filter(|_| self.detail.is_none() && !self.is_covered() && self.panes.open().is_none());
         page?.screen.doubt(self.snapshot.as_ref()?)
     }
 
@@ -152,7 +160,7 @@ impl App {
         let Some(index) = self.pages.iter().position(|page| page.id == id) else {
             return;
         };
-        self.help = None;
+        self.uncover();
         let (was_shown, is_shown) = (self.panes.is_shown, id == ScreenId::Agents);
         if was_shown && is_shown {
             // Who asks for the list again wants to see it.

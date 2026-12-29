@@ -77,7 +77,7 @@ impl App {
         let opening = self.opening.take_if(|opening| opening.found.is_some())?;
         let is_busy = !self.dialogs.is_empty()
             || self.prompt.is_some()
-            || self.help.is_some()
+            || self.is_covered()
             || self.is_typing();
         let detail = self.detail.as_ref();
         let is_in_front = detail.is_some_and(|detail| detail.shows_changes_of(&opening.wish.pr));

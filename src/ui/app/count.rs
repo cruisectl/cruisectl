@@ -34,7 +34,7 @@ impl App {
 
     /// In an open story, digits choose its tabs, so there are no numbers there.
     fn is_number_free(&self, event: KeyEvent) -> bool {
-        let has_tabs = self.detail.is_some() && self.help.is_none();
+        let has_tabs = self.detail.is_some() && !self.is_covered();
         let press = self.press(&[], event);
         !has_tabs && matches!(press, Press::Nothing | Press::Run(Cmd::Tab(_)))
     }
@@ -61,7 +61,7 @@ impl App {
                 effects.into_iter().chain(down).collect()
             }
             // As in Neovim, this many cells.
-            Cmd::Pane(cmd) if self.help.is_none() => self.run_on_panes(cmd, Some(count)),
+            Cmd::Pane(cmd) if !self.is_covered() => self.run_on_panes(cmd, Some(count)),
             cmd if is_move(cmd) => self.repeat(cmd, count),
             cmd => self.run(cmd),
         }

@@ -51,6 +51,7 @@ impl App {
         let me = snapshot.github_me.as_ref().map(|me| me.id.clone());
         match forms::open(&wanted, snapshot) {
             Ok(Opened::Form(form)) => return Some(self.show_form(form, me)),
+            Ok(Opened::Page(page)) => self.show_on_top(page),
             Ok(Opened::Deed(errand)) => return Some(self.send_new(me, *errand)),
             Err(why) => {
                 if why == text::BEGUN {
@@ -188,7 +189,7 @@ impl App {
 
     /// Whether a command has nothing that it could be for.
     pub(super) fn shows_no_item(&self) -> bool {
-        self.help.is_some() || self.panes.open().is_some() || self.snapshot.is_none()
+        self.is_covered() || self.panes.open().is_some() || self.snapshot.is_none()
     }
 
     /// Whether a form is open or behind a question.
@@ -269,7 +270,6 @@ impl App {
             FormStep::Give(giving) => return self.ask_to_give(*giving),
             FormStep::Send(errand) => return self.send_from_form(*errand),
             FormStep::Move(trip) => return self.move_from_form(&trip),
-            FormStep::EndMerge(wish) => return self.want_end_of_merge(*wish),
         }
         Vec::new()
     }

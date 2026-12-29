@@ -3,7 +3,8 @@
 use uuid::Uuid;
 
 use super::App;
-use crate::domain::{Action, ItemRef, PrId, StoryKey};
+use super::on_top::OnTop;
+use crate::domain::{Action, ItemRef, PrId, StoryKey, Subject as LooksAt};
 use crate::ui::Cmd;
 use crate::ui::hits::{Plan, RowId, Target};
 use crate::ui::layout::PaneId;
@@ -16,9 +17,11 @@ use crate::ui::unsaved::{is_unsaved, off_the_board};
 pub(super) struct Subject {
     page: usize,
     detail: Option<(ItemRef, Tab, Option<PrId>)>,
-    /// The row with the cursor in the detail view.
+    /// The row with the cursor in the detail view, or on the page on top.
     row: Option<RowId>,
     has_help: bool,
+    /// What the page on top shows.
+    on_top: Option<LooksAt>,
     /// The pane with the focus, and its terminal.
     pane: Option<(PaneId, Option<Uuid>)>,
     /// The session of the open terminal, or the one in the list, and its name.
@@ -51,7 +54,7 @@ impl Subject {
     /// What the actions are for, in a few words.
     pub fn name(&self) -> Option<String> {
         match (&self.detail, &self.selected[..]) {
-            _ if self.has_help => None,
+            _ if self.has_help || self.on_top.is_some() => None,
             (None, [story]) if is_unsaved(story) => Some(unsaved_name(story)),
             _ if self.session.is_some() => self.session.as_ref().map(|(_, name)| name.clone()),
             (None, [story]) => Some(clean(&story.0)),
@@ -140,7 +143,7 @@ impl Subject {
     /// Whether the same screen is open, with the same item on top of it.
     pub fn is_same_place(&self, now: &Self) -> bool {
         let of = |x: &Self| (x.page, x.has_help, x.pane);
-        of(self) == of(now) && self.detail == now.detail
+        of(self) == of(now) && self.detail == now.detail && self.on_top == now.on_top
     }
 
     /// What the actions for several stories are for.
@@ -180,8 +183,12 @@ impl App {
         Subject {
             page: self.open,
             detail: self.detail.as_ref().map(Detail::place),
-            row: detail.and_then(|(detail, s)| detail.row(s)),
+            row: match &self.on_top {
+                Some(top) => top.row(),
+                None => detail.and_then(|(detail, s)| detail.row(s)),
+            },
             has_help: self.help.is_some(),
+            on_top: self.on_top.as_ref().map(OnTop::looks_at),
             pane: self.panes.is_shown.then(|| {
                 let terminal = self.panes.open();
                 (self.panes.focused(), terminal.and_then(Pane::session))
@@ -211,7 +218,7 @@ impl App {
 
     /// What the command would send now.
     pub(super) fn plan(&self, cmd: Cmd) -> Option<Plan> {
-        if self.help.is_some() || self.detail.is_some() {
+        if self.is_covered() || self.detail.is_some() {
             return None;
         }
         let page = self.pages.get(self.open)?;

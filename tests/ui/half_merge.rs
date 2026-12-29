@@ -116,7 +116,7 @@ fn page_of(s: Snapshot, folder: &MergeFolder) -> Ui {
     ui
 }
 
-fn page(stage: MergeStage) -> Ui {
+pub fn page(stage: MergeStage) -> Ui {
     page_of(one(over), &waiting(stage))
 }
 
