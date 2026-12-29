@@ -8,10 +8,10 @@ use tokio::time::Instant;
 
 use super::*;
 use crate::demo;
-use crate::domain::Status;
 use crate::domain::samples::{details, key};
 use crate::ports::{
-    Ask, Fetched, Jira, PortError, Ports, RankMove, Refusal, SprintMove, StatusMove, Unplanned,
+    Ask, Fetched, Jira, PortError, Ports, RankMove, Refusal, SprintMove, StatusMove, StoryMoved,
+    Unplanned,
 };
 use crate::store::Store;
 
@@ -51,7 +51,7 @@ impl Jira for Teller {
         }
     }
 
-    async fn move_story(&self, _: &StatusMove) -> Result<Status, PortError> {
+    async fn move_story(&self, _: &StatusMove) -> Result<StoryMoved, PortError> {
         refuse()
     }
 

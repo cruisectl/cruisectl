@@ -267,6 +267,7 @@ async fn no_text_goes_out_while_nobody_knows_the_logins_of_agents() {
     let (mut saved, mut record) = failed_check();
     record.before.head = Some(Sha("c1".into()));
     saved.work.pr = Some(pr_id(1));
+    stage.world.truth().was_opened();
     for hides_logins in [false, true] {
         stage.world.truth().plan.hides_logins = hides_logins;
         let words = stage.words();

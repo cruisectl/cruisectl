@@ -12,7 +12,8 @@ use super::*;
 use crate::domain::StoryDetails;
 use crate::domain::samples::account;
 use crate::ports::{
-    AccountNow, Ask, Current, Fetched, Jira, Ports, RankMove, Refusal, SprintMove, Unplanned,
+    AccountNow, Ask, Current, Fetched, Jira, Ports, RankMove, Refusal, SprintMove, StoryMoved,
+    Unplanned,
 };
 
 /// During its first fetch the user logs in or out. Then it wants a pause.
@@ -44,7 +45,7 @@ impl Jira for Crossing {
         Err(PortError::Offline)
     }
 
-    async fn move_story(&self, _: &StatusMove) -> Result<Status, PortError> {
+    async fn move_story(&self, _: &StatusMove) -> Result<StoryMoved, PortError> {
         Err(PortError::Offline)
     }
 

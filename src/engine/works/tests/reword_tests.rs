@@ -32,11 +32,11 @@ fn finds_wrong_words() -> Turn {
     finds(&json!([about_words("No refunds")]))
 }
 
-fn body(stage: &Stage) -> String {
+pub fn body(stage: &Stage) -> String {
     stage.world.truth().prs[0].body.clone()
 }
 
-fn count(stage: &Stage, id: WorkId, step: Step) -> usize {
+pub fn count(stage: &Stage, id: WorkId, step: Step) -> usize {
     let steps = stage.steps(id).into_iter();
     let is_one = |line: &StepLine| {
         matches!(&line.part, StepPart::Began(record)
@@ -299,7 +299,7 @@ async fn changes_after_new_words_are_not_the_agents() {
     assert!(!crate::engine::works::build::has_begun(&steps, last));
 }
 
-async fn rests(stage: &Stage, id: WorkId) {
+pub async fn rests(stage: &Stage, id: WorkId) {
     let began = Instant::now();
     while began.elapsed() < Duration::from_secs(3 * 3600) {
         let work = stage.work(id);
@@ -312,7 +312,7 @@ async fn rests(stage: &Stage, id: WorkId) {
 }
 
 /// Somebody changes our own part of the description on GitHub.
-fn edit_ours(stage: &Stage) {
+pub fn edit_ours(stage: &Stage) {
     let mut truth = stage.world.truth();
     truth.plan.has_editors = true;
     let pr = &mut truth.prs[0];

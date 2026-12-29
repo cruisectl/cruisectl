@@ -9,6 +9,7 @@ use std::sync::mpsc::channel;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use super::super::own_sockets::are_possible;
 use super::super::*;
 use super::fake::{Fake, SECRET, finish, has_sandbox, read_until, script};
 
@@ -174,7 +175,13 @@ async fn unix_sockets_can_not_be_reached() {
         assert_eq!(outside, "an answer\n");
         running.write(b"\r").expect("should write");
         let (text, _) = finish(&running).await;
-        let refused = "refused: Address family not supported by protocol";
+        let refused = if !are_possible() {
+            "refused: Address family not supported by protocol"
+        } else if name.starts_with('@') {
+            "no way: Connection refused"
+        } else {
+            "no way: Permission denied"
+        };
         assert!(text.contains(refused), "{text}");
     }
 }
@@ -213,7 +220,8 @@ async fn a_pair_of_sockets_leads_nowhere_else() {
     );
     let (text, _) = fake.as_agent(&send).await;
     assert!(receiver.recv(&mut [0; 16]).is_err(), "{text}");
-    assert!(text.contains("refused"), "{text}");
+    // If all others are out of reach, there may be such pairs.
+    assert_ne!(text.contains("refused"), are_possible(), "{text}");
     // Many programs talk to their children this way.
     assert!(text.contains("works"), "{text}");
 }

@@ -7,10 +7,11 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
+use super::filter::{self, UnixSockets};
 use super::go_ahead::{GoAhead, WITH_FILTER, WITH_LIMIT};
 use super::network::WayOut;
 use super::places::Places;
-use super::{AgentHome, filter, helper};
+use super::{AgentHome, helper, own_sockets};
 
 /// Where `bwrap` may be. A `PATH` could lead to another program.
 const BWRAP: [&str; 3] = ["/usr/bin/bwrap", "/bin/bwrap", "/usr/local/bin/bwrap"];
@@ -61,6 +62,7 @@ pub(super) struct Sandbox {
     arguments: Vec<OsString>,
     /// What the program sees, besides the system.
     shown: Vec<PathBuf>,
+    sockets: UnixSockets,
 }
 
 pub(crate) fn find() -> Option<PathBuf> {
@@ -182,6 +184,11 @@ impl Sandbox {
             bwrap: bwrap.into(),
             arguments: Vec::new(),
             shown: Vec::new(),
+            sockets: if own_sockets::are_possible() {
+                UnixSockets::Open
+            } else {
+                UnixSockets::Closed
+            },
         };
         sandbox.add(["--unshare-user", "--unshare-pid", "--unshare-ipc"]);
         sandbox.add(["--unshare-uts", "--unshare-cgroup-try", "--unshare-net"]);
@@ -272,27 +279,40 @@ impl Sandbox {
         all.any(|path| file.starts_with(path))
     }
 
+    /// Whether programs can have Unix sockets of their own.
+    pub fn has_sockets(&self) -> bool {
+        self.sockets == UnixSockets::Open
+    }
+
     /// The program to start, with the arguments before the real program. That one
     /// only starts once it gets this go-ahead.
     pub fn command(&self, go_ahead: &GoAhead) -> Result<(PathBuf, Vec<OsString>), String> {
         if !Path::new(BASH).is_file() {
             return Err(format!("{BASH} is missing. Install the package bash."));
         }
-        let filter = filter::filter().map_err(|error| format!("{}.", error.kind()))?;
+        let filter = filter::filter(self.sockets).map_err(|error| format!("{}.", error.kind()))?;
         let unknown = "sockets and keyrings can't be closed on this kind of processor.";
         let filter = filter.ok_or(unknown)?;
         let mut all: Vec<OsString> = ["-c", WITH_FILTER, "bash"].map(Into::into).into();
         all.push(filter.into());
         all.extend(go_ahead.paths().map(Into::into));
         let way_out = go_ahead.way_out.as_ref();
-        let paths = way_out.map(WayOut::paths).unwrap_or_default();
-        all.extend(paths.map(Into::into));
+        all.push(if way_out.is_some() || self.has_sockets() {
+            // This path still works if the file was replaced by a newer one.
+            format!("/proc/{}/exe", std::process::id()).into()
+        } else {
+            OsString::new()
+        });
+        all.push(way_out.map(WayOut::input).unwrap_or_default().into());
         all.push(self.bwrap.clone().into());
         all.extend(self.arguments.iter().cloned());
         // Now that everything has its place. The devices still work.
         let last = ["--remount-ro", "/dev", "--remount-ro", "/", "--"];
-        let limit = [BASH, "-c", WITH_LIMIT, "bash"];
-        all.extend(last.into_iter().chain(limit).map(OsString::from));
+        all.extend(last.map(OsString::from));
+        if self.has_sockets() {
+            all.extend(own_sockets::before());
+        }
+        all.extend([BASH, "-c", WITH_LIMIT, "bash"].map(OsString::from));
         let helper = way_out.map(WayOut::command).unwrap_or_default();
         all.push(helper.len().to_string().into());
         all.extend(helper);
@@ -301,8 +321,21 @@ impl Sandbox {
 
     /// Starts nothing in it, to see whether everything can be set up. Later, an
     /// error would only show up as text in the terminal.
-    pub fn try_out(&self, deadline: Instant) -> Result<(), String> {
+    pub fn try_out(&mut self, deadline: Instant) -> Result<(), String> {
         self.check_version(deadline)?;
+        let tried = self.start_nothing(deadline);
+        let Some(why) = tried.as_ref().err().filter(|_| self.has_sockets()) else {
+            return tried;
+        };
+        // This program may not run in there, for example if its libraries lie elsewhere.
+        // Without Unix sockets, nothing in there needs it.
+        self.sockets = UnixSockets::Closed;
+        self.start_nothing(deadline)?;
+        tracing::warn!("a sandbox got no Unix sockets: {why}");
+        Ok(())
+    }
+
+    fn start_nothing(&self, deadline: Instant) -> Result<(), String> {
         let failed = |error: io::Error| format!("{}.", error.kind());
         let go_ahead = GoAhead::new(None).map_err(failed)?;
         let (file, arguments) = self.command(&go_ahead)?;

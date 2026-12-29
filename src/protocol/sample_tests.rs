@@ -130,6 +130,7 @@ fn check_that_the_sample_has_all_ai_requests() {
         | AiRequest::Improve { .. }
         | AiRequest::Hints { .. }
         | AiRequest::Replies { .. }
+        | AiRequest::Split { .. }
         | AiRequest::Suggest { .. }
         | AiRequest::PutAway(_)
         | AiRequest::Reject { .. }
@@ -300,7 +301,7 @@ fn target() -> AiTarget {
     }
 }
 
-fn ai_requests() -> [AiRequest; 15] {
+fn ai_requests() -> [AiRequest; 16] {
     let id = Uuid::from_u128(1);
     [
         AiRequest::Write {
@@ -351,6 +352,12 @@ fn ai_requests() -> [AiRequest; 15] {
         AiRequest::Replies {
             id,
             pr: pr_id(),
+            agreed: Some(target()),
+        },
+        AiRequest::Split {
+            id,
+            pr: pr_id(),
+            head: sha(),
             agreed: Some(target()),
         },
         AiRequest::PutAway(Box::new(PutAway {
@@ -877,7 +884,6 @@ fn a_changed_format_needs_a_new_sample() {
         at: Subject::Talk(pr_id()),
         answer,
     });
-    let seen: Vec<_> = seen.collect();
     let now = json!({
         // One line for each message that kept its shape but means something else
         // now. Other versions must not mistake it for the old one.
@@ -918,11 +924,12 @@ fn a_changed_format_needs_a_new_sample() {
         "to_ui": [
             json!(ToUi::Snapshot(Box::new(snapshot()))),
             json!(ToUi::Synced(snapshot().ages())),
+            json!(ToUi::Running(running())),
             json!(outcomes()),
             json!(undo_offers()),
             json!(news().collect::<Vec<_>>()),
             json!(answers),
-            json!(seen),
+            json!(seen.collect::<Vec<_>>()),
             json!(answers_to_put_back()),
             json!(answers_to_delete_aside()),
             json!(answers_to_end_merge()),

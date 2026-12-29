@@ -47,6 +47,7 @@ mod pasting;
 mod pauses;
 mod possible;
 mod posts;
+mod put_aside;
 mod questions;
 mod reading;
 mod ready;
@@ -101,6 +102,7 @@ use super::screens::{self, Page};
 use super::theme::Theme;
 use super::unsaved::among_others;
 use super::{Cmd, ScreenId};
+use crate::domain::work::{Running, WorkId};
 use crate::domain::{Action, FoundFile, ItemRef, PrId, Sha, Snapshot};
 use crate::protocol::{ToEngine, ToUi, UndoOffer};
 use crate::story_draft::{EditedPost, EditedText};
@@ -518,6 +520,7 @@ impl App {
                 }
                 self.follow_stories();
             }
+            ToUi::Running(running) => self.on_running(&running),
             ToUi::Outcome { id, outcome } => {
                 let before = self.dialogs.len();
                 self.on_outcome(id, outcome);
@@ -553,6 +556,12 @@ impl App {
             } => self.on_news(&text, account.as_deref(), cause),
             ToUi::Bye => self.on_goodbye(),
             message => self.on_session(message),
+        }
+    }
+
+    fn on_running(&mut self, running: &[(WorkId, Running)]) {
+        if let Some(snapshot) = &mut self.snapshot {
+            snapshot.take_running(running);
         }
     }
 

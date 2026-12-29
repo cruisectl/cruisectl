@@ -120,6 +120,12 @@ pub trait Form: Debug {
         None
     }
 
+    /// Whether it says itself why something that it wanted to read isn't there or is old. The
+    /// last line has no room for a long reason.
+    fn says_problem(&self) -> bool {
+        false
+    }
+
     /// What to read beside that, for as long as it's open.
     fn also_looks(&self) -> Vec<Subject> {
         Vec::new()

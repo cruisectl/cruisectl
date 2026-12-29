@@ -78,6 +78,7 @@ mod queue;
 mod readiness;
 mod recover;
 mod rules;
+mod running;
 mod saved;
 mod settle;
 mod stage;
@@ -122,7 +123,8 @@ pub use order_text::{
 };
 pub use own_words::OwnWords;
 pub use page::{
-    HowEnded, NoteEnd, PastEnd, PastStep, SeenNote, SeenPlan, SeenTests, TestsEnd, Tried, WorkPage,
+    CLOSED_SOCKETS, HowEnded, NoteEnd, PastEnd, PastStep, SeenNote, SeenPlan, SeenTests, TestsEnd,
+    Tried, WorkPage,
 };
 pub use pick::{MOST_PICKED, NotPicked, Picked};
 pub(super) use points::each_once;
@@ -135,6 +137,7 @@ pub use rules::{
     CHECK_SHARE, FACTS_EVERY, LoopLimits, LoopRules, MERGES, RED_TESTS, RERUNS, REVIEWS, ROUNDS,
     TRIES,
 };
+pub use running::{Act, AgentNow, Deed, Running};
 pub use settle::{
     Answerer, AskedChange, AskedLoss, AskedPoint, Dispute, Echo, LossNow, PersonsAnswer,
     PersonsAnswers, ToSettle, Unsettled,

@@ -17,6 +17,7 @@ use crate::domain::work::{
 };
 use crate::domain::{Cleanliness, IssueParts, Link, MergeState, Pr, RunState, Story};
 use crate::ui::screens::looks::Looks;
+use crate::ui::screens::words::CLOSED_ISSUE;
 use crate::ui::text::{clean, pad, width};
 use crate::ui::theme::{Theme, Tone};
 
@@ -300,11 +301,11 @@ fn draw_story(doc: &mut Doc, subject: &Subject, story: &Story) {
     let points = story.points.map(|points| points.to_string());
     let points = points.unwrap_or_else(|| "Not estimated".into());
     let board = subject.snapshot.board;
-    let rows = [
-        ("Status", clean(&story.status.name)),
-        ("Person", person),
-        ("Points", points),
-    ];
+    let mut status = clean(&story.status.name);
+    if subject.snapshot.hides_closed(story) {
+        status = format!("{status}, {CLOSED_ISSUE}");
+    }
+    let rows = [("Status", status), ("Person", person), ("Points", points)];
     let place = if board.has_sprints() {
         Some(("Sprint", sprint))
     } else if !board.has_backlog() {
