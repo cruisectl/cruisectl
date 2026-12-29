@@ -396,10 +396,13 @@ impl App {
         })
     }
 
-    /// What runs the command, for a sentence: its key, or its name in the menu.
+    /// What runs the command, for a sentence: its key, or its name in the menu, or else
+    /// the command to type, as for the menu itself.
     pub(super) fn way_to(&self, cmd: Cmd) -> String {
-        let in_menu = || format!("\"{}\" in the menu", self.name_in_menu(cmd));
-        self.keys_for(cmd).unwrap_or_else(in_menu)
+        let in_menu = || Some(format!("\"{}\" in the menu", self.name_in_menu(cmd)?));
+        let way = self.keys_for(cmd).or_else(in_menu);
+        way.or_else(|| self.keys_or_command(cmd))
+            .unwrap_or_default()
     }
 
     pub(super) fn inform_with_keys(&mut self, notice: &str) {

@@ -529,11 +529,10 @@ impl App {
         rows.into_iter().map(|(_, row)| row).collect()
     }
 
-    /// What the menu calls the command now.
-    pub(super) fn name_in_menu(&self, cmd: Cmd) -> String {
+    /// What the menu calls the command now, if it has it.
+    pub(super) fn name_in_menu(&self, cmd: Cmd) -> Option<String> {
         let mut rows = self.rows().into_iter();
-        let row = rows.find(|row| row.cmd == cmd);
-        row.map(|row| row.text).unwrap_or_default()
+        rows.find(|row| row.cmd == cmd).map(|row| row.text)
     }
 
     /// For the help: what this page offers, the most useful first. The panes have a long

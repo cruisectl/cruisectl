@@ -115,6 +115,15 @@ fn a_message_names_the_menu_for_what_has_no_key_left() {
     assert_eq!(ui.bottom().trim(), text);
 }
 
+/// The menu isn't in the menu.
+#[test]
+fn a_message_names_a_command_for_the_menu_without_a_key() {
+    let mut ui = showing(&[("redraw", "space")], snapshot());
+    ui.command(":retab");
+    let text = "That word of Vim has no use here. Press :menu for all you can do.";
+    assert_eq!(ui.bottom().trim(), text);
+}
+
 fn without_engine(own: &[(&str, &str)]) -> Ui {
     let mut ui = showing(own, snapshot());
     ui.command(":board");
