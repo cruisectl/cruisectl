@@ -303,20 +303,17 @@ pub(super) async fn answered(
     event: Option<&Event>,
     after: &Work,
 ) -> Result<Option<Note>, StoreError> {
-    let seen = match &before.hold {
-        Some(Hold::Needs(Need::ChecksOpen(seen))) => seen,
-        Some(Hold::Needs(Need::ChecksNotSettled { step, .. })) => {
-            let is_answer = event == Some(&Event::User(Wish::Go)) && after.hold != before.hold;
-            let step = is_answer.then_some(*step);
-            return match step {
-                Some(step) => gone_on(book, before.id, step).await,
-                None => Ok(None),
-            };
+    if after.hold == before.hold {
+        return Ok(None);
+    }
+    let seen = match (&before.hold, event) {
+        (Some(Hold::Needs(Need::ChecksOpen(seen))), _) => seen,
+        (Some(Hold::Needs(Need::ChecksNotSettled { step, .. })), Some(Event::User(Wish::Go))) => {
+            return gone_on(book, before.id, *step).await;
         }
         _ => return Ok(None),
     };
     let answers = match event {
-        _ if after.hold == before.hold => return Ok(None),
         Some(Event::User(Wish::Go)) => accepted(seen),
         Some(Event::User(Wish::SendBack(_))) => told(seen),
         _ => return Ok(None),
