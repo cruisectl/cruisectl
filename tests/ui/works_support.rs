@@ -65,6 +65,7 @@ pub fn spent(micro_dollars: Option<u64>, is_price_complete: bool) -> Spent {
         seconds: 1_325,
         turns: Some(41),
         tokens: Some(90_000),
+        cached: None,
         micro_dollars,
         is_price_complete,
     }

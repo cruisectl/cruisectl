@@ -356,6 +356,65 @@ async fn a_step_that_is_cut_keeps_its_conversation() {
     assert!(is_done(&stage.0.run(going_on()).await));
 }
 
+/// Gemini CLI tells its tokens only at the end, but keeps them with each answer.
+#[tokio::test]
+async fn a_step_that_is_cut_tells_what_its_answers_took() {
+    if !has_sandbox() {
+        return;
+    }
+    let answers = |id: &str| {
+        let tokens = json!({ "total": 1000, "cached": 900 });
+        let answer = json!({ "id": id, "type": "gemini", "tokens": tokens });
+        // It writes an answer again once its tools have ended.
+        format!(
+            "printf '%s\\n' '{answer}' '{answer}' >>\"$chats/session-2026-12-28T00-54-$id.jsonl\""
+        )
+    };
+    let stage = playing(&answers("first"));
+    let whole = stage.0.run(step()).await;
+    // The program itself knows best.
+    assert_eq!(
+        (whole.spent.tokens, whole.spent.cached),
+        (Some(60), Some(25))
+    );
+    play(&stage, &format!("{}; sleep 60", answers("second")));
+    let mut job = going_on();
+    job.limits.time = Duration::from_secs(1);
+
+    let cut = stage.0.run(job).await;
+
+    assert_eq!(cut.end, StepEnd::Limit(LimitKind::Time));
+    assert_eq!(
+        (cut.spent.tokens, cut.spent.cached),
+        (Some(1000), Some(900))
+    );
+}
+
+/// The step before ended together with cruisectl, so nobody has heard what it took.
+#[tokio::test]
+async fn what_was_used_up_before_a_crash_counts_in_the_next_step() {
+    if !has_sandbox() {
+        return;
+    }
+    for next in [going_on(), step()] {
+        let stage = playing("true");
+        let whole = stage.0.run(step()).await;
+        assert_eq!(whole.spent.tokens, Some(60));
+        let chats = conversation(&stage).join("tmp/work/chats");
+        let files = fs::read_dir(chats).expect("the conversation");
+        let file = files.last().expect("a file").expect("its name").path();
+        let tokens = json!({ "total": 1000, "cached": 900 });
+        let answer = json!({ "id": "crash", "type": "gemini", "tokens": tokens });
+        fs::write(file, format!("{answer}\n")).expect("write");
+
+        let after = stage.0.run(next).await;
+        let last = stage.0.run(going_on()).await;
+
+        let used = [after, last].map(|end| (end.spent.tokens, end.spent.cached));
+        assert_eq!(used, [(Some(1060), Some(925)), (Some(60), Some(25))]);
+    }
+}
+
 /// An agent can write the file, and a full disk can leave half of it.
 #[tokio::test]
 async fn a_conversation_that_gemini_can_not_read_begins_anew() {

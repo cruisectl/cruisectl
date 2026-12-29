@@ -15,6 +15,7 @@ use super::thread::Thread;
 use crate::agent::lines::Lines;
 use crate::agent::program::Program as _;
 use crate::agent::samples::job;
+use crate::agent::used::UsedTokens;
 use crate::agent::{AgentEnd, AgentPlace, Rights, Sign, StepJob};
 use crate::ai::Program;
 use crate::domain::work::{Act, AgentNow, Deed, LimitKind, Spent, StepEnd, Yield};
@@ -61,7 +62,7 @@ fn place() -> AgentPlace {
 fn read(job: &StepJob, output: &str, code: Option<i32>) -> (Vec<Sign>, AgentEnd) {
     let mut program = Codex::new(job, &place());
     let signs = feed(&mut program, output);
-    program.count_from(Some(0));
+    program.count_from(Some(UsedTokens::NOTHING));
     (signs, program.end(code, TOOK))
 }
 
@@ -126,6 +127,7 @@ fn a_missing_price_is_unknown_and_not_zero() {
         seconds: 95,
         turns: Some(2),
         tokens: Some(45),
+        cached: Some(10),
         micro_dollars: None,
         is_price_complete: false,
     };
@@ -139,11 +141,15 @@ fn what_earlier_steps_used_up_does_not_count_again() {
         let mut program = Codex::new(&writer(), &place());
         feed(&mut program, BUILD);
         program.count_from(before);
-        program.end(Some(0), TOOK).spent.tokens
+        let spent = program.end(Some(0), TOOK).spent;
+        (spent.tokens, spent.cached)
     };
-    assert_eq!(spent(Some(15)), Some(30));
-    for unknown in [None, Some(46)] {
-        assert_eq!(spent(unknown), None);
+    let used = |all, cached| Some(UsedTokens { all, cached });
+    assert_eq!(spent(used(15, Some(4))), (Some(30), Some(6)));
+    // An older step hasn't kept that.
+    assert_eq!(spent(used(15, None)), (Some(30), None));
+    for unknown in [None, used(46, Some(4))] {
+        assert_eq!(spent(unknown), (None, None));
     }
 }
 
@@ -155,11 +161,13 @@ fn the_conversation_is_known_for_the_next_step() {
         program.thread()
     };
     let id = Uuid::try_parse("01a2b7a9-a1b1-7242-b9ff-e957cff4fb96").expect("an ID");
-    let tokens = Some(45);
-    assert_eq!(thread(BUILD), Some(Thread { id, tokens }));
+    let used = UsedTokens {
+        all: 45,
+        cached: Some(10),
+    };
+    assert_eq!(thread(BUILD), Some(Thread::new(id, Some(used))));
     // Nobody knows what it had used up when it was ended.
-    let tokens = None;
-    assert_eq!(thread(&begun(3)), Some(Thread { id, tokens }));
+    assert_eq!(thread(&begun(3)), Some(Thread::new(id, None)));
     assert_eq!(thread(""), None);
     // An agent could name another one later.
     let other = r#"{"type":"thread.started","thread_id":"01a2b7a9-a1b1-7242-b9ff-000000000000"}"#;
@@ -580,10 +588,11 @@ fn only_its_own_conversation_is_gone_on_with() {
     let day = sessions.join("2026/12/27");
     std::fs::create_dir_all(&day).expect("create");
     let id = Uuid::from_u128(7);
-    let thread = Thread {
-        id,
-        tokens: Some(3),
+    let used = UsedTokens {
+        all: 3,
+        cached: Some(2),
     };
+    let thread = Thread::new(id, Some(used));
     thread.save(folder.path()).expect("save");
     assert_eq!(Thread::read(folder.path()), Some(thread));
 
@@ -712,7 +721,7 @@ async fn it_tells_how_often_it_has_asked_the_model_so_far() {
     let sessions = TempDir::new().expect("temp dir");
     let mut meter = Meter::new(sessions.path().into(), None, 9);
     let mut program = Codex::new(&writer(), &place());
-    program.count_from(Some(0));
+    program.count_from(Some(UsedTokens::NOTHING));
     program.follow(&meter);
     let answer = |tokens: u64| {
         let total = json!({"input_tokens": tokens, "output_tokens": 5});

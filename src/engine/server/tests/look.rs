@@ -2,7 +2,9 @@
 
 use super::pace::{Syncing, in_seconds, seconds};
 use super::*;
+use crate::domain::folder_changes::FolderOwner;
 use crate::domain::report::{Facts, Report, ReportOf, StoryLine};
+use crate::domain::samples::folder_changes;
 use crate::domain::{ChangeBody, Content, PrId, StoryKey, Subject};
 use crate::engine::report::tests::days;
 use crate::engine::server::details::write_details;
@@ -199,6 +201,25 @@ async fn a_report_that_is_too_large_asks_for_fewer_days() {
 
     assert!(written.is_ok());
     let text = "This report is too large to show. Choose fewer days.";
+    assert_eq!(told(&mut client).await.2, Err(text.into()));
+}
+
+/// Before there is a pull request, GitHub has nothing of it.
+#[tokio::test(start_paused = true)]
+async fn changes_of_a_folder_that_are_too_large_are_still_in_the_folder() {
+    let mut changes = folder_changes();
+    changes.changes.files[0].path = "x".repeat(17 << 20);
+    let message = ToUi::Look {
+        ask: 1,
+        at: Subject::FolderChanges(FolderOwner::Session(Uuid::nil())),
+        answer: Ok(Box::new(Content::FolderChanges(Some(Box::new(changes))))),
+    };
+    let (mut client, mut server) = tokio::io::duplex(1 << 20);
+
+    let written = write_details(&mut server, message).await;
+
+    assert!(written.is_ok());
+    let text = "These changes are too large to show here. Look at them in the work folder.";
     assert_eq!(told(&mut client).await.2, Err(text.into()));
 }
 
