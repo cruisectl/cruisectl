@@ -106,7 +106,7 @@ mod tests {
             assert_eq!(known(&store), [changed, second.clone()]);
 
             store.save_drafts(&[(first.of, None)]).expect("delete");
-            assert_eq!(known(&store), [second.clone()]);
+            assert_eq!(known(&store), std::slice::from_ref(&second));
             store.save_drafts(&[(second.of, None)]).expect("delete");
         }
     }
