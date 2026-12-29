@@ -253,6 +253,7 @@ impl Entries {
             | LookKind::Hints
             | LookKind::Replies
             | LookKind::Report
+            | LookKind::Slides
             | LookKind::Split => None,
         })
     }

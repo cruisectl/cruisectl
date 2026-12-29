@@ -383,6 +383,32 @@ async fn only_the_last_folder_of_the_same_branch_counts() {
     assert_eq!(shown_in(&story, &third).await, Ok(general));
 }
 
+/// Its commits get onto the same branch, and everybody would see the other address.
+#[tokio::test]
+async fn a_folder_apart_names_whom_the_story_names() {
+    let story = Story::new().await;
+    let world = &story.world;
+    let main = world.commit_of("remote", "main");
+    let who = async |place: &str, branch: &str| {
+        let place = world.path(place);
+        fs::create_dir(&place).expect("folder");
+        let folders = world.folders.apart(&place, "a-check");
+        let folder = folders.create(branch, &main).await?.folder;
+        folders.who_commits(&folder).await
+    };
+    story.git(&["config", "user.email", STORY]);
+
+    assert_eq!(who("one", BRANCH).await, Ok(format!("Robin <{STORY}>")));
+    let other = who("two", "feat/other").await;
+    assert_eq!(other, Ok("Robin <robin@example.com>".into()));
+
+    let before = removed(&story).await;
+    assert_eq!(who("three", BRANCH).await, Ok(format!("Robin <{STORY}>")));
+
+    fs::write(before.path.join(".git/config"), "[user\n").expect("write");
+    assert_failed(&who("four", BRANCH).await, "nobody knows the address");
+}
+
 /// Else the key from the general settings would tell others who the user is.
 #[tokio::test]
 async fn a_key_for_one_story_stays_too() {

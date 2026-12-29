@@ -7,6 +7,8 @@
 mod beside;
 mod changes;
 mod failure;
+mod fix;
+mod fix_place;
 mod given_values;
 mod half_merge;
 mod inspect;
@@ -22,6 +24,7 @@ mod reading;
 mod review;
 mod room;
 mod since_main;
+mod take_fix;
 mod temp;
 mod template;
 mod tests_at;
@@ -591,7 +594,16 @@ async fn main_of(folders: &WorkFolders) -> Result<Commit, Failure> {
 /// Git ignores don't count.
 async fn untouched(folders: &WorkFolders, folder: &WorkFolder) -> Result<Option<Start>, Failure> {
     let main = main_of(folders).await?;
-    let state = folders.state(folder, Some(&main)).await.map_err(failed)?;
+    untouched_since(folders, folder, &main).await
+}
+
+/// The same for one that didn't begin at the main branch.
+async fn untouched_since(
+    folders: &WorkFolders,
+    folder: &WorkFolder,
+    base: &Commit,
+) -> Result<Option<Start>, Failure> {
+    let state = folders.state(folder, Some(base)).await.map_err(failed)?;
     let is_new = state.head == Head::Branch(folder.branch().into())
         && state.doing.is_none()
         && state.changed == 0

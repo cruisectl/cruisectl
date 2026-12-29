@@ -1,6 +1,6 @@
 //! What the open tab reads from GitHub, or from the engine about works.
 
-use super::{Detail, Prepared, Subject, Tab, half_merge, proofs};
+use super::{Detail, Prepared, Subject, Tab, half_merge, own_review, proofs};
 use crate::domain::{self, Content, Run, RunState, Snapshot};
 use crate::ui::screens::looks::{Looks, deployments_of, failure_of};
 
@@ -50,6 +50,10 @@ impl Detail {
                 let all = [all].into_iter().chain(self.wants_since());
                 all.chain(said.into_iter().flatten()).collect()
             }
+            (Tab::Changes, None) => {
+                let folder = self.folder_in_front().map(domain::Subject::FolderChanges);
+                folder.into_iter().collect()
+            }
             (Tab::Review, Some(pr)) => {
                 let me = s.github_me.as_ref();
                 let is_mine = me.is_some_and(|me| me.id == pr.author.id);
@@ -57,7 +61,9 @@ impl Detail {
                 let has_answers = is_mine && self.looks.talk(&pr.id).is_some();
                 let answers = has_answers.then(|| domain::Subject::Replies(pr.id.clone()));
                 let talk = domain::Subject::Talk(pr.id.clone());
-                [talk].into_iter().chain(answers).collect()
+                let works = own_review::works(&subject, pr).into_iter();
+                let pages = works.map(|work| domain::Subject::Work(work.id));
+                [talk].into_iter().chain(pages).chain(answers).collect()
             }
             (Tab::Agent, _) => {
                 let pages = subject.works.iter();
@@ -118,8 +124,17 @@ impl Detail {
     /// What to tell the user about the changes in front, once: they may have been
     /// elsewhere when new commits came.
     pub fn news(&mut self) -> Option<String> {
-        let pr = self.pr.as_ref().filter(|_| self.tab == Tab::Changes)?;
-        let is_new = self.moved.remove(pr);
+        let arrived = self.arrived.take();
+        // Whoever has gone elsewhere in the meantime sees something else.
+        let arrived = arrived.filter(|pr| self.tab == Tab::Changes && self.pr() == Some(pr));
+        if let Some(pr) = arrived {
+            let number = pr.number;
+            return Some(format!(
+                "#{number} is there now. These are its changes, no longer those of the work folder."
+            ));
+        }
+        let pr = self.pr().filter(|_| self.tab == Tab::Changes)?.clone();
+        let is_new = self.moved.remove(&pr);
         is_new.then(|| format!("#{} has new commits. These are its changes now.", pr.number))
     }
 }

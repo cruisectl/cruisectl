@@ -14,10 +14,12 @@ use super::app_place::{AppPlace, ChangedFiles, FileStamps, TrialRequest};
 use super::evidence::Pictures;
 use super::readiness::Judge;
 use super::{fix, review, try_app};
-use crate::agent::{AgentEnd, AgentPlace, LoginValues, StepJob, StepRunner, TestEnd, TestStop};
+use crate::agent::{
+    AgentEnd, AgentPlace, LoginValues, OR_DROP_IT, StepJob, StepRunner, TestEnd, TestStop,
+};
 use crate::domain::agreed;
 use crate::domain::noticed::{Claims, StepNoticed};
-use crate::domain::numbers::WorkRecord;
+use crate::domain::numbers::{Corrected, WorkRecord};
 use crate::domain::pr_text::Places;
 use crate::domain::proof::{CriterionId, HeadTests, Proposal};
 use crate::domain::tidy_up::TidyChange;
@@ -66,6 +68,21 @@ pub struct Failure {
     pub why: String,
     /// Whether another try may help.
     pub again: bool,
+}
+
+/// The end of a text about something that the user can also leave as it is.
+pub const OR_DROP: &str = ", or drop this work";
+
+impl Failure {
+    /// The same for somebody who has no work that could be dropped.
+    #[must_use]
+    pub fn without_work(mut self) -> Self {
+        let ends = [OR_DROP, OR_DROP_IT];
+        if let Some(why) = ends.iter().find_map(|end| self.why.strip_suffix(end)) {
+            self.why = why.into();
+        }
+        self
+    }
 }
 
 /// What became of the files that a step wanted to commit.
@@ -670,6 +687,9 @@ pub trait Book: Send + Sync {
     async fn save_ready(&self, ready: SavedReady) -> Result<(), StoreError>;
 
     async fn save(&self, page: Page) -> Result<(), StoreError>;
+
+    /// Saves only what people have corrected, for a look that changes nothing of the work.
+    async fn save_corrected(&self, work: WorkId, corrected: Corrected) -> Result<(), StoreError>;
 
     /// Saves a note while a step runs, before something happens that it is about.
     async fn keep(&self, work: WorkId, kind: NoteKind, note: Note) -> Result<(), StoreError>;
