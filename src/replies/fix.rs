@@ -117,7 +117,7 @@ pub fn fix_order(about: &ToAnswer, fix: &ToFix) -> Result<FixOrder, NoQuestion> 
     let guide = fix.guide.iter();
     let guide = guide.map(|(file, text)| json!({"file": file, "text": text}));
     let mut data = material.data_of(shown);
-    data["change"] = material.safe_start(clean_lines(fix.change), CHANGE).into();
+    data["change"] = material.safe_start(fix.change.into(), CHANGE).into();
     data["guide"] = guide.collect();
     data["test_command"] = fix.test_command.into();
     data["left_out"] = [material.left_out(), fix.missing.to_vec()].concat().into();
