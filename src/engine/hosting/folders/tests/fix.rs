@@ -9,8 +9,8 @@ use super::*;
 use crate::agent::tests::noted;
 use crate::engine::captured::Captured;
 use crate::engine::fixes::FixFolders;
-use crate::engine::hosting::folders::Beside;
 use crate::engine::hosting::folders::fix_place::{DELETIONS, FixPlace};
+use crate::engine::hosting::folders::{Beside, ChangedFolders, FolderPlace};
 use crate::git::stops::{run_until, watch};
 
 pub(super) const PR: &str = "feat/PAY-142-rounding";
@@ -307,6 +307,31 @@ async fn a_crash_loses_no_fix() {
         assert!(commit.expect("a commit").is_some(), "{from_end}");
         let newest = next.of_fix(&one.id).newest(&one).await.expect("a look");
         assert_eq!(newest.parents, [head], "only one commit, {from_end}");
+    }
+}
+
+/// The repo is linked in the first engine. Another one only finds it on the disk.
+#[tokio::test]
+async fn the_changes_of_a_fix_come_from_its_own_folder() {
+    let (site, head) = site().await;
+    site.folders.begin_fix(&fix(1), &head).await.expect("begin");
+    write(&site.folders, &fix(1), "round_up();\n").await;
+    let place = FolderPlace::Branch(PR.into());
+    let another = site.next();
+
+    for engine in [&site.folders, &another] {
+        let own = engine.at_fix(&fix(1).id);
+        for repo in ["shop/pay", "Shop/Pay"] {
+            let changes = own.changes_in(repo, &place, &[fix(1).id]).await;
+
+            let changes = changes.expect("a look").expect("a folder").changes.files;
+            let [file] = &changes[..] else {
+                panic!("{changes:?}");
+            };
+            assert_eq!((&*file.path, file.added), ("round.rs", 1));
+        }
+        let of_works = engine.changes_in("shop/pay", &place, &[fix(1).id]).await;
+        assert_eq!(of_works.expect("a look"), None, "no work has such a folder");
     }
 }
 

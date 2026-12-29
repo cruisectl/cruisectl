@@ -3,9 +3,11 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::text::OTHER_REVIEWER;
 use super::turn::Turn;
-use super::{Need, Next, Step, Work};
+use super::{Hold, Need, Next, Step, Work};
 use crate::domain::agreed::{Agreed, Left, Point, State, Way};
+use crate::domain::checks::quoted;
 
 /// What is left to do about the checks.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -57,6 +59,29 @@ impl Turn<'_> {
             ChecksLeft::Decision(list) => self.ask(work, Need::ChecksOpen(list.clone())),
             ChecksLeft::Unread => self.ask(work, Need::ChecksUnread),
         }
+    }
+}
+
+/// The step that settles the checks, if it came to nothing and the user is asked about that.
+pub(super) fn unsettled(work: &Work) -> Option<Step> {
+    match work.hold {
+        Some(Hold::Needs(Need::ChecksNotSettled { step, .. })) => Some(step),
+        _ => None,
+    }
+}
+
+pub(super) fn not_settled(step: Step, why: &str) -> String {
+    let why = quoted(why.trim_end_matches('.'));
+    if step.is_by_reviewer() {
+        format!(
+            "The second agent couldn't read how the criteria will be checked: {why}. Fix the cause \
+             and check again, or go on to decide about the checks yourself. {OTHER_REVIEWER}"
+        )
+    } else {
+        format!(
+            "The agent that builds couldn't answer what the second one has against its checks: \
+             {why}. Fix the cause and check again, or go on to decide about them yourself."
+        )
     }
 }
 

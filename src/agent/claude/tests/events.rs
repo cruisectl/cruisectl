@@ -261,6 +261,10 @@ fn more_rights_than_asked_for_end_it() {
     assert_eq!(strange(&job(), BUILD, "tools", &writer), None);
     let why = strange(&reader(), PLAN, "tools", &writer).expect("strange");
     assert!(why.contains("\"Bash\""), "{why}");
+    assert_eq!(strange(&trier(), PLAN, "tools", &writer), None);
+    let edits = tools(&["Bash", "Edit"]);
+    let why = strange(&trier(), PLAN, "tools", &edits).expect("strange");
+    assert!(why.contains("\"Edit\""), "{why}");
     for tool in ["mcp__shop__pay", "WebFetch"] {
         assert!(strange(&job(), BUILD, "tools", &tools(&[tool])).is_some());
     }

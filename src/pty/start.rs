@@ -22,7 +22,7 @@ use super::memory::Group;
 use super::network::{Internet, Network, Open, Outside, WayOut};
 use super::places::{Places, Wanted};
 use super::program::{check_interpreter, find};
-use super::sandbox::{self, Access as Change, MOST_TIME, Sandbox};
+use super::sandbox::{self, MOST_TIME, Sandbox};
 use super::starter::on_lasting_thread;
 use super::stop::Session;
 use super::{AgentHome, Launch, Limits, Size, StartError};
@@ -173,7 +173,7 @@ fn for_agent(
     let Limits::Agent {
         folder: work_folder,
         git,
-        may_write,
+        access,
         covered,
         reads,
         home: agent_home,
@@ -213,12 +213,7 @@ fn for_agent(
         variables.retain(|(other, _)| *other != name);
         variables.push((name, value));
     }
-    let access = if *may_write {
-        Change::Write
-    } else {
-        Change::Read
-    };
-    let mut sandbox = Sandbox::for_agent(bwrap, &places, access);
+    let mut sandbox = Sandbox::for_agent(bwrap, &places, *access);
     sandbox.go_to(&folder);
     Ok(sandbox)
 }

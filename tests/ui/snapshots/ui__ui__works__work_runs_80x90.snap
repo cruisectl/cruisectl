@@ -2,11 +2,9 @@
 source: tests/ui/works.rs
 expression: ui.text()
 ---
-[My work 5] Board                                        Sprint 42, 4 days left
+ My work / PAY-155  Cache customer lookup                    To Do   5 need you
+ 1 Overview   2 Story  [3 Agent]  4 Changes   5 Review   6 Checks
 ────────────────────────────────────────────────────────────────────────────────
- PAY-155  Cache customer lookup                                           To Do
- 1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
-
 ❯claude   ● working   now   shop/billing-api
 
  Story         Refund a part
@@ -35,6 +33,8 @@ expression: ui.text()
  Plan  47m ago
  │ 1. Add the amount.
  │ 2. Test it.
+
+
 
 
 
