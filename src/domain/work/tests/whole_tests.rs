@@ -167,7 +167,10 @@ fn a_question_about_the_story_has_its_reason_and_every_question() {
         step: Step::Agree,
         why: long.clone(),
     };
-    assert_eq!(Hold::Needs(not_settled).unsaid(), [long.clone()]);
+    assert_eq!(
+        Hold::Needs(not_settled).unsaid(),
+        std::slice::from_ref(&long)
+    );
     assert_eq!(Hold::Needs(Need::NotChecked(long.clone())).unsaid(), [long]);
 }
 
