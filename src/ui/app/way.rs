@@ -88,10 +88,8 @@ impl App {
         }
         // Two stories that name each other must not make the way longer.
         let mut steps = self.way.stories.iter();
-        let step = steps.position(|detail| detail.is_about(item));
-        if let Some(step) = step {
-            self.way.stories.truncate(step + 1);
-            self.go_back();
+        if steps.any(|detail| detail.is_about(item)) {
+            self.go_back_to(Some(item));
             return true;
         }
         self.put_on_top(next);
@@ -118,6 +116,19 @@ impl App {
                 return;
             }
         }
+    }
+
+    /// Goes back to this story, or without one to the screen. It is no step of its own, so
+    /// `Esc` doesn't lead here again.
+    pub(super) fn go_back_to(&mut self, story: Option<&ItemRef>) {
+        let Some(story) = story else {
+            return self.leave_stories();
+        };
+        let mut steps = self.way.stories.iter();
+        if let Some(step) = steps.position(|detail| detail.is_about(story)) {
+            self.way.stories.truncate(step + 1);
+        }
+        self.go_back();
     }
 
     /// Closes the open story, and with it the way to it.

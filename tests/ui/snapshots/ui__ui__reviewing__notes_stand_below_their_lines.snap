@@ -2,11 +2,9 @@
 source: tests/ui/reviewing.rs
 expression: ui.text()
 ---
-[My work 6] Board                                                     DEMO   Sprint 42, 4 days left
+ My work / PAY-129  Token refresh                                In Review   DEMO   5 more need you
+ 1 Overview   2 Story   3 Agent  [4 Changes]  5 Review   6 Checks
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- PAY-129  Token refresh                                                                   In Review
- 1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
-
  #91 Token refresh   open
 
  These notes of yours have no line here any more. Your next review can take them into its text.
@@ -25,6 +23,8 @@ expression: ui.text()
         66 +         let _ = self.save(&new).await;
         67 +         Ok(new)
    65   68       }
+
+
 
 
 

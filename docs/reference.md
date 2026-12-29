@@ -84,6 +84,8 @@ On a failed run in the Checks tab, `Enter` shows why it failed, with the lines o
 
 If cruisectl finds the names of the failed tests in the log, it also says in which other runs the same tests failed. It compares only with runs whose failure it has read since the engine started, so "in none of them" doesn't mean that a test never failed before.
 
+Above an open story stand the way back, its title and its state, and what else needs you. A click on the name before the title leads back. A form over it hides the tabs. In a narrow pane, only the open tab has its name.
+
 The Overview tab begins with what needs you, the next step with its key, and what others do. "Next" instead of "Needs you" means that nobody waits for it. `Enter` on that step does it. On a criterion, `Enter` opens [its proof](#agents-that-work-by-themselves): the file as the reviewed commit has it, or the log of the check. Without a proof, it goes to the reason.
 
 | Command | What it does |
