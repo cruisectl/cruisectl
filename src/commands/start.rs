@@ -8,7 +8,7 @@ use super::typing::leave_signals_to_ui;
 use super::{Context, Next};
 use crate::config::{Config, ConfigProblem, explain};
 use crate::files::is_missing;
-use crate::ui::app::{App, Effect, Leaving};
+use crate::ui::app::{App, Effect, FirstSetup, Leaving};
 use crate::ui::editor::Editor;
 use crate::ui::inbox::{Receiver, Sender, channel};
 use crate::ui::keeper::{self, Keeper};
@@ -47,6 +47,7 @@ pub(super) fn start(context: &mut Context, demo: bool) -> Result<Next, String> {
         settings.config.leave_terminal.as_deref(),
         terminal::is_in_zellij(),
     );
+    let first_setup = first_setup(context.follows_first_setup, &settings.config);
     let warnings = settings.config.warnings.into_iter().chain(wrong).collect();
     let panes = keeper::file_in(&context.paths.data_dir);
     let kept = keeper::read(&panes);
@@ -61,7 +62,8 @@ pub(super) fn start(context: &mut Context, demo: bool) -> Result<Next, String> {
         .with_demo_template(settings.config.demo_template)
         .with_way_out(way_out)
         .with_warnings(warnings)
-        .with_kept_panes(kept.as_deref());
+        .with_kept_panes(kept.as_deref())
+        .with_first_setup(first_setup);
     leave_signals_to_ui();
     let editor = Editor::of_user(context.paths, |name| std::env::var_os(name));
     let on_effect = |effect| match effect {
@@ -74,6 +76,12 @@ pub(super) fn start(context: &mut Context, demo: bool) -> Result<Next, String> {
     let leaving = result
         .map_err(|error| format!("Could not use this terminal: {}. Try again.", error.kind()))?;
     Ok(after(leaving, inputs))
+}
+
+/// What the UI has to know for its tip, if the setup has just brought the first stories.
+fn first_setup(has_just_ended: bool, config: &Config) -> Option<FirstSetup> {
+    let has_agents = config.repos.iter().any(|repo| !repo.agents.is_empty());
+    has_just_ended.then_some(FirstSetup { has_agents })
 }
 
 /// What comes once the UI has closed.
@@ -305,6 +313,19 @@ mod tests {
         let expected = format!("Saving your panes and tabs...\r{ERASE_LINE}");
         assert_eq!(String::from_utf8(output).expect("text"), expected);
         assert!(terminal::ends_on_ctrl_c(), "nobody has to wait");
+    }
+
+    #[test]
+    fn the_ui_hears_of_the_first_setup_and_its_agents() {
+        let folder = tempfile::tempdir().expect("temp dir");
+        for (agents, has_agents) in [("", false), ("\"claude\"", true)] {
+            let path = folder.path().display();
+            let text = format!("[[repos]]\npath = \"{path}\"\nagents = [{agents}]\n");
+            let config = Config::parse(&text, None).expect("valid settings");
+            let setup = first_setup(true, &config);
+            assert_eq!(setup, Some(FirstSetup { has_agents }));
+            assert_eq!(first_setup(false, &config), None);
+        }
     }
 
     #[test]

@@ -218,7 +218,7 @@ impl App {
         self.forget_keys();
         self.messages.drop_seen();
         let goes_on = self.is_on_way_to_news();
-        self.messages.engine.on_input(goes_on, now);
+        self.messages.on_input(goes_on, now);
         Some(hit)
     }
 

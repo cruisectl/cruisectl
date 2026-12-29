@@ -45,6 +45,7 @@ impl App {
 
     pub(super) fn run(&mut self, cmd: Cmd) -> Vec<Effect> {
         self.panes.forget_way_out();
+        self.messages.tip.on_command(cmd);
         if self.says_gap(cmd) {
             return Vec::new();
         }
