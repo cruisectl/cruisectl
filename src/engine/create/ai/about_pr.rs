@@ -115,8 +115,8 @@ pub(super) struct Asked<T> {
     print: String,
 }
 
-/// The fields of a question that have code or the names of files.
-const CODE: [&str; 3] = ["lines", "path", "old_path"];
+/// The field of a question that has code.
+const CODE: &str = "lines";
 
 impl<T> Question<T> {
     /// What the pull request names, and what the texts name that the AI would get.
@@ -128,7 +128,7 @@ impl<T> Question<T> {
         own.extend(projects.of_story.iter().cloned());
         for_each_text(&self.asked.job.data, &mut |field, text| {
             // A number alone is mostly a color there.
-            let own = if CODE.contains(&field) { &[][..] } else { &own };
+            let own = if field == CODE { &[][..] } else { &own };
             in_texts.extend(every_story_in(text, own));
         });
         let of_texts = in_texts.iter().filter_map(StoryKey::project);

@@ -261,21 +261,23 @@ async fn comments_go_to_no_ai_service_after_a_promise() {
 /// The AI gets the comments and the text beside them.
 #[tokio::test(start_paused = true)]
 async fn each_issue_in_the_comments_counts() {
-    for (text, comment) in [
-        ("As in `shop/ops#4`", COMMENT),
-        ("", "As in **shop/ops**#4?"),
+    for (text, comment, handed) in [
+        ("As in `shop/ops#4`", COMMENT, "shop/ops#4"),
+        ("", "As in **shop/ops**#4?", "shop/ops#4"),
+        ("", "As in #4?", "shop/billing-api#4"),
     ] {
         let a = commented().await;
         a.has_text(text);
         a.w.t.fake.tell_talk(Ok(talk(vec![remark("1", comment)])));
-        a.hands_over("shop/ops#4", |saved| {
+        a.hands_over(handed, |saved| {
             saved.work.pr = None;
             saved.beside.only_here = true;
         });
 
         let why = failed(a.prepares().await);
 
-        assert!(why.contains("When you handed over shop/ops#4"), "{why}");
+        let told = format!("When you handed over {handed}");
+        assert!(why.contains(&told), "{why}");
         assert!(a.sent().is_empty());
     }
 }

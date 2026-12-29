@@ -304,6 +304,36 @@ async fn each_issue_in_the_texts_of_a_pull_request_counts() {
     }
 }
 
+/// A yes would change nothing then.
+#[tokio::test(start_paused = true)]
+async fn nobody_is_asked_for_a_yes_if_a_text_names_a_promise() {
+    let a = reviewer_with(&repo("/nowhere", "\"claude\"")).await;
+    a.has_text("As in `shop/ops#4`");
+    a.hands_over("shop/ops#4", only_here);
+
+    let why = failed(a.asks().await);
+
+    assert!(why.contains("When you handed over shop/ops#4"), "{why}");
+}
+
+/// The texts can change while another question is under way.
+#[tokio::test(start_paused = true)]
+async fn a_text_that_names_a_promise_meanwhile_is_not_sent() {
+    let a = reviewer().await;
+    a.hands_over("shop/ops#4", only_here);
+    a.ai.take(60);
+    let other = author_story(&a).await;
+    let task = a.begin(a.hints());
+    wait_ms(1_000).await;
+    a.has_text("As in `shop/ops#4`");
+
+    let why = failed(task.await.expect("no panic"));
+
+    assert!(why.contains("When you handed over shop/ops#4"), "{why}");
+    other.await.expect("no panic");
+    assert_eq!(a.sent().len(), 1, "only the other question");
+}
+
 /// The AI gets its texts too.
 #[tokio::test(start_paused = true)]
 async fn each_issue_in_the_story_of_a_pull_request_counts() {
