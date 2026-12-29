@@ -384,7 +384,7 @@ Your notes on lines of the pull request go along with that text, or without one.
 
 The agent has to answer each note, and the Agent tab shows what became of the newest 30: in which commit it changed something and what it says about that, or why it did nothing. That it changed something is only what it says. Its answers are only for you, and none of them gets to GitHub. If it did nothing about a note, or gave no clear answer about it, cruisectl asks you once the rest is pushed: on the Agent tab, `a` opens a page with these notes, one after the other. `x` has a note done all the same, and `a` leaves it, without a reason. Both ask for a `y` first, because the agent never comes back to a note that you leave. The work goes on once you have decided all of them, and until then it doesn't wait for the checks on GitHub.
 
-Once a pull request is merged, or you drop a story, cruisectl forgets the agent's work on it after 30 days. The story in Jira, the branch, the pull request and the work folder stay as they are. The steps that the agent took, with its plan and its words, stay in cruisectl's database. So does a short record of how it went, without any text of the story or the agent: when it began and ended, the agent and its model, the time and the price as far as they are known, how many rounds of fixes it took, why it stopped, and how much people still corrected in its pull request. `:numbers` counts these records. If there was a pull request, what cruisectl's own reviewer found in its code stays for [about a year](data-and-access.md#what-is-stored-and-where). Agents can also say what they noticed outside of their stories, such as a bug in other code. They change nothing for it. cruisectl keeps up to five such notes of each step and doesn't delete them after the 30 days. The action log keeps which agent it was, the story, the repo, the branch, the pull request and the day on which the work ended. The work stays on the list if something was only on your computer when it ended, such as files that nobody had committed, if you asked for something that no agent has done, or if cruisectl can't read all that it has saved about it. Once you don't need it any more, `x` takes it off the list. What you change in the folder by hand after the end doesn't count.
+Once a pull request is merged, or you drop a story, cruisectl forgets the agent's work on it after 30 days. The story in Jira, the branch and the pull request stay as they are. So does the work folder, unless [its pull request was merged](#finished-work-folders). The steps that the agent took, with its plan and its words, stay in cruisectl's database. So does a short record of how it went, without any text of the story or the agent: when it began and ended, the agent and its model, the time and the price as far as they are known, how many rounds of fixes it took, why it stopped, and how much people still corrected in its pull request. `:numbers` counts these records. If there was a pull request, what cruisectl's own reviewer found in its code stays for [about a year](data-and-access.md#what-is-stored-and-where). Agents can also say what they noticed outside of their stories, such as a bug in other code. They change nothing for it. cruisectl keeps up to five such notes of each step and doesn't delete them after the 30 days. The action log keeps which agent it was, the story, the repo, the branch, the pull request and the day on which the work ended. The work stays on the list if something was only on your computer when it ended, such as files that nobody had committed, if you asked for something that no agent has done, or if cruisectl can't read all that it has saved about it. Once you don't need it any more, `x` takes it off the list. What you change in the folder by hand after the end doesn't count.
 
 `:noticed` lists what agents noticed outside of their stories, the newest 300 notes. Notes about the same file, or that say nearly the same, are one row, and `Enter` shows all of them. Below the list you see why it matters, the file, and the story that the agent worked on. On a single note, `Enter` opens this story. `w` or `:new` makes a new story of the note, or of all notes of the row, but at most ten. The form has their words above your template, and nothing goes to Jira before you create the story. If you have a draft about one of the notes already, that one opens. Once Jira has the story, cruisectl links it to the stories that the agents worked on, and the notes leave the list. `x` deletes the note, or all notes of the row, after a question. The list also says if notes are missing, because an agent had more than five or cruisectl couldn't read them.
 
@@ -594,11 +594,28 @@ If your Linux is new enough and cruisectl still says so, there are three other r
 
 The other way round, a program of yours can reach a socket that an agent made in its work folder. The agent can also delete a socket of yours there and put its own in that place, and then your program talks to the agent. So keep no sockets of your own in its work folder.
 
+## Finished work folders
+
+A week after the pull request of a branch was merged, its work folder goes to the trash by itself. cruisectl looks for such folders when the engine starts, and then once a day while it runs. In the trash, the folder stays for at least two weeks. `:saved` [lists it](#saved-work), and `r` puts it back. Then it stays for at least another week.
+
+The folder stays where it is, and cruisectl looks again the next day, if:
+
+- it has changes that aren't committed, new files, a stash, or files that Git ignores
+- it has commits that weren't in the pull request, also on another branch, or that GitHub doesn't have
+- a merge in it is only half done, or an undo has kept something of yours
+- a setup has undone changes there and you haven't been told yet, or it was cut off
+- an agent, a terminal or another program still works in it
+- anything in it has changed in the last week, you have used Git there, or an agent or a shell of cruisectl was in it
+- the branch has another pull request that is open or was closed without a merge later
+- cruisectl can't find all of this out, for example without a connection
+
+A folder that the setup has made, such as `node_modules`, doesn't keep it there as long as nothing in it has changed since, and neither do files from `copy_files` that nobody has changed. If anything has come into such a folder later, for example a local database or a cache, the work folder stays. A build or a program often leaves files that Git ignores, so such a folder stays until you delete it yourself. If a pull request was only closed, its folder always stays. So it does if it couldn't be cleaned up within two weeks after the merge, for example because cruisectl didn't run: after that, cruisectl no longer knows the pull request.
+
 ## Saved work
 
 `:saved` lists what cruisectl has put aside, so that no work gets lost:
 
-- **Work folders** that made room for a new one, for example because you dropped a story and handed it over again. They stay for at least two weeks. After that, cruisectl deletes them when the engine starts, unless something in them was changed since.
+- **Work folders** that made room for a new one, for example because you dropped a story and handed it over again, and [finished ones](#finished-work-folders). They stay for at least two weeks. After that, cruisectl deletes them when the engine starts, unless something in them was changed since.
 - **Commits of an agent**, which it has in a copy of the repo of its own, when a new agent began without them. They stay while they are nowhere else.
 - **What an agent left** when you moved or deleted its work folder yourself. cruisectl never deletes that by itself.
 
