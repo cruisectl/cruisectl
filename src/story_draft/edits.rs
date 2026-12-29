@@ -99,7 +99,8 @@ impl FileRecord for Record {
     const THIS: &str = "the change";
     const ONE: &str = "a change of a story";
     const ALL: &str = "your unsaved changes of stories";
-    /// Sending an older one again does no harm: Jira has the same words then.
+    /// An older one replaces nothing by itself: it is compared with the story before it
+    /// is sent.
     const MUST_LAST: bool = false;
 
     fn id(&self) -> Uuid {

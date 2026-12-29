@@ -1,8 +1,9 @@
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{PermissionsExt, symlink};
 
 use serde_json::json;
 
+use super::super::json_folder::saved_if;
 use super::*;
 use crate::domain::samples::{account, account_on_github};
 use crate::domain::{Base, IssueId, StoryKey, TITLE};
@@ -97,7 +98,7 @@ fn what_can_t_be_read_stays_and_is_named() {
     problems.sort();
     assert_eq!(edits.len(), 1);
     assert_eq!(problems.len(), 2);
-    assert!(problems[0].contains("It is damaged"), "{problems:?}");
+    assert!(problems[0].contains("its file is damaged"), "{problems:?}");
     assert!(problems[1].contains("newer cruisectl"), "{problems:?}");
     assert!(store.folder().join("a.json").exists());
 }
@@ -117,25 +118,74 @@ fn a_folder_that_can_t_be_read_is_named() {
         why.starts_with("cruisectl can't read your unsaved changes of stories:"),
         "{why}"
     );
+    let folder = store.folder().display().to_string();
+    assert!(
+        why.contains("start cruisectl again") && why.contains(&folder),
+        "{why}"
+    );
 }
 
-/// Its name says which one is removed later.
+/// Such as to a disk that isn't connected.
 #[test]
-fn a_file_with_the_name_of_another_edit_is_named() {
+fn a_folder_behind_a_link_to_nowhere_is_not_empty() {
+    let home = tempfile::tempdir().expect("temp dir");
+    let store = store(home.path());
+    fs::create_dir_all(store.folder().parent().expect("a parent")).expect("a folder");
+    symlink(home.path().join("disk"), store.folder()).expect("a link");
+    let (edits, problems) = store.all();
+    assert!(edits.is_empty());
+    assert_eq!(problems.len(), 1);
+    assert!(problems[0].contains("leads nowhere"), "{problems:?}");
+}
+
+/// Such as on a disk of the network.
+#[test]
+fn a_folder_that_ends_in_the_middle_is_named_once() {
     let home = tempfile::tempdir().expect("temp dir");
     let store = store(home.path());
     let one = edit("New");
     store.save(&one).expect("saved");
-    let copy = store.files.file(Uuid::new_v4());
-    fs::copy(store.files.file(one.id), &copy).expect("copied");
-    let (edits, problems) = store.all();
-    assert_eq!(edits, [one]);
+    let lost = || Err(io::ErrorKind::TimedOut.into());
+    let files = [lost(), Ok(store.files.file(one.id)), lost()];
+    let (records, problems) = store.files.read::<Record>(files.into_iter());
+    assert_eq!(records.len(), 1);
+    assert_eq!(records[0].edit, one);
     assert_eq!(problems.len(), 1);
     assert!(
-        problems[0].contains("Its name doesn't fit."),
+        problems[0].contains("some of your unsaved changes"),
         "{problems:?}"
     );
-    assert!(copy.exists());
+}
+
+/// The disk took the file, but can't promise that it survives a power cut.
+#[test]
+fn an_edit_counts_as_saved_also_if_it_may_not_last() {
+    assert!(saved_if::<Record>(Err(io::ErrorKind::Other.into())).is_ok());
+}
+
+/// Its name says which one is removed later.
+#[test]
+fn a_file_with_a_wrong_name_says_how_to_get_the_words_back() {
+    let home = tempfile::tempdir().expect("temp dir");
+    let store = store(home.path());
+    let one = edit("New");
+    store.save(&one).expect("saved");
+    let (right, wrong) = (store.files.file(one.id), store.folder().join("copy.json"));
+    fs::copy(&right, &wrong).expect("copied");
+    let (edits, problems) = store.all();
+    assert_eq!(edits, std::slice::from_ref(&one));
+    assert_eq!(problems.len(), 1);
+    // Renaming it now would replace the other one.
+    assert!(problems[0].contains("Compare them"), "{problems:?}");
+    assert!(wrong.exists());
+
+    fs::remove_file(&right).expect("removed");
+    let (edits, problems) = store.all();
+    assert!(edits.is_empty());
+    let step = format!("Rename it to {}.json.", one.id);
+    assert!(problems[0].contains(&step), "{problems:?}");
+    fs::rename(&wrong, &right).expect("renamed");
+    assert_eq!(store.all(), (vec![one], Vec::new()));
 }
 
 #[test]
@@ -147,7 +197,7 @@ fn a_damaged_file_is_named_without_its_words() {
     fs::write(store.folder().join("a.json"), damaged).expect("written");
     let (_, problems) = store.all();
     assert_eq!(problems.len(), 1);
-    assert!(problems[0].contains("It is damaged."), "{problems:?}");
+    assert!(problems[0].contains("its file is damaged."), "{problems:?}");
     assert!(!problems[0].contains("private words"), "{problems:?}");
 }
 
@@ -199,6 +249,7 @@ fn a_failed_save_says_so() {
     fs::write(store.folder(), "no folder").expect("written");
     let why = store.save(&edit("New")).expect_err("no place for it");
     assert!(why.starts_with("Could not save the change"), "{why}");
+    assert!(why.contains(&store.folder().display().to_string()), "{why}");
 }
 
 /// The disk hung, and nobody waits for the older ones any more.

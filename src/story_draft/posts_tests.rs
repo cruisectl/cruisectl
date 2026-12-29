@@ -1,8 +1,9 @@
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{PermissionsExt, symlink};
 
 use tempfile::TempDir;
 
+use super::super::json_folder::saved_if;
 use super::*;
 use crate::domain::samples::{account, account_on_github, audience, key};
 use crate::paths::{Folders, Profile};
@@ -140,7 +141,7 @@ fn a_file_that_cannot_be_read_stays_and_is_named() {
 
     assert_eq!(posts.len(), 1);
     let text = problems.join("\n");
-    for part in ["It is damaged.", "newer cruisectl", "Its name doesn't fit."] {
+    for part in ["its file is damaged.", "newer cruisectl", "Compare them"] {
         assert!(text.contains(part), "{part}");
     }
     assert!(!text.contains("private words"));
@@ -164,6 +165,26 @@ fn a_full_disk_is_said_in_words() {
     let (posts, problems) = store.all();
     assert!(posts.is_empty());
     assert_eq!(problems.len(), 1);
+}
+
+/// Such as to a disk that isn't connected.
+#[test]
+fn a_folder_behind_a_link_to_nowhere_is_not_empty() {
+    let (dir, store) = store();
+    fs::create_dir_all(store.folder().parent().expect("a parent")).expect("created");
+    symlink(dir.path().join("disk"), store.folder()).expect("a link");
+    let (posts, problems) = store.all();
+    assert!(posts.is_empty());
+    assert_eq!(problems.len(), 1);
+    assert!(problems[0].contains("leads nowhere"), "{problems:?}");
+}
+
+/// If the file from before it was sent came back after a power cut, the user could send
+/// it twice.
+#[test]
+fn a_comment_that_may_not_last_does_not_count_as_saved() {
+    assert!(saved_if::<Record>(Err(io::ErrorKind::Other.into())).is_err());
+    assert!(saved_if::<Record>(Ok(())).is_ok());
 }
 
 #[test]

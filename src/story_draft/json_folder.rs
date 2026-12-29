@@ -11,11 +11,13 @@ use uuid::Uuid;
 
 use super::order::{Order, Place};
 use super::record::{Version, write_through};
-use crate::files::{remove_folder_if_there, remove_if_there};
+use crate::files::{is_missing, remove_folder_if_there, remove_if_there, was_never_there};
 use crate::paths::create_private_dir;
 
 /// Of a file that isn't complete yet.
 const PARTIAL: &str = "partial";
+/// The files are only read when the engine starts.
+const START_AGAIN: &str = "Then run cruisectl stop and start cruisectl again.";
 
 /// What such a file has in it: a version number, and the text with all that belongs to it.
 pub(super) trait FileRecord: Serialize + DeserializeOwned {
@@ -60,9 +62,10 @@ impl JsonFolder {
         self.order.next(record.id(), || {
             self.write::<R>(record.id(), &bytes).map_err(|error| {
                 format!(
-                    "Could not save {} on this computer: {}. Check the disk space.",
+                    "Could not save {} on this computer: {}. Check the disk space and the folder {}.",
                     R::THIS,
-                    error.kind()
+                    error.kind(),
+                    self.path.display()
                 )
             })
         })
@@ -82,14 +85,7 @@ impl JsonFolder {
             return written;
         }
         // Without this, a power failure can bring back the old one.
-        let lasts = File::open(&self.path).and_then(|folder| folder.sync_all());
-        match lasts {
-            Err(error) if !R::MUST_LAST => {
-                tracing::warn!("could not make sure that a file lasts: {}", error.kind());
-                Ok(())
-            }
-            lasts => lasts,
-        }
+        saved_if::<R>(File::open(&self.path).and_then(|folder| folder.sync_all()))
     }
 
     pub fn remove<R: FileRecord>(&self, id: Uuid) -> Result<(), String> {
@@ -111,30 +107,62 @@ impl JsonFolder {
 
     /// All files in any order, and why others can't be read.
     pub fn all<R: FileRecord>(&self) -> (Vec<R>, Vec<String>) {
-        let (mut records, mut problems) = (Vec::new(), Vec::new());
-        let entries = match fs::read_dir(&self.path) {
-            Ok(entries) => entries,
-            Err(error) if error.kind() == ErrorKind::NotFound => return (records, problems),
-            Err(error) => {
-                let why = error.kind();
-                problems.push(format!("cruisectl can't read {}: {why}.", R::ALL));
-                return (records, problems);
+        match fs::read_dir(&self.path) {
+            Ok(entries) => self.read(entries.map(|entry| entry.map(|entry| entry.path()))),
+            Err(error) if error.kind() != ErrorKind::NotFound => {
+                (Vec::new(), vec![self.unread(R::ALL, &error)])
             }
-        };
-        for path in entries.flatten().map(|entry| entry.path()) {
-            if path.extension() != Some("json".as_ref()) {
-                continue;
+            Err(_) if was_never_there(&self.path) => (Vec::new(), Vec::new()),
+            Err(_) => {
+                let why = format!(
+                    "cruisectl can't read {}: a link to them leads nowhere. Connect their disk or \
+                     repair the link. {START_AGAIN} The folder is {}.",
+                    R::ALL,
+                    self.path.display()
+                );
+                (Vec::new(), vec![why])
             }
+        }
+    }
+
+    /// The same for these files. An error is one of the folder.
+    pub fn read<R: FileRecord>(
+        &self,
+        files: impl Iterator<Item = io::Result<PathBuf>>,
+    ) -> (Vec<R>, Vec<String>) {
+        let (mut records, mut problems, mut missed) = (Vec::new(), Vec::new(), None);
+        for path in files {
+            let path = match path {
+                Ok(path) if path.extension() == Some("json".as_ref()) => path,
+                Ok(_) => continue,
+                Err(error) => {
+                    missed = Some(error);
+                    continue;
+                }
+            };
             match read(&path) {
                 Ok(record) => records.push(record),
                 Err(why) => problems.push(format!(
-                    "cruisectl can't read {}. {why} It's in {}.",
+                    "cruisectl can't read {}: {why} The file is {}.",
                     R::ONE,
                     path.display()
                 )),
             }
         }
+        if let Some(error) = missed {
+            problems.push(self.unread(&format!("some of {}", R::ALL), &error));
+        }
         (records, problems)
+    }
+
+    /// The step comes before the folder, because a long line is cut at its end.
+    fn unread(&self, what: &str, error: &io::Error) -> String {
+        format!(
+            "cruisectl can't read {what}: {}. Check their folder and its permissions. \
+             {START_AGAIN} The folder is {}.",
+            error.kind(),
+            self.path.display()
+        )
     }
 
     pub fn file(&self, id: Uuid) -> PathBuf {
@@ -157,18 +185,41 @@ impl JsonFolder {
     }
 }
 
+/// Whether a file counts as saved if this came of making sure that it lasts.
+pub(super) fn saved_if<R: FileRecord>(lasts: io::Result<()>) -> io::Result<()> {
+    match lasts {
+        Err(error) if !R::MUST_LAST => {
+            tracing::warn!("could not make sure that a file lasts: {}", error.kind());
+            Ok(())
+        }
+        lasts => lasts,
+    }
+}
+
 fn read<R: FileRecord>(path: &Path) -> Result<R, String> {
-    let bytes = fs::read(path).map_err(|error| format!("{}.", error.kind()))?;
+    let bytes = fs::read(path).map_err(|error| {
+        format!(
+            "{}. Check the file and its permissions. {START_AGAIN}",
+            error.kind()
+        )
+    })?;
     // The text of the error can quote what the user wrote.
-    let damaged = |_| "It is damaged.".to_string();
+    let damaged = |_| "its file is damaged. Look in it for your words.".to_string();
     let version: Version = serde_json::from_slice(&bytes).map_err(damaged)?;
     if version.version > R::NEWEST {
-        return Err("It was made by a newer cruisectl. Please update.".into());
+        return Err("its file was made by a newer cruisectl. Please update.".into());
     }
     let record: R = serde_json::from_slice(&bytes).map_err(damaged)?;
-    let name = path.file_stem().and_then(|stem| stem.to_str());
-    if name != Some(&record.id().to_string()) {
-        return Err("Its name doesn't fit.".into());
+    let name = format!("{}.json", record.id());
+    if path.file_name() == Some(name.as_ref()) {
+        return Ok(record);
     }
-    Ok(record)
+    Err(if is_missing(&path.with_file_name(&name)) {
+        format!("its file has a wrong name. Rename it to {name}. {START_AGAIN}")
+    } else {
+        // Renaming it would replace that one.
+        format!(
+            "its file should be called {name}, but that one is there too. Compare them and delete one."
+        )
+    })
 }
