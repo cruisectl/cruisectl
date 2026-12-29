@@ -5,6 +5,7 @@ expression: ui.text()
  My work 6 [Board] Backlog  Pipelines  Agents 2  Log         DEMO   4 days left
 ────────────────────────────────────────────────────────────────────────────────
  Start an agent for PAY-155
+
    Repo     ← shop/billing-api (1 of 2) →
    Agent    Claude Code
    Story    ← goes from To Do to In Progress →
@@ -22,7 +23,6 @@ expression: ui.text()
    "Round the totals". Start with a fresh Git folder (Ctrl+f)? The old one is
    kept, with all that is in it. The branch and the files stay as they are.
    Make the window larger to see what else you can do.
-   Start the agent   Ctrl+s or F2
  Ctrl+s Start   Ctrl+f Start fresh   Tab Next   Ctrl+e Editor   Esc Cancel
 
                                                                 synced just now

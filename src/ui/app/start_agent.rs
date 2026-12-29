@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind};
 use jiff::Timestamp;
 use ratatui::Frame;
-use ratatui::layout::Rect;
+use ratatui::layout::{Position, Rect};
 use uuid::Uuid;
 
 use super::dialogs::Dialog;
@@ -23,7 +23,7 @@ use crate::domain::{
 };
 use crate::protocol::{ActionOutcome, ToEngine};
 use crate::ui::Cmd;
-use crate::ui::hits::Hits;
+use crate::ui::hits::{Hits, Target};
 use crate::ui::screens::looks::Looks;
 use crate::ui::screens::repos::gaps;
 use crate::ui::screens::start_agent::{
@@ -332,6 +332,13 @@ impl App {
             if !told.has_own() {
                 self.agents.told.remove(of);
             }
+        }
+    }
+
+    pub(super) fn on_agent_wheel(&mut self, place: Position, key: KeyCode) {
+        let hit = self.hits.at(place);
+        if let Some(Target::Field { row, .. }) = hit.map(|hit| hit.target) {
+            self.on_agent_sheet(|sheet| sheet.on_wheel(row, key));
         }
     }
 

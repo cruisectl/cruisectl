@@ -504,12 +504,18 @@ impl App {
         }
     }
 
-    fn on_dialog_wheel(&mut self, key: KeyCode, now: Timestamp) -> Vec<Effect> {
+    fn on_dialog_wheel(&mut self, place: Position, key: KeyCode, now: Timestamp) -> Vec<Effect> {
         match self.dialogs.front_mut() {
             Some(Dialog::Question(question)) => question.on_wheel(key == KeyCode::Down),
             Some(Dialog::Typed(typed)) => typed.on_wheel(key),
             Some(Dialog::Choices(choices)) => choices.on_wheel(key, now),
             Some(Dialog::Sprint(sprint)) => sprint.on_wheel(key, now),
+            Some(Dialog::Agent(_)) => self.on_agent_wheel(place, key),
+            Some(Dialog::Form(form)) => {
+                if !form.on_wheel(key) {
+                    return self.on_form_key(key.into(), now);
+                }
+            }
             _ => return self.on_dialog_key(key.into(), now),
         }
         Vec::new()
@@ -528,7 +534,9 @@ impl App {
         let is_dialog = pane == Pane::Dialog;
         if self.prompt.is_none() && self.dialog().is_some() || is_dialog {
             let steps = (0..LINES).filter(|_| is_dialog);
-            return steps.flat_map(|_| self.on_dialog_wheel(key, now)).collect();
+            return steps
+                .flat_map(|_| self.on_dialog_wheel(place, key, now))
+                .collect();
         }
         if !self.is_same_place() || self.fell_back.get() {
             return Vec::new();

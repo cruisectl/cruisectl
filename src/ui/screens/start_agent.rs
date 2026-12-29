@@ -328,6 +328,7 @@ impl AgentSheet {
             more: instead,
             written: None,
         });
+        self.keep_focus();
     }
 
     /// The setup didn't work, so the user has to see what it wrote.
@@ -407,10 +408,11 @@ impl AgentSheet {
     /// The row with the keys may be gone. Those for a start go to what the user can still write.
     fn keep_focus(&mut self) {
         if !self.rows().contains(&self.focus) {
-            self.focus = if self.is_asking() {
-                Row::Agent
-            } else {
-                Row::Told
+            self.focus = match () {
+                () if self.is_asking() => Row::Agent,
+                // A key there would answer the question about the Git folder with a change.
+                () if self.is_asked() => Row::Task,
+                () => Row::Told,
             };
         }
     }
@@ -526,6 +528,12 @@ impl AgentSheet {
         self.why_not().is_none()
     }
 
+    /// Whether a last row starts it. The question about a fresh Git folder has a key of its own,
+    /// so that nobody agrees with one `Enter` too much.
+    fn has_send(&self) -> bool {
+        self.can_start() && !self.is_asked()
+    }
+
     /// The rows that the keys can go to.
     fn rows(&self) -> Vec<Row> {
         if self.is_asking() {
@@ -541,7 +549,7 @@ impl AgentSheet {
             (has_way, Row::Move),
             (true, Row::Told),
             (!self.is_alone, Row::Task),
-            (self.can_start(), Row::Send),
+            (self.has_send(), Row::Send),
         ];
         let all = all.into_iter().filter(|(is_there, _)| *is_there);
         all.map(|(_, row)| row).collect()
@@ -658,10 +666,23 @@ impl AgentSheet {
         self.settle();
     }
 
+    /// Goes to the text of the user, wherever the keys are. They go there too.
     pub fn on_paste(&mut self, text: &str) {
-        if self.focus == Row::Told {
-            self.told.area_mut(self.is_alone).insert(text);
-            self.settle();
+        if self.is_asking() {
+            return;
+        }
+        self.focus = Row::Told;
+        self.told.area_mut(self.is_alone).insert(text);
+        self.settle();
+    }
+
+    /// Scrolls the text with this row under the pointer. The keys stay where they are, because
+    /// whoever reads on doesn't look where they go.
+    pub fn on_wheel(&mut self, row: usize, key: KeyCode) {
+        if draw::of_field(row).is_some() {
+            self.told.area_mut(self.is_alone).on_key(key.into());
+        } else {
+            self.reader_mut().on_key(key.into());
         }
     }
 

@@ -95,12 +95,19 @@ pub trait Form: Debug {
     /// `area` is at least 78 columns wide. Add everything that can be clicked to
     /// `view.hits`: a [`Target::Key`](super::hits::Target::Key) is the same as the
     /// key, and the wheel sends `Up` and `Down` over a
-    /// [`Pane::Dialog`](super::hits::Pane::Dialog). `view.looks` has only what this
+    /// [`Pane::Dialog`](super::hits::Pane::Dialog), unless there are
+    /// [`fields`](Self::fields). `view.looks` has only what this
     /// form asked for. The app says below the form that it is on its way, or why it
     /// couldn't be read, with a key to try again.
     fn draw(&self, frame: &mut Frame, area: Rect, view: &View);
 
     fn on_key(&mut self, key: KeyEvent) -> FormStep;
+
+    /// The fields, if the keys go to them now. The wheel only scrolls in them, and never moves
+    /// the keys.
+    fn fields(&mut self) -> Option<&mut fields::Fields> {
+        None
+    }
 
     /// A click on a [`Target::Choice`](super::hits::Target::Choice).
     fn on_choice(&mut self, _id: &str, _is_double: bool) -> FormStep {

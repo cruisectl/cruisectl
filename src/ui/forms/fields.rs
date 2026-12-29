@@ -36,7 +36,7 @@ const EMPTY: &str = "empty";
 /// The app takes `F2` for the first one.
 const SEND_KEYS: &str = "Ctrl+s or F2";
 /// Stands there instead once somebody has typed on the last row.
-const TYPED_BESIDE: &str = "Shift+Tab goes back, Ctrl+s or F2 sends it.";
+const TYPED_BESIDE: &str = "Shift+Tab goes back, Ctrl+s or F2 does it.";
 pub const SEND: KeyEvent = KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL);
 pub const EDIT: KeyEvent = KeyEvent::new(KeyCode::Char('e'), KeyModifiers::CONTROL);
 
@@ -152,7 +152,7 @@ impl Fields {
     }
 
     /// The hint for that. `what` is the verb that the last row has too.
-    pub fn send_hint(&self, what: &'static str) -> Option<Hint> {
+    pub(in crate::ui) fn send_hint(&self, what: &'static str) -> Option<Hint> {
         let is_enter = self.is_at_send() && !self.is_typed_beside;
         let key = if is_enter { "Enter" } else { "Ctrl+s" };
         let hint = Hint::new(key, what, Target::Key(SEND));
@@ -293,6 +293,14 @@ impl Fields {
         }
     }
 
+    /// Scrolls the long text, wherever the keys are. They stay there, because whoever reads on
+    /// doesn't look where they go.
+    pub fn on_wheel(&mut self, key: KeyCode) {
+        if let Some(area) = self.long_text() {
+            area.on_key(key.into());
+        }
+    }
+
     pub fn on_key(&mut self, key: KeyEvent) {
         self.is_typed_beside =
             self.is_at_send() && !self.all.is_empty() && types_beside(key, self.is_typed_beside);
@@ -378,7 +386,7 @@ impl Fields {
     }
 
     /// The keys that work in all of them.
-    pub fn hints(&self) -> Vec<Hint> {
+    pub(in crate::ui) fn hints(&self) -> Vec<Hint> {
         let is_choice = matches!(
             self.all.get(self.focus).map(|field| &field.value),
             Some(Value::Choice(..))

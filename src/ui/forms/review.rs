@@ -501,6 +501,10 @@ impl Form for ReviewForm {
         self.fields.on_point(text, limit, column);
     }
 
+    fn fields(&mut self) -> Option<&mut Fields> {
+        Some(&mut self.fields)
+    }
+
     fn on_paste(&mut self, text: &str) {
         self.fields.on_paste(text);
     }

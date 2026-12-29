@@ -30,7 +30,7 @@ fn with_setup(prepare: Preparing) -> AgentOffer {
     offer
 }
 
-fn failed(how: TestsEnd, blocked: &[&str], output: &str) -> AgentAnswer {
+pub fn failed(how: TestsEnd, blocked: &[&str], output: &str) -> AgentAnswer {
     AgentAnswer::NotPrepared {
         run: Box::new(SeenTests {
             command: Some("npm ci".into()),

@@ -21,8 +21,6 @@ use crate::ui::theme::Theme;
 const LABELS: usize = 9;
 /// What the last row says.
 const START: &str = "Start the agent";
-/// So many rows can stay empty before one of them stands below the title.
-const FOR_GAP: usize = 4;
 /// Rows of the reason why something isn't possible.
 const MOST_REASONS: usize = 6;
 /// The least rows of a text: its name and one of its own.
@@ -129,7 +127,7 @@ impl AgentSheet {
         let values = self.values(columns);
         let values_height = values.iter().map(Value::height).sum();
         let reasons = self.reasons(columns);
-        let last = 1 + usize::from(self.can_start());
+        let last = 1 + usize::from(self.has_send());
         let texts = LEAST_OF_TEXT + self.least_of_task();
         let below_values = self.facts(columns);
         let fixed = last + values_height + below_values.len() + texts;
@@ -152,23 +150,23 @@ impl AgentSheet {
         // A reason needs the row more.
         let spare = room - reasons.len();
         let gap = usize::from(spare > 0);
+        // An empty row is worth less than one of the texts.
+        let for_texts = texts + spare - gap;
+        let below_title = usize::from(for_texts > self.rows_of_texts(columns));
         let height = |lines: usize| Constraint::Length(u16::try_from(lines).unwrap_or(0));
-        let [_, top, facts, between, above, told, task, below, send, keys] =
-            Layout::vertical([
-                height(usize::from(spare > FOR_GAP)),
-                height(values_height),
-                height(below_values.len()),
-                height(gap),
-                height(about.len()),
-                Constraint::Fill(1),
-                height(self.rows_of_task(
-                    texts + room - reasons.len() - gap - usize::from(spare > FOR_GAP),
-                )),
-                height(reasons.len()),
-                height(last - 1),
-                height(1),
-            ])
-            .areas(inside);
+        let [_, top, facts, between, above, told, task, below, send, keys] = Layout::vertical([
+            height(below_title),
+            height(values_height),
+            height(below_values.len()),
+            height(gap),
+            height(about.len()),
+            Constraint::Fill(1),
+            height(self.rows_of_task(for_texts - below_title)),
+            height(reasons.len()),
+            height(last - 1),
+            height(1),
+        ])
+        .areas(inside);
         let mut rows = top.rows();
         for value in &values {
             self.draw_value(frame, &mut rows, value, theme, hits);
@@ -191,7 +189,7 @@ impl AgentSheet {
             .map(|row| Line::styled(row, theme.danger()))
             .collect();
         frame.render_widget(Paragraph::new(reasons), beside_margin(below)[1]);
-        if doing.is_none() && self.can_start() {
+        if doing.is_none() && self.has_send() {
             self.send_row().draw(frame, send, theme, hits);
         }
         self.draw_keys(frame, (inside, keys), doing, theme, hits);
@@ -248,6 +246,19 @@ impl AgentSheet {
             _ => all / 2,
         };
         wanted.clamp(least, all.saturating_sub(LEAST_OF_TEXT).max(least))
+    }
+
+    /// The rows that both texts need to be there as a whole, with their names.
+    fn rows_of_texts(&self, columns: usize) -> usize {
+        // The cursor behind the last letter needs a column too.
+        let told = self.told.area(self.is_alone);
+        let told = 1 + told.count_rows(columns.saturating_sub(1));
+        let reader = self.reader();
+        if self.is_alone || !reader.is_open() {
+            told + self.least_of_task()
+        } else {
+            told + 1 + reader.count(columns)
+        }
     }
 
     /// The rows that the rules and the story need, with their name.
@@ -334,19 +345,19 @@ impl AgentSheet {
                 why: Vec::new(),
                 is_choice: true,
             });
-        } else if let Some(column) = &self.moved_to {
-            values.push(Value {
-                row: Row::Move,
-                name: "Story",
-                rows: rows(&format!("is in {} now, so it stays there", clean(column))),
-                why: Vec::new(),
-                is_choice: false,
-            });
         } else if let Some(why) = self.rests {
             values.push(Value {
                 row: Row::Move,
                 name: "Story",
                 rows: rows(&format!("stays in the backlog, {why}")),
+                why: Vec::new(),
+                is_choice: false,
+            });
+        } else if let Some(column) = &self.moved_to {
+            values.push(Value {
+                row: Row::Move,
+                name: "Story",
+                rows: rows(&format!("is in {} now, so it stays there", clean(column))),
                 why: Vec::new(),
                 is_choice: false,
             });
