@@ -444,14 +444,16 @@ pub fn details_by_author() -> impl Iterator<Item = StoryDetails> {
         AuthorStanding::OfRepo,
         AuthorStanding::Outside,
         AuthorStanding::App,
+        AuthorStanding::Gone,
         AuthorStanding::Unclear,
     ];
     all.into_iter().map(|standing| StoryDetails {
         key: StoryKey("shop/pay#12".into()),
         title: "Pay by card".into(),
         author: Some(IssueAuthor {
-            person: alex(),
+            person: (standing != AuthorStanding::Gone).then(alex),
             standing,
+            changed_by: (standing != AuthorStanding::Unclear).then(|| vec![alex()]),
         }),
         description: Vec::new(),
         criteria: Vec::new(),

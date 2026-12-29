@@ -8,6 +8,7 @@ const _: fn(AuthorStanding) = |standing| match standing {
     | AuthorStanding::OfRepo
     | AuthorStanding::Outside
     | AuthorStanding::App
+    | AuthorStanding::Gone
     | AuthorStanding::Unclear => {}
 };
 

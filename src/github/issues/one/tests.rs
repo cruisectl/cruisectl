@@ -20,6 +20,9 @@ fn whole() -> Value {
         "author": user(103, "sam"),
         "authorAssociation": "MEMBER",
         "viewerDidAuthor": false,
+        "lastEditedAt": null,
+        "userContentEdits": edits(&[]),
+        "timelineItems": edits(&[]),
         "body": "",
         "updatedAt": "2026-12-23T10:00:00Z",
         "locked": false,
@@ -245,7 +248,8 @@ async fn an_issue_says_who_wrote_it_and_whether_they_belong_to_the_repo() {
         let changes = json!({"authorAssociation": association});
         let author = author_with(&changes).await;
         assert_eq!(author.standing, standing, "{association}");
-        assert_eq!((&*author.person.id, &*author.person.name), ("103", "sam"));
+        let person = author.person.expect("a person");
+        assert_eq!((&*person.id, &*person.name), ("103", "sam"));
     }
 }
 
@@ -255,25 +259,116 @@ async fn your_own_issue_is_yours_whatever_you_are_to_the_repo() {
     assert_eq!(author_with(&changes).await.standing, AuthorStanding::You);
 }
 
-/// An app can write what a stranger told it, and an account that is gone can't belong to anyone.
+/// An app can write what a stranger told it.
 #[tokio::test(start_paused = true)]
-async fn apps_and_accounts_that_are_gone_do_not_belong_to_a_repo() {
+async fn only_people_belong_to_a_repo() {
     let app = json!({"__typename": "Bot", "databaseId": 7, "login": "reno\u{202e}vate"});
-    let author = author_with(&json!({"author": app})).await;
-    assert_eq!(author.standing, AuthorStanding::App);
-    assert_eq!(author.person.name, clean("reno\u{202e}vate"));
+    let new = json!({"__typename": "EnterpriseUserAccount", "login": "sam"});
+    let imported = json!({"__typename": "Mannequin", "login": "old-sam"});
+    for (account, standing) in [
+        (app, AuthorStanding::App),
+        (new, AuthorStanding::Unclear),
+        (imported, AuthorStanding::Outside),
+    ] {
+        let name = clean(account["login"].as_str().expect("a name"));
+        let author = author_with(&json!({"author": account})).await;
+        assert_eq!(author.standing, standing, "{name}");
+        assert_eq!(author.person.expect("a person").name, name);
+    }
+}
 
-    let author = author_with(&json!({"author": null})).await;
-    assert_eq!(author.standing, AuthorStanding::Outside);
-    assert_eq!(author.person.name, "ghost");
+/// Otherwise something that nobody could read would look like a fact.
+#[tokio::test(start_paused = true)]
+async fn an_author_that_github_refuses_is_not_taken_for_one_who_is_gone() {
+    let gone = json!({"author": null});
+    let author = author_with(&gone).await;
+    assert_eq!(
+        (author.person, author.standing),
+        (None, AuthorStanding::Gone)
+    );
 
-    let mannequin = json!({"__typename": "Mannequin", "login": "old-sam"});
-    let author = author_with(&json!({"author": mannequin})).await;
-    assert_eq!(author.standing, AuthorStanding::Outside);
+    let refused = Issue {
+        errors: vec![("FORBIDDEN", "repository.issue.author")],
+        ..Issue::with(&gone)
+    };
+    let author = author_in(refused).await;
+    assert_eq!(
+        (author.person, author.standing),
+        (None, AuthorStanding::Unclear)
+    );
+}
+
+fn edits(by: &[Value]) -> Value {
+    let nodes: Vec<Value> = by.iter().map(|by| json!({"by": by})).collect();
+    json!({"pageInfo": {"hasNextPage": false}, "nodes": nodes})
+}
+
+/// An app or somebody from the repo where the issue was before can do it, so the text isn't
+/// only the word of the author any more.
+#[tokio::test(start_paused = true)]
+async fn an_issue_says_who_else_has_changed_its_text_or_its_title() {
+    let (sam, kim) = (user(103, "sam"), user(104, "kim"));
+    let sync = json!({"__typename": "Bot", "databaseId": 7, "login": "sync"});
+    let late = "2026-12-23T10:00:00Z";
+    for (of_text, of_title, others) in [
+        (vec![], vec![], vec![]),
+        (vec![sam.clone(), sam.clone()], vec![sam.clone()], vec![]),
+        // The author was the last one, but not the only one.
+        (
+            vec![sam.clone(), sync.clone(), sam.clone()],
+            vec![],
+            vec!["sync[bot]"],
+        ),
+        (vec![], vec![kim.clone()], vec!["kim"]),
+        (
+            vec![kim.clone(), sam.clone()],
+            vec![kim.clone(), sync.clone()],
+            vec!["kim", "sync[bot]"],
+        ),
+        (vec![json!(null), sam.clone()], vec![], vec!["ghost"]),
+    ] {
+        let edited = (!of_text.is_empty()).then_some(late);
+        let author = author_with(&json!({
+            "lastEditedAt": edited,
+            "userContentEdits": edits(&of_text),
+            "timelineItems": edits(&of_title),
+        }))
+        .await;
+        let changed_by = author.changed_by.expect("all of them");
+        let names: Vec<_> = changed_by.iter().map(|who| &*who.name).collect();
+        assert_eq!(names, others);
+        assert_eq!(author.standing, AuthorStanding::OfRepo);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn if_github_does_not_tell_all_who_changed_an_issue_nobody_knows_it() {
+    let mut more = edits(&[user(103, "sam")]);
+    more["pageInfo"]["hasNextPage"] = json!(true);
+    let late = json!("2026-12-23T10:00:00Z");
+    for changes in [
+        json!({"lastEditedAt": late, "userContentEdits": null}),
+        json!({"lastEditedAt": late, "userContentEdits": edits(&[])}),
+        json!({"userContentEdits": more}),
+        json!({"userContentEdits": {"pageInfo": {"hasNextPage": false}, "nodes": [null]}}),
+        json!({"timelineItems": more}),
+        json!({"timelineItems": null}),
+    ] {
+        assert_eq!(author_with(&changes).await.changed_by, None, "{changes}");
+    }
+    let refused = Issue {
+        errors: vec![("FORBIDDEN", "repository.issue.userContentEdits.nodes.0.by")],
+        ..Issue::with(&json!({"userContentEdits": edits(&[json!(null)])}))
+    };
+    assert_eq!(author_in(refused).await.changed_by, None);
 }
 
 async fn author_with(changes: &Value) -> IssueAuthor {
-    let details = Issue::with(changes).world().await.details().await;
+    author_in(Issue::with(changes)).await
+}
+
+async fn author_in(issue: Issue) -> IssueAuthor {
+    let details = issue.world().await.details().await;
     details.author.expect("each issue has one")
 }
 

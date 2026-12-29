@@ -664,36 +664,39 @@ fn the_details_show_what_only_an_issue_has() {
     }
 }
 
-/// Everybody can write an issue in a public repo, and only the names of the team say nothing
-/// about that.
+fn person(name: &str) -> Person {
+    Person {
+        id: name.into(),
+        name: name.into(),
+    }
+}
+
+/// The Story tab of an issue by this author.
+fn written_by(author: IssueAuthor) -> Ui {
+    let mut ui = reading("shop/pay#155");
+    ui.size = (100, 30);
+    ui.keys("2");
+    let sent = ui.app.on_tick(now());
+    let ask = sent.iter().find_map(|effect| match effect {
+        Effect::Send(ToEngine::Details { ask, .. }) => Some(*ask),
+        _ => None,
+    });
+    let key = StoryKey("shop/pay#155".into());
+    ui.app.on_message(ToUi::Details {
+        ask: ask.expect("a question"),
+        key: key.clone(),
+        answer: Ok(Box::new(StoryDetails {
+            key,
+            author: Some(author),
+            ..whole(155)
+        })),
+    });
+    ui
+}
+
+/// Everybody can write an issue in a public repo, so the user has to see whether to trust it.
 #[test]
 fn the_story_tab_says_who_wrote_an_issue() {
-    let written = |standing| {
-        let mut ui = reading("shop/pay#155");
-        ui.size = (100, 30);
-        ui.keys("2");
-        let sent = ui.app.on_tick(now());
-        let ask = sent.iter().find_map(|effect| match effect {
-            Effect::Send(ToEngine::Details { ask, .. }) => Some(*ask),
-            _ => None,
-        });
-        let person = Person {
-            id: "103".into(),
-            name: "sam\u{202e}".into(),
-        };
-        let key = StoryKey("shop/pay#155".into());
-        let author = Some(IssueAuthor { person, standing });
-        ui.app.on_message(ToUi::Details {
-            ask: ask.expect("a question"),
-            key: key.clone(),
-            answer: Ok(Box::new(StoryDetails {
-                key,
-                author,
-                ..whole(155)
-            })),
-        });
-        ui
-    };
     for (standing, says_so) in [
         (AuthorStanding::You, "You wrote this issue."),
         (
@@ -710,7 +713,59 @@ fn the_story_tab_says_who_wrote_an_issue() {
             "Written by sam. GitHub didn't say whether they belong to shop/pay.",
         ),
     ] {
-        says(&written(standing), says_so);
+        let ui = written_by(IssueAuthor {
+            person: Some(person("sam\u{202e}")),
+            standing,
+            changed_by: Some(Vec::new()),
+        });
+        says(&ui, says_so);
+        assert!(!ui.shows("Changed since"), "{}", ui.text());
+    }
+    for (standing, says_so) in [
+        (
+            AuthorStanding::Gone,
+            "The account that wrote this issue is gone.",
+        ),
+        (
+            AuthorStanding::Unclear,
+            "GitHub didn't say who wrote this issue.",
+        ),
+    ] {
+        let ui = written_by(IssueAuthor {
+            person: None,
+            standing,
+            changed_by: Some(Vec::new()),
+        });
+        says(&ui, says_so);
+    }
+}
+
+/// Then the text isn't only the word of the author any more.
+#[test]
+fn the_story_tab_says_who_else_has_changed_an_issue() {
+    let people = |names: &[&str]| names.iter().map(|name| person(name)).collect::<Vec<_>>();
+    for (changed_by, says_so) in [
+        (
+            Some(people(&["sy\u{202e}nc[bot]"])),
+            "Changed since by sync[bot].",
+        ),
+        (
+            Some(people(&["kim", "lena"])),
+            "Changed since by kim and lena.",
+        ),
+        (
+            Some(people(&["kim", "lena", "max", "ole", "pia"])),
+            "Changed since by kim, lena, max and 2 others.",
+        ),
+        (None, "GitHub didn't say who has changed it since."),
+    ] {
+        let ui = written_by(IssueAuthor {
+            person: Some(person("sam")),
+            standing: AuthorStanding::You,
+            changed_by,
+        });
+        says(&ui, "You wrote this issue.");
+        says(&ui, says_so);
     }
 }
 

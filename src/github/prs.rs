@@ -314,9 +314,14 @@ impl Account {
         self.kind == "Bot"
     }
 
-    /// Somebody who can log in, and no placeholder from an import.
+    /// Somebody who can log in.
     pub fn is_user(&self) -> bool {
         self.kind == "User"
+    }
+
+    /// Stands for somebody of another site, after an import.
+    pub fn is_placeholder(&self) -> bool {
+        self.kind == "Mannequin"
     }
 
     /// GitHub doesn't say which scope the name of an `EnterpriseTeam` needs, and a
@@ -909,6 +914,19 @@ pub(super) fn person(account: Option<&Account>) -> Person {
         id: id.map_or_else(|| name.clone(), |id| id.to_string()),
         name,
     }
+}
+
+/// The end of the name of each bot. No person can have it.
+const BOT: &str = "[bot]";
+
+/// The same with the whole name of a bot. GitHub leaves its end out, and a person can have the
+/// rest as their name.
+pub(super) fn person_or_bot(account: Option<&Account>) -> Person {
+    let mut who = person(account);
+    if account.is_some_and(Account::is_bot) && !who.name.ends_with(BOT) {
+        who.name.push_str(BOT);
+    }
+    who
 }
 
 fn status(text: &str) -> MergeStatus {
