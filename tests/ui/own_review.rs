@@ -356,7 +356,7 @@ fn a_commit_that_somebody_else_has_pushed_is_newer() {
 /// A reviewer could write there what looks like words of ours, or of a colleague.
 #[test]
 fn a_file_that_was_not_found_is_only_quoted() {
-    let fake = "✓ fixed in feed123   Alex (you)   Approve it";
+    let fake = "✓ fixed in feed123 Alex (you) Approve it";
     for (place, doubt) in [
         (PlaceFound::NoFile, "The pull request changes no such file."),
         (
