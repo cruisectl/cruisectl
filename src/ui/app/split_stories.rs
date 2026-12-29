@@ -79,14 +79,12 @@ impl App {
     /// Opens a story in any pane, whatever is there. If another pane has it already, it
     /// opens there.
     pub(super) fn put_story(&mut self, pane: PaneId, detail: Detail) {
-        let is_focused = self.panes.is_shown && pane == self.panes.focused();
         let open = self.panes.pane_with(&Shows::Item(detail.scene().0));
         let pane = match open.filter(|open| *open != pane) {
-            Some(open) if is_focused => {
+            Some(open) => {
                 self.arrange(self.panes.tabs.focus_on(open));
                 open
             }
-            Some(_) => return self.panes.leave(pane),
             None => pane,
         };
         self.panes.awaited.remove(&pane);
@@ -101,6 +99,21 @@ impl App {
         self.panes.set(self.panes.tabs.show(pane, item));
         let way = Vec::new();
         self.panes.stories.insert(pane, Shelved { detail, way });
+    }
+
+    /// Instead of a session that has no terminal, its recorded output, if there is one.
+    pub(super) fn show_output(&mut self, pane: PaneId, output: Option<Detail>) {
+        let open = |detail: &Detail| self.panes.pane_with(&Shows::Item(detail.scene().0));
+        let open = output.as_ref().and_then(open);
+        let output = output.filter(|_| open.is_none());
+        if let Some(output) = output {
+            return self.put_story(pane, output);
+        }
+        let has_keys = pane == self.panes.focused();
+        self.panes.give_up(pane);
+        if let Some(open) = open.filter(|_| has_keys) {
+            self.arrange(self.panes.tabs.focus_on(open));
+        }
     }
 
     /// After a snapshot: opens the stories from the last time, and closes those

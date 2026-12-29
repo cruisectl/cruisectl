@@ -57,6 +57,8 @@ pub struct Split {
     pub others: Vec<Effect>,
     /// Whether questions about older lines wait for [`Self::answer_late`].
     pub answers_late: bool,
+    /// Sessions that the engine can't open. All there is may be a recorded output.
+    pub without_terminal: Vec<Uuid>,
     waiting: Vec<(Uuid, u64, usize)>,
 }
 
@@ -76,6 +78,7 @@ impl Split {
             told: Vec::new(),
             others: Vec::new(),
             answers_late: false,
+            without_terminal: Vec::new(),
             waiting: Vec::new(),
         };
         split.tick();
@@ -139,6 +142,11 @@ impl Split {
             }
             _ => return,
         };
+        if self.without_terminal.contains(&session) {
+            let why = "This agent has no terminal.".into();
+            self.ui.app.on_message(ToUi::Refused { session, why });
+            return;
+        }
         let program = self.programs.entry(session).or_insert_with(|| Program {
             screen: Screen::new(size, 1_000),
             size,

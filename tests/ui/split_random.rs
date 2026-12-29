@@ -10,6 +10,7 @@ use cruisectl::ui::layout::Tabs;
 use fastrand::Rng;
 use uuid::Uuid;
 
+use super::detail_support::session_in;
 use super::split_support::*;
 use super::support::*;
 
@@ -144,9 +145,12 @@ impl Walk {
     /// Beginning with several panes makes the rare things less rare.
     fn new(is_together: bool) -> Self {
         let mut data = with_shells(FIRST.len());
-        // Those of the demo would only make the lists longer.
-        data.sessions.clear();
-        data.stories.clear();
+        // Those of the demo would only make the lists longer. One agent stays, with nothing
+        // but its recorded output.
+        let agent = session_in(&mut data, 151).clone();
+        let without_terminal = vec![agent.id];
+        data.sessions = vec![agent];
+        data.stories.retain(|x| x.key.0 == "PAY-151");
         data.prs.clear();
         data.runs.clear();
         let mut ui = Ui::with(App::new(KeyMap::default()).with_kept_panes(None));
@@ -154,6 +158,7 @@ impl Walk {
         ui.app.on_message(same_version());
         ui.app.on_message(ToUi::Snapshot(Box::new(data.clone())));
         let mut split = Split::of(ui);
+        split.without_terminal = without_terminal;
         if is_together {
             split.open("alpha");
             split.beside('v', "bravo");
@@ -368,6 +373,14 @@ impl Walk {
         self.check_kept(round);
         let lists = self.split.lists();
         assert!(lists < 2, "round {round}: {:?}", self.done);
+        // Only who was typing already has to leave the pane of an agent without a terminal.
+        let text = self
+            .split
+            .ui
+            .text()
+            .replace("ENDED ─ claude on PAY-151 ─", "");
+        let waits = text.contains("claude on PAY-151 ─");
+        assert!(!waits, "round {round}: {:?}\n{text}", self.done);
     }
 
     /// Types a letter that is no command.

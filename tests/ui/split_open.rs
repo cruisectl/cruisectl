@@ -462,6 +462,117 @@ fn a_session_without_a_terminal_opens_no_second_story() {
     assert!(text.contains("TYPING ─ shell in bravo"), "{text}");
 }
 
+/// The list, and beside it the story of an agent whose recorded output is all there is.
+fn recorded_beside_the_list() -> Split {
+    let mut split = Split::new(LARGE);
+    split.without_terminal = vec![session_in(&mut with_shells(6), 151).id];
+    split.keys("/PAY-151");
+    split.key(ENTER);
+    split.window("v");
+    only_these_two(&mut split);
+    split.window("h");
+    split
+}
+
+/// The list and the story, which has the keys. Nothing waits for a program.
+fn only_these_two(split: &mut Split) {
+    let text = split.ui.text();
+    assert_eq!(split.lists(), 1, "{text}");
+    assert_eq!(text.matches("1 Overview").count(), 1, "{text}");
+    assert!(!text.contains("claude on PAY-151 ─"), "{text}");
+    let title = text.lines().find(|line| line.contains("NAVIGATION"));
+    assert!(
+        title.is_some_and(|x| x.contains("NAVIGATION ─ PAY-151")),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_new_pane_for_an_output_that_is_open_closes_again() {
+    for key in ["v", "s"] {
+        let mut split = recorded_beside_the_list();
+        split.window(key);
+        only_these_two(&mut split);
+    }
+}
+
+#[test]
+fn the_list_comes_back_from_an_output_that_is_open() {
+    let mut split = recorded_beside_the_list();
+    split.key(ENTER);
+    only_these_two(&mut split);
+
+    // Also if the user has gone on before the answer.
+    split.window("h");
+    let mut effects = split.ui.key(ENTER);
+    effects.extend(split.ui.app.on_tick(now()));
+    split.ui.ctrl('w');
+    split.ui.keys("l");
+    split.take(effects);
+    split.tick();
+    only_these_two(&mut split);
+}
+
+#[test]
+fn an_agent_that_is_dropped_leaves_no_pane_that_waits() {
+    // Onto the edge, and in the place of the list.
+    for to in [(120, 42), (30, 20)] {
+        let mut split = recorded_beside_the_list();
+        let row = split.ui.place_of("claude   PAY-151");
+        split.drag(row, to);
+        only_these_two(&mut split);
+    }
+}
+
+/// No list was there, so none comes.
+#[test]
+fn an_output_that_is_open_brings_no_list_that_was_not_there() {
+    let mut split = recorded_beside_the_list();
+    split.window("q");
+    assert_eq!(split.lists(), 0, "{}", split.ui.text());
+    split.window("v");
+    split.pick("shell in bravo");
+    split.window("s");
+    split.pick("claude on PAY-151");
+    let text = split.ui.text();
+    assert_eq!(split.lists(), 0, "{text}");
+    assert_eq!(split.titles(), ["bravo"], "{text}");
+    assert!(!text.contains("claude on PAY-151 ─"), "{text}");
+    assert!(text.contains("NAVIGATION ─ PAY-151"), "{text}");
+}
+
+/// The user has opened the list elsewhere before the answer.
+#[test]
+fn a_list_that_was_opened_meanwhile_stays_the_only_one() {
+    let mut split = recorded_beside_the_list();
+    let mut effects = split.ui.key(ENTER);
+    effects.extend(split.ui.app.on_tick(now()));
+    split.ui.ctrl('w');
+    split.ui.keys("s");
+    split.ui.click("The list");
+    assert_eq!(split.lists(), 1, "{}", split.ui.text());
+    split.take(effects);
+    split.tick();
+    let text = split.ui.text();
+    assert_eq!(split.lists(), 1, "{text}");
+    assert!(!text.contains("claude on PAY-151 ─"), "{text}");
+}
+
+/// Another page is shown when the answer comes.
+#[test]
+fn an_answer_that_comes_late_leaves_no_pane_that_waits() {
+    let mut split = recorded_beside_the_list();
+    let mut effects = split.ui.key(ENTER);
+    effects.extend(split.ui.app.on_tick(now()));
+    split.ui.command(":board");
+    split.take(effects);
+    split.tick();
+    assert!(split.ui.shows("In Progress"), "{}", split.ui.text());
+    split.ui.command(":agents");
+    split.tick();
+    only_these_two(&mut split);
+}
+
 /// Snapshots come all the time.
 #[test]
 fn the_question_stays_the_same_when_something_changes() {

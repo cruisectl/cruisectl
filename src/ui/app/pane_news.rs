@@ -81,10 +81,7 @@ impl App {
             return;
         }
         for pane in self.panes.panes_of(session) {
-            match self.output_of(session) {
-                Some(detail) => self.put_story(pane, detail),
-                None => self.panes.leave(pane),
-            }
+            self.show_output(pane, self.output_of(session));
         }
         self.panes.follow_typing();
     }
@@ -99,7 +96,7 @@ impl App {
         let unseen = self.panes.open().filter(|pane| !pane.has_view());
         let session = unseen.and_then(Pane::session);
         match session.and_then(|session| self.output_of(session)) {
-            Some(detail) => self.put_story(self.panes.focused(), detail),
+            Some(output) => self.show_output(self.panes.focused(), Some(output)),
             None => self.leave_pane(),
         }
     }

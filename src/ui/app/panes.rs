@@ -53,6 +53,8 @@ pub(super) struct Panes {
     /// The stories in the panes, apart from the open one. While another screen
     /// is shown, the story of the pane with the focus is here too.
     pub stories: BTreeMap<PaneId, Shelved>,
+    /// The pane that had the list last.
+    list_was_in: Option<PaneId>,
     /// Panes with a story from the last time that hasn't been opened yet.
     pub awaited: BTreeSet<PaneId>,
     pub names: Names,
@@ -91,6 +93,7 @@ impl Default for Panes {
             terminals: Vec::new(),
             starting: BTreeMap::new(),
             stories: BTreeMap::new(),
+            list_was_in: None,
             awaited: BTreeSet::new(),
             names: Names::default(),
             notes: HashMap::new(),
@@ -377,8 +380,19 @@ impl Panes {
         self.set(tabs.unwrap_or_else(|| self.tabs.show(pane, LIST)));
     }
 
+    /// The same for what could not be shown at all. If it took the place of the list, that
+    /// comes back.
+    pub fn give_up(&mut self, pane: PaneId) {
+        if self.list_was_in == Some(pane) && !self.is_list_elsewhere(pane) {
+            self.set(self.tabs.show(pane, LIST));
+        } else {
+            self.leave(pane);
+        }
+    }
+
     /// Takes another arrangement.
     pub fn set(&mut self, tabs: Tabs) {
+        self.list_was_in = self.pane_with(&LIST).or(self.list_was_in);
         self.tabs = tabs;
         self.drag = None;
         self.settle();

@@ -223,7 +223,8 @@ impl Column<'_> {
             }
             lines.push((Line::styled(group.name, theme.title()), None));
             for row in &group.rows {
-                let keys = Span::styled(pad(&row.keys, keys_width), theme.key());
+                let columns = keys_width.max(width(&row.keys));
+                let keys = Span::styled(pad(&row.keys, columns), theme.key());
                 let line = Line::from(vec![keys, Span::raw(format!("  {}", row.what))]);
                 lines.push((line, Some(row.target.clone())));
             }
@@ -302,6 +303,19 @@ mod tests {
         };
         assert_eq!(keys_of("Close the pane"), ["Ctrl+w q", "Ctrl+w c"]);
         assert_eq!(keys_of("Next change"), ["), ]c"]);
+    }
+
+    #[test]
+    fn no_key_is_cut() {
+        let groups = groups(&KeyMap::default(), BoardKind::Columns, StoryService::Jira);
+        let column = Column(&groups);
+        let lines = column.lines(Theme::default()).into_iter();
+        let shown: Vec<_> = lines.map(|(line, _)| line.to_string()).collect();
+        for row in column.rows() {
+            let whole = format!("{}  ", row.keys);
+            assert!(shown.iter().any(|line| line.starts_with(&whole)), "{whole}");
+        }
+        assert!(shown.contains(&"Ctrl+w Left  Left pane".to_string()));
     }
 
     #[test]
