@@ -3991,6 +3991,49 @@
             "rows": 24
           }
         }
+      },
+      {
+        "Agent": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "ask": 1,
+          "request": {
+            "Allow": {
+              "agent": "opencode",
+              "model": "ollama/qwen3:8b",
+              "seen": {
+                "agents": [
+                  {
+                    "id": "opencode",
+                    "loses": [
+                      {
+                        "program": "Claude Code",
+                        "projects": [
+                          "PAY"
+                        ]
+                      }
+                    ],
+                    "model": "ollama/qwen3:8b",
+                    "name": "OpenCode",
+                    "why_not": "It isn't installed."
+                  }
+                ],
+                "folders": [
+                  "~/pay"
+                ],
+                "repo": "shop/pay"
+              },
+              "story": "PAY-1"
+            }
+          },
+          "size": {
+            "columns": 80,
+            "rows": 24
+          }
+        }
       }
     ]
   ],
@@ -20516,7 +20559,31 @@
               ],
               "story": "PAY-1",
               "task": "# Rules",
-              "title": "Pay by card"
+              "title": "Pay by card",
+              "to_allow": [
+                {
+                  "agents": [
+                    {
+                      "id": "opencode",
+                      "loses": [
+                        {
+                          "program": "Claude Code",
+                          "projects": [
+                            "PAY"
+                          ]
+                        }
+                      ],
+                      "model": "ollama/qwen3:8b",
+                      "name": "OpenCode",
+                      "why_not": "It isn't installed."
+                    }
+                  ],
+                  "folders": [
+                    "~/pay"
+                  ],
+                  "repo": "shop/pay"
+                }
+              ]
             }
           },
           "ask": 1
@@ -20678,7 +20745,31 @@
               ],
               "story": "PAY-1",
               "task": "# Rules",
-              "title": "Pay by card"
+              "title": "Pay by card",
+              "to_allow": [
+                {
+                  "agents": [
+                    {
+                      "id": "opencode",
+                      "loses": [
+                        {
+                          "program": "Claude Code",
+                          "projects": [
+                            "PAY"
+                          ]
+                        }
+                      ],
+                      "model": "ollama/qwen3:8b",
+                      "name": "OpenCode",
+                      "why_not": "It isn't installed."
+                    }
+                  ],
+                  "folders": [
+                    "~/pay"
+                  ],
+                  "repo": "shop/pay"
+                }
+              ]
             }
           },
           "ask": 1
