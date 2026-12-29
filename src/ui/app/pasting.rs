@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 use super::dialogs::Dialog;
 use super::names::NEW_SHELL;
-use super::pane_input::sent;
+use super::pane_input::{DEAD, sent};
 use super::panes::Panes;
 use super::pasted::Texts;
 use super::questions::Question;
@@ -30,7 +30,7 @@ pub(super) fn with_hidden_shown(text: &str) -> (Vec<String>, bool) {
 impl App {
     pub(super) fn paste_into_pane(&mut self, text: &str) -> Vec<Effect> {
         if self.is_pane_dead() {
-            self.say_dead();
+            self.messages.inform(DEAD);
             return Vec::new();
         }
         if text.len() > MAX_INPUT {
@@ -101,8 +101,7 @@ impl App {
     /// Only for those that the question has named, and that are still there.
     pub(super) fn paste_confirmed(&mut self, texts: &Texts) -> Vec<Effect> {
         if self.engine != Engine::Connected {
-            let text = texts.not_there(&self.dead());
-            self.messages.inform(&text);
+            self.messages.inform(&texts.not_there(DEAD));
             return Vec::new();
         }
         let text = &texts.text;

@@ -55,6 +55,11 @@ const NO_COPILOT: &str =
 const COPILOT_IS_ON: &str =
     "Copilot is asked by itself after each push, so there is nothing to do.";
 const COPILOT_IS_OFF: &str = "Copilot isn't asked any more here. {rerun} has it asked again.";
+const SPLIT_WAITS: &str = "This work was split, so it only waits until its parts are merged. \
+    Until then, you can pause or drop it.";
+const SPLIT_ASKS: &str =
+    "This work was split, and it asks you something first. Go on with it or drop it.";
+const SPLIT_PAUSED: &str = "This work was split, and it is paused. Go on with it or drop it.";
 const WITH_TEAM: &str = "The team has it already.";
 const NO_QUESTION: &str = "The agent asks nothing here.";
 const CHECK_AGAIN: &str = "Check the story again? If it has changed or nobody could check it, an \
@@ -71,10 +76,10 @@ const WORDS_FIRST: &str = "Decide first about the title and the description.";
 const NOTHING_LEFT: &str = "Nothing is here that you could call good enough. You can once the \
     rounds are used up and the reviewer still finds something important.";
 /// The list has no room for all that an answer is about.
-const OPEN_FIRST: &str = "Open it with {open} first. There is all that you answer to.";
+const OPEN_FIRST: &str = "Open it with Enter first. There is all that you answer to.";
 /// The same for what a work has left behind.
 const OPEN_TO_FORGET: &str =
-    "Open it with {open} first. There is what it has left behind, and where.";
+    "Open it with Enter first. There is what it has left behind, and where.";
 const STILL_ENDS: &str = "Its last step is still ending. Try again in a moment.";
 const STILL_READS: &str = "Its page isn't there yet. Try again in a moment.";
 const GONE: &str = "This work isn't there any more.";
@@ -297,8 +302,7 @@ impl App {
             _ if work.phase.is_over() => match self.ask_to_forget(work, snapshot) {
                 Ok(question) => question,
                 Err(why) => {
-                    let why = self.with_keys(why.into());
-                    self.ask_to_wait(&why);
+                    self.ask_to_wait(why);
                     return Some(Vec::new());
                 }
             },
@@ -592,7 +596,7 @@ impl App {
                 Ok(question) => self.dialogs[index] = Dialog::Question(question),
                 Err(why) => {
                     self.dialogs.remove(index);
-                    self.inform_with_keys(why);
+                    self.messages.inform(why);
                 }
             }
         }
@@ -870,8 +874,22 @@ fn why_not_taken(work: &WorkView) -> Option<String> {
     if work.can_be_taken_over() || work.can_be_handed_back() {
         return None;
     }
-    let is_over = work.phase.is_over();
-    Some(if is_over { OVER } else { NO_FOLDER_YET }.into())
+    let why = match why_split(work) {
+        _ if work.phase.is_over() => OVER,
+        Some(why) => why,
+        None => NO_FOLDER_YET,
+    };
+    Some(why.into())
+}
+
+/// A work that was split takes nothing of the user but an answer about its parts.
+fn why_split(work: &WorkView) -> Option<&'static str> {
+    let why = match work.hold {
+        None => SPLIT_WAITS,
+        Some(Hold::Needs(_)) => SPLIT_ASKS,
+        Some(_) => SPLIT_PAUSED,
+    };
+    work.is_split().then_some(why)
 }
 
 fn why_not_copilot(
@@ -885,7 +903,7 @@ fn why_not_copilot(
         Some(copilot) if can(copilot) => return None,
         _ if work.hold == Some(Hold::TakenOver) => WITH_USER,
         _ if work.phase == Phase::WithTeam => WITH_TEAM,
-        _ => otherwise,
+        _ => why_split(work).unwrap_or(otherwise),
     };
     Some(why.into())
 }
@@ -910,7 +928,7 @@ fn why_not_told(work: &WorkView) -> Option<String> {
         _ if work.phase.is_over() => OVER,
         Some(Hold::TakenOver) => WITH_USER,
         _ if work.waits_to_begin() => NOT_BEGUN,
-        _ => AT_WORK,
+        _ => why_split(work).unwrap_or(AT_WORK),
     };
     Some(or_trouble(work, why))
 }

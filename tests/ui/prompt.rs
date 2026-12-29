@@ -123,7 +123,7 @@ fn an_unknown_command_is_explained() {
     let mut ui = Ui::demo();
     ui.command(":foo");
 
-    assert_eq!(bottom(&ui), "Unknown command \"foo\". :help lists all.");
+    assert_eq!(bottom(&ui), "Unknown command \"foo\". Press ? for help.");
 }
 
 #[test]
@@ -153,7 +153,7 @@ fn a_click_on_an_unknown_command_opens_the_help() {
     let mut ui = Ui::demo();
     let mut keyed = Ui::demo();
     ui.command(":foo");
-    ui.click(":help lists all");
+    ui.click("Press ? for help");
     keyed.keys("?");
 
     assert_eq!(ui.text(), keyed.text());

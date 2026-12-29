@@ -12,7 +12,7 @@ use crate::ui::pane::{Listed, Pane};
 use crate::ui::screens::detail::Detail;
 use crate::ui::text::clean;
 
-const HAS_ENDED: &str = "The program has ended.";
+const HAS_ENDED: &str = "The program has ended. Press Esc to go back.";
 const IS_GONE: &str = "This terminal ended with the engine.";
 
 impl App {

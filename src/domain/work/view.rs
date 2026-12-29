@@ -6,9 +6,10 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use super::part::{is_waiting, waits_for_work};
 use super::{
     CopilotView, Hold, LeftOver, LostFile, LostSeal, Need, Noted, Open, OutOfMemory, OwnWords,
-    Phase, Picked, Running, Spent, Step, Waiting, WeakId, WorkId,
+    Part, PartOf, Phase, Picked, Running, Spent, Step, Waiting, WeakId, WorkId,
 };
 use crate::domain::agreed::Way;
 use crate::domain::noticed::NoticedPutAway;
@@ -63,6 +64,10 @@ pub struct WorkView {
     /// While the user has the work: the files in which we have left the marks of a conflict
     /// with the main branch. Git itself knows of no merge there.
     pub conflict: Vec<String>,
+    /// If it is a part of a work that was split.
+    pub part: Option<PartOf>,
+    /// If it was split, all parts but itself.
+    pub parts: Vec<Part>,
     /// Whether the user has stopped the step that is still open while its program ran. Otherwise
     /// nobody knows why it has no end.
     pub was_stopped: bool,
@@ -178,17 +183,28 @@ impl WorkView {
         self.phase == Phase::Clean && self.hold.is_none() && self.left.is_none()
     }
 
+    /// Whether it was split and waits for the other parts, so that nothing can begin.
+    pub fn is_split(&self) -> bool {
+        !self.phase.is_over() && is_waiting(&self.parts)
+    }
+
+    /// Whether it was split, and that work is a part whose end it still has to hear.
+    pub fn waits_for(&self, other: &Self) -> bool {
+        !self.phase.is_over() && waits_for_work(&self.parts, self.id, other.id, other.part)
+    }
+
     /// Whether it takes an order from the user. While an agent is at work, it doesn't.
     pub fn can_be_told(&self) -> bool {
         let rests = matches!(self.phase, Phase::Checking | Phase::Clean | Phase::WithTeam);
         let may = self.hold.is_some() || rests;
-        may && !self.phase.is_over() && self.hold != Some(Hold::TakenOver)
+        let is_free = self.hold != Some(Hold::TakenOver) && !self.is_split();
+        may && is_free && !self.phase.is_over()
     }
 
     /// Whether its agent can get a comment on its pull request, if it has one, now or after
     /// the step that runs.
     pub fn takes_comments(&self) -> bool {
-        !self.phase.is_over() && self.hold != Some(Hold::TakenOver)
+        !self.is_split() && !self.phase.is_over() && self.hold != Some(Hold::TakenOver)
     }
 
     /// Whether it goes on by itself and could wait until the user lets it.
@@ -203,7 +219,8 @@ impl WorkView {
     /// Whether it has a work folder in which the user can go on by hand.
     pub fn can_be_taken_over(&self) -> bool {
         let has_none = matches!(self.phase, Phase::Queued | Phase::Doing(Step::Folder));
-        !has_none && !self.phase.is_over() && self.hold != Some(Hold::TakenOver)
+        let has_one = !has_none && !self.is_split();
+        has_one && !self.phase.is_over() && self.hold != Some(Hold::TakenOver)
     }
 
     /// Whether the user has its work folder.

@@ -23,7 +23,7 @@ use crate::ui::theme::Theme;
 
 const GONE: &str = "The work folder isn't there any more.";
 const NO_MERGE: &str = "No merge waits here.";
-const DROP_FIRST: &str = "Drop the work first, on the Agent tab. Its branch and its work \
+const DROP_FIRST: &str = "Drop the work first, with x on the Agent tab. Its branch and its work \
     folder stay. Then you can end the merge here.";
 const IS_GONE: OwnRefusal = OwnRefusal {
     says: GONE,

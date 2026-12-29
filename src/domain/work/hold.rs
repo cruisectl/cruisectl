@@ -210,6 +210,16 @@ pub enum Need {
     /// The team has the pull request, and these came up since.
     NotCleanWithTeam(Vec<Open>),
     WaitedTooLong(Why),
+    /// This part of the work, which was split, was dropped or its pull request was closed.
+    PartDropped {
+        number: u8,
+        of: u8,
+    },
+    /// The same if the work of the part isn't there any more, so nobody knows how it ended.
+    PartGone {
+        number: u8,
+        of: u8,
+    },
     /// The parts of the saved work that this version can't read.
     NotReadable(Vec<String>),
 }
@@ -392,4 +402,9 @@ pub enum Why {
     OtherHead,
     /// Nobody can tell yet how a step ended.
     StepUnclear,
+    /// The work was split, and this part comes first.
+    Part {
+        number: u8,
+        of: u8,
+    },
 }

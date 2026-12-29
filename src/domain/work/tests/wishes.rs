@@ -78,6 +78,7 @@ impl Life {
             Wish::Sent(Told { left, points }),
             Wish::NotSent,
             Wish::MaybeSent,
+            Wish::Split(self.random.u8(..5)),
         ];
         wishes[self.random.usize(..wishes.len())].clone()
     }
