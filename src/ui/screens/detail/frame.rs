@@ -303,16 +303,18 @@ impl Detail {
             return newest.map_or(Vec::new(), |newest| agent::pinned(newest, context));
         }
         // Without a story the pull request is in the title already.
-        let shown = self.shown_pr(subject);
-        let shown = shown.filter(|_| self.tab.is_for_pr() && subject.story.is_some());
-        let Some((index, pr)) = shown else {
-            return Vec::new();
-        };
-        let place = match subject.prs.len() {
+        let place = |index: usize, all: usize| match all {
             1 => String::new(),
             all if switch.is_empty() => format!("{GAP}{} of {all}", index + 1),
             all => format!("{GAP}{} of {all}, {switch}{TO_SWITCH}", index + 1),
         };
+        let Some((index, pr)) = self.shown_pr(subject) else {
+            return self.pinned_folder(subject, context, place);
+        };
+        if !self.tab.is_for_pr() || subject.story.is_none() {
+            return Vec::new();
+        }
+        let place = place(index, subject.prs.len());
         let state = format!("   {}{place}", words::pr_state(pr));
         let title = format!("#{} {}", pr.id.number, clean(&pr.title));
         let title = Long::text(Span::styled(title, context.theme.title()));

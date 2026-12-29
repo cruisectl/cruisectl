@@ -102,6 +102,7 @@ impl App {
                 Some(ItemRef::Run(id)) => Some(*id),
                 _ => None,
             },
+            is_folder: false,
             seen: None,
             tab: None,
             said: None,
@@ -151,7 +152,11 @@ impl App {
     pub(super) fn is_in_code(&self) -> bool {
         let snapshot = self.snapshot.as_ref();
         let wanted = snapshot.and_then(|s| forms::wanted(Cmd::Comment, &self.form_place(), s));
-        !self.shows_no_item() && matches!(wanted, Some(forms::Wanted::Review(..)))
+        !self.shows_no_item()
+            && matches!(
+                wanted,
+                Some(forms::Wanted::Review(..) | forms::Wanted::Nothing(_))
+            )
     }
 
     /// What the command opens for a pull request here, if it opens anything.

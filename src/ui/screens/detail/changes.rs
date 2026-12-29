@@ -7,7 +7,7 @@ use jiff::Timestamp;
 use ratatui::text::Span;
 
 use super::Context;
-use super::diff::{self, Below};
+use super::diff::{self, Below, ReadFrom};
 use super::doc::{About, Doc, GAP, removed};
 use super::hints::{self, Hints, Missing};
 use super::said::{self, ByFile, Said};
@@ -100,6 +100,7 @@ pub fn draw(
     // Always, so that the cursor stays on its file when hints come above it.
     doc.part("files");
     let beside = Beside {
+        from: ReadFrom::GitHub,
         hints,
         notes: &notes,
         talk,
@@ -111,6 +112,23 @@ pub fn draw(
         },
     };
     draw_files(doc, (changes, shown), &beside);
+}
+
+/// Those of a work folder. Nobody has said anything about them.
+pub fn draw_folder(doc: &mut Doc, changes: &Changes, folds: Option<&Folds>, context: &Context) {
+    let beside = Beside {
+        from: ReadFrom::Folder,
+        hints: None,
+        notes: &[],
+        talk: None,
+        folds,
+        is_new: false,
+        reader: said::Reader {
+            me: None,
+            now: context.now,
+        },
+    };
+    draw_files(doc, (changes, &Shown::All(changes)), &beside);
 }
 
 pub fn ago(now: Timestamp, at: Timestamp) -> String {
@@ -162,6 +180,7 @@ fn draw_what_it_is(doc: &mut Doc, state: &State, shown: &Shown, looks: &Looks, c
 
 /// What stands beside the changes themselves.
 struct Beside<'a> {
+    from: ReadFrom,
     hints: Option<Hints<'a>>,
     notes: &'a [LineRemark],
     talk: Option<&'a Talk>,
@@ -285,9 +304,12 @@ fn draw_files(doc: &mut Doc, (changes, shown): (&Changes, &Shown), beside: &Besi
     total.extend(sizes(doc, sum(|file| file.added), sum(|file| file.removed)));
     doc.line(total);
     if changes.is_cut && !beside.is_new {
-        doc.prose_note(
-            "There are more files. Open the pull request in the browser to see them all.",
-        );
+        doc.prose_note(match beside.from {
+            ReadFrom::GitHub => {
+                "There are more files. Open the pull request in the browser to see them all."
+            }
+            ReadFrom::Folder => "There are more files. The work folder has them all.",
+        });
     }
     if files.len() > 1 {
         draw_list(doc, &files);
@@ -329,6 +351,7 @@ fn draw_files(doc: &mut Doc, (changes, shown): (&Changes, &Shown), beside: &Besi
             row.about = Some(About::File(index));
         }
         let below = Below {
+            from: beside.from,
             notes: beside.notes,
             hints: beside.hints,
             is_new: beside.is_new,

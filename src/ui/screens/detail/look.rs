@@ -50,6 +50,10 @@ impl Detail {
                 let all = [all].into_iter().chain(self.wants_since());
                 all.chain(said.into_iter().flatten()).collect()
             }
+            (Tab::Changes, None) => {
+                let folder = self.folder.map(domain::Subject::FolderChanges);
+                folder.into_iter().collect()
+            }
             (Tab::Review, Some(pr)) => {
                 let me = s.github_me.as_ref();
                 let is_mine = me.is_some_and(|me| me.id == pr.author.id);

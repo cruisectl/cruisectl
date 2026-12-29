@@ -5,6 +5,7 @@ use std::ops::RangeInclusive;
 
 use super::answers::{self, Answers};
 use super::doc::{About, Doc, Link};
+use super::folder::ChangesOf;
 use super::hints::Hints;
 use super::pager::Pager;
 use super::review::{self, Folds};
@@ -35,7 +36,7 @@ const TOO_FAR: &str = "Select lines of one part of a file. A note can't be about
 /// What the user picked in the changes.
 #[derive(Default)]
 pub(super) struct Picked {
-    files: BTreeMap<PrId, changes::Folds>,
+    files: BTreeMap<ChangesOf, changes::Folds>,
     folds: BTreeMap<PrId, Folds>,
     /// The other end of the selection than the cursor. It ends with the lines
     /// that the user saw, so it never means others.
@@ -43,8 +44,8 @@ pub(super) struct Picked {
 }
 
 impl Picked {
-    pub fn files(&self, pr: &PrId) -> Option<&changes::Folds> {
-        self.files.get(pr)
+    pub fn files(&self, of: &ChangesOf) -> Option<&changes::Folds> {
+        self.files.get(of)
     }
 
     pub fn folds(&self, pr: &PrId) -> Option<&Folds> {
@@ -176,9 +177,9 @@ impl Detail {
         let (path, part) = (file.path.clone(), changes::part(file));
         let is_listed = matches!(self.about_cursor(subject), Some(About::Listed(_)));
         let is_folded = self.is_folded(file);
-        if !is_listed && let Some(pr) = self.pr.clone() {
+        if !is_listed && let Some(of) = self.changes_of() {
             self.picked.end_selection();
-            let folds = self.picked.files.entry(pr).or_default();
+            let folds = self.picked.files.entry(of).or_default();
             folds.insert(path, !is_folded);
             self.prepared = Prepared::default();
         }
@@ -224,8 +225,8 @@ impl Detail {
         let (path, part) = (file.path.clone(), changes::part(file));
         let is_hidden = found.is_some() && self.is_folded(file);
         self.picked.end_selection();
-        if is_hidden && let Some(pr) = self.pr.clone() {
-            let folds = self.picked.files.entry(pr).or_default();
+        if is_hidden && let Some(of) = self.changes_of() {
+            let folds = self.picked.files.entry(of).or_default();
             folds.insert(path, false);
             self.prepared = Prepared::default();
         }
@@ -390,10 +391,7 @@ impl Detail {
 
     /// A search has to see everything.
     pub(super) fn unfold_all(&mut self) {
-        let Some(pr) = self.pr.clone() else {
-            return;
-        };
-        if let Some(talk) = self.talk() {
+        if let (Some(talk), Some(pr)) = (self.talk(), self.pr.clone()) {
             let folds = talk.threads.iter().map(|thread| (thread.id.clone(), false));
             let folds: Folds = folds.collect();
             if self.picked.folds.insert(pr, folds.clone()) != Some(folds) {
@@ -401,13 +399,13 @@ impl Detail {
             }
             return;
         }
-        if self.tab != Tab::Changes {
+        let Some(of) = self.changes_of().filter(|_| self.tab == Tab::Changes) else {
             return;
-        }
+        };
         let folded = self.files().into_iter().filter(|file| self.is_folded(file));
         let open: changes::Folds = folded.map(|file| (file.path.clone(), false)).collect();
         if !open.is_empty() {
-            self.picked.files.entry(pr).or_default().extend(open);
+            self.picked.files.entry(of).or_default().extend(open);
             self.prepared = Prepared::default();
         }
     }
@@ -568,7 +566,8 @@ impl Detail {
     }
 
     fn is_folded(&self, file: &FileChange) -> bool {
-        let folds = self.pr.as_ref().and_then(|pr| self.picked.files(pr));
+        let of = self.changes_of();
+        let folds = of.and_then(|of| self.picked.files(&of));
         changes::is_folded(file, folds)
     }
 

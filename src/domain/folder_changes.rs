@@ -8,7 +8,7 @@ use super::work::WorkId;
 use super::{Changes, Sha};
 
 /// Whose work folder it is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum FolderOwner {
     Work(WorkId),
     /// An agent in a terminal, also one that has ended.

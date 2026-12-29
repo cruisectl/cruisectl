@@ -12,6 +12,7 @@ mod diff;
 pub(super) mod doc;
 mod facts;
 mod flow;
+mod folder;
 pub(super) mod frame;
 mod hints;
 mod look;
@@ -52,6 +53,7 @@ use super::looks::Looks;
 use super::queue::keys_for;
 use super::words::{CLEAR_SEARCH, CLEAR_SELECTION};
 use super::{View, words};
+use crate::domain::folder_changes::FolderOwner;
 use crate::domain::work::WorkView;
 use crate::domain::{
     self, Closed, ItemRef, Pr, PrId, Session, Snapshot, StoryDetails, StoryKey, Unread,
@@ -62,6 +64,7 @@ use crate::ui::text::clean;
 use crate::ui::theme::Theme;
 use doc::Doc;
 use facts::Facts;
+use folder::ChangesOf;
 pub(in crate::ui) use frame::{PageEdges, PageMark, PagePlaces};
 pub(in crate::ui) use need_round::NeedRound;
 use pager::Pager;
@@ -117,6 +120,8 @@ pub struct Detail {
     tab: Tab,
     /// The pull request to show. Without one it is the first of the story.
     pr: Option<PrId>,
+    /// The work folder to show the changes of, as long as there is no pull request.
+    folder: Option<FolderOwner>,
     /// A place in every tab.
     pagers: [Pager; Tab::ALL.len()],
     search: String,
@@ -151,6 +156,7 @@ impl Detail {
             item: home(item, s),
             tab,
             pr,
+            folder: None,
             pagers: Default::default(),
             search: String::new(),
             before_search: None,
@@ -209,7 +215,7 @@ impl Detail {
     /// Finds the item in new data. The error is what to say if it is gone.
     pub fn follow(&mut self, s: &Snapshot) -> Result<(), String> {
         if let Some(subject) = Subject::find(&self.item, s) {
-            let before = (self.tab, self.pr.clone());
+            let before = (self.tab, self.changes_of());
             let facts = Some(Facts::of(&subject));
             if self.facts != facts {
                 let known = self.facts.iter().flat_map(Facts::works);
@@ -229,7 +235,8 @@ impl Detail {
             }
             // A newer pull request must not push away the one that is shown.
             self.pr = self.shown_pr(&subject).map(|(_, pr)| pr.id.clone());
-            if before != (self.tab, self.pr.clone()) {
+            self.folder = self.folder_in(&subject);
+            if before != (self.tab, self.changes_of()) {
                 self.picked.end_selection();
             }
             let key = subject.story.map(|story| &story.key);
@@ -292,7 +299,7 @@ impl Detail {
         if self.picks(cmd, &subject) {
             return self.pick(cmd, &subject);
         }
-        let before = (self.tab, self.pr.clone());
+        let before = (self.tab, self.changes_of());
         match cmd {
             Cmd::Tab(number) => {
                 let mut tabs = subject.tabs().into_iter();
@@ -312,6 +319,9 @@ impl Detail {
             Cmd::MoveLeft | Cmd::MoveRight => {
                 if let Some(pr) = self.neighbor(cmd, &subject) {
                     self.go_to_pr(pr);
+                } else if let Some(other) = self.other_folder(cmd == Cmd::MoveRight, &subject) {
+                    self.folder = Some(other);
+                    self.pagers[Tab::Changes.index()] = Pager::default();
                 }
             }
             Cmd::OnlyNew => self.turn_new(s),
@@ -322,7 +332,7 @@ impl Detail {
                 self.move_in_text(cmd, &subject);
             }
         }
-        if before != (self.tab, self.pr.clone()) {
+        if before != (self.tab, self.changes_of()) {
             self.picked.end_selection();
         }
         Vec::new()
@@ -381,6 +391,7 @@ impl Detail {
             Cmd::NextMatch | Cmd::PreviousMatch if !self.search.is_empty() => return None,
             Cmd::NextMatch | Cmd::PreviousMatch => "No search is on.",
             Cmd::MoveLeft | Cmd::MoveRight if has_prs && self.tab.is_for_pr() => return None,
+            Cmd::MoveLeft | Cmd::MoveRight if self.has_other_folders(subject) => return None,
             Cmd::MoveLeft | Cmd::MoveRight if has_prs => {
                 "Use this in the Changes, Review or Checks tab."
             }
@@ -677,6 +688,10 @@ impl Detail {
                     let state = self.looks.state(&at, context.now, context.theme)?;
                     Some(state.0)
                 };
+                let in_folder = self.folder.map(domain::Subject::FolderChanges);
+                let in_folder =
+                    in_folder.and_then(|at| self.looks.state(&at, context.now, context.theme));
+                let in_folder = in_folder.map(|(text, _)| text);
                 // The ages of the comments. A minute is as exact as they are.
                 let minute = (context.now.as_second() / 60).to_string();
                 let has_ages = self.pr.as_ref().is_some_and(|pr| self.has_comments(pr))
@@ -684,6 +699,7 @@ impl Detail {
                 let since = self.wants_since();
                 let since = since.and_then(|at| self.looks.state(&at, context.now, context.theme));
                 let states = [
+                    in_folder,
                     of(domain::Subject::Changes),
                     of(domain::Subject::Talk),
                     of(domain::Subject::Hints),
@@ -723,7 +739,7 @@ impl Detail {
         };
         let basis = Basis {
             tab: self.tab,
-            pr: self.pr.clone(),
+            of: self.changes_of(),
             width: context.width,
             theme: context.theme,
             times,
@@ -762,7 +778,7 @@ impl Detail {
                 let mut drafts = subject.snapshot.reviews.iter();
                 let reader = changes::Reader {
                     me: subject.snapshot.github_me.as_ref(),
-                    folds: self.picked.files(&pr.id),
+                    folds: self.picked.files(&ChangesOf::Pr(pr.id.clone())),
                     draft: drafts.find(|draft| draft.pr == pr.id),
                 };
                 let state = changes::State {
@@ -779,9 +795,13 @@ impl Detail {
             (Tab::Checks, Some(pr)) => {
                 checks::draw(&mut doc, subject, pr, &self.looks, context);
             }
-            (_, None) => match subject.run {
-                Some(run) => checks::draw_run(&mut doc, run, Some(&self.looks), context),
-                None => doc.prose_note(&subject.no_prs()),
+            (tab, None) => match (subject.run, self.folder) {
+                (Some(run), _) => checks::draw_run(&mut doc, run, Some(&self.looks), context),
+                (None, Some(owner)) if tab == Tab::Changes => {
+                    let folds = self.picked.files(&ChangesOf::Folder(owner));
+                    folder::draw(&mut doc, (subject, owner), &self.looks, folds, context);
+                }
+                (None, _) => doc.prose_note(&subject.no_prs()),
             },
         }
         doc.trim_end();

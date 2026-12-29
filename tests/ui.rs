@@ -47,6 +47,7 @@ mod ui {
     mod failing_care;
     mod first_tab;
     mod first_tip;
+    mod folder_changes;
     mod foot;
     mod frame;
     mod giving_comments;

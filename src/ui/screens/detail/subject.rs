@@ -3,6 +3,7 @@
 use std::cmp::Reverse;
 
 use super::tab::Tab;
+use crate::domain::folder_changes::FolderOwner;
 use crate::domain::work::{WorkId, WorkView};
 use crate::domain::{
     Gap, ItemRef, Person, Pr, PrId, Run, RunIndex, Session, Snapshot, Story, StoryKey, is_done,
@@ -112,12 +113,50 @@ impl<'a> Subject<'a> {
             Tab::Agent => {
                 self.story.is_some() || !self.sessions.is_empty() || !self.works.is_empty()
             }
+            Tab::Changes if !self.folder_owners().is_empty() => true,
             _ if self.is_only_work() => false,
             Tab::Checks => true,
             Tab::Story => self.story.is_some(),
             Tab::Overview | Tab::Changes | Tab::Review => self.run.is_none(),
         };
         Tab::ALL.into_iter().filter(exists).collect()
+    }
+
+    /// Whose work folders may have changes that no pull request shows. A session that isn't the
+    /// newest one of its repo worked in the same folder as that.
+    pub fn folder_owners(&self) -> Vec<FolderOwner> {
+        if !self.prs.is_empty() || self.run.is_some() {
+            return Vec::new();
+        }
+        let works = |is_over: bool| {
+            let works = self.works.iter();
+            let works = works.filter(move |x| x.has_begun && x.phase.is_over() == is_over);
+            works.map(|work| (&work.repo, FolderOwner::Work(work.id)))
+        };
+        let sessions = self.sessions.iter().rev();
+        let sessions = sessions.map(|session| (&session.repo, FolderOwner::Session(session.id)));
+        let mut found: Vec<_> = works(false).collect();
+        for (repo, owner) in sessions.chain(works(true)) {
+            let mut others = found.iter();
+            if !others.any(|(other, _)| other.eq_ignore_ascii_case(repo)) {
+                found.push((repo, owner));
+            }
+        }
+        found.into_iter().map(|(_, owner)| owner).collect()
+    }
+
+    /// The repo of a work folder and its branch, if that is known. Not safe to show.
+    pub fn folder_name(&self, owner: FolderOwner) -> Option<(&'a str, Option<&'a str>)> {
+        match owner {
+            FolderOwner::Work(id) => {
+                let work = self.works.iter().find(|work| work.id == id)?;
+                Some((&work.repo, Some(&work.branch)))
+            }
+            FolderOwner::Session(id) => {
+                let session = self.sessions.iter().find(|session| session.id == id)?;
+                Some((&session.repo, None))
+            }
+        }
     }
 
     /// Whether neither the story nor the pull request of a work is here.

@@ -8,6 +8,7 @@ use super::{Detail, Prepared, Tab};
 use crate::domain::{self, Changes, LastLook, PrId, SeenCommit, Sha, Since, Snapshot};
 
 const FIRST_LOOK: &str = "You see this pull request for the first time, so all of it is new.";
+const NO_PR: &str = "Only the changes of a pull request can be compared with what you saw before.";
 const NOT_READ: &str = "The changes aren't here yet. Try again in a moment.";
 
 #[derive(Default)]
@@ -122,7 +123,9 @@ impl Detail {
 
     /// `None` as long as nothing is here.
     pub(super) fn shown_changes(&self) -> Option<Shown<'_>> {
-        let pr = self.pr.as_ref()?;
+        let Some(pr) = self.pr.as_ref() else {
+            return self.changes_in_folder().map(Shown::All);
+        };
         let all = self.looks.changes(pr)?;
         let Some(since) = self.new.only.get(pr) else {
             return Some(Shown::All(all));
@@ -143,11 +146,10 @@ impl Detail {
         if self.tab != Tab::Changes {
             return Some("Use this in the Changes tab.");
         }
-        if self
-            .pr
-            .as_ref()
-            .is_none_or(|pr| self.looks.changes(pr).is_none())
-        {
+        let Some(pr) = &self.pr else {
+            return Some(NO_PR);
+        };
+        if self.looks.changes(pr).is_none() {
             return Some(NOT_READ);
         }
         self.seen_before(s).is_none().then_some(FIRST_LOOK)

@@ -1,0 +1,49 @@
+---
+source: tests/ui/folder_changes.rs
+expression: ui.text()
+---
+ My work / PAY-151  Add rate limit              In Progress   DEMO   6 need you
+ 1 Overview   2 Story   3 Agent  [4 Changes]  5 Review   6 Checks
+────────────────────────────────────────────────────────────────────────────────
+ shop/billing-api PAY-151-rate-limit   work folder
+
+❯No pull request yet. This is what the work folder has changed, committed or
+ not, compared with commit 4f06d3a of the main branch. The agent still works on
+ it, so it can change at any time.
+
+ 2 files   +15 -0
+   src/http/limit.rs   +14 -0
+   src/http/mod.rs     +1 -0
+
+ ▾ src/http/limit.rs   new
+ @@ -0,0 +1,14 @@
+         1 + //! Refuses clients that ask too often.
+         2 +
+         3 + pub struct RateLimit {
+         4 +     per_minute: u32,
+         5 + }
+         6 +
+         7 + impl RateLimit {
+         8 +     pub fn allows(&self, asked: u32) -> Result<()> {
+         9 +         if asked < self.per_minute {
+        10 +             return Ok(());
+        11 +         }
+        12 +         Err(Error::TooManyRequests)
+        13 +     }
+        14 + }
+
+ ▾ src/http/mod.rs
+ @@ -1,3 +1,4 @@
+    1    1   mod auth;
+         2 + mod limit;
+    2    3   mod router;
+    3    4   mod server;
+
+
+
+
+
+
+
+
+ Esc Back   o Browser   ) Next change   / Search   Space Menu   ? Keys
