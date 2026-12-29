@@ -143,6 +143,10 @@ pub(super) struct Files {
     /// Files that no commit takes, because they look like a key or a login, or
     /// because Git can't have them. Also the folders of other repos.
     pub left_out: Vec<PathBuf>,
+    /// Those of them that look like a key or a login.
+    pub secret: Vec<PathBuf>,
+    /// Those of them that are folders of other repos.
+    pub repos: Vec<PathBuf>,
     /// Files that the user told Git not to look at. Some may not be there.
     pub hidden: Vec<PathBuf>,
     /// Files that Git knew and that look like a key now, with the ID that they
@@ -174,8 +178,9 @@ impl Files {
         let mut others = index.others().await?;
         others.retain(|path| !known.contains_key(path));
         let new = look_at(folder, others).await?;
-        let new = new.into_iter().filter(|(_, seen)| !seen.is_private());
-        let new = with_sizes(&new.collect::<Vec<_>>());
+        let (secret, new): (Vec<_>, Vec<_>) =
+            new.into_iter().partition(|(_, seen)| seen.is_private());
+        let new = with_sizes(&new);
         let taken = [with_sizes(&changed), new.clone()].concat();
         check_together(&taken)?;
 
@@ -209,7 +214,9 @@ impl Files {
             private: private.collect(),
             taken,
             converted,
-            left_out: sorted([left_out, repos].concat()),
+            left_out: sorted([left_out, repos.clone()].concat()),
+            secret: secret.into_iter().map(|(path, _)| path).collect(),
+            repos,
             hidden,
             index: index.file,
             objects: index.objects,

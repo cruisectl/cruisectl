@@ -375,6 +375,9 @@ impl Settings {
     }
 }
 
+/// Git also ends without a word if a file gets shorter while it reads it.
+pub(super) const NO_REASON: &str = "it gave no reason";
+
 pub(super) fn failure(answer: &Output) -> GitError {
     let lines = answer.errors.lines();
     let reason = lines.clone().find_map(|line| {
@@ -382,7 +385,7 @@ pub(super) fn failure(answer: &Output) -> GitError {
         line.or_else(|| lines.clone().find_map(|line| line.strip_prefix("error: ")))
     });
     let reason = reason.or_else(|| answer.errors.lines().last());
-    GitError::Failed(reason.unwrap_or("it gave no reason").to_string())
+    GitError::Failed(reason.unwrap_or(NO_REASON).to_string())
 }
 
 /// The lock file that a command ran into.

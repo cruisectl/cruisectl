@@ -38,6 +38,7 @@ fn no_life_breaks_a_promise_and_each_can_end() {
         "Doing(Fix)",
         "Doing(MergeMain)",
         "Doing(AskCopilot)",
+        "Doing(Try)",
         "Checking",
         "Clean",
         "WithTeam",

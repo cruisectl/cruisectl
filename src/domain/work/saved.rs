@@ -118,6 +118,7 @@ impl Reader {
             head: self.field("head").flatten(),
             pushed: self.field("pushed").flatten(),
             reviewed: self.or("reviewed", None),
+            tried: self.or("tried", None),
             pr: self.field("pr").flatten(),
             // Until the next facts, no push happens without a word.
             is_ready: self.or("is_ready", true),

@@ -138,7 +138,7 @@ impl Engine {
         let form = self.form(account, None, None).await;
         let form = form.map_err(|error| error.to_string())?;
         let rules = desk.rules(&form.project).await?;
-        let (template, remarks) = self.template(&form).await?;
+        let (template, remarks) = self.template(account, &form).await?;
         Ok(Ground {
             form,
             rules,

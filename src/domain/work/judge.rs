@@ -8,6 +8,7 @@ use super::progress::Fingerprint;
 use super::rules::TIME_TO_START;
 use super::{
     Facts, FirstError, MERGES, Need, Open, RERUNS, ROUNDS, Standstill, WeakId, Why, Work, title,
+    trying,
 };
 use crate::domain::{
     CheckState, Cleanliness, CopilotReview, Evidence, Flaw, Gap, NextStep, cleanliness,
@@ -33,6 +34,8 @@ pub enum Verdict {
     Fix(Vec<Open>),
     /// The other points that are open, in case that an agent has to help.
     MergeMain(Vec<Open>),
+    /// Nobody has tried the app of this commit, or it has to be tried once more.
+    Try,
     Clean,
     Ask(Need),
 }
@@ -153,7 +156,7 @@ fn copilot(work: &Work, facts: &Facts, gaps: &[Gap]) -> Option<Verdict> {
 /// What only the user can settle. A finding that counts although the agent has rejected it
 /// belongs to these: it would be left out of every fix, and nobody would notice.
 pub(super) fn disputes(work: &Work, facts: &Facts) -> Vec<Open> {
-    let findings = facts.findings.iter().flatten().cloned().map(Open::Finding);
+    let findings = trying::open_findings(facts).map(Open::Finding);
     let rejected = findings.filter(|point| is_rejected(work, point));
     let mut all = facts.disputes.clone();
     all.extend(rejected.filter(|point| !facts.disputes.contains(point)));
@@ -270,6 +273,8 @@ fn without_points(work: &Work, facts: &Facts, flaws: &[Flaw], gaps: Vec<Gap>) ->
         Verdict::Wait(Why::Answers)
     } else if has_failed || !gaps.is_empty() {
         Verdict::Wait(Why::ChecksDown)
+    } else if trying::wants_trial(work, facts) {
+        Verdict::Try
     } else {
         Verdict::Clean
     }

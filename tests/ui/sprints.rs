@@ -816,7 +816,7 @@ fn the_mouse_completes_a_sprint_too() {
         note: None,
     };
     answer(&mut ui, ask, end);
-    assert_eq!(ui.click("Yes"), []);
+    assert_eq!(ui.click("Go on  "), []);
     assert_eq!(ui.double_click("The backlog"), []);
     ui.buffer();
     ui.app.on_paste("Sprint 42");
