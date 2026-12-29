@@ -20726,6 +20726,7 @@
                 {
                   "advice": "Choose another model.",
                   "agent": "opencode",
+                  "is_elsewhere": false,
                   "is_here": true,
                   "model": "ollama/qwen3:8b",
                   "warning": "It keeps too little in mind."
@@ -20930,6 +20931,7 @@
                 {
                   "advice": "Choose another model.",
                   "agent": "opencode",
+                  "is_elsewhere": false,
                   "is_here": true,
                   "model": "ollama/qwen3:8b",
                   "warning": "It keeps too little in mind."

@@ -11,6 +11,7 @@ use uuid::Uuid;
 
 use super::dialogs::Dialog;
 use super::shown::Shown;
+use super::unheard::too_soon;
 use super::way::not_here_yet;
 use super::{App, Effect, Engine, Note};
 use crate::domain::work::{HandOver, OwnWords};
@@ -56,6 +57,9 @@ pub(super) struct Starting {
     /// The question whose answer the user has to wait for, and since when.
     waits_for: Option<(Question, Timestamp)>,
     shown: Shown,
+    /// The same for the question about the chosen repo and agent, as a yes only counts once
+    /// the user could read it.
+    question: Shown,
     /// What the chosen repo lacks. The user never has to wait for it.
     looks: Looks,
 }
@@ -104,6 +108,7 @@ struct Allows {
     /// Its ID.
     agent: String,
     name: String,
+    /// As in the settings.
     repo: String,
 }
 
@@ -114,7 +119,7 @@ impl Allows {
         Self {
             agent: yes.agent.clone(),
             name: clean(agent.map_or(&yes.agent, |agent| &agent.name)),
-            repo: clean(&yes.seen.repo),
+            repo: yes.seen.repo.clone(),
         }
     }
 }
@@ -124,8 +129,14 @@ impl Starting {
         self.shown.takes_answers(now)
     }
 
+    /// Whether a key can start or allow what stands there.
+    fn takes_yes(&self, now: Timestamp) -> bool {
+        self.takes_answers(now) && self.question.takes_answers(now)
+    }
+
     pub fn draw(&self, frame: &mut Frame, body: Rect, theme: Theme, now: Timestamp, hits: &Hits) {
         self.shown.note(now);
+        self.question.note(now);
         let seconds = self.waits_for.map(|(_, since)| {
             let seconds = now.duration_since(since).as_secs();
             // The clock may have gone back.
@@ -184,6 +195,7 @@ impl App {
             sheet: None,
             waits_for: Some((Question::Agent(self.last_ask), self.drawn_at.get())),
             shown: Shown::default(),
+            question: Shown::default(),
             looks: Looks::default(),
         })));
         vec![effect]
@@ -265,6 +277,19 @@ impl App {
         starting.sheet.as_mut().filter(|_| is_free)
     }
 
+    /// Gives a key or a click to the form. If that leads to another question, the user has to
+    /// see it first.
+    fn on_sheet<T>(&mut self, act: impl FnOnce(&mut AgentSheet) -> T) -> Option<T> {
+        let sheet = self.agent_sheet()?;
+        let before = sheet.asks_about();
+        let done = act(sheet);
+        let is_same = sheet.asks_about() == before;
+        if let Some(starting) = self.starting().filter(|_| !is_same) {
+            starting.question = Shown::default();
+        }
+        Some(done)
+    }
+
     /// Keeps the words of the user for the next time.
     pub(super) fn close_agent_form(&mut self) -> bool {
         let place = self
@@ -304,11 +329,22 @@ impl App {
     }
 
     pub(super) fn on_agent_key(&mut self, event: KeyEvent, now: Timestamp) -> Vec<Effect> {
-        let wish = match self.agent_sheet() {
-            Some(sheet) => sheet.on_key(event),
+        let wish = match self.on_sheet(|sheet| sheet.on_key(event)) {
+            Some(wish) => wish,
             None if event.code == crossterm::event::KeyCode::Esc => AgentWish::Close,
             None => AgentWish::Nothing,
         };
+        let is_yes = matches!(
+            wish,
+            AgentWish::Start | AgentWish::StartFresh(_) | AgentWish::Allow(_)
+        );
+        let early = self.starting().filter(|x| is_yes && !x.takes_yes(now));
+        if let Some(starting) = early {
+            starting.shown.on_early_key(now);
+            starting.question.on_early_key(now);
+            self.messages.inform(&too_soon(event));
+            return Vec::new();
+        }
         match wish {
             AgentWish::Nothing => Vec::new(),
             AgentWish::Close => {
@@ -344,10 +380,6 @@ impl App {
     }
 
     fn allow_agent(&mut self, yes: Box<AgentYes>, now: Timestamp) -> Vec<Effect> {
-        let mut starting = self.starting().into_iter();
-        if !starting.any(|starting| starting.takes_answers(now)) {
-            return Vec::new();
-        }
         if self.engine != Engine::Connected {
             self.note = Some(Note::NoEngine);
             return Vec::new();
@@ -364,25 +396,32 @@ impl App {
     /// The engine has said whether the settings allow the agent now.
     fn on_allowed(&mut self, allows: &Allows, answer: AgentAnswer, is_awaited: bool) {
         let Allows { agent, name, repo } = allows;
+        let shown = clean(repo);
+        let may_see = format!("{name} may see {shown} now. Your settings say so.");
         match answer {
             AgentAnswer::Offer(offer) => {
                 if let Some(starting) = self.starting().filter(|_| is_awaited) {
                     starting.waits_for = None;
                     // The same key starts the agent now.
-                    starting.shown = Shown::default();
+                    starting.shown = Shown::after_key();
                     if let Some(sheet) = &mut starting.sheet {
                         sheet.allowed(*offer, agent);
                     }
                 }
-                self.messages
-                    .inform(&format!("{name} may see {repo} now. Your settings say so."));
+                self.messages.inform(&may_see);
             }
             AgentAnswer::Changed(offer) if is_awaited => self.on_other_offer(*offer),
+            // Another window or the user has written the same into the settings.
+            AgentAnswer::Changed(offer)
+                if offer.repo(repo).is_some_and(|x| x.agent(agent).is_some()) =>
+            {
+                self.messages.inform(&may_see);
+            }
             AgentAnswer::Failed(why) if is_awaited => self.on_agent_failed(&why),
             AgentAnswer::Failed(why) => self.messages.fail(&why),
             // The engine answers with nothing else.
             _ => self.messages.fail(&format!(
-                "{name} may not see {repo} yet, because something changed meanwhile. Look at the \
+                "{name} may not see {shown} yet, because something changed meanwhile. Look at the \
                  story again to see it."
             )),
         }
@@ -393,7 +432,7 @@ impl App {
         if let Some(starting) = self.starting() {
             starting.waits_for = None;
             // A key on its way was meant for what stood there before.
-            starting.shown = Shown::default();
+            starting.shown = Shown::after_key();
             if let Some(sheet) = &mut starting.sheet {
                 sheet.changed(offer);
             }
@@ -402,10 +441,7 @@ impl App {
 
     /// `fresh` is why the user has agreed to a fresh Git folder, if they have.
     fn start_agent(&mut self, fresh: Option<String>, now: Timestamp) -> Vec<Effect> {
-        let takes_it = self
-            .starting()
-            .is_some_and(|starting| starting.takes_answers(now));
-        let Some(sheet) = self.agent_sheet().filter(|_| takes_it) else {
+        let Some(sheet) = self.agent_sheet() else {
             return Vec::new();
         };
         if sheet.is_by_itself() {
@@ -508,9 +544,7 @@ impl App {
     }
 
     pub(super) fn on_agent_choice(&mut self, id: &str) {
-        if let Some(sheet) = self.agent_sheet() {
-            sheet.on_choice(id);
-        }
+        self.on_sheet(|sheet| sheet.on_choice(id));
     }
 
     pub(super) fn on_agent_click(&mut self, row: usize, column: usize) {
@@ -556,7 +590,7 @@ impl App {
                 if let Some(starting) = self.starting() {
                     starting.waits_for = None;
                     // The same key may have been meant for the question before.
-                    starting.shown = Shown::default();
+                    starting.shown = Shown::after_key();
                     if let Some(sheet) = &mut starting.sheet {
                         sheet.say_fresh(why, instead);
                     }

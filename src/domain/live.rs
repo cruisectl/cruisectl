@@ -65,6 +65,9 @@ pub struct LocalNote {
     pub model: String,
     /// Whether it really runs here. If nobody knows, it doesn't.
     pub is_here: bool,
+    /// Whether Ollama says that it runs in another place, as the warning tells. No agent can
+    /// start with it then.
+    pub is_elsewhere: bool,
     /// Why it isn't good enough for an agent, or can't work at all.
     pub warning: Option<String>,
     /// What helps, if the warning doesn't say it. Several models can have the same.

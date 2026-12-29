@@ -18,7 +18,7 @@ use super::new_story::Yes;
 use super::pasted::Texts;
 use super::posts::PostYes;
 use super::put_aside::AsideWish;
-use super::shown::{Shown, TOO_SOON};
+use super::shown::{FIRST_REPEAT, Shown, TOO_SOON};
 use super::sprints;
 use super::stopping::Unsaved;
 use super::{Leaving, unheard};
@@ -41,9 +41,6 @@ const NO_TEXT: &str = "This needs your OK. Go ahead?";
 pub(super) const SIGNS: usize = 2;
 /// The rows for the title, the word about a key and the keys.
 const FIXED: usize = 3;
-/// A key that is held down on the last row of the text comes again within this time. Some
-/// keyboards wait much longer before the first repeat than between the others.
-const FIRST_REPEAT: SignedDuration = SignedDuration::from_secs(1);
 
 /// What a yes leads to.
 #[derive(Debug, Clone)]

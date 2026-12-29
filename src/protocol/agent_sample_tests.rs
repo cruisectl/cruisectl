@@ -126,6 +126,7 @@ fn offer() -> AgentOffer {
             agent: "opencode".into(),
             model: "ollama/qwen3:8b".into(),
             is_here: true,
+            is_elsewhere: false,
             warning: Some("It keeps too little in mind.".into()),
             advice: Some("Choose another model.".into()),
         }],

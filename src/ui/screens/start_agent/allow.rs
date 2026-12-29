@@ -46,6 +46,19 @@ impl AgentSheet {
         self.question()?.agents.get(place)
     }
 
+    /// Which question stands there: the place of the repo and the one of the agent.
+    pub fn asks_about(&self) -> Option<(usize, usize)> {
+        self.is_asking().then_some((self.repo, self.to_allow))
+    }
+
+    /// Why a yes to this agent would help nothing. The engine doesn't ask Ollama for that.
+    fn why_useless<'a>(&'a self, agent: &'a AgentToAllow) -> Option<&'a str> {
+        let local = self.offer.local(&agent.id, agent.model.as_deref());
+        let away = local.filter(|local| local.is_elsewhere);
+        let away = away.and_then(|local| local.warning.as_deref());
+        agent.why_not.as_deref().or(away)
+    }
+
     /// For the arrows: "none" is one of the choices.
     pub(super) fn choices_to_allow(&self) -> usize {
         self.question().map_or(0, |asked| asked.agents.len() + 1)
@@ -60,7 +73,9 @@ impl AgentSheet {
             self.say_problem(CHOOSE);
             return AgentWish::Nothing;
         };
-        let seen = self.question().filter(|_| agent.why_not.is_none());
+        let seen = self
+            .question()
+            .filter(|_| self.why_useless(agent).is_none());
         seen.map_or(AgentWish::Nothing, |seen| {
             AgentWish::Allow(Box::new(AgentYes {
                 story: self.offer.story.clone(),
@@ -69,6 +84,11 @@ impl AgentSheet {
                 model: agent.model.clone(),
             }))
         })
+    }
+
+    fn can_allow(&self) -> bool {
+        self.candidate()
+            .is_some_and(|agent| self.why_useless(agent).is_none())
     }
 
     /// The settings allow this agent now, so the form goes on with it. What the user wrote and
@@ -142,7 +162,7 @@ impl AgentSheet {
             self.draw_value(frame, &mut top, value, theme, hits);
         }
         frame.render_widget(Paragraph::new(texts), question);
-        if self.candidate().is_some_and(|x| x.why_not.is_none()) {
+        if self.can_allow() {
             let first = Rect {
                 height: question.height.min(1),
                 ..question
@@ -173,8 +193,9 @@ impl AgentSheet {
             at.x += used;
             at.width -= used;
         } else {
-            let can_start = self.candidate().is_some_and(|x| x.why_not.is_none());
-            hints.extend((can_start && !self.is_cut.get()).then(|| with_ctrl('s', "Allow it")));
+            hints.extend(
+                (self.can_allow() && !self.is_cut.get()).then(|| with_ctrl('s', "Allow it")),
+            );
             hints.push(Hint::new("\u{2192}", CHANGE, Target::key(KeyCode::Right)));
             if self.repos() > 1 {
                 hints.push(Hint::new("Tab", "Next", Target::key(KeyCode::Tab)));
@@ -195,7 +216,7 @@ impl AgentSheet {
         let texts = match self.candidate() {
             None => vec![NOTHING_YET.into()],
             // The reason is below.
-            Some(agent) if agent.why_not.is_some() => Vec::new(),
+            Some(agent) if self.why_useless(agent).is_some() => Vec::new(),
             Some(agent) => {
                 let mut texts = self.of_agent(question, agent);
                 let note = self.offer.note(&agent.id, agent.model.as_deref());
@@ -258,7 +279,7 @@ impl AgentSheet {
         // A command for a login is about an agent in another repo.
         let problem = self.problem.as_ref().filter(|x| x.command.is_none());
         let problem = problem.map(|problem| &*problem.why);
-        let why = problem.or_else(|| self.candidate()?.why_not.as_deref());
+        let why = problem.or_else(|| self.why_useless(self.candidate()?));
         let why = clean_lines(why.unwrap_or_default());
         let rows = why.lines().flat_map(|line| wrap(line, columns));
         rows.map(Line::raw).collect()

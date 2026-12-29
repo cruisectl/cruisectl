@@ -17,6 +17,7 @@ use super::support::*;
 const PAY: &str = "shop/billing-api";
 const WEB: &str = "shop/web-shop";
 const NONE_YET: &str = "none may see this repo yet";
+const TOO_SOON: &str = "That key came too soon. Press Ctrl+s again.";
 const NOTHING_CHANGED: &str = "Nothing was changed, because";
 
 fn to_allow(id: &str, name: &str) -> AgentToAllow {
@@ -115,6 +116,10 @@ fn open() -> AgentOffer {
     open
 }
 
+fn ctrl_s() -> KeyEvent {
+    KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL)
+}
+
 #[test]
 fn no_answer_is_chosen_beforehand() {
     let mut ui = with_form(only_closed());
@@ -208,20 +213,99 @@ fn a_second_press_does_not_start_the_agent_unseen() {
     answer(&mut ui, ask, AgentAnswer::Offer(Box::new(open())));
     let later = now() + Duration::from_secs(10);
     ui.buffer_at(later);
-    let event = KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL);
     let soon = later + Duration::from_millis(100);
-    assert_eq!(ui.app.on_key(event, soon), []);
-    starts(&ui.app.on_key(event, later + Duration::from_secs(1)));
+    assert_eq!(ui.app.on_key(ctrl_s(), soon), []);
+    says(&ui, TOO_SOON);
+    starts(&ui.app.on_key(ctrl_s(), later + Duration::from_secs(1)));
+}
+
+/// Some keyboards wait almost a second before they repeat a key.
+#[test]
+fn one_long_press_never_allows_and_starts() {
+    let other_question = || {
+        let mut now = only_closed();
+        now.repos[0].agents = open().repos[0].agents.clone();
+        AgentAnswer::Changed(Box::new(now))
+    };
+    for first_repeat in [0, 250, 500, 900] {
+        for answered in [AgentAnswer::Offer(Box::new(open())), other_question()] {
+            let mut ui = at_claude(only_closed());
+            let (ask, _) = allows(&ui.ctrl('s'));
+            answer(&mut ui, ask, answered);
+            let later = now() + Duration::from_secs(10);
+            ui.buffer_at(later);
+            for at in (first_repeat..5_000).step_by(33) {
+                let at = later + Duration::from_millis(at);
+                assert_eq!(ui.app.on_key(ctrl_s(), at), [], "{first_repeat} {at}");
+                ui.buffer_at(at);
+            }
+            // They let go of it.
+            starts(&ui.app.on_key(ctrl_s(), later + Duration::from_secs(6)));
+        }
+    }
 }
 
 #[test]
 fn a_yes_right_after_the_form_came_up_does_not_count() {
     let mut ui = at_claude(only_closed());
     ui.buffer();
-    let event = KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL);
     let soon = now() + Duration::from_millis(100);
-    assert_eq!(ui.app.on_key(event, soon), []);
+    assert_eq!(ui.app.on_key(ctrl_s(), soon), []);
+    says(&ui, TOO_SOON);
     allows(&ui.ctrl('s'));
+}
+
+/// The arrow and the yes can come at once, before anything is drawn.
+#[test]
+fn a_yes_only_counts_for_a_question_that_was_on_the_screen() {
+    let mut both = closed();
+    both.repos[1].agents.clear();
+    both.to_allow.push(question(WEB));
+    let to_agent = |ui: &mut Ui| {
+        ui.click(NONE_YET);
+        ui.blind_key(KeyCode::Right);
+    };
+    // The cursor stays at the repo, and the other one has the same choices.
+    let to_repo = |ui: &mut Ui| {
+        ui.blind_key(KeyCode::Right);
+        ui.blind_key(KeyCode::Tab);
+        ui.blind_key(KeyCode::Right);
+    };
+    let by_mouse = |ui: &mut Ui| {
+        ui.click(NONE_YET);
+    };
+    let ways: [&dyn Fn(&mut Ui); 3] = [&to_agent, &to_repo, &by_mouse];
+    for (at, choose) in ways.into_iter().enumerate() {
+        let mut ui = with_form(both.clone());
+        ui.buffer();
+        choose(&mut ui);
+        let later = now() + Duration::from_secs(10);
+        assert_eq!(ui.app.on_key(ctrl_s(), later), [], "{at}: not seen");
+        ui.buffer_at(later);
+        let soon = later + Duration::from_millis(300);
+        assert_eq!(ui.app.on_key(ctrl_s(), soon), [], "{at}: not read");
+        allows(&ui.app.on_key(ctrl_s(), later + Duration::from_secs(1)));
+    }
+}
+
+/// Nobody has to wait between two agents.
+#[test]
+fn the_arrows_can_be_pressed_as_fast_as_the_user_likes() {
+    let mut ui = with_form(only_closed());
+    ui.buffer();
+    ui.blind_key(KeyCode::Right);
+    ui.blind_key(KeyCode::Right);
+    says(&ui, "Codex (2 of 3)");
+}
+
+/// The words for the agent aren't on the screen then.
+#[test]
+fn the_editor_does_not_open_at_the_question() {
+    let mut ui = at_claude(only_closed());
+    for key in ['e', 'f', 'y'] {
+        assert_eq!(ui.ctrl(key), [], "{key}");
+    }
+    says(&ui, "May Claude Code see the code of shop/billing-api?");
 }
 
 #[test]
@@ -424,6 +508,7 @@ fn a_model_on_this_computer_is_named_as_one() {
         agent: "opencode".into(),
         model: model.into(),
         is_here: true,
+        is_elsewhere: false,
         warning: Some("It is weak.".into()),
         advice: Some("Take a larger one.".into()),
     };
@@ -447,6 +532,35 @@ fn a_model_on_this_computer_is_named_as_one() {
     says_not(&ui, "sends none of that");
     says(&ui, "Nobody can say where its model runs");
     says(&ui, "Ollama doesn't answer.");
+    allows(&ui.ctrl('s'));
+}
+
+/// The agent wouldn't start with it.
+#[test]
+fn a_model_of_ollama_on_the_internet_can_not_be_allowed() {
+    let model = "ollama/gpt-oss:120b-cloud";
+    let mut offer = only_closed();
+    offer.to_allow[0].agents[0] = AgentToAllow {
+        model: Some(model.into()),
+        ..to_allow("opencode", "OpenCode")
+    };
+    offer.notes.push(note("opencode", Some(model), None));
+    let why = "gpt-oss:120b-cloud runs at ollama.com and not on this computer.";
+    offer.local = vec![LocalNote {
+        agent: "opencode".into(),
+        model: model.into(),
+        is_here: false,
+        is_elsewhere: true,
+        warning: Some(why.into()),
+        advice: None,
+    }];
+    let mut ui = with_form(offer);
+    ui.click(NONE_YET);
+    says(&ui, why);
+    says_not(&ui, "Nobody can say");
+    says_not(&ui, "May OpenCode see");
+    assert!(!ui.shows("Allow it"), "{}", ui.text());
+    assert_eq!(ui.ctrl('s'), []);
 }
 
 /// The settings can change although the form is gone.
@@ -466,6 +580,13 @@ fn after_the_form_is_closed_the_user_still_hears_what_became_of_the_yes() {
     let ui = ended(Some(AgentAnswer::Offer(Box::new(open()))));
     says(&ui, "Claude Code may see shop/billing-api now.");
     let ui = ended(Some(AgentAnswer::Changed(Box::new(only_closed()))));
+    says(&ui, "Claude Code may not see shop/billing-api yet, because");
+    // Another window has allowed one meanwhile, the same or another one.
+    let ui = ended(Some(AgentAnswer::Changed(Box::new(open()))));
+    says(&ui, "Claude Code may see shop/billing-api now.");
+    let mut other = open();
+    other.repos[0].agents = vec![agent("codex", "Codex", None)];
+    let ui = ended(Some(AgentAnswer::Changed(Box::new(other))));
     says(&ui, "Claude Code may not see shop/billing-api yet, because");
     let ui = ended(Some(AgentAnswer::Failed("The disk is full.".into())));
     says(&ui, "The disk is full.");

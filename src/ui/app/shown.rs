@@ -9,37 +9,78 @@ pub(super) const TOO_SOON: SignedDuration = SignedDuration::from_millis(400);
 /// Nothing waits longer than this between the terminal and here. A time from
 /// before that means that the clock was set back.
 const LONGEST_WAIT: SignedDuration = SignedDuration::from_secs(10);
+/// A key that is held down comes again within this time. Some keyboards wait much longer
+/// before the first repeat than between the others.
+pub(super) const FIRST_REPEAT: SignedDuration = SignedDuration::from_secs(1);
 
 #[derive(Debug, Default)]
-pub(super) struct Shown(Cell<Option<Timestamp>>);
+pub(super) struct Shown {
+    since: Cell<Option<Timestamp>>,
+    /// Whether it came after a key that means something here too.
+    is_after_key: bool,
+    /// Until then, that key may still be held down.
+    rests_until: Cell<Option<Timestamp>>,
+}
 
 impl Shown {
+    /// For what comes after a key that means something there too. The user may still hold it
+    /// down.
+    pub fn after_key() -> Self {
+        Self {
+            is_after_key: true,
+            ..Self::default()
+        }
+    }
+
     pub fn note(&self, now: Timestamp) {
-        self.0.set(self.0.get().or(Some(now)));
+        if self.was_drawn() {
+            return;
+        }
+        self.since.set(Some(now));
+        self.rests_until
+            .set(self.is_after_key.then(|| now + FIRST_REPEAT));
     }
 
     /// Something else was on the screen, or this was in another place.
     pub fn forget(&self) {
-        self.0.take();
+        self.since.take();
     }
 
     /// Waits again from this key on, because it was still meant for something else.
     pub fn wait_again(&self, now: Timestamp) {
-        if self.0.get().is_some_and(|since| since < now) {
-            self.0.set(Some(now));
+        if self.since.get().is_some_and(|since| since < now) {
+            self.since.set(Some(now));
         }
     }
 
+    /// The user pressed the key again before it counts. A key that is held down never counts
+    /// that way.
+    pub fn on_early_key(&self, now: Timestamp) {
+        if self.is_resting(now) {
+            let until = self.rests_until.get().max(Some(now + TOO_SOON));
+            self.rests_until.set(until);
+        } else {
+            self.wait_again(now);
+        }
+    }
+
+    fn is_resting(&self, now: Timestamp) -> bool {
+        let rest = self.rests_until.get().map(|end| end.duration_since(now));
+        // More than that is left only if the clock was set back.
+        rest.is_some_and(|rest| rest.is_positive() && rest <= FIRST_REPEAT)
+    }
+
     pub fn was_drawn(&self) -> bool {
-        self.0.get().is_some()
+        self.since.get().is_some()
     }
 
     /// Whether a key can be an answer to it.
     pub fn takes_answers(&self, now: Timestamp) -> bool {
-        self.0.get().is_some_and(|since| {
+        let is_there = self.since.get().is_some_and(|since| {
             !was_before(now, since)
                 && !(SignedDuration::ZERO..TOO_SOON).contains(&now.duration_since(since))
-        })
+        });
+        is_there && !self.is_resting(now)
     }
 }
 
