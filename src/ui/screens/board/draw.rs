@@ -49,11 +49,25 @@ pub(super) struct Scroll {
     /// row that the cursor went to so that it stays in view.
     is_turned: Cell<bool>,
     dragged: Cell<Option<usize>>,
+    /// Whether the next frame puts the card with the cursor in the middle.
+    centers: Cell<bool>,
 }
 
 impl Scroll {
-    pub fn half_page(&self) -> usize {
-        (self.page.get() / 2).max(1)
+    /// The cards of a page and of half a page. One of them stays in view.
+    pub fn pages(&self) -> (usize, usize) {
+        let page = self.page.get();
+        (page.saturating_sub(1).max(1), (page / 2).max(1))
+    }
+
+    /// Whether the column with the cursor had room for all of its cards.
+    pub fn shows_all(&self, board: &Board, column: usize) -> bool {
+        let column = board.columns.get(column);
+        column.is_none_or(|column| column.cards.len() <= self.page.get())
+    }
+
+    pub fn center(&self) {
+        self.centers.set(true);
     }
 
     /// Scrolls by one card with the next frame.
@@ -334,7 +348,12 @@ impl Painter<'_> {
         };
         let size = |index| card(index).len();
         let height = usize::from(area.height);
-        let first = self.scroll.first_card(index);
+        let mut first = self.scroll.first_card(index);
+        if let Some(row) = row
+            && self.scroll.centers.take()
+        {
+            first = first_around(row, size, height);
+        }
         let all = window(count, size, CARD_GAP, height, 0, None);
         let visible = if all.len() == count {
             all
@@ -423,6 +442,18 @@ impl Painter<'_> {
             frame.render_widget(styled(text, dim), row);
         }
     }
+}
+
+/// The first card to show for this one to be in the middle.
+fn first_around(row: usize, size: impl Fn(usize) -> usize, height: usize) -> usize {
+    let mut above = height.saturating_sub(size(row)) / 2;
+    let fitting = (0..row).rev().take_while(|index| {
+        let needed = size(*index) + CARD_GAP;
+        let fits = needed <= above;
+        above = above.saturating_sub(needed);
+        fits
+    });
+    row - fitting.count()
 }
 
 fn on_card(key: &StoryKey) -> Target {

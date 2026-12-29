@@ -403,6 +403,10 @@ impl Detail {
                 let rows = matches();
                 rows.iter().rfind(|row| **row < at).or(rows.last()).copied()
             }
+            _ if pager.has_nothing_for(cmd, &doc) => {
+                self.notice = words::notice(cmd, false);
+                return;
+            }
             _ => return pager.on_cmd(cmd, &doc),
         };
         match target {

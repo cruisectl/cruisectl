@@ -76,6 +76,29 @@ fn changed() -> Ui {
     ui
 }
 
+#[test]
+fn a_long_text_has_the_same_moves_as_every_page() {
+    let mut ui = with_text();
+    ui.keys("e");
+    let part: String = (1..=20).map(|line| format!("- Line {line}\n")).collect();
+    let long = format!("Morning:\n\n{part}\nEvening:\n\n{part}");
+    ui.app.on_edited_text(edited(&long));
+    let top = ui.text();
+    for (there, back) in [("fd", "bu"), ("ey", ""), ("ee", "yy")] {
+        for key in there.chars().chain(back.chars()) {
+            let before = ui.text();
+            ui.ctrl(key);
+            assert_ne!(ui.text(), before, "{key}");
+        }
+    }
+    ui.keys("gg");
+    assert_eq!(ui.text(), top);
+    ui.keys("}");
+    assert_ne!(ui.text(), top);
+    ui.keys("{");
+    assert_eq!(ui.text(), top);
+}
+
 fn needs_yes() -> (AiTarget, StoryAnswer) {
     let target = AiTarget {
         program: "claude".into(),

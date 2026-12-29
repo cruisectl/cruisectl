@@ -402,8 +402,12 @@ impl Ui {
     }
 
     pub fn ctrl(&mut self, c: char) -> Vec<Effect> {
+        self.ctrl_key(KeyCode::Char(c))
+    }
+
+    pub fn ctrl_key(&mut self, code: KeyCode) -> Vec<Effect> {
         self.buffer();
-        let event = KeyEvent::new(KeyCode::Char(c), KeyModifiers::CONTROL);
+        let event = KeyEvent::new(code, KeyModifiers::CONTROL);
         self.press(event, Duration::from_secs(1))
     }
 

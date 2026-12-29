@@ -143,7 +143,7 @@ fn the_named_key_is_your_own() {
         ui.bottom()
     };
 
-    assert_eq!(own(&["z"]), " Use z for the pane to the right.");
+    assert_eq!(own(&["X"]), " Use X for the pane to the right.");
     assert_eq!(own(&[]), " This key has no use here.");
 }
 
@@ -183,6 +183,8 @@ fn press(ui: &mut Ui, keys: &str) -> usize {
     let mut effects = 0;
     for key in keys.split(' ') {
         effects += match key.strip_prefix("Ctrl+") {
+            Some("Down") => ui.ctrl_key(KeyCode::Down).len(),
+            Some("Up") => ui.ctrl_key(KeyCode::Up).len(),
             Some(c) => ui.ctrl(c.chars().next().expect("a letter")).len(),
             None => match key {
                 "Tab" => ui.key(TAB).len(),

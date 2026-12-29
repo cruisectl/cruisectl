@@ -9,6 +9,7 @@ use super::past::{Line, Past};
 use crate::protocol::HISTORY_PAGE;
 use crate::terminal::{Page, Size, View};
 use crate::ui::Cmd;
+use crate::ui::blocks::{paragraph_end, paragraph_start};
 
 /// A place in the text. Its order is that of the text.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
@@ -228,16 +229,39 @@ impl Reader {
         let Place { line, column } = self.cursor;
         let to = |line, column| Place { line, column };
         let half = usize::from(self.size.rows / 2).max(1);
+        // Two lines stay in view, as in Vim.
+        let page = usize::from(self.size.rows.saturating_sub(2)).max(1);
         match cmd {
             Cmd::MoveDown => self.go_to(to(line + 1, column)),
             Cmd::MoveUp => self.go_to(to(line.saturating_sub(1), column)),
             Cmd::MoveLeft => self.go_to(to(line, column.saturating_sub(1))),
             Cmd::MoveRight => self.go_to(to(line, self.after(self.cursor))),
-            Cmd::HalfDown | Cmd::HalfUp => {
-                let half = half.cast_signed();
-                let lines = if cmd == Cmd::HalfDown { half } else { -half };
+            Cmd::HalfDown | Cmd::HalfUp | Cmd::PageDown | Cmd::PageUp => {
+                let lines = match cmd {
+                    Cmd::HalfDown => half.cast_signed(),
+                    Cmd::HalfUp => -half.cast_signed(),
+                    Cmd::PageDown => page.cast_signed(),
+                    _ => -page.cast_signed(),
+                };
                 self.scroll(lines);
                 self.go_to(to(line.saturating_add_signed(lines), column));
+            }
+            Cmd::ScrollDown => self.scroll(1),
+            Cmd::ScrollUp => self.scroll(-1),
+            Cmd::Center => {
+                let above = usize::from(self.size.rows / 2);
+                self.top = line.saturating_sub(above).min(self.last_top());
+            }
+            Cmd::NextBlock => {
+                let last = self.past.lines().len().saturating_sub(1);
+                let end = paragraph_end(|line| self.is_empty(line), line, last);
+                // Without an empty line behind it, the paragraph has all of its last line.
+                let column = if self.is_empty(end) { 0 } else { u16::MAX };
+                self.go_to(to(end, column));
+            }
+            Cmd::PreviousBlock => {
+                let start = paragraph_start(|line| self.is_empty(line), line);
+                self.go_to(to(start, 0));
             }
             Cmd::Top => {
                 self.goal = Some(Goal::Top);
@@ -254,6 +278,11 @@ impl Reader {
             _ => return Did::Nothing,
         }
         Did::Moved
+    }
+
+    fn is_empty(&self, number: usize) -> bool {
+        let line = self.line(number);
+        line.is_none_or(|line| line.row.text().trim().is_empty())
     }
 
     /// The column behind the character at the place.

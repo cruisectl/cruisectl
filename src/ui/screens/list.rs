@@ -6,6 +6,7 @@ use std::ops::Range;
 use super::words::{CLEAR_FILTER, CLEAR_SELECTION, not_connected};
 use crate::domain::Snapshot;
 use crate::ui::Cmd;
+use crate::ui::blocks::{next_start, previous_start};
 use crate::ui::hits::Spot;
 use crate::ui::text::clean;
 
@@ -60,6 +61,12 @@ pub struct ListState<Id> {
     is_held: Cell<bool>,
     /// Lines that the wheel wants to scroll with the next frame.
     wheel: Cell<isize>,
+    /// Whether the last frame had room for all rows.
+    fits: Cell<bool>,
+    /// Whether the next frame puts the row under the cursor in the middle.
+    centers: Cell<bool>,
+    /// The first shown item of each group, from the last frame.
+    groups: RefCell<Vec<Id>>,
 }
 
 struct Place<Id> {
@@ -90,6 +97,9 @@ impl<Id: Clone + PartialEq> ListState<Id> {
             most_inside: Cell::new(0),
             is_held: Cell::new(false),
             wheel: Cell::new(0),
+            fits: Cell::new(false),
+            centers: Cell::new(false),
+            groups: RefCell::new(Vec::new()),
         }
     }
 
@@ -224,12 +234,20 @@ impl<Id: Clone + PartialEq> ListState<Id> {
         self.move_by(isize::MAX);
     }
 
-    /// Goes half a page down, or up if `direction` is -1. An item too tall for
-    /// the screen is scrolled to its end first.
+    /// Goes half a page down, or up if `direction` is -1.
     pub fn half_page(&mut self, direction: isize) {
+        self.go_through(direction, self.height.get() / 2);
+    }
+
+    /// Goes a page down or up. Two rows stay in view, as in Vim.
+    fn page(&mut self, direction: isize) {
+        self.go_through(direction, self.height.get().saturating_sub(2));
+    }
+
+    /// Goes by so many rows. An item too tall for the screen is scrolled to its end first.
+    fn go_through(&mut self, direction: isize, rows: usize) {
         self.is_held.set(false);
-        let half = isize::try_from(self.height.get() / 2).unwrap_or(1).max(1);
-        let steps = direction * half;
+        let steps = direction * isize::try_from(rows).unwrap_or(1).max(1);
         let inside = self.inside.get();
         let target = inside.saturating_add_signed(steps);
         let target = target.min(self.most_inside.get());
@@ -240,6 +258,30 @@ impl<Id: Clone + PartialEq> ListState<Id> {
         // Who reads on in the newest item does not want to lose it to a newer one.
         let place = self.place.get_mut();
         place.is_first = target == 0 && place.index() == Some(0);
+    }
+
+    /// Tells where the groups begin, in the order of the list.
+    pub fn set_groups(&self, starts: Vec<Id>) {
+        self.groups.replace(starts);
+    }
+
+    /// Goes to the first item of the next group, or of this one or the one before.
+    fn go_to_group(&mut self, is_next: bool) {
+        let place = self.place.borrow();
+        let Some(index) = place.index() else {
+            return;
+        };
+        let groups = self.groups.borrow();
+        let starts = groups.iter();
+        let starts = starts.filter_map(|id| place.shown.iter().position(|shown| shown == id));
+        let starts: Vec<usize> = starts.collect();
+        let target = if is_next {
+            next_start(&starts, index, place.shown.len() - 1)
+        } else {
+            previous_start(&starts, index)
+        };
+        drop((place, groups));
+        self.move_by(target.cast_signed() - index.cast_signed());
     }
 
     pub fn filter(&self) -> &str {
@@ -318,7 +360,8 @@ impl<Id: Clone + PartialEq> ListState<Id> {
     }
 
     /// Runs the commands that every list has. `false` means that this was not
-    /// one of them, that there was nothing for `Back` to clear, or no match.
+    /// one of them, that there was nothing for `Back` to clear, no match, or nothing
+    /// to scroll.
     pub fn on_cmd(&mut self, cmd: Cmd) -> bool {
         match cmd {
             Cmd::MoveDown => self.move_by(1),
@@ -330,6 +373,14 @@ impl<Id: Clone + PartialEq> ListState<Id> {
             Cmd::Bottom => self.bottom(),
             Cmd::HalfDown => self.half_page(1),
             Cmd::HalfUp => self.half_page(-1),
+            Cmd::PageDown => self.page(1),
+            Cmd::PageUp => self.page(-1),
+            Cmd::ScrollDown | Cmd::ScrollUp | Cmd::Center if self.fits.get() => return false,
+            Cmd::ScrollDown => self.turn_wheel(1),
+            Cmd::ScrollUp => self.turn_wheel(-1),
+            Cmd::NextBlock => self.go_to_group(true),
+            Cmd::PreviousBlock => self.go_to_group(false),
+            Cmd::Center => self.centers.set(true),
             Cmd::Back if !self.selected().is_empty() => self.clear_selection(),
             Cmd::Back if !self.filter.is_empty() => self.set_filter(""),
             _ => return false,
@@ -350,6 +401,11 @@ impl<Id: Clone + PartialEq> ListState<Id> {
         height: usize,
     ) -> usize {
         let last = total.saturating_sub(height);
+        self.fits.set(last == 0);
+        if self.centers.take() {
+            let above = height.saturating_sub(cursor.len()) / 2;
+            self.hold(cursor.start.saturating_sub(above));
+        }
         let held = self.offset.get().min(last);
         if self.is_held.get() && held <= cursor.start && cursor.end <= held + height {
             self.inside.set(0);

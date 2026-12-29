@@ -131,8 +131,11 @@ fn press(ui: &mut Ui, shown: &str) -> Vec<Effect> {
     let parts = shown.split_inclusive(|c| c == ' ' && !is_command);
     let events = parts.map(str::trim_end).flat_map(|part| {
         if let Some(letter) = part.strip_prefix("Ctrl+") {
-            let letter = letter.chars().next().expect("a letter");
-            let code = KeyCode::Char(letter);
+            let code = match letter {
+                "Down" => KeyCode::Down,
+                "Up" => KeyCode::Up,
+                _ => KeyCode::Char(letter.chars().next().expect("a letter")),
+            };
             return vec![KeyEvent::new(code, KeyModifiers::CONTROL)];
         }
         let letters = || part.chars().map(KeyCode::Char).map(KeyEvent::from);

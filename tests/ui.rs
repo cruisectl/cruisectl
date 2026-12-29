@@ -122,6 +122,7 @@ mod ui {
     mod rows;
     mod runs;
     mod said_in_code;
+    mod same_moves;
     mod sending;
     mod sending_notes;
     mod sending_work;

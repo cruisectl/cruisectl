@@ -18,6 +18,43 @@ fn a_column_scrolls_and_counts_what_is_hidden() {
     assert!(!ui.shows("below"));
 }
 
+/// The last card of a page stays in view as the first of the next one.
+#[test]
+fn a_page_is_as_long_as_the_column() {
+    let mut ui = Ui::showing(tall_sprint(30), SMALL);
+    ui.ctrl('f');
+    assert_eq!(ui.card().as_deref(), Some("PAY-9"), "{}", ui.text());
+    ui.ctrl('b');
+    assert_eq!(ui.card().as_deref(), Some("PAY-1"));
+}
+
+#[test]
+fn a_column_scrolls_by_a_card_and_takes_the_cursor_along_only_at_its_edge() {
+    let mut ui = Ui::showing(tall_sprint(30), SMALL);
+    ui.keys("j");
+    ui.ctrl('e');
+    assert!(ui.shows("↑ 1 above "), "{}", ui.text());
+    assert_eq!(ui.card().as_deref(), Some("PAY-2"));
+    ui.ctrl('e');
+    assert_eq!(ui.card().as_deref(), Some("PAY-3"));
+    ui.ctrl('y');
+    assert!(ui.shows("↑ 1 above "), "{}", ui.text());
+    assert_eq!(ui.card().as_deref(), Some("PAY-3"));
+}
+
+#[test]
+fn the_card_of_the_cursor_goes_to_the_middle_of_its_column() {
+    let mut ui = Ui::showing(tall_sprint(30), SMALL);
+    ui.keys("14jzz");
+    assert_eq!(ui.card().as_deref(), Some("PAY-15"));
+    assert!(ui.shows("↑ 10 above "), "{}", ui.text());
+    // There is nothing before the first card.
+    ui.keys("ggjzz");
+    assert!(!ui.shows("above"), "{}", ui.text());
+    ui.keys("Gzz");
+    assert!(!ui.shows("below"), "{}", ui.text());
+}
+
 #[test]
 fn a_column_keeps_its_place_when_the_cursor_leaves_it() {
     let mut ui = Ui::showing(tall_sprint(30), LARGE);

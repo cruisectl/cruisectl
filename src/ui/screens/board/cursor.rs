@@ -61,7 +61,12 @@ impl Cursor {
 
     /// The cursor after a command, or `None` if the command does not move it.
     /// The cursor has to be settled.
-    pub fn moved(&self, cmd: Cmd, board: &Board, half_page: usize) -> Option<Self> {
+    pub fn moved(
+        &self,
+        cmd: Cmd,
+        board: &Board,
+        (page, half_page): (usize, usize),
+    ) -> Option<Self> {
         let down = |rows| self.in_row(board, self.row.saturating_add(rows));
         let up = |rows| self.in_row(board, self.row.saturating_sub(rows));
         let moved = match cmd {
@@ -71,11 +76,34 @@ impl Cursor {
             Cmd::MoveUp => up(1),
             Cmd::HalfDown => down(half_page),
             Cmd::HalfUp => up(half_page),
+            Cmd::PageDown => down(page),
+            Cmd::PageUp => up(page),
+            Cmd::NextBlock => self.in_next_column(board),
+            Cmd::PreviousBlock if self.row > 0 => self.at(board, self.column, 0, 0),
+            Cmd::PreviousBlock => self.in_column_before(board),
             Cmd::Top => up(usize::MAX),
             Cmd::Bottom => down(usize::MAX),
             _ => return None,
         };
         Some(moved)
+    }
+
+    /// On the first card of the next column that has some, or else on the last card.
+    fn in_next_column(&self, board: &Board) -> Self {
+        let mut columns = board.columns.iter().enumerate().skip(self.column + 1);
+        match columns.find(|(_, column)| !column.cards.is_empty()) {
+            Some((column, _)) => self.at(board, column, 0, 0),
+            None => self.in_row(board, usize::MAX),
+        }
+    }
+
+    /// On the first card of the column before that has some, if there is one.
+    fn in_column_before(&self, board: &Board) -> Self {
+        let mut columns = board.columns.iter().enumerate().take(self.column);
+        match columns.rfind(|(_, column)| !column.cards.is_empty()) {
+            Some((column, _)) => self.at(board, column, 0, 0),
+            None => self.clone(),
+        }
     }
 
     /// The cursor on the next or previous card, whatever its column. The filter

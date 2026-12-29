@@ -78,6 +78,56 @@ fn half_a_page_goes_by_the_visible_rows() {
     assert_eq!(list.current(), Some("b"), "at least one row");
 }
 
+/// Two rows stay in view, so that the eye finds its place again.
+#[test]
+fn a_page_leaves_two_rows_in_view() {
+    let mut list = list_of(&["a", "b", "c", "d", "e", "f", "g", "h"]);
+    list.scroll(0..1, 0..1, 8, 6);
+
+    assert!(list.on_cmd(Cmd::PageDown));
+    assert_eq!(list.current(), Some("e"));
+    assert!(list.on_cmd(Cmd::PageUp));
+    assert_eq!(list.current(), Some("a"));
+
+    list.scroll(0..1, 0..1, 8, 2);
+    list.on_cmd(Cmd::PageDown);
+    assert_eq!(list.current(), Some("b"), "at least one row");
+}
+
+#[test]
+fn the_next_group_begins_with_its_first_item() {
+    let mut list = list_of(&["a", "b", "c", "d", "e", "f"]);
+    list.set_groups(vec!["a", "c", "e"]);
+
+    let mut after = |cmd| {
+        assert!(list.on_cmd(cmd), "{cmd:?}");
+        list.current()
+    };
+    assert_eq!(after(Cmd::NextBlock), Some("c"));
+    after(Cmd::MoveDown);
+    assert_eq!(after(Cmd::PreviousBlock), Some("c"), "its own group first");
+    assert_eq!(after(Cmd::PreviousBlock), Some("a"));
+    assert_eq!(after(Cmd::PreviousBlock), Some("a"));
+    after(Cmd::NextBlock);
+    assert_eq!(after(Cmd::NextBlock), Some("e"));
+    assert_eq!(after(Cmd::NextBlock), Some("f"), "the end");
+}
+
+#[test]
+fn the_row_of_the_cursor_goes_to_the_middle_as_far_as_the_list_goes() {
+    let mut list = list_of(&["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"]);
+    let mut center = |row: usize| {
+        assert!(list.on_cmd(Cmd::Center));
+        list.scroll(row..row + 1, row..row + 1, 10, 5)
+    };
+
+    assert_eq!(center(5), 3);
+    assert_eq!(center(1), 0);
+    assert_eq!(center(9), 5);
+    // It stays there with the next frame.
+    assert_eq!(list.scroll(7..8, 7..8, 10, 5), 5);
+}
+
 #[test]
 fn the_cursor_stays_on_its_item_when_others_come_first() {
     let mut list = list_of(&["a", "b", "c"]);

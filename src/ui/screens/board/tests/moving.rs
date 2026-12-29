@@ -50,6 +50,36 @@ fn left_and_right_keep_the_row_where_possible() {
     assert_eq!(ui.card().as_deref(), Some("PAY-3"));
 }
 
+/// The columns are the groups of the board.
+#[test]
+fn braces_go_to_the_first_card_of_a_column() {
+    let mut ui = Ui::showing(three_columns(), LARGE);
+    let mut after = |keys| {
+        ui.keys(keys);
+        ui.card()
+    };
+    assert_eq!(after("j}").as_deref(), Some("PAY-4"));
+    assert_eq!(after("}").as_deref(), Some("PAY-5"));
+    assert_eq!(after("}").as_deref(), Some("PAY-7"), "the end");
+    assert_eq!(after("{").as_deref(), Some("PAY-5"), "its own column first");
+    assert_eq!(after("{{").as_deref(), Some("PAY-1"));
+}
+
+#[test]
+fn braces_pass_over_columns_without_cards() {
+    let cards = [("PAY-1", "A"), ("PAY-2", "C")];
+    let mut ui = Ui::showing(sprint(&["A", "B", "C"], &cards), LARGE);
+    ui.keys("}");
+    assert_eq!(ui.card().as_deref(), Some("PAY-2"));
+    // From an empty column too.
+    ui.keys("h");
+    assert_eq!(ui.column(), "B 0");
+    ui.keys("}");
+    assert_eq!(ui.card().as_deref(), Some("PAY-2"));
+    ui.keys("h{");
+    assert_eq!(ui.card().as_deref(), Some("PAY-1"));
+}
+
 #[test]
 fn the_row_is_remembered_across_an_empty_column() {
     let cards = [

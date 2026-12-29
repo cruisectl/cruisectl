@@ -146,12 +146,12 @@ fn half_a_sequence_does_not_survive_a_small_window() {
 
 #[test]
 fn a_small_window_can_be_quit_with_your_own_keys() {
-    let own = BTreeMap::from([("command".to_string(), vec!["z z".to_string()])]);
+    let own = BTreeMap::from([("command".to_string(), vec!["X X".to_string()])]);
     let keymap = KeyMap::with(&own).expect("valid keys");
     let mut ui = Ui::with(App::with_screens(keymap, probe_pages()));
     ui.size = (40, 10);
 
-    assert_eq!(ui.command("zzq"), [Effect::Quit]);
+    assert_eq!(ui.command("XXq"), [Effect::Quit]);
 }
 
 #[test]

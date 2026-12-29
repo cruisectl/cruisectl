@@ -86,11 +86,18 @@ impl Screen for BoardScreen {
             Cmd::CardLeft | Cmd::CardRight | Cmd::Status => {
                 self.notice = refused.or_else(|| Some(stuck(cmd, &cursor, &board).into()));
             }
+            Cmd::ScrollDown | Cmd::ScrollUp | Cmd::Center
+                if self.scroll.shows_all(&board, cursor.column) =>
+            {
+                self.notice = notice(cmd, false);
+            }
+            Cmd::ScrollDown => self.scroll.turn_wheel(cursor.column, 1, true),
+            Cmd::ScrollUp => self.scroll.turn_wheel(cursor.column, -1, true),
+            Cmd::Center => self.scroll.center(),
             _ => {
-                let half_page = self.scroll.half_page();
                 let is_filtered = !self.filter.is_empty();
                 let moved = cursor
-                    .moved(cmd, &board, half_page)
+                    .moved(cmd, &board, self.scroll.pages())
                     .or_else(|| is_filtered.then(|| cursor.to_match(cmd, &board)).flatten());
                 let is_hidden = self.instead_of(&board, snapshot).is_some();
                 match moved {

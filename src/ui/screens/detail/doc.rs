@@ -10,6 +10,7 @@ use unicode_segmentation::UnicodeSegmentation;
 use super::shorten::{Long, fit_line, fit_with};
 use crate::domain::{BAR, StoryKey, ThreadId, quoted};
 use crate::ui::Cmd;
+use crate::ui::blocks::{next_start, paragraph_end, paragraph_start, previous_start};
 use crate::ui::hits::RowId;
 use crate::ui::text::{clean, pad, width, wrap, wrap_quoted};
 use crate::ui::theme::{Theme, Tone};
@@ -368,6 +369,42 @@ impl Doc {
         let start = self.starts.get(part).copied();
         // The end can be gone, see `trim_end`.
         start.filter(|start| *start < self.rows.len())
+    }
+
+    /// Where each file of a change begins.
+    fn files(&self) -> Vec<usize> {
+        let mut last = None;
+        let rows = self.rows.iter().enumerate();
+        let starts = rows.filter(|(_, row)| match row.about {
+            Some(About::File(file)) if last != Some(file) => {
+                last = Some(file);
+                true
+            }
+            _ => false,
+        });
+        starts.map(|(index, _)| index).collect()
+    }
+
+    fn is_empty_row(&self, index: usize) -> bool {
+        let row = self.rows.get(index);
+        row.is_none_or(|row| row.line.width() == 0)
+    }
+
+    /// The next file, or the end of the paragraph where there are no files.
+    pub fn next_block(&self, at: usize) -> usize {
+        let last = self.rows.len().saturating_sub(1);
+        match &self.files()[..] {
+            [] => paragraph_end(|row| self.is_empty_row(row), at, last),
+            files => next_start(files, at, last),
+        }
+    }
+
+    /// The start of this file or the one before, or else that of the paragraph.
+    pub fn previous_block(&self, at: usize) -> usize {
+        match &self.files()[..] {
+            [] => paragraph_start(|row| self.is_empty_row(row), at),
+            files => previous_start(files, at),
+        }
     }
 
     /// Describes the row so that a click finds the same one in newer data.

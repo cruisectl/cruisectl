@@ -97,20 +97,40 @@ impl Pager {
         })
     }
 
+    /// Whether the command would scroll a text that is in view as a whole.
+    pub fn has_nothing_for(&self, cmd: Cmd, doc: &Doc) -> bool {
+        let only_scrolls = matches!(cmd, Cmd::ScrollDown | Cmd::ScrollUp | Cmd::Center);
+        only_scrolls && doc.rows.len() <= self.height.get()
+    }
+
     /// Moves the cursor if the command is one for moving.
     pub fn on_cmd(&mut self, cmd: Cmd, doc: &Doc) {
         let index = self.index(doc);
         let last = doc.rows.len().saturating_sub(1);
         let half = (self.height.get() / 2).max(1);
+        // Two rows stay in view, as in Vim.
+        let page = self.height.get().saturating_sub(2).max(1);
         let row = self.row.get();
         match cmd {
             // Further down there is only what comes next.
-            Cmd::MoveDown | Cmd::HalfDown if doc.follows && index == last => self.place = None,
+            Cmd::MoveDown | Cmd::HalfDown | Cmd::PageDown | Cmd::Center
+                if doc.follows && index == last =>
+            {
+                self.place = None;
+            }
             Cmd::MoveDown => self.set(doc, index + 1, row + 1),
             Cmd::MoveUp => self.set(doc, index.saturating_sub(1), row.saturating_sub(1)),
             // The window moves along with the cursor.
             Cmd::HalfDown => self.set(doc, index + half, row),
             Cmd::HalfUp => self.set(doc, index.saturating_sub(half), row),
+            Cmd::PageDown => self.set(doc, index + page, row),
+            Cmd::PageUp => self.set(doc, index.saturating_sub(page), row),
+            Cmd::ScrollDown => self.wheel(doc, 1),
+            Cmd::ScrollUp => self.wheel(doc, -1),
+            Cmd::NextBlock if doc.next_block(index) == last => self.on_cmd(Cmd::Bottom, doc),
+            Cmd::NextBlock => self.jump(doc, doc.next_block(index)),
+            Cmd::PreviousBlock => self.jump(doc, doc.previous_block(index)),
+            Cmd::Center => self.set(doc, index, self.height.get() / 2),
             Cmd::Top => self.set(doc, 0, 0),
             Cmd::Bottom if doc.follows => self.place = None,
             Cmd::Bottom => self.set(doc, last, last),

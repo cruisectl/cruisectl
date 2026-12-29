@@ -41,8 +41,8 @@ fn problems(entries: &[(&str, &[&str])]) -> Vec<String> {
 #[test]
 fn each_problem_names_an_action_from_the_settings() {
     for (entries, action) in [
-        (&[("help", &["z"][..]), ("undo", &["help"])][..], "undo"),
-        (&[("open", &["z"]), ("undoo", &["y"])], "undoo"),
+        (&[("help", &["X"][..]), ("undo", &["help"])][..], "undo"),
+        (&[("open", &["X"]), ("undoo", &["y"])], "undoo"),
         // The other action has its default key.
         (&[("comment", &["j"])], "comment"),
         (&[("move_down", &["c"])], "move_down"),
@@ -70,6 +70,15 @@ const DEFAULTS: &[(&str, &str, Cmd)] = &[
     ("half_down", "pgdn", Cmd::HalfDown),
     ("half_up", "ctrl+u", Cmd::HalfUp),
     ("half_up", "pgup", Cmd::HalfUp),
+    ("page_down", "ctrl+f", Cmd::PageDown),
+    ("page_up", "ctrl+b", Cmd::PageUp),
+    ("scroll_down", "ctrl+e", Cmd::ScrollDown),
+    ("scroll_up", "ctrl+y", Cmd::ScrollUp),
+    ("next_block", "ctrl+down", Cmd::NextBlock),
+    ("next_block", "}", Cmd::NextBlock),
+    ("previous_block", "ctrl+up", Cmd::PreviousBlock),
+    ("previous_block", "{", Cmd::PreviousBlock),
+    ("center", "z z", Cmd::Center),
     ("open", "enter", Cmd::Open),
     ("back", "esc", Cmd::Back),
     ("menu", "space", Cmd::Menu),
@@ -304,13 +313,13 @@ fn esc_clears_a_waiting_key_without_going_back() {
 
 #[test]
 fn an_unbound_key_does_nothing() {
-    assert_eq!(type_keys(&KeyMap::default(), "z"), Press::Nothing);
+    assert_eq!(type_keys(&KeyMap::default(), "X"), Press::Nothing);
 }
 
 #[test]
 fn a_new_key_replaces_all_old_ones() {
-    let map = KeyMap::with(&overrides(&[("move_down", &["z"])])).expect("valid");
-    assert_eq!(type_keys(&map, "z"), Press::Run(Cmd::MoveDown));
+    let map = KeyMap::with(&overrides(&[("move_down", &["X"])])).expect("valid");
+    assert_eq!(type_keys(&map, "X"), Press::Run(Cmd::MoveDown));
     assert_eq!(type_keys(&map, "j"), Press::Nothing);
     assert_eq!(type_keys(&map, "down"), Press::Nothing);
 }
@@ -330,8 +339,8 @@ fn an_action_without_keys_is_allowed_for_most_actions() {
 
 #[test]
 fn the_same_key_twice_for_one_action_counts_once() {
-    let map = KeyMap::with(&overrides(&[("undo", &["z", "z"])])).expect("valid");
-    assert_eq!(type_keys(&map, "z"), Press::Run(Cmd::Undo));
+    let map = KeyMap::with(&overrides(&[("undo", &["X", "X"])])).expect("valid");
+    assert_eq!(type_keys(&map, "X"), Press::Run(Cmd::Undo));
 }
 
 #[test]
@@ -354,15 +363,15 @@ fn a_key_that_starts_another_sequence_is_refused() {
         ]
     );
     assert_eq!(
-        problems(&[("comment", &["z"]), ("undo", &["z u"])]),
-        [r#""z" (comment) is also the start of "zu" (undo)."#]
+        problems(&[("comment", &["X"]), ("undo", &["X u"])]),
+        [r#""X" (comment) is also the start of "Xu" (undo)."#]
     );
 }
 
 #[test]
 fn an_unknown_action_names_the_closest_one() {
     assert_eq!(
-        problems(&[("move_dwn", &["z"])]),
+        problems(&[("move_dwn", &["X"])]),
         [r#""move_dwn" isn't an action. Did you mean "move_down"?"#]
     );
 }
@@ -420,7 +429,7 @@ fn keys_of_live_terminals_are_reserved() {
 
 #[test]
 fn all_problems_are_reported_together() {
-    let found = problems(&[("comment", &["j"]), ("nope", &["z"]), ("undo", &["entr"])]);
+    let found = problems(&[("comment", &["j"]), ("nope", &["X"]), ("undo", &["entr"])]);
     assert_eq!(found.len(), 3, "{found:?}");
 }
 

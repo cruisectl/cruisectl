@@ -310,13 +310,13 @@ fn board_with_keys(keys: &[(&str, &[&str])]) -> Ui {
 
 #[test]
 fn your_own_key_opens_it_and_is_shown() {
-    let mut ui = board_with_keys(&[("status", &["z"])]);
+    let mut ui = board_with_keys(&[("status", &["X"])]);
     ui.right_click("PAY-155");
-    assert_shows(&ui, &["Move to a column (z)"]);
+    assert_shows(&ui, &["Move to a column (X)"]);
     ui.key(ESC);
     assert_eq!(ui.keys("m"), []);
     assert!(!ui.shows("Move PAY-155 to"), "{}", ui.text());
-    assert_eq!(ui.keys("z3"), [move_to(1, "PAY-155", "Done")]);
+    assert_eq!(ui.keys("X3"), [move_to(1, "PAY-155", "Done")]);
 }
 
 #[test]

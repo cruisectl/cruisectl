@@ -79,6 +79,70 @@ fn the_top_is_the_oldest_line() {
 }
 
 #[test]
+fn a_page_leaves_two_lines_in_view() {
+    let (mut screen, mut reader) = reading(&many(300));
+    load(&mut screen, &mut reader, "");
+    // The line below the output is empty.
+    run(&mut reader, &[Cmd::PageUp]);
+    let first = |reader: &Reader| reader.visible().next().map(|(_, line)| line.row.text());
+    assert_eq!(first(&reader).as_deref(), Some("line 292"));
+    assert_eq!(text_at_cursor(&reader), "line 297");
+
+    run(&mut reader, &[Cmd::PageUp, Cmd::PageDown]);
+    assert_eq!(text_at_cursor(&reader), "line 297");
+}
+
+#[test]
+fn scrolling_leaves_the_cursor_on_its_line_as_long_as_that_is_in_view() {
+    let (mut screen, mut reader) = reading(&many(300));
+    load(&mut screen, &mut reader, "");
+    run(&mut reader, &[Cmd::MoveUp, Cmd::MoveUp]);
+    assert_eq!(text_at_cursor(&reader), "line 299");
+
+    run(&mut reader, &[Cmd::ScrollUp]);
+    assert_eq!(text_at_cursor(&reader), "line 299");
+    run(&mut reader, &[Cmd::ScrollUp, Cmd::ScrollUp]);
+    assert_eq!(text_at_cursor(&reader), "line 298");
+    run(&mut reader, &[Cmd::ScrollDown]);
+    assert_eq!(reader.below(), 2);
+}
+
+#[test]
+fn the_line_of_the_cursor_goes_to_the_middle() {
+    let (mut screen, mut reader) = reading(&many(300));
+    load(&mut screen, &mut reader, "");
+    run(&mut reader, &[Cmd::PageUp, Cmd::PageUp]);
+    let line = text_at_cursor(&reader);
+
+    run(&mut reader, &[Cmd::Center]);
+
+    assert_eq!(text_at_cursor(&reader), line);
+    assert_eq!(reader.cursor_in_view().1, SIZE.rows / 2);
+}
+
+/// As in Vim, so that `V}` selects a paragraph and nothing of the next one.
+#[test]
+fn paragraphs_end_at_the_empty_lines() {
+    let (_, mut reader) = reading("a\nb\n  \n\nc\nd");
+    let mut after = |cmd| {
+        run(&mut reader, &[cmd]);
+        (reader.cursor().line, reader.cursor().column)
+    };
+    assert_eq!(after(Cmd::PreviousBlock), (3, 0));
+    assert_eq!(after(Cmd::PreviousBlock), (0, 0));
+    assert_eq!(after(Cmd::NextBlock), (2, 0));
+    assert_eq!(after(Cmd::NextBlock).0, 5);
+}
+
+#[test]
+fn a_selection_to_the_last_paragraph_has_all_of_its_last_line() {
+    let (mut screen, mut reader) = reading("a\nb\nc\nd\ne\nlast one");
+    load(&mut screen, &mut reader, "");
+    run(&mut reader, &[Cmd::Top, Cmd::Select, Cmd::NextBlock]);
+    assert_eq!(reader.copied(), "a\nb\nc\nd\ne\nlast one");
+}
+
+#[test]
 fn a_search_goes_to_the_newest_match_and_on_to_older_ones() {
     let (mut screen, mut reader) = reading(&many(900));
 
