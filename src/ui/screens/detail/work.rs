@@ -10,11 +10,12 @@ use ratatui::text::Span;
 use super::Context;
 use super::doc::{Doc, GAP};
 use super::shorten::Long;
-use super::words::{POINT, age, count, duration, price, work_mark};
+use super::words::{NO_MEMORY_LIMIT, POINT, age, count, duration, price, work_mark};
 use crate::clean::in_one_line;
+use crate::domain::half_merge::MergeAt;
 use crate::domain::work::{
-    CopilotPart, Hold, HowEnded, Need, PastStep, Phase, RunNotes, SeenPlan, SeenTests, Spent, Step,
-    TestsEnd, Tried, WorkId, WorkPage, WorkView,
+    AgentNow, CopilotPart, Hold, HowEnded, Need, PastStep, Phase, RunNotes, SeenPlan, SeenTests,
+    Spent, Step, TestsEnd, Tried, WorkId, WorkPage, WorkView,
 };
 use crate::domain::{BAR, Subject, grouped};
 use crate::ui::screens::looks::Looks;
@@ -35,13 +36,21 @@ pub fn agent(work: &WorkView) -> String {
     work.agent.as_deref().map_or(AN_AGENT.into(), clean)
 }
 
-pub fn draw(doc: &mut Doc, work: &WorkView, looks: &Looks, context: &Context) {
+/// `merge` is where one may wait for the user.
+pub fn draw(
+    doc: &mut Doc,
+    work: &WorkView,
+    merge: Option<&MergeAt>,
+    looks: &Looks,
+    context: &Context,
+) {
     let name = part(work.id);
     doc.part(&*name);
     let (agent, rest) = head(work, context);
     doc.line_with(Vec::new(), agent, rest);
     draw_question(doc, work);
     draw_left(doc, work);
+    super::half_merge::draw(doc, (&name, merge), looks, context);
     let page = looks.work(work.id);
     if let Some(page) = page.filter(|_| is_at_end_of_rounds(work)) {
         doc.part(format!("{name} tried"));
@@ -133,7 +142,12 @@ pub fn head(work: &WorkView, context: &Context) -> (Long, Vec<Span<'static>>) {
 }
 
 /// Every time that the text says, so that it is made anew when one of them reads differently.
-pub fn times(work: &WorkView, looks: &Looks, context: &Context) -> Vec<String> {
+pub fn times(
+    work: &WorkView,
+    merge: Option<&MergeAt>,
+    looks: &Looks,
+    context: &Context,
+) -> Vec<String> {
     let age = |since: Timestamp| age(context.now, since);
     let state = looks.state(&Subject::Work(work.id), context.now, context.theme);
     let wait = work.wait.iter();
@@ -143,7 +157,12 @@ pub fn times(work: &WorkView, looks: &Looks, context: &Context) -> Vec<String> {
             wait.until.map(|end| left(end, context)),
         ]
     });
-    let own = [Some(age(work.since)), state.map(|(text, _)| text)];
+    let merge = super::half_merge::problem(merge, looks, context);
+    let own = [
+        Some(age(work.since)),
+        state.map(|(text, _)| text),
+        merge.map(|(text, _)| text),
+    ];
     let page = looks.work(work.id).into_iter().flat_map(|page| {
         let steps = page.steps.iter().map(|step| step.began);
         let others = [
@@ -155,7 +174,12 @@ pub fn times(work: &WorkView, looks: &Looks, context: &Context) -> Vec<String> {
         steps.chain(others.into_iter().flatten())
     });
     let page = page.map(|at| Some(age(at)));
-    own.into_iter().chain(wait).chain(page).flatten().collect()
+    let running = running(work, context).into_iter().flat_map(|running| {
+        let rows = [Some(running.time), running.agent].into_iter().flatten();
+        rows.chain(running.so_far).map(Some)
+    });
+    let all = own.into_iter().chain(wait).chain(running).chain(page);
+    all.flatten().collect()
 }
 
 /// How long it is until then.
@@ -259,6 +283,19 @@ fn draw_facts(doc: &mut Doc, work: &WorkView, page: Option<&WorkPage>, context: 
         Phase::Dropped => "dropped".into(),
     };
     doc.field("Step", vec![Span::raw(phase)]);
+    let running = running(work, context);
+    if let Some(running) = &running {
+        doc.field("Runs for", vec![Span::raw(running.time.clone())]);
+        if let Some(agent) = &running.agent {
+            doc.long_field("Agent", agent, Style::new());
+        }
+        let so_far = running.so_far.iter();
+        let so_far = so_far.map(|text| vec![Span::raw(text.clone())]);
+        let so_far: Vec<_> = so_far.collect();
+        if !so_far.is_empty() {
+            doc.field_list("So far", so_far);
+        }
+    }
     if let Some(wait) = &work.wait {
         let since = format!("{GAP}since {}", age(context.now, wait.since));
         let until = wait.until;
@@ -295,10 +332,80 @@ fn draw_facts(doc: &mut Doc, work: &WorkView, page: Option<&WorkPage>, context: 
     }
     let used = used(&work.spent);
     if !used.is_empty() {
+        // What the step uses that runs isn't in there.
+        let is_before = running.is_some();
         doc.field_list(
-            "Used",
+            if is_before { "Used before" } else { "Used" },
             used.into_iter().map(|text| vec![Span::raw(text)]).collect(),
         );
+    }
+}
+
+/// What is known of the step that runs, for the rows of the same names.
+struct RunningRows {
+    time: String,
+    /// `None` if the step has no agent, or if that hasn't started yet.
+    agent: Option<String>,
+    so_far: Vec<String>,
+}
+
+const LATER: &str = "more is known when the step ends";
+const ALL_LATER: &str = "known when the step ends";
+
+fn running(work: &WorkView, context: &Context) -> Option<RunningRows> {
+    let running = work.running.as_ref()?;
+    let took = context.now.duration_since(running.began).as_mins();
+    let time = minutes(u64::try_from(took).unwrap_or(0));
+    let Some(limit) = running.limit else {
+        return Some(RunningRows {
+            time,
+            agent: None,
+            so_far: Vec::new(),
+        });
+    };
+    let agent = match (running.heard, running.agent.act) {
+        (None, _) => "hasn't told anything yet".into(),
+        (Some(heard), None) => format!("last sign {}", ago(heard, context)),
+        (Some(heard), Some(act)) => format!("{act}, last sign {}", ago(heard, context)),
+    };
+    Some(RunningRows {
+        time: format!("{time}, at most {}", minutes(limit.div_ceil(60))),
+        agent: Some(agent),
+        so_far: so_far(&running.agent),
+    })
+}
+
+fn so_far(agent: &AgentNow) -> Vec<String> {
+    let counted = Spent {
+        seconds: 0,
+        turns: agent.turns,
+        tokens: agent.tokens,
+        micro_dollars: agent.micro_dollars,
+        // Whoever counts the tokens would tell the price too, if there was one.
+        is_price_complete: agent.tokens.is_none() || agent.micro_dollars.is_some(),
+    };
+    let turns = turns(&counted);
+    let tokens = agent
+        .tokens
+        .map(|tokens| format!("{} tokens", grouped(tokens)));
+    let counted: Vec<_> = [turns, tokens, price(&counted)]
+        .into_iter()
+        .flatten()
+        .collect();
+    let later = match (counted.is_empty(), agent.tokens.or(agent.micro_dollars)) {
+        (true, _) => Some(ALL_LATER),
+        (false, None) => Some(LATER),
+        (false, Some(_)) => None,
+    };
+    counted.into_iter().chain(later.map(Into::into)).collect()
+}
+
+fn minutes(minutes: u64) -> String {
+    match (minutes / 60, minutes % 60) {
+        (0, 0) => "less than a minute".into(),
+        (0, minutes) => format!("{minutes}m"),
+        (hours, 0) => format!("{hours}h"),
+        (hours, minutes) => format!("{hours}h {minutes}m"),
     }
 }
 
@@ -307,12 +414,15 @@ fn draw_facts(doc: &mut Doc, work: &WorkView, page: Option<&WorkPage>, context: 
 /// speaks of those that somebody did.
 fn used(spent: &Spent) -> Vec<String> {
     let time = (spent.seconds > 0).then(|| time(spent));
-    let turns = spent.turns.and_then(|turns| usize::try_from(turns).ok());
-    let turns = turns.map(|turns| count(turns, "turn", "turns"));
     let tokens = spent.tokens.filter(|_| !spent.is_price_complete);
     let tokens = tokens.map(|tokens| format!("{} tokens counted", grouped(tokens)));
-    let all = [time, turns, tokens, price(spent)];
+    let all = [time, turns(spent), tokens, price(spent)];
     all.into_iter().flatten().collect()
+}
+
+fn turns(spent: &Spent) -> Option<String> {
+    let turns = usize::try_from(spent.turns?).ok()?;
+    Some(count(turns, "turn", "turns"))
 }
 
 fn time(spent: &Spent) -> String {
@@ -336,8 +446,12 @@ fn draw_notes(doc: &mut Doc, notes: &RunNotes, page: Option<&WorkPage>) {
         left_out,
         about_login,
         is_memory_open,
+        out_of_memory,
     } = notes;
-    let is_quiet = words.trim().is_empty() && about_login.is_none() && !is_memory_open;
+    let is_quiet = words.trim().is_empty()
+        && about_login.is_none()
+        && !is_memory_open
+        && out_of_memory.is_none();
     if is_quiet
         && [refused, blocked, left_out]
             .iter()
@@ -371,11 +485,17 @@ fn draw_notes(doc: &mut Doc, notes: &RunNotes, page: Option<&WorkPage>) {
     if *is_memory_open {
         warn(doc, NO_MEMORY_LIMIT);
     }
+    if let Some(full) = out_of_memory {
+        let advice = full.advice("The agent with all that it starts");
+        warn(
+            doc,
+            &format!("The memory ran out while it worked. {advice}."),
+        );
+    }
 }
 
 const COPILOT_ASKS: &str = "asked to review each pushed commit, which can cost money";
 const COPILOT_IS_OFF: &str = "not asked any more, as you wanted";
-const NO_MEMORY_LIMIT: &str = "Nothing limited its memory.";
 
 fn warn(doc: &mut Doc, text: &str) {
     let style = doc.theme.warning();
@@ -434,6 +554,7 @@ fn draw_result(doc: &mut Doc, tests: &SeenTests, command: &str) {
         }
         TestsEnd::Signal => (signs::FAILED, "were ended from outside".into(), Tone::Bad),
         TestsEnd::TimeUp => (signs::FAILED, "took too long".into(), Tone::Bad),
+        TestsEnd::OutOfMemory(_) => (signs::LOOK, "ran out of memory".into(), Tone::Ask),
         TestsEnd::NotRun => (signs::LOOK, "didn't start".into(), Tone::Ask),
     };
     let sign = Span::styled(format!("{sign} "), theme.sign(tone));

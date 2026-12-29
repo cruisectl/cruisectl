@@ -11,7 +11,7 @@ use super::outside::Failure;
 use super::seen_notes::seen_notes;
 use super::settle::to_settle;
 use super::{GONE, Works, plan, test_run};
-use crate::clean::{clean, clean_lines};
+use crate::clean::{clean, clean_lines, cut_after};
 use crate::domain::Readiness;
 use crate::domain::work::{
     ChecksLeft, Hold, HowEnded, LimitKind, LostInMerge, Merged, Need, Open, PastEnd, PastStep,
@@ -100,7 +100,7 @@ fn page(beside: &Beside, steps: Loaded<StepLine>, notes: &Loaded<Note>) -> WorkP
     let (told, words) = (beside.told.as_ref(), beside.words.as_ref());
     let story_changed = told.and_then(|told| told.changed);
     let plan = plan::newest(&steps.items).map(|(text, at)| SeenPlan {
-        text: start_of(&clean_lines(text), MOST_PLAN),
+        text: cut_after(&clean_lines(text), MOST_PLAN),
         at,
         is_old: story_changed.is_some_and(|changed| changed >= at),
     });
@@ -257,7 +257,7 @@ pub(super) fn tried(task: &Task, end: Option<(&StepResult, Option<&Spent>)>) -> 
 }
 
 pub(super) fn how_ended(result: StepResult) -> HowEnded {
-    let failed = |why: &str| HowEnded::Failed(start_of(clean_lines(why).trim(), MOST_WORDS));
+    let failed = |why: &str| HowEnded::Failed(cut_after(clean_lines(why).trim(), MOST_WORDS));
     match result {
         StepResult::Said(StepEnd::Done(what)) | StepResult::Seen(what) => what_it_found(&what),
         StepResult::Said(StepEnd::Failed { why, .. }) => failed(&why),
@@ -295,7 +295,7 @@ fn what_it_found(what: &Yield) -> HowEnded {
         Yield::CopilotRefused { why: words, .. }
         | Yield::Noted(words)
         | Yield::NotDescribed(Some(words)) => {
-            HowEnded::Found(start_of(clean_lines(words).trim(), MOST_WORDS))
+            HowEnded::Found(cut_after(clean_lines(words).trim(), MOST_WORDS))
         }
         Yield::NotDescribed(None) => HowEnded::Found("the description stays as it was".into()),
         // It has only the start of each text.
@@ -313,7 +313,7 @@ fn what_it_found(what: &Yield) -> HowEnded {
                 Some(says) => format!("{wrong}. The agent says: {}", clean(says)),
                 None => wrong.into(),
             };
-            HowEnded::Found(start_of(&text, MOST_WORDS))
+            HowEnded::Found(cut_after(&text, MOST_WORDS))
         }
         Yield::Reworded {
             has_words: true, ..
@@ -323,7 +323,7 @@ fn what_it_found(what: &Yield) -> HowEnded {
         }
         Yield::MergedMain(Merged::Conflict { files, .. }) => {
             let files = clean(&files.join(", "));
-            HowEnded::Found(start_of(&format!("conflicts in {files}"), MOST_WORDS))
+            HowEnded::Found(cut_after(&format!("conflicts in {files}"), MOST_WORDS))
         }
         Yield::Lacks { files, .. } => {
             let mut names: Vec<&str> = Vec::new();
@@ -335,7 +335,7 @@ fn what_it_found(what: &Yield) -> HowEnded {
             }
             let names = clean(&names.join(", "));
             let text = format!("the merge may lack what main has changed in {names}");
-            HowEnded::Found(start_of(&text, MOST_WORDS))
+            HowEnded::Found(cut_after(&text, MOST_WORDS))
         }
         Yield::Judged(answer) => match answer.readiness {
             Readiness::Ready => HowEnded::Done,
@@ -343,16 +343,15 @@ fn what_it_found(what: &Yield) -> HowEnded {
             Readiness::TooBig(_) => HowEnded::Found("the story is too big".into()),
             Readiness::Unknown => HowEnded::Unknown,
         },
-        Yield::NotJudged(why) => HowEnded::Failed(start_of(&clean(why), MOST_WORDS)),
+        Yield::NotJudged(why) => HowEnded::Failed(cut_after(&clean(why), MOST_WORDS)),
+        Yield::NothingToTidy(why) => {
+            let why = cut_after(clean(why).trim(), MOST_WORDS);
+            HowEnded::Found(format!("nothing is worth a change: {why}"))
+        }
+        Yield::TooMuchTidied => HowEnded::Found("the change is too large for tidying up".into()),
+        Yield::NoTidyUp(why) => HowEnded::Found(cut_after(clean(why).trim(), MOST_WORDS)),
         Yield::Outdated => HowEnded::Found("the story has changed since its check".into()),
         Yield::Checks(ChecksLeft::Plan) => HowEnded::Found("the story needs another plan".into()),
         _ => HowEnded::Done,
-    }
-}
-
-fn start_of(text: &str, most: usize) -> String {
-    match text.char_indices().nth(most) {
-        Some((end, _)) => format!("{}…", &text[..end]),
-        None => text.into(),
     }
 }

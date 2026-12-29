@@ -77,7 +77,7 @@ impl Trashed {
 }
 
 impl TrashList {
-    /// As [`WorkFolders::trash`], but it needs nothing outside of our data folder. The user can
+    /// All removed work folders, the newest first. It needs nothing but our data folder: the user can
     /// have taken the repo out of the settings, moved it, or have it on a disk that hangs.
     pub fn of_work_folders(data_dir: &Path, repo: &RepoName) -> Self {
         Self::of(data_dir, "trash", repo)
@@ -103,6 +103,12 @@ impl TrashList {
 
     fn read(folder: &Path, names: &Path) -> Self {
         Self::read_each(folder, |path| Trashed::at(path, names).map(Some))
+    }
+
+    /// The newest one of this branch. Of the older ones, it has taken over what still counts.
+    pub fn last_of(self, branch: &str) -> Option<Trashed> {
+        let mut entries = self.entries.into_iter();
+        entries.find(|trashed| trashed.branch == branch)
     }
 
     fn read_each(
@@ -183,11 +189,7 @@ pub(super) fn is_work_folder(folder: &Path) -> Result<bool, GitError> {
 }
 
 impl WorkFolders {
-    /// Everything in the trash, the newest first.
-    pub async fn trash(&self) -> Result<TrashList, GitError> {
-        self.all_in("trash").await
-    }
-
+    /// Everything in this folder of ours, such as the trash, the newest first.
     pub(super) async fn all_in(&self, kind: &str) -> Result<TrashList, GitError> {
         let (folder, names) = (self.place(kind), self.names());
         on_disk(move || Ok(TrashList::read(&folder, &names))).await

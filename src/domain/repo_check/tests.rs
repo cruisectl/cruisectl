@@ -1,5 +1,6 @@
-use super::RepoPointState::{Fine, Gap, Hint, NotRead, NotRun};
+use super::RepoPointState::{Fine, Gap, Hint, NotRead, NotRun, Old};
 use super::*;
+use crate::domain::work::{OutOfMemory, SeenTests};
 
 const ALL: [RepoNeed; 7] = [
     RepoNeed::Sandbox,
@@ -124,21 +125,21 @@ fn a_repo_that_has_all_lacks_nothing() {
 }
 
 #[test]
-fn only_a_missing_sandbox_stops_unattended_work() {
+fn only_a_missing_sandbox_stops_agents() {
     let mut facts = bare();
-    assert!(stops_unattended_work(&check(&facts)));
+    assert!(stops_agents(&check(&facts)));
     facts.sandbox = Ok(());
-    assert!(!stops_unattended_work(&check(&facts)));
+    assert!(!stops_agents(&check(&facts)));
     let broken = with(|facts| facts.sandbox = Err("No sandbox.".into()));
-    assert!(stops_unattended_work(&check(&broken)));
+    assert!(stops_agents(&check(&broken)));
 }
 
 #[test]
 fn unattended_work_stops_if_nobody_looked_for_a_sandbox() {
-    assert!(stops_unattended_work(&[]));
+    assert!(stops_agents(&[]));
     let mut points = check(&ready());
     points.retain(|point| point.what != RepoNeed::Sandbox);
-    assert!(stops_unattended_work(&points));
+    assert!(stops_agents(&points));
 }
 
 #[test]
@@ -472,9 +473,51 @@ fn without_a_command_nobody_can_run_the_tests() {
         tests.way,
         Some(RepoWay::Setting("test = \"npm test\"".into()))
     );
-    // An old run says nothing any more.
+    // It ran with a command that isn't there any more.
     let run = point(&facts, RepoNeed::MainRun);
-    assert_eq!((run.state, run.way), (NotRun, None));
+    assert_eq!((run.state, run.way), (Old, None));
+}
+
+/// What the page of the user says about it, for each end.
+#[test]
+fn only_a_known_end_counts_as_failed() {
+    let part = |is_setup, how| RanPart {
+        seconds: 1,
+        seen: SeenTests {
+            command: None,
+            is_setup,
+            how,
+            output: String::new(),
+            blocked: Vec::new(),
+            is_memory_open: false,
+            at: Timestamp::UNIX_EPOCH,
+        },
+    };
+    let passed = Some(TestsEnd::Passed);
+    let signal = Some(TestsEnd::Signal);
+    let no_memory = Some(TestsEnd::OutOfMemory(OutOfMemory::Shared));
+    let code = Some(TestsEnd::Code(1));
+    for (setup, tests, has_failed) in [
+        (None, passed, false),
+        (passed, signal, false),
+        (signal, None, false),
+        (passed, no_memory, false),
+        (no_memory, None, false),
+        (passed, code, true),
+        (None, Some(TestsEnd::TimeUp), true),
+        (None, Some(TestsEnd::NotRun), true),
+        (code, None, true),
+        // Then the tests didn't start.
+        (passed, None, true),
+    ] {
+        let run = LastRun {
+            commit: Sha("a1b2c3".into()),
+            at: Timestamp::UNIX_EPOCH,
+            setup: setup.map(|how| part(true, how)),
+            tests: tests.map(|how| part(false, how)),
+        };
+        assert_eq!(run.has_failed(), has_failed, "{setup:?} {tests:?}");
+    }
 }
 
 #[test]
@@ -499,11 +542,11 @@ fn without_a_sandbox_the_tests_cannot_run_again() {
         ..run(None, Some(TestsEnd::Passed))
     };
     for (run, expected, words) in [
-        (old, Hint, "since the last run"),
+        (old, Old, "since the last run"),
         (run(None, Some(TestsEnd::Code(1))), Gap, "The tests fail"),
         (
             run(None, Some(TestsEnd::Signal)),
-            Hint,
+            NotRun,
             "ended from outside",
         ),
         (run(None, Some(TestsEnd::Passed)), Fine, ""),
@@ -531,7 +574,7 @@ fn a_run_of_an_older_commit_says_so() {
         facts.main_run = Ok(Some(MainRun { is_old, ..run }));
     });
     let point = point(&facts, RepoNeed::MainRun);
-    assert_eq!(point.state, Hint);
+    assert_eq!(point.state, Old);
     assert_eq!(point.way, Some(RepoWay::RunTests));
     let help = point.help.expect("help");
     assert!(help.contains("since the last run"), "{help}");
@@ -541,7 +584,7 @@ fn a_run_of_an_older_commit_says_so() {
         let run = run(None, Some(TestsEnd::Code(1)));
         facts.main_run = Ok(Some(MainRun { is_old, ..run }));
     });
-    assert_eq!(state(&facts, RepoNeed::MainRun), Hint);
+    assert_eq!(state(&facts, RepoNeed::MainRun), Old);
 }
 
 #[test]
@@ -552,7 +595,7 @@ fn a_run_that_failed_says_what_failed() {
         (
             None,
             Some(TestsEnd::Signal),
-            Hint,
+            NotRun,
             "The tests were ended from outside",
         ),
         (
@@ -567,13 +610,25 @@ fn a_run_that_failed_says_what_failed() {
             Gap,
             "The tests didn't start",
         ),
+        (
+            passed,
+            Some(TestsEnd::OutOfMemory(OutOfMemory::Shared)),
+            NotRun,
+            "The memory ran out while the tests ran",
+        ),
+        (
+            Some(TestsEnd::OutOfMemory(OutOfMemory::Shared)),
+            None,
+            NotRun,
+            "The memory ran out during the setup",
+        ),
         (passed, None, Gap, "The tests didn't start"),
         (None, None, Gap, "The tests didn't start"),
         (Some(TestsEnd::Code(1)), None, Gap, "The setup fails"),
         (
             Some(TestsEnd::Signal),
             None,
-            Hint,
+            NotRun,
             "The setup was ended from outside",
         ),
         (Some(TestsEnd::TimeUp), None, Gap, "The setup took too long"),
@@ -587,6 +642,27 @@ fn a_run_that_failed_says_what_failed() {
         );
         let help = point.help.expect("help");
         assert!(help.starts_with(words), "{help}");
+    }
+}
+
+/// More for one doesn't help if too much ran at once, or if there is no more.
+#[test]
+fn a_run_without_enough_memory_says_what_helps() {
+    let own = |can_grow| OutOfMemory::Own {
+        most_mb: 2048,
+        can_grow,
+    };
+    for (full, has_setting) in [
+        (own(true), true),
+        (own(false), false),
+        (OutOfMemory::Shared, false),
+    ] {
+        let full = Some(TestsEnd::OutOfMemory(full));
+        for (setup, tests) in [(full, None), (None, full)] {
+            let facts = with(|facts| facts.main_run = Ok(Some(run(setup, tests))));
+            let help = help(&facts, RepoNeed::MainRun);
+            assert_eq!(help.contains("memory_gb"), has_setting, "{help}");
+        }
     }
 }
 

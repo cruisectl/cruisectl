@@ -2,6 +2,7 @@
 
 use super::panes::LIST;
 use super::questions::Question;
+use super::review_hints::Advice;
 use super::way::not_here_yet;
 use super::{App, Effect, Engine, Leaving};
 use crate::domain::{BoardKind, Doubt, ItemRef, Snapshot, Unsaved};
@@ -83,7 +84,7 @@ impl App {
                 self.help = None;
                 return self.run_on_sprints(cmd);
             }
-            Cmd::Report(cmd) => self.run_report(cmd),
+            Cmd::Report(cmd) => return self.run_report(cmd),
             Cmd::Slides(cmd) => self.run_slides(cmd),
             Cmd::Quit => return self.ask_to_quit(),
             Cmd::Connect => return self.ask_to_leave(Leaving::ForSetup),
@@ -99,7 +100,14 @@ impl App {
                 self.panes.follow_typing();
             }
             // Their forms take the keys, so there has to be something to look at.
-            Cmd::Link | Cmd::Merge | Cmd::OpenPr | Cmd::StartRun | Cmd::Ready(_) | Cmd::Hints
+            Cmd::Link
+            | Cmd::Merge
+            | Cmd::OpenPr
+            | Cmd::StartRun
+            | Cmd::Ready(_)
+            | Cmd::Hints
+            | Cmd::ProposeSplit
+            | Cmd::PrepareAnswers
                 if self.shows_no_item() =>
             {
                 self.messages.inform(NOT_HERE);
@@ -297,7 +305,8 @@ impl App {
     /// `None` if the command is about nothing that only one list has.
     fn run_on_list(&mut self, cmd: Cmd) -> Option<Vec<Effect>> {
         let effects = self.run_on_noticed(cmd);
-        effects.or_else(|| self.run_on_put_aside(cmd))
+        let effects = effects.or_else(|| self.run_on_put_aside(cmd));
+        effects.or_else(|| self.run_on_repos(cmd))
     }
 
     /// What an AI says about a story or a pull request, or has said. `None` if the command is for
@@ -305,8 +314,10 @@ impl App {
     fn run_with_ai(&mut self, cmd: Cmd) -> Option<Vec<Effect>> {
         match cmd {
             Cmd::Ready(cmd) => Some(self.run_ready(cmd)),
-            Cmd::Hints => Some(self.run_hints()),
-            _ => self.turn_hint(cmd),
+            Cmd::Hints => Some(self.run_advice(Advice::Hints)),
+            Cmd::ProposeSplit => Some(self.run_advice(Advice::Split)),
+            Cmd::PrepareAnswers => Some(self.run_answers()),
+            _ => self.turn_hint(cmd).or_else(|| self.turn_answer(cmd)),
         }
     }
 

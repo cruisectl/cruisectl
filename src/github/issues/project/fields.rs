@@ -9,7 +9,6 @@ use sha2::{Digest, Sha256};
 
 use crate::clean::clean;
 use crate::domain::{Sprint, Status, StatusId};
-use crate::github::issues::status;
 
 const STATUS: &str = "status";
 /// Of several iteration fields, these come first. Another one can stand for a quarter.
@@ -70,7 +69,7 @@ impl Choice {
 
     pub fn shown(&self) -> Status {
         Status {
-            id: status::on_project(&StatusId(self.id.clone())),
+            id: StatusId(self.id.clone()).on_project(),
             name: clean(&self.name),
         }
     }
@@ -109,6 +108,11 @@ impl Iteration {
         })
     }
 
+    /// As GitHub has it.
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
     pub fn starts(&self) -> Date {
         self.start_date
     }
@@ -133,6 +137,8 @@ fn number(id: &str) -> u64 {
 pub(super) struct Fields {
     /// The ID of the Project.
     pub project: String,
+    /// Whether the login surely may not change the Project.
+    pub is_locked: bool,
     pub status: Option<Used>,
     pub sprint: Option<Used>,
     pub estimate: Option<Used>,

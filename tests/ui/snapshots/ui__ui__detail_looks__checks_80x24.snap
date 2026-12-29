@@ -2,11 +2,9 @@
 source: tests/ui/detail_looks.rs
 expression: ui.text()
 ---
-[My work 6] Board                                 DEMO   Sprint 42, 4 days left
+ My work / PAY-148  Fix date parsing            In Progress   DEMO   6 need you
+ 1 Overview   2 Story   3 Agent   4 Changes   5 Review  [6 Checks]
 ────────────────────────────────────────────────────────────────────────────────
- PAY-148  Fix date parsing                                          In Progress
- 1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
-
  #90 Fix date parsing   draft
 
 ❯✗ CI   failed   pull request   4m
@@ -20,6 +18,8 @@ expression: ui.text()
    – integration   cancelled
    ✓ build         2m 10s
    ✓ lint          31s
+
+
 
 
 

@@ -3,7 +3,9 @@
 //! A Project can have issues of many repos, and also some that the login may not see. The
 //! engine asks every few seconds, and what is due is decided here.
 
+pub(super) mod arrival;
 mod fields;
+pub(super) mod order;
 
 use std::collections::HashSet;
 
@@ -59,7 +61,7 @@ macro_rules! fields {
             $of_owner,
             " }
     ...on ProjectV2Owner { projectV2(number: $number) {
-      id
+      id viewerCanUpdate
       fields(first: 100) { nodes {
         ...on ProjectV2FieldCommon { id name dataType }
         ...on ProjectV2SingleSelectField { options { id name } }
@@ -151,8 +153,10 @@ struct Owner<P> {
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct WithFields {
     id: String,
+    viewer_can_update: Option<bool>,
     fields: Nodes<Field>,
 }
 
@@ -236,6 +240,8 @@ pub(super) struct StatusField {
     /// As GitHub has it, not for the screen.
     pub name: String,
     pub choices: Vec<Choice>,
+    /// Whether the login surely may not change the Project.
+    pub is_locked: bool,
 }
 
 /// A Project, and how to read it.
@@ -320,6 +326,7 @@ impl Project<'_> {
             id: used.id,
             name: used.name,
             choices: fields.choices,
+            is_locked: fields.is_locked,
         }))
     }
 
@@ -363,6 +370,7 @@ impl Project<'_> {
         let fields = fields.ok_or_else(|| Failed::NoAnswer(LACKS_FIELDS.into()))?;
         let fields = Fields {
             project: project.id,
+            is_locked: project.viewer_can_update == Some(false),
             ..Fields::of(fields)
         };
         if fields.status.is_some() {
@@ -678,8 +686,7 @@ impl Plan {
         let since = at - SHOWN_AFTER_CLOSE;
         // A sprint shows all that was done in it, however long it takes.
         cards.retain(|card| {
-            let closed = card.issue.node.closed_at;
-            closed.is_none_or(|at| at >= since) || card.sprint(today).is_some()
+            is_recent(card.issue.node.closed_at, since) || card.sprint(today).is_some()
         });
 
         let of_issues = cards
@@ -734,7 +741,7 @@ impl Plan {
         let stories = self.cards.iter().zip(0..).filter_map(|(card, rank)| {
             let mut story = card.story(me, rank, self.today);
             if self.fields.status.is_some() && card.choice.is_none() {
-                story.status.id = status::on_project(&story.status.id);
+                story.status.id = story.status.id.on_project();
             }
             // It would be in the backlog, where nobody looks for it.
             let is_old = !sprints.is_empty() && story.sprint.is_none() && !card.is_open();
@@ -759,11 +766,11 @@ impl Plan {
         }
     }
 
-    /// Those that aren't over, the earliest first. None at all if no issue is in one: a
-    /// field that nobody uses would leave the board empty.
+    /// Those that aren't over, the earliest first. None at all if no issue is or was in one:
+    /// a field that nobody uses would leave the board empty.
     fn sprints(&self) -> Vec<Sprint> {
-        // Also a closed one counts, or the sprint would vanish with its last issue.
-        let is_used = |card: &Card| card.sprint(self.today).is_some();
+        // A new sprint begins without issues, and somebody has to put the first one there.
+        let is_used = |card: &Card| card.iteration.is_some();
         if !self.cards.iter().any(is_used) {
             return Vec::new();
         }
@@ -803,7 +810,7 @@ impl Plan {
             .into_iter()
             .map(|it| status::column(&it.name, vec![it.id]));
         let mut columns: Vec<_> = columns.collect();
-        let ours = |ids: [StatusId; 3]| ids.map(|id| status::on_project(&id));
+        let ours = |ids: [StatusId; 3]| ids.map(|id| id.on_project());
         let open: Vec<StatusId> = ours(status::open_ones()).into();
         if self.has_backlog_column() {
             columns[0].statuses.extend(open);
@@ -815,6 +822,11 @@ impl Plan {
         }
         (BoardKind::BacklogColumn, columns)
     }
+}
+
+/// Whether the board still shows an issue that was closed then, if at all.
+fn is_recent(closed_at: Option<Timestamp>, since: Timestamp) -> bool {
+    closed_at.is_none_or(|at| at >= since)
 }
 
 impl Card {

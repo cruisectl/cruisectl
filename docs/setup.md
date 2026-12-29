@@ -44,7 +44,7 @@ password-manager show jira | cruisectl login jira --token-stdin
 
 Without a keyring, put the token into the variable `CRUISECTL_JIRA_TOKEN`. The keyring goes first if it has a token for this account too. An engine that runs already only knows the variable if it was started with it; `cruisectl stop` ends it.
 
-A normal token works without choosing any scopes. If you want a limited one, these are the scopes that [Atlassian's documentation](https://developer.atlassian.com/cloud/jira/software/scopes-for-oauth-2-3LO-and-forge-apps/) names for what cruisectl does. A token with exactly these scopes hasn't been tried yet.
+A normal token works without choosing any scopes. If you want a limited one, these are the scopes that [Atlassian's documentation](https://developer.atlassian.com/cloud/jira/software/scopes-for-oauth-2-3LO-and-forge-apps/) names for what cruisectl does. If Jira refuses something with such a token, use a normal one.
 
 To read:
 
@@ -111,8 +111,8 @@ project = "shop/7" # if you use a Project: its owner and number, as in its addre
 
 Every later `cruisectl setup` says which of them it can't read. A profile shows one board: if your settings have `[jira]`, remove that table first, or use another profile with `--profile`.
 
-- **With a Project**, the board has its columns, sprints, estimates and order, and shows only the issues in it, also those of other repos. An issue of `repos` that isn't in the Project isn't shown. The columns come from its field "Status", the sprints from the field "Sprint" or "Iteration", and the estimates from "Estimate", "Story points" or "Points". Your login needs a right to read Projects, and to move issues also one to change them: for that of gh, run `gh auth refresh -s project`. For a Project of an organization, a fine-grained token needs "Projects: write". It can't have a right for the Project of a person. If your login can't read the Project, you see the issues of `repos`.
-- **Without a Project**, there are no sprints and no estimates, and the newest issue comes first.
+- **With a Project**, the board has its columns, sprints, estimates and order, and shows only the issues in it, also those of other repos. An issue of `repos` that isn't in the Project isn't shown. The columns come from its field "Status", the sprints from the field "Sprint" or "Iteration", and the estimates from "Estimate", "Story points" or "Points". Your login needs a right to read Projects, and to move or plan issues also one to change them: for that of gh, run `gh auth refresh -s project`. For a Project of an organization, a fine-grained token needs "Projects: write". It can't have a right for the Project of a person. If your login can't read the Project, you see the issues of `repos`.
+- **Without a Project**, there are no sprints and no estimates, and the newest issue comes first. You can't change that order.
 
 To comment on issues and to move them, a fine-grained token needs "Issues: write".
 
@@ -120,7 +120,7 @@ To see the pull requests of your issues too, add their repos under `[[repos]]`, 
 
 Closed issues stay on the board for two weeks. cruisectl reads at most 500 open issues of a repo, or the first 1,000 items of a Project, and says so if there are more.
 
-So far, cruisectl shows issues, writes comments and moves issues to another column. What doesn't work yet is in the [guide](guide.md#issues-on-github).
+What you can do with these issues, and what doesn't work, is in the [guide](guide.md#issues-on-github).
 
 ## Proxies
 

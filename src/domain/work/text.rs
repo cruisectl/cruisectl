@@ -100,6 +100,11 @@ fn failed(step: Step, why: &str) -> String {
     }
 }
 
+fn stalled(step: Step) -> String {
+    let step = capital(step);
+    format!("{step} keeps stalling. Go on to try again, or drop the work.")
+}
+
 fn limit_reached(whose: &str, kind: LimitKind) -> String {
     let kind = limit(kind);
     format!("{whose} reached its {kind} limit. Go on for as much again, or drop the work.")
@@ -138,6 +143,7 @@ fn question(need: &Need) -> String {
         Need::NotReady(answer) => not_ready(answer),
         Need::NotChecked(why) => not_checked(why),
         Need::ChecksOpen(list) => agree::question(list),
+        Need::ChecksNotSettled { step, why } => agree::not_settled(*step, why),
         Need::ChecksUnread => agree::UNREAD.into(),
         Need::StepFailed { step, why } => failed(*step, &quoted(why)),
         Need::PriceUnknown {
@@ -145,10 +151,7 @@ fn question(need: &Need) -> String {
             why,
             is_limited,
         } => price_unknown(*step, &quoted(why), *is_limited),
-        Need::Stalled(step) => {
-            let step = capital(*step);
-            format!("{step} keeps stalling. Go on to try again, or drop the work.")
-        }
+        Need::Stalled(step) => stalled(*step),
         Need::StepLimit { step, kind } => limit_reached(&capital(*step), *kind),
         Need::WorkLimit(kind) => limit_reached("The work", *kind),
         Need::StepUnclear(Step::AskCopilot) => ASKED_COPILOT.into(),
@@ -175,6 +178,7 @@ fn question(need: &Need) -> String {
                  You can also take over or drop the work."
             )
         }
+        Need::NoTidyUp(why) => no_tidy_up(why),
         Need::RoundsUsed(open) => {
             let open = points(open);
             format!(
@@ -193,13 +197,7 @@ fn question(need: &Need) -> String {
             "The change was reviewed {REVIEWS} times without an end. \
              Go on for more reviews, tell the agent what to try, or take over."
         ),
-        Need::Disputed(open) => {
-            let points = count(open.len(), "point", "points");
-            format!(
-                "Only you can settle {points}. Decide each one: have it \
-                 fixed, or leave it for a reason. You can also drop the work."
-            )
-        }
+        Need::Disputed(open) => disputed(open.len()),
         Need::NotesRefused(open) => refused_notes(open.len()),
         Need::NotFinished { left, points } => {
             let rest = rest(left, points);
@@ -234,6 +232,22 @@ fn question(need: &Need) -> String {
         Need::LinesLost { files, .. } => lines_lost(files),
         Need::ForeignCommit => FOREIGN_COMMIT.into(),
     }
+}
+
+fn disputed(points: usize) -> String {
+    let points = count(points, "point", "points");
+    format!(
+        "Only you can settle {points}. Decide each one: have it fixed, or leave it for a reason. \
+         You can also drop the work."
+    )
+}
+
+fn no_tidy_up(why: &str) -> String {
+    let why = quoted(why);
+    format!(
+        "This is more than tidying up: {why}. Go on to keep it all the same, tell the agent what \
+         to change, or drop the work."
+    )
 }
 
 /// Git only compares lines, so nobody says here that something is lost for sure.
@@ -347,7 +361,7 @@ fn not_ready(answer: &ReadyAnswer) -> String {
     )
 }
 
-const OTHER_REVIEWER: &str =
+pub(super) const OTHER_REVIEWER: &str =
     "You can also name another \"reviewer\" for this repo in your settings.";
 const ASKED_COPILOT: &str = "It's unclear whether Copilot was asked for a review. Look at the \
     pull request. You can go on to look again, have it asked once more, or go on without it.";

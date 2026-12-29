@@ -272,12 +272,13 @@ impl Fake {
         Limits::Agent {
             folder: self.folder.clone(),
             git: self.git.clone(),
-            may_write: true,
+            access: Access::Write,
             covered: Vec::new(),
             reads: vec![self.objects()],
             home: Some(Box::new(AgentHome::new(self.login.clone()))),
             temp: self.temp.clone(),
             network: Network::default(),
+            most_memory: None,
         }
     }
 

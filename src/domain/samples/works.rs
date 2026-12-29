@@ -245,6 +245,11 @@ pub fn holds() -> Vec<Hold> {
         },
         Need::NotesRefused(refused_notes().iter().map(RefusedNote::point).collect()),
         Need::WaitedTooLong(Why::Conflicts),
+        Need::NoTidyUp("a dependency is changed: Cargo.toml".into()),
+        Need::ChecksNotSettled {
+            step: Step::Agree,
+            why: "it isn't installed".into(),
+        },
     ];
     let others = [
         Hold::Paused,
@@ -265,7 +270,49 @@ pub fn run_notes() -> RunNotes {
         left_out: vec!["HTTPS_PROXY".into()],
         about_login: Some("Log in again".into()),
         is_memory_open: true,
+        out_of_memory: None,
     }
+}
+
+pub fn own_memory_full() -> OutOfMemory {
+    OutOfMemory::Own {
+        most_mb: 16_000,
+        can_grow: true,
+    }
+}
+
+/// One for each thing that an agent can do.
+pub fn running() -> Vec<(WorkId, Running)> {
+    let deeds = [
+        Deed::Read,
+        Deed::Search,
+        Deed::Change,
+        Deed::Run,
+        Deed::Other,
+    ];
+    let acts = deeds
+        .into_iter()
+        .flat_map(|deed| [Act::Does(deed), Act::Did(deed)]);
+    let acts = acts
+        .chain([Act::Thinks, Act::ThinksOrDoes, Act::Waits])
+        .map(Some);
+    let steps = acts.chain([None]).zip(1..).map(|(act, number)| {
+        let is_told = act.is_some();
+        let running = Running {
+            step: Step::Build,
+            began: at(1),
+            limit: is_told.then_some(3600),
+            heard: is_told.then(|| at(2)),
+            agent: AgentNow {
+                act,
+                turns: is_told.then_some(3),
+                tokens: is_told.then_some(1200),
+                micro_dollars: is_told.then_some(25_000),
+            },
+        };
+        (WorkId(Uuid::from_u128(number)), running)
+    });
+    steps.collect()
 }
 
 /// Every field, every phase and every kind of question.
@@ -280,6 +327,7 @@ pub fn work_views() -> Vec<WorkView> {
         agent: Some("claude".into()),
         phase: Phase::Doing(Step::Fix),
         step: Some(Step::Rerun { run: 5, attempt: 1 }),
+        running: Some(running()[0].1),
         hold: None,
         wait: Some(Waiting {
             why: Why::UsageLimit,
@@ -342,6 +390,7 @@ pub fn work_views() -> Vec<WorkView> {
         agent: None,
         phase,
         step: None,
+        running: None,
         hold,
         wait: None,
         pr: None,
@@ -357,7 +406,23 @@ pub fn work_views() -> Vec<WorkView> {
         ..first.clone()
     });
     let rest: Vec<_> = rest.collect();
-    std::iter::once(first).chain(rest).collect()
+    let without_memory = views_without_memory(&rest[0]);
+    std::iter::once(first)
+        .chain(rest)
+        .chain(without_memory)
+        .collect()
+}
+
+/// Each way how the memory can run out for an agent.
+fn views_without_memory(like: &WorkView) -> [WorkView; 2] {
+    [(100, own_memory_full()), (101, OutOfMemory::Shared)].map(|(number, full)| WorkView {
+        id: WorkId(Uuid::from_u128(number)),
+        last_run: Some(RunNotes {
+            out_of_memory: Some(full),
+            ..run_notes()
+        }),
+        ..like.clone()
+    })
 }
 
 pub fn own_words() -> OwnWords {

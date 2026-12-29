@@ -78,6 +78,17 @@ fn clean_keeps_ordinary_text() {
     }
 }
 
+/// A text of printable ASCII takes a shorter way, and one more letter makes it take the long
+/// one.
+#[test]
+fn a_text_with_only_ascii_is_as_wide_as_with_others_behind_it() {
+    for c in '\0'..='\u{7f}' {
+        for text in [format!("{c}"), format!("a{c}b"), format!("\r{c}")] {
+            assert_eq!(width(&text) + 1, width(&format!("{text}é")), "{text:?}");
+        }
+    }
+}
+
 #[test]
 fn fit_never_exceeds_the_width() {
     for text in TRICKY {

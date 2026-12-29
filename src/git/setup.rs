@@ -30,6 +30,7 @@ use super::stand_in::StandIn;
 use super::state::{check_idle, look};
 use super::status::facts_and_path;
 use super::submodules::index;
+use super::trash::Trashed;
 use super::tree::tip_of;
 use super::work_folder::{WorkFolder, WorkFolders};
 use crate::files::replace;
@@ -315,6 +316,36 @@ impl WorkFolders {
     pub async fn lost_by_setup(&self, folder: &WorkFolder) -> Result<Vec<PathBuf>, GitError> {
         let lost = load(folder).await?.lost;
         Ok(lost.into_iter().map(PathBuf::from).collect())
+    }
+
+    /// Whether the user should still hear what a setup did here: changes are gone since, or
+    /// nobody has looked yet what one that was cut off has left. It changes nothing.
+    pub async fn has_news_of_setup(&self, folder: &WorkFolder) -> Result<bool, GitError> {
+        let notes = load(folder).await?;
+        Ok(notes.is_open() || !notes.lost.is_empty())
+    }
+
+    /// For a folder that isn't in its place yet: what the user should still hear about the one
+    /// that was there before. So no new folder is ever without it, whatever fails or is cut
+    /// off in between.
+    ///
+    /// The note in the trash stays. A change there would count as new work, and then nothing
+    /// deletes that folder any more.
+    pub(super) async fn take_over_lost(
+        &self,
+        last: &Trashed,
+        new: &WorkFolder,
+    ) -> Result<(), GitError> {
+        let last = WorkFolder {
+            branch: last.branch.clone(),
+            path: last.path.clone(),
+        };
+        let before = load(new).await?;
+        let notes = Notes {
+            lost: load(&last).await?.lost,
+            ..before.clone()
+        };
+        save(new, &notes, &before).await
     }
 
     /// Folders that came with a setup, such as those with installed packages.

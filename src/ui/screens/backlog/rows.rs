@@ -9,11 +9,12 @@ use crate::domain::{
 use crate::ui::hits::Spot;
 use crate::ui::screens::list::Entry;
 use crate::ui::screens::table::Group;
-use crate::ui::screens::words::{count, marked_title, story_key};
+use crate::ui::screens::words::{CLOSED_ISSUE, count, marked_title, story_key};
 use crate::ui::text::clean;
 use crate::ui::theme::Theme;
 use crate::ui::unsaved::is_unsaved;
 
+const READY: &str = "ready";
 const CHECK_AGAIN: &str = "check again";
 const NO_BACKLOG: &str = "No stories in the backlog.";
 
@@ -22,7 +23,8 @@ pub(super) struct Row<'a> {
     /// The key with a mark while a change is on its way.
     key: String,
     title: String,
-    /// The readiness of an unstarted story, otherwise its column.
+    /// The readiness of an unstarted story, otherwise its column. Neither says that GitHub has
+    /// closed the issue, so that comes first.
     state: String,
 }
 
@@ -176,9 +178,12 @@ fn rows(s: &Snapshot, belongs: impl Fn(&Story) -> bool) -> Vec<Row<'_>> {
 }
 
 fn state(s: &Snapshot, story: &Story) -> String {
+    if s.hides_closed(story) {
+        return CLOSED_ISSUE.into();
+    }
     let is_unstarted = is_unstarted(s, story);
     let text = match story.readiness {
-        Readiness::Ready if is_unstarted => "ready",
+        Readiness::Ready if is_unstarted => READY,
         Readiness::Unclear(_) if is_unstarted => "unclear",
         Readiness::TooBig(_) if is_unstarted => "too big",
         // Whatever it said, it may not be true any more.
@@ -223,10 +228,11 @@ fn number(points: f32) -> f32 {
 pub(super) fn cells(row: &Row, theme: Theme) -> Vec<Span<'static>> {
     let story = row.story;
     let person = story.assignee.as_ref().map(|p| clean(&p.name));
-    let state = match story.readiness {
-        Readiness::Ready => theme.dim(),
-        _ if row.state != clean(&story.status.name) => theme.warning(),
-        _ => theme.dim(),
+    let is_usual = row.state == READY || row.state == clean(&story.status.name);
+    let state = if is_usual {
+        theme.dim()
+    } else {
+        theme.warning()
     };
     vec![
         // Only a selected row has a sign.

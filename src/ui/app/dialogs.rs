@@ -13,7 +13,7 @@ use super::deeds::OpenForm;
 use super::ideas::Ideas;
 use super::keys::is_plain;
 use super::menu::{Menu, Picked};
-use super::new_story::{NOT_HERE, Writing};
+use super::new_story::{NOT_HERE, Writing, Yes};
 use super::pasted::Texts;
 use super::posts::Posting;
 use super::questions::{Answer, Question, ToShow};
@@ -287,10 +287,18 @@ impl Dialog {
         matches!(self, Self::Question(question) if is_it(&question.yes))
     }
 
+    /// Whether a yes lets this request go to an AI program.
+    pub fn lets_ai(&self, ask: u64) -> bool {
+        let is_it = |yes: &Answer| matches!(yes, Answer::Story(Yes::LetAi(asked)) if *asked == ask);
+        matches!(self, Self::Question(question) if is_it(&question.yes))
+    }
+
     /// Whether it is about a report or slides, or has them in it.
     pub fn is_about_report(&self) -> bool {
         match self {
-            Self::Question(question) => matches!(question.yes, Answer::ReplaceFile(_)),
+            Self::Question(question) => {
+                matches!(question.yes, Answer::ReplaceFile(_) | Answer::WriteAnew)
+            }
             Self::Menu(menu) => menu.is_about_report(),
             _ => false,
         }
@@ -306,6 +314,7 @@ impl Dialog {
                         | Answer::Story(_)
                         | Answer::Post(_)
                         | Answer::Sprint(_)
+                        | Answer::StartAsItIs(_)
                 )
             }
             // It knows its account, and nobody wants to lose a text. The others are
@@ -520,8 +529,9 @@ impl App {
             return self.settle_doubt(doubt, false);
         }
         let yes = is_plain(event, 'y') && question.takes_yes(now);
-        let can_say_no = !matches!(question.yes, Answer::Seen(_));
-        let is_no = can_say_no && is_plain(event, 'n') || event.code == KeyCode::Esc;
+        let can_say_no = !matches!(question.yes, Answer::Seen(_) | Answer::Known);
+        let can_leave = !matches!(question.yes, Answer::Known);
+        let is_no = can_say_no && is_plain(event, 'n') || can_leave && event.code == KeyCode::Esc;
         let no = is_no && question.takes_no(now);
         if !(yes || no) {
             question.on_other_key(pressed, now);
@@ -600,6 +610,10 @@ impl App {
                 self.dialogs.pop_front();
                 self.write(*file)
             }
+            Answer::WriteAnew => {
+                self.dialogs.pop_front();
+                self.write_text()
+            }
             Answer::OtherLogin(both) => {
                 self.dialogs.pop_front();
                 let (now, errand) = *both;
@@ -622,7 +636,23 @@ impl App {
                 self.dialogs.pop_front();
                 self.ask_about_aside(*wish)
             }
+            Answer::TellAsItIs(request) => {
+                self.dialogs.pop_front();
+                self.tell_from_form(*request, true)
+            }
+            Answer::StartAsItIs(fresh) => {
+                self.dialogs.pop_front();
+                self.start_agent(fresh, true, self.drawn_at.get())
+            }
+            Answer::EndMerge(wish) => {
+                self.dialogs.pop_front();
+                self.end_merge(*wish)
+            }
             Answer::Seen(doubt) => self.settle_doubt(*doubt, true),
+            Answer::Known => {
+                self.dialogs.pop_front();
+                Vec::new()
+            }
             // By now it would stop more than the user has read.
             Answer::Shutdown(named) if self.sessions_to_lose().has_more_than(&named) => {
                 self.dialogs.pop_front();

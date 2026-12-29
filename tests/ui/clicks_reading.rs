@@ -192,7 +192,7 @@ fn a_linked_story_opens() {
         } else {
             ui.double_click("PAY-151");
         }
-        assert!(body(&ui)[0].starts_with(" PAY-151"), "{}", ui.text());
+        assert!(title_of_page(&ui).starts_with(" PAY-151"), "{}", ui.text());
     }
 }
 
@@ -246,7 +246,7 @@ fn a_command_in_the_help_can_be_clicked() {
 #[test]
 fn a_command_of_two_words_in_the_help_can_be_clicked() {
     let mut ui = Ui::demo();
-    ui.size = (160, 50);
+    ui.size = (160, 52);
     let mut typed = Ui::demo();
     typed.size = ui.size;
     ui.keys("?");

@@ -10,16 +10,21 @@ use ratatui::layout::Rect;
 use uuid::Uuid;
 
 use super::dialogs::Dialog;
+use super::questions::{Answer, Question, SecretsIn};
 use super::shown::Shown;
 use super::way::not_here_yet;
 use super::{App, Effect, Engine, Note};
+use crate::domain::pr_text::shows_secret;
 use crate::domain::work::{HandOver, OwnWords};
 use crate::domain::{
-    Action, AgentAnswer, AgentOffer, AgentRequest, ItemRef, JiraAccount, Person, Snapshot, StoryKey,
+    Action, AgentAnswer, AgentOffer, AgentRequest, ItemRef, JiraAccount, Person, Snapshot,
+    StoryKey, Subject,
 };
 use crate::protocol::{ActionOutcome, ToEngine};
 use crate::ui::Cmd;
 use crate::ui::hits::Hits;
+use crate::ui::screens::looks::Looks;
+use crate::ui::screens::repos::gaps;
 use crate::ui::screens::start_agent::{AgentSheet, AgentWish, Told, WayToWork, draw_waiting};
 use crate::ui::text::clean;
 use crate::ui::theme::Theme;
@@ -49,12 +54,14 @@ pub(super) struct Starting {
     /// `None` until the engine has said what is possible.
     sheet: Option<AgentSheet>,
     /// The question whose answer the user has to wait for, and since when.
-    waits_for: Option<(Question, Timestamp)>,
+    waits_for: Option<(Awaited, Timestamp)>,
     shown: Shown,
+    /// What the chosen repo lacks. The user never has to wait for it.
+    looks: Looks,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Question {
+enum Awaited {
     /// About an agent in a terminal.
     Agent(u64),
     /// Whether a story can be handed over.
@@ -104,14 +111,22 @@ impl Starting {
         match &self.sheet {
             Some(sheet) => {
                 let what = match self.waits_for {
-                    Some((Question::Work(_), _)) => HANDING_OVER,
+                    Some((Awaited::Work(_), _)) => HANDING_OVER,
                     _ => match sheet.setup_minutes() {
                         Some(minutes) => &format!("{SETTING_UP} {minutes} min."),
                         None => STARTING,
                     },
                 };
                 let doing = seconds.map(|seconds| format!("{what} ({seconds} s)"));
-                sheet.draw(frame, body, theme, hits, doing.as_deref());
+                let repo = sheet.repo_name();
+                let gaps = repo.and_then(|repo| self.looks.repo(repo)).and_then(gaps);
+                sheet.draw(
+                    frame,
+                    body,
+                    theme,
+                    hits,
+                    (doing.as_deref(), gaps.as_deref()),
+                );
             }
             None => draw_waiting(frame, body, theme, hits, (&self.story.0, LOOKING)),
         }
@@ -143,8 +158,9 @@ impl App {
             story,
             me: None,
             sheet: None,
-            waits_for: Some((Question::Agent(self.last_ask), self.drawn_at.get())),
+            waits_for: Some((Awaited::Agent(self.last_ask), self.drawn_at.get())),
             shown: Shown::default(),
+            looks: Looks::default(),
         })));
         vec![effect]
     }
@@ -160,7 +176,9 @@ impl App {
             AgentRequest::Resume(session) | AgentRequest::ResumeAfterSetup { session, .. } => {
                 (None, Some(*session))
             }
-            AgentRequest::Look(_) | AgentRequest::OpenWork(_) => (None, None),
+            AgentRequest::Look(_) | AgentRequest::OpenWork(_) | AgentRequest::Allow(_) => {
+                (None, None)
+            }
         };
         let effect = self.send_to_agents(request);
         self.agents.asked.push(Asked {
@@ -191,6 +209,24 @@ impl App {
             Dialog::Agent(starting) => Some(&mut **starting),
             _ => None,
         })
+    }
+
+    /// Asks what the chosen repo lacks.
+    pub(super) fn ask_for_gaps(&mut self, now: Timestamp) -> Option<Effect> {
+        let ask = self.last_ask + 1;
+        let starting = self.starting()?;
+        let repo = starting.sheet.as_ref()?.repo_name()?;
+        let wanted = [Subject::Repo(repo.into())];
+        let at = starting.looks.due(&wanted, now)?;
+        starting.looks.ask(ask, at.clone(), &wanted, now);
+        self.last_ask = ask;
+        self.lose_other_looks(ask);
+        Some(Effect::Send(ToEngine::Look { ask, at }))
+    }
+
+    /// The looks of the open form.
+    pub(super) fn looks_at_gaps(&mut self) -> Option<&mut Looks> {
+        self.starting().map(|starting| &mut starting.looks)
     }
 
     /// The form, unless the user has to wait.
@@ -250,10 +286,10 @@ impl App {
                 let ask = self.starting().and_then(|starting| starting.waits_for);
                 let mut asked = self.agents.asked.iter();
                 let still = match ask {
-                    Some((Question::Agent(ask), _)) => asked
+                    Some((Awaited::Agent(ask), _)) => asked
                         .any(|asked| asked.ask == ask && asked.starts)
                         .then_some(STILL_STARTS),
-                    Some((Question::Work(_), _)) => Some(STILL_HANDED),
+                    Some((Awaited::Work(_), _)) => Some(STILL_HANDED),
                     None => None,
                 };
                 let has_words = self.close_agent_form();
@@ -269,28 +305,42 @@ impl App {
                 self.messages.inform(COPIED);
                 vec![Effect::Copy(command)]
             }
-            AgentWish::Start => self.start_agent(None, now),
-            AgentWish::StartFresh(why) => self.start_agent(Some(why), now),
+            AgentWish::Start => self.start_agent(None, false, now),
+            AgentWish::StartFresh(why) => self.start_agent(Some(why), false, now),
         }
     }
 
-    /// `fresh` is why the user has agreed to a fresh Git folder, if they have.
-    fn start_agent(&mut self, fresh: Option<String>, now: Timestamp) -> Vec<Effect> {
-        let takes_it = self
-            .starting()
-            .is_some_and(|starting| starting.takes_answers(now));
+    /// `fresh` is why the user has agreed to a fresh Git folder, if they have. `is_agreed` says
+    /// that they have said yes to a secret that their words seem to show.
+    pub(super) fn start_agent(
+        &mut self,
+        fresh: Option<String>,
+        is_agreed: bool,
+        now: Timestamp,
+    ) -> Vec<Effect> {
+        // The question about their words has waited for the user already.
+        let takes_it = is_agreed
+            || self
+                .starting()
+                .is_some_and(|starting| starting.takes_answers(now));
         let Some(sheet) = self.agent_sheet().filter(|_| takes_it) else {
             return Vec::new();
         };
         if sheet.is_by_itself() {
-            return self.hand_story_over(now);
+            return self.hand_story_over(is_agreed, now);
         }
-        let start = match sheet.start(fresh) {
+        let start = match sheet.start(fresh.clone()) {
             Ok(start) => start,
             Err(why) => {
                 sheet.say_problem(&why);
                 return Vec::new();
             }
+        };
+        if !is_agreed && self.asks_about_secret(&start.instructions, fresh) {
+            return Vec::new();
+        }
+        let Some(sheet) = self.agent_sheet() else {
+            return Vec::new();
         };
         let way = sheet.way().cloned();
         if self.engine != Engine::Connected {
@@ -301,13 +351,27 @@ impl App {
         let effect = self.ask_agent(story, AgentRequest::Start(Box::new(start)), way);
         let ask = self.last_ask;
         if let Some(starting) = self.starting() {
-            starting.waits_for = Some((Question::Agent(ask), now));
+            starting.waits_for = Some((Awaited::Agent(ask), now));
         }
         vec![effect]
     }
 
+    /// Asks first if a secret seems to be in the words of the user, since the agent gets them as
+    /// they are.
+    fn asks_about_secret(&mut self, words: &str, fresh: Option<String>) -> bool {
+        if !shows_secret(words) {
+            return false;
+        }
+        let question = Dialog::Question(Question::with_secrets(
+            SecretsIn::Text,
+            Answer::StartAsItIs(fresh),
+        ));
+        self.dialogs.push_front(question);
+        true
+    }
+
     /// To an agent that works by itself.
-    fn hand_story_over(&mut self, now: Timestamp) -> Vec<Effect> {
+    fn hand_story_over(&mut self, is_agreed: bool, now: Timestamp) -> Vec<Effect> {
         let Some(sheet) = self.agent_sheet() else {
             return Vec::new();
         };
@@ -319,6 +383,10 @@ impl App {
             }
         };
         let way = sheet.way().cloned();
+        let words = order.words.as_ref().map_or("", OwnWords::as_str);
+        if !is_agreed && self.asks_about_secret(words, None) {
+            return Vec::new();
+        }
         let me = self.starting().and_then(|starting| starting.me.clone());
         let order = HandOver {
             account: self.account(),
@@ -327,7 +395,7 @@ impl App {
         };
         let (effects, id) = self.ask_for_work(order, way);
         if let Some((starting, id)) = self.starting().zip(id) {
-            starting.waits_for = Some((Question::Work(id), now));
+            starting.waits_for = Some((Awaited::Work(id), now));
         }
         effects
     }
@@ -340,7 +408,7 @@ impl App {
         way: Option<WayToWork>,
         outcome: ActionOutcome,
     ) {
-        let is_awaited = self.waits_for(Question::Work(id));
+        let is_awaited = self.waits_for(Awaited::Work(id));
         match outcome {
             ActionOutcome::Done(text) => {
                 if is_awaited {
@@ -370,7 +438,7 @@ impl App {
         }
     }
 
-    fn waits_for(&mut self, question: Question) -> bool {
+    fn waits_for(&mut self, question: Awaited) -> bool {
         self.starting()
             .is_some_and(|starting| starting.waits_for.is_some_and(|(its, _)| its == question))
     }
@@ -413,7 +481,7 @@ impl App {
             return;
         };
         let asked = self.agents.asked.remove(place);
-        let is_awaited = self.waits_for(Question::Agent(ask));
+        let is_awaited = self.waits_for(Awaited::Agent(ask));
         match answer {
             AgentAnswer::Offer(offer) if is_awaited => self.show_offer(*offer),
             AgentAnswer::Changed(offer) if is_awaited => {
@@ -667,6 +735,7 @@ impl App {
         }
         if let Some(starting) = self.starting() {
             starting.waits_for = None;
+            starting.looks.forget_question();
             if starting.sheet.is_none() {
                 self.close_agent_form();
             }

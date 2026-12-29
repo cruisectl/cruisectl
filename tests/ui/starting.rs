@@ -38,6 +38,9 @@ pub fn alone(model: Option<&str>) -> Alone {
     }
 }
 
+const ADDRESS: &str = "Robin Example <12345678+robin-example@users.noreply.github.com>";
+const AT_WORK: &str = "Robin Example <87654321+robin-at-work@users.noreply.github.com>";
+
 /// Two repos, of which the second one has two agents.
 pub fn offer(story: &str) -> AgentOffer {
     let branch = format!("feat/{story}-cache-customer-lookup");
@@ -55,7 +58,10 @@ pub fn offer(story: &str) -> AgentOffer {
             AgentRepo {
                 name: "shop/billing-api".into(),
                 branch: Ok(branch.clone()),
+                // As long as those that GitHub gives to people who hide theirs.
+                commits_as: Ok(ADDRESS.into()),
                 agents: vec![claude],
+                since_main: None,
                 passed_over: None,
                 has_tests: true,
                 asks_copilot: false,
@@ -66,7 +72,9 @@ pub fn offer(story: &str) -> AgentOffer {
             AgentRepo {
                 name: "shop/web-shop".into(),
                 branch: Ok(branch),
+                commits_as: Ok(AT_WORK.into()),
                 agents: vec![with_model, copilot],
+                since_main: None,
                 passed_over: None,
                 has_tests: false,
                 asks_copilot: true,
@@ -80,6 +88,7 @@ pub fn offer(story: &str) -> AgentOffer {
         by_itself: None,
         local: Vec::new(),
         notes: Vec::new(),
+        to_allow: Vec::new(),
     }
 }
 
@@ -142,6 +151,31 @@ fn the_user_sees_all_that_the_agent_is_told_before_it_starts() {
     }
 }
 
+/// It becomes as public as the repo, so the user has to see it before.
+#[test]
+fn the_form_names_the_address_that_the_commits_carry() {
+    let mut ui = form();
+    assert!(ui.shows(&format!("Commits  {ADDRESS}")), "{}", ui.text());
+    ui.key(KeyCode::Right);
+    assert!(ui.shows(&format!("Commits  {AT_WORK}")), "{}", ui.text());
+
+    let mut offer = offer(STORY);
+    offer.repos[0].commits_as = Ok("Robin \u{1b}[31m<robin\u{202e}@example.com>".into());
+    let ui = with_form(offer.clone());
+    assert!(
+        ui.shows("Commits  Robin [31m<robin@example.com>"),
+        "{}",
+        ui.text()
+    );
+    offer.repos[0].commits_as = Err("Git doesn't \u{1b}[31mknow who\u{202e} you are.".into());
+    let ui = with_form(offer);
+    assert!(
+        ui.shows("Commits  Git doesn't [31mknow who you are."),
+        "{}",
+        ui.text()
+    );
+}
+
 /// With the window as large as this.
 fn passed_over(size: (u16, u16), by_itself: bool) -> Ui {
     let mut offer = offer(STORY);
@@ -176,6 +210,47 @@ fn the_form_says_why_it_does_not_begin_with_the_agent_of_the_settings() {
     ui.click("in a terminal, with you");
     assert!(ui.text().contains("by itself, and"), "{}", ui.text());
     assert!(ui.text().contains(PASSED_OVER), "{}", ui.text());
+}
+
+#[test]
+fn the_form_says_that_main_has_moved_on_since_the_branch_began() {
+    let mut offer = offer(STORY);
+    let told = "The branch lacks 2 newer commits of main.";
+    offer.repos[0].since_main = Some(format!("{told} To get them, merge main\u{202e} first."));
+    offer.by_itself = Some(ByItself {
+        hours: 4,
+        dollars: 20,
+    });
+    let mut ui = with_form(offer);
+    ui.size = (160, 45);
+    let whole = format!("{told} To get them, merge main first.");
+    assert!(ui.text().contains(&whole), "{}", ui.text());
+    ui.size = (80, 24);
+    assert!(ui.text().contains(told), "{}", ui.text());
+    ui.size = (160, 45);
+    // One that works by itself never goes on with it.
+    ui.click("in a terminal, with you");
+    assert!(!ui.text().contains(told), "{}", ui.text());
+    ui.click("by itself, and");
+    assert!(ui.text().contains(&whole), "{}", ui.text());
+    ui.click("shop/billing-api");
+    assert!(!ui.text().contains(told), "{}", ui.text());
+}
+
+#[test]
+fn a_small_window_says_too_that_the_branch_begins_again() {
+    let mut offer = offer(STORY);
+    let told = "This branch has nothing of its own, so it begins again with the newest main.";
+    let rest = "If something would get lost in its work folder /work/shop, it stays as it is.";
+    offer.repos[0].since_main = Some(format!("{told} {rest}"));
+    let mut ui = with_form(offer);
+    ui.size = (80, 24);
+    let text = ui.text();
+    let words: Vec<&str> = text
+        .split_whitespace()
+        .filter(|part| *part != "│")
+        .collect();
+    assert!(words.join(" ").contains(told), "{text}");
 }
 
 #[test]

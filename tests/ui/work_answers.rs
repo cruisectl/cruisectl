@@ -200,6 +200,37 @@ fn the_user_answers_in_their_own_words() {
     assert!(!ui.shows("The big one"), "{}", ui.text());
 }
 
+/// The agent and its service get to know it.
+#[test]
+fn an_answer_with_a_login_goes_out_only_after_a_yes() {
+    let mut ui = opened(asking(asks_about_tests()));
+    ui.size = (80, 24);
+    let text = format!("Use {}", token());
+    ui.keys("C");
+    ui.keys(&text);
+    assert_eq!(asked_for(&ui.ctrl('s')), []);
+    assert!(ui.shows("Please confirm"), "{}", ui.text());
+    assert!(ui.shows("Send it to the agent anyway?"), "{}", ui.text());
+
+    assert_eq!(asked_for(&ui.keys("n")), []);
+    assert!(!ui.shows("Please confirm"), "{}", ui.text());
+    assert!(ui.shows("Use ghp_"), "{}", ui.text());
+
+    ui.ctrl('s');
+    let (number, request) = asked_once(&ui.keys("y"));
+    assert_eq!(request, told(1, 9, answer(&text)));
+    // As without the question, the form waits for the engine.
+    assert!(ui.shows("Use ghp_"), "{}", ui.text());
+    assert_eq!(asked_for(&ui.ctrl('s')), []);
+    ui.app.on_message(failed(number, "The disk is full."));
+    assert!(ui.shows("Use ghp_"), "{}", ui.text());
+    ui.ctrl('s');
+    let (number, _) = asked_once(&ui.keys("y"));
+    ui.app
+        .on_message(outcome(number, ActionOutcome::Done(String::new())));
+    assert!(!ui.shows("Use ghp_"), "{}", ui.text());
+}
+
 #[test]
 fn a_refused_answer_is_still_there() {
     let mut ui = opened(asking(asks_about_tests()));
@@ -742,12 +773,22 @@ fn not_ready() -> Hold {
 #[test]
 fn a_story_can_be_checked_again_after_a_yes() {
     let not_checked = Hold::Needs(Need::NotChecked("the agent gave no answer".into()));
-    for hold in [not_ready(), not_checked] {
+    let not_settled = Hold::Needs(Need::ChecksNotSettled {
+        step: Step::Agree,
+        why: "it isn't installed".into(),
+    });
+    let about_story = "Check the story again?";
+    let about_checks = "Have the agent try once more";
+    for (hold, asks) in [
+        (not_ready(), about_story),
+        (not_checked, about_story),
+        (not_settled, about_checks),
+    ] {
         let mut ui = opened(asking(hold));
         assert!(hints(&ui).contains("x Drop"), "{}", hints(&ui));
         ui.right_click("feat/PAY-155");
         ui.click("Check again (r)");
-        assert!(ui.shows("which costs something"), "{}", ui.text());
+        assert!(ui.shows(asks), "{}", ui.text());
         let (_, request) = asked_once(&ui.keys("y"));
         assert_eq!(request, told(1, 9, UserWish::CheckAgain));
     }
@@ -833,6 +874,7 @@ fn the_menu_of_a_work_offers_nothing_for_the_code() {
     let mut s = asking(asks_about_tests());
     works_in(&mut s)[0].story = StoryKey("PAY-142".into());
     let mut ui = detail(s, story(142));
+    ui.size = (80, 60);
     ui.keys("1");
     ui.right_click("Points");
     assert!(ui.shows(" the code"), "{}", ui.text());

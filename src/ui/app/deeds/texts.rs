@@ -343,7 +343,7 @@ impl App {
         let text = text.then(|| "Your text is still on its way.".into());
         let file = self.reports.saving > 0;
         let file = file.then(|| "A file is still being saved.".into());
-        let unsaved = [self.unsaved_slides(), self.unsaved_hours()];
+        let unsaved = self.unsaved_pages();
         [text, file].into_iter().chain(unsaved).flatten().collect()
     }
 

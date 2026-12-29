@@ -92,6 +92,13 @@ pub struct JiraConfig {
     pub board: Option<u64>,
 }
 
+/// Whether agents settle how the criteria of a story get checked before they build it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CheckPlans {
+    On,
+    Off,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RepoConfig {
     pub path: PathBuf,
@@ -107,6 +114,7 @@ pub struct RepoConfig {
     pub reviewer: Option<String>,
     pub branch: String,
     pub test: Option<String>,
+    pub check_plans: CheckPlans,
     pub ask_before_push: bool,
     /// How thoroughly Copilot reviews what agents built by themselves, if it does.
     /// Each review costs money.
@@ -120,6 +128,8 @@ pub struct RepoConfig {
     /// Whether their titles, commits and descriptions may tell everybody about a story.
     /// It only matters for a repo that is public.
     pub public_story: bool,
+    /// Whether they and the names of branches may have the key of the story.
+    pub story_key: bool,
     /// The status or the column of the stories that wait for the team. Without it, one is
     /// found by its name.
     pub review_column: Option<String>,
@@ -137,6 +147,9 @@ pub struct RepoConfig {
     pub prepare: Prepare,
     /// How an agent that tries out the app can start it. Without it, nobody tries it.
     pub app: Option<AppSettings>,
+    /// How much memory an agent that works by itself, a setup or a run of the tests may take here, in
+    /// GB. Without it, that is half of the computer's.
+    pub memory_gb: Option<u32>,
     /// How often an agent tidies up here without being asked, and what it looks for. `None`
     /// is off. Each time costs usage, so only the user switches it on.
     pub tidy_ups: Option<TidyUps>,
@@ -227,6 +240,7 @@ pub struct MissingRepo {
     pub quick_environments: Vec<String>,
     pub review_column: Option<String>,
     pub most_lines: Option<u32>,
+    pub story_key: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -11,7 +11,7 @@ use super::watch::Limit;
 use super::words::readable;
 use super::{AgentPlace, Runner};
 use crate::config::{AppSettings, PORT_OF_STORY};
-use crate::pty::Tail;
+use crate::pty::{Access, Tail};
 
 const SCRIPT: &str = include_str!("app.sh");
 /// In bytes. A log of this size becomes the older half, and a new one begins. Both can get up to
@@ -104,7 +104,7 @@ impl Runner {
             return Err("The story has no port of its own, which \"ready\" needs.".into());
         }
         let args = ["-c", &app_script(app), "app", "start"].map(Into::into);
-        let limits = place.limits(None, true, place.network.clone());
+        let limits = place.limits(None, Access::Write, place.network.clone());
         let launch = self.launch("/bin/bash", args.into(), place, limits);
         let started = self.start(move || Ok((launch, Vec::new()))).await;
         let piped = started.map_err(|refusal| refusal.to_string())?;

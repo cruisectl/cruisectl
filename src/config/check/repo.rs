@@ -3,13 +3,15 @@
 use toml::de::{DeTable, DeValue};
 
 use super::{Checker, Value, suggestion};
-use crate::config::{AgentEntry, AiProject, DEFAULT_BRANCH, MissingRepo, RepoConfig, expand_home};
+use crate::config::{
+    AgentEntry, AiProject, CheckPlans, DEFAULT_BRANCH, MissingRepo, RepoConfig, expand_home,
+};
 
 pub const AGENTS: [&str; 5] = ["claude", "codex", "copilot", "gemini", "opencode"];
 /// This reviewer can also run on GitHub, so it does not need to see the code here.
 const GITHUB_REVIEWER: &str = "copilot";
 const LIST_MESSAGE: &str = "\"repos\" must be a list of tables, like [[repos]].";
-const FIELDS: [&str; 29] = [
+const FIELDS: [&str; 32] = [
     "path",
     "github",
     "quick_environments",
@@ -19,11 +21,13 @@ const FIELDS: [&str; 29] = [
     "reviewer",
     "branch",
     "test",
+    "plan_checks",
     "ask_before_push",
     "copilot_review",
     "pr_title",
     "pr_template",
     "public_story",
+    "story_key",
     "review_column",
     "most_lines",
     "templates",
@@ -37,6 +41,7 @@ const FIELDS: [&str; 29] = [
     "start",
     "ready",
     "try_minutes",
+    "memory_gb",
     "tidy",
     "tidy_topics",
 ];
@@ -73,6 +78,7 @@ impl Checker<'_> {
             agents: agents.clone(),
             stories,
         });
+        let story_key = self.story_key(table);
         let branch = self.text(table, "branch").map(|(branch, _)| branch);
         let github = self.github_repo(table);
         let quick_environments = self.quick_environments(table);
@@ -88,6 +94,7 @@ impl Checker<'_> {
                 quick_environments: quick_environments.clone(),
                 review_column: review_column.clone(),
                 most_lines,
+                story_key,
             });
         }
         let network = self.network(table);
@@ -99,11 +106,17 @@ impl Checker<'_> {
             reviewer,
             branch: branch.unwrap_or_else(|| DEFAULT_BRANCH.to_string()),
             test: self.text(table, "test").map(|(test, _)| test),
+            check_plans: if self.flag(table, "plan_checks", true) {
+                CheckPlans::On
+            } else {
+                CheckPlans::Off
+            },
             ask_before_push: self.flag(table, "ask_before_push", false),
             copilot_review: self.copilot_review(table),
             pr_title: self.pr_title(table),
             pr_template: self.pr_template(table),
             public_story: self.flag(table, "public_story", false),
+            story_key,
             review_column,
             most_lines,
             templates: self.templates(table),
@@ -111,10 +124,32 @@ impl Checker<'_> {
             network,
             tools: self.tools(table),
             prepare: self.prepare(table),
+            memory_gb: self.memory_gb(table),
             tidy_ups: self.tidy_ups(table),
             agents,
             path: path?,
         })
+    }
+
+    /// Whether others may read the keys of stories. A pattern that has one needs that.
+    fn story_key(&mut self, table: &DeTable<'_>) -> bool {
+        let is_told = self.flag(table, "story_key", true);
+        for name in ["branch", "pr_title"].iter().filter(|_| !is_told) {
+            let Some(value) = table.get(*name) else {
+                continue;
+            };
+            let has_key = matches!(value.get_ref(), DeValue::String(text) if text.contains("{key"));
+            if has_key {
+                self.report(
+                    value.span().start,
+                    format!(
+                        "\"{name}\" has the key of the story in it, but \"story_key\" leaves it \
+                         out. Change one of the two."
+                    ),
+                );
+            }
+        }
+        is_told
     }
 
     fn folder(&mut self, written: &str, at: usize) -> Option<std::path::PathBuf> {
