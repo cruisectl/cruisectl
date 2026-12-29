@@ -32,7 +32,7 @@ fn a_text_goes_out_with_another_login_only_after_a_yes() {
     assert_eq!(ui.key(KeyCode::Enter), []);
     ui.shows(ASKS);
 
-    assert_eq!(ui.click("Yes"), sends_as_lena(1));
+    assert_eq!(ui.click("Go on  "), sends_as_lena(1));
     ui.shows("text=<Thanks>");
     ui.shows("Waiting for GitHub.");
     // The engine asks its own question as ever.

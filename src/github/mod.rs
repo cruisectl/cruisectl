@@ -15,6 +15,7 @@ mod comment;
 mod deeds;
 mod deployments;
 mod error;
+mod every_story;
 mod failed_tests;
 mod failure;
 mod file;
@@ -61,9 +62,11 @@ pub(crate) mod tests;
 
 pub use answer::{Denied, GitHubAnswer, Missing};
 pub use budget::{Api, Pace};
+pub(crate) use changes::RowRoom;
 pub use client::{Answer, Client, Fresh};
 pub use cloud::GitHubCloud;
 pub use error::Failed;
+pub use every_story::every_story_in;
 pub use first_error::{Annotation, Level, first_error};
 pub use issues::Issues;
 pub use log_text::log_lines;
@@ -73,7 +76,6 @@ pub use login::{
 };
 pub use logs::LogPart;
 pub use mentions::{Mention, Place, mentions};
-pub use named_issues::issues_in_title;
 pub use patch::{BadPatch, patch};
 pub use reader::{Hands, Reader};
 pub use repos::Watched;
