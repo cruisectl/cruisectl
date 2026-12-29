@@ -13778,6 +13778,64 @@
                                 "words": [
                                   "This file is new."
                                 ]
+                              },
+                              {
+                                "hidden_new": 2,
+                                "hidden_old": 1,
+                                "lines": [
+                                  {
+                                    "below": [
+                                      {
+                                        "skipped": 0,
+                                        "text": "run: just test"
+                                      }
+                                    ],
+                                    "is_new": true,
+                                    "number": 7,
+                                    "parts": [
+                                      {
+                                        "skipped": 2,
+                                        "text": "run: just test"
+                                      }
+                                    ]
+                                  }
+                                ],
+                                "named_by": {
+                                  "File": ".github/style.py"
+                                },
+                                "old_path": ".github/workflows/test.yml",
+                                "path": ".github/workflows/ci.yml",
+                                "words": [
+                                  "This file is new."
+                                ]
+                              },
+                              {
+                                "hidden_new": 2,
+                                "hidden_old": 1,
+                                "lines": [
+                                  {
+                                    "below": [
+                                      {
+                                        "skipped": 0,
+                                        "text": "run: just test"
+                                      }
+                                    ],
+                                    "is_new": true,
+                                    "number": 7,
+                                    "parts": [
+                                      {
+                                        "skipped": 2,
+                                        "text": "run: just test"
+                                      }
+                                    ]
+                                  }
+                                ],
+                                "named_by": "TestCommand",
+                                "old_path": ".github/workflows/test.yml",
+                                "path": ".github/workflows/ci.yml",
+                                "words": [
+                                  "This file is new."
+                                ]
                               }
                             ],
                             "id": "w2",
