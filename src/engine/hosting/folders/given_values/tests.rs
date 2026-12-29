@@ -124,6 +124,9 @@ fn what_everybody_may_read_stays() {
     for line in [
         "URL=http://localhost:3000/pay",
         "PACKAGES=http://localhost:48731/@shop/pay",
+        "LOGIN=https://auth.example.com/login?next=payments",
+        "PAGE=http://localhost:3000/token/new?mode=development",
+        "DB=postgres://auth-db/shop?sslmode=disable",
         "HOST=localhost:3000",
         "MODE=development",
         "PORT=300000",
