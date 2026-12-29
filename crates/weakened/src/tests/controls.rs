@@ -327,6 +327,52 @@ fn the_end_of_a_long_line_is_shown() {
     assert!(texts(other)[1].1.contains('2'), "{:?}", texts(other));
 }
 
+/// Otherwise it looks as if the file had it twice.
+#[test]
+fn a_new_line_is_not_repeated_above_what_belongs_to_it() {
+    let was = "class A:\n    def add():\n        a\n";
+    let shown = |was: &str, now: &str| -> Vec<(Option<String>, String)> {
+        let question = question(&[pair("ci/a.py", was, now)]);
+        let text = |parts: &[LinePart]| parts[0].text.clone();
+        let lines = question.files[0].lines.iter();
+        lines
+            .map(|line| (line.below.as_deref().map(text), text(&line.parts)))
+            .collect()
+    };
+    let none = |text: &str| (None, text.to_string());
+    let below = |above: &str, text: &str| (Some(above.to_string()), text.to_string());
+    let more = format!("{was}\n\ndef halve(n):\n    if n:\n        b\n");
+    let whole = ["", "", "def halve(n):", "    if n:", "        b"].map(none);
+    assert_eq!(shown(was, &more), whole);
+    assert_eq!(shown(&more, was), whole);
+    // What didn't change is still named.
+    let inside = format!("{was}    def halve(n):\n        b\n");
+    let lines = [below("class A:", "    def halve(n):"), none("        b")];
+    assert_eq!(shown(was, &inside), lines);
+    // Also if something between the two is as before.
+    let far = |header: &str, last: &str| format!("class A:\n{header}        x = 1\n{last}");
+    let was = far("    def add(a):\n", "        y = 2\n");
+    let now = far("    def add(a, b):\n", "        y = 5\n");
+    let [old, new] = [("a", 2), ("a, b", 5)].map(|(names, y)| {
+        let header = format!("    def add({names}):");
+        [
+            below("class A:", &header),
+            none(&format!("        y = {y}")),
+        ]
+    });
+    let mut lines = shown(&was, &now);
+    lines.sort_by_key(|(_, text)| text.contains("b)") || text.contains('5'));
+    assert_eq!(lines, [old, new].concat());
+    let sections = question(&[pair(
+        "ci/a.toml",
+        "[a]\nx = 1\ny = 2\n",
+        "[b]\nx = 1\ny = 3\n",
+    )]);
+    let lines = &sections.files[0].lines;
+    assert_eq!(lines.len(), 4);
+    assert!(lines.iter().all(|line| line.below.is_none()), "{lines:?}");
+}
+
 #[test]
 fn a_line_says_what_it_belongs_to() {
     for (path, was, now, below) in [
@@ -374,4 +420,108 @@ fn unseen_characters_are_written_out() {
         assert_eq!(file.path, format!("ci/a{code}.sh"));
         assert_eq!(file.lines[0].parts[0].text, format!("b{code}"));
     }
+}
+
+/// Nobody can tell whether such a file is a part of a check, or what is checked.
+#[test]
+fn a_file_that_is_only_named_says_where() {
+    const CI: &str = ".github/workflows/ci.yml";
+    let file = |path: &str| Some(ControlFileNamer::File(path.into()));
+    let namers = |changed: &[FilePair], base: &[(&str, &str)], command: &str| -> Vec<_> {
+        let judged = weakened_from(changed, &used(changed, base, command));
+        let files = judged.controls.expect("a question").files;
+        files.into_iter().map(|file| file.named_by).collect()
+    };
+    let changed = |path: &str| [pair(path, "a = 1\n", "a = 2\n")];
+    let style = (".github/style.py", "open('calc.py')\n");
+    assert_eq!(namers(&changed("calc.py"), &[style], ""), [file(style.0)]);
+    for (path, text) in [
+        ("tools/a.sh", "run: tools/a.sh"),
+        ("tools/a.sh", "run: x/tools/a.sh"),
+        ("tools/a.sh", "run: tools/$TASK.sh"),
+        ("tools/flow/a.js", "steps:\n- {uses: ./tools/flow}"),
+        ("gate.py", "run: python -m gate"),
+        ("src/bin/gate.rs", "run: cargo run --bin gate"),
+    ] {
+        let base = [(CI, text), ("justfile", "a:\n    b\n")];
+        assert_eq!(namers(&changed(path), &base, ""), [file(CI)], "{path}");
+    }
+    let command = Some(ControlFileNamer::TestCommand);
+    assert_eq!(namers(&changed("a.sh"), &[], "sh a.sh"), [command]);
+    // A file that moved, by its name before.
+    let moved = [renamed("calc.py", "b.py", "a\n", "b\n")];
+    assert_eq!(namers(&moved, &[style], ""), [file(style.0)]);
+    // What controls the checks by itself, also if something names it.
+    let base = [(CI, "run: just a; ci/a.sh clippy.toml justfile own.toml")];
+    for path in ["ci/a.sh", "clippy.toml", "justfile", "own.toml"] {
+        assert_eq!(namers(&changed(path), &base, ""), [None], "{path}");
+    }
+    let moved = [renamed("justfile", "calc.py", "a\n", "b\n")];
+    assert_eq!(namers(&moved, &[style], ""), [None]);
+    // Nobody knows what counts, so no name says why.
+    let many: String = (0..3000).map(|i| format!("a/{i}*\n")).collect();
+    let base = [style, ("ci/a.sh", &many)];
+    assert_eq!(namers(&changed("calc.py"), &base, ""), [None]);
+    // The same if the command names the file, before or after there were too many.
+    for command in [format!("{many}calc.py"), format!("calc.py\n{many}")] {
+        assert_eq!(namers(&changed("calc.py"), &[], &command), [None]);
+    }
+    let in_one_line = many.replace('\n', " ") + "calc.py";
+    assert_eq!(namers(&changed("calc.py"), &[], &in_one_line), [None]);
+    // Too many files for these patterns.
+    let some: String = (0..1900).map(|i| format!("a/{i}*\n")).collect();
+    let others = (0..1100).map(|i| pair(&format!("b/{i}.py"), "a\n", "b\n"));
+    let files: Vec<_> = changed("calc.py").into_iter().chain(others).collect();
+    let judged = weakened_from(&files, &used(&files, &[], &format!("calc.py\n{some}")));
+    let asked = judged.controls.expect("a question").files;
+    assert_eq!(asked[0].path, "calc.py");
+    assert!(asked.iter().all(|file| file.named_by.is_none()));
+}
+
+/// Nobody has seen what it leads to, so the name alone says too little.
+#[test]
+fn a_link_that_a_check_names_is_more_than_named() {
+    let to = |to: &str| Some(Text::Link(to.into()));
+    let commit = |id: &str| Some(Text::Submodule(id.into()));
+    for (was, now) in [(to("a"), to("b")), (commit("a"), commit("b"))] {
+        let file = FilePair {
+            was,
+            now,
+            ..pair("tools/pay", "", "")
+        };
+        let files = [file];
+        let judged = weakened_from(&files, &used(&files, &[], "sh tools/pay"));
+        assert_eq!(judged.controls.expect("a question").files[0].named_by, None);
+    }
+}
+
+/// A file that a link makes a workflow decides what is checked under each of its names.
+#[test]
+fn a_file_behind_the_name_of_a_workflow_is_more_than_named() {
+    let link = |path: &str, to: &str| (path.to_string(), to.to_string());
+    let link = link(".github/workflows/ci.yml", "../../tools/a.py");
+    let paths = vec![link.0.clone(), "tools/a.py".to_string()];
+    let named_by = |links: &[(String, String)]| {
+        let mut wanted = WantedTexts::new(paths.clone(), links, "tools/a.py");
+        for path in wanted.wanted() {
+            wanted.read(&path, &Text::Whole("a\n".into()));
+        }
+        let used = wanted.done().expect("all texts");
+        let judged = weakened_from(&[pair("tools/a.py", "a\n", "b\n")], &used);
+        judged.controls.expect("a question").files[0]
+            .named_by
+            .clone()
+    };
+    assert_eq!(named_by(&[]), Some(ControlFileNamer::TestCommand));
+    assert_eq!(named_by(&[link]), None);
+}
+
+#[test]
+fn the_name_of_a_namer_hides_nothing() {
+    let files = [pair("calc.py", "a\n", "b\n")];
+    let base = [(".github/a\u{202e}.py", "open('calc.py')\n")];
+    let judged = weakened_from(&files, &used(&files, &base, ""));
+    let file = &judged.controls.expect("a question").files[0];
+    let shown = ControlFileNamer::File(".github/a\\u{202e}.py".into());
+    assert_eq!(file.named_by, Some(shown));
 }

@@ -28,6 +28,7 @@ mod old_tests;
 mod page_tests;
 mod people_tests;
 mod pick_tests;
+mod planned_review_tests;
 mod planned_tests;
 mod private_tests;
 mod proof_ci_tests;

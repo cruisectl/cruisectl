@@ -11,7 +11,7 @@ use super::doc::{Doc, GAP};
 use super::overview::draw_page_steps;
 use super::past::{draw_steps, draw_tries};
 use super::shorten::Long;
-use super::words::{POINT, age, count, duration, price, work_mark};
+use super::words::{NO_MEMORY_LIMIT, POINT, age, count, duration, price, work_mark};
 use super::{Context, PageStep};
 use crate::clean::in_one_line;
 use crate::domain::work::{
@@ -499,7 +499,6 @@ fn draw_notes(doc: &mut Doc, notes: &RunNotes, page: Option<&WorkPage>) {
 
 const COPILOT_ASKS: &str = "asked to review each pushed commit, which can cost money";
 const COPILOT_IS_OFF: &str = "not asked any more, as you wanted";
-const NO_MEMORY_LIMIT: &str = "Nothing limited its memory.";
 
 fn warn(doc: &mut Doc, text: &str) {
     let style = doc.theme.warning();

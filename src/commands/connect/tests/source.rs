@@ -200,7 +200,10 @@ fn a_repo_without_a_folder_can_be_named() {
 
     let (shown, next) = on_screen(&world, &keys, set_up_all);
 
-    assert_eq!((&shown.outcome.result, next), (&Ok(()), Some(Next::Work)));
+    assert_eq!(
+        (&shown.outcome.result, next),
+        (&Ok(()), Some(Next::Work { is_first: true }))
+    );
     let wrong = shown
         .frame("The issues of shop/pya can't be read: Not found, or your login may not see it.");
     assert!(wrong.contains(REPOS), "{wrong}");
@@ -677,13 +680,30 @@ fn issues_that_are_there_already_can_be_opened_at_once() {
     let mut world = with_settings(&format!("{PAY}\n[github]\nlogin = \"gh\"\n"));
     world.gh = Some("typed-token");
     with_issues(&world);
-    for (key, next, is_named) in [(ENTER, Next::Work, false), (ESC, Next::End, true)] {
+    for (key, next, is_named) in [
+        (ENTER, Next::Work { is_first: false }, false),
+        (ESC, Next::End, true),
+    ] {
         let (shown, after) = on_screen(&world, &[ESC, key], set_up_all);
 
         assert_eq!((&shown.outcome.result, after), (&Ok(()), Some(next)));
         assert!(!shown.has(REPOS), "the settings say it");
         assert_eq!(shown.outcome.output.ends_with(NEXT), is_named);
     }
+}
+
+#[test]
+fn a_first_start_without_a_choice_brings_no_stories() {
+    let world = new_on_github();
+    let keys = [DOWN, DOWN, ENTER, ESC, ENTER, ESC];
+    let (shown, _) = on_screen(&world, &keys, |context| {
+        ask_first(context, Settings::default())?;
+        assert!(!context.follows_first_setup);
+        Ok(())
+    });
+    assert_eq!(shown.outcome.result, Ok(()));
+    assert!(shown.has(REPOS));
+    assert_eq!(issues_in(&world), "");
 }
 
 /// The UI opens anyway afterwards, so nothing asks for that.
@@ -697,7 +717,9 @@ fn the_first_start_leads_to_the_issues_too() {
     .concat();
 
     let (shown, settings) = on_screen(&world, &keys, |context| {
-        ask_first(context, Settings::default())
+        let settings = ask_first(context, Settings::default())?;
+        assert!(context.follows_first_setup);
+        Ok(settings)
     });
 
     assert_eq!(shown.outcome.result, Ok(()));

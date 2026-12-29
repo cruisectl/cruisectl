@@ -238,6 +238,7 @@ pub const RIGHT: MouseEventKind = MouseEventKind::Down(MouseButton::Right);
 pub fn look_in_demo(at: &Subject) -> Result<Content, PortError> {
     match at {
         Subject::Hints(_) => Ok(Content::Hints(None)),
+        Subject::Replies(_) => Ok(Content::Replies(None)),
         at => wait(demo::ports(now()).github.look(at)),
     }
 }

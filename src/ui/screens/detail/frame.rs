@@ -8,15 +8,15 @@ use ratatui::text::{Line, Span};
 use super::doc::{About, Doc, GAP};
 use super::pager::Pager;
 use super::reading::Reading;
-use super::shorten::{LEAST, Long, fit_line, fit_with};
+use super::shorten::{LEAST, Long, fit_line, fit_path, fit_with, name};
 use super::subject::Subject;
 use super::{Context, Detail, PageKeys, Tab, View, agent, search, words};
-use crate::domain::Run;
+use crate::domain::{ItemRef, Run, Snapshot, StoryKey};
 use crate::ui::Cmd;
 use crate::ui::hits::{Hits, Pane, Target};
 use crate::ui::text::{clean, fit, width, wrap};
 use crate::ui::theme::Theme;
-use crate::ui::unsaved::edit_mark;
+use crate::ui::unsaved::{edit_mark, key_text};
 
 /// Between the keys that switch the pull request, and what follows them.
 const BETWEEN_KEYS: &str = "/";
@@ -58,7 +58,8 @@ impl PagePlaces {
 /// What the row with the title has on both sides of it.
 #[derive(Default)]
 pub(in crate::ui) struct PageEdges {
-    /// Where `Esc` leads in the end, and what a click on that does.
+    /// Where `Esc` leads in the end, and what a click on that does. It gives way to the name
+    /// of the open item.
     pub way_back: Option<(String, Target)>,
     /// Behind the state, each with the gap before it.
     pub marks: Vec<PageMark>,
@@ -82,17 +83,17 @@ impl PageEdges {
     /// Between the way back and the title.
     const BETWEEN: &str = " / ";
 
-    fn before(&self) -> Line<'static> {
-        let way_back = self.way_back.iter();
-        way_back
-            .map(|(name, _)| format!("{name}{}", Self::BETWEEN))
-            .collect()
+    /// The name of the way back in at most `room` columns, but never nothing.
+    fn way_back_in(&self, room: usize) -> Option<String> {
+        let (name, _) = self.way_back.as_ref()?;
+        let room = room.saturating_sub(width(Self::BETWEEN)).max(1);
+        Some(fit_name(name, room))
     }
 
-    fn place(&self, hits: &Hits, row: Rect, marks: &[&PageMark]) {
-        if let Some((name, target)) = &self.way_back {
-            hits.add_row(row, [(width(name), Some(target.clone()))]);
-        }
+    fn place(&self, hits: &Hits, row: Rect, drawn: &TitleRow) {
+        let target = self.way_back.as_ref().map(|(_, target)| target.clone());
+        hits.add_row(row, [(drawn.way_back, target)]);
+        let marks = &drawn.marks;
         let taken: usize = marks.iter().map(|mark| mark.columns()).sum();
         let before = usize::from(row.width).saturating_sub(taken);
         let parts = marks
@@ -107,6 +108,32 @@ impl Detail {
     pub(in crate::ui) fn draw(&self, frame: &mut Frame, area: Rect, view: &View, keys: PageKeys) {
         let edges = PageEdges::default();
         self.draw_parts(frame, &PagePlaces::in_pane(area), view, (keys, &edges));
+    }
+
+    /// How the item before the open one is called there. Of an issue of the same repo, the
+    /// number is enough.
+    pub(in crate::ui) fn name_of_before(&self, before: &Self, s: &Snapshot) -> String {
+        let repo_of = |item: &ItemRef| match item {
+            ItemRef::Story(key) => key.issue().map(|(repo, _)| repo.to_string()),
+            _ => None,
+        };
+        let repo = repo_of(&self.item);
+        let of_story = |key: &StoryKey| match key.issue() {
+            Some((of, number)) if repo.as_deref() == Some(of) => format!("#{number}"),
+            _ => clean(key_text(key, s)),
+        };
+        let found = Subject::find(&before.item, s);
+        let work = found.as_ref().and_then(|found| found.works.first());
+        let run = found.as_ref().and_then(|found| found.run);
+        match (&before.item, work, run) {
+            (ItemRef::Story(key), ..) => of_story(key),
+            (ItemRef::Work(_), Some(work), _) if work.story.own_task().is_some() => {
+                name(&work.branch)
+            }
+            (ItemRef::Work(_), Some(work), _) => of_story(&work.story),
+            (ItemRef::Run(_), _, Some(run)) => name(&run.workflow),
+            _ => before.name(),
+        }
     }
 
     pub(in crate::ui) fn draw_parts(
@@ -128,9 +155,9 @@ impl Detail {
             theme: view.theme,
         };
         self.drawn.set(context);
-        let (line, marks) = title(&subject, &context, edges);
-        frame.render_widget(line, places.title);
-        edges.place(view.hits, places.title, &marks);
+        let row = title(&subject, &context, edges);
+        edges.place(view.hits, places.title, &row);
+        frame.render_widget(row.line, places.title);
         self.draw_tabs(frame, places.tabs, &subject, view);
 
         let area = places.text;
@@ -323,13 +350,27 @@ fn place_switch(hits: &Hits, row: Rect, line: &Line, switch: &[(String, Cmd)]) {
     hits.add_row(row, [before].into_iter().chain(keys));
 }
 
-/// The name of the item on the left and its state on the right, between the edges. With it
-/// come the marks that had room.
-fn title<'a>(
-    subject: &Subject,
-    context: &Context,
-    edges: &'a PageEdges,
-) -> (Line<'static>, Vec<&'a PageMark>) {
+/// A name in at most `room` columns. An issue keeps its number and loses the owner of its
+/// repo first.
+fn fit_name(name: &str, room: usize) -> String {
+    if name.contains('/') && name.contains('#') {
+        fit_path(name, room)
+    } else {
+        fit(name, room)
+    }
+}
+
+/// The first row, and what of the edges had room.
+#[derive(Default)]
+struct TitleRow<'a> {
+    line: Line<'static>,
+    /// The columns of the name that leads back.
+    way_back: usize,
+    marks: Vec<&'a PageMark>,
+}
+
+/// The name of the item on the left and its state on the right, between the edges.
+fn title<'a>(subject: &Subject, context: &Context, edges: &'a PageEdges) -> TitleRow<'a> {
     let theme = context.theme;
     let (name, text, state) = if let Some(story) = subject.story {
         let name = words::story_key(&story.key, subject.snapshot);
@@ -348,33 +389,43 @@ fn title<'a>(
         (name, clean(&pr.title), vec![Span::raw(words::pr_state(pr))])
     } else if let Some(run) = subject.run {
         let state = words::run_mark(run.state, theme).spans().into();
-        return with_state(context, state, edges, |room| run_title(run, theme, room));
+        let least = width(&name(&run.workflow)) + LEAST;
+        return with_state(context, state, (edges, least), |room| {
+            run_title(run, theme, room)
+        });
     } else if let Some(work) = subject.works.first() {
         let story = subject.snapshot.story_of_work(work);
         let state = words::work_mark(work, theme).spans().into();
         (clean(&story), clean(&work.branch), state)
     } else {
-        return (Line::default(), Vec::new());
+        return TitleRow::default();
     };
-    let name = Span::styled(format!("{name}  "), theme.key());
+    let gap = "  ";
+    let least = width(&name) + gap.len() + width(&text).min(LEAST);
     let text = Span::styled(text, theme.title());
-    with_state(context, state, edges, |room| {
+    with_state(context, state, (edges, least), |room| {
+        let name = fit_name(&name, room.saturating_sub(gap.len() + 1));
+        let name = Span::styled(name + gap, theme.key());
         fit_line(vec![name, text], room).0
     })
 }
 
-/// A title in the room that the state on the right leaves.
+/// A title in the room that the state on the right leaves. The way back leaves it at least
+/// that many columns.
 fn with_state<'a>(
     context: &Context,
     state: Vec<Span<'static>>,
-    edges: &'a PageEdges,
+    (edges, least): (&'a PageEdges, usize),
     title: impl FnOnce(usize) -> Line<'static>,
-) -> (Line<'static>, Vec<&'a PageMark>) {
+) -> TitleRow<'a> {
     let (mut right, _) = fit_line(state, context.width / 3);
-    let mut left = edges.before();
     let of_marks: usize = edges.marks.iter().map(PageMark::columns).sum();
-    let beside = left.width() + right.width() + of_marks + 2;
-    left.extend(title(context.width.saturating_sub(beside)));
+    let room = context.width.saturating_sub(right.width() + of_marks + 2);
+    let name = edges.way_back_in(room.saturating_sub(least));
+    let way_back = name.as_deref().map_or(0, width);
+    let before = name.map(|name| name + PageEdges::BETWEEN);
+    let mut left = Line::from(before.unwrap_or_default());
+    left.extend(title(room.saturating_sub(left.width())));
     let free = context
         .width
         .saturating_sub(left.width() + right.width() + of_marks);
@@ -389,7 +440,11 @@ fn with_state<'a>(
     let gap = context.width.saturating_sub(left.width() + right.width());
     left.push_span(" ".repeat(gap));
     left.extend(right);
-    (left, marks)
+    TitleRow {
+        line: left,
+        way_back,
+        marks,
+    }
 }
 
 /// The workflow, repo and branch of a run. The repo gives way first, then the
@@ -424,5 +479,25 @@ pub fn with_margin(area: Rect) -> Rect {
         x: left,
         width: area.right() - left,
         ..area
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A pane can be as small as that in a small window with many of them.
+    #[test]
+    fn a_pane_with_few_rows_has_the_title_first() {
+        for height in 0..=4 {
+            let area = Rect::new(3, 5, 40, height);
+            let places = PagePlaces::in_pane(area);
+            let rows = [places.title, places.tabs, places.text].map(|part| part.height);
+            let text = height.saturating_sub(3);
+            assert_eq!(rows, [height.min(1), u16::from(height > 1), text]);
+            for part in [places.title, places.tabs, places.text] {
+                assert_eq!(part.intersection(area), part, "{height}: {part}");
+            }
+        }
     }
 }
