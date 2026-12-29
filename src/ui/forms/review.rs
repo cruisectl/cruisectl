@@ -32,6 +32,8 @@ const NAMES: [(ReviewKind, &str); 3] = [
 /// So many notes leave room for the text.
 const MOST_NOTES: usize = 5;
 const TAKE: KeyEvent = KeyEvent::new(KeyCode::Char('t'), KeyModifiers::CONTROL);
+pub(super) const NOT_OPEN: &str = "Notes on lines are for open pull requests.";
+const NO_CHANGES: &str = "The changes aren't here yet, so this can't be a note on a line.";
 const NO_PR: &str = "This pull request isn't in the list any more.";
 pub(super) const NEW_COMMITS: &str =
     "New commits came since you looked. Close this and look at them first.";
@@ -131,6 +133,20 @@ impl FromHint {
     }
 }
 
+/// Why nothing in front of the user can get a note.
+pub fn no_note(id: &PrId, seen: Option<&Seen>, s: &Snapshot) -> Option<&'static str> {
+    let pr = s.prs.iter().find(|pr| pr.id == *id);
+    if pr.is_none_or(|pr| !pr.is_open()) {
+        return Some(NOT_OPEN);
+    }
+    let Some(seen) = seen else {
+        return Some(NO_CHANGES);
+    };
+    // A hint for the text of the review needs no line.
+    let is_for_text = seen.hint.as_ref().is_some_and(|hint| hint.is_for_text);
+    seen.lines.as_ref().err().filter(|_| !is_for_text).copied()
+}
+
 pub fn open(id: &PrId, wish: Wish, seen: Option<&Seen>, s: &Snapshot) -> Result<Opened, String> {
     let pr = s.prs.iter().find(|pr| pr.id == *id).ok_or(NO_PR)?;
     if !pr.is_open() {
@@ -170,11 +186,11 @@ enum Notes {
 
 impl Notes {
     /// What came from the engine, and what to read next.
-    fn take(draft: Option<&ReviewDraft>, head: &Sha) -> (Self, FormStep) {
+    fn take(draft: Option<&ReviewDraft>, pr: &PrId, head: &Sha) -> (Self, FormStep) {
         let draft = draft.cloned().map(Box::new);
         match draft {
             Some(draft) if draft.head != *head => {
-                let look = FormStep::Look(Subject::Changes(draft.pr.clone()));
+                let look = FormStep::Look(Subject::Changes(pr.clone()));
                 (Self::Older(draft), look)
             }
             draft => (Self::Here(draft, None), FormStep::Stay),
@@ -494,14 +510,14 @@ impl Form for ReviewForm {
     }
 
     fn first_draft(&self) -> Option<DraftRequest> {
-        Some(DraftRequest::Read(self.pr.clone()))
+        Some(DraftRequest::Read(self.pr.clone().into()))
     }
 
     fn on_draft(&mut self, answer: Result<Option<&ReviewDraft>, &str>) -> FormStep {
         let is_sending = std::mem::take(&mut self.is_sending);
         match answer {
             Ok(draft) => {
-                let (notes, next) = Notes::take(draft, &self.head);
+                let (notes, next) = Notes::take(draft, &self.pr, &self.head);
                 let old = std::mem::replace(&mut self.notes, notes);
                 if !is_sending {
                     return next;

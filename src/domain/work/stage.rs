@@ -112,6 +112,7 @@ impl WorkStage {
             | Step::Open
             | Step::AskCopilot
             | Step::Review
+            | Step::Try
             | Step::Describe
             | Step::Retitle
             | Step::Rerun { .. } => Self::Checks,

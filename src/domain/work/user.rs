@@ -1,5 +1,6 @@
 //! What the user wants from a work.
 
+use super::agree;
 use super::copilot::is_about_copilot;
 use super::files::see_theirs;
 use super::finishing::needs_a_word;
@@ -34,9 +35,7 @@ impl Turn<'_> {
             Wish::Pause => self.pause(work),
             Wish::Go => self.go_on(work),
             Wish::GoAs { seen, .. } if work.may_change_login(*seen) => self.go_on(work),
-            Wish::CheckAgain if readiness::is_asked(&work) => {
-                self.go_to(start_afresh(work), Step::Readiness)
-            }
+            Wish::CheckAgain => self.check_again(work),
             Wish::TakeOver => self.take_over(work),
             Wish::HandBack(back) => self.take_back(work, back),
             Wish::Accept(ids) => self.accept(work, ids),
@@ -56,10 +55,16 @@ impl Turn<'_> {
             Wish::StandStill => Self::stand_still(work),
             Wish::NotSent if work.is_sending => self.not_sent(work),
             Wish::MaybeSent if work.is_sending => self.maybe_sent(work),
-            Wish::GoAs { .. } | Wish::CheckAgain | Wish::NotSent | Wish::MaybeSent => {
-                Next::rest(work)
-            }
+            Wish::GoAs { .. } | Wish::NotSent | Wish::MaybeSent => Next::rest(work),
             Wish::Drop => self.finish(work, Phase::Dropped),
+        }
+    }
+
+    fn check_again(self, work: Work) -> Next {
+        let step = readiness::is_asked(&work).then_some(Step::Readiness);
+        match step.or_else(|| agree::unsettled(&work)) {
+            Some(step) => self.go_to(start_afresh(work), step),
+            None => Next::rest(work),
         }
     }
 
@@ -351,7 +356,10 @@ impl Turn<'_> {
     fn answer(self, work: Work, need: &Need) -> Next {
         match need {
             Need::NotReady(_) | Need::NotChecked(_) => self.go_to(work, Step::Plan),
-            Need::ChecksOpen(_) | Need::ChecksUnread => self.go_to(work, Step::Build),
+            // The build doesn't begin before the user has seen what is open.
+            Need::ChecksOpen(_) | Need::ChecksNotSettled { .. } | Need::ChecksUnread => {
+                self.go_to(work, Step::Build)
+            }
             Need::WorkLimit(_) => {
                 let counts = Counts {
                     more: work.counts.more.saturating_add(1),
@@ -503,6 +511,7 @@ pub(super) fn start_afresh(work: Work) -> Work {
         red: 0,
         merges: 0,
         reviews: 0,
+        trials: 0,
         lost: LOST_TRIES,
         ..work.counts
     };

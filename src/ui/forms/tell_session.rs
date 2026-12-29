@@ -138,8 +138,8 @@ impl Form for SessionForm {
             (KeyCode::Up, _) if self.last.is_at_send() => self.last.rest(),
             _ if self.last.is_at_send() => {}
             (KeyCode::Char('x'), Some(note)) => {
-                let pr = self.pr.clone();
-                return FormStep::Draft(DraftRequest::Forget { pr, note });
+                let of = self.pr.clone().into();
+                return FormStep::Draft(DraftRequest::Forget { of, note });
             }
             _ => self.notes.on_key(key),
         }

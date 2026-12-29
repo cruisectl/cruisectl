@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use cruisectl::domain::numbers::{Filter, NumbersPage};
 use cruisectl::domain::{Content, Snapshot, Subject, work_list};
 use cruisectl::ui::hits::{Hits, Pane, Spot, Target};
 use cruisectl::ui::screens::looks::Looks;
@@ -15,6 +16,7 @@ use ratatui::layout::Position;
 
 use super::lists::with_log;
 use super::noticed::several;
+use super::numbers::team;
 use super::put_aside::all as put_aside;
 use super::report::{facts, report, sprint};
 use super::slides::material;
@@ -48,12 +50,17 @@ fn looks() -> Looks {
     let report = Content::Report(Box::new(report(facts())));
     let slides = Content::Slides(Box::new(material()));
     let noticed = Content::Noticed(Box::new(several()));
+    let numbers = Box::new(NumbersPage::new(&team(), &Filter::default(), Vec::new()));
     let all = [
         (Subject::Report(sprint(42)), report),
         (Subject::Slides(sprint(42)), slides),
         (Subject::Noticed, noticed),
         (Subject::PutAside, Content::PutAside(put_aside())),
         (Subject::Repos, Content::Repos(names)),
+        (
+            Subject::Numbers(Filter::default()),
+            Content::Numbers(numbers),
+        ),
     ];
     for (at, content) in all.into_iter().chain(repos) {
         looks.ask(1, at.clone(), &[at], now());

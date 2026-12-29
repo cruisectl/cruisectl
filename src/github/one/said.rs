@@ -11,7 +11,9 @@ use crate::domain::{
 };
 use crate::github::comment::CommentText;
 use crate::github::patch::patch;
-use crate::github::prs::{Account, Oid, Part, first_line, is_ai, is_same, person, verdict};
+use crate::github::prs::{
+    Account, Oid, Part, first_line, is_ai, is_same, person, person_or_bot, verdict,
+};
 
 /// Copilot begins the text of a real review like this. One that it couldn't do has
 /// no mark, and only the words tell.
@@ -410,9 +412,6 @@ fn remark(comment: Comment, is_resolved: bool, around: &Around) -> Remark {
     }
 }
 
-/// The end of the name of each bot. No person can have it.
-const BOT: &str = "[bot]";
-
 /// See [`Remark::edited_by`].
 fn other_editor(
     edited: Option<Timestamp>,
@@ -420,17 +419,13 @@ fn other_editor(
     author: &Person,
 ) -> Option<Person> {
     edited?;
-    let mut who = person(editor);
+    let who = person(editor);
     // If the author is gone too, nobody knows that it was the same one.
     let is_known = who.name != person(None).name;
     if is_known && is_same(&who, author) {
         return None;
     }
-    // GitHub leaves this out, and a person can have the rest as their name.
-    if editor.is_some_and(Account::is_bot) && !who.name.ends_with(BOT) {
-        who.name.push_str(BOT);
-    }
-    Some(who)
+    Some(person_or_bot(editor))
 }
 
 /// A remark that can't be answered in a thread.

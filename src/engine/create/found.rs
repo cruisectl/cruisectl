@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use super::claim::already;
 use super::desk::{Entry, input, on_disk, with_input};
-use super::{Account, Engine, Source, State};
+use super::{Account, Engine, Source, State, says};
 use crate::domain::{DraftDoubt, FoundText, KnownDraft, KnownText, StoryInput, named, start_of};
 use crate::engine::text::one_line;
 use crate::story_draft::{
@@ -327,7 +327,7 @@ impl Lost<'_> {
         }
         let news = known.filter(|known| *known != now);
         let news = news.map(|_| "This story has changed since the question.".to_string());
-        let doubt = unclear(self.draft).map(String::from);
+        let doubt = unclear(self.draft);
         let start = (!self.has_form).then(|| {
             let Draft { title, text, .. } = self.draft;
             start_of(&format!("{title}\n{text}"))
@@ -353,11 +353,12 @@ impl Lost<'_> {
 }
 
 /// What the user has to know about an earlier try.
-pub(super) fn unclear(draft: &Draft) -> Option<&'static str> {
-    known_draft(draft).doubt.map(|doubt| match doubt {
+pub(super) fn unclear(draft: &Draft) -> Option<String> {
+    let text = known_draft(draft).doubt.map(|doubt| match doubt {
         DraftDoubt::Sent => "Jira may have this story already.",
         DraftDoubt::Missing => "Jira doesn't show this story.",
-    })
+    })?;
+    Some(says(&draft.account, text))
 }
 
 fn has_text(draft: &Draft, left: &LeftText) -> bool {

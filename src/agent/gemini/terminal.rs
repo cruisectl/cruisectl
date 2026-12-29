@@ -7,6 +7,7 @@ use std::path::Path;
 use super::settings::{Mode, RULES, SEARCH};
 use crate::agent::Rights;
 use crate::agent::live::{Adapter, Ask, Command, LiveError};
+use crate::pty::SHORT_TEMP;
 
 /// All that it can reach.
 pub(super) const HOSTS: [&str; 1] = ["generativelanguage.googleapis.com"];
@@ -18,7 +19,7 @@ impl Adapter for Terminal {
         let mut arguments = vec![
             option_for_rules(&ask.places.home),
             // It only reads files in there and in the work folder, and the task is there.
-            format!("--include-directories={}", ask.places.temp),
+            format!("--include-directories={SHORT_TEMP}"),
         ];
         arguments.extend(ask.model.map(|model| format!("--model={model}")));
         // Gemini CLI doesn't read them itself in a folder without trust.
@@ -53,7 +54,8 @@ pub(super) fn environment(folder: &str, mode: Mode) -> Vec<(&'static str, OsStri
         // Nothing in the work folder may give orders, such as settings with programs to start,
         // or a `GEMINI.md` that an agent has left for the one that reviews its work.
         all.push(("GEMINI_RESTRICTED_MODE", "true".into()));
-        if rights == Rights::Read {
+        // One that builds has no use for more.
+        if rights != Rights::Write {
             all.push(("RIPGREP_CONFIG_PATH", format!("{folder}/{SEARCH}").into()));
         }
     }

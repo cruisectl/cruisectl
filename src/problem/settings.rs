@@ -4,9 +4,9 @@ use std::fs;
 
 use super::{Part, Sources, Words, known};
 use crate::config::{
-    AGENTS, AgentEntry, AiConfig, AiProject, AiStories, Config, ConfigProblem, DEFAULT_BRANCH,
-    GitHubConfig, IssuesConfig, JiraConfig, LoopConfig, Notifications, Prepare, RepoConfig, Sound,
-    Sounds, TokenFrom,
+    AGENTS, AgentEntry, AiConfig, AiProject, AiStories, CheckPlans, Config, ConfigProblem,
+    DEFAULT_BRANCH, GitHubConfig, IssuesConfig, JiraConfig, LoopConfig, Notifications, Prepare,
+    RepoConfig, Sound, Sounds, TokenFrom,
 };
 use crate::domain::Effort;
 use crate::domain::tidy_up::{TidyEvery, TidyTopics};
@@ -71,6 +71,7 @@ fn about(config: &Config) -> Part {
         github,
         repos,
         missing_repos,
+        missing_folders,
         ai,
         of_loop,
         mouse,
@@ -124,6 +125,8 @@ fn about(config: &Config) -> Part {
         "Repos of GitHub without their folder",
         Words::of(&[&missing]),
     );
+    let unnamed = missing_folders.len();
+    part.say("Other folders that are missing", Words::of(&[&unnamed]));
     for (number, repo) in (1_usize..).zip(repos.iter().take(MOST)) {
         let repo = about_repo(repo);
         part.lines
@@ -327,6 +330,7 @@ fn about_repo(repo: &RepoConfig) -> Words {
         reviewer,
         branch,
         test,
+        check_plans,
         ask_before_push,
         copilot_review,
         pr_title,
@@ -357,6 +361,7 @@ fn about_repo(repo: &RepoConfig) -> Words {
         (branch != DEFAULT_BRANCH, "own names for branches"),
         (test.is_some(), "a test"),
         (setup.is_some(), "a setup"),
+        (*check_plans == CheckPlans::Off, "no planned checks"),
         (*ask_before_push, "asks before a push"),
         (pr_title.is_some(), "own titles"),
         (pr_template.is_some(), "a template for descriptions"),

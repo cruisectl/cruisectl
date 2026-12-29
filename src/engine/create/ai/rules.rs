@@ -153,6 +153,18 @@ impl Rules {
         }
     }
 
+    /// For several stories, and what they name. A program has to be allowed for each of them.
+    fn of_slides(config: &Config, places: &ReportPlaces) -> Self {
+        let mut rules = Self::of(config, "");
+        if rules.programs.is_empty() {
+            rules.refusal = Some(ALL_OFF.into());
+            return rules;
+        }
+        let projects = (places.own.iter(), &*places.mentioned);
+        rules.narrow(config, projects, not_for_all_slides);
+        rules
+    }
+
     /// For what was done in several places. A program has to be allowed for each of them.
     fn of_report(config: &Config, places: &ReportPlaces) -> Self {
         let mut rules = Self::of(config, "");
@@ -272,6 +284,14 @@ fn not_in_both(repo: &str) -> String {
 }
 
 /// `place` is a project or a repo.
+fn not_for_all_slides(place: &str) -> String {
+    format!(
+        "No AI program may read all of these stories, because of {place}, so nothing was sent. \
+         Look at \"programs\" under [ai] and at \"agents\" of its repos, or take the slides \
+         about it away."
+    )
+}
+
 fn not_for_whole_page(place: &str) -> String {
     format!(
         "No AI program may read all of this page, because of {place}, so nothing was sent. Look at \
@@ -391,7 +411,8 @@ fn only_here(name: &str) -> String {
     format!("Your settings allow only models on this computer for {name}, so nothing was sent.")
 }
 
-fn are_all_local(agents: &[AgentEntry]) -> bool {
+/// Not if a model of Ollama has a name of those that run on the internet.
+pub(in crate::engine) fn are_all_local(agents: &[AgentEntry]) -> bool {
     let is_local = |agent: &AgentEntry| {
         let model = agent.model.as_deref();
         let model = model.and_then(|model| model.strip_prefix("ollama/"));
@@ -432,6 +453,12 @@ impl Desk {
     /// See [`Rules::of_report`].
     pub(super) async fn rules_for_report(&self, places: ReportPlaces) -> Result<Rules, String> {
         let read = move |config| Rules::of_report(&with_names(config), &places);
+        self.read_rules(read).await
+    }
+
+    /// See [`Rules::of_slides`].
+    pub(super) async fn rules_for_slides(&self, places: ReportPlaces) -> Result<Rules, String> {
+        let read = move |config| Rules::of_slides(&with_names(config), &places);
         self.read_rules(read).await
     }
 

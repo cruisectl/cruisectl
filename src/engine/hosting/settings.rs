@@ -5,7 +5,7 @@ use std::sync::Arc;
 use super::reviewer::reviewer_of;
 use crate::ai::Program;
 use crate::blocking::Repeated;
-use crate::config::Config;
+use crate::config::{CheckPlans, Config};
 use crate::domain::Effort;
 use crate::domain::work::{LoopLimits, LoopRules};
 use crate::engine::create::{DISK_LIMIT, on_disk};
@@ -23,6 +23,7 @@ type Found = Result<(Config, Settings), String>;
 
 /// Reads the settings again and again. That goes to the folders of the repos, and one of
 /// them can be on a disk that is gone.
+#[derive(Clone)]
 pub(in crate::engine) struct Reader {
     settings: ReadSettings,
     calls: Arc<Repeated<Found>>,
@@ -107,6 +108,17 @@ pub(super) fn copilot_effort(config: &Config, repo: &str) -> Option<Effort> {
     let of_repo = of_repo.filter(|of| of.github.as_deref().is_some_and(is_it));
     let efforts: Option<Vec<Effort>> = of_repo.map(|of| of.copilot_review).collect();
     efforts?.into_iter().min()
+}
+
+/// Whether agents settle how the criteria of a story get checked before they build it. All
+/// folders of the repo have to say no. A folder that is missing could be the one that doesn't.
+pub(super) fn plans_checks(config: &Config, repo: &str) -> bool {
+    let is_it = |name: &str| name.eq_ignore_ascii_case(repo);
+    let mut of_repo = config.repos.iter();
+    let is_any_missing = config.missing_repos.iter().any(|of| is_it(&of.github));
+    is_any_missing
+        || of_repo
+            .any(|of| of.check_plans == CheckPlans::On && of.github.as_deref().is_some_and(is_it))
 }
 
 /// Without those that nobody can tell yet. The user is asked once a review begins.

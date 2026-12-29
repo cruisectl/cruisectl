@@ -24,6 +24,7 @@ mod details;
 mod draft;
 mod edit;
 mod entries;
+pub mod folder_changes;
 mod given;
 mod grouped;
 pub mod half_merge;
@@ -73,6 +74,7 @@ mod subject;
 pub mod tidy_up;
 mod to_review;
 mod to_team;
+pub mod trial;
 mod unsaved;
 mod waiting;
 pub mod work;
@@ -116,8 +118,10 @@ pub use deed::{
     PartHash, RerunWhat, StartNames, TextAround, TextRef, is_copilot, plain_login, push_first,
     question, question_about, told_to,
 };
-pub use details::{Attachment, Linked, RichComment, StoryDetails, Unread};
-pub use draft::{LineRemark, Near, ReviewDraft, ReviewKind, SentNote, Side};
+pub use details::{
+    Attachment, AuthorStanding, IssueAuthor, Linked, RichComment, StoryDetails, Unread,
+};
+pub use draft::{LineRemark, Near, NotedBranch, NotesOf, ReviewDraft, ReviewKind, SentNote, Side};
 pub use edit::{
     Base, Changed, Conflict, ESTIMATE, EditPart, EditStage, HistoryMark, Landed, OpenStory,
     Replaced, SavedChange, StoryChange, StoryValues, TEXT, TITLE, UnsavedEdit, estimate_value,
