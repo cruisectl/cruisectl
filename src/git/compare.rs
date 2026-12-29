@@ -53,8 +53,8 @@ pub enum Text {
     Whole(String),
     /// It has a zero in it, or isn't UTF-8.
     NotText,
-    /// It has more than 1 MB, comes after the first 2,000 files or the first 64
-    /// MB, or is a submodule.
+    /// It has more than 1 MB, comes after the files that are read at most or the
+    /// first 64 MB, or is a submodule.
     NotRead,
 }
 
@@ -81,18 +81,20 @@ impl WorkFolders {
         let start = parted(&own, base, head).await?;
         let nothing = || GitError::Failed("the branch has nothing in common with main".to_string());
         let start = start.ok_or_else(nothing)?;
-        pairs(&own, start.as_str(), head.as_str()).await
+        pairs(&own, start.as_str(), head.as_str(), MOST_FILES).await
     }
 }
 
-/// What is different in two commits or trees, with the texts as far as they are read.
+/// What is different in two commits or trees, with the texts as far as they are read. So many
+/// files are read at most.
 pub(super) async fn pairs(
     own: &StandIn<'_>,
     old: &str,
     new: &str,
+    most_files: usize,
 ) -> Result<Vec<FilePair>, GitError> {
     let changes = differ(own, old, new, &["-M", "-l1000"]).await?;
-    let wanted = changes.iter().take(MOST_FILES).flat_map(sides).flatten();
+    let wanted = changes.iter().take(most_files).flat_map(sides).flatten();
     let ids = wanted.map(|side| side.id).collect();
     let texts = read_blobs(own, ids, MOST, |_, blob| text_of(blob)).await?;
     let mut texts = texts.into_iter();

@@ -27,7 +27,29 @@ pub struct FolderChanges {
     /// `head` is no commit here: it stands for exactly these files, whether somebody has
     /// committed them or not. The same files always have the same one.
     pub changes: Changes,
-    /// Changed files that aren't in there, because they look like a key or a login or because
-    /// they can't be read. Also folders with a repo of their own.
-    pub left_out: FirstOf<String>,
+    /// What has changed or can have changed, and isn't in there.
+    pub left_out: FirstOf<LeftOutFile>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LeftOutFile {
+    /// `None` if the name itself has something that nobody may see.
+    pub path: Option<String>,
+    pub why: WhyLeftOut,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum WhyLeftOut {
+    /// It looks like a key or a login, now or before.
+    LooksPrivate,
+    /// It has a login that an agent works with, in its lines or its name.
+    AgentLogin,
+    /// The user has told Git not to look at it.
+    Hidden,
+    /// Git doesn't take it, so no commit can have it.
+    NotForGit,
+    /// A folder with a repo of its own. Nobody looks into it.
+    OtherRepo,
+    /// It isn't as empty as cruisectl leaves its folder. Nobody looks into it either.
+    Submodule,
 }

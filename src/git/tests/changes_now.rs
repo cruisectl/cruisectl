@@ -3,15 +3,29 @@
 use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread;
+use std::time::Duration;
 
 use super::finish::in_conflict;
+use super::late::cut_off_without;
 use super::story::{Story, key_file};
 use super::world::has_sandbox;
-use crate::git::{ChangesNow, Commit, FilePair, GitError, Text};
+use crate::domain::folder_changes::WhyLeftOut;
+use crate::git::stops::run_until;
+use crate::git::{ChangesNow, Commit, FilePair, GitError, MOST_CHANGED, Text};
 
 async fn look(story: &Story, main: &Commit) -> ChangesNow {
     let looked = story.world.folders.changes_now(&story.folder, main).await;
     looked.expect("should look")
+}
+
+fn left_out(looked: &ChangesNow) -> Vec<(&str, WhyLeftOut)> {
+    let files = looked.left_out.iter();
+    files
+        .map(|(path, why)| (path.to_str().expect("a name"), *why))
+        .collect()
 }
 
 /// The path of each file, and its text by now.
@@ -65,7 +79,7 @@ async fn files_count_with_and_without_a_commit() {
     ];
     assert_eq!(now(&looked), expected);
     assert_eq!(looked.from, story.start);
-    assert_eq!(looked.left_out, [] as [PathBuf; 0]);
+    assert_eq!(left_out(&looked), []);
     assert_eq!(git_data(&story), before, "it only looks");
     assert_eq!(story.world.leftovers(), 0);
 }
@@ -137,7 +151,8 @@ async fn a_file_with_a_key_is_named_but_not_read() {
     let looked = look(&story, &story.start).await;
 
     assert_eq!(now(&looked), [("total.rs", Some("ours\n"))]);
-    assert_eq!(looked.left_out, ["known.txt", "new.txt"].map(PathBuf::from));
+    let expected = ["known.txt", "new.txt"].map(|path| (path, WhyLeftOut::LooksPrivate));
+    assert_eq!(left_out(&looked), expected);
 }
 
 /// Git would obey the settings of such a repo.
@@ -161,8 +176,7 @@ async fn another_repo_in_the_folder_is_named_and_stays_closed() {
     assert_eq!(ignored(), before, "it only looks");
 
     assert_eq!(now(&looked), []);
-    assert_eq!(looked.left_out.len(), 1, "{looked:?}");
-    assert!(looked.left_out[0].starts_with("vendor/lib"), "{looked:?}");
+    assert_eq!(left_out(&looked), [("vendor/lib", WhyLeftOut::OtherRepo)]);
     assert!(!trap.exists());
 }
 
@@ -192,4 +206,173 @@ async fn another_branch_in_the_folder_is_an_error() {
 
     assert_eq!(looked, Err(GitError::OtherHead));
     assert!(Path::new(&story.path("total.rs")).exists());
+}
+
+/// Whatever happened to it: committed by hand, changed, deleted or renamed.
+#[tokio::test]
+async fn a_key_is_not_read_on_either_side() {
+    let key = key_file("PRIVATE KEY");
+    let known = [(".env", "A=1\n"), ("gone.txt", &key), ("was.key", "abc\n")];
+    let story = Story::with_files(&known).await;
+    fs::remove_file(story.path(".env")).expect("delete");
+    fs::remove_file(story.path("gone.txt")).expect("delete");
+    fs::rename(story.path("was.key"), story.path("now.txt")).expect("move");
+    story.write("mine.txt", &key);
+    story.write(".env.local", "B=2\n");
+    story.git(&["add", "--force", "mine.txt", ".env.local"]);
+    story.git(&["commit", "--quiet", "-m", "By hand"]);
+
+    let looked = look(&story, &story.start).await;
+
+    assert_eq!(now(&looked), []);
+    let names = [".env", ".env.local", "gone.txt", "mine.txt", "now.txt"];
+    let expected = names.map(|path| (path, WhyLeftOut::LooksPrivate));
+    assert_eq!(left_out(&looked), expected);
+}
+
+/// Only a part of what main has changed is there then.
+#[tokio::test]
+async fn nothing_is_told_while_files_of_main_are_missing() {
+    let mut story = Story::with_files(&[("a.rs", "a\n"), ("b.rs", "b\n")]).await;
+    cut_off_without(&mut story, "total.rs").await;
+    let main = story.world.commit_of("remote", "main");
+    let folders = &story.world.folders;
+    let merging = folders.changes_now(&story.folder, &main).await;
+    assert_eq!(merging, Err(GitError::HalfWritten));
+
+    let (story, _, main) = in_conflict().await;
+    let mut was_cut = false;
+    for after in [40, 80] {
+        let done = run_until(after, Box::pin(story.undo())).await;
+        was_cut |= done.is_none();
+        let folders = &story.world.folders;
+        let looked = folders.changes_now(&story.folder, &main).await;
+        let is_right = done.is_some() || looked == Err(GitError::HalfWritten);
+        assert!(is_right, "after {after}: {looked:?}");
+    }
+    assert!(was_cut);
+}
+
+#[tokio::test]
+async fn a_change_that_git_was_told_not_to_see_is_named() {
+    let files = [
+        ("same.rs", "same\n"),
+        ("away.rs", "away\n"),
+        ("sparse.rs", "x\n"),
+    ];
+    let story = Story::with_files(&files).await;
+    let skipped = ["src/tax.rs", "same.rs", "sparse.rs"];
+    story.git(&[&["update-index", "--skip-worktree"][..], &skipped].concat());
+    story.git(&["update-index", "--assume-unchanged", "total.rs", "away.rs"]);
+    story.write("src/tax.rs", "changed\n");
+    story.write("total.rs", "changed\n");
+    story.write("seen.rs", "seen\n");
+    for gone in ["away.rs", "sparse.rs"] {
+        fs::remove_file(story.path(gone)).expect("delete");
+    }
+
+    let looked = look(&story, &story.start).await;
+
+    assert_eq!(now(&looked), [("seen.rs", Some("seen\n"))]);
+    let hidden = ["away.rs", "src/tax.rs", "total.rs"];
+    let expected = hidden.map(|path| (path, WhyLeftOut::Hidden));
+    assert_eq!(left_out(&looked), expected);
+}
+
+#[tokio::test]
+async fn a_submodule_is_named_unless_it_is_empty() {
+    let story = Story::new().await;
+    let entry = format!("160000,{},lib", "1".repeat(40));
+    let words = ["update-index", "--add", "--cacheinfo", &entry];
+    story.world.git_in("repo", &words);
+    let main = story.push_main("with a submodule").await;
+    story.merge(&story.start, &main).await.expect("a merge");
+    let looked = look(&story, &main).await;
+    assert_eq!((now(&looked), left_out(&looked)), (vec![], vec![]));
+    let named = [("lib", WhyLeftOut::Submodule)];
+
+    story.write("lib/new.rs", "work\n");
+    assert_eq!(left_out(&look(&story, &main).await), named);
+    story.world.git_in(story.path("lib"), &["init", "--quiet"]);
+    assert_eq!(left_out(&look(&story, &main).await), named);
+    fs::remove_dir_all(story.path("lib")).expect("delete");
+    assert_eq!(left_out(&look(&story, &main).await), named);
+    story.write("lib", "a file\n");
+    assert_eq!(left_out(&look(&story, &main).await), named);
+}
+
+/// Git would wait for somebody to write into it.
+#[tokio::test]
+async fn a_pipe_in_place_of_a_file_with_rules_is_an_error_at_once() {
+    for name in [".gitattributes", "src/.gitignore"] {
+        let story = Story::new().await;
+        let pipe = story.path(name);
+        let made = std::process::Command::new("mkfifo").arg(&pipe).status();
+        assert!(made.expect("mkfifo").success());
+
+        let folders = &story.world.folders;
+        let looked = folders.changes_now(&story.folder, &story.start);
+        let looked = tokio::time::timeout(Duration::from_secs(30), looked).await;
+
+        let expected = Err(GitError::NotAFile(name.into()));
+        assert_eq!(looked.expect("an answer"), expected);
+    }
+}
+
+#[tokio::test]
+async fn a_look_that_takes_too_long_ends() {
+    let story = Story::new().await;
+    let limit = Duration::from_millis(1);
+
+    let folders = &story.world.folders;
+    let looked = folders.changes_within(limit, &story.folder, &story.start);
+
+    assert_eq!(looked.await, Err(GitError::TimedOut));
+}
+
+#[tokio::test]
+async fn small_files_are_read_up_to_the_last_one_that_counts() {
+    let story = Story::new().await;
+    for at in 0..=MOST_CHANGED {
+        story.write(format!("many/{at:04}.rs"), "one line\n");
+    }
+
+    let looked = look(&story, &story.start).await;
+
+    let is_read = |pair: &FilePair| {
+        let now = pair.now.as_ref().expect("a new file");
+        now.text == Text::Whole("one line\n".into())
+    };
+    let read: Vec<bool> = looked.changes.iter().map(is_read).collect();
+    assert_eq!(read, [vec![true; MOST_CHANGED], vec![false]].concat());
+}
+
+/// A build or a log does that beside an agent.
+#[tokio::test]
+async fn files_that_change_all_the_time_are_not_called_a_fault_of_git() {
+    let story = Story::new().await;
+    let paths: Vec<_> = (0..20).map(|at| story.path(format!("{at}.txt"))).collect();
+    let is_over = Arc::new(AtomicBool::new(false));
+    let ends = is_over.clone();
+    let writer = thread::spawn(move || {
+        let text = "a line that is written again and again\n".repeat(20_000);
+        while !ends.load(Ordering::Relaxed) {
+            for path in &paths {
+                fs::write(path, &text).expect("write");
+            }
+        }
+    });
+
+    let mut answers = Vec::new();
+    for _ in 0..8 {
+        let folders = &story.world.folders;
+        answers.push(folders.changes_now(&story.folder, &story.start).await);
+    }
+
+    is_over.store(true, Ordering::Relaxed);
+    writer.join().expect("no panic");
+    for answer in answers {
+        let is_fine = answer.is_ok() || answer == Err(GitError::Changing);
+        assert!(is_fine, "{:?}", answer.map(|looked| looked.left_out));
+    }
 }

@@ -18,7 +18,7 @@ use super::program::failure;
 use super::seen::{Seen, look_at};
 use super::stand_in::StandIn;
 use super::status::paths_in;
-use super::tree::Tree;
+use super::tree::{Files, Tree};
 use super::work_folder::WorkFolder;
 
 /// What we write has to survive a power cut.
@@ -57,6 +57,15 @@ impl<'a> Fresh<'a> {
             file: own.name(&Uuid::new_v4().to_string()),
             objects,
         })
+    }
+
+    /// The index that such a look has left.
+    pub fn of(own: &'a StandIn<'a>, files: &Files) -> Self {
+        Self {
+            own,
+            file: files.index.clone(),
+            objects: files.objects.clone(),
+        }
     }
 
     fn call(&self, words: &[&str]) -> Call {
@@ -148,6 +157,34 @@ impl<'a> Fresh<'a> {
         self.update(&["--skip-worktree"], &skipped).await?;
         self.update(&["--assume-unchanged"], &assumed).await?;
         Ok(hidden)
+    }
+
+    /// Those of the `hidden` files of [`Fresh::take_marks`] that are different all the same. One
+    /// that Git skips and that isn't there counts as unchanged, since a sparse checkout leaves
+    /// out files in this way. Takes the marks away.
+    pub async fn changed_while_hidden(
+        &self,
+        folder: &WorkFolder,
+        hidden: &[PathBuf],
+    ) -> Result<Vec<PathBuf>, GitError> {
+        if hidden.is_empty() {
+            return Ok(Vec::new());
+        }
+        let list = self.own.ask(&self.call(&["ls-files", "-z", "-v"])).await?;
+        let skipped = list.split(|byte| *byte == 0).filter_map(|line| match line {
+            [b'S' | b's', b' ', path @ ..] => Some(PathBuf::from(OsStr::from_bytes(path))),
+            _ => None,
+        });
+        let skipped: HashSet<PathBuf> = skipped.collect();
+        self.update(&["--no-skip-worktree"], hidden).await?;
+        self.update(&["--no-assume-unchanged"], hidden).await?;
+        let changed = self.changed(folder, &self.known().await?).await?;
+        let hidden: HashSet<&PathBuf> = hidden.iter().collect();
+        let changed = changed.into_iter().filter(|(path, seen)| {
+            let is_left_out = *seen == Seen::Gone && skipped.contains(path);
+            hidden.contains(path) && !is_left_out
+        });
+        Ok(changed.map(|(path, _)| path).collect())
     }
 
     /// The files that Git knows and that are different now.
