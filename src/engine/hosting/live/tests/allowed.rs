@@ -1,7 +1,6 @@
 //! The question whether an agent may see the code of a repo, from the form to the settings.
 
 use std::fs;
-use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
@@ -309,19 +308,10 @@ async fn without_a_look_at_the_programs_there_is_a_form_but_no_question() {
         entry("api", "agents = [\"claude\"]").replace(REPO, "shop/api"),
     ];
     let before = before.concat();
-    let stage = Stage::without_agents().await;
-    set(&stage, &before);
-    let live = stage.live();
-    let programs = Arc::clone(&live.programs);
-    stage.begin_with_live(live);
+    let stage = with(&before).await;
     let yes = yes(&stage.look().await, "claude");
-    // As long as one look hangs, nobody waits for another one.
-    let (owner, unlocked) = std::sync::mpsc::channel::<()>();
-    let hangs = move || {
-        let _ = unlocked.recv();
-        Vec::new()
-    };
-    assert!(programs.within(Duration::from_millis(20), hangs).is_err());
+    // Nothing that has to succeed gets less time than usual, so this waits as long as a user.
+    stage.fake.now().installed = None;
     let offer = stage.look().await;
     assert_eq!(offer.to_allow, []);
     let why = offer.repos[0].why_not();
@@ -331,7 +321,6 @@ async fn without_a_look_at_the_programs_there_is_a_form_but_no_question() {
     let why = failed(say(&stage, yes).await);
     assert!(why.contains("nothing was changed"), "{why}");
     assert_eq!(settings(&stage), before);
-    drop(owner);
 }
 
 #[tokio::test]
