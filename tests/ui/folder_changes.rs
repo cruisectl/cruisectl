@@ -256,6 +256,37 @@ fn a_file_that_was_not_read_has_no_sizes() {
     }
 }
 
+/// A comma at the end looks as if something was cut.
+#[test]
+fn the_number_of_a_file_without_sizes_ends_its_row() {
+    for body in [ChangeBody::TooLarge, ChangeBody::Unreadable] {
+        let mut ui = changed(|found| {
+            let file = &mut found.changes.files[0];
+            (file.added, file.removed) = (0, 0);
+            file.body = body.clone();
+        });
+        let row_with = |ui: &Ui, mark: &str| {
+            let text = ui.text();
+            let row = text
+                .lines()
+                .find(|row| row.contains(&format!("{mark} {NEW}")));
+            row.unwrap_or_else(|| panic!("{text}"))
+                .trim_end()
+                .to_owned()
+        };
+        let marks = if ui.shows(&format!("▾ {NEW}")) {
+            ["▾", "▸"]
+        } else {
+            ["▸", "▾"]
+        };
+        for mark in marks {
+            let row = row_with(&ui, mark);
+            assert!(row.ends_with("  file 1 of 2"), "{row}");
+            ui.double_click(&format!("{mark} {NEW}"));
+        }
+    }
+}
+
 #[test]
 fn a_cut_list_without_a_file_is_not_called_unchanged() {
     let ui = changed(|found| {
@@ -323,7 +354,9 @@ fn files_fold_with_the_key_and_the_mouse() {
     ui.click(INSIDE);
     ui.key(ENTER);
     assert!(!ui.shows(INSIDE), "{}", ui.text());
-    assert_eq!(cursor(&ui), format!("❯▸ {NEW}   new   +14 -0"));
+    let row = cursor(&ui);
+    assert!(row.starts_with(&format!("❯▸ {NEW}   new  ")), "{row}");
+    assert!(row.ends_with("  file 1 of 2, +14 -0"), "{row}");
 
     ui.double_click(&format!("▸ {NEW}"));
     assert!(ui.shows(INSIDE), "{}", ui.text());
@@ -357,7 +390,6 @@ fn a_right_click_offers_only_what_works() {
 #[test]
 fn keys_that_need_a_pull_request_say_so() {
     for (key, why) in [
-        ("c", "A note on a line needs a pull request"),
         ("e", "Only files of a pull request open here"),
         ("d", "Only the changes of a pull request"),
     ] {
@@ -371,21 +403,26 @@ fn keys_that_need_a_pull_request_say_so() {
 
 #[test]
 fn the_same_keys_say_so_while_nothing_is_there_to_see() {
-    for (key, why) in [
-        ("c", "A note on a line needs a pull request"),
-        ("e", "Only files of a pull request open here"),
+    let files = "Only files of a pull request open here";
+    for (key, loading, unread) in [
+        (
+            "c",
+            "The changes aren't here yet",
+            "The changes couldn't be read",
+        ),
+        ("e", files, files),
     ] {
         let mut ui = detail(snapshot(), story(151));
         ui.keys("4");
         assert!(ui.shows("Loading"), "{}", ui.text());
         ui.keys(key);
-        assert!(ui.bottom().contains(why), "{key}\n{}", ui.text());
+        assert!(ui.bottom().contains(loading), "{key}\n{}", ui.text());
 
         let mut ui = detail(snapshot(), story(151));
         ui.keys("4");
         tell(&mut ui, 0, Err("The work folder can't be read."));
         ui.keys(key);
-        assert!(ui.bottom().contains(why), "{key}\n{}", ui.text());
+        assert!(ui.bottom().contains(unread), "{key}\n{}", ui.text());
     }
 }
 
@@ -685,7 +722,7 @@ fn an_open_pull_request_stands_for_the_folder_of_its_repo_only() {
 
     // What the keys do is about what is in front, not about the pull request behind it.
     for (key, why) in [
-        ("c", "A note on a line needs a pull request"),
+        ("c", "The changes aren't here yet"),
         ("e", "Only files of a pull request open here"),
         ("d", "Only the changes of a pull request"),
     ] {

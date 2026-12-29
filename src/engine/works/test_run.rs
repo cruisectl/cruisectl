@@ -22,6 +22,8 @@ const VERSION: u32 = 1;
 const MOST_OUTPUT: usize = 64 * 1024;
 /// In bytes, for a reviewer.
 const MOST_NAMES: usize = 64 * 1024;
+/// More memory would not help then, and only the user can see that.
+const MAYBE_OF_CODE: &str = ". If the code itself takes too much, tell the agent";
 
 /// Older notes don't say it, since there was no setup.
 #[derive(Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -110,15 +112,27 @@ pub(super) fn why_not_known(run: &TestRun) -> Option<String> {
     }
 }
 
+/// Why a trial says nothing about the app. For the question to the user.
+pub fn why_app_not_known(full: OutOfMemory) -> String {
+    let advice = full.advice("They");
+    let of_code = match full {
+        OutOfMemory::Own { .. } => MAYBE_OF_CODE,
+        OutOfMemory::Shared => "",
+    };
+    format!(
+        "the memory ran out while the app and its agent ran, so nobody knows whether the app \
+         works. {advice}{of_code}"
+    )
+}
+
 fn out_of_memory(run: &TestRun, full: OutOfMemory) -> String {
     if run.is_setup {
         let advice = full.advice("It");
         return format!("the memory ran out during your setup. {advice}");
     }
     let advice = full.advice("They");
-    // More would not help then, and only the user can see that.
     let of_code = match full {
-        OutOfMemory::Own { .. } => ". If the code itself takes too much, tell the agent",
+        OutOfMemory::Own { .. } => MAYBE_OF_CODE,
         OutOfMemory::Shared => "",
     };
     format!(

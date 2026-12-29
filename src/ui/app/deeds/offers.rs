@@ -110,7 +110,7 @@ impl App {
     pub(in crate::ui::app) fn make_offer(&mut self) -> Vec<Effect> {
         let is_busy = !self.dialogs.is_empty()
             || self.prompt.is_some()
-            || self.help.is_some()
+            || self.is_covered()
             || self.panes.open().is_some()
             || !self.deeds.is_empty();
         let Some(snapshot) = &self.snapshot else {

@@ -86,6 +86,10 @@ pub struct LineRemark {
     /// What tells these lines from others that read the same. `None` if nothing does.
     #[serde(default)]
     pub near: Option<Near>,
+    /// Stands for all that was changed in this file, as the user saw it. As long as that is the
+    /// same, the lines are where they were, whatever became of other files.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file: Option<String>,
     /// The last line where the user wrote it, if new commits have moved it since.
     #[serde(default)]
     pub written_at: Option<u32>,
@@ -272,13 +276,33 @@ impl ReviewDraft {
     /// The same review for the commit of `changes`. A note goes along if exactly one place
     /// there is surely the one that it was about. Otherwise it is lost: at a wrong line, it
     /// would say something wrong.
+    ///
+    /// In a work folder, lines come back, such as when an agent takes back what it did. A lost
+    /// note goes back to them there. In a review, the user may have its words in the text
+    /// already.
     #[must_use]
     pub fn moved_to(self, changes: &Changes) -> Self {
-        if self.head == changes.head {
-            return self;
-        }
+        let is_in_folder = self.pr().is_none();
         let mut lost = self.lost;
-        let mut lines = Vec::new();
+        let mut back = Vec::new();
+        if is_in_folder {
+            lost.retain(|note| match note.found_in(changes) {
+                Some(found) => {
+                    back.push(found);
+                    false
+                }
+                None => true,
+            });
+        }
+        if self.head == changes.head {
+            let lines = self.lines.into_iter().chain(back).collect();
+            return Self {
+                lines,
+                lost,
+                ..self
+            };
+        }
+        let mut lines = back;
         for note in self.lines {
             match note.found_in(changes) {
                 Some(moved) => lines.push(moved),
@@ -326,6 +350,7 @@ impl LineRemark {
             code: code(rows.iter().copied(), side),
             id: Uuid::nil(),
             near: None,
+            file: None,
             written_at: None,
             body: body.into(),
         })
@@ -348,7 +373,11 @@ impl LineRemark {
             has_lines && spots.iter().filter(|spot| near.is_beside(spot)).count() == 1
         };
         let near = near.filter(is_telling);
-        Self { near, ..self }
+        Self {
+            near,
+            file: rows_as_seen(file),
+            ..self
+        }
     }
 
     /// Such as `src/pay.rs:3-5`, and safe to show.
@@ -367,10 +396,9 @@ impl LineRemark {
     }
 
     pub fn as_sent(&self) -> SentNote {
-        let hash = Sha256::digest(&self.body);
         SentNote {
             id: self.id,
-            text: hash.iter().map(|byte| format!("{byte:02x}")).collect(),
+            text: in_hex(&Sha256::digest(&self.body)),
         }
     }
 
@@ -438,6 +466,12 @@ impl LineRemark {
 
     pub(super) fn found_in(&self, changes: &Changes) -> Option<Self> {
         let file = self.file_in(changes)?;
+        if self.file.is_some() && self.file == rows_as_seen(file) && self.reads_the_same(file) {
+            return Some(Self {
+                path: file.path.clone(),
+                ..self.clone()
+            });
+        }
         let spot = self.spot_in(file)?;
         let written_at = self.written_at.unwrap_or(self.line);
         let moved = Self {
@@ -448,6 +482,17 @@ impl LineRemark {
             ..self.clone()
         };
         Some(moved.within(file))
+    }
+
+    /// Whether its lines have the same code as when it was written.
+    fn reads_the_same(&self, file: &FileChange) -> bool {
+        let ChangeBody::Rows(hunks) = &file.body else {
+            return false;
+        };
+        let range = self.from.unwrap_or(self.line)..=self.line;
+        let rows = hunks.iter().flat_map(|hunk| &hunk.lines);
+        let is_meant = |row: &&Row| self.side.number(row).is_some_and(|at| range.contains(&at));
+        code(rows.filter(is_meant), self.side) == self.code
     }
 
     /// The place that is surely the one from before. Other lines can read the same, also
@@ -504,6 +549,23 @@ impl LineRemark {
         let rows = hunk.lines.iter();
         rows.filter(|row| self.side.number(row).is_some()).collect()
     }
+}
+
+/// `None` if there are none to compare.
+fn rows_as_seen(file: &FileChange) -> Option<String> {
+    let ChangeBody::Rows(hunks) = &file.body else {
+        return None;
+    };
+    let mut hash = Sha256::new();
+    for row in hunks.iter().flat_map(|hunk| &hunk.lines) {
+        let place = (row.kind, row.old, row.new);
+        hash.update(format!("{place:?} {}\n", row.text));
+    }
+    Some(in_hex(&hash.finalize()))
+}
+
+fn in_hex(hash: &[u8]) -> String {
+    hash.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 /// What these rows have on this side.

@@ -5,7 +5,7 @@ use crate::domain::{AgentNote, ByItself, Price};
 use crate::ui::text::clean;
 
 const NO_WAY_BACK: &str = "Once it has ended, its conversation can't go on.";
-const HOW: &str = "Start it, and cruisectl shows the command for that.";
+pub(super) const HOW: &str = "Start it, and cruisectl shows the command for that.";
 
 /// How much is told. It only informs, so in a small window it gives way to the start.
 #[derive(Clone, Copy)]

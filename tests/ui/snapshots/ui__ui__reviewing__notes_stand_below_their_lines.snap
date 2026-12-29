@@ -12,8 +12,8 @@ expression: ui.text()
 
  1 file   +4 -1
 
- ▾ src/auth/token.rs
- @@ -63,3 +63,6 @@ impl TokenStore {
+ ▾ src/auth/token.rs                                                                          +4 -1
+         …   impl TokenStore {
    63   63       async fn refresh(&self) -> Result<Token> {
 ❯  64      -         self.client.renew().await
      Your note: Why not the old one?
@@ -41,4 +41,4 @@ expression: ui.text()
 
 
 
- a Give your review   Esc Back   c Note   x Request changes   W Why stuck   Space Menu   ? Keys
+ a Give your review   Esc Back   c Change note   x Request changes   Space Menu   ? Keys

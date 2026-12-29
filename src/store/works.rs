@@ -86,6 +86,10 @@ pub struct Beside {
     /// Before any other one like that is copied, they are asked.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub known_secrets: Vec<String>,
+    /// The same for the one that tries the app. Works without it have only said yes to the
+    /// first agent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trial_secrets: Option<TrialSecrets>,
     /// The logins that it acted for before. What they have sent is its own too.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub earlier: Vec<String>,
@@ -111,6 +115,15 @@ pub struct Beside {
     /// noted it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub clean: Option<CleanPoint>,
+}
+
+/// Files that may hold secrets and that somebody can read who tries the app, as the user knows.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TrialSecrets {
+    /// The program, with its provider if it has several. For another one, the user is asked
+    /// again.
+    pub reader: String,
+    pub files: Vec<String>,
 }
 
 /// What was checked before the plan, and what the user said to that.

@@ -258,6 +258,28 @@ fn a_form_whose_question_got_lost_to_another_repo_asks_again() {
     assert_asks_about_the_merge(&mut ui, later(2));
 }
 
+/// Without another question, the page would say "Loading..." for good.
+#[test]
+fn a_page_whose_question_got_lost_to_a_form_asks_again() {
+    let (mut ui, merge) = sent_merge();
+    ui.key(KeyCode::Esc);
+    ui.key(KeyCode::Esc);
+    ui.click("PAY-148");
+    ui.key(ENTER);
+    ui.keys("6");
+    ui.read();
+    ui.click("unit tests");
+    ui.key(ENTER);
+    let (_, on_page) = ui.looks_for(later(1)).expect("a question");
+    assert!(matches!(on_page, Subject::Failure { .. }), "{on_page:?}");
+    merge.comes_back(&mut ui);
+    assert_asks_about_the_merge(&mut ui, later(1));
+
+    ui.key(KeyCode::Esc);
+    let (_, again) = ui.looks_for(later(1)).expect("a question");
+    assert_eq!(again, on_page);
+}
+
 /// The engine answers only the last question, and the screen behind asks again and again.
 #[test]
 fn the_screen_behind_does_not_take_the_question_away() {

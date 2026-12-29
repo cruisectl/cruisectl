@@ -10,7 +10,9 @@ use crate::domain::weakened::Agreed;
 use crate::domain::work::{
     CheckWord, Event, Found, Hold, Need, Phase, Spent, Step, StepRecord, WeakId, Wish, Work,
 };
-use crate::store::{Beside, Note, NoteKind, StepLine, StepPart, StepResult, StoryCheck};
+use crate::store::{
+    Beside, Note, NoteKind, StepLine, StepPart, StepResult, StoryCheck, TrialSecrets,
+};
 
 /// The version of the notes about accepted checks.
 pub(super) const ACCEPTED: u32 = 1;
@@ -56,6 +58,18 @@ pub(super) fn with_secrets(beside: Beside, outcome: Option<&Outcome>, after: &Wo
         return beside;
     };
     let mut beside = beside;
+    if let Some(new) = &outcome.trial_secrets {
+        let old = beside.trial_secrets.take();
+        let old = old.filter(|old| old.reader == new.reader);
+        let old = old.into_iter().flat_map(|old| old.files);
+        let mut files: Vec<String> = old.chain(new.files.iter().cloned()).collect();
+        files.sort();
+        files.dedup();
+        beside.trial_secrets = Some(TrialSecrets {
+            files,
+            ..new.clone()
+        });
+    }
     for file in &outcome.new_secrets {
         if !beside.known_secrets.contains(file) {
             beside.known_secrets.push(file.clone());

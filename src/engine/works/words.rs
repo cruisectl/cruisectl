@@ -20,7 +20,7 @@ use super::outside::{
 use super::readiness::{doubts, share_of};
 use super::saying::Saying;
 use super::texts::{PrMeans, ReasonTurn};
-use super::{agree, agreed, fix, plan, review, test_run, tidy_up};
+use super::{agree, agreed, fix, plan, review, test_run, tidy_up, try_app};
 use crate::agent::live::{HIDDEN_BESIDE, HIDDEN_WORDS, story_data, story_texts, telling_sentences};
 use crate::agent::{AgentEnd, Rights, StepJob, StepLimits, quiet_here, start_of};
 use crate::ai::{Choice, with_texts};
@@ -69,6 +69,9 @@ pub trait Sources: Send + Sync {
 
     /// What matters for the pull request.
     async fn pr(&self, saved: &SavedWork) -> Result<PrMeans, Failure>;
+
+    /// Whether the settings say now how the app of this repo starts.
+    async fn has_app(&self, saved: &SavedWork) -> Result<bool, Failure>;
 
     /// The accounts that the settings call an AI.
     async fn ai_reviewers(&self) -> Result<Vec<String>, Failure>;
@@ -468,6 +471,12 @@ fn takes_less(saved: &SavedWork) -> bool {
     saved.work.tidying.less == TakeLess::Due
 }
 
+/// For the steps that begin a conversation and only read. An agent sends all that it has read
+/// again with each call, so many small calls cost far more than a few.
+pub(super) const READ_LITTLE: &str = "Search the code for names before you open files, and read only \
+    the parts that matter. Ask for several at once if your tools can do that. Stop as soon as \
+    your answer is clear.";
+
 /// What holds for each change of the files.
 #[derive(Clone, Copy)]
 struct How<'a> {
@@ -637,6 +646,9 @@ impl Words {
             };
             task = format!("{words}\n\n{task}");
         }
+        if step == Step::Plan && !conversation.is_started {
+            task = format!("{task}\n\n{READ_LITTLE}");
+        }
         if has_changed {
             task = format!("{HAS_CHANGED}\n\n{task}");
         }
@@ -713,6 +725,7 @@ impl Script for Words {
             Step::Review => self.review_job(saved, record, conversation).await,
             Step::Agree => self.judge_job(saved, record, conversation).await,
             Step::Reply => self.reply_job(saved, record, conversation).await,
+            Step::Try => self.try_job(saved, record, conversation).await,
             Step::Plan | Step::Build | Step::Fix => {
                 self.writer_job(saved, record, conversation).await
             }
@@ -754,6 +767,13 @@ impl Script for Words {
                 _ => None,
             };
             return review::read(given, record.attempt, end.answer.as_ref());
+        }
+        if record.step == Step::Try {
+            let given = match given {
+                Some(Given::Try(given)) => Some(given),
+                _ => None,
+            };
+            return try_app::read(given, record.attempt, end);
         }
         if matches!(record.step, Step::Agree | Step::Reply) {
             return agree::read(record, given, end.answer.as_ref());

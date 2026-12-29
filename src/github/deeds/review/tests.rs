@@ -34,6 +34,7 @@ fn note(side: Side, line: u32, from: Option<u32>) -> LineRemark {
         from,
         code: String::new(),
         near: None,
+        file: None,
         written_at: None,
         body: format!("About line {line}."),
     }

@@ -84,17 +84,10 @@ impl App {
                 let how = MergeEnd::Forget(Some(mark));
                 let wish = MergeWish { how, ..wish };
                 let question = Question::new(lines, Answer::EndMerge(Box::new(wish)));
-                self.ask_on_page(question, &at);
+                self.ask_later(question);
             }
             Err(why) => self.messages.fail(&why),
         }
-    }
-
-    /// The page about it stays open behind the question.
-    fn ask_on_page(&mut self, question: Question, at: &Subject) {
-        let is_its =
-            |dialog: &Dialog| matches!(dialog, Dialog::Form(form) if form.wanted.contains(at));
-        self.ask_before(question, is_its);
     }
 
     /// Files that no screen names later. A message would go with the next key.
@@ -121,7 +114,7 @@ impl App {
             lines.extend([format!("- and {more} more"), String::new(), how.into()]);
         }
         let question = Question::new(lines, Answer::Known);
-        self.ask_on_page(question, &Subject::HalfMerge(wish.at.clone()));
+        self.ask_later(question);
     }
 
     /// What is known about it is old now, wherever it is shown.
@@ -132,10 +125,8 @@ impl App {
         stories
             .map(Detail::looks_mut)
             .for_each(|looks| looks.read_again(at));
-        for dialog in &mut self.dialogs {
-            if let Dialog::Form(form) = dialog {
-                form.looks.read_again(at);
-            }
+        if let Some(top) = &mut self.on_top {
+            top.looks_mut().read_again(at);
         }
     }
 

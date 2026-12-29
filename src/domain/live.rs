@@ -65,6 +65,9 @@ pub struct LocalNote {
     pub model: String,
     /// Whether it really runs here. If nobody knows, it doesn't.
     pub is_here: bool,
+    /// Whether Ollama says that it runs in another place, as the warning tells. No agent can
+    /// start with it then.
+    pub is_elsewhere: bool,
     /// Why it isn't good enough for an agent, or can't work at all.
     pub warning: Option<String>,
     /// What helps, if the warning doesn't say it. Several models can have the same.
@@ -122,6 +125,9 @@ pub struct Preparing {
     pub minutes: u32,
     /// Files that Git ignores, from the user's own folder.
     pub files: Vec<CopiedFile>,
+    /// If the agent works by itself, the second one tries the app in the end. Then it can read
+    /// the files too.
+    pub tries_app: bool,
 }
 
 impl Preparing {
@@ -135,6 +141,7 @@ impl Preparing {
             && (self.setup.is_none() || self.minutes == now.minutes)
             && self.files.len() == now.files.len()
             && self.files.iter().zip(&now.files).all(knows)
+            && (self.tries_app || !now.tries_app)
     }
 
     /// What will happen once the settings have what the user said yes to. `None` if they have
@@ -192,6 +199,15 @@ pub struct Reviewer {
     /// For the user.
     pub name: String,
     pub model: Option<String>,
+}
+
+/// The name of an agent with the provider of its model, such as `OpenCode (openrouter)`. The same
+/// program can send all that it reads to one or to another.
+pub fn with_provider(name: &str, model: Option<&str>) -> String {
+    match model.and_then(|model| model.split_once('/')) {
+        Some((provider, _)) => format!("{name} ({provider})"),
+        None => name.into(),
+    }
 }
 
 /// What the user has agreed to. If anything of it isn't so any more, nothing starts.
@@ -257,6 +273,11 @@ pub struct AgentToAllow {
     pub why_not: Option<String>,
     /// As soon as a repo names an agent, no other AI program gets the stories of its projects.
     pub loses: Vec<LostStories>,
+    /// The projects for whose stories no program is left then.
+    pub leaves_none: Vec<String>,
+    /// The projects whose stories another repo keeps on this computer. This agent would get its
+    /// story all the same, and its model runs elsewhere.
+    pub takes_out: Vec<String>,
 }
 
 /// An AI program that writes and checks stories today, and couldn't after the yes.
