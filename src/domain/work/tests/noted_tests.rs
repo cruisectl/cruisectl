@@ -137,7 +137,7 @@ fn on_folder(number: u64) -> Noted {
 
 #[test]
 fn notes_on_the_files_go_to_the_agent_that_builds() {
-    for step in [Step::Build, Step::Test, Step::Commit, Step::Inspect] {
+    for step in [Step::Test, Step::Commit, Step::Inspect] {
         let paused = wish(&until(queued(), step), Wish::Pause).work;
         assert_eq!((&paused.pr, &paused.pushed), (&None, &None), "{step:?}");
         let note = on_folder(7);
@@ -150,15 +150,26 @@ fn notes_on_the_files_go_to_the_agent_that_builds() {
         assert_eq!(sent.open, [Open::Noted { id, note }], "{step:?}");
         assert_eq!(sent.hold, None);
 
-        // An agent that builds by then comes to its end first.
-        let built = go_until(sent, |work| {
-            let step = work.step.as_ref();
-            step.is_some_and(|record| record.before.told == work.open)
-        });
+        let built = until(sent, Step::Build);
+        let record = built.step.as_ref().expect("a step");
+        assert_eq!(record.before.told, built.open, "{step:?}");
         assert_eq!(built.phase, Phase::Doing(Step::Build), "{step:?}");
         let done = checking(built);
         assert_eq!((&*done.open, done.has_done(id)), (&[][..], true));
     }
+}
+
+/// Its agent came to a good end all the same, so it has built without the note. That waits for
+/// the next round, like everything else that the user says too late.
+#[test]
+fn a_note_that_comes_too_late_for_a_build_is_not_done_by_it() {
+    let paused = wish(&until(queued(), Step::Build), Wish::Pause).work;
+    let notes = vec![on_folder(7)];
+    let text = String::new();
+    let sent = wish(&paused, Wish::SendNotes { text, notes }).work;
+    let waits = checking(sent);
+    assert_eq!(waits.open.len(), 1);
+    assert!(!waits.has_done(OrderId(1)));
 }
 
 /// What was in no commit then is in one now, and more can have changed with it.

@@ -155,14 +155,40 @@ fn note_on_files(number: u128, body: &str) -> Noted {
     }
 }
 
-/// A work that gets these notes while its tests run for the first time.
-async fn with_notes_on_files(turns: Vec<Turn>, notes: Vec<Noted>) -> (Stage, WorkId) {
+/// The user pauses the work in this step, before anything is on GitHub, and gives it these notes.
+async fn with_notes_in(step: Step, turns: Vec<Turn>, notes: Vec<Noted>) -> (Stage, WorkId) {
     let (stage, id) = office(turns).await;
-    stage.until_step(id, Step::Test).await;
+    stage.until_step(id, step).await;
+    stage.wish(id, Wish::Pause).await;
+    stage.until(id, "quiet", |state| !state.is_busy).await;
     assert_eq!(stage.work(id).pr, None);
     let text = String::new();
     assert_eq!(stage.works.send_notes(id, text, notes).await, Ok(()));
     (stage, id)
+}
+
+async fn with_notes_on_files(turns: Vec<Turn>, notes: Vec<Noted>) -> (Stage, WorkId) {
+    with_notes_in(Step::Test, turns, notes).await
+}
+
+/// This is when the user reads along: the agent is still at its first build.
+#[tokio::test(start_paused = true)]
+async fn a_build_that_was_paused_goes_on_with_the_notes() {
+    let turns = vec![
+        Turn::builds("+form"),
+        says_of_note("+name", "fixed", "Named it."),
+        finds_nothing(),
+    ];
+    let notes = vec![note_on_files(1, "Rename it.")];
+    let (stage, id) = with_notes_in(Step::Build, turns, notes).await;
+    stage.until_step(id, Step::Push).await;
+    let told = jobs(&stage);
+    let last = told.last().expect("a job");
+    assert_eq!(last.data["line_comments"][0]["text"], "Rename it.");
+    assert!(matches!(
+        &seen(&stage, id).await[0].1,
+        NoteEnd::Changed { .. }
+    ));
 }
 
 /// The agent that has just built hears them, before anything is on GitHub.
