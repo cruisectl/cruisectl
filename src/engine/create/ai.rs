@@ -47,12 +47,13 @@ use crate::story_draft::Draft;
 use self::hints::ForReviewer;
 pub(in crate::engine) use self::improve::Wanted;
 use self::replies::ForAuthor;
-pub(in crate::engine) use self::rules::{
-    are_all_local, issues_stay_here, unknown_issues_stay_here, why_no_issue,
-};
+pub(in crate::engine) use self::rules::are_all_local;
 use self::slides::WantedSlides;
 use self::split::ForSplit;
 pub(super) use self::suggest::Look;
+
+// Which AI may read the issues of a repo.
+pub(in crate::engine) use self::rules::{issues_stay_here, unknown_issues_stay_here, why_no_issue};
 
 pub(super) const STILL_WRITES: &str = "The AI is still writing this story. Stop it first.";
 const NO_AI: &str = "No AI can write stories here.";

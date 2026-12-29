@@ -22,9 +22,7 @@ use std::sync::Arc;
 use serde_json::Value;
 use uuid::Uuid;
 
-pub(super) use self::ai::{
-    Wanted, are_all_local, issues_stay_here, unknown_issues_stay_here, why_no_issue,
-};
+pub(super) use self::ai::{Wanted, are_all_local};
 use self::claim::Claimed;
 pub(super) use self::claim::Typed;
 pub(super) use self::desk::{DISK_LIMIT, on_disk};
@@ -43,6 +41,9 @@ use crate::domain::{
 };
 use crate::ports::{Jira, PortError};
 use crate::story_draft::{Draft, DraftStage, Removal, Template};
+
+// Which AI may read the issues of a repo.
+pub(super) use self::ai::{issues_stay_here, unknown_issues_stay_here, why_no_issue};
 
 pub(super) const NO_DRAFTS: &str = "Stories can't be written here.";
 const GONE: &str = "This story isn't here any more. It was thrown away, or Jira has it. \

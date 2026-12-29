@@ -19,7 +19,7 @@ use crate::domain::{
     AgentAnswer, AgentRepo, AgentToAllow, AgentYes, JiraAccount, LostStories, RepoToAllow, StoryKey,
 };
 use crate::engine::Engine;
-use crate::engine::create::{on_disk, why_no_issue};
+use crate::engine::create::on_disk;
 use crate::engine::github_account::with_names;
 use crate::engine::hosting::Host;
 use crate::engine::hosting::requests::{Folder, folders_of, missing_of, repos_of};
@@ -172,7 +172,7 @@ fn question(
                 let (of, _) = story
                     .issue()
                     .filter(|(of, _)| !of.eq_ignore_ascii_case(repo))?;
-                why_no_issue(config, of, &entry)
+                crate::engine::create::why_no_issue(config, of, &entry)
             }),
             loses: lost(config, &projects, &entry, installed),
             id: entry.name,
