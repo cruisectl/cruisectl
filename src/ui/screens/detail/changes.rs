@@ -320,8 +320,8 @@ fn draw_files(doc: &mut Doc, (changes, shown): (&Changes, &Shown), beside: &Besi
         let number = match (at + 1, !changes.is_cut) {
             // An only file needs no number.
             (_, true) if many == 1 => None,
-            (number, true) => Some(format!("file {number} of {many}, ")),
-            (number, false) => Some(format!("file {number} of more than {many}, ")),
+            (number, true) => Some(format!("file {number} of {many}")),
+            (number, false) => Some(format!("file {number} of more than {many}")),
         };
         draw_name(doc, file, number, hidden.as_ref());
         doc.about(About::File(index));
@@ -450,6 +450,13 @@ fn draw_name(doc: &mut Doc, file: &FileChange, number: Option<String>, hidden: O
     }
     let columns = |spans: &[Span]| spans.iter().map(Span::width).sum::<usize>();
     let sizes = sizes_of(doc, file);
+    let number = number.map(|number| {
+        if sizes.is_empty() {
+            number
+        } else {
+            format!("{number}, ")
+        }
+    });
     // A number that is cut would be another one, so everything else gives way before the sizes.
     let fixed = mark.width() + width(&path).min(LEAST) + GAP.len() + columns(&sizes);
     let mut after = fit_words(doc, quiet, warnings, doc.width.saturating_sub(fixed));
