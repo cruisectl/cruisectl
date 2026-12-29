@@ -589,6 +589,7 @@ fn checks() -> Vec<SeenCheck> {
         SeenCheck::Missing,
         SeenCheck::Open,
         SeenCheck::Without,
+        planned(test(None), CheckBy::User, Some(Fit::NotCompared)),
     ]
 }
 
@@ -676,6 +677,7 @@ fn work_pages() -> Vec<WorkPage> {
         earlier: 2,
         words: Some("Only Visa".into()),
         to_settle: None,
+        review: Some(settling::seen_review()),
         plan: Some(SeenPlan {
             text: "1. Add a form".into(),
             at: at(1),

@@ -67,8 +67,8 @@ pub use self::farewell::{Farewell, farewell};
 use self::findings::Findings;
 pub use self::outside::{
     AnswerChange, Answers, Assignment, Book, Changed, Clock, Cut, Failure, FolderHands, Folders,
-    Given, Guide, LoopCommit, Newest, OR_DROP, Outside, Page, PartStart, Prepared, Readied,
-    Reading, RealClock, RepoTemplate, Reviewer, Script, Settings, Start, TestRun, Tested,
+    Given, Guide, LocalIssues, LoopCommit, Newest, OR_DROP, Outside, Page, PartStart, Prepared,
+    Readied, Reading, RealClock, RepoTemplate, Reviewer, Script, Settings, Start, TestRun, Tested,
 };
 pub use self::proofs::Around;
 use self::readiness::Anyway;
@@ -79,7 +79,7 @@ use self::shelf::Hub;
 pub use self::shelf::WorkState;
 pub use self::test_run::seen_now;
 pub(super) use self::test_run::why_not_set_up;
-pub(super) use self::texts::NO_KIND;
+pub(super) use self::texts::no_kind;
 pub use self::texts::{PrMeans, ReasonTurn};
 pub use self::tidy_up::tidy_up_task;
 pub use self::words::{Means, Sources, Words};

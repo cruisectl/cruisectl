@@ -164,6 +164,7 @@ fn asks_a_work(wish: &UserWish) -> Option<&'static str> {
         | UserWish::Accept { .. }
         | UserWish::Decide { .. }
         | UserWish::DecideLoss { .. }
+        | UserWish::SetCheck { .. }
         | UserWish::Undo
         | UserWish::SendBack(_)
         | UserWish::SendNotes { .. } => None,

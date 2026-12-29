@@ -192,6 +192,7 @@ fn of_request(request: &WorkRequest) -> &'static str {
         UserWish::Decide { .. } => "Leave it",
         UserWish::DecideLoss { agreed: None, .. } => "Put back",
         UserWish::DecideLoss { .. } => "It's fine",
+        UserWish::SetCheck { .. } => "Change the check",
         UserWish::Undo => "Undo",
         UserWish::AskCopilot => "Ask Copilot",
         UserWish::WithoutCopilot => "Go on without it",

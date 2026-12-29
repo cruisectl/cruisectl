@@ -60,7 +60,7 @@ impl Office {
 }
 
 struct Window {
-    app: App,
+    app: Box<App>,
     client: DuplexStream,
     /// One second later with each key.
     now: Timestamp,
@@ -69,7 +69,7 @@ struct Window {
 impl Window {
     async fn open(server: &Server) -> Self {
         let mut window = Self {
-            app: App::new(KeyMap::default()),
+            app: Box::new(App::new(KeyMap::default())),
             client: connected(server).await,
             now: Timestamp::UNIX_EPOCH,
         };
