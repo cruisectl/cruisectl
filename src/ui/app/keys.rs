@@ -194,7 +194,7 @@ impl App {
             && [self.pending.as_slice(), &[]]
                 .iter()
                 .any(|pending| self.press(pending, event) != Press::Nothing);
-        is_ctrl_c(event) && !bound
+        is_ctrl_c(event) && !bound && !self.has_comment_use_for_ctrl_c()
     }
 
     /// The user can give this key another meaning on the screens, but not in the
@@ -329,6 +329,9 @@ impl App {
     }
 
     pub(super) fn set_filter(&mut self, text: &str) {
+        if let Some(top) = &mut self.on_top {
+            return top.set_search(text);
+        }
         if let Some(pane) = self.panes.open_mut() {
             return pane.set_search(text);
         }

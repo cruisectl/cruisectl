@@ -62,7 +62,7 @@ impl App {
 
     /// The open screen, if stories can be dragged there and nothing lies on top.
     fn drags(&self) -> Option<&dyn Drags> {
-        let is_covered = self.help.is_some()
+        let is_covered = self.is_covered()
             || self.detail.is_some()
             || self.prompt.is_some()
             || !self.dialogs.is_empty()

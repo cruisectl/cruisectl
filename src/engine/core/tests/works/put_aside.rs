@@ -60,7 +60,7 @@ impl AsideFolders for FakeAside {
 }
 
 async fn stories_of(branch: &'static str) -> Vec<Option<String>> {
-    let office = Office::closed(Plan::default()).await;
+    let office = Box::pin(Office::closed(Plan::default())).await;
     let host = office.host().with_aside(Arc::new(FakeAside(branch)));
     office.t.engine.set_host(host);
     let content = office.t.engine.look_at(Subject::PutAside).await;

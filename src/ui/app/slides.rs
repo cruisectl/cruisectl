@@ -37,14 +37,14 @@ impl App {
 
     /// The slides, if nothing lies on top of them.
     pub(super) fn open_slides(&self) -> Option<&SlidesScreen> {
-        if self.detail.is_some() || self.help.is_some() {
+        if self.detail.is_some() || self.is_covered() {
             return None;
         }
         self.pages.get(self.open)?.screen.slides()
     }
 
     pub(super) fn run_slides(&mut self, cmd: SlidesCmd) -> Vec<Effect> {
-        self.help = None;
+        self.uncover();
         match cmd {
             SlidesCmd::Open => self.open_usual_slides(),
             SlidesCmd::Save => self.offer_slides(),
@@ -54,7 +54,7 @@ impl App {
     }
 
     pub(super) fn run_typed_slides(&mut self, command: Result<DaysCommand, String>) -> Vec<Effect> {
-        self.help = None;
+        self.uncover();
         match command {
             Ok(DaysCommand::Days(first, last)) => {
                 if let Some(of) = self.days(first, last) {
