@@ -7,7 +7,7 @@
 
 mod now;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -38,6 +38,8 @@ const NO_RIGHT: &str =
 const NO_ESTIMATE: &str = "Your GitHub login can't change the Project.";
 const LOSES: &str = "This text has tabs or hidden characters that would get lost here. Edit it in \
                      your browser.";
+const NO_PEOPLE: &str = "GitHub didn't give the people who can get this issue. Open the form \
+                         again later, or change it on GitHub.";
 const NOT_THERE: &str = "This issue isn't on the Project any more, so it has no estimate.";
 
 macro_rules! edit {
@@ -109,8 +111,17 @@ pub(super) async fn open(
     let on = on.until(Instant::now() + LIMIT);
     let estimate = estimate_of(&on, project).await?;
     let now = read(&on, key, estimate.as_ref(), &[]).await?;
+    let mut locked = locked(&now);
     let (mut people, short) = if now.rights.people {
-        choices(&on, parts_of(&now.repo)?).await?
+        // All else can be changed without them.
+        choices(&on, parts_of(&now.repo)?)
+            .await
+            .unwrap_or_else(|_| {
+                locked
+                    .entry(ASSIGNEE.into())
+                    .or_insert_with(|| NO_PEOPLE.into());
+                (Vec::new(), Some(NO_PEOPLE.into()))
+            })
     } else {
         (Vec::new(), None)
     };
@@ -124,7 +135,6 @@ pub(super) async fn open(
     }
     let body = now.get(TEXT).as_str().unwrap_or_default();
     let shown = clean_draft(body);
-    let mut locked = locked(&now);
     if shown != body.replace("\r\n", "\n") {
         locked.entry(TEXT.into()).or_insert_with(|| LOSES.into());
     }
@@ -205,7 +215,7 @@ pub(super) async fn mark(on: &Reader, key: &StoryKey) -> Result<Option<HistoryMa
     Ok(read(&on, key, None, &[]).await?.mark())
 }
 
-/// The issue of this change as it is now, with the labels that it wants to have.
+/// What the key of this change stands for now, with the labels that it wants to have.
 async fn look(
     on: &Reader,
     project: Option<&Project<'_>>,
@@ -217,7 +227,11 @@ async fn look(
     } else {
         None
     };
-    let now = read(on, &change.key, estimate.as_ref(), wanted).await?;
+    read(on, &change.key, estimate.as_ref(), wanted).await
+}
+
+/// Whether the issue is still where the user saw it. Nothing of the change may be sent before.
+fn may_change(change: &StoryChange, now: &Now) -> Result<(), Failed> {
     let old = &change.key;
     if !now.key.0.eq_ignore_ascii_case(&old.0) {
         let why = format!(
@@ -233,7 +247,7 @@ async fn look(
     if change.after.contains_key(ESTIMATE) && now.item.is_none() {
         return Err(Failed::Refused(NOT_THERE.into()));
     }
-    Ok(now)
+    Ok(())
 }
 
 /// What still has to be sent, now that others may have written too.
@@ -254,6 +268,7 @@ pub(super) async fn change(
     let on = hands.reader();
     let wanted = new_labels(change);
     let now = look(&on.until(start + READ), project, change, &wanted).await;
+    let now = now.and_then(|now| may_change(change, &now).map(|()| now));
     let latest = Instant::now() + FRESH;
     let now = now.map_err(|error| of_change(error.before_change()))?;
     let plan = match plan(change, &now) {
@@ -327,15 +342,27 @@ pub(super) async fn change(
     })))
 }
 
-/// Never sends anything.
+/// Never sends anything. An answer is needed for each field, or the change would stay unclear
+/// for good: the issue can have left the Project since, and its repo can have another name.
 pub(super) async fn find(
     on: &Reader,
     project: Option<&Project<'_>>,
     change: &StoryChange,
 ) -> Result<Landed, Failed> {
     let now = look(&on.until(Instant::now() + LIMIT), project, change, &[]).await?;
+    if now.id != change.id {
+        let why = format!(
+            "{} is another issue on GitHub now, so nobody can tell what became of the change.",
+            change.key
+        );
+        return Err(Failed::Refused(why));
+    }
     let mut landed = Landed::default();
     for (id, after) in &change.after {
+        if id == ESTIMATE && now.item.is_none() {
+            landed.missing.push(id.clone());
+            continue;
+        }
         let (before, there) = (after_of(&change.before, id), now.get(id));
         landed.now.insert(id.clone(), there.clone());
         let (is_there, is_possible) = if id == LABELS {
@@ -451,8 +478,17 @@ fn is_same(id: &str, one: &Value, other: &Value) -> bool {
             has_all(one, other) && has_all(other, one)
         }
         ESTIMATE => one.as_f64() == other.as_f64(),
+        // GitHub gives several in an order of its own.
+        ASSIGNEE => everybody(one) == everybody(other),
         _ => one == other,
     }
+}
+
+/// The IDs of the people in a value of [`who`].
+fn everybody(value: &Value) -> BTreeSet<&str> {
+    let first = value["accountId"].as_str();
+    let others = list(&value["others"]).filter_map(Value::as_str);
+    first.into_iter().chain(others).collect()
 }
 
 /// The labels of now with what the user added and without what the user removed.
@@ -510,9 +546,9 @@ impl Plan {
             let body = body.as_str().unwrap_or_default();
             variables["body"] = json!(body.trim_end());
         }
-        if let Some(person) = self.values.get(ASSIGNEE) {
-            let id = person["accountId"].as_str();
-            variables["people"] = json!(id.into_iter().collect::<Vec<_>>());
+        if let Some(people) = self.values.get(ASSIGNEE) {
+            // The form picks one, but an undo can bring several back.
+            variables["people"] = json!(everybody(people));
         }
         let points = self.values.get(ESTIMATE);
         let Some((points, Item { id, field })) = points.zip(now.item.as_ref()) else {

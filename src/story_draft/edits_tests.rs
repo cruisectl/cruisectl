@@ -142,7 +142,7 @@ fn only_an_edit_on_github_needs_the_newest_version() {
     for (account, version) in [
         (None, 2),
         (Some(account()), 2),
-        (Some(account_on_github()), 3),
+        (Some(account_on_github()), 4),
     ] {
         let home = tempfile::tempdir().expect("temp dir");
         let store = store(home.path());
