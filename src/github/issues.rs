@@ -1,8 +1,8 @@
 //! Issues of GitHub as stories, for boards without Jira.
 //!
-//! They can be read, commented on and moved to another column. A Project can give them columns, sprints,
-//! estimates and an order. Without one, GitHub has no sprints and no order that somebody
-//! chose, so the newest issue comes first.
+//! They can be read, commented on and moved to another column. A Project can give them
+//! columns, sprints, estimates and an order. Without one, GitHub has no sprints and no order
+//! that somebody chose, so the newest issue comes first.
 
 mod list;
 mod look;
@@ -21,7 +21,7 @@ use tokio::sync::Mutex;
 
 use self::list::Lists;
 use self::look::{Given, Look, about};
-use self::project::{Plan, Project};
+use self::project::{Plan, Project, order};
 use self::status::Preview;
 use super::answer::Missing;
 use super::client::Client;
@@ -103,6 +103,15 @@ impl Issues {
         project.check().await
     }
 
+    /// What has the order and the sprints, if there is anything.
+    fn to_plan<'a>(&'a self, on: &'a Reader) -> Option<Project<'a>> {
+        Some(Project {
+            on,
+            preview: &self.preview,
+            name: self.project.as_ref()?,
+        })
+    }
+
     fn reader(&self) -> Reader {
         Reader::new(self.client.clone())
     }
@@ -168,12 +177,18 @@ impl Jira for Issues {
         moves::make(&hands, &self.preview, self.project.as_deref(), change).await
     }
 
-    async fn rank(&self, _: &RankMove) -> Result<(), PortError> {
-        Err(no_plan())
+    async fn rank(&self, change: &RankMove) -> Result<(), PortError> {
+        let hands = Hands::new(&self.client, &self.client.me().id);
+        let reader = hands.reader();
+        let project = self.to_plan(&reader).ok_or_else(no_plan)?;
+        order::rank(&hands, &project, change).await
     }
 
-    async fn set_sprint(&self, _: &SprintMove) -> Result<Vec<Refusal>, Unplanned> {
-        Err(no_plan().into())
+    async fn set_sprint(&self, change: &SprintMove) -> Result<Vec<Refusal>, Unplanned> {
+        let hands = Hands::new(&self.client, &self.client.me().id);
+        let reader = hands.reader();
+        let project = self.to_plan(&reader).ok_or_else(no_plan)?;
+        order::set_sprint(&hands, &project, change).await
     }
 
     async fn open_post(&self, key: &StoryKey, kind: &PostKind) -> Result<OpenPost, PortError> {
