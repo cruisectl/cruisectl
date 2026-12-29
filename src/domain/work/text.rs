@@ -178,6 +178,7 @@ fn question(need: &Need) -> String {
                  You can also take over or drop the work."
             )
         }
+        Need::NoTidyUp(why) => no_tidy_up(why),
         Need::RoundsUsed(open) => {
             let open = points(open);
             format!(
@@ -196,13 +197,7 @@ fn question(need: &Need) -> String {
             "The change was reviewed {REVIEWS} times without an end. \
              Go on for more reviews, tell the agent what to try, or take over."
         ),
-        Need::Disputed(open) => {
-            let points = count(open.len(), "point", "points");
-            format!(
-                "Only you can settle {points}. Decide each one: have it \
-                 fixed, or leave it for a reason. You can also drop the work."
-            )
-        }
+        Need::Disputed(open) => disputed(open.len()),
         Need::NotesRefused(open) => refused_notes(open.len()),
         Need::NotFinished { left, points } => {
             let rest = rest(left, points);
@@ -237,6 +232,22 @@ fn question(need: &Need) -> String {
         Need::LinesLost { files, .. } => lines_lost(files),
         Need::ForeignCommit => FOREIGN_COMMIT.into(),
     }
+}
+
+fn disputed(points: usize) -> String {
+    let points = count(points, "point", "points");
+    format!(
+        "Only you can settle {points}. Decide each one: have it fixed, or leave it for a reason. \
+         You can also drop the work."
+    )
+}
+
+fn no_tidy_up(why: &str) -> String {
+    let why = quoted(why);
+    format!(
+        "This is more than tidying up: {why}. Go on to keep it all the same, tell the agent what \
+         to change, or drop the work."
+    )
 }
 
 /// Git only compares lines, so nobody says here that something is lost for sure.

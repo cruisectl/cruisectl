@@ -92,6 +92,7 @@ fn texts(need: &Need) -> Vec<String> {
         | Need::Login(text)
         | Need::ReviewerLogin(text)
         | Need::GaveUp(text)
+        | Need::NoTidyUp(text)
         | Need::NotChecked(text)
         | Need::ChecksNotSettled { why: text, .. }
         | Need::CheckNeedsYou(text)

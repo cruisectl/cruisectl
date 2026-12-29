@@ -201,6 +201,10 @@ fn questions_about_the_pr() -> Vec<(Need, &'static str)> {
     let open = vec![open_check("lint"), Open::Remark(RemarkId("r".into()))];
     vec![
         (
+            Need::NoTidyUp("a dependency is changed: Cargo.toml".into()),
+            "This is more than tidying up: \"a dependency is changed: Cargo.toml\". Go on to keep it all the same, tell the agent what to change, or drop the work.",
+        ),
+        (
             Need::RerunsUsed { run: 7 },
             "Run 7 was cancelled again after 2 new starts. Find out why, then go on.",
         ),

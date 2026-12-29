@@ -107,6 +107,8 @@ pub enum Need {
     ReviewerLogin(String),
     /// What the agent says.
     GaveUp(String),
+    /// The change is more than tidying up, and why. The user has had a say in it, so they decide.
+    NoTidyUp(String),
     /// The step gave something that doesn't belong to it.
     StepUnclear(Step),
     /// Our own tests failed too often in a row.
