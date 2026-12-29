@@ -3,10 +3,12 @@
 use ratatui::style::Style;
 use ratatui::text::Span;
 
-use super::doc::{About, Doc, code, removed};
+use super::doc::{About, Doc, GAP, code, removed};
 use super::hints::Hints;
 use super::said::{self, Said};
-use crate::domain::{ChangeBody, ChangeKind, FileChange, LineRemark, Row, RowKind, with_names};
+use crate::domain::{
+    ChangeBody, ChangeKind, FileChange, Hunk, LineRemark, Row, RowKind, with_names,
+};
 use crate::ui::text::width;
 
 /// The least columns of a line number, so that most files look alike.
@@ -41,7 +43,7 @@ pub fn draw(doc: &mut Doc, index: usize, file: &FileChange, below: &Below) {
     };
     let columns = number_columns(hunks.iter().flat_map(|hunk| &hunk.lines));
     for (at, hunk) in hunks.iter().enumerate() {
-        doc.note(&code(hunk.named.as_ref().unwrap_or(&hunk.header)));
+        draw_start(doc, hunk, columns);
         let mut was_change = false;
         for (line, row) in hunk.lines.iter().enumerate() {
             draw_row(doc, row, columns);
@@ -78,6 +80,24 @@ fn yours(note: &LineRemark) -> String {
         Some(from) => format!("Your note on lines {from}-{}: ", note.line),
         None => "Your note: ".into(),
     }
+}
+
+/// That lines are left out above this part, and in what it is. The numbers of its lines say
+/// where it is.
+fn draw_start(doc: &mut Doc, hunk: &Hunk, columns: usize) {
+    let whole = hunk.named.as_ref().unwrap_or(&hunk.header);
+    let place = whole.strip_prefix("@@ ");
+    let Some((_, inside)) = place.and_then(|place| place.split_once(" @@")) else {
+        return doc.note(&code(whole));
+    };
+    let inside = code(inside.trim());
+    let first = hunk.lines.first().and_then(|row| row.new.or(row.old));
+    if inside.is_empty() && first == Some(1) {
+        return;
+    }
+    let left_out = format!("{:>1$}", "…", 2 * columns + 1);
+    let gap = if inside.is_empty() { "" } else { GAP };
+    doc.note(&format!("{left_out}{gap}{inside}"));
 }
 
 /// What the user wrote, with a lead before its first line.

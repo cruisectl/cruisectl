@@ -21,6 +21,7 @@ mod mouse;
 mod need_round;
 mod notes;
 mod overview;
+mod own_review;
 pub(super) mod pager;
 mod past;
 mod picking;
@@ -77,6 +78,12 @@ use since::New;
 use subject::Subject;
 pub(in crate::ui) use subject::{home, pr_of_run};
 use tab::first_place;
+
+const ONLY_TAB: &str = "There is no other tab here.";
+const FIRST_PR: &str = "This is the first pull request. {previous_tab} goes to the tab before.";
+const LAST_PR: &str = "This is the last pull request. {next_tab} goes to the next tab.";
+const FIRST_FOLDER: &str = "This is the first work folder. {previous_tab} goes to the tab before.";
+const LAST_FOLDER: &str = "This is the last work folder. {next_tab} goes to the next tab.";
 
 pub use doc::Link;
 pub use tab::Tab;
@@ -331,12 +338,14 @@ impl Detail {
             Cmd::MoveLeft | Cmd::MoveRight => {
                 if let Some(other) = self.neighbor(cmd, &subject) {
                     self.go_to_changes_of(other);
+                } else if let Some(tab) = self.tab_beside(cmd, &subject) {
+                    self.tab = tab;
                 }
             }
             Cmd::OnlyNew => self.turn_new(s),
             _ => {
                 if matches!(cmd, Cmd::NextMatch | Cmd::PreviousMatch) {
-                    self.unfold_all();
+                    self.unfold_all(&subject);
                 }
                 self.move_in_text(cmd, &subject);
             }
@@ -386,25 +395,28 @@ impl Detail {
             tabs.iter()
                 .any(|tab| tab.index() + 1 == usize::from(number))
         };
-        let has_others = self.in_turn(subject).len() > 1;
         if self.picks(cmd, subject) {
             return None;
         }
         let text = match cmd {
             Cmd::Tab(number) if has_tab(number) => return None,
             Cmd::NextTab | Cmd::PreviousTab if tabs.len() > 1 => return None,
-            Cmd::Tab(_) | Cmd::NextTab | Cmd::PreviousTab => "There is no such tab here.",
+            Cmd::Tab(_) => "There is no such tab here.",
+            Cmd::NextTab | Cmd::PreviousTab => ONLY_TAB,
             Cmd::NextChange | Cmd::PreviousChange if self.tab == Tab::Changes => return None,
             Cmd::NextChange | Cmd::PreviousChange => "Use this in the Changes tab.",
             Cmd::OnlyNew => return self.why_nothing_new(subject.snapshot).map(Into::into),
             Cmd::SelectLines | Cmd::Copy => self.why_not_picked(),
             Cmd::NextMatch | Cmd::PreviousMatch if !self.search.is_empty() => return None,
             Cmd::NextMatch | Cmd::PreviousMatch => "No search is on.",
-            Cmd::MoveLeft | Cmd::MoveRight if has_others => return None,
-            Cmd::MoveLeft | Cmd::MoveRight if subject.prs.len() > 1 => {
-                "Use this in the Changes, Review or Checks tab."
+            Cmd::MoveLeft | Cmd::MoveRight if self.neighbor(cmd, subject).is_some() => return None,
+            Cmd::MoveLeft | Cmd::MoveRight if self.has_several(subject) => self.at_the_end(cmd),
+            Cmd::MoveLeft | Cmd::MoveRight if self.tab_beside(cmd, subject).is_some() => {
+                return None;
             }
-            Cmd::MoveLeft | Cmd::MoveRight if tabs.len() > 1 => words::TO_THE_NEXT_TAB,
+            Cmd::MoveLeft | Cmd::MoveRight if tabs.len() < 2 => ONLY_TAB,
+            Cmd::MoveLeft => "This is the first tab.",
+            Cmd::MoveRight => "This is the last tab.",
             _ => return words::notice(cmd, false),
         };
         Some(text.into())
@@ -469,12 +481,12 @@ impl Detail {
         let before = self.before_search.get_or_insert(self.pagers[index].clone());
         self.pagers[index] = before.clone();
         self.search = text.into();
-        if !text.is_empty() {
-            self.unfold_all();
-        }
         let Some(subject) = Subject::find(&self.item, s) else {
             return;
         };
+        if !text.is_empty() {
+            self.unfold_all(&subject);
+        }
         let doc = self.doc(&subject);
         let at = self.pagers[index].index(&doc);
         let rows = search::starts(&self.prepared.matches(&doc, text));
@@ -685,6 +697,32 @@ impl Detail {
     pub(in crate::ui) fn pr_in_review<'a>(&self, s: &'a Snapshot) -> Option<&'a Pr> {
         let pr = self.shown_page(&Subject::find(&self.item, s)?)?;
         (self.tab == Tab::Review).then_some(pr)
+    }
+
+    /// Whether left and right go from one pull request or work folder to the other, and not to
+    /// the next tab.
+    fn has_several(&self, subject: &Subject) -> bool {
+        self.in_turn(subject).len() > 1
+    }
+
+    fn at_the_end(&self, cmd: Cmd) -> &'static str {
+        let in_folder = self.folder_in_front().is_some();
+        match (cmd, in_folder) {
+            (Cmd::MoveLeft, false) => FIRST_PR,
+            (Cmd::MoveLeft, true) => FIRST_FOLDER,
+            (_, false) => LAST_PR,
+            (_, true) => LAST_FOLDER,
+        }
+    }
+
+    /// Unlike `Tab`, left and right stop at the ends.
+    fn tab_beside(&self, cmd: Cmd, subject: &Subject) -> Option<Tab> {
+        let mut tabs = subject.tabs().into_iter();
+        match cmd {
+            _ if self.has_several(subject) => None,
+            Cmd::MoveLeft => tabs.rfind(|tab| tab.index() < self.tab.index()),
+            _ => tabs.find(|tab| tab.index() > self.tab.index()),
+        }
     }
 
     /// What is to the left or right on the tabs that show one pull request or work folder.

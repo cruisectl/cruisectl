@@ -496,6 +496,7 @@ impl App {
                 Cmd::Open => "Open",
                 // In the help and in the menu, these say what they are for.
                 Cmd::Back => "Back",
+                Cmd::NextTab => "Next tab",
                 Cmd::Edit => "Edit",
                 Cmd::Comment => "Comment",
                 Cmd::Copy => "Copy",

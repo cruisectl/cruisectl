@@ -256,6 +256,37 @@ fn a_file_that_was_not_read_has_no_sizes() {
     }
 }
 
+/// A comma at the end looks as if something was cut.
+#[test]
+fn the_number_of_a_file_without_sizes_ends_its_row() {
+    for body in [ChangeBody::TooLarge, ChangeBody::Unreadable] {
+        let mut ui = changed(|found| {
+            let file = &mut found.changes.files[0];
+            (file.added, file.removed) = (0, 0);
+            file.body = body.clone();
+        });
+        let row_with = |ui: &Ui, mark: &str| {
+            let text = ui.text();
+            let row = text
+                .lines()
+                .find(|row| row.contains(&format!("{mark} {NEW}")));
+            row.unwrap_or_else(|| panic!("{text}"))
+                .trim_end()
+                .to_owned()
+        };
+        let marks = if ui.shows(&format!("▾ {NEW}")) {
+            ["▾", "▸"]
+        } else {
+            ["▸", "▾"]
+        };
+        for mark in marks {
+            let row = row_with(&ui, mark);
+            assert!(row.ends_with("  file 1 of 2"), "{row}");
+            ui.double_click(&format!("{mark} {NEW}"));
+        }
+    }
+}
+
 #[test]
 fn a_cut_list_without_a_file_is_not_called_unchanged() {
     let ui = changed(|found| {
@@ -323,7 +354,9 @@ fn files_fold_with_the_key_and_the_mouse() {
     ui.click(INSIDE);
     ui.key(ENTER);
     assert!(!ui.shows(INSIDE), "{}", ui.text());
-    assert_eq!(cursor(&ui), format!("❯▸ {NEW}   new   +14 -0"));
+    let row = cursor(&ui);
+    assert!(row.starts_with(&format!("❯▸ {NEW}   new  ")), "{row}");
+    assert!(row.ends_with("  file 1 of 2, +14 -0"), "{row}");
 
     ui.double_click(&format!("▸ {NEW}"));
     assert!(ui.shows(INSIDE), "{}", ui.text());
@@ -509,6 +542,23 @@ fn the_folders_of_two_repos_can_be_switched() {
     assert!(ui.shows(INSIDE), "{}", ui.text());
 }
 
+/// `h` and `l` go to the tab beside only where there aren't several.
+#[test]
+fn the_keys_stop_at_the_first_and_the_last_folder() {
+    let mut ui = tab(two_folders(), story(151), "4");
+    ui.keys("h");
+    let first = " This is the first work folder. Shift+Tab goes to the tab before.";
+    assert_eq!(ui.bottom(), first);
+    ui.keys("ll");
+    let last = " This is the last work folder. Tab goes to the next tab.";
+    assert_eq!(ui.bottom(), last);
+    assert!(ui.shows("2 of 2"), "{}", ui.text());
+
+    let mut ui = changes();
+    ui.keys("h");
+    assert_eq!(open_tab(&ui), "3 Agent");
+}
+
 /// The cursor was on a line of the other one.
 #[test]
 fn another_folder_begins_at_its_top() {
@@ -655,8 +705,7 @@ fn an_open_pull_request_stands_for_the_folder_of_its_repo_only() {
     let mut ui = tab(with_pr(snapshot(), PrState::Open), story(151), "4");
     assert!(ui.shows("#88 ") && !ui.shows("of 2"), "{}", ui.text());
     ui.keys("l");
-    assert!(ui.shows("#88 "), "{}", ui.text());
-    assert!(ui.bottom().contains("tab"), "{}", ui.text());
+    assert_eq!(open_tab(&ui), "5 Review");
 
     let mut ui = tab(with_pr(two_folders(), PrState::Open), story(151), "4");
     assert!(ui.shows("#88 ") && ui.shows("1 of 2"), "{}", ui.text());

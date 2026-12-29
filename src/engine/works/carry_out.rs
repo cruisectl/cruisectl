@@ -787,7 +787,7 @@ fn about_findings(notes: Vec<Note>) -> Notes {
     notes.map(|note| (NoteKind::Finding, note)).collect()
 }
 
-pub(super) fn run_notes(step: Uuid, end: &AgentEnd) -> RunNotes {
+pub(in crate::engine) fn run_notes(step: Uuid, end: &AgentEnd) -> RunNotes {
     RunNotes {
         step,
         words: end.words.clone(),
