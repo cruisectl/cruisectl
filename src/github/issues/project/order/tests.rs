@@ -801,6 +801,14 @@ async fn a_result_that_is_missing_without_a_reason_is_unclear() {
     let failed = failed.expect_err("unclear");
     assert!(matches!(failed.error, PortError::NoAnswer(_)), "{failed:?}");
     assert_eq!(failed.refused, []);
+
+    // An error inside a result comes after the change.
+    let made = json!({"set0": {"projectV2Item": null}});
+    let answer = Reply::graph(&made, &[("FORBIDDEN", "set0.projectV2Item")]);
+    world.edit(|shop| shop.lost = Some(answer));
+    let failed = world.plan(&[13], None, sprint).await;
+    let failed = failed.expect_err("unclear");
+    assert_eq!(failed.refused, []);
 }
 
 /// The engine doesn't wait longer for one change, and would take it for lost.

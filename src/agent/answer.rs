@@ -33,6 +33,133 @@ pub(super) fn find(text: &str, shape: &Value) -> Option<Value> {
     ends_with(text, answer).then(|| shown(answer))
 }
 
+/// The last message as a list of the parts of its answer, for somebody who reads it. The answer
+/// can have another form than `shape`, which was asked for. `None` if there is no whole one, or
+/// if nothing is in it.
+pub(super) fn in_words(text: &str, shape: &Value) -> Option<String> {
+    let mut names = HashSet::new();
+    add_names(&mut names, shape);
+    let text = text.trim_end();
+    let inside = text.strip_suffix(FENCE);
+    let body = inside.unwrap_or(text);
+    let mut start = 0;
+    for line in body.split_inclusive('\n') {
+        let (before, rest) = body.split_at(start);
+        start += line.len();
+        // Of two parts with the same name, only one would be left.
+        if !line.starts_with('{') || serde_json::from_str::<Unambiguous>(rest).is_err() {
+            continue;
+        }
+        let Ok(Value::Object(parts)) = serde_json::from_str(rest) else {
+            continue;
+        };
+        let before = before.trim_end();
+        let before = if inside.is_some() {
+            without_fence(before).trim_end()
+        } else {
+            before
+        };
+        let gap = if before.is_empty() { "" } else { "\n\n" };
+        let mut list = String::new();
+        list_parts(&mut list, &parts, &names, 0);
+        return (!list.is_empty()).then(|| format!("{before}{gap}{}", list.trim_end()));
+    }
+    None
+}
+
+/// Around a block of code.
+const FENCE: &str = "```";
+
+/// Without the row that begins a block of code, if it is the last one. Such a row has at most the
+/// name of a language behind the fence, so any other one has words of the agent.
+fn without_fence(text: &str) -> &str {
+    let start = text.rfind('\n').map_or(0, |at| at + 1);
+    let name = text[start..].strip_prefix(FENCE);
+    match name {
+        Some(name) if name.split_whitespace().count() <= 1 => &text[..start],
+        _ => text,
+    }
+}
+
+/// The names of all parts that an answer of this form can have.
+fn add_names<'a>(names: &mut HashSet<&'a str>, shape: &'a Value) {
+    match shape {
+        Value::Object(fields) => {
+            let known = fields.get("properties").and_then(Value::as_object);
+            names.extend(known.into_iter().flat_map(Map::keys).map(String::as_str));
+            fields.values().for_each(|part| add_names(names, part));
+        }
+        Value::Array(parts) => parts.iter().for_each(|part| add_names(names, part)),
+        _ => {}
+    }
+}
+
+/// How far each level of a list stands behind the one above.
+const STEP: usize = 2;
+
+/// Any name that isn't in `names` is the agent's own and stays as it is. It can be a login, which
+/// nobody would notice any more if a sign of it was another one.
+fn list_parts(list: &mut String, parts: &Map<String, Value>, names: &HashSet<&str>, indent: usize) {
+    let mut lead = String::new();
+    for (name, value) in parts {
+        if value.is_null() {
+            continue;
+        }
+        list.push_str(&lead);
+        lead = " ".repeat(indent);
+        if names.contains(name.as_str()) {
+            list.push_str(&name.replace('_', " "));
+        } else {
+            list.push_str(name);
+        }
+        list.push(':');
+        match value {
+            Value::Object(parts) if has_any(parts) => {
+                list.push('\n');
+                list.push_str(&" ".repeat(indent + STEP));
+                list_parts(list, parts, names, indent + STEP);
+            }
+            Value::Array(items) if !items.is_empty() => {
+                list.push('\n');
+                for item in items {
+                    list.push_str(&lead);
+                    list.push_str("- ");
+                    list_item(list, item, names, indent + STEP);
+                }
+            }
+            value => {
+                list.push(' ');
+                list_item(list, value, names, indent + STEP);
+            }
+        }
+    }
+}
+
+fn has_any(parts: &Map<String, Value>) -> bool {
+    parts.values().any(|part| !part.is_null())
+}
+
+/// Goes on in the row that has begun. The next ones begin after `indent`.
+fn list_item(list: &mut String, item: &Value, names: &HashSet<&str>, indent: usize) {
+    let text = match item {
+        Value::Object(parts) if has_any(parts) => {
+            return list_parts(list, parts, names, indent);
+        }
+        Value::Array(items) if !items.is_empty() => {
+            let texts = items.iter().map(Value::to_string);
+            texts.collect::<Vec<_>>().join(", ")
+        }
+        Value::Object(_) | Value::Array(_) | Value::Null => "none".into(),
+        Value::Bool(is_so) => if *is_so { "yes" } else { "no" }.into(),
+        Value::Number(number) => number.to_string(),
+        Value::String(text) => text
+            .trim()
+            .replace('\n', &format!("\n{}", " ".repeat(indent))),
+    };
+    list.push_str(&text);
+    list.push('\n');
+}
+
 /// Whether the last lines are this object and nothing else.
 fn ends_with(text: &str, object: &Value) -> bool {
     let mut start = 0;
@@ -168,6 +295,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::agent::LoginValues;
 
     fn shape() -> Value {
         json!({
@@ -201,6 +329,104 @@ mod tests {
                 "{text}"
             );
         }
+    }
+
+    #[test]
+    fn whoever_reads_an_answer_gets_a_list_of_its_parts() {
+        let answer = json!({
+            "criteria": [{
+                "answer": "not_met",
+                "proof": { "kind": "test", "line": null, "name": "pays" },
+                "words": "It forgets yen.\nAnd it rounds.",
+            }],
+            "description": null,
+            "earlier": [],
+            "is_done": true,
+            "left_out": ["The form", "The menu"],
+        });
+        let list = "\
+criteria:
+- answer: not_met
+  proof:
+    kind: test
+    name: pays
+  words: It forgets yen.
+    And it rounds.
+earlier: none
+is done: yes
+left out:
+- The form
+- The menu";
+        let shape = json!({ "anyOf": [{ "properties": {
+            "is_done": {},
+            "left_out": {},
+            "criteria": { "items": { "properties": { "answer": {} } } },
+        } }] });
+        let in_words = |text: &str| in_words(text, &shape);
+        let pretty = serde_json::to_string_pretty(&answer).expect("JSON");
+        assert_eq!(in_words(&answer.to_string()).as_deref(), Some(list));
+        assert_eq!(in_words(&pretty).as_deref(), Some(list));
+        let after_words = format!("Here it is:\n\n```json\n{pretty}\n```\n");
+        let with_words = format!("Here it is:\n\n{list}");
+        assert_eq!(in_words(&after_words), Some(with_words.clone()));
+        for fence in ["```", "```JSON", "``` json"] {
+            let after_words = after_words.replace("```json", fence);
+            assert_eq!(in_words(&after_words), Some(with_words.clone()), "{fence}");
+        }
+    }
+
+    #[test]
+    fn all_words_above_an_answer_stay() {
+        let object = r#"{"steps": 1}"#;
+        for above in [
+            "I couldn't run the tests.",
+            "```I couldn't run the tests",
+            // The end of a block of code.
+            "It says:\n```\nno tests\n```",
+        ] {
+            let text = format!("{above}\n{object}");
+            let expected = Some(format!("{above}\n\nsteps: 1"));
+            assert_eq!(in_words(&text, &shape()), expected, "{above}");
+        }
+        for above in ["I couldn't run the tests.", "```I couldn't run the tests"] {
+            let text = format!("{above}\n{object}\n```");
+            let expected = Some(format!("{above}\n\nsteps: 1"));
+            assert_eq!(in_words(&text, &shape()), expected, "{above}");
+        }
+    }
+
+    /// A part of it could get lost.
+    #[test]
+    fn what_is_no_whole_answer_is_no_list() {
+        for text in [
+            "I have added the form.",
+            "{\"steps\": [\"a\"",
+            "{\"steps\": 1}\nThat is all.",
+            "{\"steps\": 1, \"steps\": 2}",
+            "[1, 2]",
+            "{}",
+            "{\"cannot\": null}",
+            "",
+        ] {
+            assert_eq!(in_words(text, &shape()), None, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_part_without_anything_in_it_says_none() {
+        let text = r#"{"a": {"cannot": null}, "b": [null, {}, {"c": {"d": null}}]}"#;
+        let list = "a: none\nb:\n- none\n- none\n- c: none";
+        assert_eq!(in_words(text, &shape()).as_deref(), Some(list));
+    }
+
+    /// Whoever looks for logins in the list has to find them there.
+    #[test]
+    fn a_login_that_is_a_name_stays_as_it_is() {
+        let login = "tok_live_0123456789_abcdefABCDEF_xyz";
+        let text = json!({ login: { login: 1 }, "steps": [{ login: "x" }] }).to_string();
+        let list = in_words(&text, &shape()).expect("a list");
+        assert_eq!(list.matches(login).count(), 3, "{list}");
+        assert!(LoginValues::of(login).are_in_words(&list));
     }
 
     #[test]

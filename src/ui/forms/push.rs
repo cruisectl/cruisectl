@@ -1,27 +1,28 @@
 //! What a push of an agent's branch would send. The user reads it before anything goes to
 //! GitHub, the weakened checks first.
 
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use crossterm::event::{KeyCode, KeyEvent};
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::text::Line;
 use uuid::Uuid;
 
+use super::fields::{EDIT, Fields};
 use super::reader::{Reader, is_plain};
 use super::settle::{Text, of_change, ours, quoted};
 use super::start::page::{LEAST_INSIDE, Page, hint};
-use super::text::draw_text;
 use super::{Form, FormStep};
 use crate::domain::{AgentRequest, PushOrder, ToPush};
 use crate::ui::app::hints::Hint;
-use crate::ui::hits::Target;
 use crate::ui::screens::View;
-use crate::ui::screens::post::Area;
 use crate::ui::screens::words::count;
 use crate::ui::text::clean;
 
 /// For the reason, with a row above it that says who reads it, and an empty one.
 const ROWS_OF_REASON: u16 = 4;
+/// The name of the only field.
+const REASON: &str = "Reason";
+const SEND: &str = "Push";
 /// For the title, the problem, the keys and an empty one.
 const FIXED_ROWS: u16 = 4;
 
@@ -51,7 +52,8 @@ struct PushForm {
     /// What there is to read about them.
     texts: Vec<Text>,
     reader: Reader,
-    reason: Area,
+    /// Only the reason, and the row that sends it.
+    reason: Fields,
     is_writing: bool,
     problem: Option<&'static str>,
     /// The user has to see it before their next key.
@@ -66,7 +68,9 @@ pub fn open(session: Uuid, name: String) -> Box<dyn Form> {
         facts: None,
         texts: Vec::new(),
         reader: Reader::default(),
-        reason: Area::new(String::new()),
+        reason: Fields::default()
+            .long_or(REASON, "", "Say why this is fine.")
+            .and_send(),
         is_writing: false,
         problem: None,
         is_new: false,
@@ -127,22 +131,16 @@ impl PushForm {
     }
 
     fn hints(&self) -> Vec<Hint> {
-        let ctrl = |keys: &str, what, c| {
-            let event = KeyEvent::new(KeyCode::Char(c), KeyModifiers::CONTROL);
-            Hint::new(keys, what, Target::Key(event))
-        };
         let letter = |keys: &str, what, c| hint(keys, what, KeyCode::Char(c));
         let [below, above] = self.reader.hints();
         let hints = if self.facts.is_none() {
             vec![]
         } else if self.is_writing {
-            vec![
-                Some(ctrl("Ctrl+s", "Push", 's')),
-                below,
-                above,
-                Some(ctrl("Ctrl+e", "Editor", 'e')),
-                Some(hint("Esc", "Back", KeyCode::Esc)),
-            ]
+            [self.reason.send_hint(SEND), below, above]
+                .into_iter()
+                .chain(self.reason.hints().into_iter().map(Some))
+                .chain([Some(hint("Esc", "Back", KeyCode::Esc))])
+                .collect()
         } else {
             let yes = if self.needs_reason() {
                 letter("a", "Accept", 'a')
@@ -159,7 +157,7 @@ impl PushForm {
         let Some(facts) = &self.facts else {
             return FormStep::Stay;
         };
-        let reason = self.reason.text().trim();
+        let reason = self.reason.text(REASON).trim();
         self.problem = if !self.reader.is_read() {
             Some(NOT_READ)
         } else if !self.needs_reason() {
@@ -184,15 +182,14 @@ impl PushForm {
     }
 
     fn on_reason_key(&mut self, key: KeyEvent) -> FormStep {
-        let has_ctrl = key.modifiers == KeyModifiers::CONTROL;
+        if self.reason.sends(key) {
+            return self.push();
+        }
         match key.code {
-            KeyCode::Char('s') if has_ctrl => return self.push(),
-            KeyCode::Char('e') if has_ctrl => return FormStep::Edit(self.reason.text().into()),
+            _ if key == EDIT => return FormStep::Edit(self.reason.text(REASON).into()),
             KeyCode::Esc => self.is_writing = false,
             KeyCode::PageDown | KeyCode::PageUp => self.reader.scroll(key),
-            _ => {
-                self.reason.on_key(key);
-            }
+            _ => self.reason.on_key(key),
         }
         FormStep::Stay
     }
@@ -208,10 +205,11 @@ impl PushForm {
 
 impl Form for PushForm {
     fn draw(&self, frame: &mut Frame, area: Rect, view: &View) {
-        let for_reason = if self.is_writing {
-            ROWS_OF_REASON + 2
+        // A blank one stands above it, and below it the one that sends it.
+        let (for_reason, to_send) = if self.is_writing {
+            (ROWS_OF_REASON + 2, 1)
         } else {
-            0
+            (0, 0)
         };
         let step: Vec<String> = self.step(view).into_iter().collect();
         let rows_of_step = u16::try_from(step.len()).unwrap_or(0);
@@ -221,7 +219,7 @@ impl Form for PushForm {
             Rect {
                 height: area
                     .height
-                    .saturating_sub(FIXED_ROWS + rows_of_step + for_reason),
+                    .saturating_sub(FIXED_ROWS + rows_of_step + for_reason + to_send),
                 ..area
             },
         );
@@ -230,7 +228,10 @@ impl Form for PushForm {
             about: &step,
             least_inside: LEAST_INSIDE,
             problem: self.problem,
-            send: None,
+            send: self
+                .is_writing
+                .then(|| self.reason.send_row(SEND))
+                .flatten(),
             hints: &self.hints(),
         };
         let inside = page.draw(frame, area, view);
@@ -245,8 +246,7 @@ impl Form for PushForm {
             let row = Constraint::Length(1);
             let [_, above, reason] = Layout::vertical([row, row, Constraint::Fill(1)]).areas(below);
             frame.render_widget(Line::styled(ONLY_HERE, view.theme.dim()), above);
-            let empty = "Say why this is fine.";
-            draw_text(frame, reason, &self.reason, empty, true, view);
+            self.reason.draw(frame, reason, view);
         }
     }
 
@@ -268,6 +268,7 @@ impl Form for PushForm {
             // the letters of who types on would be keys.
             KeyCode::Char('a') if self.needs_reason() => {
                 self.is_writing = true;
+                self.reason.begin();
                 self.problem = (!self.reader.is_read()).then_some(NOT_READ);
             }
             KeyCode::Enter | KeyCode::Char('y' | 'a') if self.facts.is_some() => {
@@ -283,31 +284,33 @@ impl Form for PushForm {
     }
 
     fn is_answer(&self, key: KeyEvent) -> bool {
-        !self.is_writing && key.code == KeyCode::Char('y')
+        if self.is_writing {
+            self.reason.sends(key)
+        } else {
+            key.code == KeyCode::Char('y')
+        }
     }
 
     fn asks_anew(&mut self) -> bool {
         std::mem::take(&mut self.is_new)
     }
 
-    fn on_point(&mut self, text: &str, _: usize, column: usize) {
-        if let Ok(row) = text.parse() {
-            self.reason.point(row, column);
-        }
+    fn on_point(&mut self, text: &str, limit: usize, column: usize) {
+        self.reason.on_point(text, limit, column);
     }
 
     fn on_paste(&mut self, text: &str) {
         if self.is_writing {
-            self.reason.insert(text);
+            self.reason.paste_long(text);
         }
     }
 
     fn on_text(&mut self, text: String) {
-        self.reason = Area::new(text);
+        self.reason.edited(text);
     }
 
     fn has_unkept_text(&self) -> bool {
-        !self.reason.text().trim().is_empty()
+        !self.reason.text(REASON).trim().is_empty()
     }
 
     fn on_to_push(&mut self, facts: &ToPush) {

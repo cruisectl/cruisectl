@@ -1,6 +1,6 @@
 //! What the open tab reads from GitHub, or from the engine about works.
 
-use super::{Detail, Prepared, Subject, Tab, half_merge, proofs};
+use super::{Detail, Prepared, Subject, Tab, half_merge, own_review, proofs};
 use crate::domain::{self, Content, Run, RunState, Snapshot};
 use crate::ui::screens::looks::{Looks, deployments_of, failure_of};
 
@@ -61,7 +61,9 @@ impl Detail {
                 let has_answers = is_mine && self.looks.talk(&pr.id).is_some();
                 let answers = has_answers.then(|| domain::Subject::Replies(pr.id.clone()));
                 let talk = domain::Subject::Talk(pr.id.clone());
-                [talk].into_iter().chain(answers).collect()
+                let works = own_review::works(&subject, pr).into_iter();
+                let pages = works.map(|work| domain::Subject::Work(work.id));
+                [talk].into_iter().chain(pages).chain(answers).collect()
             }
             (Tab::Agent, _) => {
                 let pages = subject.works.iter();

@@ -868,6 +868,7 @@ async fn an_offer_says_what_is_known_about_models_on_this_computer() {
         agent: "opencode".into(),
         model: model.into(),
         is_here,
+        is_elsewhere: !is_here,
         warning: Some(about.what),
         advice: about.advice,
     };
@@ -905,7 +906,7 @@ async fn the_form_does_not_wait_long_for_ollama() {
     let offer = offer.expect("it opens");
     assert_eq!(offer.local.len(), 2);
     for note in &offer.local {
-        assert!(!note.is_here);
+        assert!(!note.is_here && !note.is_elsewhere);
         assert_eq!(note.warning, Some(LocalError::Slow.to_string()));
     }
 }

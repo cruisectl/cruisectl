@@ -4153,6 +4153,9 @@
                 "agents": [
                   {
                     "id": "opencode",
+                    "leaves_none": [
+                      "PAY"
+                    ],
                     "loses": [
                       {
                         "program": "Claude Code",
@@ -4163,6 +4166,9 @@
                     ],
                     "model": "ollama/qwen3:8b",
                     "name": "OpenCode",
+                    "takes_out": [
+                      "OPS"
+                    ],
                     "why_not": "It isn't installed."
                   }
                 ],
@@ -9520,6 +9526,7 @@
               "until": "1970-01-01T00:00:09Z",
               "why": "UsageLimit"
             },
+            "was_stopped": true,
             "wrong_words": [
               {
                 "Finding": "f1"
@@ -9564,6 +9571,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -9604,6 +9612,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -9644,6 +9653,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -9682,6 +9692,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -9715,6 +9726,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -9755,6 +9767,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -9795,6 +9808,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -9835,6 +9849,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -9873,6 +9888,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -9910,6 +9926,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -9957,6 +9974,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -10001,6 +10019,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -10049,6 +10068,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -10094,6 +10114,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -10129,6 +10150,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -10173,6 +10195,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -10217,6 +10240,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -10261,6 +10285,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -10301,6 +10326,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -10336,6 +10362,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -10380,6 +10407,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -10458,6 +10486,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -10539,6 +10568,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -10583,6 +10613,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -10618,6 +10649,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -10660,6 +10692,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -10738,6 +10771,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -10865,6 +10899,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -10905,6 +10940,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -10945,6 +10981,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -10987,6 +11024,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -11031,6 +11069,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -11079,6 +11118,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -11155,6 +11195,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -11192,6 +11233,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -11238,6 +11280,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -11282,6 +11325,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -11333,6 +11377,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -11375,6 +11420,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -11412,6 +11458,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -11464,6 +11511,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -11506,6 +11554,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -11556,6 +11605,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -11609,6 +11659,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -11696,6 +11747,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -11740,6 +11792,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -11784,6 +11837,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -11831,6 +11885,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -11871,6 +11926,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -11931,6 +11987,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -11986,6 +12043,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           }
         ]
@@ -14743,6 +14801,160 @@
                   "is_old": true,
                   "text": "1. Add a form"
                 },
+                "review": {
+                  "by": "codex",
+                  "commit": "a1b2c3",
+                  "description": "unsure",
+                  "findings": [
+                    {
+                      "criterion": "Yen are fine",
+                      "finding": {
+                        "about": "not_done",
+                        "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
+                        "decision": "Wants",
+                        "id": "f1",
+                        "more": "Yen are in the story",
+                        "place": {
+                          "found": "NoFile",
+                          "line": 12,
+                          "path": "src/pay.rs"
+                        },
+                        "seen": "a1b2c3",
+                        "state": "Open",
+                        "weight": "low",
+                        "words": "It forgets yen"
+                      }
+                    },
+                    {
+                      "criterion": "Yen are fine",
+                      "finding": {
+                        "about": "not_described",
+                        "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
+                        "decision": {
+                          "Rejects": "Nobody pays in yen"
+                        },
+                        "id": "f2",
+                        "more": "Yen are in the story",
+                        "place": {
+                          "found": "NoLine",
+                          "line": 12,
+                          "path": "src/pay.rs"
+                        },
+                        "seen": "a1b2c3",
+                        "state": {
+                          "Fixed": "a1b2c3"
+                        },
+                        "weight": "high",
+                        "words": "It forgets yen"
+                      }
+                    },
+                    {
+                      "criterion": "Yen are fine",
+                      "finding": {
+                        "about": "not_needed",
+                        "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
+                        "decision": null,
+                        "id": "f3",
+                        "more": "Yen are in the story",
+                        "place": {
+                          "found": "Unread",
+                          "line": 12,
+                          "path": "src/pay.rs"
+                        },
+                        "seen": "a1b2c3",
+                        "state": {
+                          "Rejected": {
+                            "reason": "Nobody pays in yen",
+                            "reply": "NotYet"
+                          }
+                        },
+                        "weight": "low",
+                        "words": "It forgets yen"
+                      }
+                    },
+                    {
+                      "criterion": "Yen are fine",
+                      "finding": {
+                        "about": "code",
+                        "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
+                        "decision": "Wants",
+                        "id": "f4",
+                        "more": "Yen are in the story",
+                        "place": {
+                          "found": "Yes",
+                          "line": 12,
+                          "path": "src/pay.rs"
+                        },
+                        "seen": "a1b2c3",
+                        "state": {
+                          "Rejected": {
+                            "reason": "Nobody pays in yen",
+                            "reply": "No"
+                          }
+                        },
+                        "weight": "high",
+                        "words": "It forgets yen"
+                      }
+                    },
+                    {
+                      "criterion": "Yen are fine",
+                      "finding": {
+                        "about": "not_done",
+                        "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
+                        "decision": {
+                          "Rejects": "Nobody pays in yen"
+                        },
+                        "id": "f5",
+                        "more": "Yen are in the story",
+                        "place": {
+                          "found": "NoFile",
+                          "line": 12,
+                          "path": "src/pay.rs"
+                        },
+                        "seen": "a1b2c3",
+                        "state": {
+                          "Rejected": {
+                            "reason": "Nobody pays in yen",
+                            "reply": "Agrees"
+                          }
+                        },
+                        "weight": "low",
+                        "words": "It forgets yen"
+                      }
+                    },
+                    {
+                      "criterion": "Yen are fine",
+                      "finding": {
+                        "about": "not_described",
+                        "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
+                        "decision": null,
+                        "id": "f6",
+                        "more": "Yen are in the story",
+                        "place": {
+                          "found": "NoLine",
+                          "line": 12,
+                          "path": "src/pay.rs"
+                        },
+                        "seen": "a1b2c3",
+                        "state": {
+                          "Gone": {
+                            "fixed": "a1b2c3"
+                          }
+                        },
+                        "weight": "high",
+                        "words": "It forgets yen"
+                      }
+                    }
+                  ],
+                  "has_lost_parts": true,
+                  "is_old": true,
+                  "left_out": {
+                    "checked": 3,
+                    "high": 1,
+                    "low": 2,
+                    "needless": 1
+                  }
+                },
                 "setup": {
                   "at": "1970-01-01T00:00:02Z",
                   "blocked": [
@@ -14885,6 +15097,7 @@
                 "is_folder_unread": false,
                 "notes": [],
                 "plan": null,
+                "review": null,
                 "setup": null,
                 "steps": [],
                 "story_changed": null,
@@ -14926,6 +15139,7 @@
                 "is_folder_unread": false,
                 "notes": [],
                 "plan": null,
+                "review": null,
                 "setup": null,
                 "steps": [],
                 "story_changed": null,
@@ -14967,6 +15181,7 @@
                 "is_folder_unread": false,
                 "notes": [],
                 "plan": null,
+                "review": null,
                 "setup": null,
                 "steps": [],
                 "story_changed": null,
@@ -15008,6 +15223,7 @@
                 "is_folder_unread": false,
                 "notes": [],
                 "plan": null,
+                "review": null,
                 "setup": null,
                 "steps": [],
                 "story_changed": null,
@@ -15049,6 +15265,7 @@
                 "is_folder_unread": false,
                 "notes": [],
                 "plan": null,
+                "review": null,
                 "setup": null,
                 "steps": [],
                 "story_changed": null,
@@ -15097,6 +15314,7 @@
                 "is_folder_unread": false,
                 "notes": [],
                 "plan": null,
+                "review": null,
                 "setup": null,
                 "steps": [],
                 "story_changed": null,
@@ -15140,6 +15358,7 @@
                 "is_folder_unread": false,
                 "notes": [],
                 "plan": null,
+                "review": null,
                 "setup": null,
                 "steps": [],
                 "story_changed": null,
@@ -15292,6 +15511,7 @@
                 "is_folder_unread": false,
                 "notes": [],
                 "plan": null,
+                "review": null,
                 "setup": null,
                 "steps": [],
                 "story_changed": null,
@@ -15626,6 +15846,7 @@
                 "is_folder_unread": false,
                 "notes": [],
                 "plan": null,
+                "review": null,
                 "setup": null,
                 "steps": [],
                 "story_changed": null,
@@ -15960,6 +16181,7 @@
                 "is_folder_unread": false,
                 "notes": [],
                 "plan": null,
+                "review": null,
                 "setup": null,
                 "steps": [],
                 "story_changed": null,
@@ -16294,6 +16516,7 @@
                 "is_folder_unread": false,
                 "notes": [],
                 "plan": null,
+                "review": null,
                 "setup": null,
                 "steps": [],
                 "story_changed": null,
@@ -16628,6 +16851,7 @@
                 "is_folder_unread": false,
                 "notes": [],
                 "plan": null,
+                "review": null,
                 "setup": null,
                 "steps": [],
                 "story_changed": null,
@@ -16962,6 +17186,7 @@
                 "is_folder_unread": false,
                 "notes": [],
                 "plan": null,
+                "review": null,
                 "setup": null,
                 "steps": [],
                 "story_changed": null,
@@ -17046,6 +17271,7 @@
                 "is_folder_unread": false,
                 "notes": [],
                 "plan": null,
+                "review": null,
                 "setup": null,
                 "steps": [],
                 "story_changed": null,
@@ -21961,6 +22187,7 @@
                 {
                   "advice": "Choose another model.",
                   "agent": "opencode",
+                  "is_elsewhere": false,
                   "is_here": true,
                   "model": "ollama/qwen3:8b",
                   "warning": "It keeps too little in mind."
@@ -22122,6 +22349,9 @@
                   "agents": [
                     {
                       "id": "opencode",
+                      "leaves_none": [
+                        "PAY"
+                      ],
                       "loses": [
                         {
                           "program": "Claude Code",
@@ -22132,6 +22362,9 @@
                       ],
                       "model": "ollama/qwen3:8b",
                       "name": "OpenCode",
+                      "takes_out": [
+                        "OPS"
+                      ],
                       "why_not": "It isn't installed."
                     }
                   ],
@@ -22159,6 +22392,7 @@
                 {
                   "advice": "Choose another model.",
                   "agent": "opencode",
+                  "is_elsewhere": false,
                   "is_here": true,
                   "model": "ollama/qwen3:8b",
                   "warning": "It keeps too little in mind."
@@ -22320,6 +22554,9 @@
                   "agents": [
                     {
                       "id": "opencode",
+                      "leaves_none": [
+                        "PAY"
+                      ],
                       "loses": [
                         {
                           "program": "Claude Code",
@@ -22330,6 +22567,9 @@
                       ],
                       "model": "ollama/qwen3:8b",
                       "name": "OpenCode",
+                      "takes_out": [
+                        "OPS"
+                      ],
                       "why_not": "It isn't installed."
                     }
                   ],

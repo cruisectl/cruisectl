@@ -1114,6 +1114,27 @@ async fn a_note_for_the_ai_stays_in_the_window() {
     }
 }
 
+#[tokio::test]
+async fn an_issue_can_not_be_edited_yet() {
+    let profile = Profile::new(ISSUES);
+    let engine = profile.synced().await;
+    engine
+        .keep_drafts(Desk::new(drafts(&profile.dir), None))
+        .await;
+    let account = engine.lock().whose.account.clone();
+    let key = StoryKey("shop/pay#12".into());
+    let improve = AiRequest::Improve {
+        id: Uuid::new_v4(),
+        story: key.clone(),
+        note: None,
+        agreed: None,
+    };
+    for request in [StoryRequest::Edit { key }, StoryRequest::Ai(improve)] {
+        let answer = engine.story(Uuid::nil(), account.clone(), request).await;
+        assert_eq!(answer, StoryAnswer::Failed(IssueGap::Edit.why().into()));
+    }
+}
+
 /// Notes of agents are about stories of Jira.
 #[tokio::test]
 async fn an_issue_can_not_be_made_of_a_note_yet() {

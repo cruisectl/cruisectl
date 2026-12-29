@@ -326,6 +326,48 @@ async fn an_agent_that_leaves_the_settings_meanwhile_does_not_go_on() {
     assert!(stage.session(id).can_resume);
 }
 
+/// It has read the issue, but the user can have changed their mind since.
+#[tokio::test]
+async fn an_agent_goes_on_with_an_issue_only_if_its_own_repo_allows_it() {
+    let mut stage = Stage::new().await;
+    stage.stop().await;
+    let mut saved = stage.saved_agent("claude");
+    saved.program = Program::Agent {
+        agent: "claude".into(),
+        story: crate::domain::fixtures::key("shop/web#12"),
+        repo: REPO.into(),
+    };
+    stage.save(std::slice::from_ref(&saved));
+    let with_web = |agents: &str| {
+        let web = "[[repos]]\npath = \"~/api\"\ngithub = \"shop/web\"";
+        format!("{}\n{web}\nagents = {agents}\n", of_repo(""))
+    };
+    let (strict, both) = (with_web("[\"codex\"]"), with_web("[\"claude\", \"codex\"]"));
+    let settings = stage.settings.clone();
+    let set = |text: &str| *settings.lock().expect("no panic") = text.into();
+    set(&strict);
+    stage.next_engine().await;
+    stage.fake.now().before = Ok(Some(BRANCH.into()));
+
+    let why = failed(stage.resume(saved.id).await);
+    let expected = "This story is an issue of shop/web, and your settings don't allow claude \
+        there. Add it to \"agents\" of that repo too.";
+    assert_eq!(why, expected);
+    assert!(!stage.fake.has_job());
+
+    set(&both);
+    let meanwhile = settings.clone();
+    stage.fake.now().meanwhile = Some(Box::new(move || {
+        *meanwhile.lock().expect("no panic") = strict;
+    }));
+    let why = failed(stage.resume(saved.id).await);
+    let changed = "Your settings changed meanwhile, so no agent has started. Try again.";
+    assert_eq!(why, changed);
+
+    set(&both);
+    started(stage.resume(saved.id).await);
+}
+
 #[tokio::test]
 async fn an_agent_does_not_go_on_with_what_is_taken_out_meanwhile() {
     for index in 0..3 {

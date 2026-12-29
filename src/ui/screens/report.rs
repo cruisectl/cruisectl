@@ -176,8 +176,8 @@ impl ReportScreen {
             // Behind the newest day come all of them.
             Cmd::MoveRight if self.is_newest() => "On to all days",
             Cmd::MoveRight => "Later day",
-            Cmd::NextTab if is_all => "Only one day",
-            Cmd::NextTab => "All days",
+            Cmd::OnlyNew if is_all => "Only one day",
+            Cmd::OnlyNew => "All days",
             Cmd::Copy => "Copy the page",
             Cmd::Reload => "Read it again",
             Cmd::LogTime => "Enter hours",
@@ -511,7 +511,7 @@ impl Screen for ReportScreen {
                     self.notice = Some("There is nothing later.".into());
                 }
             }
-            Cmd::NextTab | Cmd::PreviousTab => {
+            Cmd::OnlyNew => {
                 let today = self.today.get();
                 let has_turned = self.go(|seen, index| {
                     let other = if index == 0 { seen.newest(today) } else { 0 };
@@ -554,7 +554,7 @@ impl Screen for ReportScreen {
             // From the newest day, the key for all days says it better.
             let later = seen.later(index).filter(|later| *later > 0);
             let later = later.map(|_| Cmd::MoveRight);
-            let all = seen.has_several_days().then_some(Cmd::NextTab);
+            let all = seen.has_several_days().then_some(Cmd::OnlyNew);
             let days = [earlier, later, all].into_iter().flatten();
             days.chain([Cmd::Copy]).collect::<Vec<_>>()
         });

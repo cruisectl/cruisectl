@@ -188,6 +188,18 @@ fn weakened_checks_come_first_and_need_a_reason() {
     assert_eq!(request, order(&facts, Some("...y is not a key here")));
 }
 
+/// Some terminals keep Ctrl+s for themselves.
+#[test]
+fn the_last_row_sends_the_reason_too() {
+    let facts = facts(vec![check("c1", "pays_in_yen")]);
+    let mut ui = page(&facts);
+    read(&mut ui);
+    ui.keys("aFine");
+    ui.key(KeyCode::Tab);
+    let (_, request) = asked(&ui.key(KeyCode::Enter));
+    assert_eq!(request, order(&facts, Some("Fine")));
+}
+
 #[test]
 fn a_reason_that_is_too_long_is_not_sent() {
     let mut ui = page(&facts(vec![check("c1", "pays_in_yen")]));
