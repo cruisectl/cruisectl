@@ -20,17 +20,13 @@ const GH: &str = "gh-";
 /// that is open there.
 const ON_BOARD: &str = "issue=";
 /// Signs that an address can hold only in this form.
-const IN_ADDRESS: [(&str, &str); 6] = [
+const IN_ADDRESS: [(&str, &str); 5] = [
     ("%23", "#"),
     ("%2F", "/"),
     ("%2f", "/"),
     ("%7C", "|"),
     ("%7c", "|"),
-    // It keeps Markdown from reading the next sign.
-    ("\\", ""),
 ];
-/// Nobody sees them, but they can stand in the middle of a name.
-const UNSEEN: [char; 4] = ['\u{200c}', '\u{200d}', '\u{fe0e}', '\u{fe0f}'];
 
 /// The keys of Jira and the issues of GitHub that a text can mean, also in code. Each is there
 /// once. `own` are the repos to which the text can belong, if there are any.
@@ -70,8 +66,9 @@ pub fn every_story_in(text: &str, own: &[String]) -> Vec<StoryKey> {
 
 /// All ways to write the same sign as one.
 fn plain(text: &str) -> String {
-    let mut text = clean(text).replace(UNSEEN, "").replace(HYPHENS, "-");
-    text = text.replace('\u{ff03}', "#");
+    let mut text = clean(text).replace(HYPHENS, "-");
+    // A backslash keeps Markdown from reading the next sign.
+    text = text.replace('\u{ff03}', "#").replace('\\', "");
     for (coded, sign) in IN_ADDRESS {
         text = text.replace(coded, sign);
     }

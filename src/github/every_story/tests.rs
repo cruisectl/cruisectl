@@ -89,7 +89,7 @@ fn an_issue_without_its_owner_can_be_in_this_repo_or_beside_it() {
         assert!(has(text, "shop/pay#12"), "{text}");
     }
     // Nothing says whose repo it is.
-    for text in ["#12", "web#12", "web/issues/12"] {
+    for text in ["#12", "web#12", "web/issues/12", "shop/..#12"] {
         assert_eq!(every_story_in(text, &[]), [], "{text}");
     }
     assert_eq!(every_story_in("shop/web#12", &[]).len(), 1);
@@ -166,9 +166,9 @@ fn a_text_without_a_number_names_nothing() {
 #[test]
 fn a_long_text_is_searched_to_its_end() {
     let many: String = (1..=5000).map(|number| format!("#{number} ")).collect();
-    let found = found(&format!("{many} shop/web#7"));
-    assert_eq!(found.len(), 5001);
-    assert!(found.contains(&StoryKey("shop/web#7".into())));
+    let all = found(&format!("{many} shop/web#7"));
+    assert_eq!(all.len(), 5001);
+    assert!(all.contains(&StoryKey("shop/web#7".into())));
 
     let times = |text: &str| text.repeat(100_000);
     for (text, count) in [

@@ -505,6 +505,7 @@ async fn a_promise_holds_however_a_title_writes_the_repo() {
     let a = reporter_with(&settings(&[])).await;
     a.hands_over("OLD-1", promised);
     *a.w.t.fake.new_key.lock().expect("lock") = Some((key("OLD-1"), key("shop/ops#4")));
+    *a.w.t.fake.issue.lock().expect("lock") = Some((key("shop/ops#4"), key("PAY-142")));
 
     let why = failed(a.ask(asking(page())).await);
 
