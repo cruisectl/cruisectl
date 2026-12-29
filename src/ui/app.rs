@@ -554,16 +554,13 @@ impl App {
             ToUi::Draft { ask, answer } => self.on_draft(ask, &answer),
             ToUi::Look { ask, answer, .. } => self.on_look(ask, answer),
             ToUi::File { ask, answer } => self.on_file(ask, answer),
-            ToUi::PutBack { ask, answer } => self.on_put_back(ask, answer),
-            ToUi::DeleteAside { ask, answer } => self.on_aside_deletion(ask, answer),
-            ToUi::EndMerge { ask, answer } => self.on_merge_end(ask, answer),
             ToUi::News {
                 text,
                 account,
                 cause,
             } => self.on_news(&text, account.as_deref(), cause),
             ToUi::Bye => self.on_goodbye(),
-            message => self.on_session(message),
+            message => self.on_saved_work(message),
         }
     }
 

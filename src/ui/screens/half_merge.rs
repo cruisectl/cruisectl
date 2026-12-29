@@ -14,7 +14,9 @@ use super::failure::page::Page;
 use super::failure::text::Text;
 use super::put_aside::page::{commits, hints, names};
 use super::words::count;
-use crate::domain::half_merge::{MergeAt, MergeEnd, MergeFolder, MergeStage, WaitingMerge};
+use crate::domain::half_merge::{
+    KeptWork, MergeAt, MergeEnd, MergeFolder, MergeStage, WaitingMerge,
+};
 use crate::domain::put_aside::{AsideCommit, FirstOf};
 use crate::domain::{Content, Subject};
 use crate::ui::app::{Hint, place};
@@ -119,7 +121,7 @@ impl MergePage {
     fn hints(&self) -> Vec<Hint> {
         let key = |letter: char, what| {
             let code = KeyCode::Char(letter);
-            Hint::new(&letter.to_string(), what, Target::key(code))
+            Hint::new(letter.to_string(), what, Target::key(code))
         };
         let own = match self.to_end() {
             Some(_) => vec![key('u', "Undo"), key('a', "Sorted out")],
@@ -253,7 +255,7 @@ impl MergePage {
     }
 }
 
-fn as_commit(kept: &crate::domain::half_merge::KeptWork) -> AsideCommit {
+fn as_commit(kept: &KeptWork) -> AsideCommit {
     AsideCommit {
         id: kept.id.clone(),
         title: kept.title.clone(),
