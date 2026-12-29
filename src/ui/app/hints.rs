@@ -437,6 +437,7 @@ impl App {
                 Cmd::Back => self.name_of_back(),
                 Cmd::Edit if self.code_at_cursor().is_some() => Some("Open in editor"),
                 Cmd::Open => self.name_of_open(),
+                Cmd::Browser if self.picture_at_cursor().is_some() => Some("Open the picture"),
                 _ => None,
             })
     }

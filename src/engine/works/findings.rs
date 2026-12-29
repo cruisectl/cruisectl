@@ -135,9 +135,11 @@ struct Claims {
 pub(super) struct Trial {
     pub answer: TrialAnswer,
     /// The program that tried, if it is known.
-    by: Option<String>,
-    /// The words of the criteria that its findings name.
-    words: HashMap<CriterionId, String>,
+    pub by: Option<String>,
+    /// The words of its criteria, as far as they are known.
+    pub words: HashMap<CriterionId, String>,
+    /// `None` if nobody can read it.
+    pub seen: Option<Seen>,
 }
 
 impl Trial {
@@ -145,6 +147,7 @@ impl Trial {
         Some(Self {
             by: json[BY].as_str().map(Into::into),
             words: serde_json::from_value(json[WORDS].clone()).unwrap_or_default(),
+            seen: serde_json::from_value(json[SEEN].clone()).ok(),
             answer: serde_json::from_value(json).ok()?,
         })
     }
@@ -776,7 +779,11 @@ impl Findings {
     }
 
     pub fn trial(&self) -> Option<&TrialAnswer> {
-        self.trial.as_ref().map(|trial| &trial.answer)
+        self.newest_trial().map(|trial| &trial.answer)
+    }
+
+    pub fn newest_trial(&self) -> Option<&Trial> {
+        self.trial.as_ref()
     }
 
     /// Whether the user leaves it as it is.
@@ -988,7 +995,9 @@ fn words_for<'a>(
 pub(super) fn trial_note(trial: &TrialAnswer, by: &str, criteria: &[String], seen: &Seen) -> Note {
     let mut json = json!(trial);
     json[BY] = by.into();
-    json[WORDS] = words_for(trial.findings.iter().map(|one| &one.finding), criteria);
+    // All of them, since the page of the work shows what became of each.
+    let words = criteria.iter().map(|text| (CriterionId::of(text), text));
+    json[WORDS] = json!(words.collect::<HashMap<_, _>>());
     json[SEEN] = json!(seen);
     note(TRIAL, json)
 }

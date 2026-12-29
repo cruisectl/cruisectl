@@ -38,6 +38,7 @@ mod tab;
 mod table;
 mod talk;
 mod to_editor;
+mod trial;
 mod waiting;
 mod whole;
 mod work;

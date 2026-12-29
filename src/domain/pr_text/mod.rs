@@ -57,7 +57,7 @@ pub use private::{Places, Private, StoryNames, is_two_short_words};
 pub(crate) use private::{safe_words, without_home};
 pub use proven::{Criteria, Proven, proven};
 pub use reason::reason;
-pub use reviewed::{Reviewed, Shown, reviewed};
+pub use reviewed::{Reviewed, Shown, count_of, reviewed};
 pub use stricter::stricter;
 pub use summary::{AppTrial, Count, SecondReview, SummaryFacts, TestsRun, TrialCount, summary};
 pub use template::{

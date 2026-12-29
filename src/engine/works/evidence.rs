@@ -64,8 +64,15 @@ impl Pictures {
     /// Where this picture is, to be opened by a program of the user. The name comes from a note, so
     /// it is looked at again.
     pub(super) async fn path_of(&self, work: WorkId, name: &str) -> Option<PathBuf> {
-        let _ = (work, name);
-        None
+        let (folder, name) = (self.folder_of(work), name.to_owned());
+        let is_png = |name: &str| Path::new(name).extension().is_some_and(|it| it == "png");
+        let look = on_disk(move || {
+            let picture = read(&folder, &name).filter(|_| is_png(&name))?;
+            // As we have written it. The program could take anything else for something else.
+            let is_ours = plain(&picture).is_some_and(|plain| plain == picture);
+            is_ours.then(|| folder.join(name))
+        });
+        look.await.ok()?
     }
 
     /// Lets an agent see the pictures of the comments in its order: copies in its temporary

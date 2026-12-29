@@ -15,7 +15,7 @@ use crate::clean::in_one_line;
 use crate::domain::half_merge::MergeAt;
 use crate::domain::work::{
     AgentNow, CopilotPart, Hold, HowEnded, Need, PastStep, Phase, RunNotes, SeenPlan, SeenTests,
-    Spent, Step, TestsEnd, Tried, WorkId, WorkPage, WorkView,
+    SeenTrial, Spent, Step, TestsEnd, Tried, WorkId, WorkPage, WorkView,
 };
 use crate::domain::{BAR, Subject, grouped};
 use crate::ui::screens::looks::Looks;
@@ -80,6 +80,17 @@ pub fn draw(
         doc.part(format!("{name} setup"));
         draw_setup(doc, setup, context);
     }
+    let is_about_trial =
+        asks_about(work, Step::Try) || matches!(work.hold, Some(Hold::Needs(Need::TrialsUsed)));
+    let trial = page.and_then(|page| page.trial.as_ref());
+    let draw_trial = |doc: &mut Doc, trial: &SeenTrial| {
+        doc.part(format!("{name} trial"));
+        let when = trial.at.map(|at| ago(at, context));
+        super::trial::draw(doc, work.id, trial, when.as_deref());
+    };
+    if let Some(trial) = trial.filter(|_| is_about_trial) {
+        draw_trial(doc, trial);
+    }
     doc.part(format!("{name} facts"));
     doc.gap();
     draw_facts(doc, work, page, context);
@@ -111,6 +122,9 @@ pub fn draw(
     if let Some(setup) = setup.filter(|_| !is_about_setup) {
         doc.part(format!("{name} setup"));
         draw_setup(doc, setup, context);
+    }
+    if let Some(trial) = trial.filter(|_| !is_about_trial) {
+        draw_trial(doc, trial);
     }
     let Some(page) = page else {
         return;
@@ -170,6 +184,7 @@ pub fn times(
             page.plan.as_ref().map(|plan| plan.at),
             page.tests.as_ref().map(|tests| tests.at),
             page.setup.as_ref().map(|setup| setup.at),
+            page.trial.as_ref().and_then(|trial| trial.at),
         ];
         steps.chain(others.into_iter().flatten())
     });

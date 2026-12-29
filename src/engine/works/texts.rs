@@ -96,6 +96,7 @@ struct Facts<'a> {
     logins: LoginValues,
     proof: Loaded<Note>,
     review: Option<Review>,
+    trial: AppTrial,
 }
 
 /// All that a text must not tell, also for another thread.
@@ -176,6 +177,7 @@ impl Words {
             logins: self.folders.logins_of(&saved.work.place()).await?,
             proof: proof.map_err(|error| unread(&error))?,
             review: None,
+            trial: AppTrial::Unknown,
         })
     }
 
@@ -291,7 +293,10 @@ impl Words {
         let about = self.about(saved).await?;
         let kind = self.kind_soon(saved).await?;
         let base = about.base.clone();
-        let facts = self.facts_for(saved, Some(about)).await?;
+        let mut facts = self.facts_for(saved, Some(about)).await?;
+        if let Some(head) = &record.before.head {
+            facts.trial = self.trial_for_text(saved, head).await;
+        }
         let template = self
             .template(saved, &facts.means, facts.about.as_ref())
             .await?;
@@ -324,6 +329,7 @@ impl Words {
         let mut facts = self.facts_for(saved, Some(about)).await?;
         if let Some(head) = &record.before.head {
             facts.review = self.review_for(&facts, head).await?;
+            facts.trial = self.trial_for_text(saved, head).await;
         }
         let criteria = match &facts.review {
             Some(review) => review.criteria.as_deref().map(CriterionId::of_all),
@@ -672,8 +678,8 @@ impl Facts<'_> {
                 tests: test_run::state(&self.proof, files),
                 review: state,
                 proven: proven.as_ref(),
+                trial: self.trial,
                 // In public, it has no words of anybody.
-                trial: AppTrial::Unknown,
                 reviewed: words.filter(|_| saying.is_some() || !self.tells_story()),
                 lacks_copilot: work.copilot.is_missing(head),
                 is_clean: work.described.as_ref() == Some(head),

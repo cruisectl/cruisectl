@@ -102,13 +102,14 @@ pub fn summary(facts: &SummaryFacts<'_>, private: &Private<'_>) -> String {
         TestsRun::NoCommand => "cruisectl ran no tests, because it knows no command for them.",
         TestsRun::Unknown => "cruisectl doesn't know whether the tests passed.",
     };
-    let mut points = vec![tests.into(), reviewed(facts.review)];
+    let mut points = vec![tests.into(), reviewed(facts.review), tried(facts.trial)];
     if facts.lacks_copilot {
         points.push(NO_COPILOT.into());
     }
     // Neither small points nor missing proofs hold it up, so a clean one can have them.
     let lacks_proof = facts.proven.is_some_and(|proven| !proven.is_whole);
-    if facts.is_clean && open(facts.review) == 0 && !lacks_proof {
+    let is_settled = open(facts.review) == 0 && facts.trial.is_settled();
+    if facts.is_clean && is_settled && !lacks_proof {
         points.push("cruisectl found nothing that is left to do.".into());
     }
     let points: String = points.iter().map(|point| format!("* {point}\n")).collect();
@@ -151,9 +152,137 @@ pub fn summary(facts: &SummaryFacts<'_>, private: &Private<'_>) -> String {
 /// How many points of the review nobody has settled.
 fn open(review: SecondReview) -> usize {
     match review {
-        SecondReview::Done(count) => count.open + count.disputed,
+        SecondReview::Done(count) => count.unsettled(),
         SecondReview::NotYet | SecondReview::Unknown => 0,
     }
+}
+
+impl Count {
+    fn unsettled(self) -> usize {
+        self.open + self.disputed
+    }
+
+    /// What became of the points that `finder` has found.
+    fn ends(self, finder: &str) -> String {
+        let ends = [
+            (self.fixed, "fixed".into()),
+            (
+                self.settled,
+                format!("settled without a fix, as {finder} says now"),
+            ),
+            (
+                self.rejected,
+                format!("rejected by the agent that wrote the change, and {finder} agrees"),
+            ),
+            (
+                self.dismissed,
+                "rejected by the person who started it".into(),
+            ),
+            (
+                self.disputed,
+                format!(
+                    "rejected by the agent that wrote the change, but not settled with {finder}"
+                ),
+            ),
+            (self.open, "open".into()),
+        ];
+        let ends = ends.into_iter().filter(|(count, _)| *count > 0);
+        let ends: Vec<String> = ends
+            .map(|(count, what)| format!("{count} {what}"))
+            .collect();
+        let points = if self.found == 1 { "point" } else { "points" };
+        format!("{} {points}: {}.", self.found, ends.join("; "))
+    }
+}
+
+impl AppTrial {
+    /// Whether it leaves nothing that somebody should look at. Without a trial, nobody knows of
+    /// anything.
+    fn is_settled(self) -> bool {
+        match self {
+            Self::NoCommand | Self::NotYet | Self::Unknown => true,
+            Self::NotStarted(_) => false,
+            Self::Tried(count) => !count.is_all_untried() && count.findings.unsettled() == 0,
+        }
+    }
+}
+
+impl TrialCount {
+    fn is_all_untried(self) -> bool {
+        self.untried > 0 && self.works + self.fails == 0
+    }
+}
+
+const TRIER: &str = "the agent that tried it";
+
+fn tried(trial: AppTrial) -> String {
+    let count = match trial {
+        AppTrial::NoCommand => {
+            return "Nobody tried the running app, because cruisectl knows no command to start it."
+                .into();
+        }
+        AppTrial::NotYet => return "No agent has tried the running app yet.".into(),
+        AppTrial::Unknown => {
+            return "cruisectl doesn't know whether another agent has tried the running app."
+                .into();
+        }
+        AppTrial::NotStarted(count) => {
+            let ends = count.ends(TRIER);
+            return format!(
+                "Nobody could try the running app, because it didn't start. That is {ends}"
+            );
+        }
+        AppTrial::Tried(count) => count,
+    };
+    let how = if count.had_no_browser {
+        " without a browser"
+    } else {
+        ""
+    };
+    let mut text = if count.is_all_untried() {
+        format!(
+            "Another agent started the running app{how}, but could try none of the acceptance \
+             criteria."
+        )
+    } else {
+        let outcomes = outcomes(count).map_or_else(
+            || ". The story has no acceptance criteria.".into(),
+            |outcomes| format!(": {outcomes}."),
+        );
+        format!("Another agent tried the running app{how}{outcomes}")
+    };
+    if count.findings.found > 0 {
+        text += &format!(" It found {}", count.findings.ends(TRIER));
+    }
+    text += &match count.changed {
+        Some(0) => String::new(),
+        Some(changed) => {
+            let files = if changed == 1 {
+                "file of the commit was"
+            } else {
+                "files of the commit were"
+            };
+            format!(" {changed} {files} changed meanwhile, so it may have tried something else.")
+        }
+        None => " Nobody knows whether files of the commit were changed meanwhile.".into(),
+    };
+    text
+}
+
+/// `None` without criteria. Only the first number says what is counted.
+fn outcomes(count: TrialCount) -> Option<String> {
+    let one = |number: usize, one: &str, many: &str| {
+        (number > 0).then(|| format!("{number} {}", if number == 1 { one } else { many }))
+    };
+    let works = one(count.works, "criterion works", "criteria work");
+    let fails = if works.is_some() {
+        one(count.fails, "doesn't", "don't")
+    } else {
+        one(count.fails, "criterion doesn't work", "criteria don't work")
+    };
+    let untried = one(count.untried, "was not tried", "were not tried");
+    let all: Vec<String> = [works, fails, untried].into_iter().flatten().collect();
+    (!all.is_empty()).then(|| all.join(", "))
 }
 
 fn reviewed(review: SecondReview) -> String {
@@ -167,32 +296,9 @@ fn reviewed(review: SecondReview) -> String {
         }
         SecondReview::Done(count) => count,
     };
-    let ends = [
-        (count.fixed, "fixed"),
-        (
-            count.settled,
-            "settled without a fix, as the reviewer says now",
-        ),
-        (
-            count.rejected,
-            "rejected by the agent that wrote the change, and the reviewer agrees",
-        ),
-        (count.dismissed, "rejected by the person who started it"),
-        (
-            count.disputed,
-            "rejected by the agent that wrote the change, but not settled with the reviewer",
-        ),
-        (count.open, "open"),
-    ];
-    let ends = ends.into_iter().filter(|(count, _)| *count > 0);
-    let ends: Vec<String> = ends
-        .map(|(count, what)| format!("{count} {what}"))
-        .collect();
-    let points = if count.found == 1 { "point" } else { "points" };
     format!(
-        "Another agent has reviewed it and found {} {points}: {}.",
-        count.found,
-        ends.join("; ")
+        "Another agent has reviewed it and found {}",
+        count.ends("the reviewer")
     )
 }
 

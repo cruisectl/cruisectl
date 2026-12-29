@@ -9,6 +9,7 @@ use uuid::Uuid;
 use super::findings::Findings;
 use super::outside::Failure;
 use super::seen_notes::seen_notes;
+use super::seen_trial::seen_trial;
 use super::settle::to_settle;
 use super::{GONE, Works, plan, test_run};
 use crate::clean::{clean, clean_lines, cut_after};
@@ -55,7 +56,12 @@ impl Works {
         let findings = book.notes(NoteKind::Finding, work).await;
         let findings = findings.map_err(|error| error.to_string())?;
         let (seen, earlier) = seen_notes(&saved.work, &steps.items);
+        let trial = seen_trial(&saved.work, &findings, &steps.items);
         let mut page = page(&saved.beside, steps, &notes);
+        match trial {
+            Ok(trial) => page.trial = trial,
+            Err(lost) => page.unread.push(lost),
+        }
         (page.notes, page.earlier_notes) = (seen, earlier);
         let lost = match &saved.work.hold {
             Some(Hold::Needs(Need::LinesLost { .. })) => {
