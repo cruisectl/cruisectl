@@ -8,10 +8,10 @@ use crate::agent::words::identifier;
 /// settings isn't in here, nor one with an account: nobody knows what else its login may
 /// do.
 const ONLINE: [Online; 4] = [
-    Online::new("anthropic", &["api.anthropic.com"]),
-    Online::new("openai", &["api.openai.com"]),
-    Online::new("opencode", &["opencode.ai"]),
-    Online::new("openrouter", &["openrouter.ai"]),
+    Online::new("anthropic", "Anthropic", &["api.anthropic.com"]),
+    Online::new("openai", "OpenAI", &["api.openai.com"]),
+    Online::new("opencode", "opencode.ai", &["opencode.ai"]),
+    Online::new("openrouter", "OpenRouter", &["openrouter.ai"]),
 ];
 /// In bytes, for the name of a service. With a longer one, the reason would be too long.
 const MOST_NAME: usize = 16;
@@ -28,12 +28,22 @@ pub(in crate::agent) enum Service {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::agent) struct Online {
     pub name: &'static str,
+    /// What the user knows it as.
+    pub receiver: &'static str,
     pub hosts: &'static [&'static str],
 }
 
 impl Online {
-    const fn new(name: &'static str, hosts: &'static [&'static str]) -> Self {
-        Self { name, hosts }
+    const fn new(
+        name: &'static str,
+        receiver: &'static str,
+        hosts: &'static [&'static str],
+    ) -> Self {
+        Self {
+            name,
+            receiver,
+            hosts,
+        }
     }
 }
 

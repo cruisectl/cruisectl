@@ -124,6 +124,13 @@ impl Agent for OpenCodeAgent {
         }
     }
 
+    fn receiver(&self, model: Option<&str>) -> Option<&'static str> {
+        match service_of(model) {
+            Ok(Service::Online(service)) => Some(service.receiver),
+            Ok(Service::Local(_)) | Err(_) => None,
+        }
+    }
+
     fn check_model(&self, model: Option<&str>) -> Result<(), LiveError> {
         service_of(model).map(drop)
     }
