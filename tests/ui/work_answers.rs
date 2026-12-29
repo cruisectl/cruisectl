@@ -773,12 +773,22 @@ fn not_ready() -> Hold {
 #[test]
 fn a_story_can_be_checked_again_after_a_yes() {
     let not_checked = Hold::Needs(Need::NotChecked("the agent gave no answer".into()));
-    for hold in [not_ready(), not_checked] {
+    let not_settled = Hold::Needs(Need::ChecksNotSettled {
+        step: Step::Agree,
+        why: "it isn't installed".into(),
+    });
+    let about_story = "Check the story again?";
+    let about_checks = "Have the agent try once more";
+    for (hold, asks) in [
+        (not_ready(), about_story),
+        (not_checked, about_story),
+        (not_settled, about_checks),
+    ] {
         let mut ui = opened(asking(hold));
         assert!(hints(&ui).contains("x Drop"), "{}", hints(&ui));
         ui.right_click("feat/PAY-155");
         ui.click("Check again (r)");
-        assert!(ui.shows("which costs something"), "{}", ui.text());
+        assert!(ui.shows(asks), "{}", ui.text());
         let (_, request) = asked_once(&ui.keys("y"));
         assert_eq!(request, told(1, 9, UserWish::CheckAgain));
     }

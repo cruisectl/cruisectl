@@ -75,10 +75,11 @@ impl Words {
         record: &StepRecord,
         conversation: Conversation,
     ) -> Result<Assignment, NoJob> {
-        // Without a yes of the settings, nothing else is even read.
+        // If nobody can read it, the user has to hear that, whatever the settings say.
+        let kept = self.kept_list(saved).await?;
+        // Without a yes of the settings, nothing from outside is even read.
         let means = self.sources.means(saved, record.step).await?;
         limits_of(&means, saved)?;
-        let kept = self.kept_list(saved).await?;
         let story = self.sources.story(saved).await?;
         let list = waiting(&saved.work, kept, &story.criteria, Left::Reading)?;
         let guide = self.folders.guide(&saved.work.place()).await?;
@@ -131,9 +132,9 @@ impl Words {
         record: &StepRecord,
         conversation: Conversation,
     ) -> Result<Assignment, NoJob> {
+        let kept = self.kept_list(saved).await?;
         let means = self.sources.means(saved, record.step).await?;
         limits_of(&means, saved)?;
-        let kept = self.kept_list(saved).await?;
         let story = self.sources.story(saved).await?;
         let list = waiting(&saved.work, kept, &story.criteria, Left::Reply)?;
         let guide = self.folders.guide(&saved.work.place()).await?;

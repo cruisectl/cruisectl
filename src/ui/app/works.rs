@@ -7,7 +7,8 @@ use super::start_agent::unclear_work;
 use super::{App, Effect, Engine, Note};
 use crate::domain::pr_text::shows_secret;
 use crate::domain::work::{
-    CopilotView, HandOver, Hold, Phase, Step, UserWish, WorkId, WorkPage, WorkRequest, WorkView,
+    CopilotView, HandOver, Hold, Need, Phase, Step, UserWish, WorkId, WorkPage, WorkRequest,
+    WorkView,
 };
 use crate::domain::{Person, PrId, Snapshot, Subject};
 use crate::protocol::{ActionOutcome, ToEngine};
@@ -58,6 +59,7 @@ const WITH_TEAM: &str = "The team has it already.";
 const NO_QUESTION: &str = "The agent asks nothing here.";
 const CHECK_AGAIN: &str = "Check the story again? If it has changed or nobody could check it, an \
     agent reads it, which costs something.";
+const SETTLE_AGAIN: &str = "Have the agent try once more, which costs something?";
 const NOTHING_TO_TAKE: &str = "Nothing is here that you could pause or take over.";
 const NOTHING_HERE: &str = "Nothing is here that you could answer.";
 const AT_WORK: &str = "The agent is at work. You can answer once it asks something.";
@@ -258,10 +260,8 @@ impl App {
                 Question::new(lines, Answer::Tell(Box::new(tell(wish))))
             }
             Cmd::Rerun if work.can_check_again() => {
-                let mut lines = answer::question(work);
-                lines.extend([String::new(), CHECK_AGAIN.into()]);
                 let wish = tell(UserWish::CheckAgain);
-                Question::new(lines, Answer::Tell(Box::new(wish)))
+                Question::new(ask_to_check_again(work), Answer::Tell(Box::new(wish)))
             }
             Cmd::Rerun => {
                 let request = tell(UserWish::AskCopilot);
@@ -617,6 +617,16 @@ fn about_copilot(work: &WorkView) -> Vec<String> {
     if !lines.is_empty() {
         lines.push(String::new());
     }
+    lines
+}
+
+fn ask_to_check_again(work: &WorkView) -> Vec<String> {
+    let asks = match work.hold {
+        Some(Hold::Needs(Need::ChecksNotSettled { .. })) => SETTLE_AGAIN,
+        _ => CHECK_AGAIN,
+    };
+    let mut lines = answer::question(work);
+    lines.extend([String::new(), asks.into()]);
     lines
 }
 
