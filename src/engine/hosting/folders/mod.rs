@@ -6,11 +6,13 @@
 
 mod beside;
 mod failure;
+mod half_merge;
 mod inspect;
 mod linked;
 mod live;
 mod logins;
 mod lost;
+mod main_tests;
 mod prepare;
 mod put_aside;
 mod quiet;
@@ -22,7 +24,7 @@ mod tests_at;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use jiff::Timestamp;
@@ -30,16 +32,18 @@ use tokio_util::sync::CancellationToken;
 
 pub(super) use self::beside::Beside;
 use self::failure::{failed, question};
+pub(in crate::engine) use self::half_merge::HalfMerges;
 use self::linked::Linked;
 pub(super) use self::linked::repo_in;
 pub(super) use self::live::{AgreedSetup, LiveFolders, Look, NotOpen, NotReady, Opening};
+pub(super) use self::main_tests::{MainRan, MainTests, NO_COMMAND};
 use self::prepare::{ended, place, variables};
 pub(in crate::engine) use self::put_aside::AsideFolders;
 use self::temp::Temps;
 use super::ReadSettings;
 use crate::agent::{AgentPlace, LoginValues, Runner};
 use crate::clean::clean;
-use crate::config::{HOLDS_LOGINS, RepoConfig, holds_logins};
+use crate::config::{Config, HOLDS_LOGINS, RepoConfig, holds_logins};
 use crate::domain::Sha;
 use crate::domain::pr_text::Places;
 use crate::domain::proof::{HeadTests, Proposal};
@@ -48,15 +52,22 @@ use crate::domain::work::{AgreedLoss, GivenBack, LostInMerge, Merged, Tree, Work
 use crate::engine::create::on_disk;
 use crate::engine::works::{
     Changed, Cut, Failure, Folders, Guide, LoopCommit, Newest, PartStart, Readied, RepoTemplate,
-    Start, Tested,
+    Start, TestRun, Tested,
 };
 use crate::git::{
-    Agreed, AgreedFiles, Commit, Committed, GitError, Head, Kept, LostLook, MainMerged, Missing,
-    MissingChange, PartFolder, PartOfChange, Refused, Taken, WorkFolder, WorkFolders,
+    AgentGit, Agreed, AgreedFiles, Commit, Committed, GitError, Head, Kept, LostLook, MainMerged,
+    Missing, MissingChange, PartFolder, PartOfChange, Refused, Taken, WorkFolder, WorkFolders,
 };
 
 /// Where a repo says how to work in it.
 const GUIDES: [&str; 3] = ["CLAUDE.md", "GEMINI.md", "AGENTS.md"];
+
+/// What ran in a copy, and how long. If the setup failed, the tests didn't run.
+#[derive(Default)]
+struct Ran {
+    setup: Option<(TestRun, Duration)>,
+    tests: Option<(TestRun, Duration)>,
+}
 
 pub(super) struct GitFolders {
     linked: Linked,
@@ -109,32 +120,48 @@ impl GitFolders {
         let tree = tree_of(&copied.tree);
         // Only now: the copy can take minutes, and the user may change something meanwhile.
         let (config, repo) = self.linked.settings_of(work).await?;
+        let copy = (&folders, &folder, &copied.git, temp.as_path());
+        let ran = self.run_in_copy(copy, (&config, &repo), stop).await?;
+        Ok(ran.map(|ran| Tested {
+            tree,
+            run: ran.tests.or(ran.setup).map(|(run, _)| run),
+        }))
+    }
+
+    /// Prepares a copy and runs the tests there, if the settings name a command for them. After a
+    /// setup that failed, they don't run.
+    async fn run_in_copy(
+        &self,
+        (folders, folder, git, temp): (&WorkFolders, &WorkFolder, &AgentGit, &Path),
+        (config, repo): (&Config, &RepoConfig),
+        stop: CancellationToken,
+    ) -> Result<Cut<Ran>, Failure> {
         let Some(command) = &repo.test else {
-            return Ok(Cut::Done(Tested { tree, run: None }));
+            return Ok(Cut::Done(Ran::default()));
         };
-        let tools = tools_of(&repo).await?;
-        let variables = variables(&folders, &folder, &repo).await?;
-        let place = place(&repo, tools, variables, &copied.git, temp);
-        let begun = (&folders, &folder);
-        match self
-            .prepare_copy(begun, &repo, &place, stop.clone())
-            .await?
-        {
-            Cut::Done(None) => {}
-            Cut::Done(Some(run)) if run.has_passed() => {}
-            Cut::Done(run) => return Ok(Cut::Done(Tested { tree, run })),
+        let tools = tools_of(repo).await?;
+        let variables = variables(folders, folder, repo).await?;
+        let place = place(repo, tools, variables, git, temp);
+        let begun = (folders, folder);
+        let since = Instant::now();
+        let setup = match self.prepare_copy(begun, repo, &place, stop.clone()).await? {
+            Cut::Done(run) => run.map(|run| (run, since.elapsed())),
             Cut::Stopped => return Ok(Cut::Stopped),
+        };
+        if setup.as_ref().is_some_and(|(run, _)| !run.has_passed()) {
+            return Ok(Cut::Done(Ran { setup, tests: None }));
         }
         let limit = Duration::from_secs(u64::from(config.of_loop.minutes) * 60);
+        let since = Instant::now();
         let run = self.runner.run_test(&place, command, limit, stop).await;
         let end = run.map_err(|why| Failure {
             why: without_stop(&why),
             again: true,
         })?;
         let run = ended(command, end, "the tests were")?;
-        Ok(run.map(|run| Tested {
-            tree,
-            run: Some(run),
+        Ok(run.map(|run| Ran {
+            setup,
+            tests: Some((run, since.elapsed())),
         }))
     }
 
@@ -646,7 +673,11 @@ fn is_link_above_home(folder: &Path, real: &Path, home: Option<&Path>) -> bool {
 }
 
 async fn folder_of(folders: &WorkFolders, work: &WorkPlace) -> Result<WorkFolder, Failure> {
-    let folder = folders.find(&work.branch).await.map_err(failed)?;
+    folder_on(folders, &work.branch).await
+}
+
+async fn folder_on(folders: &WorkFolders, branch: &str) -> Result<WorkFolder, Failure> {
+    let folder = folders.find(branch).await.map_err(failed)?;
     folder.ok_or_else(|| question("The work folder is gone. It was moved or deleted"))
 }
 

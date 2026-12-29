@@ -39,10 +39,15 @@ struct Ground {
     remarks: Vec<String>,
 }
 
+const UNFINISHED: &str = "A sentence of the story stops where something is still open. Finish it or \
+                          take it out.";
+
 /// What an AI made of the note.
 struct Written {
     title: String,
     text: String,
+    /// What it is: a story, or only words.
+    answer: AiAnswer,
     /// Why the user has to look at it, whatever else is true.
     problem: Option<Reason>,
 }
@@ -243,11 +248,7 @@ impl Engine {
                     (before, Verdict { reason, close })
                 }
                 Ok(written) => {
-                    let answer = match written.problem {
-                        Some(_) => AiAnswer::Raw,
-                        None => AiAnswer::Story,
-                    };
-                    let draft = before.answered(written.title, written.text, answer);
+                    let draft = before.answered(written.title, written.text, written.answer);
                     let verdict = state.verdict(plan, writing, &draft, compared, now, replaced);
                     let reason = written.problem.or(verdict.reason);
                     (draft, Verdict { reason, ..verdict })
@@ -395,13 +396,17 @@ async fn ask_for_story(plan: &Plan, ai: &AiDesk, writing: &Writing) -> Result<Wr
     let name = plan.choice.program.name();
     match reply.answer {
         Answer::Checked(value) => {
-            let story = in_background(move || read_story(&value)).await;
+            let note = writing.note.clone();
+            let story = in_background(move || read_story(&value, &note)).await;
             let story = story.map_err(nothing)?;
             let story = story.map_err(|error| nothing(error.to_string()))?;
             Ok(Written {
                 title: plan.template.with_prefix(&story.title),
                 text: story.with_open_points(),
-                problem: None,
+                answer: AiAnswer::Story,
+                problem: story
+                    .is_unfinished
+                    .then(|| Reason::new("a sentence isn't finished", UNFINISHED)),
             })
         }
         Answer::Raw(text) => {
@@ -411,6 +416,7 @@ async fn ask_for_story(plan: &Plan, ai: &AiDesk, writing: &Writing) -> Result<Wr
             Ok(Written {
                 title: plan.template.with_prefix(&title_of(&writing.note)),
                 text: raw.map_err(nothing)?,
+                answer: AiAnswer::Raw,
                 problem: Some(Reason::new("the answer had no form", why)),
             })
         }

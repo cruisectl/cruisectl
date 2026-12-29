@@ -25,6 +25,7 @@ mod draft;
 mod edit;
 mod entries;
 mod given;
+pub mod half_merge;
 mod hint;
 mod issue_gap;
 mod last_look;
@@ -34,6 +35,7 @@ mod merging;
 mod new_story;
 pub mod noticed;
 pub mod numbers;
+pub(crate) mod own_task;
 mod plain;
 mod post;
 mod pr;
@@ -133,6 +135,7 @@ pub use merging::{
     MergeBlock, MergeFacts, MergeQueue, MergeState, MergeStatus, ReviewDecision, Rule, merge_state,
 };
 pub use new_story::{Created, FormField, FormKind, NewStory, StoryForm, cannot_fill_in, is_empty};
+pub use own_task::{OwnTask, OwnTaskKind};
 pub use plain::{line as plain_line, plain, plain_without_names, row as plain_row};
 pub use post::{
     Audience, AudienceKind, Closed, PostAnswer, PostForm, PostInput, PostKind, PostNotice,
@@ -153,7 +156,7 @@ pub use rich::{
 pub use run::{Job, Run, RunState, StepState};
 pub use run_index::{CountedCheck, RunIndex};
 pub use session::{How, Limit, Session, SessionState, Shell, Wants, Why};
-pub use setup_idea::{DevContainer, RepoRoot, SetupAnswer, SetupIdea, SuggestedSetup};
+pub use setup_idea::{DevContainer, RepoHead, RepoRoot, SetupAnswer, SetupIdea, SuggestedSetup};
 pub use size::{ChangeSize, Generated, HowBig, Most, USUAL_MOST};
 pub use snapshot::{
     Actor, Ages, BoardKind, Column, Denied, Limits, LogEntry, Mute, ON_BOARD, Pause, Right,
@@ -173,7 +176,7 @@ pub use subject::{
     FailedStep, FailedTest, FailedTests, Failure, FileChange, Inputs, Log, MergeMethod, MergePlan,
     MergeWay, NewCommit, NewPr, NewThere, NoJobs, NoLog, Remark, SeenRemark, Shipped, Since,
     Skipped, Subject, Talk, Thread, ThreadId, ThreadKind, ThreadRights, Unsure, Workflow,
-    Workflows,
+    Workflows, is_fence, suggestions,
 };
 pub use to_review::{ReviewTrip, ToReview};
 pub use to_team::{AboutWork, Left, OpenCheck, Owners, ToTeam, Unproven};

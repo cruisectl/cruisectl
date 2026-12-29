@@ -13,6 +13,7 @@ mod deck;
 mod fillers;
 mod markdown;
 mod pick;
+mod room;
 #[cfg(test)]
 mod tests;
 mod text;

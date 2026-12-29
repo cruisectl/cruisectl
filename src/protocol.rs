@@ -16,7 +16,9 @@ pub use frame::{FrameError, MAX_FRAME, read_frame, write_frame};
 pub use terminal::{HISTORY_PAGE, Input, MAX_INPUT, Signal};
 
 use crate::cli::Service;
+use crate::domain::half_merge::{MergeAt, MergeEnd, MergeEnded};
 use crate::domain::put_aside::{AsideDeletion, AsideId, AsideMark, PutBack};
+use crate::domain::repo_check::RepoRequest;
 use crate::domain::work::{Noted, WorkRequest};
 use crate::domain::{
     Action, AgentAnswer, AgentRequest, Ages, Cause, Choice, Consent, Content, Deed, DeedId, Errand,
@@ -225,6 +227,11 @@ pub enum ToEngine {
         id: u64,
         request: Box<WorkRequest>,
     },
+    /// Something about a repo of the settings. Its answer is an [`ToUi::Outcome`] too.
+    Repo {
+        id: u64,
+        request: RepoRequest,
+    },
     /// The user has looked on GitHub for a deed of which nobody knew what became.
     Settle {
         id: DeedId,
@@ -250,6 +257,13 @@ pub enum ToEngine {
         ask: u64,
         id: AsideId,
         agreed: Option<AsideMark>,
+    },
+    /// Ends a merge of the main branch that waits in a work folder. Every one gets an answer
+    /// with the same number.
+    EndMerge {
+        ask: u64,
+        at: MergeAt,
+        how: MergeEnd,
     },
     /// The user wants this file in their editor. Every wish gets an answer with the same
     /// number.
@@ -432,6 +446,11 @@ pub enum ToUi {
     DeleteAside {
         ask: u64,
         answer: Result<Box<AsideDeletion>, String>,
+    },
+    /// The error is for the user, and says so if anything was changed.
+    EndMerge {
+        ask: u64,
+        answer: Result<Box<MergeEnded>, String>,
     },
     /// Where the file is. The error is for the user.
     File {

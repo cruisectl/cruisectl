@@ -128,7 +128,11 @@ impl NoticedScreen {
     fn why_closed(&self) -> Option<String> {
         self.at_cursor(|page, row| {
             let story = &rows::notes(page, row).first()?.from.story;
-            Some(format!("{} isn't on the board.", clean(&story.0)))
+            let name = clean(&story.0);
+            Some(match story.own_task() {
+                Some(_) => format!("The agent worked on no story here, but on {name}."),
+                None => format!("{name} isn't on the board."),
+            })
         })
     }
 }

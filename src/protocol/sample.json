@@ -1219,6 +1219,14 @@
       {
         "Look": {
           "ask": 1,
+          "at": {
+            "Repo": "shop/pay"
+          }
+        }
+      },
+      {
+        "Look": {
+          "ask": 1,
           "at": "Noticed"
         }
       },
@@ -1263,19 +1271,30 @@
             }
           }
         }
-      }
-    ],
-    {
-      "PutBack": {
-        "ask": 1,
-        "id": {
-          "folder": "1767225600000~feat~card",
-          "kind": "WorkFolder",
-          "repo": "shop/pay"
+      },
+      {
+        "Look": {
+          "ask": 1,
+          "at": {
+            "HalfMerge": {
+              "branch": "feat/card",
+              "repo": "shop/pay"
+            }
+          }
         }
       }
-    },
+    ],
     [
+      {
+        "PutBack": {
+          "ask": 1,
+          "id": {
+            "folder": "1767225600000~feat~card",
+            "kind": "WorkFolder",
+            "repo": "shop/pay"
+          }
+        }
+      },
       {
         "DeleteAside": {
           "agreed": null,
@@ -1295,6 +1314,40 @@
             "folder": "1767225600000~feat~card",
             "kind": "WorkFolder",
             "repo": "shop/pay"
+          }
+        }
+      },
+      {
+        "EndMerge": {
+          "ask": 1,
+          "at": {
+            "branch": "feat/card",
+            "repo": "shop/pay"
+          },
+          "how": "Undo"
+        }
+      },
+      {
+        "EndMerge": {
+          "ask": 1,
+          "at": {
+            "branch": "feat/card",
+            "repo": "shop/pay"
+          },
+          "how": {
+            "Forget": null
+          }
+        }
+      },
+      {
+        "EndMerge": {
+          "ask": 1,
+          "at": {
+            "branch": "feat/card",
+            "repo": "shop/pay"
+          },
+          "how": {
+            "Forget": "5f70bf18"
           }
         }
       }
@@ -2864,6 +2917,32 @@
                 }
               ]
             }
+          }
+        }
+      }
+    ],
+    [
+      {
+        "Repo": {
+          "id": 1,
+          "request": {
+            "RunTests": "shop/pay"
+          }
+        }
+      },
+      {
+        "Repo": {
+          "id": 1,
+          "request": {
+            "StopTests": "shop/pay"
+          }
+        }
+      },
+      {
+        "Repo": {
+          "id": 1,
+          "request": {
+            "LookAgain": "shop/pay"
           }
         }
       }
@@ -6951,6 +7030,41 @@
             "reviewers": [],
             "state": "Open",
             "story": null,
+            "title": "Add card form",
+            "updated": "1970-01-01T00:00:03Z",
+            "url": "https://github.com/shop/pay/pull/12"
+          },
+          {
+            "also": [
+              "PAY-2"
+            ],
+            "author": {
+              "id": "a1",
+              "name": "Alex"
+            },
+            "base": "main",
+            "branch": "feat/card",
+            "checks": [],
+            "clean": {
+              "Unknown": [
+                "JustChanged"
+              ]
+            },
+            "draft": true,
+            "had_conflict": false,
+            "head": "a1b2c3",
+            "id": {
+              "number": 23,
+              "repo": "shop/pay"
+            },
+            "link": "Branch",
+            "merge": "Ready",
+            "open_threads": 2,
+            "remarks": null,
+            "resolved": [],
+            "reviewers": [],
+            "state": "Open",
+            "story": "PAY-1",
             "title": "Add card form",
             "updated": "1970-01-01T00:00:03Z",
             "url": "https://github.com/shop/pay/pull/12"
@@ -12026,6 +12140,7 @@
                         "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
+                        "named": "Why<U+202E> twice?",
                         "open": true,
                         "text": "Why twice?"
                       },
@@ -12047,6 +12162,7 @@
                         "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
+                        "named": "Why<U+202E> twice?",
                         "open": true,
                         "text": "Why twice?"
                       },
@@ -12073,6 +12189,7 @@
                         "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
+                        "named": "Why<U+202E> twice?",
                         "open": true,
                         "text": "Why twice?"
                       },
@@ -12096,6 +12213,7 @@
                         "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
+                        "named": "Why<U+202E> twice?",
                         "open": true,
                         "text": "Why twice?"
                       },
@@ -12117,6 +12235,7 @@
                         "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
+                        "named": "Why<U+202E> twice?",
                         "open": true,
                         "text": "Why twice?"
                       }
@@ -12193,6 +12312,7 @@
                         "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
+                        "named": "Why<U+202E> twice?",
                         "open": true,
                         "text": "Why twice?"
                       },
@@ -12214,6 +12334,7 @@
                         "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
+                        "named": "Why<U+202E> twice?",
                         "open": true,
                         "text": "Why twice?"
                       },
@@ -12240,6 +12361,7 @@
                         "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
+                        "named": "Why<U+202E> twice?",
                         "open": true,
                         "text": "Why twice?"
                       },
@@ -12263,6 +12385,7 @@
                         "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
+                        "named": "Why<U+202E> twice?",
                         "open": true,
                         "text": "Why twice?"
                       },
@@ -12284,6 +12407,7 @@
                         "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
+                        "named": "Why<U+202E> twice?",
                         "open": true,
                         "text": "Why twice?"
                       }
@@ -12360,6 +12484,7 @@
                         "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
+                        "named": "Why<U+202E> twice?",
                         "open": true,
                         "text": "Why twice?"
                       },
@@ -12381,6 +12506,7 @@
                         "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
+                        "named": "Why<U+202E> twice?",
                         "open": true,
                         "text": "Why twice?"
                       },
@@ -12407,6 +12533,7 @@
                         "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
+                        "named": "Why<U+202E> twice?",
                         "open": true,
                         "text": "Why twice?"
                       },
@@ -12430,6 +12557,7 @@
                         "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
+                        "named": "Why<U+202E> twice?",
                         "open": true,
                         "text": "Why twice?"
                       },
@@ -12451,6 +12579,7 @@
                         "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
+                        "named": "Why<U+202E> twice?",
                         "open": true,
                         "text": "Why twice?"
                       }
@@ -17253,6 +17382,122 @@
         "Look": {
           "answer": {
             "Ok": {
+              "Repo": {
+                "points": [
+                  {
+                    "help": null,
+                    "state": "Fine",
+                    "way": null,
+                    "what": "Sandbox",
+                    "why": "Agents read it first."
+                  },
+                  {
+                    "help": "Write a short one.",
+                    "state": "Gap",
+                    "way": {
+                      "NewFile": "AGENTS.md"
+                    },
+                    "what": "Guide",
+                    "why": "Agents read it first."
+                  },
+                  {
+                    "help": "Write a short one.",
+                    "state": "Hint",
+                    "way": null,
+                    "what": "Setup",
+                    "why": "Agents read it first."
+                  },
+                  {
+                    "help": "Write a short one.",
+                    "state": "Gap",
+                    "way": {
+                      "Setting": "test = \"npm test\""
+                    },
+                    "what": "Tests",
+                    "why": "Agents read it first."
+                  },
+                  {
+                    "help": "Write a short one.",
+                    "state": "NotRun",
+                    "way": "RunTests",
+                    "what": "MainRun",
+                    "why": "Agents read it first."
+                  },
+                  {
+                    "help": "Write a short one.",
+                    "state": {
+                      "NotRead": "GitHub is away."
+                    },
+                    "way": null,
+                    "what": "RequiredChecks",
+                    "why": "Agents read it first."
+                  },
+                  {
+                    "help": "Write a short one.",
+                    "state": "Gap",
+                    "way": "RulesPage",
+                    "what": "Protection",
+                    "why": "Agents read it first."
+                  }
+                ],
+                "repo": "shop/pay",
+                "runs": {
+                  "last": {
+                    "at": "1970-01-01T00:00:09Z",
+                    "commit": "a1b2c3",
+                    "setup": {
+                      "seconds": 95,
+                      "seen": {
+                        "at": "1970-01-01T00:00:09Z",
+                        "blocked": [
+                          "example.com"
+                        ],
+                        "command": "npm ci",
+                        "how": "Passed",
+                        "is_memory_open": false,
+                        "is_setup": true,
+                        "output": "1 failed"
+                      }
+                    },
+                    "tests": {
+                      "seconds": 95,
+                      "seen": {
+                        "at": "1970-01-01T00:00:09Z",
+                        "blocked": [
+                          "example.com"
+                        ],
+                        "command": "npm test",
+                        "how": {
+                          "Code": 1
+                        },
+                        "is_memory_open": false,
+                        "is_setup": false,
+                        "output": "1 failed"
+                      }
+                    }
+                  },
+                  "now": {
+                    "repo": "shop/web",
+                    "since": "1970-01-01T00:00:08Z"
+                  },
+                  "problem": "GitHub is away."
+                }
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
               "Noticed": {
                 "gaps": [
                   {
@@ -17548,6 +17793,103 @@
       {
         "Look": {
           "answer": {
+            "Ok": {
+              "HalfMerge": {
+                "commits": 2,
+                "files": {
+                  "first": [
+                    "src/tax.rs"
+                  ],
+                  "total": 1
+                },
+                "in_the_way": "Another Git works.",
+                "path": "/data/works/shop/pay/feat~card",
+                "stage": "InConflict"
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "HalfMerge": {
+                "commits": 2,
+                "files": {
+                  "first": [
+                    "src/tax.rs"
+                  ],
+                  "total": 1
+                },
+                "in_the_way": null,
+                "path": "/data/works/shop/pay/feat~card",
+                "stage": "CutOff"
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "HalfMerge": {
+                "commits": 2,
+                "files": {
+                  "first": [
+                    "src/tax.rs"
+                  ],
+                  "total": 1
+                },
+                "in_the_way": null,
+                "path": "/data/works/shop/pay/feat~card",
+                "stage": "Unchecked"
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "HalfMerge": null
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
             "Err": "You're offline."
           },
           "ask": 1,
@@ -17726,6 +18068,136 @@
       },
       {
         "DeleteAside": {
+          "answer": {
+            "Err": "It isn't there."
+          },
+          "ask": 1
+        }
+      }
+    ],
+    [
+      {
+        "EndMerge": {
+          "answer": {
+            "Ok": {
+              "Undone": {
+                "commits": 2,
+                "is_agent_aside": true,
+                "kept": [
+                  "a1b2c3"
+                ],
+                "late": {
+                  "rescued": {
+                    "first": [
+                      "src/tax.rs.rescued"
+                    ],
+                    "total": 1
+                  },
+                  "taken_back": [
+                    "a1b2c3"
+                  ]
+                },
+                "left_out": {
+                  "first": [
+                    ".env"
+                  ],
+                  "total": 1
+                },
+                "path": "/data/works/shop/pay/feat~card",
+                "to": "a1b2c3"
+              }
+            }
+          },
+          "ask": 1
+        }
+      },
+      {
+        "EndMerge": {
+          "answer": {
+            "Ok": {
+              "Forgotten": {
+                "kept": [
+                  "a1b2c3"
+                ],
+                "late": {
+                  "rescued": {
+                    "first": [
+                      "src/tax.rs.rescued"
+                    ],
+                    "total": 1
+                  },
+                  "taken_back": [
+                    "a1b2c3"
+                  ]
+                },
+                "path": "/data/works/shop/pay/feat~card"
+              }
+            }
+          },
+          "ask": 1
+        }
+      },
+      {
+        "EndMerge": {
+          "answer": {
+            "Ok": {
+              "Asks": {
+                "mark": "5f70bf18",
+                "open": {
+                  "lacking": {
+                    "first": [
+                      {
+                        "elsewhere": [
+                          [
+                            "src/tax.rs",
+                            9
+                          ]
+                        ],
+                        "file": {
+                          "id": "l1",
+                          "name": "a.rs"
+                        },
+                        "is_gone": false,
+                        "more": 2,
+                        "places": [
+                          {
+                            "line": 4,
+                            "missing": [
+                              "  tax(2);"
+                            ],
+                            "still_there": [
+                              "  tax(1);"
+                            ],
+                            "was_in_conflict": true
+                          }
+                        ],
+                        "seal": "s1",
+                        "what": "Lines"
+                      }
+                    ],
+                    "total": 1
+                  },
+                  "marks": {
+                    "first": [
+                      "src/tax.rs"
+                    ],
+                    "total": 1
+                  },
+                  "uncommitted": {
+                    "first": [
+                      "src/total.rs"
+                    ],
+                    "total": 1
+                  }
+                }
+              }
+            }
+          },
+          "ask": 1
+        }
+      },
+      {
+        "EndMerge": {
           "answer": {
             "Err": "It isn't there."
           },

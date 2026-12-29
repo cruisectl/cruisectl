@@ -41,6 +41,10 @@ impl Engine {
                 let page = self.noticed_page().await?;
                 return Ok(Box::new(Content::Noticed(Box::new(page))));
             }
+            Subject::Repo(repo) => {
+                let page = self.repo_page(repo).await?;
+                return Ok(Box::new(Content::Repo(Box::new(page))));
+            }
             Subject::PutAside => {
                 let list = self.put_aside().await?;
                 return Ok(Box::new(Content::PutAside(list)));
@@ -48,6 +52,10 @@ impl Engine {
             Subject::OnlyAside(id) => {
                 let only = self.only_aside(id).await?;
                 return Ok(Box::new(Content::OnlyAside(Box::new(only))));
+            }
+            Subject::HalfMerge(at) => {
+                let merge = self.waiting_merge(at).await?;
+                return Ok(Box::new(Content::HalfMerge(merge)));
             }
             _ => {}
         }
