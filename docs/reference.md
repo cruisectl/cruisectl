@@ -372,7 +372,7 @@ For Gemini CLI:
 With `agents = ["opencode: ollama/<model>"]`, the agent works with a model of Ollama on your computer:
 
 - You need Ollama 0.18 or newer, at its usual port 11434, and a model that can use tools. Some models need a newer Ollama.
-- An agent needs a model that keeps about 64,000 tokens in mind. Ollama often gives a model far fewer, and then it forgets its task without a word. The model itself has a limit too: its page on [ollama.com](https://ollama.com/library) names it as "Context". So choose a model that can keep enough, and start Ollama with `OLLAMA_CONTEXT_LENGTH=64000`. If the model sets `num_ctx` itself, raise it there. The form before the start warns you if a model keeps too little in mind, or if Ollama can't say how much. Before version 0.40.20, Ollama only says it for a model that sets `num_ctx`. For others the warning stays, although you have set `OLLAMA_CONTEXT_LENGTH`.
+- An agent needs a model that keeps about 64,000 tokens in mind. Ollama often gives a model far fewer, and then it forgets its task without a word. The model itself has a limit too: its page on [ollama.com](https://ollama.com/library) names it as "Context". So choose a model that can keep enough, and [let Ollama give it 64,000](#choose-a-model-for-your-computer). If the model sets `num_ctx` itself, raise it there. The form before the start warns you if a model keeps too little in mind, or if Ollama can't say how much. Before version 0.40.20, Ollama only says it for a model that sets `num_ctx`. For others the warning stays, although you have set `OLLAMA_CONTEXT_LENGTH`.
 - Agents with a small model, below 20 billion parameters, often need your help. The form says so if nothing else is wrong with the model.
 - Ollama also has models that run on the internet. Before each start, cruisectl asks Ollama where the model runs, and refuses one that runs elsewhere. It has to rely on what Ollama says.
 - The agent can only ask this one model, and nothing else of Ollama. It gets no pictures.
@@ -385,19 +385,43 @@ When the engine stops, the steps that run are ended, and the work goes on after 
 
 ## Choose a model for your computer
 
-cruisectl doesn't recommend a model, since new ones appear all the time. This says in short what to look for, how to find it out, and how to let agents use a model:
+cruisectl doesn't recommend a model, since new ones appear all the time. This says in short what to look for and what to do:
 
 ```
 cruisectl models
 ```
 
+- **Place:** it has to run on your computer. Ollama marks models that run on the internet as "cloud", and cruisectl refuses them.
 - **Tools:** without them, a model can only talk, and no agent starts with it. Ollama [lists the models that can use tools](https://ollama.com/search?c=tools), and `ollama show <model>` names "tools" under "Capabilities".
-- **Context:** an agent needs about 64,000 tokens. The page of a model on ollama.com names the most that it can keep in mind, and so does `ollama show` as "context length". What Ollama really gives it depends on `OLLAMA_CONTEXT_LENGTH`.
-- **Size:** with fewer than 20 billion parameters, a model often needs your help, even in a small story.
+- **Context:** an agent needs about 64,000 tokens. The page of a model on ollama.com names the most that it can keep in mind, and so does `ollama show` as "context length". Ollama often gives it far fewer, so set that as described below.
+- **Size:** with fewer than 20 billion parameters, a model often needs your help, even in a small story. `ollama show` names them as "parameters", and a tag such as `20b` means 20 billion. Some pages also name a smaller number of "active" parameters. All of them count here, not only the active ones.
 - **Memory:** a model needs far more than its download, because an agent has to keep a lot in mind. Plan for some GB more on the graphics card, and about 10 GB of the computer's memory beside that.
-- **Speed:** what doesn't fit on the graphics card runs in the computer's memory, which is much slower. `ollama ps` shows under "PROCESSOR" how much is on the card. `ollama run <model> --verbose` shows the tokens a second as "eval rate". With fewer than 10, a small story can take hours.
-- [llmfit](https://github.com/AlexsJones/llmfit) looks at your computer and estimates which models fit: `llmfit --max-context 64000 fit`. It lists thousands of them, also many that Ollama doesn't have. Take that as a first idea, since its speeds can be far too high.
-- Install the newest [Ollama](https://ollama.com) before you download a model. New models need it.
+- **Speed:** what doesn't fit on the graphics card runs in the computer's memory, which is much slower. `ollama ps` shows under "PROCESSOR" how much is on the card. `ollama run <model> --verbose` shows the tokens a second in its last line, "eval rate". The "prompt eval rate" above it is only about reading. With an "eval rate" below 10, a small story can take hours.
+
+[llmfit](https://github.com/AlexsJones/llmfit) estimates how a model runs on your computer, before you download it. The first command finds the full name for the second:
+
+```
+llmfit search <model>
+llmfit --max-context 64000 info "<maker>/<model>"
+```
+
+Take that as a first idea, since its speeds can be far too high.
+
+To let agents use the model:
+
+1. Install the newest [Ollama](https://ollama.com), since new models need it, and OpenCode 2.
+2. Let Ollama give its models 64,000 tokens. In its app, there is a slider in the settings. If it runs as a service, as after the usual installation on Linux, run `sudo systemctl edit ollama`, add these lines, and then run `sudo systemctl restart ollama`:
+
+   ```ini
+   [Service]
+   Environment="OLLAMA_CONTEXT_LENGTH=64000"
+   ```
+
+   While a model runs, `ollama ps` shows under "CONTEXT" how many it really has.
+3. Download the model with `ollama pull <model>`.
+4. Name it in the `agents` of the repo in your settings: `"opencode: ollama/<model>"`. If the repo has `agents` already, add it to that list. Only one model of OpenCode can be there, by its full name, so replace an older one. With two, no agent with OpenCode starts by itself.
+
+If the repo also allows another agent and names no `reviewer`, OpenCode with this model reviews the work of the other one. To avoid that, name the other one, for example with `reviewer = "claude"`.
 
 ## Tidy up regularly
 

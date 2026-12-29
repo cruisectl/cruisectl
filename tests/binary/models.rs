@@ -16,7 +16,7 @@ fn how_to_choose_a_local_model_is_told_without_any_other_program() {
         "https://ollama.com/search?c=tools",
         "llmfit",
         "OLLAMA_CONTEXT_LENGTH=64000",
-        "agents = [\"opencode: ollama/<model>\"]",
+        "\"opencode: ollama/<model>\"",
     ];
     for part in parts {
         assert!(text.contains(part), "{part:?} in\n{text}");

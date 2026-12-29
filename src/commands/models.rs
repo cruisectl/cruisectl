@@ -19,10 +19,11 @@ fn guidance() -> String {
 Agents can work with a model on this computer, through Ollama and OpenCode.
 
 What to look for in a model:
+- Place: it has to run on this computer, so take nothing marked as \"cloud\".
 - Tools: without them, it can't work as an agent.
 - Context: it has to keep about {tokens} tokens in mind.
 - Size: with fewer than {SMALL} billion parameters, it often needs your help, even in
-  a small story.
+  a small story. All of them count, not only the \"active\" ones.
 - Memory: it needs far more than its download, because an agent keeps a lot in
   mind. Plan for some GB more on the graphics card, and 10 GB of normal memory.
 - Speed: what doesn't fit on the graphics card runs in normal memory, which is
@@ -30,19 +31,27 @@ What to look for in a model:
 
 Where to find that out:
 - https://ollama.com/search?c=tools lists models that can use tools. The page of
-  each one names its download and its context.
-- llmfit (https://github.com/AlexsJones/llmfit) estimates which models fit this
-  computer: llmfit --max-context {ENOUGH_TOKENS} fit
+  each one names its download and its context. \"{SMALL}b\" is {SMALL} billion parameters.
+- llmfit (https://github.com/AlexsJones/llmfit) estimates how one of them runs
+  on this computer. The first command finds the full name for the second:
+    llmfit search <model>
+    llmfit --max-context {ENOUGH_TOKENS} info \"<maker>/<model>\"
   Take that as a first idea. Its speeds can be far too high.
-- Once you have a model, \"ollama show <model>\" says what it can do, and
-  \"ollama run <model> --verbose\" how fast it is. While it runs, \"ollama ps\" says
-  how much of it is on the graphics card.
+- Once you have a model, \"ollama show <model>\" names its tools, context and
+  parameters. \"ollama run <model> --verbose\" tells the speed in its last line,
+  \"eval rate\". While a model runs, \"ollama ps\" shows the context that it really
+  has, and how much of it is on the graphics card.
 
 How to let agents use it:
 1. Install the newest Ollama (https://ollama.com) and OpenCode 2.
-2. Start Ollama with OLLAMA_CONTEXT_LENGTH={ENOUGH_TOKENS}.
+2. Let Ollama give models {tokens} tokens. Its app has a slider in the settings.
+   If it runs as a service, run \"sudo systemctl edit ollama\", add these lines,
+   and then run \"sudo systemctl restart ollama\":
+     [Service]
+     Environment=\"OLLAMA_CONTEXT_LENGTH={ENOUGH_TOKENS}\"
 3. Download the model: ollama pull <model>
-4. Add it to a repo in your settings: agents = [\"opencode: ollama/<model>\"]
+4. Name it in the \"agents\" of a repo in your settings, as the only model of
+   OpenCode there: \"opencode: ollama/<model>\"
 
 Before an agent starts, cruisectl asks Ollama about the model and says what it
 lacks.
