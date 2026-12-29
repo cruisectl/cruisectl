@@ -388,7 +388,6 @@ fn a_choice_that_comes_back_is_still_what_the_user_chose() {
     tell(&mut ui, later(21), stays(trip.clone()));
     assert!(!ui.shows("Leave it"), "{}", ui.text());
     tell_team(&mut ui, later(21), ToTeam::default());
-    tell_team(&mut ui, later(42), ToTeam::default());
     tell(&mut ui, later(42), goes(trip));
 
     assert!(ui.shows("[Leave it]"), "{}", ui.text());
