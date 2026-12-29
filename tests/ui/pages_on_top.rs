@@ -462,7 +462,7 @@ fn a_click_on_what_is_gone_does_nothing() {
 #[test]
 fn the_wheel_doesnt_scroll_a_page_nobody_has_seen() {
     let mut ui = long_log();
-    ui.size = (80, 14);
+    ui.size = (80, 24);
     ui.keys("gg");
     ui.blind_key(ESC);
     ui.blind_mouse(MouseEventKind::ScrollDown, (10, 6), 1000);
