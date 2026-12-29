@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -64,6 +65,8 @@ pub struct Fake {
     jobs: Mutex<Vec<LiveJob>>,
     /// The repos whose files GitHub was asked for.
     pub asked: Mutex<Vec<String>>,
+    /// How often somebody looked which programs are installed.
+    pub program_looks: AtomicUsize,
     /// The branches whose rules it was asked for.
     pub asked_rules: Mutex<Vec<String>>,
     /// Lets one work that is being put away go on, if it has to wait.
@@ -173,6 +176,7 @@ impl Fake {
             jobs: Mutex::default(),
             asked: Mutex::default(),
             asked_rules: Mutex::default(),
+            program_looks: AtomicUsize::default(),
             go_on: Notify::new(),
             bad_login: Notify::new(),
         }
@@ -361,7 +365,7 @@ impl LiveAgents for Arc<Fake> {
     }
 
     fn installed(&self) -> Vec<Program> {
-        self.note("programs");
+        self.program_looks.fetch_add(1, Ordering::Relaxed);
         let installed = self.now().installed.clone();
         installed.unwrap_or_else(|| {
             std::thread::sleep(Duration::from_secs(2));

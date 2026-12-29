@@ -1,6 +1,7 @@
 //! The question whether an agent may see the code of a repo, from the form to the settings.
 
 use std::fs;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use tokio::time::sleep;
@@ -311,13 +312,17 @@ async fn without_a_look_at_the_programs_there_is_a_form_but_no_question() {
     let why = failed(say(&stage, yes).await);
     assert!(why.contains("nothing was changed"), "{why}");
     assert_eq!(settings(&stage), before);
+}
 
-    // Where nobody is asked, nobody looks.
-    set(&stage, &entry("billing", "agents = [\"claude\"]"));
-    let looks = stage.fake.did().len();
+#[tokio::test]
+async fn where_nobody_is_asked_nobody_looks_for_programs() {
+    let stage = with(&entry("billing", "agents = [\"claude\"]")).await;
     stage.look().await;
-    let did = stage.fake.did().split_off(looks);
-    assert!(!did.contains(&"programs".into()), "{did:?}");
+    let looks = || stage.fake.program_looks.load(Ordering::Relaxed);
+    assert_eq!(looks(), 0);
+    set(&stage, &entry("billing", NONE));
+    stage.look().await;
+    assert_eq!(looks(), 1);
 }
 
 #[tokio::test]
