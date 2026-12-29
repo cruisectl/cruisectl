@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use super::{NotTold, PointFacts, Texts, is_small, needs_code};
 use crate::domain::proof::CriterionId;
 use crate::domain::review::{
-    About, AiFinding, Decision, LONGEST_COMMENT, PlaceFound, ReviewAnswer,
+    About, AiFinding, Decision, LONGEST_COMMENT, PlaceFound, ReviewAnswer, Said,
 };
 use crate::domain::trial::TrialFinding;
 use crate::domain::work::{FindingId, Noted, Open, Picked};
@@ -97,8 +97,7 @@ fn tried(id: &FindingId, known: &PointFacts, texts: &Texts) -> Result<Comment, N
 
 fn of_trial(one: &TrialFinding, tried: &Sha, known: &PointFacts, texts: &Texts) -> Value {
     let mut data = of_finding(&one.finding, tried, known, texts);
-    let steps = one.steps.iter().map(|step| texts.line(step.as_str()));
-    data["steps"] = steps.collect::<Vec<_>>().into();
+    data["steps"] = texts.lines(one.steps.iter().map(Said::as_str)).into();
     if let Some(output) = &one.output {
         data["output"] = texts.line(output.as_str()).into();
     }

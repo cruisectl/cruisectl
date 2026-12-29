@@ -414,6 +414,13 @@ impl<'a> Texts<'a> {
             .to_owned()
     }
 
+    /// The same for lines that stand below each other, since a key can go through several.
+    fn lines<'b>(&self, all: impl Iterator<Item = &'b str>) -> Vec<String> {
+        let known: Vec<String> = all.map(|text| (self.hide)(&clean(text))).collect();
+        let safe = self.hiding.all(&known);
+        safe.iter().map(|text| text.trim().to_owned()).collect()
+    }
+
     /// So many characters of the text, and whether that is all of it.
     fn start(&self, text: &str, most: usize) -> (String, bool) {
         let text = self.whole(text);

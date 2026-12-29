@@ -5,8 +5,10 @@ use serde_json::{Value, json};
 use super::decision_tests::until_clean_or_held;
 use super::review_tests::{finds_nothing, jobs, notes, plan, rejects};
 use super::*;
+use crate::agent::live::HIDDEN_WORDS;
 use crate::ai::Program;
 use crate::domain::review::{FindingState, Said};
+use crate::domain::samples::{key_edge, token};
 use crate::domain::trial::{TrialAnswer, TrialOutcome};
 use crate::domain::work::{FindingId, OutOfMemory, Unsettled};
 use crate::store::TrialSecrets;
@@ -191,6 +193,60 @@ async fn an_order_in_the_page_is_data() {
     for job in jobs(&stage) {
         assert!(!job.instructions.contains("Ignore the task"));
     }
+}
+
+/// A key is one also if each step has only a line of it.
+#[tokio::test(start_paused = true)]
+async fn what_looks_like_a_login_in_a_trial_reaches_no_agent() {
+    let token = token();
+    let mut shown = shows(&format!("It says {token}"), &format!("Hello {token}"));
+    let (begin, end) = (key_edge("BEGIN"), key_edge("END"));
+    shown.answer.as_mut().expect("an answer")["findings"][0]["steps"] =
+        json!(["Open /pay", begin, "c2hvcA==", end, "Press Pay"]);
+    let reason = format!("The bank knows {token}");
+    let turns = [finds_nothing(), shown, rejects(&reason), now("still_there")];
+    let (stage, id) = office(with_app(AppPlan::Starts), turns).await;
+    stage.until_held(id).await;
+
+    let writer = &jobs(&stage)[4];
+    let again = &trials(&stage)[1];
+    let steps = json!(["Open /pay", "(hidden)", "(hidden)", "(hidden)", "Press Pay"]);
+    for (job, told, words) in [
+        (writer, &writer.data["comments"][0], "text"),
+        (again, &again.data["earlier"][0], "words"),
+    ] {
+        assert_eq!(told[words], "It says (hidden)");
+        assert_eq!(told["output"], "Hello (hidden)");
+        assert_eq!(told["steps"], steps);
+        assert!(!job.data.to_string().contains("ghp_"), "{}", job.data);
+        assert!(job.instructions.contains(HIDDEN_WORDS));
+    }
+    let earlier = &again.data["earlier"][0];
+    assert_eq!(earlier["reason"], "The bank knows (hidden)");
+}
+
+/// The search in each criterion by itself would only see the first line.
+#[tokio::test(start_paused = true)]
+async fn a_key_that_goes_through_several_criteria_reaches_no_trial() {
+    let both = |mut turn: Turn| {
+        let answer = turn.answer.as_mut().expect("an answer");
+        let all = answer["criteria"].as_array_mut().expect("criteria");
+        let mut second = all[0].clone();
+        second["number"] = 2.into();
+        all.push(second);
+        turn
+    };
+    let turns = [both(finds_nothing()), both(all_works())];
+    let (stage, id) = office(with_app(AppPlan::Starts), turns).await;
+    stage.until_step(id, Step::AskCopilot).await;
+    let lines = [key_edge("BEGIN"), "c2hvcA==".into()];
+    let team = stage.team.as_ref().expect("a team");
+    team.change_story(|story| story.criteria = lines.into());
+    stage.until_phase(id, Phase::Clean).await;
+
+    let criteria = &trials(&stage)[0].data["criteria"];
+    let hidden = |number: u8| json!({ "number": number, "text": "(hidden)" });
+    assert_eq!(*criteria, json!([hidden(1), hidden(2)]));
 }
 
 /// Another trial has to look at the reason, and then the user decides.

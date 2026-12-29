@@ -185,10 +185,11 @@ impl Words {
         let mut briefing = Briefing::new(FACTS);
         briefing.add("commit", &given.commit.0.clone().into());
         briefing.add_story(&story);
-        let criteria = numbered(&given.criteria, |text| json!({ "text": text }));
+        let criteria = briefing.safe(&given.criteria);
+        let criteria = numbered(&criteria, |text| json!({ "text": text }));
         briefing.add("criteria", &criteria);
         if !given.earlier.is_empty() {
-            let told = |it: &TrialFinding| earlier_trial(it, &given.criteria);
+            let told = |it: &TrialFinding| earlier_trial(it, &given.criteria, &briefing);
             let earlier = numbered(&given.earlier, told);
             briefing.explain("earlier", &earlier, EARLIER);
         }
@@ -214,15 +215,15 @@ impl Words {
     }
 }
 
-fn earlier_trial(it: &TrialFinding, criteria: &[String]) -> Value {
+fn earlier_trial(it: &TrialFinding, criteria: &[String], briefing: &Briefing) -> Value {
     let mut told = earlier(&it.finding, criteria);
     if let Some(told) = told.as_object_mut() {
         for name in ["about", "path", "line"] {
             told.remove(name);
         }
     }
-    let steps = it.steps.iter().map(Said::as_str);
-    told["steps"] = steps.collect::<Vec<_>>().into();
+    let steps: Vec<String> = it.steps.iter().map(|step| step.as_str().into()).collect();
+    told["steps"] = briefing.safe(&steps).into();
     told["output"] = it.output.as_ref().map(Said::as_str).into();
     told
 }
