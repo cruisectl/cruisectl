@@ -193,7 +193,7 @@ async fn the_report_says_what_a_pull_request_closes_without_a_board() {
     t.engine.change(|state| state.board.stories.clear());
     let mut found = Vec::new();
     for knows_closed in [true, false] {
-        let mut did = github(REPO, "patch-1", [commit(later(30), REPO, "b2")]);
+        let mut did = github(REPO, "tidy-up", [commit(later(30), REPO, "b2")]);
         did.prs[0].issues = PrIssues {
             named: vec![
                 (key("shop/ops#4"), Link::Closes),
@@ -219,7 +219,7 @@ async fn the_report_says_what_a_pull_request_closes_without_a_board() {
 async fn the_report_keeps_what_the_user_said_about_a_pull_request() {
     let t = synced_engine().await;
     t.fake
-        .did_on_github(github(REPO, "patch-1", [commit(later(30), REPO, "b2")]));
+        .did_on_github(github(REPO, "tidy-up", [commit(later(30), REPO, "b2")]));
     // The issue is from the time in which the stories came from there.
     for (story, is_sure) in [(key("OPS-9"), true), (key("shop/ops#9"), false)] {
         t.engine.change(|state| {
@@ -469,10 +469,11 @@ async fn an_approval_belongs_to_the_run_with_the_same_environments() {
 /// With a board of issues on GitHub.
 #[tokio::test(start_paused = true)]
 async fn a_pull_request_belongs_to_the_issue_that_it_closes() {
-    let t = synced_engine().await;
+    let t = Two::of(account_on_github()).await.t;
     let mut saved = work(None);
     saved.work.story = key("shop/pay#3");
     saved.work.branch = "patch-2".into();
+    saved.beside.account = Some(account_on_github());
     t.save_work(&saved, &[]);
     let mut found = Vec::new();
     for (branch, closes, knows_closed) in [

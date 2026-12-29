@@ -261,6 +261,27 @@ async fn what_a_pull_request_of_the_board_names_counts_too() {
     assert!(a.sent().is_empty());
 }
 
+/// Its own story is another one.
+#[tokio::test(start_paused = true)]
+async fn what_a_pull_request_of_the_board_only_mentions_counts_too() {
+    let page = page_of(None, vec![merged("shop/billing-api", 91, "Token refresh")]);
+    let a = reporter_with(&settings(&[("OPS", LOCAL), ("shop/billing-api", BOTH)])).await;
+    runs_at(&a, elsewhere());
+    a.w.t.engine.change(|state| {
+        let mut prs = state.github.data.prs.iter_mut();
+        let pr = prs.find(|pr| pr.id.number == 91);
+        pr.expect("the pull request").title = "Token refresh for OPS-1".into();
+    });
+
+    let why = failed(a.ask(asking(page)).await);
+
+    assert!(
+        why.contains("only models on this computer for OPS"),
+        "{why}"
+    );
+    assert!(a.sent().is_empty());
+}
+
 /// Nobody can say whose limits hold for its issue. One that is only mentioned can be of any
 /// library, and nothing of it is sent.
 #[tokio::test(start_paused = true)]
@@ -450,9 +471,10 @@ async fn a_promise_for_a_story_of_another_site_does_not_matter() {
         promised(saved);
         saved.beside.account = Some(account_on_github());
     });
-    *a.w.t.fake.new_key.lock().expect("lock") = Some((key("OLD-1"), key("PAY-1")));
+    *a.w.t.fake.new_key.lock().expect("lock") = Some((key("OLD-1"), key("PAY-142")));
+    let page = page_of(Some("PAY-142"), vec![Done::Answered(Place::Story)]);
 
-    told(a.ask(asking(page())).await);
+    told(a.ask(asking(page)).await);
 }
 
 /// Then nobody knows whether it is one of the page.
@@ -460,6 +482,8 @@ async fn a_promise_for_a_story_of_another_site_does_not_matter() {
 async fn nothing_is_sent_if_the_new_key_of_a_promised_story_can_not_be_read() {
     let a = reporter_with(&settings(&[])).await;
     a.hands_over("OLD-1", promised);
+    // It would be there, but not in time.
+    *a.w.t.fake.new_key.lock().expect("lock") = Some((key("OLD-1"), key("PAY-142")));
     a.w.t.fake.on_story(after(60));
 
     let why = failed(a.ask(asking(page())).await);

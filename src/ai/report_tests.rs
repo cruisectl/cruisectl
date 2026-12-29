@@ -219,6 +219,16 @@ fn a_number_that_no_entry_has_drops_the_sentence() {
     assert_eq!(told("I answered 3 times.", &[3]), None);
 }
 
+/// It looks a little like an address.
+#[test]
+fn a_decimal_can_have_a_point_or_a_comma() {
+    assert!(has_only_claims_of(
+        "It waits 3.14 times.",
+        "Wait 3,14 times"
+    ));
+    assert!(has_only_claims_of("Es wartet 3,14 Mal.", "Wait 3.14 times"));
+}
+
 /// Nearly every page has one, and each has some digits.
 #[test]
 fn the_digits_of_a_commit_are_no_numbers() {
@@ -280,6 +290,7 @@ fn a_story_that_no_entry_has_drops_the_sentence() {
         "The branch x-ops-1 is gone.",
         "I fixed other/repo#7.",
         "I fixed pay#1.",
+        "I fixed ay#7.",
         "I fixed #17.",
     ] {
         assert_eq!(told(other, &[1]), None, "{other}");
@@ -309,6 +320,7 @@ fn a_link_of_the_agent_is_ignored() {
         "(Evil.Example)",
         "evil.example:8080",
         "a@evil.example",
+        "a@evil",
     ] {
         assert_eq!(
             told(&format!("See {address} now."), &[1]),
