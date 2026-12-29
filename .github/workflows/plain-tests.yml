@@ -50,6 +50,14 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends bubblewrap
           just sandbox
+      # The compiler needs up to 16 GB for all tests, as much as the machine has. If
+      # that runs out, GitHub stops the machine and only says "shutdown signal".
+      - name: Add 8 GB of swap
+        run: |
+          sudo fallocate --length 8G /more-swap
+          sudo chmod 600 /more-swap
+          sudo mkswap /more-swap
+          sudo swapon /more-swap
       - run: just test "$PART"
       # Takes too long for every PR.
       - if: github.event_name == 'schedule' && matrix.part == 1
@@ -76,5 +84,13 @@ jobs:
         with:
           # The job `coverage` of ci.yml uses it.
           shared-key: coverage
+      # As for the tests above.
+      - name: Add 8 GB of swap
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo fallocate --length 8G /more-swap
+          sudo chmod 600 /more-swap
+          sudo mkswap /more-swap
+          sudo swapon /more-swap
       - if: steps.cache.outputs.cache-hit != 'true'
         run: just coverage-build
