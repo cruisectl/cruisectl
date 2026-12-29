@@ -9,11 +9,12 @@ use super::work::agent;
 use crate::domain::work::{Hold, Phase, WorkView};
 use crate::domain::{
     Flaw, How, MergeBlock, Person, Pr, Readiness, RunState, Session, SessionState, Verdict, Wants,
-    is_mergeable,
+    asks_to_clarify, is_mergeable,
 };
 use crate::ui::text::clean;
 
 const GITHUB: &str = "GitHub";
+const CLARIFY: &str = "Clarify the story";
 
 /// Whose turn it is.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -98,6 +99,11 @@ pub fn waits(subject: &Subject) -> Vec<Wait> {
         waits.extend(subject.newest_session().and_then(wait_for_agent));
         for pr in subject.prs.iter().filter(|pr| pr.is_open()) {
             waits.extend(waits_for_pr(subject, pr));
+        }
+        if let Some(story) = subject.story
+            && asks_to_clarify(subject.snapshot, story)
+        {
+            waits.push(Wait::new(Whose::Yours, CLARIFY, None));
         }
         if waits.is_empty() {
             waits.extend(next_step(subject));
@@ -376,8 +382,7 @@ fn weight(state: RunState) -> u8 {
     }
 }
 
-/// The next step where nothing is going on. Nobody waits for it, so it is free, but not if
-/// it is a question about a story of the user.
+/// The next step where nothing is going on, so nobody waits for it.
 fn next_step(subject: &Subject) -> Option<Wait> {
     let free = |person: &Person| match turn_of(subject, person) {
         Whose::Yours => Whose::Free,
@@ -401,17 +406,13 @@ fn next_step(subject: &Subject) -> Option<Wait> {
             let number = pr.id.number;
             format!("Go on with the story, #{number} was closed without a merge")
         }
-        _ if is_unclear => "Clarify the story".into(),
+        _ if is_unclear => CLARIFY.into(),
         (Readiness::TooBig(_), ..) if subject.is_unstarted() => "Split the story".into(),
         _ if story.assignee.is_none() => "Take the story".into(),
         _ if subject.is_unstarted() => "Start the story".into(),
         _ => "Go on with the story".into(),
     };
-    let whose = match &story.assignee {
-        Some(person) if is_unclear => turn_of(subject, person),
-        Some(person) => free(person),
-        None => Whose::Free,
-    };
+    let whose = story.assignee.as_ref().map_or(Whose::Free, free);
     Some(Wait::new(whose, what, None))
 }
 

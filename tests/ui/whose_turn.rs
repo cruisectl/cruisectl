@@ -85,6 +85,18 @@ fn stories_in_many_states() -> Vec<(String, Snapshot, u32)> {
         ),
         ("closed", closed(), 139),
     ];
+    let unclear = with(|s| session_in(s, 151).story = StoryKey("PAY-157".into()));
+    let later = with(|s| story_in(s, 157).sprint = None);
+    let with_pr = with(|s| {
+        let pr = pr_in(s, 83);
+        pr.story = Some(StoryKey("PAY-157".into()));
+        pr.branch = "PAY-157-x".into();
+    });
+    let unclear = [
+        ("unclear, an agent is at it", unclear, 157),
+        ("unclear, not in this sprint", later, 157),
+        ("unclear, with a pull request", with_pr, 157),
+    ];
     let phases = [
         Phase::Queued,
         Phase::Doing(Step::Build),
@@ -104,7 +116,11 @@ fn stories_in_many_states() -> Vec<(String, Snapshot, u32)> {
 
     let mut all = Vec::from(demo);
     all.extend(sessions.map(session));
-    all.extend(prs.map(|(name, s, number)| (name.into(), s, number)));
+    all.extend(
+        prs.into_iter()
+            .chain(unclear)
+            .map(|(name, s, number)| (name.into(), s, number)),
+    );
     all.extend(phases.map(|phase| (format!("{phase:?}"), one(|w| w.phase = phase), 155)));
     all.extend(works);
     all.push(("done, asks".into(), done, 155));
@@ -113,11 +129,16 @@ fn stories_in_many_states() -> Vec<(String, Snapshot, u32)> {
 
 /// Puts a story where the board has those that are done.
 fn done_in(s: &mut Snapshot, number: u32) {
-    let done = s.stories.iter().find(|x| x.key.0 == "PAY-130");
-    let done = done.expect("a done story").status.clone();
-    let key = format!("PAY-{number}");
-    let story = s.stories.iter_mut().find(|x| x.key.0 == key);
-    story.expect("a story").status = done;
+    let done = story_in(s, 130).status.clone();
+    story_in(s, number).status = done;
+}
+
+fn story_in(s: &mut Snapshot, number: u32) -> &mut Story {
+    let key = StoryKey(format!("PAY-{number}"));
+    let mut stories = s.stories.iter_mut();
+    stories
+        .find(|story| story.key == key)
+        .expect("a known story")
 }
 
 /// The heading has the name of the group in My work, and of the number at the top.
@@ -202,12 +223,10 @@ fn a_done_story_still_tells_that_its_agent_asks() {
 
 /// The user has changed the text, and Jira doesn't have it yet.
 fn edited(number: u32) -> Snapshot {
-    let key = StoryKey(format!("PAY-{number}"));
     with(|s| {
-        let story = s.stories.iter().find(|story| story.key == key);
         s.edits = vec![UnsavedEdit {
-            story: story.expect("a story").id.clone(),
-            key,
+            story: story_in(s, number).id.clone(),
+            key: StoryKey(format!("PAY-{number}")),
             title: "Retry".into(),
             stage: EditStage::Writing,
             is_on_disk: true,
@@ -257,7 +276,7 @@ fn nobody_becomes_the_user_by_a_name() {
         for review in &mut pr.reviewers {
             review.person.name = "You".into();
         }
-        for run in s.runs.iter_mut() {
+        for run in &mut s.runs {
             run.workflow = "You".into();
         }
     });
