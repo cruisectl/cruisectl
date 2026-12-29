@@ -752,6 +752,199 @@
           "ask": 1,
           "request": {
             "Ai": {
+              "Report": {
+                "agreed": {
+                  "program": "opencode",
+                  "provider": "ollama",
+                  "secrets": [
+                    "0a1b"
+                  ],
+                  "services": [
+                    "https://ai.example.com (from baseURL)"
+                  ]
+                },
+                "id": "00000000-0000-0000-0000-000000000001",
+                "page": {
+                  "detail": "ForClient",
+                  "is_unsure": true,
+                  "named": [
+                    "PAY-1"
+                  ],
+                  "stories": [
+                    {
+                      "items": [
+                        {
+                          "at": "1970-01-01T00:00:05Z",
+                          "done": {
+                            "Moved": {
+                              "Status": "Done"
+                            }
+                          },
+                          "link": "https://example.com/1",
+                          "source": "Log",
+                          "story": "PAY-1",
+                          "who": "Me"
+                        },
+                        {
+                          "at": "1970-01-01T00:00:05Z",
+                          "done": {
+                            "Moved": {
+                              "Column": {
+                                "name": "Done",
+                                "statuses": [
+                                  "Closed"
+                                ]
+                              }
+                            }
+                          },
+                          "link": "https://example.com/1",
+                          "source": "Service",
+                          "story": "PAY-1",
+                          "who": {
+                            "Agent": "claude"
+                          }
+                        },
+                        {
+                          "at": "1970-01-01T00:00:05Z",
+                          "done": {
+                            "Committed": {
+                              "repo": "shop/pay",
+                              "sha": "a1b2c3",
+                              "title": "Add card form"
+                            }
+                          },
+                          "link": "https://example.com/1",
+                          "source": "Log",
+                          "story": "PAY-1",
+                          "who": {
+                            "With": "claude"
+                          }
+                        },
+                        {
+                          "at": "1970-01-01T00:00:05Z",
+                          "done": {
+                            "Opened": {
+                              "pr": {
+                                "number": 12,
+                                "repo": "shop/pay"
+                              },
+                              "title": "Add card form"
+                            }
+                          },
+                          "link": "https://example.com/1",
+                          "source": "Service",
+                          "story": "PAY-1",
+                          "who": "Me"
+                        },
+                        {
+                          "at": "1970-01-01T00:00:05Z",
+                          "done": {
+                            "Merged": {
+                              "pr": {
+                                "number": 12,
+                                "repo": "shop/pay"
+                              },
+                              "title": "Add card form"
+                            }
+                          },
+                          "link": "https://example.com/1",
+                          "source": "Log",
+                          "story": "PAY-1",
+                          "who": {
+                            "Agent": "claude"
+                          }
+                        },
+                        {
+                          "at": "1970-01-01T00:00:05Z",
+                          "done": {
+                            "Reviewed": {
+                              "pr": {
+                                "number": 12,
+                                "repo": "shop/pay"
+                              },
+                              "title": "Add card form",
+                              "verdict": "Approved"
+                            }
+                          },
+                          "link": "https://example.com/1",
+                          "source": "Service",
+                          "story": "PAY-1",
+                          "who": {
+                            "With": "claude"
+                          }
+                        },
+                        {
+                          "at": "1970-01-01T00:00:05Z",
+                          "done": {
+                            "Answered": "Story"
+                          },
+                          "link": "https://example.com/1",
+                          "source": "Log",
+                          "story": "PAY-1",
+                          "who": "Me"
+                        },
+                        {
+                          "at": "1970-01-01T00:00:05Z",
+                          "done": {
+                            "Answered": {
+                              "Pr": {
+                                "number": 12,
+                                "repo": "shop/pay"
+                              }
+                            }
+                          },
+                          "link": "https://example.com/1",
+                          "source": "Service",
+                          "story": "PAY-1",
+                          "who": {
+                            "Agent": "claude"
+                          }
+                        },
+                        {
+                          "at": "1970-01-01T00:00:05Z",
+                          "done": {
+                            "Deployed": {
+                              "environments": [
+                                "production"
+                              ],
+                              "repo": "shop/pay",
+                              "run": 7
+                            }
+                          },
+                          "link": "https://example.com/1",
+                          "source": "Log",
+                          "story": "PAY-1",
+                          "who": {
+                            "With": "claude"
+                          }
+                        }
+                      ],
+                      "story": {
+                        "key": "PAY-1",
+                        "link": "https://example.com/2",
+                        "title": "Pay by card"
+                      }
+                    }
+                  ],
+                  "sure": [
+                    "PAY-1"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "NewStory": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "ask": 1,
+          "request": {
+            "Ai": {
               "PutAway": {
                 "head": "c0ffee",
                 "is_away": true,
@@ -786,6 +979,31 @@
                 "pr": {
                   "number": 12,
                   "repo": "shop/pay"
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "NewStory": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "ask": 1,
+          "request": {
+            "Ai": {
+              "PutReplyAway": {
+                "is_away": true,
+                "pr": {
+                  "number": 12,
+                  "repo": "shop/pay"
+                },
+                "thread": "PRRT_1",
+                "what": {
+                  "Reply": "One call can fail."
                 }
               }
             }
@@ -1265,6 +1483,12 @@
           "at": {
             "Repo": "shop/pay"
           }
+        }
+      },
+      {
+        "Look": {
+          "ask": 1,
+          "at": "Repos"
         }
       },
       {
@@ -11130,6 +11354,49 @@
             "trouble": null,
             "wait": null,
             "wrong_words": []
+          },
+          {
+            "account": null,
+            "agent": null,
+            "branch": "feat/pay-1",
+            "conflict": [],
+            "copilot": {
+              "can_ask": true,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "LeftOut": "It never came."
+              }
+            },
+            "has_begun": true,
+            "hold": {
+              "Needs": {
+                "NoTidyUp": "a dependency is changed: Cargo.toml"
+              }
+            },
+            "id": "00000000-0000-0000-0000-000000000030",
+            "last_run": null,
+            "left": null,
+            "me": null,
+            "phase": "Checking",
+            "place": null,
+            "pr": null,
+            "puts_back": false,
+            "repo": "shop/pay",
+            "round": 2,
+            "since": "1970-01-01T00:00:01Z",
+            "spent": {
+              "is_price_complete": true,
+              "micro_dollars": null,
+              "seconds": 0,
+              "tokens": null,
+              "turns": null
+            },
+            "step": null,
+            "story": "PAY-1",
+            "trouble": null,
+            "wait": null,
+            "wrong_words": []
           }
         ]
       }
@@ -13773,6 +14040,64 @@
                                     ]
                                   }
                                 ],
+                                "old_path": ".github/workflows/test.yml",
+                                "path": ".github/workflows/ci.yml",
+                                "words": [
+                                  "This file is new."
+                                ]
+                              },
+                              {
+                                "hidden_new": 2,
+                                "hidden_old": 1,
+                                "lines": [
+                                  {
+                                    "below": [
+                                      {
+                                        "skipped": 0,
+                                        "text": "run: just test"
+                                      }
+                                    ],
+                                    "is_new": true,
+                                    "number": 7,
+                                    "parts": [
+                                      {
+                                        "skipped": 2,
+                                        "text": "run: just test"
+                                      }
+                                    ]
+                                  }
+                                ],
+                                "named_by": {
+                                  "File": ".github/style.py"
+                                },
+                                "old_path": ".github/workflows/test.yml",
+                                "path": ".github/workflows/ci.yml",
+                                "words": [
+                                  "This file is new."
+                                ]
+                              },
+                              {
+                                "hidden_new": 2,
+                                "hidden_old": 1,
+                                "lines": [
+                                  {
+                                    "below": [
+                                      {
+                                        "skipped": 0,
+                                        "text": "run: just test"
+                                      }
+                                    ],
+                                    "is_new": true,
+                                    "number": 7,
+                                    "parts": [
+                                      {
+                                        "skipped": 2,
+                                        "text": "run: just test"
+                                      }
+                                    ]
+                                  }
+                                ],
+                                "named_by": "TestCommand",
                                 "old_path": ".github/workflows/test.yml",
                                 "path": ".github/workflows/ci.yml",
                                 "words": [
@@ -16713,6 +17038,7 @@
                           }
                         ]
                       },
+                      "is_away": true,
                       "what": {
                         "Reply": "One call can fail."
                       }
@@ -16759,6 +17085,7 @@
                           }
                         ]
                       },
+                      "is_away": false,
                       "what": {
                         "Change": "Call it once."
                       }
@@ -16805,6 +17132,7 @@
                           }
                         ]
                       },
+                      "is_away": false,
                       "what": {
                         "Decide": "Only you know the plan."
                       }
@@ -16851,6 +17179,7 @@
                           }
                         ]
                       },
+                      "is_away": false,
                       "what": "Nothing"
                     }
                   ]
@@ -17211,6 +17540,22 @@
                       }
                     }
                   ],
+                  "names": [
+                    {
+                      "commits": [
+                        "a1b2c3"
+                      ],
+                      "is_whole": true,
+                      "keys": [
+                        "PAY-1"
+                      ],
+                      "pr": {
+                        "number": 12,
+                        "repo": "shop/pay"
+                      },
+                      "sure": []
+                    }
+                  ],
                   "stories": [
                     {
                       "key": "PAY-1",
@@ -17516,6 +17861,7 @@
           "answer": {
             "Ok": {
               "Repo": {
+                "address": "https://github.com/shop/pay",
                 "points": [
                   {
                     "help": null,
@@ -17553,6 +17899,13 @@
                     "help": "Write a short one.",
                     "state": "NotRun",
                     "way": "RunTests",
+                    "what": "MainRun",
+                    "why": "Agents read it first."
+                  },
+                  {
+                    "help": "Write a short one.",
+                    "state": "Old",
+                    "way": null,
                     "what": "MainRun",
                     "why": "Agents read it first."
                   },
@@ -17616,6 +17969,25 @@
                   "problem": "GitHub is away."
                 }
               }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "Repos": [
+                "shop/pay",
+                "shop/web"
+              ]
             }
           },
           "ask": 1,
@@ -17928,16 +18300,32 @@
           "answer": {
             "Ok": {
               "HalfMerge": {
-                "commits": 2,
-                "files": {
-                  "first": [
-                    "src/tax.rs"
-                  ],
-                  "total": 1
+                "kept": {
+                  "Ok": {
+                    "first": [
+                      {
+                        "date": "1970-01-01T00:00:00Z",
+                        "id": "a1b2c3",
+                        "is_on_branch": false,
+                        "others": 3,
+                        "title": "Open changes in feat/card"
+                      }
+                    ],
+                    "total": 1
+                  }
                 },
-                "in_the_way": "Another Git works.",
                 "path": "/data/works/shop/pay/feat~card",
-                "stage": "InConflict"
+                "waiting": {
+                  "commits": 2,
+                  "files": {
+                    "first": [
+                      "src/tax.rs"
+                    ],
+                    "total": 1
+                  },
+                  "in_the_way": "Another Git works.",
+                  "stage": "InConflict"
+                }
               }
             }
           },
@@ -17955,16 +18343,32 @@
           "answer": {
             "Ok": {
               "HalfMerge": {
-                "commits": 2,
-                "files": {
-                  "first": [
-                    "src/tax.rs"
-                  ],
-                  "total": 1
+                "kept": {
+                  "Ok": {
+                    "first": [
+                      {
+                        "date": "1970-01-01T00:00:00Z",
+                        "id": "a1b2c3",
+                        "is_on_branch": false,
+                        "others": 3,
+                        "title": "Open changes in feat/card"
+                      }
+                    ],
+                    "total": 1
+                  }
                 },
-                "in_the_way": null,
                 "path": "/data/works/shop/pay/feat~card",
-                "stage": "CutOff"
+                "waiting": {
+                  "commits": 2,
+                  "files": {
+                    "first": [
+                      "src/tax.rs"
+                    ],
+                    "total": 1
+                  },
+                  "in_the_way": null,
+                  "stage": "CutOff"
+                }
               }
             }
           },
@@ -17982,16 +18386,54 @@
           "answer": {
             "Ok": {
               "HalfMerge": {
-                "commits": 2,
-                "files": {
-                  "first": [
-                    "src/tax.rs"
-                  ],
-                  "total": 1
+                "kept": {
+                  "Ok": {
+                    "first": [
+                      {
+                        "date": "1970-01-01T00:00:00Z",
+                        "id": "a1b2c3",
+                        "is_on_branch": false,
+                        "others": 3,
+                        "title": "Open changes in feat/card"
+                      }
+                    ],
+                    "total": 1
+                  }
                 },
-                "in_the_way": null,
                 "path": "/data/works/shop/pay/feat~card",
-                "stage": "Unchecked"
+                "waiting": {
+                  "commits": 2,
+                  "files": {
+                    "first": [
+                      "src/tax.rs"
+                    ],
+                    "total": 1
+                  },
+                  "in_the_way": null,
+                  "stage": "Unchecked"
+                }
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "HalfMerge": {
+                "kept": {
+                  "Err": "A name in it leads to no commit."
+                },
+                "path": "/data/works/shop/pay/feat~card",
+                "waiting": null
               }
             }
           },
@@ -18810,6 +19252,25 @@
                 "id": "00000000-0000-0000-0000-000000000001",
                 "text": "Somebody saved this too."
               }
+            }
+          },
+          "ask": 1
+        }
+      },
+      {
+        "NewStory": {
+          "answer": {
+            "Told": {
+              "by": "Claude Code",
+              "left_out": 1,
+              "sentences": [
+                {
+                  "from": [
+                    1
+                  ],
+                  "text": "Customers can pay by card."
+                }
+              ]
             }
           },
           "ask": 1
@@ -19691,7 +20152,8 @@
                     ],
                     "minutes": 15,
                     "setup": "npm ci"
-                  }
+                  },
+                  "since_main": "The branch lacks 2 newer commits of main."
                 },
                 {
                   "agents": [
@@ -19725,7 +20187,8 @@
                     ],
                     "minutes": 15,
                     "setup": "npm ci"
-                  }
+                  },
+                  "since_main": "The branch lacks 2 newer commits of main."
                 },
                 {
                   "agents": [],
@@ -19752,7 +20215,8 @@
                     ],
                     "minutes": 15,
                     "setup": "npm ci"
-                  }
+                  },
+                  "since_main": "The branch lacks 2 newer commits of main."
                 }
               ],
               "story": "PAY-1",
@@ -19850,7 +20314,8 @@
                     ],
                     "minutes": 15,
                     "setup": "npm ci"
-                  }
+                  },
+                  "since_main": "The branch lacks 2 newer commits of main."
                 },
                 {
                   "agents": [
@@ -19884,7 +20349,8 @@
                     ],
                     "minutes": 15,
                     "setup": "npm ci"
-                  }
+                  },
+                  "since_main": "The branch lacks 2 newer commits of main."
                 },
                 {
                   "agents": [],
@@ -19911,7 +20377,8 @@
                     ],
                     "minutes": 15,
                     "setup": "npm ci"
-                  }
+                  },
+                  "since_main": "The branch lacks 2 newer commits of main."
                 }
               ],
               "story": "PAY-1",

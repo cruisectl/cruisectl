@@ -481,6 +481,7 @@ fn about_what_is_there() -> Vec<Question> {
     let aside = |deletes| Answer::Aside(Box::new(AsideWish::sample(deletes)));
     vec![
         Question::replace_file(file, None),
+        Question::write_anew(),
         Question::other_login(lena(), errand()),
         Question::drop_text(),
         Question::drop_answer(),
@@ -506,6 +507,7 @@ fn group(answer: &Answer) -> &'static str {
         | Answer::Command(_)
         | Answer::Leave(_) => "programs",
         Answer::ReplaceFile(_)
+        | Answer::WriteAnew
         | Answer::OtherLogin(_)
         | Answer::DropText
         | Answer::DropWords
@@ -573,6 +575,8 @@ fn each_other_question_names_its_answers() {
         Not now | Open the setup
     Replace it?
         Keep it | Replace
+    Let an AI write it anew, without your changes?
+        Keep it | Write it anew
     Go on with this login?
         Not now | Go on
     Throw your text away?

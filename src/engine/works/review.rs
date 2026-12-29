@@ -2,7 +2,8 @@
 //!
 //! It only reads, begins without a conversation, and gets a copy of the pushed commit. It
 //! hears what the writer has said about earlier findings, but not what the writer was
-//! told or how it explains its work: a reviewer that hears that too easily agrees.
+//! told or how it explains its work: a reviewer that hears that too easily agrees. Only the
+//! planned checks can have something in them that the user has told the writer.
 
 use std::fmt::Write;
 use std::time::{Duration, Instant};
@@ -11,6 +12,7 @@ use serde_json::{Value, json};
 use similar::TextDiff;
 use tokio::task::spawn_blocking;
 
+use super::agreed::Planned;
 use super::answers::{Texts, older_fixes};
 use super::bots::NotKnown;
 use super::deeds::no_job;
@@ -190,7 +192,9 @@ impl Words {
             .with_fixes(&fixes, &of_comments)
             .without(&echoes.iter().collect());
         let proof = self.book.notes(NoteKind::Proof, work.id).await;
-        let tests = test_run::said_about(&proof.map_err(|error| unread(&error))?, &changed.tree);
+        let proof = proof.map_err(|error| unread(&error))?;
+        let tests = test_run::said_about(&proof, &changed.tree);
+        let planned = Planned::of(&proof, &story.criteria);
 
         let given = Given {
             by: means.choice.program.command(),
@@ -208,6 +212,7 @@ impl Words {
             "criteria",
             numbered(&given.criteria, |text| json!({ "text": text })),
         );
+        planned.tell_reviewer(&mut briefing, &given.criteria);
         briefing.add_guide(guide);
         let texts = shown_texts(&texts, &self.hidden, &mut briefing);
         briefing.add("pull_request", texts);

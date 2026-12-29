@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{SeenRemark, Thread, ThreadId};
+use super::{PrId, SeenRemark, Thread, ThreadId};
 
 /// A thread as the AI got it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -35,6 +35,19 @@ pub struct Replies {
 pub struct Proposal {
     pub what: Proposed,
     pub asked: AskedThread,
+    /// Whether the user has put it away.
+    #[serde(default)]
+    pub is_away: bool,
+}
+
+/// The user puts a proposal away, or wants it back.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PutReplyAway {
+    pub pr: PrId,
+    pub thread: ThreadId,
+    /// As the user sees it.
+    pub what: Proposed,
+    pub is_away: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -47,6 +47,7 @@ impl Answer {
             Self::Leave(Leaving::ForGood) => "Quit",
             Self::Leave(Leaving::ForSetup) => "Open the setup",
             Self::ReplaceFile(_) => "Replace",
+            Self::WriteAnew => "Write it anew",
             Self::OtherLogin(_) => "Go on",
             Self::DropText | Self::DropWords => "Throw away",
             Self::Tell(request) => of_request(request),
@@ -71,6 +72,7 @@ impl Answer {
             Self::DropText
             | Self::DropWords
             | Self::ReplaceFile(_)
+            | Self::WriteAnew
             | Self::Story(Yes::ThrowAway | Yes::TakeBack(_))
             | Self::Post(PostYes::ThrowAway | PostYes::Drop(_) | PostYes::TakeOut(_)) => KEEP,
             Self::Story(Yes::Send(request)) if matches!(**request, StoryRequest::Drop { .. }) => {

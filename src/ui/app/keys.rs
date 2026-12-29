@@ -52,7 +52,7 @@ impl App {
         self.unseen = Unseen::default();
         let has_read_failure = self.messages.drop_seen();
         let goes_on = self.is_on_way_to_news();
-        self.messages.engine.on_input(goes_on, now);
+        self.messages.on_input(goes_on, now);
         if self.is_typing() {
             let effects = self.type_key(event, now);
             if !self.is_typing() {
@@ -148,9 +148,8 @@ impl App {
         let prompt = self.unseen.prompt.take();
         let quits = prompt.is_some_and(|p| command::parse(p.text()) == Ok(Cmd::Quit));
         if typed == Typed::Submitted && quits {
-            let is_at_risk = self.has_text_at_risk()
-                || self.unsaved_slides().is_some()
-                || self.unsaved_hours().is_some();
+            let is_at_risk =
+                self.has_text_at_risk() || self.unsaved_pages().iter().any(Option::is_some);
             if is_at_risk && !std::mem::replace(&mut self.unseen.was_warned, true) {
                 self.note = Some(Note::QuitAgain);
                 return Vec::new();

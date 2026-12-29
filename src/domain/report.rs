@@ -22,16 +22,18 @@ mod pages;
 mod pairs;
 #[cfg(test)]
 mod tests;
+mod told;
 mod words;
 
 pub use csv::csv;
 pub use item::{
-    AgentTime, Day, Done, Hours, HoursSource, Item, Missing, Place, Source, StoryLine, To, Unread,
-    Who,
+    AgentTime, Day, Done, Hours, HoursSource, Item, Missing, Place, PrNames, Source, StoryLine, To,
+    Unread, Who,
 };
 pub use markdown::markdown;
 pub(in crate::domain) use markdown::only_text as plain_in_markdown;
 pub use pages::{Page, Span, StoryPart};
+pub use told::{PageToTell, StoryToTell, ToldPage, ToldSentence};
 pub(super) use words::one_line;
 
 /// A quarter of a year.
@@ -214,6 +216,8 @@ pub struct Facts {
     /// As for the hours.
     pub agent_time: Vec<AgentTime>,
     pub unread: Vec<Unread>,
+    /// Only for the question who may read the report.
+    pub names: Vec<PrNames>,
 }
 
 /// Everything that was done in a period.
@@ -224,7 +228,7 @@ pub struct Report {
 }
 
 /// How much of it others get to see.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Detail {
     All,
     /// Without agents, commit IDs, names of repos and links to them. It still tells what

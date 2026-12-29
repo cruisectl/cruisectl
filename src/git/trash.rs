@@ -77,7 +77,7 @@ impl Trashed {
 }
 
 impl TrashList {
-    /// As [`WorkFolders::trash`], but it needs nothing outside of our data folder. The user can
+    /// All removed work folders, the newest first. It needs nothing but our data folder: the user can
     /// have taken the repo out of the settings, moved it, or have it on a disk that hangs.
     pub fn of_work_folders(data_dir: &Path, repo: &RepoName) -> Self {
         Self::of(data_dir, "trash", repo)
@@ -183,11 +183,7 @@ pub(super) fn is_work_folder(folder: &Path) -> Result<bool, GitError> {
 }
 
 impl WorkFolders {
-    /// Everything in the trash, the newest first.
-    pub async fn trash(&self) -> Result<TrashList, GitError> {
-        self.all_in("trash").await
-    }
-
+    /// Everything in this folder of ours, such as the trash, the newest first.
     pub(super) async fn all_in(&self, kind: &str) -> Result<TrashList, GitError> {
         let (folder, names) = (self.place(kind), self.names());
         on_disk(move || Ok(TrashList::read(&folder, &names))).await
