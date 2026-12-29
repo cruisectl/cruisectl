@@ -190,6 +190,15 @@ async fn an_issue_of_a_foreign_repo_that_is_only_mentioned_sets_no_limit() {
     assert_eq!(known.stays_here.as_deref(), Some(why));
 }
 
+#[test]
+fn a_story_that_moved_belongs_to_both_projects() {
+    let of = |asked: &str, now: &str| projects_of(&StoryKey(asked.into()), &StoryKey(now.into()));
+    assert_eq!(of("PAY-1", "OPS-9"), ["PAY", "OPS"]);
+    assert_eq!(of("shop/web#1", "shop/ops#9"), ["shop/web", "shop/ops"]);
+    assert_eq!(of("PAY-1", "PAY-1"), ["PAY"]);
+    assert_eq!(of("shop/web#1", "Shop/Web#1"), ["shop/web"]);
+}
+
 /// A repo of PAY.
 fn of_pay(path: &str, agents: &str) -> String {
     repo(path, "jira_projects = [\"PAY\"]\n", agents)

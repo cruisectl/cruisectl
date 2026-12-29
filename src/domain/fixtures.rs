@@ -247,6 +247,7 @@ pub fn work(story: &str, phase: Phase, since: i64) -> WorkView {
         puts_back: false,
         left: None,
         conflict: Vec::new(),
+        was_stopped: false,
     }
 }
 

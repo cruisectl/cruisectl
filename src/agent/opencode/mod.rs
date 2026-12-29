@@ -256,10 +256,12 @@ impl Program for OpenCode {
         let answer = shape.zip(self.last_text.as_ref());
         let answer = answer.and_then(|(shape, text)| answer::find(text, shape));
         let end = self.step_end(code, answer.as_ref());
-        let said = if self.last_words.is_empty() {
-            &self.words
-        } else {
-            &self.last_words
+        let list = shape.zip(self.last_text.as_ref());
+        let list = list.and_then(|(shape, text)| answer::in_words(text, shape));
+        let said = match list {
+            Some(list) => Words::of(&list),
+            None if self.last_words.is_empty() => self.words.clone(),
+            None => self.last_words.clone(),
         };
         let words = match (&self.strange, &self.fault) {
             (Some(why), _) => events::advice(why),

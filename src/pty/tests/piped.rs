@@ -213,6 +213,8 @@ async fn no_program_comes_from_where_an_agent_can_write() {
     for folder in &folders {
         script(&folder.join("tool"), "#!/bin/sh\necho \"bad $PATH\"");
     }
+    // The second place of its temporary folder, which is there only in the sandbox.
+    folders.push("/tmp/own/bin".into());
     folders.extend([good.clone(), "/usr/bin".into()]);
     let path = std::env::join_paths(&folders).expect("no colon");
     let mut launch = fake.launch("", with_login(&fake));

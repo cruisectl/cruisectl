@@ -488,8 +488,12 @@ fn draw_notes(doc: &mut Doc, notes: &RunNotes, page: Option<&WorkPage>) {
         left_out,
         about_login,
         is_memory_open,
+        out_of_memory,
     } = notes;
-    let is_quiet = words.trim().is_empty() && about_login.is_none() && !is_memory_open;
+    let is_quiet = words.trim().is_empty()
+        && about_login.is_none()
+        && !is_memory_open
+        && out_of_memory.is_none();
     if is_quiet
         && [refused, blocked, left_out]
             .iter()
@@ -503,7 +507,7 @@ fn draw_notes(doc: &mut Doc, notes: &RunNotes, page: Option<&WorkPage>) {
     doc.gap();
     doc.heading("Last run of the agent", &step);
     if !words.trim().is_empty() {
-        doc.quoted(0, words);
+        doc.quoted_list(0, words);
     }
     let warning = doc.theme.warning();
     for text in refused {
@@ -522,6 +526,13 @@ fn draw_notes(doc: &mut Doc, notes: &RunNotes, page: Option<&WorkPage>) {
     }
     if *is_memory_open {
         warn(doc, NO_MEMORY_LIMIT);
+    }
+    if let Some(full) = out_of_memory {
+        let advice = full.advice("The agent with all that it starts");
+        warn(
+            doc,
+            &format!("The memory ran out while it worked. {advice}."),
+        );
     }
 }
 
@@ -596,6 +607,7 @@ fn draw_result(doc: &mut Doc, tests: &SeenTests) {
         }
         TestsEnd::Signal => (signs::FAILED, "were ended from outside".into(), Tone::Bad),
         TestsEnd::TimeUp => (signs::FAILED, "took too long".into(), Tone::Bad),
+        TestsEnd::OutOfMemory(_) => (signs::LOOK, "ran out of memory".into(), Tone::Ask),
         TestsEnd::NotRun => (signs::LOOK, "didn't start".into(), Tone::Ask),
     };
     let sign = Span::styled(format!("{sign} "), theme.sign(tone));

@@ -414,6 +414,96 @@ async fn a_setup_that_took_too_long_names_its_setting() {
     assert_eq!(hold, Hold::Needs(Need::StepFailed { step, why }));
 }
 
+/// The code can be fine, and an agent that looks for a mistake in it costs money.
+#[tokio::test(start_paused = true)]
+async fn tests_without_enough_memory_are_a_question_and_start_no_agent() {
+    let full = OutOfMemory::Own {
+        most_mb: 16 * 1024,
+        can_grow: true,
+    };
+    let plan = Plan {
+        tests_out_of_memory: Some(full),
+        ..Plan::default()
+    };
+    let (stage, ids) = Stage::with(plan, settings(), 1).await;
+    let id = ids[0];
+
+    let hold = stage.until_held(id).await;
+
+    let Hold::Needs(Need::StepFailed { step, why }) = hold else {
+        panic!("another question: {hold:?}");
+    };
+    assert_eq!(step, Step::Test);
+    assert_eq!(
+        why,
+        "the memory ran out during your tests, so nobody knows whether the code is fine. They may \
+         take 16 GB of memory. If your computer has more to give, raise \"memory_gb\" for this \
+         repo in your settings. If the code itself takes too much, tell the agent"
+    );
+    let work = stage.work(id);
+    assert_eq!((work.counts.red, work.round), (0, 0));
+    let first = page(&stage, id).await;
+    assert_eq!(first.tests.expect("tests").how, TestsEnd::OutOfMemory(full));
+
+    // The same step runs again, and the work goes on as if nothing had been.
+    stage.world.truth().plan.tests_out_of_memory = None;
+    stage.wish(id, Wish::Go).await;
+    stage.until_phase(id, Phase::Clean).await;
+    let after = page(&stage, id).await;
+    assert_eq!(after.tests.as_ref().expect("tests").how, TestsEnd::Passed);
+    let ran = |wanted| {
+        steps(&after)
+            .iter()
+            .filter(|(step, _)| *step == wanted)
+            .count()
+    };
+    assert_eq!((ran(Step::Test), ran(Step::Fix)), (2, 0));
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_agent_without_enough_memory_goes_on_and_the_user_can_see_it() {
+    let plan = Plan {
+        agents_out_of_memory: Some(OutOfMemory::Shared),
+        ..Plan::default()
+    };
+    let (stage, ids) = Stage::with(plan, settings(), 1).await;
+
+    stage.until_phase(ids[0], Phase::Clean).await;
+
+    let run = stage.saved(ids[0]).beside.last_run.expect("a run");
+    assert_eq!(run.out_of_memory, Some(OutOfMemory::Shared));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_setup_without_enough_memory_names_the_setting() {
+    let mut run = setup(1);
+    run.end.how = TestStop::OutOfMemory(OutOfMemory::Own {
+        most_mb: 2048,
+        can_grow: true,
+    });
+    run.end.code = None;
+    let plan = Plan {
+        setup: Some(Ok(readied(Cut::Done(Prepared::Failed { run, left: None })))),
+        ..Plan::default()
+    };
+    let (stage, ids) = Stage::with(plan, settings(), 1).await;
+
+    let hold = stage.until_held(ids[0]).await;
+
+    let Hold::Needs(Need::StepFailed { step, why }) = hold else {
+        panic!("another question: {hold:?}");
+    };
+    assert_eq!(step, Step::Prepare);
+    assert!(
+        why.starts_with("the memory ran out during your setup"),
+        "{why}"
+    );
+    assert!(
+        why.contains("It may take 2 GB") && why.contains("\"memory_gb\""),
+        "{why}"
+    );
+}
+
 #[tokio::test(start_paused = true)]
 async fn tests_that_took_too_long_say_so() {
     let (stage, id) = office(red(), four_turns()).await;

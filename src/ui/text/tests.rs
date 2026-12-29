@@ -128,6 +128,21 @@ fn wrap_breaks_between_words() {
 }
 
 #[test]
+fn rows_begin_as_far_in_as_the_text() {
+    assert_eq!(
+        wrap_indented("  a list of parts", 9),
+        ["  a list", "  of", "  parts"]
+    );
+    assert_eq!(wrap_indented("a list", 9), ["a list"]);
+    // Otherwise nothing would be left of the width.
+    assert_eq!(
+        wrap_indented(&format!("{}a longer list", " ".repeat(40)), 9),
+        ["   a", "   longer", "   list"]
+    );
+    assert_eq!(wrap_indented("   ", 9), Vec::<String>::new());
+}
+
+#[test]
 fn wrap_splits_words_that_are_too_long() {
     assert_eq!(wrap("a abcdefgh i", 3), ["a", "abc", "def", "gh", "i"]);
     assert_eq!(wrap("日本語", 5), ["日本", "語"]);

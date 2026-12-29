@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use super::ai::AiPart;
 use super::hints::{TextProblem, plain};
-use super::plan::{CopyReason, apart};
+use super::plan::{CopyReason, apart, settled};
 use super::sections::{Section, empty, missing};
 use super::stage::{DraftStage, SEARCH_DELAY, Try};
 use super::template::Template;
@@ -270,6 +270,11 @@ impl Draft {
         self.tries.iter().map(|one| one.at).min()
     }
 
+    /// Whether nobody knows for sure of one of the tries that it made no story.
+    pub fn has_open_try(&self) -> bool {
+        self.tries.iter().any(|one| !one.is_refused)
+    }
+
     /// Whether a search that starts `now` and finds none of the [`Draft::marks`]
     /// proves that there is no story: only [`SEARCH_DELAY`] after the last
     /// try. Until then, or if the clock was set back, leave the draft at
@@ -290,10 +295,12 @@ impl Draft {
     /// copy knows that too.
     #[must_use]
     pub fn copy(&self) -> Self {
-        let is_over = matches!(self.stage, DraftStage::Refused(_));
-        let tries = if is_over { &[] } else { &self.tries[..] };
+        let mut tries = settled(&self.tries, self.mark, &self.stage);
+        if matches!(self.stage, DraftStage::Refused(_)) {
+            tries.retain(|one| !one.is_refused);
+        }
         Self {
-            tries: tries.into(),
+            tries,
             last: None,
             ..apart(self, Uuid::new_v4())
         }

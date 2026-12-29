@@ -1,0 +1,34 @@
+---
+source: tests/ui/slides/by_ai.rs
+expression: ui.text()
+---
+ My work 6  Board  Backlog  Pipelines  Agents 2  Log [Slides]                                    Sprint 42, 4 days left
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Sprint 42                                                                                                read just now
+ Exports customers can rely on
+
+ Slides
+ ❯ 1    OLD-1      Refunds send a mail      text by an AI
+   2    PAY-130    Audit log endpoint       Little else stands out    agent
+   3    OLD-2      Tidy the logs            Little else stands out
+
+ Finished, without a slide
+        OLD-3      Faster start
+
+ Comes next
+        PAY-142    Retry failed webhooks
+
+
+
+
+
+
+
+
+
+
+
+
+ Claude Code wrote the text for OLD-1. Read it first: e opens a slide. It wrote nothing of use for PAY-130 and OLD-2,
+ so nothing changed there.
+ v No slide   J Move down   K Move up   e Edit slide   y Copy slides   / Filter   o Browser   Space Menu   ? Keys

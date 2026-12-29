@@ -66,6 +66,9 @@ impl App {
         if self.says_gap(cmd) {
             return Vec::new();
         }
+        if self.run_on_way(cmd) || self.run_on_tab_bar(cmd, None) {
+            return Vec::new();
+        }
         match cmd {
             Cmd::Rerun if self.can_restart() => return self.on_restart_key(),
             Cmd::Rerun if self.engine == Engine::Starting => {}
@@ -101,7 +104,7 @@ impl App {
                 return self.run_on_sprints(cmd);
             }
             Cmd::Report(cmd) => return self.run_report(cmd),
-            Cmd::Slides(cmd) => self.run_slides(cmd),
+            Cmd::Slides(cmd) => return self.run_slides(cmd),
             Cmd::Close => self.close(),
             Cmd::Quit => return self.ask_to_quit(),
             Cmd::Settings => return self.open_settings(),
@@ -266,7 +269,7 @@ impl App {
         if let Some(effects) = self.run_on_github(cmd) {
             return effects;
         }
-        if matches!(cmd, Cmd::ToSprint | Cmd::Status) && self.choose_way(cmd) {
+        if self.choose_way(cmd) {
             return Vec::new();
         }
         let (Some(snapshot), Some(page)) = (&self.snapshot, self.pages.get_mut(self.open)) else {
@@ -361,25 +364,41 @@ impl App {
         }
         let awaits = self.panes.awaits_story();
         if awaits && cmd == Cmd::Back {
-            let focused = self.panes.focused();
-            self.panes.awaited.remove(&focused);
-            self.follow_story();
+            self.await_no_story();
         }
         awaits
+    }
+
+    /// Shows the list where a story from the last time should come.
+    pub(super) fn await_no_story(&mut self) {
+        let focused = self.panes.focused();
+        self.panes.awaited.remove(&focused);
+        self.follow_story();
     }
 
     /// Fills in the key of an action that a notice names as `{action}`, because
     /// screens do not know the keys of the user.
     pub(super) fn with_keys(&self, notice: String) -> String {
+        self.filled(notice)
+            .unwrap_or("This key has no use here.".into())
+    }
+
+    /// The same for a reason in a form. If the user has no key for the action, only what
+    /// stands before it is left.
+    pub(super) fn reason_with_keys(&self, why: &str) -> String {
+        let reason = || why.split(" Press ").next().unwrap_or(why).into();
+        self.filled(why.into()).unwrap_or_else(reason)
+    }
+
+    /// `None` if the user has no key for the action.
+    fn filled(&self, text: String) -> Option<String> {
         let mut bindings = self.keymap.bindings().iter();
         let name = |action: &str| format!("{{{action}}}");
-        let Some(binding) = bindings.find(|b| notice.contains(&name(b.action.name))) else {
-            return notice;
+        let Some(binding) = bindings.find(|b| text.contains(&name(b.action.name))) else {
+            return Some(text);
         };
-        let keys = binding.keys.first().map(|keys| display(keys));
-        keys.map_or("This key has no use here.".into(), |keys| {
-            notice.replace(&name(binding.action.name), &keys)
-        })
+        let keys = binding.keys.first().map(|keys| display(keys))?;
+        Some(text.replace(&name(binding.action.name), &keys))
     }
 
     /// What a notice tells the user to use: the action that it names as
