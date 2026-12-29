@@ -1188,7 +1188,7 @@ fn before_a_work_is_forgotten_it_says_what_becomes_of_its_folder() {
     let merged = |has_pr: bool| {
         one(|x| {
             x.phase = Phase::Merged;
-            x.pr = x.pr.take().filter(|_| has_pr);
+            x.pr = has_pr.then(|| pr_id(88));
         })
     };
     let asked = |has_pr, folder: Option<&str>| {
