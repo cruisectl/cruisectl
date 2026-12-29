@@ -3,10 +3,7 @@
 
 use std::collections::HashSet;
 
-/// They look like the one on a keyboard, and an AI likes to write them.
-const HYPHENS: [char; 6] = [
-    '\u{2010}', '\u{2011}', '\u{2012}', '\u{2013}', '\u{2212}', '\u{FE63}',
-];
+use crate::clean::HYPHENS;
 
 /// In the languages that reports are likely to have. "One" says too often something else, and
 /// so do "due" and "once".

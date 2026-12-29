@@ -374,6 +374,72 @@ async fn an_issue_in_a_title_counts_too() {
     }
 }
 
+/// Wherever it stands, the AI would get it.
+#[tokio::test(start_paused = true)]
+async fn each_text_of_the_page_counts() {
+    let titled = |title: &str| {
+        let mut page = page();
+        let line = page.stories[0].story.as_mut().expect("its story");
+        line.title = Some(title.into());
+        page
+    };
+    let of_agent = |name: &str| {
+        let mut page = page();
+        page.stories[0].items[1].who = Who::Agent(name.into());
+        page
+    };
+    let moved_to =
+        |status: &str| page_of(Some("PAY-1"), vec![Done::Moved(To::Status(status.into()))]);
+    let long = "Pay ".repeat(200);
+    let limits = settings(&[("shop/ops", LOCAL), ("OPS", LOCAL), ("shop/pay", BOTH)]);
+    for page in [
+        titled("Pay, see shop/ops#4"),
+        // The story is in Jira, and its pull request in a repo beside that one.
+        titled("Pay, see ops#4"),
+        titled("Pay, see OPS-1"),
+        titled(&format!("{long} OPS-1")),
+        of_agent("the one of shop/ops#4"),
+        of_agent("OPS-1"),
+        moved_to("Waits for shop/ops#4"),
+        moved_to("Waits for OPS-1"),
+    ] {
+        let a = reporter_with(&limits).await;
+        runs_at(&a, elsewhere());
+
+        let why = failed(a.ask(asking(page)).await);
+
+        assert!(why.contains("only models on this computer"), "{why}");
+        assert!(a.sent().is_empty());
+    }
+}
+
+/// Most titles of merged pull requests end with such a number.
+#[tokio::test(start_paused = true)]
+async fn a_number_alone_means_an_issue_of_its_own_repo() {
+    let merged_in = |repo: &str| {
+        let titles = [
+            merged(repo, 8, "Retry (#4)"),
+            merged("shop/web", 9, "Colors"),
+        ];
+        page_of(None, titles.into())
+    };
+    for (repo, is_sent) in [("shop/pay", true), ("shop/web", false)] {
+        let a = reporter_with(&settings(&[])).await;
+        runs_at(&a, elsewhere());
+        a.hands_over("shop/web#4", promised);
+
+        let answer = a.ask(asking(merged_in(repo))).await;
+
+        if is_sent {
+            told(answer);
+        } else {
+            let why = failed(answer);
+            assert!(why.contains("When you handed over shop/web#4"), "{why}");
+        }
+        assert_eq!(a.sent().len(), usize::from(is_sent));
+    }
+}
+
 /// From somebody who can't be sure, only what everybody allows gets the page.
 #[tokio::test(start_paused = true)]
 async fn an_unsure_page_needs_a_program_that_every_repo_allows() {
@@ -419,14 +485,31 @@ async fn a_promise_from_handing_over_holds_here_too() {
 /// GitHub doesn't tell repos apart by capital letters.
 #[tokio::test(start_paused = true)]
 async fn a_promise_holds_however_a_title_writes_the_repo() {
+    let page = || page_of(None, vec![merged("shop/pay", 8, "Retry, see Shop/Ops#4")]);
+    for is_lost in [false, true] {
+        let a = reporter_with(&settings(&[])).await;
+        runs_at(&a, elsewhere());
+        a.hands_over("shop/ops#4", promised);
+        if is_lost {
+            run_sql(&a.w.t, "UPDATE works SET id = 'broken'");
+        }
+
+        let why = failed(a.ask(asking(page())).await);
+
+        assert!(why.contains("handed over shop/ops#4"), "{why}");
+        assert_eq!(why.contains("can't be read"), is_lost, "{why}");
+        assert!(a.sent().is_empty());
+    }
+
+    // It was handed over as another one.
     let a = reporter_with(&settings(&[])).await;
-    runs_at(&a, elsewhere());
-    a.hands_over("shop/ops#4", promised);
-    let page = page_of(None, vec![merged("shop/pay", 8, "Retry, see Shop/Ops#4")]);
+    a.hands_over("OLD-1", promised);
+    *a.w.t.fake.new_key.lock().expect("lock") = Some((key("OLD-1"), key("shop/ops#4")));
+    *a.w.t.fake.issue.lock().expect("lock") = Some((key("shop/ops#4"), key("PAY-142")));
 
-    let why = failed(a.ask(asking(page)).await);
+    let why = failed(a.ask(asking(page())).await);
 
-    assert!(why.contains("When you handed over shop/ops#4"), "{why}");
+    assert!(why.contains("When you handed over OLD-1"), "{why}");
     assert!(a.sent().is_empty());
 }
 

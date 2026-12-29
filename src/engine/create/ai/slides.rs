@@ -15,11 +15,13 @@ use super::rules::ReportPlaces;
 use super::secrets::ShownSecrets;
 use super::suggest::{LookKind, unless_stopped};
 use super::{Account, Engine, STOPPED, in_background};
-use crate::ai::{Answer, BadSlides, MOST_SLIDES, StoryForSlide, read_slides, slides_job};
+use crate::ai::{
+    Answer, BadSlides, MOST_SLIDES, StoryForSlide, read_slides, slides_job, whole_texts_of_slides,
+};
 use crate::domain::slides::SlidesByAi;
 use crate::domain::{AiTarget, StoryAnswer, StoryDetails, StoryKey, plain_without_names};
 use crate::engine::text::Label;
-use crate::github::{every_issue_in, mentions};
+use crate::github::every_story_in;
 use crate::ports::Jira;
 
 const NO_AI: &str = "No AI can write here. Each slide can be written by hand.";
@@ -222,15 +224,10 @@ impl About {
         let mut places = ReportPlaces::default();
         add(&mut places.own, keys.iter().filter_map(project_of));
         let mut named = Vec::new();
-        let texts = read.iter().map(|details| {
-            let repo = details.key.project().unwrap_or_default();
-            (repo, format!("{}\n{}", details.title, text_of(details)))
-        });
-        let goal = goal.map(|goal| ("", goal.to_owned()));
-        for (repo, text) in texts.chain(goal) {
-            let mentions = mentions("", &text, "").into_iter();
-            named.extend(mentions.map(|mention| mention.key));
-            named.extend(every_issue_in(&text, repo));
+        let stories = read.iter().map(|details| (details.key.clone(), details));
+        let stories: Vec<_> = stories.map(for_slide).collect();
+        for (text, repos) in whole_texts_of_slides(goal, &stories) {
+            named.extend(every_story_in(&text, &repos));
         }
         add(&mut places.mentioned, named.iter().filter_map(project_of));
         add(&mut keys, named);

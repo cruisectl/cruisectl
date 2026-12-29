@@ -236,22 +236,57 @@ async fn the_limit_of_the_new_project_holds_after_a_move() {
 
 #[tokio::test(start_paused = true)]
 async fn a_story_that_the_goal_names_counts_too() {
-    let a = writer_with(&settings(&[("OPS", LOCAL)])).await;
-    runs_at(&a, elsewhere());
-    let request = AiRequest::Slides {
-        id: RUN,
-        goal: Some("Finish OPS-1".into()),
-        stories: vec![key("PAY-142")],
-        agreed: None,
-    };
+    for (limited, goal) in [("OPS", "Finish OPS-1"), ("shop/ops", "Finish shop/ops#4")] {
+        let a = writer_with(&settings(&[(limited, LOCAL)])).await;
+        runs_at(&a, elsewhere());
+        let request = AiRequest::Slides {
+            id: RUN,
+            goal: Some(goal.into()),
+            stories: vec![key("PAY-142")],
+            agreed: None,
+        };
 
-    let why = failed(a.ask(request).await);
+        let why = failed(a.ask(request).await);
 
-    assert!(
-        why.contains("only models on this computer for OPS"),
-        "{why}"
-    );
-    assert!(a.sent().is_empty());
+        let expected = format!("only models on this computer for {limited}");
+        assert!(why.contains(&expected), "{why}");
+        assert!(a.sent().is_empty());
+    }
+}
+
+/// In a repo, people leave its name and that of its owner out.
+#[tokio::test(start_paused = true)]
+async fn a_number_alone_means_an_issue_of_the_repo_of_the_story() {
+    for (goal, reworded) in [
+        (Some("Finish #4"), None),
+        (Some("Finish web#4"), None),
+        (None, Some("As in #4")),
+        (None, Some("As in web#4")),
+    ] {
+        let a = writer_with(&settings(&[])).await;
+        a.hands_over("shop/web#4", |saved| {
+            saved.beside.only_here = true;
+            saved.work.pr = None;
+        });
+        *a.w.t.fake.issue.lock().expect("lock") = Some((key("shop/web#1"), key("PAY-142")));
+        if reworded == Some("As in #4") {
+            *a.w.t.fake.reworded.lock().expect("lock") = |story| story.title = "As in #4".into();
+        } else if reworded.is_some() {
+            *a.w.t.fake.reworded.lock().expect("lock") = |story| story.title = "As in web#4".into();
+        }
+        runs_at(&a, elsewhere());
+        let request = AiRequest::Slides {
+            id: RUN,
+            goal: goal.map(String::from),
+            stories: vec![key("shop/web#1")],
+            agreed: None,
+        };
+
+        let why = failed(a.ask(request).await);
+
+        assert!(why.contains("When you handed over shop/web#4"), "{why}");
+        assert!(a.sent().is_empty());
+    }
 }
 
 /// It is known only once the story was read.

@@ -13,11 +13,11 @@ use super::rules::{NamedProjects, ReportPlaces};
 use super::secrets::ShownSecrets;
 use super::suggest::{LookKind, unless_stopped};
 use super::{Account, Engine, STOPPED, in_background};
-use crate::ai::{Answer, BadReport, MOST_TO_TELL, read_report, report_job};
+use crate::ai::{Answer, BadReport, MOST_TO_TELL, read_report, report_job, whole_texts_of_report};
 use crate::domain::report::{PageToTell, ToldPage};
 use crate::domain::{AiTarget, PrId, StoryAnswer, StoryKey};
 use crate::engine::text::Label;
-use crate::github::{every_issue_in, mentions};
+use crate::github::every_story_in;
 
 const NO_AI: &str = "No AI can write here. The list can be copied and saved as it is.";
 const NOTHING: &str = "There is nothing on this page that an AI could tell.";
@@ -168,15 +168,12 @@ impl About {
             add(&mut prs, item.done.pr().cloned());
         }
         add(&mut places.own, keys.iter().filter_map(project_of));
-        let state = engine.lock();
         add(&mut places.own, page.sure.iter().filter_map(project_of));
         let mut named = page.named.clone();
-        for (_, item) in page.entries() {
-            let title = item.deed(page.detail).1.unwrap_or_default();
-            let keys = mentions("", &title, "").into_iter();
-            named.extend(keys.map(|mention| mention.key));
-            named.extend(every_issue_in(&title, item.done.repo().unwrap_or_default()));
+        for (text, repos) in whole_texts_of_report(page) {
+            named.extend(every_story_in(&text, &repos));
         }
+        let state = engine.lock();
         for of_pr in prs.iter().filter_map(|pr| state.named_by_pr(pr)) {
             add(&mut places.own, NamedProjects::of(&of_pr).of_story);
             named.extend(of_pr.keys);

@@ -1,10 +1,12 @@
 //! Lets an AI say in plain words what the finished stories of a demo have made better.
 
+use std::collections::BTreeSet;
+
 use pulldown_cmark::{Event, Parser};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::report::{has_address, has_only_claims_of};
+use super::report::{for_each_text, has_address, has_only_claims_of};
 use super::tidy::{one_line, tidy_line};
 use super::{Field, Job, Shape, start};
 use crate::clean::cut_with;
@@ -120,6 +122,37 @@ struct SaidSlide {
 
 /// Without their keys, and without anything about pull requests or who did what.
 pub fn slides_job(goal: Option<&str>, stories: &[StoryForSlide]) -> Job {
+    Job {
+        instructions: INSTRUCTIONS.into(),
+        data: data(goal, stories, cut),
+        shape: shape(),
+    }
+}
+
+/// All texts that the AI would get, as they were before anything of them was cut or hidden.
+/// Each comes with the repos that it can mean if it names an issue without its repo.
+pub fn whole_texts_of_slides(
+    goal: Option<&str>,
+    stories: &[StoryForSlide],
+) -> Vec<(String, Vec<String>)> {
+    let mut data = data(goal, stories, |text, _| text.to_owned());
+    let of_stories = data["stories"].take();
+    let own = |story: &StoryForSlide| story.key.project().map(String::from);
+    let all: BTreeSet<String> = stories.iter().filter_map(own).collect();
+    let mut texts = Vec::new();
+    let mut add = |data: &Value, repos: Vec<String>| {
+        for_each_text(data, &mut |text| {
+            texts.push((text.to_owned(), repos.clone()));
+        });
+    };
+    add(&data, all.into_iter().collect());
+    for (data, story) in of_stories.as_array().into_iter().flatten().zip(stories) {
+        add(data, own(story).into_iter().collect());
+    }
+    texts
+}
+
+fn data(goal: Option<&str>, stories: &[StoryForSlide], cut: fn(&str, usize) -> String) -> Value {
     let stories = stories.iter().enumerate().map(|(at, story)| {
         json!({
             "number": at + 1,
@@ -128,11 +161,7 @@ pub fn slides_job(goal: Option<&str>, stories: &[StoryForSlide]) -> Job {
         })
     });
     let stories: Vec<Value> = stories.collect();
-    Job {
-        instructions: INSTRUCTIONS.into(),
-        data: json!({"goal": goal.map(|goal| cut(goal, LINE)), "stories": stories}),
-        shape: shape(),
-    }
+    json!({"goal": goal.map(|goal| cut(goal, LINE)), "stories": stories})
 }
 
 fn shape() -> Shape {

@@ -60,13 +60,16 @@ pub use improve::{ImproveAsk, Improved, LONGEST_TO_IMPROVE, improve_job, read_im
 pub use place::{Models, Ollama, Place};
 pub use programs::Programs;
 pub(crate) use prompt::{length, quote, start, with_texts};
-pub use report::{BadReport, MOST_TO_TELL, read_report, report_job};
+pub use report::{BadReport, MOST_TO_TELL, read_report, report_job, whole_texts_of_report};
 pub use rules::{RulesJob, read_rules, rules_job};
 pub(crate) use run::is_model;
 pub use run::run;
 pub use services::Service;
 pub use shape::{Field, Shape};
-pub use slides::{BadSlides, MOST_SLIDES, StoryForSlide, TextsForSlides, read_slides, slides_job};
+pub use slides::{
+    BadSlides, MOST_SLIDES, StoryForSlide, TextsForSlides, read_slides, slides_job,
+    whole_texts_of_slides,
+};
 pub use split::{BadSplit, SplitFacts, ToSplit, read_split, split_job};
 pub(crate) use status::version_question;
 pub use status::{Login, Status, status};
