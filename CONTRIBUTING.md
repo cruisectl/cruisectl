@@ -91,7 +91,9 @@ With Nix, `nix develop` opens a shell that has all the tools for this.
 
 The tests for agents run in a sandbox. They need Linux, bubblewrap 0.8 or newer, and Perl, and are skipped where the sandbox doesn't work. `just sandbox` tells you whether it does.
 
-GitHub runs the same recipes, but a pull request runs the tests only once, in parts, while it measures the coverage. On `main` they run again without that. GitHub also makes a release build, checks the workflows and scans the code with CodeQL.
+GitHub runs the same recipes. It also makes a release build, checks the workflows and scans the code with CodeQL.
+
+A pull request doesn't run the tests. They run in the merge queue, together with the changes that are ahead, while GitHub measures the coverage. If one fails, your pull request leaves the queue and stays open. So run them yourself before. On `main` they run again without the measuring.
 
 ## AI tools
 
