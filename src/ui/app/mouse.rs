@@ -109,6 +109,7 @@ impl App {
     pub fn on_resize(&mut self) {
         self.last_click = None;
         self.hits.clear();
+        self.give_story_up();
         self.end_drag();
     }
 

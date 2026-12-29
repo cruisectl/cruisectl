@@ -210,7 +210,7 @@ fn id(finding: &AiFinding, text: &str, files: &mut Files) -> String {
 }
 
 /// Of the parts with their lengths, so that no two lists of parts are the same.
-fn hash(parts: &[&str]) -> String {
+pub(in crate::domain) fn hash(parts: &[&str]) -> String {
     let start = Sha256::new_with_prefix(FORM);
     let all = parts.iter().fold(start, |all, part| {
         let length = part.len().to_string();

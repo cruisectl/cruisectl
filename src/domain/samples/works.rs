@@ -292,6 +292,7 @@ pub fn holds() -> Vec<Hold> {
             step: Step::Agree,
             why: "it isn't installed".into(),
         },
+        Need::TrialsUsed,
     ];
     let others = [
         Hold::Paused,
