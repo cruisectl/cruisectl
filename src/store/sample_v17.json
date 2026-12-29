@@ -13000,6 +13000,93 @@
       "beside": {
         "account": null,
         "agent": null,
+        "last_run": null,
+        "me": null,
+        "prices": [],
+        "sent": null,
+        "told": null
+      },
+      "work": {
+        "base": null,
+        "begun": [],
+        "branch": "feat/pay-145",
+        "carried_out": [],
+        "conversation": null,
+        "copilot": {
+          "asked": 0,
+          "at": "1970-01-01T00:00:00Z",
+          "has_found_one": false,
+          "head": null,
+          "is_left_out": false,
+          "is_wanted": false,
+          "off": null,
+          "refused": 0,
+          "why": null
+        },
+        "counts": {
+          "failed": 0,
+          "is_merged": false,
+          "is_retitled": false,
+          "merges": 0,
+          "more": 0,
+          "red": 0,
+          "reviews": 0,
+          "rounds": 0,
+          "steps": 0,
+          "trials": 3
+        },
+        "described": null,
+        "described_criteria": null,
+        "files": {
+          "committed": null,
+          "folder": {
+            "Unread": {
+              "told": []
+            }
+          },
+          "has_gap": false,
+          "trees": []
+        },
+        "head": null,
+        "hold": {
+          "Needs": "TrialsUsed"
+        },
+        "id": "00000000-0000-0000-0000-000000000091",
+        "is_finishing": false,
+        "is_ready": false,
+        "next_order": 1,
+        "open": [],
+        "past": [],
+        "phase": "Checking",
+        "pr": null,
+        "pushed": null,
+        "refused": [],
+        "rejected": [],
+        "repo": "shop/pay",
+        "reruns": [],
+        "reviewed": null,
+        "round": 0,
+        "since": "1970-01-01T00:00:01Z",
+        "spent": {
+          "is_price_complete": true,
+          "micro_dollars": null,
+          "seconds": 0,
+          "tokens": null,
+          "turns": null
+        },
+        "step": null,
+        "story": "PAY-1",
+        "title_checks": [],
+        "wait": null,
+        "waited": [],
+        "was_taken": false,
+        "tried": "a1b2c3"
+      }
+    },
+    {
+      "beside": {
+        "account": null,
+        "agent": null,
         "last_run": {
           "about_login": "Log in again",
           "blocked": [
@@ -17199,6 +17286,158 @@
         }
       },
       "step": "00000000-0000-0000-0000-000000000032"
+    },
+    {
+      "part": {
+        "Began": {
+          "attempt": 2,
+          "before": {
+            "conversation": {
+              "id": "00000000-0000-0000-0000-00000000004d",
+              "is_started": true
+            },
+            "head": "a1b2c3",
+            "told": [
+              {
+                "Wish": {
+                  "id": 1,
+                  "text": "Also for Visa"
+                }
+              },
+              {
+                "Undo": {
+                  "check": "w1",
+                  "id": 2
+                }
+              },
+              {
+                "Check": {
+                  "job": null,
+                  "name": "build",
+                  "run": 5
+                }
+              },
+              {
+                "Remark": "IC_1"
+              },
+              {
+                "Finding": "f1"
+              },
+              {
+                "Conflict": [
+                  "a.rs"
+                ]
+              },
+              {
+                "Weakened": "w2"
+              }
+            ],
+            "tree": "t1"
+          },
+          "began": "1970-01-01T00:00:03Z",
+          "id": "00000000-0000-0000-0000-000000000033",
+          "is_counted": true,
+          "is_gone": true,
+          "is_left": true,
+          "is_stopped": true,
+          "step": "Try",
+          "why": "no"
+        }
+      },
+      "step": "00000000-0000-0000-0000-000000000033"
+    },
+    {
+      "part": {
+        "Ended": {
+          "at": "1970-01-01T00:00:08Z",
+          "result": {
+            "Said": {
+              "Done": "Tried"
+            }
+          },
+          "spent": null
+        }
+      },
+      "step": "00000000-0000-0000-0000-000000000033"
+    },
+    {
+      "part": {
+        "Began": {
+          "attempt": 2,
+          "before": {
+            "conversation": {
+              "id": "00000000-0000-0000-0000-00000000004d",
+              "is_started": true
+            },
+            "head": "a1b2c3",
+            "told": [
+              {
+                "Wish": {
+                  "id": 1,
+                  "text": "Also for Visa"
+                }
+              },
+              {
+                "Undo": {
+                  "check": "w1",
+                  "id": 2
+                }
+              },
+              {
+                "Check": {
+                  "job": null,
+                  "name": "build",
+                  "run": 5
+                }
+              },
+              {
+                "Remark": "IC_1"
+              },
+              {
+                "Finding": "f1"
+              },
+              {
+                "Conflict": [
+                  "a.rs"
+                ]
+              },
+              {
+                "Weakened": "w2"
+              }
+            ],
+            "tree": "t1"
+          },
+          "began": "1970-01-01T00:00:03Z",
+          "id": "00000000-0000-0000-0000-000000000034",
+          "is_counted": true,
+          "is_gone": true,
+          "is_left": true,
+          "is_stopped": true,
+          "step": "Try",
+          "why": "no"
+        }
+      },
+      "step": "00000000-0000-0000-0000-000000000034"
+    },
+    {
+      "part": {
+        "Ended": {
+          "at": "1970-01-01T00:00:08Z",
+          "result": {
+            "Said": {
+              "Done": "NothingToTry"
+            }
+          },
+          "spent": {
+            "is_price_complete": false,
+            "micro_dollars": 4,
+            "seconds": 9,
+            "tokens": 3,
+            "turns": 2
+          }
+        }
+      },
+      "step": "00000000-0000-0000-0000-000000000034"
     }
   ],
   "prepared_replies": [
