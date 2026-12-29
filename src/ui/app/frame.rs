@@ -214,10 +214,7 @@ impl App {
             ..body
         };
         let dialog = self.dialog().filter(|_| self.prompt.is_none());
-        // The tabs can't be used below a form, so it gets the same place as over a list.
-        let has_tabs = page.is_some()
-            && dialog.is_none_or(|dialog| dialog.area(window, body, bottom).is_some());
-        let lowered = u16::from(has_tabs);
+        let lowered = u16::from(page.is_some());
         let content = Rect {
             y: body.y + lowered,
             height: body.height - lowered,
@@ -225,6 +222,12 @@ impl App {
         };
         if let Some((detail, view)) = page {
             self.draw_open_story(frame, [tabs, rule, content], detail, view);
+            // The tabs can't be used below a form, so it gets the same place as over a list.
+            // The text behind it keeps its height, or it would be somewhere else afterwards.
+            if dialog.is_some_and(|dialog| dialog.area(window, body, bottom).is_none()) {
+                frame.render_widget(Clear, wide);
+                self.draw_line(frame, rule);
+            }
         } else if self.has_panes_in_view() {
             // Their programs would draw everything anew in another size.
             self.draw_panes(frame, wide, view.as_ref());
@@ -347,10 +350,12 @@ impl App {
         let page = self.pages.get(self.open);
         let screen = || {
             let page = page?;
-            Some((self.name_of_page(page), Target::Cmd(Cmd::Show(page.id))))
+            Some((self.name_of_page(page), Target::BackTo(None)))
         };
-        let story = before.next();
-        let story = story.map(|story| (story.name(), Target::Cmd(Cmd::Back)));
+        let story = before.next().map(|story| {
+            let name = detail.name_of_before(story, view.snapshot);
+            (name, Target::BackTo(Some(story.place().0)))
+        });
         let way_back = story.or_else(screen);
         let is_other = |need: &&WorkItem| !detail.is_about(&home(&need.item, view.snapshot));
         let others = view.work.needs_you.iter().filter(is_other).count();

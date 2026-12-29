@@ -1,14 +1,18 @@
 //! The first rows of an open story or pull request: the way back, its name, how it is, and
 //! its tabs. The names of the screens give way to them.
 
-use cruisectl::domain::{Snapshot, StoryKey};
+use cruisectl::domain::{BoardKind, ItemRef, MergeBlock, MergeState, Snapshot, StoryKey};
 use cruisectl::protocol::ToEngine;
 use cruisectl::ui::app::Effect;
 
 use super::detail_support::*;
+use super::issues::on_github;
+use super::kanban::kanban;
+use super::lists::{go_to, open};
 use super::split_support::*;
 use super::support::*;
 use super::way_back::{follow, read};
+use super::works_support::one;
 
 fn top(ui: &Ui) -> String {
     ui.lines()[0].trim_end().to_string()
@@ -76,6 +80,58 @@ fn a_click_on_the_screen_leads_back_to_it() {
     assert!(top(&ui).starts_with("[My work 6] Board"), "{}", top(&ui));
 }
 
+/// As after `Esc`, the story is no step to go back to.
+#[test]
+fn after_a_click_on_the_screen_esc_does_not_open_the_story_again() {
+    for (command, name) in [(":work", "My work"), (":backlog", "Backlog")] {
+        let mut ui = open(command, snapshot());
+        go_to(&mut ui, "PAY-142");
+        ui.key(ENTER);
+        assert!(top(&ui).starts_with(&format!(" {name} / PAY-142 ")));
+
+        ui.click(name);
+
+        assert!(top(&ui).contains("Pipelines"), "{}", top(&ui));
+        assert!(!ui.hints().contains("Esc"), "{name}: {}", ui.hints());
+        ui.key(ESC);
+        assert!(top(&ui).contains("Pipelines"), "{name}: {}", top(&ui));
+    }
+}
+
+#[test]
+fn a_click_on_the_screen_leads_there_during_a_search_too() {
+    let mut ui = opened(snapshot(), 142);
+    ui.keys("/webhook");
+    ui.key(ENTER);
+    assert!(ui.shows("Search: webhook"), "{}", ui.text());
+
+    ui.click("My work");
+
+    assert!(top(&ui).starts_with("[My work 6] Board"), "{}", top(&ui));
+}
+
+/// Where the name was, another screen has its name afterwards.
+#[test]
+fn a_double_click_on_the_way_back_goes_back_once() {
+    let mut ui = open(":backlog", snapshot());
+    go_to(&mut ui, "PAY-142");
+    ui.key(ENTER);
+
+    ui.double_click("Backlog");
+
+    assert!(top(&ui).contains("[Backlog"), "{}", top(&ui));
+    assert_eq!(ui.bottom().trim(), "");
+
+    let mut ui = detail(snapshot(), story(142));
+    read(&mut ui, 142, &[139]);
+    follow(&mut ui, 139);
+
+    ui.double_click("PAY-142 /");
+
+    assert!(top(&ui).starts_with(" My work / PAY-142  "), "{}", top(&ui));
+    assert_eq!(ui.bottom().trim(), "");
+}
+
 #[test]
 fn the_other_screens_come_back_with_the_list() {
     let mut ui = opened(snapshot(), 142);
@@ -98,6 +154,128 @@ fn a_linked_story_names_the_one_before_it() {
     assert!(top(&ui).starts_with(" My work / PAY-142  "), "{}", top(&ui));
 }
 
+/// `Esc` would only end the search.
+#[test]
+fn a_click_on_the_story_before_leads_there_during_a_search_too() {
+    let mut ui = detail(snapshot(), story(142));
+    read(&mut ui, 142, &[139]);
+    follow(&mut ui, 139);
+    read(&mut ui, 139, &[]);
+    ui.keys("/Line");
+    ui.key(ENTER);
+    assert!(ui.shows("Search: Line"), "{}", ui.text());
+
+    ui.click("PAY-142 /");
+
+    assert!(top(&ui).starts_with(" My work / PAY-142  "), "{}", top(&ui));
+}
+
+/// Issue 142 of the first repo, opened on top of 151 of the second one.
+fn issue_after(repo: &str, before: &str) -> Ui {
+    let is_one = |key: &StoryKey| ["PAY-142", "PAY-151"].contains(&&*key.0);
+    let mut data = real_snapshot();
+    data.mute = true.into();
+    data.stories.retain(|story| is_one(&story.key));
+    data.prs.retain(|pr| pr.story.as_ref().is_some_and(is_one));
+    let mut data = on_github(data);
+    // Then the first one needs the user, and nothing else does.
+    pr_in(&mut data, 88).merge = MergeState::Blocked {
+        by: vec![MergeBlock::Conflict],
+        gaps: Vec::new(),
+    };
+    let stories = data.stories.iter_mut().map(|story| &mut story.key);
+    let of_prs = data.prs.iter_mut().filter_map(|pr| pr.story.as_mut());
+    for key in stories.chain(of_prs) {
+        let number = key.0.split(['-', '#']).next_back().expect("a number");
+        let repo = if number == "151" { before } else { repo };
+        key.0 = format!("{repo}#{number}");
+    }
+    data.runs.clear();
+    data.works = Some(Vec::new());
+    let mut ui = detail(data, ItemRef::Story(StoryKey(format!("{before}#151"))));
+    ui.keys("gn");
+    ui
+}
+
+#[test]
+fn an_issue_of_the_same_repo_is_only_a_number_on_the_way_back() {
+    let repo = "partner-integrations/billing-api";
+    let ui = issue_after(repo, repo);
+    let start = format!(" #151 / {repo}#142  ");
+    assert!(top(&ui).starts_with(&start), "{}", top(&ui));
+}
+
+/// The way back gives way, down to a mark that can still be clicked.
+#[test]
+fn a_long_way_back_never_cuts_what_is_open() {
+    let other = "another-team-of-partners/billing-for-shops";
+    for repo in [
+        "partner-integrations/billing-api",
+        "partner-integrations-team/billing-api-for-partners",
+    ] {
+        for before in [other, repo] {
+            for width in [80, 100, 160] {
+                let mut ui = issue_after(repo, before);
+                ui.size = (width, 24);
+                let row = top(&ui);
+                // There is too little room for the longest one, even without a title.
+                let has_room = width > 80 || repo.len() < 40;
+                let (_, name) = repo.split_once('/').expect("a repo");
+                let key = if has_room {
+                    format!(" / {repo}#142  ")
+                } else {
+                    format!(" / …/{name}#142  ")
+                };
+                assert!(row.contains(&key), "{width}: {row}");
+                assert!(row.ends_with("muted"), "{width}: {row}");
+
+                let start = row.trim_start().chars().next().expect("a name");
+                ui.click(&start.to_string());
+                assert!(!top(&ui).contains("#142"), "{}", top(&ui));
+            }
+        }
+    }
+    let ui = issue_after("shop/pay", other);
+    // The owner says the least.
+    let start = " …/billing-for-shops#151 / shop/pay#142  ";
+    assert!(top(&ui).starts_with(start), "{}", top(&ui));
+}
+
+/// "This run" would sound like the open one.
+#[test]
+fn a_run_before_has_the_name_of_its_workflow() {
+    let mut ui = Ui::showing(snapshot());
+    ui.key(ENTER);
+    assert!(
+        top(&ui).starts_with(" My work / Nightly e2e  "),
+        "{}",
+        top(&ui)
+    );
+
+    ui.keys("gn");
+
+    assert!(top(&ui).starts_with(" Nightly e2e / "), "{}", top(&ui));
+}
+
+#[test]
+fn a_work_before_has_the_name_of_its_story() {
+    let data = one(|_| ());
+    let work = data.works.iter().flatten().next().expect("a work").id;
+    let mut ui = detail(data, ItemRef::Work(work));
+
+    ui.keys("gn");
+
+    assert!(top(&ui).starts_with(" PAY-155 / "), "{}", top(&ui));
+}
+
+#[test]
+fn a_board_without_sprints_leads_back_to_its_stories() {
+    let mut ui = open(":backlog", kanban(BoardKind::Columns));
+    go_to(&mut ui, "PAY-142");
+    ui.key(ENTER);
+    assert!(top(&ui).starts_with(" Stories / PAY-142 "), "{}", top(&ui));
+}
+
 /// `Esc` skips it too.
 #[test]
 fn a_linked_story_that_is_gone_is_no_way_back() {
@@ -117,6 +295,17 @@ fn a_linked_story_that_is_gone_is_no_way_back() {
 fn a_story_that_asks_for_nothing_counts_all_others() {
     let ui = opened(snapshot(), 151);
     assert!(top(&ui).ends_with("   6 need you"), "{}", top(&ui));
+}
+
+/// It is part of the open story, and stands on its page.
+#[test]
+fn a_run_of_the_open_story_is_none_of_the_others() {
+    let data = with(|s| {
+        let run = s.runs.iter_mut().find(|run| run.id == 3);
+        run.expect("the run that waits").pr = Some(pr_id(88));
+    });
+    let ui = opened(data, 142);
+    assert!(top(&ui).ends_with("   4 more need you"), "{}", top(&ui));
 }
 
 #[test]
@@ -146,6 +335,26 @@ fn a_click_on_the_count_opens_the_next_one() {
         "{}",
         ui.bottom()
     );
+}
+
+/// The words can be clicked up to their end, and nothing beside them.
+#[test]
+fn the_marks_at_the_end_are_clicked_where_they_stand() {
+    let last = |ui: &Ui, name: &str| {
+        let (x, y) = ui.place_of(name);
+        (x + u16::try_from(name.len()).expect("short") - 1, y)
+    };
+    let mut ui = opened(snapshot(), 142);
+    let place = last(&ui, "5 more need you");
+    ui.mouse(LEFT, place);
+    assert!(ui.bottom().contains(" that need you: "), "{}", ui.bottom());
+
+    let mut ui = opened(with(|s| s.mute = true.into()), 142);
+    let place = last(&ui, "muted");
+    assert_eq!(ui.mouse(LEFT, place), [Effect::Send(ToEngine::Mute(false))]);
+    let mut ui = opened(with(|s| s.mute = true.into()), 142);
+    let (x, y) = ui.place_of("muted");
+    assert_eq!(ui.mouse(LEFT, (x - 1, y)), []);
 }
 
 #[test]
@@ -192,6 +401,23 @@ fn the_help_has_the_names_of_the_screens_above_it() {
     ui.keys("?");
 
     assert!(top(&ui).starts_with("[My work 6]"), "{}", top(&ui));
+}
+
+/// Behind the form, the text has as much room as before.
+#[test]
+fn a_form_over_a_story_leaves_its_text_where_it_was() {
+    for form in ["c", "p", "s"] {
+        let mut ui = detail(snapshot(), story(142));
+        read(&mut ui, 142, &[139]);
+        ui.keys("Gkk");
+        let before = ui.lines();
+
+        ui.keys(form);
+        assert_ne!(ui.lines()[4..20], before[4..20], "no form after {form}");
+        ui.key(ESC);
+
+        assert_eq!(ui.lines()[..22], before[..22], "after {form}");
+    }
 }
 
 /// Its tabs can't be used then.
