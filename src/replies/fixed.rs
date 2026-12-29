@@ -29,7 +29,8 @@ with the number of the line, then a sign and the code. `12 +` is new, `-12 -` is
 didn't change. In `fix`, an entry with `@@` starts another part of the file. Where a text \
 ends with `[cut here]`, the rest was too long. `(hidden)` stands for something that looks like a \
 secret. In texts, `~/` can stand for the home folder of any user, and `[you]` and `[reviewer 1]` \
-for the names of these people: never write them into a draft. `left_out` names what you didn't get, also the one in `thread`.
+for the names of these people: never write them into a draft. `left_out` names what you didn't \
+get, also the one in `thread`.
 
 `kind` of your answer:
 - `reply`: the lines in `fix` do what the remarks that wait ask for.
