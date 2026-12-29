@@ -8,6 +8,7 @@ use super::progress::Fingerprint;
 use super::rules::TIME_TO_START;
 use super::{
     Facts, FirstError, MERGES, Need, Open, RERUNS, ROUNDS, Standstill, WeakId, Why, Work, title,
+    trying,
 };
 use crate::domain::{
     CheckState, Cleanliness, CopilotReview, Evidence, Flaw, Gap, NextStep, cleanliness,
@@ -111,7 +112,7 @@ pub fn judge(work: &Work, facts: &Facts) -> Verdict {
                 let elsewhere = failed_elsewhere(work, facts).map(Verdict::Ask);
                 let copilot = || copilot(work, facts, &gaps);
                 let next = elsewhere.or_else(copilot);
-                next.unwrap_or_else(|| without_points(work, e, &flaws, gaps))
+                next.unwrap_or_else(|| without_points(work, facts, &flaws, gaps))
             }
             disputes => Verdict::Ask(Need::Disputed(disputes)),
         },
@@ -154,7 +155,7 @@ fn copilot(work: &Work, facts: &Facts, gaps: &[Gap]) -> Option<Verdict> {
 /// What only the user can settle. A finding that counts although the agent has rejected it
 /// belongs to these: it would be left out of every fix, and nobody would notice.
 pub(super) fn disputes(work: &Work, facts: &Facts) -> Vec<Open> {
-    let findings = facts.findings.iter().flatten().cloned().map(Open::Finding);
+    let findings = trying::open_findings(facts).map(Open::Finding);
     let rejected = findings.filter(|point| is_rejected(work, point));
     let mut all = facts.disputes.clone();
     all.extend(rejected.filter(|point| !facts.disputes.contains(point)));
@@ -251,7 +252,8 @@ fn fix(work: &Work, facts: &Facts, open: Vec<Open>) -> Verdict {
     }
 }
 
-fn without_points(work: &Work, e: &Evidence, flaws: &[Flaw], gaps: Vec<Gap>) -> Verdict {
+fn without_points(work: &Work, facts: &Facts, flaws: &[Flaw], gaps: Vec<Gap>) -> Verdict {
+    let e = &facts.evidence;
     let failed = flaws.iter().find_map(|flaw| match flaw {
         Flaw::CheckFailed(name) if !startup_failures(e, name) => Some(name.clone()),
         _ => None,
@@ -270,6 +272,8 @@ fn without_points(work: &Work, e: &Evidence, flaws: &[Flaw], gaps: Vec<Gap>) -> 
         Verdict::Wait(Why::Answers)
     } else if has_failed || !gaps.is_empty() {
         Verdict::Wait(Why::ChecksDown)
+    } else if trying::wants_trial(work, facts) {
+        Verdict::Try
     } else {
         Verdict::Clean
     }

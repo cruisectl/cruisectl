@@ -20,8 +20,8 @@ use serde_json::{Value, json};
 use super::Sha;
 use super::proof::CriterionId;
 use super::review::{
-    About, AiFinding, FindingState, MOST_CHECKED, MOST_FINDINGS, Now, Said, Weight, Word, hash,
-    object, seen_again,
+    About, AiFinding, Decision, FindingState, MOST_CHECKED, MOST_FINDINGS, Now, Said, Weight, Word,
+    hash, object, seen_again,
 };
 use super::work::FindingId;
 
@@ -197,6 +197,216 @@ pub fn shape() -> Value {
     }))
 }
 
-pub fn read_trial(_: &Value, _: &AskedTrial) -> Result<TrialAnswer, NoTrial> {
-    Err(NoTrial::Form)
+/// What the answer says, together with what was known before.
+///
+/// A finding counts more than a criterion that is said to work, and than an earlier finding that
+/// is said to be gone.
+pub fn read_trial(answer: &Value, asked: &AskedTrial) -> Result<TrialAnswer, NoTrial> {
+    if !has_objects(answer) {
+        return Err(NoTrial::Form);
+    }
+    let raw = RawTrial::deserialize(answer).map_err(|_| NoTrial::Form)?;
+    let checked: Vec<Said> = raw.checked.iter().filter_map(|it| Said::of(it)).collect();
+    if checked.is_empty() {
+        return Err(NoTrial::NothingTried);
+    }
+    let ids = CriterionId::of_all(asked.criteria);
+    let mut criteria = criteria(&raw.criteria, &ids)?;
+    let words = words(&raw.earlier, asked.earlier.len())?;
+    let fails = |finding: &AiFinding| {
+        let is_it = |one: &&TriedCriterion| Some(&one.criterion) == finding.criterion.as_ref();
+        let one = criteria.iter().find(is_it);
+        one.is_some_and(|one| one.outcome == TrialOutcome::Fails)
+    };
+    // What fails is never a small thing.
+    let earlier = asked.earlier.iter().map(|old| AiFinding {
+        weight: if fails(&old.finding) {
+            Weight::High
+        } else {
+            old.finding.weight
+        },
+        ..old.finding.clone()
+    });
+    let earlier: Vec<AiFinding> = earlier.collect();
+
+    // By their ID, so that one that is there twice counts once.
+    let mut shown: BTreeMap<FindingId, TrialFinding> = BTreeMap::new();
+    let mut new: Vec<AiFinding> = Vec::new();
+    for raw in &raw.findings {
+        let one = finding(raw, &ids, asked.commit)?;
+        let id = &one.finding.id;
+        if let Some(before) = new.iter_mut().find(|before| before.id == *id) {
+            before.weight = before.weight.max(one.finding.weight);
+            continue;
+        }
+        new.push(one.finding.clone());
+        shown.insert(id.clone(), one);
+    }
+
+    let (known, mut new) = seen_again(&earlier, words, new, asked.commit);
+    for one in &mut criteria {
+        let is_against =
+            |it: &&AiFinding| it.stands() && it.criterion.as_ref() == Some(&one.criterion);
+        if known.iter().chain(&new).any(|it| is_against(&it)) {
+            one.outcome = TrialOutcome::Fails;
+        } else if one.outcome == TrialOutcome::Fails && !is_answered(&known, &one.criterion) {
+            return Err(NoTrial::NoSteps);
+        }
+    }
+
+    new.sort_by_key(|one| std::cmp::Reverse((one.weight, one.criterion.is_some())));
+    let cut = new.split_off(new.len().min(MOST_FINDINGS));
+    let count = |weight| cut.iter().filter(|it| it.weight == weight).count();
+    let left_out = TrialLeftOut {
+        high: count(Weight::High),
+        low: count(Weight::Low),
+        checked: checked.len().saturating_sub(MOST_CHECKED),
+    };
+    let known = known.into_iter().zip(asked.earlier).map(|(finding, old)| {
+        // How it was seen last is the better way to see it.
+        let how = shown.get(&finding.id).unwrap_or(old).clone();
+        TrialFinding { finding, ..how }
+    });
+    let new = new.into_iter().filter_map(|finding| {
+        let how = shown.get(&finding.id)?.clone();
+        Some(TrialFinding { finding, ..how })
+    });
+    Ok(TrialAnswer {
+        commit: asked.commit.clone(),
+        findings: known.chain(new).collect(),
+        criteria,
+        checked: checked.into_iter().take(MOST_CHECKED).collect(),
+        left_out,
+    })
+}
+
+/// Whether it fails for something that the user leaves as it is.
+fn is_answered(known: &[AiFinding], criterion: &CriterionId) -> bool {
+    let mut its = known
+        .iter()
+        .filter(|it| it.criterion.as_ref() == Some(criterion));
+    its.any(|it| matches!(it.decision, Some(Decision::Rejects(_))))
+}
+
+/// Whether there is an object wherever one belongs. A list would be read as its parts in their
+/// order.
+fn has_objects(answer: &Value) -> bool {
+    let is_list_of_objects = |name: &str| {
+        let mut entries = answer[name].as_array().into_iter().flatten();
+        entries.all(Value::is_object)
+    };
+    answer.is_object()
+        && ["criteria", "findings", "earlier"]
+            .into_iter()
+            .all(is_list_of_objects)
+}
+
+/// The place in a list for this number, which counts from 1.
+fn place<T>(all: &mut [Option<T>], number: u64) -> Option<&mut Option<T>> {
+    all.get_mut(usize::try_from(number).ok()?.checked_sub(1)?)
+}
+
+/// Which one of two answers about the same thing is meant, nobody knows.
+fn fill<T>(place: &mut Option<T>, answer: T) -> Result<(), NoTrial> {
+    match place.replace(answer) {
+        Some(_) => Err(NoTrial::AnsweredTwice),
+        None => Ok(()),
+    }
+}
+
+fn criteria(raw: &[RawTried], ids: &[CriterionId]) -> Result<Vec<TriedCriterion>, NoTrial> {
+    let mut all: Vec<Option<(TrialOutcome, Option<Said>)>> = vec![None; ids.len()];
+    for raw in raw {
+        let words = raw.words.as_deref().and_then(Said::of);
+        if raw.outcome == TrialOutcome::NotTried && words.is_none() {
+            return Err(NoTrial::NoReason);
+        }
+        let place = place(&mut all, raw.number).ok_or(NoTrial::UnknownCriterion)?;
+        fill(place, (raw.outcome, words))?;
+    }
+    let with_id = |(answer, id): (Option<_>, &CriterionId)| {
+        let (outcome, words) = answer?;
+        let criterion = id.clone();
+        Some(TriedCriterion {
+            criterion,
+            outcome,
+            words,
+        })
+    };
+    let all: Option<Vec<_>> = all.into_iter().zip(ids).map(with_id).collect();
+    all.ok_or(NoTrial::CriterionLeftOut)
+}
+
+/// One word for each earlier finding. No word leaves it as it is.
+fn words(raw: &[RawEarlier], count: usize) -> Result<Vec<Word>, NoTrial> {
+    let mut words: Vec<Option<Word>> = vec![None; count];
+    for raw in raw {
+        let more = raw.words.as_deref().and_then(Said::of);
+        let place = place(&mut words, raw.number).ok_or(NoTrial::UnknownFinding)?;
+        fill(place, Word::without_line(raw.now, more))?;
+    }
+    Ok(words.into_iter().map(Option::unwrap_or_default).collect())
+}
+
+fn finding(
+    raw: &RawTrialFinding,
+    ids: &[CriterionId],
+    commit: &Sha,
+) -> Result<TrialFinding, NoTrial> {
+    let words = Said::of(&raw.words).ok_or(NoTrial::NoWords)?;
+    let steps: Vec<Said> = raw.steps.iter().filter_map(|step| Said::of(step)).collect();
+    if steps.is_empty() {
+        return Err(NoTrial::NoSteps);
+    }
+    if steps.len() > MOST_STEPS {
+        return Err(NoTrial::TooManySteps);
+    }
+    let criterion = match raw.criterion {
+        Some(number) => {
+            let index = usize::try_from(number)
+                .ok()
+                .and_then(|it| it.checked_sub(1));
+            let id = index.and_then(|index| ids.get(index));
+            Some(id.ok_or(NoTrial::UnknownCriterion)?.clone())
+        }
+        None => None,
+    };
+    let weight = if criterion.is_some() {
+        Weight::High
+    } else {
+        raw.weight
+    };
+    let finding = AiFinding {
+        id: id_of(criterion.as_ref(), &raw.words),
+        about: About::Code,
+        criterion,
+        place: None,
+        words,
+        weight,
+        state: FindingState::Open,
+        decision: None,
+        seen: commit.clone(),
+        more: None,
+    };
+    Ok(TrialFinding {
+        finding,
+        steps,
+        output: raw.output.as_deref().and_then(Said::of),
+        picture: raw.picture.as_deref().and_then(picture),
+    })
+}
+
+/// Of all that the agent wrote, also what is cut later. The steps don't belong to it, since
+/// there can be more than one way to see the same thing.
+fn id_of(criterion: Option<&CriterionId>, words: &str) -> FindingId {
+    let words = Said::whole(words);
+    let criterion = criterion.map_or("", |id| id.0.as_str());
+    FindingId::of_trial(&hash(&["trial", criterion, &words]))
+}
+
+/// Only a plain name, so that it can't lead out of the folder for the pictures.
+fn picture(name: &str) -> Option<String> {
+    let is_plain = |sign: char| sign.is_ascii_alphanumeric() || "-_.".contains(sign);
+    let is_name = !name.is_empty() && !name.starts_with(['.', '-']) && name.chars().all(is_plain);
+    (is_name && name.len() <= LONGEST_PICTURE).then(|| name.to_owned())
 }

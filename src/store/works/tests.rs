@@ -508,12 +508,34 @@ fn has_own_work(hold: &Hold) -> bool {
         is_about_conflicts,
         is_about_story,
         is_about_tidying,
+        is_about_trials,
     ];
     kinds.iter().any(|is_one| is_one(hold))
 }
 
 fn is_about_tidying(hold: &Hold) -> bool {
     matches!(hold, Hold::Needs(Need::NoTidyUp(_)))
+}
+
+fn is_about_trials(hold: &Hold) -> bool {
+    *hold == Hold::Needs(Need::TrialsUsed)
+}
+
+/// Its app was tried as often as it may be.
+fn with_trials() -> SavedWork {
+    SavedWork {
+        work: Work {
+            phase: Phase::Checking,
+            hold: holds().into_iter().find(is_about_trials),
+            tried: Some(sha()),
+            counts: Counts {
+                trials: 3,
+                ..Counts::default()
+            },
+            ..queued(145)
+        },
+        beside: Beside::default(),
+    }
 }
 
 /// GitHub never said whether there are conflicts.
@@ -734,7 +756,11 @@ pub fn saved_works() -> Vec<SavedWork> {
         },
         ..saved
     });
-    works.chain(newest_works()).chain(tidy_ups()).collect()
+    works
+        .chain(newest_works())
+        .chain(tidy_ups())
+        .chain([with_trials()])
+        .collect()
 }
 
 fn newest_works() -> [SavedWork; 5] {
@@ -931,6 +957,8 @@ pub fn step_lines() -> Vec<StepLine> {
             Step::Inspect,
             Yield::NoTidyUp("a test is changed: a.rs".into()),
         ),
+        (Step::Try, Yield::Tried),
+        (Step::Try, Yield::NothingToTry),
     ]);
     let later = later.map(|(step, result)| done(step, result));
     let lines = steps

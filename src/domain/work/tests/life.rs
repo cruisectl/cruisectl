@@ -55,10 +55,8 @@ impl Life {
                 ..checking(new)
             }
         };
-        let world = World {
-            has_app: random.bool(),
-            ..World::of(&work)
-        };
+        let mut world = World::of(&work);
+        world.has_app = random.bool();
         Self {
             random,
             world,
