@@ -1,6 +1,6 @@
 # Contributing
 
-Thank you for helping. cruisectl is in early development, so please open an issue before you start on a larger change. You usually hear something within a week.
+Thank you for helping. Please open an issue before you start on a larger change. You usually hear something within a week.
 
 By taking part you agree to the [code of conduct](CODE_OF_CONDUCT.md). Please report security problems [in private](SECURITY.md).
 
@@ -97,6 +97,14 @@ GitHub runs the same recipes, but a pull request runs the tests only once, in pa
 
 Use them if you like. Read, understand and test every line before you open the PR: you are responsible for it.
 
+## Documentation
+
+- Describe what cruisectl does, so that the text stays true until the code changes. Leave out that something is new, what is coming and how often something was tried.
+- Only the README says how mature cruisectl is, and only its [roadmap](README.md#roadmap) says what is planned.
+- Say how it is, and leave it to users what they make of it.
+- Name a limit where users meet it, and change it together with the code.
+- The README stays short. Details go into `docs/`.
+
 ## Branches
 
 `<type>/<short-description>`, with lowercase letters, digits and hyphens only:
@@ -123,6 +131,8 @@ feat(config)!: rename the config file
 - The subject starts with a lowercase letter; only updates of dependencies, `build(deps): Bump ...`, may differ
 
 Keep a PR to one change, and fill in the template. Open it as a draft while you are still working on it.
+
+If a PR changes more than about 1,000 lines, not counting tests and generated files, split it where each part works by itself. If you move or rename a lot of code, do it in a PR of its own, so that other changes don't get lost in it. If a split would make it harder to follow, say why in the description.
 
 `main` only changes through pull requests with passing checks and resolved comments.
 

@@ -2,7 +2,7 @@
 source: tests/ui/failing.rs
 expression: ui.text()
 ---
-[My work 6] Board                                                                                                                 DEMO   Sprint 42, 4 days left
+ My work / PAY-148  Fix date parsing                                                                                            In Progress   DEMO   6 need you
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  ✗ unit tests   Log of Run tests
 

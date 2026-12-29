@@ -44,7 +44,7 @@ password-manager show jira | cruisectl login jira --token-stdin
 
 Without a keyring, put the token into the variable `CRUISECTL_JIRA_TOKEN`. The keyring goes first if it has a token for this account too. An engine that runs already only knows the variable if it was started with it; `cruisectl stop` ends it.
 
-A normal token works without choosing any scopes. If you want a limited one, these are the scopes that [Atlassian's documentation](https://developer.atlassian.com/cloud/jira/software/scopes-for-oauth-2-3LO-and-forge-apps/) names for what cruisectl does. A token with exactly these scopes hasn't been tried yet.
+A normal token works without choosing any scopes. If you want a limited one, these are the scopes that [Atlassian's documentation](https://developer.atlassian.com/cloud/jira/software/scopes-for-oauth-2-3LO-and-forge-apps/) names for what cruisectl does. If Jira refuses something with such a token, use a normal one.
 
 To read:
 
@@ -120,7 +120,7 @@ To see the pull requests of your issues too, add their repos under `[[repos]]`, 
 
 Closed issues stay on the board for two weeks. cruisectl reads at most 500 open issues of a repo, or the first 1,000 items of a Project, and says so if there are more.
 
-So far, cruisectl shows issues, writes comments and moves issues to another column. What doesn't work yet is in the [guide](guide.md#issues-on-github).
+What you can do with these issues, and what doesn't work, is in the [guide](guide.md#issues-on-github).
 
 ## Proxies
 

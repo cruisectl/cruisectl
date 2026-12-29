@@ -42,13 +42,8 @@ const OFF: [&str; 4] = [
 
 /// What a step may use. Each of them is there by its name, so that a new one isn't.
 const STEP_READS: [&str; 4] = ["glob", "grep_search", "list_directory", "read_file"];
-const STEP_WRITES: [&str; 5] = [
-    "list_background_processes",
-    "read_background_output",
-    "replace",
-    SHELL,
-    "write_file",
-];
+const STEP_RUNS: [&str; 3] = ["list_background_processes", "read_background_output", SHELL];
+const STEP_EDITS: [&str; 2] = ["replace", "write_file"];
 const SHELL: &str = "run_shell_command";
 /// Fits whatever a tool gets.
 const ANY: &str = ".";
@@ -64,11 +59,13 @@ pub(super) enum Mode {
 
 /// The tools of a step.
 pub(super) fn tools(rights: Rights) -> impl Iterator<Item = &'static str> {
-    let writes: &[&str] = match rights {
-        Rights::Read => &[],
-        Rights::Write => &STEP_WRITES,
+    let (runs, edits): (&[&str], &[&str]) = match rights {
+        Rights::Read => (&[], &[]),
+        Rights::Try => (&STEP_RUNS, &[]),
+        Rights::Write => (&STEP_RUNS, &STEP_EDITS),
     };
-    STEP_READS.into_iter().chain(writes.iter().copied())
+    let more = runs.iter().chain(edits).copied();
+    STEP_READS.into_iter().chain(more)
 }
 
 #[derive(Clone)]
@@ -215,7 +212,7 @@ pub(super) fn ours(mode: Mode) -> Value {
         // An agent could hide a file from the one that reviews its work.
         settings["context"] = json!({"fileFiltering": {
             "respectGeminiIgnore": false,
-            "respectGitIgnore": rights == Rights::Write,
+            "respectGitIgnore": rights != Rights::Read,
         }});
     }
     settings
@@ -240,9 +237,10 @@ mod tests {
 
     use super::*;
 
-    const MODES: [Mode; 3] = [
+    const MODES: [Mode; 4] = [
         Mode::Terminal,
         Mode::Step(Rights::Read, 7),
+        Mode::Step(Rights::Try, 7),
         Mode::Step(Rights::Write, 7),
     ];
 
@@ -288,7 +286,12 @@ mod tests {
             STEP_READS.map(|tool| (tool.to_string(), None))
         );
         assert_eq!(has(Rights::Write).len(), 9);
-        for rights in [Rights::Read, Rights::Write] {
+        let edits = |(tool, _): &(String, _)| ["replace", "write_file"].contains(&tool.as_str());
+        let mut runs = has(Rights::Write);
+        runs.retain(|rule| !edits(rule));
+        assert_eq!(has(Rights::Try), runs);
+        assert_eq!(runs.len(), 7);
+        for rights in [Rights::Read, Rights::Try, Rights::Write] {
             let mode = Mode::Step(rights, 7);
             assert_eq!(decided(mode, "deny"), [("*".to_string(), None)]);
             assert_eq!(decided(mode, "ask_user"), []);
@@ -369,21 +372,22 @@ mod tests {
     #[test]
     fn only_a_terminal_asks_for_trust() {
         let asks = |mode| ours(mode)["security"]["folderTrust"]["enabled"].clone();
-        assert_eq!(MODES.map(asks), [true, false, false]);
+        assert_eq!(MODES.map(asks), [true, false, false, false]);
     }
 
-    /// What Git leaves out can be a lot, such as what a build has made, and one that changes
-    /// files can look at it with a command.
+    /// What Git leaves out can be a lot, such as what a build has made, and one with a
+    /// shell can look at it with a command.
     #[test]
     fn no_file_can_be_hidden_from_a_reviewer() {
         let hides = |mode| {
             let filter = ours(mode)["context"]["fileFiltering"].clone();
             ["respectGeminiIgnore", "respectGitIgnore"].map(|name| filter[name].as_bool())
         };
-        let [terminal, reads, writes] = MODES.map(hides);
+        let [terminal, reads, tries, writes] = MODES.map(hides);
         assert_eq!(terminal, [None, None]);
         assert_eq!(reads, [Some(false), Some(false)]);
-        assert_eq!(writes, [Some(false), Some(true)]);
+        assert_eq!(tries, [Some(false), Some(true)]);
+        assert_eq!(writes, tries);
     }
 
     #[test]
