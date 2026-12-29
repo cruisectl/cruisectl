@@ -81,27 +81,36 @@ impl WorkFolders {
         let start = parted(&own, base, head).await?;
         let nothing = || GitError::Failed("the branch has nothing in common with main".to_string());
         let start = start.ok_or_else(nothing)?;
-        let changes = differ(&own, start.as_str(), head.as_str(), &["-M", "-l1000"]).await?;
-        let wanted = changes.iter().take(MOST_FILES).flat_map(sides).flatten();
-        let ids = wanted.map(|side| side.id).collect();
-        let texts = read_blobs(&own, ids, MOST, |_, blob| text_of(blob)).await?;
-        let mut texts = texts.into_iter();
-        let pairs = changes.iter().map(|change| {
-            // In the same order as above.
-            let mut filled = |side: Option<FileSide>| {
-                let side = side?;
-                let text = texts.next().unwrap_or(Text::NotRead);
-                Some(FileSide { text, ..side })
-            };
-            let [was, now] = sides(change);
-            let was = filled(was);
-            FilePair {
-                was,
-                now: filled(now),
-            }
-        });
-        Ok(pairs.collect())
+        pairs(&own, start.as_str(), head.as_str()).await
     }
+}
+
+/// What is different in two commits or trees, with the texts as far as they are read.
+pub(super) async fn pairs(
+    own: &StandIn<'_>,
+    old: &str,
+    new: &str,
+) -> Result<Vec<FilePair>, GitError> {
+    let changes = differ(own, old, new, &["-M", "-l1000"]).await?;
+    let wanted = changes.iter().take(MOST_FILES).flat_map(sides).flatten();
+    let ids = wanted.map(|side| side.id).collect();
+    let texts = read_blobs(own, ids, MOST, |_, blob| text_of(blob)).await?;
+    let mut texts = texts.into_iter();
+    let pairs = changes.iter().map(|change| {
+        // In the same order as above.
+        let mut filled = |side: Option<FileSide>| {
+            let side = side?;
+            let text = texts.next().unwrap_or(Text::NotRead);
+            Some(FileSide { text, ..side })
+        };
+        let [was, now] = sides(change);
+        let was = filled(was);
+        FilePair {
+            was,
+            now: filled(now),
+        }
+    });
+    Ok(pairs.collect())
 }
 
 /// The commit where these two have parted, if they have one in common.
