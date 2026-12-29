@@ -93,7 +93,7 @@ impl App {
     /// The user leaves the open form. What they wrote goes only after a yes.
     pub(super) fn leave_form(&mut self) {
         if self.form().is_some_and(|form| form.form.has_unkept_text()) {
-            self.dialogs.push_front(Question::drop_answer().into());
+            self.dialogs.push_front(Question::drop_unkept().into());
             return;
         }
         let texts = self.snapshot.iter().flat_map(|snapshot| &snapshot.texts);
@@ -288,7 +288,7 @@ impl App {
         if let Some(item) = self.made.clone()
             && self.dialogs.is_empty()
             && self.prompt.is_none()
-            && self.help.is_none()
+            && !self.is_covered()
             && self.panes.open().is_none()
             && self.open_item(&item)
         {
@@ -301,7 +301,7 @@ impl App {
         let Some(Ok(detail)) = opened else {
             return self.messages.inform(NOT_LISTED);
         };
-        self.help = None;
+        self.uncover();
         if self.panes.open().is_some() {
             // The program there goes on without its pane.
             self.put_story(self.panes.focused(), detail);

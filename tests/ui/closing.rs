@@ -95,18 +95,18 @@ fn not_saved(ui: &mut Ui, ask: u64) {
 /// change: the number of the save, and what the user can do if it fails.
 fn closed_again() -> Vec<(Ui, u64, &'static str)> {
     let mut post = comment_over(comment(PostStage::Writing, false));
-    let effects = post.key(ESC);
+    let effects = posts::close(&mut post);
     assert_eq!(posts::typed(&effects).input.text, TEXT);
     let (post_ask, _) = posts::asked(&effects);
 
     let mut new = story_over(story(UnsavedStage::Writing, false));
-    let effects = new.key(ESC);
+    let effects = posts::close(&mut new);
     assert_eq!(stories::typed(&effects).title, TEXT);
     let (story_ask, _) = stories::asked(&effects);
 
     let input = edit_page(&[], true).input;
     let mut edit = change_over(change(EditStage::Writing, false));
-    let effects = edit.key(ESC);
+    let effects = posts::close(&mut edit);
     assert_eq!(stories::typed(&effects), input);
     let (edit_ask, _) = stories::asked(&effects);
 
@@ -123,7 +123,7 @@ fn a_draft_that_no_disk_has_is_saved_again() {
         assert!(ui.bottom().contains(SAVING), "{}", ui.bottom());
         not_saved(&mut ui, ask);
         assert!(ui.bottom().contains("Not saved"), "{}", ui.bottom());
-        ui.key(ESC);
+        posts::close(&mut ui);
         assert!(!ui.shows("Kept") && !ui.shows(SAVING), "{}", ui.text());
     }
     for (mut ui, ask, _) in closed_again() {
@@ -157,7 +157,7 @@ fn a_draft_on_disk_is_called_kept_at_once() {
     let post = comment_over(comment(PostStage::Writing, true));
     let new = story_over(story(UnsavedStage::Writing, true));
     for mut ui in [post, new] {
-        assert_eq!(ui.key(ESC), []);
+        assert_eq!(posts::close(&mut ui), []);
         assert!(ui.bottom().contains("Kept as a draft."), "{}", ui.bottom());
     }
     // Another window may have typed more since. Then this one has old words.
@@ -168,7 +168,7 @@ fn a_draft_on_disk_is_called_kept_at_once() {
     ];
     for (stage, text) in told {
         let mut ui = change_over(change(stage, true));
-        assert_eq!(ui.key(ESC), []);
+        assert_eq!(posts::close(&mut ui), []);
         assert!(ui.bottom().contains(text), "{}", ui.bottom());
     }
 }
@@ -184,11 +184,11 @@ fn a_draft_that_another_window_ended_is_not_called_kept() {
         story_over(story(UnsavedStage::Created(key), true)),
     ];
     for mut ui in ended {
-        assert_eq!(ui.key(ESC), []);
+        assert_eq!(posts::close(&mut ui), []);
         assert!(ui.bottom().contains(GONE), "{}", ui.bottom());
     }
     let mut ui = change_over(no_change());
-    assert_eq!(ui.key(ESC), []);
+    assert_eq!(posts::close(&mut ui), []);
     assert!(ui.bottom().contains(NO_CHANGE), "{}", ui.bottom());
 }
 
@@ -203,7 +203,7 @@ fn a_draft_that_another_window_sends_is_on_its_way() {
         (edit, SENT),
     ];
     for (mut ui, text) in forms {
-        assert_eq!(ui.key(ESC), []);
+        assert_eq!(posts::close(&mut ui), []);
         assert!(ui.bottom().contains(text), "{}", ui.text());
     }
 }
@@ -221,14 +221,14 @@ fn a_snapshot_that_lacks_something_leaves_it_to_the_engine() {
     };
     for data in [cut(), other()] {
         let mut ui = comment_over(data.clone());
-        let (ask, request) = posts::asked(&ui.key(ESC));
+        let (ask, request) = posts::asked(&posts::close(&mut ui));
         assert!(matches!(request, PostRequest::Keep(_)), "{request:?}");
         not_saved(&mut ui, ask);
         let told = format!("Not saved: {DISK}");
         assert!(ui.bottom().contains(&told), "{}", ui.bottom());
 
         let mut ui = story_over(data);
-        let (_, request) = stories::asked(&ui.key(ESC));
+        let (_, request) = stories::asked(&posts::close(&mut ui));
         assert!(matches!(request, StoryRequest::Keep { .. }), "{request:?}");
     }
 }
@@ -247,7 +247,7 @@ fn a_saved_text_is_called_kept_only_if_it_is_still_a_draft() {
     for (data, text) in told {
         let mut ui = story_over(story(UnsavedStage::Writing, true));
         ui.keys("!");
-        let (ask, _) = stories::asked(&ui.key(ESC));
+        let (ask, _) = stories::asked(&posts::close(&mut ui));
         posts::receive(&mut ui, data);
         stories::kept(&mut ui, ask);
         assert!(ui.bottom().contains(text), "{}", ui.bottom());
@@ -263,11 +263,11 @@ fn a_saved_text_is_called_kept_only_if_it_is_still_a_draft() {
     for (data, text) in told {
         let mut ui = comment_over(comment(PostStage::Writing, true));
         ui.keys("!");
-        let (ask, _) = posts::asked(&ui.key(ESC));
+        let (ask, _) = posts::asked(&posts::close(&mut ui));
         posts::receive(&mut ui, data);
         posts::kept(&mut ui, ask);
         assert!(ui.bottom().contains(text), "{}", ui.bottom());
-        ui.key(ESC);
+        posts::close(&mut ui);
         assert!(!ui.shows("Kept"), "{}", ui.text());
     }
     let told = [
@@ -277,7 +277,7 @@ fn a_saved_text_is_called_kept_only_if_it_is_still_a_draft() {
     for (data, text) in told {
         let mut ui = change_over(change(EditStage::Writing, true));
         ui.keys("!");
-        let (ask, _) = stories::asked(&ui.key(ESC));
+        let (ask, _) = stories::asked(&posts::close(&mut ui));
         posts::receive(&mut ui, data);
         stories::kept(&mut ui, ask);
         assert!(ui.bottom().contains(text), "{}", ui.bottom());
@@ -330,7 +330,7 @@ fn a_failed_save_is_no_news_while_a_later_one_is_on_its_way() {
             ui.keys("a");
             let older = number(&stories::tick(&mut ui, 10));
             ui.keys("b");
-            let later = number(&ui.key(ESC));
+            let later = number(&posts::close(&mut ui));
             posts::receive(&mut ui, in_memory);
             not_saved(&mut ui, older);
             assert!(ui.bottom().contains(SAVING), "{}", ui.bottom());
@@ -352,14 +352,14 @@ fn a_failed_save_is_no_news_while_a_later_one_is_on_its_way() {
 fn a_form_opened_again_takes_over_the_failed_save_of_the_closed_one() {
     let mut post = comment_over(comment(PostStage::Writing, true));
     post.keys("!");
-    let closed = number(&post.key(ESC));
+    let closed = number(&posts::close(&mut post));
     comment_again(&mut post);
     post.keys("?");
     posts::asked(&posts::tick(&mut post, 10));
 
     let mut new = story_over(story(UnsavedStage::Writing, true));
     new.keys("!");
-    let new_closed = number(&new.key(ESC));
+    let new_closed = number(&posts::close(&mut new));
     story_again(&mut new);
     new.keys("?");
     stories::asked(&stories::tick(&mut new, 10));
@@ -397,7 +397,7 @@ fn a_failed_copy_is_news_although_the_first_draft_is_saved_again() {
         ui.keys("a");
         let older = number(&stories::tick(&mut ui, 10));
         ui.keys("b");
-        number(&ui.key(ESC));
+        number(&posts::close(&mut ui));
         let why = DISK.to_string();
         if at == 0 {
             posts::answer(&mut ui, older, PostAnswer::NotSent { id: copy, why });
@@ -473,7 +473,7 @@ fn a_no_to_throwing_away_says_only_what_is_true() {
 fn two_closed() -> (Ui, u64, u64) {
     let mut ui = posts::form();
     ui.keys("First");
-    let (first, _) = posts::asked(&ui.key(ESC));
+    let (first, _) = posts::asked(&posts::close(&mut ui));
     let (page, _) = posts::asked(&ui.keys("T"));
     let mut time = posts::page(PostKind::Time);
     time.id = uuid::Uuid::from_u128(98);
@@ -508,13 +508,13 @@ fn a_comment_and_a_story_wait_for_each_other() {
     for is_story_first in [true, false] {
         let mut ui = posts::form();
         ui.keys("First");
-        let (post, _) = posts::asked(&ui.key(ESC));
+        let (post, _) = posts::asked(&posts::close(&mut ui));
         let (page, _) = stories::asked(&ui.keys("e"));
         let edit = edit_page(&[], false);
         posts::receive(&mut ui, with_edit(EditStage::Writing));
         stories::answer(&mut ui, page, StoryAnswer::Page(Box::new(edit)));
         ui.keys("!");
-        let (story, _) = stories::asked(&ui.key(ESC));
+        let (story, _) = stories::asked(&posts::close(&mut ui));
         if is_story_first {
             stories::kept(&mut ui, story);
         } else {
@@ -538,14 +538,14 @@ fn the_end_of_a_save_leaves_other_news_alone() {
     for end in ends {
         let mut ui = posts::form();
         ui.keys("Half");
-        let (ask, _) = posts::asked(&ui.key(ESC));
+        let (ask, _) = posts::asked(&posts::close(&mut ui));
         let mut data = comment(PostStage::Missing, true);
         data.posts[0].id = uuid::Uuid::from_u128(99);
         posts::receive(&mut ui, data);
         end(&mut ui, ask);
         if !ui.bottom().contains(left) {
             // A failure goes first.
-            ui.key(ESC);
+            posts::close(&mut ui);
         }
         assert!(ui.bottom().contains(left), "{}", ui.bottom());
     }

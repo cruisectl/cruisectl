@@ -410,7 +410,7 @@ fn enter_again_shows_the_whole_log_at_the_message() {
     assert_shows(&ui, &["unit tests", "Run tests", "parse_date_utc FAILED"]);
     assert!(!ui.shows("Why it failed"), "{}", ui.text());
     assert!(cursor(&ui).contains("parse_date_utc FAILED"));
-    ui.keys("g");
+    ui.keys("gg");
     assert!(cursor(&ui).contains("cargo test"), "{}", ui.text());
     ui.keys("G");
     assert!(
@@ -464,7 +464,7 @@ fn the_whole_log_can_be_searched() {
         log.lines[199].text = "a Needle".into();
         log.lines[249].text = "another needle".into();
     });
-    ui.keys("g/needle");
+    ui.keys("gg/needle");
     assert_shows(&ui, &["/needle"]);
     assert!(cursor(&ui).contains("a Needle"), "{}", ui.text());
 
@@ -528,7 +528,7 @@ fn all_of_it_works_with_the_mouse() {
 #[test]
 fn the_wheel_scrolls_a_long_log() {
     let mut ui = log_with(FAILED, |log| log.lines = numbered(300));
-    ui.keys("g");
+    ui.keys("gg");
 
     ui.mouse(MouseEventKind::ScrollDown, (20, 20));
 
@@ -609,7 +609,7 @@ fn a_large_log_says_that_only_its_end_is_here() {
         log.missing = Some(NoLog::TooLarge);
     });
 
-    ui.keys("g");
+    ui.keys("gg");
 
     assert_shows(
         &ui,

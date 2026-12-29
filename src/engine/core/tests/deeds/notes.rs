@@ -32,6 +32,7 @@ pub(super) async fn change(
         head: w.pr().head,
         was: was.cloned().map(Box::new),
         now: now.cloned().map(Box::new),
+        is_lost: false,
     };
     let answer = w.t.engine.draft(request).await?;
     Ok(answer.map(|draft| *draft))
@@ -189,6 +190,7 @@ async fn a_note_is_never_put_beside_those_of_another_commit() {
         head: Sha("0ld".into()),
         was: None,
         now: Some(Box::new(note(9, "Two"))),
+        is_lost: false,
     };
 
     let answer = w.t.engine.draft(request).await;

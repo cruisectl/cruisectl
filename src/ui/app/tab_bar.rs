@@ -11,7 +11,8 @@ impl App {
     /// `number` is the one before the key, which names the screen. `false` if the command is for
     /// something else.
     pub(super) fn run_on_tab_bar(&mut self, cmd: Cmd, number: Option<usize>) -> bool {
-        if self.has_story_tabs() || !matches!(cmd, Cmd::NextTab | Cmd::PreviousTab) {
+        let is_for_other = self.has_keys_for_page() || self.has_story_tabs();
+        if is_for_other || !matches!(cmd, Cmd::NextTab | Cmd::PreviousTab) {
             return false;
         }
         let screens: Vec<(usize, ScreenId)> = self
@@ -37,9 +38,9 @@ impl App {
         true
     }
 
-    /// The help covers them.
+    /// The help or a page can cover them.
     pub(super) fn has_story_tabs(&self) -> bool {
-        self.detail.is_some() && self.help.is_none()
+        self.detail.is_some() && !self.is_covered()
     }
 
     /// With their index in the pages.

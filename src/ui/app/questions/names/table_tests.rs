@@ -164,6 +164,7 @@ fn asks_a_work(wish: &UserWish) -> Option<&'static str> {
         | UserWish::Accept { .. }
         | UserWish::Decide { .. }
         | UserWish::DecideLoss { .. }
+        | UserWish::SetCheck { .. }
         | UserWish::Undo
         | UserWish::SendBack(_)
         | UserWish::SendNotes { .. } => None,
@@ -509,7 +510,7 @@ fn about_what_is_there() -> Vec<Question> {
         Question::write_anew(),
         Question::other_login(lena(), errand()),
         Question::drop_text(),
-        Question::drop_answer(),
+        Question::drop_unkept(),
         Question::with_secrets(SecretsIn::Text, Answer::TellAsItIs(Box::new(tell))),
         Question::with_secrets(SecretsIn::Notes, Answer::StartAsItIs(None)),
         Question::new(vec!["Put back feat/PAY-142?".into()], aside(false)),
@@ -615,7 +616,7 @@ fn each_other_question_names_its_answers() {
         Not now | Go on
     Throw your text away?
         Keep it | Throw away
-    Throw your answer away?
+    Throw your text away?
         Keep it | Throw away
     Send it to the agent anyway?
         Not now | Send anyway
