@@ -17,6 +17,8 @@ pub const TEXT: &str =
     "## Why\n\nShops really want it.\n\n## Acceptance criteria\n\n- [ ] It works\n";
 pub const ID: Uuid = Uuid::from_u128(7);
 pub const VERSION: Uuid = Uuid::from_u128(70);
+/// The one that the engine names after a save, where it doesn't matter.
+pub const SAVED: Uuid = Uuid::from_u128(71);
 
 pub fn page() -> StoryPage {
     let options = ["High", "Low"].map(|name| Choice {
@@ -55,6 +57,8 @@ pub fn page() -> StoryPage {
         notes: Vec::new(),
         found: None,
         edit: None,
+        is_kept: false,
+        noticed: None,
     }
 }
 
@@ -74,6 +78,7 @@ pub fn asked(effects: &[Effect]) -> (u64, StoryRequest) {
 pub fn kept(ui: &mut Ui, ask: u64) {
     let answered = StoryAnswer::Kept {
         id: ID,
+        version: SAVED,
         remarks: Vec::new(),
         moved: None,
     };

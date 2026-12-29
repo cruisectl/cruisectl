@@ -401,6 +401,25 @@ fn no_private_key_is_told() {
     }
 }
 
+/// Markdown can put one together that its source doesn't show.
+#[test]
+fn a_key_that_only_a_reader_sees_is_withheld() {
+    let dashes = "-----";
+    let plain = format!("{dashes}BEGIN PRIVATE KEY{dashes}");
+    for begin in [
+        plain.replace("PRIVATE KEY", "**PRIVATE KEY**"),
+        plain.replace("E K", "E&#32;K"),
+        plain.replace("E K", "E&#8203; K"),
+        plain.replace("E K", "E&nbsp;K"),
+        plain.replace('-', "\\-"),
+        plain.replace("BEGIN", "END").replace('-', "\\-"),
+    ] {
+        let text = format!("A\n\n{begin}\nabc");
+        let told = super::said(&text, MANY, &nothing_private());
+        assert!(told == Said::Withheld, "{}", begin.len());
+    }
+}
+
 /// Half of one couldn't be known by its looks.
 #[test]
 fn no_half_secret_is_left_where_a_text_is_cut() {
@@ -424,4 +443,14 @@ fn a_home_folder_is_told_without_its_name() {
     ] {
         assert_eq!(shown(text), expected, "{text}");
     }
+}
+
+/// Our own part says that an agent wrote the change.
+#[test]
+fn the_signature_of_an_agent_program_is_left_out() {
+    let signed =
+        "Cards are checked.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)";
+    assert_eq!(shown(signed), "Cards are checked.");
+    let alone = "🤖 Generated with [Claude Code](https://claude.com/claude-code)";
+    assert_eq!(said(alone, MANY), None);
 }

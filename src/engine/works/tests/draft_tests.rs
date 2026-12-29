@@ -278,6 +278,17 @@ async fn the_reason_for_a_weakened_check_tells_nothing_private() {
     assert!(part.contains(left_out), "{part}");
 }
 
+#[tokio::test(start_paused = true)]
+async fn a_private_key_in_a_reason_stays_private() {
+    let (dashes, lines) = ("-----", "a1B2".repeat(16));
+    for name in ["PRIVATE KEY", "**PRIVATE KEY**"] {
+        let key = format!("{dashes}BEGIN {name}{dashes} {lines} {dashes}END {name}{dashes}");
+        let part = part_with(&format!("As in {key}")).await;
+        assert!(!part.contains(&lines), "{part}");
+        assert!(part.contains("Accepted because: `"), "{part}");
+    }
+}
+
 /// Colleagues could think that nobody has looked at it, or that all is fine.
 #[tokio::test(start_paused = true)]
 async fn a_review_that_nobody_could_read_is_not_called_missing() {
@@ -418,7 +429,7 @@ pub(super) fn told_by(stage: &Stage, id: WorkId, kind: Step) -> Vec<Yield> {
 }
 
 pub(super) fn is_noted(done: &Yield, part: &str) -> bool {
-    matches!(done, Yield::Noted(words) if words.contains(part))
+    matches!(done, Yield::Noted(words) | Yield::NotDescribed(Some(words)) if words.contains(part))
 }
 
 /// GitHub can't refuse it, so the user has to hear that a change can be gone.

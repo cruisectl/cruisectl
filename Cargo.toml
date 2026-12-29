@@ -54,6 +54,7 @@ crossterm = { version = "0.29", features = ["use-dev-tty"] }
 cruisectl-weakened = { version = "0.1.0", path = "crates/weakened" }
 directories = "6"
 fastrand.workspace = true
+flate2 = "1"
 futures-util = { version = "0.3", default-features = false }
 icu_normalizer = { version = "2", default-features = false, features = ["compiled_data"] }
 jiff.workspace = true
@@ -90,9 +91,9 @@ zbus-secret-service-keyring-store = { version = "2", features = ["crypto-rust"] 
 zeroize = "1"
 
 [dev-dependencies]
-flate2 = "1"
 insta = { version = "1.49.0", default-features = false }
 portable-pty = "0.9"
+proc-macro2 = { version = "1", default-features = false }
 tokio = { version = "1", features = ["macros", "rt", "test-util"] }
 vt100 = "0.18"
 zbus = { version = "6.9", default-features = false, features = ["p2p", "service"] }

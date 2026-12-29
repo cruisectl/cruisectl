@@ -1,6 +1,9 @@
 //! Reading in what a program wrote: a cursor, a selection and a search in the
 //! text of one moment.
 
+use std::ops::RangeInclusive;
+
+use super::addresses::addresses;
 use super::cells::{cell_at, cells, find, text_between};
 use super::past::{Line, Past};
 use crate::protocol::HISTORY_PAGE;
@@ -55,6 +58,8 @@ pub enum Did {
     Nothing,
 }
 
+/// An address isn't longer than so many lines above and below.
+const MOST_WRAPS: usize = 100;
 const NO_OLDER: &str = "There is no older match.";
 const NO_NEWER: &str = "There is no newer match.";
 const NO_SEARCH: &str = "No search is on.";
@@ -405,18 +410,75 @@ impl Reader {
         missing.into()
     }
 
-    /// The address of the link at a place.
-    pub fn link_at(&self, place: Place) -> Option<&str> {
+    /// The address at a place: behind a link, or in the text itself.
+    pub fn link_at(&self, place: Place) -> Option<String> {
         let line = self.line(place.line)?;
-        let link = cell_at(&line.row, place.column)?.link?;
-        line.address(link)
+        let link = cell_at(&line.row, place.column).and_then(|cell| cell.link);
+        if let Some(address) = link.and_then(|link| line.address(link)) {
+            return Some(address.into());
+        }
+        let mut written = self.addresses_in(place.line).into_iter();
+        let here = written.find(|(places, _)| places.contains(&place));
+        here.map(|(_, address)| address)
     }
 
-    /// The first link of the line, for a cursor beside it.
-    pub fn link_in(&self, line: usize) -> Option<&str> {
-        let line = self.line(line)?;
-        let link = cells(&line.row).find_map(|cell| cell.link)?;
-        line.address(link)
+    /// The first one of the line, for a cursor beside it.
+    pub fn link_in(&self, number: usize) -> Option<String> {
+        let line = self.line(number)?;
+        let link = cells(&line.row).find_map(|cell| Some((cell.column, line.address(cell.link?)?)));
+        let written = self.addresses_in(number).into_iter();
+        let mut written = written.filter(|(places, _)| places.end().line >= number);
+        match (link, written.next()) {
+            (Some((column, _)), Some((places, address)))
+                if *places.start()
+                    < (Place {
+                        line: number,
+                        column,
+                    }) =>
+            {
+                Some(address)
+            }
+            (Some((_, address)), _) => Some(address.into()),
+            (None, written) => written.map(|(_, address)| address),
+        }
+    }
+
+    /// The addresses in the text of this line and of those that it was wrapped into.
+    fn addresses_in(&self, number: usize) -> Vec<(RangeInclusive<Place>, String)> {
+        let goes_on = |number: &usize| self.line(*number).is_some_and(|line| line.row.wraps);
+        let above = (0..number).rev().take_while(goes_on).take(MOST_WRAPS);
+        let below = (number..).take_while(goes_on).take(MOST_WRAPS);
+        let (first, last) = (number - above.count(), number + below.count());
+        let mut text = String::new();
+        // For each byte of the text, the place of its character.
+        let mut places = Vec::new();
+        for number in first..=last {
+            let Some(line) = self.line(number) else {
+                break;
+            };
+            for cell in cells(&line.row) {
+                text.push_str(cell.text);
+                let place = Place {
+                    line: number,
+                    column: cell.column,
+                };
+                places.resize(text.len(), place);
+            }
+            if number < last {
+                text.push_str(&" ".repeat(self.spaces_before_wrap(number)));
+                let place = Place {
+                    line: number,
+                    column: line.row.width(),
+                };
+                places.resize(text.len(), place);
+            }
+        }
+        let found = addresses(&text).into_iter();
+        let with_places = found.map(|(range, address)| {
+            let last = places[range.end - 1];
+            (places[range.start]..=last, address)
+        });
+        with_places.collect()
     }
 }
 

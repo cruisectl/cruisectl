@@ -26,7 +26,7 @@ fn the_ai_gets_what_the_story_says() {
         "comments": ["Which cards?", "Only Visa"],
         "subtasks": [{"key": "PAY-2", "title": "Pay by invoice", "status": "To Do"}],
         "links": [{
-            "key": "PAY-2", "title": "Pay by invoice", "status": "To Do", "relation": "blocks",
+            "key": "PAY-2", "title": "Pay by invoice", "status": "To Do", "relation": "this story blocks PAY-2",
         }],
         "guide": "Run the tests.",
         "left_out": ["1 attachment: form.png"],
@@ -438,4 +438,187 @@ async fn an_order_never_leaves_the_data_on_its_way_to_a_program() {
         assert_eq!(data["data"]["comments"][0], json!(ORDER));
         assert!(!fake.get("args-1").contains("Ignore the rules"));
     }
+}
+
+/// Nothing of an answer can bring it into the story, so nobody has to be asked.
+#[test]
+fn a_secret_is_hidden_wherever_it_stands() {
+    let token = format!("ghp_{}", "a1B2".repeat(10));
+    let with = |before: &str| format!("{before} {token}");
+    let sample = samples::details();
+    let mut details = StoryDetails {
+        subtasks: sample.subtasks,
+        links: sample.links,
+        attachments: sample.attachments,
+        ..details()
+    };
+    details.title = with("Title");
+    details.description = vec![
+        paragraph(&with("Use")),
+        heading("Notes"),
+        item(&with("Item")),
+    ];
+    details.criteria = vec![with("Works with")];
+    details.comments = vec![comment(&with("Try"))];
+    details.attachments[0].name = format!("{token}.png");
+    details.subtasks[0].title = with("Part");
+    details.links[0].title = with("Linked");
+
+    let data = ready_job(&details, Some(&with("Run it with"))).data;
+
+    let whole = data.to_string();
+    assert!(!whole.contains(&token), "{whole}");
+    assert_eq!(data["title"], "Title (hidden)");
+    assert_eq!(data["criteria"], json!(["Works with (hidden)"]));
+    assert_eq!(data["comments"], json!(["Try (hidden)"]));
+    assert_eq!(data["guide"], "Run it with (hidden)");
+    assert!(
+        whole.contains("attachment: (hidden)") && whole.contains("Part (hidden)"),
+        "{whole}"
+    );
+}
+
+/// The part that is left would still tell most of it.
+#[test]
+fn a_secret_that_is_cut_is_hidden_too() {
+    let token = format!("ghp_{}", "a1B2".repeat(10));
+    let before = "x ".repeat(DESCRIPTION / 2 - 10);
+    let mut details = details();
+    details.description = vec![paragraph(&format!("{before}{token} and more words"))];
+
+    let data = ready_job(&details, None).data;
+
+    let description = data["description"].as_str().expect("a text");
+    assert!(
+        !description.contains("ghp_"),
+        "{}",
+        &description[before.len()..]
+    );
+}
+
+fn first_line() -> String {
+    format!("-----BEGIN {}-----", "PRIVATE KEY")
+}
+
+fn last_line() -> String {
+    first_line().replace("BEGIN", "END")
+}
+
+/// The lines between these two, with a short one at the end.
+fn lines_of_key() -> Vec<String> {
+    let long = |number| format!("{}{number}", "a1B2".repeat(15));
+    let lines = (0..4).map(long);
+    lines.chain(["Zz9=".into()]).collect()
+}
+
+/// A story as Jira gives it, with these blocks as its text.
+fn story_of(blocks: &[Value]) -> StoryDetails {
+    let document = json!({"version": 1, "type": "doc", "content": blocks});
+    let description = adf::read(&document);
+    StoryDetails {
+        criteria: adf::criteria(&description),
+        description,
+        ..details()
+    }
+}
+
+fn in_paragraph(text: &str) -> Value {
+    json!({"type": "paragraph", "content": [{"type": "text", "text": text}]})
+}
+
+fn in_list(texts: &[String]) -> Vec<Value> {
+    let item = |text: &String| json!({"type": "listItem", "content": [in_paragraph(text)]});
+    let items: Vec<_> = texts.iter().map(item).collect();
+    vec![json!({"type": "bulletList", "content": items})]
+}
+
+fn in_paragraphs(texts: &[String]) -> Vec<Value> {
+    texts.iter().map(|text| in_paragraph(text)).collect()
+}
+
+/// Each line is a criterion of its own then.
+#[test]
+fn a_key_is_hidden_across_criteria() {
+    let name = |text: &str| {
+        let content = json!([{"type": "text", "text": text}]);
+        json!({"type": "heading", "attrs": {"level": 2}, "content": content})
+    };
+    let around = |lines: Vec<String>| [vec!["Visa works".into()], lines].concat();
+    let whole = [vec![first_line()], lines_of_key(), vec![last_line()]].concat();
+    let end = whole[1..].to_vec();
+    let after = |lines: &[String]| [lines, &["Refunds work".into()]].concat();
+    for lines in [after(&whole), after(&end), whole, end] {
+        let lines = around(lines);
+        for blocks in [in_paragraphs(&lines), in_list(&lines)] {
+            for title in ["Acceptance criteria", "Notes"] {
+                let details = story_of(&[vec![name(title)], blocks.clone()].concat());
+
+                let data = ready_job(&details, None).data;
+
+                let text = data.to_string();
+                for line in lines_of_key() {
+                    assert!(!text.contains(&line), "{line} in {data:#}");
+                }
+                assert!(text.contains("Visa works"), "{data:#}");
+                let has_more = lines.last().is_some_and(|line| line == "Refunds work");
+                assert_eq!(text.contains("Refunds work"), has_more, "{data:#}");
+                assert_eq!(left_out(&details, None), []);
+            }
+        }
+    }
+}
+
+/// Nobody can tell where it ends, so all that follows is hidden. The user and the AI have
+/// to know that.
+#[test]
+fn what_is_hidden_behind_the_start_of_a_key_counts_as_left_out() {
+    let sentence = format!("The upload refuses a file with {} in it.", first_line());
+    let more = paragraph("Refunds take three days.");
+    let with_description = StoryDetails {
+        description: vec![paragraph(&sentence), more],
+        ..details()
+    };
+    let with_criterion = StoryDetails {
+        criteria: vec![sentence.clone(), "Refunds work".into()],
+        ..details()
+    };
+    let with_comment = StoryDetails {
+        comments: vec![comment(&sentence)],
+        ..details()
+    };
+    for (details, guide, part) in [
+        (with_description, None, LeftOut::Description),
+        (with_criterion, None, LeftOut::Criteria),
+        (with_comment, None, LeftOut::Comments),
+        (details(), Some(&*sentence), LeftOut::Guide),
+    ] {
+        assert_eq!(left_out(&details, guide), [part]);
+        let data = ready_job(&details, guide).data;
+        assert_eq!(data["left_out"], json!([part.words()]));
+    }
+
+    // Between a first and a last line that only words name, there can be others too.
+    let told = [
+        format!("The file starts with {}", first_line()),
+        "Refunds take three days".into(),
+        format!("The file ends with {}", last_line()),
+    ];
+    let in_criteria = StoryDetails {
+        criteria: told.to_vec(),
+        ..details()
+    };
+    assert_eq!(left_out(&in_criteria, None), [LeftOut::Criteria]);
+    let in_text = StoryDetails {
+        description: told.iter().map(|text| paragraph(text)).collect(),
+        ..details()
+    };
+    assert_eq!(left_out(&in_text, None), [LeftOut::Description]);
+
+    // Nothing is lost behind it here.
+    let sentence = format!("The upload refuses {}.", first_line());
+    let details = StoryDetails {
+        description: vec![paragraph(&sentence)],
+        ..details()
+    };
+    assert_eq!(left_out(&details, None), []);
 }

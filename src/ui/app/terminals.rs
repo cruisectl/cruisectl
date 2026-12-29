@@ -6,11 +6,12 @@ use jiff::Timestamp;
 use uuid::Uuid;
 
 use super::dialogs::Dialog;
+use super::messages::Messages;
 use super::pane_input::NO_STORY;
-use super::panes::{LIST, Outer};
+use super::panes::{LIST, Outer, Panes};
 use super::way::not_here_yet;
-use super::{App, Effect, Engine, Note, names};
-use crate::domain::{ItemRef, Session, SessionState, newest_sessions};
+use super::{App, Effect, Engine, Note};
+use crate::domain::{ItemRef, Session, newest_sessions};
 use crate::protocol::ToEngine;
 use crate::terminal::{Colors, CursorShape};
 use crate::ui::hits::Spot;
@@ -19,13 +20,7 @@ use crate::ui::pane::Pane;
 use crate::ui::pane::way_out::WayOut;
 use crate::ui::screens::detail::Detail;
 use crate::ui::screens::story_of_session;
-use crate::ui::text::fit;
 use crate::ui::{Cmd, ScreenId};
-
-/// The columns for a name with a number in a title.
-const OWN_NAME: usize = 20;
-/// It has no name before it is in a snapshot.
-pub(super) const NEW_SHELL: &str = "the new shell";
 
 /// `Ctrl+s` is its own key for scrolling, unless the user has changed that.
 const ZELLIJ: &str = "If Zellij keeps Ctrl+s for itself, press F2.";
@@ -107,9 +102,9 @@ impl App {
     pub(super) fn tell_panes(&mut self, now: Timestamp) -> Vec<Effect> {
         let copied = self.panes.to_copy.take().map(Effect::Copy);
         self.panes.settle();
-        self.know_panes();
+        self.panes.know_panes();
         self.panes.fit();
-        self.check_together();
+        self.panes.check_together(&mut self.messages);
         let told = self.tell_engine(now);
         let mut notices = self.panes.terminals().filter_map(Pane::take_notice);
         if let Some(notice) = notices.next() {
@@ -145,16 +140,6 @@ impl App {
         told.into_iter().map(Effect::Send).collect()
     }
 
-    /// With the connection, the engine forgets what this client had open.
-    pub(super) fn lose_panes(&mut self) {
-        self.panes.told_colors = false;
-        self.panes.to_close.clear();
-        self.panes.pasted.forget();
-        self.panes.terminals().for_each(Pane::on_lost);
-        self.panes.lose_starting();
-        self.end_together();
-    }
-
     /// Opens the terminal of a session in the pane with the focus.
     pub(super) fn open_pane(&mut self, session: Uuid, is_typing: bool) {
         self.go_to_agents();
@@ -162,7 +147,7 @@ impl App {
         if let Some(pane) = self.panes.open_mut().filter(|_| is_typing) {
             pane.begin_typing();
         }
-        self.follow_typing();
+        self.panes.follow_typing();
     }
 
     pub(super) fn shows_of(&self, session: Uuid) -> Shows {
@@ -196,7 +181,7 @@ impl App {
         self.last_ask += 1;
         let (ask, size) = (self.last_ask, self.panes.size());
         self.panes.start(ask);
-        self.follow_typing();
+        self.panes.follow_typing();
         self.dispatch(vec![Effect::Send(ToEngine::StartShell {
             ask,
             folder,
@@ -260,7 +245,7 @@ impl App {
         if let Some(pane) = self.panes.open() {
             return pane.session();
         }
-        let has_list = self.detail.is_none() && !self.awaits_story();
+        let has_list = self.detail.is_none() && !self.panes.awaits_story();
         let page = self.pages.get(self.open).filter(|_| has_list);
         page?.screen.session(self.snapshot.as_ref()?)
     }
@@ -293,45 +278,16 @@ impl App {
             }
         }
     }
+}
 
-    /// What the user calls it, and its state.
-    pub(super) fn session_name(&self, id: Uuid) -> Option<(String, &SessionState)> {
-        let snapshot = self.snapshot.as_ref()?;
-        if let Some(agent) = self.agent(id) {
-            let name = names::of_agent(agent, snapshot);
-            return Some((self.names.with_number(id, &name), &agent.state));
-        }
-        let shell = snapshot.shells.iter().find(|shell| shell.id == id)?;
-        let name = names::of_shell(shell);
-        Some((self.names.with_number(id, &name), &shell.state))
-    }
-
-    /// For a title, where a number at the end of a long name would be cut off.
-    pub(super) fn short_name(&self, id: Uuid) -> String {
-        let own = self.own_name(id);
-        match self.names.number(id) {
-            Some(number) => format!("{} {number}", fit(&own, OWN_NAME)),
-            None => own,
-        }
-    }
-
-    /// The name without its number.
-    pub(super) fn own_name(&self, id: Uuid) -> String {
-        let name = self.name_of(id);
-        let number = self.names.number(id).map(|number| format!(" {number}"));
-        let own = number.and_then(|number| name.strip_suffix(&number).map(String::from));
-        own.unwrap_or(name)
-    }
-
-    /// The same, also for a new shell that the snapshot doesn't have yet.
-    pub(super) fn current_name(&self, id: Uuid) -> Option<String> {
-        let named = self.session_name(id).map(|(name, _)| name);
-        named.or_else(|| self.panes.is_new(id).then(|| NEW_SHELL.into()))
-    }
-
-    /// The same, for any session.
-    pub(super) fn name_of(&self, id: Uuid) -> String {
-        let named = self.current_name(id);
-        named.unwrap_or_else(|| "a session".into())
+impl Panes {
+    /// With the connection, the engine forgets what this client had open.
+    pub(super) fn lose(&mut self, messages: &mut Messages) {
+        self.told_colors = false;
+        self.to_close.clear();
+        self.pasted.forget();
+        self.terminals().for_each(Pane::on_lost);
+        self.lose_starting();
+        self.end_together(messages);
     }
 }

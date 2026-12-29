@@ -95,6 +95,9 @@ pub struct Plan {
     pub is_endless: bool,
     /// The main branch merges without a conflict.
     pub merges_cleanly: bool,
+    /// The solution of a conflict has to have this.
+    pub main_wants: Option<String>,
+    pub is_lost_unread: bool,
     /// The conversation is gone when an agent wants to go on with it.
     pub loses_conversation: bool,
     /// The program of the next agent doesn't start, as with a wrong name of a model.
@@ -127,6 +130,8 @@ pub struct Plan {
     pub hides_texts: bool,
     /// How the next looks at these texts end, the last one first.
     pub bad_texts: Vec<PortError>,
+    /// After so many times, GitHub hides them.
+    pub shows_texts: Option<usize>,
     /// GitHub names a pull request, but doesn't show it.
     pub hides_prs: bool,
     /// So many pushes are refused by a hook of the repo.
@@ -171,6 +176,8 @@ pub struct Plan {
     pub blocked: Option<String>,
     /// The settings name no tests.
     pub has_no_tests: bool,
+    /// What the setup of the folder comes to, if the settings name one.
+    pub setup: Option<Result<Readied, Failure>>,
     /// The guide on the main branch.
     pub guide: Guide,
     /// The template of the main branch for pull requests.
@@ -182,6 +189,12 @@ pub struct Plan {
     /// How each look at the repo ends, while the rest arrives.
     pub bad_repo: Option<PortError>,
     pub hides_places: bool,
+    /// Agents put their login into a file.
+    pub agents_leak: bool,
+    /// The login that agents of all works had.
+    pub agents_login: Option<&'static str>,
+    /// Nobody knows that login any more.
+    pub hides_logins: bool,
     /// The settings don't know the repo any more.
     pub lacks_repo: bool,
     /// The first check hasn't ended yet.
@@ -249,12 +262,22 @@ pub struct Truth {
     pub remote: BTreeMap<String, Commit>,
     pub prs: Vec<FakePr>,
     pub attempts: BTreeMap<u64, u32>,
+    /// How often a setup began.
+    pub setups: usize,
+    /// How often the user knew that a setup had undone something.
+    pub told_of_lost: usize,
+    /// What the last setup was told.
+    pub known_secrets: Vec<String>,
     /// What this computer knows of the comments.
     pub answers: HashMap<RemarkId, OwnAnswer>,
     /// How often somebody has looked at the size of a tidy-up.
     pub judged_tidy_ups: usize,
     /// Each change of them that the works have made, in its order.
     pub answered: Vec<(RemarkId, Option<OwnAnswer>)>,
+    /// The comments that the works have read, in their order.
+    pub heard: Vec<(u64, PrId, Talk)>,
+    /// How often somebody has logged in to GitHub. It happens during each look at a talk.
+    pub logins: u64,
     /// The title that each run of the check for titles has seen.
     pub seen_titles: BTreeMap<u64, String>,
     /// What was read of GitHub because it is too long for the facts.

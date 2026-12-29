@@ -3,12 +3,14 @@
 use super::copilot::is_about_copilot;
 use super::files::see_theirs;
 use super::finishing::needs_a_word;
+use super::lost::without_old_yes;
 use super::next::after_that;
 use super::readiness;
+use super::rules::LOST_TRIES;
 use super::turn::Turn;
 use super::{
-    Copilot, Counts, Hold, Need, Next, Open, Order, OrderId, Phase, Rejection, Standstill, Step,
-    StepRecord, Tidying, Tree, WeakId, Why, Wish, Work,
+    Copilot, Counts, GivenBack, Hold, Need, Next, Open, Order, OrderId, Phase, Rejection,
+    Standstill, Step, StepRecord, Tidying, WeakId, Why, Wish, Work,
 };
 use crate::clean::clean;
 
@@ -36,10 +38,15 @@ impl Turn<'_> {
                 self.go_to(start_afresh(work), Step::Readiness)
             }
             Wish::TakeOver => self.take_over(work),
-            Wish::HandBack(tree) => self.take_back(work, tree),
+            Wish::HandBack(back) => self.take_back(work, back),
             Wish::Accept(ids) => self.accept(work, ids),
             Wish::Undo => self.undo(work),
+            Wish::Decide {
+                point: Open::Noted { id, .. },
+                is_wanted,
+            } => self.decide_note(work, *id, *is_wanted),
             Wish::Decide { point, is_wanted } => self.decide(work, point, *is_wanted),
+            Wish::DecideLoss { file, agreed } => self.decide_loss(work, file, agreed.as_ref()),
             Wish::AskCopilot => self.ask_copilot(work),
             Wish::WithoutCopilot => self.without_copilot(work),
             Wish::SendBack(text) => self.send_back(work, text),
@@ -68,7 +75,12 @@ impl Turn<'_> {
             return Next::rest(work);
         }
         let files = work.files.clone().taken();
-        self.stop(Work { files, ..work }, Hold::TakenOver)
+        let work = Work {
+            files,
+            was_taken: true,
+            ..work
+        };
+        self.stop(work, Hold::TakenOver)
     }
 
     fn stop(self, work: Work, hold: Hold) -> Next {
@@ -83,11 +95,19 @@ impl Turn<'_> {
 
     /// Everything is looked at again, whatever was there before: the user may
     /// have changed anything. A step that hasn't ended yet comes first.
-    fn take_back(self, work: Work, tree: &Tree) -> Next {
+    fn take_back(self, work: Work, back: &GivenBack) -> Next {
         if work.hold != Some(Hold::TakenOver) {
             return Next::rest(work);
         }
-        let (work, doubt) = see_theirs(start_afresh(work), tree);
+        let next = match work.phase {
+            // Without the setup, neither an agent nor the tests may begin there. And since no
+            // agent has done anything yet, the story is still to be built.
+            Phase::Doing(Step::Prepare) => Step::Prepare,
+            // A part of it couldn't be read, but its folder is there.
+            Phase::Doing(Step::Folder) if work.base.is_some() => Step::Prepare,
+            _ => Step::Test,
+        };
+        let (work, doubt) = see_theirs(start_afresh(work), back);
         let counts = Counts {
             is_merged: false,
             ..work.counts
@@ -111,7 +131,7 @@ impl Turn<'_> {
             }
             None => work,
         };
-        self.go_to(work, Step::Test)
+        self.go_to(work, next)
     }
 
     fn accept(self, work: Work, ids: &[WeakId]) -> Next {
@@ -171,7 +191,7 @@ impl Turn<'_> {
     }
 
     /// An answer from a window that still shows the time before doesn't count any more.
-    fn look_anew(self, work: Work) -> Next {
+    pub(super) fn look_anew(self, work: Work) -> Next {
         let since = after_that(work.since, self.now);
         let next = self.check(work);
         Next {
@@ -205,21 +225,37 @@ impl Turn<'_> {
             || work.phase == Phase::WithTeam
             || matches!(&work.hold, Some(Hold::Needs(Need::NotFinished { .. })));
         let is_answer = readiness::is_asked(&work);
-        let work = add(work);
+        let without_checks = work.hold == Some(Hold::Needs(Need::ChecksUnread));
+        let work = add(without_old_yes(work));
+        let open = work.open.clone();
+        let work = start_afresh(work);
         let work = Work {
             is_finishing,
             round: 0,
             past: Vec::new(),
-            ..start_afresh(work)
+            // It may look once more at what the merge lacks.
+            open,
+            counts: Counts {
+                lost: 0,
+                ..work.counts
+            },
+            ..work
         };
         match work.step.clone() {
-            // First it has to be clear what this step did.
-            Some(record) if !record.is_left && work.phase == Phase::Doing(record.step) => {
+            // First it has to be clear what this step did. Another plan comes in place of those
+            // two, whatever they did.
+            Some(record)
+                if !record.is_left
+                    && work.phase == Phase::Doing(record.step)
+                    && !matches!(record.step, Step::Agree | Step::Reply) =>
+            {
                 // The fix that goes on is the first of the new rounds.
                 let round = u8::from(record.step == Step::Fix);
                 Self::look(Work { round, ..work }, record)
             }
             _ if is_answer => self.go_to(work, Step::Plan),
+            // Another plan would only lead to the same question.
+            _ if without_checks => self.go_to(work, Step::Build),
             _ if work.pushed.is_some() => self.carry_out_orders(work),
             _ => self.repair(work),
         }
@@ -294,9 +330,9 @@ impl Turn<'_> {
         };
         match hold {
             // These need more than a yes.
-            Hold::TakenOver | Hold::Weakened(_) | Hold::Needs(Need::Disputed(_)) => {
-                Next::rest(work)
-            }
+            Hold::TakenOver
+            | Hold::Weakened(_)
+            | Hold::Needs(Need::Disputed(_) | Need::NotesRefused(_)) => Next::rest(work),
             Hold::AskPush if needs_a_word(&work) => self.ask_to_finish(work),
             Hold::AskPush => self.go_at_once(start_afresh(work), Step::Push),
             Hold::Paused => self.resume(Work { hold: None, ..work }),
@@ -306,6 +342,7 @@ impl Turn<'_> {
                 reviewed: None,
                 ..new_rounds(start_afresh(work))
             }),
+            Hold::Needs(Need::LinesLost { files, .. }) => self.go_on_with_losses(work, &files),
             Hold::Needs(need) => self.answer(start_afresh(work), &need),
         }
     }
@@ -314,6 +351,7 @@ impl Turn<'_> {
     fn answer(self, work: Work, need: &Need) -> Next {
         match need {
             Need::NotReady(_) | Need::NotChecked(_) => self.go_to(work, Step::Plan),
+            Need::ChecksOpen(_) | Need::ChecksUnread => self.go_to(work, Step::Build),
             Need::WorkLimit(_) => {
                 let counts = Counts {
                     more: work.counts.more.saturating_add(1),
@@ -451,7 +489,10 @@ fn is_about_files(hold: &Hold) -> bool {
 
 /// Free of its hold and of the tries before it. Whoever goes on after a question
 /// has read it.
-fn start_afresh(work: Work) -> Work {
+///
+/// What a merge still lacks then, the user can have left out on purpose. So an agent only hears
+/// of it after an order of the user, see [`Turn::begin_with`]. The next commit finds it again.
+pub(super) fn start_afresh(work: Work) -> Work {
     let files = if work.hold.as_ref().is_some_and(is_about_files) {
         work.files.answered()
     } else {
@@ -462,8 +503,11 @@ fn start_afresh(work: Work) -> Work {
         red: 0,
         merges: 0,
         reviews: 0,
+        lost: LOST_TRIES,
         ..work.counts
     };
+    let is_other = |open: &&Open| !matches!(open, Open::Lost(_));
+    let open = work.open.iter().filter(is_other).cloned().collect();
     Work {
         hold: None,
         wait: None,
@@ -471,6 +515,7 @@ fn start_afresh(work: Work) -> Work {
         described: None,
         files,
         counts,
+        open,
         ..work
     }
 }

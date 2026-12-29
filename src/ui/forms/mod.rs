@@ -14,6 +14,7 @@ pub mod posting;
 pub mod review;
 pub mod settle;
 pub mod start;
+pub mod tell_session;
 pub mod text;
 
 use std::fmt::Debug;
@@ -34,8 +35,6 @@ use crate::domain::{
 };
 use crate::protocol::DraftRequest;
 
-/// For what has no form yet.
-pub const NOT_YET: &str = "Not available yet.";
 const NO_DEPLOYMENT: &str = "No deployment waits here. To review the code, go to Changes.";
 const CHOOSE_RUN: &str = "Choose the run in Checks.";
 const WAITS_NO_MORE: &str =
@@ -63,6 +62,8 @@ pub enum FormStep {
     Draft(DraftRequest),
     /// Tell this to a work of an agent. The form closes once the engine has it.
     Tell(Box<WorkRequest>),
+    /// Show the user these notes as one message for a terminal, and ask before it goes there.
+    Give(Box<tell_session::Giving>),
     /// All that was written is among those notes now, so it closes without a question.
     Done,
     /// GitHub has nothing to do, so only the story moves, like on the board.

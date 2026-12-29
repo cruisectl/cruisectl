@@ -140,7 +140,7 @@ fn a_work_that_stands_still_says_which_kind_of_question_it_has() {
         ..held(Hold::Paused)
     };
     let why = why(&with_work(trouble));
-    assert_eq!(texts(&why), ["claude can't go on: \"The disk is full.\""]);
+    assert_eq!(texts(&why), ["claude can't go on: \"The disk is full\""]);
 }
 
 #[test]
@@ -159,7 +159,7 @@ fn a_work_without_a_question_waits_for_something_or_gets_on() {
     };
     let building = Phase::Doing(Step::Build);
     let queued = |place| with(Phase::Queued, None, place);
-    let checks = "claude waits: Waits for the checks to start";
+    let checks = "claude waits: Waits for checks that may still start";
     let cases = [
         (queued(None), 5, "claude waits to begin"),
         (queued(Some(0)), 5, "claude waits to begin"),

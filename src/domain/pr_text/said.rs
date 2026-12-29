@@ -10,8 +10,9 @@ use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 use super::code::{fenced, span};
 use super::confidential::{without_homes, without_secrets, without_tokens};
 use super::part::without_marks;
-use super::private::Private;
+use super::private::{Private, shows_key};
 use super::quiet::quiet;
+use super::signature::without_signatures;
 use crate::clean::clean_lines;
 
 const CUT: &str = "The rest is too long to show here.";
@@ -38,8 +39,14 @@ pub(super) enum Said {
     Withheld,
 }
 
-/// At most `most` characters come back.
+/// Without the lines with which an agent program signs its work. At most `most` characters
+/// come back.
 pub(super) fn said(text: &str, most: usize, private: &Private<'_>) -> Said {
+    said_whole(&without_signatures(text), most, private)
+}
+
+/// The same with these lines.
+pub(super) fn said_whole(text: &str, most: usize, private: &Private<'_>) -> Said {
     let end = text.char_indices().nth(most.saturating_mul(READ));
     let mut writer = Writer::new(private);
     writer.is_cut = end.is_some();
@@ -56,7 +63,7 @@ pub(super) fn said(text: &str, most: usize, private: &Private<'_>) -> Said {
     writer.end_line();
     match writer.written(most) {
         None => Said::Nothing,
-        Some(words) if private.count_in(&words) > 0 => Said::Withheld,
+        Some(words) if private.count_in(&words) > 0 || shows_key(&words) => Said::Withheld,
         Some(words) => Said::Words(words),
     }
 }

@@ -7,6 +7,8 @@
 //! All of it comes from an agent that has read a repo and a story, any of which can tell it what
 //! to say. So it is only shown to the user, and never put into an order for another agent.
 
+mod page;
+mod story;
 #[cfg(test)]
 mod tests;
 
@@ -24,6 +26,9 @@ use super::likeness::{OneOfMany, tidy};
 use super::review::Said;
 use super::{FilePlace, StoryKey};
 use crate::clean::clean;
+
+pub use page::{MOST_SHOWN, NoticedId, NoticedPage, NoticedPutAway, NoticedStoryGap};
+pub use story::{NoticedPart, NoticedStory, named};
 
 /// Of one step. More are only counted.
 pub const MOST_NOTICED: usize = 5;
@@ -309,10 +314,10 @@ pub fn groups(all: &[Noticed]) -> Vec<Vec<&Noticed>> {
     all.sort_by_key(|it| (it.from.at, it.from.step, it.nth));
     let texts: Vec<String> = all.iter().map(|it| tidy(it.what.as_str())).collect();
     let mut groups: Vec<Group> = Vec::new();
-    let mut by_file: HashMap<(&str, &str), usize> = HashMap::new();
+    let mut by_file: HashMap<(&Option<String>, &str, &str), usize> = HashMap::new();
     for (it, text) in all.into_iter().zip(&texts) {
         let place = it.file.place();
-        let file = place.map(|place| (it.from.repo.as_str(), place.path.as_str()));
+        let file = place.map(|place| (&it.from.site, it.from.repo.as_str(), place.path.as_str()));
         let words = OneOfMany::of(text);
         let of_file = file.and_then(|file| by_file.get(&file).copied());
         if let Some(index) = of_file.or_else(|| most_alike(it, &words, &groups)) {
@@ -335,11 +340,16 @@ struct Group<'a, 't> {
     words: OneOfMany<'t>,
 }
 
+/// Two sites can have a repo in common, but a story can only be linked at its own.
+fn is_same_place(a: &Noticed, b: &Noticed) -> bool {
+    (&a.from.site, &a.from.repo) == (&b.from.site, &b.from.repo)
+}
+
 /// The index of the group. Of two that are as much alike, it is the older one.
 fn most_alike(it: &Noticed, words: &OneOfMany, groups: &[Group]) -> Option<usize> {
     let mut best: Option<(usize, f64)> = None;
     for (index, group) in groups.iter().enumerate() {
-        if group.all[0].from.repo == it.from.repo
+        if is_same_place(group.all[0], it)
             && let Some(score) = group.words.likeness(words)
             && best.is_none_or(|(_, best)| score > best)
         {

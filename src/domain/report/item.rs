@@ -117,6 +117,8 @@ pub enum HoursSource {
     Jira,
     /// Entered by the user, and not logged.
     Typed,
+    /// Entered by the user and sent to Jira, whose answer got lost.
+    Unclear,
 }
 
 /// How long an agent ran. This is no time of work.
@@ -149,6 +151,10 @@ pub enum Missing {
     Answers,
     Deployments,
     Hours,
+    /// What finished stories promise.
+    Criteria,
+    /// Whether stories are finished, which only slides need.
+    Finished,
     /// Something in our log, or in a whole repo. Nobody knows what it was.
     Something,
     /// Whether it was the user or an agent. What was done is there.

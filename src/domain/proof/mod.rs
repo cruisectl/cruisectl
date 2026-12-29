@@ -10,7 +10,9 @@
 
 mod changed;
 mod head;
+mod nested;
 mod page;
+mod planned;
 mod ran;
 mod verify;
 
@@ -35,6 +37,7 @@ pub use changed::added_lines;
 pub(crate) use changed::lines_changed;
 pub use head::WantedFiles;
 pub use page::{Opens, ProofFile, ProofPage, SeenDispute, SeenProof};
+pub use planned::{CheckBy, Fit, SeenCheck, SeenWay};
 pub use ran::{CUT, Form, Written, is_duration, split_time, test_results};
 pub use verify::verify;
 
@@ -52,7 +55,7 @@ pub struct CriterionId(pub String);
 pub enum Target {
     Test {
         path: String,
-        /// As in [`HeadTest`].
+        /// As in [`HeadTest`], or with the classes around it.
         name: String,
     },
     /// A line of the file as it is after the change.
@@ -203,6 +206,42 @@ pub struct HeadTests {
     pub unread: Vec<Unread>,
     /// The names that a run can write just like those of another test in these files.
     pub confused: Vec<(String, Confused)>,
+    /// The proposed tests that are named with more than their own name, and are there.
+    pub nested: Vec<Nested>,
+}
+
+/// A test that somebody names with the classes around it, such as `TestMoney.test_adds`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Nested {
+    pub path: String,
+    /// As in the proposal.
+    pub named: String,
+    /// As in [`HeadTest`].
+    pub name: String,
+    pub line: u32,
+}
+
+impl HeadTests {
+    /// The own name of a test, as in [`HeadTest`], if the file has it where the proposal says.
+    /// Else it is the name of the proposal.
+    pub fn own_name<'a>(&'a self, path: &str, named: &'a str) -> &'a str {
+        self.nested_of(path, named).map_or(named, |it| &it.name)
+    }
+
+    /// Where a proposed test begins.
+    pub fn line_of(&self, path: &str, named: &str) -> Option<u32> {
+        let mut found = self.found.iter();
+        let nested = self.nested_of(path, named).map(|it| it.line);
+        nested.or_else(|| {
+            let test = found.find(|test| test.path == path && test.name == named);
+            test.map(|test| test.line)
+        })
+    }
+
+    fn nested_of(&self, path: &str, named: &str) -> Option<&Nested> {
+        let mut nested = self.nested.iter();
+        nested.find(|it| it.path == path && it.named == named)
+    }
 }
 
 /// Why a run doesn't surely mean a test with a name that it writes.

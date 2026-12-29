@@ -5,24 +5,24 @@ expression: ui.text()
  My work 5  Board  Backlog  Pipelines [Agents 1] Log         DEMO   4 days left
 ────────────────────────────────────────────────────────────────────────────────
  Needs you  0
-   Nothing waits for you.
+   No agent waits for you.
 
- Running  ┌ Please confirm ──────────────────────────────────────────┐
-   ●  clau│ Stop claude on PAY-151?                                  │
-          │ Everything that it has started ends as well.             │
- Ended  0 │                                                          │
-   Nothing│ Not committed: 3 changes.                                │
-          │ Not pushed: 2 commits.                                   │
-          │ It also has commits on other branches or in a stash.     │
-          │ This stays in its work folder.                           │
-          │ It has further worktrees or submodules. Nobody has       │
-          │ looked into them, and they only stay if they are in its  │
-          │ work folder.                                             │
-          │                                                          │
-          │ y Yes   n No                                             │
-          └──────────────────────────────────────────────────────────┘
+ Running  1
+   ● claude  PAY-151  Add rate limit  shop/billing-api  running  12m
+━ Please confirm ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ? Stop claude on PAY-151?
+   Everything that it has started ends as well.
 
+   Not committed: 3 changes.
+   Not pushed: 2 commits.
+   It also has commits on other branches or in a stash.
+   This stays in its work folder.
+   It has further worktrees or submodules. Nobody has looked into them, and
+   they only stay if they are in its work folder.
 
+ ❯ No                                                                         n
+   Yes                                                                        y
 
+ Up Down Move   Enter Choose   Esc No
 
                                                                 synced just now

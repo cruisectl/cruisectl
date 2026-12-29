@@ -1,0 +1,28 @@
+---
+source: tests/ui/guide.rs
+expression: "person.frame_with(\"Jira API token\")"
+---
+ cruisectl  Set up                                                  step 1 of 4
+────────────────────────────────────────────────────────────────────────────────
+ Set up
+   ? Jira     you choose now
+   ○ Board    later
+   ○ Repos    later
+   ○ GitHub   later
+
+ Jira API token
+ It goes into the keyring of your system.
+
+ ❯ •••••••••••
+
+   Go on                                                                  Enter
+   Skip this step                                                           Esc
+
+
+
+
+
+
+
+
+ Enter Go on   Esc Skip   Ctrl+c Stop, and go on later

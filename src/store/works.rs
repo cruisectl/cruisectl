@@ -11,13 +11,12 @@ use uuid::Uuid;
 
 use super::{Loaded, Store, StoreError};
 use super::{log, noticed, numbers};
-use crate::agent::PriceBefore;
 use crate::domain::noticed::StepNoticed;
 use crate::domain::numbers::WorkRecord;
 use crate::domain::weakened::{Agreed, SeenChange, WeakId};
 use crate::domain::work::{
-    CheckWord, Conversation, OwnWords, RunNotes, Spent, Step, StepEnd, StepRecord, Work, WorkId,
-    WorkPlace, Yield,
+    CheckWord, Conversation, OwnWords, PriceBefore, RunNotes, Spent, Step, StepEnd, StepRecord,
+    Work, WorkId, WorkPlace, Yield,
 };
 use crate::domain::{
     Fingerprint, JiraAccount, LogEntry, OwnTask, PrId, ReadyRecord, Sha, StoryKey,
@@ -80,6 +79,10 @@ pub struct Beside {
     /// whatever the settings say later.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub only_here: bool,
+    /// Files that are copied into the work folder and may hold secrets, as the user knows.
+    /// Before any other one like that is copied, they are asked.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub known_secrets: Vec<String>,
     /// The logins that it acted for before. What they have sent is its own too.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub earlier: Vec<String>,
@@ -278,6 +281,7 @@ pub struct SavedReady {
 
 impl Store {
     /// Saves the work together with what happened to its steps, or nothing.
+    #[cfg(test)]
     pub fn save_work(&mut self, saved: &SavedWork, lines: &[StepLine]) -> Result<(), StoreError> {
         self.save_work_with(saved, lines, &[], None, &StepNoticed::default())
     }

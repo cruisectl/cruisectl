@@ -33,12 +33,13 @@ struct Reader {
 const LOST_ORDERS: u64 = 1_000;
 
 /// The parts that tell what is only here, or whether a step may still make more.
-const TELL_WHAT_IS_LEFT: [&str; 7] = [
+const TELL_WHAT_IS_LEFT: [&str; 8] = [
     "step",
     "head",
     "pushed",
     "open",
     "carried_out",
+    "refused_notes",
     "files",
     "has_lost",
 ];
@@ -127,6 +128,10 @@ impl Reader {
             begun: self.list_or_none("begun"),
             next_order: self.or("next_order", OrderId(0)),
             rejected: self.list_or_none("rejected"),
+            agreed_losses: self.list_or_none("agreed_losses"),
+            left_out: self.list_or_none("left_out"),
+            refused_notes: self.list_or_none("refused_notes"),
+            done_notes: self.list_or_none("done_notes"),
             past: self.list_or_none("past"),
             reruns: self.list_or_none("reruns"),
             refused: self.list_or_none("refused"),
@@ -136,12 +141,15 @@ impl Reader {
             files: self.or("files", Files::unknown()),
             described: self.or("described", None),
             described_criteria: self.or("described_criteria", None),
+            has_new_words: self.or("has_new_words", false),
             wait: self.or("wait", None),
             waited: self.list_or_none("waited"),
             counts: self.or("counts", Counts::used_up()),
             copilot: self.copilot(),
             tidying: self.tidying(),
             has_lost: self.or("has_lost", false),
+            // An older version didn't save it, and what the user built must not pass for an agent's.
+            was_taken: self.or("was_taken", true),
         };
         let work = with_order_count(with_files(work));
         let unreadable = self.unreadable.into_inner();
@@ -182,7 +190,9 @@ fn with_order_count(work: Work) -> Work {
         return work;
     }
     let known = work.open.iter().chain(&work.carried_out);
-    let highest = known.filter_map(Open::order).max().unwrap_or(OrderId(0));
+    let refused = work.refused_notes.iter().map(|refused| refused.id);
+    let known = known.filter_map(Open::order).chain(refused);
+    let highest = known.max().unwrap_or(OrderId(0));
     let next_order = OrderId(highest.0.saturating_add(LOST_ORDERS));
     Work { next_order, ..work }
 }
@@ -214,7 +224,9 @@ fn safe_phase(work: &Work) -> Phase {
     let is_open = work.pushed.is_some() && work.pr.is_some();
     match work.phase {
         Phase::Doing(_) if work.base.is_none() => Phase::Doing(Step::Folder),
-        Phase::Doing(Step::Folder | Step::Readiness | Step::Plan) => Phase::Doing(Step::Folder),
+        Phase::Doing(
+            Step::Folder | Step::Prepare | Step::Readiness | Step::Plan | Step::Agree | Step::Reply,
+        ) => Phase::Doing(Step::Folder),
         Phase::Doing(_) => Phase::Doing(Step::Test),
         Phase::Checking | Phase::Clean if !is_open => Phase::Doing(Step::Test),
         Phase::Clean => Phase::Checking,

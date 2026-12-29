@@ -1,9 +1,10 @@
-//! Tells the user on the desktop when an agent needs them, when a colleague wants
-//! something or has answered, and when a pipeline failed. Also while no window of cruisectl
-//! is open.
+//! Tells the user on the desktop and in cruisectl when an agent needs them, when a colleague
+//! wants something or has answered, and when a pipeline failed. On the desktop also while no
+//! window of cruisectl is open.
 
 mod desktop;
 mod sound;
+mod windows;
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -16,11 +17,12 @@ use tokio::time::{Instant, sleep_until};
 
 pub use self::desktop::Desktop;
 pub use self::sound::Speaker;
+pub(super) use self::windows::{WindowNews, no_news_yet};
 use super::Engine;
-use crate::config::{Notifications, Play, Sounds};
+use crate::config::{Notifications, Play, Quiet, Sounds};
 use crate::domain::{
-    Call, Caller, CallsNow, Failures, JiraAccount, Kind, Person, Pipeline, Reason, Repo, Sha,
-    Snapshot, calls,
+    Call, Caller, CallsNow, Cause, Failures, JiraAccount, Kind, Person, Pipeline, Reason, Repo,
+    Sha, Snapshot, calls,
 };
 
 /// How long an agent has to need the user before they hear of it. Some states only last
@@ -68,51 +70,22 @@ impl Engine {
     }
 
     async fn notify(&self, messages: Sender<Message>, sounds: UnboundedSender<Play>) {
-        let mut updates = self.subscribe();
-        let mut calls = Calls::new(&updates.borrow_and_update(), Timestamp::now());
-        // Nobody knows before the settings were read once.
-        let mut wanted = (Notifications::all(false), Sounds::default());
-        loop {
-            let next = calls.next();
-            let is_due = next.is_some_and(|due| due <= Instant::now());
-            let room = tokio::select! {
-                // First, so that no message is about an older state.
-                biased;
-                changed = updates.changed() => {
-                    if changed.is_err() {
-                        return;
-                    }
-                    look(&mut calls, &mut updates);
-                    continue;
-                }
-                () = sleep_until(next.unwrap_or_else(Instant::now)), if next.is_some() && !is_due => {
-                    continue;
-                }
-                room = messages.reserve(), if is_due => room,
-            };
-            // Without a reader, nobody wants to know.
-            let Ok(room) = room else {
-                return;
-            };
-            // Not before there is room, because the user can change their mind while the
-            // desktop takes its time.
-            wanted = self.wanted_notifications().await.unwrap_or(wanted);
-            // That can take a while too.
-            if updates.has_changed().is_ok_and(|has_changed| has_changed) {
-                look(&mut calls, &mut updates);
-            }
-            let time = ZonedDateTime::now().time();
-            let is_quiet = wanted.0.quiet.is_some_and(|quiet| quiet.contains(time));
-            let is_no_use =
-                |call: &Call| is_quiet || self.is_seen(call) || !wanted.0.wants(call.why.kind());
-            if let Some(Told { text, kinds }) = calls.take(Instant::now(), is_no_use) {
-                if let Some(sound) = wanted.1.for_all(&kinds) {
+        let mut listener = Listener::new(self);
+        // Without a reader, nobody wants to know.
+        let messages = &messages;
+        let room = || async move { messages.reserve().await.ok() };
+        while let Some(room) = listener.wait(room).await {
+            let is_quiet = |quiet: Quiet| quiet.contains(ZonedDateTime::now().time());
+            let told = listener.take(|wanted| wanted.quiet.is_some_and(is_quiet));
+            if let Some(Told { text, kinds, .. }) = told.await {
+                let wanted = &listener.wanted.1;
+                if let Some(sound) = wanted.for_all(&kinds) {
                     // Without a speaker, the message still counts.
                     let _ = sounds.send(sound);
                 }
                 room.send(Message {
                     text,
-                    has_our_sounds: wanted.1.are_on(),
+                    has_our_sounds: wanted.are_on(),
                 });
             }
         }
@@ -127,9 +100,77 @@ impl Engine {
     }
 }
 
-fn look(calls: &mut Calls, updates: &mut watch::Receiver<Arc<Snapshot>>) {
-    let now: Arc<Snapshot> = updates.borrow_and_update().clone();
-    calls.look(&now, Instant::now(), Timestamp::now());
+/// Hears of all that calls the user from now on. What was so before is no news.
+struct Listener<'a> {
+    engine: &'a Engine,
+    updates: watch::Receiver<Arc<Snapshot>>,
+    calls: Calls,
+    /// What the settings said last.
+    wanted: (Notifications, Sounds),
+}
+
+impl<'a> Listener<'a> {
+    fn new(engine: &'a Engine) -> Self {
+        let mut updates = engine.subscribe();
+        let calls = Calls::new(&updates.borrow_and_update(), Timestamp::now());
+        Self {
+            engine,
+            updates,
+            calls,
+            // Nobody knows before the settings were read once.
+            wanted: (Notifications::all(false), Sounds::default()),
+        }
+    }
+
+    /// Waits until something is due and there is room for it. `None` if nobody wants to know
+    /// any more.
+    async fn wait<R, F>(&mut self, room: impl Fn() -> F) -> Option<R>
+    where
+        F: Future<Output = Option<R>>,
+    {
+        loop {
+            let next = self.calls.next();
+            let is_due = next.is_some_and(|due| due <= Instant::now());
+            tokio::select! {
+                // First, so that no message is about an older state.
+                biased;
+                changed = self.updates.changed() => {
+                    if changed.is_err() {
+                        return None;
+                    }
+                    self.look();
+                }
+                () = sleep_until(next.unwrap_or_else(Instant::now)), if next.is_some() && !is_due => {}
+                room = room(), if is_due => return room,
+            }
+        }
+    }
+
+    /// The next message, unless the settings keep all back now. Call this only when there is
+    /// room, because the user can change their mind while the reader takes its time.
+    async fn take(&mut self, is_kept_back: impl Fn(&Notifications) -> bool) -> Option<Told> {
+        if let Some(wanted) = self.engine.wanted_notifications().await {
+            self.wanted = wanted;
+        }
+        // That can take a while too.
+        if self
+            .updates
+            .has_changed()
+            .is_ok_and(|has_changed| has_changed)
+        {
+            self.look();
+        }
+        let (engine, wanted) = (self.engine, &self.wanted.0);
+        let is_quiet = engine.is_muted() || is_kept_back(wanted);
+        let is_no_use =
+            |call: &Call| is_quiet || engine.is_seen(call) || !wanted.wants(call.why.kind());
+        self.calls.take(Instant::now(), is_no_use)
+    }
+
+    fn look(&mut self) {
+        let now: Arc<Snapshot> = self.updates.borrow_and_update().clone();
+        self.calls.look(&now, Instant::now(), Timestamp::now());
+    }
 }
 
 /// What calls the user, and what of it wasn't told yet.
@@ -164,6 +205,10 @@ struct Known {
 
 struct Told {
     text: String,
+    /// Whose data it is about.
+    account: Option<JiraAccount>,
+    /// `None` if it is about more than one.
+    cause: Option<Cause>,
     /// What is new to the ear. More than the text is about if more is due.
     kinds: Vec<Kind>,
 }
@@ -442,13 +487,17 @@ impl Calls {
             self.told.push((call.from.clone(), call.why, now));
             self.settle(call, News::Told);
         }
-        let first = told.first()?.to_string();
-        let text = if told.len() == 1 {
-            first
-        } else {
-            format!("{count} {who} need you")
+        let (text, cause) = match &told[..] {
+            [] => return None,
+            [call] => (call.to_string(), Some(call.cause())),
+            _ => (format!("{count} {who} need you"), None),
         };
-        Some(Told { text, kinds })
+        Some(Told {
+            text,
+            account: self.account.clone(),
+            cause,
+            kinds,
+        })
     }
 }
 

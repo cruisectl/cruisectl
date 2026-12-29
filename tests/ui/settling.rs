@@ -9,7 +9,8 @@ use cruisectl::domain::review::{
     Said, Weight,
 };
 use cruisectl::domain::weakened::{
-    ChangedLine, ControlFile, Controls, LinePart, WeakChange, WeakId, WeakKind, Weakened,
+    ChangedLine, ControlFile, ControlFileNamer, Controls, LinePart, WeakChange, WeakId, WeakKind,
+    Weakened,
 };
 use cruisectl::domain::work::{
     Answerer, AskedChange, AskedPoint, Dispute, Echo, FindingId, Hold, Need, Open, PersonsAnswer,
@@ -28,7 +29,7 @@ const NEXT: KeyCode = KeyCode::Right;
 const BEFORE: KeyCode = KeyCode::Left;
 const WHY: &str = "Nobody pays in yen";
 
-fn told(minutes: i64, what: UserWish) -> WorkRequest {
+pub fn told(minutes: i64, what: UserWish) -> WorkRequest {
     WorkRequest::Tell {
         work: id(1),
         seen: ago(minutes),
@@ -36,7 +37,7 @@ fn told(minutes: i64, what: UserWish) -> WorkRequest {
     }
 }
 
-fn asking(hold: Hold) -> Snapshot {
+pub fn asking(hold: Hold) -> Snapshot {
     one(|x| {
         x.hold = Some(hold);
         x.since = ago(9);
@@ -81,6 +82,7 @@ pub fn workflow(lines: usize) -> WeakChange {
         files: vec![ControlFile {
             path: ".github/workflows/ci.yml".into(),
             old_path: None,
+            named_by: None,
             words: vec!["This file is new.".into()],
             lines: lines.collect(),
             hidden_old: 0,
@@ -94,7 +96,7 @@ fn weakened(ids: &[&str]) -> Hold {
     Hold::Weakened(ids.iter().map(|id| weak(id)).collect())
 }
 
-fn page(minutes: i64, what: Unsettled) -> WorkPage {
+pub fn page(minutes: i64, what: Unsettled) -> WorkPage {
     WorkPage {
         to_settle: Some(ToSettle {
             since: ago(minutes),
@@ -118,7 +120,7 @@ pub fn weakened_page(all: Vec<WeakChange>) -> Ui {
     settling(asking(Hold::Weakened(ids)), changes(9, all))
 }
 
-fn settling(s: Snapshot, page: WorkPage) -> Ui {
+pub fn settling(s: Snapshot, page: WorkPage) -> Ui {
     let mut ui = open_work(s, page.clone());
     ui.size = (80, 24);
     assert_eq!(asked_for(&ui.keys("a")), []);
@@ -224,7 +226,7 @@ fn an_answer_that_somebody_has_changed_says_so() {
             page(9, Unsettled::Disputed(dispute(vec![asked]))),
         ));
         // Where a line ends doesn't matter here.
-        let text = text.replace('▌', " ");
+        let text = text.replace('❯', " ");
         text.split_whitespace().collect::<Vec<_>>().join(" ")
     };
     let yours = shown("alex", true, Answerer::Writer, "le\u{202e}na");
@@ -326,7 +328,7 @@ fn dispute_page(dispute: Dispute) -> Ui {
 }
 
 /// All that a page says, in one high window and without the borders of the rows.
-fn all_of(mut ui: Ui) -> String {
+pub fn all_of(mut ui: Ui) -> String {
     ui.size = (120, 70);
     ui.text()
 }
@@ -563,6 +565,57 @@ fn what_is_not_shown_is_named() {
     }
 }
 
+/// Nobody can tell whether it is a part of the check, so the page says who names it.
+#[test]
+fn a_file_that_a_check_only_names_says_where() {
+    let named = |namers: Vec<Option<ControlFileNamer>>| {
+        let mut change = workflow(1);
+        let WeakChange::Controls(controls) = &mut change else {
+            panic!("files");
+        };
+        let file = controls.files[0].clone();
+        let files = namers.into_iter().map(|named_by| ControlFile {
+            path: "calc.py".into(),
+            named_by,
+            ..file.clone()
+        });
+        controls.files = files.collect();
+        change
+    };
+    let script = || Some(ControlFileNamer::File(".github/st\u{202e}yle.py".into()));
+    let one = all_of(weakened_page(vec![named(vec![script()])]));
+    for part in [
+        "Changed file in PAY-155",
+        "This file has changed, and a check may use it.",
+        "This file names it, its folder, or a file with the same name:",
+        ".github/st<U+202E>yle.py",
+        "It can be a part of a check, or only what is checked.",
+    ] {
+        assert!(one.contains(part), "{part}\n{one}");
+    }
+    assert!(!one.contains("decides what is checked"), "{one}");
+    let command = Some(ControlFileNamer::TestCommand);
+    let two = all_of(weakened_page(vec![named(vec![script(), command.clone()])]));
+    for part in [
+        "Changed file in PAY-155",
+        "These 2 files have changed, and checks may use them.",
+        "The command for the tests names it, its folder, or a file with the same name.",
+    ] {
+        assert!(two.contains(part), "{part}\n{two}");
+    }
+    assert!(!two.contains("decides what is checked"), "{two}");
+    // One that does decide it is still called so.
+    let mixed = all_of(weakened_page(vec![named(vec![None, command])]));
+    for part in [
+        "Weakened check in PAY-155",
+        "These 2 files have changed. They decide what is checked, or a check may use them.",
+        "This file decides what is checked.",
+        "It can be a part of a check, or only what is checked.",
+    ] {
+        assert_eq!(mixed.matches(part).count(), 1, "{part}\n{mixed}");
+    }
+}
+
 /// An agent wrote the files, and could write a question of ours into them.
 #[test]
 fn texts_of_others_stand_behind_a_bar() {
@@ -667,6 +720,7 @@ fn a_disagreement_shows_what_both_agents_say() {
     dispute.left_out = LeftOut {
         high: 1,
         low: 2,
+        needless: 0,
         checked: 3,
     };
     let text = all_of(settling(s, page(9, Unsettled::Disputed(dispute))));
@@ -834,6 +888,11 @@ fn what_is_special_about_a_point_is_said() {
         not_told.contains("that the pull request doesn't tell"),
         "{not_told}"
     );
+    let not_needed = shown(&|_, finding| finding.about = About::NotNeeded);
+    assert!(
+        not_needed.contains("that the story doesn't need"),
+        "{not_needed}"
+    );
     let unknown = shown(&|_, finding| finding.criterion = Some(CriterionId::of("Old")));
     assert!(unknown.contains("doesn't know which one"), "{unknown}");
     let wanted = shown(&|_, finding| finding.decision = Some(Decision::Wants));
@@ -863,7 +922,7 @@ fn a_disagreement_is_settled_one_point_after_the_other() {
     ui.keys("Later");
     let (_, request) = asked_once(&ui.click("Ctrl+s Send"));
     let leave = Some("Later".into());
-    let point = finding("f1");
+    let point = Box::new(finding("f1"));
     assert_eq!(request, told(9, UserWish::Decide { point, leave }));
 
     let mut ui = dispute_page(dispute(points()));
@@ -871,7 +930,7 @@ fn a_disagreement_is_settled_one_point_after_the_other() {
     assert_eq!(asked_for(&ui.click("x Fix")), []);
     assert!(ui.shows("once all points are decided"), "{}", ui.text());
     let (_, request) = asked_once(&ui.keys("y"));
-    let point = finding("f2");
+    let point = Box::new(finding("f2"));
     assert_eq!(request, told(9, UserWish::Decide { point, leave: None }));
 }
 
@@ -909,7 +968,7 @@ fn a_wrong_description_can_be_left_for_a_reason() {
     let text = all_of(words_page(points()));
     for part in [
         "Wrong title or description 1 of 2 in PAY-155",
-        "No agent can change the title or the description. Correct them on GitHub and go on, or",
+        "No agent settles this for you. Correct the title or the description on GitHub and go",
         "The reviewer (opencode) has found this and calls it important:",
         "│ It tells of no refunds",
         "that the pull request doesn't tell",
@@ -923,7 +982,7 @@ fn a_wrong_description_can_be_left_for_a_reason() {
     ui.keys("Later");
     let (number, request) = asked_once(&ui.ctrl('s'));
     let leave = Some("Later".into());
-    let point = finding("f1");
+    let point = Box::new(finding("f1"));
     assert_eq!(request, told(9, UserWish::Decide { point, leave }));
     ui.app
         .on_message(outcome(number, ActionOutcome::Done(String::new())));
@@ -1323,7 +1382,7 @@ fn how_the_page_looks() {
 }
 
 /// The page of the same question, read once more.
-fn look_again(ui: &mut Ui, seconds: u64, page: WorkPage) {
+pub fn look_again(ui: &mut Ui, seconds: u64, page: WorkPage) {
     let later = now() + Duration::from_secs(seconds);
     let (ask, at) = ui.looks_for(later).expect("a new look at the work");
     let answer = Ok(Box::new(Content::Work(Box::new(page))));
@@ -1566,7 +1625,7 @@ fn the_next_point_comes_after_each_answer() {
         assert!(!ui.shows("another one now"), "{order}\n{}", ui.text());
         ui.keys("x");
         let (number, request) = asked_once(&ui.keys("y"));
-        let point = finding("f2");
+        let point = Box::new(finding("f2"));
         assert_eq!(request, told(9, UserWish::Decide { point, leave: None }));
         ui.app
             .on_message(outcome(number, ActionOutcome::Done(String::new())));

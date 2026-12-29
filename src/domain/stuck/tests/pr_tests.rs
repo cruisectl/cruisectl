@@ -434,7 +434,7 @@ fn a_weakened_check_is_a_reason_until_its_agent_asks_about_it() {
     };
     let one = of_pr(with(vec![flaw("a")]));
     let reason = only(&one);
-    assert_eq!(reason.why.short(), "a check was weakened");
+    assert_eq!(reason.why.short(), "a change may weaken the checks");
     assert_eq!(
         (&reason.turn, &reason.opens),
         (&StuckTurn::You, &StuckPlace::Pr)
@@ -448,7 +448,10 @@ fn a_weakened_check_is_a_reason_until_its_agent_asks_about_it() {
     let id = work.id;
     s.works = Some(vec![work]);
     let known = why(&s);
-    assert_eq!(texts(&known), ["2 checks were weakened", "conflicts"]);
+    assert_eq!(
+        texts(&known),
+        ["2 changes may weaken the checks", "conflicts"]
+    );
     assert_eq!(known.reasons[0].opens, StuckPlace::Work(id));
 
     let holds = crate::domain::samples::holds();
@@ -460,8 +463,8 @@ fn a_weakened_check_is_a_reason_until_its_agent_asks_about_it() {
     assert_eq!(texts(&why(&s)), asked);
     s.works.as_mut().expect("works")[0].trouble = Some("The disk is full.".into());
     let in_trouble = [
-        "claude can't go on: \"The disk is full.\"",
-        "2 checks were weakened",
+        "claude can't go on: \"The disk is full\"",
+        "2 changes may weaken the checks",
         "conflicts",
     ];
     assert_eq!(texts(&why(&s)), in_trouble);

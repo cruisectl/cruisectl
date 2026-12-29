@@ -15,11 +15,15 @@ mod log;
 pub mod looks;
 pub(super) mod new_story;
 pub(super) mod new_there;
+mod noticed;
 mod pipelines;
 pub(super) mod post;
 pub(super) mod prompt;
 pub mod proof;
+mod put_aside;
 pub(in crate::ui) mod queue;
+pub(super) mod report;
+pub(super) mod slides;
 pub(super) mod start_agent;
 mod table;
 pub(in crate::ui) mod words;
@@ -27,7 +31,7 @@ mod work;
 
 pub(super) use agents::story_of_session;
 pub(super) use words::{
-    AGENTS, GITHUB, NO_SPRINTS, is_about_connection, may_not, misses, needs_user, not_connected,
+    GITHUB, NO_SPRINTS, is_about_connection, may_not, misses, needs_user, not_connected,
     not_loaded, notice, session_mark,
 };
 
@@ -43,6 +47,7 @@ use super::app::Effect;
 use super::hits::{Hits, Pane, Spot};
 use super::theme::Theme;
 use super::{Cmd, ScreenId};
+use crate::domain::noticed::{NoticedId, NoticedPutAway};
 use crate::domain::work::WorkId;
 use crate::domain::{Action, Doubt, ItemRef, Snapshot, StoryKey, Subject, WorkList, too_long_ago};
 use looks::Looks;
@@ -71,12 +76,19 @@ impl View<'_> {
     }
 }
 
-/// A sprint or the backlog, where the chosen stories can go.
+/// A column, a sprint or the backlog, where the chosen stories can go.
 pub struct Way {
     /// What a list to choose from says about it.
     pub label: String,
+    /// What the user chooses by. If it changes, the choice is out of date.
     pub name: String,
     pub action: Action,
+}
+
+/// Something that the user can put away, and what the question about it says.
+pub struct PutAway {
+    pub question: Vec<String>,
+    pub what: NoticedPutAway,
 }
 
 /// The part between the first two rows and the message line.
@@ -98,7 +110,7 @@ pub trait Screen {
     fn draw(&self, frame: &mut Frame, area: Rect, view: &View);
 
     /// Runs a command. The app keeps `CommandPrompt`, `Filter`, `Help`, `Show`,
-    /// `Sync`, `Undo`, `Quit`, `Shutdown` and `NotReady` for itself, and `Open`
+    /// `Sync`, `Undo`, `Quit` and `Shutdown` for itself, and `Open`
     /// if [`current`](Self::current) names an item. For a key without a use,
     /// leave [`notice`](words::notice) as the answer.
     fn on_cmd(&mut self, cmd: Cmd, snapshot: &Snapshot) -> Vec<Effect>;
@@ -119,6 +131,11 @@ pub trait Screen {
     /// What `Back` does now, if it doesn't lead back.
     fn name_of_back(&self) -> Option<&'static str> {
         None
+    }
+
+    /// Whether `Back` still has something to do on this screen.
+    fn ends_something(&self) -> bool {
+        self.name_of_back().is_some()
     }
 
     /// Called with every character typed after `/`, and with an empty text to
@@ -168,9 +185,43 @@ pub trait Screen {
         None
     }
 
-    /// The sprints and the backlog, as far as the chosen stories can go there.
-    fn ways(&self, _snapshot: &Snapshot) -> Vec<Way> {
+    /// The places that [`Cmd::Status`] or [`Cmd::ToSprint`] offers, as far as the chosen
+    /// stories can go there.
+    fn ways(&self, _cmd: Cmd, _snapshot: &Snapshot) -> Vec<Way> {
         Vec::new()
+    }
+
+    /// The report of what was done has commands that no other screen knows.
+    fn report(&self) -> Option<&report::ReportScreen> {
+        None
+    }
+
+    fn report_mut(&mut self) -> Option<&mut report::ReportScreen> {
+        None
+    }
+
+    /// So have the slides for a demo.
+    fn slides(&self) -> Option<&slides::SlidesScreen> {
+        None
+    }
+
+    fn slides_mut(&mut self) -> Option<&mut slides::SlidesScreen> {
+        None
+    }
+
+    /// What the cursor is on that [`Cmd::Stop`] can delete for good.
+    fn put_away(&self) -> Option<PutAway> {
+        None
+    }
+
+    /// What agents noticed that the cursor is on, for a new story.
+    fn noticed(&self) -> Vec<NoticedId> {
+        Vec::new()
+    }
+
+    /// What a key does here, if that isn't what it does elsewhere.
+    fn name_of(&self, _cmd: Cmd) -> Option<&'static str> {
+        None
     }
 
     /// For stories that the mouse can drag here.
@@ -213,5 +264,9 @@ pub fn all() -> Vec<Page> {
         Page::new(ScreenId::Agents, "Agents", agents::screen()),
         Page::new(ScreenId::Queue, "Queue", queue::screen()),
         Page::new(ScreenId::Log, "Log", log::screen()),
+        Page::new(ScreenId::Report, "Report", report::screen()),
+        Page::new(ScreenId::Slides, "Slides", slides::screen()),
+        Page::new(ScreenId::Noticed, "Noticed", noticed::screen()),
+        Page::new(ScreenId::PutAside, "Saved work", put_aside::screen()),
     ]
 }

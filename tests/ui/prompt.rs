@@ -63,7 +63,7 @@ fn matching_commands_are_shown_while_typing() {
 #[test]
 fn an_empty_prompt_lists_every_command_in_full() {
     let mut ui = Ui::demo();
-    ui.size = (140, 24);
+    ui.size = (210, 24);
     ui.keys(":");
 
     let line = bottom(&ui);
@@ -123,11 +123,36 @@ fn an_unknown_command_is_explained() {
 }
 
 #[test]
-fn a_command_that_comes_later_says_so() {
+fn a_mistyped_command_only_names_the_closest_one() {
     let mut ui = Ui::demo();
-    ui.command(":report");
 
-    assert_eq!(bottom(&ui), "\":report\" isn't available yet.");
+    assert_eq!(ui.command(":shutdwon"), []);
+    let message = "Unknown command \"shutdwon\". Did you mean \":shutdown\"?";
+    assert_eq!(bottom(&ui), message);
+}
+
+#[test]
+fn a_click_on_the_suggestion_writes_the_command_without_running_it() {
+    let mut ui = Ui::demo();
+    ui.command(":shutdwon");
+
+    assert_eq!(ui.click("Did you mean"), []);
+    assert!(ui.bottom().starts_with(" :shutdown"), "{}", ui.bottom());
+
+    // Who clicked instead of typing the command is asked, as in the help.
+    assert_eq!(ui.key(ENTER), []);
+    assert!(ui.shows("Stop the engine?"), "{}", ui.text());
+}
+
+#[test]
+fn a_click_on_an_unknown_command_opens_the_help() {
+    let mut ui = Ui::demo();
+    let mut keyed = Ui::demo();
+    ui.command(":foo");
+    ui.click("Press ? for help");
+    keyed.keys("?");
+
+    assert_eq!(ui.text(), keyed.text());
 }
 
 #[test]

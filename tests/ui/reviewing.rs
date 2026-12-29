@@ -66,6 +66,7 @@ fn known(id: u128, body: &str) -> LineRemark {
 
 fn draft(lines: Vec<LineRemark>) -> ReviewDraft {
     ReviewDraft {
+        given: Vec::new(),
         pr: pr_id(HERS),
         head: head(),
         verdict: None,
@@ -77,7 +78,7 @@ fn draft(lines: Vec<LineRemark>) -> ReviewDraft {
 }
 
 /// What the form asks the engine about the notes.
-fn asks(effects: &[Effect]) -> (u64, DraftRequest) {
+pub fn asks(effects: &[Effect]) -> (u64, DraftRequest) {
     let mut asked = effects.iter().filter_map(|effect| match effect {
         Effect::Send(ToEngine::Draft { ask, request }) => Some((*ask, request.clone())),
         _ => None,
@@ -87,7 +88,7 @@ fn asks(effects: &[Effect]) -> (u64, DraftRequest) {
 }
 
 /// Answers it. Returns what the app does next.
-fn answers(ui: &mut Ui, ask: u64, draft: Option<ReviewDraft>) -> Vec<Effect> {
+pub fn answers(ui: &mut Ui, ask: u64, draft: Option<ReviewDraft>) -> Vec<Effect> {
     let answer = Ok(draft.map(Box::new));
     ui.app.on_message(ToUi::Draft { ask, answer });
     ui.buffer();
@@ -172,7 +173,7 @@ fn form_with_old(ui: &mut Ui, key: &str, notes: ReviewDraft, change: impl Fn(&mu
 
 fn has_changes(ui: &mut Ui, (ask, at): (u64, Subject), change: impl Fn(&mut Changes)) {
     assert_eq!(at, Subject::Changes(pr_id(HERS)));
-    let content = wait(cruisectl::demo::ports(now()).github.look(&at));
+    let content = look_in_demo(&at);
     let Ok(Content::Changes(mut changes)) = content else {
         panic!("no changes");
     };
@@ -433,7 +434,7 @@ fn without_a_line() -> ReviewDraft {
 
 /// The words of a note in a text.
 fn in_words(body: &str) -> String {
-    format!("{PATH}:{}: {body}", note("").line)
+    format!("`{PATH}:{}`: {body}", note("").line)
 }
 
 /// The engine takes it out of the notes once the text is on disk, and not before.

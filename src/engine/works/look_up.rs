@@ -6,7 +6,9 @@ use super::outside::Failure;
 use super::sent::sought;
 use super::shelf::Hub;
 use crate::clean::clean;
-use crate::domain::work::{Found, Hold, Merged, Phase, Step, StepRecord, WorkPlace, Yield};
+use crate::domain::work::{
+    Found, Hold, LeftOut, Merged, Phase, Step, StepRecord, WorkPlace, Yield,
+};
 use crate::domain::{Pr, PrId, PrState, Sha};
 use crate::ports::{self, Sent};
 use crate::store::{SavedWork, SentDeed};
@@ -100,10 +102,27 @@ impl Look<'_> {
                 // Only another try ends the merge, and it takes the same commit.
                 return Ok(Found::NotDone);
             }
-            Found::Done(Yield::Commit(Some(newest.commit)))
+            Found::Done(self.commit_of(newest.commit))
         } else {
             Found::Unclear
         })
+    }
+
+    /// Nobody knows any more what the merge lacks. So all is named to which the user has said
+    /// yes, also if it was put back meanwhile.
+    fn commit_of(&self, commit: Sha) -> Yield {
+        let agreed = &self.saved.work.agreed_losses;
+        if agreed.is_empty() {
+            return Yield::Commit(Some(commit));
+        }
+        let left_out = agreed.iter().map(|yes| LeftOut {
+            name: yes.file.name.clone(),
+            lines: None,
+        });
+        Yield::CommitWithout {
+            commit,
+            left_out: left_out.collect(),
+        }
     }
 
     async fn for_the_push(&self, place: &WorkPlace) -> Result<Found, Failure> {
@@ -204,7 +223,9 @@ impl Look<'_> {
         match sought(self.hub, self.saved, self.record).await {
             Ok(Some(text)) => match self.seek(&text.asked, text.since).await {
                 // Nobody can have undone what never went out.
-                Found::Done(Yield::Noted(_)) if text.is_unsent => Found::NotDone,
+                Found::Done(Yield::Noted(_) | Yield::NotDescribed(_)) if text.is_unsent => {
+                    Found::NotDone
+                }
                 found => found,
             },
             Ok(None) => Found::NotDone,
@@ -229,7 +250,7 @@ impl Look<'_> {
             // put the old one back. Waiting doesn't change that, and the next text leaves the
             // words of others alone too.
             Ok(ports::Found::Unclear) if self.record.step == Step::Describe => {
-                Found::Done(Yield::Noted(THEIRS.into()))
+                Found::Done(Yield::NotDescribed(Some(THEIRS.into())))
             }
             Ok(ports::Found::Unclear) if self.record.step == Step::Retitle => {
                 Found::Done(Yield::Noted(THEIR_TITLE.into()))

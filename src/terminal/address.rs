@@ -2,9 +2,12 @@
 
 use reqwest::Url;
 
+/// Nobody can judge a longer one in the question before it opens.
+const MAX_ADDRESS: usize = 2 * 1024;
+
 /// The address in the form of a browser, only with ASCII: names of hosts in
-/// other letters start with `xn--`. `None` if it isn't clear or not on the web.
-pub(super) fn web(text: &str) -> Option<String> {
+/// other letters start with `xn--`. `None` if it isn't clear, too long or not on the web.
+pub fn web_address(text: &str) -> Option<String> {
     let (scheme, _) = text.split_once("://")?;
     let to_web = scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https");
     // Some programs take a backslash for a slash and find another host.
@@ -13,7 +16,8 @@ pub(super) fn web(text: &str) -> Option<String> {
         return None;
     }
     let url = Url::parse(text).ok()?;
-    url.has_host().then(|| url.into())
+    let address = url.has_host().then(|| String::from(url));
+    address.filter(|address| address.len() <= MAX_ADDRESS)
 }
 
 /// Where an address of a link really leads, with the port if it is an unusual

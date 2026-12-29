@@ -49,11 +49,16 @@ impl FileChange {
         if hunks.is_empty() {
             return None;
         }
-        if is_generated(&self.path) {
+        if self.is_generated() {
             return Some(Skipped::Generated);
         }
         let lines = self.added.saturating_add(self.removed);
         (lines > MOST_LINES).then_some(Skipped::Large)
+    }
+
+    /// By its name. Nobody wrote it by hand.
+    pub fn is_generated(&self) -> bool {
+        is_generated(&self.path)
     }
 }
 
@@ -73,11 +78,13 @@ mod tests {
         FileChange {
             path: path.into(),
             has_odd_path: false,
+            has_odd_old_path: false,
             old_path: None,
             kind: ChangeKind::Modified,
             added,
             removed,
             body: ChangeBody::Rows(vec![Hunk {
+                named: None,
                 header: "@@ -1 +1 @@".into(),
                 lines: Vec::new(),
             }]),

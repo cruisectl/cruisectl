@@ -29,7 +29,7 @@ fn a_way_can_be_chosen_again() {
 
         assert_eq!(ui.bottom().trim(), BUSY);
         assert!(ui.shows("Which way should PAY-129 go to Done?"));
-        assert!(ui.shows("▌2  Skip the review"), "{}", ui.text());
+        assert!(ui.shows("❯ 2  Skip the review"), "{}", ui.text());
         assert_eq!(ui.key_after(399, ENTER), [], "it was only just there");
         assert_eq!(ui.key(ENTER), moved(Some("32"), &[]));
     }
@@ -51,7 +51,7 @@ fn fields_keep_what_was_filled_in() {
         assert!(ui.shows("Fill in (1 of 2)"), "{}", ui.text());
         assert!(ui.shows("> Paid"), "{}", ui.text());
         assert_eq!(ui.key(ENTER), []);
-        assert!(ui.shows("▌2  B"), "{}", ui.text());
+        assert!(ui.shows("❯ 2  B"), "{}", ui.text());
         assert_eq!(ui.key(ENTER), moved(None, &answers));
     }
 }
@@ -85,7 +85,7 @@ fn an_undo_can_be_skipped_again() {
         assert_eq!(ui.keys("u"), skip);
         ui.app
             .on_message(failed(2, "There is no older change to undo."));
-        assert!(!ui.shows("u Skip"), "{}", ui.text());
+        assert!(!ui.shows("Skip"), "{}", ui.text());
     }
 }
 
@@ -101,7 +101,7 @@ fn the_question_that_is_open_stays_first() {
 
     assert!(ui.shows("Question 2?"), "{}", ui.text());
     ui.key(ESC);
-    assert!(ui.shows("▌1  Approve"), "{}", ui.text());
+    assert!(ui.shows("❯ 1  Approve"), "{}", ui.text());
 }
 
 #[test]

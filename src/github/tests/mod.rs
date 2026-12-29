@@ -35,9 +35,8 @@ use super::fake::{API, Data, Fake, Reply, Seen};
 use super::gh::Gh;
 use super::line::Webs;
 use super::login::{Token, connect_over};
-use crate::engine::log::Hidden;
 use crate::http::web::Web;
-use crate::secrets::Secret;
+use crate::secrets::{Hidden, Secret};
 
 const MINE: &str = "ghp_made-up-by-alex";
 const ALEX: &str = "101";
@@ -53,6 +52,7 @@ fn alex() -> Data {
     Data::default().person(MINE, 101, "alex")
 }
 
+pub(crate) use super::repos::tests::living::Living;
 pub(crate) use super::repos::tests::node;
 
 /// A `gh` that isn't installed. The real one must never run here.

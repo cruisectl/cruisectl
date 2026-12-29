@@ -1,0 +1,28 @@
+---
+source: tests/ui/why.rs
+expression: ui.text()
+---
+[My work 4] Board                                        Sprint 42, 4 days left
+────────────────────────────────────────────────────────────────────────────────
+ PAY-133  Audit log endpoint                                          In Review
+ 1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
+
+ Waiting for
+ You           Merge #83   20h
+
+ Status        In Review
+ Person        Alex (you)
+ Points        5
+ Sprint        Sprint 42
+━ What holds up PAY-133 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+     No reason found, but not everything could be read.
+
+   ~ What agents do by themselves isn't read yet. Wait for it.
+ ❯ ~ Some data is too large to show, so a reason can be missing. Look on GitHu…
+
+     Some data is too large to show, so a reason can be missing. Look on
+     GitHub.
+
+ Up Down Move   Esc Close
+
+                                                                synced just now

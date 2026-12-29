@@ -462,7 +462,7 @@ impl Gathered {
     fn add(&mut self, page: Page, missing: Option<&Missing>) {
         // Nothing else was asked for, so an error without a place counts too.
         let refused = match missing {
-            Some(Missing::Denied(denied)) => &denied[..],
+            Some(Missing::Denied { parts, .. }) => &parts[..],
             _ => &[],
         };
         let is_about = |part: &str| refused.iter().filter(|x| x.path.contains(part)).count();
@@ -472,7 +472,7 @@ impl Gathered {
         let of_issues = is_about(CLOSES);
         self.lacks_suites |= of_suites > 0;
         self.lacks_more |= refused.len() > of_checks + of_suites + of_issues
-            || matches!(missing, Some(Missing::Items));
+            || missing.is_some_and(Missing::lacks_items);
         self.threads.add(page.threads);
         self.comments.add(page.comments);
         self.reviews.add(page.reviews);

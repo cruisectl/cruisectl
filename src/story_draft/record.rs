@@ -10,10 +10,11 @@ use uuid::Uuid;
 
 use super::draft::Draft;
 use super::file::{FileError, open_unlinked};
+use crate::domain::JiraAccount;
 
 /// Raise it whenever [`Draft`] or this file changes. Older versions of
 /// cruisectl then leave the file alone instead of dropping what is new.
-const VERSION: u64 = 3;
+const VERSION: u64 = 5;
 /// In bytes, 4 MB. A draft that can't be read again is not written either.
 pub(super) const LARGEST: u64 = 4 << 20;
 
@@ -30,6 +31,16 @@ pub(super) struct Record {
 #[derive(Deserialize)]
 pub(super) struct Version {
     pub version: u64,
+}
+
+/// The version of a file for this account. Older versions of cruisectl know no account on
+/// GitHub, so such a file has the newest one. They can still read those for Jira.
+pub(super) fn version_for(account: Option<&JiraAccount>, newest: u64, for_jira: u64) -> u64 {
+    if account.is_some_and(JiraAccount::is_on_github) {
+        newest
+    } else {
+        for_jira
+    }
 }
 
 pub(super) enum Unread {

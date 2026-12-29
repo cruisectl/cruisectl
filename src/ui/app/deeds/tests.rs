@@ -14,8 +14,10 @@ mod texts;
 
 use super::*;
 use crate::domain::fixtures::{alex, lena, snapshot};
-use crate::domain::{Errand, Person, Snapshot, Subject, Talk, TextRef};
+use crate::domain::{Action, Choice, Errand, Person, Snapshot, Subject, Talk, TextRef};
 use crate::protocol::ToUi;
+use crate::ui::app::Leaving;
+use crate::ui::app::choices::Choices;
 use crate::ui::forms::probe::{Probe, comment, pr};
 use crate::ui::keymap::KeyMap;
 
@@ -343,6 +345,7 @@ fn an_answer_for_another_look_is_ignored() {
             has_pending_review: false,
             is_cut: false,
             is_refused: false,
+            for_others: Vec::new(),
         })))
     };
 
@@ -437,6 +440,55 @@ fn asks_for_a_word(question: &str) -> Ui {
         word: "production".into(),
     });
     ui
+}
+
+/// Another question comes in front of the open one, and a double `Enter` closes that. The
+/// second press was meant for it too.
+fn is_interrupted(ui: &mut Ui) {
+    let other = Question::leave("Something is on its way.", Leaving::ForGood);
+    ui.app.dialogs.push_front(other.into());
+    ui.shows("Something is on its way.");
+    assert_eq!(ui.key(KeyCode::Enter), []);
+    assert_eq!(ui.app.on_key(KeyCode::Enter.into(), ui.now), []);
+    ui.shows("! That key came too soon. Press Enter again.");
+}
+
+#[test]
+fn a_question_starts_again_once_another_one_was_in_front_of_it() {
+    let mut ui = Ui::sent("Go");
+    ui.answer(ActionOutcome::NeedsConfirmation("Send it?".into()));
+    ui.key(KeyCode::Down);
+    ui.shows("❯ Yes");
+    is_interrupted(&mut ui);
+    ui.shows("Send it?");
+    ui.shows("❯ No");
+}
+
+#[test]
+fn a_choice_waits_again_once_a_question_was_in_front_of_it() {
+    let mut ui = Ui::new();
+    let ways = ["31", "32"].map(|id| Choice {
+        via: id.into(),
+        label: format!("Way {id}"),
+    });
+    let ways = Choices::way(1, Action::SkipUndo, "Which way?", ways.into());
+    ui.app
+        .dialogs
+        .push_front(Dialog::Choices(ways.expect("two ways")));
+    ui.text();
+    ui.key(KeyCode::Down);
+    ui.shows("❯ 1  Way 31");
+    is_interrupted(&mut ui);
+    ui.shows("❯ 1  Way 31");
+}
+
+#[test]
+fn a_word_waits_again_once_a_question_was_in_front_of_it() {
+    let mut ui = asks_for_a_word("Type production to go on.");
+    ui.types("production");
+    is_interrupted(&mut ui);
+    ui.shows("> production");
+    assert_eq!(ui.key(KeyCode::Enter).len(), 1);
 }
 
 /// It would do nothing later either.

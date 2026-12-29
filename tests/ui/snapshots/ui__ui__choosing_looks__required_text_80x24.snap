@@ -6,23 +6,23 @@ expression: ui.text()
 ────────────────────────────────────────────────────────────────────────────────
  [To Do 3]  In Progress 3   In Review 3   Done 1
 
- ▌ ○ PAY-155  Cache customer lookup                                       3 pts
+   ○ PAY-155  Cache customer lookup                                       3 pts
               ready
 
    ! PAY-157  Improve errors                                              5 pts
               unclear
-          ┌ Fill in (1 of 2) ────────────────────────────────────────┐
-   ○ PAY-1│ Jira needs this field: Reason                            │    2 pts
-          │                                                          │
-          │ > Only names changed                                     │
-          │                                                          │
-          │ Enter Go on   Esc Cancel                                 │
-          └──────────────────────────────────────────────────────────┘
+
+   ○ PAY-158  Update API docs                                             2 pts
+              nobody has it
 
 
 
 
+━ Fill in (1 of 2) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ? Jira needs this field: Reason
 
+ > Only names changed
 
+ Enter Go on   Esc Cancel
 
                                                                 synced just now

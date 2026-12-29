@@ -127,7 +127,7 @@ async fn commits_in_a_half_merge_are_kept_and_do_not_come_back() {
             story.git(&["merge-base", "--is-ancestor", &theirs, &kept]);
         }
         let folders = &story.world.folders;
-        assert!(!folders.old_agents().await.expect("old").is_empty());
+        assert!(!folders.old_agents().await.expect("old").entries.is_empty());
         let none = story.try_commit(&ours).await.expect("commit");
         assert_eq!(none.commit, None, "it doesn't come back");
         let main = folders.store().tip("main").await.expect("tip");

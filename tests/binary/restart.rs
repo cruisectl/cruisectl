@@ -28,7 +28,7 @@ fn a_killed_engine_comes_back_with_r() {
     let home = Home::new();
     let mut ui = demo(&home);
     ui.command(":board");
-    ui.wait_for(&["To Do 3", "▌ ○ PAY-155"]);
+    ui.wait_for(&["To Do 3", "❯ ○ PAY-155"]);
     ui.press("L");
     ui.wait_for(&["To Do 2", "In Progress 4", "Moved PAY-155"]);
     // This message goes with the next key and would hide the one about the engine.
@@ -49,7 +49,7 @@ fn a_killed_engine_comes_back_with_r() {
     assert!(!ui.shows("engine"), "{}", ui.text());
     // It takes orders again.
     ui.press("/PAY-155\r");
-    ui.wait_for(&["1 of ", "▌ ○ PAY-155"]);
+    ui.wait_for(&["1 of ", "❯ ○ PAY-155"]);
     ui.press("L");
     ui.wait_for(&["Moved PAY-155 to In Progress."]);
     ui.quit();
@@ -185,7 +185,7 @@ fn an_engine_of_another_version_can_be_replaced() {
     ui.wait_for(&[
         "The engine is version 0.0.9, but this is 0.1.0.",
         "1 session is running and will end.",
-        "y Yes",
+        "Yes",
     ]);
 
     ui.answer("y");
@@ -201,7 +201,7 @@ fn while_the_old_engine_does_not_stop_the_ui_can_be_used_and_closed() {
     let home = Home::new();
     let engine = old_engine(&home.paths(&Profile::demo()), When::Never);
     let mut ui = home.open(&["--demo"]);
-    ui.wait_for(&["y Yes"]);
+    ui.wait_for(&["Yes"]);
     ui.answer("y");
     ui.wait_for(&["Waiting for the engine..."]);
 
@@ -220,13 +220,13 @@ fn an_engine_that_was_kept_can_still_be_replaced() {
     let home = Home::new();
     let engine = old_engine(&home.paths(&Profile::demo()), When::AtOnce);
     let mut ui = home.open(&["--demo"]);
-    ui.wait_for(&["y Yes"]);
+    ui.wait_for(&["Yes"]);
 
     ui.press("n");
     ui.wait_for(&["The engine is another version. Restart it with r, or quit with :q."]);
     assert!(!ui.shows("Loading..."), "{}", ui.text());
     ui.press("r");
-    ui.wait_for(&["y Yes"]);
+    ui.wait_for(&["Yes"]);
     ui.answer("y");
 
     ui.wait_for(&["DEMO", "PAY-155"]);
@@ -239,7 +239,7 @@ fn enter_keeps_an_engine_of_another_version_and_quits() {
     let home = Home::new();
     let engine = old_engine(&home.paths(&Profile::demo()), When::Untold);
     let mut ui = home.open(&["--demo"]);
-    ui.wait_for(&["Enter Keep it and quit"]);
+    ui.wait_for(&["Keep it and quit"]);
     ui.answer("\r");
 
     assert_eq!(ui.ended(), 0);
@@ -252,12 +252,12 @@ fn a_kept_engine_of_a_demo_stops_after_a_question() {
     let home = Home::new();
     let engine = old_engine(&home.paths(&Profile::demo()), When::AtOnce);
     let mut ui = home.open(&["--demo"]);
-    ui.wait_for(&["y Yes"]);
+    ui.wait_for(&["Yes"]);
     ui.press("n");
     ui.wait_for(&["The engine is another version."]);
 
     ui.command(":shutdown");
-    ui.wait_for(&["y Yes"]);
+    ui.wait_for(&["Yes"]);
     ui.answer("y");
 
     ui.wait_for(&["The engine stopped. Press r to restart it."]);

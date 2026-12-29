@@ -15,14 +15,13 @@ use tokio::time::{Instant, sleep};
 use super::budget::{Api, Budget, asked, remaining, unasked};
 use super::error::{Failed, sso, words_of_github};
 use super::shape::shape;
-use crate::engine::log::Hidden;
 use crate::http::address;
 use crate::http::login::Login;
 use crate::http::outdated::Outdated;
 use crate::http::turns::{NoTurn, Turns};
 use crate::http::wait::{Next, next, told};
 use crate::http::web::{Failure, REQUEST_LIMIT, Reply, Web};
-use crate::secrets::Secret;
+use crate::secrets::{Hidden, Secret};
 
 const JSON: HeaderValue = HeaderValue::from_static("application/vnd.github+json");
 const VERSION: HeaderValue = HeaderValue::from_static("2026-03-10");

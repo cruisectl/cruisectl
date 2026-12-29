@@ -187,7 +187,7 @@ async fn a_change_with_a_result_was_made() {
 
         let (data, missing) = answer.expect("it was made").split();
         assert_eq!(data, done);
-        let Some(Missing::Denied(denied)) = missing else {
+        let Some(Missing::Denied { parts: denied, .. }) = missing else {
             panic!("the error got lost: {missing:?}");
         };
         assert_eq!((denied.len(), denied[0].path.as_str()), (1, "other"));

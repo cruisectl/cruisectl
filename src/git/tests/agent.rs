@@ -252,7 +252,7 @@ async fn what_agents_left_behind_is_deleted_after_two_weeks() {
     let agent = world.prepare(&folder).await;
     let commit = world.agent_work(&agent, "round.rs");
     world.prepare(&folder).await;
-    let last = &world.folders.old_agents().await.expect("list")[0];
+    let last = &world.folders.old_agents().await.expect("list").entries[0];
     fs::rename(&last.path, old.join("2000~feat~old")).expect("rename");
     world
         .folders
@@ -358,7 +358,7 @@ async fn commits_of_an_agent_that_nobody_watches_are_not_taken_over() {
     for file in ["round.rs", "later.rs"] {
         assert!(files.contains(&file.to_string()), "{files:?}");
     }
-    let old = folders.old_agents().await.expect("list");
+    let old = folders.old_agents().await.expect("list").entries;
     assert_eq!(old.len(), 1, "nothing is lost");
     folders
         .prepare_agent(&story.folder)
@@ -446,7 +446,7 @@ async fn a_stash_that_could_be_there_is_named_too() {
 async fn assert_stash_is_named(story: &Story) {
     let folders = &story.world.folders;
     let error = folders.tree(&story.folder).await.expect_err("a stash");
-    let old = folders.old_agents().await.expect("list");
+    let old = folders.old_agents().await.expect("list").entries;
     assert_eq!(old.len(), 1, "it is kept");
     let (folder, old) = (story.folder.path().into(), old[0].path.clone());
     assert_eq!(error, GitError::Stash { folder, old });
@@ -464,7 +464,7 @@ async fn folders_that_are_put_aside_right_after_each_other_all_stay() {
         world.folders.put_agent_aside(BRANCH).await.expect("aside");
     }
 
-    let old = world.folders.old_agents().await.expect("list");
+    let old = world.folders.old_agents().await.expect("list").entries;
     let number = |path: &Path| fs::read_to_string(path.join("number")).expect("read");
     let numbers: Vec<_> = old.iter().map(|old| number(&old.path)).collect();
     let newest_first: Vec<_> = (0..100).rev().map(|number| number.to_string()).collect();
@@ -490,7 +490,7 @@ async fn commits_of_the_next_agent_count_again() {
     assert_eq!(story.head(), commit);
 
     // Whoever puts an old one back wants what is in it.
-    let old = folders.old_agents().await.expect("list");
+    let old = folders.old_agents().await.expect("list").entries;
     let old = old.last().expect("the first one");
     folders
         .prepare_unattended(&story.folder)

@@ -1,5 +1,5 @@
-//! What a reviewer gets: a copy of one commit, in which nobody works, and what that commit
-//! has changed.
+//! What the second agent gets: a copy in which nobody works, of one commit or of what the folder
+//! has now, and what that commit has changed.
 
 use super::failure::failed;
 use super::{GitFolders, commit_of, folder_of, inspect, main_of, tree_of};
@@ -10,19 +10,24 @@ use crate::engine::works::{Changed, Failure};
 use crate::git::GitError;
 
 impl GitFolders {
-    pub(super) async fn copy_for_review(
+    /// Without a commit, it is what the folder has now.
+    pub(super) async fn copy_for_reader(
         &self,
         work: &WorkPlace,
-        commit: &Sha,
+        commit: Option<&Sha>,
     ) -> Result<AgentPlace, Failure> {
         let (folders, folder) = self.open(work).await?;
         if !folders.store().has_sandbox() {
             return Err(failed(GitError::NoSandbox));
         }
-        let commit = commit_of(commit)?;
+        let commit = commit.map(commit_of).transpose()?;
         let temps = self.temps.several().await?;
         let [copy, git, temp] = &temps;
-        match folders.copy_commit(&folder, &commit, copy, git).await {
+        let copied = match &commit {
+            Some(commit) => folders.copy_commit(&folder, commit, copy, git).await,
+            None => folders.copy_without_given(&folder, copy, git).await,
+        };
+        match copied {
             // Who only reads runs nothing that needs a server.
             Ok(copied) => Ok(AgentPlace::new(&copied.git, temp.clone())),
             Err(error) => {

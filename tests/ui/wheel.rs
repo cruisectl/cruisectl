@@ -5,7 +5,7 @@ use cruisectl::domain::{Story, StoryKey};
 use cruisectl::protocol::ActionOutcome;
 
 use super::detail_support::show;
-use super::lists::{cursor_row, open};
+use super::lists::{cursor_row, open, without_cursor};
 use super::reading::{reading, whole};
 use super::support::*;
 
@@ -64,7 +64,8 @@ fn a_list_stops_at_both_ends() {
     let mut keyed = open(":backlog", long());
     keyed.keys("G");
     assert_eq!(part(&ui, 2, 19).len(), part(&keyed, 2, 19).len());
-    assert_eq!(ui.lines()[20], keyed.lines()[20], "{end}");
+    let last = |ui: &Ui| without_cursor(&ui.lines()[20]).to_string();
+    assert_eq!(last(&ui), last(&keyed), "{end}");
     for _ in 0..30 {
         ui.mouse(ScrollUp, MIDDLE);
     }
@@ -80,7 +81,7 @@ fn a_text_scrolls_by_three_lines() {
     let without_cursor = |rows: &[String]| -> Vec<String> {
         let clean = rows
             .iter()
-            .map(|row| row.replace('▌', " ").trim_end().to_string());
+            .map(|row| row.replace('❯', " ").trim_end().to_string());
         clean.collect()
     };
     let (before, after) = (without_cursor(&before), without_cursor(&after));
@@ -102,7 +103,7 @@ fn a_column_of_the_board_scrolls_by_a_card() {
     let mut ui = open(":board", data.clone());
     ui.size = (160, 45);
     let (x, _) = ui.place_of("In Progress");
-    let cursor = ui.place_of("▌");
+    let cursor = ui.place_of("❯");
     assert!(
         x > cursor.0,
         "the cursor is in another column\n{}",
@@ -112,7 +113,7 @@ fn a_column_of_the_board_scrolls_by_a_card() {
     ui.mouse(ScrollDown, (x, 20));
 
     assert!(ui.shows("↑ 1 above"), "{}", ui.text());
-    assert_eq!(ui.place_of("▌"), cursor);
+    assert_eq!(ui.place_of("❯"), cursor);
     ui.mouse(ScrollUp, (x, 20));
     assert!(!ui.shows("above"), "{}", ui.text());
 
@@ -122,13 +123,13 @@ fn a_column_of_the_board_scrolls_by_a_card() {
         ui.mouse(ScrollDown, (x, 20));
     }
     assert!(ui.shows("↑ 5 above"), "{}", ui.text());
-    assert!(ui.shows("▌"), "{}", ui.text());
+    assert!(ui.shows("❯"), "{}", ui.text());
     for _ in 0..9 {
         ui.mouse(ScrollUp, (x, 20));
     }
     assert!(!ui.shows("above"), "{}", ui.text());
     show(&mut ui, data);
-    assert!(ui.shows("▌"));
+    assert!(ui.shows("❯"));
 }
 
 #[test]
@@ -148,8 +149,8 @@ fn the_help_and_a_long_question_scroll() {
         ui
     };
     let (mut ui, mut keyed) = (ask(), ask());
-    // Beside it there is nothing to scroll.
-    ui.mouse(ScrollDown, (2, 12));
+    // Above it there is nothing to scroll.
+    ui.mouse(ScrollDown, (2, 1));
     assert!(ui.shows("Line 1."), "{}", ui.text());
     ui.mouse(ScrollDown, MIDDLE);
     keyed.keys("jjj");

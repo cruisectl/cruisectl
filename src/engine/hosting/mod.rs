@@ -2,10 +2,12 @@
 //! shows them and passes on what the user wants.
 
 mod answers;
+mod checks;
 mod criteria;
 mod folders;
 mod live;
 mod logins;
+mod put_back;
 mod real;
 mod requests;
 mod reviewer;
@@ -21,7 +23,9 @@ use tokio::sync::watch;
 use tokio::time::{MissedTickBehavior, interval, sleep};
 use tokio_util::sync::CancellationToken;
 
-use self::live::Live;
+use self::checks::RepoChecks;
+pub(super) use self::folders::AsideFolders;
+use self::live::{Live, SaveSetup};
 pub use self::logins::AgentLogins;
 pub(super) use self::real::settings_in;
 pub(super) use self::requests::folders_of;
@@ -52,10 +56,14 @@ pub struct Host {
     settings: Reader,
     /// Whether works wait for the settings, or may do so.
     has_waiting: AtomicBool,
-    /// Why no story can be handed over at all.
-    closed: Option<&'static str>,
     /// For agents in terminals. Without it, there are none.
     live: Option<Live>,
+    /// Looks what repos lack. Without it, nobody can ask for that.
+    checks: Option<RepoChecks>,
+    /// Writes into the settings what the user says yes to. Without it, that isn't possible.
+    save_setup: Option<SaveSetup>,
+    /// What was put aside. Without it, nothing ever is.
+    aside: Option<Arc<dyn AsideFolders>>,
     ending: CancellationToken,
     /// Whether the logins were looked at since the start.
     is_settled: watch::Sender<bool>,
@@ -71,18 +79,19 @@ impl Host {
             settings: Reader::new(settings),
             // Nobody has looked yet.
             has_waiting: AtomicBool::new(true),
-            closed: None,
             live: None,
+            checks: None,
+            save_setup: None,
+            aside: None,
             ending: CancellationToken::new(),
             is_settled: watch::Sender::new(false),
         }
     }
 
-    /// Takes no story, for this reason.
     #[must_use]
-    pub fn closed(self, why: &'static str) -> Self {
+    fn saving_setups(self, save: SaveSetup) -> Self {
         Self {
-            closed: Some(why),
+            save_setup: Some(save),
             ..self
         }
     }
@@ -94,13 +103,22 @@ impl Host {
             ..self
         }
     }
+
+    #[must_use]
+    pub(super) fn with_aside(self, aside: Arc<dyn AsideFolders>) -> Self {
+        Self {
+            aside: Some(aside),
+            ..self
+        }
+    }
 }
 
 impl Engine {
     /// The place where works are saved.
     pub(super) fn book(&self) -> StoreBook {
         let engine = self.weak();
-        StoreBook::new(self.lock().store.shared()).telling(move |ready, number| {
+        let store = self.lock().store.shared();
+        StoreBook::new(store, self.hidden_in_comments()).telling(move |ready, number| {
             if let Some(engine) = engine.upgrade() {
                 engine.learn_mark(ready, number);
             }
@@ -139,7 +157,12 @@ impl Engine {
     pub(super) async fn close_works(&self) {
         if let Some(host) = self.host() {
             host.ending.cancel();
-            tokio::join!(host.works.close(), host.close_live());
+            let checks = async {
+                if let Some(checks) = &host.checks {
+                    checks.close().await;
+                }
+            };
+            tokio::join!(host.works.close(), host.close_live(), checks);
             self.show_works(&host);
         }
     }

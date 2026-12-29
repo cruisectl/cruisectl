@@ -4,7 +4,8 @@
 use super::{Asked, OpenForm};
 use crate::domain::work::WorkId;
 use crate::domain::{
-    Action, Column, Deed, Pr, PrId, Sha, Snapshot, Story, StoryKey, in_quotes, is_done,
+    Action, Column, Deed, Pr, PrId, Sha, Snapshot, Story, StoryKey, StoryService, in_quotes,
+    is_done,
 };
 use crate::ui::app::questions::{Answer, Question};
 use crate::ui::app::{App, Effect, Engine};
@@ -132,7 +133,7 @@ impl App {
             After::Finish(key) => {
                 let question = merged.and_then(|(pr, _)| finish(&key, &pr, snapshot));
                 if let Some(question) = question {
-                    self.dialogs.push_back(question.into());
+                    self.ask_later(question);
                 }
                 Vec::new()
             }
@@ -205,10 +206,10 @@ fn way(story: &Story, column: &Column) -> String {
 }
 
 /// `None` if the story is done by now or its work goes on, or if nobody knows where it
-/// would go.
+/// would go. Not for issues, since GitHub closes them itself with a merge that names them.
 fn finish(key: &StoryKey, merged: &PrId, s: &Snapshot) -> Option<Question> {
     let story = s.stories.iter().find(|story| story.key == *key)?;
-    if is_done(s, story) || !ends_with(key, merged, s) {
+    if s.service == StoryService::GitHub || is_done(s, story) || !ends_with(key, merged, s) {
         return None;
     }
     let column = s.columns.get(s.done_column()?)?;

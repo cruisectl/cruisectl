@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 use super::form_tests::find;
 use super::*;
 use crate::domain::OwnTaskKind;
+use crate::domain::agreed::Agreed;
 use crate::domain::tidy_up::{NoTidyUp, RefusedTidyUp, TidyChange, TidyTopic};
 use crate::domain::work::TakeLess;
 use crate::engine::works::plan::{Checks, order};
@@ -109,6 +110,40 @@ fn the_task_names_the_topic_of_the_user() {
         assert!(task.title().contains(topic.as_str()));
         let key = OwnTaskKind::TidyUp.key(Uuid::from_u128(1));
         assert_eq!(task.details(&key).criteria.len(), 3);
+    }
+}
+
+/// Its criteria are always the same, and no test can show that it is only one place. The words of
+/// a second agent about that would be a question, and then the work would be dropped.
+#[tokio::test(start_paused = true)]
+async fn nobody_settles_how_to_check_a_tidy_up() {
+    for (kind, readers) in [(OwnTaskKind::TidyUp, 0), (OwnTaskKind::Rule, 1)] {
+        let (stage, team, id) = office(Some(kind), builds()).await;
+        until_opened(&stage, id).await;
+
+        assert_eq!(team.judge_jobs().len(), readers, "{kind:?}");
+        let is_asked = team.jobs()[0].instructions.contains("- `checks`: ");
+        assert_eq!(is_asked, readers == 1, "{kind:?}");
+    }
+}
+
+/// Nobody is ever asked about these checks, so none of them is still open.
+#[tokio::test(start_paused = true)]
+async fn the_proofs_of_a_tidy_up_name_no_open_check() {
+    for (kind, has_open) in [(OwnTaskKind::TidyUp, false), (OwnTaskKind::Rule, true)] {
+        let (stage, _team, id) = office(Some(kind), builds()).await;
+        until_opened(&stage, id).await;
+        let topic = TidyTopic::of(TOPIC).expect("a topic");
+        let task = tidy_up_task(&topic).expect("a task");
+        let criteria = task.details(&stage.work(id).story).criteria;
+        agreed_tests::save(&stage, id, agreed_tests::note_of(&Agreed::of(&criteria)));
+
+        let around = proof_tests::around(&stage, id, Vec::new());
+        let page = proof_tests::page(&stage, id, around).await;
+        let criteria = page.criteria.expect("criteria");
+        assert_eq!(criteria.len(), 3);
+        let checks = criteria.iter().filter(|proof| proof.check.is_some());
+        assert_eq!(checks.count() == 3, has_open, "{kind:?}");
     }
 }
 

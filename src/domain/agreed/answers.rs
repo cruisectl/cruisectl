@@ -19,8 +19,26 @@ use crate::domain::review::{Said, object};
 
 /// What an agent has said about the points that it was asked about. It only counts for those
 /// that are still as they were then.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Answers(pub(super) Vec<Answer>);
+
+impl Answers {
+    /// Whether they are about at least as many points as they leave out. `list` is the one that
+    /// the agent got.
+    pub fn is_half(&self, list: &Agreed, left: Left) -> bool {
+        self.0.len() * 2 >= list.waiting_for(left).len()
+    }
+
+    /// Leaves the rest of what the agent was asked to the user, see [`unanswered`]. `list` is
+    /// the one that the agent got.
+    #[must_use]
+    pub fn with_rest(mut self, list: &Agreed, left: Left) -> Self {
+        let mut rest = unanswered(list, left).0;
+        rest.retain(|answer| self.0.iter().all(|said| said.criterion != answer.criterion));
+        self.0.append(&mut rest);
+        self
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Answer {
@@ -29,7 +47,20 @@ pub(super) struct Answer {
     pub now: State,
 }
 
-/// Why an answer is none. Ask once more, and then the user.
+/// An answer that isn't good for each point. The caller decides whether to ask once more, or to
+/// take what there is and to leave the rest to the user, see [`Answers::with_rest`].
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("{why}")]
+pub struct NotWhole {
+    /// The first thing that is wrong.
+    pub why: NoAnswer,
+    /// The part that is good. Empty if nobody can tell which points the agent means, and if it
+    /// was to make checks of the words of the user: nobody reads these again, so a check at the
+    /// wrong criterion would stay there.
+    pub said: Answers,
+}
+
+/// What is wrong with an answer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum NoAnswer {
     #[error("the agent gave no answer in the form that it was asked for")]
@@ -72,6 +103,29 @@ struct RawReply {
     number: u64,
     check: Option<RawCheck>,
     reason: Option<String>,
+}
+
+/// An entry for the point with this number.
+trait Numbered: DeserializeOwned {
+    fn number(&self) -> u64;
+}
+
+impl Numbered for RawProposal {
+    fn number(&self) -> u64 {
+        self.number
+    }
+}
+
+impl Numbered for RawJudgment {
+    fn number(&self) -> u64 {
+        self.number
+    }
+}
+
+impl Numbered for RawReply {
+    fn number(&self) -> u64 {
+        self.number
+    }
 }
 
 #[derive(Deserialize)]
@@ -136,24 +190,24 @@ fn entries_shape(parts: &Value) -> Value {
 }
 
 /// The checks that the agent that plans proposes. `list` is the one that it got.
-pub fn read_checks(answer: &Value, list: &Agreed) -> Result<Answers, NoAnswer> {
-    let entries: Vec<RawProposal> = entries(answer)?;
-    let entries = entries.into_iter().map(|raw| (raw.number, raw.check));
-    read(entries, list, Left::Check, |_, check| {
-        Ok(State::Proposed(way(&check)?))
+pub fn read_checks(answer: &Value, list: &Agreed) -> Result<Answers, NotWhole> {
+    read(answer, list, Left::Check, |state, raw: RawProposal| {
+        let way = way(&raw.check)?;
+        Ok(match state {
+            State::Told { .. } => State::AsTold(way),
+            _ => State::Proposed(way),
+        })
     })
 }
 
 /// What the reviewer says about them. `list` is the one that it got.
-pub fn read_objections(answer: &Value, list: &Agreed) -> Result<Answers, NoAnswer> {
-    let entries: Vec<RawJudgment> = entries(answer)?;
-    let entries = entries.into_iter().map(|raw| (raw.number, raw.objection));
-    read(entries, list, Left::Reading, |state, objection| {
+pub fn read_objections(answer: &Value, list: &Agreed) -> Result<Answers, NotWhole> {
+    read(answer, list, Left::Reading, |state, raw: RawJudgment| {
         let State::Proposed(way) = state else {
             return Err(NoAnswer::NotAsked);
         };
         let way = way.clone();
-        Ok(match objection {
+        Ok(match raw.objection {
             None => State::Settled(way),
             Some(objection) => {
                 let objection = Said::of(&objection).ok_or(NoAnswer::NoReason)?;
@@ -164,10 +218,8 @@ pub fn read_objections(answer: &Value, list: &Agreed) -> Result<Answers, NoAnswe
 }
 
 /// What the agent that plans says to the objections. `list` is the one that it got.
-pub fn read_replies(answer: &Value, list: &Agreed) -> Result<Answers, NoAnswer> {
-    let entries: Vec<RawReply> = entries(answer)?;
-    let entries = entries.into_iter().map(|raw| (raw.number, raw));
-    read(entries, list, Left::Reply, |state, raw| {
+pub fn read_replies(answer: &Value, list: &Agreed) -> Result<Answers, NotWhole> {
+    read(answer, list, Left::Reply, |state, raw: RawReply| {
         let State::Objected {
             way: old,
             objection,
@@ -196,68 +248,130 @@ pub fn read_replies(answer: &Value, list: &Agreed) -> Result<Answers, NoAnswer> 
 /// Leaves to the user what the agent should have done, if it gave no answer the second time
 /// either. `list` is the one that it got, so what is new since still waits for an agent.
 pub fn unanswered(list: &Agreed, left: Left) -> Answers {
+    each(list, left, |state| match state {
+        State::Open => Some(State::NotProposed),
+        State::Proposed(way) => Some(State::NotRead(way)),
+        State::Objected { way, objection } => Some(disputed(way, objection)),
+        State::Told { way, objection } => Some(match (way, objection) {
+            (Some(way), Some(objection)) => disputed(way, objection),
+            (Some(way), None) => State::NotRead(way),
+            (None, _) => State::NotProposed,
+        }),
+        // Nobody waits for an agent here.
+        _ => None,
+    })
+}
+
+fn disputed(way: Way, objection: Said) -> State {
+    State::Disputed {
+        way,
+        objection,
+        reason: None,
+    }
+}
+
+/// The user has read this list and goes on with the checks of the agent that plans, and
+/// without one where it has none.
+pub fn accepted(list: &Agreed) -> Answers {
+    each(list, Left::Decision, |state| match state {
+        State::NotRead(way) | State::Disputed { way, .. } => Some(State::ByUser(way)),
+        State::NotProposed => Some(State::Without),
+        _ => None,
+    })
+}
+
+/// The user has read this list and says in words what they want.
+pub fn told(list: &Agreed) -> Answers {
+    each(list, Left::Decision, |state| {
+        let (way, objection) = match state {
+            State::NotRead(way) => (Some(way), None),
+            State::Disputed { way, objection, .. } => (Some(way), Some(objection)),
+            _ => (None, None),
+        };
+        Some(State::Told { way, objection })
+    })
+}
+
+/// What becomes of each point that this is left for. `None` changes nothing.
+fn each(list: &Agreed, left: Left, next: impl Fn(State) -> Option<State>) -> Answers {
     let points = list.waiting_for(left).into_iter();
     let answers = points.filter_map(|(_, point)| {
-        let was = point.state.clone();
-        let now = match was.clone() {
-            State::Open => State::NotProposed,
-            State::Proposed(way) => State::NotRead(way),
-            State::Objected { way, objection } => State::Disputed {
-                way,
-                objection,
-                reason: None,
-            },
-            // Nobody waits for an agent here.
-            _ => return None,
-        };
-        let criterion = point.id();
         Some(Answer {
-            criterion,
-            was,
-            now,
+            criterion: point.id(),
+            was: point.state.clone(),
+            now: next(point.state.clone())?,
         })
     });
     Answers(answers.collect())
 }
 
-/// The entries, if there is an object wherever one belongs. A list would be read as its parts
-/// in their order.
-fn entries<T: DeserializeOwned>(answer: &Value) -> Result<Vec<T>, NoAnswer> {
-    let is_object = |entry: &Value| {
-        let check = entry.get("check");
-        entry.is_object() && check.is_none_or(|check| check.is_object() || check.is_null())
-    };
-    let entries = answer.as_array().ok_or(NoAnswer::Form)?;
-    if !entries.iter().all(is_object) {
-        return Err(NoAnswer::Form);
-    }
-    Vec::deserialize(answer).map_err(|_| NoAnswer::Form)
-}
-
 /// Finds the point of each entry. There has to be exactly one for each that this is left for.
-fn read<T>(
-    entries: impl Iterator<Item = (u64, T)>,
+fn read<T: Numbered>(
+    answer: &Value,
     list: &Agreed,
     left: Left,
     next: impl Fn(&State, T) -> Result<State, NoAnswer>,
-) -> Result<Answers, NoAnswer> {
+) -> Result<Answers, NotWhole> {
+    let nothing = |why| {
+        let said = Answers::default();
+        NotWhole { why, said }
+    };
     let asked: BTreeMap<u64, &Point> = list.waiting_for(left).into_iter().collect();
+    let mut points = asked.values();
+    let has_words = points.any(|point| matches!(point.state, State::Told { .. }));
+    let entries = answer.as_array().ok_or_else(|| nothing(NoAnswer::Form))?;
+    let mut named: BTreeMap<u64, usize> = BTreeMap::new();
+    for number in entries.iter().filter_map(|entry| entry["number"].as_u64()) {
+        *named.entry(number).or_default() += 1;
+    }
+    // The agent can have counted in another way, and each number can be wrong then.
+    if named.keys().any(|number| !asked.contains_key(number)) {
+        return Err(nothing(NoAnswer::NotAsked));
+    }
+    let mut wrong = None;
     let mut answers = BTreeMap::new();
-    for (number, entry) in entries {
-        let point = asked.get(&number).ok_or(NoAnswer::NotAsked)?;
-        let answer = Answer {
-            criterion: point.id(),
-            was: point.state.clone(),
-            now: next(&point.state, entry)?,
-        };
-        if answers.insert(number, answer).is_some() {
-            return Err(NoAnswer::Twice);
+    for entry in entries {
+        let read = entry_of::<T>(entry).and_then(|raw| {
+            let number = raw.number();
+            let point = asked.get(&number).ok_or(NoAnswer::NotAsked)?;
+            if named.get(&number).is_some_and(|times| *times > 1) {
+                return Err(NoAnswer::Twice);
+            }
+            let answer = Answer {
+                criterion: point.id(),
+                was: point.state.clone(),
+                now: next(&point.state, raw)?,
+            };
+            Ok((number, answer))
+        });
+        match read {
+            Ok((number, answer)) => {
+                answers.insert(number, answer);
+            }
+            Err(why) => wrong = wrong.or(Some(why)),
         }
     }
     if answers.len() < asked.len() {
-        return Err(NoAnswer::LeftOut);
+        wrong = wrong.or(Some(NoAnswer::LeftOut));
     }
-    Ok(Answers(answers.into_values().collect()))
+    let said = Answers(answers.into_values().collect());
+    match wrong {
+        None => Ok(said),
+        Some(why) if has_words => Err(nothing(why)),
+        Some(why) => Err(NotWhole { why, said }),
+    }
+}
+
+/// An entry, if there is an object wherever one belongs. A list would be read as its parts in
+/// their order.
+fn entry_of<T: DeserializeOwned>(entry: &Value) -> Result<T, NoAnswer> {
+    let check = entry.get("check");
+    let is_object =
+        entry.is_object() && check.is_none_or(|check| check.is_object() || check.is_null());
+    if !is_object {
+        return Err(NoAnswer::Form);
+    }
+    T::deserialize(entry).map_err(|_| NoAnswer::Form)
 }
 
 fn way(raw: &RawCheck) -> Result<Way, NoAnswer> {

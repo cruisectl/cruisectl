@@ -54,18 +54,31 @@ pub(super) const ABOUT: About = About {
     usual_place: None,
     if_outdated: UPDATE,
     version,
-    writer: |host, choice| Ok(Arc::new(OpenCode::new(host, choice)?)),
+    writer: Some(|host, choice| Ok(Arc::new(OpenCode::new(host, choice)?))),
 };
 const FALLBACK: &str = "Falling back to default agent";
 /// Version 1 finds no settings of the user in there. The login is not in this
 /// folder.
-const NO_SETTINGS_OF_1: (&str, &str, RunFile) = ("XDG_CONFIG_HOME", "config", RunFile::EmptyFolder);
+///
+/// It gets a package for plugins from npm, more than 100 MB in newer versions, for each folder
+/// with settings that it can write to. It has no setting against that.
+const NO_SETTINGS_OF_1: (&str, &str, RunFile) = (
+    "XDG_CONFIG_HOME",
+    "config",
+    RunFile::ClosedFolder("opencode"),
+);
+/// Otherwise `~/.opencode` would be another such folder. Only `OpenCode` itself reads this
+/// variable, so what else needs the user's home still finds it.
+const NO_HOME_OF_1: (&str, &str, RunFile) = ("OPENCODE_TEST_HOME", "home", RunFile::EmptyFolder);
 /// The same for version 2.
 const NO_SETTINGS_OF_2: (&str, &str, RunFile) =
     ("OPENCODE_CONFIG_DIR", "settings", RunFile::EmptyFolder);
-/// Before it, `{env:NAME}` and `{file:NAME}` stayed as they are in the settings
-/// that we hand over, so it would have used them as the key.
-const FIRST_OF_1: Version = Version(1, 2, 7);
+/// Without it, `OpenCode` asks a server for a new list of the models of all services at almost
+/// every start.
+const NO_NEW_LIST: &str = "OPENCODE_DISABLE_MODELS_FETCH";
+/// The first that waits for its own output. Those before it end when the model is done, often
+/// without having printed its answer, and call that a success.
+const FIRST_OF_1: Version = Version(1, 17, 0);
 /// Before it, `websearch.use` was not a policy, and so ignored. `tool.use` and
 /// `mcp.use` are older.
 const FIRST_OF_2: Version = Version(2, 2, 6);
@@ -90,7 +103,8 @@ pub(super) fn release(output: &Output) -> Result<Release, AiError> {
     match version {
         Some(version @ Version(1, ..)) if version >= FIRST_OF_1 => Ok(Release::One),
         Some(version @ Version(2, ..)) if version >= FIRST_OF_2 => Ok(Release::Two),
-        Some(Version(1 | 2, ..)) => Err(refuse("Update it and try again.")),
+        Some(Version(1, ..)) => Err(refuse("Update it to 1.17.0 or newer and try again.")),
+        Some(Version(2, ..)) => Err(refuse("Update it to 2.2.6 or newer and try again.")),
         _ => Err(refuse("cruisectl knows OpenCode 1 and 2.")),
     }
 }
@@ -158,16 +172,18 @@ impl OpenCode {
             Release::Two => of_version_2(&self.provider),
         };
         let form = all.first().map_or(Form::One, |(form, _)| *form);
-        let is_here = self
-            .wanted_in(&found)?
-            .is_some_and(|wanted| wanted.is_here());
+        let wanted = self.wanted_in(&found)?;
         let Found {
             release,
             mut provider,
             ..
         } = found;
-        if is_here {
-            provider.wait_for_first_word(&self.provider, form);
+        if let Some(Wanted {
+            model,
+            server: Server::Here(port),
+        }) = wanted
+        {
+            provider.describe_ollama((&self.provider, &model), port, form);
         }
         if let Value::Object(ours) = ours {
             provider.settings.extend(ours);
@@ -323,6 +339,9 @@ impl Writer for OpenCode {
         let wanted = self.wanted(answers)?;
         if wanted.is_some_and(|wanted| wanted.is_here()) {
             launch.variables.extend(self.environment.no_proxy_here());
+        } else {
+            // It might not know a new model of a service otherwise.
+            launch.variables.retain(|(name, _)| *name != NO_NEW_LIST);
         }
         Ok(launch)
     }
@@ -430,18 +449,20 @@ fn launch(release: Release, settings: &Value) -> Launch {
         Release::One => launch.run_files.extend([
             ("OPENCODE_DB", "opencode.db", RunFile::New),
             NO_SETTINGS_OF_1,
+            NO_HOME_OF_1,
         ]),
         Release::Two => launch.run_files.push(NO_SETTINGS_OF_2),
     }
     launch
 }
 
-/// Leaves out what folders and Claude Code add.
+/// Leaves out what folders and Claude Code add, and doesn't ask a server for anything.
 fn alone() -> Vec<(&'static str, OsString)> {
     let names = [
         "OPENCODE_DISABLE_PROJECT_CONFIG",
         "OPENCODE_DISABLE_CLAUDE_CODE",
         "OPENCODE_DISABLE_AUTOUPDATE",
+        NO_NEW_LIST,
     ];
     names.map(|name| (name, "1".into())).to_vec()
 }

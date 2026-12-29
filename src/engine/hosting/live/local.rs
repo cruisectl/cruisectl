@@ -56,16 +56,17 @@ pub(super) async fn add_local_notes(agents: &Arc<dyn LiveAgents>, offer: &mut Ag
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use async_trait::async_trait;
 
     use super::*;
     use crate::agent::AgentPlace;
     use crate::agent::live::{LiveJob, NotOpened, Opened};
+    use crate::ai::Program;
     use crate::ai::local::LocalModel;
     use crate::domain::{AgentKind, AgentRepo, Alone, Reviewer, StoryKey};
 
-    struct Nothing;
+    pub struct Nothing;
 
     #[async_trait]
     impl LiveAgents for Nothing {
@@ -76,11 +77,14 @@ mod tests {
         async fn look_for_model(&self, name: &str) -> Result<LocalModel, LocalError> {
             Err(LocalError::Missing(name.into()))
         }
+
+        fn needs(&self, _: Program, _: Option<&str>) -> Option<String> {
+            None
+        }
     }
 
     /// The reviewer gets the code too, and each way to work can have a model of its own.
-    #[tokio::test]
-    async fn every_model_that_the_user_can_choose_is_looked_at_once() {
+    pub fn offer_with_three_models() -> AgentOffer {
         let model = |name: &str| Some(format!("ollama/{name}"));
         let agent = AgentKind {
             id: "opencode".into(),
@@ -100,11 +104,14 @@ mod tests {
             name: "shop/pay".into(),
             branch: Ok("feat/pay".into()),
             agents: vec![agent],
+            passed_over: None,
             has_tests: true,
             asks_copilot: false,
             prepare: crate::domain::Preparing::default(),
+            has_servers: true,
+            idea: None,
         };
-        let mut offer = AgentOffer {
+        AgentOffer {
             story: StoryKey("PAY-1".into()),
             title: String::new(),
             repos: vec![repo.clone(), repo],
@@ -112,7 +119,13 @@ mod tests {
             task: String::new(),
             by_itself: None,
             local: Vec::new(),
-        };
+            notes: Vec::new(),
+        }
+    }
+
+    #[tokio::test]
+    async fn every_model_that_the_user_can_choose_is_looked_at_once() {
+        let mut offer = offer_with_three_models();
         let agents: Arc<dyn LiveAgents> = Arc::new(Nothing);
 
         add_local_notes(&agents, &mut offer).await;

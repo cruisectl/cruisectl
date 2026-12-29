@@ -5,9 +5,9 @@ use std::time::Duration;
 
 use uuid::Uuid;
 
-use super::local::add_local_notes;
 use super::offer::{agent_now, program};
-use super::prepare::agreed;
+use super::prepare::{Refused, agreed, in_one};
+use super::suggest::SAVED;
 use super::{Claim, Live};
 use crate::agent::AgentPlace;
 use crate::agent::live::{Brief, LiveJob, LiveLogin, NotOpened};
@@ -15,7 +15,7 @@ use crate::agent::quiet_here;
 use crate::ai::Choice;
 use crate::config::Prepare;
 use crate::domain::work::{Conversation, Work, WorkId, WorkPlace};
-use crate::domain::{AgentAnswer, AgentKind, AgentStart, JiraAccount};
+use crate::domain::{AgentAnswer, AgentKind, AgentStart, JiraAccount, SetupAnswer};
 use crate::engine::Engine;
 use crate::engine::hosting::Host;
 use crate::engine::hosting::folders::{AgreedSetup, NotOpen, Opening, repo_in, tools_of};
@@ -49,6 +49,8 @@ pub(super) struct Ready {
     pub fresh: Option<String>,
     /// What may happen in the folder before.
     pub agreed: AgreedSetup,
+    /// What the user said to the setup that the repo suggests.
+    pub answer: Option<SetupAnswer>,
 }
 
 /// An agent that runs, and what the engine needs to look after it.
@@ -83,7 +85,7 @@ impl Engine {
         }
         let known = agent.zip(program(&start.agent));
         let Some((agent, program)) = known.filter(|_| shown.is_as_seen(&start)) else {
-            add_local_notes(&live.agents, &mut shown).await;
+            self.add_notes(host, live, &mut shown).await;
             return Ok(AgentAnswer::Changed(Box::new(shown)));
         };
         let conversation = Conversation {
@@ -122,6 +124,7 @@ impl Engine {
             resumes: None,
             fresh: start.fresh,
             agreed: agreed(start.prepare),
+            answer: start.setup,
         };
         let answer = self.launch(host, live, account, ready, screen).await;
         drop(token);
@@ -145,6 +148,7 @@ impl Engine {
             resumes,
             fresh,
             agreed,
+            answer,
         } = ready;
         let conversation = job.conversation.id;
         let continues = job.continues_after_limit;
@@ -164,17 +168,17 @@ impl Engine {
             None => OTHER_SETTINGS,
             Some(_) => OTHER_MEANWHILE,
         };
-        let limit = Duration::from_secs(u64::from(agreed.prepare.minutes) * 60);
-        claim.sets_up(agreed.prepare.setup.as_ref().map(|_| limit));
         let notes = std::mem::take(&mut opening.notes);
-        let prepared = live.prepare(host, &work, &agreed, notes, changed).await;
-        claim.sets_up(None);
+        let wanted = (&agreed, answer.as_ref());
+        let prepared = self.prepare_live(host, live, (&work, &claim), wanted, notes, changed);
+        let (is_saved, prepared) = prepared.await;
+        let saved = is_saved.then(|| SAVED.to_string());
         let has_lost;
         (opening.notes, has_lost) = match prepared {
             Ok(notes) => notes,
             Err(refused) => {
                 live.folders.leave(&opening.place).await;
-                return refused.answer(resumes.is_none());
+                return refused.with(saved).answer(resumes.is_none());
             }
         };
         let runs = Runs::Agent {
@@ -218,6 +222,7 @@ impl Engine {
             Ok(started) => started,
             Err(why) => {
                 live.folders.leave(&opening.place).await;
+                opening.notes.extend(saved);
                 return Ok(not_started(why, opening.notes));
             }
         };
@@ -231,6 +236,29 @@ impl Engine {
         };
         self.look_after(live, started);
         Ok(AgentAnswer::Started(session))
+    }
+
+    /// Saves what the user said to the setup, and does what the folder needs. Returns whether
+    /// the settings have the setup of the repo now, and all that [`Live::prepare`] does.
+    async fn prepare_live(
+        &self,
+        host: &Host,
+        live: &Live,
+        (work, claim): (&WorkPlace, &Claim),
+        (agreed, answer): (&AgreedSetup, Option<&SetupAnswer>),
+        notes: Vec<String>,
+        changed: &str,
+    ) -> (bool, Result<(Vec<String>, bool), Refused>) {
+        let of = (&*work.repo, &work.story);
+        let is_saved = match self.take_setup_answer(host, of, answer).await {
+            Ok(is_saved) => is_saved,
+            Err(why) => return (false, Err(Refused::Else(in_one(None, why, notes)))),
+        };
+        let limit = Duration::from_secs(u64::from(agreed.prepare.minutes) * 60);
+        claim.sets_up(agreed.prepare.setup.as_ref().map(|_| limit));
+        let prepared = live.prepare(host, work, agreed, notes, changed).await;
+        claim.sets_up(None);
+        (is_saved, prepared)
     }
 
     /// Whether the user still wants this agent to see the code of the repo, with all that it was
@@ -282,15 +310,23 @@ impl Engine {
     /// Whether an agent that works by itself has this branch, or the story in the same repo:
     /// in a public one, its branch can have another name.
     async fn has_work_for(&self, host: &Host, place: &WorkPlace) -> Result<bool, String> {
+        let has_work = self.has_work(host, |work| is_in_the_way(work, place));
+        has_work.await.ok_or_else(|| NO_WORKS.into())
+    }
+
+    /// Whether there is such a work. `None` if nobody knows.
+    pub(in crate::engine::hosting) async fn has_work(
+        &self,
+        host: &Host,
+        is_it: impl Fn(&Work) -> bool,
+    ) -> Option<bool> {
         if host.works.is_loaded() {
             let works = host.works.states();
-            let mut works = works.iter().map(|state| &state.saved.work);
-            return Ok(works.any(|work| is_in_the_way(work, place)));
+            return Some(works.iter().any(|state| is_it(&state.saved.work)));
         }
         // They go on as soon as the engine has loaded them.
-        let works = self.book().works().await.map_err(|_| NO_WORKS)?;
-        let mut works = works.items.iter().map(|saved| &saved.work);
-        Ok(works.any(|work| is_in_the_way(work, place)))
+        let works = self.book().works().await.ok()?;
+        Some(works.items.iter().any(|saved| is_it(&saved.work)))
     }
 }
 

@@ -47,6 +47,7 @@ fn note(id: u128, body: &str) -> LineRemark {
 
 fn draft(lines: Vec<LineRemark>, lost: Vec<LineRemark>) -> ReviewDraft {
     ReviewDraft {
+        given: Vec::new(),
         pr: pr_id(NUMBER),
         head: head(),
         verdict: None,
@@ -82,6 +83,7 @@ fn sent(effects: &[Effect]) -> UserWish {
 
 fn as_sent(note: LineRemark, commit: Option<Sha>, may_not_fit: bool) -> Noted {
     Noted {
+        is_wanted: false,
         note,
         commit,
         may_not_fit,
@@ -206,14 +208,17 @@ fn new_changes() -> Changes {
         old: None,
         new: Some(new),
         text: text.into(),
+        named: None,
     };
     let hunk = Hunk {
+        named: None,
         header: "@@".into(),
         lines: vec![row(40, "fn pay() {"), row(41, "let x1 = pay();")],
     };
     let file = FileChange {
         path: PATH.into(),
         has_odd_path: false,
+        has_odd_old_path: false,
         old_path: None,
         kind: ChangeKind::Modified,
         added: 2,
@@ -415,7 +420,7 @@ fn what_is_pasted_or_clicked_goes_into_the_text() {
 #[test]
 fn only_one_place_has_the_keys() {
     let mut ui = form(Some(notes_of(2)));
-    let marked = |ui: &Ui| ui.lines().iter().any(|line| line.contains("▌[x]"));
+    let marked = |ui: &Ui| ui.lines().iter().any(|line| line.contains("❯[x]"));
     assert!(!marked(&ui), "{}", ui.text());
     shows(&ui, &["Tab Notes", "Ctrl+e Editor"]);
     assert!(is_in_text(&ui));

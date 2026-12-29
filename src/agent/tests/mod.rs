@@ -4,6 +4,7 @@
 mod agents;
 mod codex;
 mod company;
+mod gemini;
 mod home;
 mod leftover;
 mod limits;
@@ -12,6 +13,7 @@ mod login;
 mod open_code;
 mod planted;
 mod renewal;
+mod results;
 mod run;
 mod test_run;
 
@@ -138,6 +140,17 @@ pub(crate) fn with_login(data: &Path, env: Vec<(String, String)>) -> Runner {
     runner
 }
 
+/// For tests of others: this work had an agent of this program with this login.
+pub(crate) fn noted(data: &Path, program: &str, work: &str, value: &str) {
+    let folder = data
+        .join("agent-homes")
+        .join(program)
+        .join("works")
+        .join(work);
+    let line = LoginValues::of(value).lines_beside(&LoginValues::default());
+    write(&folder.join("had-logins"), &line);
+}
+
 impl Stage {
     fn new() -> Self {
         let fake = Fake::new();
@@ -196,10 +209,8 @@ impl Stage {
 
     /// Whether a result of this work may not be shown.
     fn holds(&self, work: WorkId, text: &str) -> bool {
-        let found = self
-            .runner
-            .holds_login(crate::ai::Program::Claude, false, &work, &[text], &[]);
-        found.expect("can be read")
+        let logins = self.runner.logins_of(&work).expect("can be read");
+        logins.are_in(text.as_bytes())
     }
 
     fn login_folder(&self) -> PathBuf {

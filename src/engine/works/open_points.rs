@@ -158,8 +158,15 @@ impl Words {
     }
 
     pub(super) async fn talk(&self, pr: &PrId) -> Result<Talk, PortError> {
+        // From before the look, so that nothing of an old login counts as one of the next.
+        let login = self.answers.login();
         match self.github.look(&Subject::Talk(pr.clone())).await? {
-            Content::Talk(talk) => Ok(talk),
+            Content::Talk(talk) => {
+                if let Some(login) = login {
+                    self.answers.heard(login, pr, &talk);
+                }
+                Ok(talk)
+            }
             _ => Err(something_else()),
         }
     }

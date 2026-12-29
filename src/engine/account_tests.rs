@@ -8,10 +8,10 @@ use tempfile::TempDir;
 use tokio::time::Instant;
 
 use super::*;
+use crate::blocking::tests::{HANGS, hang, slow_down};
 use crate::cli::Service;
 use crate::domain::{IssueId, Spot, StatusId, StoryKey};
 use crate::engine::Engine;
-use crate::engine::blocking::tests::{HANGS, hang, slow_down};
 use crate::engine::settings_file::SOON;
 use crate::jira::fake::data::Data;
 use crate::jira::fake::{Fake, Reply, SITE, Seen};
@@ -115,6 +115,7 @@ impl World {
                 Ok(Web::to_fake(&fake))
             }),
             hidden: self.hidden.clone(),
+            github: None,
         })
     }
 
@@ -421,6 +422,17 @@ async fn a_whole_story_is_read_with_the_same_login() {
 
     let page = format!("https://example.atlassian.net/browse/{key}");
     assert_eq!((details.url, world.logins()), (page, 1));
+}
+
+#[tokio::test]
+async fn stories_are_linked_with_the_same_login() {
+    let world = World::new();
+    let account = world.account();
+    let key = stories(&account).await.expect("should read").remove(0);
+
+    let linked = account.relate(&IssueId("10002".into()), &key).await;
+
+    assert_eq!((linked, world.logins()), (Ok(()), 1));
 }
 
 #[tokio::test]

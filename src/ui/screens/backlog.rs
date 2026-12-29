@@ -12,7 +12,7 @@ use ratatui::layout::Rect;
 use super::dragging::{Drags, Held};
 use super::list::ListState;
 use super::table::{Column, Table};
-use super::words::{NO_SPRINTS, before_jira, denied, not_connected, notice};
+use super::words::{NO_SPRINTS, before_jira, denied, no_stories, notice};
 use super::{Screen, View, Way};
 use crate::domain::{
     Action, BoardKind, ItemRef, ON_BOARD, Right, Snapshot, Sprint, StoryKey, is_done,
@@ -23,8 +23,9 @@ use crate::ui::hits::{Pane, Spot};
 use dragging::Shown;
 use rows::{cells, groups, section_of};
 
-const COLUMNS: [Column; 5] = [
-    Column::Left,
+const COLUMNS: [Column; 6] = [
+    Column::Sign,
+    Column::Name,
     Column::Title,
     Column::Left,
     Column::Left,
@@ -85,7 +86,7 @@ impl Screen for Backlog {
     fn draw(&self, frame: &mut Frame, area: Rect, view: &View) {
         let s = view.snapshot;
         self.settle(s);
-        let empty = not_connected(s, "Jira");
+        let empty = no_stories(s);
         let empty = empty.unwrap_or_else(|| before_jira(s).unwrap_or(NO_STORIES).into());
         let table = Table {
             list: &self.list,
@@ -161,7 +162,7 @@ impl Screen for Backlog {
         let has_story = self.list.current().is_some();
         let changes = [Cmd::ToggleSprint, Cmd::RankDown, Cmd::RankUp].into_iter();
         let changes = changes.filter(|cmd| self.plan(*cmd, snapshot).is_some());
-        let to_sprint = (!self.ways(snapshot).is_empty()).then_some(Cmd::ToSprint);
+        let to_sprint = (!self.ways(Cmd::ToSprint, snapshot).is_empty()).then_some(Cmd::ToSprint);
         let select = (has_story && takes_several(snapshot)).then_some(Cmd::Select);
         let edit = has_story.then_some(Cmd::Edit);
         let sprints = snapshot.can_change_sprints().then_some(Cmd::Sprints);
@@ -191,7 +192,10 @@ impl Screen for Backlog {
         self.list.current().map(ItemRef::Story)
     }
 
-    fn ways(&self, snapshot: &Snapshot) -> Vec<Way> {
+    fn ways(&self, cmd: Cmd, snapshot: &Snapshot) -> Vec<Way> {
+        if cmd != Cmd::ToSprint {
+            return Vec::new();
+        }
         self.update(snapshot);
         self.ways_out(snapshot)
     }
@@ -202,8 +206,8 @@ impl Screen for Backlog {
 
     fn says_not_connected(&self, snapshot: &Snapshot) -> bool {
         self.update(snapshot);
-        let is_empty = !self.list.is_filtered() && self.list.current().is_none();
-        is_empty && not_connected(snapshot, "Jira").is_some()
+        self.list
+            .says_not_connected(snapshot, snapshot.service.name())
     }
 
     fn take_notice(&mut self) -> Option<String> {
@@ -350,7 +354,7 @@ impl Backlog {
             Cmd::ToSprint => return Some(NO_SPRINTS.into()),
             _ => return notice(cmd, self.list.is_filtered()),
         };
-        self.refused(cmd, s).or_else(|| Some(text.into()))
+        self.refused(cmd, s).or_else(|| Some(s.service.says(text)))
     }
 }
 

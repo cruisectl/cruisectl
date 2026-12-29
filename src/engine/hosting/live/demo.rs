@@ -19,7 +19,8 @@ use crate::store::Program as Runs;
 use crate::terminal::{Colors, Size};
 
 const ONLY_LIVE: &str = "In the demo, no agent works by itself.";
-const NO_CONVERSATION: &str = "In the demo, no agent goes on with a conversation.";
+const NO_CONVERSATION: &str = "In the demo, no agent goes on with a conversation. Start a new \
+                               one for the story instead.";
 /// Long enough to see that it starts.
 const TIME: Duration = Duration::from_millis(800);
 
@@ -65,9 +66,12 @@ impl Engine {
             branch: branch(&name),
             name,
             agents: vec![claude.clone()],
+            passed_over: None,
             has_tests: false,
             asks_copilot: false,
             prepare: Preparing::default(),
+            has_servers: false,
+            idea: None,
         };
         let names: Vec<_> = {
             let snapshot = self.updates().borrow();

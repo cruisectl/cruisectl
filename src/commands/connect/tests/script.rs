@@ -92,7 +92,8 @@ impl Talk for Script {
 
     fn choose(&mut self, what: &str, options: &[String]) -> Result<usize, SetupError> {
         self.step(format!("{what}: {}", options.join(", ")))?;
-        Ok(options.len() - 1)
+        let jira = options.iter().position(|option| option == "Connect Jira");
+        Ok(jira.unwrap_or(options.len() - 1))
     }
 
     fn tick(

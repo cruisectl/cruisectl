@@ -243,6 +243,9 @@ impl Turn<'_> {
             next
         } else if work.pushed.is_some() && work.reviewed != work.pushed {
             self.go_to(work, Step::AskCopilot)
+        } else if !work.refused_notes.is_empty() {
+            // Before GitHub has its say, since the user may want another round.
+            self.ask_about_notes(work)
         } else {
             Next::rest(self.wait(work, Why::ChecksStarting))
         }
@@ -278,7 +281,11 @@ impl Turn<'_> {
     pub fn repair(self, work: Work) -> Next {
         let step = match work.phase {
             _ if work.pushed.is_some() => Step::Fix,
-            Phase::Doing(step @ (Step::Folder | Step::Readiness | Step::Plan)) => step,
+            Phase::Doing(step @ (Step::Folder | Step::Prepare | Step::Readiness | Step::Plan)) => {
+                step
+            }
+            // Whoever reads or defends the checks can't change the plan.
+            Phase::Doing(Step::Agree | Step::Reply) => Step::Plan,
             _ => Step::Build,
         };
         self.go_to(work, step)

@@ -9,7 +9,7 @@ use super::super::{Context, name_of, say};
 use super::{MOST_TRIES, Stop};
 use crate::cli::Service;
 use crate::config::JiraConfig;
-use crate::config::setup::SetupError;
+use crate::config::setup::{AboutQuestion, SetupError, Wait, wait_for};
 use crate::secrets::jira::{JiraToken, token_for};
 use crate::secrets::{Reading, Secret, SecretError, from_env, or_variable, variable, within};
 
@@ -18,6 +18,10 @@ pub(super) const NONE_YET: &str = "There is no token for your Jira account yet."
 const NEEDS_PIPE: &str = "--token-stdin needs a pipe, such as from a password manager. \
     To type the token, leave it out.";
 const TOO_LONG: &str = "The first line of the input is too long for a token.";
+const JIRA_TOKEN: &str = "Create one at \
+    https://id.atlassian.com/manage-profile/security/api-tokens and paste it here. It is tested \
+    first, and then kept in the keyring of your system, never in a file.";
+pub(super) const TYPE_IT: &str = "Please type or paste the token.";
 /// Far more than any token has, in bytes.
 const LONGEST_LINE: usize = 64 * 1024;
 
@@ -42,6 +46,18 @@ pub(super) fn look(
     let reading = Reading::start(context.store.clone(), Service::Jira);
     let stored = runtime.block_on(reading.answer());
     token_for(jira, stored, context.env)
+}
+
+/// The same between two questions, where the user can stop waiting.
+pub(super) fn look_or_stop(
+    context: &mut Context,
+    runtime: &Runtime,
+    jira: &JiraConfig,
+) -> Result<Result<JiraToken, SecretError>, SetupError> {
+    let reading = Reading::start(context.store.clone(), Service::Jira);
+    let answer = reading.answer();
+    let stored = context.talk(|talk| wait_for(talk, runtime, Wait::Keyring, answer))?;
+    Ok(token_for(jira, stored, context.env))
 }
 
 /// The token that was found, if the setup may use it, and otherwise why not.
@@ -117,11 +133,26 @@ fn cannot_read(error: &io::Error) -> String {
     format!("Could not read the token: {}. Try again.", error.kind())
 }
 
-/// Asks for a token without showing it. `None` if nothing was typed.
 fn typed(context: &mut Context, service: Service) -> Result<Option<Secret>, Stop> {
+    let about = match service {
+        Service::Jira => JIRA_TOKEN,
+        // Only lines of text ask for it here, and they leave this out.
+        Service::Github => "",
+    };
+    ask(context, service, about).map_err(no_answer)
+}
+
+/// Asks for a token without showing it. `None` if nothing was typed.
+pub(super) fn ask(
+    context: &mut Context,
+    service: Service,
+    about: &str,
+) -> Result<Option<Secret>, SetupError> {
     let question = format!("{} API token", name_of(service));
-    let typed = context.talk(|talk| talk.secret(&question));
-    typed.map_err(no_answer)
+    context.talk(|talk| {
+        talk.explain(AboutQuestion::meaning(about));
+        talk.secret(&question)
+    })
 }
 
 /// Asks for the token for Jira until there is one, but not forever.
@@ -132,7 +163,7 @@ pub(super) fn insist(context: &mut Context) -> Result<Token, Stop> {
             return Ok(Token { secret, source });
         }
         if tries < MOST_TRIES {
-            say(context, "Please type or paste the token.")?;
+            say(context, TYPE_IT)?;
         }
     }
     Err(Stop::Failed(NONE.to_string()))

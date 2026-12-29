@@ -16,7 +16,7 @@ use super::staged::LeftBehind;
 use super::stand_in::StandIn;
 use super::state::check_idle;
 use super::transfer::pack_with;
-use super::tree::{Tree, tip_of, tree_of};
+use super::tree::{Purpose, Tree, tip_of, tree_of};
 use super::work_folder::{WorkFolder, WorkFolders};
 
 /// What [`WorkFolders::copy`] has made.
@@ -51,6 +51,27 @@ impl WorkFolders {
         let place = CopyPlace { folder, to, git };
         self.write_copy(&own, &tip, files.tree, objects, place)
             .await
+    }
+
+    /// The same for somebody who may not read the files that Git ignores and that were given to
+    /// this folder. Fails if a copy of one is in the files or the commits.
+    pub async fn copy_without_given(
+        &self,
+        folder: &WorkFolder,
+        to: &Path,
+        git: &Path,
+    ) -> Result<Copied, GitError> {
+        make_ready(to, git).await?;
+        let _lock = self.enter(folder).await?;
+        check_idle(&folder.data()).await?;
+        // Git can only compare the new files with ours if it keeps them, as for a commit.
+        let (own, files) = self.look_for(&Purpose::Commit, folder).await?;
+        let tip = tip_of(&own, folder).await?;
+        self.refuse_copies_in(&own, folder, &tip, None, &files.tree)
+            .await?;
+        self.refuse_copies_up_to(&own, folder, &tip).await?;
+        let place = CopyPlace { folder, to, git };
+        self.write_copy(&own, &tip, files.tree, None, place).await
     }
 
     /// Writes exactly the files of this commit, whatever is in the work folder now. All
@@ -130,7 +151,7 @@ impl WorkFolders {
 }
 
 /// With the objects that no commit has yet.
-fn see(call: Call, objects: Option<&Path>) -> Call {
+pub(super) fn see(call: Call, objects: Option<&Path>) -> Call {
     match objects {
         Some(objects) => call.with("GIT_OBJECT_DIRECTORY", objects),
         None => call,

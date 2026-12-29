@@ -23,13 +23,13 @@ use crate::ports::GitHubActivity;
 const PRS_PER_PAGE: usize = 10;
 const MOST_PRS: usize = 100;
 /// Of commits, merges and deployments.
-const PER_PAGE: usize = 50;
-const MOST: usize = 500;
-const TOO_MANY: &str = "There are more than cruisectl reads, so the oldest are missing.";
+pub(super) const PER_PAGE: usize = 50;
+pub(super) const MOST: usize = 500;
+pub(super) const TOO_MANY: &str = "There are more than cruisectl reads, so the oldest are missing.";
 pub(super) const LEFT_OUT: &str = "GitHub left out a part of its answer.";
 
 /// How GitHub takes a time. It knows no parts of a second.
-const TIME: &str = "%Y-%m-%dT%H:%M:%SZ";
+pub(super) const TIME: &str = "%Y-%m-%dT%H:%M:%SZ";
 
 const DONE_IN_PRS: &str = concat!(
     "query DoneInPrs(
@@ -372,19 +372,16 @@ impl<'a> Repo<'a> {
     }
 
     fn note_missing(&mut self, missing: Option<&Missing>, kinds: fn(&str) -> &'static [Lacks]) {
-        match missing {
-            None => {}
-            Some(Missing::Items) => {
-                let why = Failed::Sso { link: None };
-                note(&mut self.unread, Lacks::Something, self.id, &why);
-            }
-            Some(Missing::Denied(all)) => {
-                // What a pull request closes says nothing about what was done.
-                let is_issue = |denied: &&Denied| denied.path.contains(CLOSES);
-                for denied in all.iter().filter(|denied| !is_issue(denied)) {
-                    for what in kinds(&denied.path) {
-                        note(&mut self.unread, *what, self.id, &denied.why);
-                    }
+        if missing.is_some_and(Missing::lacks_items) {
+            let why = Failed::Sso { link: None };
+            note(&mut self.unread, Lacks::Something, self.id, &why);
+        }
+        if let Some(Missing::Denied { parts, .. }) = missing {
+            // What a pull request closes says nothing about what was done.
+            let is_issue = |denied: &&Denied| denied.path.contains(CLOSES);
+            for denied in parts.iter().filter(|denied| !is_issue(denied)) {
+                for what in kinds(&denied.path) {
+                    note(&mut self.unread, *what, self.id, &denied.why);
                 }
             }
         }
@@ -515,7 +512,7 @@ fn more<T>(list: &Gather<T>, is_old: impl Fn(&T) -> bool) -> More {
     }
 }
 
-fn cursor<T>(list: &Gather<T>) -> Option<String> {
+pub(super) fn cursor<T>(list: &Gather<T>) -> Option<String> {
     match list.next() {
         Next::Page(after) => after,
         Next::End => None,
@@ -523,7 +520,7 @@ fn cursor<T>(list: &Gather<T>) -> Option<String> {
 }
 
 /// Why GitHub doesn't give the repo at all.
-fn refusal(missing: Option<&Missing>) -> Failed {
+pub(super) fn refusal(missing: Option<&Missing>) -> Failed {
     let why = denied(missing, "repository");
     let why = why.first().map(|denied| denied.why.clone());
     why.unwrap_or_else(unreadable)

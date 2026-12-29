@@ -2,6 +2,7 @@
 
 use super::answer_tests::asks_for_words;
 use super::support::*;
+use crate::domain::agreed::{Agreed, Left, unanswered};
 use crate::domain::fixtures::pr_id;
 use crate::domain::work::*;
 use crate::domain::{Gap, Readiness, ReadyAnswer, RemarkId, Sha, samples};
@@ -24,10 +25,14 @@ fn a_question_about_an_unknown_price_says_so() {
     assert_eq!(question(Step::Build, false), text);
     let limited = text.replace("to try again", "when you can use it again");
     assert_eq!(question(Step::Build, true), limited);
-    assert!(
-        question(Step::Review, false)
-            .ends_with("another \"reviewer\" for this repo in your settings.")
-    );
+    for (step, is_named) in [
+        (Step::Review, true),
+        (Step::Agree, true),
+        (Step::Reply, false),
+    ] {
+        let other = "another \"reviewer\" for this repo in your settings.";
+        assert_eq!(question(step, false).ends_with(other), is_named);
+    }
 }
 
 fn questions() -> Vec<(Need, &'static str)> {
@@ -132,6 +137,13 @@ fn questions() -> Vec<(Need, &'static str)> {
     ]
 }
 
+fn open_checks(criteria: &[&str]) -> Agreed {
+    let criteria: Vec<String> = criteria.iter().map(ToString::to_string).collect();
+    let list = Agreed::of(&criteria);
+    let none = unanswered(&list, Left::Check);
+    list.with(&none)
+}
+
 fn questions_about_the_story() -> Vec<(Need, &'static str)> {
     let unclear = |questions: &[&str]| {
         Need::NotReady(ReadyAnswer {
@@ -159,6 +171,21 @@ fn questions_about_the_story() -> Vec<(Need, &'static str)> {
         (
             Need::NotChecked("the agent kept stalling".into()),
             "Nobody could check whether the story is ready: \"the agent kept stalling\". Check again, which costs something, go on without the check, or drop the work.",
+        ),
+        (
+            Need::StepFailed {
+                step: Step::Agree,
+                why: "OpenCode: It isn't installed".into(),
+            },
+            "Judging how the story will be checked failed: \"OpenCode: It isn't installed\". Fix the cause and go on. You can also name another \"reviewer\" for this repo in your settings.",
+        ),
+        (
+            Need::ChecksOpen(open_checks(&["Visa works"])),
+            "Before the story is built: it's open how to check 1 criterion. Go on without a check, or tell it what you want instead. Also go on if it doesn't have to build that part.",
+        ),
+        (
+            Need::ChecksUnread,
+            "This version can't read how the criteria of the story will be checked. Update cruisectl, or go on without that.",
         ),
     ]
 }
@@ -411,8 +438,8 @@ fn holds_have_words_too() {
         Hold::AskPush.to_string(),
         "Ready to push. Look at the commits, then go on."
     );
-    assert!(weak(1).starts_with("1 check was weakened."));
-    assert!(weak(2).starts_with("2 checks were weakened."));
+    assert!(weak(1).starts_with("1 change may weaken the checks."));
+    assert!(weak(2).starts_with("2 changes may weaken the checks."));
     let need = Need::TestsRed;
     assert_eq!(Hold::Needs(need.clone()).to_string(), need.to_string());
 }
@@ -430,6 +457,7 @@ fn every_wait_and_step_has_words() {
         OwnReview,
         Answers,
         Unreachable,
+        Conflicts,
         Jira,
         OwnData,
         OtherHead,

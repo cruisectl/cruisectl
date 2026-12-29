@@ -50,6 +50,10 @@ const CLOSED: &str = "closed";
 const NOT_PLANNED: &str = "not-planned";
 const DUPLICATE: &str = "duplicate";
 
+/// What is on the board of a Project has IDs of its own. So a move that was meant for the
+/// Project never changes the issue itself, also if the Project can't be read any more.
+const ON_PROJECT: &str = "project:";
+
 /// Whether GitHub knows the fields of the preview.
 #[derive(Debug, Default)]
 pub(super) struct Preview {
@@ -114,11 +118,16 @@ impl Planning {
         category.is_some_and(|category| category.state == "CLOSED")
     }
 
+    /// GitHub takes it only together with the issue that this one repeats.
+    pub fn is_duplicate(&self) -> bool {
+        self.key() == "duplicate"
+    }
+
     fn is_in_backlog(&self) -> bool {
         matches!(self.key(), BACKLOG | "draft")
     }
 
-    fn shown(&self) -> Status {
+    pub fn shown(&self) -> Status {
         Status {
             id: StatusId(self.id.clone()),
             name: clean(&self.name),
@@ -209,6 +218,35 @@ pub(super) fn open_ones() -> [StatusId; 3] {
 /// The same for a closed one.
 pub(super) fn closed_ones() -> [StatusId; 3] {
     [CLOSED, NOT_PLANNED, DUPLICATE].map(own_id)
+}
+
+/// Whether they stand for the same. An open issue without a status has one of two names,
+/// and other issues of the board decide which.
+pub(super) fn is_same(one: &StatusId, other: &StatusId) -> bool {
+    let open = [NONE, OPEN].map(own_id);
+    one == other || (open.contains(one) && open.contains(other))
+}
+
+/// The ID of the same on the board of a Project.
+pub(super) fn on_project(id: &StatusId) -> StatusId {
+    StatusId(format!("{ON_PROJECT}{}", id.0))
+}
+
+pub(super) fn is_on_project(id: &StatusId) -> bool {
+    id.0.starts_with(ON_PROJECT)
+}
+
+pub(super) fn duplicate() -> StatusId {
+    own_id(DUPLICATE)
+}
+
+/// How GitHub calls the reason to close an issue that goes to one of these. `None` if none
+/// of them stands for that.
+pub(super) fn reason_of(to: &[StatusId]) -> Option<&'static str> {
+    let reasons = [(CLOSED, "COMPLETED"), (NOT_PLANNED, "NOT_PLANNED")];
+    let mut reasons = reasons.into_iter();
+    let found = reasons.find(|(id, _)| to.contains(&own_id(id)));
+    found.map(|(_, reason)| reason)
 }
 
 fn own_id(id: &str) -> StatusId {

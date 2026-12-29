@@ -90,7 +90,7 @@ fn a_no_right_after_it_came_closes_nothing() {
     }
 }
 
-/// The question comes over a form in which the user types.
+/// The question waits until the form in which the user types is closed.
 #[test]
 fn a_letter_for_another_form_closes_nothing() {
     let (mut ui, ask) = sent();
@@ -100,7 +100,12 @@ fn a_letter_for_another_form_closes_nothing() {
     answer(&mut ui, next, StoryAnswer::Page(Box::new(page())));
     ui.keys("Shops wa");
     answer(&mut ui, ask, replaced("Theirs"));
-    assert_eq!(ui.key_after(1, KeyCode::Char('n')), []);
+    for after in [1, 400, 2000] {
+        assert_eq!(ui.key_after(after, KeyCode::Char('n')), []);
+    }
+    assert!(ui.shows("Shops wannn"), "{}", ui.text());
+    assert!(!ui.shows("│ Theirs"), "{}", ui.text());
+    assert!(!is_shown(&ui.key(KeyCode::Esc)));
     assert!(ui.shows("│ Theirs"), "{}", ui.text());
 }
 
@@ -109,7 +114,7 @@ fn a_no_waits_for_the_end_of_the_text() {
     let (mut ui, ask) = sent();
     answer(&mut ui, ask, replaced(&long()));
     assert!(ui.shows("Line 0") && !ui.shows("Line 59"), "{}", ui.text());
-    assert!(!ui.shows("n No"), "{}", ui.text());
+    assert!(!ui.shows("❯ No"), "{}", ui.text());
     for no in [KeyCode::Char('n'), KeyCode::Esc] {
         assert!(ui.shows("Read to the end, then you can answer."));
         assert_eq!(ui.key_after(2000, no), []);
@@ -138,7 +143,7 @@ fn a_no_that_came_first_says_that_it_waits_for_the_end() {
 fn a_no_to_another_question_counts_at_once() {
     let (mut ui, ask) = sent();
     answer(&mut ui, ask, StoryAnswer::NeedsConfirmation(long()));
-    assert!(ui.shows("n No"), "{}", ui.text());
+    assert!(ui.shows("❯ No"), "{}", ui.text());
     ui.key_after(0, KeyCode::Esc);
     assert!(!ui.shows("Line 0"), "{}", ui.text());
 }
@@ -152,14 +157,14 @@ fn a_yes_edits_the_story_of_its_own_question() {
         let id = undo_on_its_way(&mut ui);
         answer(&mut ui, ask, replaced("In 142"));
         ui.app.on_message(undone(id, OTHER, "In 139"));
-        assert!(ui.shows("│ In 139"), "{}", ui.text());
-        assert_eq!(edits(&ui.keys(first), OTHER), first == "y");
+        assert!(ui.shows("│ In 142"), "{}", ui.text());
+        assert_eq!(edits(&ui.keys(first), KEY), first == "y");
         if first == "y" {
-            // The form of the other story is in front.
+            // The form of this story is in front.
             ui.key(KeyCode::Esc);
         }
-        assert!(ui.shows("│ In 142"), "{first}: {}", ui.text());
-        assert!(edits(&ui.keys("y"), KEY), "{first}");
+        assert!(ui.shows("│ In 139"), "{first}: {}", ui.text());
+        assert!(edits(&ui.keys("y"), OTHER), "{first}");
     }
 }
 
@@ -174,64 +179,57 @@ fn new_story_meanwhile(text: &str) -> (Ui, u64) {
 }
 
 #[test]
-fn a_yes_saves_the_words_of_the_form_below_and_closes_it() {
+fn the_words_of_a_form_are_saved_before_a_question_about_another_story() {
     let (mut ui, ask) = new_story_meanwhile("S");
     // The engine hasn't answered this save yet.
     asked(&tick(&mut ui, 0));
     ui.keys("hops want");
     answer(&mut ui, ask, replaced("Theirs"));
+    ui.keys("y");
+    let saved = ui.key(KeyCode::Esc);
+    assert_eq!(typed(&saved).title, "Shops wanty");
+    assert!(ui.shows("│ Theirs"), "{}", ui.text());
     let effects = ui.keys("y");
-    let sent = requests(&effects);
-    let [
-        StoryRequest::Shown { .. },
-        StoryRequest::Keep { input, .. },
-        StoryRequest::Edit { key },
-    ] = sent[..]
-    else {
-        panic!("{sent:?}")
-    };
-    assert_eq!((input.title.as_str(), key.0.as_str()), ("Shops want", KEY));
-    kept_and_shown(&mut ui, asked(&effects[1..2]).0);
+    assert!(is_shown(&effects) && edits(&effects, KEY), "{effects:?}");
+    kept_and_shown(&mut ui, asked(&saved).0);
     assert!(ui.shows("Kept as a draft"), "{}", ui.text());
     ui.key(KeyCode::Esc);
     assert!(!ui.shows("Shops want"), "{}", ui.text());
 }
 
 #[test]
-fn a_story_on_its_way_is_not_called_a_draft() {
+fn a_question_about_another_story_waits_for_a_story_on_its_way() {
     let (mut ui, ask) = new_story_meanwhile("Shops");
     ui.click("Priority");
     ui.double_click("High");
     let (create, _) = asked(&ui.ctrl('s'));
     answer(&mut ui, ask, replaced("Theirs"));
-    let effects = ui.keys("y");
-    let sent = requests(&effects);
-    assert!(
-        matches!(
-            sent[..],
-            [StoryRequest::Shown { .. }, StoryRequest::Edit { .. }]
-        ),
-        "{sent:?}"
-    );
-    assert!(!ui.shows("Kept"), "{}", ui.text());
+    assert_eq!(ui.keys("y"), []);
+    assert!(!ui.shows("│ Theirs"), "{}", ui.text());
     answer(
         &mut ui,
         create,
         StoryAnswer::Done("Created PAY-170.".into()),
     );
     assert!(ui.shows("Created PAY-170."), "{}", ui.text());
+    assert!(ui.shows("│ Theirs"), "{}", ui.text());
+    let effects = ui.keys("y");
+    assert!(is_shown(&effects) && edits(&effects, KEY), "{effects:?}");
 }
 
-/// It would ask about the wrong form then.
 #[test]
-fn a_question_about_a_form_goes_with_it() {
+fn a_question_about_the_open_form_is_answered_first() {
     let (mut ui, ask) = new_story_meanwhile("Shops");
     ui.ctrl('x');
     assert!(ui.shows("Throw this story away?"), "{}", ui.text());
     answer(&mut ui, ask, replaced("Theirs"));
-    assert!(edits(&ui.keys("y"), KEY));
-    ui.key(KeyCode::Esc);
+    assert!(ui.shows("Throw this story away?"), "{}", ui.text());
+    let effects = ui.keys("y");
+    let sent = requests(&effects);
+    assert!(matches!(sent[..], [StoryRequest::Drop { .. }]), "{sent:?}");
     assert!(!ui.shows("Throw this story away?"), "{}", ui.text());
+    assert!(ui.shows("│ Theirs"), "{}", ui.text());
+    assert!(edits(&ui.keys("y"), KEY));
 }
 
 fn change_the_account(ui: &mut Ui) {
@@ -273,6 +271,16 @@ fn what_was_replaced_in_another_account_stays_there() {
     assert!(!ui.shows("Theirs"), "{}", ui.text());
     assert!(ui.shows(NOT_HERE), "{}", ui.text());
     assert!(!is_shown(&ui.keys("y")));
+}
+
+/// The form shows nothing of it, so only the question can say it.
+#[test]
+fn an_untouched_form_asks_as_long_as_an_older_change_can_arrive() {
+    let mut page = edit_page(&[], false);
+    page.edit.as_mut().expect("an edit").may_arrive = true;
+    let mut ui = form_of(page);
+    assert_eq!(ui.ctrl('x'), []);
+    assert!(ui.shows("Throw your change away?"), "{}", ui.text());
 }
 
 /// Nothing was typed, but an older change can still arrive.

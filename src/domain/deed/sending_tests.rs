@@ -8,7 +8,10 @@ use crate::domain::work::{
     Change, FindingId, Hold, LeftOver, Need, Open, OrderId, Phase, Standstill, Step, Told, WeakId,
     WorkView,
 };
-use crate::domain::{AboutWork, Cleanliness, Flaw, Gap, Pr, RemarkId, Sha, Snapshot, ToTeam};
+use crate::domain::{
+    AboutWork, ChangeSize, Cleanliness, Flaw, Gap, HowBig, Most, Pr, RemarkId, Sha, Snapshot,
+    ToTeam,
+};
 
 const HEAD: &str = "a1b2c3d4e5";
 
@@ -74,6 +77,36 @@ fn a_clean_work_needs_only_a_yes() {
     assert_eq!(text.lines().count(), 1, "{text}");
 }
 
+/// It isn't theirs, so nobody but the user can say that it's fine all the same.
+#[test]
+fn a_big_change_of_an_agent_needs_the_word() {
+    let mut errand = errand();
+    let mut set = |lines| {
+        let size = ChangeSize {
+            lines,
+            files: 3,
+            ..ChangeSize::default()
+        };
+        let most = Most::Set(400);
+        errand.team.as_mut().expect("notes").size = HowBig::Known { size, most };
+        errand.clone()
+    };
+    let (big, small) = (set(401), set(400));
+    let its = with(clean(), Some(a_work(Phase::Clean)));
+    let (text, word) = asks(&big, &its);
+    assert_eq!(word.as_deref(), Some("override"));
+    assert!(
+        text.contains("\nIt is a big change: 401 lines in 3 files."),
+        "{text}"
+    );
+    assert_eq!(asks(&small, &its).1, None);
+
+    // Their own is only named.
+    let (text, word) = asks(&big, &with(clean(), None));
+    assert_eq!(word, None);
+    assert!(text.contains("It is a big change"), "{text}");
+}
+
 #[test]
 fn an_override_names_every_flaw() {
     let not_clean = Cleanliness::NotClean {
@@ -136,7 +169,7 @@ fn a_work_that_is_not_done_needs_the_word() {
         ),
         (
             held(Hold::Weakened(vec![WeakId("w".into())])),
-            "It has a question for you: 1 check was weakened.",
+            "It has a question for you: 1 change may weaken the checks.",
         ),
         (rounds, "Rename x"),
         (paused, "You have paused it."),
@@ -295,6 +328,24 @@ fn code_owners_are_named_before() {
 }
 
 #[test]
+fn what_the_story_does_not_need_is_below_everything_else() {
+    let errand = Errand {
+        team: Some(to_team()),
+        ..errand()
+    };
+    let work = WorkView {
+        hold: Some(Hold::Paused),
+        ..a_work(Phase::Clean)
+    };
+    let (text, _) = asks(&errand, &with(clean(), Some(work)));
+    let needless = to_team().needless().join("\n");
+    let at = text.find(&needless).expect(&text);
+    let above = &text[..at];
+    assert!(above.contains("You have paused it."), "{text}");
+    assert!(above.contains("can't be read any more."), "{text}");
+}
+
+#[test]
 fn only_a_draft_that_goes_to_the_team_has_notes_for_it() {
     for deed in crate::domain::samples::deeds() {
         let is_ready = matches!(deed, Deed::SetDraft { draft: false, .. });
@@ -337,7 +388,9 @@ fn the_work_hears_what_the_user_was_told() {
         Open::Weakened(WeakId("w".into())),
         // These are in the notes.
         Open::Weakened(WeakId("w1".into())),
+        Open::Finding(FindingId("f2".into())),
         Open::Finding(FindingId("f1".into())),
+        Open::Finding(FindingId("f3".into())),
     ];
     let told = Told {
         left: Some(left()),

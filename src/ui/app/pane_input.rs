@@ -6,7 +6,7 @@ use crossterm::event::{KeyEvent, MouseEvent, MouseEventKind};
 use jiff::Timestamp;
 use ratatui::layout::Position;
 
-use super::panes::LIST;
+use super::panes::{LIST, Panes};
 use super::questions::{Answer, Question};
 use super::shown::was_before;
 use super::{App, Effect, Engine};
@@ -36,10 +36,12 @@ impl App {
         let is_dead = self.is_pane_dead();
         let is_exact = self.panes.outer.has_exact_keys;
         // Nobody may get a key that can't be seen by now.
-        self.check_together();
+        self.panes.check_together(&mut self.messages);
         if !is_dead {
-            let told = self.with_recipients(|pane| pane.on_key(event, is_exact, now));
-            self.follow_typing();
+            let told = self
+                .panes
+                .with_recipients(|pane| pane.on_key(event, is_exact, now));
+            self.panes.follow_typing();
             return sent(told);
         }
         let Some(pane) = self.panes.open_mut() else {
@@ -47,30 +49,13 @@ impl App {
         };
         pane.on_dead_key(event, is_exact, now);
         let state = (pane.has_ended(), pane.is_typing());
-        self.follow_typing();
+        self.panes.follow_typing();
         match state {
             (true, true) => self.messages.inform(DEAD),
             (true, false) => self.leave_dead_pane(),
             _ => {}
         }
         Vec::new()
-    }
-
-    /// Does this for all that get the keys. A shell that is starting has no ID,
-    /// so it can only be alone.
-    pub(super) fn with_recipients(
-        &mut self,
-        act: impl Fn(&mut Pane) -> Vec<ToEngine>,
-    ) -> Vec<ToEngine> {
-        let recipients = self.panes.recipients();
-        if recipients.is_empty() {
-            return self.panes.open_mut().map_or(Vec::new(), act);
-        }
-        let mut told = Vec::new();
-        for session in recipients {
-            told.extend(self.panes.of(session).map(&act).unwrap_or_default());
-        }
-        told
     }
 
     /// The program gets the end of each key that it saw, also after the user has
@@ -90,29 +75,25 @@ impl App {
         let is_exact = self.panes.outer.has_exact_keys;
         self.panes.open()?;
         if !is_free {
-            self.forget_way_out();
+            self.panes.forget_way_out();
             return None;
         }
-        self.check_together();
+        self.panes.check_together(&mut self.messages);
         let is_taken = Cell::new(false);
-        let told = self.with_recipients(|pane| {
+        let told = self.panes.with_recipients(|pane| {
             let told = pane.takes_back(event, is_exact, now);
             is_taken.set(is_taken.get() || told.is_some());
             told.unwrap_or_default()
         });
-        self.follow_typing();
+        self.panes.follow_typing();
         is_taken.get().then(|| sent(told))
-    }
-
-    /// The user did something else than leaving.
-    pub(super) fn forget_way_out(&mut self) {
-        self.panes.terminals().for_each(Pane::forget_way_out);
     }
 
     /// After a yes about a terminal.
     pub(super) fn settle_for_pane(&mut self, answer: Answer) -> Vec<Effect> {
         match answer {
             Answer::Paste(texts) => self.paste_confirmed(&texts),
+            Answer::Give(giving, told) => self.give_notes(&giving, told),
             Answer::Copy(session, text) => {
                 self.panes.may_copy.insert(session, true);
                 self.messages.inform(&format!("Copied {}.", amount(&text)));
@@ -133,7 +114,8 @@ impl App {
             | Answer::Story(_)
             | Answer::Post(_)
             | Answer::Sprint(_)
-            | Answer::Quit
+            | Answer::Leave(_)
+            | Answer::ReplaceFile(_)
             | Answer::OtherLogin(_)
             | Answer::DropText
             | Answer::DropWords
@@ -142,7 +124,7 @@ impl App {
         }
     }
 
-    /// Commands for a session: the open one, or the one in the list. `None` if it
+    /// Commands for a session: the open one, or the one in the list or on a page. `None` if it
     /// is a command for the screen.
     pub(super) fn run_on_session(&mut self, cmd: Cmd) -> Option<Vec<Effect>> {
         let session = self.current_session();
@@ -157,6 +139,7 @@ impl App {
             }
             (Cmd::Story, None) if self.has_list_of_sessions() => self.messages.inform(NO_STORY),
             _ if is_open => return Some(self.run_in_pane(cmd)),
+            (Cmd::Answer, _) if self.is_at_session() => return Some(self.tell_session()),
             (Cmd::Open | Cmd::Type, Some(session)) => self.open_pane(session, cmd == Cmd::Type),
             _ => return None,
         }
@@ -171,10 +154,10 @@ impl App {
                 if let Some(pane) = self.panes.open_mut() {
                     pane.begin_typing();
                 }
-                self.check_together();
-                self.follow_typing();
+                self.panes.check_together(&mut self.messages);
+                self.panes.follow_typing();
             }
-            Cmd::Undo => self.messages.inform(NO_UNDO_HERE),
+            Cmd::Undo => self.messages.inform(&self.says(NO_UNDO_HERE)),
             Cmd::Reload => return self.reset_terminal(),
             _ => {
                 let pane = self.panes.open_mut();
@@ -252,6 +235,7 @@ impl App {
             self.note = None;
             self.forget_keys();
             self.messages.drop_seen();
+            self.messages.engine.on_input(false, now);
             if self.prompt.is_some() {
                 self.leave_prompt();
             }
@@ -268,7 +252,7 @@ impl App {
         let area = self.panes.place_of(pane)?.inner;
         let pointed = self.panes.terminal_in_mut(pane)?.on_mouse(event, area);
         // Selecting text ends typing.
-        self.follow_typing();
+        self.panes.follow_typing();
         match pointed {
             Pointed::Sent(_) if is_dead => Some(Vec::new()),
             Pointed::Sent(told) => Some(sent(told)),
@@ -279,9 +263,9 @@ impl App {
 
     pub(super) fn on_signal(&mut self, session: Uuid, signal: Signal) {
         // A new shell isn't in the snapshot yet.
-        let named = self.session_name(session).map(|(name, _)| name);
+        let named = self.panes.session_name(session).map(|(name, _)| name);
         let name = named.unwrap_or_else(|| "the program".into());
-        let own = self.own_name(session);
+        let own = self.panes.own_name(session);
         match signal {
             // The user sees the program already.
             Signal::Bell => {}
@@ -321,7 +305,7 @@ impl App {
         let is_asked = |id| self.dialogs.iter().any(|x| x.is_about_copy_of(id));
         if !is_asked(session) {
             let question = Question::copy(session, name, text);
-            self.dialogs.push_back(question.into());
+            self.ask_later(question);
         }
     }
 }
@@ -341,4 +325,28 @@ pub(super) fn judged(text: &str) -> (Vec<String>, bool) {
     let shown = show_hidden(text);
     let is_odd = shown != text;
     (shown.lines().map(clean).collect(), is_odd)
+}
+
+impl Panes {
+    /// Does this for all that get the keys. A shell that is starting has no ID,
+    /// so it can only be alone.
+    pub(super) fn with_recipients(
+        &mut self,
+        act: impl Fn(&mut Pane) -> Vec<ToEngine>,
+    ) -> Vec<ToEngine> {
+        let recipients = self.recipients();
+        if recipients.is_empty() {
+            return self.open_mut().map_or(Vec::new(), act);
+        }
+        let mut told = Vec::new();
+        for session in recipients {
+            told.extend(self.of(session).map(&act).unwrap_or_default());
+        }
+        told
+    }
+
+    /// The user did something else than leaving.
+    pub(super) fn forget_way_out(&mut self) {
+        self.terminals().for_each(Pane::forget_way_out);
+    }
 }

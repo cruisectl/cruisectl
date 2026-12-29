@@ -6,7 +6,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use super::StoryMark;
-use super::account::is_github_repo;
+use super::account::{github_host, is_github_repo};
 
 #[cfg(test)]
 #[path = "story_tests.rs"]
@@ -40,6 +40,18 @@ impl StoryKey {
         let is_number = number.chars().all(|c| c.is_ascii_digit());
         let is_issue = is_number && is_github_repo(repo);
         Some((repo, number.parse().ok().filter(|_| is_issue)?))
+    }
+
+    /// The address of its page, for as long as its site has not said so itself. `None` if a
+    /// story of this key can't be there. The key comes from outside, so it has to be plain.
+    pub fn page_on(&self, site: &str) -> Option<String> {
+        let host = github_host(site);
+        if let Some((repo, number)) = self.issue() {
+            return host.map(|host| format!("https://{host}/{repo}/issues/{number}"));
+        }
+        let is_plain = |c: char| c.is_ascii_alphanumeric() || "-_".contains(c);
+        let is_key = !self.0.is_empty() && self.0.chars().all(is_plain);
+        (is_key && host.is_none()).then(|| format!("https://{site}/browse/{self}"))
     }
 
     /// What names the story in a branch of this repo: the key of Jira, only the number for

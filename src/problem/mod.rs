@@ -11,7 +11,6 @@ mod crash;
 mod data;
 mod engine;
 mod log;
-mod place;
 mod programs;
 mod settings;
 mod started;
@@ -31,21 +30,15 @@ use std::time::{Duration, Instant};
 
 use jiff::Timestamp;
 
+use crate::blocking::{NoAnswer, begin};
 use crate::cli::VERSION;
-use crate::engine::blocking::{NoAnswer, begin};
+use crate::crash::Place;
 use crate::paths::{PathError, Paths, Profile};
-pub use crash::Crash;
-use place::Place;
 pub use started::Started;
 use words::{Harmless, Words, known};
 
 /// For everything together. A disk or a program that hangs may be the problem.
 const LIMIT: Duration = Duration::from_secs(10);
-
-/// What the user can run after a crash. `flags` is the option of the profile.
-pub fn command(flags: &str) -> String {
-    format!("cruisectl bug-report{flags}")
-}
 
 /// Looks up a variable of the environment.
 pub type Variables = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;

@@ -101,6 +101,7 @@ async fn the_rules_are_in_the_words_of_each_step() {
                 "Never weaken a check",
                 "Don't commit",
                 "don't use `git stash`",
+                "write no file for it",
                 "`cannot`",
                 "`plan`",
                 "`guide`",
@@ -1109,6 +1110,7 @@ fn settings_of_checks(id: &str, more: usize) -> WeakChange {
         files: vec![ControlFile {
             path: "ci.yml".into(),
             old_path: Some("old.yml".into()),
+            named_by: None,
             words: vec!["It runs less.".into(), "It has another name.".into()],
             lines: Vec::new(),
             hidden_old: 0,

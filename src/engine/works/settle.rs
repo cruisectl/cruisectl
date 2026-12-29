@@ -1,18 +1,27 @@
 //! What the user has to read before they settle what a work can't go on without.
 
 use super::findings::Findings;
-use crate::clean::{clean, clean_code, clean_lines};
+use super::outside::Failure;
+use crate::clean::{clean, clean_code, clean_code_line, clean_lines};
 use crate::domain::review::{AiFinding, Decision, FindingPlace, FindingState, Said};
-use crate::domain::weakened::{ControlFile, Controls, LinePart, SeenChange, WeakChange, Weakened};
+use crate::domain::weakened::{
+    ControlFile, ControlFileNamer, Controls, LinePart, SeenChange, WeakChange, Weakened,
+};
 use crate::domain::work::{
-    AskedChange, AskedPoint, Dispute, Echo, Hold, Need, Open, PersonsAnswer, PersonsAnswers,
-    ToSettle, Unsettled, WeakId,
+    AskedChange, AskedLoss, AskedPoint, Dispute, Echo, Hold, LeftWithout, LossNow, LostChange,
+    LostFile, LostInMerge, Need, Open, PersonsAnswer, PersonsAnswers, RefusedNote, ToSettle,
+    Unsettled, WeakId, cut_to_room, loss_of,
 };
 use crate::store::{Loaded, Note, SavedWork};
 
 /// `None` if a yes to go on is all that it needs, or if it asks nothing. `notes` are what
 /// reviews have found.
-pub(super) fn to_settle(saved: &SavedWork, notes: &Loaded<Note>) -> Option<ToSettle> {
+/// `lost` is what the merge in the folder lacks now.
+pub(super) fn to_settle(
+    saved: &SavedWork,
+    notes: &Loaded<Note>,
+    lost: &Result<LostInMerge, Failure>,
+) -> Option<ToSettle> {
     let work = &saved.work;
     if work.phase.is_over() {
         return None;
@@ -26,6 +35,12 @@ pub(super) fn to_settle(saved: &SavedWork, notes: &Loaded<Note>) -> Option<ToSet
             Unsettled::Weakened(asked.collect())
         }
         Some(Hold::Needs(Need::Disputed(points))) => Unsettled::Disputed(dispute(points)),
+        Some(Hold::Needs(Need::LinesLost { files, .. })) => {
+            Unsettled::Lost(asked_losses(files, lost))
+        }
+        Some(Hold::Needs(Need::NotesRefused(_))) => {
+            Unsettled::Notes(work.refused_notes.iter().map(safe_note).collect())
+        }
         _ if !wrong_words.is_empty() => Unsettled::WrongWords(dispute(&wrong_words)),
         _ => return None,
     };
@@ -33,6 +48,52 @@ pub(super) fn to_settle(saved: &SavedWork, notes: &Loaded<Note>) -> Option<ToSet
         since: work.since,
         what,
     })
+}
+
+fn asked_losses(all: &[LeftWithout], lost: &Result<LostInMerge, Failure>) -> Vec<AskedLoss> {
+    let mut taken: Vec<&LostFile> = all.iter().map(|left| &left.file).collect();
+    let mut asked = Vec::new();
+    for left in all {
+        let now = match lost {
+            Err(failure) => LossNow::Unread(clean(&failure.why)),
+            Ok(now) => {
+                let its = loss_of(&left.file, &now.changes, |other| taken.contains(&other));
+                let mut agreed = now.agreed.iter();
+                match its {
+                    Some(change) => {
+                        taken.push(&change.file);
+                        LossNow::Lacks(safe_loss(change))
+                    }
+                    None if agreed.any(|file| file.name == left.file.name) => LossNow::Agreed,
+                    None => LossNow::Nothing,
+                }
+            }
+        };
+        asked.push(AskedLoss {
+            file: left.file.clone(),
+            now,
+            reason: left.reason.as_deref().map(clean),
+        });
+    }
+    // Only now: what the user has decided already needs no room.
+    cut_to_room(asked.iter_mut().filter_map(|one| match &mut one.now {
+        LossNow::Lacks(change) => Some(change),
+        _ => None,
+    }));
+    asked
+}
+
+fn safe_loss(change: &LostChange) -> LostChange {
+    let mut change = change.clone();
+    for place in &mut change.places {
+        for line in place.missing.iter_mut().chain(&mut place.still_there) {
+            *line = clean_code_line(line);
+        }
+    }
+    for (path, _) in &mut change.elsewhere {
+        *path = clean_code(path);
+    }
+    change
 }
 
 fn asked_change(id: &WeakId, known: &[SeenChange]) -> AskedChange {
@@ -68,6 +129,9 @@ fn safe_file(file: &ControlFile) -> ControlFile {
     let mut file = file.clone();
     file.path = clean_code(&file.path);
     file.old_path = file.old_path.as_deref().map(clean_code);
+    if let Some(ControlFileNamer::File(path)) = &mut file.named_by {
+        *path = clean_code(path);
+    }
     for words in &mut file.words {
         *words = clean_code(words);
     }
@@ -78,6 +142,16 @@ fn safe_file(file: &ControlFile) -> ControlFile {
         }
     }
     file
+}
+
+/// The ID and the note stay as they are, since the answer names them. The UI cleans what it
+/// shows of them.
+fn safe_note(refused: &RefusedNote) -> RefusedNote {
+    let reason = refused.reason.as_deref().map(clean);
+    RefusedNote {
+        reason: reason.filter(|reason| !reason.trim().is_empty()),
+        ..refused.clone()
+    }
 }
 
 /// What was saved can be damaged, so nobody trusts that it was cleaned before.

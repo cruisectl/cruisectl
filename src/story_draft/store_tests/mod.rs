@@ -21,6 +21,7 @@ use super::super::remove::Removal;
 use super::super::stage::DraftStage;
 use super::super::template::{Sources, Template};
 use super::*;
+use crate::domain::samples::{account, account_on_github};
 use crate::paths::{Folders, Profile};
 
 struct Home(TempDir);
@@ -342,7 +343,7 @@ fn a_draft_that_an_older_cruisectl_created_can_be_read() {
     let path = file(&store, &saved);
 
     rewrite(&path, |json| {
-        assert_eq!(json["version"], 3);
+        assert_eq!(json["version"], 5);
         json["version"] = 1.into();
         let draft = json["draft"].as_object_mut().expect("a draft");
         for new in ["version", "names", "account", "estimate", "sprint", "ai"] {
@@ -354,6 +355,25 @@ fn a_draft_that_an_older_cruisectl_created_can_be_read() {
     assert_eq!((drafts.len(), &*drafts[0].text), (1, "a"));
 }
 
+/// An older cruisectl then says that it needs an update, instead of calling the draft damaged
+/// or dropping what it doesn't know.
+#[test]
+fn every_draft_has_the_newest_version() {
+    for account in [None, Some(account()), Some(account_on_github())] {
+        let home = Home::new();
+        let store = home.store("work");
+        let one = Draft {
+            account,
+            ..draft("Round the totals")
+        };
+        let saved = save(&store, &one);
+        let file = fs::read(store.folder.join(format!("{}.json", one.id))).expect("a draft");
+        let file: Value = serde_json::from_slice(&file).expect("JSON");
+        assert_eq!(file["version"], 5);
+        assert_eq!(all(&store), [saved]);
+    }
+}
+
 #[test]
 fn a_draft_from_a_newer_version_is_kept_and_named() {
     let home = Home::new();
@@ -361,7 +381,7 @@ fn a_draft_from_a_newer_version_is_kept_and_named() {
     let saved = save(&store, &draft("a"));
     let path = file(&store, &saved);
     let newer = rewrite(&path, |json| {
-        json["version"] = 4.into();
+        json["version"] = 6.into();
         json["draft"] = "something new".into();
     });
 

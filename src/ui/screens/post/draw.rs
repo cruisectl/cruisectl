@@ -95,6 +95,10 @@ impl PostSheet {
             let text = "The remaining estimate goes down by the same time.";
             lines.push(Line::styled(fit(text, columns), theme.dim()));
         }
+        if self.has_report {
+            let text = "Or leave it only in this report. Jira doesn't get it then.";
+            lines.push(Line::styled(fit(text, columns), theme.dim()));
+        }
         lines
     }
 
@@ -270,13 +274,15 @@ impl PostSheet {
         };
         let next = Hint::new("Tab", "Next", Target::key(KeyCode::Tab));
         let close = Hint::new("Esc", "Close", Target::key(KeyCode::Esc));
-        let others = [
-            main,
-            ctrl("Ctrl+e", "Editor", 'e'),
-            close,
-            ctrl("Ctrl+x", "Throw away", 'x'),
-        ];
+        let editor = ctrl("Ctrl+e", "Editor", 'e');
+        let away = ctrl("Ctrl+x", "Throw away", 'x');
         let next = self.is_time().then_some(next);
+        let others = if self.has_report {
+            // The last one is cut off first, and here the text matters least.
+            vec![main, ctrl("Ctrl+o", "Only here", 'o'), close, away, editor]
+        } else {
+            vec![main, editor, close, away]
+        };
         next.into_iter().chain(others).collect()
     }
 }

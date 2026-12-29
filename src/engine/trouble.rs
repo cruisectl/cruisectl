@@ -36,8 +36,14 @@ pub enum Source {
     SavedReviews,
     /// Which commits the user has seen.
     SavedLooks,
-    /// What an AI said about pull requests.
+    /// Whether notifications are muted.
+    SavedMute,
+    /// What an AI said about pull requests, for the reviewer and for the author.
     SavedHints,
+    SavedReplies,
+    SavedSplits,
+    /// What reviewers said about code.
+    SavedComments,
     /// Texts for GitHub that aren't there yet.
     Texts,
     SavedSessions,
@@ -52,6 +58,8 @@ pub enum Source {
     Posts,
     /// Which drafts became stories.
     Finished,
+    /// What new stories lack that Jira had when no window waited for them any more.
+    NewStories,
     /// Logins of agents that an engine before left.
     AgentLogins,
     /// The settings of the works.
@@ -87,6 +95,13 @@ impl Trouble {
         self.problems.remove(&source);
     }
 
+    /// The user had enough time to read this line.
+    pub fn end(&mut self, source: Source, line: &str) {
+        if let Some(lines) = self.problems.get_mut(&source) {
+            lines.retain(|told| told != line);
+        }
+    }
+
     /// Nothing is known about this source any more, not even a pause.
     pub fn forget(&mut self, source: Source) {
         self.clear(source);
@@ -112,9 +127,22 @@ impl Trouble {
         lines
     }
 
+    /// Stories and pull requests can come from the same service, which is told once then. Of
+    /// two times, the later one counts.
     pub fn pauses(&self) -> Vec<Pause> {
         let logins = self.logins.values().map(|(pause, _)| pause);
-        logins.chain(self.pauses.values()).cloned().collect()
+        let mut told: Vec<Pause> = Vec::new();
+        for pause in logins.chain(self.pauses.values()) {
+            let is_same = |x: &&mut Pause| {
+                x.service == pause.service && x.until.is_some() == pause.until.is_some()
+            };
+            match told.iter_mut().find(is_same) {
+                Some(known) if known.until < pause.until => known.clone_from(pause),
+                Some(_) => {}
+                None => told.push(pause.clone()),
+            }
+        }
+        told
     }
 
     /// Replaces what was wrong with this source by what the answer says.

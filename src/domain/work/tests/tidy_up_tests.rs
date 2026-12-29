@@ -133,7 +133,7 @@ fn a_tidy_up_that_the_user_works_on_is_a_question() {
 fn changed_by_hand() -> Work {
     let theirs = wish(&until(tidying(), Step::Test), Wish::TakeOver).work;
     let theirs = send(&theirs, &ends(&theirs, StepEnd::Stopped)).work;
-    wish(&theirs, Wish::HandBack(Tree("by hand".into()))).work
+    wish(&theirs, gives_back(Tree("by hand".into()))).work
 }
 
 #[test]
@@ -151,7 +151,7 @@ fn once_the_user_had_the_folder_no_agent_takes_less() {
     let less = until(says(&inspecting(), Yield::TooMuchTidied).work, Step::Build);
     let theirs = wish(&less, Wish::TakeOver).work;
     let theirs = send(&theirs, &ends(&theirs, StepEnd::Stopped)).work;
-    let back = wish(&theirs, Wish::HandBack(Tree("by hand".into()))).work;
+    let back = wish(&theirs, gives_back(Tree("by hand".into()))).work;
     assert_eq!(back.tidying.less, TakeLess::Done);
 }
 

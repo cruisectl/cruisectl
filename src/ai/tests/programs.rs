@@ -7,7 +7,7 @@ use super::super::version_question;
 use super::*;
 
 /// Some that no program has are there too.
-const NAMES: [&str; 60] = [
+const NAMES: [&str; 65] = [
     "ANTHROPIC_API_KEY",
     "ANTHROPIC_AUTH_TOKEN",
     "ANTHROPIC_AWS_BASE_URL",
@@ -42,12 +42,17 @@ const NAMES: [&str; 60] = [
     "DYLD_INSERT_LIBRARIES",
     "ENV",
     "GEMINI_API_KEY",
+    "GEMINI_CLI_HOME",
+    "GEMINI_CLI_TRUST_WORKSPACE",
     "GH_CONFIG_DIR",
     "GH_HOST",
     "GH_TOKEN",
     "GITHUB_COPILOT_BASE_URL",
     "GITHUB_TOKEN",
     "GIT_SSH_COMMAND",
+    "GOOGLE_API_KEY",
+    "GOOGLE_GEMINI_BASE_URL",
+    "GOOGLE_GENAI_USE_VERTEXAI",
     "GOOGLE_GENERATIVE_AI_API_KEY",
     "GROQ_API_KEY",
     "LD_PRELOAD",
@@ -133,4 +138,20 @@ fn nobody_changes_what_a_user_can_pass_on_without_noticing() {
         no.join("\n")
     );
     insta::assert_snapshot!(all);
+}
+
+#[tokio::test]
+async fn one_that_writes_no_stories_gets_no_text() {
+    let fake = Fake::new(Kind::Claude);
+    let mut choice = fake.choice();
+    (choice.program, choice.allowed) = (Program::Gemini, vec![Program::Gemini]);
+
+    let answer = run(&fake.host(), &choice, &job(), &CancellationToken::new()).await;
+
+    let error = answer.expect_err("it can't");
+    assert_eq!(error, AiError::NoWriter(Program::Gemini));
+    assert_eq!(
+        error.to_string(),
+        "Gemini CLI can't write stories. Choose another AI program."
+    );
 }

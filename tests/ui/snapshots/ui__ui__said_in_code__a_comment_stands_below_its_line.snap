@@ -9,7 +9,7 @@ expression: ui.text()
 
  #88 Retry failed webhooks   draft
 
-▌3 files   +17 -2
+❯3 files   +17 -2
    src/webhook/retry.rs     +8 -1
    tests/webhook_retry.rs   +7 -0
    config/shared.toml       +2 -1

@@ -5,9 +5,27 @@
 
 use jiff::{SignedDuration, Timestamp};
 
-use super::rules::{LONGEST_GAP, LONGEST_USAGE_LIMIT, TIME_BETWEEN_LOOKS, WaitKind};
+use super::rules::{
+    FACTS_EVERY, LONGEST_GAP, LONGEST_QUICK_LOOKS, LONGEST_USAGE_LIMIT, TIME_BETWEEN_QUICK_LOOKS,
+    WaitKind,
+};
 use super::turn::Turn;
 use super::{Need, Next, Order, Phase, Step, Waited, Waiting, Why, Work};
+
+impl Work {
+    /// How long after the last [`Facts`](super::Facts) it needs new ones, whatever it waits for.
+    pub fn time_between_facts(&self, now: Timestamp) -> SignedDuration {
+        let lasted = now.duration_since(self.since);
+        let is_new = lasted >= SignedDuration::ZERO && lasted < LONGEST_QUICK_LOOKS;
+        // Some services report only after all other checks have ended. Until then, the work was
+        // called ready too early.
+        if self.phase == Phase::Clean && is_new {
+            TIME_BETWEEN_QUICK_LOOKS
+        } else {
+            FACTS_EVERY
+        }
+    }
+}
 
 impl Turn<'_> {
     /// Asks for a new look where one is due. Time alone never asks the user.
@@ -63,7 +81,8 @@ impl Turn<'_> {
         let looks = work.waited.iter().map(|waited| waited.looked);
         let last = looks.fold(wait.since, Timestamp::max);
         let gap = self.now.duration_since(last);
-        gap >= TIME_BETWEEN_LOOKS || gap < SignedDuration::ZERO
+        let lasted = self.now.duration_since(wait.since);
+        gap >= wait.why.time_between_looks(lasted) || gap < SignedDuration::ZERO
     }
 
     pub(super) fn wait(self, work: Work, why: Why) -> Work {

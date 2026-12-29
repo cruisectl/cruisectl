@@ -256,12 +256,29 @@ pub struct Controls {
     pub more: usize,
 }
 
+impl Controls {
+    /// Whether one of the files that are shown is only named.
+    pub fn has_named(&self) -> bool {
+        self.files.iter().any(|file| file.named_by.is_some())
+    }
+
+    /// Whether nobody can say of any of them that it decides what is checked.
+    pub fn are_only_named(&self) -> bool {
+        self.more == 0 && self.files.iter().all(|file| file.named_by.is_some())
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ControlFile {
     /// Characters that nobody sees are written as `\u{…}`, in both paths.
     pub path: String,
     /// The path before, if it is another one.
     pub old_path: Option<String>,
+    /// Only if nothing but a name in another file, or in a command, says that the checks
+    /// use this one. The name can be the one of its folder, or of a file with the same name
+    /// in another folder. So it can be a part of a check, or just what is checked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub named_by: Option<ControlFileNamer>,
     /// Sentences of cruisectl. They never contain text from a file.
     pub words: Vec<String>,
     /// The changed lines, those that are gone and those that are new.
@@ -270,6 +287,16 @@ pub struct ControlFile {
     pub hidden_old: usize,
     /// How many more lines are new.
     pub hidden_new: usize,
+}
+
+/// What names a file that the checks may use, its folder, or a file with the same name.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ControlFileNamer {
+    /// The path of a file that controls the checks, in the base branch. Characters that
+    /// nobody sees are written as `\u{…}`.
+    File(String),
+    /// The command that the user has set for the tests.
+    TestCommand,
 }
 
 impl ControlFile {
@@ -290,7 +317,7 @@ pub struct ChangedLine {
     /// Its number in the new file, or in the old one if it is gone.
     pub number: u32,
     /// The line above that this one belongs to, such as a key of YAML. Only there
-    /// if it is another one than for the line before.
+    /// if it is another one than for the line before, and didn't change itself.
     pub below: Option<Vec<LinePart>>,
     pub parts: Vec<LinePart>,
 }

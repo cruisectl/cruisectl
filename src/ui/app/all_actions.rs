@@ -331,14 +331,9 @@ impl AllActions {
     }
 
     fn hints() -> Vec<Hint> {
-        let moves = Hint {
-            keys: "Up Down".into(),
-            what: "Move",
-            target: None,
-        };
         let key = |keys: &str, what, code| Hint::new(keys, what, Target::key(code));
         vec![
-            moves,
+            Hint::moves(),
             key("Enter", "Do it", KeyCode::Enter),
             key("Esc", "Close", KeyCode::Esc),
         ]
@@ -386,6 +381,7 @@ fn line_of(row: &Row, has_cursor: bool, keys: usize, columns: u16, theme: Theme)
 fn other_words(cmd: Cmd) -> &'static [&'static str] {
     match cmd {
         Cmd::Stop => &["Stop an agent", "Cancel a run", "Drop a work"],
+        Cmd::Status => &["Change the status"],
         _ => &[],
     }
 }
@@ -442,7 +438,7 @@ impl App {
     fn rows(&self) -> Vec<Row> {
         let offers = self.offers();
         let entries = entries(self.board()).into_iter();
-        let entries = entries.filter(|entry| !entry.cmd.is_later() && entry.cmd != Cmd::Menu);
+        let entries = entries.filter(|entry| entry.cmd != Cmd::Menu);
         let mut rows: Vec<_> = entries
             .filter_map(|entry| {
                 let row = self.row(&entry, &offers)?;
@@ -464,7 +460,7 @@ impl App {
         let words = words.chain(other_words(entry.cmd).iter().copied());
         Some(Row {
             cmd: entry.cmd,
-            text: name_here.clone().unwrap_or_else(|| text.into()),
+            text: name_here.clone().unwrap_or_else(|| self.says(text)),
             name_here,
             words: words.map(str::to_string).collect(),
             commands: entry.command.map_or(&[], |command| command.names),
@@ -495,10 +491,12 @@ impl App {
         let is_other = self.offers().name_here(cmd) != name_here.as_deref();
         // A shell can be for the folder of a work, and has another name then.
         let is_any_shell = cmd == Cmd::Shell && !is_other && !self.is_for_work(cmd);
-        if is_for_no_item(cmd) || is_any_shell {
+        let is_mute = cmd == Cmd::Mute && !is_other;
+        if is_for_no_item(cmd) || is_any_shell || is_mute {
             return match target {
                 Target::Typed(text) => self.run_or_fill_in(text),
-                _ => self.run(cmd),
+                // Says the same as its key.
+                _ => self.run_counted(cmd),
             };
         }
         if is_other || matches!(target, Target::Cmd(cmd) if !self.is_still_meant(cmd)) {

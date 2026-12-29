@@ -1,0 +1,16 @@
+---
+source: tests/ui/guide.rs
+expression: frame
+---
+ cruisectl  First start     step 1 of 4
+ 0 of 4 done
+ Jira didn't accept this login. The
+ token may be wrong or expired. Create
+ a new one at
+ PgDn More
+ Your Jira site, such as
+ example.atlassian.net
+ ❯ example.atlassian.net
+   Go on                          Enter
+   Skip this step                   Esc
+ Enter Go on   Esc Skip   Ctrl+c Stop

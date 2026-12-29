@@ -95,7 +95,7 @@ fn a_key_that_comes_too_soon_is_no_answer() {
     let mut ui = two_on_their_way();
     ui.app.on_message(ways(1, &TWO));
     ui.keys("j");
-    assert!(ui.shows("▌1  Approve"), "{}", ui.text());
+    assert!(ui.shows("❯ 1  Approve"), "{}", ui.text());
     let mut ui = two_on_their_way();
     ui.app
         .on_message(needs(1, vec![field("One", &["A"]), field("Two", &["B"])]));
@@ -139,7 +139,7 @@ fn nothing_is_selected_before_the_user_moves() {
     let mut ui = two_on_their_way();
     ui.app.on_message(ways(1, &TWO));
 
-    assert!(!ui.shows("▌"), "{}", ui.text());
+    assert!(!ui.shows("❯"), "{}", ui.text());
     assert!(!ui.shows("Enter Choose"));
     assert!(ui.shows("1-2 Choose"), "{}", ui.text());
     assert_eq!(ui.key(ENTER), []);
@@ -308,7 +308,7 @@ fn a_long_list_scrolls_with_the_cursor() {
     ui.ctrl('d');
     ui.ctrl('u');
     ui.keys("kj");
-    let picked = moved(None, &[("fix version", "Version 8.")]);
+    let picked = moved(None, &[("fix version", "Version 7.")]);
     assert_eq!(ui.key(ENTER), picked);
 }
 
@@ -339,6 +339,15 @@ fn a_question_without_a_choice_only_says_so() {
         assert_eq!(ui.bottom().trim(), text);
         assert_eq!(ui.keys("1"), []);
     }
+}
+
+#[test]
+fn an_address_is_counted_behind_a_question() {
+    let mut ui = two_on_their_way();
+    ui.app.on_message(asks(2));
+    assert!(!ui.shows("more)"), "{}", ui.text());
+    ui.app.on_no_browser("https://shop.example/browse/PAY-1");
+    assert!(ui.shows("Question 2?") && ui.shows("(1 more)"));
 }
 
 #[test]
