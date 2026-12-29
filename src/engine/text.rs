@@ -290,7 +290,14 @@ pub fn moved_on(done: &str, place: &str) -> String {
 
 pub fn still_closed(done: &str, key: &StoryKey) -> String {
     one_line(&format!(
-        "{done} {key} is still closed on GitHub. Reopen it there."
+        "{done} {key} is still closed on GitHub. Reopen it there if it isn't done."
+    ))
+}
+
+/// If nobody could look after the move.
+pub fn was_closed(done: &str, key: &StoryKey) -> String {
+    one_line(&format!(
+        "{done} {key} was closed on GitHub just before. Look there whether it still is."
     ))
 }
 

@@ -12,7 +12,7 @@ use super::text::{self, Label};
 use super::undo::{Back, rank_place};
 use super::wish::Wish;
 use crate::domain::{Action, Spot, Status, Story, StoryKey, confirmation, sprint_question};
-use crate::ports;
+use crate::ports::{self, IssueClosed};
 use crate::protocol::ActionOutcome;
 
 /// A change that Jira has not finished yet. The board shows it already.
@@ -38,9 +38,9 @@ pub struct Change {
     pub expected: Vec<(StoryKey, Spot)>,
     /// The stories that Jira refused, while others moved.
     pub refused: Vec<ports::Refusal>,
-    /// The moved stories that are closed issues, as the answers to the moves said. The
+    /// Whether the moved story is a closed issue, as the answer to the move said. The
     /// board hears of it together with the step.
-    pub closed: Vec<StoryKey>,
+    pub closed: IssueClosed,
     /// Whether an undo is half done and goes on once Jira's lists agree.
     pub waits_for_lists: bool,
     /// Why Jira did not take the last try, until the next one is sent. If there
@@ -298,7 +298,7 @@ impl State {
             sent_from: None,
             expected: Vec::new(),
             refused: Vec::new(),
-            closed: Vec::new(),
+            closed: IssueClosed::default(),
             waits_for_lists: false,
             turned_down: None,
             undoes: None,

@@ -128,8 +128,17 @@ pub struct StatusMove {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StoryMoved {
     pub status: Status,
-    /// Whether it is an issue that GitHub has closed, whatever its status says.
-    pub is_closed: bool,
+    pub closed: IssueClosed,
+}
+
+/// Whether a moved story is an issue that GitHub has closed, whatever its status says.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum IssueClosed {
+    #[default]
+    No,
+    Yes,
+    /// It was right before the move, and the look after it didn't work.
+    Perhaps,
 }
 
 impl StoryMoved {
@@ -137,7 +146,7 @@ impl StoryMoved {
     pub fn to(status: Status) -> Self {
         Self {
             status,
-            is_closed: false,
+            closed: IssueClosed::No,
         }
     }
 }

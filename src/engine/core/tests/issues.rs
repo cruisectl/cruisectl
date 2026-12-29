@@ -25,8 +25,8 @@ use crate::engine::report::tests::{days, later, line};
 use crate::github::fake::Reply;
 use crate::jira::refused;
 use crate::ports::{
-    AccountNow, Ask, Fetched, Jira, LoginProblem, Ports, RankMove, Refusal, SprintMove, StoryMoved,
-    Unplanned,
+    AccountNow, Ask, Fetched, IssueClosed, Jira, LoginProblem, Ports, RankMove, Refusal,
+    SprintMove, StoryMoved, Unplanned,
 };
 use crate::secrets::SecretStore;
 use crate::store::mark_github;
@@ -931,6 +931,8 @@ async fn without_a_login_github_has_not_said_whose_issues_these_are() {
 struct Issuelike {
     fake: Arc<Fake>,
     is_closed: AtomicBool,
+    /// Whether nobody can look after a move.
+    is_unsure: AtomicBool,
     /// How long a fetch takes to read the issues, and then to answer.
     pace: Mutex<[Duration; 2]>,
 }
@@ -947,7 +949,12 @@ impl Jira for Issuelike {
         let [to_read, to_answer] = *self.pace.lock().expect("lock");
         sleep(to_read).await;
         let is_closed = self.is_closed();
-        let mut fetched = self.fake.fetch(ask).await?;
+        // The fake doesn't know what is closed, so it would leave out such news.
+        let ask = Ask {
+            whole: true,
+            ..ask.clone()
+        };
+        let mut fetched = self.fake.fetch(&ask).await?;
         for story in fetched.data.iter_mut().flat_map(|data| &mut data.stories) {
             story.on_github = Some(Box::new(IssueParts {
                 is_closed,
@@ -965,7 +972,11 @@ impl Jira for Issuelike {
     async fn move_story(&self, change: &StatusMove) -> Result<StoryMoved, PortError> {
         let moved = self.fake.move_story(change).await?;
         Ok(StoryMoved {
-            is_closed: self.is_closed(),
+            closed: match (self.is_closed(), self.is_unsure.load(Ordering::Relaxed)) {
+                (false, _) => IssueClosed::No,
+                (true, false) => IssueClosed::Yes,
+                (true, true) => IssueClosed::Perhaps,
+            },
             ..moved
         })
     }
@@ -984,6 +995,7 @@ async fn issuelike(is_closed: bool) -> (Setup, Arc<Issuelike>) {
     let issues = Arc::new(Issuelike {
         fake: t.fake.clone(),
         is_closed: AtomicBool::new(is_closed),
+        is_unsure: AtomicBool::default(),
         pace: Mutex::default(),
     });
     let ports = Ports {
@@ -1011,7 +1023,7 @@ async fn an_undo_says_that_the_issue_is_still_closed() {
     let undone = t.undo().await;
 
     let text = "Undone: moved PAY-142 to In Progress. PAY-142 is still closed on GitHub. \
-        Reopen it there.";
+        Reopen it there if it isn't done.";
     assert_eq!(undone, done(text));
     assert!(is_shown_closed(&t, "PAY-142"));
 }
@@ -1022,7 +1034,7 @@ async fn a_move_back_to_an_open_column_says_that_the_issue_is_still_closed() {
 
     let moved = t.act(move_to("PAY-130", "To Do")).await;
 
-    let text = "Moved PAY-130 to To Do. PAY-130 is still closed on GitHub. Reopen it there.";
+    let text = "Moved PAY-130 to To Do. PAY-130 is still closed on GitHub. Reopen it there if it isn't done.";
     assert_eq!(moved, done(text));
 }
 
@@ -1036,7 +1048,7 @@ async fn a_move_without_an_answer_still_tells_that_the_issue_is_closed() {
 
     let moved = t.act(move_to("PAY-130", "To Do")).await;
 
-    let text = "Moved PAY-130 to To Do. PAY-130 is still closed on GitHub. Reopen it there.";
+    let text = "Moved PAY-130 to To Do. PAY-130 is still closed on GitHub. Reopen it there if it isn't done.";
     assert_eq!(moved, done(text));
 }
 
@@ -1101,6 +1113,35 @@ async fn a_sync_that_saw_the_move_knows_better_whether_the_issue_is_closed() {
     assert!(!is_shown_closed(&t, "PAY-130"));
 }
 
+#[tokio::test(start_paused = true)]
+async fn a_move_without_a_look_afterwards_says_only_what_was_before() {
+    let (t, issues) = issuelike(true).await;
+    issues.is_unsure.store(true, Ordering::Relaxed);
+
+    let moved = t.act(move_to("PAY-130", "To Do")).await;
+
+    let text = "Moved PAY-130 to To Do. PAY-130 was closed on GitHub just before. Look there \
+        whether it still is.";
+    assert_eq!(moved, done(text));
+    assert!(is_shown_closed(&t, "PAY-130"), "until a sync knows better");
+}
+
+/// As with the workflow "Auto-close issue" and somebody who is quicker than it.
+#[tokio::test(start_paused = true)]
+async fn an_issue_that_is_closed_after_a_quick_undo_is_shown_by_the_next_sync() {
+    let (t, issues) = issuelike(false).await;
+    t.act(move_to("PAY-142", "Done")).await;
+    let undone = t.undo().await;
+    assert_eq!(undone, done("Undone: moved PAY-142 to In Progress."));
+    issues.is_closed.store(true, Ordering::Relaxed);
+    assert!(!is_shown_closed(&t, "PAY-142"));
+
+    t.engine.sync().await;
+
+    assert_eq!(t.column("PAY-142"), "In Progress");
+    assert!(is_shown_closed(&t, "PAY-142"));
+}
+
 /// The engine reaches GitHub through the accounts, which have to pass the answer on.
 #[tokio::test]
 async fn the_accounts_pass_on_that_an_issue_is_closed() {
@@ -1121,5 +1162,5 @@ async fn the_accounts_pass_on_that_an_issue_is_closed() {
     };
     let moved = jira.move_story(&change).await.expect("moved");
 
-    assert!(moved.is_closed);
+    assert_eq!(moved.closed, IssueClosed::Yes);
 }

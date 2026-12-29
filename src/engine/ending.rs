@@ -13,8 +13,8 @@ use super::state::State;
 use super::sync::Round;
 use super::text::{self, Label};
 use super::undo::{Undo, places_to_leave, rank_place};
-use crate::domain::{Column, StoryKey};
-use crate::ports::PortError;
+use crate::domain::StoryKey;
+use crate::ports::{IssueClosed, PortError};
 use crate::protocol::ActionOutcome;
 
 const MAX_UNDO: usize = 20;
@@ -92,7 +92,7 @@ impl State {
             && let Some(step) = change.steps.pop_front()
         {
             change.done.push(step.clone());
-            let is_closed = step.keys().iter().any(|key| change.closed.contains(key));
+            let is_closed = change.closed != IssueClosed::No;
             self.goes_on(id);
             if synced && !self.is_unread(&step) {
                 return;
@@ -162,25 +162,23 @@ impl State {
         outcome
     }
 
-    /// Adds to the good news that an issue which now stands in an open column is closed
-    /// all the same, so that nobody takes it for open.
+    /// Adds to the good news that the issue is closed if its column doesn't say so, so that
+    /// nobody takes it for open.
     fn with_closed(&self, change: &Change, outcome: ActionOutcome) -> ActionOutcome {
         let ActionOutcome::Done(mut text) = outcome else {
             return outcome;
         };
+        // The board has what the answer said, or something newer from a sync.
         let shown = self.snapshot();
         for step in change.done.iter().chain(&change.steps) {
-            let Step::Move { key, to, .. } = step else {
+            let Step::Move { key, .. } = step else {
                 continue;
             };
-            let has_it = |column: &Column| column.statuses.contains(&to.shown.id);
-            if shown.columns.iter().position(has_it) == shown.done_column() {
-                continue;
-            }
-            // The board has what the answer said, or something newer from a sync.
-            let issue = find(&self.board.stories, key).and_then(|story| story.on_github.as_ref());
-            if issue.is_some_and(|issue| issue.is_closed) {
-                text = text::still_closed(&text, key);
+            if find(&shown.stories, key).is_some_and(|story| shown.hides_closed(story)) {
+                text = match change.closed {
+                    IssueClosed::Perhaps => text::was_closed(&text, key),
+                    IssueClosed::Yes | IssueClosed::No => text::still_closed(&text, key),
+                };
             }
         }
         ActionOutcome::Done(text)
