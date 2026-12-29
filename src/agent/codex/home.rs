@@ -92,7 +92,8 @@ impl StepHome {
         Some(Meter::new(own.join(SESSIONS), self.thread, most))
     }
 
-    /// What the conversation had used up before this step. `None` if nobody knows.
+    /// What the conversation had used up before this step. `None` if nobody knows. What
+    /// the first step of a conversation took isn't counted if it ended together with cruisectl.
     pub fn tokens_before(&self) -> Option<UsedTokens> {
         let nothing = Some(UsedTokens::NOTHING);
         self.thread.map_or(nothing, |thread| thread.used())
