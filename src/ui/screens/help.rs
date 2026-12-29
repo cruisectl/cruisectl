@@ -10,7 +10,7 @@ use crate::domain::{BoardKind, StoryService};
 use crate::ui::Cmd;
 use crate::ui::entries::{Entry, entries};
 use crate::ui::hits::{Hits, Pane, Target};
-use crate::ui::key::display;
+use crate::ui::key::{Key, display};
 use crate::ui::keymap::{Binding, KeyMap};
 use crate::ui::text::{pad, width};
 use crate::ui::theme::Theme;
@@ -168,15 +168,32 @@ fn command_row(entry: &Entry, service: StoryService) -> Option<Row> {
 }
 
 fn key_row(binding: &Binding, what: &str) -> Row {
-    let keys: Vec<_> = binding.keys.iter().map(|keys| display(keys)).collect();
     Row {
-        keys: if keys.is_empty() {
-            "no key".to_string()
-        } else {
-            keys.join(", ")
+        keys: match &binding.keys[..] {
+            [] => "no key".to_string(),
+            [first, others @ ..] => (others.iter()).fold(display(first), |mut text, keys| {
+                text.push_str(&further(first, keys));
+                text
+            }),
         },
         what: what.to_string(),
         target: Target::Cmd(binding.action.cmd),
+    }
+}
+
+/// Another way to type the same, as short as it can be: with `Ctrl+w c` beside `Ctrl+w q`,
+/// two columns would no longer fit into 80 characters.
+fn further(first: &[Key], keys: &[Key]) -> String {
+    match (first, keys) {
+        ([start @ .., _], [same @ .., last]) if start == same && !start.is_empty() => {
+            // The guide has them, and who knows `Ctrl+w h` tries them anyway.
+            if last.is_arrow() {
+                String::new()
+            } else {
+                format!("/{}", display(&[*last]))
+            }
+        }
+        _ => format!(", {}", display(keys)),
     }
 }
 
@@ -275,6 +292,18 @@ mod tests {
         for row in groups.iter().flat_map(|group| &group.rows) {
             assert!(row.what.matches("GitHub").count() < 2, "{}", row.what);
         }
+    }
+
+    #[test]
+    fn keys_that_begin_alike_are_written_in_short() {
+        let groups = groups(&KeyMap::default(), BoardKind::Columns, StoryService::Jira);
+        let keys_of = |what: &str| {
+            let mut rows = groups.iter().flat_map(|group| &group.rows);
+            rows.find(|row| row.what == what).map(|row| &row.keys[..])
+        };
+        assert_eq!(keys_of("Close the pane"), Some("Ctrl+w q/c"));
+        assert_eq!(keys_of("Left pane"), Some("Ctrl+w h"));
+        assert_eq!(keys_of("Next change"), Some("), ]c"));
     }
 
     #[test]

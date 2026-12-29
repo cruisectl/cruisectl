@@ -503,9 +503,9 @@ fn the_first_key_of_the_pane_keys_cannot_be_taken() {
         found,
         [
             r#""Ctrl+w" (comment) is also the start of "Ctrl+w h" (pane_left)."#,
+            r#""Ctrl+w" (comment) is also the start of "Ctrl+w Left" (pane_left)."#,
             r#""Ctrl+w" (comment) is also the start of "Ctrl+w j" (pane_down)."#,
-            r#""Ctrl+w" (comment) is also the start of "Ctrl+w k" (pane_up)."#,
-            r#""Ctrl+w" (comment) is also the start of 25 other keys."#,
+            r#""Ctrl+w" (comment) is also the start of 35 other keys."#,
         ]
     );
 }

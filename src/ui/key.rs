@@ -83,6 +83,11 @@ impl Key {
         })
     }
 
+    pub(super) fn is_arrow(self) -> bool {
+        use KeyCode::{Down, Left, Right, Up};
+        matches!(self.code, Left | Down | Up | Right)
+    }
+
     /// Whether live terminals need this key for themselves.
     pub(super) fn is_reserved(self) -> bool {
         self.ctrl && !self.alt && matches!(self.code, KeyCode::Char('q' | '\\' | '4'))
