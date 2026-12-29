@@ -17,6 +17,7 @@ struct Issue {
     /// What happens to the next changes.
     fate: Fate,
     is_down: bool,
+    is_deleted: bool,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -28,6 +29,10 @@ enum Fate {
     Missed,
     /// GitHub doesn't answer after that either.
     Unknown,
+    /// Nobody hears of it, and after that the issue is gone.
+    Deleted,
+    /// Nobody hears of it, and after that another issue has the key.
+    Another,
     /// GitHub makes something else of the title.
     Altered,
     /// Somebody else saves a text at the same moment.
@@ -53,6 +58,7 @@ impl Editor {
             writers: Vec::new(),
             fate: Fate::Made,
             is_down: false,
+            is_deleted: false,
         }));
         answer(&profile, &issue);
         let engine = profile.synced().await;
@@ -179,6 +185,12 @@ fn answer(profile: &Profile, issue: &Arc<Mutex<Issue>>) {
                 if issue.is_down {
                     return Reply::text(502, "");
                 }
+                if issue.is_deleted {
+                    return Reply::graph(
+                        &json!({"repository": {"isArchived": false, "issue": null}}),
+                        &[("NOT_FOUND", "repository.issue")],
+                    );
+                }
                 let edits = issue.writers.iter().map(|id| {
                     let editor = json!({"login": format!("user{id}"), "databaseId": id});
                     json!({"diff": "A text", "editor": editor})
@@ -215,6 +227,10 @@ fn answer(profile: &Profile, issue: &Arc<Mutex<Issue>>) {
                     issue.title.push('!');
                 }
                 issue.is_down = fate == Fate::Unknown;
+                issue.is_deleted = fate == Fate::Deleted;
+                if fate == Fate::Another {
+                    issue.id = "I_other";
+                }
                 if !matches!(fate, Fate::Made | Fate::Altered | Fate::Raced) {
                     return Reply::text(502, "");
                 }
@@ -318,6 +334,47 @@ async fn an_unclear_change_of_an_issue_stays_here() {
     speaks_of_github(&why);
 }
 
+/// No later look can tell more, so the text has to be the user's again.
+#[tokio::test]
+async fn an_unclear_change_of_an_issue_that_is_gone_can_be_thrown_away() {
+    for (fate, gone) in [
+        (Fate::Deleted, "shop/pay#1 isn't on GitHub any more"),
+        (Fate::Another, "shop/pay#1 is another issue on GitHub now"),
+    ] {
+        let w = Editor::new().await;
+        let page = w.titled("Mine").await;
+        w.github(|issue| issue.fate = fate);
+        let said = w.said(&page).await;
+        assert!(said.starts_with(&format!("{LOST}. {gone}")), "{said}");
+        let copy = "Your text is still here. Copy what you need before you throw it away.";
+        assert!(said.ends_with(copy), "{said}");
+        speaks_of_github(&said);
+
+        let page = w.open().await;
+        assert_eq!(page.input.title, "Mine");
+        let notes = page.notes.join("\n");
+        assert!(notes.contains(gone), "{notes}");
+        assert!(notes.contains("can still arrive on GitHub"), "{notes}");
+        assert!(!notes.contains("can't be asked right now"), "{notes}");
+        let StoryAnswer::Done(dropped) = w.drop(&page).await else {
+            panic!("not dropped");
+        };
+        assert!(dropped.starts_with("Thrown away. GitHub's"), "{dropped}");
+    }
+}
+
+#[tokio::test]
+async fn an_issue_can_have_the_longest_title_of_github() {
+    let w = Editor::new().await;
+    let long = "x".repeat(256);
+    let page = w.titled(&long).await;
+    w.said(&page).await;
+    assert_eq!(w.title(), long);
+    let page = w.titled(&"y".repeat(257)).await;
+    let why = "GitHub takes at most 256 characters for a title.";
+    assert_eq!(w.said(&page).await, why);
+}
+
 #[tokio::test]
 async fn what_others_did_to_an_issue_is_said_about_github() {
     let w = Editor::new().await;
@@ -398,6 +455,10 @@ async fn an_undo_that_does_not_work_speaks_of_github() {
     let why = w.not_undone().await;
     assert!(why.contains("whether shop/pay#1 was undone"), "{why}");
     speaks_of_github(&why);
+    for fate in [Fate::Deleted, Fate::Another] {
+        let why = saved(fate).await.not_undone().await;
+        assert!(why.contains("whether shop/pay#1 was undone"), "{why}");
+    }
 
     // Nobody knows for sure what was there before.
     let w = Editor::new().await;

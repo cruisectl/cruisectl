@@ -353,7 +353,7 @@ fn after_lost_undo(
     (story, change): (&OpenStory, &StoryChange),
     label: &Label,
 ) -> (ActionOutcome, Next) {
-    let known = landed.filter(|landed| landed.other.is_empty());
+    let known = landed.filter(|landed| landed.gone.is_none() && landed.other.is_empty());
     let known = known.map(|landed| (landed, landed.there.is_empty(), landed.missing.is_empty()));
     let failed = ActionOutcome::Failed;
     match known {

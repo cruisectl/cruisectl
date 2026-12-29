@@ -40,6 +40,7 @@ const LOSES: &str = "This text has tabs or hidden characters that would get lost
                      your browser.";
 const NO_PEOPLE: &str = "GitHub didn't give the people who can get this issue. Open the form \
                          again later, or change it on GitHub.";
+const NO_ISSUE: &str = "isn't on GitHub any more, or your login may not see it";
 const NO_PROJECT: &str = "The settings name no Project any more, so this issue has no estimate.";
 const NO_FIELD: &str = "The Project has no field for estimates any more.";
 const CLOSED: &str = "cruisectl can't read the Project now, so the estimate can't be saved.";
@@ -373,13 +374,19 @@ pub(super) async fn find(
     } else {
         None
     };
-    let now = read(&on, &change.key, estimate.as_ref(), &[]).await?;
-    if now.id != change.id {
-        let why = format!(
-            "{} is another issue on GitHub now, so nobody can tell what became of the change.",
+    let gone = |why: &str| Landed {
+        gone: Some(format!(
+            "{} {why}, so nobody can tell what became of the change.",
             change.key
-        );
-        return Err(Failed::Refused(why));
+        )),
+        ..Landed::default()
+    };
+    let now = match read(&on, &change.key, estimate.as_ref(), &[]).await {
+        Err(Failed::NotFound) => return Ok(gone(NO_ISSUE)),
+        now => now?,
+    };
+    if now.id != change.id {
+        return Ok(gone("is another issue on GitHub now"));
     }
     let mut landed = Landed::default();
     for (id, after) in &change.after {

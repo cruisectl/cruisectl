@@ -6,13 +6,14 @@ use std::slice;
 use crossterm::event::KeyCode;
 use cruisectl::domain::report::ReportOf;
 use cruisectl::domain::{
-    Action, AuthorStanding, BoardId, BoardKind, Content, EditPart, EditStage, IssueAuthor,
-    IssueParts, ItemRef, JiraAccount, Person, Pr, Readiness, ReviewTrip, Snapshot, StatusId,
-    StoryAnswer, StoryDetails, StoryKey, StoryPage, StoryRequest, StoryService, Subject, ToReview,
-    UnsavedStage, is_done, no_connection,
+    Action, AuthorStanding, BoardId, BoardKind, Choice, Content, EditPart, EditStage, FormField,
+    FormKind, IssueAuthor, IssueParts, ItemRef, JiraAccount, Person, Pr, Readiness, ReviewTrip,
+    Snapshot, StatusId, StoryAnswer, StoryDetails, StoryForm, StoryInput, StoryKey, StoryPage,
+    StoryRequest, StoryService, Subject, ToReview, UnsavedStage, is_done, no_connection,
 };
 use cruisectl::protocol::{ActionOutcome, ToEngine, ToUi};
 use cruisectl::ui::app::Effect;
+use serde_json::json;
 
 use super::detail_support::{detail, pr, pr_id, show};
 use super::dragging::carry;
@@ -1189,10 +1190,47 @@ fn editing() -> Ui {
     says(&ui, "Reading shop/pay#142 from GitHub...");
     let page = edit_page(&[], false);
     let edit = page.edit.expect("an edit");
+    let choice = |name: &str| Choice {
+        via: format!("U_{name}"),
+        label: name.into(),
+    };
+    let people = ["kim", "lena"].map(choice).to_vec();
+    let field = |id: &str, name: &str, kind| FormField {
+        id: id.into(),
+        name: name.into(),
+        kind,
+        is_required: false,
+    };
     let page = StoryPage {
+        form: StoryForm {
+            fields: vec![
+                field("labels", "Labels", FormKind::Names),
+                field("assignee", "Assignee", FormKind::Person(people)),
+            ],
+            notes: vec![
+                "GitHub can send a message to everybody whose @name you add to the text.".into(),
+            ],
+            ..page.form
+        },
+        input: StoryInput {
+            fields: [
+                ("labels".into(), json!(["bug, urgent", "good first issue"])),
+                (
+                    "assignee".into(),
+                    json!({"accountId": "U_lena", "others": ["U_kim"]}),
+                ),
+            ]
+            .into(),
+            ..page.input
+        },
         edit: Some(EditPart {
             key,
             url: "https://github.com/shop/pay/issues/142".into(),
+            locked: [(
+                "assignee".into(),
+                "kim, lena have this issue. Change that on GitHub.".into(),
+            )]
+            .into(),
             ..edit
         }),
         ..page
@@ -1204,6 +1242,8 @@ fn editing() -> Ui {
 #[test]
 fn the_form_of_an_issue_speaks_of_github() {
     let mut ui = editing();
+    ui.size = (80, 24);
+    says(&ui, "lena, kim (locked)");
     insta::assert_snapshot!("edit_issue", ui.text());
     ui.keys("!");
     ui.click("Throw away");

@@ -15,12 +15,14 @@ use crate::domain::{
     TITLE,
 };
 use crate::engine::state::State;
-use crate::engine::text::one_line;
+use crate::engine::text::{Label, one_line};
 use crate::story_draft::{EditState, StoryEdit};
 
 /// A request can still be on its way when its answer is given up. If the first
 /// look finds nothing, there is another one after this.
 const PAUSE: Duration = Duration::from_secs(3);
+const NO_ANSWER: &str = "Jira's answer got lost.";
+const COPY: &str = "Your text is still here. Copy what you need before you throw it away.";
 
 impl Engine {
     /// Jira answers. Looks for each edit whose answer got lost.
@@ -90,6 +92,9 @@ impl Engine {
         };
         let story = &edit.story;
         let label = label(story, change, false).by_ai(edit.ai.as_deref());
+        if let Some(gone) = &landed.gone {
+            return self.never_known(account, edit, &label, gone).await;
+        }
         let has_all = landed.missing.is_empty() && landed.other.is_empty();
         let text = if has_all {
             landed_text(story, &landed, &label.done)
@@ -138,6 +143,29 @@ impl Engine {
         }
     }
 
+    /// Nobody will ever know more, so the text is the user's again: to copy, and to throw
+    /// away.
+    async fn never_known(
+        &self,
+        account: &Account,
+        edit: &StoryEdit,
+        label: &Label,
+        gone: &str,
+    ) -> StoryAnswer {
+        let id = edit.id;
+        let why = format!("{} {gone} {COPY}", edit.story.key.service().says(NO_ANSWER));
+        self.change(|state| {
+            state.log_action(label, &one_line(&why));
+            if let Some(entry) = state.edits.find_mut(id, account) {
+                entry.sender = None;
+                entry.edit.may_arrive = true;
+            }
+        });
+        self.back_to_writing(account, id, EditState::NotSaved(why.clone()))
+            .await;
+        StoryAnswer::NotSent { id, why }
+    }
+
     async fn all_landed(
         &self,
         edit: &StoryEdit,
@@ -180,7 +208,7 @@ fn landed_text(story: &OpenStory, landed: &Landed, done: &str) -> String {
 }
 
 fn why_not(story: &OpenStory, landed: &Landed) -> String {
-    let mut text = story.key.service().says("Jira's answer got lost.");
+    let mut text = story.key.service().says(NO_ANSWER);
     for (ids, what) in [
         (&landed.there, "The story has your change of"),
         (&landed.missing, "It doesn't have your change of"),

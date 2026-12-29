@@ -17,8 +17,6 @@ use crate::engine::failure::Failure;
 use crate::ports::PortError;
 use crate::story_draft::{EditState, StoryEdit};
 
-/// The most characters that Jira takes for a title.
-const LONGEST_TITLE: usize = 255;
 const NOTHING_NEW: &str = "Nothing was changed, so nothing was sent.";
 const OLD_MAY_ARRIVE: &str = "But Jira's answer to your change before got lost, so look at the \
                               story later: that one can still arrive, or has by now.";
@@ -101,10 +99,11 @@ impl Engine {
             if title.is_empty() {
                 return Some("The story needs a title.".into());
             }
-            if title.chars().count() > LONGEST_TITLE {
+            let most = service.longest_title();
+            if title.chars().count() > most {
                 let service = service.name();
                 return Some(format!(
-                    "{service} takes at most {LONGEST_TITLE} characters for a title."
+                    "{service} takes at most {most} characters for a title."
                 ));
             }
         }
