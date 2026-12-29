@@ -202,6 +202,8 @@ fn a_work_that_used_too_much_asks_before_the_next_agent() {
             StepEnd::Done(good(&work)),
         );
         let work = send(&work, &Event::Ended { step, end, spent }).work;
+        let unpriced = Some(0);
+        let spent = Spent { unpriced, ..spent };
         assert_eq!(work.spent, spent);
         assert_eq!(need(&work), &Need::WorkLimit(kind));
 
