@@ -63,6 +63,7 @@ impl App {
             self.note_seen(now);
             self.panes.forget_way_out();
             self.made = None;
+            self.way.is_after_ctrl_o = false;
         }
         let does_something = matches!(event.kind, MouseEventKind::Down(_)) || is_scroll(event.kind);
         if let Some(dialog) = self.dialog().filter(|_| does_something) {

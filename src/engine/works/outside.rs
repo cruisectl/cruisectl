@@ -12,7 +12,9 @@ use tokio_util::sync::CancellationToken;
 use super::agreed::AboutChecks;
 use super::readiness::Judge;
 use super::{fix, review};
-use crate::agent::{AgentEnd, AgentPlace, LoginValues, StepJob, StepRunner, TestEnd, TestStop};
+use crate::agent::{
+    AgentEnd, AgentPlace, LoginValues, OR_DROP_IT, StepJob, StepRunner, TestEnd, TestStop,
+};
 use crate::domain::agreed;
 use crate::domain::noticed::{Claims, StepNoticed};
 use crate::domain::numbers::{Corrected, WorkRecord};
@@ -63,6 +65,21 @@ pub struct Failure {
     pub why: String,
     /// Whether another try may help.
     pub again: bool,
+}
+
+/// The end of a text about something that the user can also leave as it is.
+pub const OR_DROP: &str = ", or drop this work";
+
+impl Failure {
+    /// The same for somebody who has no work that could be dropped.
+    #[must_use]
+    pub fn without_work(mut self) -> Self {
+        let ends = [OR_DROP, OR_DROP_IT];
+        if let Some(why) = ends.iter().find_map(|end| self.why.strip_suffix(end)) {
+            self.why = why.into();
+        }
+        self
+    }
 }
 
 /// What became of the files that a step wanted to commit.
@@ -678,6 +695,26 @@ pub struct Settings {
     /// Rules of single repos, such as `shop/pay`.
     pub of_repos: Vec<(String, LoopRules)>,
     pub reviewers: Vec<Reviewer>,
+    pub local_issues: LocalIssues,
+}
+
+/// The issues that only models on this computer may read, wherever the code is.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct LocalIssues {
+    /// Whether that is so for the issues of these repos.
+    pub of_repos: Vec<(String, bool)>,
+    /// The same for a repo that the settings don't know.
+    pub of_others: bool,
+}
+
+impl LocalIssues {
+    fn has(&self, story: &StoryKey) -> bool {
+        story.issue().is_some_and(|(repo, _)| {
+            let mut repos = self.of_repos.iter();
+            let known = repos.find(|(name, _)| name.eq_ignore_ascii_case(repo));
+            known.map_or(self.of_others, |(_, are_local)| *are_local)
+        })
+    }
 }
 
 /// That another program reviews in a repo than the one that has written the code.
@@ -695,11 +732,12 @@ impl Settings {
         own.map_or(self.rules, |(_, rules)| *rules)
     }
 
-    /// The same for a work. Copilot never gets code that was only for this computer.
+    /// The same for a work. Copilot never gets code or a story that is only for this computer.
     pub fn rules_for(&self, saved: &SavedWork) -> LoopRules {
         let rules = self.rules_of(&saved.work.repo);
+        let is_only_here = saved.beside.only_here || self.local_issues.has(&saved.work.story);
         LoopRules {
-            copilot: rules.copilot && !saved.beside.only_here,
+            copilot: rules.copilot && !is_only_here,
             ..rules
         }
     }

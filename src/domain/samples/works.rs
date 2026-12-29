@@ -397,6 +397,7 @@ pub fn work_views() -> Vec<WorkView> {
         puts_back: true,
         left: Some(left_over()),
         conflict: vec!["src/pay.rs".into()],
+        was_stopped: true,
     };
     let phases = [
         Phase::Queued,
@@ -448,6 +449,7 @@ pub fn work_views() -> Vec<WorkView> {
         puts_back: false,
         left: None,
         conflict: Vec::new(),
+        was_stopped: false,
         ..first.clone()
     });
     let rest: Vec<_> = rest.collect();
