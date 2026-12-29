@@ -226,11 +226,11 @@ fn place(finding: &AiFinding) -> String {
     }
 }
 
-/// Whether the pull request has such a file.
+/// Whether the pull request has such a file, also if nobody could look into it.
 fn is_known(place: &FindingPlace) -> bool {
     match place.found {
-        PlaceFound::Yes | PlaceFound::NoLine => true,
-        PlaceFound::NoFile | PlaceFound::Unread => false,
+        PlaceFound::Yes | PlaceFound::NoLine | PlaceFound::Unread => true,
+        PlaceFound::NoFile => false,
     }
 }
 

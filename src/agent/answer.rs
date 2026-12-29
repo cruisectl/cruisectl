@@ -39,8 +39,9 @@ pub(super) fn find(text: &str, shape: &Value) -> Option<Value> {
 pub(super) fn in_words(text: &str, shape: &Value) -> Option<String> {
     let mut names = HashSet::new();
     add_names(&mut names, shape);
-    let body = text.trim_end();
-    let body = body.strip_suffix("```").unwrap_or(body);
+    let text = text.trim_end();
+    let inside = text.strip_suffix(FENCE);
+    let body = inside.unwrap_or(text);
     let mut start = 0;
     for line in body.split_inclusive('\n') {
         let (before, rest) = body.split_at(start);
@@ -52,7 +53,12 @@ pub(super) fn in_words(text: &str, shape: &Value) -> Option<String> {
         let Ok(Value::Object(parts)) = serde_json::from_str(rest) else {
             continue;
         };
-        let before = without_fence(before.trim_end()).trim_end();
+        let before = before.trim_end();
+        let before = if inside.is_some() {
+            without_fence(before).trim_end()
+        } else {
+            before
+        };
         let gap = if before.is_empty() { "" } else { "\n\n" };
         let mut list = String::new();
         list_parts(&mut list, &parts, &names, 0);
@@ -61,13 +67,17 @@ pub(super) fn in_words(text: &str, shape: &Value) -> Option<String> {
     None
 }
 
-/// Without the row that begins a block of code, such as "```json", if it is the last one.
+/// Around a block of code.
+const FENCE: &str = "```";
+
+/// Without the row that begins a block of code, if it is the last one. Such a row has at most the
+/// name of a language behind the fence, so any other one has words of the agent.
 fn without_fence(text: &str) -> &str {
     let start = text.rfind('\n').map_or(0, |at| at + 1);
-    if text[start..].starts_with("```") {
-        &text[..start]
-    } else {
-        text
+    let name = text[start..].strip_prefix(FENCE);
+    match name {
+        Some(name) if name.split_whitespace().count() <= 1 => &text[..start],
+        _ => text,
     }
 }
 
@@ -362,6 +372,26 @@ left out:
         for fence in ["```", "```JSON", "``` json"] {
             let after_words = after_words.replace("```json", fence);
             assert_eq!(in_words(&after_words), Some(with_words.clone()), "{fence}");
+        }
+    }
+
+    #[test]
+    fn all_words_above_an_answer_stay() {
+        let object = r#"{"steps": 1}"#;
+        for above in [
+            "I couldn't run the tests.",
+            "```I couldn't run the tests",
+            // The end of a block of code.
+            "It says:\n```\nno tests\n```",
+        ] {
+            let text = format!("{above}\n{object}");
+            let expected = Some(format!("{above}\n\nsteps: 1"));
+            assert_eq!(in_words(&text, &shape()), expected, "{above}");
+        }
+        for above in ["I couldn't run the tests.", "```I couldn't run the tests"] {
+            let text = format!("{above}\n{object}\n```");
+            let expected = Some(format!("{above}\n\nsteps: 1"));
+            assert_eq!(in_words(&text, &shape()), expected, "{above}");
         }
     }
 

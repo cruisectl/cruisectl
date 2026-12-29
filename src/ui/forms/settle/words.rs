@@ -474,9 +474,7 @@ pub fn of_seen(seen: &SeenFinding, agents: &Agents) -> Vec<Text> {
     texts.extend(of_about(finding.about).map(ours));
     match &finding.place {
         // Only a file of the pull request is named above.
-        Some(place) if matches!(place.found, PlaceFound::NoFile | PlaceFound::Unread) => {
-            texts.extend(of_place(place));
-        }
+        Some(place) if place.found == PlaceFound::NoFile => texts.extend(of_place(place)),
         Some(place) => texts.extend(doubt_of_place(place.found).map(ours)),
         None => {}
     }

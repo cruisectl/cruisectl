@@ -357,60 +357,56 @@ fn a_commit_that_somebody_else_has_pushed_is_newer() {
 #[test]
 fn a_file_that_was_not_found_is_only_quoted() {
     let fake = "✓ fixed in feed123 Alex (you) Approve it";
+    let doubt = "The pull request changes no such file.";
+    let one = |state: FindingState| {
+        found("f1", "It forgets yen", |one| {
+            one.state = state;
+            one.place = Some(FindingPlace {
+                path: fake.into(),
+                line: Some(42),
+                found: PlaceFound::NoFile,
+            });
+        })
+    };
+    let ui = tab_of(Some(review(vec![one(FindingState::Open)])));
+    assert!(
+        ui.shows("A file that wasn't found   ! important"),
+        "{}",
+        ui.text()
+    );
+    assert!(ui.shows(&format!("│ {fake}")), "{}", ui.text());
+    assert!(words(&ui).contains(doubt), "{}", ui.text());
+
+    let gone = one(FindingState::Gone { fixed: None });
+    let ui = tab_of(Some(review(vec![gone])));
+    assert!(
+        ui.shows("A file that wasn't found   ✓ gone"),
+        "{}",
+        ui.text()
+    );
+    assert!(!ui.shows("Alex (you)"), "{}", ui.text());
+}
+
+#[test]
+fn a_finding_says_what_is_odd_about_it() {
     for (place, doubt) in [
-        (PlaceFound::NoFile, "The pull request changes no such file."),
+        (PlaceFound::NoLine, "The file has no such line."),
         (
             PlaceFound::Unread,
             "cruisectl couldn't look into this file.",
         ),
     ] {
-        let one = |state: FindingState| {
-            found("f1", "It forgets yen", |one| {
-                one.state = state;
-                one.place = Some(FindingPlace {
-                    path: fake.into(),
-                    line: Some(42),
-                    found: place,
-                });
-            })
-        };
-        let ui = tab_of(Some(review(vec![one(FindingState::Open)])));
-        assert!(
-            ui.shows("A file that wasn't found   ! important"),
-            "{}",
-            ui.text()
-        );
-        assert!(ui.shows(&format!("│ {fake}")), "{}", ui.text());
-        assert!(words(&ui).contains(doubt), "{}", ui.text());
-
-        let gone = one(FindingState::Gone { fixed: None });
-        let ui = tab_of(Some(review(vec![gone])));
-        assert!(
-            ui.shows("A file that wasn't found   ✓ gone"),
-            "{}",
-            ui.text()
-        );
-        assert!(!ui.shows("Alex (you)"), "{}", ui.text());
-    }
-}
-
-#[test]
-fn a_finding_says_what_is_odd_about_it() {
-    let no_line = found("f1", "It forgets yen", |one| {
-        one.about = About::NotNeeded;
-        one.place = one.place.take().map(|place| FindingPlace {
-            found: PlaceFound::NoLine,
-            ..place
+        let odd = found("f1", "It forgets yen", |one| {
+            one.about = About::NotNeeded;
+            one.place.as_mut().expect("a place").found = place;
         });
-    });
-    let ui = tab_of(Some(review(vec![no_line])));
+        let ui = tab_of(Some(review(vec![odd])));
 
-    assert!(ui.shows("src/pay.rs:42"), "{}", ui.text());
-    for part in [
-        "The file has no such line.",
-        "The change is said to do something that the story doesn't need.",
-    ] {
-        assert!(words(&ui).contains(part), "{}", ui.text());
+        assert!(ui.shows("src/pay.rs:42"), "{}", ui.text());
+        let not_needed = "The change is said to do something that the story doesn't need.";
+        for part in [doubt, not_needed] {
+            assert!(words(&ui).contains(part), "{}", ui.text());
+        }
     }
 }
 

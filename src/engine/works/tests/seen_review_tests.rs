@@ -112,7 +112,7 @@ async fn a_damaged_finding_is_safe_to_show_or_counts_as_lost() {
     stage.until_phase(id, Phase::Clean).await;
     assert!(!seen(&stage, id).await.has_lost_parts);
 
-    stage.damage(r#"UPDATE findings SET json = replace(json, 'forgets yen', 'for\u202egets yen')"#);
+    stage.damage(r"UPDATE findings SET json = replace(json, 'forgets yen', 'for\u202egets yen')");
     let review = seen(&stage, id).await;
     let words = |review: &SeenReview| -> Vec<String> {
         let findings = review.findings.iter();
