@@ -87,8 +87,8 @@ pub enum ThreadGap {
     WaitingRemarks,
     /// Some of the older remarks that don't wait are missing.
     OlderRemarks,
-    /// Other comments below the pull request are missing, since nobody waits there. This one
-    /// can go on from them.
+    /// Other comments below the pull request are missing, such as those in which nobody waits.
+    /// This one can go on from them.
     OtherComments,
     /// A remark was cut.
     LongRemark,
@@ -108,11 +108,20 @@ impl Proposal {
     /// request. This doesn't know whether the pull request has other commits by now, and so
     /// other lines.
     pub fn fits(&self, thread: &Thread) -> bool {
-        thread.unread == 0 && self.asked == AskedThread::new(thread)
+        self.asked.fits(thread)
     }
 }
 
 impl AskedThread {
+    pub fn thread(&self) -> &ThreadId {
+        &self.id
+    }
+
+    /// See [`Proposal::fits`].
+    pub fn fits(&self, thread: &Thread) -> bool {
+        thread.unread == 0 && *self == Self::new(thread)
+    }
+
     pub fn new(thread: &Thread) -> Self {
         let remarks = thread.remarks.iter().map(|one| AskedRemark {
             seen: one.as_seen(),
