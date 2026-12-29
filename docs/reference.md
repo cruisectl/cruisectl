@@ -74,7 +74,7 @@ On a run that waits for an approval, `a` approves and `x` rejects it. You see th
 
 Before you answer, you see what is new for the environment: the commits since the last deployment to it that worked, and a warning if commits that are there now would be gone, if a later deployment failed or still runs, or if GitHub calls the last one inactive. `PgDn` shows more commits. If GitHub doesn't tell, it says so. The Checks tab shows the same.
 
-In the Review tab, `c` answers the comment under the cursor, `a` resolves its conversation or opens it again, and `x` rejects a comment of an AI with a reason. The [guide](guide.md#comments-on-a-pull-request) says more.
+In the Review tab, `c` answers the comment under the cursor, `a` resolves its conversation or opens it again, and `x` rejects a comment of an AI with a reason. The [guide](guide.md#comments-on-a-pull-request) says more. On [what an AI prepared](guide.md#answers-prepared-by-an-ai), `c` opens the form with its draft, and `x` puts it away or brings it back.
 
 On a pull request, `a` approves the code, `x` asks for changes and `p` sends it to the team. In its Changes tab, `c` writes a note on the selected lines, `d` shows only what is new since you last looked, and `e` opens the file in your own [editor](guide.md#the-changes-of-a-pull-request). On a [hint](guide.md#hints-for-a-review) of an AI, `c` turns it into a note and `x` puts it away or brings it back. The guide has [the whole way](guide.md#from-a-branch-to-a-merge).
 
@@ -98,6 +98,7 @@ On a criterion in the Overview tab, `Enter` opens [its proof](#agents-that-work-
 | `:noticed` | [What agents noticed](#agents-that-work-by-themselves) outside of their stories |
 | `:saved` | [Work that was put aside](#saved-work), so that it isn't lost |
 | `:why` | [What holds up](guide.md#why-a-story-is-stuck) the story or the pull request, like `W` |
+| `:repos` | What your repos lack before agents work in them |
 | `:shell` | Open a shell |
 | `:run` | Start a workflow of GitHub Actions |
 | `:new` | Write a new story |
@@ -106,6 +107,7 @@ On a criterion in the Overview tab, `Enter` opens [its proof](#agents-that-work-
 | `:ai` | Let an AI write a story from the words behind it, or suggest the next ones |
 | `:improve` | Let an AI rewrite the story, with the words behind it as your note, or stop that. You see the change before Jira gets it |
 | `:hints` | Let an AI look at the changes of the open pull request and say where to look closely, or stop that. Only you see [its hints](guide.md#hints-for-a-review) |
+| `:answers` | Let an AI prepare answers to the comments in your own pull request, or stop that. Only you see [them](guide.md#answers-prepared-by-an-ai), and GitHub gets nothing before you send it |
 | `:ready` | Let an AI check whether the story is ready to start, or stop that. With a selection, it checks all of these stories, `:ready sprint` checks the stories of a sprint, and `:ready stop` ends all checks. `:ready yes` and `:ready no` are your own word, and `:ready ask` puts the open questions into a comment |
 | `:sprint` | Create, start or complete a sprint |
 | `:link` | Choose the story of a pull request |
@@ -253,8 +255,8 @@ Then cruisectl pushes the branch and opens a pull request, always as a draft and
 - If you have opened one for the branch already, cruisectl takes that one and only adds its own part below your words. If it was closed, or is of somebody else, cruisectl asks. If the repo allows no drafts, cruisectl opens none and asks.
 - The title is the one of the story in the form that you set or that the repo uses. For `{type}`, the type of the story on your board counts, or the one that it had when you handed it over if it has left the board. The commits have the same. If GitHub can't be reached when something is committed, the commit tells nothing about the story, as in a public repo.
 - If a check refuses this title, cruisectl changes it once, for example from "Pay by card" to "feat: pay by card", and no agent hears of it. It knows such a check by its name, such as "PR title", or by its first error if that quotes the whole title. cruisectl leaves the title as it is and asks you if the check refuses the new one too, if it failed for another reason or ran out of time, if you have set `pr_title`, if somebody else has changed the title, or if the pull request is ready for review by then.
-- The template of the repo comes first. The agent writes something below its headings, but ticks no boxes. Where it has written something, the hints of the template go, such as `<!-- What changes? -->`. A comment that may be for a tool stays. A paragraph with which an agent program signs its work is left out, unless it is the answer to a question of the template about AI. Below it is the part of cruisectl: who wrote the change, whether the tests passed, which weakened checks you have accepted and why, what shows that each acceptance criterion is met, what the second agent has found and what became of it, with your reason if you left a finding, and what the first agent says about the change. Secrets that cruisectl knows, your home folder and the work folder are taken out.
-- cruisectl only updates its own part, between two marks that you see when you edit the description. If somebody changes that part or deletes it, it stays as it is.
+- The template of the repo comes first. The agent writes something below its headings, but ticks no boxes. Where it has written something, the hints of the template go, such as `<!-- What changes? -->`. A comment that may be for a tool stays. A paragraph with which an agent program signs its work is left out, unless it is the answer to a question of the template about AI. After a repair, cruisectl puts the agent's new words there, unless somebody has changed anything outside of cruisectl's part, such as a box: then all of that stays as it is. If the agent has newer words for it, the part of cruisectl says that the text around it can be about an older commit. Once somebody has put the old text back, new words go in there again. Below it is the part of cruisectl: who wrote the change, whether the tests passed, which weakened checks you have accepted and why, what shows that each acceptance criterion is met, what the second agent has found and what became of it, with your reason if you left a finding, and what the first agent says about the change. Secrets that cruisectl knows, your home folder and the work folder are taken out.
+- The part of cruisectl stands between two marks that you see when you edit the description. If somebody changes that part or deletes it, cruisectl changes nothing in the description any more.
 
 If everybody can see the repo, or GitHub doesn't say, the story stays private: its texts and its address are in no title, text, commit or name of a branch. The title is one of the agent then, in the form that you set but without the key. Only the key of the story is in the name of the branch and in the part of cruisectl. cruisectl takes the title, the criteria, the sentences of the description, the titles of subtasks and linked stories and the address out of what the first agent says, also if they are hidden in the signs of Markdown. What you have told the agent yourself is treated the same way. It also looks for their parts, for example without a label such as `AC1:` in front, so a few usual words can be missing in the text. Only titles of subtasks and linked stories such as "Unit tests", with two short words, stay. If somebody could still read them there, or six words of the story in a row, it leaves the words of the agent out. It can't notice if the agent tells the story in other words. Of the second agent, only the places of its findings and what became of them are shown, without its words and without the reasons that anybody gave. The criteria have only their numbers, and a test, a line or a check is only named if it shows that the criterion is met. If you want colleagues to read about the story, set `public_story` in all folders of the repo.
 
@@ -273,7 +275,7 @@ The Overview tab of such a story ends with the proof for each acceptance criteri
 
 The pull request says the same for colleagues, as its text is written when nothing is left to do for the agent: for each criterion what shows it and where that was seen, those without a proof first. It says what cruisectl saw at that moment, so a check that runs again later changes nothing there. If the criteria of the story change after that, cruisectl writes this anew, but doesn't start another review. If Jira doesn't answer, the text is about the criteria that the second agent had, and cruisectl writes it anew once Jira answers. Once the pull request is ready for review, it leaves the text alone. Tests, files and checks have the names that everybody can see on GitHub, also in a public repo. If such a name has something private in it, such as a secret, only the kind and the place are there.
 
-If checks were planned before the build, each criterion in the Overview tab also shows its check and who agreed to it. A proof of another kind, or a run with another name, still counts, but it stands there as `Not as agreed` with a `!`, so that you look at it. A test in another file is only mentioned. If the check is to look at something in the app, no agent can prove it: cruisectl asks you to look, whatever the second agent names. A check that an agent named after your answer or after an objection was read by nobody else, so cruisectl calls it planned, not agreed. The pull request doesn't mention the planned checks. The second agent doesn't get them yet, so it can name another proof although the planned one is there too.
+If checks were planned before the build, each criterion in the Overview tab also shows its check and who agreed to it. A proof of another kind, or a run with another name, still counts, but it stands there as `Not as agreed` with a `!`, so that you look at it. A test in another file is only mentioned. If the check is to look at something in the app, no agent can prove it: cruisectl asks you to look, whatever the second agent names. A check that an agent named after your answer or after an objection was read by nobody else before the build, so cruisectl calls it planned, not agreed. The pull request doesn't mention the planned checks. To review the change, the second agent gets these checks too, also those that an agent made of your answer. It is told to name the planned proof if it is there and shows enough, and otherwise to say what is wrong with it.
 
 A proof only says that this test passed. Whether it tests the right thing, you have to judge.
 
@@ -291,7 +293,7 @@ A proof only says that this test passed. Whether it tests the right thing, you h
 
 After you have taken over, the agent does nothing more, and you can change, commit and test what you like in its work folder. Add commits if you like, but don't amend, rebase or remove those that are there: cruisectl doesn't take a rewritten branch back. The Agent tab shows where that is, and says so if the last step is still ending, or if cruisectl was merging the main branch and has left marks of a conflict. Before you hand the work back, save and close what you have open there. cruisectl then tests all that is in the folder, commits what isn't committed yet, and goes on from there: it looks for weakened checks, also in what you have changed, pushes and has the change reviewed. The agent doesn't go on with its plan, so finish what is missing first, or tell the agent with `C` once it has nothing left to do. If you took over before an agent had begun there, the setup runs first, and then an agent plans and builds the story with what is in the folder. Files that look like a key or a login are left out of the commit, and the tests don't see them either. A new file over 5 MB is never committed by itself. In the middle of a rebase, a merge or something else that Git has begun, or while a terminal is still open in the folder, cruisectl doesn't take the work back. Finish that first.
 
-Before a push, cruisectl looks whether the agent has weakened a check: a test that is gone or skipped, a lint rule that is off, or a change to a file that decides what is checked, such as a workflow. If it finds one, nothing is pushed, and it asks you. It can't find everything, so look at the tests in the pull request too. On the Agent tab, `a` opens a page that shows each of these changes, with the texts before and after. `→` and `←` go from one to the next, and `PgDn` and `PgUp` move a long one. Hidden characters are shown with a name, such as `<U+200B>`. If a change is too large to show all of it, the page says so, because your yes counts for the rest too. `a` accepts it, and then the next one comes. You have to read it to its end and write why, in at most 300 characters, and others can read that in the pull request. `x` has all of them undone. An accepted change isn't asked about again, but another one at the same place is.
+Before a push, cruisectl looks whether the agent has weakened a check: a test that is gone or skipped, a lint rule that is off, or a change to a file that decides what is checked, such as a workflow. A file also counts if a workflow, a script of the checks or your command for the tests names it, its folder, or a file with the same name. It can be a part of the check, or just what is checked, so the page says where that name is. If cruisectl finds one of these changes, nothing is pushed, and it asks you. It can't find everything, so look at the tests in the pull request too. On the Agent tab, `a` opens a page that shows each of these changes, with the texts before and after. `→` and `←` go from one to the next, and `PgDn` and `PgUp` move a long one. Hidden characters are shown with a name, such as `<U+200B>`. If a change is too large to show all of it, the page says so, because your yes counts for the rest too. `a` accepts it, and then the next one comes. You have to read it to its end and write why, in at most 300 characters, and others can read that in the pull request. `x` has all of them undone. An accepted change isn't asked about again, but another one at the same place is.
 
 Other pull requests that change a file below `.github` are `not proven`, because that change can weaken the checks and nobody has judged it. For the commit that the agent has pushed, this look and your answers count instead. It is `not proven` again while the agent has a newer commit that isn't pushed yet, if somebody else pushes, or if the pull request goes to another branch than the main one. The look says nothing about changes that it takes for harmless: ordinary comments, the same content written in another way, a newer version of an action, a higher limit for coverage, new or newer packages in a manifest such as `package.json`, and templates for issues and pull requests.
 
@@ -382,7 +384,7 @@ cruisectl models
 ```
 
 - It needs [llmfit](https://github.com/AlexsJones/llmfit) 1.1.17 or newer, a program that estimates how well a model runs on a computer, and bubblewrap. Without them, you can still name any model of Ollama in your settings.
-- cruisectl brings the list of models, and llmfit says which of them suit. All of them can use tools and keep 64,000 tokens in mind. A new version of cruisectl can know more models.
+- The [list of models](../src/ai/suited/agent-models.json) is ours, and llmfit says which of them suit. All of them can use tools and keep 64,000 tokens in mind. cruisectl loads the newest list from GitHub each time, so new models appear without an update. If that fails, it says so and uses the list that came with it.
 - A model needs far more memory than its download, because an agent has to keep a lot in mind. cruisectl adds 1.5 GB on each graphics card, and 10 GB of the computer's memory, to what llmfit says. If a model isn't in the list, it may still run.
 - The fast ones come first, and of these the biggest. A model with fewer than 10 tokens a second is marked as slow: it can take hours for a small story. One with fewer than 2 isn't listed.
 - A model with fewer than 20 billion parameters is marked as small. We tried an agent with one of 9 billion: its result was right, but it needed help twice in a very small story.
@@ -469,9 +471,22 @@ createdb "test_$CRUISECTL_STORY"
 
 The port is one that no other story of this profile has, but cruisectl doesn't look whether another program uses it.
 
+### What your repos lack
+
+`:repos` checks each repo of your settings: whether the sandbox works, whether there is a guide for agents such as `AGENTS.md`, whether your settings name a `setup` and a `test`, whether the tests pass on the main branch before an agent has changed anything, and whether GitHub protects that branch and asks for checks. `Enter` opens a repo and says for each point why it matters and what to do. What cruisectl couldn't read is marked as "Not read", because it may be missing too.
+
+A repo is "Ready" only if the tests have passed on the newest commit of the main branch, with your settings of now. After a new commit or a changed setting, the last result is marked as "Old", and you can run the tests again. Without an answer from GitHub, it is "Maybe old".
+
+- `r` runs the setup and the tests once, in the sandbox and in a new copy of the main branch. That works as it does for a story, also with your `copy_files`. No agent takes part. It goes on after you close cruisectl, only one repo is tested at a time, and `x` stops it.
+- `y` copies the line for your settings that a point suggests, or the end of what the last run wrote.
+- `o` opens the repo on GitHub, or the page with its rules if the cursor is on one of these points. Changing them takes admin rights.
+- `R` asks GitHub again. Otherwise an answer counts for five minutes.
+
+Without a working sandbox, no agent starts. No other gap keeps one from starting. If the repo that you choose there has a gap, or its tests didn't pass in the last run, the form before the start says so. cruisectl changes nothing in a repo or on GitHub by itself.
+
 ## What agents and tests can reach
 
-An agent, and the tests that it runs, get a network of their own. Your other programs, your local network and the rest of the internet are not in it. An agent reaches only the service of its AI, or its model on this computer, and tests reach only the servers that they start themselves. If something else was needed, cruisectl names it. With Codex, that is always `raw.githubusercontent.com`: it looks for news there at each start, and works without them.
+An agent, and the tests that it runs, get a network of their own. Your other programs, your local network and the rest of the internet are not in it. An agent reaches only the service of its AI, or its model on this computer, and tests reach only the servers that they start themselves. If those listen at a Unix socket, that needs Linux 7.1 or newer, see [Unix sockets](#unix-sockets). If something else was needed, cruisectl names it. With Codex, that is always `raw.githubusercontent.com`: it looks for news there at each start, and works without them.
 
 You can allow more for each repo:
 
@@ -494,6 +509,18 @@ Codex doesn't write or check stories either (`:ai`, `:improve` and `:ready`) if 
 
 A company can also set this in its account at Claude. Claude Code gets that only when it starts, so cruisectl can't look at it first. Hooks and rules from there count for agents, also if they allow more. The sandbox holds in any case.
 
+### Unix sockets
+
+Some tests start a server that listens at a file instead of a port, such as a database. Agents and tests can only do that with **Linux 7.1 or newer** (`uname -r` shows yours). From then on, Linux itself can keep the sockets of your other programs out of their reach, such as those of Docker, your keyring and your SSH keys. On an older Linux, they can't use any, and a test that needs one fails with "Address family not supported by protocol". When cruisectl runs the tests and they fail with these words, it says that a socket may be the reason. An agent that runs them itself sees only the words. If it works by itself, cruisectl has told it that they say nothing about the code. In a terminal, tell it yourself. If you can't update Linux, let the tests use a port, or leave out those that need a socket.
+
+If your Linux is new enough and cruisectl still says so, there are three other reasons:
+
+- **Landlock is off.** This part of Linux keeps the sockets apart, and most distributions switch it on. Look for `landlock` in `/sys/kernel/security/lsm`.
+- **cruisectl itself can't start in the sandbox,** because it needs files that aren't shown there. That happens with the Nix package on another distribution. The log of the engine then has the line "a sandbox got no Unix sockets" with the reason.
+- **It was about something else.** A test that wants the address `::1` on a computer without IPv6 fails with the same words.
+
+The other way round, a program of yours can reach a socket that an agent made in its work folder. The agent can also delete a socket of yours there and put its own in that place, and then your program talks to the agent. So keep no sockets of your own in its work folder.
+
 ## Saved work
 
 `:saved` lists what cruisectl has put aside, so that no work gets lost:
@@ -508,7 +535,13 @@ A story stands in front if cruisectl knows it from its own work or from the name
 
 At the top stands what cruisectl could not read, with the reason. There may be work in it too.
 
-The list only shows. To get something back from a work folder, copy it out of the folder that is named there. Don't do that with commits of an agent, and run no Git command inside of such a folder: the agent could write its settings, and Git starts programs that they name. [Get them from the work folder of the story instead](guide.md#an-agent-for-a-story), or from another clone of the repo if that folder is gone.
+`Enter` shows each commit and each file by its name, up to 200 of a kind. It says how many more there are. `/` searches these names, but not those that aren't listed.
+
+`r` puts back what is under the cursor, after a question. A work folder goes back to its place, unless there is another one by now. If an agent has committed something in it, the next agent there takes that over. An agent gets its commits back, and what it has committed since then is put aside for them. If an agent works by itself there later, it takes over these commits too. What an agent left, or the commits of an agent whose work folder is gone, come into a new work folder, and stay in this list too. They are on no branch there: `git log --glob=refs/agent/kept` shows them.
+
+`x` deletes it for good. Before that, cruisectl looks at it once more, also on GitHub, and names what would be lost: the first five of each kind and how many more there are. Only then you can say yes. If that changes before your yes, in it or on GitHub, cruisectl deletes nothing and asks again.
+
+To get a file back from a work folder, copy it out of the folder that is named there. For a commit of your own, use Git in that folder. Don't do either with commits of an agent, and run no Git command inside of the agent's own Git folder, which is `.git/agent.git` in a work folder: the agent could write its settings, and Git starts programs that they name. Put them back with `r` instead, or [get them from the work folder of the story](guide.md#an-agent-for-a-story).
 
 ## Report a problem
 

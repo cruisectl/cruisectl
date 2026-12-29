@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use super::story::Story;
+use super::story::{Story, only};
 use super::undo::half;
 use crate::git::MainMerged;
 use crate::git::program::Times;
@@ -38,7 +38,7 @@ async fn attributes_change_nothing_in_what_is_kept() {
 
     let undone = story.undo().await.expect("undone");
 
-    let kept = undone.kept.expect("kept");
+    let kept = only(undone.kept);
     for (file, bytes) in files {
         assert_eq!(bytes_in(&story, &open, file), bytes, "{file:?}");
         assert_eq!(bytes_in(&story, &kept, file), bytes, "{file:?}");
@@ -61,7 +61,7 @@ async fn words_that_git_does_not_look_at_are_kept_too() {
     let words = "x $Id: my own words $ y\n";
     story.write("sub/a.id", words);
 
-    let kept = story.undo().await.expect("undone").kept.expect("kept");
+    let kept = only(story.undo().await.expect("undone").kept);
 
     assert_eq!(bytes_in(&story, &kept, "sub/a.id"), words.as_bytes());
     assert_eq!(story.read("sub/a.id"), None);

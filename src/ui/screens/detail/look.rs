@@ -46,7 +46,15 @@ impl Detail {
                 let all = [all].into_iter().chain(self.wants_since());
                 all.chain(said.into_iter().flatten()).collect()
             }
-            (Tab::Review, Some(pr)) => vec![domain::Subject::Talk(pr.id.clone())],
+            (Tab::Review, Some(pr)) => {
+                let me = s.github_me.as_ref();
+                let is_mine = me.is_some_and(|me| me.id == pr.author.id);
+                // The answers stand below the comments, so these come first.
+                let has_answers = is_mine && self.looks.talk(&pr.id).is_some();
+                let answers = has_answers.then(|| domain::Subject::Replies(pr.id.clone()));
+                let talk = domain::Subject::Talk(pr.id.clone());
+                [talk].into_iter().chain(answers).collect()
+            }
             (Tab::Agent, _) => {
                 let works = subject.works.iter();
                 works.map(|work| domain::Subject::Work(work.id)).collect()
@@ -73,7 +81,9 @@ impl Detail {
         };
         let is_beside = matches!(
             self.looks.awaited(),
-            Some(domain::Subject::Talk(_) | domain::Subject::Hints(_))
+            Some(
+                domain::Subject::Talk(_) | domain::Subject::Hints(_) | domain::Subject::Replies(_)
+            )
         );
         let head = |looks: &Looks| {
             let changes = looks.changes(pr.as_ref()?)?;

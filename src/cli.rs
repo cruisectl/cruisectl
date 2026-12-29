@@ -62,6 +62,12 @@ pub enum Command {
         #[arg(required = true)]
         ports: Vec<u16>,
     },
+    /// Start a program in a sandbox that reaches only its own Unix sockets, for the engine
+    #[command(hide = true)]
+    OwnSockets {
+        #[arg(required = true, last = true)]
+        command: Vec<OsString>,
+    },
     /// Stop the background process
     Stop {
         /// Stop even if agents or shells are running
@@ -118,6 +124,17 @@ mod tests {
         let cli = parse(&["--profile", "work"]).expect("should parse");
 
         assert_eq!(cli.profile.as_deref(), Some("work"));
+    }
+
+    /// If they didn't fit, no sandbox would have sockets, and nobody would notice.
+    #[test]
+    fn the_sandbox_can_start_this_program_as_its_helper() {
+        let mut words = crate::pty::OWN_SOCKETS.to_vec();
+        words.extend(["/bin/bash", "-c", "--", "-x"]);
+        let cli = parse(&words).expect("should parse");
+
+        let command = ["/bin/bash", "-c", "--", "-x"].map(Into::into).into();
+        assert_eq!(cli.command, Some(Command::OwnSockets { command }));
     }
 
     #[test]

@@ -4,7 +4,9 @@ use super::findings::Findings;
 use super::outside::Failure;
 use crate::clean::{clean, clean_code, clean_code_line, clean_lines};
 use crate::domain::review::{AiFinding, Decision, FindingPlace, FindingState, Said};
-use crate::domain::weakened::{ControlFile, Controls, LinePart, SeenChange, WeakChange, Weakened};
+use crate::domain::weakened::{
+    ControlFile, ControlFileNamer, Controls, LinePart, SeenChange, WeakChange, Weakened,
+};
 use crate::domain::work::{
     AskedChange, AskedLoss, AskedPoint, Dispute, Echo, Hold, LeftWithout, LossNow, LostChange,
     LostFile, LostInMerge, Need, Open, PersonsAnswer, PersonsAnswers, RefusedNote, ToSettle,
@@ -83,6 +85,12 @@ fn asked_losses(all: &[LeftWithout], lost: &Result<LostInMerge, Failure>) -> Vec
 
 fn safe_loss(change: &LostChange) -> LostChange {
     let mut change = change.clone();
+    make_safe(&mut change);
+    change
+}
+
+/// The lines are code that others wrote, for a user who compares them with the file.
+pub(in crate::engine) fn make_safe(change: &mut LostChange) {
     for place in &mut change.places {
         for line in place.missing.iter_mut().chain(&mut place.still_there) {
             *line = clean_code_line(line);
@@ -91,7 +99,6 @@ fn safe_loss(change: &LostChange) -> LostChange {
     for (path, _) in &mut change.elsewhere {
         *path = clean_code(path);
     }
-    change
 }
 
 fn asked_change(id: &WeakId, known: &[SeenChange]) -> AskedChange {
@@ -127,6 +134,9 @@ fn safe_file(file: &ControlFile) -> ControlFile {
     let mut file = file.clone();
     file.path = clean_code(&file.path);
     file.old_path = file.old_path.as_deref().map(clean_code);
+    if let Some(ControlFileNamer::File(path)) = &mut file.named_by {
+        *path = clean_code(path);
+    }
     for words in &mut file.words {
         *words = clean_code(words);
     }

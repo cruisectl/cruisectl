@@ -16,6 +16,7 @@ use crate::ui::hits::{AsideRow, Spot};
 use crate::ui::signs::LOOK;
 use crate::ui::text::{clean, fit, width, wrap};
 
+pub(super) const GOING_BY: &str = "going by what was last loaded from GitHub";
 const LOOKING: &str = "Looking at what is nowhere else...";
 /// Rows that the list leaves for what is nowhere else, so that it doesn't jump.
 const ROOM_FOR_ONLY: usize = 3;
@@ -193,7 +194,7 @@ impl AsideText {
     }
 }
 
-fn name_style() -> Style {
+pub(super) fn name_style() -> Style {
     Style::new().bold()
 }
 
@@ -239,12 +240,12 @@ fn why_unread(one: &UnreadAside) -> String {
     )
 }
 
-fn name(entry: &AsideEntry) -> String {
+pub fn name(entry: &AsideEntry) -> String {
     format!("{} in {}", clean(&entry.branch), clean(&entry.id.repo))
 }
 
 /// What stands below its name.
-fn about(entry: &AsideEntry, view: &View) -> Vec<(String, Style)> {
+pub(super) fn about(entry: &AsideEntry, view: &View) -> Vec<(String, Style)> {
     let ago = match age(view.now, entry.since).as_str() {
         "now" => "just now".into(),
         age => format!("{age} ago"),
@@ -296,8 +297,6 @@ fn what_is_there(entry: &AsideEntry, view: &View) -> Vec<(String, Style)> {
 
 /// In sentences. What nobody looked into is never left out.
 fn only_there(only: &OnlyAside) -> String {
-    const GOING_BY: &str = "going by what was last loaded from GitHub";
-    const NOT_COUNTED: &str = "its changed, new and ignored files aren't counted";
     let files = only.files.as_ref();
     let files = |of: fn(&AsideFiles) -> usize| files.map_or(0, of);
     let counts = [
@@ -325,6 +324,18 @@ fn only_there(only: &OnlyAside) -> String {
         .map(|(number, one, many)| count(number, one, many))
         .collect();
     // First, so that it is the last to go if the window is small.
+    let mut texts = nobody_looked(only);
+    if !counts.is_empty() {
+        texts.push(format!("Nowhere else, {GOING_BY}: {}.", counts.join(", ")));
+    } else if only.is_empty() {
+        texts.push(format!("Nothing would be lost with it, {GOING_BY}."));
+    }
+    texts.join(" ")
+}
+
+/// What nobody looked into, in sentences.
+pub(super) fn nobody_looked(only: &OnlyAside) -> Vec<String> {
+    const NOT_COUNTED: &str = "its changed, new and ignored files aren't counted";
     let mut texts = Vec::new();
     let repos = count(only.repos.total, "other repo", "other repos");
     match (only.repos.total, &only.files) {
@@ -344,10 +355,5 @@ fn only_there(only: &OnlyAside) -> String {
         (_, 0, None) => texts.push(format!("Nobody looked into {folders}, so {NOT_COUNTED}.")),
         _ => texts.push(format!("Nobody looked into {folders}.")),
     }
-    if !counts.is_empty() {
-        texts.push(format!("Nowhere else, {GOING_BY}: {}.", counts.join(", ")));
-    } else if only.is_empty() {
-        texts.push(format!("Nothing would be lost with it, {GOING_BY}."));
-    }
-    texts.join(" ")
+    texts
 }

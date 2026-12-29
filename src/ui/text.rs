@@ -53,6 +53,19 @@ pub fn chop(line: &str, limit: usize) -> Vec<String> {
     pieces(line, limit)
 }
 
+/// A path in rows of at most `limit` columns. A row ends behind a folder if it can.
+pub fn wrap_path(path: &str, limit: usize) -> Vec<String> {
+    let mut rows = Vec::new();
+    let mut left = path;
+    while let Some(piece) = chop(left, limit).first().filter(|x| !x.is_empty()) {
+        let folder = piece.rfind('/').filter(|_| piece.len() < left.len());
+        let (row, rest) = left.split_at(folder.map_or(piece.len(), |at| at + 1));
+        rows.push(row.to_owned());
+        left = rest;
+    }
+    rows
+}
+
 /// At most so many rows, with a mark if there are more.
 pub fn cut_rows(mut rows: Vec<String>, most: usize, columns: usize) -> Vec<String> {
     if rows.len() > most {

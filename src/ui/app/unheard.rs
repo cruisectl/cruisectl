@@ -11,6 +11,7 @@ use crate::ui::theme::Theme;
 
 /// For a click, whose place showed something else before.
 pub(super) const CLICK: &str = "That click came too soon. Click again.";
+pub(super) const WHEEL: &str = "The wheel turned too soon. Turn it again.";
 /// For a letter of a text.
 pub(super) const LETTER: &str = "That key came too soon. Type it again.";
 

@@ -70,6 +70,12 @@ pub fn price_of(program: ai::Program, model: Option<&str>) -> Price {
     agent_of(program).map_or(Price::Told, |agent| agent.price(model))
 }
 
+/// Who gets the code from an agent, in words for the user. `None` for a model that should run
+/// on this computer, and for an agent that never starts.
+pub fn receiver_of(program: ai::Program, model: Option<&str>) -> Option<&'static str> {
+    agent_of(program).ok()?.receiver(model)
+}
+
 /// One of the programs. What decides about code, questions or a login has no default here, so
 /// that nobody forgets it for a new one.
 #[async_trait]
@@ -89,6 +95,9 @@ pub(super) trait Agent: Sync {
     fn needs(&self, folders: &Folders, model: Option<&str>) -> Option<String>;
 
     fn price(&self, model: Option<&str>) -> Price;
+
+    /// See [`receiver_of`]. It has to fit the hosts that the agent reaches.
+    fn receiver(&self, model: Option<&str>) -> Option<&'static str>;
 
     fn check_model(&self, model: Option<&str>) -> Result<(), LiveError>;
 
