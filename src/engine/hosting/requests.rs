@@ -177,6 +177,7 @@ impl Engine {
                 words,
                 only_here: order.only_here || stays_here(&config, &order.story),
                 skips_checks,
+                agreed_text: order.agreed_text,
                 known_secrets: known_secrets.map(|file| file.path).collect(),
                 ..Beside::default()
             },

@@ -91,6 +91,7 @@ pub fn offer(story: &str) -> AgentOffer {
         local: Vec::new(),
         notes: Vec::new(),
         to_allow: Vec::new(),
+        strangers: None,
     }
 }
 
@@ -313,6 +314,7 @@ fn an_agent_starts_as_the_user_has_chosen_and_written() {
         task: seen.task,
         prepare: Preparing::default(),
         setup: None,
+        agreed_text: None,
         fresh: None,
     };
     assert_eq!(start, wanted);

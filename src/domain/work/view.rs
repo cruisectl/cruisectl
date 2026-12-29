@@ -11,7 +11,7 @@ use super::{
     Running, Spent, Step, Waiting, WeakId, WorkId,
 };
 use crate::domain::noticed::NoticedPutAway;
-use crate::domain::{JiraAccount, PrId, Preparing, Reviewer, SetupAnswer, StoryKey};
+use crate::domain::{Fingerprint, JiraAccount, PrId, Preparing, Reviewer, SetupAnswer, StoryKey};
 
 /// A work as the engine shows it. Its texts come from stories, agents and GitHub.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -279,6 +279,9 @@ pub struct HandOver {
     pub prepare: Preparing,
     /// What they say to a setup that the repo suggests.
     pub setup: Option<SetupAnswer>,
+    /// The text of an issue by people from outside that they let agents read. For another one,
+    /// the work asks.
+    pub agreed_text: Option<Fingerprint>,
 }
 
 /// What the user wants from a work. The engine adds what only it can know.

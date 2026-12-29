@@ -1,7 +1,7 @@
 //! The messages about agents in terminals in the sample.
 
 use super::*;
-use crate::domain::work::{SeenTests, TestsEnd};
+use crate::domain::work::{SeenTests, Strangers, TestsEnd};
 
 /// Fails to compile when a variant is added. Then add it to the sample too.
 fn check_that_the_sample_has_all_variants() {
@@ -138,6 +138,10 @@ fn offer() -> AgentOffer {
             })
             .into(),
         to_allow: vec![to_allow()],
+        strangers: Some(Strangers {
+            who: "Written by Sam. GitHub lists them as somebody from outside shop/web.".into(),
+            story: read_text(),
+        }),
     }
 }
 
@@ -153,6 +157,7 @@ pub fn to_engine() -> Vec<ToEngine> {
         task: "# Rules".into(),
         prepare: preparing(),
         setup: Some(SetupAnswer::Never),
+        agreed_text: Some(read_text()),
         fresh: Some("The agent before has a commit.".into()),
     };
     let requests = [

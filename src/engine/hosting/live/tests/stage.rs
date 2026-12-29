@@ -27,8 +27,9 @@ use crate::domain::fixtures::key;
 use crate::domain::repo_check::BranchRules;
 use crate::domain::work::{HandOver, WorkPlace, WorkRequest};
 use crate::domain::{
-    AgentAnswer, AgentOffer, AgentRequest, AgentStart, Content, JiraAccount, Linked, OpenWork, Pr,
-    PrId, Preparing, RepoRoot, Session, Sha, Snapshot, StoryDetails, StoryKey, Subject,
+    AgentAnswer, AgentOffer, AgentRequest, AgentStart, Block, Content, IssueAuthor, JiraAccount,
+    Linked, OpenWork, Pr, PrId, Preparing, RepoRoot, Session, Sha, Snapshot, StoryDetails,
+    StoryKey, Subject,
 };
 use crate::engine::Engine;
 use crate::engine::hosting::folders::{
@@ -122,8 +123,18 @@ pub struct Now {
     pub save_fails: Option<SaveFails>,
     /// A story of another project that each story is linked to, with its title.
     pub link: Option<(&'static str, &'static str)>,
+    /// The story of the tests is an issue with this key instead.
+    pub issue: Option<Issue>,
     /// Is done while the login is opened, or before a yes is written into the settings.
     pub meanwhile: Option<Box<dyn FnOnce() + Send>>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Issue {
+    pub key: &'static str,
+    pub author: IssueAuthor,
+    /// Is added to its description.
+    pub more: &'static str,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -178,6 +189,7 @@ impl Fake {
             program: "/bin/sh".into(),
             save_fails: None,
             link: None,
+            issue: None,
             meanwhile: None,
         };
         Self {
@@ -489,11 +501,31 @@ struct WithLink {
 #[async_trait]
 impl Jira for WithLink {
     async fn fetch(&self, ask: &Ask) -> Result<Fetched, PortError> {
-        self.demo.fetch(ask).await
+        let mut fetched = self.demo.fetch(ask).await?;
+        let issue = self.fake.now().issue.clone();
+        let stories = fetched.data.iter_mut().flat_map(|data| &mut data.stories);
+        for story in stories.filter(|story| story.key.0 == STORY) {
+            if let Some(issue) = &issue {
+                story.key = StoryKey(issue.key.into());
+            }
+        }
+        Ok(fetched)
     }
 
     async fn details(&self, key: &StoryKey, known: Option<u64>) -> Result<StoryDetails, PortError> {
-        let mut story = self.demo.details(key, known).await?;
+        let issue = self.fake.now().issue.clone();
+        let issue = issue.filter(|issue| issue.key == key.0);
+        let of_demo = issue.as_ref().map(|_| StoryKey(STORY.into()));
+        let of_demo = of_demo.as_ref().unwrap_or(key);
+        let mut story = self.demo.details(of_demo, known).await?;
+        if let Some(issue) = issue {
+            story.key = key.clone();
+            story.author = Some(issue.author);
+            story.description.push(Block::Paragraph(vec![Span {
+                text: issue.more.into(),
+                ..Span::default()
+            }]));
+        }
         story
             .links
             .extend(self.fake.now().link.map(|(key, title)| Linked {
@@ -742,6 +774,7 @@ impl Stage {
             only_here: false,
             prepare: Preparing::default(),
             setup: None,
+            agreed_text: None,
         }
     }
 
@@ -808,6 +841,7 @@ pub fn yes_to(offer: &AgentOffer) -> AgentStart {
         prepare: repo.prepare.clone(),
         setup: None,
         fresh: None,
+        agreed_text: None,
     }
 }
 

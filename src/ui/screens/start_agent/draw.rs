@@ -36,13 +36,16 @@ const BY_ITSELF: &str = "by itself, and asks you when it needs you";
 const NO_TESTS: &str = "Without a test command in your settings, nobody tests what it builds.";
 const ALL_CHANGES: &str = "All changes in its work folder go into the pull request, also your own.";
 const COPILOT: &str = " Copilot does too, and each of its reviews can cost money.";
+const READ: &str = "read, and the agent may have it";
+const NOT_READ: &str = "not read yet";
 const BACK: &str = "back";
 const NEXT: &str = "next";
-const ROWS: [(Row, &str); 5] = [
+const ROWS: [(Row, &str); 6] = [
     (Row::Repo, "repo"),
     (Row::Agent, "agent"),
     (Row::How, "how"),
     (Row::Setup, "setup"),
+    (Row::Text, "text"),
     (Row::Move, "move"),
 ];
 
@@ -110,7 +113,7 @@ impl AgentSheet {
         let reasons = self.reasons(columns);
         let below_values = self.facts(columns);
         let fixed = 1 + values_height + below_values.len();
-        let texts = if self.is_alone { 1 } else { 2 };
+        let texts = if self.has_task() { 2 } else { 1 };
         let fixed = fixed + texts * LEAST_OF_TEXT;
         let height = usize::from(inside.height);
         let about = self.about_in(columns, height.saturating_sub(fixed), reasons.len());
@@ -133,10 +136,10 @@ impl AgentSheet {
         let height = |lines: usize| Constraint::Length(u16::try_from(lines).unwrap_or(0));
         // The one that has the keys gets more room.
         let share = |row| Constraint::Fill(if self.focus == row { 2 } else { 1 });
-        let of_task = if self.is_alone {
-            [height(0), height(0)]
-        } else {
+        let of_task = if self.has_task() {
             [height(1), share(Row::Task)]
+        } else {
+            [height(0), height(0)]
         };
         let [name_of_task, room_of_task] = of_task;
         let [
@@ -179,7 +182,7 @@ impl AgentSheet {
         frame.render_widget(Paragraph::new(about), indented(above));
         let title = self.draw_told(frame, told, hits);
         self.draw_name(frame, told_name, Row::Told, &title, theme);
-        if !self.is_alone {
+        if self.has_task() {
             self.draw_task(frame, task_name, task, theme, hits);
         }
         let reasons: Vec<Line> = reasons
@@ -265,6 +268,15 @@ impl AgentSheet {
                 rows: rows(&text),
                 why: Vec::new(),
                 is_choice: self.suggested().is_some(),
+            });
+        }
+        if let Some(strangers) = &self.offer.strangers {
+            values.push(Value {
+                row: Row::Text,
+                name: "Text",
+                rows: rows(if self.is_read { READ } else { NOT_READ }),
+                why: rows(&clean(&strangers.who)),
+                is_choice: true,
             });
         }
         if let Some(way) = &self.way {

@@ -8,7 +8,7 @@ use crate::agent::{check_model, check_program};
 use crate::ai::Program;
 use crate::clean::clean;
 use crate::config::{Config, RepoConfig};
-use crate::domain::work::{Telling, WorkView};
+use crate::domain::work::{Strangers, Telling, WorkView};
 use crate::domain::{
     AgentKind, AgentOffer, AgentRepo, Alone, ByItself, JiraAccount, Preparing, Story, StoryDetails,
     StoryKey,
@@ -137,12 +137,19 @@ impl Engine {
         let details = self.details(key.clone(), None).await;
         let mut details = details.map_err(|unread| unread.why)?;
         self.check_account(account)?;
+        let me = self.lock().github.me_now.clone();
+        let strangers = Strangers::of(&details, me.as_deref());
+        if strangers.is_some() {
+            details.leave_out_others();
+        }
         if let Some(config) = config {
             // The text is the same for all of them.
             let agents = repos.iter().flat_map(|repo| agents_of(config, &repo.name));
             leave_out_titles(config, &mut details, &agents.collect::<Vec<_>>());
         }
-        offer_of(details, repos, by_itself)
+        let mut offer = offer_of(details, repos, by_itself)?;
+        offer.shown.strangers = strangers;
+        Ok(offer)
     }
 
     /// Where the next agent works on this story. It goes on where the last one in a terminal
@@ -237,6 +244,7 @@ fn offer_of(
             local: Vec::new(),
             notes: Vec::new(),
             to_allow: Vec::new(),
+            strangers: None,
         },
         story,
     })

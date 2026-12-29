@@ -7,8 +7,8 @@ use crate::domain::noticed::{
 };
 use crate::domain::work::*;
 use crate::domain::{
-    CopiedFile, FilePlace, Gap, Preparing, Readiness, ReadyAnswer, RemarkId, Reviewer, SetupAnswer,
-    StoryKey, SuggestedSetup,
+    CopiedFile, FilePlace, Fingerprint, Gap, Preparing, Readiness, ReadyAnswer, RemarkId, Reviewer,
+    SetupAnswer, StoryKey, SuggestedSetup,
 };
 use uuid::Uuid;
 
@@ -230,7 +230,7 @@ pub fn holds() -> Vec<Hold> {
         Need::NotChecked("The answer could not be read".into()),
         Need::Strangers(Strangers {
             who: "Written by Sam. GitHub lists them as somebody from outside shop/web.".into(),
-            story: crate::domain::Fingerprint::of_details(&super::details()),
+            story: Fingerprint::of_details(&super::details()),
         }),
         Need::WaitedTooLong(Why::CopilotReview),
         Need::ChecksOpen(Agreed::of(&["Visa works".into()])),
@@ -456,6 +456,7 @@ pub fn work_requests() -> Vec<WorkRequest> {
                 setup: suggested(),
                 instead_of: Some("npm install".into()),
             }),
+            agreed_text: is_known.then(|| Fingerprint::of_details(&super::details())),
         }))
     };
     let wishes = [

@@ -235,6 +235,7 @@ impl Office {
             only_here: false,
             prepare: Preparing::default(),
             setup: None,
+            agreed_text: None,
         }
     }
 

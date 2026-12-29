@@ -430,9 +430,7 @@ impl Words {
             return Err(NoJob::Strangers(who));
         }
         // Others can change these whenever they want, and the question doesn't show them.
-        for other in story.subtasks.iter_mut().chain(&mut story.links) {
-            other.title.clear();
-        }
+        story.leave_out_others();
         Ok(story)
     }
 

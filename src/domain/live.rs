@@ -4,8 +4,8 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::work::SeenTests;
-use super::{SetupAnswer, SetupIdea, StoryKey};
+use super::work::{SeenTests, Strangers};
+use super::{Fingerprint, SetupAnswer, SetupIdea, StoryKey};
 
 /// How to start an agent for a story. Nothing is sent to an agent by looking.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -26,6 +26,9 @@ pub struct AgentOffer {
     pub notes: Vec<AgentNote>,
     /// The repos in which no agent may work yet, but could after a yes of the user.
     pub to_allow: Vec<RepoToAllow>,
+    /// If people from outside have written the issue, no agent gets it before the user says that
+    /// they have read it.
+    pub strangers: Option<Strangers>,
 }
 
 /// What the user should know about an agent before they start it, because others can do more.
@@ -206,6 +209,8 @@ pub struct AgentStart {
     pub prepare: Preparing,
     /// What they say to a setup that the repo suggests.
     pub setup: Option<SetupAnswer>,
+    /// The text of an issue by [`AgentOffer::strangers`] that they let the agent read.
+    pub agreed_text: Option<Fingerprint>,
     /// The agent gets a fresh Git folder if this is still why it needs one, as in
     /// [`AgentAnswer::NeedsFresh`].
     pub fresh: Option<String>,
@@ -363,6 +368,13 @@ impl AgentOffer {
             && repo.is_some_and(|repo| repo.branch.as_ref() == Ok(&start.branch))
             && prepare.as_ref() == Some(&start.prepare)
             && agent.is_some_and(|agent| agent.model == start.model)
+            && self.may_be_read(start.agreed_text.as_ref())
+    }
+
+    /// Whether an agent may read the text of the story after this yes, if it needs one.
+    fn may_be_read(&self, agreed: Option<&Fingerprint>) -> bool {
+        let needed = self.strangers.as_ref().map(|strangers| &strangers.story);
+        needed.is_none_or(|needed| agreed.is_some_and(|agreed| agreed.has_same_text(needed)))
     }
 }
 

@@ -19,13 +19,17 @@ pub(in crate::ui) use self::told::Told;
 use super::post::Area;
 use crate::clean::in_one_line;
 use crate::domain::work::{CLOSED_SOCKETS, HandOver, OwnWords, SeenTests, TestsEnd};
-use crate::domain::{Action, AgentKind, AgentOffer, AgentRepo, AgentStart, Snapshot, Story};
+use crate::domain::{
+    Action, AgentKind, AgentOffer, AgentRepo, AgentStart, Fingerprint, Snapshot, Story,
+};
 use crate::ui::text::fit;
 
 const UNKNOWN_LOGIN: &str = "It isn't known yet who is logged in to GitHub, and it would act there \
     for you. This goes on after the next sync.";
 const OTHER_LOGIN: &str = "You are logged in to GitHub as somebody else now. Look at it again \
     first.";
+const UNREAD: &str = "An agent does what it reads, and people from outside have written this \
+    issue. Read all of it below. If the agent may have it, change \"Text\" above.";
 const START_FRESH: &str = "Start with a fresh Git folder (Ctrl+f)? The old one is kept, with all \
     that is in it. The branch and the files stay as they are.";
 
@@ -58,6 +62,8 @@ enum Row {
     How,
     /// The setup that the repo suggests.
     Setup,
+    /// Whether the user has read an issue by people from outside.
+    Text,
     Move,
     /// What the user tells the agent.
     Told,
@@ -84,6 +90,8 @@ pub(in crate::ui) struct AgentSheet {
     is_alone: bool,
     /// What they want with the setup that this repo suggests.
     setup: SetupChoice,
+    /// They have read the issue, and the agent may have its text.
+    is_read: bool,
     /// The name of the login on GitHub.
     me: Option<String>,
     way: Option<WayToWork>,
@@ -147,6 +155,7 @@ impl AgentSheet {
             agent: 0,
             is_alone: false,
             setup: SetupChoice::default(),
+            is_read: false,
             me: None,
             is_moved: way.is_some(),
             moved_to: None,
@@ -186,6 +195,8 @@ impl AgentSheet {
         });
         self.task = Reader::new(offer.task.clone());
         self.is_alone &= offer.by_itself.is_some();
+        // The yes was only for the text that they saw.
+        self.is_read &= offer.strangers == self.offer.strangers;
         self.offer = offer;
         // It can be another command by now.
         self.setup = SetupChoice::default();
@@ -391,6 +402,7 @@ impl AgentSheet {
             task: self.offer.task.clone(),
             prepare: self.preparing(),
             setup: self.setup_answer(),
+            agreed_text: self.agreed_text(),
             fresh,
         })
     }
@@ -418,7 +430,20 @@ impl AgentSheet {
             only_here: self.is_only_here(),
             prepare: self.preparing(),
             setup: self.setup_answer(),
+            agreed_text: self.agreed_text(),
         })
+    }
+
+    /// The text of an issue that needs a yes, if the user has said it.
+    fn agreed_text(&self) -> Option<Fingerprint> {
+        let strangers = self.offer.strangers.as_ref().filter(|_| self.is_read);
+        strangers.map(|strangers| strangers.story.clone())
+    }
+
+    /// Whether the form has all that the agent gets besides. Whoever says that they have read an
+    /// issue has to see it here.
+    fn has_task(&self) -> bool {
+        !self.is_alone || self.offer.strangers.is_some()
     }
 
     fn repos(&self) -> usize {
@@ -447,13 +472,15 @@ impl AgentSheet {
                 agent.why_not.as_deref()
             }
         });
-        match &repo.branch {
-            Err(why) => Some(why),
+        let why = match &repo.branch {
+            Err(why) => Some(&**why),
             Ok(_) if self.is_alone && !repo.agents.is_empty() => {
                 of_agent.or_else(|| self.me.is_none().then_some(UNKNOWN_LOGIN))
             }
             Ok(_) => of_agent.or_else(|| repo.why_not()),
-        }
+        };
+        let is_unread = self.offer.strangers.is_some() && !self.is_read;
+        why.or_else(|| is_unread.then_some(UNREAD))
     }
 
     /// The rows that the keys can go to.
@@ -464,9 +491,10 @@ impl AgentSheet {
             (self.agents() > 1, Row::Agent),
             (self.offer.by_itself.is_some(), Row::How),
             (self.suggested().is_some(), Row::Setup),
+            (self.offer.strangers.is_some(), Row::Text),
             (has_way, Row::Move),
             (true, Row::Told),
-            (!self.is_alone, Row::Task),
+            (self.has_task(), Row::Task),
         ];
         let all = all.into_iter().filter(|(is_there, _)| *is_there);
         all.map(|(_, row)| row).collect()
@@ -549,6 +577,7 @@ impl AgentSheet {
                 self.told.go_to(self.is_alone);
             }
             Row::Setup => self.setup = self.setup.next(forward),
+            Row::Text => self.is_read = !self.is_read,
             Row::Move => self.is_moved = !self.is_moved,
             Row::Told | Row::Task => return,
         }

@@ -53,6 +53,13 @@ impl StoryDetails {
             || criteria(&self.description) == self.criteria
     }
 
+    /// Only the keys and the status of subtasks and linked stories are left.
+    pub fn leave_out_others(&mut self) {
+        for other in self.subtasks.iter_mut().chain(&mut self.links) {
+            other.title.clear();
+        }
+    }
+
     /// For an AI that gets the subtasks and the linked stories: how many of them have no title
     /// here.
     pub fn untold_titles(&self) -> Option<String> {

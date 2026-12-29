@@ -131,6 +131,7 @@ pub(super) mod tests {
             local: Vec::new(),
             notes: Vec::new(),
             to_allow: Vec::new(),
+            strangers: None,
         }
     }
 

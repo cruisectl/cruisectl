@@ -63,6 +63,7 @@ mod ui {
     mod improve;
     mod issue_texts;
     mod issues;
+    mod issues_from_outside;
     mod kanban;
     mod keeping;
     mod late_questions;
