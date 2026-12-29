@@ -38,18 +38,27 @@ fn problems(entries: &[(&str, &[&str])]) -> Vec<String> {
     problems.map(|problem| problem.message).collect()
 }
 
+/// As they are shown to the user.
+fn keys_of(map: &KeyMap, name: &str) -> Vec<String> {
+    let mut bindings = map.bindings().iter();
+    let binding = bindings.find(|binding| binding.action.name == name);
+    let binding = binding.expect("an action");
+    binding.keys.iter().map(|keys| display(keys)).collect()
+}
+
 #[test]
 fn each_problem_names_an_action_from_the_settings() {
     for (entries, action) in [
         (&[("help", &["z"][..]), ("undo", &["help"])][..], "undo"),
         (&[("open", &["z"]), ("undoo", &["y"])], "undoo"),
-        // The other action has its default key.
-        (&[("comment", &["j"])], "comment"),
-        (&[("move_down", &["c"])], "move_down"),
+        // `back` has its default key.
+        (&[("comment", &["esc"])], "comment"),
+        (&[("undo", &["z"]), ("move_down", &["z"])], "undo"),
         (&[("back", &[])], "back"),
     ] {
-        let actions: Vec<_> = refused(entries).into_iter().map(|p| p.action).collect();
-        assert_eq!(actions, [action]);
+        let found = KeyMap::with(&overrides(entries)).expect_err("a problem");
+        let names: Vec<_> = found.iter().map(|problem| &*problem.action).collect();
+        assert_eq!(names, [action], "{entries:?}");
     }
 }
 
@@ -335,27 +344,70 @@ fn the_same_key_twice_for_one_action_counts_once() {
 }
 
 #[test]
-fn two_actions_on_one_key_names_both() {
+fn two_of_your_own_actions_on_one_key_names_both() {
     assert_eq!(
-        problems(&[("comment", &["j"])]),
-        [r#""j" is used for both move_down and comment."#]
+        problems(&[("comment", &["j"]), ("undo", &["j"])]),
+        [r#""j" is used for both comment and undo."#]
     );
 }
 
+/// An update may bring a default key that the user has given to something else.
 #[test]
-fn a_key_that_starts_another_sequence_is_refused() {
+fn your_own_key_wins_over_a_default_one() {
+    let map = KeyMap::with(&overrides(&[("comment", &["j"])])).expect("valid");
+    assert_eq!(type_keys(&map, "j"), Press::Run(Cmd::Comment));
+    // It keeps its other key.
+    assert_eq!(type_keys(&map, "down"), Press::Run(Cmd::MoveDown));
+    assert_eq!(keys_of(&map, "move_down"), ["Down"]);
+}
+
+#[test]
+fn an_action_can_lose_its_only_key() {
+    let map = KeyMap::with(&overrides(&[("comment", &["u"])])).expect("valid");
+    assert_eq!(type_keys(&map, "u"), Press::Run(Cmd::Comment));
+    assert!(keys_of(&map, "undo").is_empty());
+}
+
+/// Otherwise it would never come to the longer one.
+#[test]
+fn a_default_key_that_starts_your_own_one_gives_way() {
+    let map = KeyMap::with(&overrides(&[("undo", &["c u"])])).expect("valid");
+    assert_eq!(type_keys(&map, "c u"), Press::Run(Cmd::Undo));
+    assert!(keys_of(&map, "comment").is_empty());
+}
+
+#[test]
+fn there_is_always_a_way_back_and_to_the_commands() {
     assert_eq!(
-        problems(&[("comment", &["g"])]),
+        problems(&[("comment", &["esc"]), ("undo", &[": u"])]),
         [
-            r#""g" (comment) is also the start of "gg" (top)."#,
-            r#""g" (comment) is also the start of "gn" (next_need)."#,
-            r#""g" (comment) is also the start of "gw" (go_to_work)."#,
-            r#""g" (comment) is also the start of 8 other keys."#,
+            r#""Esc" is the only key of back. Set another key for comment, or one for back."#,
+            r#"":" is the only key of command. Set another key for undo, or one for command."#,
         ]
     );
+    let own = [("comment", &["esc"][..]), ("back", &["z"])];
+    let map = KeyMap::with(&overrides(&own)).expect("valid");
+    assert_eq!(type_keys(&map, "esc"), Press::Run(Cmd::Comment));
+    assert_eq!(type_keys(&map, "z"), Press::Run(Cmd::Back));
+}
+
+#[test]
+fn a_key_that_starts_another_one_of_yours_is_refused() {
     assert_eq!(
-        problems(&[("comment", &["z"]), ("undo", &["z u"])]),
-        [r#""z" (comment) is also the start of "zu" (undo)."#]
+        problems(&[
+            ("comment", &["z"]),
+            ("undo", &["z u"]),
+            ("help", &["z h"]),
+            ("mute", &["z m"]),
+            ("redraw", &["z r"]),
+            ("copy", &["z c"]),
+        ]),
+        [
+            r#""z" (comment) is also the start of "zh" (help)."#,
+            r#""z" (comment) is also the start of "zm" (mute)."#,
+            r#""z" (comment) is also the start of "zr" (redraw)."#,
+            r#""z" (comment) is also the start of 2 other keys."#,
+        ]
     );
 }
 
@@ -420,7 +472,7 @@ fn keys_of_live_terminals_are_reserved() {
 
 #[test]
 fn all_problems_are_reported_together() {
-    let found = problems(&[("comment", &["j"]), ("nope", &["z"]), ("undo", &["entr"])]);
+    let found = problems(&[("back", &[]), ("nope", &["z"]), ("undo", &["entr"])]);
     assert_eq!(found.len(), 3, "{found:?}");
 }
 
@@ -462,23 +514,17 @@ fn two_keys_can_be_swapped() {
 }
 
 #[test]
-fn the_first_key_of_the_pane_keys_cannot_be_taken() {
-    let found = problems(&[("comment", &["ctrl+w"])]);
-    assert_eq!(
-        found,
-        [
-            r#""Ctrl+w" (comment) is also the start of "Ctrl+w h" (pane_left)."#,
-            r#""Ctrl+w" (comment) is also the start of "Ctrl+w j" (pane_down)."#,
-            r#""Ctrl+w" (comment) is also the start of "Ctrl+w k" (pane_up)."#,
-            r#""Ctrl+w" (comment) is also the start of 25 other keys."#,
-        ]
-    );
+fn the_first_key_of_the_pane_keys_can_be_taken() {
+    let map = KeyMap::with(&overrides(&[("comment", &["ctrl+w"])])).expect("valid");
+    assert_eq!(type_keys(&map, "ctrl+w"), Press::Run(Cmd::Comment));
+    let panes = map.bindings().iter();
+    let mut panes = panes.filter(|binding| binding.action.group == "Panes");
+    assert!(panes.all(|binding| binding.keys.is_empty()));
 }
 
 #[test]
-fn the_first_key_of_the_change_keys_cannot_be_taken() {
-    assert_eq!(
-        problems(&[("comment", &["]"])]),
-        [r#""]" (comment) is also the start of "]c" (next_change)."#]
-    );
+fn the_first_key_of_the_change_keys_can_be_taken() {
+    let map = KeyMap::with(&overrides(&[("comment", &["]"])])).expect("valid");
+    assert_eq!(keys_of(&map, "next_change"), [")"]);
+    assert_eq!(keys_of(&map, "previous_change"), ["(", "[c"]);
 }
