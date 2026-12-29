@@ -594,6 +594,8 @@ cruisectl can't tell when OpenCode, Codex or Gemini CLI has reached a usage limi
 | `Ctrl+w a` | Choose this pane |
 | `Ctrl+w b` | Type in chosen panes |
 
+`:vs`, `:sp` and `:q` do the same as `Ctrl+w v`, `Ctrl+w s` and `Ctrl+w q`. On the last pane, `:q` leads back to the list of sessions, and from there it closes cruisectl.
+
 A new pane shows the list of sessions. `Enter` opens one there, `gs` opens its story, and `Esc` leads back to the list. Closing a pane ends nothing: the session keeps running and stays in the list. A number before a size key is the number of columns or rows.
 
 The title of a pane says what runs there and how it is. **NEEDS YOU** marks one that waits for you. In a window with fewer than 100 columns, panes that lie side by side are shown one at a time, and all of them come back when the window grows. If several panes show the same session, it gets the size of the one you used last. If two sessions have the same name, both get a number, such as **shell in api 2**, and keep it.

@@ -30,6 +30,11 @@ impl Input {
             KeyCode::Backspace => self.delete_character(),
             KeyCode::Left => self.move_left(),
             KeyCode::Right => self.move_right(),
+            KeyCode::Home => self.cursor = 0,
+            KeyCode::End => self.cursor = self.text.len(),
+            KeyCode::Delete => self.delete_next_character(),
+            KeyCode::Char('a') if is_ctrl => self.cursor = 0,
+            KeyCode::Char('e') if is_ctrl => self.cursor = self.text.len(),
             KeyCode::Char('w') if is_ctrl => self.delete_word(),
             KeyCode::Char('u') if is_ctrl => self.delete_to_start(),
             KeyCode::Char(c) => {
@@ -52,12 +57,16 @@ impl Input {
     }
 
     pub fn move_right(&mut self) {
-        let next = self.text[self.cursor..].graphemes(true).next();
-        self.cursor += next.map_or(0, str::len);
+        self.cursor = self.after_cursor();
     }
 
     pub fn delete_character(&mut self) {
         self.delete_from(self.before_cursor());
+    }
+
+    fn delete_next_character(&mut self) {
+        self.text
+            .replace_range(self.cursor..self.after_cursor(), "");
     }
 
     /// Deletes the word before the cursor and the spaces behind it.
@@ -80,6 +89,12 @@ impl Input {
     fn before_cursor(&self) -> usize {
         let mut before = self.text[..self.cursor].grapheme_indices(true);
         before.next_back().map_or(0, |(index, _)| index)
+    }
+
+    /// Where the character on the cursor ends.
+    fn after_cursor(&self) -> usize {
+        let next = self.text[self.cursor..].graphemes(true).next();
+        self.cursor + next.map_or(0, str::len)
     }
 
     /// Puts the cursor on the character in a column, where `limit` columns are
