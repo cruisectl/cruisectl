@@ -1,5 +1,7 @@
 //! What a work folder has changed, as the window shows the changes of a pull request.
 
+use std::mem;
+use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -7,17 +9,18 @@ use async_trait::async_trait;
 use tokio::task::spawn_blocking;
 
 use super::beside::Beside;
-use super::failure::without_work;
-use super::put_aside::{paths, shown};
+use super::failure::{question, without_work};
+use super::put_aside::{MOVED, first_of, shown};
 use super::{GitFolders, failed, main_of, sha};
-use crate::domain::folder_changes::FolderChanges;
+use crate::agent::LoginValues;
+use crate::domain::folder_changes::{FolderChanges, LeftOutFile, WhyLeftOut};
+use crate::domain::put_aside::FirstOf;
+use crate::domain::work::WorkId;
 use crate::domain::{ChangeBody, ChangeKind, Changes, FileChange, Sha};
 use crate::engine::works::{Failure, compared};
-use crate::git::{ChangesNow, FileKind, FilePair, FileSide, RepoName, Text};
+use crate::git::{ChangesNow, FileKind, FilePair, FileSide, MOST_CHANGED, RepoName, Text};
 use crate::github::{RowRoom, patch};
 
-/// As many as GitHub lists of a pull request.
-const MOST_FILES: usize = 3000;
 /// For all files together. After that, the changes are found in larger pieces.
 const LONGEST_COMPARE: Duration = Duration::from_secs(5);
 
@@ -31,11 +34,14 @@ pub enum FolderPlace {
 #[async_trait]
 pub trait ChangedFolders: Send + Sync {
     /// What it has changed since its branch began, committed or not. `None` if there is no
-    /// such folder. It changes nothing, so an agent can work there.
+    /// such folder. It changes nothing and asks no remote, so an agent can work there.
+    ///
+    /// `agents` are those that can have worked there. Nobody gets to see their logins.
     async fn changes_in(
         &self,
         repo: &str,
         place: &FolderPlace,
+        agents: &[WorkId],
     ) -> Result<Option<FolderChanges>, Failure>;
 }
 
@@ -45,35 +51,44 @@ impl ChangedFolders for GitFolders {
         &self,
         repo: &str,
         place: &FolderPlace,
+        agents: &[WorkId],
     ) -> Result<Option<FolderChanges>, Failure> {
-        let name = RepoName::parse(repo).map_err(failed)?;
         // Nothing is loaded only for a look.
-        if !self.linked.has_store(&name).await? {
-            return Ok(None);
-        }
-        let folders = self.linked.folders(repo).await?;
-        let folder = match place {
-            FolderPlace::Branch(branch) => folders.find(branch).await.map_err(failed)?,
-            FolderPlace::Path(path) => {
-                let mut all = folders.list().await.map_err(failed)?.into_iter();
-                all.find(|folder| folder.path() == path)
-            }
+        let Some(folders) = self.linked.existing_with_main(repo).await? else {
+            let name = RepoName::parse(repo).map_err(failed)?;
+            let has_store = self.linked.has_store(&name).await?;
+            return if has_store {
+                Err(question(MOVED))
+            } else {
+                Ok(None)
+            };
         };
-        let Some(folder) = folder else {
+        let folder = match place {
+            FolderPlace::Branch(branch) => folders.find(branch).await,
+            FolderPlace::Path(path) => folders.at(path).await,
+        };
+        let Some(folder) = folder.map_err(failed)? else {
             return Ok(None);
         };
         let main = main_of(&folders).await?;
         let now = folders.changes_now(&folder, &main).await.map_err(failed)?;
-        let (from, left_out) = (sha(&now.from), paths(&now.left_out));
-        let changes = spawn_blocking(move || changes_of(&now)).await;
+        // After the files, or an agent could have got a new one meanwhile.
+        let logins = self.logins_of_agents(agents).await?;
+        let from = sha(&now.from);
+        let changes = spawn_blocking(move || {
+            let (now, left_out) = without_logins(now, &logins);
+            (changes_of(&now), left_out)
+        });
+        let changes = changes.await;
+        let (changes, left_out) = changes.map_err(|_| Failure {
+            why: "The changes could not be compared. Please report this".into(),
+            again: true,
+        })?;
         Ok(Some(FolderChanges {
             repo: repo.into(),
             branch: folder.branch().into(),
             from,
-            changes: changes.map_err(|_| Failure {
-                why: "The changes could not be compared. Please report this".into(),
-                again: true,
-            })?,
+            changes,
             left_out,
         }))
     }
@@ -86,19 +101,53 @@ impl ChangedFolders for Beside<GitFolders> {
         &self,
         repo: &str,
         place: &FolderPlace,
+        agents: &[WorkId],
     ) -> Result<Option<FolderChanges>, Failure> {
-        let (repo, place) = (repo.to_string(), place.clone());
-        self.run(|inner| async move { inner.changes_in(&repo, &place).await })
+        let (repo, place, agents) = (repo.to_string(), place.clone(), agents.to_vec());
+        self.run(|inner| async move { inner.changes_in(&repo, &place, &agents).await })
             .await
             .map_err(without_work)
     }
 }
 
+/// Takes out all that has one of these logins, and says what else was left out.
+fn without_logins(mut now: ChangesNow, logins: &LoginValues) -> (ChangesNow, FirstOf<LeftOutFile>) {
+    let is_in_name = |path: &Path| {
+        logins.are_in(path.as_os_str().as_bytes()) || logins.are_in_words(&path.to_string_lossy())
+    };
+    let is_in = |side: &FileSide| {
+        let is_in_text = matches!(&side.text, Text::Whole(text) if logins.are_in_words(text));
+        is_in_text || is_in_name(&side.path)
+    };
+    let mut left_out = mem::take(&mut now.left_out);
+    now.changes.retain(|pair| {
+        let sides: Vec<_> = [&pair.now, &pair.was].into_iter().flatten().collect();
+        let has_login = sides.iter().any(|side| is_in(side));
+        if let Some(side) = sides.first().filter(|_| has_login) {
+            left_out.insert(side.path.clone(), WhyLeftOut::AgentLogin);
+        }
+        !has_login
+    });
+    let left_out: Vec<_> = left_out.into_iter().collect();
+    let left_out = first_of(&left_out, |(path, why)| {
+        let is_secret = is_in_name(path);
+        LeftOutFile {
+            path: (!is_secret).then(|| shown(path)),
+            why: if is_secret {
+                WhyLeftOut::AgentLogin
+            } else {
+                *why
+            },
+        }
+    });
+    (now, left_out)
+}
+
 pub(super) fn changes_of(now: &ChangesNow) -> Changes {
     let end = Instant::now() + LONGEST_COMPARE;
     let mut room = RowRoom::default();
-    let is_cut = now.changes.len() > MOST_FILES;
-    let files = now.changes.iter().take(MOST_FILES);
+    let is_cut = now.changes.len() > MOST_CHANGED;
+    let files = now.changes.iter().take(MOST_CHANGED);
     Changes {
         head: Sha(now.files.to_string()),
         files: files

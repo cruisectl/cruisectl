@@ -20,6 +20,8 @@ const BRANCH: &str = "feat/PAY-155";
 /// Notes whose folder it was asked for.
 struct OneAnswer {
     asked: Mutex<Vec<(String, FolderPlace)>>,
+    /// Whose logins nobody may see, each time.
+    agents: Mutex<Vec<Vec<WorkId>>>,
     answer: Result<Option<FolderChanges>, Failure>,
 }
 
@@ -29,7 +31,9 @@ impl ChangedFolders for OneAnswer {
         &self,
         repo: &str,
         place: &FolderPlace,
+        agents: &[WorkId],
     ) -> Result<Option<FolderChanges>, Failure> {
+        self.agents.lock().expect("no panic").push(agents.to_vec());
         let mut asked = self.asked.lock().expect("no panic");
         asked.push((repo.into(), place.clone()));
         self.answer.clone()
@@ -37,6 +41,12 @@ impl ChangedFolders for OneAnswer {
 }
 
 impl OneAnswer {
+    /// Whose logins counted at the last look.
+    fn agents(&self) -> Vec<WorkId> {
+        let agents = self.agents.lock().expect("no panic");
+        agents.last().expect("a look").clone()
+    }
+
     fn asked(&self) -> Vec<(String, FolderPlace)> {
         self.asked.lock().expect("no panic").clone()
     }
@@ -46,6 +56,7 @@ async fn with(answer: Result<Option<FolderChanges>, Failure>) -> (Stage, Arc<One
     let stage = Stage::without_agents().await;
     let folders = Arc::new(OneAnswer {
         asked: Mutex::default(),
+        agents: Mutex::default(),
         answer,
     });
     let host = stage.host().with_live(stage.live());
@@ -74,6 +85,31 @@ async fn the_changes_of_an_agent_in_a_terminal_are_seen_while_it_works_and_after
         FolderPlace::Path(stage.fake.folder.clone()),
     );
     assert_eq!(folders.asked(), [at.clone(), at]);
+}
+
+#[tokio::test]
+async fn the_logins_of_all_agents_in_the_repo_count() {
+    let (mut stage, folders) = with(Ok(None)).await;
+    let session = stage.start().await;
+    let conversation = {
+        let saved = stage.engine.lock().own.saved(session).expect("a session");
+        let conversation = saved.conversation.expect("a conversation");
+        WorkId(conversation.parse().expect("an ID"))
+    };
+    stage.engine.terminals().stop(session).expect("runs");
+    stage.until_put_away(session).await;
+    stage.run().await;
+    let outcome = stage.hand_over(BRANCH).await;
+    assert!(matches!(outcome, ActionOutcome::Done(_)), "{outcome:?}");
+    let work = stage.snapshot().works.clone().expect("loaded")[0].id;
+
+    for of in [FolderOwner::Work(work), FolderOwner::Session(session)] {
+        assert_eq!(look(&stage, of).await, Ok(Content::FolderChanges(None)));
+        let agents = folders.agents();
+        let has_both = agents.contains(&work) && agents.contains(&conversation);
+        assert!(has_both, "{of:?}: {agents:?}");
+    }
+    stage.stop().await;
 }
 
 #[tokio::test]

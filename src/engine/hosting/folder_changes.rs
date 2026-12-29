@@ -3,7 +3,9 @@
 use super::folders::FolderPlace;
 use super::shown::whole;
 use crate::domain::folder_changes::{FolderChanges, FolderOwner};
+use crate::domain::work::WorkId;
 use crate::engine::Engine;
+use crate::engine::works::WorkState;
 use crate::store::Program;
 
 const NO_FOLDERS: &str = "The demo has no work folders.";
@@ -19,6 +21,10 @@ impl Engine {
     ) -> Result<Option<FolderChanges>, String> {
         let host = self.host().ok_or(NO_FOLDERS)?;
         let folders = host.changed.clone().ok_or(NO_FOLDERS)?;
+        let own = match of {
+            FolderOwner::Work(id) => id,
+            FolderOwner::Session(id) => WorkId(id),
+        };
         let (repo, place) = match of {
             FolderOwner::Work(id) => {
                 let work = host.works.place_of(id)?;
@@ -32,7 +38,23 @@ impl Engine {
                 (repo, FolderPlace::Path(session.folder))
             }
         };
-        let changes = folders.changes_in(&repo, &place).await;
+        let agents = self.agents_in(host.works.states(), &repo, own);
+        let changes = folders.changes_in(&repo, &place, &agents).await;
         changes.map_err(|why| whole(&why))
+    }
+
+    /// Who can have left a login in a folder of this repo. An agent can get to files that another
+    /// one has made, so not only the one that is asked about counts. The logins of an agent in a
+    /// terminal are noted under its conversation. `own` is always there: with nobody to ask for,
+    /// not even the logins that are in use now would count.
+    fn agents_in(&self, works: Vec<WorkState>, repo: &str, own: WorkId) -> Vec<WorkId> {
+        let works = works.into_iter().map(|state| state.saved.work);
+        let works = works.filter(|work| work.repo.eq_ignore_ascii_case(repo));
+        let conversations = self.lock().own.conversations_in(repo).into_iter();
+        let others = works.map(|work| work.id).chain(conversations.map(WorkId));
+        [own]
+            .into_iter()
+            .chain(others.filter(|id| *id != own))
+            .collect()
     }
 }

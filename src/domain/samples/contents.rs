@@ -5,7 +5,7 @@ use super::{
     alex, at, demo_material, hints_with_lines, key, known_split, noticed_page, place, pr_id,
     replies_put_away, repo_page, report, settling, sha, spent, to_review, to_team,
 };
-use crate::domain::folder_changes::{FolderChanges, FolderOwner};
+use crate::domain::folder_changes::{FolderChanges, FolderOwner, LeftOutFile, WhyLeftOut};
 use crate::domain::half_merge::{
     ForgottenMerge, KeptWork, LateInMerge, MergeAt, MergeEnd, MergeEnded, MergeFolder, MergeMark,
     MergeStage, OpenInMerge, UndoneMerge, WaitingMerge,
@@ -288,7 +288,27 @@ pub fn folder_changes() -> FolderChanges {
         branch: "feat/card".into(),
         from: sha(),
         changes: changes(),
-        left_out: one_name(".env"),
+        left_out: left_out(),
+    }
+}
+
+/// One for each reason.
+fn left_out() -> FirstOf<LeftOutFile> {
+    let files = [
+        (Some(".env"), WhyLeftOut::LooksPrivate),
+        (None, WhyLeftOut::AgentLogin),
+        (Some("local.toml"), WhyLeftOut::Hidden),
+        (Some("a.lock"), WhyLeftOut::NotForGit),
+        (Some("vendor/card"), WhyLeftOut::OtherRepo),
+        (Some("vendor/tax"), WhyLeftOut::Submodule),
+    ];
+    let files = files.map(|(path, why)| LeftOutFile {
+        path: path.map(Into::into),
+        why,
+    });
+    FirstOf {
+        total: files.len(),
+        first: files.into(),
     }
 }
 
