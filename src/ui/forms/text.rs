@@ -184,13 +184,21 @@ fn reject(said: &Said) -> Result<Step, &'static str> {
     }
 }
 
-/// For the Review tab.
+/// A comment on all of the pull request, with why it is no note. The keys in the reason are
+/// filled in already.
+pub fn whole(pr: &PrId, why: &str) -> Box<dyn Form> {
+    let mut form = TextForm::comment(pr, None);
+    form.about = vec![why.into(), BELOW.into()];
+    Box::new(form)
+}
+
+/// For the Review tab, and for Changes where no note is possible.
 pub fn open(pr: &PrId, wish: Wish, said: Option<&Said>) -> Result<Opened, String> {
     let step = step(wish, said)?;
     let deed = |deed: Deed| Ok(Opened::Deed(Box::new(deed.into())));
     let form = |form: TextForm| Ok(Opened::Form(Box::new(form)));
     if let Wish::Whole(why) = wish {
-        return form(TextForm::whole(pr, why));
+        return Ok(Opened::Form(whole(pr, why)));
     }
     let Some(said) = said else {
         return form(TextForm::comment(pr, None));
@@ -285,12 +293,6 @@ impl TextForm {
             remark: said.map(|said| said.remark.clone()),
             ..form.with_answer(said)
         }
-    }
-
-    fn whole(pr: &PrId, why: &str) -> Self {
-        let mut form = Self::comment(pr, None);
-        form.about = vec![why.into(), BELOW.into()];
-        form
     }
 
     fn reply(pr: &PrId, said: &Said) -> Self {

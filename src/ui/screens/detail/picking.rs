@@ -25,7 +25,8 @@ use crate::ui::forms::{self, Wanted};
 const NO_CODE: &str = "Go to a line of code first.";
 // Why a text can't be a note on lines, for the form of a comment.
 const NO_LINE: &str = "For a note on the code, go to a line first.";
-const ONLY_IN_NEW: &str = "This line can have a note only where you see all changes.";
+const ONLY_IN_NEW: &str = "This line can't have a note here. Press Esc and then {only_new} to \
+    see all changes.";
 const TOO_FAR: &str = "A note can only be about lines of one part of a file.";
 const NO_FILE_ANY_MORE: &str = "This file isn't in the changes any more.";
 const FILE_IS_OLD: &str = "This file isn't among the new changes. Press {only_new} to see all \

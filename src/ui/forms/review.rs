@@ -141,11 +141,9 @@ pub fn no_note(id: &PrId, seen: Option<&Seen>, s: &Snapshot) -> Option<&'static 
     let Some(seen) = seen else {
         return Some(NO_CHANGES);
     };
-    seen.lines
-        .as_ref()
-        .err()
-        .filter(|_| seen.hint.is_none())
-        .copied()
+    // A hint for the text of the review needs no line.
+    let is_for_text = seen.hint.as_ref().is_some_and(|hint| hint.is_for_text);
+    seen.lines.as_ref().err().filter(|_| !is_for_text).copied()
 }
 
 pub fn open(id: &PrId, wish: Wish, seen: Option<&Seen>, s: &Snapshot) -> Result<Opened, String> {
