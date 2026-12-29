@@ -237,6 +237,16 @@ fn with_the_team_the_way_goes_by_the_pull_request() {
     });
     assert_shows(&ui, &["✓ Checks  ✓ Your check  ✓ Team  ! Merge"]);
 
+    // GitHub would merge it, but a colleague waits for an answer.
+    let ui = with_team(|pr| {
+        pr.reviewers.retain(|r| r.person.name == "Jonas");
+        pr.merge = MergeState::Ready;
+        pr.remarks = None;
+        pr.open_threads = Some(2);
+    });
+    assert_order(&ui, &["Needs you", "! Look at 2 open threads on #83"]);
+    assert_shows(&ui, &["✓ Checks  ✓ Your check  ! Team  ○ Merge"]);
+
     // Lena is asked for a review, and Jonas wants something else.
     let ui = with_team(|pr| {
         let jonas = pr.reviewers.iter_mut().find(|r| r.person.name == "Jonas");

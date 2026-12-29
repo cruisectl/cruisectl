@@ -44,6 +44,8 @@ pub struct Wait {
     /// Whether somebody was asked for this and can be too late.
     pub is_asked: bool,
     pub goes: WaitGoes,
+    /// Whether it is the merge, so that nothing has to come before it.
+    pub is_merge: bool,
 }
 
 impl Wait {
@@ -54,6 +56,7 @@ impl Wait {
             since,
             is_asked: false,
             goes: WaitGoes::NotYet,
+            is_merge: false,
         }
     }
 
@@ -90,7 +93,7 @@ impl Wait {
     }
 }
 
-/// What everybody has to do, starting with you.
+/// What everybody has to do.
 pub fn waits(subject: &Subject) -> Vec<Wait> {
     let works = subject.works.iter();
     let mut waits: Vec<Wait> = works.filter_map(|work| wait_for_work(work)).collect();
@@ -109,7 +112,6 @@ pub fn waits(subject: &Subject) -> Vec<Wait> {
             waits.extend(next_step(subject));
         }
     }
-    waits.sort_by_key(|wait| !wait.is_yours());
     waits
 }
 
@@ -236,7 +238,10 @@ fn waits_for_author(subject: &Subject, pr: &Pr) -> Vec<Wait> {
     }
     waits.extend(hurdles(pr).into_iter().map(|what| wait(what, pr.updated)));
     if waits.is_empty() && is_mergeable(pr) {
-        waits.push(wait(format!("Merge #{number}"), pr.updated));
+        waits.push(Wait {
+            is_merge: true,
+            ..wait(format!("Merge #{number}"), pr.updated)
+        });
     }
     // It may be nothing to fix, so it doesn't hide the merge.
     let flaws = pr.clean.flaws().iter();

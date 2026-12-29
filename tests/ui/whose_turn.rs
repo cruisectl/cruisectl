@@ -141,9 +141,10 @@ fn story_in(s: &mut Snapshot, number: u32) -> &mut Story {
         .expect("a known story")
 }
 
-/// The heading has the name of the group in My work, and of the number at the top.
+/// The heading has the name of the group in My work, and of the number at the top. What the
+/// page adds to that is in the next test.
 #[test]
-fn the_page_needs_the_user_exactly_if_my_work_does() {
+fn a_story_needs_the_user_on_its_page_and_in_my_work() {
     let mut wrong = Vec::new();
     for (name, s, number) in stories_in_many_states() {
         let key = StoryKey(format!("PAY-{number}"));
@@ -172,13 +173,49 @@ fn the_page_needs_the_user_exactly_if_my_work_does() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-/// My work has it below "To do", with everything else that the user is at. On its own page,
-/// the pull request stands still until they have done it.
+/// My work has these below "To do", with everything else that the user is at. On its own
+/// page, the pull request of the user stands still until they have done it.
 #[test]
-fn a_failed_check_of_the_user_needs_them_on_the_page() {
-    let ui = overview(with(|s| s.sessions.clear()), 148);
-    let step = "6  See what failed";
-    assert_order(&ui, &[NEEDS_YOU, "! Fix the checks of #90", step]);
+fn the_page_also_names_what_holds_up_a_pull_request_of_the_user() {
+    let run = |state| {
+        with(|s| {
+            let head = pr_in(s, 83).head.0.clone();
+            s.runs.push(run_of(501, state, &head, 5));
+        })
+    };
+    let blocks = |block: MergeBlock| {
+        with(|s| {
+            let pr = pr_in(s, 83);
+            pr.reviewers.clear();
+            pr.merge = blocked(block);
+        })
+    };
+    let of_ai = with(|s| {
+        let flaw = Flaw::OpenAiRemark(RemarkId("AI_1".into()));
+        pr_in(s, 83).clean = Cleanliness::NotClean {
+            flaws: vec![flaw],
+            gaps: Vec::new(),
+        };
+    });
+    for (s, number, what) in [
+        (with(|s| s.sessions.clear()), 148, "Fix the checks of #90"),
+        (blocks(MergeBlock::Behind), 133, "Bring #83 up to date"),
+        (
+            blocks(MergeBlock::ReviewMissing),
+            133,
+            "Ask for a review of #83",
+        ),
+        (run(RunState::Cancelled), 133, "Run again for #83: CI"),
+        (run(RunState::ActionRequired), 133, "Look at CI on GitHub"),
+        (run(RunState::Other), 133, "Look at CI on GitHub"),
+        (of_ai, 133, "Look at 1 comment of an AI on #83"),
+    ] {
+        let key = StoryKey(format!("PAY-{number}"));
+        let needs = work_list(&s).needs_you;
+        let is_there = needs.iter().any(|x| x.item == ItemRef::Story(key.clone()));
+        assert!(!is_there, "{what}: {needs:?}");
+        assert_order(&overview(s, number), &[NEEDS_YOU, &format!("! {what}")]);
+    }
 }
 
 #[test]

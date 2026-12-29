@@ -15,7 +15,7 @@ use crate::domain::sprint_name::called_in_a_row;
 use crate::domain::work::{
     PrNeeds, SeenTests, StageFacts, StagePr, StageResult, StageState, TestsEnd, WorkStage,
 };
-use crate::domain::{Cleanliness, IssueParts, Link, MergeState, Pr, RunState, Story, is_mergeable};
+use crate::domain::{Cleanliness, IssueParts, Link, MergeState, Pr, RunState, Story};
 use crate::ui::screens::looks::Looks;
 use crate::ui::text::{clean, pad, width};
 use crate::ui::theme::{Theme, Tone};
@@ -217,11 +217,13 @@ fn pr_on_the_way(subject: &Subject, pr: &Pr) -> StagePr {
         Cleanliness::NotClean { .. } => StageResult::Failed,
         Cleanliness::Unknown(_) => StageResult::Unknown,
     };
+    let waits = waits_for_pr(subject, pr);
+    let mut yours = waits.iter().filter(|wait| wait.is_yours());
     let needs = if !pr.is_open() {
         PrNeeds::Nothing
-    } else if is_mergeable(pr) {
+    } else if yours.clone().any(|wait| wait.is_merge) {
         PrNeeds::YourMerge
-    } else if waits_for_pr(subject, pr).iter().any(Wait::is_yours) {
+    } else if yours.next().is_some() {
         PrNeeds::You
     } else {
         PrNeeds::Others
