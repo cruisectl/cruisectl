@@ -6,12 +6,13 @@ use std::ops::Range;
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use unicode_segmentation::UnicodeSegmentation;
+use uuid::Uuid;
 
 use super::shorten::{Long, fit_line, fit_with};
 use crate::domain::{BAR, StoryKey, ThreadId, quoted};
 use crate::ui::Cmd;
 use crate::ui::hits::RowId;
-use crate::ui::text::{clean, pad, width, wrap, wrap_quoted};
+use crate::ui::text::{clean, pad, width, wrap, wrap_quoted, wrap_quoted_list};
 use crate::ui::theme::{Theme, Tone};
 
 /// Longer lines of prose are hard to read.
@@ -91,6 +92,8 @@ pub struct Row {
     pub said: Option<ThreadId>,
     /// The hint that it is from, if that stands between the code, as its place in the list.
     pub hint: Option<usize>,
+    /// The note of the user that it is from.
+    pub note: Option<Uuid>,
     /// Which part of the text it belongs to.
     pub part: String,
     pub links: Links,
@@ -257,8 +260,22 @@ impl Doc {
         self.quoted_behind(Span::raw(" ".repeat(indent)), text);
     }
 
+    /// The same for a text that can be a list, whose rows keep how far in they begin.
+    pub fn quoted_list(&mut self, indent: usize, text: &str) {
+        self.quoted_rows(Span::raw(" ".repeat(indent)), text, wrap_quoted_list);
+    }
+
     /// The same with this before the bar of the first row.
     pub fn quoted_behind(&mut self, lead: Span<'static>, text: &str) {
+        self.quoted_rows(lead, text, wrap_quoted);
+    }
+
+    fn quoted_rows(
+        &mut self,
+        lead: Span<'static>,
+        text: &str,
+        wrap: fn(&str, usize) -> Vec<String>,
+    ) {
         if text.trim().is_empty() {
             return;
         }
@@ -266,7 +283,7 @@ impl Doc {
         let mut lead = Some(lead);
         let limit = self.width.min(MAX_PROSE).saturating_sub(indent);
         for line in quoted(text).lines() {
-            let rows = wrap_quoted(&clean(line), limit.max(1 + width(BAR)));
+            let rows = wrap(&clean(line), limit.max(1 + width(BAR)));
             for (index, row) in rows.iter().enumerate() {
                 let text = row.strip_prefix(BAR).unwrap_or_default().to_owned();
                 let lead = lead.take().unwrap_or_else(|| Span::raw(" ".repeat(indent)));
@@ -343,6 +360,7 @@ impl Doc {
             about: None,
             said: None,
             hint: None,
+            note: None,
             part: self.part.clone(),
             links: Vec::new(),
         });

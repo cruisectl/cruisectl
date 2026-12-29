@@ -60,6 +60,8 @@ fn every_cmd() -> Vec<Cmd> {
             HalfUp,
             Open,
             Back,
+            WayBack,
+            WayForward,
             Menu,
             CommandPrompt,
             Filter,

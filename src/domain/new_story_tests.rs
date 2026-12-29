@@ -70,6 +70,13 @@ fn values_have_the_form_that_jira_wants_and_can_be_read_again() {
 }
 
 #[test]
+fn all_people_are_shown() {
+    let person = field(FormKind::Person(options()));
+    let several = json!({"accountId": "2", "others": ["1"]});
+    assert_eq!(person.shown(&several), "Refunds, Cards");
+}
+
+#[test]
 fn a_label_that_has_a_comma_already_stays_whole() {
     let labels = field(FormKind::Labels);
     let before = json!(["a,b", "c", "a,b,x"]);
@@ -161,7 +168,7 @@ fn only_required_fields_are_missing() {
     assert_eq!(form.refusal(), None);
 }
 
-/// Labels of GitHub can have spaces, but no commas.
+/// Labels of GitHub can have spaces.
 #[test]
 fn names_have_a_comma_between_them() {
     let names = field(FormKind::Names);
@@ -170,4 +177,23 @@ fn names_have_a_comma_between_them() {
     assert_eq!(value, json!(["bug", "good first issue"]));
     assert_eq!(names.shown(&value), "bug, good first issue");
     assert_eq!(names.value(" , ", None), Ok(None));
+}
+
+/// GitHub takes a comma in a name, and nobody typed this one here.
+#[test]
+fn a_name_that_was_there_keeps_its_comma() {
+    let names = field(FormKind::Names);
+    let before = json!(["bug, urgent", "bug"]);
+    for (typed, wanted) in [
+        ("bug, urgent, bug, tax", vec!["bug, urgent", "bug", "tax"]),
+        ("tax ,bug, urgent ", vec!["tax", "bug, urgent"]),
+        // Another name that only begins like it.
+        ("bug, urgently", vec!["bug", "urgently"]),
+        ("urgent, bug", vec!["urgent", "bug"]),
+    ] {
+        let value = names.value(typed, Some(&before));
+        assert_eq!(value, Ok(Some(json!(wanted))), "{typed}");
+    }
+    let shown = names.shown(&before);
+    assert_eq!(names.value(&shown, Some(&before)), Ok(Some(before)));
 }

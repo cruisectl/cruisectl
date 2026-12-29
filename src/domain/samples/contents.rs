@@ -666,6 +666,7 @@ fn work_pages() -> Vec<WorkPage> {
         is_setup: true,
         how,
         output: "1 failed".into(),
+        failed_at: Some(0),
         blocked: vec!["example.com".into()],
         is_memory_open: true,
         at: at(2),
@@ -677,6 +678,7 @@ fn work_pages() -> Vec<WorkPage> {
         earlier: 2,
         words: Some("Only Visa".into()),
         to_settle: None,
+        review: Some(settling::seen_review()),
         plan: Some(SeenPlan {
             text: "1. Add a form".into(),
             at: at(1),

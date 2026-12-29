@@ -23,11 +23,12 @@ use crate::domain::work::{
 };
 use crate::domain::{IssueGap, LineRemark, Story, StoryKey, StoryService};
 use crate::engine::Engine;
+use crate::engine::create::{issues_stay_here, why_no_issue};
 use crate::engine::text::missing;
-use crate::engine::works::{MOVED_ON, NewWork};
+use crate::engine::works::{MOVED_ON, NewWork, reader_of};
 use crate::protocol::ActionOutcome;
 use crate::secrets::Hidden;
-use crate::store::Beside;
+use crate::store::{Beside, TrialSecrets};
 
 const ONLY_A_DEMO: &str = "In the demo, no agent builds a story for real. Nothing was changed.";
 const OTHER_ACCOUNT: &str =
@@ -131,9 +132,9 @@ impl Engine {
         let config = self.loop_settings(host).await?;
         let repo = repo_of(&config, &order.repo, &order.story)?;
         let agent = agent_of(&config, repo, order.agent.as_deref())?;
-        let model = model_of(&config, repo, &agent)?;
+        let model = model_for(&config, repo, Some(&order.story), &agent)?;
         // It comes only after the push, which is too late to hear that it can't work.
-        let reviewer = review_after(&config, repo, &agent)?;
+        let reviewer = review_after(&config, repo, &order.story, &agent)?;
         let name = name_of(&config, &order.repo).to_owned();
         let untold = host.untold(&config, &name, self.hides_story(&config, &name).await);
         let words = order.words.as_ref().map_or("", OwnWords::as_str);
@@ -154,12 +155,20 @@ impl Engine {
             && branch == order.branch
             && model == order.model
             && reviewer == order.reviewer
-            && copilot_effort(&config, &name).is_some() == order.asks_copilot;
+            && asks_copilot(&config, &name, &order.story) == order.asks_copilot;
         if !is_as_seen {
             return Err(OTHER_OFFER.into());
         }
+        let tries_app = order.prepare.tries_app;
         let files = order.prepare.files.into_iter();
         let known_secrets = files.filter(|file| file.may_be_secret);
+        let known_secrets: Vec<String> = known_secrets.map(|file| file.path).collect();
+        // The form has named both of them.
+        let second = reader_of(program_of(&reviewer.id)?, reviewer.model.as_deref());
+        let trial_secrets = tries_app.then(|| TrialSecrets {
+            reader: second,
+            files: known_secrets.clone(),
+        });
         let new = NewWork {
             story: story.key,
             repo: name,
@@ -171,9 +180,10 @@ impl Engine {
                 me: order.me,
                 kind: Some(story.kind),
                 words,
-                only_here: order.only_here,
+                only_here: order.only_here || stays_here(&config, &order.story),
                 skips_checks: !order.plans_checks,
-                known_secrets: known_secrets.map(|file| file.path).collect(),
+                known_secrets,
+                trial_secrets,
                 ..Beside::default()
             },
         };
@@ -433,6 +443,12 @@ pub(in crate::engine) fn folders_of<'a>(config: &'a Config, name: &str) -> Vec<F
     there.chain(missing).collect()
 }
 
+/// All agents that may see the code of a repo, whoever works there in the end.
+pub(super) fn agents_of(config: &Config, name: &str) -> Vec<AgentEntry> {
+    let folders = folders_of(config, name).into_iter();
+    folders.flat_map(|(_, agents)| agents).cloned().collect()
+}
+
 pub(super) fn missing_of<'a>(
     config: &'a Config,
     name: &str,
@@ -553,6 +569,38 @@ pub(in crate::engine) fn model_of(
             ))
         }
     }
+}
+
+/// The same for an agent that also gets this story. An issue belongs to a repo of its own, which
+/// can allow fewer agents than the one with the code.
+pub(super) fn model_for(
+    config: &Config,
+    repo: &RepoConfig,
+    story: Option<&StoryKey>,
+    agent: &str,
+) -> Result<Option<String>, String> {
+    let model = model_of(config, repo, agent)?;
+    let of_issue = story.and_then(StoryKey::issue);
+    let why = of_issue.and_then(|(of, _)| {
+        let entry = AgentEntry {
+            name: agent.into(),
+            model: model.clone(),
+        };
+        why_no_issue(config, of, &entry)
+    });
+    why.map_or(Ok(model), Err)
+}
+
+/// Whether only models on this computer may get this story, since it is an issue of a repo that
+/// allows no others.
+pub(super) fn stays_here(config: &Config, story: &StoryKey) -> bool {
+    let of_issue = story.issue();
+    of_issue.is_some_and(|(repo, _)| issues_stay_here(config, repo))
+}
+
+/// Whether Copilot reviews what an agent builds by itself for this story.
+pub(super) fn asks_copilot(config: &Config, repo: &str, story: &StoryKey) -> bool {
+    copilot_effort(config, repo).is_some() && !stays_here(config, story)
 }
 
 /// The one that every folder allows. If no agent is allowed everywhere, it is one that a

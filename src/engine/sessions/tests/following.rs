@@ -24,6 +24,7 @@ fn saved(program: Program, state: SessionState) -> SavedSession {
         state,
         since: Timestamp::UNIX_EPOCH,
         notes: Vec::new(),
+        open_push: None,
     }
 }
 

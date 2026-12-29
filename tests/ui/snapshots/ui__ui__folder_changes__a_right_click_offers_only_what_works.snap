@@ -15,8 +15,7 @@ expression: ui.text()
    src/http/limit.rs   +14 -0
    src/http/mod.rs     +1 -0
 
- ▾ src/http/limit.rs   new
- @@ -0,0 +1,14 @@
+ ▾ src/http/limit.rs   new                                  file 1 of 2, +14 -0
          1 + //! Refuses clients that ask too often.
          2 +
          3 + pub struct RateLimit {
@@ -32,8 +31,7 @@ expression: ui.text()
         13 +     }
         14 + }
 
- ▾ src/http/mod.rs
- @@ -1,3 +1,4 @@
+ ▾ src/http/mod.rs                                           file 2 of 2, +1 -0
     1    1   mod auth;
          2 + mod limit;
     2    3   mod router;
@@ -72,16 +70,18 @@ expression: ui.text()
 
 
 
+
 ━ PAY-151 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
    1  Back (Esc)
-   2  Browser (o)
-   3  Next change ())
-   4  Fold (Enter)
-   5  Move to a column (m)
-   6  Search (/)
-   7  Select lines (V)
-   8  Copy (y)
-   9  Next tab (Tab)
+   2  Note (c)
+   3  Browser (o)
+   4  Next change ())
+   5  Fold (Enter)
+   6  Move to a column (m)
+   7  Search (/)
+   8  Select lines (V)
+   9  Copy (y)
+      Next tab (Tab)
       Log time (T)
       Start an agent (s)
       Open a pull request (:pr)

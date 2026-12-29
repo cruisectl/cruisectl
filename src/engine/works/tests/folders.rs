@@ -3,8 +3,13 @@
 use super::world::*;
 use super::*;
 use crate::agent::LoginValues;
+use crate::config::AppSettings;
 use crate::domain::proof::{self, Form, Written};
 use crate::domain::tidy_up::TidyChange;
+use crate::engine::works::{
+    AppFault, AppPlace, BrokenApp, ChangedFiles, FileStamps, ReadyApp, TrialRequest,
+};
+use crate::secrets::{Hidden, Secret};
 use std::path::PathBuf;
 
 /// Before the branch in the name of a copy.
@@ -123,6 +128,81 @@ fn place_of_copy(truth: &mut Truth, work: &WorkPlace, files: String) -> AgentPla
     }
 }
 
+impl World {
+    fn folder_of_app(&self) -> PathBuf {
+        let folder = tempfile::tempdir().expect("a folder");
+        let path = folder.path().to_owned();
+        self.truth().app_folders.push(folder);
+        path
+    }
+
+    async fn start_app(
+        &self,
+        work: &WorkPlace,
+        request: &TrialRequest,
+        stop: CancellationToken,
+    ) -> Result<Cut<AppPlace>, Failure> {
+        let Some(app) = self.truth().plan.app else {
+            return Ok(Cut::Done(AppPlace::NoCommand));
+        };
+        let takes = {
+            let mut truth = self.truth();
+            truth.app_starts += 1;
+            truth.trials.push(request.clone());
+            truth.plan.app_takes
+        };
+        sleep(takes).await;
+        if stop.is_cancelled() {
+            return Ok(Cut::Stopped);
+        }
+        let given = Hidden::default();
+        given.add(vec![Secret::new(APP_WORD)]);
+        let settings = AppSettings {
+            start: "just serve".into(),
+            ready: None,
+            limit: Duration::from_secs(20 * 60),
+        };
+        let is_known = !request.known_secrets.is_empty();
+        Ok(Cut::Done(match app {
+            AppPlan::HasSecret if !is_known => AppPlace::AsksFirst {
+                why: "This may hold secrets by now: .env.test".into(),
+                new_secrets: vec![".env.test".into()],
+            },
+            AppPlan::Starts | AppPlan::HasSecret => AppPlace::Ready(Box::new(ReadyApp {
+                place: AgentPlace {
+                    temp: self.folder_of_app(),
+                    ..self.review_place(work, &request.commit).await?
+                },
+                app: settings,
+                left: Duration::from_secs(15 * 60),
+                given,
+                files: FileStamps::new(),
+            })),
+            AppPlan::Ends => AppPlace::DoesNotStart(BrokenApp {
+                command: settings.start,
+                fault: AppFault::Ended(Some(7)),
+                output: "no database".into(),
+                blocked: vec!["It wanted to reach db.example.com".into()],
+            }),
+            AppPlan::Hangs => AppPlace::DoesNotStart(BrokenApp {
+                command: settings.start,
+                fault: AppFault::NotReady {
+                    address: "http://localhost:3000/health".into(),
+                    seconds: 300,
+                    why: "it answers with 404".into(),
+                },
+                output: "listening".into(),
+                blocked: Vec::new(),
+            }),
+            AppPlan::LacksSetup => AppPlace::NotSetUp(TestRun {
+                command: "just setup".into(),
+                is_setup: true,
+                ..test_run(false, &Plan::default())
+            }),
+        }))
+    }
+}
+
 #[async_trait]
 impl FolderHands for World {
     async fn make(&self, work: &WorkPlace) -> Result<Start, Failure> {
@@ -173,6 +253,26 @@ impl FolderHands for World {
             Ok(place_of_copy(truth, work, its.files))
         };
         self.in_folder(work, copy).await
+    }
+
+    async fn app_place(
+        &self,
+        work: &WorkPlace,
+        request: &TrialRequest,
+        stop: CancellationToken,
+    ) -> Result<Cut<AppPlace>, Failure> {
+        self.start_app(work, request, stop).await
+    }
+
+    async fn changed_in_app(
+        &self,
+        _: &AgentPlace,
+        _: &FileStamps,
+    ) -> Result<ChangedFiles, Failure> {
+        Ok(ChangedFiles {
+            names: self.truth().plan.changed_in_app.clone(),
+            more: 3,
+        })
     }
 
     async fn leave_place(&self, place: &AgentPlace) {
@@ -255,7 +355,11 @@ impl FolderHands for World {
             });
         }
         let expected = self.truth().plan.message.clone();
-        assert_eq!(message, expected.as_deref().unwrap_or("Pay by card"));
+        let expected = expected.unwrap_or_else(|| "Pay by card".into());
+        // The plan has the message for the first story.
+        let key = work.branch.trim_start_matches("feat/pay-");
+        let expected = expected.replace("PAY-1", &format!("PAY-{key}"));
+        assert_eq!(message, expected);
         let commit_all = |truth: &mut Truth| {
             let folder = truth.folder(work);
             assert_eq!(folder.files, files.0, "other files than were tested");
@@ -472,7 +576,11 @@ impl Folders for World {
     async fn changed(&self, work: &WorkPlace, commit: &Sha) -> Result<Changed, Failure> {
         let look = |truth: &mut Truth| {
             let code = truth.plan.code.clone();
+            let is_lost = truth.plan.loses_changes;
             let folder = truth.folder(work);
+            if is_lost && newest(folder).sha != *commit {
+                return Err(missing());
+            }
             let text = |files: &str| Some(text_of(code.as_ref(), files));
             let was = Some(text_of(None, &folder.commits[0].files));
             let its = folder.commits.iter().rev().find(|one| one.sha == *commit);
@@ -531,6 +639,20 @@ impl Folders for World {
             LOGO => Some(Text::NotText("its hash".into())),
             _ => None,
         })
+    }
+
+    async fn texts_at(
+        &self,
+        work: &WorkPlace,
+        commit: &Sha,
+        paths: &[String],
+    ) -> Result<Vec<Option<Text>>, Failure> {
+        self.truth().asked_texts.push(paths.to_vec());
+        let mut texts = Vec::new();
+        for path in paths {
+            texts.push(self.text_at(work, commit, path).await?);
+        }
+        Ok(texts)
     }
 
     async fn is_before(&self, work: &WorkPlace, old: &Sha, new: &Sha) -> Result<bool, Failure> {

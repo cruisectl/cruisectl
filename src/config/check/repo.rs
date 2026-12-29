@@ -12,7 +12,7 @@ pub const AGENTS: [&str; 5] = ["claude", "codex", "copilot", "gemini", "opencode
 /// This reviewer can also run on GitHub, so it does not need to see the code here.
 const GITHUB_REVIEWER: &str = "copilot";
 const LIST_MESSAGE: &str = "\"repos\" must be a list of tables, like [[repos]].";
-const FIELDS: [&str; 29] = [
+const FIELDS: [&str; 32] = [
     "path",
     "github",
     "quick_environments",
@@ -39,6 +39,9 @@ const FIELDS: [&str; 29] = [
     "setup",
     "setup_minutes",
     "copy_files",
+    "start",
+    "ready",
+    "try_minutes",
     "memory_gb",
     "tidy",
     "tidy_topics",
@@ -107,6 +110,7 @@ impl Checker<'_> {
             }),
             _ => {}
         }
+        let network = self.network(table);
         Some(RepoConfig {
             github,
             quick_environments,
@@ -129,7 +133,8 @@ impl Checker<'_> {
             review_column,
             most_lines,
             templates: self.templates(table),
-            network: self.network(table),
+            app: self.app(table, network.local_port),
+            network,
             tools: self.tools(table),
             prepare: self.prepare(table),
             memory_gb: self.memory_gb(table),

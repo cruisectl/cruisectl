@@ -63,6 +63,7 @@ impl App {
             self.note_seen(now);
             self.panes.forget_way_out();
             self.made = None;
+            self.way.is_after_ctrl_o = false;
         }
         let does_something = matches!(event.kind, MouseEventKind::Down(_)) || is_scroll(event.kind);
         if let Some(dialog) = self.dialog().filter(|_| does_something) {
@@ -481,6 +482,10 @@ impl App {
     }
 
     pub(super) fn select_row(&mut self, row: &RowId) -> bool {
+        if let Some(top) = self.page_on_top_mut() {
+            // It only finds a row that still says the same.
+            return top.select(row);
+        }
         let is_same = self.is_same_place();
         let both = self.detail.as_mut().zip(self.snapshot.as_ref());
         both.is_some_and(|(detail, snapshot)| is_same && detail.select(row, snapshot))
@@ -489,6 +494,14 @@ impl App {
     fn on_row(&mut self, row: &RowId, link: Option<usize>, opens: bool) -> Vec<Effect> {
         if !self.select_row(row) || !opens {
             return Vec::new();
+        }
+        if let Some(top) = &self.on_top {
+            let can_open = top.available().contains(&Cmd::Open);
+            return if can_open {
+                self.run(Cmd::Open)
+            } else {
+                Vec::new()
+            };
         }
         let links = self.links_at_cursor().unwrap_or_default();
         let both = self.detail.as_ref().zip(self.snapshot.as_ref());
@@ -503,12 +516,18 @@ impl App {
         }
     }
 
-    fn on_dialog_wheel(&mut self, key: KeyCode, now: Timestamp) -> Vec<Effect> {
+    fn on_dialog_wheel(&mut self, place: Position, key: KeyCode, now: Timestamp) -> Vec<Effect> {
         match self.dialogs.front_mut() {
             Some(Dialog::Question(question)) => question.on_wheel(key == KeyCode::Down),
             Some(Dialog::Typed(typed)) => typed.on_wheel(key),
             Some(Dialog::Choices(choices)) => choices.on_wheel(key, now),
             Some(Dialog::Sprint(sprint)) => sprint.on_wheel(key, now),
+            Some(Dialog::Agent(_)) => self.on_agent_wheel(place, key),
+            Some(Dialog::Form(form)) => {
+                if !form.on_wheel(key) {
+                    return self.on_form_key(key.into(), now);
+                }
+            }
             _ => return self.on_dialog_key(key.into(), now),
         }
         Vec::new()
@@ -527,9 +546,15 @@ impl App {
         let is_dialog = pane == Pane::Dialog;
         if self.prompt.is_none() && self.dialog().is_some() || is_dialog {
             let steps = (0..LINES).filter(|_| is_dialog);
-            return steps.flat_map(|_| self.on_dialog_wheel(key, now)).collect();
+            return steps
+                .flat_map(|_| self.on_dialog_wheel(place, key, now))
+                .collect();
         }
         if !self.is_same_place() || self.fell_back.get() {
+            return Vec::new();
+        }
+        if let Some(top) = self.page_on_top_mut() {
+            top.wheel(lines);
             return Vec::new();
         }
         let page = self.pages.get_mut(self.open);

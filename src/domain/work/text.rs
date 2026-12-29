@@ -56,7 +56,7 @@ impl fmt::Display for Why {
             Self::Answers => "The agent's reasons aren't with their comments yet",
             Self::Unreachable => "GitHub doesn't answer",
             Self::Conflicts => "Waits for GitHub to look for conflicts",
-            Self::Jira => "Jira hasn't told the type of the story",
+            Self::Jira => "The type of the story isn't known",
             Self::OwnData => "The settings, the work folder or the database can't be read",
             Self::OtherHead => "GitHub shows another commit than the one we pushed",
             Self::StepUnclear => "It's unclear how the last step ended",
@@ -111,7 +111,7 @@ fn limit_reached(whose: &str, kind: LimitKind) -> String {
     format!("{whose} reached its {kind} limit. Go on for as much again, or drop the work.")
 }
 
-/// The limit for the price can't count what nobody knows, so the user has to.
+/// The limit for the price can't count what the program doesn't tell, so the user has to.
 fn price_unknown(step: Step, why: &str, is_limited: bool) -> String {
     let go_on = if is_limited {
         "Go on when you can use it again"
@@ -119,8 +119,8 @@ fn price_unknown(step: Step, why: &str, is_limited: bool) -> String {
         "Go on to try again"
     };
     let text = format!(
-        "{} ended early: {why}. Nobody knows what that cost, and another try can use up all the \
-         money that is left. {go_on}, or drop the work.",
+        "{} ended early: {why}. The agent doesn't say how many dollars that cost, so no limit in \
+         dollars can count it. {go_on}, or drop the work.",
         capital(step)
     );
     if step.is_by_reviewer() {
@@ -227,7 +227,8 @@ fn question(need: &Need) -> String {
         Need::Unproven(gaps) => unproven(gaps),
         Need::NotCleanWithTeam(open) => with_team(open),
         Need::WaitedTooLong(why @ Why::Jira) => format!(
-            "{why}, for too long now. Check your connection and your login to Jira, then go on."
+            "{why}, for too long now. Check your connection and your login to Jira or GitHub, \
+             then go on."
         ),
         Need::WaitedTooLong(why) => format!("{why}, for too long now. Look into it, then go on."),
         Need::NotReadable(parts) => not_readable(parts),

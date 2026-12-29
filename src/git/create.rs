@@ -191,10 +191,11 @@ impl WorkFolders {
             branch: folder.branch.clone(),
             path: temp.path.clone(),
         };
-        if let Some(last) = self.all_in("trash").await?.last_of(&folder.branch)? {
-            self.take_over_lost(&last, &here).await?;
-            self.take_over_names(&last, &here).await?;
+        let last = self.all_in("trash").await?.last_of(&folder.branch)?;
+        if let Some(last) = &last {
+            self.take_over_lost(last, &here).await?;
         }
+        self.take_over_names(last, &here).await?;
         self.replace_agent(&folder.branch, &temp.path, &folder.path)
             .await
     }

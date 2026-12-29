@@ -237,7 +237,7 @@ impl App {
 
     /// Whether the user has it before them already.
     fn is_in_view(&self, cause: &Cause) -> bool {
-        if self.panes.is_away || self.help.is_some() {
+        if self.panes.is_away || self.is_covered() {
             return false;
         }
         match &cause.from {
@@ -321,7 +321,7 @@ impl App {
         let open = pages.iter().find(|(_, open)| open.is_about(&item));
         match open.map(|(pane, _)| *pane) {
             Some(Some(pane)) => self.go_to_news_in(pane),
-            Some(None) => self.help = None,
+            Some(None) => self.uncover(),
             None => self.open_made(&item),
         }
         let detail = self.detail.as_mut().filter(|open| open.is_about(&item));
@@ -331,7 +331,7 @@ impl App {
     }
 
     fn go_to_news_in(&mut self, pane: PaneId) {
-        self.help = None;
+        self.uncover();
         self.follow_story();
         self.arrange(self.panes.tabs.focus_on(pane));
     }

@@ -5,9 +5,7 @@
 //! the other.
 
 mod losses;
-mod words;
-
-use std::cell::Cell;
+pub(in crate::ui) mod words;
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use jiff::Timestamp;
@@ -16,11 +14,11 @@ use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::text::Line;
 
 use self::losses::{is_whole, of_loss};
-use self::words::{
-    Agents, Text, is_answered, last_words, of_change, of_note, of_point, of_wrong_words,
-};
+use self::words::{Agents, is_answered, last_words, of_note, of_point, of_wrong_words};
+pub(super) use self::words::{Text, of_change, ours, quoted};
+use super::fields::Fields;
+use super::reader::{Reader, is_plain};
 use super::start::page::{LEAST_INSIDE, Page, hint};
-use super::text::draw_text;
 use super::{Form, FormStep};
 use crate::domain::Sha;
 use crate::domain::pr_text::fits_as_reason;
@@ -33,11 +31,13 @@ use crate::domain::{Content, Subject};
 use crate::ui::app::hints::{Hint, end_of};
 use crate::ui::hits::Target;
 use crate::ui::screens::View;
-use crate::ui::screens::post::Area;
 use crate::ui::text::clean;
 
 /// For the reason, with a row above it that says who reads it, and an empty one.
 const ROWS_OF_REASON: u16 = 4;
+/// The name of the only field.
+const REASON: &str = "Reason";
+const SEND: &str = "Send";
 /// For the title, the problem, the keys and an empty one.
 const FIXED_ROWS: u16 = 4;
 const PUBLIC: &str = "Others can read your reason in the pull request.";
@@ -197,16 +197,11 @@ struct SettleForm {
     texts: Vec<Text>,
     /// Which content of the file that is. Not all of a change can be seen in the texts.
     seal: Option<LostSeal>,
-    /// The first visible row of it, and the last one that can be the first.
-    top: Cell<usize>,
-    last_top: Cell<usize>,
-    /// How many rows of it are visible.
-    room: Cell<usize>,
-    /// Whether its end was on the screen.
-    is_read: Cell<bool>,
+    reader: Reader,
     /// The user has to see it before their next key.
     is_new: bool,
-    reason: Area,
+    /// Only the reason, and the row that sends it.
+    reason: Fields,
     problem: Option<&'static str>,
     /// While an answer is on its way, the work changes because of that.
     sent: Option<Sent>,
@@ -237,12 +232,9 @@ pub fn open(work: &WorkView, story: &str) -> Option<Box<dyn Form>> {
         merge: AskedMerge::default(),
         texts: Vec::new(),
         seal: None,
-        top: Cell::default(),
-        last_top: Cell::default(),
-        room: Cell::new(1),
-        is_read: Cell::default(),
+        reader: Reader::default(),
         is_new: false,
-        reason: Area::new(String::new()),
+        reason: no_reason(),
         problem: None,
         sent: None,
         is_answered: false,
@@ -270,6 +262,12 @@ fn points(work: &WorkView) -> Vec<Point> {
             .collect(),
         _ => work.wrong_words.iter().cloned().map(Point::Words).collect(),
     }
+}
+
+fn no_reason() -> Fields {
+    Fields::default()
+        .long_or(REASON, "", "Say why this is fine.")
+        .and_send()
 }
 
 impl SettleForm {
@@ -393,8 +391,7 @@ impl SettleForm {
 
     /// Who types goes on typing. Their letters must never become keys.
     fn start_anew(&mut self) {
-        self.top.set(0);
-        self.is_read.set(false);
+        self.reader.start_anew();
         self.ask_no_more();
     }
 
@@ -410,7 +407,7 @@ impl SettleForm {
     }
 
     fn has_reason(&self) -> bool {
-        !self.reason.text().trim().is_empty()
+        !self.reason.text(REASON).trim().is_empty()
     }
 
     fn is_typing(&self) -> bool {
@@ -471,7 +468,7 @@ impl SettleForm {
         match self.known() {
             Known::NotYet => Some(NOT_HERE),
             Known::Lost => Some(LOST),
-            _ if !self.is_read.get() => Some(NOT_READ),
+            _ if !self.reader.is_read() => Some(NOT_READ),
             _ => None,
         }
     }
@@ -482,6 +479,7 @@ impl SettleForm {
         self.problem = self.why_not_fine();
         if !matches!(self.known(), Known::Lost) {
             self.stage = Stage::Reason;
+            self.reason.begin();
         }
     }
 
@@ -603,7 +601,7 @@ impl SettleForm {
     }
 
     fn send_reason(&mut self) -> FormStep {
-        let reason = self.reason.text().trim().to_owned();
+        let reason = self.reason.text(REASON).trim().to_owned();
         self.problem = if let Some(why) = self.why_not_fine() {
             Some(why)
         } else if !clean(&reason).contains(char::is_alphanumeric) {
@@ -660,9 +658,7 @@ impl SettleForm {
             Hint::new(keys, what, Target::Key(event))
         };
         let letter = |keys: &str, what, c| hint(keys, what, KeyCode::Char(c));
-        let top = self.top.get();
-        let below = (top < self.last_top.get()).then(|| hint("PgDn", "Read on", KeyCode::PageDown));
-        let above = (top > 0).then(|| hint("PgUp", "Up", KeyCode::PageUp));
+        let [below, above] = self.reader.hints();
         let (accept, refuse) = match self.point() {
             Point::Check(_) => ("Accept", "Undo"),
             Point::Dispute(_) => ("Leave it", "Fix"),
@@ -691,13 +687,11 @@ impl SettleForm {
                 (self.current + 1 < self.points.len()).then(|| hint("→", "Next", KeyCode::Right)),
                 Some(hint("Esc", "Close", KeyCode::Esc)),
             ],
-            Stage::Reason => vec![
-                Some(ctrl("Ctrl+s", "Send", 's')),
-                below,
-                above,
-                Some(ctrl("Ctrl+e", "Editor", 'e')),
-                Some(hint("Esc", "Back", KeyCode::Esc)),
-            ],
+            Stage::Reason => [self.reason.send_hint(SEND), below, above]
+                .into_iter()
+                .chain(self.reason.hints().into_iter().map(Some))
+                .chain([Some(hint("Esc", "Back", KeyCode::Esc))])
+                .collect(),
             Stage::Sure(way) => {
                 let no = letter("n", "Not now", 'n');
                 let before = [letter("a", accept, 'a'), letter("x", refuse, 'x')];
@@ -710,37 +704,8 @@ impl SettleForm {
         hints.into_iter().flatten().collect()
     }
 
-    /// The visible rows of what there is to read.
-    fn visible(&self, area: Rect) -> Vec<String> {
-        let columns = usize::from(area.width);
-        let rows = self.texts.iter().flat_map(|text| text.rows(columns));
-        let rows: Vec<String> = rows.collect();
-        let room = usize::from(area.height);
-        self.room.set(room.max(1));
-        self.last_top.set(rows.len().saturating_sub(room.max(1)));
-        self.top.set(self.top.get().min(self.last_top.get()));
-        if self.top.get() == self.last_top.get() {
-            self.is_read.set(true);
-        }
-        rows.into_iter().skip(self.top.get()).take(room).collect()
-    }
-
-    fn scroll(&self, code: KeyCode) {
-        // A row stays, so that nobody loses the place.
-        let page = self.room.get().saturating_sub(1).max(1);
-        let top = self.top.get();
-        let top = match code {
-            KeyCode::PageDown => top + page,
-            KeyCode::PageUp => top.saturating_sub(page),
-            KeyCode::Down => top + 1,
-            KeyCode::Up => top.saturating_sub(1),
-            _ => top,
-        };
-        self.top.set(top.min(self.last_top.get()));
-    }
-
-    fn on_read_key(&mut self, code: KeyCode) -> FormStep {
-        match code {
+    fn on_read_key(&mut self, key: KeyEvent) -> FormStep {
+        match key.code {
             KeyCode::Char('a') if matches!(self.point(), Point::Note(_) | Point::Loss(_)) => {
                 self.ask_to_leave();
             }
@@ -748,24 +713,20 @@ impl SettleForm {
             KeyCode::Char('x') => self.ask_if_sure(),
             KeyCode::Right => self.move_to(Some(self.current + 1)),
             KeyCode::Left => self.move_to(self.current.checked_sub(1)),
-            KeyCode::Char('j') => self.scroll(KeyCode::Down),
-            KeyCode::Char('k') => self.scroll(KeyCode::Up),
             KeyCode::Esc => return FormStep::Close,
-            code => self.scroll(code),
+            _ => self.reader.scroll(key),
         }
         FormStep::Stay
     }
 
     fn on_reason_key(&mut self, key: KeyEvent) -> FormStep {
+        if self.reason.sends(key) {
+            return self.send_reason();
+        }
         match key.code {
-            KeyCode::Char('s') if key.modifiers == KeyModifiers::CONTROL => {
-                return self.send_reason();
-            }
             KeyCode::Esc => self.stage = Stage::Read,
-            KeyCode::PageDown | KeyCode::PageUp => self.scroll(key.code),
-            _ => {
-                self.reason.on_key(key);
-            }
+            KeyCode::PageDown | KeyCode::PageUp => self.reader.scroll(key),
+            _ => self.reason.on_key(key),
         }
         FormStep::Stay
     }
@@ -779,21 +740,25 @@ impl Form for SettleForm {
         said.extend((!is_whole).then(|| Line::styled(NOT_ALL, view.theme.warning())));
         let rows_said = u16::from(!is_whole) + 1;
         let for_reason = if is_writing {
+            // A blank one stands above it, and below it the one that sends it.
             ROWS_OF_REASON + 1 + rows_said
         } else {
             0
         };
         // The hints name what can be scrolled, so the rows have to be known before.
-        let visible = self.visible(Rect {
-            height: area.height.saturating_sub(FIXED_ROWS + for_reason),
+        let room = Rect {
+            height: area
+                .height
+                .saturating_sub(FIXED_ROWS + for_reason + u16::from(is_writing)),
             ..area
-        });
+        };
+        let visible = self.reader.visible(&self.texts, room);
         let page = Page {
             title: &self.title(),
             about: &[],
             least_inside: LEAST_INSIDE,
             problem: self.notice(),
-            send: None,
+            send: is_writing.then(|| self.reason.send_row(SEND)).flatten(),
             hints: &self.hints(),
         };
         let inside = page.draw(frame, area, view);
@@ -812,8 +777,7 @@ impl Form for SettleForm {
             ];
             let [_, above, reason] = Layout::vertical(rows).areas(below);
             frame.render_widget(ratatui::text::Text::from(said), above);
-            let empty = "Say why this is fine.";
-            draw_text(frame, reason, &self.reason, empty, true, view);
+            self.reason.draw(frame, reason, view);
         }
     }
 
@@ -829,13 +793,17 @@ impl Form for SettleForm {
             .problem
             .filter(|problem| self.is_over || stays(problem));
         match self.stage {
-            Stage::Reason if is_editor => FormStep::Edit(self.reason.text().into()),
-            _ if self.is_over && is_editor => FormStep::Edit(self.reason.text().into()),
+            Stage::Reason if is_editor => FormStep::Edit(self.reason.text(REASON).into()),
+            _ if self.is_over && is_editor => FormStep::Edit(self.reason.text(REASON).into()),
             _ if self.is_over && key.code == KeyCode::Esc => FormStep::Close,
             _ if self.is_over => FormStep::Stay,
             Stage::Reason => self.on_reason_key(key),
-            _ if !key.modifiers.is_empty() => FormStep::Stay,
-            Stage::Read => self.on_read_key(key.code),
+            Stage::Read if !is_plain(key) => {
+                self.reader.scroll(key);
+                FormStep::Stay
+            }
+            _ if !is_plain(key) => FormStep::Stay,
+            Stage::Read => self.on_read_key(key),
             Stage::Sure(way) if key.code == KeyCode::Char('y') => self.say_yes(way),
             Stage::Sure(_) => {
                 self.stage = Stage::Read;
@@ -845,27 +813,26 @@ impl Form for SettleForm {
     }
 
     fn is_answer(&self, key: KeyEvent) -> bool {
-        self.is_sure_asked() && key.code == KeyCode::Char('y')
+        let is_yes = self.is_sure_asked() && key.code == KeyCode::Char('y');
+        is_yes || (self.stage == Stage::Reason && self.reason.sends(key))
     }
 
     fn asks_anew(&mut self) -> bool {
         std::mem::take(&mut self.is_new)
     }
 
-    fn on_point(&mut self, text: &str, _: usize, column: usize) {
-        if let Ok(row) = text.parse() {
-            self.reason.point(row, column);
-        }
+    fn on_point(&mut self, text: &str, limit: usize, column: usize) {
+        self.reason.on_point(text, limit, column);
     }
 
     fn on_paste(&mut self, text: &str) {
         if self.stage == Stage::Reason && !self.is_over {
-            self.reason.insert(text);
+            self.reason.paste_long(text);
         }
     }
 
     fn on_text(&mut self, text: String) {
-        self.reason = Area::new(text);
+        self.reason.edited(text);
     }
 
     fn first_look(&self) -> Option<Subject> {
@@ -904,7 +871,7 @@ impl Form for SettleForm {
         self.current = self.current.min(self.points.len() - 1);
         self.is_answered = true;
         self.stage = Stage::Read;
-        self.reason = Area::new(String::new());
+        self.reason = no_reason();
         self.problem = None;
         self.show_point();
         true

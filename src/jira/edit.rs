@@ -97,7 +97,24 @@ impl Writer<'_> {
     pub async fn find_change(&self, change: &StoryChange) -> Result<Landed, PortError> {
         let path = path(&change.key)?;
         let field = self.outline().await?.estimate;
-        let now = self.look(change, &path, field.as_deref()).await?;
+        let (key, unknown) = (&change.key, "so nobody can tell what became of the change.");
+        let gone = |why: String| {
+            Ok(Landed {
+                gone: Some(why),
+                ..Landed::default()
+            })
+        };
+        let now = match self.now_of(key, &path, field.as_deref()).await {
+            Err(error) if error == is_gone(key) => {
+                return gone(format!(
+                    "{key} isn't in Jira any more, or you may not see it now, {unknown}"
+                ));
+            }
+            now => now?,
+        };
+        if now.id != change.id {
+            return gone(format!("{key} is another story in Jira now, {unknown}"));
+        }
         let mut landed = landed(change, &now)?;
         let mut values = change.after.clone();
         values.retain(|id, _| landed.there.contains(id));

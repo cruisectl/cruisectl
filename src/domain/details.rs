@@ -53,6 +53,17 @@ impl StoryDetails {
             || criteria(&self.description) == self.criteria
     }
 
+    /// For an AI that gets the subtasks and the linked stories: how many of them have no title
+    /// here.
+    pub fn untold_titles(&self) -> Option<String> {
+        let all = self.subtasks.iter().chain(&self.links);
+        match all.filter(|other| other.title.is_empty()).count() {
+            0 => None,
+            1 => Some("the title of 1 linked story".into()),
+            many => Some(format!("the titles of {many} linked stories")),
+        }
+    }
+
     /// These are only the newest comments. The older ones come from `old`.
     #[must_use]
     pub fn with_older_of(self, old: &Self) -> Self {

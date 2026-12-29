@@ -142,7 +142,7 @@ pub fn whole_texts_of_slides(
     let all: BTreeSet<String> = stories.iter().filter_map(own).collect();
     let mut texts = Vec::new();
     let mut add = |data: &Value, repos: Vec<String>| {
-        for_each_text(data, &mut |text| {
+        for_each_text(data, &mut |_, text| {
             texts.push((text.to_owned(), repos.clone()));
         });
     };

@@ -162,6 +162,7 @@ pub(in crate::engine::hosting) async fn preparing(
     Preparing {
         setup,
         minutes,
+        tries_app: repo.app.is_some(),
         files: files
             .map(|(path, may_be_secret)| CopiedFile {
                 path,

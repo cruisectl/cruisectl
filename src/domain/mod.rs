@@ -25,6 +25,7 @@ mod draft;
 mod edit;
 mod entries;
 pub mod folder_changes;
+pub mod found_places;
 mod given;
 mod grouped;
 pub mod half_merge;
@@ -85,6 +86,7 @@ pub(crate) mod fixtures;
 #[cfg(test)]
 pub(crate) mod samples;
 
+pub use self::live::{PushOrder, ToPush};
 pub use cruisectl_weakened as weakened;
 
 pub use about_pr::{AboutPr, KnownHints, KnownReplies, KnownSplit};
@@ -138,7 +140,7 @@ pub use likeness::Likeness;
 pub use live::{
     AgentAnswer, AgentKind, AgentNote, AgentOffer, AgentRepo, AgentRequest, AgentStart,
     AgentToAllow, AgentYes, Alone, ByItself, CopiedFile, LocalNote, LostStories, OpenWork,
-    Preparing, Price, RepoChecks, RepoToAllow, Reviewer,
+    Preparing, Price, RepoChecks, RepoToAllow, Reviewer, with_provider,
 };
 pub use merging::{
     MergeBlock, MergeFacts, MergeQueue, MergeState, MergeStatus, ReviewDecision, Rule, merge_state,
