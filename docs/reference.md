@@ -35,7 +35,7 @@ The most important keys. Press `?` in cruisectl for all of them.
 | `e` | Edit a story or code |
 | `c` | Comment on the story |
 | `C` | Answer a comment |
-| `E` | Edit a comment or a check |
+| `E` | Edit comment or check |
 | `T` | Log time |
 | `B` | Start or end a sprint |
 | `S` | Open a shell |
