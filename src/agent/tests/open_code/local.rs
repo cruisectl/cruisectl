@@ -386,6 +386,31 @@ async fn a_step_waits_a_moment_for_ollama() {
     assert_eq!(end.end, StepEnd::Stopped);
 }
 
+/// An app can use Ollama as well. The way of the agent leads to its own model only, so that one
+/// stays, and the app gets no other way.
+#[tokio::test]
+async fn the_port_for_an_app_never_opens_all_of_ollama() {
+    if !has_sandbox() {
+        return;
+    }
+    let database = echo().await.port();
+    let (mut stage, ollama) = Open::with_model(&format!(
+        "{ASK_MODEL}\nbash >\"$TMPDIR/database\" 2>&1 -c 'head -n 1 </dev/tcp/127.0.0.1/{database}'"
+    ))
+    .await;
+    stage.0.is_copy = true;
+    let mut job = local(open_job());
+    job.rights = Rights::Try;
+    for (port, reached) in [(database, true), (ollama.port, false)] {
+        stage.0.network.local_port = Some(port);
+        let end = stage.run(job.clone()).await;
+        assert!(is_done(&end), "{:?}: {}", end.end, end.words);
+        assert!(stage.0.note("answers").contains("from this computer"));
+        let answer = stage.0.note("database");
+        assert_eq!(answer.contains("welcome"), reached, "{answer}");
+    }
+}
+
 #[tokio::test]
 async fn a_stop_does_not_wait_for_ollama() {
     if !has_sandbox() {

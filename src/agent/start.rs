@@ -200,8 +200,14 @@ impl Runner {
         if job.rights != Rights::Read {
             hosts.extend_from_slice(&place.network.hosts);
         }
-        // The app that it tries can need it, such as for a database.
-        let local_port = place.network.local_port;
+        // The app that it tries can need it, such as for a database. If it is the one of the
+        // agent's own model, only that model is there. All of the server would be too much,
+        // because it can also run models elsewhere.
+        let of_model = model.as_ref().map(|model| model.port);
+        let local_port = place
+            .network
+            .local_port
+            .filter(|port| Some(*port) != of_model);
         let network = Network {
             hosts,
             local_port: local_port.filter(|_| job.rights == Rights::Try),

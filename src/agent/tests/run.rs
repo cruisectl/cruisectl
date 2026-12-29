@@ -117,13 +117,13 @@ async fn what_it_writes_never_reaches_the_work_folder() {
 }
 
 #[tokio::test]
-async fn it_cannot_commit_or_push() {
+async fn it_cannot_change_what_git_has() {
     if !has_sandbox() {
         return;
     }
     let (stage, job) = trying(
         "git log --format=%s >\"$TMPDIR/log\"; echo two >file; git status --short >\"$TMPDIR/status\"
-         { git commit -qam two; echo \"$?\"; git push -q origin HEAD:refs/heads/new; echo \"$?\"
+         { git commit -qam two; echo \"$?\"; git branch new; echo \"$?\"
          git config made.up x; echo \"$?\"; echo x >.git/hooks/pre-commit; echo \"$?\"
          } 2>/dev/null >\"$TMPDIR/ends\"",
     );
@@ -381,7 +381,7 @@ async fn giving_up_ends_the_agent() {
 }
 
 /// Its service is always there. What the settings name is only for those that work,
-/// and the port only for tests.
+/// and the port only for tests and for one that tries the app.
 #[tokio::test]
 async fn an_agent_reaches_its_service_and_not_much_else() {
     if !has_sandbox() {

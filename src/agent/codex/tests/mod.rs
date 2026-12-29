@@ -249,7 +249,13 @@ fn a_step_that_tries_something_ends_when_it_changes_a_file() {
     job.rights = Rights::Try;
     let (_, end) = read(&job, BUILD, None);
 
-    assert_eq!(failure(&end), (false, "Codex used the tool \"edit\""));
+    let why = "Codex changed a file, but in this step it only tries the app";
+    assert_eq!(failure(&end), (false, why));
+    let words = format!(
+        "{why}. It was a copy, so your work is as before. Let another program do this step, \
+         for example with `reviewer = \"claude\"` in the settings of the repo."
+    );
+    assert_eq!(end.words, words);
 }
 
 #[test]

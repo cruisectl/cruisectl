@@ -369,12 +369,16 @@ fn a_step_reaches_only_the_service_of_google() {
     let file = "/home/.gemini/ripgreprc";
     assert!(has(&call, "GEMINI_RESTRICTED_MODE", "true"));
     assert!(!has(&call, "RIPGREP_CONFIG_PATH", file));
-    let call = command(&reader(), &AgentHome::new("/home/.gemini".into()))
-        .ok()
-        .expect("a call");
-    assert!(call.input.contains("JSON Schema"));
-    assert!(has(&call, "GEMINI_RESTRICTED_MODE", "true"));
-    assert!(has(&call, "RIPGREP_CONFIG_PATH", file));
+    // The branch could name files that its search then leaves out.
+    for rights in [Rights::Read, Rights::Try] {
+        let job = StepJob { rights, ..reader() };
+        let call = command(&job, &AgentHome::new("/home/.gemini".into()))
+            .ok()
+            .expect("a call");
+        assert!(call.input.contains("JSON Schema"));
+        assert!(has(&call, "GEMINI_RESTRICTED_MODE", "true"));
+        assert!(has(&call, "RIPGREP_CONFIG_PATH", file));
+    }
 }
 
 /// Seen with the real Gemini CLI 0.74.1: `@@` in our words added the file `logo@2x.md`.
