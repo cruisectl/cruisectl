@@ -964,16 +964,23 @@ async fn after_a_slow_move_there_is_no_time_to_look() {
     assert!(start.elapsed() < CHANGE_LIMIT, "{:?}", start.elapsed());
 }
 
-/// Only a closed one can be opened a moment later.
+/// Only one that is still closed can be opened a moment later.
 #[tokio::test(start_paused = true)]
-async fn a_move_of_an_open_issue_needs_no_look_afterwards() {
-    let world = World::on_project(Some(("O1", "Todo")), Shop::default()).await;
+async fn a_move_after_which_the_issue_is_open_needs_no_look() {
+    let open = World::on_project(Some(("O1", "Todo")), Shop::default()).await;
+    let opened = done_on_project(Shop {
+        opens_after: Some(Duration::ZERO),
+        ..Shop::default()
+    })
+    .await;
+    for (world, from) in [(open, "project:O1"), (opened, "project:O3")] {
+        let closed = closed_after(&world, from, "project:O2").await;
 
-    closed_after(&world, "project:O1", "project:O2").await;
-
-    let asked = questions(&world.fake);
-    let mut asked = asked.iter().filter_map(Seen::operation);
-    assert!(asked.all(|name| *name != *"StateAfter"));
+        assert_eq!(closed, IssueClosed::No);
+        let asked = questions(&world.fake);
+        let mut asked = asked.iter().filter_map(Seen::operation);
+        assert!(asked.all(|name| *name != *"StateAfter"), "{from}");
+    }
 }
 
 #[tokio::test(start_paused = true)]
