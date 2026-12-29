@@ -5,6 +5,7 @@
 //! that somebody chose, so the newest issue comes first.
 
 mod create;
+mod edit;
 mod list;
 mod look;
 mod moves;
@@ -32,7 +33,8 @@ use super::reader::{Hands, Reader};
 use crate::clean::clean;
 use crate::domain::report::Facts;
 use crate::domain::{
-    Created, IssueGap, IssueId, NewStory, PostKind, StoryDetails, StoryForm, StoryKey,
+    Changed, Created, HistoryMark, IssueGap, IssueId, Landed, NewStory, OpenStory, PostKind,
+    StoryChange, StoryDetails, StoryForm, StoryKey,
 };
 use crate::ports::{
     Ask, Fetched, Jira, LostPost, LostStory, LostStoryFate, NewPost, NotPosted, OpenPost,
@@ -271,6 +273,26 @@ impl Jira for Issues {
         let reader = hands.reader();
         // Also in a repo that the settings don't name any more.
         Ok(create::find(&hands, self.to_plan(&reader).as_ref(), lost).await?)
+    }
+
+    async fn open_story(&self, key: &StoryKey) -> Result<OpenStory, PortError> {
+        let reader = self.reader().for_user();
+        Ok(edit::open(&reader, self.to_plan(&reader).as_ref(), key).await?)
+    }
+
+    async fn edit_story(&self, change: &StoryChange) -> Result<Changed, PortError> {
+        let hands = Hands::new(&self.client, &self.client.me().id);
+        let reader = hands.reader();
+        edit::change(&hands, self.to_plan(&reader).as_ref(), change).await
+    }
+
+    async fn history_mark(&self, key: &StoryKey) -> Result<Option<HistoryMark>, PortError> {
+        Ok(edit::mark(&self.reader().for_user(), key).await?)
+    }
+
+    async fn find_change(&self, change: &StoryChange) -> Result<Landed, PortError> {
+        let reader = self.reader().for_user();
+        Ok(edit::find(&reader, self.to_plan(&reader).as_ref(), change).await?)
     }
 
     async fn open_post(&self, key: &StoryKey, kind: &PostKind) -> Result<OpenPost, PortError> {

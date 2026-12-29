@@ -116,7 +116,7 @@ pub enum Template<'a> {
 }
 
 /// What an agent wrote below a heading.
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Section {
     pub heading: String,
     pub text: String,
@@ -127,6 +127,8 @@ pub struct Section {
 pub struct Filled {
     pub text: String,
     pub state: Filling,
+    /// What stands below the headings now, as the text has it.
+    pub below: Vec<Section>,
 }
 
 /// Without the text, which has words of an agent.
@@ -162,12 +164,37 @@ pub fn headings(template: &str) -> Vec<String> {
     headings.map(|(name, _)| name).collect()
 }
 
+/// The first heading that only asks what the whole change is about. An agent couldn't tell two
+/// with one name apart, so such a one isn't meant.
+pub fn summary_heading(template: &str) -> Option<String> {
+    const ASKS: [&str; 3] = ["summary", "description", "overview"];
+    const BESIDE: [&str; 11] = [
+        "of", "the", "this", "your", "pr", "pull", "request", "change", "changes", "short", "brief",
+    ];
+    let headings = headings(template);
+    let is_only_one = |heading: &str| {
+        let same = headings.iter().filter(|one| is_same_heading(one, heading));
+        same.count() == 1
+    };
+    let mut asking = headings.iter().filter(|heading| {
+        let heading = heading.to_lowercase();
+        let words = heading.split(|c: char| !c.is_alphanumeric());
+        let words: Vec<&str> = words.filter(|word| !word.is_empty()).collect();
+        words.iter().any(|word| ASKS.contains(word))
+            && words
+                .iter()
+                .all(|word| ASKS.contains(word) || BESIDE.contains(word))
+    });
+    asking.find(|heading| is_only_one(heading)).cloned()
+}
+
 /// The template with the words of the agent. Of those for a heading that isn't there,
 /// nothing is used.
 pub fn fill(template: Template<'_>, sections: &[Section], private: &Private<'_>) -> Filled {
     let without = |state| Filled {
         text: String::new(),
         state,
+        below: Vec::new(),
     };
     let text = match template {
         Template::Text(text) => match harmless(text) {
@@ -191,6 +218,7 @@ pub fn fill(template: Template<'_>, sections: &[Section], private: &Private<'_>)
     let mut left = MOST_SAID;
     let mut filled = String::new();
     let mut empty = Vec::new();
+    let mut below_headings = Vec::new();
     let mut done = 0;
     let count = headings.len();
     for (name, end) in headings {
@@ -226,6 +254,10 @@ pub fn fill(template: Template<'_>, sections: &[Section], private: &Private<'_>)
         );
         filled += &rest;
         done = end + below_it.len();
+        below_headings.push(Section {
+            heading: name,
+            text: words.into(),
+        });
     }
     filled += &text[done..];
     let state = if empty.len() == count {
@@ -236,6 +268,7 @@ pub fn fill(template: Template<'_>, sections: &[Section], private: &Private<'_>)
     Filled {
         text: filled,
         state,
+        below: below_headings,
     }
 }
 

@@ -56,7 +56,7 @@ impl fmt::Display for Why {
             Self::Answers => "The agent's reasons aren't with their comments yet",
             Self::Unreachable => "GitHub doesn't answer",
             Self::Conflicts => "Waits for GitHub to look for conflicts",
-            Self::Jira => "Jira hasn't told the type of the story",
+            Self::Jira => "The type of the story isn't known",
             Self::OwnData => "The settings, the work folder or the database can't be read",
             Self::OtherHead => "GitHub shows another commit than the one we pushed",
             Self::StepUnclear => "It's unclear how the last step ended",
@@ -222,7 +222,8 @@ fn question(need: &Need) -> String {
         Need::Unproven(gaps) => unproven(gaps),
         Need::NotCleanWithTeam(open) => with_team(open),
         Need::WaitedTooLong(why @ Why::Jira) => format!(
-            "{why}, for too long now. Check your connection and your login to Jira, then go on."
+            "{why}, for too long now. Check your connection and your login to Jira or GitHub, \
+             then go on."
         ),
         Need::WaitedTooLong(why) => format!("{why}, for too long now. Look into it, then go on."),
         Need::NotReadable(parts) => not_readable(parts),

@@ -14,8 +14,7 @@ expression: ui.text()
    src/http/limit.rs   +14 -0
    src/http/mod.rs     +1 -0
 
- ▾ src/http/limit.rs   new
- @@ -0,0 +1,14 @@
+ ▾ src/http/limit.rs   new                                                                          file 1 of 2, +14 -0
          1 + //! Refuses clients that ask too often.
          2 +
          3 + pub struct RateLimit {
@@ -29,6 +28,7 @@ expression: ui.text()
         11 +         }
         12 +         Err(Error::TooManyRequests)
         13 +     }
-                                                                                                             1-22 of 32
+        14 + }
+                                                                                                             1-22 of 30
 
  Esc Back   o Browser   ) Next change   m Move   / Search   Tab Next tab   T Log time   Space Menu   ? Keys

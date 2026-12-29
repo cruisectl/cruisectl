@@ -60,6 +60,19 @@ fn all_that_is_left_can_be_called_good_enough_at_once() {
     assert_eq!(request, told(9, UserWish::LeaveRest(reason)));
 }
 
+/// Some terminals keep `Ctrl+s` for themselves.
+#[test]
+fn the_last_row_sends_it_too() {
+    let mut ui = leaving(vec![left("f1", "It rounds down")]);
+    ui.size = (80, 60);
+    ui.text();
+    assert_eq!(asked_for(&ui.key(KeyCode::Tab)), []);
+    assert!(ui.shows("Enter Send"), "{}", ui.text());
+    let (_, request) = asked_once(&ui.key(KeyCode::Enter));
+    let reason = "Good enough for now".into();
+    assert_eq!(request, told(9, UserWish::LeaveRest(reason)));
+}
+
 #[test]
 fn the_reason_can_be_another_one() {
     let mut ui = leaving(vec![left("f1", "It rounds down")]);

@@ -262,7 +262,7 @@ fn questions_about_the_pr() -> Vec<(Need, &'static str)> {
         ),
         (
             Need::WaitedTooLong(Why::Jira),
-            "Jira hasn't told the type of the story, for too long now. Check your connection and your login to Jira, then go on.",
+            "The type of the story isn't known, for too long now. Check your connection and your login to Jira or GitHub, then go on.",
         ),
         (
             Need::WaitedTooLong(Why::OwnData),

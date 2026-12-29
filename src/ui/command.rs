@@ -115,7 +115,12 @@ pub enum Cmd {
     HalfDown,
     HalfUp,
     Open,
+    /// One step out, which can be the end of a filter, a selection or a search.
     Back,
+    /// To where the user was before.
+    WayBack,
+    /// And there again.
+    WayForward,
     /// Lists everything that the user can do, to search in.
     Menu,
     CommandPrompt,
@@ -247,6 +252,8 @@ impl Cmd {
                 | Cmd::HalfUp
                 | Cmd::Open
                 | Cmd::Back
+                | Cmd::WayBack
+                | Cmd::WayForward
                 | Cmd::Menu
                 | Cmd::CommandPrompt
                 | Cmd::Filter
