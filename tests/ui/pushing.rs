@@ -1,5 +1,8 @@
 //! Pushing the branch of an agent that has ended. The user sees first what would go to GitHub.
 
+use std::path::PathBuf;
+use std::time::Duration;
+
 use crossterm::event::KeyCode;
 use cruisectl::domain::weakened::WeakChange;
 use cruisectl::domain::{
@@ -8,9 +11,6 @@ use cruisectl::domain::{
 use cruisectl::protocol::{ToEngine, ToUi};
 use cruisectl::ui::app::Effect;
 use insta::assert_snapshot;
-use std::path::PathBuf;
-use std::time::Duration;
-
 use uuid::Uuid;
 
 use super::settling::{check, workflow};
@@ -279,6 +279,8 @@ fn a_yes_right_after_something_new_does_not_count() {
     };
     let mut ui = page(&old);
     let (ask, _) = asked(&ui.keys("y"));
+    // It stays on the screen while the engine looks again.
+    ui.buffer();
     answer(&mut ui, ask, to_push(&new));
     let shown = now() + Duration::from_secs(5);
     ui.buffer_at(shown);

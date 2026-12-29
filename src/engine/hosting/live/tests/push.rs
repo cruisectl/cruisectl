@@ -269,7 +269,7 @@ async fn the_session_shows_which_step_runs_and_nobody_else_gets_the_branch() {
     let id = stage.done(clean_push()).await;
     stage.look_at_push(id).await;
     let seen = stage.seen().await;
-    stage.fake.now().looks_slowly = true;
+    stage.fake.now().is_slow = true;
     let step = "Push: cruisectl gets the newest commits from GitHub, since ";
     let says_it = |session: &Session| session.notes.iter().any(|note| note.starts_with(step));
     let meanwhile = async {
@@ -282,7 +282,7 @@ async fn the_session_shows_which_step_runs_and_nobody_else_gets_the_branch() {
         let agent = stage.begin_with(seen).await;
         let resumed = stage.ask(AgentRequest::Resume(id)).await;
         let work = stage.hand_over(BRANCH).await;
-        stage.fake.now().looks_slowly = false;
+        stage.fake.now().is_slow = false;
         stage.fake.go_on.notify_one();
         (second, agent, resumed, work)
     };

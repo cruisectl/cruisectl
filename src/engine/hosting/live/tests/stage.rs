@@ -104,8 +104,6 @@ pub struct Now {
     /// What a push would send.
     pub to_push: Result<ToPush, Failure>,
     pub pushes: Result<(), Failure>,
-    /// The look at a push waits for `go_on` after its first step.
-    pub looks_slowly: bool,
     pub about_login: Option<String>,
     /// What Ollama says about them. It never answers about others.
     pub models: HashMap<String, Result<LocalModel, LocalError>>,
@@ -168,7 +166,6 @@ impl Fake {
             takes_over: Ok(None),
             to_push: Err(failure("Nobody has said")),
             pushes: Ok(()),
-            looks_slowly: false,
             about_login: None,
             models: HashMap::new(),
             root: Some(Ok(RepoRoot::default())),
@@ -343,7 +340,7 @@ impl LiveFolders for Fake {
     async fn to_push(&self, work: &WorkPlace, say: SayPushStep) -> Result<ToPush, Failure> {
         self.note(format!("look at push {}", on(work)));
         say(PushStep::Fetches);
-        let is_slow = self.now().looks_slowly;
+        let is_slow = self.now().is_slow;
         if is_slow {
             self.go_on.notified().await;
         }

@@ -713,17 +713,15 @@ pub(super) async fn not_on_branch(
         // file then. So that comes before how to do it.
         Imported::Diverged { theirs, .. } => sentences([
             Some(format!(
-                "You and the agent both made commits, so its own are not on the branch {} yet.",
-                branch
+                "You and the agent both made commits, so its own are not on the branch {branch} yet."
             )),
             given_in(folders, folder, &theirs, Next::Merge).await,
             Some(MERGE.into()),
         ]),
         Imported::TakenOut { theirs } => sentences([
             Some(format!(
-                "It still has commits that were taken out of the branch {}, so none of its own \
-                     are there.",
-                branch
+                "It still has commits that were taken out of the branch {branch}, so none of its \
+                 own are there."
             )),
             given_in(folders, folder, &theirs, Next::Merge).await,
             Some(take_back(&folder.path().display().to_string())),
