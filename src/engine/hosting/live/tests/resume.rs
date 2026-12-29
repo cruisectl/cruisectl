@@ -121,7 +121,7 @@ async fn an_agent_goes_on_with_its_conversation_in_the_same_folder() {
     assert!(job.brief.is_none(), "it is told nothing new");
     assert_eq!(job.choice, before.choice);
     let did = stage.fake.did();
-    let opened = format!("open {REPO} {BRANCH}");
+    let opened = format!("open {REPO} {BRANCH} again");
     assert!(did[done..].contains(&opened), "{did:?}");
     let (old, new) = (stage.session(first), stage.session(second));
     assert_ne!(first, second);
@@ -155,7 +155,7 @@ async fn an_agent_whose_commits_were_taken_out_does_not_go_on_and_the_user_hears
 
     assert!(why.starts_with("It has a commit. Start an agent"), "{why}");
     let looked = format!("branch of {REPO}");
-    let opened = format!("open {REPO} {BRANCH}");
+    let opened = format!("open {REPO} {BRANCH} again");
     assert_eq!(stage.fake.did()[done..], [looked, opened]);
     assert!(stage.session(first).can_resume);
 }

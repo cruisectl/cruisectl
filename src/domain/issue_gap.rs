@@ -3,7 +3,7 @@
 /// Something that cruisectl can't do with an issue.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum IssueGap {
-    /// Into another sprint, or to another place in a list.
+    /// Into another sprint, or to another place in a list. Only a Project has these.
     Plan,
     Edit,
     Create,
@@ -20,7 +20,8 @@ impl IssueGap {
     pub fn why(self) -> &'static str {
         match self {
             Self::Plan => {
-                "cruisectl can't change the order or the sprint of issues yet. Change it on GitHub."
+                "Issues have an order and sprints only in a Project. Add yours to the settings, \
+                 under [issues]."
             }
             Self::Edit => "cruisectl can't edit issues yet. Edit this one on GitHub.",
             Self::Create => "cruisectl can't create issues yet. Create it on GitHub.",
@@ -33,7 +34,8 @@ impl IssueGap {
     /// The same in a few words, beside the name of the command.
     pub fn in_short(self) -> &'static str {
         match self {
-            Self::Plan | Self::Edit | Self::Create | Self::Sprints => "only on GitHub",
+            Self::Plan => "only in a Project",
+            Self::Edit | Self::Create | Self::Sprints => "only on GitHub",
             Self::LoggedTime => "GitHub has no logged time",
             Self::Agents => "not for issues yet",
         }
