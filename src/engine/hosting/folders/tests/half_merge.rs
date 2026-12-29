@@ -87,13 +87,11 @@ async fn a_merge_that_waits_is_named_with_its_files() {
     let (site, _) = in_conflict().await;
     let look = site.look().await;
     assert_eq!(look.path, site.folder().await.display().to_string());
-    assert_eq!(
-        look.kept,
-        FirstOf {
-            first: vec![],
-            total: 0
-        }
-    );
+    let nothing = FirstOf {
+        first: vec![],
+        total: 0,
+    };
+    assert_eq!(look.kept, Ok(nothing));
     let expected = WaitingMerge {
         stage: MergeStage::InConflict,
         files: names(&[TOTAL]),
@@ -182,12 +180,10 @@ async fn an_undo_says_where_everything_is_that_was_not_committed() {
     assert!(site.git(&folder, &named).contains(&kept.0));
     let look = site.look().await;
     assert_eq!(look.waiting, None);
-    assert_eq!(look.kept.total, 1);
-    assert_eq!(look.kept.first[0].id, *kept);
-    assert_eq!(
-        look.kept.first[0].title,
-        format!("Open changes in {BRANCH}")
-    );
+    let listed = look.kept.expect("a list");
+    assert_eq!(listed.total, 1);
+    assert_eq!(listed.first[0].id, *kept);
+    assert_eq!(listed.first[0].title, format!("Open changes in {BRANCH}"));
 }
 
 /// Whoever kept it can have chosen any title.
@@ -203,10 +199,41 @@ async fn what_was_kept_is_safe_to_show() {
     let name = format!("refs/agent/kept/{}", commit.trim());
     site.git(&folder, &["update-ref", &name, commit.trim()]);
 
-    let kept = site.look().await.kept;
+    let kept = site.look().await.kept.expect("a list");
 
     assert_eq!(kept.first[0].title, "work");
     assert!(kept.first[0].date.is_some());
+}
+
+/// The merge can still be seen and ended.
+#[tokio::test]
+async fn damaged_kept_work_does_not_hide_a_merge_that_waits() {
+    let (site, _) = in_conflict().await;
+    let place = site.folder().await.join(".git/refs/agent/kept");
+    fs::create_dir_all(&place).expect("folder");
+    fs::write(place.join("a"), "").expect("write");
+
+    let look = site.look().await;
+
+    assert!(look.waiting.is_some(), "{look:?}");
+    let why = look.kept.expect_err("nobody can read it");
+    assert!(why.contains("can't be read"), "{why}");
+    let ended = site.end(MergeEnd::Undo).await;
+    assert!(matches!(ended, MergeEnded::Undone(_)), "{ended:?}");
+}
+
+#[tokio::test]
+async fn a_folder_that_nobody_can_look_at_is_not_gone() {
+    let site = Site::new().await;
+    site.make().await;
+    let folder = site.folder().await;
+    let parent = folder.parent().expect("a parent").to_path_buf();
+    fs::rename(&parent, site.world.path("elsewhere")).expect("move");
+    std::os::unix::fs::symlink(&parent, &parent).expect("link");
+
+    let looked = site.folders.look_at_merge(&at()).await;
+
+    assert!(looked.is_err(), "{looked:?}");
 }
 
 #[tokio::test]

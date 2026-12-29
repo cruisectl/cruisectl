@@ -273,7 +273,7 @@ pub fn merge_at() -> MergeAt {
     }
 }
 
-/// One of each stage, one without a merge, and none.
+/// One of each stage, one without a merge where nobody could read what was kept, and none.
 fn merge_folders() -> impl Iterator<Item = Content> {
     let stages = [
         MergeStage::InConflict,
@@ -288,18 +288,22 @@ fn merge_folders() -> impl Iterator<Item = Content> {
             in_the_way: (stage == MergeStage::InConflict).then(|| "Another Git works.".into()),
         })
     });
-    let folders = waiting.into_iter().chain([None]).map(|waiting| {
+    let kept = FirstOf {
+        first: vec![KeptWork {
+            id: sha(),
+            title: "Open changes in feat/card".into(),
+            date: Some(Timestamp::UNIX_EPOCH),
+            others: 3,
+            is_on_branch: false,
+        }],
+        total: 1,
+    };
+    let folders = waiting.into_iter().chain([None]).map(move |waiting| {
+        let unread = || "A name in it leads to no commit.".to_string();
         Some(Box::new(MergeFolder {
             path: "/data/works/shop/pay/feat~card".into(),
+            kept: waiting.as_ref().map(|_| kept.clone()).ok_or_else(unread),
             waiting,
-            kept: FirstOf {
-                first: vec![KeptWork {
-                    id: sha(),
-                    title: "Open changes in feat/card".into(),
-                    date: Some(Timestamp::UNIX_EPOCH),
-                }],
-                total: 1,
-            },
         }))
     });
     folders.chain([None]).map(Content::HalfMerge)

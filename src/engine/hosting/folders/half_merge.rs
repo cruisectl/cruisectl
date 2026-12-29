@@ -17,7 +17,9 @@ use crate::domain::put_aside::FirstOf;
 use crate::domain::work::{LostChange, LostSeal, cut_to_room};
 use crate::engine::hosting::shown::whole;
 use crate::engine::works::{Failure, make_safe};
-use crate::git::{Commit, GitError, HalfMerge, Refused, StillOpen, WorkFolder, WorkFolders};
+use crate::git::{
+    Commit, GitError, HalfMerge, KeptCommit, Refused, StillOpen, WorkFolder, WorkFolders,
+};
 
 pub(super) const NONE_WAITS: &str = "No merge of the main branch waits here any more, so nothing \
      was changed";
@@ -41,7 +43,8 @@ impl HalfMerges for GitFolders {
             return Ok(None);
         };
         let look = folders.look_at_merge(&folder).await.map_err(failed)?;
-        let kept = folders.kept_work(&folder).await.map_err(failed)?;
+        // If something of it is damaged, the merge can still be ended.
+        let kept = folders.kept_work(&folder).await;
         Ok(Some(MergeFolder {
             path: shown(folder.path()),
             waiting: look.map(|look| WaitingMerge {
@@ -50,11 +53,10 @@ impl HalfMerges for GitFolders {
                 commits: look.commits,
                 in_the_way: look.in_the_way.map(|error| whole(&failed(error))),
             }),
-            kept: first_of(&kept, |commit| KeptWork {
-                id: sha(&commit.id),
-                title: clean(&commit.title),
-                date: commit.date,
-            }),
+            kept: match kept {
+                Ok(kept) => Ok(first_of(&kept, kept_work)),
+                Err(error) => Err(whole(&failed(error))),
+            },
         }))
     }
 
@@ -97,6 +99,16 @@ async fn undo(folders: &WorkFolders, folder: &WorkFolder) -> Result<MergeEnded, 
         left_out: paths(&undone.left_out),
         late: late(&undone.taken_back, &undone.rescued),
     }))
+}
+
+fn kept_work(commit: &KeptCommit) -> KeptWork {
+    KeptWork {
+        id: sha(&commit.id),
+        title: clean(&commit.title),
+        date: commit.date,
+        others: commit.others,
+        is_on_branch: commit.is_on_branch,
+    }
 }
 
 async fn forget(
