@@ -28,13 +28,13 @@ pub(super) fn known() -> [String; 1] {
 
 async fn ready(site: &Site) -> Readied {
     let stop = CancellationToken::new();
-    let readied = Folders::prepare(&site.folders, &place(), &known(), stop).await;
+    let readied = FolderHands::prepare(&site.folders, &place(), &known(), stop).await;
     readied.expect("a folder")
 }
 
 async fn prepare(site: &Site) -> Result<Prepared, Failure> {
     let stop = CancellationToken::new();
-    match Folders::prepare(&site.folders, &place(), &known(), stop)
+    match FolderHands::prepare(&site.folders, &place(), &known(), stop)
         .await?
         .how?
     {
@@ -120,7 +120,7 @@ async fn a_failed_setup_runs_again() {
     }
     let stop = CancellationToken::new();
     stop.cancel();
-    let stopped = Folders::prepare(&site.folders, &place(), &known(), stop).await;
+    let stopped = FolderHands::prepare(&site.folders, &place(), &known(), stop).await;
     assert_eq!(stopped.expect("a folder").how, Ok(Cut::Stopped));
     assert_eq!(site.temps(), 0);
 }
@@ -219,7 +219,7 @@ async fn what_a_stopped_setup_undid_is_named() {
         wait_until(|| folder.join("done.log").exists()).await;
         stop.cancel();
     };
-    let preparing = Folders::prepare(&site.folders, &place, &[], stop.clone());
+    let preparing = FolderHands::prepare(&site.folders, &place, &[], stop.clone());
     let (stopped, ()) = tokio::join!(preparing, stopping);
     let stopped = stopped.expect("a folder");
     assert_eq!(stopped.how, Ok(Cut::Stopped));
@@ -318,7 +318,7 @@ async fn a_work_asks_before_it_copies_a_secret_that_the_user_has_not_heard_of() 
     let folder = site.folder().await;
     let with = async |known: &[String]| {
         let stop = CancellationToken::new();
-        let readied = Folders::prepare(&site.folders, &place(), known, stop).await;
+        let readied = FolderHands::prepare(&site.folders, &place(), known, stop).await;
         readied.expect("a folder")
     };
 
@@ -365,7 +365,7 @@ async fn a_question_names_every_file_that_may_hold_a_secret() {
     }
 
     let stop = CancellationToken::new();
-    let readied = Folders::prepare(&site.folders, &place(), &[], stop).await;
+    let readied = FolderHands::prepare(&site.folders, &place(), &[], stop).await;
 
     let readied = readied.expect("a folder");
     assert_eq!(readied.new_secrets, names);
@@ -391,7 +391,7 @@ async fn what_a_setup_changed_before_a_takeover_is_asked_about_after_it() {
         }
         stop.cancel();
     };
-    let preparing = Folders::prepare(&site.folders, &place, &[], stop.clone());
+    let preparing = FolderHands::prepare(&site.folders, &place, &[], stop.clone());
     let (stopped, ()) = tokio::join!(preparing, stopping);
     assert_eq!(stopped.expect("a folder").how, Ok(Cut::Stopped));
     site.write("own.rs", "of the user\n").await;

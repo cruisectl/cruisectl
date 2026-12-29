@@ -157,7 +157,7 @@ async fn an_earlier_folder_with_only_a_setup_makes_room_for_a_part() {
     let whole = finished(&site).await;
     site.folders.make(&part()).await.expect("a folder");
     let stop = CancellationToken::new();
-    let readied = Folders::prepare(&site.folders, &part(), &known(), stop).await;
+    let readied = FolderHands::prepare(&site.folders, &part(), &known(), stop).await;
     let how = readied.expect("a folder").how;
     assert!(matches!(how, Ok(Cut::Done(_))), "{how:?}");
     let folder = site.folder_of(&part().branch).await;
