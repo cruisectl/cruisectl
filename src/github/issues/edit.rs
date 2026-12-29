@@ -40,6 +40,9 @@ const LOSES: &str = "This text has tabs or hidden characters that would get lost
                      your browser.";
 const NO_PEOPLE: &str = "GitHub didn't give the people who can get this issue. Open the form \
                          again later, or change it on GitHub.";
+const NO_PROJECT: &str = "The settings name no Project any more, so this issue has no estimate.";
+const NO_FIELD: &str = "The Project has no field for estimates any more.";
+const CLOSED: &str = "cruisectl can't read the Project now, so the estimate can't be saved.";
 const NOT_THERE: &str = "This issue isn't on the Project any more, so it has no estimate.";
 
 macro_rules! edit {
@@ -215,19 +218,36 @@ pub(super) async fn mark(on: &Reader, key: &StoryKey) -> Result<Option<HistoryMa
     Ok(read(&on, key, None, &[]).await?.mark())
 }
 
-/// What the key of this change stands for now, with the labels that it wants to have.
-async fn look(
+/// The issue of this change as it is now, with the labels that it wants to have. An error if
+/// nothing of the change may be sent.
+async fn before(
     on: &Reader,
     project: Option<&Project<'_>>,
     change: &StoryChange,
-    wanted: &[&str],
 ) -> Result<Now, Failed> {
     let estimate = if change.after.contains_key(ESTIMATE) {
-        estimate_of(on, project).await?
+        Some(estimate_to_change(on, project).await?)
     } else {
         None
     };
-    read(on, &change.key, estimate.as_ref(), wanted).await
+    let now = read(on, &change.key, estimate.as_ref(), &new_labels(change)).await?;
+    may_change(change, &now)?;
+    Ok(now)
+}
+
+/// The same as [`estimate_of`], but an estimate waits for it, so the user has to know what is
+/// in the way.
+async fn estimate_to_change(
+    on: &Reader,
+    project: Option<&Project<'_>>,
+) -> Result<EstimateField, Failed> {
+    let refused = |why: &str| Failed::Refused(why.into());
+    let project = project.ok_or_else(|| refused(NO_PROJECT))?;
+    match project.estimate_field(on).await {
+        Ok(field) => field.ok_or_else(|| refused(NO_FIELD)),
+        Err(error) if error.is_closed_to_us() => Err(refused(&format!("{CLOSED} {error}"))),
+        Err(error) => Err(error),
+    }
 }
 
 /// Whether the issue is still where the user saw it. Nothing of the change may be sent before.
@@ -266,9 +286,7 @@ pub(super) async fn change(
 ) -> Result<Changed, PortError> {
     let start = Instant::now();
     let on = hands.reader();
-    let wanted = new_labels(change);
-    let now = look(&on.until(start + READ), project, change, &wanted).await;
-    let now = now.and_then(|now| may_change(change, &now).map(|()| now));
+    let now = before(&on.until(start + READ), project, change).await;
     let latest = Instant::now() + FRESH;
     let now = now.map_err(|error| of_change(error.before_change()))?;
     let plan = match plan(change, &now) {
@@ -349,7 +367,13 @@ pub(super) async fn find(
     project: Option<&Project<'_>>,
     change: &StoryChange,
 ) -> Result<Landed, Failed> {
-    let now = look(&on.until(Instant::now() + LIMIT), project, change, &[]).await?;
+    let on = on.until(Instant::now() + LIMIT);
+    let estimate = if change.after.contains_key(ESTIMATE) {
+        estimate_of(&on, project).await?
+    } else {
+        None
+    };
+    let now = read(&on, &change.key, estimate.as_ref(), &[]).await?;
     if now.id != change.id {
         let why = format!(
             "{} is another issue on GitHub now, so nobody can tell what became of the change.",
