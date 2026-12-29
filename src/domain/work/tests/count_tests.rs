@@ -61,7 +61,8 @@ fn a_step_is_counted_once() {
     let work = send(&work, &Event::Ended { step, end, spent }).work;
     let work = send(&work, &found(&work, Found::Unclear, Some(priced(5)))).work;
     let work = send(&work, &found(&work, Found::NotDone, None)).work;
-    assert_eq!(work.spent, spent);
+    let unpriced = Some(0);
+    assert_eq!(work.spent, Spent { unpriced, ..spent });
 }
 
 fn conversation(work: &Work) -> Conversation {

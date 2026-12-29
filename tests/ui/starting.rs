@@ -189,6 +189,7 @@ fn passed_over(size: (u16, u16), by_itself: bool) -> Ui {
     offer.by_itself = by_itself.then_some(ByItself {
         hours: 4,
         dollars: 20,
+        million_tokens: 30,
     });
     let mut ui = with_form(offer);
     ui.size = size;
@@ -225,6 +226,7 @@ fn the_form_says_why_it_does_not_begin_with_the_repo_of_the_settings() {
     offer.by_itself = Some(ByItself {
         hours: 4,
         dollars: 20,
+        million_tokens: 30,
     });
     let mut ui = with_form(offer);
     ui.size = (80, 24);
@@ -252,6 +254,7 @@ fn the_form_says_that_main_has_moved_on_since_the_branch_began() {
     offer.by_itself = Some(ByItself {
         hours: 4,
         dollars: 20,
+        million_tokens: 30,
     });
     let mut ui = with_form(offer);
     ui.size = (160, 45);

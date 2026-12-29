@@ -214,9 +214,10 @@ fn past(lines: Vec<StepLine>) -> Vec<PastStep> {
             }
             (StepPart::Ended { result, spent, at }, Some(place)) => {
                 let task = tasks.get(&line.step);
-                let end = Some((&result, spent.as_ref()));
+                let end = Some((&result, spent.as_deref()));
                 steps[place].tried = task.and_then(|task| tried(task, end));
                 let how = how_ended(result);
+                let spent = spent.map(|spent| *spent);
                 steps[place].end = Some(PastEnd { at, how, spent });
             }
             // It goes on after a look, or nobody can read how it began.

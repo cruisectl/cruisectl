@@ -162,7 +162,7 @@ undo = ["U"]
 go_to_log = ["g h"]
 ```
 
-A key that you set replaces the default keys of that action. For a sequence, put a space between the keys. [This list](../src/ui/actions.rs) has the names of all actions, such as `half_down`, with their default keys. The demo always uses the default keys.
+A key that you set replaces the default keys of that action. If it is the default key of another action, that action loses it. The help (`?`) then says `no key` if it has none left, and you still find it in the menu and with `:menu`. Two actions of your own can't share a key, and `back` and `command` always need one. For a sequence, put a space between the keys. [This list](../src/ui/actions.rs) has the names of all actions, such as `half_down`, with their default keys. The demo always uses the default keys.
 
 ### Keys that other programs take
 
@@ -225,7 +225,10 @@ minutes = 60 # for one step of an agent
 turns = 200 # also for one step
 hours = 4 # for all steps of a story together
 dollars = 20 # for a story, as far as the agent tells its price
+million_tokens = 30 # for the parts of a story without a price
 ```
+
+Codex and Gemini CLI don't say what they cost, so for them `million_tokens` takes the place of `dollars`. The same is true for a step of another agent that ends before it could tell its price. What has a price only counts for `dollars`. All tokens that go through a model count, also those that it reads again from a cache. They cost less, so the same number can mean very different prices. cruisectl looks at `million_tokens` between two steps, so the last step can go beyond it. If you go on then, the agents get as many again from there.
 
 A repo can have more settings:
 
@@ -411,14 +414,14 @@ Claude Code, OpenCode, Codex and Gemini CLI can work by themselves. If you name 
 - Agents have a login of their own, and it has to be an API key. An account, such as the one of ChatGPT, doesn't work. If the key is missing, cruisectl shows the command to add it. A model on this computer needs none.
 - OpenCode rarely says when a limit of the service ends. cruisectl then asks you how to go on.
 - OpenCode sums up a long conversation by itself. What that costs is only known once the step has ended, so a step can cost more than `dollars` by that much.
-- If OpenCode doesn't know the price of a model, `dollars` can't limit it. `minutes`, `turns` and `hours` still do, and cruisectl asks you after each step that fails. A model on this computer costs nothing.
+- If OpenCode doesn't know the price of a model, `dollars` can't limit it. `minutes`, `turns`, `hours` and `million_tokens` still do, and cruisectl asks you after each step that fails. A model on this computer costs nothing.
 
 For Codex:
 
 - You need version 0.180.0 or newer, but below 1.0.
 - Agents have a login of their own, and it has to be an API key of OpenAI. An account of ChatGPT doesn't work. If the key is missing, cruisectl shows the command to add it.
 - Without a model, as in `agents = ["codex"]`, Codex takes the newest one, which can change with an update and cost more.
-- Codex doesn't say what a step costs, so `dollars` can't limit it, and the form before the start says so. `minutes`, `turns` and `hours` still do, and cruisectl asks you after each step that fails. A turn is an answer of the model. cruisectl reads them every two seconds from the file of the conversation, so a step can go a little over the limit, and an agent that changes this file can hide some. For a limit that surely holds, set a hard spend limit for the project of the key at OpenAI.
+- Codex doesn't say what a step costs, so `dollars` can't limit it, and the form before the start says so. `minutes`, `turns`, `hours` and `million_tokens` still do, and cruisectl asks you after each step that fails. A turn is an answer of the model. cruisectl reads them every two seconds from the file of the conversation, so a step can go a little over the limit, and an agent that changes this file can hide some. For a limit that surely holds, set a hard spend limit for the project of the key at OpenAI.
 - In steps that only read, such as the check of the story, the plan and the review, Codex can still run commands, also programs of the repo, and send something to OpenAI. It can't change the files of the work.
 - If your company forbids Codex a command, the agent hears that, but cruisectl can't name it, because Codex doesn't tell.
 - With Codex, cruisectl can't tell when a limit of the service ends, so it asks you how to go on.
@@ -428,7 +431,7 @@ For Gemini CLI:
 - You need version 0.74.1 or newer, but below 1.0.
 - Agents have a login of their own, and it has to be an [API key of Google](https://aistudio.google.com/apikey). An account of Google doesn't work. If the key is missing, cruisectl shows the command to add it.
 - Without a model, as in `agents = ["gemini"]`, Gemini CLI picks one for each question. `agents = ["gemini: gemini-2.5-pro"]` avoids that.
-- Gemini CLI doesn't say what a step costs, so `dollars` can't limit it, and the form before the start says so. `minutes`, `turns` and `hours` still do, and cruisectl asks you after each step that fails.
+- Gemini CLI doesn't say what a step costs, so `dollars` can't limit it, and the form before the start says so. `minutes`, `turns`, `hours` and `million_tokens` still do, and cruisectl asks you after each step that fails.
 - Gemini CLI tells its tokens only at the end of a step. If a step is cut off, cruisectl counts them from the file of the conversation, which an agent could change.
 - In steps that only read, it can list, search and read files, but not run commands.
 - It gets no settings, hooks, skills or MCP servers, neither yours nor those of the repo. A `GEMINI.md` that an agent has changed doesn't count: each step gets the one of the main branch. If the work folder has a file `.gemini/.env`, no agent starts, because Gemini CLI could take its variables from there.

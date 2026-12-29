@@ -82,6 +82,7 @@ pub fn spent(micro_dollars: Option<u64>, is_price_complete: bool) -> Spent {
         cached: None,
         micro_dollars,
         is_price_complete,
+        unpriced: None,
     }
 }
 

@@ -32,6 +32,7 @@ impl Checker<'_> {
                 "turns",
                 "hours",
                 "dollars",
+                "million_tokens",
             ],
         );
         LoopConfig {
@@ -41,6 +42,7 @@ impl Checker<'_> {
             turns: self.limit(table, "turns", 1..=10_000, usual.turns),
             hours: self.limit(table, "hours", 1..=7 * 24, usual.hours),
             dollars: self.limit(table, "dollars", 1..=10_000, usual.dollars),
+            million_tokens: self.limit(table, "million_tokens", 1..=10_000, usual.million_tokens),
         }
     }
 
