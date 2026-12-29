@@ -175,7 +175,6 @@ mod ui {
     mod sub_tasks;
     mod support;
     mod tab_bar;
-    mod taken_keys;
     mod telling_sessions;
     mod terminal_keys;
     mod terminal_looks;

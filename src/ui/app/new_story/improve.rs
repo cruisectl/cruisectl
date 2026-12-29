@@ -11,9 +11,9 @@ use crate::ui::hits::Target;
 use crate::ui::screens::prompt::{Kind, Prompt};
 
 const NO_STORY: &str = "Open a story first, or go to one in a list.";
-const ONE_AT_A_TIME: &str = "Only one story at a time can be improved. Press {back} to end the \
+const ONE_AT_A_TIME: &str = "Only one story at a time can be improved. Press Esc to end the \
                              selection, and go to the story.";
-const ANOTHER: &str = "so nothing was sent. Go to the story, and press {command} and then Up for \
+const ANOTHER: &str = "so nothing was sent. Go to the story, and press : and then Up for \
                        your note.";
 const NOT_HERE: &str = "Close this first.";
 const KEPT: &str = "Not saved in Jira. The change is kept: edit the story to go on with it or to \
@@ -43,7 +43,7 @@ impl App {
                 Some(meant) => format!("{meant} isn't under the cursor any more"),
                 None => "There was no story under the cursor before".into(),
             };
-            self.inform_with_keys(&format!("{why}, {ANOTHER}"));
+            self.messages.inform(&format!("{why}, {ANOTHER}"));
             return Vec::new();
         }
         if let Some(id) = self.rewrite_under_way(&key) {
@@ -91,7 +91,7 @@ impl App {
                 None => NO_STORY,
             }
         };
-        self.inform_with_keys(why);
+        self.messages.inform(why);
         None
     }
 

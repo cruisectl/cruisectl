@@ -15,9 +15,9 @@ use crate::ui::screens::half_merge::SeenMerge;
 use crate::ui::screens::looks::Looks;
 use crate::ui::signs::LOOK;
 
-const WAITS: &str = "A merge of the main branch isn't finished here. Open this to see it.";
-const UNREAD_KEPT: &str = "cruisectl couldn't read all that was kept in the work folder. Open \
-    this to see why.";
+const WAITS: &str = "A merge of the main branch isn't finished here. Enter shows it.";
+const UNREAD_KEPT: &str = "cruisectl couldn't read all that was kept in the work folder. Enter \
+    shows why.";
 const UNREAD: &str = "cruisectl couldn't see whether a merge waits in the work folder.";
 
 /// Where to look for one. `None` while cruisectl itself works there, or if nobody ever has. The
@@ -78,8 +78,8 @@ pub(super) fn draw(
                 };
                 let kept = count(kept, "commit", "commits");
                 doc.prose_note(&format!(
-                    "{kept} {is} kept in the work folder, and no branch has {them}. Open this \
-                     to see more."
+                    "{kept} {is} kept in the work folder, and no branch has {them}. Enter shows \
+                     more."
                 ));
             }
             Ok(_) => {}

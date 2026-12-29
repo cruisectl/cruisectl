@@ -529,12 +529,6 @@ impl App {
         rows.into_iter().map(|(_, row)| row).collect()
     }
 
-    /// What the menu calls the command now, if it has it.
-    pub(super) fn name_in_menu(&self, cmd: Cmd) -> Option<String> {
-        let mut rows = self.rows().into_iter();
-        rows.find(|row| row.cmd == cmd).map(|row| row.text)
-    }
-
     /// For the help: what this page offers, the most useful first. The panes have a long
     /// group of their own there.
     pub(super) fn possible_here(&self) -> Vec<help::Row> {

@@ -12,8 +12,7 @@ use crate::ui::key::{Key, as_everywhere, display};
 use crate::ui::keymap::Press;
 use crate::ui::screens::prompt::{Kind, Prompt, Typed};
 
-/// Restarts a stopped engine if the action "Run again or go on" has no key and nobody else
-/// has this one.
+/// Restarts a stopped engine if the action "Run again or go on" has no key.
 const RESTART_KEY: char = 'r';
 /// Does the same everywhere, also where letters are text.
 const RESTART_ANYWHERE: &str = "Ctrl+r";
@@ -213,7 +212,7 @@ impl App {
     fn is_restart_key(&self, event: KeyEvent) -> bool {
         match self.keys_for(Cmd::Rerun) {
             Some(_) => self.press(&[], event) == Press::Run(Cmd::Rerun),
-            None => is_plain(event, RESTART_KEY) && self.press(&[], event) == Press::Nothing,
+            None => is_plain(event, RESTART_KEY),
         }
     }
 
@@ -262,23 +261,12 @@ impl App {
         binding.keys.first().map(|keys| display(keys))
     }
 
-    /// `None` if the user has given all keys for it to something else.
-    pub(super) fn restart_key(&self) -> Option<String> {
+    pub(super) fn restart_key(&self) -> String {
         if self.takes_all_keys() {
-            return Some(RESTART_ANYWHERE.into());
+            return RESTART_ANYWHERE.into();
         }
-        let is_free = |event| self.press(&[], event) == Press::Nothing;
-        let plain = KeyEvent::from(KeyCode::Char(RESTART_KEY));
-        let anywhere = KeyEvent::new(plain.code, KeyModifiers::CONTROL);
-        let plain = is_free(plain).then(|| RESTART_KEY.to_string());
-        let anywhere = || is_free(anywhere).then(|| RESTART_ANYWHERE.into());
-        self.keys_for(Cmd::Rerun).or(plain).or_else(anywhere)
-    }
-
-    /// The same for a sentence.
-    pub(super) fn way_to_restart(&self) -> String {
-        self.restart_key()
-            .unwrap_or_else(|| self.way_to(Cmd::Rerun))
+        self.keys_for(Cmd::Rerun)
+            .unwrap_or_else(|| RESTART_KEY.to_string())
     }
 
     pub(super) fn on_typed(&mut self, typed: Typed) -> Vec<Effect> {

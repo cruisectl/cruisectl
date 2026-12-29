@@ -61,20 +61,6 @@ fn a_profile_has_its_own_settings_and_engine() {
     ui.quit();
 }
 
-/// Otherwise an update with a new default key could keep the user out.
-#[test]
-fn a_key_that_you_took_from_another_action_is_yours() {
-    let home = Home::new();
-    home.write_settings("default", &format!("{JIRA}[keys]\nhelp = [\"u\"]\n"));
-    let mut ui = home.open(&[]);
-    ui.wait_for(&[NO_JIRA, "u Keys"]);
-
-    ui.press("u");
-
-    ui.wait_for(&["Go to the top"]);
-    ui.quit();
-}
-
 #[test]
 fn mistakes_in_the_settings_name_the_file_and_the_line() {
     let home = Home::new();
@@ -88,7 +74,7 @@ fn mistakes_in_the_settings_name_the_file_and_the_line() {
         format!("There is a mistake in {file}, line 5: \"zzz\" is not a setting. Remove it.\n")
     );
 
-    let keys = "[keys]\ncomment = [\"esc\"]\nundoo = [\"z\"]\n";
+    let keys = "[keys]\ncomment = [\"j\"]\nundoo = [\"z\"]\n";
     home.write_settings("default", &format!("{JIRA}{keys}"));
     let output = home.run(&[]);
     assert_eq!(output.status.code(), Some(1));
@@ -96,7 +82,7 @@ fn mistakes_in_the_settings_name_the_file_and_the_line() {
         String::from_utf8_lossy(&output.stderr),
         format!(
             "There are 2 mistakes in {file}:\n\
-             line 6: \"Esc\" is the only key of back. Set another key for comment, or one for back.\n\
+             line 6: \"j\" is used for both move_down and comment.\n\
              line 7: \"undoo\" isn't an action. Did you mean \"undo\"?\n"
         )
     );
