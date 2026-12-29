@@ -70,6 +70,8 @@ pub struct View<'a> {
     /// For dates and times of day.
     pub time_zone: &'a TimeZone,
     pub theme: Theme,
+    /// Whether the open form waits for an answer, so that no key changes it.
+    pub is_on_its_way: bool,
     /// Add here what can be clicked.
     pub hits: &'a Hits,
 }

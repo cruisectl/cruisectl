@@ -146,7 +146,7 @@ fn enter_on_the_next_step_does_it_too() {
     by_key.keys("p");
     ui.key(ENTER);
 
-    assert!(ui.shows("Reviewers > "), "{}", ui.text());
+    assert!(ui.shows("Reviewers   "), "{}", ui.text());
     assert_eq!(ui.text(), by_key.text());
 }
 
