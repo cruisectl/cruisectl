@@ -1027,6 +1027,20 @@ async fn a_move_back_to_an_open_column_says_that_the_issue_is_still_closed() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_move_without_an_answer_still_tells_that_the_issue_is_closed() {
+    let (t, _) = issuelike(true).await;
+    t.fake.on_change(FakeReply {
+        takes: 1,
+        ..failing(PortError::NoAnswer("No answer.".into()))
+    });
+
+    let moved = t.act(move_to("PAY-130", "To Do")).await;
+
+    let text = "Moved PAY-130 to To Do. PAY-130 is still closed on GitHub. Reopen it there.";
+    assert_eq!(moved, done(text));
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_move_that_opens_the_issue_again_says_nothing_about_it() {
     let (t, issues) = issuelike(true).await;
     issues.is_closed.store(false, Ordering::Relaxed);

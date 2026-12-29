@@ -177,12 +177,9 @@ impl State {
             if shown.columns.iter().position(has_it) == shown.done_column() {
                 continue;
             }
-            // A step without an answer was found by a sync, so the board knows.
-            let is_found = change.steps.contains(step)
-                && find(&self.board.stories, key)
-                    .and_then(|story| story.on_github.as_ref())
-                    .is_some_and(|issue| issue.is_closed);
-            if is_found || change.closed.contains(key) {
+            // The board has what the answer said, or something newer from a sync.
+            let issue = find(&self.board.stories, key).and_then(|story| story.on_github.as_ref());
+            if issue.is_some_and(|issue| issue.is_closed) {
                 text = text::still_closed(&text, key);
             }
         }

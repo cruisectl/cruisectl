@@ -38,7 +38,8 @@ pub struct Change {
     pub expected: Vec<(StoryKey, Spot)>,
     /// The stories that Jira refused, while others moved.
     pub refused: Vec<ports::Refusal>,
-    /// The moved stories that are closed issues, as the answers to the moves said.
+    /// The moved stories that are closed issues, as the answers to the moves said. The
+    /// board hears of it together with the step.
     pub closed: Vec<StoryKey>,
     /// Whether an undo is half done and goes on once Jira's lists agree.
     pub waits_for_lists: bool,
