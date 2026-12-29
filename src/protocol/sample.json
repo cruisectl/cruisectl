@@ -12380,6 +12380,7 @@
                   "size": 2048
                 }
               ],
+              "author": null,
               "closed": {
                 "comments": "Customers would see it.",
                 "time": "Off."
@@ -12566,6 +12567,238 @@
             "Err": {
               "is_final": false,
               "why": "You're offline."
+            }
+          },
+          "ask": 1,
+          "key": "PAY-1"
+        }
+      },
+      {
+        "Details": {
+          "answer": {
+            "Ok": {
+              "attachments": [],
+              "author": {
+                "changed_by": [
+                  {
+                    "id": "a1",
+                    "name": "Alex"
+                  }
+                ],
+                "person": {
+                  "id": "a1",
+                  "name": "Alex"
+                },
+                "standing": "You"
+              },
+              "closed": {
+                "comments": null,
+                "time": null
+              },
+              "comment_total": 0,
+              "comments": [],
+              "comments_problem": null,
+              "criteria": [],
+              "description": [],
+              "key": "shop/pay#12",
+              "links": [],
+              "older_comments": 0,
+              "subtasks": [],
+              "title": "Pay by card",
+              "updated": "1970-01-01T00:00:08Z",
+              "url": "https://github.com/shop/pay/issues/12"
+            }
+          },
+          "ask": 1,
+          "key": "PAY-1"
+        }
+      },
+      {
+        "Details": {
+          "answer": {
+            "Ok": {
+              "attachments": [],
+              "author": {
+                "changed_by": [
+                  {
+                    "id": "a1",
+                    "name": "Alex"
+                  }
+                ],
+                "person": {
+                  "id": "a1",
+                  "name": "Alex"
+                },
+                "standing": "OfRepo"
+              },
+              "closed": {
+                "comments": null,
+                "time": null
+              },
+              "comment_total": 0,
+              "comments": [],
+              "comments_problem": null,
+              "criteria": [],
+              "description": [],
+              "key": "shop/pay#12",
+              "links": [],
+              "older_comments": 0,
+              "subtasks": [],
+              "title": "Pay by card",
+              "updated": "1970-01-01T00:00:08Z",
+              "url": "https://github.com/shop/pay/issues/12"
+            }
+          },
+          "ask": 1,
+          "key": "PAY-1"
+        }
+      },
+      {
+        "Details": {
+          "answer": {
+            "Ok": {
+              "attachments": [],
+              "author": {
+                "changed_by": [
+                  {
+                    "id": "a1",
+                    "name": "Alex"
+                  }
+                ],
+                "person": {
+                  "id": "a1",
+                  "name": "Alex"
+                },
+                "standing": "Outside"
+              },
+              "closed": {
+                "comments": null,
+                "time": null
+              },
+              "comment_total": 0,
+              "comments": [],
+              "comments_problem": null,
+              "criteria": [],
+              "description": [],
+              "key": "shop/pay#12",
+              "links": [],
+              "older_comments": 0,
+              "subtasks": [],
+              "title": "Pay by card",
+              "updated": "1970-01-01T00:00:08Z",
+              "url": "https://github.com/shop/pay/issues/12"
+            }
+          },
+          "ask": 1,
+          "key": "PAY-1"
+        }
+      },
+      {
+        "Details": {
+          "answer": {
+            "Ok": {
+              "attachments": [],
+              "author": {
+                "changed_by": [
+                  {
+                    "id": "a1",
+                    "name": "Alex"
+                  }
+                ],
+                "person": {
+                  "id": "a1",
+                  "name": "Alex"
+                },
+                "standing": "App"
+              },
+              "closed": {
+                "comments": null,
+                "time": null
+              },
+              "comment_total": 0,
+              "comments": [],
+              "comments_problem": null,
+              "criteria": [],
+              "description": [],
+              "key": "shop/pay#12",
+              "links": [],
+              "older_comments": 0,
+              "subtasks": [],
+              "title": "Pay by card",
+              "updated": "1970-01-01T00:00:08Z",
+              "url": "https://github.com/shop/pay/issues/12"
+            }
+          },
+          "ask": 1,
+          "key": "PAY-1"
+        }
+      },
+      {
+        "Details": {
+          "answer": {
+            "Ok": {
+              "attachments": [],
+              "author": {
+                "changed_by": [
+                  {
+                    "id": "a1",
+                    "name": "Alex"
+                  }
+                ],
+                "person": null,
+                "standing": "Gone"
+              },
+              "closed": {
+                "comments": null,
+                "time": null
+              },
+              "comment_total": 0,
+              "comments": [],
+              "comments_problem": null,
+              "criteria": [],
+              "description": [],
+              "key": "shop/pay#12",
+              "links": [],
+              "older_comments": 0,
+              "subtasks": [],
+              "title": "Pay by card",
+              "updated": "1970-01-01T00:00:08Z",
+              "url": "https://github.com/shop/pay/issues/12"
+            }
+          },
+          "ask": 1,
+          "key": "PAY-1"
+        }
+      },
+      {
+        "Details": {
+          "answer": {
+            "Ok": {
+              "attachments": [],
+              "author": {
+                "changed_by": null,
+                "person": {
+                  "id": "a1",
+                  "name": "Alex"
+                },
+                "standing": "Unclear"
+              },
+              "closed": {
+                "comments": null,
+                "time": null
+              },
+              "comment_total": 0,
+              "comments": [],
+              "comments_problem": null,
+              "criteria": [],
+              "description": [],
+              "key": "shop/pay#12",
+              "links": [],
+              "older_comments": 0,
+              "subtasks": [],
+              "title": "Pay by card",
+              "updated": "1970-01-01T00:00:08Z",
+              "url": "https://github.com/shop/pay/issues/12"
             }
           },
           "ask": 1,
