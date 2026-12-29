@@ -748,12 +748,17 @@ fn a_try_that_runs_is_not_told_as_if_it_was_over() {
 /// A user who stopped a step knows how it ended.
 #[test]
 fn a_step_that_the_user_has_stopped_says_so() {
-    let text = |hold, step| {
+    let text_of = |steps: &[PastStep], hold, step, was_stopped| {
         let mut page = red_page();
-        page.steps.push(past(4, Step::Build, None));
-        let ui = open_work(one(|x| (x.hold, x.step) = (hold, step)), page);
-        words(&ui)
+        page.steps.extend_from_slice(steps);
+        let change = |x: &mut WorkView| {
+            (x.hold, x.step) = (hold, step);
+            x.was_stopped = was_stopped;
+        };
+        words(&open_work(one(change), page))
     };
+    let open = past(4, Step::Build, None);
+    let text = |hold, step| text_of(std::slice::from_ref(&open), hold, step, true);
     let unseen = "Nobody has seen how it ended.";
     let paused = text(Some(Hold::Paused), None);
     assert!(paused.contains("You paused it."), "{paused}");
@@ -769,6 +774,19 @@ fn a_step_that_the_user_has_stopped_says_so() {
     let ends = text(Some(Hold::Paused), Some(Step::Build));
     assert!(!ends.contains("You paused it."), "{ends}");
     assert!(text(None, None).contains(unseen));
+
+    // Nobody knew how it ended when the user came.
+    for hold in [Hold::Paused, Hold::TakenOver] {
+        let doubt = text_of(std::slice::from_ref(&open), Some(hold), None, false);
+        assert!(doubt.contains(unseen), "{doubt}");
+        assert!(!doubt.contains("You paused it."), "{doubt}");
+        assert!(!doubt.contains("when you took over"), "{doubt}");
+    }
+    // The user has stopped only the newest one.
+    let two = [open, past(5, Step::Build, None)];
+    let paused = text_of(&two, Some(Hold::Paused), None, true);
+    assert_eq!(paused.matches("You paused it.").count(), 1, "{paused}");
+    assert_eq!(paused.matches(unseen).count(), 1, "{paused}");
 }
 
 #[test]

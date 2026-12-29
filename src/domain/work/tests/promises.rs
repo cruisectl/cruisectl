@@ -21,6 +21,10 @@ pub fn assert_promises(before: &Work, event: &Event, next: &Next) {
             context()
         );
     }
+    // Nobody looks before the user has had their say.
+    let is_new = after.wait != before.wait || after.hold != before.hold;
+    let is_both = after.hold.is_some() && after.wait.is_some();
+    assert!(!is_new || !is_both, "waits while held: {}", context());
     assert_round_has_a_fix(before, next);
     assert_agent_is_counted(before, event, after);
     assert_facts_are_heeded(before, event, next);

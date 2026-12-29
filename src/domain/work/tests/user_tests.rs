@@ -21,6 +21,69 @@ fn a_pause_stops_the_step_and_goes_on_later() {
     assert!(next.work.waits_for_agent());
 }
 
+/// The program can also end in its own way before it is stopped.
+#[test]
+fn a_step_that_the_user_has_stopped_leaves_no_doubt() {
+    let running = until(queued(), Step::Build);
+    let failed = StepEnd::Failed {
+        why: "killed".into(),
+        again: true,
+    };
+    for end in [StepEnd::Stopped, StepEnd::Stalled, failed] {
+        for (hold, wish_for) in [
+            (Hold::Paused, Wish::Pause),
+            (Hold::TakenOver, Wish::TakeOver),
+        ] {
+            let held = wish(&running, wish_for).work;
+            assert!(held.was_stopped());
+            let ended = send(&held, &ends(&held, end.clone())).work;
+            assert_eq!((&ended.hold, ended.wait), (&Some(hold), None), "{end:?}");
+            assert!(ended.step.is_some() && ended.was_stopped(), "{end:?}");
+        }
+    }
+}
+
+/// A step of a round that is over by now.
+#[test]
+fn a_step_that_is_left_behind_during_a_pause_leaves_no_doubt() {
+    let held = wish(&until(queued(), Step::Build), Wish::Pause).work;
+    let step = held.step.clone().map(|record| StepRecord {
+        is_left: true,
+        ..record
+    });
+    let held = Work { step, ..held };
+    let ended = send(&held, &ends(&held, StepEnd::Stopped)).work;
+    assert_eq!((ended.hold, ended.wait), (Some(Hold::Paused), None));
+}
+
+/// The commits may be on GitHub, and that is often why the user has a look.
+#[test]
+fn a_hold_does_not_hide_that_an_end_is_unknown() {
+    let pushing = until(queued(), Step::Push);
+    let end = StepEnd::Failed {
+        why: "no answer".into(),
+        again: true,
+    };
+    let lost = send(&pushing, &ends(&pushing, end)).work;
+    assert_eq!(lost.wait.map(|wait| wait.why), Some(Why::StepUnclear));
+    // Also after a look that told nothing.
+    let looked = send(&lost, &Event::Time).work;
+    let looked = send(&looked, &finds(&looked, Found::Unclear)).work;
+    // Neither does a pause during the first look after a crash.
+    let crashed = after_restart(&pushing).work;
+    // It was cruisectl that stopped it here, at its own end.
+    let closed = send(&pushing, &ends(&pushing, StepEnd::Stopped)).work;
+    for lost in [lost, looked, crashed, closed] {
+        for first in [Wish::Pause, Wish::TakeOver] {
+            let held = wish(&lost, first).work;
+            assert!(held.step.is_some() && !held.was_stopped());
+            let taken = wish(&held, Wish::TakeOver).work;
+            assert!(!taken.was_stopped());
+        }
+    }
+    assert!(!pushing.was_stopped());
+}
+
 #[test]
 fn a_step_that_ends_during_a_pause_is_not_repeated() {
     let work = until(queued(), Step::Commit);

@@ -61,6 +61,9 @@ pub struct WorkView {
     /// While the user has the work: the files in which we have left the marks of a conflict
     /// with the main branch. Git itself knows of no merge there.
     pub conflict: Vec<String>,
+    /// Whether the user has stopped the step that is still open while its program ran. Otherwise
+    /// nobody knows why it has no end.
+    pub was_stopped: bool,
 }
 
 /// Its texts must not get into a log.

@@ -37,6 +37,7 @@ fn record(number: u128, step: Step) -> StepRecord {
         is_stopped: true,
         is_counted: true,
         is_gone: true,
+        is_lost: false,
         why: Some("no".into()),
     }
 }
@@ -556,6 +557,22 @@ fn without_checks() -> SavedWork {
     }
 }
 
+/// The user has paused it when nobody could tell any more how its push went.
+fn with_lost_end() -> SavedWork {
+    SavedWork {
+        work: Work {
+            phase: Phase::Doing(Step::Push),
+            hold: Some(Hold::Paused),
+            step: Some(StepRecord {
+                is_lost: true,
+                ..record(22, Step::Push)
+            }),
+            ..queued(137)
+        },
+        beside: Beside::default(),
+    }
+}
+
 fn is_about_notes(hold: &Hold) -> bool {
     matches!(hold, Hold::Needs(Need::NotesRefused(_)))
 }
@@ -763,7 +780,7 @@ pub fn saved_works() -> Vec<SavedWork> {
         ..saved
     });
     let works = works.chain(newest_works()).chain(tidy_ups());
-    let last = [without_settled_checks(), without_checks()];
+    let last = [without_settled_checks(), without_checks(), with_lost_end()];
     works.chain(last).collect()
 }
 

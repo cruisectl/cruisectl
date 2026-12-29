@@ -52,8 +52,10 @@ impl Turn<'_> {
         match end {
             StepEnd::Done(result) => self.done(work, &record, result),
             // It stays open, because only a look can tell how far it came.
-            StepEnd::Stopped => self.doubt(work),
-            StepEnd::Failed { .. } | StepEnd::Stalled if record.is_stopped => self.doubt(work),
+            StepEnd::Stopped => Next::rest(self.wait(work, Why::StepUnclear)),
+            StepEnd::Failed { .. } | StepEnd::Stalled if record.is_stopped => {
+                Next::rest(self.wait(work, Why::StepUnclear))
+            }
             StepEnd::Failed { why, again } => {
                 let why = why.clone();
                 if *again && is_unpriced {
@@ -170,16 +172,6 @@ impl Turn<'_> {
         }
     }
 
-    /// Whoever holds the work knows why its step has ended, and nobody looks before they let it
-    /// go on. So it doesn't wait for anything.
-    fn doubt(self, work: Work) -> Next {
-        Next::rest(if work.hold.is_some() {
-            work
-        } else {
-            self.wait(work, Why::StepUnclear)
-        })
-    }
-
     /// The end of a step that the work doesn't need any more. What it did still
     /// counts.
     fn left(self, work: Work, record: &StepRecord, end: &StepEnd) -> Next {
@@ -189,7 +181,7 @@ impl Turn<'_> {
             _ => false,
         };
         if may_have_worked && !work.phase.is_over() {
-            return self.doubt(work);
+            return Next::rest(self.wait(work, Why::StepUnclear));
         }
         let known = match end {
             StepEnd::Done(result) => learn(work.clone(), record, result),

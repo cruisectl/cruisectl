@@ -582,8 +582,8 @@ fn draw_steps(doc: &mut Doc, page: &WorkPage, work: &WorkView, context: &Context
         let is_newest = Some(step.id) == newest;
         let state = match work.hold {
             _ if is_newest && work.step == Some(step.step) => OpenStep::Runs,
-            Some(Hold::Paused) if is_newest => OpenStep::Paused,
-            Some(Hold::TakenOver) if is_newest => OpenStep::TakenOver,
+            Some(Hold::Paused) if is_newest && work.was_stopped => OpenStep::Paused,
+            Some(Hold::TakenOver) if is_newest && work.was_stopped => OpenStep::TakenOver,
             _ => OpenStep::Lost,
         };
         draw_step(doc, step, state, context);
