@@ -50,11 +50,11 @@ fn a_missing_repo_folder_is_shown_but_does_not_stop_the_start() {
 #[test]
 fn a_profile_has_its_own_settings_and_engine() {
     let home = Home::new();
-    home.write_settings("work", &format!("{JIRA}[keys]\nhelp = [\"z\"]\n"));
+    home.write_settings("work", &format!("{JIRA}[keys]\nhelp = [\"X\"]\n"));
     let mut ui = home.open(&["--profile", "work"]);
-    ui.wait_for(&[NO_JIRA, "z Keys"]);
+    ui.wait_for(&[NO_JIRA, "X Keys"]);
 
-    ui.press("z");
+    ui.press("X");
 
     ui.wait_for(&["Open My work"]);
     assert!(home.engine_command().contains("--profile work"));
@@ -92,7 +92,7 @@ fn mistakes_in_the_settings_name_the_file_and_the_line() {
 #[test]
 fn a_mistake_in_a_key_is_on_the_line_of_its_action() {
     let home = Home::new();
-    let keys = "[keys]\nhelp = [\"z\"]\nundo = [\"help\"]\n";
+    let keys = "[keys]\nhelp = [\"X\"]\nundo = [\"help\"]\n";
     let file = home.write_settings("default", &format!("{JIRA}{keys}"));
 
     let output = home.run(&[]);
