@@ -6,7 +6,7 @@ use serde_json::Value;
 
 use crate::ai::tidy_line;
 use crate::clean::clean;
-use crate::domain::pr_text::cut_beside_secrets;
+use crate::domain::pr_text::cut_before_hidden;
 use crate::domain::{Readiness, ReadyAnswer};
 
 pub(super) const READY: &str = "ready";
@@ -118,7 +118,7 @@ fn line(text: &str, longest: usize) -> Option<String> {
     let text = tidy_line(text);
     let text = if text.chars().count() > longest {
         // The sign for the rest counts too.
-        tidy_line(&cut_beside_secrets(&text, longest - 1))
+        tidy_line(&cut_before_hidden(&text, longest - 1))
     } else {
         text
     };

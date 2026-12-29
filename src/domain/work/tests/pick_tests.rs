@@ -232,7 +232,7 @@ fn a_comment_is_cut_before_a_secret_and_not_within_it() {
             assert!(tidy.text.starts_with(&start), "{}", tidy.text);
             let safe = code_without_secrets(&tidy.text);
             for part in ["a1B2", "pa5"] {
-                assert!(!safe.contains(part), "{before} {part}: {}", &safe[3_950..]);
+                assert!(!safe.contains(part), "{before} {part}");
             }
             assert!(tidy.is_cut && tidy.text.ends_with('…'));
             assert_eq!(tidy.clone().tidy(), tidy);

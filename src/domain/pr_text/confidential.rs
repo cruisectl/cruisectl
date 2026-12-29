@@ -136,14 +136,14 @@ pub(crate) fn code_without_secrets(code: &str) -> String {
 /// The first `most` characters of a cleaned text with `…` behind them, or all of it if it isn't
 /// longer. It ends before a secret that it would cut: a half of one is found by nobody later.
 /// One that is still found without its end can be cut, such as a key with its first line.
-pub(crate) fn cut_beside_secrets(text: &str, most: usize) -> String {
+pub(crate) fn cut_before_hidden(text: &str, most: usize) -> String {
     let Some((end, _)) = text.char_indices().nth(most) else {
         return text.into();
     };
     // Those behind the rest of a code for a color are only found without it.
     let plain = without_colors(text);
     if plain != text && !secrets_in(&plain).is_empty() {
-        return cut_beside_secrets(&plain, most);
+        return cut_before_hidden(&plain, most);
     }
     let secrets = secrets_in(text);
     let mut cut = secrets
@@ -590,7 +590,7 @@ mod tests {
             ("See [31mred[0m words".into(), 9, "See [31mr…".into()),
             (token.clone(), 44, token.clone()),
         ] {
-            assert_eq!(cut_beside_secrets(&text, most), expected);
+            assert_eq!(cut_before_hidden(&text, most), expected);
         }
     }
 
