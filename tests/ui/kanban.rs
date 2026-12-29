@@ -355,6 +355,7 @@ fn a_story_says_whether_it_is_on_the_board() {
         );
         for (number, place) in [(142, "On the board"), (160, "In the backlog")] {
             let mut ui = detail(kanban(kind), story(number));
+            ui.size = (80, 60);
             ui.keys("1");
             assert_eq!(ui.shows(place), has_backlog, "{kind:?}\n{}", ui.text());
         }

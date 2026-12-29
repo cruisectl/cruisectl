@@ -528,8 +528,9 @@ impl App {
             return self.settle_doubt(doubt, false);
         }
         let yes = is_plain(event, 'y') && question.takes_yes(now);
-        let can_say_no = !matches!(question.yes, Answer::Seen(_));
-        let is_no = can_say_no && is_plain(event, 'n') || event.code == KeyCode::Esc;
+        let can_say_no = !matches!(question.yes, Answer::Seen(_) | Answer::Known);
+        let can_leave = !matches!(question.yes, Answer::Known);
+        let is_no = can_say_no && is_plain(event, 'n') || can_leave && event.code == KeyCode::Esc;
         let no = is_no && question.takes_no(now);
         if !(yes || no) {
             question.on_other_key(pressed, now);
@@ -634,7 +635,15 @@ impl App {
                 self.dialogs.pop_front();
                 self.ask_about_aside(*wish)
             }
+            Answer::EndMerge(wish) => {
+                self.dialogs.pop_front();
+                self.end_merge(*wish)
+            }
             Answer::Seen(doubt) => self.settle_doubt(*doubt, true),
+            Answer::Known => {
+                self.dialogs.pop_front();
+                Vec::new()
+            }
             // By now it would stop more than the user has read.
             Answer::Shutdown(named) if self.sessions_to_lose().has_more_than(&named) => {
                 self.dialogs.pop_front();
