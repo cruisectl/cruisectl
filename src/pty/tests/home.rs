@@ -143,8 +143,8 @@ async fn one_that_only_reads_changes_no_file_of_the_work() {
     }
     let fake = Fake::new();
     let mut limits = fake.agent();
-    if let Limits::Agent { may_write, .. } = &mut limits {
-        *may_write = false;
+    if let Limits::Agent { access, .. } = &mut limits {
+        *access = Access::Read;
     }
     let script = "cat file; echo bad >file; echo bad >new; echo bad >.git/config; \
          echo fine >\"$TMPDIR/note\"; echo fine >~/.agent/note; echo end";

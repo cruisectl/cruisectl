@@ -24,7 +24,7 @@ use crate::agent::{AgentPlace, Runner};
 use crate::ai::local::{LocalError, LocalModel, look_for_agent};
 use crate::ai::{Environment, Installed, Program};
 use crate::domain::work::{Conversation, WorkId};
-use crate::pty::{AgentHome, Launch};
+use crate::pty::{Access, AgentHome, Launch};
 
 const NO_TASK: &str = "The task for the agent can't be saved";
 const LOST: &str = "Its conversation is gone, or never began. Start an agent for the story \
@@ -197,7 +197,7 @@ impl Runner {
         // The port of this computer is only for tests, as with an agent that works by
         // itself.
         network.hosts.extend_from_slice(&place.network.hosts);
-        let limits = place.limits(Some(home), true, network);
+        let limits = place.limits(Some(home), Access::Write, network);
         let arguments = arguments.into_iter().map(OsString::from).collect();
         Ok(self.launch(program, arguments, place, limits))
     }

@@ -83,6 +83,16 @@ fn the_writer_gets_a_shell() {
 }
 
 #[test]
+fn trying_has_a_shell_and_no_edit() {
+    let call = call(&trier());
+
+    let tools = Some("Bash,Read,Glob,Grep");
+    assert_eq!(after(&call, "--tools"), tools);
+    assert_eq!(after(&call, "--allowedTools"), tools);
+    assert!(has(&call, "--json-schema"));
+}
+
+#[test]
 fn a_conversation_begins_once() {
     let id = CONVERSATION.to_string();
     let begin = call(&job());
