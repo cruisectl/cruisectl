@@ -579,8 +579,14 @@ fn draw_steps(doc: &mut Doc, page: &WorkPage, work: &WorkView, context: &Context
     let newest = page.steps.last().map(|step| step.id);
     for step in page.steps.iter().rev() {
         // Nobody knows about another one without an end whether it still runs.
-        let runs = Some(step.id) == newest && work.step == Some(step.step);
-        draw_step(doc, step, runs, context);
+        let is_newest = Some(step.id) == newest;
+        let state = match work.hold {
+            _ if is_newest && work.step == Some(step.step) => OpenStep::Runs,
+            Some(Hold::Paused) if is_newest => OpenStep::Paused,
+            Some(Hold::TakenOver) if is_newest => OpenStep::TakenOver,
+            _ => OpenStep::Lost,
+        };
+        draw_step(doc, step, state, context);
     }
     if page.earlier > 0 {
         doc.note(&count(page.earlier, "earlier step", "earlier steps"));
@@ -600,7 +606,7 @@ fn draw_tries(doc: &mut Doc, page: &WorkPage, context: &Context) {
     doc.gap();
     doc.heading("What was tried", "the newest first");
     for step in tries.iter().take(MOST_TRIES) {
-        draw_step(doc, step, false, context);
+        draw_step(doc, step, OpenStep::Lost, context);
     }
     if tries.len() > MOST_TRIES {
         let earlier = tries.len() - MOST_TRIES;
@@ -637,16 +643,33 @@ fn listed(names: &[String]) -> String {
     }
 }
 
-fn draw_step(doc: &mut Doc, past: &PastStep, runs: bool, context: &Context) {
+/// Why nobody has told yet how a step ended.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum OpenStep {
+    Runs,
+    /// The user has stopped it with a pause.
+    Paused,
+    /// The user has stopped it to work there.
+    TakenOver,
+    Lost,
+}
+
+fn draw_step(doc: &mut Doc, past: &PastStep, state: OpenStep, context: &Context) {
     let theme = doc.theme;
     let how = past.end.as_ref().map(|end| &end.how);
     let (symbol, style, text) = match how {
-        None if runs => (signs::AT_WORK, theme.active(), None),
-        None => (
-            signs::UNSURE,
-            theme.dim(),
-            Some("Nobody has seen how it ended."),
-        ),
+        None => match state {
+            OpenStep::Runs => (signs::AT_WORK, theme.active(), None),
+            OpenStep::Paused => (signs::PAUSED, theme.dim(), Some("You paused it.")),
+            OpenStep::TakenOver => {
+                let text = "It was stopped when you took over.";
+                (signs::PAUSED, theme.dim(), Some(text))
+            }
+            OpenStep::Lost => {
+                let text = "Nobody has seen how it ended.";
+                (signs::UNSURE, theme.dim(), Some(text))
+            }
+        },
         Some(HowEnded::Unknown) => {
             let text = "It isn't known how it ended.";
             (signs::UNSURE, theme.dim(), Some(text))
@@ -670,7 +693,7 @@ fn draw_step(doc: &mut Doc, past: &PastStep, runs: bool, context: &Context) {
         rest,
     );
     if let Some(tried) = &past.tried {
-        draw_tried(doc, tried, runs);
+        draw_tried(doc, tried, state == OpenStep::Runs);
     }
     if let Some(text) = text {
         doc.quoted(INDENT, text);

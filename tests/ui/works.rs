@@ -745,6 +745,32 @@ fn a_try_that_runs_is_not_told_as_if_it_was_over() {
     assert!(ui.shows("It was about a conflict."), "{}", ui.text());
 }
 
+/// A user who stopped a step knows how it ended.
+#[test]
+fn a_step_that_the_user_has_stopped_says_so() {
+    let text = |hold, step| {
+        let mut page = red_page();
+        page.steps.push(past(4, Step::Build, None));
+        let ui = open_work(one(|x| (x.hold, x.step) = (hold, step)), page);
+        words(&ui)
+    };
+    let unseen = "Nobody has seen how it ended.";
+    let paused = text(Some(Hold::Paused), None);
+    assert!(paused.contains("You paused it."), "{paused}");
+    assert!(!paused.contains(unseen), "{paused}");
+    let taken = text(Some(Hold::TakenOver), None);
+    assert!(
+        taken.contains("It was stopped when you took over."),
+        "{taken}"
+    );
+    assert!(!taken.contains(unseen), "{taken}");
+
+    // Its program is still coming to an end.
+    let ends = text(Some(Hold::Paused), Some(Step::Build));
+    assert!(!ends.contains("You paused it."), "{ends}");
+    assert!(text(None, None).contains(unseen));
+}
+
 #[test]
 fn what_a_try_was_about_reads_as_one_sentence() {
     let mut page = red_page();
