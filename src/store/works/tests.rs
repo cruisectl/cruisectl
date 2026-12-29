@@ -21,6 +21,14 @@ pub fn work_id(number: u128) -> WorkId {
     WorkId(Uuid::from_u128(number))
 }
 
+/// As the saved rows of earlier versions have it, which don't tell the cached tokens apart.
+fn spent() -> Spent {
+    Spent {
+        cached: None,
+        ..crate::domain::samples::spent()
+    }
+}
+
 fn record(number: u128, step: Step) -> StepRecord {
     StepRecord {
         id: Uuid::from_u128(number),
