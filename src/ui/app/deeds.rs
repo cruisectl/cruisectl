@@ -102,7 +102,7 @@ impl App {
                 Some(ItemRef::Run(id)) => Some(*id),
                 _ => None,
             },
-            is_folder: false,
+            folder: None,
             seen: None,
             tab: None,
             said: None,

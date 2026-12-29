@@ -812,8 +812,11 @@ impl Detail {
             (_, None) => match (subject.run, self.folder_in_front()) {
                 (Some(run), _) => checks::draw_run(&mut doc, run, Some(&self.looks), context),
                 (None, Some(owner)) => {
-                    let folds = self.picked.files(&ChangesOf::Folder(owner));
-                    folder::draw(&mut doc, (subject, owner), &self.looks, folds, context);
+                    let reader = folder::FolderReader {
+                        folds: self.picked.files(&ChangesOf::Folder(owner)),
+                        drafts: &subject.snapshot.reviews,
+                    };
+                    folder::draw(&mut doc, (subject, owner), &self.looks, &reader, context);
                 }
                 (None, _) => doc.prose_note(&subject.no_prs()),
             },

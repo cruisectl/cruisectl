@@ -5,7 +5,7 @@ use uuid::Uuid;
 
 use super::put_aside::FirstOf;
 use super::work::WorkId;
-use super::{Changes, Sha};
+use super::{Changes, NotedBranch, Sha};
 
 /// Whose work folder it is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -29,6 +29,17 @@ pub struct FolderChanges {
     pub changes: Changes,
     /// What has changed or can have changed, and isn't in there.
     pub left_out: FirstOf<LeftOutFile>,
+}
+
+impl FolderChanges {
+    /// What notes on them belong to. GitHub doesn't tell large and small letters of a repo
+    /// apart, and the settings can have either.
+    pub fn noted_branch(&self) -> NotedBranch {
+        NotedBranch {
+            repo: self.repo.to_ascii_lowercase(),
+            branch: self.branch.clone(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

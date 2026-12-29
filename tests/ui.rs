@@ -48,6 +48,7 @@ mod ui {
     mod first_tab;
     mod first_tip;
     mod folder_changes;
+    mod folder_notes;
     mod foot;
     mod frame;
     mod giving_comments;

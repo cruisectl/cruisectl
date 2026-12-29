@@ -357,7 +357,6 @@ fn a_right_click_offers_only_what_works() {
 #[test]
 fn keys_that_need_a_pull_request_say_so() {
     for (key, why) in [
-        ("c", "A note on a line needs a pull request"),
         ("e", "Only files of a pull request open here"),
         ("d", "Only the changes of a pull request"),
     ] {
@@ -372,7 +371,7 @@ fn keys_that_need_a_pull_request_say_so() {
 #[test]
 fn the_same_keys_say_so_while_nothing_is_there_to_see() {
     for (key, why) in [
-        ("c", "A note on a line needs a pull request"),
+        ("c", "Go to a line of code in Changes first"),
         ("e", "Only files of a pull request open here"),
     ] {
         let mut ui = detail(snapshot(), story(151));
@@ -669,7 +668,7 @@ fn an_open_pull_request_stands_for_the_folder_of_its_repo_only() {
 
     // What the keys do is about what is in front, not about the pull request behind it.
     for (key, why) in [
-        ("c", "A note on a line needs a pull request"),
+        ("c", "Go to a line of code in Changes first"),
         ("e", "Only files of a pull request open here"),
         ("d", "Only the changes of a pull request"),
     ] {

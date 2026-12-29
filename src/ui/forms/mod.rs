@@ -37,7 +37,6 @@ use crate::domain::{
 use crate::protocol::DraftRequest;
 
 const NO_DEPLOYMENT: &str = "No deployment waits here. To review the code, go to Changes.";
-const NO_NOTES_YET: &str = "A note on a line needs a pull request.";
 const CHOOSE_RUN: &str = "Choose the run in Checks.";
 const WAITS_NO_MORE: &str =
     "This deployment doesn't seem to wait any more. Look again in a moment.";
@@ -225,8 +224,8 @@ pub struct Place {
     pub tab: Option<Tab>,
     /// The pull request that is shown or under the cursor.
     pub pr: Option<PrId>,
-    /// Whether the changes in front are those of a work folder, without a pull request.
-    pub is_folder: bool,
+    /// Set if the changes in front are those of a work folder, without a pull request.
+    pub folder: Option<review::SeenFolder>,
     /// The run under the cursor, by its ID.
     pub run: Option<u64>,
     /// The commit and the lines in the changes that are in front.
@@ -250,6 +249,8 @@ pub enum Wanted {
     Text(PrId, text::Wish, Option<Box<text::Said>>),
     /// Also what is on the screen, if those are its changes.
     Review(PrId, review::Wish, Option<Box<review::Seen>>),
+    /// A note on what an agent has changed in its work folder.
+    FolderNote(review::SeenFolder, Option<Box<review::Seen>>),
     Merge(PrId, Option<Sha>),
     Start(start::Wish),
     /// The run that waits, and whether it may go on.
@@ -280,8 +281,8 @@ pub fn wanted(cmd: Cmd, place: &Place, s: &Snapshot) -> Option<Wanted> {
     if let Some(wanted) = place.run.and_then(|id| for_run(cmd, id, place.tab, s)) {
         return Some(wanted);
     }
-    if cmd == Cmd::Comment && place.is_folder {
-        return Some(Wanted::Nothing(NO_NOTES_YET));
+    if let (Cmd::Comment, Some(folder)) = (cmd, &place.folder) {
+        return Some(Wanted::FolderNote(folder.clone(), place.seen.clone()));
     }
     let pr = place.pr.clone()?;
     if let Some(wanted) = for_deployment(cmd, place, &pr, s) {
@@ -390,6 +391,7 @@ pub fn open(wanted: &Wanted, s: &Snapshot) -> Result<Opened, String> {
         Wanted::Open(story) => open::open(story.as_ref(), s),
         Wanted::Text(pr, wish, said) => text::open(pr, *wish, said.as_deref()),
         Wanted::Review(pr, wish, seen) => review::open(pr, *wish, seen.as_deref(), s),
+        Wanted::FolderNote(folder, seen) => review::open_in_folder(folder, seen.as_deref()),
         Wanted::Merge(pr, seen) => merge::open(pr, seen.as_ref(), s),
         Wanted::Start(wish) => start::open(wish, s),
         Wanted::Deploy(run, approve) => deploy::open(*run, *approve, s),

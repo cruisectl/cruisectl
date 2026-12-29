@@ -13,7 +13,8 @@ use super::{Context, Detail, Tab, changes};
 use crate::clean::show_hidden;
 use crate::domain::folder_changes::{FolderChanges, FolderOwner, LeftOutFile, WhyLeftOut};
 use crate::domain::put_aside::FirstOf;
-use crate::domain::{self, Changes, PrId};
+use crate::domain::{self, Changes, NotesOf, PrId, ReviewDraft};
+use crate::ui::forms::review::SeenFolder;
 use crate::ui::screens::looks::Looks;
 use crate::ui::text::clean;
 
@@ -24,6 +25,15 @@ const MAY_CHANGE: &str = "Its agent still works, so it can change at any time.";
 const IGNORED: &str = "Files that Git ignores aren't shown, also if the agent has committed them.";
 /// Between the reason why files aren't shown and their names.
 const INDENT: &str = "  ";
+
+const LOST: &str = "These notes of yours have no line here any more.";
+
+/// What is the user's own in here.
+pub(super) struct FolderReader<'a> {
+    pub folds: Option<&'a changes::Folds>,
+    /// The notes on all branches and pull requests.
+    pub drafts: &'a [ReviewDraft],
+}
 
 /// Whose changes the tab shows.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -52,6 +62,16 @@ impl Detail {
     pub(super) fn changes_in_folder(&self) -> Option<&Changes> {
         let found = self.looks.folder(self.folder_in_front()?)?;
         found.map(|found| &found.changes)
+    }
+
+    /// The same folder, for a note on its lines.
+    pub(super) fn seen_folder(&self) -> Option<SeenFolder> {
+        let owner = self.folder_in_front()?;
+        let found = self.looks.folder(owner).flatten();
+        Some(SeenFolder {
+            owner,
+            branch: found.map(FolderChanges::noted_branch),
+        })
     }
 
     /// Finds what the tabs were about in new data.
@@ -169,7 +189,7 @@ pub(super) fn draw(
     doc: &mut Doc,
     (subject, owner): (&Subject, FolderOwner),
     looks: &Looks,
-    folds: Option<&changes::Folds>,
+    reader: &FolderReader,
     context: &Context,
 ) {
     let no_pr = subject.no_pr_beside(owner);
@@ -196,7 +216,7 @@ pub(super) fn draw(
     doc.gap();
     draw_state(doc, state);
     if let Some(found) = found {
-        draw_found(doc, found, folds, context);
+        draw_found(doc, found, reader, context);
     }
 }
 
@@ -207,12 +227,7 @@ fn draw_state(doc: &mut Doc, state: Option<(String, Style)>) {
     }
 }
 
-fn draw_found(
-    doc: &mut Doc,
-    found: &FolderChanges,
-    folds: Option<&changes::Folds>,
-    context: &Context,
-) {
+fn draw_found(doc: &mut Doc, found: &FolderChanges, reader: &FolderReader, context: &Context) {
     let (changes, left_out) = (&found.changes, found.left_out.total);
     let has_files = !changes.files.is_empty() || changes.is_cut;
     if left_out > 0 {
@@ -230,9 +245,17 @@ fn draw_found(
         );
         doc.gap();
     }
+    let of = NotesOf::Folder(found.noted_branch());
+    let draft = reader.drafts.iter().find(|draft| draft.of == of);
+    // The agent may have gone on since they were written.
+    let draft = draft.cloned().map(|draft| draft.moved_to(changes));
+    let (notes, lost) = draft
+        .map(|draft| (draft.lines, draft.lost))
+        .unwrap_or_default();
+    changes::draw_lost(doc, &lost, LOST);
     if has_files {
         doc.part("files");
-        changes::draw_folder(doc, changes, folds, context);
+        changes::draw_folder(doc, changes, (reader.folds, &notes), context);
     } else if left_out == 0 {
         doc.note(UNCHANGED);
     }

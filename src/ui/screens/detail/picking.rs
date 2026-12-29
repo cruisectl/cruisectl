@@ -442,7 +442,8 @@ impl Detail {
     /// What a review or a note here is about. `None` if no changes are in front.
     pub(super) fn seen_at_cursor(&self, s: &Snapshot) -> Option<Seen> {
         let subject = Subject::find(&self.item, s)?;
-        let changes = self.changes().filter(|_| self.tab == Tab::Changes)?;
+        let changes = self.changes().or_else(|| self.changes_in_folder());
+        let changes = changes.filter(|_| self.tab == Tab::Changes)?;
         let hint = self
             .hints_here()
             .zip(self.hint_at_cursor(&subject))
@@ -524,6 +525,10 @@ impl Detail {
             return Some(name_of_turn(wish.is_away));
         }
         let wanted = forms::wanted(cmd, &self.form_place(s), s)?;
+        if let Wanted::FolderNote(folder, seen) = &wanted {
+            let lines = seen.as_ref().map(|seen| seen.lines.is_ok());
+            return (folder.branch.is_some() && lines == Some(true)).then_some("Note");
+        }
         let Wanted::Review(id, wish, Some(seen)) = wanted else {
             return None;
         };
