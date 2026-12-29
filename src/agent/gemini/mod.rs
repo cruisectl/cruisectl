@@ -6,6 +6,7 @@ mod files;
 mod home;
 mod key;
 mod live;
+mod meter;
 mod settings;
 mod start;
 mod step;

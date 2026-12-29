@@ -429,6 +429,7 @@ For Gemini CLI:
 - Agents have a login of their own, and it has to be an [API key of Google](https://aistudio.google.com/apikey). An account of Google doesn't work. If the key is missing, cruisectl shows the command to add it.
 - Without a model, as in `agents = ["gemini"]`, Gemini CLI picks one for each question. `agents = ["gemini: gemini-2.5-pro"]` avoids that.
 - Gemini CLI doesn't say what a step costs, so `dollars` can't limit it, and the form before the start says so. `minutes`, `turns` and `hours` still do, and cruisectl asks you after each step that fails.
+- Gemini CLI tells its tokens only at the end of a step. If a step is cut off, cruisectl counts them from the file of the conversation, which an agent could change.
 - In steps that only read, it can list, search and read files, but not run commands.
 - It gets no settings, hooks, skills or MCP servers, neither yours nor those of the repo. A `GEMINI.md` that an agent has changed doesn't count: each step gets the one of the main branch. If the work folder has a file `.gemini/.env`, no agent starts, because Gemini CLI could take its variables from there.
 - cruisectl can't tell when a limit of the service ends, so it asks you how to go on.

@@ -4,19 +4,20 @@
 use serde_json::Value;
 
 use super::events::tokens;
+use crate::agent::used::UsedTokens;
 
 /// What a conversation has used up.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(in crate::agent) struct Total {
     pub dollars: f64,
-    pub tokens: u64,
+    pub tokens: UsedTokens,
 }
 
 impl Total {
     /// `None` if there is less than before, since then one of the two is wrong.
     pub fn since(self, before: Self) -> Option<Self> {
         let dollars = self.dollars - before.dollars;
-        let tokens = self.tokens.checked_sub(before.tokens)?;
+        let tokens = self.tokens.since(before.tokens)?;
         (dollars >= 0.0).then_some(Self { dollars, tokens })
     }
 }
@@ -68,7 +69,10 @@ mod tests {
     fn known(has_rights: bool) -> Session {
         let total = Total {
             dollars: 0.5,
-            tokens: 15,
+            tokens: UsedTokens {
+                all: 15,
+                cached: Some(4),
+            },
         };
         Session::Known { total, has_rights }
     }
@@ -110,7 +114,13 @@ mod tests {
 
     #[test]
     fn a_total_that_shrinks_is_wrong() {
-        let total = |dollars, tokens| Total { dollars, tokens };
+        let total = |dollars, all| {
+            let tokens = UsedTokens {
+                all,
+                cached: Some(0),
+            };
+            Total { dollars, tokens }
+        };
         assert_eq!(total(0.5, 9).since(total(0.25, 4)), Some(total(0.25, 5)));
         assert_eq!(total(0.5, 9).since(total(0.75, 9)), None);
         assert_eq!(total(0.5, 9).since(total(0.5, 10)), None);
