@@ -32,7 +32,8 @@ const NAMES: [(ReviewKind, &str); 3] = [
 const MOST_NOTES: usize = 5;
 const TAKE: KeyEvent = KeyEvent::new(KeyCode::Char('t'), KeyModifiers::CONTROL);
 const NOT_OPEN: &str = "Notes on lines are for open pull requests.";
-const NO_CHANGES: &str = "The changes aren't here yet, so this can't be a note on a line.";
+pub(super) const NO_CHANGES: &str =
+    "The changes aren't here yet, so this can't be a note on a line.";
 const NO_PR: &str = "This pull request isn't in the list any more.";
 pub(super) const NEW_COMMITS: &str =
     "New commits came since you looked. Close this and look at them first.";

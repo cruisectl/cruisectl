@@ -39,6 +39,11 @@ fn a_key_belongs_to_the_tab_where_it_is_pressed() {
         (Cmd::Comment, Tab::Review, text(text::Wish::Reply)),
         (Cmd::Approve, Tab::Review, text(text::Wish::Agree)),
         (Cmd::Stop, Tab::Review, text(text::Wish::Reject)),
+        (
+            Cmd::Comment,
+            Tab::Changes,
+            text(text::Wish::Whole(review::NO_CHANGES)),
+        ),
         (Cmd::Approve, Tab::Changes, review(review::Wish::Approve)),
         (
             Cmd::Stop,
