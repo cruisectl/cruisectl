@@ -319,6 +319,12 @@ impl Account {
         self.kind == "User"
     }
 
+    /// Whether both are surely the same one. A name isn't enough: a placeholder can have that of
+    /// somebody else.
+    pub fn is_surely(&self, other: &Self) -> bool {
+        self.database_id.is_some() && self.database_id == other.database_id
+    }
+
     /// Stands for somebody of another site, after an import.
     pub fn is_placeholder(&self) -> bool {
         self.kind == "Mannequin"

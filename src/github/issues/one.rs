@@ -18,7 +18,7 @@ use crate::domain::{
 };
 use crate::github::answer::Missing;
 use crate::github::error::{Failed, unreadable};
-use crate::github::prs::{About, Account, Answer, denied, is_same, person, person_or_bot};
+use crate::github::prs::{About, Account, Answer, denied, person, person_or_bot};
 use crate::github::reader::Reader;
 use crate::http::aside::aside;
 
@@ -365,8 +365,13 @@ fn author_of(issue: &Whole, has_all: bool) -> IssueAuthor {
 /// or somebody who could edit the issue before it was moved here, can be nobody of it.
 fn changed_by(issue: &Whole, has_all: bool) -> Option<Vec<Person>> {
     let of_text = issue.user_content_edits.as_ref();
-    let is_same_text = issue.last_edited_at.is_none();
-    if !is_same_text && of_text.is_none_or(|edits| edits.nodes.is_empty()) {
+    let is_edited = issue.last_edited_at.is_some();
+    let is_told = match of_text {
+        Some(edits) => !(is_edited && edits.nodes.is_empty()),
+        // GitHub can have refused the time too, which looks the same as none.
+        None => !is_edited && has_all,
+    };
+    if !is_told {
         return None;
     }
     let author = issue.author.as_ref();
@@ -381,7 +386,7 @@ fn changed_by(issue: &Whole, has_all: bool) -> Option<Vec<Person>> {
                 return None;
             }
             let is_author = match (by, author) {
-                (Some(_), Some(_)) => is_same(&person(by), &person(author)),
+                (Some(by), Some(author)) => by.is_surely(author),
                 // Nobody can tell two accounts apart that are gone. The first entry is the text
                 // as the author wrote it.
                 (None, None) => true,

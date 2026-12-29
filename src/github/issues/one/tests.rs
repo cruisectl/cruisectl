@@ -287,6 +287,10 @@ async fn an_author_that_github_refuses_is_not_taken_for_one_who_is_gone() {
         (None, AuthorStanding::Gone)
     );
 
+    // The first entry is the text as the author wrote it.
+    let edited = json!({"author": null, "userContentEdits": edits(&[json!(null)])});
+    assert_eq!(author_with(&edited).await.changed_by, Some(Vec::new()));
+
     let refused = Issue {
         errors: vec![("FORBIDDEN", "repository.issue.author")],
         ..Issue::with(&gone)
@@ -309,6 +313,7 @@ fn edits(by: &[Value]) -> Value {
 async fn an_issue_says_who_else_has_changed_its_text_or_its_title() {
     let (sam, kim) = (user(103, "sam"), user(104, "kim"));
     let sync = json!({"__typename": "Bot", "databaseId": 7, "login": "sync"});
+    let imported = json!({"__typename": "Mannequin", "login": "sam"});
     let late = "2026-12-23T10:00:00Z";
     for (of_text, of_title, others) in [
         (vec![], vec![], vec![]),
@@ -326,6 +331,8 @@ async fn an_issue_says_who_else_has_changed_its_text_or_its_title() {
             vec!["kim", "sync[bot]"],
         ),
         (vec![json!(null), sam.clone()], vec![], vec!["ghost"]),
+        // The name alone doesn't make it the author.
+        (vec![imported], vec![], vec!["sam"]),
     ] {
         let edited = (!of_text.is_empty()).then_some(late);
         let author = author_with(&json!({
@@ -361,6 +368,18 @@ async fn if_github_does_not_tell_all_who_changed_an_issue_nobody_knows_it() {
         ..Issue::with(&json!({"userContentEdits": edits(&[json!(null)])}))
     };
     assert_eq!(author_in(refused).await.changed_by, None);
+
+    // A time that GitHub refuses looks like that of an issue that nobody has edited.
+    let refused = Issue {
+        errors: vec![
+            ("FORBIDDEN", "repository.issue.lastEditedAt"),
+            ("FORBIDDEN", "repository.issue.userContentEdits"),
+        ],
+        ..Issue::with(&json!({"userContentEdits": null}))
+    };
+    assert_eq!(author_in(refused).await.changed_by, None);
+    let nobody = author_with(&json!({"userContentEdits": null})).await;
+    assert_eq!(nobody.changed_by, Some(Vec::new()));
 }
 
 async fn author_with(changes: &Value) -> IssueAuthor {
