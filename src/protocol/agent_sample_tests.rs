@@ -77,6 +77,10 @@ fn offer() -> AgentOffer {
     };
     let repo = |branch, agents, idea| AgentRepo {
         name: "shop/pay".into(),
+        commits_as: match &branch {
+            Ok(_) => Ok("Alex <alex@example.com>".into()),
+            Err(why) => Err::<String, String>(String::clone(why)),
+        },
         branch,
         agents,
         since_main: Some("The branch lacks 2 newer commits of main.".into()),

@@ -79,7 +79,7 @@ fn what_jira_did_not_take_goes_on_in_the_form() {
     };
     answer(&mut ui, ask, answer_.clone());
     assert!(ui.shows("│ Theirs"), "{}", ui.text());
-    assert!(matches!(asked(&ui.keys("y")).1, StoryRequest::Shown { .. }));
+    assert!(matches!(asked(&ui.keys("n")).1, StoryRequest::Shown { .. }));
     assert!(ui.shows("Merged with Lena"), "{}", ui.text());
     assert!(ui.shows("Not saved: “Estimate”."), "{}", ui.text());
 
@@ -164,6 +164,11 @@ fn a_window_says_what_it_has_shown() {
             assert!(!is_shown(&tick(&mut ui, 0), &notice), "too early");
             assert!(ui.shows("│ Theirs"), "{}", ui.text());
             assert!(!is_shown(&tick(&mut ui, 1), &notice), "too early");
+            if close == "y" && ui.shows("Back to the form") {
+                // Nothing else can be chosen there.
+                assert!(!is_shown(&ui.keys(close), &notice), "{}", ui.text());
+                continue;
+            }
             assert!(is_shown(&ui.keys(close), &notice), "after {close}");
             assert!(!is_shown(&tick(&mut ui, 2), &notice), "twice");
         }

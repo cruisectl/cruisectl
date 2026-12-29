@@ -27,9 +27,8 @@ use super::evidence::Kept;
 use super::findings::trial_note;
 use super::outside::{self, Assignment, Cut, Failure, NoJob, Outside, Reading, TestRun};
 use super::review::{earlier, numbered};
-use super::test_run::why_not_set_up;
+use super::test_run::{why_app_not_known, why_not_set_up};
 use super::words::{Briefing, Words, also_called, limits_of, no_answer};
-use crate::agent::live::story_data;
 use crate::agent::{AgentEnd, AgentPlace, Rights, StepJob, app_script};
 use crate::ai::Program;
 use crate::clean::clean;
@@ -189,15 +188,15 @@ impl Words {
             seen: Seen::default(),
         };
         let mut briefing = Briefing::new(FACTS);
-        briefing.add("commit", given.commit.0.clone().into());
-        briefing.add("story", story_data(&story));
-        briefing.add(
-            "criteria",
-            numbered(&given.criteria, |text| json!({ "text": text })),
-        );
+        briefing.add("commit", &given.commit.0.clone().into());
+        briefing.add_story(&story);
+        let criteria = briefing.safe(&given.criteria);
+        let criteria = numbered(&criteria, |text| json!({ "text": text }));
+        briefing.add("criteria", &criteria);
         if !given.earlier.is_empty() {
-            let told = |it: &TrialFinding| earlier_trial(it, &given.criteria);
-            briefing.explain("earlier", numbered(&given.earlier, told), EARLIER);
+            let told = |it: &TrialFinding| earlier_trial(it, &given.criteria, &briefing);
+            let earlier = numbered(&given.earlier, told);
+            briefing.explain("earlier", &earlier, EARLIER);
         }
         if !known.is_complete {
             let what = "some of what earlier trials have found, which can't be read any more";
@@ -221,15 +220,15 @@ impl Words {
     }
 }
 
-fn earlier_trial(it: &TrialFinding, criteria: &[String]) -> Value {
+fn earlier_trial(it: &TrialFinding, criteria: &[String], briefing: &Briefing) -> Value {
     let mut told = earlier(&it.finding, criteria);
     if let Some(told) = told.as_object_mut() {
         for name in ["about", "path", "line"] {
             told.remove(name);
         }
     }
-    let steps = it.steps.iter().map(Said::as_str);
-    told["steps"] = steps.collect::<Vec<_>>().into();
+    let steps: Vec<String> = it.steps.iter().map(|step| step.as_str().into()).collect();
+    told["steps"] = briefing.safe(&steps).into();
     told["output"] = it.output.as_ref().map(Said::as_str).into();
     told
 }
@@ -640,13 +639,23 @@ fn not_set_up(run: &TestRun) -> Failure {
 }
 
 /// What the reviewing program says. One that isn't whole is none, and is asked for once more.
-pub(super) fn read(given: Option<&Given>, attempt: u8, answer: Option<&Value>) -> Reading {
+pub(super) fn read(given: Option<&Given>, attempt: u8, end: &AgentEnd) -> Reading {
     let Some(given) = given else {
         return no_answer("nobody knows what the agent was asked");
     };
+    let answer = end.answer.as_ref();
     let trial = answer.map(|answer| read_trial(answer, &given.asked()));
     let why = match trial {
-        Some(Ok(trial)) => return Reading::Tried(given.note(&trial)),
+        Some(Ok(trial)) => {
+            return match end.out_of_memory {
+                // The system may have ended the app, and the agent only saw that it was gone.
+                Some(full) if trial.shows_faults() => Reading::Failed(Failure {
+                    why: why_app_not_known(full),
+                    again: false,
+                }),
+                _ => Reading::Tried(given.note(&trial)),
+            };
+        }
         Some(Err(why)) => why.to_string(),
         None => "the agent gave no answer".into(),
     };

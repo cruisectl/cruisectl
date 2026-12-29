@@ -12,10 +12,12 @@ use serde_json::{Value, json};
 
 use super::*;
 use crate::domain::fixtures::{alex, at};
+use crate::domain::pr_text::Gaps;
 use crate::domain::proof::CriterionId;
 use crate::domain::review::{
     About, Decision, FindingPlace, FindingState, LeftOut, PlaceFound, Reply, Said, Weight,
 };
+use crate::domain::samples::{key_edge, token};
 use crate::domain::trial::TrialFinding;
 use crate::domain::work::{FindingId, LostPlace, LostWhat};
 use crate::domain::{
@@ -514,6 +516,131 @@ fn a_secret_is_blanked_wherever_it_is() {
 
     assert_eq!(count(&data, "*** ***"), PLACES, "{data}");
     assert!(!data.to_string().contains(TOKEN), "{data}");
+}
+
+/// The lines of the main branch stay: an agent has to put them back, and it has the repo.
+#[test]
+fn what_looks_like_a_login_is_hidden_wherever_it_is() {
+    let token = token();
+    let data = with_everywhere(&format!("a {token}, b")).data();
+
+    assert_eq!(count(&data, "a (hidden), b"), PLACES - 2, "{data}");
+    assert_eq!(count(&data, &token), 2, "{data}");
+    let place = &data["lost_in_merge"]["files"][0]["places"][0];
+    assert_eq!(count(place, &token), 2, "{data}");
+}
+
+/// Many editors write a sign like this, and nobody sees it on the page.
+#[test]
+fn a_backslash_of_markdown_hides_no_login() {
+    let text = format!("Never \\@log {}.", token().replace('_', "\\_"));
+    let data = Case::with_thread(thread(vec![remark("r", &text)])).data();
+    assert_eq!(data["comments"][0]["text"], "Never \\@log (hidden).");
+}
+
+/// Nobody can tell where a key without its last line ends.
+#[test]
+fn an_order_says_that_words_were_hidden_with_a_key() {
+    let key = format!(
+        "The check for {} is wrong.\nIt also forgets yen.",
+        key_edge("BEGIN")
+    );
+    for (text, lacks_words) in [(key, true), (token(), false)] {
+        let of_comment = Case::with_thread(thread(vec![remark("r", &text)]));
+        let of_criterion = Case {
+            criteria: vec![text.clone()],
+            ..Case::with_findings(vec![AiFinding {
+                criterion: Some(CriterionId::of(&text)),
+                ..finding("f", "Logs it")
+            }])
+        };
+        let of_log = Case::with_job(job(9, log_of(vec![text.clone(), ERROR.into()])));
+        // The part about a job says itself what its log lacks.
+        for (case, lacks_words) in [
+            (of_comment, lacks_words),
+            (of_criterion, lacks_words),
+            (of_log, false),
+        ] {
+            let order = case.order();
+            let gaps = Gaps {
+                has_hidden: true,
+                lacks_words,
+            };
+            assert_eq!(order.gaps, gaps, "{:?}", order.data);
+        }
+    }
+    let beside = Case {
+        criteria: vec!["Visa".into(), format!("{} and yen", key_edge("BEGIN"))],
+        ..Case::with_findings(vec![AiFinding {
+            criterion: Some(CriterionId::of("Visa")),
+            ..finding("f", "Logs it")
+        }])
+    };
+    assert_eq!(beside.order().gaps, Gaps::default(), "of another criterion");
+    let order = with_everywhere("a (hidden), b").order();
+    assert_eq!(order.gaps, Gaps::default(), "somebody wrote it");
+}
+
+/// The finding names only one of the criteria, which says nothing about a key by itself.
+#[test]
+fn a_key_over_several_criteria_is_hidden() {
+    let criteria = [
+        "Visa works".into(),
+        key_edge("BEGIN"),
+        "MIIa".into(),
+        key_edge("END"),
+    ];
+    let of_finding = |criterion: &str| {
+        let finding = AiFinding {
+            criterion: Some(CriterionId::of(criterion)),
+            ..finding("f", "Logs the card number.")
+        };
+        let case = Case {
+            criteria: criteria.to_vec(),
+            ..Case::with_findings(vec![finding])
+        };
+        case.data()["comments"][0]["criterion"].clone()
+    };
+    assert_eq!(of_finding("Visa works"), "Visa works");
+    assert_eq!(of_finding("MIIa"), "(hidden)");
+}
+
+#[test]
+fn no_half_of_a_login_is_left_where_a_text_is_cut() {
+    let token = token();
+    for before in [360, 380, 395] {
+        let line = format!("{} {token}", "x".repeat(before));
+        let data = Case::with_job(job(9, log_of(vec![line]))).data();
+        assert_eq!(count(&data, "ghp"), 0, "{before}");
+    }
+    for before in [3_960, 3_980, 3_995] {
+        let text = format!("{} {token}", "x".repeat(before));
+        let data = Case::with_thread(thread(vec![remark("r", &text)])).data();
+        assert_eq!(count(&data, "ghp"), 0, "{before}");
+    }
+}
+
+/// Each line of a log is looked at by itself, and a key has many.
+#[test]
+fn a_key_over_several_lines_of_a_log_is_hidden() {
+    let lines = |end: &str| {
+        let texts = ["Start", &key_edge("BEGIN"), "MIIa", "MIIb", end, ERROR];
+        let log = log_of(texts.map(String::from).to_vec());
+        Case::with_job(job(9, log)).data()["failed_checks"][0]["jobs"][0].clone()
+    };
+
+    let whole = lines(&key_edge("END"));
+
+    let text = format!("Start\n(hidden)\n(hidden)\n(hidden)\n(hidden)\n{ERROR}");
+    assert_eq!(whole["log"][0]["text"], text);
+    assert_eq!(whole.get("missing"), None);
+
+    // Nobody can tell where it ends.
+    let open = lines("MIIc");
+
+    assert_eq!(count(&open, "MII"), 0, "{open}");
+    let what = "Words that stood beside a secret are hidden with it";
+    assert_eq!(open["missing"], json!([what]));
 }
 
 #[test]

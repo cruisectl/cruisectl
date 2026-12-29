@@ -41,9 +41,9 @@ expression: ui.text()
    What would be gone is kept first, and the Agent tab shows it afterwards.
    Files that Git ignores, or that look like a key, stay as they are.
 
- ❯ No                                                                         n
-   Yes                                                                        y
+ ❯ Not now                                                                    n
+   Undo the merge                                                             y
 
- Up Down Move   Enter Choose   Esc No
+ Up Down Move   Enter Choose   Esc Not now
 
                                                                 synced just now
