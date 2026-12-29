@@ -167,6 +167,10 @@ pub(super) fn look(at: &Subject, site: &Site) -> Result<Content, PortError> {
         | Subject::PutAside
         | Subject::OnlyAside(_)
         | Subject::HalfMerge(_) => None,
+        Subject::FolderChanges(of) => {
+            let changes = changes::of_folder(*of);
+            changes.map(|changes| Content::FolderChanges(Some(Box::new(changes))))
+        }
         Subject::Repo(repo) => {
             let page = readiness::page_of(repo, site.now);
             page.map(|page| Content::Repo(Box::new(page)))

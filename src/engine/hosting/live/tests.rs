@@ -2,6 +2,7 @@
 
 mod after;
 mod before;
+mod folder_changes;
 mod half_merge;
 mod notifications;
 mod prepared;

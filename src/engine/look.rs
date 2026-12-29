@@ -65,6 +65,11 @@ impl Engine {
                 let folder = self.merge_folder(at).await?;
                 return Ok(Box::new(Content::HalfMerge(folder.map(Box::new))));
             }
+            // The demo makes them up.
+            Subject::FolderChanges(of) if !self.has_made_up_repos() => {
+                let changes = self.folder_changes(*of).await?;
+                return Ok(Box::new(Content::FolderChanges(changes.map(Box::new))));
+            }
             _ => {}
         }
         if let Subject::ToReview { story, repo } = at {

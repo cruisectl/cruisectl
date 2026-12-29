@@ -170,6 +170,12 @@ impl Own {
         (found.saved.program != Program::Shell).then(|| found.saved.clone())
     }
 
+    /// Whether it still runs or not.
+    pub fn saved(&self, id: Uuid) -> Option<SavedSession> {
+        let found = self.0.iter().find(|x| x.saved.id == id)?;
+        Some(found.saved.clone())
+    }
+
     /// An ended session with a conversation that can go on.
     pub fn resumable(&self, id: Uuid) -> Option<SavedSession> {
         let found = self.0.iter().find(|x| x.saved.id == id)?;

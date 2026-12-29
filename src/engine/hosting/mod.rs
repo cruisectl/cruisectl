@@ -4,6 +4,7 @@
 mod answers;
 mod checks;
 mod criteria;
+mod folder_changes;
 mod folders;
 mod half_merge;
 mod live;
@@ -25,7 +26,7 @@ use tokio::time::{MissedTickBehavior, interval, sleep};
 use tokio_util::sync::CancellationToken;
 
 use self::checks::RepoChecks;
-pub(super) use self::folders::{AsideFolders, HalfMerges};
+pub(super) use self::folders::{AsideFolders, ChangedFolders, HalfMerges};
 use self::live::{Live, SaveSetup};
 pub use self::logins::AgentLogins;
 pub(super) use self::real::settings_in;
@@ -69,6 +70,8 @@ pub struct Host {
     aside: Option<Arc<dyn AsideFolders>>,
     /// The merges that wait in work folders. Without it, none ever does.
     merges: Option<Arc<dyn HalfMerges>>,
+    /// What work folders have changed. Without it, there are none.
+    changed: Option<Arc<dyn ChangedFolders>>,
     ending: CancellationToken,
     /// Whether the logins were looked at since the start.
     is_settled: watch::Sender<bool>,
@@ -89,6 +92,7 @@ impl Host {
             save_setup: None,
             aside: None,
             merges: None,
+            changed: None,
             ending: CancellationToken::new(),
             is_settled: watch::Sender::new(false),
         }
@@ -122,6 +126,14 @@ impl Host {
     pub(super) fn with_merges(self, merges: Arc<dyn HalfMerges>) -> Self {
         Self {
             merges: Some(merges),
+            ..self
+        }
+    }
+
+    #[must_use]
+    pub(super) fn with_changed(self, changed: Arc<dyn ChangedFolders>) -> Self {
+        Self {
+            changed: Some(changed),
             ..self
         }
     }

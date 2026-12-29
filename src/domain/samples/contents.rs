@@ -5,6 +5,7 @@ use super::{
     alex, at, demo_material, hints_with_lines, key, known_split, noticed_page, place, pr_id,
     replies_put_away, repo_page, report, settling, sha, spent, to_review, to_team,
 };
+use crate::domain::folder_changes::{FolderChanges, FolderOwner};
 use crate::domain::half_merge::{
     ForgottenMerge, KeptWork, LateInMerge, MergeAt, MergeEnd, MergeEnded, MergeFolder, MergeMark,
     MergeStage, OpenInMerge, UndoneMerge, WaitingMerge,
@@ -58,7 +59,8 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
             kind: AsideKind::WorkFolder | AsideKind::AgentGit | AsideKind::LeftByAgent,
             ..
         })
-        | Subject::HalfMerge(_) => {}
+        | Subject::HalfMerge(_)
+        | Subject::FolderChanges(FolderOwner::Work(_) | FolderOwner::Session(_)) => {}
     }
     match content {
         Content::Changes(_)
@@ -86,7 +88,8 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Content::Repos(_)
         | Content::PutAside(_)
         | Content::OnlyAside(_)
-        | Content::HalfMerge(_) => {}
+        | Content::HalfMerge(_)
+        | Content::FolderChanges(_) => {}
     }
     match body {
         ChangeBody::Rows(_)
@@ -211,6 +214,8 @@ pub fn subjects() -> Vec<Subject> {
         Subject::OnlyAside(aside_id(AsideKind::AgentGit)),
         Subject::OnlyAside(aside_id(AsideKind::LeftByAgent)),
         Subject::HalfMerge(merge_at()),
+        Subject::FolderChanges(FolderOwner::Work(WorkId(Uuid::from_u128(1)))),
+        Subject::FolderChanges(FolderOwner::Session(Uuid::from_u128(2))),
     ]
 }
 
@@ -273,7 +278,18 @@ pub fn contents() -> Vec<Content> {
     .chain([Content::PutAside(aside_list())])
     .chain([true, false].map(|has_files| Content::OnlyAside(Box::new(only_aside(has_files)))))
     .chain(merge_folders())
+    .chain([None, Some(Box::new(folder_changes()))].map(Content::FolderChanges))
     .collect()
+}
+
+pub fn folder_changes() -> FolderChanges {
+    FolderChanges {
+        repo: REPO.into(),
+        branch: "feat/card".into(),
+        from: sha(),
+        changes: changes(),
+        left_out: one_name(".env"),
+    }
 }
 
 pub fn merge_at() -> MergeAt {

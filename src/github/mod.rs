@@ -60,6 +60,7 @@ pub(crate) mod tests;
 
 pub use answer::{Denied, GitHubAnswer, Missing};
 pub use budget::{Api, Pace};
+pub(crate) use changes::RowRoom;
 pub use client::{Answer, Client, Fresh};
 pub use cloud::GitHubCloud;
 pub use error::Failed;
