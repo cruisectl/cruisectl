@@ -2,7 +2,7 @@
 source: tests/ui/issues.rs
 expression: ui.text()
 ---
- My work 5  Board [Backlog] Pipelines  Agents  Log                           Sprint 42, 4 days left
+ Backlog / shop/pay#142  Retry failed webhooks                             In Progress   5 need you
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  ┌ Edit shop/pay#142 ─────────────────────────────────────────────────────────────────────────────┐
  │ ❯Title*           Retry failed webhooks                                                        │
