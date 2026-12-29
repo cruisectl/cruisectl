@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::domain::{Action, StoryPage, Typing};
+use crate::engine::github_account::issues::tests::list_with;
 use crate::protocol::ActionOutcome;
 
 const LOST: &str = "GitHub's answer got lost";
@@ -154,10 +155,13 @@ fn typing(page: &StoryPage) -> Typing {
 }
 
 fn answer(profile: &Profile, issue: &Arc<Mutex<Issue>>) {
-    let (looked, changed) = (issue.clone(), issue.clone());
+    let (listed, looked, changed) = (issue.clone(), issue.clone(), issue.clone());
     let nobody = || json!({"totalCount": 0, "nodes": []});
     profile.both.world.fake.edit(|data| {
         *data = std::mem::take(data)
+            .answers("Issues", move |asked| {
+                list_with(asked, &listed.lock().expect("lock").title)
+            })
             .answers("IssueForm", |_| {
                 Reply::graph(
                     &json!({"repository": {
@@ -241,6 +245,8 @@ async fn an_issue_is_edited_and_the_change_taken_back() {
     let answer = w.send(&page).await;
     assert_eq!(answer, StoryAnswer::Done("Saved shop/pay#1.".into()));
     assert_eq!(w.title(), "Round all totals");
+    // Also after the board was read again.
+    w.engine.sync().await;
     let now = w.engine.subscribe().borrow().clone();
     assert_eq!(now.stories[0].title, "Round all totals");
 
