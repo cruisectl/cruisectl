@@ -885,15 +885,13 @@ async fn only_the_open_step_changes_the_list() {
     stage.until_step(id, Step::Plan).await;
     let work = stage.work(id);
     let open = work.step.as_ref().expect("a step").id;
-    let beside = Beside::default();
-    let saved = SavedWork { work, beside };
     for (step, counts) in [(open, true), (Uuid::nil(), false)] {
         let event = Event::Ended {
             step,
             end: StepEnd::Done(Yield::Plan("First the form".into())),
             spent: Spent::default(),
         };
-        let settled = settled(&*stage.book, &saved, &event, None).await;
+        let settled = settled(&*stage.book, &work, &event, None).await;
         assert_eq!(settled.expect("a list").is_some(), counts);
     }
 }
@@ -1004,11 +1002,14 @@ async fn checks_that_nobody_can_read_are_named_even_if_no_agent_may_begin() {
             ..note(&stage, id).expect("a list")
         };
         save(&stage, id, kept);
+        let jobs = team.jobs().len() + team.judge_jobs().len();
 
         stage.wish(id, Wish::Go).await;
         let is_unread =
             |state: &WorkState| state.saved.work.hold == Some(Hold::Needs(Need::ChecksUnread));
         stage.until(id, "unread", is_unread).await;
+        let after = team.jobs().len() + team.judge_jobs().len();
+        assert_eq!(after, jobs, "{step:?}");
     }
 }
 
