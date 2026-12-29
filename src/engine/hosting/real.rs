@@ -14,7 +14,7 @@ use crate::agent::Runner;
 use crate::config::edit::{allow_agent, save_setup};
 use crate::config::{Config, explain};
 use crate::engine::Engine;
-use crate::engine::works::{Clock, FolderHands, Outside, RealClock, ReasonTurn, Words};
+use crate::engine::works::{Clock, FolderHands, Outside, Pictures, RealClock, ReasonTurn, Words};
 use crate::paths::Paths;
 use crate::ports::FewHands;
 use crate::secrets::Hidden;

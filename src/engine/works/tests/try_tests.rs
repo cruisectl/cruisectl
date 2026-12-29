@@ -1,5 +1,8 @@
 //! Trying the app: what the agent gets, and what follows from its answer.
 
+use std::fs;
+use std::path::Path;
+
 use serde_json::{Value, json};
 
 use super::super::evidence::tests::png;
@@ -493,7 +496,7 @@ fn kept_pictures(stage: &Stage, id: WorkId) -> usize {
         .path()
         .join("trials")
         .join(id.0.to_string());
-    std::fs::read_dir(folder).into_iter().flatten().count()
+    fs::read_dir(folder).into_iter().flatten().count()
 }
 
 #[tokio::test(start_paused = true)]
@@ -516,7 +519,7 @@ async fn the_writer_can_read_them_and_change_nothing() {
     let shown = fix.data["comments"][0]["picture"].as_str().expect("a path");
     assert!(!Path::new(shown).starts_with(&folder), "{shown}");
     for path in [Path::new(shown), &folder.join(kept)] {
-        assert_eq!(std::fs::read(path).expect("a picture"), png());
+        assert_eq!(fs::read(path).expect("a picture"), png());
     }
 }
 
