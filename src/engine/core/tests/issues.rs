@@ -931,6 +931,8 @@ async fn without_a_login_github_has_not_said_whose_issues_these_are() {
 struct Issuelike {
     fake: Arc<Fake>,
     is_closed: AtomicBool,
+    /// How long a fetch takes to read the issues, and then to answer.
+    pace: Mutex<[Duration; 2]>,
 }
 
 impl Issuelike {
@@ -942,13 +944,17 @@ impl Issuelike {
 #[async_trait]
 impl Jira for Issuelike {
     async fn fetch(&self, ask: &Ask) -> Result<Fetched, PortError> {
+        let [to_read, to_answer] = *self.pace.lock().expect("lock");
+        sleep(to_read).await;
+        let is_closed = self.is_closed();
         let mut fetched = self.fake.fetch(ask).await?;
         for story in fetched.data.iter_mut().flat_map(|data| &mut data.stories) {
             story.on_github = Some(Box::new(IssueParts {
-                is_closed: self.is_closed(),
+                is_closed,
                 ..IssueParts::default()
             }));
         }
+        sleep(to_answer).await;
         Ok(fetched)
     }
 
@@ -981,6 +987,7 @@ async fn issuelike(is_closed: bool) -> (Setup, Arc<Issuelike>) {
     let issues = Arc::new(Issuelike {
         fake: t.fake.clone(),
         is_closed: AtomicBool::new(is_closed),
+        pace: Mutex::default(),
     });
     let ports = Ports {
         jira: issues.clone(),
@@ -1043,6 +1050,44 @@ async fn an_open_issue_is_moved_and_put_back_as_before() {
     assert_eq!(moved, done("Moved PAY-142 to Done."));
     assert_eq!(undone, done("Undone: moved PAY-142 to In Progress."));
     assert!(!is_shown_closed(&t, "PAY-142"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_sync_from_before_a_move_does_not_say_what_the_issue_was() {
+    let moves = [
+        ("PAY-130", "To Do", false),
+        ("PAY-155", "In Progress", true),
+    ];
+    for (name, column, is_closed) in moves {
+        let (t, issues) = issuelike(!is_closed).await;
+        *issues.pace.lock().expect("lock") = [Duration::ZERO, Duration::from_secs(1)];
+        let sync = t.start_sync().await;
+        issues.is_closed.store(is_closed, Ordering::Relaxed);
+        t.act(move_to(name, column)).await;
+        assert!(!sync.is_finished(), "the move came first");
+        assert_eq!(is_shown_closed(&t, name), is_closed, "{name} at once");
+
+        sync.await.expect("synced");
+
+        assert_eq!(t.column(name), column);
+        assert_eq!(is_shown_closed(&t, name), is_closed, "{name}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_sync_that_saw_the_move_knows_better_whether_the_issue_is_closed() {
+    let (t, issues) = issuelike(true).await;
+    *issues.pace.lock().expect("lock") = [Duration::from_secs(1), Duration::ZERO];
+    let sync = t.start_sync().await;
+    t.act(move_to("PAY-130", "To Do")).await;
+    assert!(is_shown_closed(&t, "PAY-130"));
+    // A colleague opens it again before the sync reads it.
+    issues.is_closed.store(false, Ordering::Relaxed);
+    assert!(!sync.is_finished(), "the move came first");
+
+    sync.await.expect("synced");
+
+    assert!(!is_shown_closed(&t, "PAY-130"));
 }
 
 /// The engine reaches GitHub through the accounts, which have to pass the answer on.

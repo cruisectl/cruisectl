@@ -80,10 +80,6 @@ impl State {
                     if moved.is_closed {
                         change.closed.push(key.clone());
                     }
-                    let story = self.board.stories.iter_mut().find(|x| x.key == *key);
-                    if let Some(issue) = story.and_then(|story| story.on_github.as_mut()) {
-                        issue.is_closed = moved.is_closed;
-                    }
                 }
                 change.pick(&moved.status);
             }

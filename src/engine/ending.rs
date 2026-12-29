@@ -5,7 +5,7 @@ use std::mem;
 use uuid::Uuid;
 
 use super::answer::follow;
-use super::board::{Step, Target, find};
+use super::board::{Step, TakenStep, Target, find};
 use super::call::Call;
 use super::change::{Change, Progress};
 use super::failure::Failure;
@@ -92,14 +92,16 @@ impl State {
             && let Some(step) = change.steps.pop_front()
         {
             change.done.push(step.clone());
+            let is_closed = step.keys().iter().any(|key| change.closed.contains(key));
             self.goes_on(id);
             if synced && !self.is_unread(&step) {
                 return;
             }
+            let taken = TakenStep { step, is_closed };
             // A sync may have brought newer data while Jira was answering.
-            step.apply_again(&mut self.board.stories);
-            if matches!(step, Step::Move { .. }) {
-                self.settled.push(step);
+            taken.apply_again(&mut self.board.stories);
+            if matches!(taken.step, Step::Move { .. }) {
+                self.settled.push(taken);
             }
             self.save_board();
         }
