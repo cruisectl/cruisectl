@@ -354,9 +354,9 @@ fn a_key_that_starts_another_sequence_is_refused() {
         problems(&[("comment", &["g"])]),
         [
             r#""g" (comment) is also the start of "gg" (top)."#,
-            r#""g" (comment) is also the start of "gn" (next_need)."#,
-            r#""g" (comment) is also the start of "gw" (go_to_work)."#,
-            r#""g" (comment) is also the start of 8 other keys."#,
+            r#""g" (comment) is also the start of "gt" (next_tab)."#,
+            r#""g" (comment) is also the start of "gT" (previous_tab)."#,
+            r#""g" (comment) is also the start of 10 other keys."#,
         ]
     );
     assert_eq!(

@@ -17,6 +17,8 @@ use crate::ui::theme::Theme;
 
 const MOST_COLUMNS: usize = 3;
 const GAP: usize = 3;
+/// Wider keys stand in a row of their own, or else two columns wouldn't fit into 80.
+const WIDEST_KEYS: usize = 14;
 
 /// A heading with its keys or commands.
 struct Group {
@@ -143,14 +145,11 @@ fn groups(keymap: &KeyMap, board: BoardKind, service: StoryService) -> Vec<Group
         let Some(what) = entry.and_then(Entry::key_text) else {
             continue;
         };
-        let row = key_row(binding, what);
+        let rows = key_rows(binding, what);
         let name = binding.action.group;
         match groups.iter_mut().find(|group| group.name == name) {
-            Some(group) => group.rows.push(row),
-            None => groups.push(Group {
-                name,
-                rows: vec![row],
-            }),
+            Some(group) => group.rows.extend(rows),
+            None => groups.push(Group { name, rows }),
         }
     }
     groups
@@ -167,17 +166,28 @@ fn command_row(entry: &Entry, service: StoryService) -> Option<Row> {
     })
 }
 
-fn key_row(binding: &Binding, what: &str) -> Row {
-    let keys: Vec<_> = binding.keys.iter().map(|keys| display(keys)).collect();
-    Row {
-        keys: if keys.is_empty() {
-            "no key".to_string()
-        } else {
-            keys.join(", ")
-        },
+/// Mostly one. Each has as many of the keys as there is room for.
+fn key_rows(binding: &Binding, what: &str) -> Vec<Row> {
+    let mut rows: Vec<String> = Vec::new();
+    for keys in &binding.keys {
+        let keys = display(keys);
+        match rows.last_mut() {
+            Some(row) if width(row) + 2 + width(&keys) <= WIDEST_KEYS => {
+                row.push_str(", ");
+                row.push_str(&keys);
+            }
+            _ => rows.push(keys),
+        }
+    }
+    if rows.is_empty() {
+        rows.push("no key".into());
+    }
+    let row = |keys| Row {
+        keys,
         what: what.to_string(),
         target: Target::Cmd(binding.action.cmd),
-    }
+    };
+    rows.into_iter().map(row).collect()
 }
 
 /// Groups below each other.
@@ -275,6 +285,18 @@ mod tests {
         for row in groups.iter().flat_map(|group| &group.rows) {
             assert!(row.what.matches("GitHub").count() < 2, "{}", row.what);
         }
+    }
+
+    /// In the smallest window, one of them would else have nearly everything.
+    #[test]
+    fn two_columns_are_about_equally_high() {
+        let groups = groups(&KeyMap::default(), BoardKind::Sprints, StoryService::Jira);
+        let columns = arrange(&groups, 78);
+        let heights: Vec<_> = columns
+            .iter()
+            .map(|x| x.lines(Theme::default()).len())
+            .collect();
+        assert!(heights[0].abs_diff(heights[1]) < 40, "{heights:?}");
     }
 
     #[test]
