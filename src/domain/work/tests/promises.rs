@@ -199,13 +199,19 @@ fn assert_clean(before: &Work, event: &Event, after: &Work) {
     assert_eq!(facts.disputes, [], "the agent has settled it alone");
     assert!(!facts.wants_review, "nobody has seen what was rejected");
     assert_eq!(facts.weakened, []);
+    if let Some(trial) = &facts.trial {
+        assert_eq!(after.tried, after.pushed, "nobody has tried this commit");
+        assert_eq!(trial.findings, Some(Vec::new()), "the app has a fault");
+        assert!(!trial.wants_another, "nobody has seen what was rejected");
+    }
 }
 
-/// Steps of an agent since the user had a say, and the reviews of them.
+/// Steps of an agent since the user had a say, and the reviews and the trials of them.
 #[derive(Default)]
 pub struct Tally {
     agents: usize,
     reviews: usize,
+    trials: usize,
 }
 
 impl Tally {
@@ -226,6 +232,9 @@ impl Tally {
             let is_review = |open: &StepRecord| open.step == Step::Review;
             self.reviews += usize::from(before.step.as_ref().is_some_and(is_review));
         }
+        let trials = (before.counts.trials..next.work.counts.trials).len();
+        self.trials += trials;
+        assert!(self.trials <= 3, "trials without end: {before:?}");
         if let Some(Order::Do(record)) = &next.order {
             self.agents += usize::from(record.step.needs_agent());
         }

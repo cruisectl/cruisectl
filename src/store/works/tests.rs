@@ -100,6 +100,7 @@ fn full() -> Work {
             is_red: false,
             merges: 1,
             reviews: 1,
+            trials: 0,
             is_merged: true,
             is_retitled: false,
             lost: 0,

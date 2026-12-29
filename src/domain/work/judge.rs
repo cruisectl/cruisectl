@@ -33,6 +33,8 @@ pub enum Verdict {
     Fix(Vec<Open>),
     /// The other points that are open, in case that an agent has to help.
     MergeMain(Vec<Open>),
+    /// Nobody has tried the app of this commit, or it has to be tried once more.
+    Try,
     Clean,
     Ask(Need),
 }

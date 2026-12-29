@@ -117,6 +117,10 @@ pub(super) fn learn(work: Work, record: &StepRecord, result: &Yield) -> Option<W
             has_new_words: false,
             ..work
         },
+        (Step::Try, Yield::Tried) => Work {
+            tried: record.before.head.clone(),
+            ..work
+        },
         // The commit is the same, but what the reviewer has read isn't there any more.
         (Step::Describe, Yield::Nothing | Yield::Noted(_)) if work.has_new_words => Work {
             reviewed: None,
@@ -170,6 +174,7 @@ pub(super) fn learn(work: Work, record: &StepRecord, result: &Yield) -> Option<W
         | (Step::Commit, Yield::Lacks { .. })
         | (Step::Inspect, Yield::Inspected(_))
         | (Step::MergeMain, Yield::MergedMain(_))
+        | (Step::Try, Yield::NothingToTry)
         | (Step::Describe | Step::Retitle, Yield::Nothing | Yield::Noted(_)) => work,
         _ => return None,
     };

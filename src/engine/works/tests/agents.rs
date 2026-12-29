@@ -379,6 +379,7 @@ impl Truth {
         let pr = self.prs.iter().rfind(|pr| pr.branch == work.branch);
         let title = pr.map(|pr| pr.title.clone()).unwrap_or_default();
         Facts {
+            trial: None,
             findings: (work.reviewed.as_ref() == Some(&evidence.head)).then(Vec::new),
             copilot: self.copilot_review(pr, &evidence.head),
             evidence,

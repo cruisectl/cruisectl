@@ -73,6 +73,7 @@ mod subject;
 pub mod tidy_up;
 mod to_review;
 mod to_team;
+pub mod trial;
 mod unsaved;
 mod waiting;
 pub mod work;

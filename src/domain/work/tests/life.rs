@@ -55,9 +55,13 @@ impl Life {
                 ..checking(new)
             }
         };
+        let world = World {
+            has_app: random.bool(),
+            ..World::of(&work)
+        };
         Self {
             random,
-            world: World::of(&work),
+            world,
             rules,
             work,
             order: None,

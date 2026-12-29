@@ -52,8 +52,10 @@
 //!   If a new version makes it in another way, every folder looks changed.
 //! - `Readiness`, `Plan`, `Agree`, `Reply` and `Review` only read.
 //! - A review reads `before.head`, which is the pushed commit.
+//! - `Try` works in a copy of `before.head`, the pushed commit, and nothing of it gets into the
+//!   work folder.
 //! - The facts are from after the last push, and `findings` is `None` until our
-//!   review of exactly that commit has been read.
+//!   review of exactly that commit has been read. The same is true of the findings of a trial.
 
 mod accidents;
 mod agree;
@@ -88,6 +90,7 @@ mod tests;
 mod text;
 mod tidying;
 mod title;
+mod trying;
 mod turn;
 mod user;
 mod view;
@@ -134,7 +137,7 @@ pub use readiness::CheckWord;
 pub use recover::{after_restart, inspect_anew};
 pub use rules::{
     CHECK_SHARE, FACTS_EVERY, LoopLimits, LoopRules, MERGES, RED_TESTS, RERUNS, REVIEWS, ROUNDS,
-    TRIES,
+    TRIALS, TRIES,
 };
 pub use settle::{
     Answerer, AskedChange, AskedLoss, AskedPoint, Dispute, Echo, LossNow, PersonsAnswer,
@@ -148,6 +151,7 @@ pub use step::{
 
 pub use tidying::{TakeLess, Tidying};
 pub use title::refusing_title;
+pub use trying::TrialFacts;
 pub use view::{HandOver, RunNotes, UserWish, WorkRequest, WorkView};
 pub use whole::in_few_words;
 
