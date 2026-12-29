@@ -15,14 +15,14 @@ pub(super) const SIGN: &[u8] = b"\x89PNG\r\n\x1a\n";
 
 /// The same picture without anything else that its file has. `None` if it is no PNG.
 ///
-/// Hints for colours are left out like texts and dates, and so is a palette that nothing needs.
+/// Hints for colors are left out like texts and dates, and so is a palette that nothing needs.
 pub(super) fn plain(file: &[u8]) -> Option<Vec<u8>> {
     let mut parts = Parts(file.strip_prefix(SIGN)?);
     let mut plain = SIGN.to_vec();
     let first = parts.next()?;
     let header = Header::read(&first)?;
     first.add_to(&mut plain)?;
-    let (mut colours, mut has_clear) = (None, false);
+    let (mut colors, mut has_clear) = (None, false);
     let mut pixels = Pixels::of(&header)?;
     let mut is_after_pixels = false;
     loop {
@@ -30,7 +30,7 @@ pub(super) fn plain(file: &[u8]) -> Option<Vec<u8>> {
         match part.kind {
             b"IDAT" => {
                 // All of them stand together.
-                if is_after_pixels || header.has_palette() && colours.is_none() {
+                if is_after_pixels || header.has_palette() && colors.is_none() {
                     return None;
                 }
                 pixels.unpack(part.data)?;
@@ -38,16 +38,16 @@ pub(super) fn plain(file: &[u8]) -> Option<Vec<u8>> {
                 continue;
             }
             b"PLTE" => {
-                if pixels.has_begun || colours.is_some() || has_clear {
+                if pixels.has_begun || colors.is_some() || has_clear {
                     return None;
                 }
-                colours = Some(header.colours_in(part.data)?);
+                colors = Some(header.colors_in(part.data)?);
                 if header.has_palette() {
                     part.add_to(&mut plain)?;
                 }
             }
             b"tRNS" => {
-                if pixels.has_begun || has_clear || !header.can_be_clear(part.data, colours) {
+                if pixels.has_begun || has_clear || !header.can_be_clear(part.data, colors) {
                     return None;
                 }
                 has_clear = true;
@@ -108,7 +108,7 @@ struct Header {
     height: u64,
     /// In bits, of each value.
     depth: u8,
-    colour: u8,
+    color: u8,
     is_interlaced: bool,
 }
 
@@ -122,10 +122,10 @@ impl Header {
         let sides = [*width, *height].map(u32::from_be_bytes);
         let [width, height] = sides.map(u64::from);
         // The two zeros are the only ways to pack and to filter that there are.
-        let &[depth, colour, 0, 0, interlaced @ (0 | 1)] = rest else {
+        let &[depth, color, 0, 0, interlaced @ (0 | 1)] = rest else {
             return None;
         };
-        let has_depth = match colour {
+        let has_depth = match color {
             0 => matches!(depth, 1 | 2 | 4 | 8 | 16),
             3 => matches!(depth, 1 | 2 | 4 | 8),
             2 | 4 | 6 => matches!(depth, 8 | 16),
@@ -136,41 +136,41 @@ impl Header {
             width,
             height,
             depth,
-            colour,
+            color,
             is_interlaced: interlaced == 1,
         })
     }
 
     fn has_palette(&self) -> bool {
-        self.colour == 3
+        self.color == 3
     }
 
     /// How many a palette has.
-    fn colours_in(&self, palette: &[u8]) -> Option<usize> {
+    fn colors_in(&self, palette: &[u8]) -> Option<usize> {
         let count = palette.len() / 3;
         let most = if self.has_palette() {
             1 << self.depth
         } else {
             256
         };
-        let may_have = !matches!(self.colour, 0 | 4);
+        let may_have = !matches!(self.color, 0 | 4);
         let is_whole = palette.len().is_multiple_of(3) && (1..=most).contains(&count);
         (may_have && is_whole).then_some(count)
     }
 
     /// Whether this can say what one can see through.
-    fn can_be_clear(&self, data: &[u8], colours: Option<usize>) -> bool {
-        match self.colour {
+    fn can_be_clear(&self, data: &[u8], colors: Option<usize>) -> bool {
+        match self.color {
             0 => data.len() == 2,
             2 => data.len() == 6,
-            3 => colours.is_some_and(|count| (1..=count).contains(&data.len())),
+            3 => colors.is_some_and(|count| (1..=count).contains(&data.len())),
             _ => false,
         }
     }
 
     /// The sizes of the pictures in it, one after the other, as bytes in a row and rows.
     fn passes(&self) -> Vec<[u64; 2]> {
-        let values = match self.colour {
+        let values = match self.color {
             2 => 3,
             4 => 2,
             6 => 4,

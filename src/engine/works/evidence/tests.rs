@@ -273,7 +273,7 @@ fn a_picture_has_exactly_the_pixels_that_it_names() {
         assert!(!of(header(sides, more), bytes + 1), "{sides:?} {more:?}");
         assert!(!of(header(sides, more), bytes - 1), "{sides:?} {more:?}");
     }
-    // No kind of colour, no such depth for it, and no way to pack, filter or refine.
+    // No kind of color, no such depth for it, and no way to pack, filter or refine.
     for more in [
         [8, 1, 0, 0, 0],
         [4, 2, 0, 0, 0],
@@ -299,33 +299,33 @@ fn the_pixels_can_come_in_several_parts() {
 }
 
 #[test]
-fn a_palette_has_only_colours_that_a_pixel_can_have() {
+fn a_palette_has_only_colors_that_a_pixel_can_have() {
     let of = |more: [u8; 5], parts: &[Vec<u8>]| {
         let pixels = part(*b"IDAT", &packed(if more[1] == 2 { 4 } else { 2 }));
         let all = [&[header([1, 1], more)], parts, &[pixels, end()]].concat();
         plain(&with_parts(&all)).map(|picture| picture == with_parts(&all))
     };
-    let colours = |count: usize| part(*b"PLTE", &vec![7; count * 3]);
+    let colors = |count: usize| part(*b"PLTE", &vec![7; count * 3]);
     let clear = |count: usize| part(*b"tRNS", &vec![7; count]);
     let two = [1, 3, 0, 0, 0];
-    assert_eq!(of(two, &[colours(2)]), Some(true));
-    assert_eq!(of(two, &[colours(2), clear(2)]), Some(true));
-    // A hint for screens that have few colours, which is left out.
-    assert_eq!(of([8, 2, 0, 0, 0], &[colours(200)]), Some(false));
+    assert_eq!(of(two, &[colors(2)]), Some(true));
+    assert_eq!(of(two, &[colors(2), clear(2)]), Some(true));
+    // A hint for screens that have few colors, which is left out.
+    assert_eq!(of([8, 2, 0, 0, 0], &[colors(200)]), Some(false));
     assert_eq!(of([8, 2, 0, 0, 0], &[clear(6)]), Some(true));
     assert_eq!(of([8, 0, 0, 0, 0], &[clear(2)]), Some(true));
     for (more, parts) in [
         (two, vec![]),
-        (two, vec![colours(3)]),
+        (two, vec![colors(3)]),
         (two, vec![part(*b"PLTE", &[7; 4])]),
         (two, vec![part(*b"PLTE", &[])]),
-        (two, vec![colours(1), colours(1)]),
-        (two, vec![clear(1), colours(2)]),
-        (two, vec![colours(2), clear(3)]),
-        (two, vec![colours(2), clear(1), clear(1)]),
-        ([8, 0, 0, 0, 0], vec![colours(2)]),
+        (two, vec![colors(1), colors(1)]),
+        (two, vec![clear(1), colors(2)]),
+        (two, vec![colors(2), clear(3)]),
+        (two, vec![colors(2), clear(1), clear(1)]),
+        ([8, 0, 0, 0, 0], vec![colors(2)]),
         ([8, 0, 0, 0, 0], vec![clear(1)]),
-        ([8, 2, 0, 0, 0], vec![colours(257)]),
+        ([8, 2, 0, 0, 0], vec![colors(257)]),
         ([8, 2, 0, 0, 0], vec![clear(2)]),
     ] {
         assert_eq!(of(more, &parts), None, "{more:?} {parts:?}");
