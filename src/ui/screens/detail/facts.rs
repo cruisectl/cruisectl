@@ -40,7 +40,8 @@ impl Facts {
         });
         let known_runs = subject.prs.iter().map(|pr| subject.knows_runs_of(pr));
         let snapshot = subject.snapshot;
-        let is_here = |draft: &&ReviewDraft| subject.prs.iter().any(|pr| pr.id == draft.pr);
+        let is_here =
+            |draft: &&ReviewDraft| subject.prs.iter().any(|pr| Some(&pr.id) == draft.pr());
         Self {
             story: subject.story.cloned(),
             prs: copies(&subject.prs),
