@@ -126,6 +126,10 @@ pub struct Plan {
     pub bad_requests: Vec<PortError>,
     /// Our own code panics before a commit of this work, and when it reads its facts.
     pub mistake: Option<WorkId>,
+    /// One more test that passes.
+    pub test_name: Option<String>,
+    /// How the tests are started, if not as usual.
+    pub test_command: Option<String>,
     /// Our own code panics when it reads what an agent of this work said.
     pub misreads: Option<WorkId>,
     /// Our own code panics when it is asked for the program of an agent.

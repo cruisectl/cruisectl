@@ -3,10 +3,7 @@
 use uuid::Uuid;
 
 use super::ai::Request;
-use super::{
-    App, Asked, Dialog, Engine, Form, NOT_HERE, Rest, UNKNOWN, What, Writing, Yes, edit,
-    where_it_is,
-};
+use super::{App, Asked, Dialog, Engine, Form, NOT_HERE, Rest, UNKNOWN, What, Writing, Yes, edit};
 use crate::domain::{Notice, StoryAnswer, StoryKey, StoryPage};
 use crate::ui::app::dialogs::NOT_FOR_THIS_ACCOUNT;
 use crate::ui::app::questions::{Question, ToShow};
@@ -72,6 +69,7 @@ impl App {
                 | StoryAnswer::Improved { .. }
                 | StoryAnswer::Ideas(_)
                 | StoryAnswer::Told(_)
+                | StoryAnswer::Slides(_)
                 | StoryAnswer::AiEnded(_)),
                 _,
             ) => self.on_ai_answer(ai, answer),
@@ -220,7 +218,8 @@ impl App {
                     form.with_page(page, snapshot.as_ref())
                 }
                 None => {
-                    writing.first_kind = Some(page.input.kind.clone());
+                    let input = &page.input;
+                    writing.first_place = Some((input.project.clone(), input.kind.clone()));
                     Form::new(page, snapshot.as_ref())
                 }
             });
@@ -256,7 +255,7 @@ impl App {
             let rest = self.rest_of_draft(asked.account.as_ref(), edits, id);
             let key = edits.map(|key| clean(&key.0));
             let kept = asked.kept.as_deref();
-            let kept = kept.map(|kept| where_it_is(rest, key.as_deref(), kept));
+            let kept = kept.map(|kept| self.where_it_is(rest, key.as_deref(), kept));
             self.say_kept(kept.as_deref(), moved.as_deref(), is_foreign);
             return;
         };
@@ -375,6 +374,7 @@ fn asks_about_story(answer: &StoryAnswer, ai: Option<&Request>) -> bool {
         | StoryAnswer::HasChanged { .. }
         | StoryAnswer::NeedsChecks { .. }
         | StoryAnswer::Told(_)
+        | StoryAnswer::Slides(_)
         | StoryAnswer::Improved { .. } => true,
         StoryAnswer::NeedsAiConsent { .. } => ai.is_some_and(Request::is_about_story),
         _ => false,
