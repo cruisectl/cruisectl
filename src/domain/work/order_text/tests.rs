@@ -16,6 +16,7 @@ use crate::domain::proof::CriterionId;
 use crate::domain::review::{
     About, Decision, FindingPlace, FindingState, LeftOut, PlaceFound, Reply, Said, Weight,
 };
+use crate::domain::trial::TrialFinding;
 use crate::domain::work::{FindingId, LostPlace, LostWhat};
 use crate::domain::{
     FailedJob, FailedStep, FailedTests, FilePlace, Finding, LineKind, Log, LogLine, Person, Remark,
@@ -428,7 +429,7 @@ fn the_tabs_of_code_stay() {
 }
 
 /// In how many places [`with_everywhere`] puts its text.
-const PLACES: usize = 18;
+const PLACES: usize = 21;
 
 /// Every text that comes from outside.
 fn with_everywhere(text: &str) -> Case {
@@ -452,6 +453,11 @@ fn with_everywhere(text: &str) -> Case {
         job: Some(9),
     };
     let conflict = Open::Conflict(vec![text.into()]);
+    let shown = TrialFinding {
+        steps: vec![said(text)],
+        ..trial_tests::tried(text, text)
+    };
+    let shown_point = Open::Finding(shown.finding.id.clone());
     let lost = lost_tests::change(text, LostWhat::Lines);
     let lost_point = Open::Lost(lost.file.clone());
     let place = LostPlace {
@@ -465,6 +471,7 @@ fn with_everywhere(text: &str) -> Case {
             check,
             remark_point("r"),
             finding_point("f"),
+            shown_point,
             conflict,
             lost_point,
         ],
@@ -473,6 +480,7 @@ fn with_everywhere(text: &str) -> Case {
         pages: Vec::new(),
         talk: Some(talk(vec![thread])),
         review: Some(review(vec![finding])),
+        trial: Some(trial_tests::trial(shown)),
         wanted: Vec::new(),
         criteria: vec![text.into()],
         lost: LostInMerge {

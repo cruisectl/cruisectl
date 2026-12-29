@@ -319,3 +319,91 @@ async fn what_somebody_changed_meanwhile_is_kept() {
     let (_, seen) = trial(&stage, id);
     assert_eq!(seen["changed"], json!(["src/pay.rs"]));
 }
+
+/// The settings hold the limit, so trying for as long again would end in the same way.
+#[tokio::test(start_paused = true)]
+async fn nothing_runs_after_the_limit() {
+    let turns = [finds_nothing(), Turn::ends(StepEnd::Limit(LimitKind::Time))];
+    let (stage, id) = office(with_app(AppPlan::Starts), turns).await;
+    let hold = stage.until_held(id).await;
+    let Hold::Needs(Need::StepFailed { why, .. }) = hold else {
+        panic!("{hold:?}");
+    };
+    assert!(why.contains("\"try_minutes\""), "{why}");
+
+    let [job] = &trials(&stage)[..] else {
+        panic!("one trial");
+    };
+    // What the setup and the start of the app have left of it.
+    assert_eq!(job.limits.time, Duration::from_mins(15));
+    assert!(job.limits.quiet <= job.limits.time);
+    assert_eq!(job.data["app"]["minutes"], 15);
+    assert_eq!(stage.world.truth().places, 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn nothing_runs_after_a_stop() {
+    let (stage, id) = office(with_app(AppPlan::Starts), [finds_nothing(), all_works()]).await;
+    stage.until_step(id, Step::Try).await;
+    stage.wish(id, Wish::Pause).await;
+    stage.until(id, "quiet", |state| !state.is_busy).await;
+    sleep(Duration::from_secs(600)).await;
+
+    assert_eq!(stage.world.truth().places, 0);
+    assert!(trials(&stage).len() <= 1);
+    assert_ne!(stage.work(id).phase, Phase::Clean);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_trial_that_was_cut_off_begins_anew() {
+    let (mut stage, id) = office(with_app(AppPlan::Starts), [finds_nothing(), all_works()]).await;
+    stage.until_step(id, Step::Try).await;
+    stage.restart().await;
+    stage.until_phase(id, Phase::Clean).await;
+    let (trial, _) = trial(&stage, id);
+    assert_eq!(trial.criteria[0].outcome, TrialOutcome::Works);
+}
+
+/// Each has its own copy, and so its own app.
+#[tokio::test(start_paused = true)]
+async fn two_stories_are_tried_at_once() {
+    let first = [
+        Turn::plans(),
+        Turn::plans(),
+        Turn::builds("+a"),
+        Turn::builds("+b"),
+    ];
+    let last = [finds_nothing(), finds_nothing(), all_works(), all_works()];
+    let team = Team::new(first.into_iter().chain(last));
+    *team.has_app.lock().expect("settings") = Ok(true);
+    let stage = Stage::with_team(with_app(AppPlan::Starts), settings(), Some(team));
+    stage.start().await;
+    let mut ids = Vec::new();
+    for number in [1, 2] {
+        ids.push(stage.works.add(new_work(number)).await.expect("add"));
+    }
+    let are_tried = |_: &WorkState| {
+        let states = stage.works.states();
+        let mut steps = states
+            .iter()
+            .filter_map(|state| state.saved.work.step.as_ref());
+        steps.clone().count() == 2 && steps.all(|record| record.step == Step::Try)
+    };
+    stage.until(ids[0], "both tried", are_tried).await;
+    for id in ids {
+        stage.until_phase(id, Phase::Clean).await;
+    }
+    assert_eq!(stage.world.truth().app_starts, 2);
+}
+
+/// Whether there is one depends on the computer, but both have to say the same.
+#[tokio::test(start_paused = true)]
+async fn without_a_browser_it_says_so() {
+    let (stage, id) = office(with_app(AppPlan::Starts), [finds_nothing(), all_works()]).await;
+    stage.until_phase(id, Phase::Clean).await;
+    let job = &trials(&stage)[0];
+    let (_, seen) = trial(&stage, id);
+    let has_browser = !job.data["app"]["browser"].is_null();
+    assert_eq!(seen["has_browser"], has_browser);
+    assert!(job.instructions.contains("without a browser"));
+}

@@ -806,10 +806,12 @@ impl Findings {
     pub fn dispute(self, work: &Work, points: &[Open]) -> Dispute {
         let known = self.all();
         // Our own words in place of a comment must not pass for its words.
-        let known = known.filter(|one| one.words.as_str() != NOT_THERE);
+        let known: Vec<&AiFinding> = known
+            .filter(|one| one.words.as_str() != NOT_THERE)
+            .collect();
         let asked = points.iter().map(|point| {
             let id = id_of(point);
-            let mut known = known.clone();
+            let mut known = known.iter().copied();
             let rejection = work.rejected.iter().find(|old| old.point == *point);
             let question = match point {
                 Open::Remark(remark) => self.questions.get(remark),

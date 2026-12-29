@@ -18,6 +18,7 @@ use super::sent::prepare;
 use super::shelf::Hub;
 use super::test_run;
 use super::tidy_up;
+use super::try_app;
 use crate::agent::{AgentEnd, AgentPlace, Rights, StepJob};
 use crate::clean::clean;
 use crate::domain::numbers::Model;

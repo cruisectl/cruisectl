@@ -7,6 +7,9 @@
 //! The code of the repo runs beside this agent, so the app can show it an order and can look
 //! into its files. All that the agent says is checked like an answer of the app itself.
 
+#[cfg(test)]
+mod tests;
+
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;

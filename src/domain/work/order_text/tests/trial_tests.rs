@@ -1,9 +1,9 @@
 //! What the app has shown when an agent tried it.
 
 use super::*;
-use crate::domain::trial::{TrialFinding, TrialLeftOut};
+use crate::domain::trial::TrialLeftOut;
 
-fn tried(words: &str, output: &str) -> TrialFinding {
+pub fn tried(words: &str, output: &str) -> TrialFinding {
     let finding = AiFinding {
         place: None,
         criterion: Some(CriterionId::of("Visa works")),
@@ -17,16 +17,20 @@ fn tried(words: &str, output: &str) -> TrialFinding {
     }
 }
 
+pub fn trial(one: TrialFinding) -> TrialAnswer {
+    TrialAnswer {
+        commit: head(),
+        criteria: Vec::new(),
+        findings: vec![one],
+        checked: vec![said("The form")],
+        left_out: TrialLeftOut::default(),
+    }
+}
+
 fn case(one: TrialFinding) -> Case {
     Case {
         told: vec![Open::Finding(one.finding.id.clone())],
-        trial: Some(TrialAnswer {
-            commit: head(),
-            criteria: Vec::new(),
-            findings: vec![one],
-            checked: vec![said("The form")],
-            left_out: TrialLeftOut::default(),
-        }),
+        trial: Some(trial(one)),
         ..Case::new()
     }
 }
