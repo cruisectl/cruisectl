@@ -9,7 +9,8 @@ use cruisectl::domain::review::{
     Said, Weight,
 };
 use cruisectl::domain::weakened::{
-    ChangedLine, ControlFile, Controls, LinePart, WeakChange, WeakId, WeakKind, Weakened,
+    ChangedLine, ControlFile, ControlFileNamer, Controls, LinePart, WeakChange, WeakId, WeakKind,
+    Weakened,
 };
 use cruisectl::domain::work::{
     Answerer, AskedChange, AskedPoint, Dispute, Echo, FindingId, Hold, Need, Open, PersonsAnswer,
@@ -81,6 +82,7 @@ pub fn workflow(lines: usize) -> WeakChange {
         files: vec![ControlFile {
             path: ".github/workflows/ci.yml".into(),
             old_path: None,
+            named_by: None,
             words: vec!["This file is new.".into()],
             lines: lines.collect(),
             hidden_old: 0,
@@ -560,6 +562,57 @@ fn what_is_not_shown_is_named() {
         "/home/alex/work/feat-PAY-155",
     ] {
         assert!(text.contains(part), "{part}\n{text}");
+    }
+}
+
+/// Nobody can tell whether it is a part of the check, so the page says who names it.
+#[test]
+fn a_file_that_a_check_only_names_says_where() {
+    let named = |namers: Vec<Option<ControlFileNamer>>| {
+        let mut change = workflow(1);
+        let WeakChange::Controls(controls) = &mut change else {
+            panic!("files");
+        };
+        let file = controls.files[0].clone();
+        let files = namers.into_iter().map(|named_by| ControlFile {
+            path: "calc.py".into(),
+            named_by,
+            ..file.clone()
+        });
+        controls.files = files.collect();
+        change
+    };
+    let script = || Some(ControlFileNamer::File(".github/st\u{202e}yle.py".into()));
+    let one = all_of(weakened_page(vec![named(vec![script()])]));
+    for part in [
+        "Changed file in PAY-155",
+        "This file has changed, and a check may use it.",
+        "This file names it, its folder, or a file with the same name:",
+        ".github/st<U+202E>yle.py",
+        "It can be a part of a check, or only what is checked.",
+    ] {
+        assert!(one.contains(part), "{part}\n{one}");
+    }
+    assert!(!one.contains("decides what is checked"), "{one}");
+    let command = Some(ControlFileNamer::TestCommand);
+    let two = all_of(weakened_page(vec![named(vec![script(), command.clone()])]));
+    for part in [
+        "Changed file in PAY-155",
+        "These 2 files have changed, and checks may use them.",
+        "The command for the tests names it, its folder, or a file with the same name.",
+    ] {
+        assert!(two.contains(part), "{part}\n{two}");
+    }
+    assert!(!two.contains("decides what is checked"), "{two}");
+    // One that does decide it is still called so.
+    let mixed = all_of(weakened_page(vec![named(vec![None, command])]));
+    for part in [
+        "Weakened check in PAY-155",
+        "These 2 files have changed. They decide what is checked, or a check may use them.",
+        "This file decides what is checked.",
+        "It can be a part of a check, or only what is checked.",
+    ] {
+        assert_eq!(mixed.matches(part).count(), 1, "{part}\n{mixed}");
     }
 }
 

@@ -69,8 +69,8 @@ pub use status::{Login, Status, status};
 pub use story::{BadStory, StoryAsk, WrittenStory, read_raw, read_story, story_job};
 pub use suggest::{Backlog, BadIdeas, Known, Whole, ideas_job, read_ideas};
 pub use suited::{
-    AgentModel, CardMemory, LlmfitError, ModelPlace, SeenCard, SeenComputer, SuitedModel,
-    SuitedModels, suited_models,
+    AgentModel, CardMemory, LlmfitError, ModelList, ModelPlace, SeenCard, SeenComputer,
+    SuitedModel, SuitedModels, suited_models,
 };
 #[cfg(test)]
 pub(crate) use tidy::tests::{LEADING_ASTRAY, assert_leads_nobody_astray};

@@ -112,6 +112,8 @@ pub enum Subject {
     HalfMerge(MergeAt),
     /// What this repo of the settings lacks before agents work in it. The engine collects it.
     Repo(String),
+    /// The names of all repos of the settings. The engine reads them.
+    Repos,
 }
 
 /// The answer to the [`Subject`] of the same name.
@@ -146,6 +148,8 @@ pub enum Content {
     /// `None` if there is no such work folder.
     HalfMerge(Option<Box<MergeFolder>>),
     Repo(Box<RepoPage>),
+    /// As the settings have them, each one once, and in their order.
+    Repos(Vec<String>),
 }
 
 /// The workflows that can be started by hand, as far as that is known.

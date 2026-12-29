@@ -87,7 +87,7 @@ fn current() -> Value {
         "review_draft": drafts(),
         "last_look": [last_look()],
         "review_hints": all_hints(),
-        "prepared_replies": [saved_replies()],
+        "prepared_replies": all_replies(),
         "proposed_splits": [saved_split()],
         "deed": saved_deeds(),
         "action_log": log_of(SAMPLES.len()),
@@ -111,6 +111,11 @@ fn current() -> Value {
 
 fn all_hints() -> [SavedSaid<ReviewHints>; 2] {
     [saved_hints(), saved_said(hints_with_lines())]
+}
+
+/// Older versions knew nothing of answers that were put away.
+fn all_replies() -> [SavedSaid<Replies>; 2] {
+    [saved_replies(), saved_said(replies_put_away())]
 }
 
 fn setup_answers() -> [SavedSetupAnswer; 3] {
@@ -449,10 +454,7 @@ fn rows_of_every_version_can_be_read() {
         let hints = store.said::<ReviewHints>();
         assert_keeps(&hints, sample.known(&all_hints(), "review_hints"));
         let replies = store.said::<Replies>();
-        assert_keeps(
-            &replies,
-            sample.known(&[saved_replies()], "prepared_replies"),
-        );
+        assert_keeps(&replies, sample.known(&all_replies(), "prepared_replies"));
         let splits = store.said::<ProposedSplit>();
         assert_keeps(&splits, sample.known(&[saved_split()], "proposed_splits"));
         assert_keeps(&store.works(), sample.known(&saved_works(), "work"));
