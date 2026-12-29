@@ -321,6 +321,18 @@ fn esc_ends_the_round_on_the_list_too() {
     assert!(ui.bottom().starts_with(" 1 of 5 "), "{}", ui.text());
 }
 
+#[test]
+fn ctrl_o_to_another_screen_ends_the_round_too() {
+    let mut ui = ui();
+    ui.keys("gb");
+    ui.keys("gngngngn");
+    show(&mut ui, with(|data| remove_run(data, 3)));
+    ui.ctrl('o');
+    assert!(ui.lines()[0].contains("[My work"), "{}", ui.text());
+    ui.keys("gn");
+    assert!(ui.bottom().starts_with(" 1 of 5 "), "{}", ui.text());
+}
+
 /// An agent can be done with a story before Jira has told it.
 #[test]
 fn an_entry_that_cant_be_opened_is_named() {

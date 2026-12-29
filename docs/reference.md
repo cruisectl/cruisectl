@@ -12,6 +12,10 @@ The most important keys. Press `?` in cruisectl for all of them. It begins with 
 | `l` or `Right` | Move right |
 | `gg` or `Home` | Go to the top |
 | `G` or `End` | Go to the bottom |
+| `Tab` or `gt` | Next tab or screen |
+| `Shift+Tab` or `gT` | Previous tab or screen |
+| `Ctrl+o` or `Alt+Left` | Back to where you were |
+| `Alt+Right` or `Ctrl+i` | Forward again |
 | `gn` | Go to what needs you |
 | `gw` | Go to My work |
 | `gb` | Go to the board |
@@ -56,6 +60,12 @@ The most important keys. Press `?` in cruisectl for all of them. It begins with 
 `Space` opens a menu of everything you can do. Type a word, such as `comment` or `browser`, and `Enter` does what is chosen. It also finds words that other programs use, such as `inbox` or `diff`. Each entry names its key or command, and what isn't possible now says why. In a form, in a field and in a terminal, the space stays a space.
 
 After `g`, the last line shows where the next key leads, and you can click it. `Esc` leads back to the screen from before, and to the story that was open there. If a filter or a selection is on, `Esc` ends that first.
+
+`Tab` and `Shift+Tab` go along the names in the first lines and start again at the other end: the screens above a list, the tabs above an open story. `gt` and `gT` do the same, and a number names the place: `3gt` opens the third one. In a story, `h` and `l` go to the tab beside too, and the digit alone is enough. In the Changes, Review and Checks tabs of a story with several pull requests, `h` and `l` go from one pull request to the other instead, and in the Changes tab through the work folders of its agents too.
+
+`Ctrl+o` goes one step back, as `Esc` does, but leaves a filter, a selection or a search on. `Alt+Right` goes forward again, step by step, to the stories, screens and terminals that you came back from, and a story opens where you were reading. A number says how many steps. Once you open something else, there is nothing to go forward to.
+
+Many terminals send the same for `Ctrl+i` and `Tab`. There, `Alt+Right` goes forward. If you press `Ctrl+i` or `Tab` right after `Ctrl+o`, the last line tells you so, and nothing else happens until you press it again. In forms, `Ctrl+i` is always `Tab`.
 
 A question lies below what it is about, and each answer says what it does, such as **Merge** or **Not now**. `Up` and `Down` go to an answer and `Enter` gives it. The key at the right gives it at once: `y` does what the question asks about, and `n` doesn't. The cursor never starts on `y`, and `Esc` never means it. If the text is longer than the window, `Down` reads on first, and `y` counts only after the end.
 
@@ -149,7 +159,7 @@ Add the keys to your settings file, `~/.config/cruisectl/default.toml`:
 [keys]
 half_down = ["ctrl+d", "z"]
 undo = ["U"]
-next_tab = ["g t"]
+go_to_log = ["g h"]
 ```
 
 A key that you set replaces the default keys of that action. For a sequence, put a space between the keys. [This list](../src/ui/actions.rs) has the names of all actions, such as `half_down`, with their default keys. The demo always uses the default keys.
@@ -160,7 +170,7 @@ What you run cruisectl in can keep keys for itself, so they never arrive. These 
 
 | Where | Takes | Use instead |
 |---|---|---|
-| Zellij | `Ctrl+q`, `Ctrl+s`, `Ctrl+n`, `Ctrl+t` | `F12` leaves a terminal, `F2` sends a form. `Ctrl+g` locks Zellij until you press it again, and then every key arrives. |
+| Zellij | `Ctrl+q`, `Ctrl+s`, `Ctrl+n`, `Ctrl+t`, `Ctrl+o`, `Alt+Left`, `Alt+Right` | `F12` leaves a terminal, `F2` sends a form, `Esc` goes back. The menu has **Forward again**. `Ctrl+g` locks Zellij until you press it again, and then every key arrives. |
 | A terminal that drops down, such as Guake or Yakuake | `F12` | In Zellij, set another key with `leave_terminal`, such as `f9` |
 | tmux | Nothing | |
 | A terminal in a browser | `Ctrl+w`, `Ctrl+t`, `Ctrl+n`, and in Firefox on Linux `Ctrl+q` | Set other keys for the panes, and `leave_terminal`. In a review, click `Ctrl+t` at the top |
@@ -374,7 +384,7 @@ Once a pull request is merged, or you drop a story, cruisectl forgets the agent'
 
 `:noticed` lists what agents noticed outside of their stories, the newest 300 notes. Notes about the same file, or that say nearly the same, are one row, and `Enter` shows all of them. Below the list you see why it matters, the file, and the story that the agent worked on. On a single note, `Enter` opens this story. `w` or `:new` makes a new story of the note, or of all notes of the row, but at most ten. The form has their words above your template, and nothing goes to Jira before you create the story. If you have a draft about one of the notes already, that one opens. Once Jira has the story, cruisectl links it to the stories that the agents worked on, and the notes leave the list. `x` deletes the note, or all notes of the row, after a question. The list also says if notes are missing, because an agent had more than five or cruisectl couldn't read them.
 
-`:numbers` shows how well that works: how many stories were merged, how many of them needed you, the rounds of fixes, the time and the cost of a story, why works stopped, and the agents, models and repos side by side. It begins with all the time. `h` goes to this month and then to earlier ones, `l` to later ones, and `Tab` turns between this month and all the time. `Enter` on a repo or an agent shows only its numbers, and `Esc` goes back.
+`:numbers` shows how well that works: how many stories were merged, how many of them needed you, the rounds of fixes, the time and the cost of a story, why works stopped, and the agents, models and repos side by side. It begins with all the time. `h` goes to this month and then to earlier ones, `l` to later ones, and `d` turns between this month and all the time. `Enter` on a repo or an agent shows only its numbers, and `Esc` goes back.
 
 - Everything is counted on your computer from what cruisectl has noted itself, and nothing of it is sent anywhere.
 - The time, the cost and the rounds are those of the story in the middle, so a single bad one doesn't change much. If two are in the middle, you see both.

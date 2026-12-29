@@ -163,6 +163,7 @@ mod ui {
     mod story_page;
     mod sub_tasks;
     mod support;
+    mod tab_bar;
     mod telling_sessions;
     mod terminal_keys;
     mod terminal_looks;
@@ -180,6 +181,7 @@ mod ui {
     mod unsaved;
     mod vim;
     mod way_back;
+    mod way_forward;
     mod wheel;
     mod whose_turn;
     mod why;
