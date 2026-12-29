@@ -61,31 +61,29 @@ async fn nothing_is_undone_without_a_rescue() {
 }
 
 #[tokio::test]
-async fn open_changes_are_kept_without_touching_them() {
-    let story = Story::new().await;
-    let folders = &story.world.folders;
-    let nothing = folders.keep_open_changes(&story.folder).await;
-    assert_eq!(nothing.expect("should keep").commit, None);
-    story.write("total.rs", "staged\n");
-    story.git(&["add", "total.rs"]);
-    story.write("total.rs", "later\n");
-    story.write("new.rs", "new\n");
+async fn what_was_staged_is_kept_apart_and_the_same_work_once() {
+    let (story, ours) = half().await;
     // It has to work for somebody without a name too.
     story.world.write("home/settings", "");
-    let status = story.status();
+    let main = story.world.commit_of("repo", "main");
+    let mut before = None;
+    for _ in 0..2 {
+        story.write("total.rs", "staged\n");
+        story.git(&["add", "total.rs"]);
+        story.write("total.rs", "later\n");
+        story.write("new.rs", "new\n");
 
-    let kept = folders.keep_open_changes(&story.folder).await;
+        let kept = only(story.undo().await.expect("undone").kept);
 
-    let kept = kept.expect("should keep").commit.expect("a commit");
-    assert_eq!(story.status(), status);
-    assert_eq!(story.head(), story.start);
-    let show = |name: String| story.git(&["show", &name]);
-    assert_eq!(show(format!("{kept}:total.rs")), "later");
-    assert_eq!(show(format!("{kept}:new.rs")), "new");
-    assert_eq!(show(format!("{kept}^2:total.rs")), "staged");
-    let again = folders.keep_open_changes(&story.folder).await;
-    let again = again.expect("should keep").commit;
-    assert_eq!(again, Some(kept), "the same work is kept once");
+        let show = |name: String| story.git(&["show", &name]);
+        assert_eq!(show(format!("{kept}:total.rs")), "later");
+        assert_eq!(show(format!("{kept}:new.rs")), "new");
+        assert_eq!(show(format!("{kept}^2:total.rs")), "staged");
+        assert!(before.is_none_or(|before| before == kept));
+        before = Some(kept);
+        let merged = story.merge(&ours, &main).await;
+        assert!(matches!(merged, Ok(MainMerged::Conflict { .. })));
+    }
 }
 
 #[tokio::test]
@@ -210,22 +208,14 @@ async fn commits_that_may_be_pushed_are_not_undone() {
 async fn nothing_that_is_kept_gets_into_the_store() {
     let (story, _) = half().await;
     story.write("more.rs", "more\n");
-    let kept = story.world.folders.keep_open_changes(&story.folder).await;
-    let kept = kept.expect("keep").commit.expect("a commit");
-    story.write("more.rs", "and more\n");
-    let undone = only(story.undo().await.expect("undone").kept);
+    let kept = only(story.undo().await.expect("undone").kept);
 
-    for commit in [kept, undone] {
-        let object = format!("{commit}^{{commit}}");
-        let call = story
-            .world
-            .folders
-            .store()
-            .call(["cat-file", "-e", &object]);
-        let answer = story.world.git.answer(&call).await.expect("ask");
-        assert_ne!(answer.code, Some(0));
-        story.git(&["cat-file", "-e", &object]);
-    }
+    let object = format!("{kept}^{{commit}}");
+    let store = story.world.folders.store();
+    let call = store.call(["cat-file", "-e", &object]);
+    let answer = story.world.git.answer(&call).await.expect("ask");
+    assert_ne!(answer.code, Some(0));
+    story.git(&["cat-file", "-e", &object]);
 }
 
 #[tokio::test]

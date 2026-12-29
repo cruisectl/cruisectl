@@ -767,6 +767,199 @@
           "ask": 1,
           "request": {
             "Ai": {
+              "Report": {
+                "agreed": {
+                  "program": "opencode",
+                  "provider": "ollama",
+                  "secrets": [
+                    "0a1b"
+                  ],
+                  "services": [
+                    "https://ai.example.com (from baseURL)"
+                  ]
+                },
+                "id": "00000000-0000-0000-0000-000000000001",
+                "page": {
+                  "detail": "ForClient",
+                  "is_unsure": true,
+                  "named": [
+                    "PAY-1"
+                  ],
+                  "stories": [
+                    {
+                      "items": [
+                        {
+                          "at": "1970-01-01T00:00:05Z",
+                          "done": {
+                            "Moved": {
+                              "Status": "Done"
+                            }
+                          },
+                          "link": "https://example.com/1",
+                          "source": "Log",
+                          "story": "PAY-1",
+                          "who": "Me"
+                        },
+                        {
+                          "at": "1970-01-01T00:00:05Z",
+                          "done": {
+                            "Moved": {
+                              "Column": {
+                                "name": "Done",
+                                "statuses": [
+                                  "Closed"
+                                ]
+                              }
+                            }
+                          },
+                          "link": "https://example.com/1",
+                          "source": "Service",
+                          "story": "PAY-1",
+                          "who": {
+                            "Agent": "claude"
+                          }
+                        },
+                        {
+                          "at": "1970-01-01T00:00:05Z",
+                          "done": {
+                            "Committed": {
+                              "repo": "shop/pay",
+                              "sha": "a1b2c3",
+                              "title": "Add card form"
+                            }
+                          },
+                          "link": "https://example.com/1",
+                          "source": "Log",
+                          "story": "PAY-1",
+                          "who": {
+                            "With": "claude"
+                          }
+                        },
+                        {
+                          "at": "1970-01-01T00:00:05Z",
+                          "done": {
+                            "Opened": {
+                              "pr": {
+                                "number": 12,
+                                "repo": "shop/pay"
+                              },
+                              "title": "Add card form"
+                            }
+                          },
+                          "link": "https://example.com/1",
+                          "source": "Service",
+                          "story": "PAY-1",
+                          "who": "Me"
+                        },
+                        {
+                          "at": "1970-01-01T00:00:05Z",
+                          "done": {
+                            "Merged": {
+                              "pr": {
+                                "number": 12,
+                                "repo": "shop/pay"
+                              },
+                              "title": "Add card form"
+                            }
+                          },
+                          "link": "https://example.com/1",
+                          "source": "Log",
+                          "story": "PAY-1",
+                          "who": {
+                            "Agent": "claude"
+                          }
+                        },
+                        {
+                          "at": "1970-01-01T00:00:05Z",
+                          "done": {
+                            "Reviewed": {
+                              "pr": {
+                                "number": 12,
+                                "repo": "shop/pay"
+                              },
+                              "title": "Add card form",
+                              "verdict": "Approved"
+                            }
+                          },
+                          "link": "https://example.com/1",
+                          "source": "Service",
+                          "story": "PAY-1",
+                          "who": {
+                            "With": "claude"
+                          }
+                        },
+                        {
+                          "at": "1970-01-01T00:00:05Z",
+                          "done": {
+                            "Answered": "Story"
+                          },
+                          "link": "https://example.com/1",
+                          "source": "Log",
+                          "story": "PAY-1",
+                          "who": "Me"
+                        },
+                        {
+                          "at": "1970-01-01T00:00:05Z",
+                          "done": {
+                            "Answered": {
+                              "Pr": {
+                                "number": 12,
+                                "repo": "shop/pay"
+                              }
+                            }
+                          },
+                          "link": "https://example.com/1",
+                          "source": "Service",
+                          "story": "PAY-1",
+                          "who": {
+                            "Agent": "claude"
+                          }
+                        },
+                        {
+                          "at": "1970-01-01T00:00:05Z",
+                          "done": {
+                            "Deployed": {
+                              "environments": [
+                                "production"
+                              ],
+                              "repo": "shop/pay",
+                              "run": 7
+                            }
+                          },
+                          "link": "https://example.com/1",
+                          "source": "Log",
+                          "story": "PAY-1",
+                          "who": {
+                            "With": "claude"
+                          }
+                        }
+                      ],
+                      "story": {
+                        "key": "PAY-1",
+                        "link": "https://example.com/2",
+                        "title": "Pay by card"
+                      }
+                    }
+                  ],
+                  "sure": [
+                    "PAY-1"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "NewStory": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "ask": 1,
+          "request": {
+            "Ai": {
               "PutAway": {
                 "head": "c0ffee",
                 "is_away": true,
@@ -11176,6 +11369,49 @@
             "trouble": null,
             "wait": null,
             "wrong_words": []
+          },
+          {
+            "account": null,
+            "agent": null,
+            "branch": "feat/pay-1",
+            "conflict": [],
+            "copilot": {
+              "can_ask": true,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "LeftOut": "It never came."
+              }
+            },
+            "has_begun": true,
+            "hold": {
+              "Needs": {
+                "NoTidyUp": "a dependency is changed: Cargo.toml"
+              }
+            },
+            "id": "00000000-0000-0000-0000-000000000030",
+            "last_run": null,
+            "left": null,
+            "me": null,
+            "phase": "Checking",
+            "place": null,
+            "pr": null,
+            "puts_back": false,
+            "repo": "shop/pay",
+            "round": 2,
+            "since": "1970-01-01T00:00:01Z",
+            "spent": {
+              "is_price_complete": true,
+              "micro_dollars": null,
+              "seconds": 0,
+              "tokens": null,
+              "turns": null
+            },
+            "step": null,
+            "story": "PAY-1",
+            "trouble": null,
+            "wait": null,
+            "wrong_words": []
           }
         ]
       }
@@ -17319,6 +17555,22 @@
                       }
                     }
                   ],
+                  "names": [
+                    {
+                      "commits": [
+                        "a1b2c3"
+                      ],
+                      "is_whole": true,
+                      "keys": [
+                        "PAY-1"
+                      ],
+                      "pr": {
+                        "number": 12,
+                        "repo": "shop/pay"
+                      },
+                      "sure": []
+                    }
+                  ],
                   "stories": [
                     {
                       "key": "PAY-1",
@@ -19023,6 +19275,25 @@
       {
         "NewStory": {
           "answer": {
+            "Told": {
+              "by": "Claude Code",
+              "left_out": 1,
+              "sentences": [
+                {
+                  "from": [
+                    1
+                  ],
+                  "text": "Customers can pay by card."
+                }
+              ]
+            }
+          },
+          "ask": 1
+        }
+      },
+      {
+        "NewStory": {
+          "answer": {
             "Improved": {
               "page": {
                 "edit": {
@@ -19897,6 +20168,7 @@
                     "minutes": 15,
                     "setup": "npm ci"
                   },
+                  "since_main": "The branch lacks 2 newer commits of main.",
                   "why_first": "The title names shop/pay."
                 },
                 {
@@ -19932,6 +20204,7 @@
                     "minutes": 15,
                     "setup": "npm ci"
                   },
+                  "since_main": "The branch lacks 2 newer commits of main.",
                   "why_first": "The title names shop/pay."
                 },
                 {
@@ -19960,6 +20233,7 @@
                     "minutes": 15,
                     "setup": "npm ci"
                   },
+                  "since_main": "The branch lacks 2 newer commits of main.",
                   "why_first": "The title names shop/pay."
                 }
               ],
@@ -20059,6 +20333,7 @@
                     "minutes": 15,
                     "setup": "npm ci"
                   },
+                  "since_main": "The branch lacks 2 newer commits of main.",
                   "why_first": "The title names shop/pay."
                 },
                 {
@@ -20094,6 +20369,7 @@
                     "minutes": 15,
                     "setup": "npm ci"
                   },
+                  "since_main": "The branch lacks 2 newer commits of main.",
                   "why_first": "The title names shop/pay."
                 },
                 {
@@ -20122,6 +20398,7 @@
                     "minutes": 15,
                     "setup": "npm ci"
                   },
+                  "since_main": "The branch lacks 2 newer commits of main.",
                   "why_first": "The title names shop/pay."
                 }
               ],

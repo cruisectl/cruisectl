@@ -2,7 +2,7 @@
 
 use super::prs::gaps_of_merge;
 use super::{About, StuckBy, StuckPlace, StuckReason, StuckTurn};
-use crate::domain::{CountedCheck, Flaw, Gap, MergeBlock, MergeState, Need, Pr, RunState};
+use crate::domain::{CountedCheck, Flaw, Gap, MergeBlock, Need, Pr, RunState};
 
 /// A check that the state of a pull request names. Its state can be older or newer than what
 /// is known about the check itself, so both count.
@@ -70,10 +70,7 @@ impl About<'_> {
 
     /// Those of a certain run come first, since they say more than the name alone.
     fn named_checks<'p>(&self, pr: &'p Pr) -> Vec<NamedCheck<'p>> {
-        let blocks = match &pr.merge {
-            MergeState::Blocked { by, .. } => &by[..],
-            MergeState::Ready | MergeState::Unknown(_) => &[],
-        };
+        let blocks = pr.merge.blocks();
         let of_blocks = blocks.iter().filter_map(of_block);
         let of_flaws = pr.clean.flaws().iter().filter_map(of_flaw);
         let gaps = gaps_of_merge(pr).iter().chain(pr.clean.gaps());

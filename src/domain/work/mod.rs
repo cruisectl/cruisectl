@@ -80,12 +80,14 @@ mod recover;
 mod rules;
 mod saved;
 mod settle;
+mod stage;
 mod standing;
 mod state;
 mod step;
 #[cfg(test)]
 mod tests;
 mod text;
+mod tidying;
 mod title;
 mod turn;
 mod user;
@@ -139,12 +141,14 @@ pub use settle::{
     Answerer, AskedChange, AskedLoss, AskedPoint, Dispute, Echo, LossNow, PersonsAnswer,
     PersonsAnswers, ToSettle, Unsettled,
 };
+pub use stage::{PrNeeds, StageFacts, StagePr, StageResult, StageState, WorkStage};
 pub use state::{Attempt, Counts, KnownCheck, Phase, Reruns, RoundMark, Work};
 pub use step::{
     Before, Conversation, LimitKind, Merged, PriceBefore, Spent, Step, StepEnd, StepRecord, Tree,
     Yield,
 };
 
+pub use tidying::{TakeLess, Tidying};
 pub use title::refusing_title;
 pub use view::{HandOver, RunNotes, UserWish, WorkRequest, WorkView};
 pub use whole::in_few_words;

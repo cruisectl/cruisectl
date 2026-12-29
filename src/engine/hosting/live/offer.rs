@@ -71,6 +71,10 @@ impl Engine {
             let hides = hide.contains(name);
             let branch = self.branch_for(Some(live), account, &story, repo, hides);
             let offered = offer_of_repo(&config, repo, name, branch.await);
+            let offered = AgentRepo {
+                since_main: since_main(live, name, &offered.branch).await,
+                ..offered
+            };
             repos.push(AgentRepo {
                 prepare: preparing(Some(live), repo).await,
                 ..offered
@@ -216,6 +220,22 @@ fn offer_of(
     })
 }
 
+/// What the user should know about a branch from earlier, see [`LiveFolders::since_main`].
+///
+/// [`LiveFolders::since_main`]: crate::engine::hosting::folders::LiveFolders::since_main
+async fn since_main(live: &Live, repo: &str, branch: &Result<String, String>) -> Option<String> {
+    let branch = branch.as_ref().ok()?;
+    live.folders
+        .since_main(repo, branch)
+        .await
+        .unwrap_or_else(|failure| {
+            let why = failure.why;
+            Some(format!(
+                "Nobody could find out whether the branch lacks newer commits: {why}."
+            ))
+        })
+}
+
 /// Nobody can say what is set there, so nothing can start.
 fn offer_of_missing(config: &Config, name: &str, story: &StoryKey) -> Option<AgentRepo> {
     // It can be the only folder.
@@ -230,6 +250,7 @@ fn offer_of_missing(config: &Config, name: &str, story: &StoryKey) -> Option<Age
     Some(AgentRepo {
         name: name.into(),
         branch: Err(why),
+        since_main: None,
         agents,
         passed_over: None,
         why_first: None,
@@ -257,6 +278,7 @@ fn offer_of_repo(config: &Config, repo: &RepoConfig, name: &str, branch: Branch)
     AgentRepo {
         name: name.into(),
         branch: branch.name,
+        since_main: None,
         passed_over,
         why_first: None,
         agents,

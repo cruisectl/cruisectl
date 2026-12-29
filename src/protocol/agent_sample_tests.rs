@@ -60,6 +60,7 @@ fn offer() -> AgentOffer {
         name: "shop/pay".into(),
         branch,
         agents,
+        since_main: Some("The branch lacks 2 newer commits of main.".into()),
         passed_over: Some("Codex can't start there.".into()),
         why_first: Some("The title names shop/pay.".into()),
         has_tests: true,

@@ -1,4 +1,5 @@
 use super::*;
+use crate::domain::report::{Detail, PageToTell};
 use crate::domain::{PrId, Sha};
 
 fn target() -> AiTarget {
@@ -11,7 +12,7 @@ fn target() -> AiTarget {
 }
 
 /// All that needs a yes before a text goes to an AI, without that yes.
-fn that_need_a_yes() -> [AiRequest; 7] {
+fn that_need_a_yes() -> [AiRequest; 8] {
     let id = Uuid::nil();
     let agreed = None;
     let story = StoryKey("PAY-1".into());
@@ -57,6 +58,17 @@ fn that_need_a_yes() -> [AiRequest; 7] {
             id,
             pr,
             head,
+            agreed: agreed.clone(),
+        },
+        AiRequest::Report {
+            id,
+            page: Box::new(PageToTell {
+                detail: Detail::All,
+                stories: Vec::new(),
+                named: Vec::new(),
+                sure: Vec::new(),
+                is_unsure: false,
+            }),
             agreed,
         },
     ]
@@ -71,7 +83,8 @@ fn yes_in(request: &mut AiRequest) -> Option<&mut Option<AiTarget>> {
         | AiRequest::Improve { agreed, .. }
         | AiRequest::Hints { agreed, .. }
         | AiRequest::Replies { agreed, .. }
-        | AiRequest::Split { agreed, .. } => Some(agreed),
+        | AiRequest::Split { agreed, .. }
+        | AiRequest::Report { agreed, .. } => Some(agreed),
         AiRequest::CountChecks { .. }
         | AiRequest::CheckMany { .. }
         | AiRequest::StopChecks

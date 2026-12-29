@@ -4,6 +4,7 @@ use super::world::*;
 use super::*;
 use crate::agent::LoginValues;
 use crate::domain::proof::{self, Form, Written};
+use crate::domain::tidy_up::TidyChange;
 use std::path::PathBuf;
 
 /// Before the branch in the name of a copy.
@@ -530,6 +531,12 @@ impl Folders for World {
         let weak = |truth: &mut Truth| truth.plan.weakened.as_deref().map(weak_change);
         let weak = self.in_folder(work, weak).await;
         Ok(weak.into_iter().collect())
+    }
+
+    async fn judge_tidy_up(&self, _: &WorkPlace, _: &Sha) -> Result<TidyChange, Failure> {
+        let mut truth = self.truth();
+        truth.judged_tidy_ups += 1;
+        Ok(truth.plan.tidied.pop().unwrap_or(TidyChange::Small))
     }
 
     async fn push(&self, work: &WorkPlace, commit: &Sha) -> Result<(), Failure> {

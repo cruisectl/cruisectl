@@ -104,6 +104,7 @@ pub(super) mod tests {
             name: "shop/pay".into(),
             branch: Ok("feat/pay".into()),
             agents: vec![agent],
+            since_main: None,
             passed_over: None,
             why_first: None,
             has_tests: true,

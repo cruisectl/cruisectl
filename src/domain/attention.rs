@@ -229,10 +229,16 @@ fn since(review: &Review) -> Timestamp {
 }
 
 fn unclear_stories(s: &Index) -> impl Iterator<Item = WorkItem> {
-    my_stories(s)
-        .filter(|story| is_unstarted(s, story) && is_up_next(s, story))
-        .filter(|story| matches!(story.readiness, Readiness::Unclear(_)))
-        .map(|story| story_item(story, "unclear"))
+    let unclear = s.stories.iter().filter(|story| asks_to_clarify(s, story));
+    unclear.map(|story| story_item(story, "unclear"))
+}
+
+/// Whether the user has to say what is meant before anybody can build the story.
+pub fn asks_to_clarify(s: &Snapshot, story: &Story) -> bool {
+    matches!(story.readiness, Readiness::Unclear(_))
+        && is_mine(s, story)
+        && is_unstarted(s, story)
+        && is_up_next(s, story)
 }
 
 /// Followed pull requests with a reviewer who has not answered, and works that go on
@@ -302,7 +308,7 @@ fn is_with_agent(s: &Index, pr: &Pr) -> bool {
 /// Whether an unstarted story belongs to the sprint at hand. Without an active
 /// sprint every story does, and on a board without sprints what isn't in its
 /// backlog.
-fn is_up_next(s: &Index, story: &Story) -> bool {
+fn is_up_next(s: &Snapshot, story: &Story) -> bool {
     if !s.board.has_sprints() {
         return !s.is_in_backlog(story);
     }
@@ -325,7 +331,7 @@ fn my_stories<'a>(s: &'a Index) -> impl Iterator<Item = &'a Story> {
     s.stories.iter().filter(|story| is_mine(s, story))
 }
 
-fn is_mine(s: &Index, story: &Story) -> bool {
+fn is_mine(s: &Snapshot, story: &Story) -> bool {
     story.assignee.as_ref().is_some_and(|a| s.is_me(a))
 }
 

@@ -5,6 +5,7 @@
 
 pub mod hours;
 mod rows;
+pub mod text;
 
 use std::cell::{Cell, RefCell};
 
@@ -33,6 +34,7 @@ use crate::ui::signs::LOOK;
 use crate::ui::text::{fit, width, wrap};
 use hours::{EnteredHours, HoursByHand};
 use rows::Row;
+use text::ReportTexts;
 
 const COMING: &str = "Putting the report together. This can take half a minute.";
 /// Nobody has asked for it yet, such as without the engine.
@@ -52,6 +54,7 @@ pub(super) fn screen() -> Box<dyn Screen> {
         chosen: Chosen::Newest,
         detail: Detail::All,
         hours: HoursByHand::default(),
+        texts: ReportTexts::default(),
         seen: RefCell::new(None),
         today: Cell::new(Date::MIN),
     })
@@ -66,6 +69,7 @@ pub struct ReportScreen {
     /// Stays as the user left it, or the next page could go to a client with too much.
     detail: Detail,
     pub hours: HoursByHand,
+    texts: ReportTexts,
     /// From the last frame, since commands come without it.
     seen: RefCell<Option<Seen>>,
     today: Cell<Date>,
@@ -148,6 +152,7 @@ impl ReportScreen {
     }
 
     pub fn show(&mut self, detail: Detail) {
+        self.texts.show_list();
         self.detail = detail;
     }
 
@@ -157,6 +162,12 @@ impl ReportScreen {
 
     /// What a key does here, if that isn't what it does elsewhere.
     pub fn name_of(&self, cmd: Cmd) -> Option<&'static str> {
+        match cmd {
+            Cmd::Edit if self.shows_text() => return Some("Edit the text"),
+            Cmd::Copy if self.shows_text() => return Some("Copy the text"),
+            Cmd::Reload if self.shows_text() => return Some("Write it anew"),
+            _ => {}
+        }
         let is_all = self.with_page(|_, page| matches!(page.span, Span::Whole { .. }));
         let is_all = is_all.unwrap_or(false);
         Some(match cmd {
@@ -187,6 +198,9 @@ impl ReportScreen {
 
     /// The page of what the cursor is on. It comes from outside.
     pub fn link(&self) -> Option<String> {
+        if self.shows_text() {
+            return self.links_in_text().pop().map(|(_, address)| address);
+        }
         self.at_cursor()?.link
     }
 
@@ -236,7 +250,8 @@ impl ReportScreen {
             Detail::All => "",
             Detail::ForClient => "-client",
         };
-        Some(format!("report-{days}{client}"))
+        let text = if self.shows_text() { "-text" } else { "" };
+        Some(format!("report-{days}{client}{text}"))
     }
 
     /// The open page. The filter is only for finding something.
@@ -266,7 +281,11 @@ impl ReportScreen {
         self.list.update(groups.iter().flat_map(|x| &x.entries));
     }
 
+    /// None in a text, which has no list.
     fn at_cursor(&self) -> Option<Row> {
+        if self.shows_text() {
+            return None;
+        }
         let groups = self.groups(usize::MAX)?;
         self.list.update(groups.iter().flat_map(|x| &x.entries));
         let current = self.list.current()?;
@@ -276,6 +295,7 @@ impl ReportScreen {
 
     /// Another page has other rows, so the cursor starts at the top. The filter stays.
     fn start_anew(&mut self) {
+        self.texts.show_list();
         let filter = self.list.filter().to_string();
         self.list = ListState::new();
         self.list.set_filter(&filter);
@@ -302,7 +322,9 @@ impl ReportScreen {
     }
 
     fn copy(&mut self) -> Vec<Effect> {
-        let Some(text) = self.text(Format::Markdown) else {
+        let written = self.text_to_save().map(|(_, text)| text);
+        let is_text = written.is_some();
+        let Some(text) = written.or_else(|| self.text(Format::Markdown)) else {
             self.notice = Some(NOT_HERE.into());
             return Vec::new();
         };
@@ -311,8 +333,12 @@ impl ReportScreen {
             Detail::All => "",
             Detail::ForClient => ", for a client",
         };
-        let mut said = format!("Copied {} as Markdown{client}.", days.unwrap_or_default());
-        if self.list.is_filtered() {
+        let what = if is_text { "the text for " } else { "" };
+        let mut said = format!(
+            "Copied {what}{} as Markdown{client}.",
+            days.unwrap_or_default()
+        );
+        if self.list.is_filtered() && !is_text {
             said += " The filter doesn't count for it.";
         }
         self.notice = Some(said);
@@ -390,6 +416,9 @@ impl ReportScreen {
         if !page.gaps(self.detail).is_empty() {
             say(&format!("{LOOK} {HAS_GAPS}"), theme.warning());
         }
+        for note in self.notes_on_text() {
+            say(&note, theme.dim());
+        }
         lines.push(Line::default());
         lines
     }
@@ -445,6 +474,9 @@ impl Screen for ReportScreen {
         let [top, area] =
             Layout::vertical([Constraint::Length(height), Constraint::Fill(1)]).areas(area);
         frame.render_widget(Paragraph::new(head), top);
+        if self.shows_text() {
+            return self.draw_text(frame, area, (view.hits, view.theme));
+        }
         let nothing = self.with_page(|_, page| page.nothing(self.detail));
         let table = Table {
             list: &self.list,
@@ -458,6 +490,9 @@ impl Screen for ReportScreen {
     }
 
     fn name_of_back(&self) -> Option<&'static str> {
+        if self.shows_text() {
+            return Some("Back to the list");
+        }
         self.list.name_of_back()
     }
 
@@ -487,6 +522,11 @@ impl Screen for ReportScreen {
                 }
             }
             Cmd::Copy => return self.copy(),
+            _ if self.shows_text() => {
+                if !self.on_cmd_in_text(cmd) {
+                    self.notice = notice(cmd, false);
+                }
+            }
             _ if self.list.on_cmd(cmd) => {}
             Cmd::Open => {
                 let why = self.why_closed();
@@ -503,7 +543,7 @@ impl Screen for ReportScreen {
 
     fn has_match(&self, _: &Snapshot) -> bool {
         self.update();
-        self.list.has_match()
+        !self.shows_text() && self.list.has_match()
     }
 
     fn available(&self, _: &Snapshot) -> Vec<Cmd> {
@@ -521,7 +561,11 @@ impl Screen for ReportScreen {
         let link = self.link().map(|_| Cmd::Browser);
         let again = self.of.as_ref().map(|_| Cmd::Reload);
         let days = days.into_iter().flatten();
-        days.chain(self.list.hints())
+        let list = (!self.shows_text()).then(|| self.list.hints());
+        let text = self.shows_text().then_some([Cmd::Back, Cmd::Edit]);
+        let text = text.into_iter().flatten();
+        text.chain(days)
+            .chain(list.into_iter().flatten())
             .chain(link)
             .chain(again)
             .collect()
@@ -529,14 +573,26 @@ impl Screen for ReportScreen {
 
     fn select(&mut self, spot: &Spot, _: &Snapshot) -> bool {
         self.update();
-        matches!(spot, Spot::Done(id) if self.list.go_to(id))
+        let Spot::Done(id) = spot else {
+            return false;
+        };
+        if self.shows_text() {
+            return self.select_in_text(id);
+        }
+        self.list.go_to(id)
     }
 
     fn wheel(&mut self, _: &Pane, lines: isize, _: &Snapshot) {
-        self.list.turn_wheel(lines);
+        if self.shows_text() {
+            self.wheel_in_text(lines);
+        } else {
+            self.list.turn_wheel(lines);
+        }
     }
 
+    /// It is for the list, so that comes back.
     fn set_filter(&mut self, filter: &str) {
+        self.texts.show_list();
         self.list.set_filter(filter);
     }
 
