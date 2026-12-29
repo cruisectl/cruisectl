@@ -272,6 +272,8 @@ impl FixMaker {
             data: order.data,
             shape: Some(order.shape),
             limits: means.limits,
+            // The agent gets the pull request with this comment, and no stories.
+            beside: Vec::new(),
         };
         let (id, stop) = (&wanted.place.id, stop.clone());
         let end = self.runner.run(id, agent_place, job, stop, tell).await;

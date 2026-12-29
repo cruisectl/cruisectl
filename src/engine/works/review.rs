@@ -300,6 +300,7 @@ impl Words {
                 data,
                 shape: Some(shape()),
                 limits,
+                beside: crate::engine::create::projects_beside(&saved.work.story, &story),
             },
             // The writer still has to hear if the story has changed, but nobody else may hear
             // its new title.

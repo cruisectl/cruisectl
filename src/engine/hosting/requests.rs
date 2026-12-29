@@ -444,6 +444,12 @@ pub(in crate::engine) fn folders_of<'a>(config: &'a Config, name: &str) -> Vec<F
     there.chain(missing).collect()
 }
 
+/// All agents that may see the code of a repo, whoever works there in the end.
+pub(super) fn agents_of(config: &Config, name: &str) -> Vec<AgentEntry> {
+    let folders = folders_of(config, name).into_iter();
+    folders.flat_map(|(_, agents)| agents).cloned().collect()
+}
+
 pub(super) fn missing_of<'a>(
     config: &'a Config,
     name: &str,

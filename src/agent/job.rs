@@ -23,6 +23,9 @@ pub struct StepJob {
     /// our code.
     pub shape: Option<Value>,
     pub limits: StepLimits,
+    /// The projects and repos of other stories whose titles are in `data`. The settings can
+    /// take them back until the agent begins.
+    pub beside: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

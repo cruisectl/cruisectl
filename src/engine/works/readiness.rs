@@ -29,6 +29,7 @@ use crate::domain::work::{
 use crate::domain::{
     Fingerprint, LeftOut, Readiness, ReadyAnswer, ReadyBy, ReadyRecord, StoryDetails,
 };
+use crate::engine::create::projects_beside;
 use crate::ready::{left_out, read_answer, ready_job, rules};
 use crate::store::{SavedReady, SavedWork};
 
@@ -205,6 +206,7 @@ impl Judge for Words {
                 data: job.data,
                 shape: Some(shape),
                 limits,
+                beside: projects_beside(&saved.work.story, &story),
             },
         })))
     }

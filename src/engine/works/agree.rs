@@ -17,6 +17,7 @@ use crate::domain::agreed::{
     Agreed, Left, State, objections_shape, read_objections, read_replies, replies_shape,
 };
 use crate::domain::work::{Before, Conversation, Open, Step, StepRecord, Work};
+use crate::engine::create::projects_beside;
 use crate::store::SavedWork;
 
 const JUDGE_FACTS: &str = "Another agent is going to build a story of a software team. It has made \
@@ -119,6 +120,7 @@ impl Words {
                 data,
                 shape: Some(shape(&objections_shape(), record.attempt)),
                 limits,
+                beside: projects_beside(&saved.work.story, &story),
             },
             // The writer still has to hear if the story has changed.
             story: also_called(saved, &story.title),
@@ -182,6 +184,7 @@ impl Words {
                 data,
                 shape: Some(shape(&replies_shape(), record.attempt)),
                 limits,
+                beside: projects_beside(&saved.work.story, &story),
             },
             story: Some(told),
             given: Some(Given::Checks(list)),
