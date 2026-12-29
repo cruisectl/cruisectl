@@ -135,7 +135,7 @@ const BEFORE_TAG: [&str; 9] = [
 ];
 
 /// Whether the text says nothing of this kind that its sources don't have.
-pub(super) fn has_only_claims_of(text: &str, sources: &str) -> bool {
+pub(in crate::ai) fn has_only_claims_of(text: &str, sources: &str) -> bool {
     let (text, sources) = (Claims::of(text), Claims::of(sources));
     let is_known = |pr: &String| sources.prs.iter().any(|known| is_same_pr(pr, known));
     text.keys.is_subset(&sources.keys)

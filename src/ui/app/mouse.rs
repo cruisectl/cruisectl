@@ -406,6 +406,7 @@ impl App {
             Target::SaveReport(format) => self.save_report(format),
             Target::SaveSlides(path, agents) => self.write_slides(path, agents),
             Target::CopySlides(agents) => self.copy_slides(agents),
+            Target::WriteSlides { also_own } => self.let_ai_write_slides(also_own),
             Target::OpenSlides(of) => {
                 self.read_slides(Some(of));
                 Vec::new()

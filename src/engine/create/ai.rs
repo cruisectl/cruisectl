@@ -21,6 +21,7 @@ mod report;
 mod rules;
 mod same_note;
 mod secrets;
+mod slides;
 mod suggest;
 mod take_back;
 mod verdict;
@@ -45,6 +46,7 @@ use crate::story_draft::Draft;
 use self::hints::ForReviewer;
 pub(in crate::engine) use self::improve::Wanted;
 use self::replies::ForAuthor;
+use self::slides::WantedSlides;
 pub(super) use self::suggest::Look;
 
 pub(super) const STILL_WRITES: &str = "The AI is still writing this story. Stop it first.";
@@ -121,6 +123,15 @@ impl Engine {
             }
             AiRequest::Report { id, page, agreed } => {
                 Box::pin(self.tell_report(account, id, &page, agreed.as_ref())).await
+            }
+            AiRequest::Slides {
+                id,
+                goal,
+                stories,
+                agreed,
+            } => {
+                let wanted = WantedSlides { goal, stories };
+                Box::pin(self.write_slides(account, id, wanted, agreed.as_ref())).await
             }
             AiRequest::PutAway(wish) => self.put_away(&wish),
             // It becomes a change, and those know which window it belongs to.

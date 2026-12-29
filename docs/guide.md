@@ -124,6 +124,10 @@ You can end the sprint before the demo. As long as the window stays open, `:demo
 
 The first slide has the goal of the sprint and the stories that are to come. If a slide has a picture, it stands beside the text. cruisectl shortens a text that is too long for a slide, or says how many more criteria or stories there are, and the notes for the speaker have all of it. The text in Markdown is shortened in the same way, so that it fits on slides too. This goes by the size of the letters that Pandoc uses, so look through the slides if your template has bigger ones.
 
+`:demo text` lets an AI write what is better now, for whom, and what to show live. It asks you before the first time and names the program and its service. The same command stops it. You choose the stories and their order, and the AI can't change that. Details, pictures and links stay as they are, and where the AI wrote nothing of use, the slide does too. cruisectl takes no text that has a number, a length of time, an issue or an address that the story doesn't have, or that says an agent built it. An AI can still get something wrong, so read the slides before others do: the list marks each "text by an AI", until you change it.
+
+If you have changed the text of a slide, cruisectl asks whether the AI may write that one too. What you change while the AI writes always stays. What the AI gets is in [Data and access](data-and-access.md#slides-for-a-demo).
+
 A PowerPoint file only gets pictures that are PNG, JPEG or GIF files. cruisectl says which ones it left out.
 
 To get the look of your company, put its template at the top of your [settings file](reference.md#files), then open cruisectl again:

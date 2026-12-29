@@ -1,6 +1,29 @@
 //! A slide as a text that the user can change in an editor.
 
+use serde::{Deserialize, Serialize};
+
 use super::Slide;
+use crate::domain::StoryKey;
+
+/// What an AI has written for the slide of a story. Everything else on it comes from us.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SlideText {
+    pub key: StoryKey,
+    pub better: String,
+    pub for_whom: String,
+    /// What to show live.
+    pub show: String,
+}
+
+/// The texts for several slides.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SlidesByAi {
+    /// The name of the program.
+    pub by: String,
+    pub texts: Vec<SlideText>,
+    /// The program wrote nothing for these that can stand on a slide.
+    pub left_out: Vec<StoryKey>,
+}
 
 /// The parts, in their order in the text.
 const NAMES: [&str; 5] = [
@@ -51,7 +74,7 @@ impl Slide {
         }
     }
 
-    pub(super) fn has_same_text(&self, other: &Self) -> bool {
+    pub fn has_same_text(&self, other: &Self) -> bool {
         self.to_text() == other.to_text()
     }
 }

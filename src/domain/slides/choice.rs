@@ -2,7 +2,7 @@
 
 use std::mem;
 
-use super::{DemoMaterial, Slide, suggest};
+use super::{DemoMaterial, Slide, SlideText, suggest};
 use crate::domain::StoryKey;
 use crate::domain::report::{ReportOf, StoryLine};
 
@@ -20,8 +20,29 @@ pub struct SlideChoice {
     others: Vec<(ReportOf, Vec<StoryLine>)>,
     /// With texts of the user, also those of stories without a slide.
     changed: Vec<Slide>,
+    /// The last ones that an AI has written, as it wrote them.
+    by_ai: Vec<Slide>,
     /// As they are in a file.
     saved: Vec<Slide>,
+}
+
+/// Slides whose texts an AI writes now.
+#[derive(Debug)]
+pub struct SentSlides {
+    /// The user can go to other days meanwhile.
+    of: Option<ReportOf>,
+    chosen: Vec<StoryLine>,
+    pub slides: Vec<Slide>,
+    material: DemoMaterial,
+}
+
+impl SentSlides {
+    /// The usual days go on with each day.
+    pub fn go_on(&mut self, before: &ReportOf, now: &ReportOf) {
+        if self.of.as_ref() == Some(before) {
+            self.of = Some(now.clone());
+        }
+    }
 }
 
 impl SlideChoice {
@@ -126,6 +147,10 @@ impl SlideChoice {
     /// The user has written this. It also decides that the suggestion is the right one.
     pub fn edit(&mut self, slide: Slide, material: &DemoMaterial) {
         self.is_own = true;
+        self.put(slide, material);
+    }
+
+    fn put(&mut self, slide: Slide, material: &DemoMaterial) {
         self.changed.retain(|old| old.story.key != slide.story.key);
         if !slide.has_same_text(&usual(&slide.story, material)) {
             self.changed.push(slide);
@@ -134,6 +159,80 @@ impl SlideChoice {
 
     pub fn is_changed(&self, key: &StoryKey) -> bool {
         self.changed.iter().any(|slide| slide.story.key == *key)
+    }
+
+    /// The stories whose text the user has written or changed. One of an AI isn't theirs, as
+    /// long as it is as it was.
+    pub fn of_user(&self) -> Vec<StoryKey> {
+        let own = self.changed.iter().filter(|slide| {
+            let mut by_ai = self.by_ai.iter();
+            !by_ai.any(|ai| ai.story.key == slide.story.key && ai.has_same_text(slide))
+        });
+        own.map(|slide| slide.story.key.clone()).collect()
+    }
+
+    /// Remembers these slides for the time until an AI has written their texts.
+    pub fn send(&self, slides: Vec<Slide>, material: &DemoMaterial) -> SentSlides {
+        SentSlides {
+            of: self.of.clone(),
+            chosen: self.chosen.clone(),
+            slides,
+            material: material.clone(),
+        }
+    }
+
+    /// An AI has written these for the slides that were sent. Returns the stories that have
+    /// the new text now: what the user has changed meanwhile stays.
+    pub fn place_texts(&mut self, sent: &SentSlides, texts: Vec<SlideText>) -> Vec<StoryKey> {
+        let mut placed = Vec::new();
+        for text in texts {
+            let mut slides = sent.slides.iter();
+            let Some(before) = slides.find(|slide| slide.story.key == text.key) else {
+                continue;
+            };
+            if !self.is_as_sent(before, &sent.material) {
+                continue;
+            }
+            let slide = Slide {
+                better: text.better,
+                for_whom: text.for_whom,
+                show: text.show,
+                ..before.clone()
+            };
+            self.by_ai.retain(|old| old.story.key != text.key);
+            self.by_ai.push(slide.clone());
+            self.put(slide, &sent.material);
+            placed.push(text.key);
+        }
+        if !placed.is_empty() {
+            self.keep_choice(sent);
+        }
+        placed
+    }
+
+    /// Whether the user has left its text alone since then. A new title in Jira is no reason to
+    /// throw away what was paid for.
+    fn is_as_sent(&self, before: &Slide, material: &DemoMaterial) -> bool {
+        let mut changed = self.changed.iter();
+        match changed.find(|slide| slide.story.key == before.story.key) {
+            Some(now) => now.has_same_text(before),
+            None => before.has_same_text(&usual(&before.story, material)),
+        }
+    }
+
+    /// The texts belong to these stories, so another suggestion doesn't replace them any more.
+    fn keep_choice(&mut self, sent: &SentSlides) {
+        if self.of == sent.of {
+            self.is_own = true;
+            return;
+        }
+        let Some(of) = &sent.of else {
+            return;
+        };
+        if !self.is_own_for(of) {
+            let chosen = sent.chosen.clone();
+            self.others.push((of.clone(), chosen));
+        }
     }
 
     /// The keys of those whose text is only here.

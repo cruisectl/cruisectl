@@ -17,6 +17,7 @@ use crate::domain::noticed::{NoticedId, NoticedPart};
 use crate::domain::put_aside::AsideKind;
 use crate::domain::report::{Detail, PageToTell, StoryToTell, ToldPage, ToldSentence};
 use crate::domain::samples::*;
+use crate::domain::slides::{SlideText, SlidesByAi};
 use crate::domain::*;
 
 const WHAT_TO_DO: &str = "The format of the messages changed, so other versions no longer \
@@ -55,6 +56,7 @@ fn check_that_the_sample_has_all_variants() {
             | StoryAnswer::AiEnded(_)
             | StoryAnswer::Ideas(_)
             | StoryAnswer::Told(_)
+            | StoryAnswer::Slides(_)
             | StoryAnswer::Improved { .. }
             | StoryAnswer::NotSent { .. }
             | StoryAnswer::Done(_)
@@ -133,6 +135,7 @@ fn check_that_the_sample_has_all_ai_requests() {
         | AiRequest::Hints { .. }
         | AiRequest::Replies { .. }
         | AiRequest::Report { .. }
+        | AiRequest::Slides { .. }
         | AiRequest::Suggest { .. }
         | AiRequest::PutAway(_)
         | AiRequest::Reject { .. }
@@ -303,7 +306,7 @@ fn target() -> AiTarget {
     }
 }
 
-fn ai_requests() -> [AiRequest; 16] {
+fn ai_requests() -> [AiRequest; 17] {
     let id = Uuid::from_u128(1);
     [
         AiRequest::Write {
@@ -359,6 +362,12 @@ fn ai_requests() -> [AiRequest; 16] {
         AiRequest::Report {
             id,
             page: Box::new(page_to_tell()),
+            agreed: Some(target()),
+        },
+        AiRequest::Slides {
+            id,
+            goal: Some("Cards for everybody".into()),
+            stories: vec![StoryKey("PAY-1".into())],
             agreed: Some(target()),
         },
         AiRequest::PutAway(Box::new(PutAway {
@@ -517,7 +526,7 @@ fn story_form() -> StoryForm {
     }
 }
 
-fn story_answers() -> [StoryAnswer; 18] {
+fn story_answers() -> [StoryAnswer; 19] {
     let id = Uuid::from_u128(1);
     let page = StoryPage {
         id,
@@ -554,6 +563,16 @@ fn story_answers() -> [StoryAnswer; 18] {
                 from: vec![1],
             }],
             left_out: 1,
+        }),
+        StoryAnswer::Slides(SlidesByAi {
+            by: "Claude Code".into(),
+            texts: vec![SlideText {
+                key: StoryKey("PAY-1".into()),
+                better: "Customers can pay by card.".into(),
+                for_whom: "Shops".into(),
+                show: "Pay with a card".into(),
+            }],
+            left_out: vec![StoryKey("PAY-2".into())],
         }),
         StoryAnswer::Improved {
             question: "Save this in Jira?".into(),

@@ -3,7 +3,7 @@
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use self::claims::has_only_claims_of;
+pub(super) use self::claims::has_only_claims_of;
 use super::tidy::tidy_line;
 use super::{Field, Job, Shape, start};
 use crate::clean::cut_with;
@@ -182,7 +182,7 @@ fn read(said: &SaidSentence, entries: &[String]) -> Option<ToldSentence> {
 }
 
 /// Only our own links lead somewhere.
-fn has_address(text: &str) -> bool {
+pub(super) fn has_address(text: &str) -> bool {
     let text = text.to_lowercase();
     ["://", "www.", "mailto:"]
         .iter()
