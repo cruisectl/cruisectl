@@ -51,6 +51,34 @@ impl GitFolders {
         held.map_or(Ok(()), |held| Err(private.refused(&held)))
     }
 
+    /// The same for a push that the user asks for. Several agents can have worked on the
+    /// branch, also some that nobody remembers, so all logins count that any of them had.
+    pub(super) async fn check_all_logins(
+        &self,
+        folders: &WorkFolders,
+        folder: &WorkFolder,
+        commit: &Commit,
+    ) -> Result<(), Failure> {
+        let runner = Arc::clone(&self.runner);
+        let read = on_disk(move || runner.all_logins()).await;
+        let read = read.map_err(|why| question(without_stop(&why)))?;
+        let private = Private {
+            logins: read.map_err(question)?,
+            pictures: KnownPictures::default(),
+            has_picture: Arc::default(),
+        };
+        let looked = folders.search_commits(folder, commit, private.is_in());
+        match looked.await.map_err(failed)? {
+            None => Ok(()),
+            Some(Held::Commit(commit)) => Err(question(format!(
+                "Your login for agents is in the commit {}, so cruisectl doesn't push the branch. \
+                 Take it out of all its commits first",
+                &commit.as_str()[..SHORT]
+            ))),
+            Some(held) => Err(private.refused(&held)),
+        }
+    }
+
     /// Fails if this message has a login of the agents.
     pub(super) async fn check_message(
         &self,

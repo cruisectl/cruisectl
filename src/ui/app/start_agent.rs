@@ -10,6 +10,7 @@ use ratatui::layout::Rect;
 use uuid::Uuid;
 
 use super::dialogs::Dialog;
+use super::pushing::AskedPush;
 use super::questions::{Answer, Question, SecretsIn};
 use super::shown::Shown;
 use super::unheard::too_soon;
@@ -85,6 +86,8 @@ pub(super) struct Agents {
     to_move: Vec<Action>,
     /// Ended sessions that go on once their setup has run, with the longest time for that.
     pub set_up: Vec<(StoryKey, Uuid, u32)>,
+    /// The pushes, and the looks before them.
+    pub pushes: Vec<AskedPush>,
 }
 
 #[derive(Debug)]
@@ -217,9 +220,11 @@ impl App {
             AgentRequest::Resume(session) | AgentRequest::ResumeAfterSetup { session, .. } => {
                 (None, Some(*session))
             }
-            AgentRequest::Look(_) | AgentRequest::OpenWork(_) | AgentRequest::Allow(_) => {
-                (None, None)
-            }
+            AgentRequest::Look(_)
+            | AgentRequest::OpenWork(_)
+            | AgentRequest::LookAtPush(_)
+            | AgentRequest::Push(_)
+            | AgentRequest::Allow(_) => (None, None),
         };
         let allows = match &request {
             AgentRequest::Allow(yes) => Some(Allows::of(yes)),
@@ -605,7 +610,7 @@ impl App {
     }
 
     pub(super) fn on_agent_answer(&mut self, ask: u64, answer: AgentAnswer) {
-        if self.on_open_work(ask, &answer) {
+        if self.on_open_work(ask, &answer) || self.on_push_answer(ask, &answer) {
             return;
         }
         let mut asked = self.agents.asked.iter();
@@ -690,7 +695,9 @@ impl App {
             | AgentAnswer::NotPrepared { .. }
             | AgentAnswer::SetsUp { .. }
             | AgentAnswer::Failed(_)
-            | AgentAnswer::OpenWork(_) => {}
+            | AgentAnswer::OpenWork(_)
+            | AgentAnswer::ToPush(_)
+            | AgentAnswer::Pushed { .. } => {}
         }
     }
 

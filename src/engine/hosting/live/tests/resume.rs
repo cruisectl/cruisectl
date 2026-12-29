@@ -79,6 +79,7 @@ impl Stage {
             state: SessionState::Ended(How::Stopped),
             since: jiff::Timestamp::now(),
             notes: Vec::new(),
+            open_push: None,
         }
     }
 }

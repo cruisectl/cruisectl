@@ -11,6 +11,7 @@ use uuid::Uuid;
 use super::detail_support::*;
 use super::reviewing::{answers, asks};
 use super::support::*;
+use super::works_support::one;
 
 const NEW: &str = "src/http/limit.rs";
 /// Only in the new file.
@@ -22,7 +23,7 @@ fn at() -> Subject {
     Subject::FolderChanges(FolderOwner::Session(Uuid::from_u128(151)))
 }
 
-fn found() -> FolderChanges {
+pub fn found() -> FolderChanges {
     match look_in_demo(&at()) {
         Ok(Content::FolderChanges(Some(found))) => *found,
         other => panic!("{other:?}"),
@@ -40,7 +41,7 @@ fn file() -> FileChange {
 }
 
 /// On the line that the tests click on, as the form makes it.
-fn note(body: &str) -> LineRemark {
+pub fn note(body: &str) -> LineRemark {
     let file = file();
     let ChangeBody::Rows(hunks) = &file.body else {
         panic!("no lines");
@@ -52,14 +53,14 @@ fn note(body: &str) -> LineRemark {
 }
 
 /// As the engine keeps it.
-fn known(body: &str) -> LineRemark {
+pub fn known(body: &str) -> LineRemark {
     LineRemark {
         id: Uuid::from_u128(7),
         ..note(body)
     }
 }
 
-fn draft(lines: Vec<LineRemark>) -> ReviewDraft {
+pub fn draft(lines: Vec<LineRemark>) -> ReviewDraft {
     ReviewDraft {
         of: branch(),
         head: found().changes.head,
@@ -74,7 +75,7 @@ fn draft(lines: Vec<LineRemark>) -> ReviewDraft {
 }
 
 /// Written before the agent changed its files again.
-fn older(lines: Vec<LineRemark>) -> ReviewDraft {
+pub fn older(lines: Vec<LineRemark>) -> ReviewDraft {
     ReviewDraft {
         head: Sha::of_files("0d1e"),
         ..draft(lines)
@@ -333,6 +334,26 @@ fn a_look_in_between_changes_nothing_that_is_on_its_way() {
     assert_eq!(head, now.head);
     assert_eq!(was, None);
     assert_eq!(new.expect("a note").line, note("").line + 5);
+}
+
+#[test]
+fn a_look_after_the_note_is_saved_does_not_keep_the_form_open() {
+    let was = older(vec![known("Older.")]);
+    let (mut ui, effects) = form(Some(was.clone()));
+    ui.keys("Newer.");
+    tell(&mut ui, looks(&effects), Some(with_lines_above(3)));
+    let moved = was.moved_to(&with_lines_above(3).changes);
+    let (ask, _) = asks(&ui.ctrl('s'));
+    let (ask, _) = saved(&answers(&mut ui, ask, Some(moved.clone())));
+
+    let later = now() + SignedDuration::from_secs(60);
+    let look = ui.looks_for(later).expect("a look").0;
+    let answer = Ok(Some(Box::new(moved)));
+    ui.app.on_message(ToUi::Draft { ask, answer });
+    tell(&mut ui, look, Some(with_lines_above(3)));
+    assert!(ui.shows("Ctrl+s Save"), "{}", ui.text());
+    ui.app.on_tick(later);
+    assert!(!ui.shows("Ctrl+s Save"), "{}", ui.text());
 }
 
 #[test]
@@ -720,6 +741,47 @@ fn the_note_under_the_cursor_is_the_one_that_opens() {
         "{}",
         ui.text()
     );
+}
+
+/// Nobody finds the file by the name that is shown.
+#[test]
+fn a_file_with_hidden_signs_in_its_name_gets_no_note() {
+    let mut ui = changes(snapshot());
+    let mut now_there = found();
+    now_there.changes.head = Sha::of_files("aa01");
+    for file in &mut now_there.changes.files {
+        file.has_odd_path = file.path == NEW;
+    }
+    let ask = look_after(&mut ui, 60);
+    tell(&mut ui, ask, Some(now_there));
+    ui.click(INSIDE);
+    assert_eq!(ui.keys("c"), []);
+    let why = "signs in its name that can't be shown";
+    assert!(ui.bottom().contains(why), "{}", ui.text());
+}
+
+/// Such an agent gets notes only on its pull request.
+#[test]
+fn beside_an_agent_that_works_by_itself_a_note_says_when_it_can_have_it() {
+    let s = one(|work| work.has_begun = true);
+    let mut ui = detail(s, story(155));
+    ui.keys("4");
+    ui.size = (100, 45);
+    let (ask, at) = ui.looks_for(now()).expect("a look");
+    assert!(
+        matches!(at, Subject::FolderChanges(FolderOwner::Work(_))),
+        "{at:?}"
+    );
+    let answer = Ok(Box::new(Content::FolderChanges(Some(Box::new(found())))));
+    ui.app.on_message(ToUi::Look { ask, at, answer });
+    ui.buffer();
+    ui.click(INSIDE);
+    ui.keys("c");
+    let says = "Once there is a pull request, you can give it to the agent";
+    assert!(ui.shows(says), "{}", ui.text());
+
+    let (ui, _) = form(None);
+    assert!(ui.shows("until you give it to the agent"), "{}", ui.text());
 }
 
 /// Its text is there from the start, so nobody has to wait until the folder was read again.

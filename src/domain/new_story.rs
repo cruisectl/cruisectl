@@ -200,7 +200,11 @@ impl FormField {
                     .collect::<Vec<_>>()
                     .join(", ")
             }
-            FormKind::Person(_) => label(&value["accountId"]),
+            FormKind::Person(_) => {
+                let others = value["others"].as_array().into_iter().flatten();
+                let all = [&value["accountId"]].into_iter().chain(others);
+                all.map(label).collect::<Vec<_>>().join(", ")
+            }
             FormKind::Parent => plain(&value["key"]),
             FormKind::Labels => {
                 let all = value.as_array().into_iter().flatten();

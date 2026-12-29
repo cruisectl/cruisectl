@@ -2,8 +2,8 @@
 
 use crossterm::event::KeyCode;
 use cruisectl::domain::{
-    BoardId, EditPart, EditStage, FormField, FormKind, ItemRef, JiraAccount, Notice, StoryAnswer,
-    StoryInput, StoryKey, StoryPage, StoryRequest, UnsavedEdit,
+    BoardId, Choice, EditPart, EditStage, FormField, FormKind, ItemRef, JiraAccount, Notice,
+    StoryAnswer, StoryInput, StoryKey, StoryPage, StoryRequest, UnsavedEdit,
 };
 use cruisectl::protocol::ToUi;
 use cruisectl::ui::app::Effect;
@@ -102,6 +102,25 @@ fn the_form_looks_right_in_every_window() {
         let name = format!("edit_story_locked_{}x{}", size.0, size.1);
         insta::assert_snapshot!(name, ui.text());
     }
+}
+
+#[test]
+fn a_field_with_several_values_names_them_all() {
+    let mut page = edit_page(&[], false);
+    let options = ["Checkout", "Payments"].map(|name| Choice {
+        via: name.to_lowercase(),
+        label: name.into(),
+    });
+    page.form.fields.push(FormField {
+        id: "components".into(),
+        name: "Components".into(),
+        kind: FormKind::Many(options.into()),
+        is_required: false,
+    });
+    let both = serde_json::json!([{"id": "checkout"}, {"id": "payments"}]);
+    page.input.fields.insert("components".into(), both);
+    let ui = form_of(page);
+    assert!(ui.shows("Checkout, Payments"), "{}", ui.text());
 }
 
 #[test]

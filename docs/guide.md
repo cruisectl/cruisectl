@@ -183,10 +183,9 @@ A pull request belongs to the story whose key is in its branch, or else in its t
 
 ## Issues on GitHub
 
-If your stories are [issues on GitHub](setup.md#issues-on-github-instead-of-jira), you can create them, read them, comment on them, move them to another column, plan them on a Project, let an AI check with `:ready` whether they are clear, and see their pull requests. These don't work, and the key says so:
+If your stories are [issues on GitHub](setup.md#issues-on-github-instead-of-jira), you can create them, read and edit them, comment on them, move them to another column, plan them on a Project, let an AI check with `:ready` whether they are clear, and see their pull requests. These don't work, and the key says so:
 
-- editing issues. Do that on GitHub: `o` opens the issue there.
-- letting an AI write issues with `:ai`, or making one of what an agent noticed
+- letting an AI write issues with `:ai` or rewrite them with `:improve`, or making one of what an agent noticed
 - creating, starting and completing sprints. GitHub has them in the settings of the Project.
 - starting an agent for an issue. Everybody can write an issue in a public repo, and an agent does what it reads.
 - logging time, because GitHub has no place for it
@@ -196,6 +195,8 @@ If your stories are [issues on GitHub](setup.md#issues-on-github-instead-of-jira
 `w` creates an issue. If your settings name several repos, choose the repo first. The form begins with the first one that takes issues, and says why it left out another. The form asks for the issue type if your organization has some, and for labels and one assignee if you may set them in that repo. Write commas between labels, because their names can have spaces; only labels that the repo already has work. If you use a Project, the issue goes onto it, with its estimate and sprint. What GitHub didn't take, cruisectl names after creating the issue. In a public repo everybody can read the issue at once, so cruisectl asks before it sends it.
 
 If GitHub's answer gets lost, cruisectl looks for a new issue of yours in that repo with the same title and text. Two that look the same leave the choice to you.
+
+`e` edits the title, the text, the labels and the assignee of an issue, and its estimate if it is on your Project. What your login may not change is locked, and so is the assignee if several people have the issue. GitHub can't say "only if nobody changed it since". So cruisectl reads the issue right before it saves, and shows you what others wrote if they changed the same. If somebody saves another text in the moment between, cruisectl finds it in GitHub's history afterwards and shows it to you. For the other fields it can't notice that.
 
 For [templates of your own](#new-stories), the entry in `[[repos]]` needs `github = "shop/pay"` instead of `jira_projects`. An issue without a type gets the one for `issue`. `epic` does nothing for issues. The templates that a repo has for issues on GitHub's page aren't used.
 
@@ -229,7 +230,7 @@ If commits came since you last looked, the tab says so, and `d` shows only what 
 
 Before an agent's changes have a pull request, the tab shows what is new in its work folder since its branch left the main branch. That includes what isn't committed yet. While the tab is open, cruisectl looks again every half minute, because the agent can go on at any time. Below the changes it names the files that it doesn't show, and says why: they could hold a login, Git was told to skip them, or they are repos of their own, such as submodules. Files that Git ignores aren't shown, also if the agent has committed them.
 
-`c` writes a note on the selected lines there too. It stays on this computer and stands below its lines, also when they move because the agent goes on. If the agent changes these lines, the note stands above the files instead, and goes back if the lines do. To change or delete a note, press `c` on it. Notes stay even when the work folder is gone. If the agent goes on with another branch there, they stand above the files, below the name of their branch. Once the branch has a pull request, your notes wait there for your review.
+`c` writes a note on the selected lines there too. It stays on this computer and stands below its lines, also when they move because the agent goes on. If the agent changes these lines, the note stands above the files instead, and goes back if the lines do. To change or delete a note, press `c` on it. Notes stay even when the work folder is gone. If the agent goes on with another branch there, they stand above the files, below the name of their branch. `C` [gives your notes to the agent](#an-agent-for-a-story) if it runs in a terminal. An agent that works by itself can get them once there is a pull request. There they also wait for your review.
 
 If a story has several pull requests or work folders, `h` and `l` go from one to the next. A work folder isn't among them while its repo has an open pull request of the story, because that shows its changes. After a merge, it is there only if its agent has gone on since. `d` and `e` need a pull request.
 
@@ -490,11 +491,23 @@ While it works:
 - Only one agent works on a branch. A second one has to wait until the first one has ended.
 - `:agents` lists it, also after you closed cruisectl.
 
-Once its work is in a pull request, you can give it your notes on lines, all in one message. Write them in the Changes tab with `c`, as for a review, and press `C` on the Agent tab of the story. `Space` or a click leaves a note out or takes it along, and `Ctrl+s` shows the message as the agent gets it. After your yes, the text stands in its terminal, behind anything that you had typed there, and it goes to the agent when you press `Enter`. That doesn't work while the agent asks you something: answer it first. Not every agent tells cruisectl when it asks, and it doesn't see whether the menu of a usage limit is open. The question says so then, and you have to look. An agent only gets notes on pull requests in its own repo.
+You can give it your notes on lines, all in one message, also before its work is in a pull request. Write them in the Changes tab with `c`, as for a review, and press `C` there or on the Agent tab of the story. `Space` or a click leaves a note out or takes it along, and `Ctrl+s` shows the message as the agent gets it. After your yes, the text stands in its terminal, behind anything that you had typed there, and it goes to the agent when you press `Enter`. That doesn't work while the agent asks you something: answer it first. Not every agent tells cruisectl when it asks, and it doesn't see whether the menu of a usage limit is open. The question says so then, and you have to look. An agent only gets notes on its own work folder and on pull requests in its own repo.
 
 None of these notes gets to GitHub, neither now nor with a later review. cruisectl can't see what the agent makes of them, so they stay in the list of `C` as "given". If the change of the pull request shows it, the list also says whether their lines are the same, may have changed or aren't in the change any more. Take one along to give it again, or delete it with `x`.
 
-After its end, its commits get onto the branch in that folder. Files that it didn't commit stay there too, and the next agent for the story goes on with them. If you both made commits, nothing is merged; the entry in `:agents` tells you the commands for it. They first commit all that lies in the folder, because the files of the agent are there already and Git would refuse to merge over them. So look with `git status` first, and move away what doesn't belong in the repo, such as a file with a password: the next push takes everything along, and what was committed once stays in the history even if a later commit deletes it. If Git then finds nothing to commit, go on with the merge. An entry with **note** has something to say: select it, or open it. cruisectl pushes nothing.
+After its end, its commits get onto the branch in that folder. Files that it didn't commit stay there too, and the next agent for the story goes on with them. If you both made commits, nothing is merged; the entry in `:agents` tells you the commands for it. They first commit all that lies in the folder, because the files of the agent are there already and Git would refuse to merge over them. So look with `git status` first, and move away what doesn't belong in the repo, such as a file with a password: the next push takes everything along, and what was committed once stays in the history even if a later commit deletes it. If Git then finds nothing to commit, go on with the merge. An entry with **note** has something to say: select it, or open it. cruisectl pushes nothing before you say so.
+
+`p` on an agent that has ended pushes its branch, but first you see what that sends. cruisectl takes over the last commits of the agent, fetches from GitHub, and looks for the logins of your agents and for [weakened checks](reference.md#agents-that-work-by-themselves). The page then shows:
+
+1. Each check that is weaker on the branch than on the main branch, with the text before and after. A later push of the same branch names them again. It can't find everything, so look at the tests yourself too.
+2. The titles of the newest commits that go to GitHub, and how many there are.
+3. How many files have changes that are in no commit. They stay in the work folder.
+
+Read it to its end, with `PgDn`. If no check is weaker, `y` pushes. Otherwise press `a`, write why that is fine, in at most 300 characters, and push with `Ctrl+s`. Your reason stays on this computer, with the agent in `:agents`. The pull request says nothing about it or about the weakened checks, so tell your team yourself.
+
+If the connection breaks while GitHub gets the commits, nobody knows whether they arrived. The agent in `:agents` says so then and keeps your reason. Press `p` again: if GitHub has them, the note and the log say that they were pushed. If not, you can send them again. The page then says that this brings them back if somebody has deleted them on GitHub in between. If cruisectl has seen there that they were deleted, it leaves that push to you.
+
+Right before the push, cruisectl looks once more. If something else would go to GitHub by then, you see that first. If it can't tell for sure what it would send, it pushes nothing and says why. It never pushes the main branch and never with force. If GitHub has commits on the branch that yours lacks, merge them into yours first. Afterwards, open the pull request with `:pr` on the story. If you push with your own Git instead, nobody looks for weakened checks or logins.
 
 `x` in `:agents` stops an agent. The question before that says how many changes are not committed, where a new folder counts as one, and how many commits aren't pushed. If GitHub doesn't answer within a few seconds, what cruisectl last heard from it counts. They stay in the work folder. Files that Git ignores don't count, and nobody looks into submodules or further worktrees; the question says if there are any. Only the temporary folder of the agent is deleted at its end, so what it has put there is gone. If cruisectl can't find out what is open, it says so.
 

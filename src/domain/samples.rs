@@ -12,6 +12,7 @@ mod deeds;
 mod every_variant;
 mod github;
 mod hints;
+mod pushing;
 mod replies;
 mod repo_check;
 mod report;
@@ -24,6 +25,7 @@ pub use contents::*;
 pub use deeds::*;
 pub use github::*;
 pub use hints::*;
+pub use pushing::*;
 pub use replies::*;
 pub use repo_check::*;
 pub use report::*;
@@ -264,6 +266,7 @@ pub fn saved_sessions() -> Vec<SavedSession> {
         state: session.state,
         since: at(5),
         notes: vec!["It got no login.".into()],
+        open_push: None,
     };
     let rows = sessions().into_iter().enumerate();
     let rows = rows.map(|(index, session)| (program(index, &session), session));

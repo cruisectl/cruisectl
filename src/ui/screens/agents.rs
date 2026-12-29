@@ -196,11 +196,14 @@ impl Screen for Agents {
         let runs = row.is_some_and(|row| !row.state.is_over());
         let mut sessions = snapshot.sessions.iter();
         let has_story = sessions.any(|x| Some(x.id) == current && snapshot.is_of_site(x));
+        let mut sessions = snapshot.sessions.iter();
+        let can_push = sessions.any(|x| Some(x.id) == current && x.state.is_over());
         let own = [
             (Cmd::Open, row.is_some()),
             (Cmd::Shell, true),
             (Cmd::Stop, runs),
             (Cmd::Rerun, row.is_some_and(|row| row.can_resume)),
+            (Cmd::SendToTeam, can_push),
             (Cmd::Story, has_story),
         ];
         let own = own

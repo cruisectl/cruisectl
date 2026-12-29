@@ -38,6 +38,7 @@ fn failed(how: TestsEnd, blocked: &[&str], output: &str) -> AgentAnswer {
             is_setup: true,
             how,
             output: output.into(),
+            failed_at: None,
             blocked: blocked.iter().map(ToString::to_string).collect(),
             is_memory_open: false,
             at: now(),

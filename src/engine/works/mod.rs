@@ -80,7 +80,7 @@ pub use self::proofs::Around;
 use self::readiness::Anyway;
 pub use self::readiness::{Asked, FirstLook, Judge};
 pub(super) use self::review::compared;
-pub(super) use self::settle::make_safe;
+pub(super) use self::settle::{make_safe, safe_change};
 use self::shelf::Hub;
 pub use self::shelf::WorkState;
 pub(super) use self::test_run::why_not_set_up;

@@ -634,5 +634,8 @@ async fn a_note_without_a_line_gets_none_from_another_window() {
         assert_eq!(kept.lines, []);
         let both: Vec<_> = other.into_iter().chain(["One. A"]).collect();
         assert_eq!(bodies(&kept.lost), both);
+        // The same once more, such as after an answer that got lost.
+        let again = ask(&w, save(Some(with("One. A")))).await.expect("saves");
+        assert_eq!(bodies(&again.expect("a draft").lost), both);
     }
 }

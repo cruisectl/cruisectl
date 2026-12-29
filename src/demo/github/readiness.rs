@@ -87,6 +87,7 @@ fn last_run(now: Timestamp) -> LastRun {
             is_setup,
             how,
             output: output.into(),
+            failed_at: None,
             blocked: Vec::new(),
             is_memory_open: false,
             at,

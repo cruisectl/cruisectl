@@ -248,6 +248,7 @@ async fn no_folder_goes_in_which_a_session_was_lately() {
         state: SessionState::Finished,
         since,
         notes: Vec::new(),
+        open_push: None,
     };
     let agent = Program::Agent {
         agent: "claude".into(),
@@ -343,6 +344,7 @@ async fn it_looks_only_after_what_agents_have_left_is_taken_over() {
         state: SessionState::Working,
         since: Timestamp::now(),
         notes: Vec::new(),
+        open_push: None,
     }]);
     stage.next_without_agents().await;
     stage.fake.now().before = Ok(Some(BRANCH.into()));
