@@ -692,7 +692,7 @@ fn kind_of(side: &Text) -> String {
 }
 
 /// As Git shows it. Only a line feed ends a line, as in the editor of an agent.
-fn compared(was: &str, now: &str, end: Instant) -> String {
+pub(in crate::engine) fn compared(was: &str, now: &str, end: Instant) -> String {
     let lines = |text| str::split_inclusive(text, '\n').collect::<Vec<_>>();
     let (was, now) = (lines(was), lines(now));
     let diff = TextDiff::configure()

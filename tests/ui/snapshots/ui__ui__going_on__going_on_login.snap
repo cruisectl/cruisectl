@@ -26,9 +26,9 @@ expression: ui.text()
 
    Copy this command? Run it in a terminal, then try again here.
 
- ❯ No                                                                                   n
-   Yes                                                                                  y
+ ❯ Not now                                                                              n
+   Copy                                                                                 y
 
- Up Down Move   Enter Choose   Esc No
+ Up Down Move   Enter Choose   Esc Not now
  Going on with it. This can take a moment.
                                                                                     synced just now

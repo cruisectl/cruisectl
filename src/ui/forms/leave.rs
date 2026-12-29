@@ -10,7 +10,7 @@ use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::text::Line;
 
 use super::settle::words::{Agents, Text, of_left};
-use super::start::page::{Page, hint};
+use super::start::page::{LEAST_INSIDE, Page, hint};
 use super::text::draw_text;
 use super::{Form, FormStep};
 use crate::domain::pr_text::fits_as_reason;
@@ -174,7 +174,9 @@ impl Form for LeaveForm {
         let page = Page {
             title: &self.title,
             about: &[],
+            least_inside: LEAST_INSIDE,
             problem: self.problem,
+            send: None,
             hints: &self.hints(),
         };
         let inside = page.draw(frame, area, view);

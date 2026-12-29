@@ -64,7 +64,7 @@ pub struct WorkFolders {
 pub(super) struct Apart {
     /// The data folder of the profile.
     pub from: PathBuf,
-    pub name: &'static str,
+    pub name: String,
 }
 
 impl WorkFolders {
@@ -80,14 +80,20 @@ impl WorkFolders {
     /// It is for something that nobody goes on with: whoever deletes that folder has deleted all
     /// of it, and no other work folder is touched.
     ///
-    /// `name` is what a program in there finds in place of the name of a story. It is the same
-    /// each time, whatever `data` is, so that no database is left behind for each time.
+    /// `data` has to be its real path, or the sandbox refuses to work there.
+    ///
+    /// `name` is what a program in there finds in place of the name of a story. Use the same one
+    /// again and again, whatever `data` is, or a database is left behind for each time. But two
+    /// that are there at the same time need two names.
     #[must_use]
-    pub fn apart(&self, data: &Path, name: &'static str) -> Self {
+    pub fn apart(&self, data: &Path, name: impl Into<String>) -> Self {
         let from = self.store.data.clone();
         Self {
             store: self.store.clone().with_work_in(data),
-            apart: Some(Apart { from, name }),
+            apart: Some(Apart {
+                from,
+                name: name.into(),
+            }),
         }
     }
 

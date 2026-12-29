@@ -6,8 +6,8 @@ expression: ui.text()
 ────────────────────────────────────────────────────────────────────────────────
  [To Do 3]  In Progress 3   In Review 3   Done 1
                            ═ Here ══════
- ❯ ○ PAY-155  Cache customer lookup                                       3 pts
-              ready
+ ≡ ○ PAY-155  Cache customer l PAY-155 goes to In Review                  3 pts
+ ≡            ready
 
    ! PAY-157  Improve errors                                              5 pts
               unclear

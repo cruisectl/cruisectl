@@ -38,11 +38,15 @@ fn open_any(screen: &str, data: Snapshot) -> Ui {
 
 #[test]
 fn keys_of_another_screen_name_it() {
-    for (home, keys) in [(":board", "hlHLm"), (":backlog", "JKbv")] {
+    for (home, keys) in [(":board", "hlHL"), (":backlog", "JKbv")] {
         for screen in everywhere().filter(|screen| *screen != home) {
             for key in keys.chars() {
                 if "hl".contains(key) && [":pipelines", DETAILS].contains(&screen) {
                     // These have something of their own to the side.
+                    continue;
+                }
+                if "HL".contains(key) && [":backlog", DETAILS].contains(&screen) {
+                    // Another key moves the story there.
                     continue;
                 }
                 let mut ui = open_any(screen, snapshot());
@@ -51,6 +55,37 @@ fn keys_of_another_screen_name_it() {
                 assert_eq!(ui.bottom(), text, "{screen} {key}");
             }
         }
+    }
+}
+
+#[test]
+fn the_key_for_another_column_says_what_it_is_for() {
+    for screen in [":pipelines", ":agents", ":log"] {
+        let mut ui = open_any(screen, snapshot());
+        assert_eq!(ui.keys("m"), []);
+        let text = " Use this on a story, such as in :board.";
+        assert_eq!(ui.bottom(), text, "{screen}");
+    }
+    // The first one is a run.
+    let mut ui = open_any(":work", snapshot());
+    assert_eq!(ui.keys("m"), []);
+    let text = " This belongs to no story, so there is nothing to move.";
+    assert_eq!(ui.bottom(), text);
+}
+
+/// Only the board has a column beside this one, but the story can move here too.
+#[test]
+fn the_keys_for_the_column_beside_name_the_one_that_works() {
+    for key in ["H", "L"] {
+        for screen in [":backlog", DETAILS] {
+            let mut ui = open_any(screen, snapshot());
+            assert_eq!(ui.keys(key), []);
+            assert_eq!(ui.bottom(), " Use m to move the story.", "{screen} {key}");
+        }
+        let mut ui = open(":work", snapshot());
+        go_to(&mut ui, "PAY-142");
+        assert_eq!(ui.keys(key), []);
+        assert_eq!(ui.bottom(), " Use m to move the story.", "{key}");
     }
 }
 

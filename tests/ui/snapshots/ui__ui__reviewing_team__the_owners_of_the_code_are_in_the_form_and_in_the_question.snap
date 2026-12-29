@@ -10,19 +10,19 @@ expression: ui.text()
  Names of people or teams, such as lena or shop/payments, with commas between
  them. A review by Copilot can cost money, so it has a question of its own.
 
- Reviewers >
- Copilot   > [No]    Lite     Balanced     Max
- Story     > [Move to review]    Leave it
- PAY-142 moves from "In Progress" to "In Review".
+ ❯ Reviewers
+   Copilot     [No]    Lite     Balanced     Max
+   Story       [Move to review]    Leave it
+   PAY-142 moves from "In Progress" to "In Review".
 
- Known here: Jonas  Lena
- GitHub also asks the owners of the code: "@shop/payments", "@mia".
-
-
+   Known here: Jonas  Lena
+   GitHub also asks the owners of the code: "@shop/payments", "@mia".
 
 
 
 
+
+   Send   Ctrl+s or F2
  Ctrl+s Send   Tab Next   Esc Cancel
 
                                                                 synced just now

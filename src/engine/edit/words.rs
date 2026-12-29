@@ -106,8 +106,8 @@ pub(super) fn conflict_question(
     let parts: Vec<String> = parts.collect();
     format!(
         "Somebody changed the same as you in {}. Nothing was sent.\n\n{}\n\n\
-         Replace this with yours? All else that others changed stays. With no, you go on \
-         writing.",
+         Replace this with yours? All else that others changed stays. Otherwise, you go \
+         on writing.",
         story.key,
         parts.join("\n\n")
     )

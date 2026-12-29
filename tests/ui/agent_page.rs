@@ -197,16 +197,33 @@ fn only_what_is_possible_is_an_answer() {
     assert!(!offered.contains("Go on"), "{offered}");
     assert!(!offered.contains("Tell it"), "{offered}");
 
-    let not_ready = Hold::Needs(Need::NotReady(ReadyAnswer::default()));
-    let ui = open_work(asking(not_ready), red_page());
-    let offered = answers(&ui).join("\n");
-    assert!(offered.contains("r  Check the story again"), "{offered}");
-
     // Without the engine it would do nothing.
     let mut alone = open_work(asking(asks_about_tests()), red_page());
     alone.app.on_disconnect();
     assert!(alone.shows("The tests failed 3 times"), "{}", alone.text());
     assert_eq!(answers(&alone), [""; 0], "{}", alone.text());
+}
+
+/// Some of these checks are about how to check the story, not about the story itself.
+#[test]
+fn another_check_has_one_name_whatever_it_is_about() {
+    let not_ready = Need::NotReady(ReadyAnswer::default());
+    let not_checked = Need::NotChecked("the agent gave no answer".into());
+    let not_settled = |step| Need::ChecksNotSettled {
+        step,
+        why: "it isn't installed".into(),
+    };
+    let all = [
+        not_ready,
+        not_checked,
+        not_settled(Step::Agree),
+        not_settled(Step::Reply),
+    ];
+    for need in all {
+        let ui = open_work(asking(Hold::Needs(need)), red_page());
+        let offered = answers(&ui).join("\n");
+        assert!(offered.contains("r  Check again"), "{offered}");
+    }
 }
 
 #[test]
