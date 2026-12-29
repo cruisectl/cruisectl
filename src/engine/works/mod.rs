@@ -396,7 +396,7 @@ impl Works {
         self.send(id, wish, Said::Decisions(vec![note])).await
     }
 
-    /// Leaves all that our reviewer has found, and that the question names, for this reason.
+    /// Leaves all that our agents have found, and that the question names, for this reason.
     pub async fn leave_rest(&self, id: WorkId, reason: UserWords) -> Result<(), String> {
         self.check_loaded()?;
         let states = self.states();

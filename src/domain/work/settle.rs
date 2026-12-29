@@ -25,7 +25,7 @@ pub enum Unsettled {
     Disputed(Dispute),
     /// What the reviewer says about the title and the description, and no agent could settle.
     WrongWords(Dispute),
-    /// What the reviewer still sees after all rounds, or once they don't help any more. The user
+    /// What our agents still see after all rounds, or once they don't help any more. The user
     /// can leave all of it at once.
     Left(Dispute),
     /// All notes that the question names, in its order.

@@ -1,4 +1,4 @@
-//! Where the user says that what the reviewer has found is good enough as it is. It shows all
+//! Where the user says that what the agents have found is good enough as it is. It shows all
 //! of that at once, since the answer is about all of it.
 
 use std::cell::Cell;

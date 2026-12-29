@@ -76,8 +76,9 @@ impl Hold {
         open.iter().filter(is_point).cloned().collect()
     }
 
-    /// What our reviewer has found, if the user can say that all of it is good enough. That is
-    /// once more rounds only came to more findings, or to nothing.
+    /// What our reviewer, or the agent that tried the app, has found, if the user can say that
+    /// all of it is good enough. That is once more rounds only came to more findings, or to
+    /// nothing.
     pub fn findings_to_leave(&self) -> Vec<Open> {
         let is_finding = |open: &&Open| matches!(open, Open::Finding(_));
         match self {

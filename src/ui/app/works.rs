@@ -74,7 +74,7 @@ const PAUSE_FIRST: &str = "The agent is at work. Pause it on the Agent tab, then
     notes.";
 const WORDS_FIRST: &str = "Decide first about the title and the description.";
 const NOTHING_LEFT: &str = "Nothing is here that you could call good enough. You can once the \
-    rounds are used up and the reviewer still finds something important.";
+    rounds are used up and an agent still finds something important.";
 /// The list has no room for all that an answer is about.
 const OPEN_FIRST: &str = "Open it with {open} first. There is all that you answer to.";
 /// The same for what a work has left behind.

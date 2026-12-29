@@ -461,9 +461,20 @@ pub fn of_left(dispute: &Dispute, writer: Option<&String>) -> Vec<Text> {
             ))),
         }
         texts.extend(of_answer(asked));
-        let checked = asked.trial.iter();
-        texts.extend(checked.flat_map(|trial| of_checked("tried", &trial.checked, &agents)));
     }
+    // Findings of the same trial all have the same list.
+    let mut shown: Vec<Vec<Text>> = Vec::new();
+    for asked in &dispute.points {
+        let Some(trial) = &asked.trial else {
+            continue;
+        };
+        let agents = Agents::about(asked, dispute, writer);
+        let tried = of_checked("tried", &trial.checked, &agents);
+        if !shown.contains(&tried) {
+            shown.push(tried);
+        }
+    }
+    texts.extend(shown.into_iter().flatten());
     if dispute
         .points
         .iter()

@@ -94,7 +94,11 @@ fn each_finding_that_is_left_names_the_agent_that_has_found_it() {
         rest = &rest[at + part.len()..];
     }
 
-    let app = text_of(vec![point_of_the_app()]);
+    let mut other = point_of_the_app();
+    other.point = finding("trial/2");
+    let app = text_of(vec![point_of_the_app(), other]);
+    // The list belongs to the trial, so it would only be longer to read with each finding.
+    assert_eq!(app.matches("tried this:").count(), 1, "{app}");
     assert!(app.contains(trier) && !app.contains(reviewer), "{app}");
     let code = text_of(vec![left("f1", "It rounds down")]);
     assert!(code.contains(reviewer) && !code.contains(trier), "{code}");
