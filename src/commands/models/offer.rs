@@ -30,7 +30,8 @@ pub(super) fn offer(
     let name = &first.model.name;
     if let Err(error) = runtime.block_on(ollama.check(name)) {
         let steps = by_hand(name);
-        let text = format!("{steps}\n\n{error} Then \"cruisectl models\" can do all this for you.");
+        let text =
+            format!("{steps}\n\n{error} Then \"cruisectl models\" can download a model for you.");
         return say(context, &text);
     }
     let picked = pick(context, models)?;
