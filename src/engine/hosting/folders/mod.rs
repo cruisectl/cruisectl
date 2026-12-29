@@ -50,7 +50,8 @@ use crate::config::{Config, HOLDS_LOGINS, RepoConfig, holds_logins};
 use crate::domain::Sha;
 use crate::domain::pr_text::Places;
 use crate::domain::proof::{HeadTests, Proposal};
-use crate::domain::weakened::{Text, WeakChange};
+use crate::domain::tidy_up::{TidyChange, judge};
+use crate::domain::weakened::{FilePair, Judged, Text, WeakChange};
 use crate::domain::work::{AgreedLoss, GivenBack, LostInMerge, Merged, Tree, WorkPlace};
 use crate::engine::create::on_disk;
 use crate::engine::works::{
@@ -194,6 +195,26 @@ impl GitFolders {
         let folders = self.linked.folders(&work.repo).await?;
         let folder = folder_of(&folders, work).await?;
         Ok((folders, folder))
+    }
+
+    /// All that the branch has changed up to this commit, and what that does to the checks.
+    async fn look_at(
+        &self,
+        work: &WorkPlace,
+        commit: &Sha,
+    ) -> Result<(Vec<FilePair>, Judged), Failure> {
+        // The last fetch can be hours ago, and what the checks use can have changed since.
+        let folders = self.linked.newest(&work.repo).await?;
+        let folder = folder_of(&folders, work).await?;
+        let (_, repo) = self.linked.settings_of(work).await?;
+        let main = main_of(&folders).await?;
+        // A script that only the setup runs decides about the tests too.
+        let commands: Vec<String> = [repo.prepare.setup, repo.test]
+            .into_iter()
+            .flatten()
+            .collect();
+        let commit = commit_of(commit)?;
+        inspect::judged(&folders, &folder, &main, &commit, &commands.join("\n")).await
     }
 }
 
@@ -539,18 +560,13 @@ impl Folders for GitFolders {
     }
 
     async fn inspect(&self, work: &WorkPlace, commit: &Sha) -> Result<Vec<WeakChange>, Failure> {
-        // The last fetch can be hours ago, and what the checks use can have changed since.
-        let folders = self.linked.newest(&work.repo).await?;
-        let folder = folder_of(&folders, work).await?;
-        let (_, repo) = self.linked.settings_of(work).await?;
-        let main = main_of(&folders).await?;
-        // A script that only the setup runs decides about the tests too.
-        let commands: Vec<String> = [repo.prepare.setup, repo.test]
-            .into_iter()
-            .flatten()
-            .collect();
-        let commit = commit_of(commit)?;
-        inspect::weakened(&folders, &folder, &main, &commit, &commands.join("\n")).await
+        let (_, judged) = self.look_at(work, commit).await?;
+        Ok(judged.changes())
+    }
+
+    async fn judge_tidy_up(&self, work: &WorkPlace, commit: &Sha) -> Result<TidyChange, Failure> {
+        let (changes, judged) = self.look_at(work, commit).await?;
+        inspect::beside(move || judge(&changes, &judged)).await
     }
 
     async fn push(&self, work: &WorkPlace, commit: &Sha) -> Result<(), Failure> {

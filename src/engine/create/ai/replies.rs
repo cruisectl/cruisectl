@@ -5,11 +5,13 @@ use super::about_pr::{Asked, Logins, Question, Wish, not_open};
 use super::consent::Purpose;
 use super::suggest::LookKind;
 use super::{Account, Engine, in_background};
-use crate::domain::replies::Replies;
-use crate::domain::{Content, Person, PrId, Sha, Subject};
+use crate::domain::replies::{Proposal, PutReplyAway, Replies};
+use crate::domain::{AboutPr, Content, Person, PrId, Sha, StoryAnswer, Subject};
 use crate::engine::linking::NamedByPr;
 use crate::engine::text::REPORT;
 use crate::replies::{BadReplies, NoQuestion, ToAnswer, read_replies, replies_question};
+
+const OTHER_ANSWERS: &str = "These answers have changed meanwhile. Look at them again.";
 
 pub(super) struct ForAuthor {
     pub pr: PrId,
@@ -78,6 +80,22 @@ impl Wish for ForAuthor {
 }
 
 impl Engine {
+    pub(super) fn put_reply_away(&self, wish: &PutReplyAway) -> Result<StoryAnswer, String> {
+        let change = |known: &mut AboutPr<Replies>| {
+            let mut proposals = known.said.proposals.iter_mut();
+            let is_it = |one: &&mut Proposal| *one.thread() == wish.thread && one.what == wish.what;
+            proposals.find(is_it).is_some_and(|one| {
+                one.is_away = wish.is_away;
+                true
+            })
+        };
+        if self.lock().edit_said(&wish.pr, change) {
+            Ok(StoryAnswer::Done(String::new()))
+        } else {
+            Err(OTHER_ANSWERS.into())
+        }
+    }
+
     /// What it says about its story, its newest commit and who opened it, if that is the user.
     fn own_pr(&self, pr: &PrId) -> Result<(NamedByPr, Sha, Person), String> {
         let state = self.lock();

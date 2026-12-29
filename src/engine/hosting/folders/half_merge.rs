@@ -8,15 +8,18 @@ use super::beside::Beside;
 use super::failure::without_work;
 use super::put_aside::{check_folder, first_of, paths, shown};
 use super::{GitFolders, failed, folder_on, lost, question, sha};
+use crate::clean::clean;
 use crate::domain::half_merge::{
-    ForgottenMerge, LateInMerge, MergeAt, MergeEnd, MergeEnded, MergeMark, MergeStage, OpenInMerge,
-    UndoneMerge, WaitingMerge,
+    ForgottenMerge, KeptWork, LateInMerge, MergeAt, MergeEnd, MergeEnded, MergeFolder, MergeMark,
+    MergeStage, OpenInMerge, UndoneMerge, WaitingMerge,
 };
 use crate::domain::put_aside::FirstOf;
 use crate::domain::work::{LostChange, LostSeal, cut_to_room};
 use crate::engine::hosting::shown::whole;
 use crate::engine::works::{Failure, make_safe};
-use crate::git::{Commit, GitError, HalfMerge, Refused, StillOpen, WorkFolder, WorkFolders};
+use crate::git::{
+    Commit, GitError, HalfMerge, KeptCommit, Refused, StillOpen, WorkFolder, WorkFolders,
+};
 
 pub(super) const NONE_WAITS: &str = "No merge of the main branch waits here any more, so nothing \
      was changed";
@@ -24,8 +27,9 @@ pub(super) const NONE_WAITS: &str = "No merge of the main branch waits here any 
 /// The merges of the main branch that are neither done nor undone.
 #[async_trait]
 pub trait HalfMerges: Send + Sync {
-    /// The one that waits in this work folder. It changes nothing, so an agent can work there.
-    async fn waiting(&self, at: &MergeAt) -> Result<Option<WaitingMerge>, Failure>;
+    /// The one that waits in this work folder, and what was kept there. `None` if there is no
+    /// such folder. It changes nothing, so an agent can work there.
+    async fn look_at_merge(&self, at: &MergeAt) -> Result<Option<MergeFolder>, Failure>;
 
     /// Ends it. Nobody else may work on its branch meanwhile.
     async fn end(&self, at: &MergeAt, how: &MergeEnd) -> Result<MergeEnded, Failure>;
@@ -33,15 +37,26 @@ pub trait HalfMerges: Send + Sync {
 
 #[async_trait]
 impl HalfMerges for GitFolders {
-    async fn waiting(&self, at: &MergeAt) -> Result<Option<WaitingMerge>, Failure> {
-        let (folders, folder) = self.merge_folder(at).await?;
+    async fn look_at_merge(&self, at: &MergeAt) -> Result<Option<MergeFolder>, Failure> {
+        let folders = self.with_git_data(&at.repo).await?;
+        let Some(folder) = folders.find(&at.branch).await.map_err(failed)? else {
+            return Ok(None);
+        };
         let look = folders.look_at_merge(&folder).await.map_err(failed)?;
-        Ok(look.map(|look| WaitingMerge {
+        // If something of it is damaged, the merge can still be ended.
+        let kept = folders.kept_work(&folder).await;
+        Ok(Some(MergeFolder {
             path: shown(folder.path()),
-            stage: stage(&look.half),
-            files: paths(&look.half.files),
-            commits: look.commits,
-            in_the_way: look.in_the_way.map(|error| whole(&failed(error))),
+            waiting: look.map(|look| WaitingMerge {
+                stage: stage(&look.half),
+                files: paths(&look.half.files),
+                commits: look.commits,
+                in_the_way: look.in_the_way.map(|error| whole(&failed(error))),
+            }),
+            kept: match kept {
+                Ok(kept) => Ok(first_of(&kept, kept_work)),
+                Err(error) => Err(whole(&failed(error))),
+            },
         }))
     }
 
@@ -84,6 +99,16 @@ async fn undo(folders: &WorkFolders, folder: &WorkFolder) -> Result<MergeEnded, 
         left_out: paths(&undone.left_out),
         late: late(&undone.taken_back, &undone.rescued),
     }))
+}
+
+fn kept_work(commit: &KeptCommit) -> KeptWork {
+    KeptWork {
+        id: sha(&commit.id),
+        title: clean(&commit.title),
+        date: commit.date,
+        others: commit.others,
+        is_on_branch: commit.is_on_branch,
+    }
 }
 
 async fn forget(
@@ -167,9 +192,9 @@ pub(super) fn mark(open: &StillOpen) -> MergeMark {
 /// Runs on the thread of the work folders.
 #[async_trait]
 impl HalfMerges for Beside<GitFolders> {
-    async fn waiting(&self, at: &MergeAt) -> Result<Option<WaitingMerge>, Failure> {
+    async fn look_at_merge(&self, at: &MergeAt) -> Result<Option<MergeFolder>, Failure> {
         let at = at.clone();
-        self.run(|inner| async move { inner.waiting(&at).await })
+        self.run(|inner| async move { inner.look_at_merge(&at).await })
             .await
             .map_err(without_work)
     }

@@ -814,6 +814,7 @@ async fn an_offer_says_what_is_known_about_models_on_this_computer() {
         tokens: Some(4_096),
         own_tokens: None,
         tokens_now: None,
+        parameters: None,
     };
     let away = LocalError::Elsewhere {
         name: "away".into(),

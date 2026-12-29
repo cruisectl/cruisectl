@@ -7,7 +7,7 @@ use tokio::sync::Notify;
 
 use super::stage::*;
 use crate::domain::half_merge::{
-    ForgottenMerge, LateInMerge, MergeAt, MergeEnd, MergeEnded, WaitingMerge,
+    ForgottenMerge, LateInMerge, MergeAt, MergeEnd, MergeEnded, MergeFolder,
 };
 use crate::domain::put_aside::FirstOf;
 use crate::domain::work::{UserWish, WorkRequest};
@@ -29,7 +29,7 @@ struct OneMerge {
 
 #[async_trait]
 impl HalfMerges for OneMerge {
-    async fn waiting(&self, at: &MergeAt) -> Result<Option<WaitingMerge>, Failure> {
+    async fn look_at_merge(&self, at: &MergeAt) -> Result<Option<MergeFolder>, Failure> {
         match &*at.branch {
             // Anybody who can push a branch can choose such a name.
             "gone" => Err(failure("No folder of 'pl\u{202e}ain'")),

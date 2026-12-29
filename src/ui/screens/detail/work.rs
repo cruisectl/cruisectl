@@ -10,7 +10,7 @@ use ratatui::text::Span;
 use super::Context;
 use super::doc::{Doc, GAP};
 use super::shorten::Long;
-use super::words::{POINT, age, count, duration, price, work_mark};
+use super::words::{NO_MEMORY_LIMIT, POINT, age, count, duration, price, work_mark};
 use crate::clean::in_one_line;
 use crate::domain::work::{
     CopilotPart, Hold, HowEnded, Need, PastStep, Phase, RunNotes, SeenPlan, SeenTests, Spent, Step,
@@ -375,7 +375,6 @@ fn draw_notes(doc: &mut Doc, notes: &RunNotes, page: Option<&WorkPage>) {
 
 const COPILOT_ASKS: &str = "asked to review each pushed commit, which can cost money";
 const COPILOT_IS_OFF: &str = "not asked any more, as you wanted";
-const NO_MEMORY_LIMIT: &str = "Nothing limited its memory.";
 
 fn warn(doc: &mut Doc, text: &str) {
     let style = doc.theme.warning();

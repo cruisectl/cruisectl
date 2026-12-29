@@ -802,6 +802,31 @@
           "ask": 1,
           "request": {
             "Ai": {
+              "PutReplyAway": {
+                "is_away": true,
+                "pr": {
+                  "number": 12,
+                  "repo": "shop/pay"
+                },
+                "thread": "PRRT_1",
+                "what": {
+                  "Reply": "One call can fail."
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "NewStory": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "ask": 1,
+          "request": {
+            "Ai": {
               "Reject": {
                 "title": "Pay by card"
               }
@@ -1265,6 +1290,12 @@
           "at": {
             "Repo": "shop/pay"
           }
+        }
+      },
+      {
+        "Look": {
+          "ask": 1,
+          "at": "Repos"
         }
       },
       {
@@ -11130,6 +11161,49 @@
             "trouble": null,
             "wait": null,
             "wrong_words": []
+          },
+          {
+            "account": null,
+            "agent": null,
+            "branch": "feat/pay-1",
+            "conflict": [],
+            "copilot": {
+              "can_ask": true,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "LeftOut": "It never came."
+              }
+            },
+            "has_begun": true,
+            "hold": {
+              "Needs": {
+                "NoTidyUp": "a dependency is changed: Cargo.toml"
+              }
+            },
+            "id": "00000000-0000-0000-0000-000000000030",
+            "last_run": null,
+            "left": null,
+            "me": null,
+            "phase": "Checking",
+            "place": null,
+            "pr": null,
+            "puts_back": false,
+            "repo": "shop/pay",
+            "round": 2,
+            "since": "1970-01-01T00:00:01Z",
+            "spent": {
+              "is_price_complete": true,
+              "micro_dollars": null,
+              "seconds": 0,
+              "tokens": null,
+              "turns": null
+            },
+            "step": null,
+            "story": "PAY-1",
+            "trouble": null,
+            "wait": null,
+            "wrong_words": []
           }
         ]
       }
@@ -16771,6 +16845,7 @@
                           }
                         ]
                       },
+                      "is_away": true,
                       "what": {
                         "Reply": "One call can fail."
                       }
@@ -16817,6 +16892,7 @@
                           }
                         ]
                       },
+                      "is_away": false,
                       "what": {
                         "Change": "Call it once."
                       }
@@ -16863,6 +16939,7 @@
                           }
                         ]
                       },
+                      "is_away": false,
                       "what": {
                         "Decide": "Only you know the plan."
                       }
@@ -16909,6 +16986,7 @@
                           }
                         ]
                       },
+                      "is_away": false,
                       "what": "Nothing"
                     }
                   ]
@@ -17574,6 +17652,7 @@
           "answer": {
             "Ok": {
               "Repo": {
+                "address": "https://github.com/shop/pay",
                 "points": [
                   {
                     "help": null,
@@ -17611,6 +17690,13 @@
                     "help": "Write a short one.",
                     "state": "NotRun",
                     "way": "RunTests",
+                    "what": "MainRun",
+                    "why": "Agents read it first."
+                  },
+                  {
+                    "help": "Write a short one.",
+                    "state": "Old",
+                    "way": null,
                     "what": "MainRun",
                     "why": "Agents read it first."
                   },
@@ -17674,6 +17760,25 @@
                   "problem": "GitHub is away."
                 }
               }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "Repos": [
+                "shop/pay",
+                "shop/web"
+              ]
             }
           },
           "ask": 1,
@@ -17986,16 +18091,32 @@
           "answer": {
             "Ok": {
               "HalfMerge": {
-                "commits": 2,
-                "files": {
-                  "first": [
-                    "src/tax.rs"
-                  ],
-                  "total": 1
+                "kept": {
+                  "Ok": {
+                    "first": [
+                      {
+                        "date": "1970-01-01T00:00:00Z",
+                        "id": "a1b2c3",
+                        "is_on_branch": false,
+                        "others": 3,
+                        "title": "Open changes in feat/card"
+                      }
+                    ],
+                    "total": 1
+                  }
                 },
-                "in_the_way": "Another Git works.",
                 "path": "/data/works/shop/pay/feat~card",
-                "stage": "InConflict"
+                "waiting": {
+                  "commits": 2,
+                  "files": {
+                    "first": [
+                      "src/tax.rs"
+                    ],
+                    "total": 1
+                  },
+                  "in_the_way": "Another Git works.",
+                  "stage": "InConflict"
+                }
               }
             }
           },
@@ -18013,16 +18134,32 @@
           "answer": {
             "Ok": {
               "HalfMerge": {
-                "commits": 2,
-                "files": {
-                  "first": [
-                    "src/tax.rs"
-                  ],
-                  "total": 1
+                "kept": {
+                  "Ok": {
+                    "first": [
+                      {
+                        "date": "1970-01-01T00:00:00Z",
+                        "id": "a1b2c3",
+                        "is_on_branch": false,
+                        "others": 3,
+                        "title": "Open changes in feat/card"
+                      }
+                    ],
+                    "total": 1
+                  }
                 },
-                "in_the_way": null,
                 "path": "/data/works/shop/pay/feat~card",
-                "stage": "CutOff"
+                "waiting": {
+                  "commits": 2,
+                  "files": {
+                    "first": [
+                      "src/tax.rs"
+                    ],
+                    "total": 1
+                  },
+                  "in_the_way": null,
+                  "stage": "CutOff"
+                }
               }
             }
           },
@@ -18040,16 +18177,54 @@
           "answer": {
             "Ok": {
               "HalfMerge": {
-                "commits": 2,
-                "files": {
-                  "first": [
-                    "src/tax.rs"
-                  ],
-                  "total": 1
+                "kept": {
+                  "Ok": {
+                    "first": [
+                      {
+                        "date": "1970-01-01T00:00:00Z",
+                        "id": "a1b2c3",
+                        "is_on_branch": false,
+                        "others": 3,
+                        "title": "Open changes in feat/card"
+                      }
+                    ],
+                    "total": 1
+                  }
                 },
-                "in_the_way": null,
                 "path": "/data/works/shop/pay/feat~card",
-                "stage": "Unchecked"
+                "waiting": {
+                  "commits": 2,
+                  "files": {
+                    "first": [
+                      "src/tax.rs"
+                    ],
+                    "total": 1
+                  },
+                  "in_the_way": null,
+                  "stage": "Unchecked"
+                }
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "HalfMerge": {
+                "kept": {
+                  "Err": "A name in it leads to no commit."
+                },
+                "path": "/data/works/shop/pay/feat~card",
+                "waiting": null
               }
             }
           },

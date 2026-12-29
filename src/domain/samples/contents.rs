@@ -2,12 +2,12 @@
 
 use super::settling::lost_change;
 use super::{
-    alex, at, demo_material, hints_with_lines, key, known_replies, known_split, noticed_page,
-    place, pr_id, repo_page, report, settling, sha, spent, to_review, to_team,
+    alex, at, demo_material, hints_with_lines, key, known_split, noticed_page, place, pr_id,
+    replies_put_away, repo_page, report, settling, sha, spent, to_review, to_team,
 };
 use crate::domain::half_merge::{
-    ForgottenMerge, LateInMerge, MergeAt, MergeEnd, MergeEnded, MergeMark, MergeStage, OpenInMerge,
-    UndoneMerge, WaitingMerge,
+    ForgottenMerge, KeptWork, LateInMerge, MergeAt, MergeEnd, MergeEnded, MergeFolder, MergeMark,
+    MergeStage, OpenInMerge, UndoneMerge, WaitingMerge,
 };
 use crate::domain::proof::{
     CheckBy, CiJob, CriterionId, Fit, Opens, ProofFile, ProofPage, ProofState, RunBy, Seen,
@@ -23,6 +23,7 @@ use crate::domain::work::{
     ToSettle, Tried, WorkId, WorkPage,
 };
 use crate::domain::*;
+use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use uuid::Uuid;
 
@@ -47,6 +48,7 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Subject::Split(_)
         | Subject::ToReview { .. }
         | Subject::Repo(_)
+        | Subject::Repos
         | Subject::Report(ReportOf::Sprint(..) | ReportOf::Days(_))
         | Subject::Noticed
         | Subject::Slides(_)
@@ -77,10 +79,11 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Content::Split(_)
         | Content::ToReview(_)
         | Content::Report(_)
-        | Content::Repo(_)
         | Content::Noticed(_)
         | Content::Slides(_)
         | Content::ToTeam(_)
+        | Content::Repo(_)
+        | Content::Repos(_)
         | Content::PutAside(_)
         | Content::OnlyAside(_)
         | Content::HalfMerge(_) => {}
@@ -201,6 +204,7 @@ pub fn subjects() -> Vec<Subject> {
         Subject::Slides(ReportOf::Days(report().period)),
         Subject::ToTeam(pr_id()),
         Subject::Repo(REPO.into()),
+        Subject::Repos,
         Subject::Noticed,
         Subject::PutAside,
         Subject::OnlyAside(aside_id(AsideKind::WorkFolder)),
@@ -255,17 +259,20 @@ pub fn contents() -> Vec<Content> {
     )
     .chain([Content::Proofs(proof_page()), Content::Proof(proof_file())])
     .chain([None, Some(Box::new(hints_with_lines()))].map(Content::Hints))
-    .chain([None, Some(Box::new(known_replies()))].map(Content::Replies))
+    .chain([None, Some(Box::new(replies_put_away()))].map(Content::Replies))
     .chain([None, Some(Box::new(known_split()))].map(Content::Split))
     .chain(to_review().map(Content::ToReview))
     .chain([Content::Report(Box::new(report()))])
     .chain([Content::Slides(Box::new(demo_material()))])
     .chain([Content::ToTeam(Box::new(to_team()))])
-    .chain([Content::Repo(Box::new(repo_page()))])
+    .chain([
+        Content::Repo(Box::new(repo_page())),
+        Content::Repos(vec!["shop/pay".into(), "shop/web".into()]),
+    ])
     .chain([Content::Noticed(Box::new(noticed_page()))])
     .chain([Content::PutAside(aside_list())])
     .chain([true, false].map(|has_files| Content::OnlyAside(Box::new(only_aside(has_files)))))
-    .chain(waiting_merges())
+    .chain(merge_folders())
     .collect()
 }
 
@@ -276,8 +283,8 @@ pub fn merge_at() -> MergeAt {
     }
 }
 
-/// One of each stage, and none.
-fn waiting_merges() -> impl Iterator<Item = Content> {
+/// One of each stage, one without a merge where nobody could read what was kept, and none.
+fn merge_folders() -> impl Iterator<Item = Content> {
     let stages = [
         MergeStage::InConflict,
         MergeStage::CutOff,
@@ -285,14 +292,31 @@ fn waiting_merges() -> impl Iterator<Item = Content> {
     ];
     let waiting = stages.map(|stage| {
         Some(WaitingMerge {
-            path: "/data/works/shop/pay/feat~card".into(),
             stage,
             files: one_name("src/tax.rs"),
             commits: 2,
             in_the_way: (stage == MergeStage::InConflict).then(|| "Another Git works.".into()),
         })
     });
-    waiting.into_iter().chain([None]).map(Content::HalfMerge)
+    let kept = FirstOf {
+        first: vec![KeptWork {
+            id: sha(),
+            title: "Open changes in feat/card".into(),
+            date: Some(Timestamp::UNIX_EPOCH),
+            others: 3,
+            is_on_branch: false,
+        }],
+        total: 1,
+    };
+    let folders = waiting.into_iter().chain([None]).map(move |waiting| {
+        let unread = || "A name in it leads to no commit.".to_string();
+        Some(Box::new(MergeFolder {
+            path: "/data/works/shop/pay/feat~card".into(),
+            kept: waiting.as_ref().map(|_| kept.clone()).ok_or_else(unread),
+            waiting,
+        }))
+    });
+    folders.chain([None]).map(Content::HalfMerge)
 }
 
 /// One of each kind.
