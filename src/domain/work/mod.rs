@@ -87,6 +87,7 @@ mod step;
 #[cfg(test)]
 mod tests;
 mod text;
+mod tidying;
 mod title;
 mod turn;
 mod user;
@@ -147,6 +148,7 @@ pub use step::{
     Yield,
 };
 
+pub use tidying::{TakeLess, Tidying};
 pub use title::refusing_title;
 pub use view::{HandOver, RunNotes, UserWish, WorkRequest, WorkView};
 pub use whole::in_few_words;

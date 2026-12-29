@@ -70,6 +70,7 @@ impl App {
                 | StoryAnswer::NeedsChecks { .. }
                 | StoryAnswer::Improved { .. }
                 | StoryAnswer::Ideas(_)
+                | StoryAnswer::Told(_)
                 | StoryAnswer::AiEnded(_)),
                 _,
             ) => self.on_ai_answer(ai, answer),
@@ -339,7 +340,7 @@ impl App {
             Dialog::Story(writing) => writing.lose_engine(),
             Dialog::Post(posting) => posting.lose_engine(),
             Dialog::Ideas(_) | Dialog::Form(_) | Dialog::Agent(_) => true,
-            Dialog::Question(question) => question.is_about_improved(),
+            Dialog::Question(question) => question.is_about_improved() || question.is_only_read(),
             _ => false,
         });
         if is_unsaved {
@@ -369,6 +370,7 @@ fn asks_about_story(answer: &StoryAnswer, ai: Option<&Request>) -> bool {
         StoryAnswer::WouldLose { .. }
         | StoryAnswer::HasChanged { .. }
         | StoryAnswer::NeedsChecks { .. }
+        | StoryAnswer::Told(_)
         | StoryAnswer::Improved { .. } => true,
         StoryAnswer::NeedsAiConsent { .. } => ai.is_some_and(Request::is_about_story),
         _ => false,

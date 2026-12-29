@@ -104,6 +104,7 @@ impl Detail {
         let id = match wanted? {
             Wanted::Failure(id) => id,
             Wanted::Proof(_) => return Some("Proof"),
+            Wanted::HalfMerge(seen) => return Some(seen.name()),
             _ => return None,
         };
         let run = s.runs.iter().find(|run| run.id == id)?;
