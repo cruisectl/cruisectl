@@ -178,7 +178,7 @@ impl GitHub for GitHubCloud {
     }
 
     async fn pr_commits(&self, pr: &PrId) -> Result<PrCommits, PortError> {
-        Ok(pr_commits::read(&self.reader(), pr).await?)
+        Ok(pr_commits::read(&self.reader(), pr, &self.lists.ai_reviewers()).await?)
     }
 
     async fn pr_texts(&self, pr: &PrId) -> Result<PrTexts, PortError> {

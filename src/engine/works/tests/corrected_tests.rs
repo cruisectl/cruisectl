@@ -4,6 +4,7 @@ use super::fix_tests::{remark, remarked};
 use super::hand_back_tests::{commit_by_hand, hand_back, take_over};
 use super::review_tests::{finds_nothing, office_in, plan};
 use super::*;
+use crate::domain::samples::noted;
 
 const BRANCH: &str = "feat/pay-1";
 
@@ -11,8 +12,14 @@ fn known(commits: u32, conversations: u32, is_all: bool) -> Corrected {
     Corrected::Known {
         commits,
         conversations,
+        sent_back: 0,
         is_all,
     }
+}
+
+/// The same after the user has sent it back so often.
+fn with_sent_back(corrected: Corrected, count: u32) -> Corrected {
+    (0..count).fold(corrected, |corrected, _| corrected.sent_back())
 }
 
 /// A work whose facts are read from GitHub, once it is clean for the first time.
@@ -39,6 +46,7 @@ fn show_commits(stage: &Stage, theirs: Option<&Commit>) {
         sha: commit.sha.clone(),
         parents: commit.parents.clone(),
         is_by_bot: false,
+        is_empty: false,
     });
     truth.plan.commits = Some(PrCommits {
         commits: commits.collect(),
@@ -77,8 +85,14 @@ fn comment(stage: &Stage) {
     stage.world.truth().plan.talk = Some(talk);
 }
 
+/// Somebody merges it, two minutes from now.
+fn merge_soon(stage: &Stage) {
+    let at = stage.world.time() + SignedDuration::from_mins(2);
+    stage.world.truth().prs[0].state = State::Merged(at);
+}
+
 async fn merge(stage: &Stage, id: WorkId) {
-    stage.world.truth().prs[0].state = State::Merged(fixtures::at(1));
+    merge_soon(stage);
     stage.until_phase(id, Phase::Merged).await;
 }
 
@@ -108,7 +122,7 @@ async fn what_colleagues_did_before_the_merge_counts() {
     comment(&stage);
     let theirs = push_theirs(&stage);
     show_commits(&stage, Some(&theirs));
-    stage.world.truth().prs[0].state = State::Merged(fixtures::at(1));
+    merge_soon(&stage);
     stage.restart().await;
     stage.until_phase(id, Phase::Merged).await;
 
@@ -136,15 +150,47 @@ async fn commits_that_could_be_its_own_leave_it_open() {
         "DROP TRIGGER work_steps_no_update;
          UPDATE work_steps SET json = 'x' WHERE seq = 1",
     );
-    stage.world.truth().prs[0].state = State::Merged(fixtures::at(1));
+    merge_soon(&stage);
     stage.restart().await;
     stage.until_phase(id, Phase::Merged).await;
 
     assert_eq!(corrected(&stage, id), known(0, 0, false));
 }
 
+/// The next look can come long after it.
 #[tokio::test(start_paused = true)]
-async fn what_the_agent_still_changes_is_no_correction() {
+async fn what_colleagues_say_after_the_merge_does_not_count() {
+    let (mut stage, id) = clean([]).await;
+    stage.works.close().await;
+    stage.world.truth().prs[0].state = State::Merged(stage.world.time());
+    comment(&stage);
+    stage.restart().await;
+    stage.until_phase(id, Phase::Merged).await;
+
+    assert_eq!(corrected(&stage, id), known(0, 0, true));
+}
+
+/// Nothing else of the work changes with such a look.
+#[tokio::test(start_paused = true)]
+async fn what_a_look_has_seen_outlives_the_engine() {
+    let (mut stage, id) = clean([]).await;
+    comment(&stage);
+    sleep(Duration::from_secs(60 * 60)).await;
+    assert_eq!(corrected(&stage, id), known(0, 1, true));
+    let saved = stage.saved(id);
+    stage.kill();
+    stage.world.truth().plan.talk = None;
+    merge_soon(&stage);
+    stage.start().await;
+    assert_eq!(stage.saved(id), saved);
+    stage.until_phase(id, Phase::Merged).await;
+
+    assert_eq!(corrected(&stage, id), known(0, 1, true));
+}
+
+/// The commits of the agent are none by themselves.
+#[tokio::test(start_paused = true)]
+async fn what_the_user_has_the_agent_change_is_a_correction() {
     let turns = [Turn::fixes("+visa"), finds_nothing()];
     let (stage, id) = clean(turns).await;
     let first = clean_point(&stage, id);
@@ -158,8 +204,88 @@ async fn what_the_agent_still_changes_is_no_correction() {
 
     merge(&stage, id).await;
 
-    assert_eq!(corrected(&stage, id), known(0, 0, true));
+    let sent_back = with_sent_back(known(0, 0, true), 1);
+    assert_eq!(corrected(&stage, id), sent_back);
     assert!(stage.world.truth().commit_looks > 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn only_what_the_user_really_sends_back_after_it_was_clean_counts() {
+    let turns = [Turn::fixes("+visa"), finds_nothing(), finds_nothing()];
+    let (stage, id) = office_in(plan(), turns).await;
+    // Before it is clean, that is part of building it.
+    stage.until_step(id, Step::Review).await;
+    stage.wish(id, Wish::SendBack("Also for Visa".into())).await;
+    stage.until_step(id, Step::Fix).await;
+    stage.until_phase(id, Phase::Clean).await;
+    assert_eq!(corrected(&stage, id), Corrected::Unknown);
+    // Nobody can do anything with that.
+    let blank = stage.works.wish(id, Wish::SendBack(" ".into())).await;
+    assert!(blank.is_err());
+    // These change nothing of the pull request.
+    stage.wish(id, Wish::Pause).await;
+    stage.wish(id, Wish::Go).await;
+    stage.until_phase(id, Phase::Clean).await;
+    show_commits(&stage, None);
+
+    merge(&stage, id).await;
+
+    assert_eq!(corrected(&stage, id), known(0, 0, true));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_note_of_the_user_on_a_line_is_a_correction_too() {
+    let (stage, id) = clean([Turn::fixes("+visa"), finds_nothing()]).await;
+    let notes = vec![noted()];
+    let text = String::new();
+    stage.wish(id, Wish::SendNotes { text, notes }).await;
+
+    assert_eq!(corrected(&stage, id), with_sent_back(Corrected::Unknown, 1));
+}
+
+/// The user has the folder before anybody could look what the agent had written.
+#[tokio::test(start_paused = true)]
+async fn what_an_agent_had_written_when_the_user_took_over_leaves_it_open() {
+    let turns = [Turn::fixes("+visa"), finds_nothing(), finds_nothing()];
+    let (stage, id) = clean(turns).await;
+    stage.wish(id, Wish::SendBack("Also for Visa".into())).await;
+    stage.until_step(id, Step::Fix).await;
+    sleep(SHORT).await;
+    let write = |truth: &mut Truth| {
+        let folder = truth.folders.get_mut(BRANCH).expect("a folder");
+        folder.files.push_str("+half");
+    };
+    write(&mut stage.world.truth());
+    take_over(&stage, id).await;
+    hand_back(&stage, id).await;
+    stage.until_phase(id, Phase::Clean).await;
+    show_commits(&stage, None);
+
+    merge(&stage, id).await;
+
+    let sent_back = with_sent_back(known(0, 0, false), 1);
+    assert_eq!(corrected(&stage, id), sent_back);
+}
+
+/// The commit can be done, although nobody has heard of it.
+#[tokio::test(start_paused = true)]
+async fn a_commit_of_the_agent_during_a_takeover_is_none_of_the_user() {
+    let turns = [Turn::fixes("+visa"), finds_nothing(), finds_nothing()];
+    let (stage, id) = clean(turns).await;
+    stage.wish(id, Wish::SendBack("Also for Visa".into())).await;
+    stage.until_step(id, Step::Fix).await;
+    stage.until_step(id, Step::Commit).await;
+    take_over(&stage, id).await;
+    hand_back(&stage, id).await;
+    stage.until_phase(id, Phase::Clean).await;
+    show_commits(&stage, None);
+
+    merge(&stage, id).await;
+
+    let Corrected::Known { commits, .. } = corrected(&stage, id) else {
+        panic!("it was read");
+    };
+    assert_eq!(commits, 0);
 }
 
 /// Although cruisectl has pushed them.
@@ -201,7 +327,8 @@ async fn what_the_user_leaves_in_the_folder_is_a_correction_too() {
 
         merge(&stage, id).await;
 
-        assert_eq!(corrected(&stage, id), known(count, 0, true), "{change}");
+        let sent_back = with_sent_back(known(count, 0, true), count);
+        assert_eq!(corrected(&stage, id), sent_back, "{change}");
     }
 }
 

@@ -55,6 +55,7 @@ fn merged(number: u32, day: &str) -> WorkRecord {
         corrected: Corrected::Known {
             commits: 0,
             conversations: 0,
+            sent_back: 0,
             is_all: true,
         },
     }
@@ -94,6 +95,7 @@ pub fn team() -> Vec<WorkRecord> {
     let corrected = Corrected::Known {
         commits: 1,
         conversations: 0,
+        sent_back: 0,
         is_all: true,
     };
     vec![

@@ -52,6 +52,11 @@ impl Change<'_> {
             (Corrected::NeverClean, _) if after.phase == Phase::Clean => Corrected::Unknown,
             (Corrected::NeverClean, _) => known,
             (_, Some(Event::Facts(facts))) => known.and_now(facts.corrected),
+            (_, Some(Event::User(Wish::SendBack(_) | Wish::SendNotes { .. })))
+                if self.after.beside.clean.is_some() && after.open != self.before.work.open =>
+            {
+                known.sent_back()
+            }
             _ => known,
         };
         // Nobody looks at GitHub as long as the user has it.

@@ -344,9 +344,15 @@ impl Driver {
             };
             self.hub.outside.book.save(page).await?;
             self.saved = saved;
+        } else if let (Some(known), Some(new)) = (&self.record, &record)
+            && known.corrected != new.corrected
+        {
+            // It can be gone at the next look, and the engine can end before that.
+            let book = &self.hub.outside.book;
+            book.save_corrected(new.work, new.corrected).await?;
         }
-        // A new record alone waits for the next change. To save it now would also replace what
-        // can't be read of the work, and the user hasn't said yet that this is fine.
+        // The rest of a new record waits for the next change. To save it now would also replace
+        // what can't be read of the work, and the user hasn't said yet that this is fine.
         self.record = record;
         self.price = price;
         told_of_lost(&self.hub, news, &self.saved.work.place()).await;

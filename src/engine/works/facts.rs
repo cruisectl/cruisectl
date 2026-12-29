@@ -1,7 +1,7 @@
 //! What GitHub says about the pull request of a work. Whatever nobody could read is a gap,
 //! so that a work never goes on as if it was fine.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 
 use jiff::{SignedDuration, Timestamp};
 
@@ -10,7 +10,7 @@ use super::findings::Findings;
 use super::own_commits::own_commits;
 use super::texts::NoTitle;
 use super::words::Words;
-use crate::domain::numbers::{CleanPoint, Corrected};
+use crate::domain::numbers::{CleanPoint, Corrected, WorkCommits};
 use crate::domain::proof::CriterionId;
 use crate::domain::work::{
     Facts, FirstError, Found, Phase, PrState, StepEnd, Work, Yield, failed_checks, refusing_title,
@@ -126,7 +126,7 @@ impl Words {
     }
 
     /// `None` if there may be others.
-    async fn commits_of(&self, work: &Work) -> Option<HashSet<Sha>> {
+    async fn commits_of(&self, work: &Work) -> Option<WorkCommits> {
         let steps = self.book.steps(work.id).await.ok()?;
         (steps.problems.is_empty()).then(|| own_commits(&steps.items))
     }
