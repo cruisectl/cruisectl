@@ -179,17 +179,7 @@ fn question(need: &Need) -> String {
             )
         }
         Need::NoTidyUp(why) => no_tidy_up(why),
-        Need::RoundsUsed(open) => {
-            let last = if open.iter().any(is_finding) {
-                "take over, or call the findings good enough"
-            } else {
-                "or take over"
-            };
-            let open = points(open);
-            format!(
-                "{ROUNDS} rounds are used up and {open}. Go on for {ROUNDS} more, tell the agent what to try, {last}."
-            )
-        }
+        Need::RoundsUsed(open) => rounds_used(open),
         Need::NoProgress { sign, open } => standstill(*sign, open),
         Need::RerunsUsed { run } => format!(
             "Run {run} was cancelled again after {RERUNS} new starts. Find out why, then go on."
@@ -237,6 +227,18 @@ fn question(need: &Need) -> String {
         Need::LinesLost { files, .. } => lines_lost(files),
         Need::ForeignCommit => FOREIGN_COMMIT.into(),
     }
+}
+
+fn rounds_used(open: &[Open]) -> String {
+    let last = if open.iter().any(is_finding) {
+        "take over, or call the findings good enough"
+    } else {
+        "or take over"
+    };
+    let open = points(open);
+    format!(
+        "{ROUNDS} rounds are used up and {open}. Go on for {ROUNDS} more, tell the agent what to try, {last}."
+    )
 }
 
 fn disputed(points: usize) -> String {

@@ -508,12 +508,7 @@ impl Detail {
                 asks_copilot && on_work(Cmd::WithoutCopilot),
             ),
             (Cmd::Answer, on_work(Cmd::Answer)),
-            (
-                Cmd::Answer,
-                self.session(s).is_some_and(|session| {
-                    !session.state.is_over() && self.pr_to_tell(s, session).is_ok()
-                }),
-            ),
+            (Cmd::Answer, self.can_tell_agent(s)),
             (
                 Cmd::Rerun,
                 !asks_copilot && !checks_again && on_work(Cmd::Rerun),
@@ -575,6 +570,13 @@ impl Detail {
         .into_iter()
         .filter_map(|(cmd, works)| works.then_some(cmd))
         .collect()
+    }
+
+    /// Whether the agent in the terminal of this story can be told something about the pull
+    /// request.
+    fn can_tell_agent(&self, s: &Snapshot) -> bool {
+        self.session(s)
+            .is_some_and(|session| !session.state.is_over() && self.pr_to_tell(s, session).is_ok())
     }
 
     pub fn take_notice(&mut self) -> Option<String> {
