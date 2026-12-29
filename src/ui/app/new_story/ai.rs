@@ -30,6 +30,7 @@ const LOST_IMPROVED: &str = "The engine stopped while an AI rewrote a story. Pre
 const LOST_ANSWERS: &str =
     "The engine stopped while an AI prepared answers. Type :answers to start again.";
 const LOST_HINTS: &str = "The engine stopped while an AI was looking. Type :hints to start again.";
+const LOST_SPLIT: &str = "The engine stopped while an AI was looking. Type :split to start again.";
 const LOST_CHECK: &str =
     "The engine stopped while a story was checked. Type :ready to start again.";
 const LOST_CHECKS: &str = "The engine stopped during the checks. Type the same again for the rest.";
@@ -68,6 +69,7 @@ impl Request {
     pub fn about_pr(&self) -> Option<Subject> {
         match &self.wanted {
             AiRequest::Hints { pr, .. } => Some(Subject::Hints(pr.clone())),
+            AiRequest::Split { pr, .. } => Some(Subject::Split(pr.clone())),
             AiRequest::Replies { pr, .. } => Some(Subject::Replies(pr.clone())),
             _ => None,
         }
@@ -132,6 +134,11 @@ impl App {
             )),
             AiRequest::Hints { pr, .. } => self.messages.inform(&format!(
                 "The AI looks at #{}. Only you see its hints. :hints again stops it.",
+                pr.number
+            )),
+            AiRequest::Split { pr, .. } => self.messages.inform(&format!(
+                "The AI looks at how to split #{}. Only you see what it says. :split again stops \
+                 it.",
                 pr.number
             )),
             AiRequest::Replies { pr, .. } => self.messages.inform(&format!(
@@ -309,6 +316,10 @@ impl App {
         let mut asked = self.ai.asked.iter();
         if asked.any(|one| matches!(one.wanted, AiRequest::Hints { .. })) {
             return Some("AI looks at a pull request".into());
+        }
+        let mut asked = self.ai.asked.iter();
+        if asked.any(|one| matches!(one.wanted, AiRequest::Split { .. })) {
+            return Some("AI looks at how to split".into());
         }
         let mut asked = self.ai.asked.iter();
         if asked.any(|one| matches!(one.wanted, AiRequest::Replies { .. })) {
@@ -577,6 +588,8 @@ impl App {
             LOST_IMPROVED
         } else if matches!(request, AiRequest::Hints { .. }) {
             LOST_HINTS
+        } else if matches!(request, AiRequest::Split { .. }) {
+            LOST_SPLIT
         } else if matches!(request, AiRequest::Replies { .. }) {
             LOST_ANSWERS
         } else if ids.is_empty() {
