@@ -290,6 +290,14 @@ fn only_what_is_wrong_or_disputed_colors_its_words() {
         assert_eq!(look_of(&ui, sign).0, of_sign, "{sign}");
         assert_eq!(look_of(&ui, words).0, of_words, "{words}");
     }
+    // In the list, what is fine is quiet.
+    for (short, color) in [
+        ("not met", theme.danger().fg),
+        ("disputed", theme.warning().fg),
+        ("test \"refunds_a_part\"", theme.dim().fg),
+    ] {
+        assert_eq!(look_of(&ui, short).0, color, "{short}");
+    }
 }
 
 /// Otherwise somebody presses the key again and again.

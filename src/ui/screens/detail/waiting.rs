@@ -90,9 +90,7 @@ fn wait_for_work(work: &WorkView) -> Option<Wait> {
         (Phase::Doing(step), None) => (agent, step.to_string()),
     };
     let goes_on = matches!(work.phase, Phase::Doing(_)) && work.wait.is_none();
-    let wait = Wait::new(who, what, Some(work.since));
-    let is_mine = wait.is_mine();
-    Some(wait.at_work(goes_on && !is_mine))
+    Some(Wait::new(who, what, Some(work.since)).at_work(goes_on))
 }
 
 fn wait_for_agent(session: &Session) -> Wait {

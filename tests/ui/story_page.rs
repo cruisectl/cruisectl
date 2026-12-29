@@ -1,8 +1,8 @@
 //! The start of the page of a story: what the user has to do, how far the story is on its
 //! way, and which criteria are proven.
 
-use cruisectl::domain::work::{Hold, Phase, SeenTests, Step, TestsEnd, WorkPage};
-use cruisectl::domain::{Snapshot, StoryKey};
+use cruisectl::domain::work::{Hold, Phase, SeenTests, Step, TestsEnd, Waiting, Why, WorkPage};
+use cruisectl::domain::{Cleanliness, MergeState, Pr, Snapshot, StoryKey};
 use ratatui::style::Modifier;
 
 use super::detail_support::*;
@@ -28,6 +28,22 @@ fn at_work(phase: Phase, page: Option<WorkPage>) -> Ui {
         tell_page(&mut ui, Ok(page));
     }
     ui
+}
+
+/// The Overview of PAY-133, which an agent has built and the user has sent to the team.
+fn with_team(change: impl FnOnce(&mut Pr)) -> Ui {
+    let mut data = snapshot();
+    let work = one(|work| {
+        work.story = StoryKey("PAY-133".into());
+        work.pr = Some(pr_id(83));
+        work.phase = Phase::WithTeam;
+    });
+    data.works = work.works;
+    let clean = pr_in(&mut data, 88).clean.clone();
+    let pr = pr_in(&mut data, 83);
+    pr.clean = clean;
+    change(pr);
+    tab(data, story(133), "1")
 }
 
 fn tested(how: TestsEnd, command: Option<&str>) -> WorkPage {
@@ -83,6 +99,12 @@ fn the_next_step_stands_below_with_its_key() {
             "Pull request  #88",
         ],
     );
+    // Without the engine it would do nothing.
+    let mut alone = overview(142);
+    alone.app.on_disconnect();
+    assert!(alone.shows("! Check what claude did"), "{}", alone.text());
+    assert!(!alone.shows("p  Send"), "{}", alone.text());
+
     // The same as the first hint.
     let hints = hints(&ui);
     assert!(hints.trim().starts_with("p Send to the team"), "{hints}");
@@ -167,9 +189,14 @@ fn a_narrow_pane_shows_the_whole_way_on_several_rows() {
 #[test]
 fn the_way_calls_only_those_tests_done_that_passed() {
     let clean = |page| at_work(Phase::Clean, page);
+    let mut setup = tested(TestsEnd::Passed, Some("just setup"));
+    if let Some(tests) = &mut setup.tests {
+        tests.is_setup = true;
+    }
     for (page, test) in [
         (None, "~ Test"),
         (Some(tested(TestsEnd::Passed, None)), "~ Test"),
+        (Some(setup), "~ Test"),
         (Some(tested(TestsEnd::Code(1), Some("just test"))), "~ Test"),
         (Some(tested(TestsEnd::Passed, Some("just test"))), "✓ Test"),
     ] {
@@ -177,6 +204,54 @@ fn the_way_calls_only_those_tests_done_that_passed() {
         let way = format!("✓ Plan  ✓ Build  {test}  ✓ Checks  ! Your check  ○ Team  ○ Merge");
         assert_shows(&ui, &[&way]);
     }
+}
+
+/// The user can send a change that isn't clean.
+#[test]
+fn with_the_team_the_way_goes_by_the_pull_request() {
+    let ui = with_team(|pr| {
+        pr.clean = Cleanliness::Unknown(Vec::new());
+        pr.merge = MergeState::Unknown(Vec::new());
+    });
+    assert_shows(&ui, &["~ Checks  ✓ Your check  ○ Team  ○ Merge"]);
+
+    let ui = with_team(|pr| {
+        pr.reviewers.retain(|r| r.person.name == "Jonas");
+        pr.merge = MergeState::Ready;
+    });
+    assert_shows(&ui, &["✓ Checks  ✓ Your check  ✓ Team  ! Merge"]);
+}
+
+#[test]
+fn an_agent_that_waits_does_not_look_busy() {
+    let s = one(|work| {
+        work.phase = Phase::Doing(Step::Build);
+        work.wait = Some(Waiting {
+            why: Why::UsageLimit,
+            since: ago(6),
+            until: None,
+        });
+    });
+    let ui = tab(s, story(155), "1");
+
+    assert_shows(&ui, &["○ claude ", "✓ Plan  ○ Build"]);
+}
+
+/// The key would go to the other pane.
+#[test]
+fn only_the_pane_with_the_focus_shows_the_next_step() {
+    let mut split = Split::columns((160, 45), &["alpha"]);
+    split.window("v");
+    split.keys("/PAY-142");
+    split.key(ENTER);
+    split.keys("gs1");
+    let step = "p  Send to the team";
+    assert!(split.ui.shows(step), "{}", split.ui.text());
+
+    split.window("l");
+    let is_there = split.ui.shows("! Check what claude did");
+    assert!(is_there, "{}", split.ui.text());
+    assert!(!split.ui.shows(step), "{}", split.ui.text());
 }
 
 #[test]
