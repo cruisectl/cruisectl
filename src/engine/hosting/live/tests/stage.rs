@@ -28,11 +28,12 @@ use crate::domain::repo_check::BranchRules;
 use crate::domain::work::{HandOver, WorkPlace, WorkRequest};
 use crate::domain::{
     AgentAnswer, AgentOffer, AgentRequest, AgentStart, Content, JiraAccount, OpenWork, Pr, PrId,
-    Preparing, RepoRoot, Session, Sha, Snapshot, Subject,
+    Preparing, RepoRoot, Session, Sha, Snapshot, Subject, ToPush,
 };
 use crate::engine::Engine;
 use crate::engine::hosting::folders::{
-    AgreedSetup, LiveFolders, LiveStart, Look, NotOpen, NotReady, Opening, tools_of,
+    AgreedSetup, LiveFolders, LiveStart, Look, NotOpen, NotPushed, NotReady, Opening, PushStep,
+    SayPushStep, tools_of,
 };
 use crate::engine::hosting::live::{Live, NewSetup, SaveSetup, SaveYes, Yes};
 use crate::engine::hosting::{AgentLogins, Host};
@@ -103,6 +104,12 @@ pub struct Now {
     pub open_work: Result<OpenWork, Failure>,
     pub open_work_hangs: bool,
     pub takes_over: Result<Option<String>, Failure>,
+    /// What a push would send.
+    pub to_push: Result<ToPush, Failure>,
+    /// It never ends if there is nothing, as if the engine ends while GitHub gets the commits.
+    pub pushes: Option<Result<(), NotPushed>>,
+    /// Whether GitHub has what a push sent whose answer is missing.
+    pub has_got: Result<bool, Failure>,
     pub about_login: Option<String>,
     /// What Ollama says about them. It never answers about others.
     pub models: HashMap<String, Result<LocalModel, LocalError>>,
@@ -164,6 +171,9 @@ impl Fake {
             open_work: Ok(OpenWork::default()),
             open_work_hangs: false,
             takes_over: Ok(None),
+            to_push: Err(failure("Nobody has said")),
+            pushes: Some(Ok(())),
+            has_got: Ok(false),
             about_login: None,
             models: HashMap::new(),
             root: Some(Ok(RepoRoot::default())),
@@ -344,10 +354,52 @@ impl LiveFolders for Fake {
         self.now().takes_over.clone()
     }
 
+    async fn to_push(
+        &self,
+        work: &WorkPlace,
+        unclear: &[Sha],
+        say: SayPushStep,
+    ) -> Result<ToPush, Failure> {
+        self.note(format!("look at push {}{}", on(work), after(unclear)));
+        say(PushStep::Fetches);
+        let is_slow = self.now().is_slow;
+        if is_slow {
+            self.go_on.notified().await;
+        }
+        self.now().to_push.clone()
+    }
+
+    async fn push_seen(
+        &self,
+        work: &WorkPlace,
+        commit: &Sha,
+        unclear: &[Sha],
+    ) -> Result<(), NotPushed> {
+        self.note(format!("push {} {}{}", on(work), commit.0, after(unclear)));
+        let pushed = self.now().pushes.clone();
+        match pushed {
+            Some(pushed) => pushed,
+            None => std::future::pending().await,
+        }
+    }
+
+    async fn has_got(&self, work: &WorkPlace, commit: &Sha) -> Result<bool, Failure> {
+        self.note(format!("has got {} {}", on(work), commit.0));
+        self.now().has_got.clone()
+    }
+
     async fn leave(&self, place: &AgentPlace) {
         assert_eq!(place.temp, Path::new("/temp"));
         self.note("leave");
     }
+}
+
+/// The pushes whose answers were lost.
+fn after(unclear: &[Sha]) -> String {
+    unclear
+        .iter()
+        .map(|commit| format!(" after {}", commit.0))
+        .collect()
 }
 
 #[async_trait]
@@ -796,6 +848,6 @@ fn engine(dir: &TempDir, fake: &Arc<Fake>) -> Engine {
     Engine::new(ports, open_store(dir), true)
 }
 
-fn open_store(dir: &TempDir) -> Store {
+pub fn open_store(dir: &TempDir) -> Store {
     Store::open(&dir.path().join("data.db")).expect("store")
 }

@@ -118,6 +118,7 @@ mod ui {
     mod proofs;
     mod proposed_split;
     mod pull_requests;
+    mod pushing;
     mod put_aside;
     mod put_aside_deeds;
     mod put_aside_page;
