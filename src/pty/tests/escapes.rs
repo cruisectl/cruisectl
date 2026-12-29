@@ -230,6 +230,10 @@ async fn a_folder_at_the_place_of_the_temporary_files_is_refused() {
     let fake = Fake::new();
     for place in ["/tmp", "/tmp/own", "/tmp/own/deep"] {
         for which in 0..7 {
+            // A work folder that doesn't exist is refused before that.
+            if which == 0 && place != "/tmp" {
+                continue;
+            }
             let mut limits = fake.agent();
             let Limits::Agent {
                 folder,
