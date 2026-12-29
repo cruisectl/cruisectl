@@ -148,8 +148,7 @@ async fn hand_over_issue(of_issue: &str, asks_copilot: bool) -> (Office, ActionO
 async fn an_issue_is_handed_over_only_to_an_agent_that_its_own_repo_allows() {
     let (office, refused) = hand_over_issue("[\"claude\"]", true).await;
     let why = "This story is an issue of shop/web, and your settings don't allow opencode: \
-               ollama/qwen3:8b there. Add it to \"agents\" of that repo too, or choose another \
-               agent.";
+               ollama/qwen3:8b there. Add it to \"agents\" of that repo too.";
     assert_eq!(refused, ActionOutcome::Failed(why.into()));
     assert!(office.works().is_empty());
 }
@@ -165,6 +164,23 @@ async fn a_work_for_an_issue_that_stays_here_remembers_that() {
         assert_eq!(works[0].beside.only_here, stays, "{of_issue}");
         assert_eq!(office.works()[0].copilot.is_none(), stays, "{of_issue}");
     }
+}
+
+/// Otherwise the work would wait again and again for a review that is never asked for.
+#[tokio::test(start_paused = true)]
+async fn copilot_is_off_once_the_repo_of_the_issue_allows_only_this_computer() {
+    let (office, outcome) = hand_over_issue("[]", true).await;
+    assert_eq!(outcome, done("shop/web#12 is handed to opencode."));
+    assert!(office.works()[0].copilot.is_some());
+
+    {
+        let mut settings = office.settings.lock().expect("no panic");
+        let now = settings.clone().expect("settings");
+        *settings = Ok(now.replace("agents = []", "agents = [\"opencode: ollama/*\"]"));
+    }
+    sleep(Duration::from_secs(600)).await;
+
+    assert_eq!(office.works()[0].copilot, None);
 }
 
 /// The form never sends so many.

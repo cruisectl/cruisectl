@@ -8,10 +8,10 @@ use crate::blocking::Repeated;
 use crate::config::Config;
 use crate::domain::Effort;
 use crate::domain::work::{LoopLimits, LoopRules};
-use crate::engine::create::{DISK_LIMIT, on_disk};
+use crate::engine::create::{DISK_LIMIT, issues_stay_here, on_disk, unknown_issues_stay_here};
 use crate::engine::github_account::with_names;
 use crate::engine::text::SLOW_DISK;
-use crate::engine::works::{Reviewer, Settings};
+use crate::engine::works::{LocalIssues, Reviewer, Settings};
 
 /// Reads the settings anew. It is told whether the user surely has some, and then missing
 /// ones are an error. The error is for the user.
@@ -92,6 +92,20 @@ fn settings_of(config: &Config) -> Settings {
         rules: of_repo(true, false),
         of_repos,
         reviewers: reviewers_of(config),
+        local_issues: local_issues_of(config),
+    }
+}
+
+/// Also of the repos whose folder is missing.
+fn local_issues_of(config: &Config) -> LocalIssues {
+    let there = config.repos.iter().filter_map(|repo| repo.github.as_ref());
+    let missing = config.missing_repos.iter().map(|repo| &repo.github);
+    let all = there.chain(missing);
+    LocalIssues {
+        of_repos: all
+            .map(|name| (name.clone(), issues_stay_here(config, name)))
+            .collect(),
+        of_others: unknown_issues_stay_here(config),
     }
 }
 

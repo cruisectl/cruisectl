@@ -439,7 +439,7 @@ mod tests {
         let alone = codex.by_itself.as_ref().expect("it can");
         assert_eq!(alone.reviewer.id, "codex");
         let why = "This story is an issue of shop/web, and your settings don't allow claude \
-                   there. Add it to \"agents\" of that repo too, or choose another agent.";
+                   there. Add it to \"agents\" of that repo too.";
         assert_eq!(claude.id, "claude");
         assert_eq!(claude.why_not.as_deref(), Some(why));
         assert_eq!(claude.by_itself, Err(why.into()));

@@ -34,7 +34,9 @@ pub(super) fn reviewer_of(
                 }
                 Ok(agent)
             });
-            return able.map_err(|why| format!("{why} Your settings name it as the \"reviewer\"."));
+            let named = clean(only);
+            return able
+                .map_err(|why| format!("{why} Your settings name {named} as the \"reviewer\"."));
         }
         _ => {
             return Err(format!(
@@ -159,6 +161,6 @@ mod tests {
         let forbidden = reviewer("claude", &[("pay", &*opencode), ("gone", CLAUDE)]);
         let why = forbidden.expect_err("not allowed there");
         assert!(why.contains("don't allow opencode in"), "{why}");
-        assert!(why.ends_with("name it as the \"reviewer\"."), "{why}");
+        assert!(why.ends_with("name opencode as the \"reviewer\"."), "{why}");
     }
 }

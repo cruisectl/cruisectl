@@ -675,6 +675,26 @@ pub struct Settings {
     /// Rules of single repos, such as `shop/pay`.
     pub of_repos: Vec<(String, LoopRules)>,
     pub reviewers: Vec<Reviewer>,
+    pub local_issues: LocalIssues,
+}
+
+/// The issues that only models on this computer may read, wherever the code is.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct LocalIssues {
+    /// Whether that is so for the issues of these repos.
+    pub of_repos: Vec<(String, bool)>,
+    /// The same for a repo that the settings don't know.
+    pub of_others: bool,
+}
+
+impl LocalIssues {
+    fn has(&self, story: &StoryKey) -> bool {
+        story.issue().is_some_and(|(repo, _)| {
+            let mut repos = self.of_repos.iter();
+            let known = repos.find(|(name, _)| name.eq_ignore_ascii_case(repo));
+            known.map_or(self.of_others, |(_, are_local)| *are_local)
+        })
+    }
 }
 
 /// That another program reviews in a repo than the one that has written the code.
@@ -692,11 +712,12 @@ impl Settings {
         own.map_or(self.rules, |(_, rules)| *rules)
     }
 
-    /// The same for a work. Copilot never gets code that was only for this computer.
+    /// The same for a work. Copilot never gets code or a story that is only for this computer.
     pub fn rules_for(&self, saved: &SavedWork) -> LoopRules {
         let rules = self.rules_of(&saved.work.repo);
+        let is_only_here = saved.beside.only_here || self.local_issues.has(&saved.work.story);
         LoopRules {
-            copilot: rules.copilot && !saved.beside.only_here,
+            copilot: rules.copilot && !is_only_here,
             ..rules
         }
     }

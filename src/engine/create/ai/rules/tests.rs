@@ -96,8 +96,8 @@ async fn if_nobody_knows_the_repo_of_an_issue_the_limits_of_all_repos_count() {
         "\"claude\", \"opencode\"",
     );
     let why = "Your settings don't say which repo is shop/pay, and one repo allows only models on \
-               this computer, so nothing was sent. Add it under [[repos]], or write github = \
-               \"shop/pay\" in its entry.";
+               this computer, so nothing was sent. Add shop/pay under [[repos]], or write \
+               github = \"shop/pay\" in its entry.";
 
     let known = [
         repo("/nowhere", "", LOCAL),
@@ -132,8 +132,8 @@ async fn it_is_said_why_no_program_may_read_an_issue_of_an_unknown_repo() {
     let named = |name: &str| format!("github = \"shop/{name}\"\n");
     let repos = repo("/web", &named("web"), "\"claude\"") + &repo("/app", &named("app"), LOCAL);
     let why = "Your settings don't say which repo is shop/pay, so its texts may only go to a \
-               program that every repo allows, and nothing was sent. Add it under [[repos]], or \
-               write github = \"shop/pay\" in its entry.";
+               program that every repo allows, and nothing was sent. Add shop/pay under \
+               [[repos]], or write github = \"shop/pay\" in its entry.";
 
     let texts = rules(&dir, &repos).await;
     assert_eq!(programs(&texts), []);

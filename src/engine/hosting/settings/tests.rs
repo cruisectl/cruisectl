@@ -83,3 +83,22 @@ fn the_loop_knows_who_reviews() {
     assert_eq!(settings.reviewer_of("shop/only", "claude"), "claude");
     assert_eq!(settings.reviewer_of("shop/other", "claude"), "claude");
 }
+
+/// Its folder can be missing, and an issue can be of a repo that the settings don't know.
+#[test]
+fn the_settings_say_whose_issues_stay_on_this_computer() {
+    let web =
+        "[[repos]]\npath = \"~/gone\"\ngithub = \"shop/web\"\nagents = [\"opencode: ollama/*\"]\n";
+    let loose = repo("pay", "agents = [\"claude\"]");
+    let of = |text: &str| settings(text).local_issues;
+    let both = LocalIssues {
+        of_repos: vec![("shop/pay".into(), false), ("shop/web".into(), true)],
+        of_others: true,
+    };
+    assert_eq!(of(&format!("{loose}{web}")), both);
+    let only_loose = LocalIssues {
+        of_repos: vec![("shop/pay".into(), false)],
+        of_others: false,
+    };
+    assert_eq!(of(&loose), only_loose);
+}

@@ -285,7 +285,7 @@ async fn an_issue_goes_only_to_agents_that_its_own_repo_allows_too() {
     let not_there = |agent: &str| {
         format!(
             "This story is an issue of shop/web, and your settings don't allow {agent} there. \
-             Add it to \"agents\" of that repo too, or choose another agent"
+             Add it to \"agents\" of that repo too"
         )
     };
     let cloud = "opencode: ollama/qwen3:480b-cloud";
@@ -349,9 +349,33 @@ async fn an_issue_of_an_unknown_repo_goes_only_to_agents_that_every_repo_allows(
         .expect_err("a question")
         .why;
     let expected = "Your settings don't say which repo is shop/old-web, so its issues may only go \
-        to an agent that every repo allows. claude isn't one. Add it under [[repos]], or write \
-        github = \"shop/old-web\" in its entry";
+        to an agent that every repo allows. claude isn't one. Add shop/old-web under [[repos]], or \
+        write github = \"shop/old-web\" in its entry";
     assert_eq!(why, expected);
+}
+
+/// Whoever changes another one would wonder why nothing gets better.
+#[tokio::test(start_paused = true)]
+async fn the_folder_that_does_not_allow_an_agent_for_an_issue_is_named() {
+    let both = r#"["claude", "codex"]"#;
+    let here = format!("[\"{HERE}\"]");
+    for (first, second) in [(both, r#"["codex"]"#), ("[]", &*here)] {
+        let settings = with_issues_of(first, both);
+        let second =
+            format!("[[repos]]\npath = \"~/gone\"\ngithub = \"Shop/Web\"\nagents = {second}\n");
+        let means = means(
+            &format!("{settings}\n{second}"),
+            true,
+            &saved_issue("claude"),
+        )
+        .await;
+        let why = means.expect_err("a question").why;
+        let start = "This story is an issue of shop/web, and your settings don't allow claude in \
+            its folder ";
+        assert!(why.starts_with(start), "{why}");
+        let end = "gone. Add it to \"agents\" there too";
+        assert!(why.ends_with(end), "{why}");
+    }
 }
 
 #[tokio::test(start_paused = true)]
@@ -369,7 +393,7 @@ async fn the_review_of_an_issue_is_by_somebody_that_its_own_repo_allows() {
     let why = why.expect_err("a question").why;
     assert!(why.contains("don't allow codex there"), "{why}");
     assert!(
-        why.ends_with("Your settings name it as the \"reviewer\""),
+        why.ends_with("Your settings name codex as the \"reviewer\""),
         "{why}"
     );
 }

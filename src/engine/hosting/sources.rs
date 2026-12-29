@@ -17,7 +17,7 @@ use crate::agent::local_model;
 use crate::ai::{Choice, Program};
 use crate::clean::clean;
 use crate::config::{Config, RepoConfig};
-use crate::domain::work::{LoopRules, Step, WorkId};
+use crate::domain::work::{Step, WorkId};
 use crate::domain::{JiraAccount, OwnTaskKind, StoryDetails, Unread};
 use crate::engine::Engine;
 use crate::engine::core::WeakEngine;
@@ -201,10 +201,7 @@ impl Sources for Now {
                 services: Vec::new(),
                 variables: Vec::new(),
             },
-            rules: LoopRules {
-                copilot: rules.copilot && !stays_here(&config, story),
-                ..rules
-            },
+            rules,
             turns: config.of_loop.turns,
             test: repo.test.clone(),
             hides_key: hides_key(&config, name),
