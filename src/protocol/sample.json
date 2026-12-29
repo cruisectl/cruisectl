@@ -1515,6 +1515,31 @@
       {
         "Look": {
           "ask": 1,
+          "at": {
+            "Numbers": {
+              "period": null,
+              "repo": null
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "ask": 1,
+          "at": {
+            "Numbers": {
+              "period": {
+                "end": "1970-01-01T00:00:09Z",
+                "start": "1970-01-01T00:00:01Z"
+              },
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "ask": 1,
           "at": "PutAside"
         }
       },
@@ -11666,6 +11691,121 @@
             "trouble": null,
             "wait": null,
             "wrong_words": []
+          },
+          {
+            "account": null,
+            "agent": null,
+            "branch": "feat/pay-1",
+            "conflict": [],
+            "copilot": {
+              "can_ask": false,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "AsksAgain": "It is busy."
+              }
+            },
+            "has_begun": true,
+            "hold": null,
+            "id": "00000000-0000-0000-0000-000000000064",
+            "last_run": {
+              "about_login": "Log in again",
+              "blocked": [
+                "example.com was not allowed"
+              ],
+              "is_memory_open": true,
+              "left_out": [
+                "HTTPS_PROXY"
+              ],
+              "out_of_memory": {
+                "Own": {
+                  "can_grow": true,
+                  "most_mb": 16000
+                }
+              },
+              "refused": [
+                "git push"
+              ],
+              "step": "00000000-0000-0000-0000-000000000014",
+              "words": "I built the form."
+            },
+            "left": null,
+            "me": null,
+            "phase": "Queued",
+            "place": null,
+            "pr": null,
+            "puts_back": false,
+            "repo": "shop/pay",
+            "round": 2,
+            "running": null,
+            "since": "1970-01-01T00:00:01Z",
+            "spent": {
+              "is_price_complete": true,
+              "micro_dollars": null,
+              "seconds": 0,
+              "tokens": null,
+              "turns": null
+            },
+            "step": null,
+            "story": "PAY-1",
+            "trouble": null,
+            "wait": null,
+            "wrong_words": []
+          },
+          {
+            "account": null,
+            "agent": null,
+            "branch": "feat/pay-1",
+            "conflict": [],
+            "copilot": {
+              "can_ask": false,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "AsksAgain": "It is busy."
+              }
+            },
+            "has_begun": true,
+            "hold": null,
+            "id": "00000000-0000-0000-0000-000000000065",
+            "last_run": {
+              "about_login": "Log in again",
+              "blocked": [
+                "example.com was not allowed"
+              ],
+              "is_memory_open": true,
+              "left_out": [
+                "HTTPS_PROXY"
+              ],
+              "out_of_memory": "Shared",
+              "refused": [
+                "git push"
+              ],
+              "step": "00000000-0000-0000-0000-000000000014",
+              "words": "I built the form."
+            },
+            "left": null,
+            "me": null,
+            "phase": "Queued",
+            "place": null,
+            "pr": null,
+            "puts_back": false,
+            "repo": "shop/pay",
+            "round": 2,
+            "running": null,
+            "since": "1970-01-01T00:00:01Z",
+            "spent": {
+              "is_price_complete": true,
+              "micro_dollars": null,
+              "seconds": 0,
+              "tokens": null,
+              "turns": null
+            },
+            "step": null,
+            "story": "PAY-1",
+            "trouble": null,
+            "wait": null,
+            "wrong_words": []
           }
         ]
       }
@@ -14562,6 +14702,97 @@
                 "title": null,
                 "to_settle": null,
                 "trial": null,
+                "unread": [],
+                "words": null
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "Work": {
+                "earlier": 0,
+                "earlier_notes": 0,
+                "folder": null,
+                "is_folder_unread": false,
+                "notes": [],
+                "plan": null,
+                "setup": null,
+                "steps": [],
+                "story_changed": null,
+                "tests": {
+                  "at": "1970-01-01T00:00:02Z",
+                  "blocked": [
+                    "example.com"
+                  ],
+                  "command": "just test",
+                  "how": {
+                    "OutOfMemory": {
+                      "Own": {
+                        "can_grow": true,
+                        "most_mb": 16000
+                      }
+                    }
+                  },
+                  "is_memory_open": true,
+                  "is_setup": true,
+                  "output": "1 failed"
+                },
+                "title": null,
+                "to_settle": null,
+                "unread": [],
+                "words": null
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "Work": {
+                "earlier": 0,
+                "earlier_notes": 0,
+                "folder": null,
+                "is_folder_unread": false,
+                "notes": [],
+                "plan": null,
+                "setup": null,
+                "steps": [],
+                "story_changed": null,
+                "tests": {
+                  "at": "1970-01-01T00:00:02Z",
+                  "blocked": [
+                    "example.com"
+                  ],
+                  "command": "just test",
+                  "how": {
+                    "OutOfMemory": "Shared"
+                  },
+                  "is_memory_open": true,
+                  "is_setup": true,
+                  "output": "1 failed"
+                },
+                "title": null,
+                "to_settle": null,
                 "unread": [],
                 "words": null
               }
@@ -18855,6 +19086,489 @@
         "Look": {
           "answer": {
             "Ok": {
+              "Numbers": {
+                "by_repo": [
+                  [
+                    "shop/pay",
+                    {
+                      "closed": 0,
+                      "corrected": {
+                        "no": 0,
+                        "unknown": 0,
+                        "yes": 0
+                      },
+                      "dropped": 0,
+                      "finished": 4,
+                      "lasted": {
+                        "at_least": 0,
+                        "between": [
+                          8,
+                          8
+                        ],
+                        "known": 4,
+                        "unknown": 0
+                      },
+                      "needed_me": {
+                        "no": 0,
+                        "unknown": 0,
+                        "yes": 4
+                      },
+                      "paid": {
+                        "is_at_least": false,
+                        "known": 20
+                      },
+                      "price": {
+                        "at_least": 0,
+                        "between": [
+                          5,
+                          5
+                        ],
+                        "known": 4,
+                        "unknown": 0
+                      },
+                      "reasons": [
+                        {
+                          "kind": "TestsRed",
+                          "times": 4,
+                          "works": 4
+                        }
+                      ],
+                      "rounds": {
+                        "at_least": 0,
+                        "between": [
+                          2,
+                          2
+                        ],
+                        "known": 4,
+                        "unknown": 0
+                      },
+                      "stepped_in": {
+                        "no": 4,
+                        "unknown": 0,
+                        "yes": 0
+                      },
+                      "tried_before": 0,
+                      "undated": 0,
+                      "under_way": 0,
+                      "without_notes": 0,
+                      "worked": {
+                        "at_least": 0,
+                        "between": [
+                          60,
+                          60
+                        ],
+                        "known": 4,
+                        "unknown": 0
+                      }
+                    }
+                  ]
+                ],
+                "first": "1970-01-01T00:00:01Z",
+                "numbers": {
+                  "all": {
+                    "closed": 0,
+                    "corrected": {
+                      "no": 0,
+                      "unknown": 0,
+                      "yes": 0
+                    },
+                    "dropped": 0,
+                    "finished": 4,
+                    "lasted": {
+                      "at_least": 0,
+                      "between": [
+                        8,
+                        8
+                      ],
+                      "known": 4,
+                      "unknown": 0
+                    },
+                    "needed_me": {
+                      "no": 0,
+                      "unknown": 0,
+                      "yes": 4
+                    },
+                    "paid": {
+                      "is_at_least": false,
+                      "known": 20
+                    },
+                    "price": {
+                      "at_least": 0,
+                      "between": [
+                        5,
+                        5
+                      ],
+                      "known": 4,
+                      "unknown": 0
+                    },
+                    "reasons": [
+                      {
+                        "kind": "TestsRed",
+                        "times": 4,
+                        "works": 4
+                      }
+                    ],
+                    "rounds": {
+                      "at_least": 0,
+                      "between": [
+                        2,
+                        2
+                      ],
+                      "known": 4,
+                      "unknown": 0
+                    },
+                    "stepped_in": {
+                      "no": 4,
+                      "unknown": 0,
+                      "yes": 0
+                    },
+                    "tried_before": 0,
+                    "undated": 0,
+                    "under_way": 0,
+                    "without_notes": 0,
+                    "worked": {
+                      "at_least": 0,
+                      "between": [
+                        60,
+                        60
+                      ],
+                      "known": 4,
+                      "unknown": 0
+                    }
+                  },
+                  "by_agent": [
+                    [
+                      {
+                        "agent": "claude",
+                        "model": {
+                          "Named": "opus"
+                        }
+                      },
+                      {
+                        "closed": 0,
+                        "corrected": {
+                          "no": 0,
+                          "unknown": 0,
+                          "yes": 0
+                        },
+                        "dropped": 0,
+                        "finished": 1,
+                        "lasted": {
+                          "at_least": 0,
+                          "between": [
+                            8,
+                            8
+                          ],
+                          "known": 1,
+                          "unknown": 0
+                        },
+                        "needed_me": {
+                          "no": 0,
+                          "unknown": 0,
+                          "yes": 1
+                        },
+                        "paid": {
+                          "is_at_least": false,
+                          "known": 5
+                        },
+                        "price": {
+                          "at_least": 0,
+                          "between": [
+                            5,
+                            5
+                          ],
+                          "known": 1,
+                          "unknown": 0
+                        },
+                        "reasons": [
+                          {
+                            "kind": "TestsRed",
+                            "times": 1,
+                            "works": 1
+                          }
+                        ],
+                        "rounds": {
+                          "at_least": 0,
+                          "between": [
+                            2,
+                            2
+                          ],
+                          "known": 1,
+                          "unknown": 0
+                        },
+                        "stepped_in": {
+                          "no": 1,
+                          "unknown": 0,
+                          "yes": 0
+                        },
+                        "tried_before": 0,
+                        "undated": 0,
+                        "under_way": 0,
+                        "without_notes": 0,
+                        "worked": {
+                          "at_least": 0,
+                          "between": [
+                            60,
+                            60
+                          ],
+                          "known": 1,
+                          "unknown": 0
+                        }
+                      }
+                    ],
+                    [
+                      {
+                        "agent": "claude",
+                        "model": "ByProgram"
+                      },
+                      {
+                        "closed": 0,
+                        "corrected": {
+                          "no": 0,
+                          "unknown": 0,
+                          "yes": 0
+                        },
+                        "dropped": 0,
+                        "finished": 1,
+                        "lasted": {
+                          "at_least": 0,
+                          "between": [
+                            8,
+                            8
+                          ],
+                          "known": 1,
+                          "unknown": 0
+                        },
+                        "needed_me": {
+                          "no": 0,
+                          "unknown": 0,
+                          "yes": 1
+                        },
+                        "paid": {
+                          "is_at_least": false,
+                          "known": 5
+                        },
+                        "price": {
+                          "at_least": 0,
+                          "between": [
+                            5,
+                            5
+                          ],
+                          "known": 1,
+                          "unknown": 0
+                        },
+                        "reasons": [
+                          {
+                            "kind": "TestsRed",
+                            "times": 1,
+                            "works": 1
+                          }
+                        ],
+                        "rounds": {
+                          "at_least": 0,
+                          "between": [
+                            2,
+                            2
+                          ],
+                          "known": 1,
+                          "unknown": 0
+                        },
+                        "stepped_in": {
+                          "no": 1,
+                          "unknown": 0,
+                          "yes": 0
+                        },
+                        "tried_before": 0,
+                        "undated": 0,
+                        "under_way": 0,
+                        "without_notes": 0,
+                        "worked": {
+                          "at_least": 0,
+                          "between": [
+                            60,
+                            60
+                          ],
+                          "known": 1,
+                          "unknown": 0
+                        }
+                      }
+                    ],
+                    [
+                      {
+                        "agent": "claude",
+                        "model": "Several"
+                      },
+                      {
+                        "closed": 0,
+                        "corrected": {
+                          "no": 0,
+                          "unknown": 0,
+                          "yes": 0
+                        },
+                        "dropped": 0,
+                        "finished": 1,
+                        "lasted": {
+                          "at_least": 0,
+                          "between": [
+                            8,
+                            8
+                          ],
+                          "known": 1,
+                          "unknown": 0
+                        },
+                        "needed_me": {
+                          "no": 0,
+                          "unknown": 0,
+                          "yes": 1
+                        },
+                        "paid": {
+                          "is_at_least": false,
+                          "known": 5
+                        },
+                        "price": {
+                          "at_least": 0,
+                          "between": [
+                            5,
+                            5
+                          ],
+                          "known": 1,
+                          "unknown": 0
+                        },
+                        "reasons": [
+                          {
+                            "kind": "TestsRed",
+                            "times": 1,
+                            "works": 1
+                          }
+                        ],
+                        "rounds": {
+                          "at_least": 0,
+                          "between": [
+                            2,
+                            2
+                          ],
+                          "known": 1,
+                          "unknown": 0
+                        },
+                        "stepped_in": {
+                          "no": 1,
+                          "unknown": 0,
+                          "yes": 0
+                        },
+                        "tried_before": 0,
+                        "undated": 0,
+                        "under_way": 0,
+                        "without_notes": 0,
+                        "worked": {
+                          "at_least": 0,
+                          "between": [
+                            60,
+                            60
+                          ],
+                          "known": 1,
+                          "unknown": 0
+                        }
+                      }
+                    ],
+                    [
+                      {
+                        "agent": "claude",
+                        "model": "Unknown"
+                      },
+                      {
+                        "closed": 0,
+                        "corrected": {
+                          "no": 0,
+                          "unknown": 0,
+                          "yes": 0
+                        },
+                        "dropped": 0,
+                        "finished": 1,
+                        "lasted": {
+                          "at_least": 0,
+                          "between": [
+                            8,
+                            8
+                          ],
+                          "known": 1,
+                          "unknown": 0
+                        },
+                        "needed_me": {
+                          "no": 0,
+                          "unknown": 0,
+                          "yes": 1
+                        },
+                        "paid": {
+                          "is_at_least": false,
+                          "known": 5
+                        },
+                        "price": {
+                          "at_least": 0,
+                          "between": [
+                            5,
+                            5
+                          ],
+                          "known": 1,
+                          "unknown": 0
+                        },
+                        "reasons": [
+                          {
+                            "kind": "TestsRed",
+                            "times": 1,
+                            "works": 1
+                          }
+                        ],
+                        "rounds": {
+                          "at_least": 0,
+                          "between": [
+                            2,
+                            2
+                          ],
+                          "known": 1,
+                          "unknown": 0
+                        },
+                        "stepped_in": {
+                          "no": 1,
+                          "unknown": 0,
+                          "yes": 0
+                        },
+                        "tried_before": 0,
+                        "undated": 0,
+                        "under_way": 0,
+                        "without_notes": 0,
+                        "worked": {
+                          "at_least": 0,
+                          "between": [
+                            60,
+                            60
+                          ],
+                          "known": 1,
+                          "unknown": 0
+                        }
+                      }
+                    ]
+                  ]
+                },
+                "problems": [
+                  "One is damaged."
+                ],
+                "works": 4
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
               "PutAside": {
                 "entries": [
                   {
@@ -21073,6 +21787,9 @@
                   "branch": {
                     "Ok": "feat/PAY-1-pay-by-card"
                   },
+                  "commits_as": {
+                    "Ok": "Alex <alex@example.com>"
+                  },
                   "has_servers": true,
                   "has_tests": true,
                   "idea": {
@@ -21113,6 +21830,9 @@
                   "branch": {
                     "Err": "That can't be a branch."
                   },
+                  "commits_as": {
+                    "Err": "That can't be a branch."
+                  },
                   "has_servers": true,
                   "has_tests": true,
                   "idea": {
@@ -21138,6 +21858,9 @@
                   "agents": [],
                   "asks_copilot": true,
                   "branch": {
+                    "Err": "That can't be a branch."
+                  },
+                  "commits_as": {
                     "Err": "That can't be a branch."
                   },
                   "has_servers": true,
@@ -21265,6 +21988,9 @@
                   "branch": {
                     "Ok": "feat/PAY-1-pay-by-card"
                   },
+                  "commits_as": {
+                    "Ok": "Alex <alex@example.com>"
+                  },
                   "has_servers": true,
                   "has_tests": true,
                   "idea": {
@@ -21305,6 +22031,9 @@
                   "branch": {
                     "Err": "That can't be a branch."
                   },
+                  "commits_as": {
+                    "Err": "That can't be a branch."
+                  },
                   "has_servers": true,
                   "has_tests": true,
                   "idea": {
@@ -21330,6 +22059,9 @@
                   "agents": [],
                   "asks_copilot": true,
                   "branch": {
+                    "Err": "That can't be a branch."
+                  },
+                  "commits_as": {
                     "Err": "That can't be a branch."
                   },
                   "has_servers": true,

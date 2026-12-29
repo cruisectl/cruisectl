@@ -45,6 +45,25 @@ fn a_wrong_setup_is_explained() {
 }
 
 #[test]
+fn a_repo_can_have_its_own_limit_for_the_memory() {
+    let limit = |line: &str| {
+        let home = home();
+        let config = Config::parse(&repo(line), Some(home.path())).expect("should load");
+        config.repos[0].memory_gb
+    };
+    assert_eq!(limit(""), None);
+    assert_eq!(limit("memory_gb = 1"), Some(1));
+    assert_eq!(limit("memory_gb = 24"), Some(24));
+    let message = "\"memory_gb\" must be a whole number from 1 to 1024.";
+    for wrong in ["0", "1025", "1.5", "\"24\""] {
+        assert_eq!(
+            problems(&repo(&format!("memory_gb = {wrong}"))),
+            one(3, message)
+        );
+    }
+}
+
+#[test]
 fn only_files_in_the_repo_can_be_copied() {
     for wrong in [
         "",

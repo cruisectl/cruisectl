@@ -1,0 +1,44 @@
+---
+source: tests/ui/numbers.rs
+expression: ui.text()
+---
+ My work 6  Board  Backlog  Pipelines  Agents 2  Log [Numbers]      4 days left
+────────────────────────────────────────────────────────────────────────────────
+ All the time  all repos                                          read just now
+
+ Stories
+ ❯ Finished                 30                 merged
+   Under way                0
+   Cost of all              at least $1505.00  of all that is over
+
+ Each finished story  the middle one of 30
+   Needed you               0 of 30
+   You stepped in           0 of 30            paused, taken over or a try dro…
+   Corrected by the team    0 of 30            of those called clean
+   Rounds of fixes          1                  known for 26 of 30
+   Work                     1h 1m              known for 15 of 30, of agents a…
+   Cost                     $100.00            known for 15 of 30
+   From start to merge      5h 0m
+
+ Why works stopped
+   No work got stuck in this time.
+
+ Agents and models  the middle one of each: rounds, cost, work (how many known)
+   claude: opus             20 finished        0 of 20 needed you
+     1 round (16)     $1.00 (5)           35m 0s (5)
+   codex: gpt-5-codex-high  10 finished        0 of 10 needed you
+     12 to 13 rounds  $100.00 to $200.00  1h 1m to 2h 1m
+
+
+
+
+
+
+
+
+
+
+
+
+
+ h This month   / Filter   Space Menu   ? Keys                  synced just now

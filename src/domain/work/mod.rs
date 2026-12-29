@@ -68,6 +68,7 @@ mod hold;
 mod judge;
 mod learn;
 mod lost;
+mod memory;
 mod next;
 mod noted;
 mod order_text;
@@ -120,11 +121,12 @@ pub use lost::{
     AgreedLoss, LOST_FILES, LeftOut, LeftWithout, LostChange, LostFile, LostId, LostInMerge,
     LostPlace, LostSeal, LostWhat, cut_to_room, loss_of,
 };
+pub use memory::OutOfMemory;
 pub use next::next;
 pub use noted::{LONGEST_NOTED, MOST_NOTED, MOST_SEEN_NOTES, NotNoted, Noted, RefusedNote};
 pub use order_text::{
-    FixAnswers, FixOrder, MOST_CHECKS, MOST_JOBS, NO_ANSWERS, NoAnswers, NotTold, PointFacts,
-    answers_shape, fix_order, needs_code, read_answers, settle_findings, words_order,
+    FixAnswers, FixOrder, LOST_PART, MOST_CHECKS, MOST_JOBS, NO_ANSWERS, NoAnswers, NotTold,
+    PointFacts, answers_shape, fix_order, needs_code, read_answers, settle_findings, words_order,
 };
 pub use own_words::OwnWords;
 pub use page::{

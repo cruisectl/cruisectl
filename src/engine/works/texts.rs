@@ -25,8 +25,8 @@ use crate::clean::hidden_behind_colors;
 use crate::domain::pr_text::{
     AppTrial, Criteria, Filled, Filling, Naming, PartFacts, Places, Private, SecondReview, Shown,
     StoryNames, SummaryFacts, Template, TemplateAt, TextBeside, TitleStory, UntoldKey, accepted,
-    add_part, choose_template, describe_anew, fill, headings, name, our_part, own_part, proven,
-    reason, reviewed, safe_words, stricter, stricter_without_keys, summary,
+    add_part, choose_template, code_without_secrets, describe_anew, fill, headings, name, our_part,
+    own_part, proven, reason, reviewed, safe_words, stricter, stricter_without_keys, summary,
 };
 use crate::domain::proof::{CriterionId, Proof, Proposal};
 use crate::domain::review::ReviewAnswer;
@@ -568,9 +568,11 @@ impl Facts<'_> {
         let told = self.saved.beside.told.as_ref();
         let titles = told.iter();
         let titles = titles.flat_map(|told| told.other_titles.iter().chain([&told.title]));
+        // The agent knows them with marks, and it can repeat them like that.
+        let titles = titles.flat_map(|title| [title.clone(), code_without_secrets(title)]);
         KeptPrivate {
             places: self.places.clone(),
-            titles: titles.cloned().collect(),
+            titles: titles.collect(),
             texts: told.map_or_else(Vec::new, |told| told.texts.clone()),
             site: self.site().map(str::to_owned),
             tells_story: self.tells_story(),
