@@ -1,13 +1,14 @@
 //! Works of agents, for the messages and for the saved rows.
 
 use super::{account, at, key, pr_id, review_draft, sha};
-use crate::domain::agreed::Agreed;
+use crate::domain::agreed::{Agreed, Way};
 use crate::domain::noticed::{
     Claims, InCommit, Noticed, NoticedGap, NoticedPage, NoticedPutAway, Origin,
 };
 use crate::domain::numbers::{
     Corrected, End, Ending, Filter, Model, NumbersPage, Ran, Stop, StopKind, WorkRecord,
 };
+use crate::domain::proof::CriterionId;
 use crate::domain::work::*;
 use crate::domain::{
     CopiedFile, FilePlace, Gap, Preparing, Readiness, ReadyAnswer, RemarkId, Reviewer, SetupAnswer,
@@ -27,6 +28,7 @@ const _: fn(WorkRequest, UserWish) = |request, wish| {
         UserWish::Pause
         | UserWish::Go
         | UserWish::CheckAgain
+        | UserWish::SetCheck { .. }
         | UserWish::GoAs(_)
         | UserWish::Forget { .. }
         | UserWish::TakeOver
@@ -567,6 +569,10 @@ pub fn work_requests() -> Vec<WorkRequest> {
         UserWish::DecideLoss {
             file: lost_file(),
             agreed: None,
+        },
+        UserWish::SetCheck {
+            criterion: CriterionId::of("Visa works"),
+            way: Way::test("Visa pays", Some("tests/pay.rs")).expect("a check"),
         },
     ];
     let wishes = wishes.map(|what| WorkRequest::Tell {

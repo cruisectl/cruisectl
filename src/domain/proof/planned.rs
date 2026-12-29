@@ -61,6 +61,8 @@ pub enum Fit {
     OtherFile,
     OtherRun,
     OtherKind,
+    /// The reviewer wasn't told this check, mostly because it came later.
+    NotCompared,
 }
 
 impl SeenCheck {
@@ -69,8 +71,11 @@ impl SeenCheck {
         match self {
             Self::Missing | Self::Open | Self::Without => false,
             Self::Planned { way, fit, .. } => {
-                let is_other = matches!(fit, Some(Fit::OtherRun | Fit::OtherKind));
-                is_other || matches!(way, SeenWay::Look { .. })
+                let is_unsure = match fit {
+                    Some(Fit::OtherRun | Fit::OtherKind | Fit::NotCompared) => true,
+                    Some(Fit::Fits | Fit::OtherFile) | None => false,
+                };
+                is_unsure || matches!(way, SeenWay::Look { .. })
             }
         }
     }
