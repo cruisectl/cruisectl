@@ -149,7 +149,7 @@ fn why_a_proof_is_missing_is_told() {
         (
             Some(test()),
             ProofState::Missing(Why::NotThere),
-            "no proof. The commit doesn't have the test `takes_visa` in `tests/pay.rs`.",
+            "no proof. cruisectl can't find the test `takes_visa` in `tests/pay.rs` at this commit.",
         ),
         (
             Some(check()),
@@ -226,7 +226,7 @@ fn without_the_story_only_what_was_found_is_named() {
 
     let expected = "\
 * Criterion 4: no proof. It failed: the test that the reviewing agent names.
-* Criterion 2: no proof. The commit doesn't have the test that the reviewing agent names.
+* Criterion 2: no proof. cruisectl can't find the test that the reviewing agent names at this commit.
 * Criterion 3: no proof. cruisectl couldn't find out about the test that the reviewing agent names.
 * Criterion 1: the test `takes_visa` in `tests/pay.rs`, line 3, passed on the computer of the \
 person who started the agent.
@@ -426,4 +426,19 @@ fn what_looks_like_a_secret_is_never_told() {
 
     assert!(!text.contains(&secret), "{text}");
     assert!(text.contains("a check passed."), "{text}");
+}
+
+#[test]
+fn a_criterion_with_a_private_key_is_left_out() {
+    let dashes = "-----";
+    let lines = "a1B2".repeat(16);
+    let name = "**PRIVATE KEY**";
+    let mut names = names();
+    names[0] = format!("Takes {dashes}BEGIN {name}{dashes} {lines} {dashes}END {name}{dashes}");
+    let proofs = [0, 1].map(|at| proof(at, Some(check()), ProofState::Missing(Why::Failed)));
+
+    let told = told(&proofs, Some(&names[..2]));
+
+    assert!(!told.text.contains(&lines), "{}", told.text);
+    assert!(told.text.contains("Amex works"), "{}", told.text);
 }

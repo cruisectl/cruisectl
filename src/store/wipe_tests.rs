@@ -6,9 +6,13 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
 use super::cache::ACCOUNT_KIND;
-use super::sample_tests::saved_hints;
+use super::rules::tests::{kept_comments, read};
+use super::sample_tests::{saved_hints, saved_replies};
 use super::tests::{entry, meta, story, temp_store};
 use super::*;
+use crate::domain::replies::Proposed;
+use crate::domain::review;
+use crate::domain::samples::{alex, pr_id};
 use crate::domain::{Person, Pr, Repo, Run, Story, samples};
 
 pub const TITLE: &str = "A title that nobody else may read";
@@ -730,11 +734,24 @@ fn going_back_to_a_copy_that_a_logout_did_not_get_to_goes_on_with_the_logout() {
 /// They have words of GitHub and of Jira.
 #[test]
 fn hints_about_pull_requests_go_with_either_logout() {
-    let hints = || {
+    goes_with_either_logout(|| {
         let mut hints = saved_hints();
-        hints.told.hints.summary = TITLE.into();
+        hints.told.said.summary = TITLE.into();
         hints
-    };
+    });
+}
+
+#[test]
+fn prepared_answers_go_with_either_logout() {
+    goes_with_either_logout(|| {
+        let mut replies = saved_replies();
+        replies.told.said.proposals[0].what = Proposed::Reply(TITLE.into());
+        replies
+    });
+}
+
+/// `said` has [`TITLE`] in it.
+fn goes_with_either_logout<T: Said + PartialEq + std::fmt::Debug>(said: fn() -> SavedSaid<T>) {
     let logouts: [fn(&mut Store); 3] = [
         |store| store.forget_board(Copies::Delete).expect("log out"),
         |store| store.forget_board(Copies::KeepLog).expect("log out"),
@@ -744,20 +761,139 @@ fn hints_about_pull_requests_go_with_either_logout() {
         let dir = tempfile::tempdir().expect("temp dir");
         let path = dir.path().join("data.db");
         let mut store = Store::open(&path).expect("open");
-        store.save_hints(&hints()).expect("save");
+        store.save_said(&said()).expect("save");
         drop(store);
         let mut store = open_next(&path);
-        store.save_hints(&hints()).expect("save");
-        assert_eq!(store.hints().expect("load").items, [hints()]);
+        store.save_said(&said()).expect("save");
+        assert_eq!(store.said::<T>().expect("load").items, [said()]);
         assert!(copy_of(&path).exists());
 
         logout(&mut store);
 
-        assert_eq!(store.hints().expect("load").items, []);
+        assert_eq!(store.said::<T>().expect("load").items, []);
         assert!(!files_hold(dir.path(), TITLE), "while the store is open");
         drop(store);
         assert!(!files_hold(dir.path(), TITLE));
     }
+}
+
+fn comments_of(whose: &str) -> CommentsOfPr {
+    let mut comments = kept_comments();
+    for comment in &mut comments {
+        comment.words = review::Said::of(TITLE).expect("words");
+    }
+    CommentsOfPr {
+        whose: whose.into(),
+        ..read(&comments)
+    }
+}
+
+fn known_comments(store: &Store, whose: &str) -> usize {
+    let repo = pr_id().repo;
+    let kept = store.kept_comments(whose, &repo).expect("load");
+    kept.items.len()
+}
+
+#[test]
+fn comments_of_reviews_go_with_a_logout_from_github() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("data.db");
+    let mut store = Store::open(&path).expect("open");
+    store.keep_comments(&comments_of("a1")).expect("save");
+    drop(store);
+    let mut store = open_next(&path);
+    assert_eq!(known_comments(&store, "a1"), 3);
+    assert!(copy_of(&path).exists());
+
+    store
+        .forget_board(Copies::KeepLog)
+        .expect("log out of Jira");
+    assert_eq!(known_comments(&store, "a1"), 3);
+    let in_copy = || {
+        let copy = Connection::open(copy_of(&path)).expect("open");
+        let sql = "SELECT count(*) FROM review_comments";
+        let count: i64 = copy.query_row(sql, [], |row| row.get(0)).expect("count");
+        count
+    };
+    assert_eq!(in_copy(), 3);
+
+    store.forget_github().expect("log out");
+
+    assert_eq!(known_comments(&store, "a1"), 0);
+    assert_eq!(in_copy(), 0);
+    assert!(!files_hold(dir.path(), TITLE), "while the store is open");
+    drop(store);
+    assert!(!files_hold(dir.path(), TITLE));
+}
+
+/// The disk failed at the logout, and then the data of the next login was saved.
+#[test]
+fn comments_go_too_if_new_data_takes_the_place_of_the_old() {
+    let (_dir, mut store) = temp_store();
+    store.keep_comments(&comments_of("a1")).expect("save");
+    store.old_github = Some(OldGitHub::All);
+
+    store.save_github(&[], &[], &[], &[]).expect("save");
+
+    assert_eq!(known_comments(&store, "a1"), 0);
+}
+
+#[test]
+fn an_answer_about_a_suggested_setup_goes_too_if_new_data_takes_the_place_of_the_old() {
+    let (_dir, mut store) = temp_store();
+    let answer = SavedSetupAnswer::new("shop/pay", Some("npm ci".into()));
+    store.save_setup_answer(&answer).expect("save");
+    store.old_github = Some(OldGitHub::All);
+
+    store.save_github(&[], &[], &[], &[]).expect("save");
+
+    assert_eq!(store.load::<SavedSetupAnswer>().expect("load").items, []);
+}
+
+#[test]
+fn what_the_tests_have_printed_goes_too_if_new_data_takes_the_place_of_the_old() {
+    let (_dir, mut store) = temp_store();
+    let run = SavedMainRun::new("shop/pay", String::new(), samples::last_run());
+    store.save_main_run(&run).expect("save");
+    store.old_github = Some(OldGitHub::All);
+
+    store.save_github(&[], &[], &[], &[]).expect("save");
+
+    assert_eq!(store.load::<SavedMainRun>().expect("load").items, []);
+}
+
+/// It has no table for them.
+#[test]
+fn an_older_copy_without_comments_is_still_the_same_users() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("data.db");
+    let old = MIGRATIONS.len() - 1;
+    let mut store = Store::open_with(&path, &MIGRATIONS[..old]).expect("open");
+    store.replace(&[alex()]).expect("login");
+    drop(store);
+    let mut store = Store::open(&path).expect("upgrade");
+    store.keep_comments(&comments_of(&alex().id)).expect("save");
+
+    store.forget_github_of_others(&alex()).expect("nobody else");
+    assert_eq!(known_comments(&store, &alex().id), 3);
+
+    store.forget_github().expect("the copy can be cleaned");
+    assert_eq!(store.old_github(), None);
+}
+
+/// An upgrade empties what tells who was logged in.
+#[test]
+fn comments_that_somebody_else_has_read_go_once_the_login_is_known() {
+    let (_dir, mut store) = temp_store();
+    let me = alex();
+    store.keep_comments(&comments_of(&me.id)).expect("save");
+    store.forget_github_of_others(&me).expect("nobody else");
+    assert_eq!(known_comments(&store, &me.id), 3);
+
+    store.keep_comments(&comments_of("b2")).expect("save");
+    store.forget_github_of_others(&me).expect("forget");
+
+    assert_eq!(known_comments(&store, "b2"), 0);
 }
 
 /// They have words of GitHub, and copies from before an upgrade have them too.

@@ -4,8 +4,7 @@
 //! see neither the computer nor the page.
 
 use super::code::span;
-use super::confidential::without_secrets;
-use super::private::Private;
+use super::private::{Private, safe_words};
 use super::reviewed::{Shown, list};
 use crate::domain::proof::{Proof, ProofState, RunBy, Seen, Target, Why};
 
@@ -35,7 +34,7 @@ pub struct Criteria<'a> {
 
 /// `None` if the story has no criteria.
 pub fn proven(proofs: &[Proof], criteria: Criteria<'_>, private: &Private<'_>) -> Option<Proven> {
-    let word = |text: &str| span(&without_secrets(&private.taken_out(text)));
+    let word = |text: &str| span(&safe_words(&private.taken_out(text)));
     let named = |name: &str| private.name(name).map(|name| span(&name));
     let missing = proofs.iter().filter(|proof| !proof.state.holds()).count();
     let has_words = criteria.shown == Shown::Words;
@@ -141,6 +140,10 @@ fn state(proof: &Proof, has_words: bool, named: Named<'_>) -> String {
             "The reviewing agent says that it is met, but names nothing that shows it.".into()
         }
         Why::NotThere if is_change => format!("The change doesn't add {what}."),
+        // It can have a name that nobody could match.
+        Why::NotThere if matches!(target, Some(Target::Test { .. })) => {
+            format!("cruisectl can't find {what} at this commit.")
+        }
         Why::NotThere => format!("The commit doesn't have {what}."),
         Why::Skipped => format!("Nobody ran {what}, it was skipped."),
         Why::Failed => format!("It failed: {what}."),

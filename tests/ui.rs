@@ -8,6 +8,7 @@ mod ui {
     mod all_actions;
     mod areas;
     mod backlog;
+    mod below;
     mod browser;
     mod busy;
     mod changes;
@@ -48,15 +49,21 @@ mod ui {
     mod foot;
     mod frame;
     mod giving_comments;
+    mod go_to;
     mod going_on;
     mod guide;
     mod guide_support;
     mod handing_over;
     mod held_keys;
     mod help;
+    mod hint_notes;
+    mod hints;
     mod improve;
+    mod issue_texts;
+    mod issues;
     mod kanban;
     mod keeping;
+    mod late_questions;
     mod links;
     mod lists;
     mod log;
@@ -70,6 +77,11 @@ mod ui {
     mod new_story;
     mod new_story_care;
     mod new_story_support;
+    mod news;
+    mod news_care;
+    mod next_need;
+    mod note_answers;
+    mod noticed;
     mod older_engine;
     mod on_screen;
     mod opening;
@@ -86,6 +98,7 @@ mod ui {
     mod prompt;
     mod proofs;
     mod pull_requests;
+    mod put_aside;
     mod questions;
     mod read_after_change;
     mod reading;
@@ -94,6 +107,7 @@ mod ui {
     mod ready_many;
     mod refreshing;
     mod report;
+    mod report_hours;
     mod repos;
     mod repos_runs;
     mod reviewing;
@@ -107,12 +121,14 @@ mod ui {
     mod services;
     mod session_notes;
     mod settling;
+    mod settling_losses;
     mod shell;
     mod signs;
     mod since;
     mod size;
     mod skipped;
     mod skipping;
+    mod slides;
     mod split_care;
     mod split_kept;
     mod split_looks;
@@ -132,6 +148,7 @@ mod ui {
     mod starting_suggested;
     mod sub_tasks;
     mod support;
+    mod telling_sessions;
     mod terminal_keys;
     mod terminal_looks;
     mod terminal_messages;
@@ -148,6 +165,7 @@ mod ui {
     mod unsaved;
     mod way_back;
     mod wheel;
+    mod why;
     mod work;
     mod work_answers;
     mod work_copilot;

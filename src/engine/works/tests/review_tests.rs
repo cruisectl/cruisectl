@@ -184,6 +184,21 @@ async fn the_reviewer_gets_the_change_and_what_it_should_do() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn the_reviewer_knows_that_a_search_does_not_find_every_file() {
+    let (stage, id) = office([finds_nothing()]).await;
+    stage.until_phase(id, Phase::Clean).await;
+
+    let words = &jobs(&stage)[2].instructions;
+
+    for file in [".gitignore", ".ignore", ".rgignore"] {
+        assert!(words.contains(&format!("`{file}`")), "{file}");
+    }
+    for words_of_ours in ["`changes` or `left_out`", "by its path", "a zero byte"] {
+        assert!(words.contains(words_of_ours), "{words_of_ours}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
 async fn the_reviewer_knows_the_rules_of_the_repo() {
     let guide = Guide {
         files: vec![("AGENTS.md".into(), "Use tabs.".into())],
@@ -895,4 +910,15 @@ async fn a_review_counts_for_the_program_that_does_it() {
     for step in [Step::Plan, Step::Reply, Step::Fix] {
         assert_eq!(does(step), "claude");
     }
+}
+
+/// A draft of the description once went into a pull request like this, and nobody named it.
+#[tokio::test(start_paused = true)]
+async fn the_reviewer_looks_for_files_that_an_agent_made_only_for_itself() {
+    let (stage, id) = office([finds_nothing()]).await;
+    stage.until_phase(id, Phase::Clean).await;
+
+    let words = &jobs(&stage)[2].instructions;
+
+    assert!(words.contains("a new file with only notes, a plan or a draft of the pull request"));
 }

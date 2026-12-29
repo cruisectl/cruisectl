@@ -14,10 +14,11 @@ use crate::domain::Sha;
 use crate::domain::pr_text::Places;
 use crate::domain::proof::{HeadTests, Proposal};
 use crate::domain::weakened::{Text, WeakChange};
-use crate::domain::work::{Merged, Tree, WorkPlace};
+use crate::domain::work::{AgreedLoss, GivenBack, LostInMerge, Merged, Tree, WorkPlace};
 use crate::engine::own_thread::OwnThread;
 use crate::engine::works::{
-    Changed, Cut, Failure, Folders, Guide, Newest, Readied, RepoTemplate, Start, Tested,
+    Changed, Cut, Failure, Folders, Guide, LoopCommit, Newest, PartStart, Readied, RepoTemplate,
+    Start, Tested,
 };
 
 pub struct Beside<F> {
@@ -80,6 +81,28 @@ impl<F: Folders + 'static> Folders for Beside<F> {
             .await
     }
 
+    async fn make_part(
+        &self,
+        work: &WorkPlace,
+        whole: &Sha,
+        files: &[String],
+    ) -> Result<PartStart, Failure> {
+        let (work, whole, files) = (work.clone(), whole.clone(), files.to_vec());
+        self.run(|inner| async move { inner.make_part(&work, &whole, &files).await })
+            .await
+    }
+
+    async fn find_part(
+        &self,
+        work: &WorkPlace,
+        whole: &Sha,
+        files: &[String],
+    ) -> Result<Option<PartStart>, Failure> {
+        let (work, whole, files) = (work.clone(), whole.clone(), files.to_vec());
+        self.run(|inner| async move { inner.find_part(&work, &whole, &files).await })
+            .await
+    }
+
     async fn path(&self, work: &WorkPlace) -> Result<Option<PathBuf>, Failure> {
         let work = work.clone();
         self.run(|inner| async move { inner.path(&work).await })
@@ -110,7 +133,7 @@ impl<F: Folders + 'static> Folders for Beside<F> {
             .await
     }
 
-    async fn given_back(&self, work: &WorkPlace, since: &Sha) -> Result<Tree, Failure> {
+    async fn given_back(&self, work: &WorkPlace, since: &Sha) -> Result<GivenBack, Failure> {
         let (work, since) = (work.clone(), since.clone());
         self.run(|inner| async move { inner.given_back(&work, &since).await })
             .await
@@ -246,10 +269,20 @@ impl<F: Folders + 'static> Folders for Beside<F> {
         since: &Sha,
         files: &Tree,
         message: &str,
-    ) -> Result<Option<Sha>, Failure> {
+        agreed: &[AgreedLoss],
+    ) -> Result<LoopCommit, Failure> {
         let (work, since, files) = (work.clone(), since.clone(), files.clone());
-        let message = message.to_string();
-        self.run(|inner| async move { inner.commit(&work, &since, &files, &message).await })
+        let (message, agreed) = (message.to_string(), agreed.to_vec());
+        self.run(|inner| async move {
+            let commit = inner.commit(&work, &since, &files, &message, &agreed);
+            commit.await
+        })
+        .await
+    }
+
+    async fn lost(&self, work: &WorkPlace, agreed: &[AgreedLoss]) -> Result<LostInMerge, Failure> {
+        let (work, agreed) = (work.clone(), agreed.to_vec());
+        self.run(|inner| async move { inner.lost(&work, &agreed).await })
             .await
     }
 

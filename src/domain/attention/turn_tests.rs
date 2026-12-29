@@ -134,8 +134,13 @@ fn what_only_an_ai_has_approved_says_so_before_the_merge() {
         effort: None,
         first_line: "Fine.".into(),
     });
-    let list = on_colleagues_story(pr, "In Progress");
+    let list = on_colleagues_story(pr.clone(), "In Progress");
     let reason = "ready to merge, approved only by an AI";
+    assert_eq!(summary(&list.needs_you), [(ItemRef::Pr(pr_id(1)), reason)]);
+
+    pr.clean = Cleanliness::Unknown(vec![Gap::NoCheckRan]);
+    let list = on_colleagues_story(pr, "In Progress");
+    let reason = "ready to merge, approved only by an AI, no check ran";
     assert_eq!(summary(&list.needs_you), [(ItemRef::Pr(pr_id(1)), reason)]);
 }
 

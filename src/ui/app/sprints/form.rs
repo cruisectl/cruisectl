@@ -14,8 +14,8 @@ use crate::domain::{Choice, Sprint, SprintFacts, SprintReport, SprintRequest, is
 use crate::ui::app::choices::list::List;
 use crate::ui::app::choices::page::{Asks, Entry, Page};
 use crate::ui::app::hints::{Hint, place};
-use crate::ui::app::questions::{INNER, draw_box};
 use crate::ui::app::shown::Shown;
+use crate::ui::below;
 use crate::ui::hits::{Hits, Pane, Target};
 use crate::ui::text::wrap;
 use crate::ui::theme::Theme;
@@ -297,10 +297,32 @@ impl SprintBox {
         }
     }
 
-    pub fn draw(&self, frame: &mut Frame, body: Rect, theme: Theme, now: Timestamp, hits: &Hits) {
-        let page = self.page().filter(|_| self.waits_for.is_none());
-        let Some(page) = page else {
-            return self.draw_waiting(frame, body, theme, now, hits);
+    /// What is shown now, unless it waits for the engine.
+    fn open_page(&self) -> Option<&Page> {
+        self.page().filter(|_| self.waits_for.is_none())
+    }
+
+    fn waiting_rows(&self, width: u16) -> Vec<String> {
+        let text = self.waits_for.as_ref().map_or("", |waiting| &waiting.text);
+        wrap(text, below::columns(width))
+    }
+
+    /// The rows that it needs in a window of this width, of `most`.
+    pub fn height(&self, width: u16, most: u16) -> u16 {
+        match self.open_page() {
+            Some(page) => page.height(width, most),
+            None => below::height(self.waiting_rows(width).len() + 2).min(most),
+        }
+    }
+
+    pub fn least(&self, width: u16) -> u16 {
+        self.open_page().map_or(0, |page| page.least(width))
+    }
+
+    /// Draws it into `area`, over the whole width.
+    pub fn draw(&self, frame: &mut Frame, area: Rect, theme: Theme, now: Timestamp, hits: &Hits) {
+        let Some(page) = self.open_page() else {
+            return self.draw_waiting(frame, area, theme, now, hits);
         };
         page.shown.note(now);
         let title = match self.pages.len() {
@@ -308,26 +330,26 @@ impl SprintBox {
             all => format!("{} ({} of {all})", self.title, self.answers.len() + 1),
         };
         let hints = page.entry.hints(false);
-        let inside = page.draw(frame, body, theme, &title, &hints);
-        page.place(hits, body, inside, &hints);
+        page.draw(frame, area, theme, &title, &hints, hits);
     }
 
     fn draw_waiting(
         &self,
         frame: &mut Frame,
-        body: Rect,
+        area: Rect,
         theme: Theme,
         now: Timestamp,
         hits: &Hits,
     ) {
         self.shown.note(now);
-        let text = self.waits_for.as_ref().map_or("", |waiting| &waiting.text);
-        let mut lines: Vec<Line> = wrap(text, INNER).into_iter().map(Line::raw).collect();
+        let rows = self.waiting_rows(area.width).into_iter();
+        let mut lines: Vec<Line> = rows.map(Line::raw).collect();
         let close = [Hint::new("Esc", "Close", Target::key(KeyCode::Esc))];
         lines.push(Line::default());
         lines.push(close.iter().flat_map(|hint| hint.draw(theme)).collect());
-        let inside = draw_box(frame, body, theme, &self.title, "", lines);
-        hits.add(inside, Target::Pane(Pane::Dialog));
+        // Nothing is asked while it waits.
+        let inside = below::draw_lines(frame, area, &self.title, theme.here(), lines);
+        hits.add(area, Target::Pane(Pane::Dialog));
         if let Some(row) = inside.rows().next_back() {
             place(hits, row, &close);
         }

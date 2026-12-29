@@ -6,6 +6,7 @@ use std::path::PathBuf;
 
 use jiff::Timestamp;
 
+use super::call::Call;
 use super::entries::check_entries;
 use super::error::GitError;
 use super::program::failure;
@@ -67,6 +68,12 @@ pub(super) async fn lost_commits(
     Ok(found)
 }
 
+/// Finds all commits that a Git folder has any trace of. `more` are those without a name.
+pub(super) fn everything(more: &[Commit]) -> Vec<&str> {
+    let names = ["--all", "--reflog"].into_iter();
+    names.chain(more.iter().map(Commit::as_str)).collect()
+}
+
 /// An agent can make a commit with more files than anyone can list, so they are
 /// counted first.
 async fn compare(
@@ -126,8 +133,13 @@ async fn is_in(stand_in: &StandIn<'_>, commit: &Commit, tip: &Commit) -> Result<
     Ok(paths_in(&changed).all(|path| !differs.contains(&path)))
 }
 
-/// The newest commits of all that isn't `known`: with these, nothing is lost.
-pub(super) async fn heads(stand_in: &StandIn<'_>, known: &str) -> Result<Vec<Commit>, GitError> {
+/// The newest commits of all that isn't `known`: with these, nothing is lost. `more` are those
+/// that no name leads to.
+pub(super) async fn heads(
+    stand_in: &StandIn<'_>,
+    known: &str,
+    more: &[Commit],
+) -> Result<Vec<Commit>, GitError> {
     let words = [
         "rev-list",
         "--parents",
@@ -136,7 +148,8 @@ pub(super) async fn heads(stand_in: &StandIn<'_>, known: &str) -> Result<Vec<Com
         "--all",
         "--reflog",
     ];
-    let call = stand_in.call(words).long();
+    let call = more.iter().map(Commit::as_str);
+    let call = call.fold(stand_in.call(words), Call::path).long();
     let answer = stand_in
         .ask(&call.input(stand_in.list(known.as_bytes())?))
         .await?;

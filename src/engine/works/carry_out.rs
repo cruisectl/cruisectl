@@ -1,5 +1,6 @@
 //! Does one step for real, once.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use tokio::time::Instant;
@@ -9,7 +10,9 @@ use uuid::Uuid;
 use super::agreed::AboutChecks;
 use super::deeds::{Answered, ask, made, same_login};
 use super::drive::Outcome;
-use super::outside::{Assignment, Cut, Failure, Given, NoJob, Prepared, Readied, Reading};
+use super::outside::{
+    Assignment, Cut, Failure, Given, LoopCommit, NoJob, Prepared, Readied, Reading,
+};
 use super::readiness;
 use super::sent::prepare;
 use super::shelf::Hub;
@@ -136,7 +139,7 @@ pub(super) async fn carry_out(mut task: Task) -> Outcome {
 }
 
 impl Task {
-    fn place(&self) -> WorkPlace {
+    pub(super) fn place(&self) -> WorkPlace {
         self.saved.work.place()
     }
 
@@ -171,10 +174,34 @@ impl Task {
 
     /// The newest commit that the work knows. Before the first one, that is the start
     /// of the branch.
-    fn since(&self) -> Result<&Sha, Failure> {
+    pub(super) fn since(&self) -> Result<&Sha, Failure> {
         let head = self.record.before.head.as_ref();
         let head = head.or(self.saved.work.base.as_ref());
         head.ok_or_else(|| unknown("commit"))
+    }
+
+    async fn commit(&self, place: &WorkPlace) -> Result<Cut<Yield>, Failure> {
+        let outside = &self.hub.outside;
+        let files = self.record.before.tree.as_ref();
+        let files = files.ok_or_else(|| unknown("files"))?;
+        let message = tokio::select! {
+            biased;
+            () = self.stop.cancelled() => return Ok(Cut::Stopped),
+            message = outside.script.message(&self.saved) => message?,
+        };
+        let since = self.since()?;
+        let agreed = &self.saved.work.agreed_losses;
+        let made = outside
+            .folders
+            .commit(place, since, files, &message, agreed)
+            .await?;
+        Ok(Cut::Done(match made {
+            LoopCommit::Made(commit) => Yield::Commit(commit),
+            LoopCommit::MadeWithout { commit, left_out } => {
+                Yield::CommitWithout { commit, left_out }
+            }
+            LoopCommit::Lacks { files, main } => Yield::Lacks { files, main },
+        }))
     }
 
     async fn in_folder(&self, place: &WorkPlace, extra: &mut Extra) -> Result<Cut<Yield>, Failure> {
@@ -244,16 +271,7 @@ impl Task {
                 let tree = tested.tree;
                 Yield::Tested { tree, passed }
             }
-            Step::Commit => {
-                let files = before.tree.as_ref().ok_or_else(|| unknown("files"))?;
-                let message = tokio::select! {
-                    biased;
-                    () = self.stop.cancelled() => return Ok(Cut::Stopped),
-                    message = self.hub.outside.script.message(&self.saved) => message?,
-                };
-                let since = self.since()?;
-                Yield::Commit(folders.commit(place, since, files, &message).await?)
-            }
+            Step::Commit => return self.commit(place).await,
             Step::Push => {
                 let commit = before.head.clone().ok_or_else(|| unknown("commit"))?;
                 extra.story = tokio::select! {
@@ -435,6 +453,8 @@ pub(super) fn stopped() -> Failure {
 
 /// What an agent was told, as far as it matters after its end.
 struct Told {
+    /// The folder in which the agent worked.
+    folder: PathBuf,
     story: Option<ToldStory>,
     given: Option<Given>,
     model: Model,
@@ -501,6 +521,7 @@ async fn let_agent(task: &Task) -> Outcome {
         }
     };
     let Told {
+        folder,
         story,
         given,
         model,
@@ -532,6 +553,7 @@ async fn let_agent(task: &Task) -> Outcome {
         notes,
         has_lost: false,
         new_secrets: Vec::new(),
+        noticed: task.noticed(&folder, &end).await,
     }
 }
 
@@ -607,6 +629,7 @@ impl Task {
             *why = format!("{}: {why}", program.name());
         }
         let told = Told {
+            folder: agent_place.folder,
             story,
             given,
             model,

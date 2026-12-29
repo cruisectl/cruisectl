@@ -31,18 +31,27 @@ pub fn suggested() -> Ui {
 }
 
 fn suggested_with(creates: bool, remark: Option<&str>) -> Ui {
+    showing(ideas(creates, remark))
+}
+
+/// The box with three suggestions over what is there.
+pub fn show_ideas(ui: &mut Ui) {
+    let (ask, _) = asked(&ui.command(":ai"));
+    answer(ui, ask, StoryAnswer::Ideas(ideas(true, None)));
+}
+
+fn ideas(creates: bool, remark: Option<&str>) -> AiIdeas {
     let ideas = vec![
         idea("Pay by invoice", None, &["Which customers?", "How long?"]),
         idea("Refund in parts", Some("PAY-133 Refund a part"), &[]),
         idea("Show the fee", None, &[]),
     ];
-    let ideas = AiIdeas {
+    AiIdeas {
         epic: Some(epic()),
         ideas,
         creates,
         remark: remark.map(String::from),
-    };
-    showing(ideas)
+    }
 }
 
 fn showing(ideas: AiIdeas) -> Ui {
@@ -153,6 +162,7 @@ fn a_question_before_the_writing_takes_the_place_of_the_box() {
         program: "claude".into(),
         provider: None,
         services: Vec::new(),
+        secrets: Vec::new(),
     };
     let question = "May Claude Code write stories for PAY?".into();
     answer(
@@ -244,6 +254,7 @@ fn a_question_leaves_an_unsaved_pick_in_the_box() {
         program: "claude".into(),
         provider: None,
         services: Vec::new(),
+        secrets: Vec::new(),
     };
     let question = "May Claude Code write stories for PAY?".into();
     let unsaved = vec![notes[1].id];
@@ -367,7 +378,7 @@ fn each_row_of_a_similar_story_has_a_bar() {
     let shown = ui.text();
     let rows: Vec<&str> = shown.lines().filter(|x| x.contains("word")).collect();
     assert!(rows.len() > 1, "{shown}");
-    assert!(rows.iter().all(|row| row.contains("│ │ ")), "{shown}");
+    assert!(rows.iter().all(|row| row.starts_with(" │ ")), "{shown}");
 }
 
 #[test]

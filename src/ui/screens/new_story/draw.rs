@@ -11,7 +11,8 @@ use ratatui::widgets::{Block, Clear, Padding, Paragraph};
 use super::rows::{Entry, Row};
 use super::{Form, Slot};
 use crate::domain::BAR;
-use crate::ui::app::{AROUND, Hint, draw_box, place};
+use crate::ui::app::{Hint, place};
+use crate::ui::below;
 use crate::ui::hits::{Hits, Pane, Target};
 use crate::ui::text::{clean, fit, pad, width, wrap_quoted};
 use crate::ui::theme::Theme;
@@ -97,8 +98,10 @@ impl Form {
         let mark = if row.is_required() { "*" } else { "" };
         let room = usize::from(LABELS) - 3;
         let label = fit(&row.label(), room - mark.len()) + mark;
+        // The list over the form has the cursor then.
+        let sign = if self.picker.is_some() { " " } else { CURSOR };
         let (sign, style) = if is_here {
-            (CURSOR, theme.selected())
+            (sign, theme.selected())
         } else {
             (" ", theme.dim())
         };
@@ -220,17 +223,21 @@ impl Form {
         let Some(list) = &self.picker else {
             return;
         };
-        let room = usize::from(body.height.saturating_sub(AROUND));
-        let mut lines = list.lines(room, theme);
-        let entries = lines.len();
         let mut hints = list.hints();
         hints.push(Hint::new("Esc", "Cancel", Target::key(KeyCode::Esc)));
+        // A blank row and the keys.
+        let height = below::height(list.len() + 2);
+        let area = below::lowest(body, height);
+        let columns = below::columns(area.width);
+        let room = usize::from(area.height).saturating_sub(3);
+        let mut lines = list.lines(room, columns, theme);
+        let entries = lines.len();
         lines.push(Line::default());
-        lines.push(hints.iter().flat_map(|hint| hint.draw(theme)).collect());
+        lines.push(list.keys(&hints, columns, theme));
         let title = self.rows[self.focus].label();
         hits.add(body, Target::Nothing);
-        let inside = draw_box(frame, body, theme, &title, &list.position(), lines);
-        hits.add(inside, Target::Pane(Pane::Dialog));
+        let inside = below::draw_lines(frame, area, &title, theme.here(), lines);
+        hits.add(area, Target::Pane(Pane::Dialog));
         list.place(hits, inside.rows().take(entries));
         if let Some(row) = inside.rows().nth(entries + 1) {
             place(hits, row, &hints);

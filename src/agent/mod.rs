@@ -15,7 +15,6 @@ mod copilot;
 mod copy;
 mod disks;
 mod ending;
-mod fake;
 mod follow;
 mod gemini;
 mod had;
@@ -49,11 +48,8 @@ mod verdict;
 mod watch;
 mod words;
 
-pub use agents::{
-    agent_programs, check_model, check_program, goes_on_in_terminal, price_of, step_programs,
-};
+pub use agents::{agent_programs, check_model, check_program, goes_on_in_terminal, price_of};
 pub use ending::{AgentEnd, PriceOf};
-pub use fake::{Act, FakeRunner};
 pub(crate) use home::has_login;
 pub use home::login_command;
 pub use job::{Rights, StepJob, StepLimits};
@@ -61,7 +57,7 @@ pub use leak::LoginValues;
 #[cfg(test)]
 pub(crate) use opencode::opencode_answer;
 pub use opencode::{local_model, quiet_here};
-pub use passed::{Ran, names_of_passed, tests_in};
+pub use passed::{Ran, is_unittest_sum, names_of_passed, tests_in};
 pub use program::Sign;
 pub use run::Runner;
 pub use runner::{AgentPlace, StepRunner};

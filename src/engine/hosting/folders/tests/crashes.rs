@@ -28,7 +28,7 @@ async fn a_merge_whose_commit_was_cut_short_still_waits_until_it_is_done_again()
     let (head, tree) = solved(&site).await;
     let place = place();
     let count = steps.clone();
-    let work = site.folders.commit(&place, &head, &tree, "Round");
+    let work = site.folders.commit(&place, &head, &tree, "Round", &[]);
     let done = watch(move || count.set(count.get() + 1), Box::pin(work)).await;
     assert!(done.is_ok(), "{done:?}");
 
@@ -36,7 +36,7 @@ async fn a_merge_whose_commit_was_cut_short_still_waits_until_it_is_done_again()
     for from_end in [5, 12] {
         let site = Site::new().await;
         let (head, tree) = solved(&site).await;
-        let work = site.folders.commit(&place, &head, &tree, "Round");
+        let work = site.folders.commit(&place, &head, &tree, "Round", &[]);
         let done = run_until(steps.get() - from_end, Box::pin(work)).await;
         assert_eq!(done, None);
         let next = folders(&site.world, &site.settings);
@@ -49,9 +49,9 @@ async fn a_merge_whose_commit_was_cut_short_still_waits_until_it_is_done_again()
         }
         had_commit += usize::from(before.commit != head);
 
-        let commit = next.commit(&place, &head, &tree, "Round").await;
+        let commit = next.commit(&place, &head, &tree, "Round", &[]).await;
 
-        let commit = commit.expect("commit").expect("a commit");
+        let commit = made(commit).expect("a commit");
         if before.commit != head {
             assert_eq!(
                 commit, before.commit,

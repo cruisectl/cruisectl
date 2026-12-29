@@ -3,6 +3,7 @@
 use jiff::Timestamp;
 use serde_json::{Value, json};
 
+use super::noticed;
 use super::outside::Reading;
 use super::words::{CANNOT, cannot, no_answer};
 use crate::domain::agreed::checks_shape;
@@ -31,13 +32,16 @@ pub(super) const FORM_OF_CHECK: &str = "\u{20} - `kind`: `test` for a test that 
 
 const LEFT_OUT: &str = "\u{20} Name a check also for a criterion that the user doesn't want or has \
     changed. It is about the criterion as it is in the story, and you don't have to build it for \
-    that.";
+    that. If a criterion is itself about tests, its check is these tests, also if they belong to \
+    other criteria: say in `what` what they cover together, and give the file with most of them as \
+    `path`.";
 
 /// Whether the answer has to name checks.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Checks {
     NotAsked,
-    /// An answer without them, or with others than we asked for, is none.
+    /// An answer that lacks most of them is none. If the user has said how to check one, an
+    /// answer that lacks any is none.
     Whole,
     /// They are asked for, but an answer counts whatever it has there. The programs of the
     /// agents refuse one as a whole if a part has another form, and the plan would be lost.
@@ -56,7 +60,7 @@ fn task(checks: Checks) -> String {
             format!("\n{CHECKS}\n{FORM_OF_CHECK}\n{LEFT_OUT}")
         }
     };
-    format!("{TASK}{checks}\n- {CANNOT}")
+    format!("{TASK}{checks}\n- {}\n- {CANNOT}", noticed::task())
 }
 
 pub(super) fn shape(checks: Checks) -> Value {
@@ -80,7 +84,7 @@ pub(super) fn shape(checks: Checks) -> Value {
         }
         Checks::Any => shape["properties"]["checks"] = json!({}),
     }
-    shape
+    noticed::with_part(shape)
 }
 
 /// Without the checks, which are read with the list that the agent got.

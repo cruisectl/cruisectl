@@ -113,6 +113,8 @@ impl Home {
         let target = Target {
             file: &self.file(),
             home: Some(self.home.path()),
+            started_in: None,
+            is_login_open: false,
         };
         let mut talk = Lines {
             input: &mut Cursor::new(answers),
@@ -225,6 +227,8 @@ fn a_repo_whose_path_is_no_text_is_left_out() {
         let target = Target {
             file: &home.file(),
             home: Some(home.home.path()),
+            started_in: None,
+            is_login_open: false,
         };
 
         add_found(&target, &Config::default(), &found, &mut talk).expect("should succeed");
@@ -257,12 +261,12 @@ fn a_search_ends_once_nobody_waits_for_it() {
 fn wrong_answers_are_asked_again() {
     let home = Home::new();
     let answers =
-        "https://a.atlassian.net\na.atlassian.net\n\nalex\na@example.com\n~/nope\n~/work\n\n\n";
+        "https://a.example.com\na.atlassian.net\n\nalex\na@example.com\n~/nope\n~/work\n\n\n";
 
     let (result, output) = home.run(answers);
 
     result.expect("should succeed");
-    assert!(output.contains("after https://"), "{output}");
+    assert!(output.contains("isn't a site in Jira Cloud"), "{output}");
     assert_eq!(output.matches("Please type your email").count(), 2);
     assert!(output.contains("is not a folder"), "{output}");
 }
@@ -430,6 +434,39 @@ fn enter_repeats_an_account_that_did_not_work() {
     );
     let output = String::from_utf8(output).expect("utf-8");
     assert!(output.contains("(Enter for a.atlassian.net)"), "{output}");
+}
+
+#[test]
+fn a_site_can_be_pasted_from_the_browser() {
+    let home = Home::new();
+    let answers = ANSWERS.replacen(
+        "example.atlassian.net",
+        "https://example.atlassian.net/jira/software/projects/PAY/boards/7",
+        1,
+    );
+
+    let (result, output) = home.run(&answers);
+
+    result.expect("should succeed");
+    let text = fs::read_to_string(home.file()).expect("written");
+    let config = Config::parse(&text, Some(home.home.path())).expect("loads");
+    assert_eq!(config.jira.expect("jira").site, "example.atlassian.net");
+    assert!(!output.contains("isn't a site"), "{output}");
+}
+
+/// Else somebody types the same again.
+#[test]
+fn a_refused_site_says_why_and_what_a_right_one_looks_like() {
+    let home = Home::new();
+
+    let (result, output) = home.run(&format!("https://jira.example.com/browse/PAY-1\n{ANSWERS}"));
+
+    result.expect("should succeed");
+    let why = "This isn't a site in Jira Cloud. The address of one has a name before \
+        .atlassian.net, like example.atlassian.net. A Jira on a server of its own doesn't work \
+        with cruisectl.";
+    assert!(output.contains(why), "{output}");
+    assert!(!output.contains("jira.example.com"), "{output}");
 }
 
 #[test]

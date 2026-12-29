@@ -5,8 +5,8 @@ use super::App;
 use crate::domain::work::{Hold, Need, Phase, WorkView};
 use crate::domain::{
     CheckState, Cleanliness, How, ItemRef, Limit, Pr, PrId, Readiness, Review, RunIndex, RunState,
-    Session, SessionState, Snapshot, Story, StoryKey, UnsavedStage, Verdict, Wants, is_done,
-    is_mergeable, is_unstarted, newest_sessions,
+    Session, SessionState, Snapshot, Story, StoryKey, StoryService, UnsavedStage, Verdict, Wants,
+    is_done, is_mergeable, is_unstarted, newest_sessions,
 };
 use crate::ui::command::ReadyCmd;
 use crate::ui::screens::detail::Tab;
@@ -70,7 +70,12 @@ struct About<'a> {
 impl App {
     /// `None` if nothing is to do, or nothing of it is possible now.
     pub(super) fn next_step(&self) -> Option<Suggestion> {
-        let is_free = !self.shows_no_item() && !self.awaits_story() && !self.subject().is_several();
+        if self.is_on(ScreenId::Noticed) {
+            // It is about the note, and the story under the cursor may be long finished.
+            return None;
+        }
+        let is_free =
+            !self.shows_no_item() && !self.panes.awaits_story() && !self.subject().is_several();
         let snapshot = self.snapshot.as_ref().filter(|_| is_free)?;
         if let Some(id) = self.current_session() {
             return self.first_possible(&for_session(self.agent(id)?, snapshot));
@@ -330,7 +335,11 @@ impl<'a> About<'a> {
         if !is_unclear || !self.is_free() || self.has_agent {
             return None;
         }
-        let ask = [(Cmd::Ready(ReadyCmd::Ask), "Ask in Jira")];
+        let name = match self.snapshot.service {
+            StoryService::Jira => "Ask in Jira",
+            StoryService::GitHub => "Ask on GitHub",
+        };
+        let ask = [(Cmd::Ready(ReadyCmd::Ask), name)];
         let is_asked = story.mark.as_ref().is_some_and(|mark| mark.is_asked);
         let then: &[_] = if is_asked { &[] } else { &ask };
         Some(Matter::at(Tab::Story, "See what is unclear", then))

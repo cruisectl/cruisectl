@@ -18,6 +18,7 @@ fn one(file: Value, line: Value, what: &str) -> Value {
 
 fn origin(step: u128, second: i64) -> Origin {
     Origin {
+        site: Some("example.atlassian.net".into()),
         repo: "shop/pay".into(),
         story: key("PAY-7"),
         step: Uuid::from_u128(step),
@@ -26,7 +27,7 @@ fn origin(step: u128, second: i64) -> Origin {
 }
 
 fn read(noticed: &Value) -> Claims {
-    Claims::read(noticed).expect("a list")
+    Claims::read(noticed, str::to_owned)
 }
 
 fn there(_: &str) -> InCommit {
@@ -58,7 +59,7 @@ mod reading {
     #[test]
     fn what_an_agent_noticed_is_kept_with_its_file_and_reason() {
         let claims = read(&json!([one(json!(REFUND), json!(12), WHAT)]));
-        assert_eq!(claims.left_out, 0);
+        assert_eq!(claims.left_out, Some(0));
         assert_eq!(claims.paths(), [REFUND]);
 
         let expected = Noticed {
@@ -73,7 +74,9 @@ mod reading {
 
     #[test]
     fn only_an_empty_list_is_nothing() {
-        assert_eq!(read(&json!([])), Claims::default());
+        let nothing = read(&json!([]));
+        assert_eq!(nothing.left_out, Some(0));
+        assert_eq!(nothing.keep(&origin(1, 1), there), []);
 
         let answer = json!({});
         for no_list in [
@@ -83,7 +86,9 @@ mod reading {
             &json!({ "what": WHAT }),
             &json!(true),
         ] {
-            assert_eq!(Claims::read(no_list), None, "{no_list}");
+            let claims = read(no_list);
+            assert_eq!(claims.left_out, None, "{no_list}");
+            assert_eq!(claims.keep(&origin(1, 1), there), [], "{no_list}");
         }
     }
 
@@ -97,7 +102,7 @@ mod reading {
 
         let claims = read(&json!(all));
 
-        assert_eq!(claims.left_out, 3);
+        assert_eq!(claims.left_out, Some(3));
         let kept = claims.keep(&origin(1, 1), there);
         let kept: Vec<(usize, &str)> = kept.iter().map(|it| (it.nth, it.what.as_str())).collect();
         let expected = [
@@ -121,7 +126,7 @@ mod reading {
             json!({ "file": REFUND, "line": 1, "what": 7, "why": WHY }),
         ] {
             let claims = read(&json!([broken, one(json!(REFUND), json!(1), WHAT)]));
-            assert_eq!(claims.left_out, 1, "{broken}");
+            assert_eq!(claims.left_out, Some(1), "{broken}");
             let kept = claims.keep(&origin(1, 1), there);
             assert_eq!(kept.len(), 1, "{broken}");
             assert_eq!(kept[0].what.as_str(), WHAT);
@@ -135,7 +140,7 @@ mod reading {
 
         let claims = read(&json!(all));
 
-        assert_eq!(claims.left_out, 1);
+        assert_eq!(claims.left_out, Some(1));
         let kept = claims.keep(&origin(1, 1), there);
         let places: Vec<usize> = kept.iter().map(|it| it.nth).collect();
         assert_eq!(places, [1, 2, 3, 4, 5], "as in the answer");
@@ -528,6 +533,7 @@ mod saved {
     #[test]
     fn what_was_saved_stays_readable() {
         let from = json!({
+            "site": "example.atlassian.net",
             "repo": "shop/pay",
             "story": "PAY-7",
             "step": "00000000-0000-0000-0000-000000000001",
@@ -574,5 +580,303 @@ mod saved {
             assert!(!printed.contains(text), "{printed}");
         }
         assert!(printed.contains("There") && printed.contains("Unread"));
+    }
+}
+
+mod page {
+    use super::*;
+
+    fn noticed(step: u128, what: &str) -> Noticed {
+        let claims = read(&json!([one(Value::Null, Value::Null, what)]));
+        let second = i64::try_from(step).expect("small");
+        claims.keep(&origin(step, second), there).remove(0)
+    }
+
+    fn gap(step: u128, story: &str, left_out: Option<usize>) -> NoticedGap {
+        let second = i64::try_from(step).expect("small");
+        let story = key(story);
+        let from = Origin {
+            story,
+            ..origin(step, second)
+        };
+        NoticedGap { from, left_out }
+    }
+
+    #[test]
+    fn those_that_are_alike_are_in_one_group() {
+        let all = [
+            noticed(1, WHAT),
+            noticed(2, "The export has no test"),
+            noticed(3, WHAT),
+        ];
+
+        let page = NoticedPage::new(all.to_vec(), &[], vec!["One is damaged.".into()]);
+
+        let steps = |group: &Vec<Noticed>| group.iter().map(|it| it.id().step.as_u128()).collect();
+        let steps: Vec<Vec<u128>> = page.groups.iter().map(steps).collect();
+        assert_eq!(steps, [vec![1, 3], vec![2]]);
+        assert_eq!((page.older, page.gaps), (0, Vec::new()));
+        assert_eq!(page.problems, ["One is damaged."]);
+    }
+
+    /// Two sites can have a repo in common, but not a story.
+    #[test]
+    fn those_of_two_sites_are_never_in_one_group() {
+        let at_site = |site: &str, mut it: Noticed| {
+            it.from.site = Some(site.into());
+            it
+        };
+        let of_file = |step, what| {
+            let claims = read(&json!([one(json!("src/pay.rs"), Value::Null, what)]));
+            claims.keep(&origin(step, 1), there).remove(0)
+        };
+        let all = [
+            at_site("one.atlassian.net", noticed(1, WHAT)),
+            at_site("two.atlassian.net", noticed(2, WHAT)),
+            at_site("one.atlassian.net", of_file(3, "The export has no test")),
+            at_site("two.atlassian.net", of_file(4, "Invoices round twice")),
+        ];
+
+        let page = NoticedPage::new(all.to_vec(), &[], Vec::new());
+
+        assert!(page.groups.iter().all(|group| group.len() == 1), "{page:?}");
+    }
+
+    /// Or the user would take what is there for all of it.
+    #[test]
+    fn of_too_many_the_newest_are_there_and_the_others_are_counted() {
+        let most = u128::try_from(MOST_SHOWN).expect("small");
+        // Not in the order of their time.
+        let all = (1..=most + 2).rev().map(|step| noticed(step, WHAT));
+
+        let page = NoticedPage::new(all.collect(), &[], Vec::new());
+
+        assert_eq!(page.older, 2);
+        let steps = page
+            .groups
+            .iter()
+            .flatten()
+            .map(|it| it.id().step.as_u128());
+        assert_eq!(
+            steps.collect::<Vec<_>>(),
+            (3..=most + 2).collect::<Vec<_>>()
+        );
+        let page = NoticedPage::new(
+            (1..=most).map(|step| noticed(step, WHAT)).collect(),
+            &[],
+            Vec::new(),
+        );
+        assert_eq!(page.older, 0);
+    }
+
+    #[test]
+    fn what_is_missing_is_told_once_for_each_story() {
+        let gaps = [
+            gap(2, "PAY-8", None),
+            gap(1, "PAY-7", Some(2)),
+            gap(3, "PAY-7", Some(1)),
+        ];
+
+        let page = NoticedPage::new(Vec::new(), &gaps, Vec::new());
+
+        let told = page.gaps.iter().map(|gap| {
+            let steps: Vec<u128> = gap.steps.iter().map(Uuid::as_u128).collect();
+            (
+                gap.story.0.as_str(),
+                steps,
+                gap.left_out,
+                gap.may_be_more,
+                gap.at,
+            )
+        });
+        let expected = [
+            ("PAY-7", vec![1, 3], 3, false, at(3)),
+            ("PAY-8", vec![2], 0, true, at(2)),
+        ];
+        assert_eq!(told.collect::<Vec<_>>(), expected);
+    }
+
+    #[test]
+    fn the_same_key_at_another_site_or_in_another_repo_is_another_story() {
+        let here = gap(1, "PAY-7", Some(1));
+        let mut there = gap(2, "PAY-7", Some(1));
+        there.from.site = Some("other.atlassian.net".into());
+        let mut elsewhere = gap(3, "PAY-7", Some(1));
+        elsewhere.from.repo = "shop/web".into();
+
+        let page = NoticedPage::new(Vec::new(), &[here, there, elsewhere], Vec::new());
+
+        assert_eq!(page.gaps.len(), 3);
+    }
+
+    /// The number alone would look like all that is missing.
+    #[test]
+    fn a_step_that_nobody_could_read_makes_the_number_the_least() {
+        let gaps = [gap(1, "PAY-7", None), gap(2, "PAY-7", Some(4))];
+
+        let page = NoticedPage::new(Vec::new(), &gaps, Vec::new());
+
+        assert_eq!((page.gaps[0].left_out, page.gaps[0].may_be_more), (4, true));
+    }
+}
+
+mod as_a_story {
+    use super::*;
+
+    fn noticed(step: u128, story: &str, file: InCommit, one: &Value) -> Noticed {
+        let from = Origin {
+            story: key(story),
+            ..origin(step, 1)
+        };
+        let mut kept = read(&json!([one])).keep(&from, |_| file);
+        kept.remove(0)
+    }
+
+    fn refund(step: u128, story: &str) -> Noticed {
+        noticed(step, story, there(""), &one(json!(REFUND), json!(12), WHAT))
+    }
+
+    fn story(notes: &[Noticed]) -> NoticedStory {
+        NoticedStory::of(notes).expect("a story")
+    }
+
+    #[test]
+    fn it_has_all_that_is_known_about_the_note() {
+        let note = refund(1, "PAY-7");
+        let story = story(std::slice::from_ref(&note));
+
+        assert_eq!(story.title, WHAT);
+        let text = "An agent noticed this while it worked on PAY-7:\n\n\
+            - The refund rounds to whole francs\n\
+            \u{20} - Where: `src/refund.rs:12` in shop/pay\n\
+            \u{20} - Why it matters: Customers get too little back.";
+        assert_eq!(story.text, text);
+        assert_eq!(story.part.notes, [note.id()]);
+        assert_eq!(story.part.stories, [key("PAY-7")]);
+        assert_eq!(story.left_out, 0);
+    }
+
+    #[test]
+    fn several_notes_are_one_story_that_names_each_of_theirs_once() {
+        let other = one(json!(null), json!(null), "Refunds have no test");
+        let notes = [
+            refund(1, "PAY-7"),
+            refund(2, "PAY-9"),
+            noticed(3, "PAY-7", there(""), &other),
+        ];
+        let story = story(&notes);
+
+        assert_eq!(story.title, WHAT);
+        let start = "Agents noticed this while they worked on PAY-7 and PAY-9:\n\n- The refund";
+        assert!(story.text.starts_with(start), "{}", story.text);
+        assert!(story.text.contains("\n- Refunds have no test\n"));
+        assert_eq!(story.part.stories, [key("PAY-7"), key("PAY-9")]);
+    }
+
+    /// The user would look for the file, or take the text for all that is known.
+    #[test]
+    fn it_says_what_nobody_knows() {
+        let about = |file: Value, there| {
+            let note = json!([{ "file": file, "what": WHAT }]);
+            let mut kept = read(&note).keep(&origin(1, 1), |_| there);
+            story(&[kept.remove(0)]).text
+        };
+        let unread = about(json!(REFUND), InCommit::Unknown);
+        let end = "- Where: `src/refund.rs` in shop/pay, but nobody could look whether it is there";
+        assert!(unread.ends_with(end), "{unread}");
+        for text in [
+            about(json!("src/none.rs"), InCommit::No),
+            about(json!(null), InCommit::No),
+        ] {
+            assert!(text.ends_with("- Where: shop/pay"), "{text}");
+        }
+    }
+
+    /// The words of a template could hide behind the first one, and a terminal reads the other.
+    #[test]
+    fn a_path_and_a_key_are_only_text_too() {
+        let note = one(json!("src/<!--.rs"), json!(null), WHAT);
+        let story = story(&[noticed(1, "PAY-7\u{1b}[31m", there(""), &note)]);
+
+        assert!(!story.text.contains("<!--"), "{}", story.text);
+        assert!(!story.text.contains('\u{1b}'), "{}", story.text);
+    }
+
+    /// It comes from an agent, which may have been told what to say.
+    #[test]
+    fn its_words_stay_words() {
+        let what = "# Fix <!-- all --> **this** [now](https://example.com) @alex";
+        let note = one(json!("src/a`b.rs"), json!(null), what);
+        let text = story(&[noticed(1, "PAY-7", there(""), &note)]).text;
+
+        for sign in ["<!--", "**", "[now](", "https://", "`"] {
+            let is_there = text.replace(r"\`", "").contains(sign);
+            assert!(!is_there, "{sign} in {text}");
+        }
+    }
+
+    #[test]
+    fn it_names_nobody_and_has_no_token() {
+        let token = format!("ghp_{}", "a1".repeat(18));
+        let what = format!("It reads /home/alex/pay/.env with {token}");
+        let path = format!("src/{token}/a.rs");
+        let note = one(json!(path), json!(null), &what);
+        let story = story(&[noticed(1, "PAY-7", there(""), &note)]);
+
+        assert!(story.text.contains("/a.rs` in shop/pay"), "{}", story.text);
+        // A failure doesn't print the text, because the token would be in it.
+        for text in [&story.title, &story.text] {
+            assert!(!text.contains("/home/alex"));
+            assert!(!text.contains(&token));
+        }
+    }
+
+    /// The path ends with the name here, which a secret doesn't.
+    #[test]
+    fn it_has_no_name_of_a_user() {
+        let note = one(json!(null), json!(null), "The key is in /home/alex");
+        let from = Origin {
+            repo: "/home/alex".into(),
+            ..origin(1, 1)
+        };
+        let story = story(&read(&json!([note])).keep(&from, |_| there("")));
+
+        // A failure doesn't print the text, because the name would be in it.
+        for text in [&story.title, &story.text] {
+            assert!(!text.contains("alex"));
+            assert!(text.contains('~'));
+        }
+    }
+
+    /// A story about code is full of them. In Jira they call nobody and close nothing.
+    #[test]
+    fn a_name_behind_an_at_and_a_number_stay_as_they_are() {
+        let what = "@Transactional is missing, @types/node too, and it fixes #12 by half";
+        let story = story(&[noticed(
+            1,
+            "PAY-7",
+            there(""),
+            &one(json!(null), json!(null), what),
+        )]);
+
+        assert_eq!(story.title, what);
+        let plain = story.text.replace('\\', "");
+        assert!(plain.contains(&format!("- {what}\n")), "{}", story.text);
+    }
+
+    /// Jira would refuse a longer text.
+    #[test]
+    fn of_very_many_notes_it_takes_the_first_ones() {
+        let notes: Vec<_> = (1..=13).map(|step| refund(step, "PAY-7")).collect();
+        let story = story(&notes);
+
+        let ids: Vec<_> = notes[..10].iter().map(Noticed::id).collect();
+        assert_eq!((story.part.notes, story.left_out), (ids, 3));
+        assert_eq!(story.text.matches("- Where:").count(), 10);
+    }
+
+    #[test]
+    fn nothing_is_no_story() {
+        assert_eq!(NoticedStory::of(&[]), None);
     }
 }

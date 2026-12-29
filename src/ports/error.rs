@@ -5,7 +5,7 @@ use std::fmt;
 
 use jiff::Timestamp;
 
-use crate::domain::{Choice, FieldAsk};
+use crate::domain::{Choice, FieldAsk, no_connection};
 use crate::paths::with_profile;
 
 /// What to do if a rule of Jira is in the way of a story: only Jira knows more about it.
@@ -26,7 +26,10 @@ pub enum PortError {
     Offline,
     /// The service said no and did not make the change; the text says why.
     Refused(String),
-    /// The same for a review by Copilot, if the service says how long that lasts.
+    /// Refused like this each time, since the service has no way to do it. An undo that
+    /// ends like this doesn't stand in front of the earlier ones.
+    Never(String),
+    /// Refused for a review by Copilot, if the service says how long that lasts.
     NoCopilot {
         text: String,
         /// Until the user or somebody else changes something on the side of the service.
@@ -97,6 +100,7 @@ impl fmt::Display for PortError {
             }
             Self::Offline => f.write_str("You're offline."),
             Self::Refused(text)
+            | Self::Never(text)
             | Self::NoCopilot { text, .. }
             | Self::NotSent(text)
             | Self::NotYet(text)
@@ -146,9 +150,4 @@ impl PortError {
             other => other,
         }
     }
-}
-
-/// How every message about a service that is not set up begins.
-pub fn no_connection(service: &str) -> String {
-    format!("No connection to {service} yet.")
 }

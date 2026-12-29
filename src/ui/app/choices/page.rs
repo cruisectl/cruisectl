@@ -12,9 +12,10 @@ use super::list::List;
 use crate::ui::app::dialogs::SKIP;
 use crate::ui::app::hints::{Hint, place};
 use crate::ui::app::keys::is_plain;
-use crate::ui::app::questions::{AROUND, INNER, draw_box, rows_of};
+use crate::ui::app::questions::{SIGNS, rows_of, with_sign};
 use crate::ui::app::shown::Shown;
 use crate::ui::app::unheard;
+use crate::ui::below;
 use crate::ui::hits::{Hits, Pane, Target};
 use crate::ui::screens::prompt::input::Input;
 use crate::ui::signs::LOOK;
@@ -23,12 +24,11 @@ use crate::ui::theme::Theme;
 
 /// The rows for the question. The list below needs the others.
 const MOST_ROWS: usize = 4;
-/// The rows below a question to scroll: a blank one, the text, and what is wrong
-/// with it.
-const BELOW: usize = 3;
-/// Before a text to type, and the columns for the text with its cursor.
+/// The rows around a question to scroll: the title, a blank one, the text, the word about a
+/// key, and the keys.
+const AROUND: usize = 5;
+/// Before a text to type.
 const SIGN: &str = "> ";
-const VISIBLE: usize = INNER - 3;
 const EMPTY: &str = "Please type something.";
 
 /// One thing to answer.
@@ -174,92 +174,118 @@ impl Page {
         }
     }
 
+    /// The rows that it needs in a window of this width, of `most`.
+    pub fn height(&self, width: u16, most: u16) -> u16 {
+        let entry = match &self.entry {
+            Entry::List(list) => list.len(),
+            Entry::Text { .. } => 1 + self.problem_rows(width).len(),
+        };
+        // A blank row below the question, the word about a key, and the keys.
+        let lines = self.question_rows(width, most).len() + 1 + entry + 2;
+        below::height(lines).min(most)
+    }
+
+    /// The rows for the question, one entry and all around them.
+    pub fn least(&self, width: u16) -> u16 {
+        let entry = 1 + self.problem_rows(width).len();
+        below::height(self.question_rows(width, u16::MAX).len() + 1 + entry + 2)
+    }
+
+    /// Draws it into `area`, over the whole width.
     pub fn draw(
         &self,
         frame: &mut Frame,
-        body: Rect,
+        area: Rect,
         theme: Theme,
         title: &str,
         hints: &[Hint],
-    ) -> Rect {
-        let mut lines = self.question_rows(body);
+        hits: &Hits,
+    ) {
+        let columns = below::columns(area.width);
+        let is_start = self.offset.min(self.last_offset.get()) == 0;
+        let question = self.question_rows(area.width, area.height);
+        let mut lines = with_sign(question, is_start, theme);
         lines.push(Line::default());
         let above = lines.len();
-        let room = usize::from(body.height.saturating_sub(AROUND)).saturating_sub(above);
-        let mut foot = String::new();
         let mut cursor = None;
-        match &self.entry {
+        let keys = match &self.entry {
             Entry::List(list) => {
-                lines.extend(list.lines(room, theme));
-                foot = list.position();
+                let room = usize::from(area.height).saturating_sub(above + 3);
+                lines.extend(list.lines(room, columns, theme));
+                list.keys(hints, columns, theme)
             }
-            Entry::Text { input, problem, .. } => {
-                let (before, after) = input.visible(VISIBLE);
-                cursor = Some(2 + width(before));
+            Entry::Text { input, .. } => {
+                let (before, after) = input.visible(visible(columns));
+                cursor = Some(width(SIGN) + width(before));
                 let sign = Span::styled(SIGN, theme.here());
                 lines.push(Line::from(vec![
                     sign,
                     Span::raw(format!("{before}{after}")),
                 ]));
-                let rows = problem.iter().flat_map(|problem| wrap(problem, INNER));
+                let rows = self.problem_rows(area.width).into_iter();
                 lines.extend(rows.map(|row| Line::styled(row, theme.warning())));
+                hints.iter().flat_map(|hint| hint.draw(theme)).collect()
             }
-        }
+        };
         lines.push(unheard::row(self.unheard.as_deref(), theme));
-        lines.push(hints.iter().flat_map(|hint| hint.draw(theme)).collect());
-        let inside = draw_box(frame, body, theme, title, &foot, lines);
+        lines.push(keys);
+        let last = lines.len() - 1;
+        let inside = below::draw_lines(frame, area, title, theme.warning(), lines);
         if let Some(column) = cursor {
             let [x, y] = [column, above].map(|cells| u16::try_from(cells).unwrap_or(0));
             frame.set_cursor_position(Position::new(inside.x + x, inside.y + y));
         }
-        inside
-    }
-
-    /// Makes clickable what was drawn inside of the box.
-    pub fn place(&self, hits: &Hits, body: Rect, inside: Rect, hints: &[Hint]) {
-        hits.add(inside, Target::Pane(Pane::Dialog));
-        let entry = inside.rows().skip(self.question_rows(body).len() + 1);
+        hits.add(area, Target::Pane(Pane::Dialog));
+        let mut entry = inside.rows().skip(above);
         match &self.entry {
             Entry::List(list) => list.place(hits, entry.take(list.visible())),
             Entry::Text { input, .. } => {
                 let text = Target::Input {
                     text: input.text().into(),
-                    limit: VISIBLE,
+                    limit: visible(columns),
                 };
-                let parts = [(width(SIGN), None), (INNER, Some(text))];
-                entry
-                    .take(1)
-                    .for_each(|row| hits.add_row(row, parts.clone()));
+                if let Some(row) = entry.next() {
+                    hits.add_row(row, [(width(SIGN), None), (columns, Some(text))]);
+                }
             }
         }
-        if let Some(row) = inside.rows().next_back() {
+        if let Some(row) = inside.rows().nth(last) {
             place(hits, row, hints);
         }
     }
 
-    /// The visible rows of the question. One that is too long ends with a sign for
-    /// that, if it isn't one to scroll.
-    fn question_rows(&self, body: Rect) -> Vec<Line<'static>> {
+    fn problem_rows(&self, width: u16) -> Vec<String> {
+        let Entry::Text { problem, .. } = &self.entry else {
+            return Vec::new();
+        };
+        let columns = below::columns(width);
+        let rows = problem.iter().flat_map(|problem| wrap(problem, columns));
+        rows.collect()
+    }
+
+    /// The visible rows of the question in a window of this width. One that is too long ends
+    /// with a sign for that, if it isn't one to scroll.
+    fn question_rows(&self, width: u16, height: u16) -> Vec<String> {
+        let columns = below::columns(width).saturating_sub(SIGNS);
         let question = self.question.iter();
-        let mut rows: Vec<_> = question.flat_map(|line| rows_of(line)).collect();
+        let mut rows: Vec<_> = question.flat_map(|line| rows_of(line, columns)).collect();
+        let around = AROUND + self.problem_rows(width).len();
+        let room = usize::from(height).saturating_sub(around).max(1);
         if self.is_whole {
-            let room = usize::from(body.height).saturating_sub(usize::from(AROUND) + BELOW);
-            let visible = rows.len().min(room.max(1));
+            let visible = rows.len().min(room);
             let last = rows.len() - visible;
             self.last_offset.set(last);
             let from = self.offset.min(last);
             rows = rows[from..from + visible].to_vec();
-        } else if rows.len() > MOST_ROWS {
-            rows.truncate(MOST_ROWS - 1);
+        } else if rows.len() > MOST_ROWS.min(room) {
+            rows.truncate(MOST_ROWS.min(room) - 1);
             rows.push("…".into());
         }
-        rows.into_iter().map(Line::raw).collect()
+        rows
     }
 
-    /// Whether the question has more rows than the last frame.
-    pub fn scrolls(&self, body: Rect) -> bool {
-        // This also finds out how far it goes.
-        self.question_rows(body);
+    /// Whether the question had more rows than the last frame.
+    pub fn scrolls(&self) -> bool {
         self.last_offset.get() > 0
     }
 
@@ -274,6 +300,11 @@ impl Page {
         };
         true
     }
+}
+
+/// The columns for a text to type, without its sign and the cursor behind it.
+fn visible(columns: usize) -> usize {
+    columns.saturating_sub(width(SIGN) + 1)
 }
 
 impl Entry {

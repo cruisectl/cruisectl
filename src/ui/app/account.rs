@@ -1,8 +1,9 @@
 //! What goes away when the data is of another Jira account.
 
 use super::App;
+use super::news::News;
 use super::panes::LIST;
-use crate::domain::JiraAccount;
+use crate::domain::{JiraAccount, StoryService};
 
 const STORY_CLOSED: &str = "The Jira account changed, so the open story is closed.";
 
@@ -14,6 +15,7 @@ impl App {
         self.hits.clear();
         self.last_click = None;
         self.undo = None;
+        self.messages.engine = News::default();
         for page in &mut self.pages {
             page.screen.forget_items();
         }
@@ -23,11 +25,16 @@ impl App {
         self.close_agent_form();
         self.dialogs.retain(|dialog| !dialog.is_about_story());
         self.forget_reports();
+        self.forget_slides();
+        self.forget_hours();
         self.offers.retain(|offer| !offer.is_about_story());
-        self.way.clear();
+        self.way.forget_stories();
+        if let Some(detail) = &mut self.detail {
+            detail.need_round = None;
+        }
         let detail = self.detail.as_ref();
         if detail.is_some_and(|detail| detail.reading().is_some()) {
-            self.close_detail(STORY_CLOSED);
+            self.close_detail(&self.says(STORY_CLOSED));
             self.follow_story();
         }
         self.forget_shelved_stories();
@@ -38,12 +45,13 @@ impl App {
         let mut closed = Vec::new();
         for (pane, shelved) in stories {
             shelved.way.clear();
+            shelved.detail.need_round = None;
             if shelved.detail.reading().is_some() {
                 closed.push(*pane);
             }
         }
         if !closed.is_empty() {
-            self.messages.inform(STORY_CLOSED);
+            self.messages.inform(&self.says(STORY_CLOSED));
         }
         for pane in closed {
             self.panes.set(self.panes.tabs.show(pane, LIST));
@@ -53,6 +61,17 @@ impl App {
     /// Whose data the user sees.
     pub(super) fn account(&self) -> Option<JiraAccount> {
         self.snapshot.as_ref()?.account.clone()
+    }
+
+    /// Where the stories are, as far as it is known.
+    pub(super) fn service(&self) -> StoryService {
+        let snapshot = self.snapshot.as_ref();
+        snapshot.map(|s| s.service).unwrap_or_default()
+    }
+
+    /// One of our own texts about Jira, for the service that has the stories.
+    pub(super) fn says(&self, text: &'static str) -> String {
+        self.service().says(text)
     }
 
     /// The site of the data, or else the one in the settings.

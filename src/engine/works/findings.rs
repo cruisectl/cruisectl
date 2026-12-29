@@ -512,8 +512,7 @@ impl Findings {
     /// question of its own.
     fn called_fixed(&self, work: &Work, head: &Sha) -> Vec<RemarkId> {
         let is_open = |point: &Open| {
-            let is_left = id_of(point).is_some_and(|id| self.left.contains(&id));
-            !is_left && !work.rejected.iter().any(|old| old.point == *point)
+            !self.is_left(point) && !work.rejected.iter().any(|old| old.point == *point)
         };
         let before = self.fixed_before.iter().cloned().map(Open::Remark);
         let points = self.claimed(head).cloned().chain(before);
@@ -531,6 +530,12 @@ impl Findings {
 
     pub fn wanted(&self) -> &[RemarkId] {
         &self.wanted
+    }
+
+    /// Whether the user wants a point to be fixed, or may have said so.
+    pub fn has_wishes(&self) -> bool {
+        let mut answered = self.answered.iter();
+        !self.unread.is_empty() || answered.any(|id| !self.left.contains(id))
     }
 
     /// Whether the user has said after `then` that one of these has to be fixed.
@@ -556,6 +561,10 @@ impl Findings {
             claims.rejected.extend(rejected.cloned());
         }
         for Answer { point, how } in answers {
+            // What a merge lacks is no comment.
+            if id_of(point).is_none() {
+                continue;
+            }
             let point = point.clone();
             match how {
                 Settled::Fixed => claims.points.push(point),
@@ -563,7 +572,7 @@ impl Findings {
                     let reason = reason.clone();
                     claims.rejected.push(Rejection { point, reason });
                 }
-                Settled::Rejected(_) => {}
+                Settled::Rejected(_) | Settled::Changed(_) => {}
             }
         }
         let is_empty = claims.points.is_empty() && claims.rejected.is_empty();
@@ -673,6 +682,17 @@ impl Findings {
     pub fn known(&self) -> impl Iterator<Item = (Open, &AiFinding)> {
         let known = self.review.iter().flat_map(|review| &review.findings);
         known.map(|finding| (point_of(&finding.id), finding))
+    }
+
+    /// Whether the user leaves it as it is.
+    pub fn is_left(&self, point: &Open) -> bool {
+        id_of(point).is_some_and(|id| self.left.contains(&id))
+    }
+
+    /// What our own reviewer has found, without the comments of others that it was asked about.
+    pub fn own(&self) -> impl Iterator<Item = &AiFinding> {
+        let own = self.known();
+        own.filter_map(|(point, finding)| matches!(point, Open::Finding(_)).then_some(finding))
     }
 
     /// `None` if they can't be read.

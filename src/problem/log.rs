@@ -9,9 +9,9 @@ use std::io;
 use jiff::Timestamp;
 
 use super::build::Build;
-use super::place::Place;
 use super::{Part, Words};
 use crate::cli::VERSION;
+use crate::crash::Place;
 use crate::engine::log::{
     BUILD_FILES, CRASH, CRASH_FILE, ENGINE, GOES_ON, Recent, STARTED, recent,
 };

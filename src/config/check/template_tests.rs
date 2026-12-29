@@ -66,6 +66,32 @@ fn a_template_that_is_no_path_is_a_mistake() {
 }
 
 #[test]
+fn the_slides_can_have_a_template() {
+    let home = Path::new("/home/alex");
+    let read = |text: &str| Config::parse(text, Some(home)).map(|config| config.demo_template);
+    assert_eq!(read(""), Ok(None));
+    let own = read("demo_template = \"~/team/look.potx\"");
+    assert_eq!(own, Ok(Some("/home/alex/team/look.potx".into())));
+    let shared = read("demo_template = \"/srv/look.pptx\"");
+    assert_eq!(shared, Ok(Some("/srv/look.pptx".into())));
+
+    let problem = |message: &str| {
+        Err(vec![ConfigProblem {
+            line: 1,
+            message: message.into(),
+        }])
+    };
+    // It belongs to no repo, so nobody knows where a part of a path begins.
+    for path in ["", " ", "look.pptx", "~kim/look.pptx"] {
+        let message = "\"demo_template\" must be a whole path, like ~/team/slides.pptx.";
+        let read = read(&format!("demo_template = \"{path}\""));
+        assert_eq!(read, problem(message), "{path:?}");
+    }
+    let number = "\"demo_template\" must be text in quotes.";
+    assert_eq!(read("demo_template = 1"), problem(number));
+}
+
+#[test]
 fn a_work_type_listed_twice_is_a_mistake() {
     assert_eq!(
         problems("[repos.templates]\nBug = \"a.md\"\nbug = \"b.md\""),

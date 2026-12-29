@@ -16,7 +16,7 @@ mod workflows;
 
 use jiff::Timestamp;
 
-pub(super) use activity::activity;
+pub(super) use activity::{activity, merged};
 
 use super::data::{ago, key};
 use crate::domain::{
@@ -86,6 +86,7 @@ fn repo(id: &str, default_branch: &str, now: Timestamp) -> Repo {
         right: RepoRight::Write,
         synced_at: Some(now),
         knows_prs: true,
+        has_older_runs: false,
         quick_environments: Vec::new(),
     }
 }
@@ -158,7 +159,12 @@ pub(super) fn look(at: &Subject, site: &Site) -> Result<Content, PortError> {
         | Subject::Proof(..)
         | Subject::ToReview { .. }
         | Subject::Hints(_)
-        | Subject::Report(_) => None,
+        | Subject::Replies(_)
+        | Subject::Noticed
+        | Subject::Report(_)
+        | Subject::Slides(_)
+        | Subject::PutAside
+        | Subject::OnlyAside(_) => None,
         Subject::Repo(repo) => {
             let page = readiness::page_of(repo, site.now);
             page.map(|page| Content::Repo(Box::new(page)))

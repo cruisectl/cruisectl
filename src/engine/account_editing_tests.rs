@@ -75,6 +75,7 @@ impl Office {
                 now: page.version,
                 edited: Vec::new(),
                 edits: page.edit.as_ref().map(|edit| edit.key.clone()),
+                noticed: None,
             },
             input: page.input.clone(),
             agreed: false,

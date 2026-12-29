@@ -97,7 +97,7 @@ fn parts_that_were_not_read_as_criteria_are_named_below_them() {
 fn the_agent_tab_shows_the_recorded_output() {
     let ui = tab(snapshot(), story(151), "3");
 
-    assert!(ui.shows("claude   ● working   12m   billing-api"));
+    assert!(ui.shows("claude   ● working   12m   shop/billing-api"));
     assert!(ui.shows("Recorded output. Live terminals are in :agents."));
     // The space at the start of a line is kept.
     assert!(ui.shows("  +     per_minute: u32,"), "{}", ui.text());
@@ -231,6 +231,25 @@ fn earlier_sessions_come_before_the_newest() {
     let at = |part: &str| text.find(part).unwrap_or_else(|| panic!("{part}\n{text}"));
     assert!(at("copilot") < at("I made a plan."));
     assert!(at("I made a plan.") < at("I'll add the limiter"));
+}
+
+/// cruisectl keeps nothing of what an agent writes in a terminal, so nothing will come.
+#[test]
+fn a_session_without_output_does_not_promise_any() {
+    for state in [
+        SessionState::Working,
+        SessionState::Finished,
+        SessionState::Ended(How::Stopped),
+    ] {
+        let s = with(|s| {
+            let session = session_in(s, 151);
+            session.output.clear();
+            session.state = state.clone();
+        });
+        let ui = tab(s, story(151), "3");
+        assert!(ui.shows("No output was recorded."), "{}", ui.text());
+        assert!(!ui.shows("yet"), "{state:?}\n{}", ui.text());
+    }
 }
 
 #[test]

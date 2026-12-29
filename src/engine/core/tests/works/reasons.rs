@@ -59,6 +59,7 @@ fn listed(id: &PrId) -> GitHubFetched {
                 right: RepoRight::Write,
                 synced_at: None,
                 knows_prs: true,
+                has_older_runs: false,
                 quick_environments: Vec::new(),
             }],
             runs: Vec::new(),
@@ -100,7 +101,7 @@ async fn only_harmless_reasons_of_an_agent_come_with_the_comments() {
         ),
     ]);
     let names: Vec<&str> = answers.keys().copied().collect();
-    *office.t.fake.talk.lock().expect("lock") = Some(talk(&names));
+    office.t.fake.tell_talk(Ok(talk(&names)));
     let changes = answers.iter().map(|(name, own)| AnswerChange {
         remark: RemarkId((*name).into()),
         was: None,

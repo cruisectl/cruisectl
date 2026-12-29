@@ -97,11 +97,11 @@ pub struct Now {
     pub about_login: Option<String>,
     /// What Ollama says about them. It never answers about others.
     pub models: HashMap<String, Result<LocalModel, LocalError>>,
-    pub lacks_login: Option<Program>,
     /// What GitHub says about the root of a repo. Without it, it never answers.
     pub root: Option<Result<RepoRoot, PortError>>,
     /// The same about the rules of its main branch.
     pub rules: Result<BranchRules, PortError>,
+    pub lacks_login: Option<Program>,
     pub is_slow: bool,
     /// The same for the making of the folder.
     pub opens_slowly: bool,
@@ -153,9 +153,9 @@ impl Fake {
             takes_over: Ok(None),
             about_login: None,
             models: HashMap::new(),
-            lacks_login: None,
             root: Some(Ok(RepoRoot::default())),
             rules: Err(PortError::Refused("Nobody has asked for them.".into())),
+            lacks_login: None,
             is_slow: false,
             opens_slowly: false,
             program: "/bin/sh".into(),
@@ -485,14 +485,6 @@ impl Stage {
         let mut live = Live::new(self.fake.clone(), agents, self.dir.path());
         live.pause = Duration::from_millis(10);
         live
-    }
-
-    /// No story can be handed over there.
-    pub async fn closed() -> Self {
-        let stage = Self::without_agents().await;
-        let host = stage.host().closed("Not yet.");
-        stage.engine.set_host(host.with_live(stage.live()));
-        stage
     }
 
     pub fn begin_with_live(&self, live: Live) {

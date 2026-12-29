@@ -5,6 +5,7 @@
 // stories can't be edited, and Jira would never be asked.
 #![deny(clippy::missing_trait_methods)]
 
+use std::collections::HashMap;
 use std::convert::identity;
 use std::ops::Range;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -23,8 +24,8 @@ use crate::config::JiraConfig;
 use crate::domain::report::Facts;
 use crate::domain::{
     BoardId, Changed, Created, Denied, HistoryMark, IssueId, JiraAccount, Landed, NewStory,
-    OpenStory, PostKind, SprintContents, SprintFacts, Status, StoryChange, StoryDetails, StoryForm,
-    StoryKey,
+    OpenStory, PostKind, SprintContents, SprintFacts, SprintStory, Status, StoryChange,
+    StoryDetails, StoryForm, StoryKey,
 };
 use crate::jira::{JiraCloud, Limit, Memory, Web, Writer, connect_over, secret_forms};
 use crate::ports::{
@@ -61,8 +62,7 @@ impl Access {
     fn settings_in_time(&self, look: Look) -> Result<Settings, NoAnswer> {
         let config = self.settings.read(look, identity)?;
         Ok(config.and_then(|config| {
-            let github = self.github.as_ref();
-            if config.issues.is_some() && github.is_some_and(|x| x.can_have_stories()) {
+            if config.issues.is_some() {
                 // The login of GitHub still has older settings. This isn't the same as a
                 // profile without stories, whose board would go.
                 return Err(PortError::NotSent(ON_GITHUB.into()));
@@ -363,6 +363,10 @@ impl Jira for Login {
             .await
     }
 
+    async fn relate(&self, id: &IssueId, to: &StoryKey) -> Result<(), PortError> {
+        self.change(async |jira| jira.relate(id, to).await).await
+    }
+
     async fn find_created(
         &self,
         project: &str,
@@ -422,6 +426,22 @@ impl Jira for Login {
 
     async fn sprint_contents(&self, id: u64) -> Result<SprintContents, PortError> {
         self.read(async |jira| jira.sprint_contents(id).await).await
+    }
+
+    async fn sprint_stories(
+        &self,
+        sprint: u64,
+        closed: Option<Timestamp>,
+    ) -> Result<Vec<SprintStory>, PortError> {
+        self.read(async |jira| jira.sprint_stories(sprint, closed).await)
+            .await
+    }
+
+    async fn criteria(
+        &self,
+        stories: &[StoryKey],
+    ) -> Result<HashMap<StoryKey, Vec<String>>, PortError> {
+        self.read(async |jira| jira.criteria(stories).await).await
     }
 
     async fn denied(&self, projects: &[String]) -> Result<Vec<Denied>, PortError> {
@@ -517,6 +537,10 @@ impl Jira for Account {
         self.login_now().estimate(id, points).await
     }
 
+    async fn relate(&self, id: &IssueId, to: &StoryKey) -> Result<(), PortError> {
+        self.login_now().relate(id, to).await
+    }
+
     async fn find_created(
         &self,
         project: &str,
@@ -568,6 +592,21 @@ impl Jira for Account {
 
     async fn sprint_contents(&self, id: u64) -> Result<SprintContents, PortError> {
         self.login_now().sprint_contents(id).await
+    }
+
+    async fn sprint_stories(
+        &self,
+        sprint: u64,
+        closed: Option<Timestamp>,
+    ) -> Result<Vec<SprintStory>, PortError> {
+        self.login_now().sprint_stories(sprint, closed).await
+    }
+
+    async fn criteria(
+        &self,
+        stories: &[StoryKey],
+    ) -> Result<HashMap<StoryKey, Vec<String>>, PortError> {
+        self.login_now().criteria(stories).await
     }
 
     async fn denied(&self, projects: &[String]) -> Result<Vec<Denied>, PortError> {

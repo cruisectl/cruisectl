@@ -10,7 +10,8 @@ use super::subject::Subject;
 use super::words::{capital, count};
 use super::{Context, Detail, Tab};
 use crate::domain::proof::{
-    CriterionId, ProofPage, ProofState, RunBy, Seen, SeenDispute, SeenProof, Target, Why,
+    CheckBy, CriterionId, Fit, ProofPage, ProofState, RunBy, Seen, SeenCheck, SeenDispute,
+    SeenProof, SeenWay, Target, Why,
 };
 use crate::domain::work::{Phase, WorkId, WorkView};
 use crate::domain::{self, Snapshot};
@@ -23,6 +24,7 @@ use crate::ui::theme::{Theme, Tone};
 /// Below the mark of a criterion.
 const INDENT: &str = "  ";
 const NOTHING_TO_OPEN: &str = "Nothing to open.";
+const LOOK_YOURSELF: &str = "Only you can say whether this is met, so look at it yourself.";
 
 /// The works whose proofs count: of each repo the one that comes first. Nothing of a dropped
 /// one gets into the product.
@@ -110,7 +112,7 @@ fn sign(proof: &SeenProof) -> (&'static str, Tone) {
     match &proof.state {
         ProofState::Missing(Why::NotMet | Why::Failed) => (signs::FAILED, Tone::Bad),
         ProofState::Missing(_) | ProofState::Old => (signs::UNSURE, Tone::Quiet),
-        ProofState::Holds { .. } if proof.is_disputed() => (signs::LOOK, Tone::Ask),
+        ProofState::Holds { .. } if proof.needs_look() => (signs::LOOK, Tone::Ask),
         ProofState::Holds { .. } => (signs::DONE, Tone::Good),
     }
 }
@@ -136,6 +138,9 @@ fn draw_proof(doc: &mut Doc, proof: &SeenProof) {
     if let Some(words) = &proof.words {
         doc.quoted(INDENT.len(), words);
     }
+    if let Some(check) = &proof.check {
+        draw_check(doc, check);
+    }
     // Whoever still has to do something about one sees it first.
     let mut disputes: Vec<&SeenDispute> = proof.disputes.iter().collect();
     disputes.sort_by_key(|dispute| Reverse(!dispute.is_settled));
@@ -154,6 +159,64 @@ fn draw_proof(doc: &mut Doc, proof: &SeenProof) {
     }
     if proof.opens.is_none() {
         said(doc, NOTHING_TO_OPEN, doc.theme.dim());
+    }
+}
+
+/// What was planned before the build, and how the proof differs from that.
+fn draw_check(doc: &mut Doc, check: &SeenCheck) {
+    let said = |doc: &mut Doc, text: &str, style| doc.wrapped(Span::raw(INDENT), text, style);
+    let (way, by, fit) = match check {
+        SeenCheck::Missing => {
+            let text = "This criterion has no agreed check.";
+            return said(doc, text, Style::new());
+        }
+        SeenCheck::Open => {
+            let text = "The check for this criterion isn't agreed yet.";
+            return said(doc, text, Style::new());
+        }
+        SeenCheck::Without => {
+            let text = "You went on without a check for this criterion.";
+            return said(doc, text, Style::new());
+        }
+        SeenCheck::Planned { way, by, fit } => (way, *by, *fit),
+    };
+    let agreed = if by.is_agreed() { "agreed" } else { "planned" };
+    let warning = doc.theme.warning();
+    let other = |what| format!("Not as {agreed}: the reviewing agent names another {what}.");
+    match (way, fit) {
+        (SeenWay::Look { .. }, _) => said(doc, LOOK_YOURSELF, warning),
+        (_, Some(Fit::OtherKind)) => said(doc, &other("kind of proof"), warning),
+        (_, Some(Fit::OtherRun)) => said(doc, &other("run"), warning),
+        (_, Some(Fit::OtherFile)) => {
+            let text = format!("The test is in another file than {agreed}.");
+            said(doc, &text, Style::new());
+        }
+        (_, Some(Fit::Fits) | None) => {}
+    }
+    let who = match by {
+        CheckBy::Agents => "This was agreed before the build.",
+        CheckBy::User => "You went on with this check.",
+        CheckBy::AfterAnswer => {
+            "An agent named this check after your answer. No other agent has read it."
+        }
+        CheckBy::AfterObjection => {
+            "An agent named this check after an objection. No other agent has read it."
+        }
+    };
+    let (what, words) = match way {
+        SeenWay::Test { shows, .. } => ("A test has to show this:", shows),
+        SeenWay::Run { name } => ("This run has to pass:", name),
+        SeenWay::Look { at } => ("Look at this in the app:", at),
+    };
+    said(doc, &format!("{who} {what}"), Style::new());
+    doc.quoted(INDENT.len(), words);
+    // An agent wrote it, and it can be long and go on in words.
+    if let SeenWay::Test {
+        path: Some(path), ..
+    } = way
+    {
+        said(doc, "In this file:", Style::new());
+        doc.quoted(INDENT.len(), path);
     }
 }
 
@@ -200,6 +263,10 @@ fn state(proof: &SeenProof) -> String {
             "The reviewing agent says that it is met, but names nothing that shows it.".into()
         }
         Why::NotThere if is_change => format!("The pull request doesn't change {what}."),
+        // It can have a name that nobody could match.
+        Why::NotThere if matches!(target, Some(Target::Test { .. })) => {
+            format!("cruisectl can't find {what} at this commit.")
+        }
         Why::NotThere => format!("The commit doesn't have {what}."),
         Why::Skipped => format!("{} was skipped.", capital(what)),
         Why::Failed => format!("{} failed.", capital(what)),

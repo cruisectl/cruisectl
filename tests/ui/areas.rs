@@ -14,16 +14,22 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::Position;
 
 use super::lists::with_log;
+use super::noticed::several;
+use super::put_aside::all as put_aside;
 use super::report::{facts, report, sprint};
+use super::slides::material;
 use super::support::*;
 use super::works_support::queue;
 
-/// All screens. A report has to be about something first.
+/// All screens. A report and slides have to be about something first.
 fn screens() -> Vec<Page> {
     let mut pages = screens::all();
     for page in &mut pages {
         if let Some(report) = page.screen.report_mut() {
             report.open(sprint(42), true);
+        }
+        if let Some(slides) = page.screen.slides_mut() {
+            slides.open(sprint(42));
         }
     }
     pages
@@ -38,15 +44,18 @@ fn looks() -> Looks {
         let page = wait(cruisectl::demo::ports(now()).github.look(&at));
         (at, page.expect("a repo of the demo"))
     });
-    let known = [
-        (
-            Subject::Report(sprint(42)),
-            Content::Report(Box::new(report(facts()))),
-        ),
+    let mut looks = Looks::default();
+    let report = Content::Report(Box::new(report(facts())));
+    let slides = Content::Slides(Box::new(material()));
+    let noticed = Content::Noticed(Box::new(several()));
+    let all = [
+        (Subject::Report(sprint(42)), report),
+        (Subject::Slides(sprint(42)), slides),
+        (Subject::Noticed, noticed),
+        (Subject::PutAside, Content::PutAside(put_aside())),
         (Subject::Repos, Content::Repos(names)),
     ];
-    let mut looks = Looks::default();
-    for (at, content) in known.into_iter().chain(repos) {
+    for (at, content) in all.into_iter().chain(repos) {
         looks.ask(1, at.clone(), &[at], now());
         looks.answer(1, Ok(Box::new(content)));
     }

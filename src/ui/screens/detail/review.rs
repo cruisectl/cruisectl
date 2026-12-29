@@ -12,8 +12,8 @@ use super::doc::{Doc, GAP};
 use super::shorten::{Long, fit_path, name};
 use super::words::{age, count, verdict_mark};
 use crate::domain::{
-    Answered, Person, Pr, Remark, RemarkKind, Row, RowKind, Subject, Talk, Thread, ThreadId,
-    ThreadKind,
+    Answered, Person, Pr, Remark, RemarkId, RemarkKind, Row, RowKind, Subject, Talk, Thread,
+    ThreadId, ThreadKind,
 };
 use crate::ui::forms::posting::Posted;
 use crate::ui::screens::looks::{self, Looks};
@@ -117,7 +117,11 @@ pub fn part_of(thread: &Thread) -> String {
 }
 
 fn part_of_remark(remark: &Remark) -> String {
-    format!("remark {}", remark.id.0)
+    part_of_id(&remark.id)
+}
+
+pub(super) fn part_of_id(id: &RemarkId) -> String {
+    format!("remark {}", id.0)
 }
 
 /// The conversation with this part of the text, and the remark if the part is only that
@@ -375,6 +379,7 @@ fn draw_suggestion(doc: &mut Doc, thread: &Thread, lines: &[&str]) -> bool {
         old: row.new,
         new: None,
         text: row.text.clone(),
+        named: row.named.clone(),
     });
     let first = thread.about.map(|(first, _)| first);
     let added = (0..).zip(lines).map(|(at, line): (u32, _)| Row {
@@ -382,6 +387,7 @@ fn draw_suggestion(doc: &mut Doc, thread: &Thread, lines: &[&str]) -> bool {
         old: None,
         new: first.map(|first| first.saturating_add(at)),
         text: (*line).into(),
+        named: None,
     });
     let is_cut = |row: &Row| row.code().1;
     // The mark of a line that was cut would look like code.

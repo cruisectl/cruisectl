@@ -19,6 +19,7 @@ use crate::domain::{
     StoryKey, Subject,
 };
 use crate::protocol::{ActionOutcome, ToEngine};
+use crate::ui::Cmd;
 use crate::ui::hits::Hits;
 use crate::ui::screens::looks::Looks;
 use crate::ui::screens::repos::gaps;
@@ -676,7 +677,7 @@ impl App {
         });
         let fits = is_there && !is_worked_on && !is_built && !s.repos.is_empty();
         fits.then(|| key.clone())
-            .filter(|key| self.can_start_agent(key))
+            .filter(|key| self.can_start_agent(key) && self.gap(Cmd::StartAgent).is_none())
     }
 
     /// Whether the key and a click are about this story now.

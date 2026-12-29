@@ -14,7 +14,7 @@ fn newest(truth: &mut Truth) -> Commit {
 }
 
 /// The user commits something in the folder.
-fn commit_by_hand(stage: &Stage, more: &str) -> Commit {
+pub fn commit_by_hand(stage: &Stage, more: &str) -> Commit {
     let mut truth = stage.world.truth();
     let parents = vec![newest(&mut truth).sha];
     let folder = folder(&mut truth);
@@ -28,12 +28,12 @@ fn commit_by_hand(stage: &Stage, more: &str) -> Commit {
     commit
 }
 
-async fn take_over(stage: &Stage, id: WorkId) {
+pub async fn take_over(stage: &Stage, id: WorkId) {
     stage.wish(id, Wish::TakeOver).await;
     stage.until(id, "quiet", |state| !state.is_busy).await;
 }
 
-async fn hand_back(stage: &Stage, id: WorkId) {
+pub async fn hand_back(stage: &Stage, id: WorkId) {
     assert_eq!(stage.works.hand_back(id).await, Ok(()));
 }
 
@@ -321,4 +321,34 @@ async fn a_strange_commit_in_a_dropped_work_is_still_unclear() {
     let work = stage.work(id);
     assert_eq!(work.phase, Phase::Dropped);
     assert_eq!(work.step.map(|record| record.step), Some(Step::Commit));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_merge_that_ends_while_the_user_only_looks_is_no_question() {
+    let plan = Plan {
+        has_moved_main: true,
+        merges_cleanly: true,
+        ..Plan::default()
+    };
+    let (stage, ids) = Stage::with(plan, settings(), 1).await;
+    let id = ids[0];
+    stage.until_step(id, Step::MergeMain).await;
+    take_over(&stage, id).await;
+    hand_back(&stage, id).await;
+    stage.until_phase(id, Phase::Clean).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_commit_of_the_user_is_remembered_beside_what_they_changed_after_it() {
+    let (stage, id) = taken(Plan::default()).await;
+    let mine = commit_by_hand(&stage, "+mine");
+    folder(&mut stage.world.truth()).files.push_str("+more");
+    hand_back(&stage, id).await;
+    stage.wish(id, Wish::Pause).await;
+    stage.until(id, "quiet", |state| !state.is_busy).await;
+
+    let trees = stage.work(id).files.trees;
+    let commit = trees.iter().position(|tree| tree.0 == mine.files);
+    let files = trees.iter().position(|tree| tree.0.ends_with("+mine+more"));
+    assert!(commit.is_some() && commit < files, "{trees:?}");
 }

@@ -23,6 +23,7 @@ fn rows(from: u32, lines: &[&str]) -> Vec<Row> {
             old,
             new,
             text: text.into(),
+            named: None,
         }
     });
     rows.collect()
@@ -30,12 +31,14 @@ fn rows(from: u32, lines: &[&str]) -> Vec<Row> {
 
 fn file(path: &str, hunks: &[Vec<Row>]) -> FileChange {
     let hunk = |lines: &Vec<Row>| Hunk {
+        named: None,
         header: "@@".into(),
         lines: lines.clone(),
     };
     FileChange {
         path: path.into(),
         has_odd_path: false,
+        has_odd_old_path: false,
         old_path: None,
         kind: ChangeKind::Modified,
         added: 1,
@@ -80,6 +83,7 @@ fn draft(note: LineRemark) -> ReviewDraft {
         body: String::new(),
         lines: vec![note],
         lost: Vec::new(),
+        given: Vec::new(),
         at: at(1),
     }
 }

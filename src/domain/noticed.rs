@@ -7,6 +7,8 @@
 //! All of it comes from an agent that has read a repo and a story, any of which can tell it what
 //! to say. So it is only shown to the user, and never put into an order for another agent.
 
+mod page;
+mod story;
 #[cfg(test)]
 mod tests;
 
@@ -23,6 +25,10 @@ use uuid::Uuid;
 use super::likeness::{OneOfMany, tidy};
 use super::review::Said;
 use super::{FilePlace, StoryKey};
+use crate::clean::clean;
+
+pub use page::{MOST_SHOWN, NoticedId, NoticedPage, NoticedPutAway, NoticedStoryGap};
+pub use story::{NoticedPart, NoticedStory, named};
 
 /// Of one step. More are only counted.
 pub const MOST_NOTICED: usize = 5;
@@ -54,12 +60,12 @@ pub fn shape() -> Value {
 }
 
 /// What an answer has, before anybody has looked whether the files are there.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Claims {
     claims: Vec<Claim>,
     /// How many more the answer had: too many, or in a form that nobody can read. Show it, or the
-    /// user thinks that this is all.
-    pub left_out: usize,
+    /// user thinks that this is all. `None` if it had no list, so that there can be any number.
+    pub left_out: Option<usize>,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -93,6 +99,9 @@ pub enum InCommit {
 /// The step in which an agent noticed something.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Origin {
+    /// The site of Jira that has the story, in lowercase, as for
+    /// [`WorkRecord`](super::numbers::WorkRecord). Another one can have the same key.
+    pub site: Option<String>,
     pub repo: String,
     pub story: StoryKey,
     pub step: Uuid,
@@ -125,19 +134,42 @@ pub enum NoticedFile {
     Unread(FilePlace),
 }
 
+/// That a step has told more than what is kept of it. Show it beside the others, or the user
+/// thinks that they are all.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NoticedGap {
+    pub from: Origin,
+    /// How many more. `None` if nobody could read the list, so that there can be any number.
+    pub left_out: Option<usize>,
+}
+
+/// What a step has told, to be saved with its end.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct StepNoticed {
+    pub noticed: Vec<Noticed>,
+    pub gap: Option<NoticedGap>,
+}
+
 impl Claims {
-    /// `noticed` is that part of the answer. `None` if it is no list, also if it isn't there. Then
-    /// nobody knows whether the agent noticed anything, and the user has to see that. It is no
-    /// reason to refuse the rest of the answer.
-    pub fn read(noticed: &Value) -> Option<Self> {
-        let all = noticed.as_array()?;
+    /// `noticed` is that part of the answer. If it is no list, also if it isn't there, nobody
+    /// knows whether the agent noticed anything, and the user has to see that. It is no reason to
+    /// refuse the rest of the answer.
+    ///
+    /// `hide` takes the secrets out of a text. It gets each one as it is kept, only not cut yet.
+    pub fn read(noticed: &Value, hide: impl Fn(&str) -> String) -> Self {
+        let Some(all) = noticed.as_array() else {
+            return Self {
+                claims: Vec::new(),
+                left_out: None,
+            };
+        };
         let claims = all.iter().enumerate();
-        let claims = claims.filter_map(|(nth, claim)| Claim::read(nth, claim));
+        let claims = claims.filter_map(|(nth, claim)| Claim::read(nth, claim, &hide));
         let claims: Vec<Claim> = claims.take(MOST_NOTICED).collect();
-        Some(Self {
-            left_out: all.len() - claims.len(),
+        Self {
+            left_out: Some(all.len() - claims.len()),
             claims,
-        })
+        }
     }
 
     /// The paths of the files that somebody has to look up in the commit of the step. They come
@@ -165,32 +197,35 @@ impl Claims {
 }
 
 impl Claim {
-    fn read(nth: usize, claim: &Value) -> Option<Self> {
-        let words = |name: &str, most| Said::cut_at(claim[name].as_str()?, most);
+    fn read(nth: usize, claim: &Value, hide: impl Fn(&str) -> String) -> Option<Self> {
+        let words = |name: &str, most| Said::hidden_and_cut_at(claim[name].as_str()?, most, &hide);
         let line = claim["line"].as_u64().and_then(|it| u32::try_from(it).ok());
         Some(Self {
             nth,
             what: words("what", LONGEST_WHAT)?,
             why: words("why", LONGEST_WHY),
-            file: Claimed::read(&claim["file"], line.filter(|line| *line > 0)),
+            file: Claimed::read(&claim["file"], line.filter(|line| *line > 0), &hide),
         })
     }
 }
 
 impl Claimed {
-    fn read(path: &Value, line: Option<u32>) -> Self {
+    fn read(path: &Value, line: Option<u32>, hide: impl Fn(&str) -> String) -> Self {
         let path = match path {
             Value::Null => return Self::Nothing,
-            Value::String(path) => path.trim(),
+            Value::String(path) => clean(path),
             _ => return Self::NoPath,
         };
+        let path = path.trim();
         if path.is_empty() {
             return Self::Nothing;
         }
-        let (path, at_end) = without_line(path);
+        // Without the line a secret can lose its end, and in order a path can become one.
+        let path = hide(path);
+        let (path, at_end) = without_line(&path);
         match path_in_repo(path) {
             Some(path) => Self::Place(FilePlace {
-                path,
+                path: hide(&path),
                 line: line.or(at_end),
             }),
             None => Self::NoPath,
@@ -279,10 +314,10 @@ pub fn groups(all: &[Noticed]) -> Vec<Vec<&Noticed>> {
     all.sort_by_key(|it| (it.from.at, it.from.step, it.nth));
     let texts: Vec<String> = all.iter().map(|it| tidy(it.what.as_str())).collect();
     let mut groups: Vec<Group> = Vec::new();
-    let mut by_file: HashMap<(&str, &str), usize> = HashMap::new();
+    let mut by_file: HashMap<(&Option<String>, &str, &str), usize> = HashMap::new();
     for (it, text) in all.into_iter().zip(&texts) {
         let place = it.file.place();
-        let file = place.map(|place| (it.from.repo.as_str(), place.path.as_str()));
+        let file = place.map(|place| (&it.from.site, it.from.repo.as_str(), place.path.as_str()));
         let words = OneOfMany::of(text);
         let of_file = file.and_then(|file| by_file.get(&file).copied());
         if let Some(index) = of_file.or_else(|| most_alike(it, &words, &groups)) {
@@ -305,11 +340,16 @@ struct Group<'a, 't> {
     words: OneOfMany<'t>,
 }
 
+/// Two sites can have a repo in common, but a story can only be linked at its own.
+fn is_same_place(a: &Noticed, b: &Noticed) -> bool {
+    (&a.from.site, &a.from.repo) == (&b.from.site, &b.from.repo)
+}
+
 /// The index of the group. Of two that are as much alike, it is the older one.
 fn most_alike(it: &Noticed, words: &OneOfMany, groups: &[Group]) -> Option<usize> {
     let mut best: Option<(usize, f64)> = None;
     for (index, group) in groups.iter().enumerate() {
-        if group.all[0].from.repo == it.from.repo
+        if is_same_place(group.all[0], it)
             && let Some(score) = group.words.likeness(words)
             && best.is_none_or(|(_, best)| score > best)
         {

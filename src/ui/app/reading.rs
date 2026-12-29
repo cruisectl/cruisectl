@@ -6,13 +6,12 @@ use super::address::Address;
 use super::dialogs::Dialog;
 use super::menu::Menu;
 use super::{App, Effect, Engine, Note};
-use crate::domain::{Content, StoryDetails, StoryKey, Unread};
-use crate::ports::no_connection;
+use crate::domain::{Content, StoryDetails, StoryKey, Unread, no_connection};
 use crate::protocol::ToEngine;
-use crate::ui::browser;
 use crate::ui::hits::Target;
 use crate::ui::screens::detail::{Detail, Link, Reading};
 use crate::ui::text::clean;
+use crate::ui::{ScreenId, browser};
 
 impl App {
     /// The site of Jira, whose pages may be opened in the browser.
@@ -25,6 +24,7 @@ impl App {
     pub fn on_tick(&mut self, now: Timestamp) -> Vec<Effect> {
         self.started.get_or_insert(now);
         self.messages.on_tick(now);
+        self.drop_seen_news();
         self.scroll_at_edge(now);
         self.tell_new_commits();
         let kept = self.keep_story(now);
@@ -228,6 +228,7 @@ impl App {
             Some(detail) => detail.take_look(ask, answer),
             None => self.looks.answer(ask, answer),
         };
+        self.follow_hours_in_report();
         if is_new {
             self.last_click = None;
         }
@@ -252,7 +253,13 @@ impl App {
     }
 
     pub(super) fn look_again(&mut self) -> Vec<Effect> {
-        self.messages.inform("Reading GitHub again.");
+        let text = match self.list_of_noticed() {
+            // Both are on this computer.
+            Some(_) => "Reading the notes again.",
+            None if self.is_on(ScreenId::PutAside) => "Reading the saved work again.",
+            None => "Reading GitHub again.",
+        };
+        self.messages.inform(text);
         self.sync()
     }
 
@@ -309,7 +316,7 @@ impl App {
     pub(super) fn read_changed(&mut self, key: Option<&StoryKey>) {
         let others = self.panes.stories.values_mut();
         let others = others.flat_map(|shelved| shelved.way.iter_mut().chain([&mut shelved.detail]));
-        let stories = self.way.iter_mut().chain(&mut self.detail).chain(others);
+        let stories = self.way.stories_mut().chain(&mut self.detail).chain(others);
         let readings = stories.filter_map(|detail| detail.reading_mut());
         for reading in readings.filter(|reading| key.is_none_or(|key| reading.is_of(key))) {
             reading.want_newer();
@@ -356,7 +363,7 @@ impl App {
         vec![Effect::Browse(page)]
     }
 
-    fn open_pull_request(&mut self, number: u32, page: Option<String>) -> Vec<Effect> {
+    pub(super) fn open_pull_request(&mut self, number: u32, page: Option<String>) -> Vec<Effect> {
         if self.demo {
             let text = "The pull requests of the demo have no page.";
             self.messages.inform(text);
@@ -376,7 +383,7 @@ impl App {
         let text = if self.demo {
             "The stories of the demo have no page.".into()
         } else {
-            no_connection("Jira")
+            no_connection(self.service().name())
         };
         self.messages.inform(&text);
     }

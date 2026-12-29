@@ -46,4 +46,4 @@ expression: ui.text()
 
  The tests failed 3 times in a row. Go on to run them again, and for more tries if they still fail, tell the agent what to try, or take over.
 
- Enter See why the agent stopped   a Go on   x Drop   / Filter   t Take over   Space Menu   ? Keys                                              synced just now
+ Enter See why the agent stopped   a Go on   x Drop   / Filter   t Take over   W Why stuck   Space Menu   ? Keys                                synced just now

@@ -26,13 +26,13 @@ use crate::domain::{
 };
 use crate::github::{Connected, Connecting, Failed, GitHubCloud, Source, Wanted, Watched};
 use crate::ports::{
-    AboutRepo, Found, GitHub, GitHubActivity, GitHubAsk, GitHubFetched, GitHubHands, PortError,
-    PrTexts, Sent,
+    AboutRepo, Found, GitHub, GitHubActivity, GitHubAsk, GitHubFetched, GitHubHands, MergedPrs,
+    PortError, PrTexts, Sent,
 };
 use crate::secrets::github::{GitHubToken, entry, token_for};
 use crate::secrets::{Hidden, Reading, Secret, SecretError, SecretStore, or_variable};
 
-const FOREIGN: &str = "The token in your keyring is for another host.";
+pub const FOREIGN: &str = "The token in your keyring is for another host.";
 const OTHER_SETTINGS: &str = "Your settings name another login to GitHub by now.";
 
 type Env = Box<dyn Fn(&str) -> Option<String> + Send + Sync>;
@@ -48,8 +48,6 @@ pub struct GitHubAccess {
     pub env: Env,
     pub connect: Connect,
     pub hidden: Hidden,
-    /// Whether the settings may name issues as the stories. There is no screen for them yet.
-    pub with_issues: bool,
 }
 
 /// What the settings say about GitHub.
@@ -161,7 +159,7 @@ impl GitHubAccess {
     fn settings_in_time(&self, look: Look) -> Result<Settings, NoAnswer> {
         Ok(self.config(look)?.and_then(|config| {
             let repos = names(&config);
-            let issues = config.issues.filter(|_| self.with_issues);
+            let issues = config.issues;
             if repos.is_empty() && issues.is_none() {
                 let next = "Add a repo that is on GitHub to your settings.";
                 return Err(not_connected(next.into()));
@@ -595,6 +593,13 @@ impl GitHub for GitHubAccount {
         let login = self.login_now();
         login
             .read(async |cloud| cloud.activity(time.clone()).await)
+            .await
+    }
+
+    async fn merged_prs(&self, time: Range<Timestamp>) -> Result<MergedPrs, PortError> {
+        let login = self.login_now();
+        login
+            .read(async |cloud| cloud.merged_prs(time.clone()).await)
             .await
     }
 

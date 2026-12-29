@@ -1,8 +1,9 @@
 //! How each criterion of a story will be checked, agreed on before an agent builds it.
 //!
 //! The criteria come from the story and never from an agent. An agent only names one by its
-//! number and says how to check it, so it can't drop, join or reword any. An answer that
-//! leaves one out counts as none.
+//! number and says how to check it, so it can't drop, join or reword any. If an answer leaves
+//! one out, the others still count, and the user hears of the one that is missing. Only an
+//! answer to the words of the user has to be whole, since nobody reads those checks again.
 //!
 //! The agent that plans proposes a check for each criterion. The one that reviews may object
 //! to each of them once, and the first one answers once: it keeps its check, and the user
@@ -20,11 +21,11 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use super::proof::CriterionId;
+use super::proof::{CheckBy, CriterionId, Fit, SeenCheck, Target};
 use super::review::Said;
 pub use answers::{
-    Answers, NoAnswer, accepted, checks_shape, objections_shape, read_checks, read_objections,
-    read_replies, replies_shape, told, unanswered,
+    Answers, NoAnswer, NotWhole, accepted, checks_shape, objections_shape, read_checks,
+    read_objections, read_replies, replies_shape, told, unanswered,
 };
 pub use way::{NoWay, Way};
 
@@ -203,6 +204,35 @@ impl Point {
             | State::Settled(way)
             | State::ByUser(way)
             | State::AsTold(way) => Some(way),
+        }
+    }
+
+    /// The check as it stands beside the proof. The first of these targets is the shown one. The
+    /// others show the criterion too, so it is enough if one of them is the planned one.
+    pub fn beside(&self, targets: &[&Target]) -> SeenCheck {
+        let (way, by) = match &self.state {
+            State::Settled(way) => (way, CheckBy::Agents),
+            State::ByUser(way) => (way, CheckBy::User),
+            State::AsTold(way) => (way, CheckBy::AfterAnswer),
+            State::Changed { way, .. } => (way, CheckBy::AfterObjection),
+            State::Without => return SeenCheck::Without,
+            State::Open => return SeenCheck::Missing,
+            State::NotProposed
+            | State::Proposed(_)
+            | State::Objected { .. }
+            | State::NotRead(_)
+            | State::Disputed { .. }
+            | State::Told { .. } => return SeenCheck::Open,
+        };
+        let mut fits = targets.iter().map(|target| way.fit(target));
+        SeenCheck::Planned {
+            way: way.seen(),
+            by,
+            fit: if fits.clone().any(|fit| fit == Fit::Fits) {
+                Some(Fit::Fits)
+            } else {
+                fits.next()
+            },
         }
     }
 

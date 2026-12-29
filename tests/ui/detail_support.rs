@@ -1,6 +1,5 @@
 //! A list that names what is under its cursor, and changes to the demo sprint.
 
-use cruisectl::demo;
 use cruisectl::domain::*;
 use cruisectl::protocol::ToUi;
 use cruisectl::ui::app::{App, Effect};
@@ -225,6 +224,7 @@ pub fn read_older(ui: &mut Ui) {
     let file = FileChange {
         path: "src/queue.rs".into(),
         has_odd_path: false,
+        has_odd_old_path: false,
         old_path: None,
         kind: ChangeKind::Modified,
         added: 1,
@@ -246,7 +246,7 @@ pub fn read_later(ui: &mut Ui, seconds: i64, change: impl Fn(&mut Changes)) {
     let now_then = now() + SignedDuration::from_secs(seconds);
     let mut has_changes = false;
     while let Some((ask, at)) = ui.looks_for(now_then) {
-        let answer = wait(demo::ports(now()).github.look(&at));
+        let answer = look_in_demo(&at);
         let mut content = answer.expect("the demo has it");
         if let Content::Changes(changes) = &mut content {
             has_changes = true;
@@ -299,8 +299,10 @@ pub fn rows(rows: &[(RowKind, Option<u32>, &str)]) -> ChangeBody {
         old: line.filter(|_| *kind != RowKind::Added),
         new: line.filter(|_| *kind != RowKind::Removed),
         text: (*text).into(),
+        named: None,
     };
     ChangeBody::Rows(vec![Hunk {
+        named: None,
         header: "@@ -1 +1 @@".into(),
         lines: rows.iter().map(row).collect(),
     }])

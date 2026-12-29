@@ -64,7 +64,7 @@ fn every_screen_opens() {
         (":pipelines", ["Failed", "Running"]),
         (":agents", ["DEMO", "Agents"]),
         (":log", ["start claude", "PAY-151"]),
-        (":help", ["Open My work", "Left pane"]),
+        (":help", ["Open My work", "Go to My work"]),
     ] {
         ui.command(command);
         ui.wait_for(&texts);
@@ -203,7 +203,7 @@ fn several_stories_move_at_once_and_come_back() {
     ui.command(":work");
     ui.wait_for(&["Needs you"]);
     ui.press("u");
-    ui.wait_for(&["Undo: move PAY-155 and PAY-157 back to Sprint 42?", "y Yes"]);
+    ui.wait_for(&["Undo: move PAY-155 and PAY-157 back to Sprint 42?", "❯ No"]);
     ui.answer("y");
     ui.wait_for(&["Undone"]);
 
@@ -408,12 +408,12 @@ fn an_ai_writes_a_story_and_suggests_more() {
     let mut ui = demo(&home);
     ui.command(":backlog");
     ui.command(":ai pay by invoice");
-    ui.wait_for(&["May Claude Code write stories for PAY?", "y Yes"]);
+    ui.wait_for(&["May Claude Code write stories for PAY?", "❯ No"]);
     ui.answer("y");
     ui.wait_for(&["AI is writing"]);
     ui.wait_for(&["Created PAY-", "written by Claude Code. u takes it back."]);
     ui.press("u");
-    ui.wait_for(&["Delete PAY-", "y Yes"]);
+    ui.wait_for(&["Delete PAY-", "❯ No"]);
     ui.answer("y");
     ui.wait_for(&["is deleted."]);
 

@@ -3,6 +3,7 @@
 //! Only our own words are instructions. The story, the guide of the repo, the output of
 //! tests and also the orders of the user are data beside them.
 
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -25,6 +26,7 @@ use crate::agent::{AgentEnd, Rights, StepJob, StepLimits, quiet_here, start_of};
 use crate::ai::Choice;
 use crate::clean::{clean_lines, cut_after};
 use crate::domain::Effort;
+use crate::domain::noticed::Claims;
 use crate::domain::weakened::SeenChange;
 use crate::domain::work::{
     Conversation, Facts, FixOrder, LoopRules, Open, OwnWords, Step, StepRecord,
@@ -207,6 +209,7 @@ impl Wanted {
                 | Open::Remark(_)
                 | Open::Finding(_)
                 | Open::Conflict(_)
+                | Open::Lost(_)
                 | Open::Picked { .. }
                 | Open::Noted { .. }
                 | Open::Weakened(_) => return not_yet(),
@@ -459,7 +462,7 @@ impl Words {
         // The story can take minutes, and until then a check can have passed.
         let fix = if step == Step::Fix {
             let known = self.on_github(saved, open).await?;
-            Some(self.order(&saved.work, record, &story, &known).await?)
+            Some(self.order(saved, record, &story, &known).await?)
         } else {
             None
         };
@@ -634,6 +637,11 @@ impl Script for Words {
                 again: false,
             }),
         }
+    }
+
+    fn noticed(&self, folder: &Path, end: &AgentEnd) -> Option<Claims> {
+        let answer = end.answer.as_ref()?;
+        Some(self.noticed_in(folder, answer))
     }
 
     fn notes(&self, _: &StepRecord, end: &AgentEnd) -> Vec<(NoteKind, Note)> {

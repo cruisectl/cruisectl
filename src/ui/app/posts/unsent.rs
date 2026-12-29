@@ -6,7 +6,7 @@ use std::collections::HashSet;
 use uuid::Uuid;
 
 use super::{App, Dialog, Effect, title};
-use crate::domain::{PostRequest, PostStage, UnsentPost};
+use crate::domain::{PostRequest, PostStage, StoryService, UnsentPost};
 use crate::ui::app::menu::Menu;
 use crate::ui::hits::Target;
 use crate::ui::text::clean;
@@ -20,15 +20,17 @@ impl App {
     /// Lists them all, also those of stories that no screen shows any more.
     pub(in crate::ui::app) fn show_unsent(&mut self) {
         let posts = self.snapshot.iter().flat_map(|s| &s.posts);
-        let entries: Vec<_> = posts.map(|x| (label(x), Target::Post(x.id))).collect();
+        let entries = posts.map(|x| (label(x, self.service()), Target::Post(x.id)));
+        let entries: Vec<_> = entries.collect();
         let posts = self.snapshot.iter().flat_map(|s| &s.posts);
         let menu = Menu::new(heading(posts), entries, self.subject());
         if menu.is_none() {
-            self.messages.inform(match &self.snapshot {
+            let text = match &self.snapshot {
                 Some(snapshot) if snapshot.is_cut => TOO_MUCH,
                 Some(_) => NONE,
                 None => NO_DATA,
-            });
+            };
+            self.messages.inform(&self.says(text));
         }
         self.dialogs.extend(menu.map(Dialog::Menu));
     }
@@ -41,7 +43,8 @@ impl App {
             return Vec::new();
         };
         if post.stage == PostStage::Sending {
-            self.messages.inform("This is on its way to Jira.");
+            self.messages
+                .inform(&self.says("This is on its way to Jira."));
             return Vec::new();
         }
         let heading = title(&post.key.0, &post.kind);
@@ -78,7 +81,7 @@ impl App {
             .collect();
         if !open.is_subset(&self.posts.told) {
             let to_check = open.iter().filter(|(_, is_to_check)| *is_to_check).count();
-            let text = news(open.len() - to_check, to_check);
+            let text = news(open.len() - to_check, to_check, self.service());
             let offer = Some(Target::Typed(":unsent"));
             self.messages.inform_with(&text, offer);
         }
@@ -88,15 +91,19 @@ impl App {
     }
 }
 
-/// Counts those that Jira doesn't have, and those that it has for other readers.
-fn news(unsent: usize, to_check: usize) -> String {
+/// Counts those that Jira or GitHub doesn't have, and those that it has for other readers.
+fn news(unsent: usize, to_check: usize, service: StoryService) -> String {
+    let (name, there) = (service.name(), service.says("in Jira"));
     let text = match (unsent, to_check) {
-        (1, 0) => "1 comment or log entry isn't in Jira yet.".into(),
-        (_, 0) => format!("{unsent} comments or log entries aren't in Jira yet."),
-        (0, 1) => "Jira has your comment, but check who sees it.".into(),
-        (0, _) => format!("Jira has {to_check} of your comments, but check who sees them."),
+        (1, 0) => format!("1 comment or log entry isn't {there} yet."),
+        (_, 0) => format!("{unsent} comments or log entries aren't {there} yet."),
+        (0, 1) => format!("{name} has your comment, but check who sees it."),
+        (0, _) => format!("{name} has {to_check} of your comments, but check who sees them."),
         // Longer sentences would be cut off at 80 columns.
-        _ => format!("Not in Jira yet: {unsent}. In Jira, but check who sees it: {to_check}."),
+        _ => {
+            let but = service.says("In Jira, but check who sees it");
+            format!("Not {there} yet: {unsent}. {but}: {to_check}.")
+        }
     };
     format!("{text} See :unsent.")
 }
@@ -111,23 +118,24 @@ pub(in crate::ui) fn heading<'a>(mut posts: impl Iterator<Item = &'a UnsentPost>
 }
 
 /// Such as `Comment on PAY-142: Done. (on its way)`.
-fn label(post: &UnsentPost) -> String {
+fn label(post: &UnsentPost, service: StoryService) -> String {
     let start = clean(&post.start);
     let title = title(&post.key.0, &post.kind);
-    match stage(&post.stage) {
+    match stage(&post.stage, service) {
         Some(stage) => format!("{title} ({stage}): {start}"),
         None => format!("{title}: {start}"),
     }
 }
 
-pub(in crate::ui) fn stage(stage: &PostStage) -> Option<&'static str> {
-    match stage {
-        PostStage::Writing => None,
-        PostStage::Sending => Some("on its way"),
-        PostStage::Unclear => Some("looking for it in Jira"),
-        PostStage::Unknown(_) => Some("unclear whether Jira has it"),
-        PostStage::Missing => Some("probably not sent"),
-        PostStage::Refused(_) => Some("Jira refused it"),
-        PostStage::Arrived => Some("check who sees it"),
-    }
+pub(in crate::ui) fn stage(stage: &PostStage, service: StoryService) -> Option<String> {
+    let text = match stage {
+        PostStage::Writing => return None,
+        PostStage::Sending => "on its way",
+        PostStage::Unclear => "looking for it in Jira",
+        PostStage::Unknown(_) => "unclear whether Jira has it",
+        PostStage::Missing => "probably not sent",
+        PostStage::Refused(_) => "Jira refused it",
+        PostStage::Arrived => "check who sees it",
+    };
+    Some(service.says(text))
 }

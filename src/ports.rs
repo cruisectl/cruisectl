@@ -1,5 +1,6 @@
 //! What cruisectl needs from Jira, GitHub and the coding agents.
 
+use std::collections::HashMap;
 use std::ops::Range;
 use std::path::Path;
 use std::sync::Arc;
@@ -13,8 +14,8 @@ use crate::domain::report::Facts;
 use crate::domain::{
     BoardId, BoardKind, Changed, Column, Created, Denied, FieldAnswer, HistoryMark, IssueId,
     JiraAccount, Landed, NewStory, OpenStory, Person, PostKind, Session, Spot, Sprint,
-    SprintContents, SprintFacts, Status, StatusId, Story, StoryChange, StoryDetails, StoryForm,
-    StoryKey, list_name,
+    SprintContents, SprintFacts, SprintStory, Status, StatusId, Story, StoryChange, StoryDetails,
+    StoryForm, StoryKey, list_name,
 };
 use crate::pty::Launch;
 
@@ -27,10 +28,10 @@ mod post;
 mod sprints;
 
 pub use about_repo::{AboutRepo, NamedTemplate};
-pub use error::{LOOK_AT_STORY, LOOK_FIRST, LoginProblem, PortError, no_connection};
+pub use error::{LOOK_AT_STORY, LOOK_FIRST, LoginProblem, PortError};
 pub use github::{
     ActivePr, Found, GitHub, GitHubActivity, GitHubAsk, GitHubData, GitHubFetched, GitHubHands,
-    GitHubItem, GitHubPart, PrTexts, RunId, Sent, other_login,
+    GitHubItem, GitHubPart, MergedPr, MergedPrs, PrTexts, RunId, Sent, other_login,
 };
 pub use hands::{FewHands, LoopDeed, LoopHands};
 use not_connected::NotConnected;
@@ -305,6 +306,12 @@ pub trait Jira: Send + Sync {
         Err(cannot_create())
     }
 
+    /// Links this story to the one with the key, as one that relates to it. If they are linked
+    /// like that already, nothing changes.
+    async fn relate(&self, _: &IssueId, _to: &StoryKey) -> Result<(), PortError> {
+        Err(cannot_link())
+    }
+
     /// Looks for a story of ours with one of these marks, among those created
     /// `since` then. Jira's search lags behind, so `None` proves nothing for the
     /// first minutes.
@@ -379,6 +386,29 @@ pub trait Jira: Send + Sync {
     /// sight with the sprint.
     async fn sprint_contents(&self, _: u64) -> Result<SprintContents, PortError> {
         Err(no_sprints())
+    }
+
+    /// The stories in a sprint, without its sub-tasks. If it was `closed`, each of them also
+    /// says whether it was finished by then. It is an error if one of them can't be read.
+    async fn sprint_stories(
+        &self,
+        _sprint: u64,
+        _closed: Option<Timestamp>,
+    ) -> Result<Vec<SprintStory>, PortError> {
+        Err(no_sprints())
+    }
+
+    /// The acceptance criteria of these stories. One that the service doesn't show isn't there.
+    async fn criteria(
+        &self,
+        stories: &[StoryKey],
+    ) -> Result<HashMap<StoryKey, Vec<String>>, PortError> {
+        let mut all = HashMap::new();
+        for key in stories {
+            let story = self.details(key, None).await?;
+            all.insert(key.clone(), story.criteria);
+        }
+        Ok(all)
     }
 
     /// What the user surely may not do in these projects. A right that can't be
@@ -471,6 +501,10 @@ pub struct DemoAgent {
 
 fn cannot_create() -> PortError {
     PortError::NotSent("Stories can't be created here.".into())
+}
+
+fn cannot_link() -> PortError {
+    PortError::NotSent("Stories can't be linked here.".into())
 }
 
 fn cannot_edit() -> PortError {

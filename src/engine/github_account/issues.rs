@@ -4,6 +4,7 @@
 // The port would give a default answer for a method that is forgotten here.
 #![deny(clippy::missing_trait_methods)]
 
+use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::{Arc, Mutex as StdMutex, PoisonError};
 
@@ -16,8 +17,8 @@ use crate::config::IssuesConfig;
 use crate::domain::report::Facts;
 use crate::domain::{
     BoardId, Changed, Created, Denied, HistoryMark, IssueId, JiraAccount, Landed, NewStory,
-    OpenStory, PostKind, SprintContents, SprintFacts, Status, StoryChange, StoryDetails, StoryForm,
-    StoryKey,
+    OpenStory, PostKind, SprintContents, SprintFacts, SprintStory, Status, StoryChange,
+    StoryDetails, StoryForm, StoryKey,
 };
 use crate::engine::settings_file::Look;
 use crate::github::Issues;
@@ -51,16 +52,9 @@ impl Link {
 }
 
 impl GitHubAccount {
-    pub(in crate::engine) fn can_have_stories(&self) -> bool {
-        self.access.with_issues
-    }
-
     /// Takes the settings of now if they say something else about where the stories are from.
     /// A login that both have in common stays.
     pub(in crate::engine) fn look_for_stories(&self) {
-        if !self.can_have_stories() {
-            return;
-        }
         let settings = self.access.settings(Look::Changed);
         let has_issues = |of: &Settings| of.as_ref().is_ok_and(|x| x.issues.is_some());
         let mut login = self.login();
@@ -71,9 +65,6 @@ impl GitHubAccount {
 
     /// `None` if the stories are from somewhere else.
     pub(in crate::engine) fn stories(&self) -> Option<Arc<dyn Jira>> {
-        if !self.can_have_stories() {
-            return None;
-        }
         let login = self.login_now();
         let settings = login.settings().ok()?;
         let config = settings.issues?;
@@ -189,6 +180,10 @@ impl Jira for GitHubStories {
             .await
     }
 
+    async fn relate(&self, id: &IssueId, to: &StoryKey) -> Result<(), PortError> {
+        self.call(async |issues| issues.relate(id, to).await).await
+    }
+
     async fn find_created(
         &self,
         project: &str,
@@ -250,6 +245,23 @@ impl Jira for GitHubStories {
 
     async fn sprint_contents(&self, id: u64) -> Result<SprintContents, PortError> {
         self.call(async |issues| issues.sprint_contents(id).await)
+            .await
+    }
+
+    async fn sprint_stories(
+        &self,
+        sprint: u64,
+        closed: Option<Timestamp>,
+    ) -> Result<Vec<SprintStory>, PortError> {
+        self.call(async |issues| issues.sprint_stories(sprint, closed).await)
+            .await
+    }
+
+    async fn criteria(
+        &self,
+        stories: &[StoryKey],
+    ) -> Result<HashMap<StoryKey, Vec<String>>, PortError> {
+        self.call(async |issues| issues.criteria(stories).await)
             .await
     }
 

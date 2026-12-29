@@ -29,6 +29,12 @@ pub(super) enum Rest {
     Unknown,
 }
 
+/// The same in a form that is still open.
+const GONE_POST: &str = "This isn't here any more. Jira has it, or it was thrown away. Look at \
+                         the story, and close this with Esc.";
+const GONE_STORY: &str = "This isn't here any more. Jira has it, or it was thrown away. Look at \
+                          the board, and close this with Esc.";
+
 impl Rest {
     /// Whether the engine has to save it, or to say what became of it. A draft
     /// that is gone would come back.
@@ -85,6 +91,28 @@ impl App {
             Some(edit) if edit.stage == EditStage::Saving => Rest::OnItsWay,
             Some(edit) if edit.is_on_disk => Rest::OnDisk,
             Some(_) => Rest::InMemory,
+        }
+    }
+
+    /// Whether the last snapshot has the texts of the open forms: of a comment, and of a
+    /// new story.
+    pub(super) fn are_open_texts_there(&mut self) -> [bool; 2] {
+        let is_there = |rest| matches!(rest, Rest::OnDisk | Rest::InMemory | Rest::OnItsWay);
+        [self.rest_of_open_post(), self.rest_of_open_story()].map(is_there)
+    }
+
+    /// After a lost answer, cruisectl can find in Jira what is still open in a form. That
+    /// doesn't close it, since the user may be typing.
+    pub(super) fn tell_gone(&mut self, were_there: [bool; 2]) {
+        let is_gone = |rest| matches!(rest, Rest::Gone | Rest::InJira);
+        let [post, story] = were_there;
+        if post && is_gone(self.rest_of_open_post()) {
+            let text = self.says(GONE_POST);
+            self.tell_saved_post(&text);
+        }
+        if story && is_gone(self.rest_of_open_story()) {
+            let text = self.says(GONE_STORY);
+            self.tell_saved_story(&text);
         }
     }
 

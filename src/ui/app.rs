@@ -21,6 +21,7 @@ mod going_on;
 mod header;
 pub(in crate::ui) mod hints;
 mod ideas;
+mod issues;
 mod kept;
 mod kept_panes;
 mod keys;
@@ -30,7 +31,10 @@ mod mouse;
 mod muting;
 mod names;
 mod new_story;
+mod news;
+mod next_need;
 mod next_step;
+mod noticed;
 mod on_screen;
 mod pane_frame;
 mod pane_input;
@@ -49,8 +53,10 @@ mod ready;
 mod ready_many;
 mod reports;
 mod repos;
+mod review_hints;
 mod right_click;
 mod shown;
+mod slides;
 mod split;
 mod split_frame;
 mod split_hints;
@@ -60,6 +66,7 @@ mod sprints;
 mod start_agent;
 mod stopping;
 mod subject;
+mod telling;
 mod terminals;
 mod together;
 mod typed;
@@ -67,15 +74,15 @@ mod undoing;
 mod unheard;
 mod way;
 mod ways_out;
+mod why;
 mod works;
 
 pub(super) use choices::list::List;
 pub(super) use hints::{Hint, place};
 pub use panes::Outer;
 pub(super) use posts::{unsent_heading, unsent_stage};
-pub(super) use questions::{AROUND, draw_box};
 
-pub use super::saving::{NewFile, SavedFile};
+pub use super::saving::{FileAbout, NewFile, SavedFile, SavedGaps, SlidesFormat, SlidesInFile};
 
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
@@ -103,7 +110,6 @@ use dialogs::{Dialog, Sent};
 use engine::{Engine, RestartOffer, WorksNews};
 use messages::Messages;
 use mouse::Click;
-use names::Names;
 use panes::Panes;
 use split_frame::Part;
 use subject::Seen;
@@ -114,6 +120,8 @@ pub enum Effect {
     Send(ToEngine),
     /// Close the UI. The engine keeps running.
     Quit,
+    /// Close the UI like [`Effect::Quit`], and then open the setup.
+    SetUp,
     /// Start the engine, after stopping it if it still runs, and connect again.
     /// The end of the old connection is not worth an [`App::on_disconnect`],
     /// but tell [`App::on_failed_restart`] if it does not work, or
@@ -139,6 +147,23 @@ pub enum Effect {
     /// Keep this arrangement of panes for the next time, see
     /// [`App::with_kept_panes`]. Only the last one counts.
     KeepPanes(String),
+}
+
+/// Why the user closes the UI.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Leaving {
+    ForGood,
+    /// The setup needs the terminal for itself.
+    ForSetup,
+}
+
+impl Leaving {
+    fn effect(self) -> Effect {
+        match self {
+            Self::ForGood => Effect::Quit,
+            Self::ForSetup => Effect::SetUp,
+        }
+    }
 }
 
 impl Effect {
@@ -201,9 +226,8 @@ pub struct App {
     detail: Option<Detail>,
     /// What the screen of the agents shows: terminals and stories side by side.
     panes: Panes,
-    names: Names,
-    /// The stories whose links led to the open one, oldest first.
-    way: Vec<Detail>,
+    /// Where `Esc` leads.
+    way: way::WayBack,
     /// Whether the detail view closed by itself and nobody has seen it yet.
     fell_back: Cell<bool>,
     snapshot: Option<Snapshot>,
@@ -319,8 +343,7 @@ impl App {
             open: 0,
             detail: None,
             panes,
-            names: Names::default(),
-            way: Vec::new(),
+            way: way::WayBack::default(),
             fell_back: Cell::new(false),
             snapshot: None,
             warnings: Vec::new(),
@@ -452,6 +475,7 @@ impl App {
             // The connection keeps the order, so the last one is the newest.
             // Revisions cannot tell, as they may start again with the engine.
             ToUi::Snapshot(mut snapshot) => {
+                let were_there = self.are_open_texts_there();
                 snapshot.problems.extend(self.warnings.iter().cloned());
                 let before = self.snapshot.as_ref();
                 let was_muted = before.map(Snapshot::is_muted);
@@ -462,7 +486,7 @@ impl App {
                 }
                 self.follow_report_owner(snapshot.github_me.as_ref());
                 let snapshot = among_others(*snapshot);
-                self.names.follow(&snapshot);
+                self.panes.names.follow(&snapshot);
                 self.snapshot = Some(snapshot);
                 self.settle_report();
                 self.snapshots += 1;
@@ -476,16 +500,20 @@ impl App {
                 self.tell_elsewhere();
                 self.follow_stories();
                 self.tell_unsent();
+                self.follow_sent_hours();
+                self.tell_gone(were_there);
                 self.tell_works();
                 self.offer_when_idle();
-                self.leave_missing_panes();
-                self.follow_notes();
+                self.panes.leave_missing_panes(&mut self.messages);
+                self.panes.follow_notes(self.snapshot.as_ref());
                 self.follow_story_held();
                 self.follow_session_held();
                 self.close_old_stops();
                 self.follow_names();
                 self.follow_deeds();
                 self.follow_all_actions();
+                self.follow_news();
+                self.follow_why();
             }
             ToUi::Synced(ages) => {
                 if let Some(snapshot) = &mut self.snapshot {
@@ -521,6 +549,11 @@ impl App {
             ToUi::Draft { ask, answer } => self.on_draft(ask, &answer),
             ToUi::Look { ask, answer, .. } => self.on_look(ask, answer),
             ToUi::File { ask, answer } => self.on_file(ask, answer),
+            ToUi::News {
+                text,
+                account,
+                cause,
+            } => self.on_news(&text, account.as_deref(), cause),
             ToUi::Bye => self.on_goodbye(),
             message => self.on_session(message),
         }
@@ -540,7 +573,10 @@ impl App {
 
     fn close_detail(&mut self, why: &str) {
         self.messages.inform(why);
+        let seen = self.need_round().map(|round| round.seen.clone());
         self.leave_stories();
+        // Only the user ends the way through what needs them.
+        self.way.seen_needs = seen.unwrap_or_default();
         self.fell_back.set(true);
         self.prompt.take_if(|prompt| prompt.kind == Kind::Filter);
     }
@@ -582,7 +618,7 @@ impl App {
     fn note_text(&self, note: Note) -> String {
         match (note, self.engine) {
             (Note::HowToQuit, _) => HOW_TO_QUIT.into(),
-            (Note::QuitAgain, _) => "Type :q again to quit: a text is on its way.".into(),
+            (Note::QuitAgain, _) => "Type :q again to quit: something would be lost.".into(),
             (Note::NoEngine, Engine::Starting) => "The engine isn't ready yet.".into(),
             (Note::NoEngine, Engine::Late) => self.late(""),
             (Note::NoEngine, Engine::OtherVersion) => self.other_version(),

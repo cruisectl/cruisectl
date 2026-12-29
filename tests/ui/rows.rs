@@ -395,11 +395,14 @@ fn a_chosen_row_that_is_selected_has_both_signs() {
 /// There is one arrow, and it is where the keys go.
 #[test]
 fn behind_a_form_or_a_question_no_row_has_an_arrow() {
+    let is_behind = |line: &String| !line.starts_with('━');
     for (command, keys) in [(":work", "w"), (":backlog", "w"), (":agents", "x")] {
         let mut ui = open(command, full());
         ui.keys(keys);
         let row = |line: &String| line.starts_with(" ❯");
-        assert!(!ui.lines().iter().any(row), "{}", ui.text());
+        let lines = ui.lines();
+        let behind = lines.iter().take_while(|line| is_behind(line));
+        assert!(!behind.into_iter().any(row), "{}", ui.text());
     }
 }
 
@@ -414,7 +417,7 @@ fn only_the_pane_with_the_focus_has_an_arrow() {
             let half = |from| line.chars().skip(from).take(80).collect::<String>();
             [half(0), half(80)]
         });
-        let halves: Vec<_> = halves.collect();
+        let halves: Vec<_> = halves.take_while(|x| !x[0].starts_with('━')).collect();
         [0, 1].map(|side| halves.iter().filter(|x| x[side].contains('❯')).count())
     };
     let first = rows(&split);
@@ -462,10 +465,11 @@ fn names_begin_in_the_sixth_column_of_all_lists() {
 /// The part of a window of 40 columns and 12 rows that a list gets.
 #[test]
 fn rows_stay_readable_in_a_very_small_window() {
-    // The report has no rows before the engine has answered.
+    // The report and the slides have no rows before the engine has answered.
+    let others = [ScreenId::Board, ScreenId::Report, ScreenId::Slides];
     let lists = screens::all()
         .into_iter()
-        .filter(|page| !matches!(page.id, ScreenId::Board | ScreenId::Report));
+        .filter(|page| !others.contains(&page.id));
     for page in lists {
         let (shown, _) = areas::draw(&page, &full(), (38, 8));
         let name = page.name.to_lowercase().replace(' ', "_");

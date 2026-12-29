@@ -305,3 +305,59 @@ fn a_file_of_the_change_is_named_without_a_line_that_nobody_found() {
         assert!(told.text.contains(expected), "{found:?}: {}", told.text);
     }
 }
+
+/// The words of such a part may only name it, and what is wrong comes first.
+#[test]
+fn what_the_story_does_not_need_is_called_that() {
+    let export = AiFinding {
+        about: About::NotNeeded,
+        words: words("An export of all payments"),
+        weight: Weight::Low,
+        ..finding(FindingState::Open, None)
+    };
+    let wrong = finding(FindingState::Open, None);
+    let answer = answer(vec![export, wrong]);
+
+    let said = said(&answer);
+    let line = "* `An export of all payments` (`src/pay.rs`, line 3). The reviewer says that the \
+        story doesn't need this. Open.\n";
+    let at = said.find(line).expect("the part");
+    assert!(
+        said.find("gets into the log").expect("the mistake") < at,
+        "{said}"
+    );
+
+    let places = reviewed(&answer, Shown::Places, &|text| text.to_string());
+    let line =
+        "* `src/pay.rs`, line 3. The reviewer says that the story doesn't need this. Open.\n";
+    assert!(places.text.contains(line), "{}", places.text);
+    assert_eq!(places.text.matches("doesn't need").count(), 1);
+}
+
+/// A short one, whose first line has signs of Markdown in it. A reader still sees it.
+fn key(name: &str) -> String {
+    let dashes = "-----";
+    let lines = "a1B2".repeat(16);
+    format!("{dashes}BEGIN {name}{dashes} {lines} {dashes}END {name}{dashes}")
+}
+
+#[test]
+fn words_with_a_private_key_are_left_out() {
+    for name in [
+        "**PRIVATE KEY**",
+        "PRIVATE&#32;KEY",
+        "`PRIVATE` KEY",
+        "PRIVATE KEY",
+    ] {
+        let mut one = finding(rejected(Reply::No), None);
+        one.words = words(&format!("It logs {}", key(name)));
+        let mut answer = answer(vec![one]);
+        answer.checked = vec![words(&key(name)), words("The form")];
+
+        let told = said(&answer);
+
+        assert!(!told.contains("a1B2a1B2"), "{told}");
+        assert!(told.contains("* `The form`"), "{told}");
+        assert!(told.contains("It is a test number"), "{told}");
+    }
+}

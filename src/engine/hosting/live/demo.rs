@@ -66,6 +66,7 @@ impl Engine {
             branch: branch(&name),
             name,
             agents: vec![claude.clone()],
+            passed_over: None,
             has_tests: false,
             asks_copilot: false,
             prepare: Preparing::default(),

@@ -15,8 +15,8 @@ use crate::domain::{
 use crate::engine::Engine;
 use crate::engine::hosting::Host;
 use crate::engine::hosting::requests::{
-    agent_of, branch_of, folders_of, is_for, is_missing, may_work, missing_for, model_of, repo_for,
-    repos_of,
+    agent_of, branch_of, folders_of, is_for, is_missing, may_work, missing_for, model_of,
+    named_agent, repo_for, repos_of,
 };
 use crate::engine::hosting::reviewer::review_after;
 use crate::engine::text::missing;
@@ -50,6 +50,7 @@ impl Engine {
         account: Option<&JiraAccount>,
         key: &StoryKey,
     ) -> Result<Offer, String> {
+        self.starts_agents()?;
         let story = self.story_on_board(account, key)?;
         let (config, _) = host.settings.read(false).await?;
         let found = repos(&config, &story);
@@ -73,11 +74,11 @@ impl Engine {
             });
         }
         let limits = config.of_loop;
-        let by_itself = host.closed.is_none().then_some(ByItself {
+        let by_itself = ByItself {
             hours: limits.hours,
             dollars: limits.dollars,
-        });
-        self.offer_in(account, key, repos, by_itself).await
+        };
+        self.offer_in(account, key, repos, Some(by_itself)).await
     }
 
     /// With the story as Jira has it now.
@@ -227,6 +228,7 @@ fn offer_of_missing(config: &Config, name: &str, story: &StoryKey) -> Option<Age
         name: name.into(),
         branch: Err(why),
         agents,
+        passed_over: None,
         has_tests: true,
         asks_copilot: copilot_effort(config, name).is_some(),
         prepare: Preparing::default(),
@@ -243,9 +245,15 @@ fn offer_of_repo(config: &Config, repo: &RepoConfig, name: &str, branch: Branch)
             agent.by_itself = agent.by_itself.clone().and(Err(why.clone()));
         }
     }
+    // Without a branch no agent can start, and the form says why.
+    let passed_over = match &branch.name {
+        Ok(_) => passed_over(config, name, &agents),
+        Err(_) => None,
+    };
     AgentRepo {
         name: name.into(),
         branch: branch.name,
+        passed_over,
         agents,
         has_tests: repo.test.is_some(),
         asks_copilot: copilot_effort(config, name).is_some(),
@@ -253,6 +261,24 @@ fn offer_of_repo(config: &Config, repo: &RepoConfig, name: &str, branch: Branch)
         has_servers: !repo.network.hosts.is_empty(),
         idea: None,
     }
+}
+
+/// Why the first of these agents isn't the one that the settings name. If it can't start either,
+/// the reason for that is enough.
+fn passed_over(config: &Config, name: &str, agents: &[AgentKind]) -> Option<String> {
+    let first = agents.first().filter(|agent| agent.why_not.is_none())?;
+    let named = match named_agent(config, name) {
+        Ok(named) => named?,
+        Err(why) => return Some(why),
+    };
+    let mut others = agents.iter().filter(|agent| agent.id != first.id);
+    let named = others.find(|agent| agent.id == named)?;
+    let why = named.why_not.as_deref()?;
+    Some(format!(
+        "Your settings name {} for {}, but it can't start there. {why}",
+        named.name,
+        clean(name)
+    ))
 }
 
 /// An agent that works by itself pushes its branch, and everybody can read the name then.
@@ -276,7 +302,8 @@ pub(super) fn agent_now(config: &Config, repo: &str, id: &str) -> Option<AgentKi
     agents.find(|agent| agent.id == id)
 }
 
-/// All that a folder of the repo names, the ones that can start first.
+/// All that a folder of the repo allows. Those that can start come first, and among them the one
+/// that the settings name for the work.
 fn agents(config: &Config, repo: &RepoConfig, name: &str) -> Vec<AgentKind> {
     let mut ids: Vec<&str> = Vec::new();
     for entry in folders_of(config, name).iter().flat_map(|(_, all)| *all) {
@@ -300,7 +327,8 @@ fn agents(config: &Config, repo: &RepoConfig, name: &str) -> Vec<AgentKind> {
         }
     };
     let mut kinds: Vec<_> = ids.into_iter().map(kind).collect();
-    kinds.sort_by_key(|kind| kind.why_not.is_some());
+    let named = named_agent(config, name).ok().flatten();
+    kinds.sort_by_key(|kind| (kind.why_not.is_some(), Some(&*kind.id) != named));
     kinds
 }
 

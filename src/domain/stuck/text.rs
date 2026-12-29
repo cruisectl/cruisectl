@@ -11,6 +11,8 @@ use crate::domain::{How, MergeBlock, Need, RunState, Wants};
 /// So many characters of a name of a person, a program or a project.
 const LONGEST_NAME: usize = 40;
 
+const OWN_REVIEW: &str = "Your review is missing";
+
 impl StuckBy {
     /// Without the time, which only the UI can tell in the time zone of the user.
     pub fn short(&self) -> String {
@@ -53,6 +55,20 @@ impl StuckBy {
         }
     }
 
+    /// The same with a capital. The names of agents and people stay as they are.
+    fn headline(&self) -> String {
+        let short = self.short();
+        if matches!(
+            self,
+            Self::Agent { name: Some(_), .. } | Self::ChangesWanted(_)
+        ) {
+            return short;
+        }
+        let mut rest = short.chars();
+        let first = rest.next().into_iter().flat_map(char::to_uppercase);
+        first.chain(rest.clone()).collect()
+    }
+
     /// What it is, as a sentence without its end.
     fn sentence(&self) -> String {
         if let Self::Merge(block) = self {
@@ -61,21 +77,7 @@ impl StuckBy {
             let end = text.find(". ").unwrap_or(text.len());
             return text[..end].into();
         }
-        let short = self.short();
-        // The names of agents and people stay as they are.
-        if matches!(
-            self,
-            Self::Agent { name: Some(_), .. } | Self::ChangesWanted(_)
-        ) {
-            return short;
-        }
-        let mut rest = short.chars();
-        let first: String = rest
-            .next()
-            .into_iter()
-            .flat_map(char::to_uppercase)
-            .collect();
-        first + rest.as_str()
+        self.headline()
     }
 
     /// What the user can do about it if it is their turn.
@@ -104,9 +106,31 @@ impl StuckBy {
     }
 }
 
+impl StuckReason {
+    fn is_own_review(&self) -> bool {
+        matches!(
+            (&self.why, &self.turn),
+            (StuckBy::ReviewOf(_), StuckTurn::You)
+        )
+    }
+
+    /// What it is, for a row.
+    pub fn headline(&self) -> String {
+        if self.is_own_review() {
+            OWN_REVIEW.into()
+        } else {
+            self.why.headline()
+        }
+    }
+}
+
 impl fmt::Display for StuckReason {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let what = self.why.sentence();
+        let what = if self.is_own_review() {
+            OWN_REVIEW.into()
+        } else {
+            self.why.sentence()
+        };
         let is_review = matches!(self.why, StuckBy::ReviewOf(_));
         let next = match &self.turn {
             StuckTurn::You => match &self.why {
@@ -146,7 +170,11 @@ impl StuckAgent {
             Self::Ended(How::Stopped) => "was stopped by you",
             Self::Ended(How::EngineStopped | How::EngineLost) => "ended with cruisectl",
             Self::Stopped(kind) => stopped(*kind),
-            Self::Trouble(why) => return format!("{agent} can't go on: {}", quoted(why)),
+            Self::Trouble(why) => {
+                // The sentence around it has its own end.
+                let why = quoted(why.trim_end().trim_end_matches('.'));
+                return format!("{agent} can't go on: {why}");
+            }
             Self::IsClean => "is done, and its work can go to the team",
             Self::WaitsToBegin(None | Some(0)) => "waits to begin",
             Self::WaitsToBegin(Some(1)) => "waits to begin after 1 other story",
@@ -197,6 +225,7 @@ fn stopped(kind: StopKind) -> &'static str {
         StopKind::Unclear => "stopped, because something is unclear",
         StopKind::WeakenedChecks => "asks about weakened checks",
         StopKind::Disputed => "has a point that only you can settle",
+        StopKind::NotesRefused => "asks what to do about your notes",
         StopKind::Limit => "has reached its limit",
         StopKind::UsageLimit => "stopped at its usage limit",
         StopKind::PriceUnknown => "stopped, because nobody knows what it cost",
@@ -274,6 +303,18 @@ impl fmt::Display for StuckUnread {
             ),
             Self::Cut => f.write_str(
                 "Some data is too large to show, so a reason can be missing. Look on GitHub.",
+            ),
+            Self::NoGitHub(advice) => {
+                let advice = clean(advice);
+                let next = match advice.trim() {
+                    "" => "Connect it first.",
+                    advice => advice,
+                };
+                let missing = "GitHub isn't connected, so pull requests can be missing.";
+                write!(f, "{missing} {next}")
+            }
+            Self::Engine => f.write_str(
+                "The engine isn't connected, so this can be old. Wait for it, or restart it.",
             ),
         }
     }

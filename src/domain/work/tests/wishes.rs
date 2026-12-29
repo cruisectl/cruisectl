@@ -10,7 +10,7 @@ impl Life {
     fn awkward_wish(&self) -> Option<Wish> {
         let is_open = self.work.step.is_some();
         match self.work.hold {
-            Some(Hold::TakenOver) => Some(Wish::HandBack(self.world.folder.clone())),
+            Some(Hold::TakenOver) => Some(Wish::HandBack(self.world.given_back())),
             // The step may have ended well, but this came after it.
             Some(Hold::Paused) if is_open => Some(Wish::SendBack(format!("Wish {}", self.orders))),
             // An agent that was cut short has begun an order.
@@ -27,7 +27,9 @@ impl Life {
             _ => vec![WeakId("other".into())],
         };
         let point = match (&self.work.hold, &self.work.rejected[..]) {
-            (Some(Hold::Needs(Need::Disputed(open))), _) => open[0].clone(),
+            (Some(Hold::Needs(Need::Disputed(open) | Need::NotesRefused(open))), _) => {
+                open[0].clone()
+            }
             (_, [first, ..]) => first.point.clone(),
             _ => Open::Finding(FindingId("other".into())),
         };
@@ -50,7 +52,7 @@ impl Life {
             Wish::Go,
             Wish::CheckAgain,
             Wish::TakeOver,
-            Wish::HandBack(self.world.folder.clone()),
+            Wish::HandBack(self.world.given_back()),
             Wish::Accept(ids),
             Wish::Undo,
             Wish::AskCopilot,

@@ -208,7 +208,7 @@ fn a_long_line_of_others_has_the_bar_on_each_row() {
         .filter(|x| x.contains("nothing") || x.contains("word"))
         .collect();
     assert!(rows.len() > 1, "{shown}");
-    assert!(rows.iter().all(|row| row.contains("│ │ ")), "{shown}");
+    assert!(rows.iter().all(|row| row.starts_with("   │ ")), "{shown}");
 }
 
 fn off_the_board() -> Snapshot {

@@ -690,7 +690,9 @@ async fn left_behind(folders: &WorkFolders, folder: &WorkFolder, git: &AgentGit)
     let old = folders.old_agents().await.ok();
     let is_here = |old: &&Trashed| old.branch == folder.branch();
     // The newest comes first.
-    let old = old.as_ref().and_then(|old| old.iter().find(is_here));
+    let old = old
+        .as_ref()
+        .and_then(|old| old.entries.iter().find(is_here));
     let place = old.map_or_else(String::new, |old| {
         format!(" cruisectl keeps them in {}.", old.path.display())
     });

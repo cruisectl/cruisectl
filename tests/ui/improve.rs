@@ -82,6 +82,7 @@ fn nothing_goes_to_an_ai_before_a_yes() {
         program: "claude".into(),
         provider: None,
         services: Vec::new(),
+        secrets: vec!["0a1b".into()],
     };
     let consent = || StoryAnswer::NeedsAiConsent {
         question: "May Claude Code rewrite stories of PAY?".into(),
@@ -271,7 +272,7 @@ fn drawn(lines: &str) -> String {
 #[test]
 fn no_part_of_an_added_line_looks_like_a_removed_one() {
     let text = drawn(
-        "┃ + Shops wait a minute at most for a new webhook tries - [ ] Refunds need a second person",
+        "┃ + Shops wait a minute at most for a new webhook tries and then a bit more - [ ] Refunds need a second person",
     );
     assert!(!text.contains("┃ - "), "{text}");
     assert!(text.contains("┃ + - [ ] Refunds"), "{text}");

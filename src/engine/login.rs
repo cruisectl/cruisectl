@@ -16,10 +16,10 @@ use super::order::Orders;
 use super::recent::Recent;
 use super::state::State;
 use super::sync::Feed;
-use super::text::{ACCOUNT_CHANGED, ACCOUNT_CHANGED_MEANWHILE};
+use super::text::{ACCOUNT_CHANGED, ACCOUNT_CHANGED_MEANWHILE, service_of};
 use super::wish::Unsent;
 use crate::cli::Service;
-use crate::domain::{JiraAccount, LogEntry, Story};
+use crate::domain::{JiraAccount, LogEntry, Story, StoryService};
 use crate::ports::{AccountNow, Fetched, Jira, PortError};
 use crate::protocol::ActionOutcome;
 use crate::store::Copies;
@@ -34,12 +34,19 @@ pub struct Whose {
     pub left_for_good: bool,
     /// The repos of [`crate::ports::Current`] at the last look.
     pub repos: Option<Vec<String>>,
+    /// From where the stories came at the last look.
+    service: StoryService,
     /// How the changes ended that ran when the account changed, until their
     /// callers ask.
     ended: HashMap<u64, ActionOutcome>,
 }
 
 impl State {
+    /// The service that has the stories.
+    pub fn service(&self) -> StoryService {
+        self.whose.service
+    }
+
     /// Whether the data belongs to someone else. Who can't be told is nobody
     /// else: a typing mistake in the settings must not empty the board.
     pub fn is_foreign(&self, now: &AccountNow) -> bool {
@@ -62,6 +69,18 @@ impl State {
     /// only the settings can have said that it's another one.
     pub fn has_left_for(&self, now: &AccountNow) -> bool {
         self.whose.account.is_some() && matches!(now, AccountNow::Unnamed { .. })
+    }
+
+    /// Remembers which service has the stories. Before anybody is logged in, the settings
+    /// say it.
+    pub fn note_service(&mut self, now: &AccountNow) {
+        self.whose.service = match now {
+            AccountNow::Known(account) => StoryService::of(Some(account)),
+            AccountNow::Unnamed { board, .. } => board.service(),
+            AccountNow::Unknown | AccountNow::Nobody => {
+                StoryService::of(self.whose.account.as_ref())
+            }
+        };
     }
 
     /// Takes the stories of all other repos from the board, if the settings name others than
@@ -105,7 +124,7 @@ impl State {
     pub fn change_account(&mut self, now: Option<JiraAccount>, for_good: bool) {
         self.end_changes();
         self.empty_board();
-        self.empty_hints();
+        self.empty_said();
         self.questions.clear();
         self.settled.clear();
         self.orders = Orders::default();
@@ -126,8 +145,8 @@ impl State {
     fn end_changes(&mut self) {
         let waiting = mem::take(&mut self.wishes);
         let why = Unsent {
-            change: |_| ACCOUNT_CHANGED.into(),
-            undo: |_| ACCOUNT_CHANGED.into(),
+            change: |keys| service_of(keys).says(ACCOUNT_CHANGED),
+            undo: |keys| service_of(keys).says(ACCOUNT_CHANGED),
         };
         self.end_unsent(waiting, why);
         for change in mem::take(&mut self.changes) {
@@ -136,8 +155,9 @@ impl State {
             } else {
                 ACCOUNT_CHANGED_MEANWHILE
             };
-            self.log_end(change.id, &change.label, why);
-            let outcome = ActionOutcome::Failed(why.into());
+            let why = service_of(&change.keys).says(why);
+            self.log_end(change.id, &change.label, &why);
+            let outcome = ActionOutcome::Failed(why);
             self.whose.ended.insert(change.id, outcome);
         }
     }
@@ -170,6 +190,7 @@ impl Engine {
             let for_good = state.has_left_for(&now.account);
             self.start_over(state, now.account.known(), for_good);
         }
+        state.note_service(&now.account);
         if !state.stop.is_on && state.keep_repos(now.repos) {
             self.publish(state);
         }

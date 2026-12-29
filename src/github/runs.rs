@@ -20,7 +20,7 @@ use crate::domain::{Job, Run, RunState};
 use crate::ports::RunId;
 
 /// How many of the newest runs to read.
-const NEWEST: &str = "20";
+const NEWEST: &str = "50";
 /// How many of those that wait for approval, however old they are.
 const WAITING: &str = "50";
 const PER_PAGE: &str = "100";

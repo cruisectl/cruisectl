@@ -110,6 +110,9 @@ async fn another_agent_reads_the_checks_before_the_story_is_built() {
     ]);
     assert_eq!(judge.data["checks"], checks);
     assert_eq!(judge.data["story"]["criteria"], json!([VISA, AMEX]));
+    // Else it can object to every test of something new.
+    let nothing_yet = "Nothing of the story is built yet";
+    assert!(judge.instructions.contains(nothing_yet));
     let plan = judge.data["plan"].as_str().expect("the plan");
     assert!(plan.contains("Add a form"), "{plan}");
     assert_eq!(
@@ -125,6 +128,32 @@ async fn another_agent_reads_the_checks_before_the_story_is_built() {
     ]);
     assert_eq!(build.data["agreed"], agreed);
     assert!(build.instructions.contains("- `agreed`: "));
+}
+
+/// Both only settle the checks, and the agents before and after them are asked about the rest.
+#[tokio::test(start_paused = true)]
+async fn nothing_is_missing_if_these_two_tell_nothing_of_the_rest_of_the_repo() {
+    let answers = replies(&json!([changes(2, "The receipt")]));
+    let turns = [plans(), answers, Turn::builds("+form")];
+    let (stage, team, id) = office_with([judges(&[None, Some("Too short.")])], turns).await;
+    stage.until_phase(id, Phase::Doing(Step::AskCopilot)).await;
+
+    for job in [&team.judge_jobs()[0], &team.jobs()[1]] {
+        assert!(!job.instructions.contains("`noticed`"));
+    }
+    let lines = stage.steps(id).into_iter();
+    let settling: Vec<Uuid> = lines
+        .filter_map(|line| match line.part {
+            StepPart::Began(record) if matches!(record.step, Step::Agree | Step::Reply) => {
+                Some(record.id)
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(settling.len(), 2);
+    let (_, gaps) = stage.noticed();
+    let gaps: Vec<Uuid> = gaps.iter().map(|gap| gap.from.step).collect();
+    assert!(settling.iter().all(|step| !gaps.contains(step)), "{gaps:?}");
 }
 
 /// The text of a story comes from others, and so do the words of agents.
@@ -248,6 +277,23 @@ async fn a_reader_without_a_good_answer_is_asked_once_more_and_then_the_user() {
         assert_eq!(team.judge_jobs().len(), 2, "{bad}");
         assert_eq!(list(&stage, id)[0].1, State::NotRead(way("The form")));
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_the_reader_said_counts_if_it_leaves_one_out_twice() {
+    let turn = || judges(&[None]);
+    let (stage, team, id) = office_with([turn(), turn()], [plans()]).await;
+    let hold = stage.until_held(id).await;
+
+    assert!(matches!(hold, Hold::Needs(Need::ChecksOpen(_))), "{hold:?}");
+    assert_eq!(team.judge_jobs().len(), 2);
+    assert_eq!(
+        list(&stage, id),
+        [
+            (VISA.into(), State::Settled(way("The form"))),
+            (AMEX.into(), State::NotRead(way("The list"))),
+        ]
+    );
 }
 
 #[tokio::test(start_paused = true)]

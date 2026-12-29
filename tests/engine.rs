@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 use std::process::Output;
 use std::time::Instant;
 
+use cruisectl::domain::put_aside::{AsideId, AsideKind};
 use cruisectl::domain::work::{HandOver, WorkRequest};
 use cruisectl::domain::{Action, Preparing, Reviewer, Snapshot, StoryKey};
 use cruisectl::engine::lifecycle::{EngineError, run_engine};
@@ -441,7 +442,7 @@ async fn a_login_that_a_step_has_left_is_settled_at_the_start() {
 }
 
 #[tokio::test]
-async fn no_story_can_be_handed_over_yet() {
+async fn a_story_is_handed_over_only_in_a_repo_of_the_settings() {
     let world = World::new(&Profile::default());
     let mut client = world.connect().await;
     let request = WorkRequest::Start(Box::new(HandOver {
@@ -472,6 +473,39 @@ async fn no_story_can_be_handed_over_yet() {
         ToUi::Outcome { id: 1, outcome } => Some(outcome),
         _ => None,
     });
-    let why = "cruisectl can't hand a story to an agent yet.";
+    let why = "Your settings have no repo shop/pay. Add it with the agents that may see its code.";
     assert_eq!(outcome.await, ActionOutcome::Failed(why.into()));
+}
+
+#[tokio::test]
+async fn something_that_is_not_there_any_more_is_neither_put_back_nor_deleted() {
+    let world = World::new(&Profile::default());
+    let mut client = world.connect().await;
+    let id = AsideId {
+        repo: "shop/pay".into(),
+        kind: AsideKind::WorkFolder,
+        folder: "1767225600000~feat~PAY-1".into(),
+    };
+    client
+        .send(ToEngine::PutBack {
+            ask: 7,
+            id: id.clone(),
+        })
+        .expect("should send");
+
+    let answer = find(&mut client, |message| match message {
+        ToUi::PutBack { ask: 7, answer } => Some(answer),
+        _ => None,
+    });
+    let why = "It isn't there any more, so look at the list again.";
+    assert_eq!(answer.await, Err(why.into()));
+    let agreed = None;
+    client
+        .send(ToEngine::DeleteAside { ask: 8, id, agreed })
+        .expect("should send");
+    let answer = find(&mut client, |message| match message {
+        ToUi::DeleteAside { ask: 8, answer } => Some(answer),
+        _ => None,
+    });
+    assert_eq!(answer.await, Err(why.into()));
 }

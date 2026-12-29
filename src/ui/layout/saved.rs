@@ -82,6 +82,9 @@ enum SavedPage {
     Log,
     // No pane shows these, so no saved text has them.
     Report,
+    Slides,
+    Noticed,
+    PutAside,
     Repos,
 }
 
