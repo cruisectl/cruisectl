@@ -24,6 +24,7 @@ use super::kept::{GONE, Rest};
 use super::questions::Question;
 use super::shown::Shown;
 use super::{App, Effect, Engine, Note};
+use crate::domain::noticed::NoticedPart;
 use crate::domain::{JiraAccount, StoryKey, StoryPage, StoryRequest, Subject};
 use crate::protocol::ToEngine;
 use crate::ui::hits::{Hits, Target};
@@ -60,6 +61,8 @@ pub(super) struct Writing {
     /// The versions of the draft that this window knows, the newest last.
     seen: Vec<Uuid>,
     carried: Vec<Carried>,
+    /// What agents noticed that this story is about.
+    noticed: Option<NoticedPart>,
     offer: Option<Offer>,
     /// Whether there is something new to save, and whether there ever was.
     is_dirty: bool,
@@ -154,6 +157,7 @@ impl Writing {
             keeping: None,
             seen: Vec::new(),
             carried: Vec::new(),
+            noticed: None,
             offer: None,
             kept_at: None,
             is_dirty: false,
@@ -211,7 +215,13 @@ impl Writing {
 impl App {
     /// Starts a new story, for the key and for `:new`.
     pub(super) fn write_story(&mut self) -> Vec<Effect> {
-        self.open_form(StoryRequest::Start { sprint: None }, false, "The new story")
+        let noticed = self.noticed_here();
+        let request = if noticed.is_empty() {
+            StoryRequest::Start { sprint: None }
+        } else {
+            StoryRequest::FromNoticed { noticed }
+        };
+        self.open_form(request, false, "The new story")
     }
 
     fn open_form(&mut self, request: StoryRequest, is_typed: bool, name: &str) -> Vec<Effect> {

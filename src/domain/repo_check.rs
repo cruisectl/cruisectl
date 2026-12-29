@@ -4,12 +4,17 @@
 //! could not read is said as that, never as missing or as fine.
 
 mod guide;
+mod page;
 #[cfg(test)]
 mod tests;
 
+use std::borrow::Cow;
 use std::fmt;
 
 use jiff::Timestamp;
+use serde::{Deserialize, Serialize};
+
+pub use self::page::{LastRun, RanPart, RepoPage, RepoRequest, RepoRuns, RunsNow};
 
 use self::guide::{Says, says};
 use super::work::TestsEnd;
@@ -18,12 +23,13 @@ use crate::clean::{clean_start, cut_after};
 
 /// Letters of a reason that somebody else has written.
 const LONGEST_REASON: usize = 300;
+const FOR_GEMINI: &str = "GEMINI.md";
 /// Names or reasons in one sentence.
 const MOST_NAMES: usize = 3;
 /// Whoever has only this lock file installs its packages with [`NPM_CI`].
 const NPM_LOCK: &str = "package-lock.json";
-const NPM_CI: RepoWay = RepoWay::Setting("setup = \"npm ci\"");
-const NPM_TEST: RepoWay = RepoWay::Setting("test = \"npm test\"");
+const NPM_CI: RepoWay = RepoWay::Setting(Cow::Borrowed("setup = \"npm ci\""));
+const NPM_TEST: RepoWay = RepoWay::Setting(Cow::Borrowed("test = \"npm test\""));
 
 /// What is known about a repo. An `Err` says in a sentence why something isn't known.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -38,7 +44,16 @@ pub struct RepoFacts {
     pub lock_files: Result<Vec<String>, String>,
     pub rules: Result<BranchRules, String>,
     /// The last run of the tests on the main branch. `None` if there was none.
-    pub main_run: Result<Option<MainRun>, String>,
+    pub main_run: Result<Option<MainRun>, UnsureRun>,
+}
+
+/// Why the last run doesn't say how the main branch is, in a sentence.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum UnsureRun {
+    /// It can't be read any more.
+    Lost(String),
+    /// The main branch can have changed since. Another run doesn't tell that either.
+    MaybeOld(String),
 }
 
 /// Which commands the settings name for a repo.
@@ -48,11 +63,13 @@ pub struct RepoCommands {
     pub has_test: bool,
 }
 
-/// The files that tell an agent how to work in a repo: `AGENTS.md` and `CLAUDE.md`.
+/// The files that tell an agent how to work in a repo.
 #[derive(Clone, Default, PartialEq, Eq)]
 pub struct RepoGuides {
-    /// The text of each.
+    /// The text of `AGENTS.md` and `CLAUDE.md`.
     pub texts: Vec<String>,
+    /// That of `GEMINI.md`, which not every agent reads.
+    pub for_gemini: Option<String>,
     /// Those that are there but can't be read.
     pub left_out: Vec<UnreadGuide>,
 }
@@ -107,18 +124,18 @@ pub struct MainRunPart {
 }
 
 /// One thing that a repo should have.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RepoPoint {
     pub what: RepoNeed,
     pub state: RepoPointState,
     /// Why it matters.
-    pub why: &'static str,
+    pub why: Cow<'static, str>,
     /// What to do next, in one step. `None` if nothing is to do.
     pub help: Option<String>,
     pub way: Option<RepoWay>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RepoNeed {
     Sandbox,
     Guide,
@@ -129,7 +146,7 @@ pub enum RepoNeed {
     Protection,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RepoPointState {
     Fine,
     Gap,
@@ -142,13 +159,13 @@ pub enum RepoPointState {
 }
 
 /// What the UI can offer for it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RepoWay {
     /// An example of a line for the settings of the repo.
-    Setting(&'static str),
+    Setting(Cow<'static, str>),
     /// A file that is missing in the repo, or is there and says nothing. Never overwrite one
     /// unseen.
-    NewFile(&'static str),
+    NewFile(Cow<'static, str>),
     /// The page on GitHub with the rules for branches.
     RulesPage,
     RunTests,
@@ -184,7 +201,7 @@ fn point(what: RepoNeed, why: &'static str, finding: Finding) -> RepoPoint {
     RepoPoint {
         what,
         state,
-        why,
+        why: why.into(),
         help,
         way,
     }
@@ -271,6 +288,14 @@ fn guide_in(guides: &RepoGuides) -> Finding {
             Says::Nothing => {}
         }
     }
+    let for_gemini = guides.for_gemini.as_deref().map_or(Says::Nothing, says);
+    if other.as_deref() == Some(FOR_GEMINI) {
+        match &for_gemini {
+            Says::Something => return FINE,
+            Says::LookAt(file) => other = Some(file.clone()),
+            Says::Nothing => {}
+        }
+    }
     if !guides.left_out.is_empty() {
         let sentence = |file: &UnreadGuide| format!("{}, since {}", file.name, file.why);
         let all: Vec<String> = guides.left_out.iter().map(sentence).collect();
@@ -290,9 +315,16 @@ fn guide_in(guides: &RepoGuides) -> Finding {
         );
         return (RepoPointState::NotRead(why), None, None);
     }
+    if for_gemini != Says::Nothing {
+        return hint(
+            "This repo has only a `GEMINI.md`, and not every agent reads that. Write an `AGENTS.md` \
+                that says the same.",
+            Some(RepoWay::NewFile("AGENTS.md".into())),
+        );
+    }
     gap(
         "Write a short `AGENTS.md`: how to build, test and format, and what nobody may touch.",
-        Some(RepoWay::NewFile("AGENTS.md")),
+        Some(RepoWay::NewFile("AGENTS.md".into())),
     )
 }
 
@@ -386,7 +418,19 @@ fn main_run(facts: &RepoFacts) -> RepoPoint {
         (Ok(commands), _) if !commands.has_test => {
             not_run("Name a command for the tests first.", None)
         }
-        (Err(why), _) | (Ok(_), Err(why)) => not_read(why),
+        (Err(why), _) => not_read(why),
+        (Ok(_), Err(UnsureRun::Lost(why))) => {
+            let state = RepoPointState::NotRead(reason(why));
+            another_run(state, "Run the tests again.", facts.sandbox.is_ok())
+        }
+        (Ok(_), Err(UnsureRun::MaybeOld(why))) => {
+            let help = "Look again once GitHub answers.";
+            (
+                RepoPointState::NotRead(reason(why)),
+                Some(help.into()),
+                None,
+            )
+        }
         (Ok(_), Ok(None)) if facts.sandbox.is_err() => not_run(
             "Get the sandbox to work first. The tests can only run in it.",
             None,
@@ -411,6 +455,10 @@ fn after_run(run: &MainRun, can_run: bool) -> Finding {
             Some(failed) => failed,
         }
     };
+    another_run(state, help, can_run)
+}
+
+fn another_run(state: RepoPointState, help: &str, can_run: bool) -> Finding {
     if can_run {
         return (state, Some(help.into()), Some(RepoWay::RunTests));
     }
@@ -549,6 +597,7 @@ impl fmt::Debug for RepoGuides {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("RepoGuides")
             .field("texts", &self.texts.len())
+            .field("for_gemini", &self.for_gemini.is_some())
             .field("left_out", &self.left_out)
             .finish()
     }

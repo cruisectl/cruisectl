@@ -117,6 +117,8 @@ pub enum HoursSource {
     Jira,
     /// Entered by the user, and not logged.
     Typed,
+    /// Entered by the user and sent to Jira, whose answer got lost.
+    Unclear,
 }
 
 /// How long an agent ran. This is no time of work.

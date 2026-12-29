@@ -6,6 +6,8 @@ use std::fs::File;
 use std::io::{ErrorKind, Read as _};
 use std::path::{Path, PathBuf};
 
+use uuid::Uuid;
+
 use crate::domain::slides::{AgentsOnSlides, Deck};
 use crate::files::{is_missing, replace, replace_if};
 use crate::pandoc::{Pandoc, PandocError};
@@ -73,6 +75,8 @@ pub enum FileAbout {
     Report {
         /// Whether it lacks what a client needn't see.
         for_client: bool,
+        /// The hours in it that the user has entered.
+        hours: Vec<Uuid>,
     },
     Slides(Box<SlidesInFile>),
 }
@@ -263,7 +267,10 @@ mod tests {
         NewFile {
             path: folder.path().join(name),
             text: "# 2026-12-01\n".into(),
-            about: FileAbout::Report { for_client: false },
+            about: FileAbout::Report {
+                for_client: false,
+                hours: Vec::new(),
+            },
             replaces: false,
         }
     }

@@ -136,9 +136,8 @@ impl Engine {
         match self.find_story(account, &draft).await {
             Ok(None) => {}
             Ok(Some((mark, created))) => {
-                return self
-                    .finish_story(account, &draft, mark, created, true)
-                    .await;
+                // Boxed, since all of it together would be too large for the stack.
+                return Box::pin(self.finish_story(account, &draft, mark, created, true)).await;
             }
             Err(error) => {
                 let why = format!(
@@ -161,8 +160,7 @@ impl Engine {
         match self.try_once(account, &draft).await {
             Try::Made(created) => {
                 let mark = draft.mark;
-                self.finish_story(account, &draft, mark, created, false)
-                    .await
+                Box::pin(self.finish_story(account, &draft, mark, created, false)).await
             }
             Try::Not(why) => self.refused(account, &draft, why).await,
             Try::Unknown => {

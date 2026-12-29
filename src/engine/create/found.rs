@@ -430,6 +430,10 @@ impl State {
                  need, then throw this away."
             )
         });
+        // Once there is a story, its notes are gone.
+        if finished.is_none() {
+            draft.noticed.clone_from(&about.noticed);
+        }
         draft.doubt = finished.map(|one| already(&one.key)).or(edited);
         let entry = Entry {
             made_from: Some(known(left)),

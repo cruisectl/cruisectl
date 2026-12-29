@@ -2,16 +2,20 @@
 
 use crossterm::event::KeyCode;
 use cruisectl::domain::noticed::{
-    Claims, InCommit, Noticed, NoticedGap, NoticedId, NoticedPage, NoticedPutAway, Origin,
+    Claims, InCommit, Noticed, NoticedGap, NoticedId, NoticedPage, NoticedPart, NoticedPutAway,
+    Origin,
 };
 use cruisectl::domain::work::WorkRequest;
-use cruisectl::domain::{BoardId, Content, JiraAccount, Snapshot, Subject};
+use cruisectl::domain::{
+    BoardId, Content, JiraAccount, Snapshot, StoryAnswer, StoryRequest, Subject, UnsavedStage,
+};
 use cruisectl::protocol::{ActionOutcome, ToEngine, ToUi};
 use cruisectl::ui::app::Effect;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
 use super::lists::*;
+use super::new_story_support;
 use super::signs::{in_colors, look_of, on_white};
 use super::support::*;
 
@@ -455,6 +459,19 @@ fn a_story_of_another_site_does_not_open() {
 }
 
 #[test]
+fn a_note_of_a_work_without_a_story_opens_none() {
+    let mut all = step(1, PAY, &json!([one(REFUND, None)]));
+    all[0].from.story = story_key("tidy:3f2a9c0b");
+    let mut ui = showing(page(all));
+    assert!(ui.shows("From tidy:3f2a9c0b in shop/pay"), "{}", ui.text());
+
+    ui.key(KeyCode::Enter);
+
+    let why = "The agent worked on no story here, but on tidy:3f2a9c0b.";
+    assert!(ui.shows(why), "{}", ui.text());
+}
+
+#[test]
 fn the_site_is_only_named_if_it_is_another_one() {
     let mut all = step(1, PAY, &json!([one(REFUND, None)]));
     all[0].from.site = Some("example.atlassian.net".into());
@@ -760,4 +777,200 @@ fn a_right_click_offers_to_put_it_away() {
     let mut ui = showing(page(four()));
     ui.right_click(REFUND);
     assert!(ui.shows("Put away"), "{}", ui.text());
+}
+
+/// The question for the engine, and the notes that the story is made of.
+#[track_caller]
+fn made_of(effects: &[Effect]) -> (u64, Vec<NoticedId>) {
+    match new_story_support::asked(effects) {
+        (ask, StoryRequest::FromNoticed { noticed }) => (ask, noticed),
+        (_, other) => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_group_becomes_a_story() {
+    let mut ui = showing(page(four()));
+    go_to(&mut ui, REFUND);
+    assert!(ui.hints().contains("w Make a story"), "{}", ui.hints());
+
+    let (ask, notes) = made_of(&ui.keys("w"));
+
+    assert_eq!(notes, [id(1), id(2), id(3)]);
+    let filled = new_story_support::page();
+    new_story_support::answer(&mut ui, ask, StoryAnswer::Page(Box::new(filled)));
+    assert!(ui.shows("New story"), "{}", ui.text());
+}
+
+#[test]
+fn of_an_open_group_a_single_one_becomes_a_story() {
+    let mut ui = showing(page(four()));
+    go_to(&mut ui, REFUND);
+    ui.key(KeyCode::Enter);
+    go_to(&mut ui, "Refunds have no test");
+
+    assert_eq!(made_of(&ui.keys("w")).1, [id(3)]);
+}
+
+#[test]
+fn the_mouse_makes_a_story_of_a_note_too() {
+    let mut ui = showing(page(four()));
+    go_to(&mut ui, "The export has no test");
+
+    let effects = ui.click("Make a story");
+
+    assert_eq!(made_of(&effects).1, [id(4)]);
+}
+
+#[test]
+fn where_no_note_is_w_writes_an_ordinary_story() {
+    let gaps = [gap(1, Some(2))];
+    let mut ui = showing(NoticedPage::new(four(), &gaps, Vec::new()));
+    go_to(&mut ui, "2 more notes");
+    assert!(!ui.hints().contains("Make a story"), "{}", ui.hints());
+    ui.keys(" story");
+    assert!(ui.shows("Write a new story"), "{}", ui.text());
+    ui.key(KeyCode::Esc);
+
+    let (_, request) = new_story_support::asked(&ui.keys("w"));
+
+    assert_eq!(request, StoryRequest::Start { sprint: None });
+}
+
+/// The first try had no answer, so the user sends it from its card.
+#[test]
+fn after_a_story_is_created_anyway_the_list_is_read_again() {
+    let mut ui = showing(page(four()));
+    ui.command(":backlog");
+    let stories = [(7, None, UnsavedStage::NotFound)];
+    let data = Snapshot {
+        demo: false,
+        ..new_story_support::unsaved(&stories)
+    };
+    ui.app.on_message(ToUi::Snapshot(Box::new(data)));
+    ui.keys("G");
+    ui.key(KeyCode::Enter);
+    let (ask, _) = new_story_support::asked(&ui.click("Create it anyway"));
+
+    let done = StoryAnswer::Done("Created PAY-201.".into());
+    new_story_support::answer(&mut ui, ask, done);
+    ui.command(":noticed");
+
+    let asks = ui.looks_for(now()).map(|(_, at)| at);
+    assert_eq!(asks, Some(Subject::Noticed));
+}
+
+/// The story of the note is open then, and the list isn't there to be seen.
+#[test]
+fn on_the_page_of_a_story_w_is_not_about_a_note() {
+    let mut ui = showing(page(four()));
+    ui.key(KeyCode::Enter);
+
+    let (_, request) = new_story_support::asked(&ui.keys("w"));
+
+    assert_eq!(request, StoryRequest::Start { sprint: None });
+}
+
+/// The note is a story now, so it isn't in the list any more.
+#[test]
+fn the_list_is_read_again_once_the_story_is_there() {
+    for end in [
+        StoryAnswer::Done("Created PAY-201 and linked it to PAY-142.".into()),
+        StoryAnswer::Failed("PAY-201 was created, but not all of it.".into()),
+    ] {
+        let mut ui = showing(page(four()));
+        let (ask, _) = made_of(&ui.keys("w"));
+        let mut filled = new_story_support::page();
+        filled.input.title = "Round refunds".into();
+        let priority = json!({"id": "high"});
+        filled.input.fields.insert("priority".into(), priority);
+        new_story_support::answer(&mut ui, ask, StoryAnswer::Page(Box::new(filled)));
+        ui.buffer();
+        let (ask, _) = new_story_support::asked(&ui.key(KeyCode::F(2)));
+        assert_eq!(ui.looks_for(now()), None);
+
+        new_story_support::answer(&mut ui, ask, end);
+
+        let asks = ui.looks_for(now()).map(|(_, at)| at);
+        assert_eq!(asks, Some(Subject::Noticed));
+    }
+}
+
+#[test]
+fn a_note_that_is_no_story_any_more_is_told() {
+    let mut ui = showing(page(four()));
+    let (ask, _) = made_of(&ui.keys("w"));
+    let why = "This note isn't in :noticed any more.";
+
+    new_story_support::answer(&mut ui, ask, StoryAnswer::Failed(why.into()));
+
+    assert_shows(&ui, &[why, "The export has no test"]);
+    let asks = ui.looks_for(now()).map(|(_, at)| at);
+    assert_eq!(asks, Some(Subject::Noticed));
+}
+
+/// The engine opens a draft of the note that the user wrote before.
+#[test]
+fn a_draft_of_a_note_is_not_thrown_away_without_a_question() {
+    let kept = || {
+        let mut ui = showing(page(four()));
+        let (ask, _) = made_of(&ui.keys("w"));
+        let mut filled = new_story_support::page();
+        filled.input.title = "Round refunds to the cent".into();
+        filled.is_kept = true;
+        new_story_support::answer(&mut ui, ask, StoryAnswer::Page(Box::new(filled)));
+        ui.buffer();
+        ui
+    };
+
+    let mut ui = kept();
+    let effects = format!("{:?}", ui.key(KeyCode::Esc));
+    assert!(!effects.contains("Drop"), "{effects}");
+    assert!(!ui.shows("New story"), "{}", ui.text());
+
+    let mut ui = kept();
+    assert_eq!(ui.ctrl('x'), []);
+    assert!(ui.shows("Throw this story away?"), "{}", ui.text());
+}
+
+fn form_of_a_note() -> (Ui, NoticedPart) {
+    let mut ui = showing(page(four()));
+    let (ask, _) = made_of(&ui.keys("w"));
+    let part = NoticedPart {
+        notes: vec![id(1)],
+        stories: vec![story_key("PAY-142")],
+    };
+    let mut filled = new_story_support::page();
+    filled.noticed = Some(part.clone());
+    new_story_support::answer(&mut ui, ask, StoryAnswer::Page(Box::new(filled)));
+    ui.buffer();
+    (ui, part)
+}
+
+/// The text of the editor can be all that is left of the form.
+#[test]
+fn the_editor_gets_the_notes_that_its_text_is_about() {
+    let (mut ui, part) = form_of_a_note();
+    ui.key(KeyCode::Tab);
+
+    let effects = ui.key(KeyCode::Enter);
+
+    let [Effect::Edit(about)] = &effects[..] else {
+        panic!("only the editor, not {effects:?}")
+    };
+    assert_eq!(about.noticed, Some(part));
+}
+
+/// An engine that was exchanged meanwhile doesn't know the draft any more.
+#[test]
+fn what_is_typed_goes_with_the_notes_that_it_is_about() {
+    let (mut ui, part) = form_of_a_note();
+    ui.keys("Round refunds");
+
+    let (_, request) = new_story_support::asked(&ui.key(KeyCode::Esc));
+
+    let StoryRequest::Keep { typing, .. } = request else {
+        panic!("it is kept, not {request:?}")
+    };
+    assert_eq!(typing.noticed, Some(part));
 }

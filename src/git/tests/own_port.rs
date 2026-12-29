@@ -350,3 +350,21 @@ async fn a_work_folder_that_is_gone_has_none() {
     let gone = world.folders.own_variables(&folder, Vec::new()).await;
     assert!(matches!(gone, Err(GitError::Missing(_))), "{gone:?}");
 }
+
+/// Each time it is in another folder, and whatever has this name should be found again.
+#[tokio::test]
+async fn work_folders_apart_have_one_name_that_no_story_has() {
+    let world = World::new().await;
+    let base = world.commit_of("remote", "main");
+    let mut names = Vec::new();
+    for (aside, branch) in [("one", "a-check-1"), ("two", "a-check-2")] {
+        let folders = world.folders.apart(&world.path(aside), "a-check");
+        let made = folders.create(branch, &base).await.expect("create");
+        let own = folders.own_variables(&made.folder, Vec::new()).await;
+        names.push(both_of(&own.expect("should have some")).0);
+    }
+    assert_eq!(names[0], names[1]);
+    assert!(names[0].starts_with("a_check_"), "{names:?}");
+    let story = world.create_for("a-check").await;
+    assert_ne!(both(&world, &story, &[]).await.0, names[0]);
+}

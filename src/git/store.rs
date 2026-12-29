@@ -129,6 +129,14 @@ impl Store {
         Self { git, ..self }
     }
 
+    /// The same store, but the work folders are in another place.
+    pub(super) fn with_work_in(self, data: &Path) -> Self {
+        Self {
+            data: data.into(),
+            ..self
+        }
+    }
+
     /// As [`Git::has_sandbox`].
     pub fn has_sandbox(&self) -> bool {
         self.git.has_sandbox()

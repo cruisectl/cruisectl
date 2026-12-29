@@ -440,6 +440,14 @@ impl Ui {
         self.lines().join("\n")
     }
 
+    /// What lies below the content, from its title on.
+    pub fn below(&self) -> Vec<String> {
+        let lines = self.lines().into_iter();
+        let rows: Vec<_> = lines.skip_while(|line| !line.starts_with('━')).collect();
+        assert!(!rows.is_empty(), "nothing lies below\n{}", self.text());
+        rows
+    }
+
     /// The line for messages and the prompt.
     pub fn bottom(&self) -> String {
         let mut lines = self.lines();

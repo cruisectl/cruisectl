@@ -5,7 +5,7 @@ use std::cell::Cell;
 use jiff::{SignedDuration, Timestamp};
 
 /// Until then, a key was meant for what the screen showed before.
-const TOO_SOON: SignedDuration = SignedDuration::from_millis(400);
+pub(super) const TOO_SOON: SignedDuration = SignedDuration::from_millis(400);
 /// Nothing waits longer than this between the terminal and here. A time from
 /// before that means that the clock was set back.
 const LONGEST_WAIT: SignedDuration = SignedDuration::from_secs(10);
@@ -16,6 +16,18 @@ pub(super) struct Shown(Cell<Option<Timestamp>>);
 impl Shown {
     pub fn note(&self, now: Timestamp) {
         self.0.set(self.0.get().or(Some(now)));
+    }
+
+    /// Something else was on the screen, or this was in another place.
+    pub fn forget(&self) {
+        self.0.take();
+    }
+
+    /// Waits again from this key on, because it was still meant for something else.
+    pub fn wait_again(&self, now: Timestamp) {
+        if self.0.get().is_some_and(|since| since < now) {
+            self.0.set(Some(now));
+        }
     }
 
     pub fn was_drawn(&self) -> bool {

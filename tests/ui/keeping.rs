@@ -65,6 +65,7 @@ fn answer(ui: &mut Ui, ask: u64, failed: Option<&str>, moved: Option<&str>) {
         None => (
             PostAnswer::Kept {
                 id: posts::ID,
+                version: posts::SAVED,
                 moved: moved.clone(),
             },
             StoryAnswer::Kept {

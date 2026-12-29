@@ -26,7 +26,7 @@ fn the_ai_gets_what_the_story_says() {
         "comments": ["Which cards?", "Only Visa"],
         "subtasks": [{"key": "PAY-2", "title": "Pay by invoice", "status": "To Do"}],
         "links": [{
-            "key": "PAY-2", "title": "Pay by invoice", "status": "To Do", "relation": "blocks",
+            "key": "PAY-2", "title": "Pay by invoice", "status": "To Do", "relation": "this story blocks PAY-2",
         }],
         "guide": "Run the tests.",
         "left_out": ["1 attachment: form.png"],
