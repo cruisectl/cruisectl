@@ -316,6 +316,15 @@ async fn a_guide_for_a_repo_without_issues_is_asked_for_in_another_one() {
         panic!("one note: {:?}", page.notes);
     };
     assert!(why.contains("shop/web"), "{why}");
+
+    // The first repo of the settings, so its form begins with the same reason.
+    w.set("web", json!({}));
+    w.set("pay", json!({"hasIssuesEnabled": false}));
+    let page = w.guide_of("shop/pay").await;
+    assert_eq!(page.input.project, "shop/web");
+    let notes = page.notes.iter().chain(&page.form.notes);
+    let about = notes.filter(|note| note.contains("shop/pay"));
+    assert_eq!(about.count(), 1, "{page:?}");
 }
 
 /// Somebody who can be picked in both repos stays.
