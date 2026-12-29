@@ -12,6 +12,15 @@ The most important keys. Press `?` in cruisectl for all of them.
 | `l` or `Right` | Move right |
 | `gg` or `Home` | Go to the top |
 | `G` or `End` | Go to the bottom |
+| `Ctrl+d` or `PgDn` | Half a page down |
+| `Ctrl+u` or `PgUp` | Half a page up |
+| `Ctrl+f` | A page down |
+| `Ctrl+b` | A page up |
+| `Ctrl+e` | Scroll down a line |
+| `Ctrl+y` | Scroll up a line |
+| `Ctrl+Down` or `}` | Next group or paragraph |
+| `Ctrl+Up` or `{` | Previous group or paragraph |
+| `zz` | Cursor to the middle |
 | `gn` | Go to what needs you |
 | `gw` | Go to My work |
 | `gb` | Go to the board |
@@ -51,6 +60,8 @@ The most important keys. Press `?` in cruisectl for all of them.
 | `Space` | Menu to search in |
 | `:` | Type a command |
 | `?` | Show all keys |
+
+These moves are the same in lists, on the board, in a story, in the text of a report and in a terminal while you don't type in it. `Ctrl+Down` goes to the next group of a list, the next column of the board, the next file in the Changes tab and the end of a paragraph elsewhere. `Ctrl+e` and `Ctrl+y` move what you see, and the cursor stays on its row as long as that is in view.
 
 `Space` opens a menu of everything you can do. Type a word, such as `comment` or `browser`, and `Enter` does what is chosen. Each entry names its key or command, and what isn't possible now says why. In a form, in a field and in a terminal, the space stays a space.
 
@@ -136,7 +147,7 @@ Add the keys to your settings file, `~/.config/cruisectl/default.toml`:
 
 ```toml
 [keys]
-half_down = ["ctrl+d", "z"]
+half_down = ["ctrl+d", "X"]
 undo = ["U"]
 next_tab = ["g t"]
 ```
@@ -149,9 +160,9 @@ What you run cruisectl in can keep keys for itself, so they never arrive. These 
 
 | Where | Takes | Use instead |
 |---|---|---|
-| Zellij | `Ctrl+q`, `Ctrl+s`, `Ctrl+n`, `Ctrl+t` | `F12` leaves a terminal, `F2` sends a form. `Ctrl+g` locks Zellij until you press it again, and then every key arrives. |
+| Zellij | `Ctrl+q`, `Ctrl+s`, `Ctrl+n`, `Ctrl+t`, `Ctrl+b` | `F12` leaves a terminal, `F2` sends a form, `PgUp` goes half a page up. `Ctrl+g` locks Zellij until you press it again, and then every key arrives. |
 | A terminal that drops down, such as Guake or Yakuake | `F12` | In Zellij, set another key with `leave_terminal`, such as `f9` |
-| tmux | Nothing | |
+| tmux | `Ctrl+b` | Press it twice, or use `PgUp` |
 | A terminal in a browser | `Ctrl+w`, `Ctrl+t`, `Ctrl+n`, and in Firefox on Linux `Ctrl+q` | Set other keys for the panes, and `leave_terminal`. In a review, click `Ctrl+t` at the top |
 
 For `leave_terminal`, Zellij also leaves you no `Ctrl` with `b`, `g`, `h`, `o` or `p`, and takes several keys with `Alt`. A function key is the safest choice, except `F12` in a terminal that drops down.
