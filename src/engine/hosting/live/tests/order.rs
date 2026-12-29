@@ -139,6 +139,27 @@ async fn a_title_does_not_lead_from_a_model_on_this_computer_to_another_one() {
     }
 }
 
+/// As for `:ai`: the limit of one folder is enough.
+#[tokio::test]
+async fn a_limit_of_one_folder_counts_for_the_whole_repo() {
+    let more = "\n[[repos]]\npath = \"~/folder\"\ngithub = \"shop/billing-api\"\n\
+                agents = [\"claude\"]\n";
+    let settings = settings("\"opencode: ollama/small\"", "\"claude\"") + more;
+    let stage = stage(settings).await;
+    stage.call_story(&GuideStory::of(API).title);
+    assert_eq!(stage.first().await.0, "shop/billing-api");
+}
+
+#[tokio::test]
+async fn the_other_repos_keep_their_order() {
+    let more = "\n[[repos]]\npath = \"~/folder\"\ngithub = \"shop/web\"\n";
+    let stage = stage(settings("\"claude\"", "\"claude\"") + more).await;
+    stage.call_story(&GuideStory::of("shop/web").title);
+    let offer = stage.look().await;
+    let names: Vec<_> = offer.repos.iter().map(|repo| &*repo.name).collect();
+    assert_eq!(names, ["shop/web", "shop/billing-api", "shop/api"]);
+}
+
 /// The title can have changed since.
 #[tokio::test]
 async fn a_repo_in_which_an_agent_has_worked_on_the_story_stays_first() {
@@ -165,6 +186,11 @@ async fn a_repo_in_which_an_agent_has_worked_on_the_story_stays_first() {
     // Jira has the old title.
     stage.call_story(&GuideStory::of(API).title);
     assert_eq!(stage.first().await, api(USUAL), "one has worked there too");
+
+    // The user has chosen that repo for the story before.
+    let of_usual = settings("\"opencode: ollama/small\"", "\"claude\"");
+    *stage.settings.lock().expect("no panic") = of_usual;
+    assert_eq!(stage.first().await, api(USUAL));
 }
 
 #[tokio::test]
@@ -175,14 +201,12 @@ async fn a_repo_in_which_an_agent_works_by_itself_stays_first() {
     assert!(matches!(taken, ActionOutcome::Done(_)), "{taken:?}");
     stage.call_story(&GuideStory::of(API).title);
     assert_eq!(stage.first().await, usual(Some(WENT_ON)));
-    let had_agent = |account| {
-        let engine = &stage.engine;
-        engine.had_agent(account, &key(STORY), "shop/billing-api")
-    };
+    let had_agent = |account, repo| stage.engine.had_agent(account, &key(STORY), repo);
     let (account, other) = (stage.account(), Some(other_account()));
-    assert!(had_agent(account.as_ref()));
+    assert!(had_agent(account.as_ref(), "shop/billing-api"));
+    assert!(had_agent(account.as_ref(), "Shop/Billing-API"));
     assert!(
-        !had_agent(other.as_ref()),
+        !had_agent(other.as_ref(), "shop/billing-api"),
         "another story with the same key"
     );
     stage.stop().await;
