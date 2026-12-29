@@ -100,6 +100,8 @@ pub enum SlidesCmd {
     Open,
     /// Offers a name for the file.
     Save,
+    /// Lets an AI write what is on them, or stops it.
+    Text,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -113,7 +115,12 @@ pub enum Cmd {
     HalfDown,
     HalfUp,
     Open,
+    /// One step out, which can be the end of a filter, a selection or a search.
     Back,
+    /// To where the user was before.
+    WayBack,
+    /// And there again.
+    WayForward,
     /// Lists everything that the user can do, to search in.
     Menu,
     CommandPrompt,
@@ -243,6 +250,8 @@ impl Cmd {
                 | Cmd::HalfUp
                 | Cmd::Open
                 | Cmd::Back
+                | Cmd::WayBack
+                | Cmd::WayForward
                 | Cmd::Menu
                 | Cmd::CommandPrompt
                 | Cmd::Filter
@@ -339,6 +348,7 @@ pub(super) const COMMANDS: &[Command] = &[
     command(Cmd::Report(ReportCmd::Text), &["report text"], "Report as sentences"),
     command(Cmd::Slides(SlidesCmd::Open), &["demo"], "Slides for a demo"),
     command(Cmd::Slides(SlidesCmd::Save), &["demo save"], "Save the slides in a file"),
+    command(Cmd::Slides(SlidesCmd::Text), &["demo text"], "Let an AI write the slides"),
     command(Cmd::NewStory, &["new"], "Write a new story"),
     command(Cmd::LogTime, &["log-time"], "Log time on the story"),
     command(Cmd::Unsent, &["unsent"], "Show what isn't in Jira yet"),
@@ -539,6 +549,7 @@ mod tests {
             (":report text", Cmd::Report(ReportCmd::Text)),
             (":demo", Cmd::Slides(SlidesCmd::Open)),
             (":demo save", Cmd::Slides(SlidesCmd::Save)),
+            (":demo text", Cmd::Slides(SlidesCmd::Text)),
             (":q", Cmd::Close),
             (":quit", Cmd::Close),
             (":qa", Cmd::Quit),

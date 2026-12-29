@@ -41,6 +41,7 @@ impl App {
         self.note = None;
         self.made = None;
         self.last_click = None;
+        let is_after_ctrl_o = std::mem::take(&mut self.way.is_after_ctrl_o);
         // Esc is for the drag then, and for nothing else.
         if event.code == KeyCode::Esc && self.cancel_drag() {
             return Vec::new();
@@ -70,6 +71,7 @@ impl App {
         if let Some(effects) = self.send_way_out(event, now) {
             return effects;
         }
+        let exact = event;
         let event = as_everywhere(event);
         if self.is_free_ctrl_c(event) {
             self.forget_keys();
@@ -94,10 +96,21 @@ impl App {
             self.forget_keys();
             return Vec::new();
         }
-        self.on_bound_key(event)
+        // Some terminals tell Ctrl+i from Tab, so there it can have a meaning of its own.
+        let has_own = self.press(&self.pending, exact) != Press::Nothing;
+        let event = if has_own { exact } else { event };
+        if is_after_ctrl_o && self.can_be_ctrl_i(event) {
+            self.say_what_ctrl_i_is();
+            return Vec::new();
+        }
+        let ctrl_o = KeyEvent::new(KeyCode::Char('o'), KeyModifiers::CONTROL);
+        let goes_back = self.press(&self.pending, event) == Press::Run(Cmd::WayBack);
+        let effects = self.on_bound_key(event, now);
+        self.way.is_after_ctrl_o = goes_back && Key::from_event(event) == Key::from_event(ctrl_o);
+        effects
     }
 
-    fn on_bound_key(&mut self, event: KeyEvent) -> Vec<Effect> {
+    fn on_bound_key(&mut self, event: KeyEvent, now: Timestamp) -> Vec<Effect> {
         let restarts = self.can_restart() && self.is_restart_key(event);
         // The message line promises this key, whatever else it may mean.
         if restarts && self.keys_for(Cmd::Rerun).is_none() {
@@ -112,8 +125,14 @@ impl App {
             self.count = None;
         }
         match press {
-            Press::Run(cmd) => self.run_counted(cmd),
+            Press::Run(cmd) => {
+                let cmd = self.with_chosen_tab(cmd, !pending.is_empty(), now);
+                self.run_counted(cmd)
+            }
             Press::Wait(keys) => {
+                if pending.is_empty() {
+                    self.forget_old_tab(now);
+                }
                 self.pending = keys;
                 Vec::new()
             }

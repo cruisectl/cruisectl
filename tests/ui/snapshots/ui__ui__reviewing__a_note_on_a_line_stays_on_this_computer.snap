@@ -8,7 +8,7 @@ expression: ui.text()
  self.client.renew().await
  It stays on this computer until you send your review.
 
- Markdown.
+ ❯ Markdown.
 
 
 
@@ -38,7 +38,7 @@ expression: ui.text()
 
 
 
-
- Ctrl+s Save   Ctrl+e Editor   Esc Cancel
+   Save   Ctrl+s or F2
+ Ctrl+s Save   Tab Next   Ctrl+e Editor   Esc Cancel
 
                                                                                     synced just now

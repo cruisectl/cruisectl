@@ -40,6 +40,9 @@ pub(super) fn form(kind: Option<&str>) -> Result<StoryForm, PortError> {
         fields.insert(0, field("priority", "Priority", priorities, true));
     }
     Ok(StoryForm {
+        projects: Vec::new(),
+        is_public: false,
+        notes: Vec::new(),
         project: PROJECT.into(),
         kinds: KINDS.map(String::from).into(),
         kind: kind.into(),

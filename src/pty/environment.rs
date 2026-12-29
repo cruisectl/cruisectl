@@ -5,6 +5,8 @@
 use std::env::{join_paths, split_paths};
 use std::path::{Path, PathBuf};
 
+use super::places::SHORT_TEMP;
+
 /// Where things are, the language, and the way to the network.
 const COMMON: [&str; 27] = [
     "HOME",
@@ -120,7 +122,8 @@ pub(super) fn keep_path_out_of(written: &[&Path], variables: &mut Variables) {
             folder.starts_with(written)
                 || place.as_ref().is_some_and(|one| one.starts_with(written))
         };
-        folder.is_absolute() && !written.iter().any(is_inside)
+        let is_temporary = folder.starts_with(SHORT_TEMP);
+        folder.is_absolute() && !is_temporary && !written.iter().any(is_inside)
     };
     for (_, value) in variables.iter_mut().filter(|(name, _)| name == "PATH") {
         let safe = join_paths(split_paths(value.as_str()).filter(is_safe));

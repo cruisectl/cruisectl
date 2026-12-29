@@ -5,7 +5,8 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use crate::ai::tidy_line;
-use crate::clean::{clean, cut_to};
+use crate::clean::clean;
+use crate::domain::pr_text::cut_before_hidden;
 use crate::domain::{Readiness, ReadyAnswer};
 
 pub(super) const READY: &str = "ready";
@@ -113,8 +114,14 @@ fn lines(texts: &[String], most: usize, longest: usize) -> Vec<String> {
 }
 
 fn line(text: &str, longest: usize) -> Option<String> {
-    // Without its end, code is no code any more, so it is tidied once more.
-    let text = tidy_line(&cut_to(&tidy_line(text), longest));
+    // Without its end, code is no code any more, so a cut text is tidied once more.
+    let text = tidy_line(text);
+    let text = if text.chars().count() > longest {
+        // The sign for the rest counts too.
+        tidy_line(&cut_before_hidden(&text, longest - 1))
+    } else {
+        text
+    };
     is_visible(&text).then_some(text)
 }
 

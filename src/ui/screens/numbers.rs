@@ -308,7 +308,7 @@ impl Screen for NumbersScreen {
         self.notice = None;
         let way = self.way();
         match (cmd, way) {
-            (Cmd::MoveLeft | Cmd::MoveRight | Cmd::NextTab | Cmd::PreviousTab, None) => {
+            (Cmd::MoveLeft | Cmd::MoveRight | Cmd::OnlyNew, None) => {
                 self.notice = Some("No month has numbers yet.".into());
             }
             (Cmd::MoveLeft, Some(Way { earlier, .. })) => match earlier {
@@ -320,7 +320,7 @@ impl Screen for NumbersScreen {
                 Later::All => self.turn_to(None),
                 Later::Nothing => self.notice = Some("There is nothing later.".into()),
             },
-            (Cmd::NextTab | Cmd::PreviousTab, Some(Way { earlier, .. })) => {
+            (Cmd::OnlyNew, Some(Way { earlier, .. })) => {
                 self.turn_to(earlier.filter(|_| self.month.is_none()));
             }
             (Cmd::Open, _) if self.open() => {}
@@ -354,7 +354,7 @@ impl Screen for NumbersScreen {
         let way = self.way();
         let earlier = way.as_ref().and_then(|way| way.earlier);
         let later = way.map_or(Later::Nothing, |way| way.later);
-        // Next to all the time, `Tab` does the same as one of the others.
+        // Next to all the time, `d` does the same as one of the others.
         let turns = matches!(later, Later::Month(_));
         let is_open = self.ran.is_some() || self.repo.is_some();
         let list = self.list.hints();
@@ -364,7 +364,7 @@ impl Screen for NumbersScreen {
             closes.then_some(Cmd::Back),
             earlier.map(|_| Cmd::MoveLeft),
             (later != Later::Nothing).then_some(Cmd::MoveRight),
-            turns.then_some(Cmd::NextTab),
+            turns.then_some(Cmd::OnlyNew),
         ];
         own.into_iter().flatten().chain(list).collect()
     }
@@ -398,10 +398,10 @@ impl Screen for NumbersScreen {
                 NumberRow::Repo(_) => "Only this repo",
                 NumberRow::Figure(_) | NumberRow::Reason(_) => return None,
             },
-            Cmd::MoveLeft | Cmd::NextTab if is_all => "This month",
+            Cmd::MoveLeft | Cmd::OnlyNew if is_all => "This month",
             Cmd::MoveLeft => "Earlier month",
             Cmd::MoveRight if !is_newest() => "Later month",
-            Cmd::MoveRight | Cmd::NextTab => ALL_THE_TIME,
+            Cmd::MoveRight | Cmd::OnlyNew => ALL_THE_TIME,
             _ => return None,
         })
     }

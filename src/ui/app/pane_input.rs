@@ -6,7 +6,7 @@ use crossterm::event::{KeyEvent, MouseEvent, MouseEventKind};
 use jiff::Timestamp;
 use ratatui::layout::Position;
 
-use super::panes::{LIST, Panes};
+use super::panes::Panes;
 use super::questions::{Answer, Question};
 use super::shown::was_before;
 use super::{App, Effect, Engine};
@@ -121,6 +121,8 @@ impl App {
             | Answer::DropWords
             | Answer::Tell(_)
             | Answer::Aside(_)
+            | Answer::TellAsItIs(_)
+            | Answer::StartAsItIs(_)
             | Answer::EndMerge(_)
             | Answer::Seen(_)
             | Answer::Known => Vec::new(),
@@ -211,7 +213,7 @@ impl App {
                 let question = Question::link(address);
                 self.dialogs.extend(question.map(Into::into));
             }
-            Wish::Close => self.show_in_pane(LIST),
+            Wish::Close => self.leave_program(),
             Wish::Nothing => {
                 if let Some(text) = notice(cmd, false) {
                     self.messages.inform(&text);

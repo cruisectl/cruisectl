@@ -8,7 +8,7 @@ use super::story_tests::failed_check;
 use super::*;
 use crate::clean::without_colors;
 use crate::domain::fixtures::pr_id;
-use crate::domain::samples::noted;
+use crate::domain::samples::{noted, token};
 use crate::secrets::Secret;
 
 const LOGIN: &str = "Hunter22";
@@ -484,6 +484,10 @@ async fn own_words_stay_out_of_a_public_title_and_commit() {
 
 /// The user sends a note on a line, and the agent repeats it in what it says of its fix.
 async fn public_after_a_note(title: &str, summary: &str) -> FakePr {
+    public_after(&format!("- {OWN_WORDS}. Only Visa."), title, summary).await
+}
+
+async fn public_after(words: &str, title: &str, summary: &str) -> FakePr {
     let first = json!({ "title": NAMELESS, "summary": "It has a form.", "sections": [] });
     let said = json!({ "title": title, "summary": summary, "sections": [] });
     let answers = json!([{ "number": 1, "how": "fixed", "reason": OWN_WORDS }]);
@@ -503,14 +507,16 @@ async fn public_after_a_note(title: &str, summary: &str) -> FakePr {
         fix,
         finds_nothing(),
     ];
-    let stage = Stage::with_team(plan, settings(), Some(Team::new(turns)));
+    let team = Team::new(turns);
+    team.hidden.add(vec![Secret::new(LOGIN)]);
+    let stage = Stage::with_team(plan, settings(), Some(team));
     stage.start().await;
     let mut new = new_work(1);
     new.beside.agent = Some("claude".into());
     let id = stage.works.add(new).await.expect("add");
     stage.until_phase(id, Phase::Clean).await;
     let mut note = noted();
-    note.note.body = format!("- {OWN_WORDS}. Only Visa.");
+    note.note.body = words.into();
     let notes = vec![note];
     let text = String::new();
     stage.wish(id, Wish::SendNotes { text, notes }).await;
@@ -530,6 +536,31 @@ async fn the_words_of_a_note_stay_out_of_a_public_description() {
     assert!(!part.contains("Contoso"), "{part}");
 }
 
+/// The agent only knows them with the mark, and says them like that.
+#[tokio::test(start_paused = true)]
+async fn the_words_beside_a_secret_stay_out_of_a_public_description() {
+    let (before, after) = ("Contoso pays with ", " until March");
+    let with = |secret: &str| format!("{before}{secret}{after}");
+    for (secret, mark) in [(&*token(), "(hidden)"), (LOGIN, "***")] {
+        let summary = format!("It takes cards. {}.", with(mark));
+        let pr = public_after(&format!("{}.", with(secret)), NAMELESS, &summary).await;
+        let part = pr.part.expect("our part");
+        assert!(part.contains("It takes cards."), "{part}");
+        assert!(!part.contains("Contoso"), "{part}");
+    }
+
+    let [written, told] = [&*token(), "(hidden)"].map(with);
+
+    let words = format!("It has a form. {told}. Nobody knows.");
+    for title in [&written, &written.replace('_', "\\_")] {
+        let pr = public(title, NAMELESS, &words, NAMELESS, &[]).await;
+        assert!(!pr.body.contains("Contoso"), "{}", pr.body);
+        // As a title, it names nothing else either.
+        let pr = public(title, &told, "It has a form.", NAMELESS, &[]).await;
+        assert_eq!(pr.title, NAMELESS);
+    }
+}
+
 /// The made-up Git compares the message of the commit.
 #[tokio::test(start_paused = true)]
 async fn the_words_of_a_note_stay_out_of_a_public_title_and_commit() {
@@ -547,17 +578,22 @@ async fn a_few_usual_own_words_stay_in_a_public_text() {
 /// Only the check reads the comments, and it tells the next agents what it found there.
 #[tokio::test(start_paused = true)]
 async fn what_the_check_found_in_a_comment_stays_private() {
-    const REASON: &str = "Contoso pays forty euros less until March";
-    const QUESTION: &str = "Does Fabrikam get the same price?";
-    let said = json!({
-        "title": NAMELESS,
-        "summary": format!("It has a form. {REASON}. {QUESTION} Nobody knows."),
-        "sections": [],
-    });
-    for wish in [Wish::SendBack("For all of them".into()), Wish::Go] {
+    const REASON: &str = "Contoso pays forty euros less with {} until March";
+    const QUESTION: &str = "Does Fabrikam get the same price with {}?";
+    let answers = || [Wish::SendBack("For all of them".into()), Wish::Go];
+    let cases = answers().map(|wish| (wish, "Visa".into(), "Visa"));
+    let marked = answers().map(|wish| (wish, token(), "(hidden)"));
+    for (wish, written, told) in cases.into_iter().chain(marked) {
+        let [reason, question] = [REASON, QUESTION].map(|text| text.replace("{}", told));
+        let said = json!({
+            "title": NAMELESS,
+            "summary": format!("It has a form. {reason}. {question} Nobody knows."),
+            "sections": [],
+        });
         let team = Team::new([Turn::plans(), says(&said)]);
-        let why = format!("Only a comment says this: {REASON}.");
-        let unclear = Turn::judges("unclear", &why, &[QUESTION]);
+        let [why, asks] = [REASON, QUESTION].map(|text| text.replace("{}", &written));
+        let why = format!("Only a comment says this: {why}.");
+        let unclear = Turn::judges("unclear", &why, &[&asks]);
         team.checks.lock().expect("checks").push_back(unclear);
         let plan = Plan {
             is_public: true,
@@ -572,7 +608,7 @@ async fn what_the_check_found_in_a_comment_stays_private() {
         stage.until_phase(id, Phase::Doing(Step::AskCopilot)).await;
 
         let planned = team.jobs()[0].data.to_string();
-        assert!(planned.contains(REASON) && planned.contains(QUESTION));
+        assert!(planned.contains(&reason) && planned.contains(&question));
         let pr = stage.world.truth().prs[0].clone();
         for private in ["Contoso", "forty euros", "Fabrikam"] {
             assert!(!pr.body.contains(private), "{wish:?}\n{}", pr.body);
