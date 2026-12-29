@@ -18,11 +18,10 @@ mod room;
 mod tests;
 mod text;
 
-pub use choice::{SentSlides, SlideChoice};
+pub use choice::SlideChoice;
 pub use deck::{Deck, Slide, deck};
 pub use markdown::AgentsOnSlides;
 pub use pick::{Pick, SlideReason, Suggestion, suggest};
-pub use text::{SlideText, SlidesByAi};
 
 /// What the slides can be about.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
