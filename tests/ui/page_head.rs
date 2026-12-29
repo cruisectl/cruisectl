@@ -1,7 +1,9 @@
 //! The first rows of an open story or pull request: the way back, its name, how it is, and
 //! its tabs. The names of the screens give way to them.
 
-use cruisectl::domain::{BoardKind, ItemRef, MergeBlock, MergeState, Snapshot, StoryKey};
+use cruisectl::domain::{
+    BoardKind, ItemRef, MergeBlock, MergeState, OwnTaskKind, Snapshot, StoryKey,
+};
 use cruisectl::protocol::ToEngine;
 use cruisectl::ui::app::Effect;
 
@@ -257,15 +259,25 @@ fn a_run_before_has_the_name_of_its_workflow() {
     assert!(top(&ui).starts_with(" Nightly e2e / "), "{}", top(&ui));
 }
 
-#[test]
-fn a_work_before_has_the_name_of_its_story() {
-    let data = one(|_| ());
+/// A work has a page of its own if its story isn't here.
+fn after_work(story: StoryKey) -> Ui {
+    let data = one(|work| {
+        work.story = story;
+        work.branch = "feat/refunds".into();
+    });
     let work = data.works.iter().flatten().next().expect("a work").id;
     let mut ui = detail(data, ItemRef::Work(work));
-
     ui.keys("gn");
+    ui
+}
 
-    assert!(top(&ui).starts_with(" PAY-155 / "), "{}", top(&ui));
+#[test]
+fn a_work_before_has_the_name_of_its_story_or_else_its_branch() {
+    let ui = after_work(StoryKey("PAY-900".into()));
+    assert!(top(&ui).starts_with(" PAY-900 / "), "{}", top(&ui));
+
+    let ui = after_work(OwnTaskKind::TidyUp.key(uuid::Uuid::from_u128(7)));
+    assert!(top(&ui).starts_with(" feat/refunds / "), "{}", top(&ui));
 }
 
 #[test]
