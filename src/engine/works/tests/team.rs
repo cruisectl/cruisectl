@@ -456,6 +456,7 @@ impl StepRunner for Crew {
             conversation_micro_dollars: turn.micro_dollars,
             is_total_saved: turn.micro_dollars.is_some(),
             is_conversation_lost: is_lost,
+            out_of_memory: truth.plan.agents_out_of_memory,
             ..ended(turn.end)
         }
     }

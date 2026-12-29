@@ -20,7 +20,7 @@ use crate::domain::work::WorkPlace;
 use crate::engine::create::on_disk;
 use crate::engine::works::{
     AppFault, AppPlace, BrokenApp, ChangedFiles, Cut, Failure, FileStamp, FileStamps, ReadyApp,
-    TestRun, TrialRequest,
+    TestRun, TrialRequest, why_app_not_known,
 };
 use crate::git::{GitError, GivenFile, WorkFolder, WorkFolders};
 use crate::secrets::Hidden;
@@ -166,6 +166,7 @@ impl GitFolders {
         };
         let place = match started {
             AppStart::Stopped => return Ok(Cut::Stopped),
+            AppStart::OutOfMemory(full) => return Err(question(why_app_not_known(full))),
             AppStart::Ended { code, log } => {
                 return Ok(Cut::Done(broken(AppFault::Ended(code), log)));
             }
