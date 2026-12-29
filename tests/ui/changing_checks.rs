@@ -301,6 +301,10 @@ fn whoever_is_at_no_criterion_hears_where_to_go() {
         assert_eq!(ui.shows(go), is_named, "{}", ui.text());
         assert_eq!(ui.shows("Go to a comment"), !is_named, "{}", ui.text());
 
+        // An answer is only for comments.
+        ui.keys("C");
+        assert!(ui.shows("Go to a comment"), "{}", ui.text());
+
         // Nothing but a comment is there.
         ui.keys("2");
         ui.keys("E");

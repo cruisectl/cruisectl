@@ -930,7 +930,7 @@ fn each_impossible_entry_says_why_on_a_criterion() {
             ui.keys("gg");
             ui
         },
-        &[("E", Some("go to a criterion or a comment first"))],
+        &[("E", Some("go to a criterion first"))],
     );
     check_reasons(&[running, ended, beside]);
 }
