@@ -26,7 +26,6 @@ fn remark(author: &str, second: i64, text: &str) -> Remark {
         edited: None,
         edited_by: None,
         text: text.into(),
-        named: None,
         is_cut: false,
         answer: None,
         by_agent: false,

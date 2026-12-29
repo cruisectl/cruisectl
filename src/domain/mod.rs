@@ -176,7 +176,7 @@ pub use subject::{
     FailedStep, FailedTest, FailedTests, Failure, FileChange, Inputs, Log, MergeMethod, MergePlan,
     MergeWay, NewCommit, NewPr, NewThere, NoJobs, NoLog, Remark, SeenRemark, Shipped, Since,
     Skipped, Subject, Talk, Thread, ThreadId, ThreadKind, ThreadRights, Unsure, Workflow,
-    Workflows, is_fence, suggestions,
+    Workflows,
 };
 pub use to_review::{ReviewTrip, ToReview};
 pub use to_team::{AboutWork, Left, OpenCheck, Owners, ToTeam, Unproven};

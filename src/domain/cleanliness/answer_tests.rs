@@ -189,7 +189,6 @@ fn a_talk_shows_the_answers_to_an_ai() {
         open: !matches!(answer, Some(Answered::Resolved)),
         answer,
         edited: None,
-        named: None,
         is_cut: false,
     };
     let thread = Thread {
@@ -302,7 +301,6 @@ fn talk_with(from_ai: bool) -> Talk {
         sent: None,
         edited: None,
         text: "Why?".into(),
-        named: None,
         is_cut: false,
         answer: None,
         open: true,

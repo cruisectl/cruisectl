@@ -190,7 +190,7 @@ fn draw_settled(doc: &mut Doc, thread: &Thread, reader: Reader) {
         doc.dim(format!("{}{}", " ".repeat(INDENT), who(first, reader.me))),
         doc.dim(format!("{GAP}{state}")),
     ];
-    let mut lines = first.to_judge().lines().map(clean);
+    let mut lines = first.text.lines().map(clean);
     let line = lines.find(|line| !line.trim().is_empty());
     let text = line.unwrap_or_else(|| NO_TEXT.into());
     row.push(doc.dim(format!("{GAP}{}", text.trim())));
@@ -216,7 +216,7 @@ fn draw_remark(doc: &mut Doc, remark: &Remark, reader: Reader) {
     let when = doc.dim(format!("{GAP}{}", age(reader.now, remark.at)));
     doc.line(vec![Span::raw(" ".repeat(INDENT)), who, when]);
     let from = doc.rows.len();
-    doc.quoted(INDENT, remark.to_judge());
+    doc.quoted(INDENT, &remark.text);
     let is_empty = doc.rows.len() == from;
     if is_empty {
         doc.note(&format!("{}{NO_TEXT}", " ".repeat(INDENT)));

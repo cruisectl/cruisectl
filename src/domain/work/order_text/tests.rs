@@ -284,7 +284,6 @@ fn remark(id: &str, text: &str) -> Remark {
         sent: None,
         edited: None,
         text: text.into(),
-        named: None,
         is_cut: false,
         answer: None,
         open: true,

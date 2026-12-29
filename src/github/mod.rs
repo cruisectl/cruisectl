@@ -11,7 +11,6 @@ mod budget;
 mod changes;
 mod client;
 mod cloud;
-mod comment;
 mod deeds;
 mod deployments;
 mod error;

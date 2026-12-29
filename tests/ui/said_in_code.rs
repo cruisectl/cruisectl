@@ -62,7 +62,6 @@ fn remark(id: &str, text: &str) -> Remark {
         sent: None,
         edited: None,
         text: text.into(),
-        named: None,
         is_cut: false,
         answer: None,
         open: true,
@@ -95,27 +94,6 @@ fn a_comment_stands_below_its_line() {
     ui.click(ASKS);
     ui.keys("y");
     assert_eq!(ui.bottom(), " Copied 44 characters.");
-}
-
-#[test]
-fn hidden_signs_in_a_comment_have_a_name_here_too() {
-    let named = || Remark {
-        named: Some("Why<U+202E> not?".into()),
-        ..remark("R1", ASKS)
-    };
-    let settled = Remark {
-        answer: Some(Answered::Resolved),
-        open: false,
-        ..named()
-    };
-    for (remark, is_resolved) in [(named(), false), (settled, true)] {
-        let ui = with_threads(vec![Thread {
-            is_resolved,
-            remarks: vec![remark],
-            ..asked()
-        }]);
-        assert!(ui.shows("Why<U+202E> not?"), "{}", ui.text());
-    }
 }
 
 #[test]

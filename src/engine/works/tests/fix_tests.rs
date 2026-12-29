@@ -86,7 +86,6 @@ pub fn remark(id: &str, text: &str) -> Remark {
         sent: Some(fixtures::at(1)),
         edited: None,
         text: text.into(),
-        named: None,
         is_cut: false,
         answer: None,
         open: true,

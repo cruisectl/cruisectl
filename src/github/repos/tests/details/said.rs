@@ -351,29 +351,6 @@ async fn when_a_review_was_asked_for_is_known() {
     assert_eq!(pr.reviewers[0].asked, Some(LATE.parse().expect("a time")));
 }
 
-/// Only the user sees the names: an AI would take them for a part of the text.
-#[tokio::test(start_paused = true)]
-async fn hidden_signs_in_comments_have_a_name_beside_the_text() {
-    let body = "Hi @\u{200b}lena\u{202e}\r\n```suggestion\r\nlet x\u{200b} = 1;\r\n```";
-    let mut said = comment("1", &jonas(), EARLY);
-    said["body"] = json!(body);
-    let review = review("2", &jonas(), "COMMENTED", EARLY, body);
-    let lists = json!({
-        "threads": [thread(false, &[said])],
-        "comments": [],
-        "reviews": [review],
-    });
-
-    let talk = world(with(&lists)).await.talk().await;
-
-    assert_eq!(talk.threads.len(), 2);
-    for remark in talk.threads.iter().flat_map(|thread| &thread.remarks) {
-        assert_eq!(remark.text, "Hi @lena \n```suggestion \nlet x = 1; \n```");
-        let named = "Hi @lena<U+202E>\n```suggestion \nlet x<U+200B> = 1;\n```";
-        assert_eq!(remark.named.as_deref(), Some(named));
-    }
-}
-
 /// The lists have no texts, so these are read once somebody opens them.
 #[tokio::test(start_paused = true)]
 async fn all_three_kinds_are_shown() {

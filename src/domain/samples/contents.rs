@@ -728,7 +728,6 @@ pub fn talk() -> Talk {
         answer,
         open: true,
         edited: Some(at(2)),
-        named: Some("Why<U+202E> twice?".into()),
         is_cut: true,
     });
     let kinds = [

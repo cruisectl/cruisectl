@@ -28,7 +28,6 @@ fn thread(name: &str, second: i64) -> Thread {
         sent: None,
         edited: None,
         text: WORDS.into(),
-        named: None,
         is_cut: false,
         answer: None,
         open: true,
