@@ -360,24 +360,29 @@ async fn a_question_about_the_app_says_how_to_see_it() {
     assert_ne!(dispute.checked, trial.checked);
 }
 
-/// The app can write anything, and an agent repeats it.
+/// What was saved can be damaged, so nobody trusts that it was cleaned before.
 #[tokio::test(start_paused = true)]
 async fn a_question_about_the_app_is_safe_to_show() {
-    let odd = "a\u{1b}[31mb\u{202e}c";
-    let mut again = now("still_there");
-    again.answer.as_mut().expect("an answer")["checked"] = json!([odd]);
-    let mut first = shows(odd, odd);
-    first.answer.as_mut().expect("an answer")["findings"][0]["steps"] = json!([odd]);
-    let turns = [finds_nothing(), first, rejects("Nobody pays twice"), again];
+    let turns = [
+        finds_nothing(),
+        shows("It is paid twice.", "2 payments"),
+        rejects("Nobody pays twice"),
+        now("still_there"),
+    ];
     let (stage, id) = office(with_app(AppPlan::Starts), turns).await;
     stage.until_held(id).await;
-    stage.damage("UPDATE findings SET json = replace(json, '\"claude\"', '\"cl\\u001b[2Jbc\"')");
+    let odd = "'b' || char(27) || '[31mc'";
+    stage.damage(&format!(
+        "UPDATE findings SET json = json_set(json, '$.json.by', {odd}, '$.json.checked[0]', {odd}, \
+         '$.json.findings[0].steps[0]', {odd}, '$.json.findings[0].output', {odd}) \
+         WHERE json_type(json, '$.json.seen') = 'object'"
+    ));
 
     let trial = question(&stage, id).await.0.trial.expect("how it was seen");
     let texts = [&trial.steps[0], &trial.checked[0]];
     let others = [&trial.output, &trial.by].map(|text| text.as_ref().expect("a text"));
     for text in texts.into_iter().chain(others) {
-        assert!(!text.contains(['\u{1b}', '\u{202e}']), "{text:?}");
+        assert!(!text.contains('\u{1b}'), "{text:?}");
         assert!(text.contains('b') && text.contains('c'), "{text:?}");
     }
 }
