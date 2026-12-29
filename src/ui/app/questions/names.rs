@@ -204,7 +204,7 @@ fn loses_something(request: &WorkRequest) -> bool {
 }
 
 #[cfg(test)]
-mod table;
+mod table_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
