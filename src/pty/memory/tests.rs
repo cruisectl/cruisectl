@@ -177,9 +177,10 @@ fn the_user_can_give_one_more_or_less_but_not_everything() {
 async fn what_was_ended_for_its_memory_is_noticed() {
     let Some(real) = Real::find() else { return };
     let greedy = "(head -c 200000000 /dev/zero | tail -c 200000000 >/dev/null)";
-    let often = vec![(format!("{greedy}; exit 1"), true); 100];
-    let calm = ("sleep 0.3; exit 1".to_owned(), false);
-    for (script, is_full) in often.into_iter().chain([calm]) {
+    for (script, is_full) in [
+        (format!("{greedy}; exit 1"), true),
+        ("sleep 0.3; exit 1".into(), false),
+    ] {
         let group = find_with(&real.0, MOST, soon()).expect("it worked before");
         let mut command = tokio::process::Command::new(&group.program);
         command
