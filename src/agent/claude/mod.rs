@@ -18,11 +18,10 @@ use std::time::Duration;
 use jiff::Timestamp;
 
 use super::agents::Known;
-use super::doing::Doing;
 use super::program::Program;
 use super::words::Words;
 use super::{AgentEnd, PriceOf, Rights, Sign, StepJob};
-use crate::domain::work::{AgentNow, Conversation, Spent, StepEnd};
+use crate::domain::work::{Conversation, Spent, StepEnd};
 use command::command;
 use company::COMPANY;
 pub(super) use fault::is_usage_limit;
@@ -76,11 +75,6 @@ pub(crate) struct Claude {
     limit: Option<Limit>,
     refused: Refused,
     words: Words,
-    /// The last answer of the model. It comes in several lines, which all have its ID.
-    message: Option<String>,
-    /// So many answers there were so far. The program itself counts them only at its end.
-    turns: u64,
-    doing: Doing,
     /// Of all results.
     tokens: Option<u64>,
     /// A run can have several results. Only the last one says how it ended.
@@ -104,9 +98,6 @@ impl Claude {
             limit: None,
             refused: Refused::default(),
             words: Words::default(),
-            message: None,
-            turns: 0,
-            doing: Doing::default(),
             tokens: None,
             outcome: None,
         }
@@ -185,14 +176,6 @@ impl Claude {
 impl Program for Claude {
     fn read(&mut self, line: &[u8]) -> Vec<Sign> {
         events::read(self, line)
-    }
-
-    fn now(&self) -> AgentNow {
-        AgentNow {
-            act: self.doing.act(),
-            turns: (self.turns > 0).then_some(self.turns),
-            ..AgentNow::default()
-        }
     }
 
     fn end(&self, code: Option<i32>, took: Duration) -> AgentEnd {

@@ -7,7 +7,6 @@ use std::time::Duration;
 use jiff::Timestamp;
 
 use super::AgentEnd;
-use crate::domain::work::AgentNow;
 use crate::pty::LocalModel;
 
 /// How to start a program for one step. It holds the prompt, so it has no
@@ -67,9 +66,6 @@ impl fmt::Debug for Sign {
 pub(crate) trait Program: Send + Sync {
     /// Takes one line of the output, see [`Lines`](super::lines::Lines).
     fn read(&mut self, line: &[u8]) -> Vec<Sign>;
-
-    /// What it has told of its work so far.
-    fn now(&self) -> AgentNow;
 
     /// How the step ended, after all lines were read. There is no `code` if a
     /// signal ended the program. `took` is the measured time from its start to

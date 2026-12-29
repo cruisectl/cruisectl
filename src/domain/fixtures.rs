@@ -231,7 +231,6 @@ pub fn work(story: &str, phase: Phase, since: i64) -> WorkView {
         agent: Some("claude".into()),
         phase,
         step: None,
-        running: None,
         hold: None,
         wait: None,
         since: at(since),

@@ -110,9 +110,7 @@ async fn a_foreign_login_counts_also_if_the_step_is_stopped_after_its_end() {
         stage.people.answers();
     };
     let place = stage.place();
-    let step = stage
-        .runner
-        .run(&WORK, &place, job(), stop.clone(), &|_, _| {});
+    let step = stage.runner.run(&WORK, &place, job(), stop.clone());
     let (end, ()) = tokio::join!(step, look);
     let (why, again) = failure(&end);
     assert!(why.contains("another account") && !again, "{why}");

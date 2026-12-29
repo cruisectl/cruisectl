@@ -6,20 +6,18 @@ use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
 
 use serde_json::Value;
-use tokio::sync::watch;
 use uuid::Uuid;
 
 use super::fault::Fault;
-use super::meter::{Count, Meter};
+use super::meter::Meter;
 use super::thread::Thread;
 use super::{NAME, failed};
 use crate::agent::answer;
-use crate::agent::doing::Doing;
 use crate::agent::lines::MOST_LINE;
 use crate::agent::program::Program;
 use crate::agent::words::{Words, identifier, name};
 use crate::agent::{AgentEnd, AgentPlace, PriceOf, Rights, Sign, StepJob};
-use crate::domain::work::{AgentNow, LimitKind, Spent, StepEnd, Yield};
+use crate::domain::work::{LimitKind, Spent, StepEnd, Yield};
 
 /// More would help nobody.
 const MOST_REFUSED: usize = 50;
@@ -55,7 +53,6 @@ pub(crate) struct Codex {
     turns: u64,
     /// Those that were counted and still run.
     begun: HashSet<String>,
-    doing: Doing,
     /// The agent has said or done something.
     has_answered: bool,
     state: State,
@@ -75,8 +72,6 @@ pub(crate) struct Codex {
     tokens: Option<u64>,
     /// What the conversation had used up before this step.
     tokens_before: Option<u64>,
-    /// What its conversation says while it runs.
-    counted: Option<watch::Receiver<Count>>,
 }
 
 impl Codex {
@@ -94,7 +89,6 @@ impl Codex {
             thread: None,
             turns: 0,
             begun: HashSet::new(),
-            doing: Doing::default(),
             has_answered: false,
             state: State::Open,
             strange: None,
@@ -106,7 +100,6 @@ impl Codex {
             last_text: None,
             tokens: None,
             tokens_before: None,
-            counted: None,
         }
     }
 
@@ -114,11 +107,6 @@ impl Codex {
     pub fn thread(&self) -> Option<Thread> {
         let tokens = self.tokens;
         self.thread.map(|id| Thread { id, tokens })
-    }
-
-    /// Its lines don't say how often it asks the model, so while it runs, this is told instead.
-    pub fn follow(&mut self, meter: &Meter) {
-        self.counted = Some(meter.count());
     }
 
     /// Has to be told before the end. `None` if nobody knows.
@@ -159,7 +147,6 @@ impl Codex {
             signs.push(self.is_strange(tool));
         }
         let id = item["id"].as_str().unwrap_or_default();
-        self.doing.begin(id, tool);
         if !self.begun.insert(id.into()) {
             return signs;
         }
@@ -191,7 +178,6 @@ impl Codex {
             signs = self.begin(item);
         }
         self.begun.remove(id);
-        self.doing.end(id);
         if tool == "edit" && item["status"] == "completed" && self.has_changed_fixed(item) {
             signs.push(self.is_strange(tool));
         }
@@ -308,10 +294,8 @@ impl Program for Codex {
         let Some(event @ Value::Object(_)) = event.flatten() else {
             self.state = State::Unreadable;
             self.last_text = None;
-            self.doing.lose();
             return vec![Sign::Alive];
         };
-        self.doing.goes_on();
         match event["type"].as_str().unwrap_or_default() {
             "thread.started" => {
                 let id = event["thread_id"].as_str();
@@ -349,19 +333,6 @@ impl Program for Codex {
             _ => {}
         }
         vec![Sign::Alive]
-    }
-
-    fn now(&self) -> AgentNow {
-        let count = self.counted.as_ref().map(|count| *count.borrow());
-        let count = count.unwrap_or_default();
-        let all = count.tokens.zip(self.tokens_before);
-        AgentNow {
-            act: self.doing.act(),
-            // As at the end. Its commands alone would be far too few.
-            turns: (count.answers > 0).then(|| self.turns.max(count.answers)),
-            tokens: all.map(|(all, before)| all.saturating_sub(before)),
-            micro_dollars: None,
-        }
     }
 
     fn end(&self, code: Option<i32>, took: Duration) -> AgentEnd {

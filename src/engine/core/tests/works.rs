@@ -8,7 +8,6 @@ mod noticed;
 mod put_aside;
 mod real_board;
 mod reasons;
-mod running;
 mod sending;
 mod sources;
 mod start_and_end;

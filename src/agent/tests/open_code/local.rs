@@ -376,10 +376,7 @@ async fn a_step_waits_a_moment_for_ollama() {
     let stop = CancellationToken::new();
     let place = stage.0.place();
     let job = local(open_job());
-    let running = stage
-        .0
-        .runner
-        .run(&WORK, &place, job, stop.clone(), &|_, _| {});
+    let running = stage.0.runner.run(&WORK, &place, job, stop.clone());
     let stopping = async {
         sleep(Duration::from_millis(500)).await;
         stop.cancel();
@@ -401,7 +398,7 @@ async fn a_stop_does_not_wait_for_ollama() {
     let running = stage
         .0
         .runner
-        .run(&WORK, &place, local(open_job()), stop.clone(), &|_, _| {});
+        .run(&WORK, &place, local(open_job()), stop.clone());
     let stopping = async {
         wait_until(|| !ollama.asked().is_empty()).await;
         stop.cancel();

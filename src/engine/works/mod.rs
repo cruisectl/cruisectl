@@ -81,7 +81,7 @@ use crate::domain::noticed::StepNoticed;
 use crate::domain::review::Decision;
 use crate::domain::work::{
     Event, Hold, LeftOver, LoopRules, MOST_PICKED, NotNoted, NotPicked, Noted, Open, Picked,
-    Running, WeakId, Wish, Work, WorkId,
+    WeakId, Wish, Work, WorkId,
 };
 use crate::domain::{Actor, JiraAccount, StoryKey, push_first};
 use crate::store::{Beside, Loaded, NoteKind, SavedWork, StoreError};
@@ -493,16 +493,6 @@ impl Works {
     /// Gives a sign whenever something about a work is new.
     pub fn changed(&self) -> watch::Receiver<u64> {
         self.hub.changed.subscribe()
-    }
-
-    /// The steps that run now. Gives a sign whenever an agent tells something.
-    pub fn running(&self) -> watch::Receiver<Vec<(WorkId, Running)>> {
-        self.hub.running.subscribe()
-    }
-
-    /// Has to be done now and then, since nobody tells when the clock jumps.
-    pub fn follow_clock(&self) {
-        self.hub.follow_clock();
     }
 
     /// What counts for this work now.

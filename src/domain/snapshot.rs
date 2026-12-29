@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use super::review_column::is_about_review;
 use super::sprint_name::called;
-use super::work::{Running, WorkId, WorkView};
+use super::work::WorkView;
 use super::{
     Cancelled, ChecksUnderWay, Doubt, Ended, ItemRef, JiraAccount, KeptText, LastLook, Person, Pr,
     Repo, Review, ReviewDraft, Run, Session, Shell, StatusId, Story, StoryKey, StoryService,
@@ -265,13 +265,6 @@ impl Snapshot {
             if let Some((_, at)) = known.find(|(id, _)| *id == repo.id) {
                 repo.synced_at = *at;
             }
-        }
-    }
-
-    /// What runs now for the works. The steps of all others have ended.
-    pub fn take_running(&mut self, running: &[(WorkId, Running)]) {
-        for work in self.works.iter_mut().flatten() {
-            work.take_running(running);
         }
     }
 

@@ -17,10 +17,10 @@ use super::details::{Asking, write_details};
 use super::fit::write_snapshot;
 use super::looking::Looking;
 use crate::domain::repo_check::RepoRequest;
-use crate::domain::work::{Running, WorkId, WorkRequest};
+use crate::domain::work::WorkRequest;
 use crate::domain::{
-    Action, Ages, Consent, DeedId, Errand, FileWish, JiraAccount, PostRequest, Snapshot,
-    SprintRequest, StoryRequest,
+    Action, Consent, DeedId, Errand, FileWish, JiraAccount, PostRequest, Snapshot, SprintRequest,
+    StoryRequest,
 };
 use crate::engine::notify::WindowNews;
 use crate::engine::sessions::Desk;
@@ -431,10 +431,7 @@ impl Server {
         desk: &Desk,
     ) -> Result<(), ConnectionError> {
         let mut updates = self.engine.subscribe();
-        let mut light = Light {
-            ages: self.engine.subscribe_ages(),
-            running: self.engine.subscribe_running(),
-        };
+        let mut ages = self.engine.subscribe_ages();
         let mut news = self.engine.news().subscribe();
         write_snapshot(&mut writer, newest(&mut updates)).await?;
         let mut offered = None;
@@ -452,7 +449,11 @@ impl Server {
                     updates.mark_changed();
                     None
                 }
-                () = light.changed() => None,
+                // The same goes for this one.
+                _ = ages.changed() => {
+                    ages.mark_changed();
+                    None
+                }
                 Some(details) = told.recv() => {
                     write_details(&mut writer, details).await?;
                     None
@@ -468,8 +469,8 @@ impl Server {
             // Nobody should hear of an outcome before seeing it.
             let is_new = updates.has_changed().unwrap_or(false);
             let snapshot = is_new.then(|| {
-                // The snapshot is read after these, so it is at least as new.
-                light.mark_unchanged();
+                // The snapshot is read after the age, so it is at least as new.
+                ages.mark_unchanged();
                 newest(&mut updates)
             });
             if is_new || matches!(outcome, Some(ToUi::Outcome { .. })) {
@@ -483,8 +484,9 @@ impl Server {
             }
             if let Some(snapshot) = snapshot {
                 write_snapshot(&mut writer, snapshot).await?;
-            } else {
-                light.write(&mut writer).await?;
+            } else if ages.has_changed().unwrap_or(false) {
+                let ages = ages.borrow_and_update().clone();
+                write_frame(&mut writer, &ToUi::Synced(ages)).await?;
             }
             if let Some(outcome) = outcome {
                 write_frame(&mut writer, &outcome).await?;
@@ -495,41 +497,6 @@ impl Server {
             write_frame(&mut writer, &news).await?;
         }
         Ok(write_frame(&mut writer, &ToUi::Bye).await?)
-    }
-}
-
-/// What changes often and is small, so it comes without a whole snapshot.
-struct Light {
-    ages: watch::Receiver<Ages>,
-    running: watch::Receiver<Vec<(WorkId, Running)>>,
-}
-
-impl Light {
-    /// The senders are part of the engine, so this cannot fail. The change is still there to
-    /// be written afterwards.
-    async fn changed(&mut self) {
-        tokio::select! {
-            _ = self.ages.changed() => self.ages.mark_changed(),
-            _ = self.running.changed() => self.running.mark_changed(),
-        }
-    }
-
-    /// A snapshot has all of it.
-    fn mark_unchanged(&mut self) {
-        self.ages.mark_unchanged();
-        self.running.mark_unchanged();
-    }
-
-    async fn write(&mut self, writer: &mut (impl AsyncWrite + Unpin)) -> Result<(), FrameError> {
-        if self.ages.has_changed().unwrap_or(false) {
-            let ages = self.ages.borrow_and_update().clone();
-            write_frame(writer, &ToUi::Synced(ages)).await?;
-        }
-        if self.running.has_changed().unwrap_or(false) {
-            let running = self.running.borrow_and_update().clone();
-            write_frame(writer, &ToUi::Running(running)).await?;
-        }
-        Ok(())
     }
 }
 

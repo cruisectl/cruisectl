@@ -55,25 +55,6 @@ fn left(inputs: impl IntoIterator<Item = Input>) -> Vec<String> {
     receiver.try_iter().map(name).collect()
 }
 
-/// Agents tell something all the time.
-#[test]
-fn only_the_newest_steps_that_run_wait() {
-    let all = crate::domain::samples::running();
-    let running = |count: usize| Input::Message(ToUi::Running(all[..count].to_vec()));
-
-    let left = left([
-        running(1),
-        titled(A, "one"),
-        running(2),
-        key('x'),
-        running(3),
-    ]);
-
-    let newest = format!("{:?}", running(3));
-    let expected = ["x", "one", &newest];
-    assert_eq!(left, expected);
-}
-
 #[test]
 fn a_flood_leaves_one_view_that_shows_everything() {
     let size = Size {

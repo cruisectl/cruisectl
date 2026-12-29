@@ -1,15 +1,9 @@
 //! Goes along with a program in the sandbox until nothing of it is left.
 
-use std::time::Duration;
-
-use tokio::time::sleep;
 use tokio_util::sync::CancellationToken;
 
 use super::watch::{Limit, Watch};
 use crate::pty::{Ended, Piped, Stopped};
-
-/// After so much silence, somebody else could still have counted something.
-const SILENCE: Duration = Duration::from_secs(2);
 
 /// Why we ended a program.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,7 +28,7 @@ enum Next {
 }
 
 /// `take` gets all that the program writes, and says whether it may go on. If
-/// not, it is ended at once. While the program is silent, it gets nothing now and then.
+/// not, it is ended at once.
 pub(super) async fn follow(
     piped: &Piped,
     watch: &mut Watch,
@@ -50,15 +44,14 @@ pub(super) async fn follow(
             piece = piped.read(), if !is_silent => Next::Piece(piece),
             // It can go on for long without its output.
             _ = piped.wait(), if is_silent => Next::Over,
-            () = sleep(SILENCE) => Next::Piece(Some(Vec::new())),
         };
         match next {
-            Next::Piece(None) => is_silent = true,
             Next::Piece(Some(piece)) => {
                 if !take(&piece, watch) {
                     piped.end_now();
                 }
             }
+            Next::Piece(None) => is_silent = true,
             Next::Cut(cut) => break Some(cut),
             Next::Over => break None,
         }

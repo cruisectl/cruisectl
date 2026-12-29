@@ -185,8 +185,6 @@ pub(in crate::engine) fn view(state: WorkState, queue: &[WorkId], asks_copilot: 
         agent: beside.agent,
         phase: work.phase,
         step: step.map(|record| record.step),
-        // Whoever shows the works knows it.
-        running: None,
         hold: work.hold,
         wait: work.wait,
         since: work.since,
