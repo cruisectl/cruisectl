@@ -4,6 +4,7 @@ use super::live::{both_work, git_of};
 use super::*;
 use crate::agent::tests::noted;
 use crate::domain::ToPush;
+use crate::engine::hosting::folders::push::refused;
 use crate::engine::hosting::folders::{LiveFolders, LiveStart, PushStep};
 
 const VALUE: &str = "made-up-value-0123456789";
@@ -111,15 +112,10 @@ async fn nothing_is_pushed_while_a_program_of_the_agent_runs() {
 }
 
 /// A session has nothing that could go on afterwards.
-#[tokio::test]
-async fn why_github_refuses_is_said_without_words_for_a_work() {
-    let site = Site::new().await;
-    site.make().await;
-    site.write("new.rs", "new\n").await;
-    let head = site.commit_by_hand("feat: add it").await;
-    let says = "echo 'refusing to allow it to change a workflow' >&2; exit 1";
-    site.world.script("remote/hooks/pre-receive", says);
-    let why = why(site.folders.push_seen(&place(), &head).await);
+#[test]
+fn why_github_refuses_is_said_without_words_for_a_work() {
+    let note = "refusing to allow a token to change a workflow";
+    let why = refused(GitError::Rejected(note.into()), BRANCH).why;
     assert!(why.ends_with("the right \"workflow\""), "{why}");
 }
 

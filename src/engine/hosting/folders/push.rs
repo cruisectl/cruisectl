@@ -96,7 +96,7 @@ impl GitFolders {
 }
 
 /// The other texts are for a work, with which the user can go on afterwards.
-fn refused(error: GitError, branch: &str) -> Failure {
+pub(super) fn refused(error: GitError, branch: &str) -> Failure {
     if matches!(&error, GitError::Rejected(note) if note.contains("non-fast-forward")) {
         return question(format!(
             "GitHub has commits on the branch {branch} that yours lacks. Merge them into yours \
