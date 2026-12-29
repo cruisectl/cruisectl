@@ -11,6 +11,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::agreed::AboutChecks;
 use super::app_place::{AppPlace, ChangedFiles, FileStamps, TrialRequest};
+use super::evidence::Pictures;
 use super::readiness::Judge;
 use super::{fix, review, try_app};
 use crate::agent::{
@@ -45,6 +46,7 @@ pub struct Outside {
     pub clock: Arc<dyn Clock>,
     pub script: Arc<dyn Script>,
     pub book: Arc<dyn Book>,
+    pub pictures: Arc<Pictures>,
 }
 
 pub trait Clock: Send + Sync {

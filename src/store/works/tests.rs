@@ -21,10 +21,11 @@ pub fn work_id(number: u128) -> WorkId {
     WorkId(Uuid::from_u128(number))
 }
 
-/// As the saved rows of earlier versions have it, which don't tell the cached tokens apart.
+/// As the saved rows of earlier versions have it, which tell no tokens apart.
 fn spent() -> Spent {
     Spent {
         cached: None,
+        unpriced: None,
         ..crate::domain::samples::spent()
     }
 }
@@ -114,6 +115,7 @@ fn full() -> Work {
             is_retitled: false,
             lost: 0,
             more: 1,
+            tokens_before: 0,
             rounds: 0,
             is_round_due: false,
         },
@@ -522,10 +524,33 @@ fn has_own_work(hold: &Hold) -> bool {
         is_about_story,
         is_about_tidying,
         is_not_settled,
+        is_about_tokens,
         is_about_trials,
         is_about_part,
     ];
     kinds.iter().any(|is_one| is_one(hold))
+}
+
+fn is_about_tokens(hold: &Hold) -> bool {
+    matches!(hold, Hold::Needs(Need::TokensUsed { .. }))
+}
+
+/// The user has allowed more of them before.
+fn with_used_tokens() -> SavedWork {
+    let work = queued(147);
+    SavedWork {
+        work: Work {
+            phase: Phase::Doing(Step::Build),
+            hold: holds().into_iter().find(is_about_tokens),
+            counts: Counts {
+                tokens_before: 1_200_000,
+                ..work.counts
+            },
+            spent: crate::domain::samples::spent(),
+            ..work
+        },
+        beside: Beside::default(),
+    }
 }
 
 fn is_about_tidying(hold: &Hold) -> bool {
@@ -901,6 +926,7 @@ pub fn saved_works() -> Vec<SavedWork> {
         with_lost_end(),
     ];
     let newest = [with_trial_secrets()].into_iter().chain(works_with_parts());
+    let newest = newest.chain([with_used_tokens()]);
     works.chain(last).chain(newest).collect()
 }
 
@@ -1108,10 +1134,14 @@ pub fn step_lines() -> Vec<StepLine> {
     let later = later.chain([lacks(), noted_fix(), told_setup(), without()]);
     let later = later.chain(tidied()).chain(tried());
     let tidied = Yield::NoTidyUp("a test is changed: a.rs".into());
-    // All others are from versions that don't tell the cached tokens apart.
+    // All others are from versions that don't tell the cached tokens apart, and this one from
+    // before the tokens without a price were.
     let with_cached = (
         done(Step::Inspect, tidied),
-        Some(crate::domain::samples::spent()),
+        Some(Spent {
+            unpriced: None,
+            ..crate::domain::samples::spent()
+        }),
     );
     let later = later.map(|(step, result)| done(step, result));
     let lines = steps
@@ -1124,7 +1154,7 @@ pub fn step_lines() -> Vec<StepLine> {
             let began = record(number, step);
             let ended = StepPart::Ended {
                 result,
-                spent,
+                spent: spent.map(Box::new),
                 at: at(8),
             };
             let id = began.id;

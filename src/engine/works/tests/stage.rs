@@ -159,6 +159,7 @@ pub(in crate::engine) fn outside(world: &Arc<World>, book: Arc<dyn Book>) -> Out
         clock: world.clone(),
         script: world.clone(),
         book,
+        pictures: Arc::new(Pictures::new(world.data.path())),
     }
 }
 

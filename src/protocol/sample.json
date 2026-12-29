@@ -3659,6 +3659,13 @@
             "text": "let tax = net * rate;"
           }
         }
+      },
+      {
+        "OpenPicture": {
+          "ask": 1,
+          "name": "total.png",
+          "work": "00000000-0000-0000-0000-000000000001"
+        }
       }
     ],
     [
@@ -9581,7 +9588,8 @@
               "micro_dollars": 4,
               "seconds": 9,
               "tokens": 3,
-              "turns": 2
+              "turns": 2,
+              "unpriced": 1
             },
             "step": {
               "Rerun": {
@@ -12244,6 +12252,56 @@
               }
             },
             "id": "00000000-0000-0000-0000-000000000035",
+            "last_run": null,
+            "left": null,
+            "me": null,
+            "part": null,
+            "parts": [],
+            "phase": "Checking",
+            "place": null,
+            "pr": null,
+            "puts_back": false,
+            "repo": "shop/pay",
+            "round": 2,
+            "running": null,
+            "since": "1970-01-01T00:00:01Z",
+            "spent": {
+              "is_price_complete": true,
+              "micro_dollars": null,
+              "seconds": 0,
+              "tokens": null,
+              "turns": null
+            },
+            "step": null,
+            "story": "PAY-1",
+            "trouble": null,
+            "wait": null,
+            "was_stopped": false,
+            "wrong_words": []
+          },
+          {
+            "account": null,
+            "agent": null,
+            "branch": "feat/pay-1",
+            "conflict": [],
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": {
+                "Off": "No reviews are left."
+              }
+            },
+            "has_begun": true,
+            "hold": {
+              "Needs": {
+                "TokensUsed": {
+                  "limit": 30000000,
+                  "used": 31200000
+                }
+              }
+            },
+            "id": "00000000-0000-0000-0000-000000000036",
             "last_run": null,
             "left": null,
             "me": null,
@@ -15352,7 +15410,8 @@
                         "micro_dollars": 4,
                         "seconds": 9,
                         "tokens": 3,
-                        "turns": 2
+                        "turns": 2,
+                        "unpriced": 1
                       }
                     },
                     "id": "00000000-0000-0000-0000-000000000002",
@@ -15372,7 +15431,8 @@
                         "micro_dollars": 4,
                         "seconds": 9,
                         "tokens": 3,
-                        "turns": 2
+                        "turns": 2,
+                        "unpriced": 1
                       }
                     },
                     "id": "00000000-0000-0000-0000-000000000003",
@@ -15392,7 +15452,8 @@
                         "micro_dollars": 4,
                         "seconds": 9,
                         "tokens": 3,
-                        "turns": 2
+                        "turns": 2,
+                        "unpriced": 1
                       }
                     },
                     "id": "00000000-0000-0000-0000-000000000004",
@@ -15410,7 +15471,8 @@
                         "micro_dollars": 4,
                         "seconds": 9,
                         "tokens": 3,
-                        "turns": 2
+                        "turns": 2,
+                        "unpriced": 1
                       }
                     },
                     "id": "00000000-0000-0000-0000-000000000005",
@@ -15435,6 +15497,94 @@
                 },
                 "title": "Pay by card",
                 "to_settle": null,
+                "trial": {
+                  "about": {
+                    "changed": [
+                      "src/pay.rs"
+                    ],
+                    "has_browser": true,
+                    "has_started": true,
+                    "lost_pictures": 1,
+                    "more_changed": 2
+                  },
+                  "at": "1970-01-01T00:00:02Z",
+                  "by": "Claude Code",
+                  "checked": [
+                    "Paid with a card"
+                  ],
+                  "commit": "1a2b3c4",
+                  "criteria": [
+                    {
+                      "outcome": "works",
+                      "says": "It took the card.",
+                      "words": "Takes Visa"
+                    },
+                    {
+                      "outcome": "fails",
+                      "says": "It took the card.",
+                      "words": "Takes Visa"
+                    },
+                    {
+                      "outcome": "not_tried",
+                      "says": "It took the card.",
+                      "words": "Takes Visa"
+                    }
+                  ],
+                  "findings": [
+                    {
+                      "output": "12",
+                      "picture": "total.png",
+                      "state": "Open",
+                      "steps": [
+                        "Open /pay"
+                      ],
+                      "words": "The total is wrong."
+                    },
+                    {
+                      "output": "12",
+                      "picture": "total.png",
+                      "state": "Wanted",
+                      "steps": [
+                        "Open /pay"
+                      ],
+                      "words": "The total is wrong."
+                    },
+                    {
+                      "output": "12",
+                      "picture": "total.png",
+                      "state": "SaidFixed",
+                      "steps": [
+                        "Open /pay"
+                      ],
+                      "words": "The total is wrong."
+                    },
+                    {
+                      "output": "12",
+                      "picture": "total.png",
+                      "state": {
+                        "Rejected": {
+                          "is_agreed": true
+                        }
+                      },
+                      "steps": [
+                        "Open /pay"
+                      ],
+                      "words": "The total is wrong."
+                    },
+                    {
+                      "output": "12",
+                      "picture": "total.png",
+                      "state": "Left",
+                      "steps": [
+                        "Open /pay"
+                      ],
+                      "words": "The total is wrong."
+                    }
+                  ],
+                  "gone": 1,
+                  "is_old": true,
+                  "left_out": 2
+                },
                 "unread": [
                   "Something is missing."
                 ],
@@ -15480,6 +15630,7 @@
                 },
                 "title": null,
                 "to_settle": null,
+                "trial": null,
                 "unread": [],
                 "words": null
               }
@@ -15523,6 +15674,7 @@
                 },
                 "title": null,
                 "to_settle": null,
+                "trial": null,
                 "unread": [],
                 "words": null
               }
@@ -15566,6 +15718,7 @@
                 },
                 "title": null,
                 "to_settle": null,
+                "trial": null,
                 "unread": [],
                 "words": null
               }
@@ -15609,6 +15762,7 @@
                 },
                 "title": null,
                 "to_settle": null,
+                "trial": null,
                 "unread": [],
                 "words": null
               }
@@ -15659,6 +15813,7 @@
                 },
                 "title": null,
                 "to_settle": null,
+                "trial": null,
                 "unread": [],
                 "words": null
               }
@@ -15704,6 +15859,7 @@
                 },
                 "title": null,
                 "to_settle": null,
+                "trial": null,
                 "unread": [],
                 "words": null
               }
@@ -15857,6 +16013,7 @@
                     ]
                   }
                 },
+                "trial": null,
                 "unread": [],
                 "words": null
               }
@@ -15937,7 +16094,27 @@
                           "point": {
                             "Finding": "f1"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": {
+                            "about": {
+                              "changed": [
+                                "src/pay.rs"
+                              ],
+                              "has_browser": true,
+                              "has_started": true,
+                              "lost_pictures": 1,
+                              "more_changed": 2
+                            },
+                            "by": "opencode",
+                            "checked": [
+                              "Paid in yen"
+                            ],
+                            "has_picture": true,
+                            "output": "0 yen",
+                            "steps": [
+                              "Open /pay"
+                            ]
+                          }
                         },
                         {
                           "answers": {
@@ -15976,7 +16153,8 @@
                           "point": {
                             "Finding": "f2"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": null
                         },
                         {
                           "answers": {
@@ -16016,7 +16194,8 @@
                           "point": {
                             "Finding": "f3"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": null
                         },
                         {
                           "answers": {
@@ -16056,7 +16235,8 @@
                           "point": {
                             "Finding": "f4"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": null
                         },
                         {
                           "answers": {
@@ -16098,7 +16278,8 @@
                           "point": {
                             "Finding": "f5"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": null
                         },
                         {
                           "answers": {
@@ -16137,7 +16318,8 @@
                           "point": {
                             "Finding": "f6"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": null
                         },
                         {
                           "answers": {
@@ -16186,12 +16368,14 @@
                           "point": {
                             "Remark": "IC_1"
                           },
-                          "reason": null
+                          "reason": null,
+                          "trial": null
                         }
                       ]
                     }
                   }
                 },
+                "trial": null,
                 "unread": [],
                 "words": null
               }
@@ -16272,7 +16456,27 @@
                           "point": {
                             "Finding": "f1"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": {
+                            "about": {
+                              "changed": [
+                                "src/pay.rs"
+                              ],
+                              "has_browser": true,
+                              "has_started": true,
+                              "lost_pictures": 1,
+                              "more_changed": 2
+                            },
+                            "by": "opencode",
+                            "checked": [
+                              "Paid in yen"
+                            ],
+                            "has_picture": true,
+                            "output": "0 yen",
+                            "steps": [
+                              "Open /pay"
+                            ]
+                          }
                         },
                         {
                           "answers": {
@@ -16311,7 +16515,8 @@
                           "point": {
                             "Finding": "f2"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": null
                         },
                         {
                           "answers": {
@@ -16351,7 +16556,8 @@
                           "point": {
                             "Finding": "f3"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": null
                         },
                         {
                           "answers": {
@@ -16391,7 +16597,8 @@
                           "point": {
                             "Finding": "f4"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": null
                         },
                         {
                           "answers": {
@@ -16433,7 +16640,8 @@
                           "point": {
                             "Finding": "f5"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": null
                         },
                         {
                           "answers": {
@@ -16472,7 +16680,8 @@
                           "point": {
                             "Finding": "f6"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": null
                         },
                         {
                           "answers": {
@@ -16521,12 +16730,14 @@
                           "point": {
                             "Remark": "IC_1"
                           },
-                          "reason": null
+                          "reason": null,
+                          "trial": null
                         }
                       ]
                     }
                   }
                 },
+                "trial": null,
                 "unread": [],
                 "words": null
               }
@@ -16607,7 +16818,27 @@
                           "point": {
                             "Finding": "f1"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": {
+                            "about": {
+                              "changed": [
+                                "src/pay.rs"
+                              ],
+                              "has_browser": true,
+                              "has_started": true,
+                              "lost_pictures": 1,
+                              "more_changed": 2
+                            },
+                            "by": "opencode",
+                            "checked": [
+                              "Paid in yen"
+                            ],
+                            "has_picture": true,
+                            "output": "0 yen",
+                            "steps": [
+                              "Open /pay"
+                            ]
+                          }
                         },
                         {
                           "answers": {
@@ -16646,7 +16877,8 @@
                           "point": {
                             "Finding": "f2"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": null
                         },
                         {
                           "answers": {
@@ -16686,7 +16918,8 @@
                           "point": {
                             "Finding": "f3"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": null
                         },
                         {
                           "answers": {
@@ -16726,7 +16959,8 @@
                           "point": {
                             "Finding": "f4"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": null
                         },
                         {
                           "answers": {
@@ -16768,7 +17002,8 @@
                           "point": {
                             "Finding": "f5"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": null
                         },
                         {
                           "answers": {
@@ -16807,7 +17042,8 @@
                           "point": {
                             "Finding": "f6"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": null
                         },
                         {
                           "answers": {
@@ -16856,12 +17092,14 @@
                           "point": {
                             "Remark": "IC_1"
                           },
-                          "reason": null
+                          "reason": null,
+                          "trial": null
                         }
                       ]
                     }
                   }
                 },
+                "trial": null,
                 "unread": [],
                 "words": null
               }
@@ -16942,7 +17180,27 @@
                           "point": {
                             "Finding": "f1"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": {
+                            "about": {
+                              "changed": [
+                                "src/pay.rs"
+                              ],
+                              "has_browser": true,
+                              "has_started": true,
+                              "lost_pictures": 1,
+                              "more_changed": 2
+                            },
+                            "by": "opencode",
+                            "checked": [
+                              "Paid in yen"
+                            ],
+                            "has_picture": true,
+                            "output": "0 yen",
+                            "steps": [
+                              "Open /pay"
+                            ]
+                          }
                         },
                         {
                           "answers": {
@@ -16981,7 +17239,8 @@
                           "point": {
                             "Finding": "f2"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": null
                         },
                         {
                           "answers": {
@@ -17021,7 +17280,8 @@
                           "point": {
                             "Finding": "f3"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": null
                         },
                         {
                           "answers": {
@@ -17061,7 +17321,8 @@
                           "point": {
                             "Finding": "f4"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": null
                         },
                         {
                           "answers": {
@@ -17103,7 +17364,8 @@
                           "point": {
                             "Finding": "f5"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": null
                         },
                         {
                           "answers": {
@@ -17142,7 +17404,8 @@
                           "point": {
                             "Finding": "f6"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": null
                         },
                         {
                           "answers": {
@@ -17191,12 +17454,14 @@
                           "point": {
                             "Remark": "IC_1"
                           },
-                          "reason": null
+                          "reason": null,
+                          "trial": null
                         }
                       ]
                     }
                   }
                 },
+                "trial": null,
                 "unread": [],
                 "words": null
               }
@@ -17277,7 +17542,27 @@
                           "point": {
                             "Finding": "f1"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": {
+                            "about": {
+                              "changed": [
+                                "src/pay.rs"
+                              ],
+                              "has_browser": true,
+                              "has_started": true,
+                              "lost_pictures": 1,
+                              "more_changed": 2
+                            },
+                            "by": "opencode",
+                            "checked": [
+                              "Paid in yen"
+                            ],
+                            "has_picture": true,
+                            "output": "0 yen",
+                            "steps": [
+                              "Open /pay"
+                            ]
+                          }
                         },
                         {
                           "answers": {
@@ -17316,7 +17601,8 @@
                           "point": {
                             "Finding": "f2"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": null
                         },
                         {
                           "answers": {
@@ -17356,7 +17642,8 @@
                           "point": {
                             "Finding": "f3"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": null
                         },
                         {
                           "answers": {
@@ -17396,7 +17683,8 @@
                           "point": {
                             "Finding": "f4"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": null
                         },
                         {
                           "answers": {
@@ -17438,7 +17726,8 @@
                           "point": {
                             "Finding": "f5"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": null
                         },
                         {
                           "answers": {
@@ -17477,7 +17766,8 @@
                           "point": {
                             "Finding": "f6"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": null
                         },
                         {
                           "answers": {
@@ -17526,12 +17816,14 @@
                           "point": {
                             "Remark": "IC_1"
                           },
-                          "reason": null
+                          "reason": null,
+                          "trial": null
                         }
                       ]
                     }
                   }
                 },
+                "trial": null,
                 "unread": [],
                 "words": null
               }
@@ -17617,6 +17909,7 @@
                     ]
                   }
                 },
+                "trial": null,
                 "unread": [],
                 "words": null
               }
@@ -17940,6 +18233,7 @@
                     ]
                   }
                 },
+                "trial": null,
                 "unread": [],
                 "words": null
               }
@@ -18020,7 +18314,27 @@
                           "point": {
                             "Finding": "f1"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": {
+                            "about": {
+                              "changed": [
+                                "src/pay.rs"
+                              ],
+                              "has_browser": true,
+                              "has_started": true,
+                              "lost_pictures": 1,
+                              "more_changed": 2
+                            },
+                            "by": "opencode",
+                            "checked": [
+                              "Paid in yen"
+                            ],
+                            "has_picture": true,
+                            "output": "0 yen",
+                            "steps": [
+                              "Open /pay"
+                            ]
+                          }
                         },
                         {
                           "answers": {
@@ -18059,7 +18373,8 @@
                           "point": {
                             "Finding": "f2"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": null
                         },
                         {
                           "answers": {
@@ -18099,7 +18414,8 @@
                           "point": {
                             "Finding": "f3"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": null
                         },
                         {
                           "answers": {
@@ -18139,7 +18455,8 @@
                           "point": {
                             "Finding": "f4"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": null
                         },
                         {
                           "answers": {
@@ -18181,7 +18498,8 @@
                           "point": {
                             "Finding": "f5"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": null
                         },
                         {
                           "answers": {
@@ -18220,7 +18538,8 @@
                           "point": {
                             "Finding": "f6"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": null
                         },
                         {
                           "answers": {
@@ -18269,12 +18588,14 @@
                           "point": {
                             "Remark": "IC_1"
                           },
-                          "reason": null
+                          "reason": null,
+                          "trial": null
                         }
                       ]
                     }
                   }
                 },
+                "trial": null,
                 "unread": [],
                 "words": null
               }
@@ -21714,6 +22035,24 @@
     ],
     [
       {
+        "Picture": {
+          "answer": {
+            "Ok": "/data/total.png"
+          },
+          "ask": 1
+        }
+      },
+      {
+        "Picture": {
+          "answer": {
+            "Err": "It's gone."
+          },
+          "ask": 1
+        }
+      }
+    ],
+    [
+      {
         "Started": {
           "ask": 1,
           "session": {
@@ -22899,7 +23238,8 @@
             "Offer": {
               "by_itself": {
                 "dollars": 20,
-                "hours": 4
+                "hours": 4,
+                "million_tokens": 30
               },
               "instructions": "Build it.",
               "local": [
@@ -23107,7 +23447,8 @@
             "Changed": {
               "by_itself": {
                 "dollars": 20,
-                "hours": 4
+                "hours": 4,
+                "million_tokens": 30
               },
               "instructions": "Build it.",
               "local": [

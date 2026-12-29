@@ -17,8 +17,8 @@ use super::{Context, PageStep};
 use crate::clean::in_one_line;
 use crate::domain::half_merge::MergeAt;
 use crate::domain::work::{
-    AgentNow, CopilotPart, Hold, Need, Phase, RunNotes, SeenPlan, SeenTests, Spent, Step, TestsEnd,
-    WorkId, WorkPage, WorkView,
+    AgentNow, CopilotPart, Hold, Need, Open, Phase, RunNotes, SeenPlan, SeenTests, SeenTrial,
+    Spent, Step, TestsEnd, WorkId, WorkPage, WorkView,
 };
 use crate::domain::{Subject, grouped};
 use crate::ui::screens::looks::Looks;
@@ -86,6 +86,16 @@ pub fn draw(
         doc.part(format!("{name} setup"));
         draw_setup(doc, setup, context);
     }
+    let is_about_trial = asks_about(work, Step::Try) || asks_about_app(work);
+    let trial = page.and_then(|page| page.trial.as_ref());
+    let draw_trial = |doc: &mut Doc, trial: &SeenTrial| {
+        doc.part(format!("{name} trial"));
+        let when = trial.at.map(|at| ago(at, context));
+        super::trial::draw(doc, work.id, trial, when.as_deref());
+    };
+    if let Some(trial) = trial.filter(|_| is_about_trial) {
+        draw_trial(doc, trial);
+    }
     // Whoever has taken over needs the folder.
     let is_users = work.can_be_handed_back();
     if is_users {
@@ -124,13 +134,21 @@ pub fn draw(
         doc.part(format!("{name} setup"));
         draw_setup(doc, setup, context);
     }
+    if let Some(trial) = trial.filter(|_| !is_about_trial) {
+        draw_trial(doc, trial);
+    }
     if !is_users {
         doc.part(format!("{name} place"));
         draw_place(doc, work, page);
     }
-    let Some(page) = page else {
-        return;
-    };
+    if let Some(page) = page {
+        draw_told(doc, &name, page, context);
+        test_output::draw_earlier(doc, &name, page);
+    }
+}
+
+/// What the agent has got from the user, and its plan.
+fn draw_told(doc: &mut Doc, name: &str, page: &WorkPage, context: &Context) {
     if let Some(words) = &page.words {
         doc.part(format!("{name} words"));
         doc.gap();
@@ -141,7 +159,6 @@ pub fn draw(
         doc.part(format!("{name} plan"));
         draw_plan(doc, plan, context);
     }
-    test_output::draw_earlier(doc, &name, page);
 }
 
 /// The agent with its state and the repo. Both are in the first row, since a story can have
@@ -185,6 +202,7 @@ pub fn times(
             page.plan.as_ref().map(|plan| plan.at),
             page.tests.as_ref().map(|tests| tests.at),
             page.setup.as_ref().map(|setup| setup.at),
+            page.trial.as_ref().and_then(|trial| trial.at),
         ];
         steps.chain(others.into_iter().flatten())
     });
@@ -217,6 +235,15 @@ fn asks_about(work: &WorkView, about: Step) -> bool {
             Need::StepFailed { step, .. } | Need::StepLimit { step, .. } => *step == about,
             _ => false,
         },
+        _ => false,
+    }
+}
+
+/// Whether another trial, or what the last one has found, waits for the user.
+fn asks_about_app(work: &WorkView) -> bool {
+    match &work.hold {
+        Some(Hold::Needs(Need::TrialsUsed)) => true,
+        Some(Hold::Needs(Need::Disputed(points))) => points.iter().any(Open::is_of_trial),
         _ => false,
     }
 }
@@ -413,6 +440,7 @@ fn so_far(agent: &AgentNow) -> Vec<String> {
         micro_dollars: agent.micro_dollars,
         // Whoever counts the tokens would tell the price too, if there was one.
         is_price_complete: agent.tokens.is_none() || agent.micro_dollars.is_some(),
+        unpriced: None,
     };
     let tokens = tokens(&counted, "tokens");
     let first = turns(&counted).into_iter().chain(tokens);

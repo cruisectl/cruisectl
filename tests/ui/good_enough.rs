@@ -68,6 +68,44 @@ fn all_that_is_left_can_be_called_good_enough_at_once() {
     assert_eq!(request, told(9, UserWish::LeaveRest(reason)));
 }
 
+/// The reviewer has never seen the app, so it must not stand behind what that has shown.
+#[test]
+fn each_finding_that_is_left_names_the_agent_that_has_found_it() {
+    let text_of = |all: Vec<AskedPoint>| {
+        let mut ui = leaving(all);
+        ui.size = (120, 80);
+        ui.text()
+    };
+    let (reviewer, trier) = ("The reviewer", "The agent that tried the app");
+
+    let both = text_of(vec![left("f1", "It rounds down"), point_of_the_app()]);
+    let parts = [
+        "The reviewer (opencode) has found this",
+        "│ It rounds down",
+        "The agent that tried the app (codex) has found this",
+        "│ It is paid twice",
+        "The agent that tried the app (codex) tried this:",
+        "The reviewer (opencode) looked at this:",
+    ];
+    let mut rest = &both[..];
+    for part in parts {
+        let at = rest.find(part);
+        let at = at.unwrap_or_else(|| panic!("{part} isn't there or too early\n{both}"));
+        rest = &rest[at + part.len()..];
+    }
+
+    let app = text_of(vec![point_of_the_app()]);
+    assert!(app.contains(trier) && !app.contains(reviewer), "{app}");
+    let code = text_of(vec![left("f1", "It rounds down")]);
+    assert!(code.contains(reviewer) && !code.contains(trier), "{code}");
+
+    let mut lost = point_of_the_app();
+    (lost.finding, lost.trial) = (None, None);
+    let lost = text_of(vec![lost]);
+    let words = "What the agent that tried the app has found can't be read any more.";
+    assert!(lost.contains(words), "{lost}");
+}
+
 /// Some terminals keep `Ctrl+s` for themselves.
 #[test]
 fn the_last_row_sends_it_too() {

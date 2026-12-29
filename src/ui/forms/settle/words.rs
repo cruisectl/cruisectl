@@ -12,11 +12,11 @@ use crate::domain::weakened::{
     ControlFile, ControlFileNamer, Controls, LinePart, WeakChange, Weakened,
 };
 use crate::domain::work::{
-    Answerer, AskedPoint, Dispute, Echo, Open, PersonsAnswer, PersonsAnswers, RefusedNote,
-    SeenFinding,
+    Answerer, AskedPoint, Dispute, Echo, Open, PersonsAnswer, PersonsAnswers, PointTrial,
+    RefusedNote, SeenFinding,
 };
 use crate::domain::{BAR, named as named_person};
-use crate::ui::screens::words::count;
+use crate::ui::screens::words::{count, limits_of_trial};
 use crate::ui::text::{chop, clean, wrap};
 
 /// One paragraph or one line, before it is known how wide it can be.
@@ -48,25 +48,50 @@ impl Text {
     }
 }
 
-/// Who wrote the code and who reviewed it, as far as that's known.
+const TRIER: &str = "The agent that tried the app";
+
+/// The two agents that don't agree about a point, by the names that a text has for them.
 pub struct Agents {
-    pub writer: Option<String>,
-    pub reviewer: Option<String>,
+    writer: String,
+    finder: String,
 }
 
 impl Agents {
     /// Two agents can be the same program, so each has its part beside its name.
-    pub fn writer(&self) -> String {
-        named("The writer", self.writer.as_ref())
+    pub fn of_review(writer: Option<&String>, reviewer: Option<&String>) -> Self {
+        Self {
+            writer: named("The writer", writer),
+            finder: named("The reviewer", reviewer),
+        }
     }
 
-    pub fn reviewer(&self) -> String {
-        named("The reviewer", self.reviewer.as_ref())
+    pub fn about(asked: &AskedPoint, dispute: &Dispute, writer: Option<&String>) -> Self {
+        let agents = Self::of_review(writer, dispute.by.as_ref());
+        let trial = asked.trial.as_ref();
+        let about = trial.and_then(|trial| trial.about.as_ref());
+        let finder = if about.is_some_and(|about| !about.has_started) {
+            // No agent is needed to see that an app doesn't start.
+            "cruisectl".into()
+        } else if asked.point.is_of_trial() {
+            named(TRIER, trial.and_then(|trial| trial.by.as_ref()))
+        } else {
+            agents.finder
+        };
+        Self { finder, ..agents }
+    }
+
+    pub fn finder(&self) -> &str {
+        &self.finder
     }
 }
 
 fn named(part: &str, name: Option<&String>) -> String {
     name.map_or(part.into(), |name| format!("{part} ({})", clean(name)))
+}
+
+/// The name of an agent, not at the start of a sentence.
+fn within(name: &str) -> String {
+    name.replacen("The", "the", 1)
 }
 
 pub fn ours(text: impl Into<String>) -> Text {
@@ -358,20 +383,22 @@ fn of_persons(answers: &PersonsAnswers) -> Vec<Text> {
 }
 
 pub fn of_point(asked: &AskedPoint, dispute: &Dispute, agents: &Agents) -> Vec<Text> {
+    let no_finding = format!(
+        "What {} has found can't be read any more, so no agent can fix it. You can only leave it \
+         for a reason.",
+        within(&agents.finder)
+    );
     let mut texts = match &asked.finding {
         Some(finding) => of_finding(asked, finding, agents),
         None => vec![ours(match asked.point {
             Open::Remark(_) => "What the comment of the other AI says can't be read any more.",
-            _ => {
-                "What the reviewer has found can't be read any more, so no agent can fix it. \
-                  You can only leave it for a reason."
-            }
+            _ => &no_finding,
         })],
     };
     texts.extend(of_echo(&asked.echo));
     texts.extend(of_persons(&asked.answers));
     if let Some(reason) = &asked.reason {
-        let start = format!("{} says why this is wrong:", agents.writer());
+        let start = format!("{} says why this is wrong:", agents.writer);
         texts.extend([Text::Gap, ours(start)]);
         texts.extend(quoted(reason));
     }
@@ -379,8 +406,11 @@ pub fn of_point(asked: &AskedPoint, dispute: &Dispute, agents: &Agents) -> Vec<T
         texts.extend(of_reply(finding, agents));
     }
     texts.extend(of_answer(asked));
+    if asked.point.is_of_trial() {
+        let checked = asked.trial.iter();
+        texts.extend(checked.flat_map(|trial| of_checked("tried", &trial.checked, agents)));
     // It says nothing about a comment that it wasn't given.
-    if !is_answered(asked) {
+    } else if !is_answered(asked) {
         texts.extend(of_review(dispute, agents));
     }
     texts
@@ -407,8 +437,8 @@ pub fn of_wrong_words(asked: &AskedPoint, dispute: &Dispute, agents: &Agents) ->
     texts
 }
 
-/// All that the reviewer has found, for a user who leaves all of it.
-pub fn of_left(dispute: &Dispute, agents: &Agents) -> Vec<Text> {
+/// All that the agents have found, for a user who leaves all of it.
+pub fn of_left(dispute: &Dispute, writer: Option<&String>) -> Vec<Text> {
     let all = dispute.points.len();
     let mut texts = vec![ours(
         "Send this if all of it can stay as it is. No agent works on it then, and what else is \
@@ -419,21 +449,36 @@ pub fn of_left(dispute: &Dispute, agents: &Agents) -> Vec<Text> {
         if all > 1 {
             texts.push(ours(format!("{number} of {all}")));
         }
+        let agents = Agents::about(asked, dispute, writer);
         match &asked.finding {
             Some(finding) => {
-                texts.extend(of_finding(asked, finding, agents));
-                texts.extend(of_reply(finding, agents));
+                texts.extend(of_finding(asked, finding, &agents));
+                texts.extend(of_reply(finding, &agents));
             }
-            None => texts.push(ours("What the reviewer has found can't be read any more.")),
+            None => texts.push(ours(format!(
+                "What {} has found can't be read any more.",
+                within(&agents.finder)
+            ))),
         }
         texts.extend(of_answer(asked));
+        let checked = asked.trial.iter();
+        texts.extend(checked.flat_map(|trial| of_checked("tried", &trial.checked, &agents)));
     }
-    texts.extend(of_review(dispute, agents));
+    if dispute
+        .points
+        .iter()
+        .any(|asked| !asked.point.is_of_trial())
+    {
+        texts.extend(of_review(
+            dispute,
+            &Agents::of_review(writer, dispute.by.as_ref()),
+        ));
+    }
     texts
 }
 
 fn of_finding(asked: &AskedPoint, finding: &AiFinding, agents: &Agents) -> Vec<Text> {
-    let reviewer = agents.reviewer();
+    let finder = &agents.finder;
     let start = match (&asked.point, finding.weight) {
         // Our reviewer has only judged what the writer says about it.
         (Open::Remark(_), _) => match &asked.echo.editor {
@@ -444,8 +489,8 @@ fn of_finding(asked: &AskedPoint, finding: &AiFinding, agents: &Agents) -> Vec<T
             ),
             None => "Another AI wrote this about the pull request:".into(),
         },
-        (_, Weight::High) => format!("{reviewer} has found this and calls it important:"),
-        (_, Weight::Low) => format!("{reviewer} has found this and calls it less important:"),
+        (_, Weight::High) => format!("{finder} has found this and calls it important:"),
+        (_, Weight::Low) => format!("{finder} has found this and calls it less important:"),
     };
     let mut texts = vec![ours(start)];
     texts.extend(quoted(finding.words.as_str()));
@@ -462,6 +507,7 @@ fn of_finding(asked: &AskedPoint, finding: &AiFinding, agents: &Agents) -> Vec<T
         texts.push(Text::Gap);
         texts.extend(of_criterion(asked.criterion.as_deref()));
     }
+    texts.extend(asked.trial.iter().flat_map(how_seen));
     texts
 }
 
@@ -507,7 +553,7 @@ pub fn of_seen(seen: &SeenFinding, agents: &Agents) -> Vec<Text> {
         texts.extend(of_criterion(seen.criterion.as_deref()));
     }
     if let FindingState::Rejected { reason, .. } = &finding.state {
-        texts.push(ours(format!("{} says why this is wrong:", agents.writer())));
+        texts.push(ours(format!("{} says why this is wrong:", agents.writer)));
         texts.extend(quoted(reason.as_str()));
     }
     let reply = of_reply(finding, agents).into_iter();
@@ -521,6 +567,28 @@ pub fn of_seen(seen: &SeenFinding, agents: &Agents) -> Vec<Text> {
             texts.push(ours("You want this to be fixed."));
         }
         Some(Decision::Wants) | None => {}
+    }
+    texts
+}
+
+/// How to see it in the app.
+fn how_seen(trial: &PointTrial) -> Vec<Text> {
+    let mut texts = Vec::new();
+    if !trial.steps.is_empty() {
+        texts.extend([Text::Gap, ours("This is how to see it in the app:")]);
+        let steps = (1..).zip(&trial.steps);
+        texts.extend(steps.flat_map(|(number, step)| quoted(&format!("{number}. {step}"))));
+    }
+    if let Some(output) = &trial.output {
+        texts.extend([Text::Gap, ours("The app showed this:")]);
+        texts.extend(code(output));
+    }
+    if trial.has_picture {
+        let text = "There is a picture of it. You can open it on the Agent tab.";
+        texts.extend([Text::Gap, ours(text)]);
+    }
+    for limit in limits_of_trial(trial.about.as_ref()) {
+        texts.extend([Text::Gap, ours(limit)]);
     }
     texts
 }
@@ -547,21 +615,21 @@ fn doubt_of_place(found: PlaceFound) -> Option<&'static str> {
 
 /// What the reviewer says to the reason. That it says nothing must not read like a yes.
 fn of_reply(finding: &AiFinding, agents: &Agents) -> Vec<Text> {
-    let reviewer = agents.reviewer();
+    let finder = &agents.finder;
     let mut texts = Vec::new();
     if let FindingState::Rejected { reply, .. } = &finding.state {
         let text = match reply {
-            Reply::NotYet => format!("{reviewer} hasn't looked at that reason yet."),
+            Reply::NotYet => format!("{finder} hasn't looked at that reason yet."),
             Reply::No => format!(
-                "{reviewer} hasn't agreed: it still sees the problem, can't tell, or said \
+                "{finder} hasn't agreed: it still sees the problem, can't tell, or said \
                  nothing about it."
             ),
-            Reply::Agrees => format!("{reviewer} agrees with that reason."),
+            Reply::Agrees => format!("{finder} agrees with that reason."),
         };
         texts.extend([Text::Gap, ours(text)]);
     }
     if let Some(more) = &finding.more {
-        texts.extend([Text::Gap, ours(format!("{reviewer} adds:"))]);
+        texts.extend([Text::Gap, ours(format!("{finder} adds:"))]);
         texts.extend(quoted(more.as_str()));
     }
     texts
@@ -590,19 +658,27 @@ fn of_answer(asked: &AskedPoint) -> Vec<Text> {
     }
 }
 
+fn of_checked(did: &str, checked: &[String], agents: &Agents) -> Vec<Text> {
+    if checked.is_empty() {
+        return Vec::new();
+    }
+    let start = format!("{} {did} this:", agents.finder);
+    let checked = checked.iter().flat_map(|one| quoted(one));
+    [Text::Gap, ours(start)]
+        .into_iter()
+        .chain(checked)
+        .collect()
+}
+
 /// How far the review can be trusted.
 fn of_review(dispute: &Dispute, agents: &Agents) -> Vec<Text> {
-    let reviewer = agents.reviewer();
-    let mut texts = Vec::new();
-    if !dispute.checked.is_empty() {
-        texts.extend([Text::Gap, ours(format!("{reviewer} looked at this:"))]);
-        texts.extend(dispute.checked.iter().flat_map(|one| quoted(one)));
-    }
+    let finder = &agents.finder;
+    let mut texts = of_checked("looked at", &dispute.checked, agents);
     if let Some(text) = left_out(&dispute.left_out) {
         texts.extend([Text::Gap, ours(text)]);
     }
     if let Some(text) = dispute.description.and_then(doubt_of_description) {
-        texts.extend([Text::Gap, ours(format!("{reviewer} {text}"))]);
+        texts.extend([Text::Gap, ours(format!("{finder} {text}"))]);
     }
     texts
 }

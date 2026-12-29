@@ -7,8 +7,8 @@ use uuid::Uuid;
 use super::rules::LOST_TRIES;
 use super::{
     AgreedLoss, Conversation, Copilot, Files, Fingerprint, Hold, LeftOut, LimitKind, LoopRules,
-    MERGES, Open, OrderId, Part, PartOf, RED_TESTS, RERUNS, REVIEWS, RefusedNote, Rejection, Spent,
-    Step, StepRecord, TRIALS, TRIES, Tidying, Tree, Waited, Waiting, Why, WorkId,
+    MERGES, Need, Open, OrderId, Part, PartOf, RED_TESTS, RERUNS, REVIEWS, RefusedNote, Rejection,
+    Spent, Step, StepRecord, TRIALS, TRIES, Tidying, Tree, Waited, Waiting, Why, WorkId,
 };
 use crate::domain::proof::CriterionId;
 use crate::domain::{PrId, Sha, StoryKey};
@@ -247,6 +247,10 @@ pub struct Counts {
     pub is_retitled: bool,
     /// How often the user allowed the time and the price of a work once more.
     pub more: u32,
+    /// How many tokens without a price there were when the user allowed more of them. The next
+    /// limit counts from there, since one step can go far beyond one.
+    #[serde(default, skip_serializing_if = "is_at_start")]
+    pub tokens_before: u64,
     /// All rounds so far whose fix has begun. Nothing sets it back, unlike [`Work::round`].
     /// The loop decides nothing with it.
     #[serde(default, skip_serializing_if = "is_zero")]
@@ -255,6 +259,11 @@ pub struct Counts {
     /// user can plan it anew as often as they like.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub is_round_due: bool,
+}
+
+#[expect(clippy::trivially_copy_pass_by_ref, reason = "serde wants it so")]
+fn is_at_start(tokens: &u64) -> bool {
+    *tokens == 0
 }
 
 #[expect(clippy::trivially_copy_pass_by_ref, reason = "serde wants it so")]
@@ -280,6 +289,7 @@ impl Counts {
             lost: LOST_TRIES,
             reviews: REVIEWS,
             trials: TRIALS,
+            tokens_before: 0,
             is_merged: true,
             is_retitled: true,
             more: 0,
@@ -436,15 +446,21 @@ impl Work {
         matches!(self.phase, Phase::Doing(_)) && self.hold.is_none() && !self.is_split()
     }
 
-    /// The limit that all steps together have reached.
-    pub(super) fn limit_reached(&self, rules: &LoopRules) -> Option<LimitKind> {
+    /// The limit that all steps together have reached, as a question.
+    pub(super) fn limit_reached(&self, rules: &LoopRules) -> Option<Need> {
         let times = u64::from(self.counts.more).saturating_add(1);
         let is_used = |used: u64, limit: u64| used >= limit.saturating_mul(times);
         let price = self.spent.micro_dollars.unwrap_or(0);
+        let used = self.spent.unpriced();
         if is_used(self.spent.seconds, rules.seconds) {
-            Some(LimitKind::Time)
+            Some(Need::WorkLimit(LimitKind::Time))
         } else if is_used(price, rules.micro_dollars) {
-            Some(LimitKind::Price)
+            Some(Need::WorkLimit(LimitKind::Price))
+        } else if used.saturating_sub(self.counts.tokens_before) >= rules.tokens {
+            Some(Need::TokensUsed {
+                used,
+                limit: rules.tokens,
+            })
         } else {
             None
         }

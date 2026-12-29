@@ -43,6 +43,7 @@ mod table;
 mod talk;
 mod test_output;
 mod to_editor;
+mod trial;
 mod waiting;
 mod whole;
 mod work;
