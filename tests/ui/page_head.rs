@@ -98,6 +98,21 @@ fn a_linked_story_names_the_one_before_it() {
     assert!(top(&ui).starts_with(" My work / PAY-142  "), "{}", top(&ui));
 }
 
+/// `Esc` skips it too.
+#[test]
+fn a_linked_story_that_is_gone_is_no_way_back() {
+    let mut ui = detail(snapshot(), story(142));
+    read(&mut ui, 142, &[139]);
+    follow(&mut ui, 139);
+
+    show(
+        &mut ui,
+        with(|s| s.stories.retain(|story| story.key.0 != "PAY-142")),
+    );
+
+    assert!(top(&ui).starts_with(" My work / PAY-139  "), "{}", top(&ui));
+}
+
 #[test]
 fn a_story_that_asks_for_nothing_counts_all_others() {
     let ui = opened(snapshot(), 151);
