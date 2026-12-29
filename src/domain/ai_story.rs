@@ -111,6 +111,16 @@ pub enum AiRequest {
         pr: PrId,
         agreed: Option<AiTarget>,
     },
+    /// Proposes how the changes of a pull request could become several ones. Only the user sees
+    /// it, see [`Subject::Split`](super::Subject::Split).
+    Split {
+        /// For [`AiRequest::Stop`].
+        id: Uuid,
+        pr: PrId,
+        /// The commit that the user sees. With another one, nothing is sent.
+        head: Sha,
+        agreed: Option<AiTarget>,
+    },
     /// Puts a hint of [`AiRequest::Hints`] away, or brings it back. No AI hears of it.
     PutAway(Box<PutAway>),
     /// Never suggests this title again.

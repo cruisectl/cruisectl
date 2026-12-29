@@ -60,6 +60,10 @@ impl TypedWord {
             .map_or(Word::Open, Word::Typed)
     }
 
+    pub fn step_back(&self) {
+        self.page.shown.forget();
+    }
+
     pub fn on_early_click(&mut self) {
         self.page.on_early_click();
     }
@@ -77,19 +81,23 @@ impl TypedWord {
         self.page.point(text, limit, column);
     }
 
-    pub fn draw(&self, frame: &mut Frame, body: Rect, theme: Theme, now: Timestamp, hits: &Hits) {
+    pub fn height(&self, width: u16, most: u16) -> u16 {
+        self.page.height(width, most)
+    }
+
+    pub fn draw(&self, frame: &mut Frame, area: Rect, theme: Theme, now: Timestamp, hits: &Hits) {
         self.page.shown.note(now);
         let mut hints = vec![
             Hint::new("Enter", "Go on", Target::key(KeyCode::Enter)),
             Hint::new("Esc", "Cancel", Target::key(KeyCode::Esc)),
         ];
-        if self.page.scrolls(body) {
+        if self.page.scrolls() {
             hints.extend([
-                Hint::new("\u{2193}", "Read on", Target::key(KeyCode::Down)),
-                Hint::new("\u{2191}", "Back up", Target::key(KeyCode::Up)),
+                Hint::new("Down", "Read on", Target::key(KeyCode::Down)),
+                Hint::new("Up", "Back up", Target::key(KeyCode::Up)),
             ]);
         }
-        let inside = self.page.draw(frame, body, theme, self.page.title, &hints);
-        self.page.place(hits, body, inside, &hints);
+        let title = self.page.title;
+        self.page.draw(frame, area, theme, title, &hints, hits);
     }
 }

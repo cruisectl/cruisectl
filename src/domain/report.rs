@@ -30,6 +30,7 @@ pub use item::{
     Who,
 };
 pub use markdown::markdown;
+pub(in crate::domain) use markdown::only_text as plain_in_markdown;
 pub use pages::{Page, Span, StoryPart};
 pub(super) use words::one_line;
 

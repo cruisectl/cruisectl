@@ -60,6 +60,8 @@ pub struct Seen {
     pub head: Sha,
     /// The selected lines, still without a text, or why there can be no note there.
     pub lines: Result<LineRemark, &'static str>,
+    /// The first of these lines as in [`Row::named`], only to show it.
+    pub named: Option<String>,
     /// The hint of an AI under the cursor. The lines are its own then.
     pub hint: Option<SeenHint>,
 }
@@ -145,7 +147,8 @@ pub fn open(id: &PrId, wish: Wish, seen: Option<&Seen>, s: &Snapshot) -> Result<
                 return Ok(Opened::Form(Box::new(form)));
             }
             let lines = seen.map_or(Err(note::NO_CODE), |seen| seen.lines.clone())?;
-            return Ok(note::open(pr, head, lines, hint));
+            let named = seen.and_then(|seen| seen.named.clone());
+            return Ok(note::open(pr, head, (lines, named), hint));
         }
         Wish::Approve => ReviewKind::Approve,
         Wish::RequestChanges => ReviewKind::RequestChanges,

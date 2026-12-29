@@ -37,7 +37,9 @@ impl App {
             PostAnswer::Page(page) if is_awaited => self.show_post(*page),
             // The user has closed the form meanwhile.
             PostAnswer::Page(_) => {}
-            PostAnswer::Kept { id, moved } => self.on_kept_post(&asked, id, moved),
+            PostAnswer::Kept { id, version, moved } => {
+                self.on_kept_post(&asked, (id, version), moved);
+            }
             PostAnswer::Ask {
                 question,
                 agree,
@@ -118,11 +120,16 @@ impl App {
         }
     }
 
-    fn on_kept_post(&mut self, asked: &Asked, id: Uuid, moved: Option<String>) {
+    /// The draft has this ID and this version now.
+    fn on_kept_post(&mut self, asked: &Asked, (id, version): (Uuid, Uuid), moved: Option<String>) {
         let is_foreign = asked.account != self.account();
         let posting = self.posting();
-        let posting =
-            posting.and_then(|posting| posting.saves.note_kept(asked.ask).then_some(posting));
+        let posting = posting.and_then(|posting| {
+            posting
+                .saves
+                .note_kept(asked.ask, version)
+                .then_some(posting)
+        });
         match posting.and_then(|posting| posting.sheet.as_mut()) {
             Some(sheet) => {
                 sheet.id = id;

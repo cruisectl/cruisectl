@@ -34,6 +34,7 @@ mod merging;
 mod new_story;
 pub mod noticed;
 pub mod numbers;
+pub(crate) mod own_task;
 mod plain;
 mod post;
 mod pr;
@@ -82,7 +83,7 @@ pub(crate) mod samples;
 
 pub use cruisectl_weakened as weakened;
 
-pub use about_pr::{AboutPr, KnownHints, KnownReplies};
+pub use about_pr::{AboutPr, KnownHints, KnownReplies, KnownSplit};
 pub use account::{BoardId, IssueBoard, JiraAccount, StoryService};
 pub(crate) use account::{cloud_site, github_host, github_project, is_github_repo};
 pub use action::{Action, Choice, Exactly, FieldAnswer, FieldAsk, confirmation, sprint_question};
@@ -133,6 +134,7 @@ pub use merging::{
     MergeBlock, MergeFacts, MergeQueue, MergeState, MergeStatus, ReviewDecision, Rule, merge_state,
 };
 pub use new_story::{Created, FormField, FormKind, NewStory, StoryForm, cannot_fill_in, is_empty};
+pub use own_task::{OwnTask, OwnTaskKind};
 pub use plain::{line as plain_line, plain, plain_without_names, row as plain_row};
 pub use post::{
     Audience, AudienceKind, Closed, PostAnswer, PostForm, PostInput, PostKind, PostNotice,
@@ -153,7 +155,7 @@ pub use rich::{
 pub use run::{Job, Run, RunState, StepState};
 pub use run_index::{CountedCheck, RunIndex};
 pub use session::{How, Limit, Session, SessionState, Shell, Wants, Why};
-pub use setup_idea::{DevContainer, RepoRoot, SetupAnswer, SetupIdea, SuggestedSetup};
+pub use setup_idea::{DevContainer, RepoHead, RepoRoot, SetupAnswer, SetupIdea, SuggestedSetup};
 pub use size::{ChangeSize, Generated, HowBig, Most, USUAL_MOST};
 pub use snapshot::{
     Actor, Ages, BoardKind, Column, Denied, Limits, LogEntry, Mute, ON_BOARD, Pause, Right,
@@ -190,5 +192,5 @@ mod hunk;
 mod input;
 
 pub use finding::{FilePlace, Finding, LineKind, LogLine, Source};
-pub use hunk::{Hunk, Row, RowKind};
+pub use hunk::{Hunk, Row, RowKind, with_names};
 pub use input::{Given, Input, InputKind};

@@ -15,35 +15,35 @@ expression: ui.text()
      PAY-133    Audit log endpoint       Alex     In Review      5 pts
      PAY-129    Token refresh            Lena     In Review      3 pts
      PAY-130    Clean up old jobs        Jonas    Released       1 pt
-                                                  ┌ Please confirm ──────────────────────────────────────────┐
- Sprint 43  2 stories, 5 points                   │ Claude Code has rewritten PAY-142. This would change in  │
-     PAY-163    Export to CSV                     │ Jira:                                                    │
-     PAY-164    Remove old login page             │                                                          │
-                                                  │ “Title”                                                  │
- Backlog  2 stories, 11 points                    │ ┃ - Retry webhooks                                       │
-     PAY-160    Refund webhook event              │ ┃ + Retry failed webhooks                                │
-     PAY-161    Invoice PDF is slow               │                                                          │
-                                                  │ “Description”                                            │
-                                                  │ 4 lines stay as they are.                                │
-                                                  │ ┃   - [ ] It works                                       │
-                                                  │ ┃ + - [ ] A shop sees within a minute that a webhook     │
-                                                  │ ┃ + failed, and which one it was                         │
-                                                  │ 3 lines stay as they are.                                │
-                                                  │                                                          │
-                                                  │ Save this in Jira?                                       │
-                                                  │                                                          │
-                                                  │ y Yes   n No                                             │
-                                                  └──────────────────────────────────────────────────────────┘
+
+ Sprint 43  2 stories, 5 points
+     PAY-163    Export to CSV                     unclear        3 pts
+     PAY-164    Remove old login page             ready          2 pts
+
+ Backlog  2 stories, 11 points
+     PAY-160    Refund webhook event              ready          3 pts
+     PAY-161    Invoice PDF is slow               too big        8 pts
 
 
 
+━ Please confirm ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ? Claude Code has rewritten PAY-142. This would change in Jira:
 
+   “Title”
+   ┃ - Retry webhooks
+   ┃ + Retry failed webhooks
 
+   “Description”
+   4 lines stay as they are.
+   ┃   - [ ] It works
+   ┃ + - [ ] A shop sees within a minute that a webhook failed, and which one it was
+   3 lines stay as they are.
 
+   Save this in Jira?
 
+ ❯ No                                                                                   n
+   Yes                                                                                  y
 
-
-
-
+ Up Down Move   Enter Choose   Esc No
 
                                                                                                                                                 synced just now

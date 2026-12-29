@@ -10,19 +10,19 @@ expression: ui.text()
 
 
 
-          ┌ Choose a way ────────────────────────────────────────────┐
-          │ Which way should PAY-129 go to Done?                     │
-          │                                                          │
-          │  1  Approve                                              │
-          │ ❯2  Skip the review                                      │
-          │                                                          │
-          │ Enter Choose   j Down   k Up   Esc Cancel                │
-          └──────────────────────────────────────────────────────────┘
 
 
 
 
 
 
+
+━ Choose a way ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ? Which way should PAY-129 go to Done?
+
+   1  Approve
+ ❯ 2  Skip the review
+
+ Enter Choose   Up Down Move   Esc Cancel
  PAY-129 is still being changed. Try again in a moment.
                                                                 synced just now

@@ -1,9 +1,10 @@
-//! Putting away what agents noticed outside of their stories.
+//! What the user does with what agents noticed outside of their stories.
 
 use super::dialogs::Dialog;
 use super::questions::{Answer, Question};
 use super::{App, Effect};
 use crate::domain::Subject;
+use crate::domain::noticed::NoticedId;
 use crate::domain::work::WorkRequest;
 use crate::ui::screens::Screen;
 use crate::ui::{Cmd, ScreenId};
@@ -18,6 +19,12 @@ impl App {
         }
         let page = self.pages.get(self.open)?;
         (page.id == ScreenId::Noticed).then_some(&*page.screen)
+    }
+
+    /// Those under the cursor, for a new story.
+    pub(super) fn noticed_here(&self) -> Vec<NoticedId> {
+        let list = self.list_of_noticed();
+        list.map_or_else(Vec::new, Screen::noticed)
     }
 
     pub(super) fn name_in_noticed(&self, cmd: Cmd) -> Option<&'static str> {

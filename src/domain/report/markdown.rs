@@ -140,11 +140,24 @@ fn after(what: &str, title: &str) -> String {
     format!(": {}", escaped(title))
 }
 
-/// One line of text that stays only text, also for readers that know more than plain
-/// Markdown, such as formulas and footnotes. On GitHub it calls nobody, closes no issue and
-/// links to no address, but the number of an issue or a pull request still becomes a link.
+/// The same as [`only_text`], for GitHub: there it calls nobody and closes no issue either,
+/// but the number of an issue or a pull request still becomes a link.
 fn escaped(line: &str) -> String {
     let line = closes_nothing(line);
+    let mut quiet = String::with_capacity(line.len());
+    for (at, c) in line.char_indices() {
+        quiet.push(c);
+        // Nothing else keeps GitHub from telling somebody of that name.
+        if c == '@' && line[at + 1..].starts_with(|next: char| !next.is_whitespace()) {
+            quiet.push(' ');
+        }
+    }
+    only_text(&quiet)
+}
+
+/// One line of text that stays only text, also for readers that know more than plain
+/// Markdown, such as formulas and footnotes. It links to no address.
+pub(in crate::domain) fn only_text(line: &str) -> String {
     let digits = line.trim_start_matches(|c: char| c.is_ascii_digit());
     let digits = line.len() - digits.len();
     let mut out = String::with_capacity(line.len());
@@ -165,10 +178,6 @@ fn escaped(line: &str) -> String {
             out.push('\\');
         }
         out.push(c);
-        // Nothing else keeps GitHub from telling somebody of that name.
-        if c == '@' && rest[1..].starts_with(|next: char| !next.is_whitespace()) {
-            out.push(' ');
-        }
         before = c;
     }
     out

@@ -12341,51 +12341,22 @@
         "agent": null,
         "last_run": null,
         "me": null,
+        "own_task": {
+          "criteria": [
+            "Only one of them is left",
+            "It behaves as before"
+          ],
+          "text": "Both files add up the lines.\n\nKeep the one in src/sum.rs.",
+          "title": "Put the two sums together"
+        },
         "prices": [],
         "sent": null,
-        "told": null,
-        "weakened": [
-          {
-            "agreed": null,
-            "change": {
-              "Controls": {
-                "files": [
-                  {
-                    "hidden_new": 1,
-                    "hidden_old": 0,
-                    "lines": [],
-                    "named_by": {
-                      "File": "ci/style.py"
-                    },
-                    "old_path": null,
-                    "path": "calc.py",
-                    "words": [
-                      "This file is new."
-                    ]
-                  },
-                  {
-                    "hidden_new": 1,
-                    "hidden_old": 0,
-                    "lines": [],
-                    "named_by": "TestCommand",
-                    "old_path": null,
-                    "path": "test.sh",
-                    "words": [
-                      "This file is new."
-                    ]
-                  }
-                ],
-                "id": "w3",
-                "more": 0
-              }
-            }
-          }
-        ]
+        "told": null
       },
       "work": {
         "base": null,
         "begun": [],
-        "branch": "feat/pay-142",
+        "branch": "feat/pay-500",
         "carried_out": [],
         "conversation": null,
         "copilot": {
@@ -12403,11 +12374,11 @@
           "failed": 0,
           "is_merged": false,
           "is_retitled": false,
+          "lost": 0,
           "merges": 0,
           "more": 0,
           "red": 0,
           "reviews": 0,
-          "rounds": 0,
           "steps": 0
         },
         "described": null,
@@ -12424,7 +12395,7 @@
         },
         "head": null,
         "hold": null,
-        "id": "00000000-0000-0000-0000-00000000008e",
+        "id": "00000000-0000-0000-0000-0000000001f4",
         "is_finishing": false,
         "is_ready": false,
         "next_order": 1,
@@ -12448,7 +12419,7 @@
           "turns": null
         },
         "step": null,
-        "story": "PAY-1",
+        "story": "tidy:0000000a",
         "title_checks": [],
         "wait": null,
         "waited": [],
@@ -16592,6 +16563,71 @@
       "repo": "shop/api",
       "taken": "make",
       "before": "make deps"
+    }
+  ],
+  "main_run": [
+    {
+      "repo": "shop/pay",
+      "settings": "{\"test\":\"npm test\"}",
+      "run": {
+        "at": "1970-01-01T00:00:09Z",
+        "commit": "a1b2c3",
+        "setup": {
+          "seconds": 95,
+          "seen": {
+            "at": "1970-01-01T00:00:09Z",
+            "blocked": [
+              "example.com"
+            ],
+            "command": "npm ci",
+            "how": "Passed",
+            "is_memory_open": false,
+            "is_setup": true,
+            "output": "1 failed"
+          }
+        },
+        "tests": {
+          "seconds": 95,
+          "seen": {
+            "at": "1970-01-01T00:00:09Z",
+            "blocked": [
+              "example.com"
+            ],
+            "command": "npm test",
+            "how": {
+              "Code": 1
+            },
+            "is_memory_open": false,
+            "is_setup": false,
+            "output": "1 failed"
+          }
+        }
+      }
+    },
+    {
+      "repo": "shop/web",
+      "settings": "{\"test\":\"npm test\"}",
+      "run": {
+        "at": "1970-01-01T00:00:09Z",
+        "commit": "a1b2c3",
+        "setup": null,
+        "tests": {
+          "seconds": 95,
+          "seen": {
+            "at": "1970-01-01T00:00:09Z",
+            "blocked": [
+              "example.com"
+            ],
+            "command": "npm test",
+            "how": {
+              "Code": 1
+            },
+            "is_memory_open": false,
+            "is_setup": false,
+            "output": "1 failed"
+          }
+        }
+      }
     }
   ]
 }

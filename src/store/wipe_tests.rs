@@ -7,7 +7,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use super::cache::ACCOUNT_KIND;
 use super::rules::tests::{kept_comments, read};
-use super::sample_tests::{saved_hints, saved_replies};
+use super::sample_tests::{saved_hints, saved_replies, saved_split};
 use super::tests::{entry, meta, story, temp_store};
 use super::*;
 use crate::domain::replies::Proposed;
@@ -750,6 +750,15 @@ fn prepared_answers_go_with_either_logout() {
     });
 }
 
+#[test]
+fn a_proposed_split_goes_with_either_logout() {
+    goes_with_either_logout(|| {
+        let mut split = saved_split();
+        split.told.said.why = TITLE.into();
+        split
+    });
+}
+
 /// `said` has [`TITLE`] in it.
 fn goes_with_either_logout<T: Said + PartialEq + std::fmt::Debug>(said: fn() -> SavedSaid<T>) {
     let logouts: [fn(&mut Store); 3] = [
@@ -850,12 +859,25 @@ fn an_answer_about_a_suggested_setup_goes_too_if_new_data_takes_the_place_of_the
     assert_eq!(store.load::<SavedSetupAnswer>().expect("load").items, []);
 }
 
+#[test]
+fn what_the_tests_have_printed_goes_too_if_new_data_takes_the_place_of_the_old() {
+    let (_dir, mut store) = temp_store();
+    let run = SavedMainRun::new("shop/pay", String::new(), samples::last_run());
+    store.save_main_run(&run).expect("save");
+    store.old_github = Some(OldGitHub::All);
+
+    store.save_github(&[], &[], &[], &[]).expect("save");
+
+    assert_eq!(store.load::<SavedMainRun>().expect("load").items, []);
+}
+
 /// It has no table for them.
 #[test]
 fn an_older_copy_without_comments_is_still_the_same_users() {
     let dir = tempfile::tempdir().expect("temp dir");
     let path = dir.path().join("data.db");
-    let old = MIGRATIONS.len() - 1;
+    // The comments came with the version after this one.
+    let old = 15;
     let mut store = Store::open_with(&path, &MIGRATIONS[..old]).expect("open");
     store.replace(&[alex()]).expect("login");
     drop(store);
@@ -904,6 +926,30 @@ fn answers_about_a_suggested_setup_go_with_the_logout_from_github() {
     store.forget_github().expect("log out");
 
     assert_eq!(store.load::<SavedSetupAnswer>().expect("load").items, []);
+    drop(store);
+    assert!(!files_hold(dir.path(), TITLE));
+}
+
+/// Its output can have the code of the repo.
+#[test]
+fn the_last_run_of_the_tests_goes_with_the_logout_from_github() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("data.db");
+    let mut run = samples::last_run();
+    run.tests.as_mut().expect("they ran").seen.output = TITLE.into();
+    let run = SavedMainRun::new("shop/pay", String::new(), run);
+    let mut store = Store::open(&path).expect("open");
+    store.save_main_run(&run).expect("save");
+    drop(store);
+    // What an update keeps of the old file holds it too.
+    let mut store = open_next(&path);
+    store.save_main_run(&run).expect("save");
+    store.forget_board(Copies::KeepLog).expect("log out");
+    assert_eq!(store.load::<SavedMainRun>().expect("load").items, [run]);
+
+    store.forget_github().expect("log out");
+
+    assert_eq!(store.load::<SavedMainRun>().expect("load").items, []);
     drop(store);
     assert!(!files_hold(dir.path(), TITLE));
 }

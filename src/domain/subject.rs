@@ -8,10 +8,11 @@ use serde::{Deserialize, Serialize};
 use super::noticed::NoticedPage;
 use super::proof::{CriterionId, ProofFile, ProofPage};
 use super::put_aside::{AsideId, AsideList, OnlyAside};
+use super::repo_check::RepoPage;
 use super::report::{Report, ReportOf};
 use super::slides::DemoMaterial;
 use super::work::{WorkId, WorkPage};
-use super::{Input, KnownHints, KnownReplies, PrId, Sha, StoryKey, ToReview, ToTeam};
+use super::{Input, KnownHints, KnownReplies, KnownSplit, PrId, Sha, StoryKey, ToReview, ToTeam};
 
 mod changes;
 mod deployments;
@@ -81,6 +82,8 @@ pub enum Subject {
     Hints(PrId),
     /// What an AI prepared for its comments. The engine has this too.
     Replies(PrId),
+    /// How an AI would split it. The engine has this too.
+    Split(PrId),
     /// Where the story goes once a pull request of this repo is with the team. The engine
     /// asks Jira.
     ToReview {
@@ -101,6 +104,8 @@ pub enum Subject {
     PutAside,
     /// What would be gone with one of these. It takes Git a while.
     OnlyAside(AsideId),
+    /// What this repo of the settings lacks before agents work in it. The engine collects it.
+    Repo(String),
 }
 
 /// The answer to the [`Subject`] of the same name.
@@ -123,6 +128,8 @@ pub enum Content {
     Hints(Option<Box<KnownHints>>),
     /// The same.
     Replies(Option<Box<KnownReplies>>),
+    /// The same.
+    Split(Option<Box<KnownSplit>>),
     ToReview(ToReview),
     Report(Box<Report>),
     Noticed(Box<NoticedPage>),
@@ -130,6 +137,7 @@ pub enum Content {
     ToTeam(Box<ToTeam>),
     PutAside(AsideList),
     OnlyAside(Box<OnlyAside>),
+    Repo(Box<RepoPage>),
 }
 
 /// The workflows that can be started by hand, as far as that is known.
