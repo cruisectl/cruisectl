@@ -311,6 +311,23 @@ async fn both_agents_know_what_to_do_about_a_criterion_about_tests() {
     assert!(team.judge_jobs()[0].instructions.contains(about));
 }
 
+/// A test of one screen says nothing about the others. Each objection costs a step, so there is
+/// none if another check covers the place.
+#[tokio::test(start_paused = true)]
+async fn a_check_is_about_each_place_that_its_criterion_is_about() {
+    let checks = json!([look(1, "The form"), look(2, "The list")]);
+    let turns = [Turn::plans_with(checks), Turn::builds("+form")];
+    let (stage, team, id) = office(&[VISA, AMEX], turns).await;
+    until_built(&stage, id).await;
+
+    let [plan, build] = [0, 1].map(|number| team.jobs()[number].instructions.clone());
+    let judge = &team.judge_jobs()[0].instructions;
+    let several = "If people can see in several places what the criterion asks for";
+    assert!(plan.contains(several));
+    assert!(!build.contains(several));
+    assert!(judge.contains("a place that its criterion is about and that no other check covers"));
+}
+
 /// The plan itself is fine, and only the user can say more about the checks.
 #[tokio::test(start_paused = true)]
 async fn after_the_second_bad_answer_the_plan_counts_without_its_checks() {
