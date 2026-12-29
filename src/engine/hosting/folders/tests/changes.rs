@@ -347,6 +347,34 @@ async fn the_login_of_an_agent_is_never_shown() {
     assert_eq!(found, names.map(|path| (path, WhyLeftOut::AgentLogin)));
 }
 
+/// The error would name the file.
+#[tokio::test]
+async fn the_login_of_an_agent_is_not_shown_in_an_error_either() {
+    let site = Site::new().await;
+    site.make().await;
+    note_login(&site);
+    site.write(&format!("{LOGIN}/a.rs"), "x\n").await;
+    let folder = site.folder().await.join(LOGIN);
+    let (big, pipe) = (folder.join("big.bin"), folder.join(".gitignore"));
+    let at = on(BRANCH);
+    let look = async || {
+        let looked = site.folders.changes_in("shop/pay", &at, &AGENTS).await;
+        looked.expect_err("something is in the way").why
+    };
+
+    let file = fs::File::create(&big).expect("create");
+    file.set_len(101 * 1024 * 1024).expect("make it large");
+    let too_large = look().await;
+    fs::remove_file(&big).expect("delete");
+    let made = Command::new("mkfifo").arg(&pipe).status();
+    assert!(made.expect("mkfifo").success());
+    let no_file = look().await;
+
+    let expected = "The changes can't be read, and the name of a file or folder there has your \
+                    login for agents in it. Give it another name, then look again";
+    assert_eq!([too_large.as_str(), no_file.as_str()], [expected; 2]);
+}
+
 #[tokio::test]
 async fn nothing_is_shown_if_nobody_can_tell_which_logins_there_were() {
     let site = Site::new().await;
