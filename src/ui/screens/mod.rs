@@ -32,6 +32,7 @@ pub(in crate::ui) mod words;
 mod work;
 
 pub(super) use agents::story_of_session;
+pub(super) use board::ways_of;
 pub(super) use words::{
     GITHUB, NO_SPRINTS, is_about_connection, may_not, misses, needs_user, not_connected,
     not_loaded, notice, session_mark,

@@ -4,11 +4,12 @@ use std::collections::BTreeMap;
 
 use crossterm::event::KeyCode;
 use cruisectl::domain::{
-    Action, BoardKind, Denied, Right, Snapshot, Status, StatusId, Story, UnsavedStage,
+    Action, BoardKind, Denied, ItemRef, Right, Snapshot, Status, StatusId, Story, UnsavedStage,
 };
 use cruisectl::ui::app::{App, Effect};
 use cruisectl::ui::keymap::KeyMap;
 
+use super::detail_support::{detail, list, pr, story};
 use super::dragging::carry;
 use super::kanban::kanban;
 use super::lists::*;
@@ -378,7 +379,7 @@ fn the_menu_says_where_it_works() {
     let lines = ui.lines();
     let row = lines.iter().find(|line| line.contains("Move to a column"));
     let row = row.expect("a row");
-    assert!(row.contains("only on the board"), "{row}");
+    assert!(row.contains("open a story first"), "{row}");
 }
 
 /// A status that isn't the first one of its column.
@@ -394,4 +395,123 @@ fn the_column_of_the_card_is_never_offered() {
     let mut ui = board_with(data);
     choosing(&mut ui, "PAY-155");
     assert_eq!(entries(&ui), ["To Do", "In Review", "Done"]);
+}
+
+/// Nobody has to look for the card on the board first.
+#[test]
+fn a_story_moves_from_its_own_page() {
+    for tab in ["1", "2", "3", "4", "5", "6"] {
+        let mut ui = detail(snapshot(), story(155));
+        ui.keys(tab);
+        assert_eq!(ui.keys("m"), [], "it only asks where to");
+        assert_shows(&ui, &["Move PAY-155 to"]);
+        assert_eq!(entries(&ui), ["In Progress", "In Review", "Done"]);
+        assert_eq!(ui.keys("3"), [move_to(1, "PAY-155", "Done")], "{tab}");
+    }
+}
+
+#[test]
+fn it_works_on_a_page_with_the_mouse_and_from_the_menu() {
+    let mut ui = detail(snapshot(), story(155));
+    ui.size = (160, 45);
+    ui.keys(" ");
+    ui.keys("to a column");
+    assert_eq!(ui.key(ENTER), []);
+    assert_eq!(ui.click("3  Done"), [move_to(1, "PAY-155", "Done")]);
+}
+
+/// Each of these belongs to a story, which the title of the list names.
+#[test]
+fn in_my_work_the_story_of_the_item_moves() {
+    for (item, key) in [(story(155), "PAY-155"), (pr(88), "PAY-142")] {
+        let mut ui = list(snapshot(), &[item]);
+        assert_eq!(ui.keys("m"), []);
+        assert_shows(&ui, &[&format!("Move {key} to")]);
+        let sent = ui.click("Done");
+        assert_eq!(sent, [move_to(1, key, "Done")]);
+        // The other button lists it too.
+        ui.right_click(key);
+        ui.click("Move to a column (m)");
+        assert_shows(&ui, &[&format!("Move {key} to")]);
+    }
+}
+
+/// The board doesn't show it, but its page does.
+#[test]
+fn a_story_of_the_backlog_moves_from_its_page_too() {
+    let mut ui = open(":backlog", snapshot());
+    go_to(&mut ui, "PAY-161");
+    ui.key(ENTER);
+    ui.keys("m");
+    assert_shows(&ui, &["Move PAY-161 to"]);
+    assert_eq!(entries(&ui), ["In Progress", "In Review", "Done"]);
+    assert_eq!(ui.keys("1"), [move_to(1, "PAY-161", "In Progress")]);
+}
+
+/// Its first column is the backlog, which is no column of the board.
+#[test]
+fn a_page_offers_the_same_columns_as_the_board() {
+    for kind in [
+        BoardKind::Columns,
+        BoardKind::ColumnsAndBacklog,
+        BoardKind::BacklogColumn,
+    ] {
+        for key in ["PAY-155", "PAY-133"] {
+            let mut on_board = board_with(kanban(kind));
+            choosing(&mut on_board, key);
+            let item = ItemRef::Story(story_key(key));
+            let mut on_page = detail(kanban(kind), item);
+            on_page.keys("m");
+            assert_eq!(entries(&on_page), entries(&on_board), "{kind:?} {key}");
+        }
+    }
+}
+
+#[test]
+fn a_page_says_why_its_story_stays() {
+    let denied = Snapshot {
+        denied: vec![Denied {
+            project: "PAY".into(),
+            right: Right::Move,
+        }],
+        ..snapshot()
+    };
+    let mut alone = snapshot();
+    alone.columns.truncate(1);
+    alone.stories.retain(|story| story.status.name == "To Do");
+    for (data, why) in [
+        (denied, "Your Jira account may not move stories of PAY."),
+        (alone, "There is no other column."),
+    ] {
+        let mut ui = detail(data, story(155));
+        assert_eq!(ui.keys("m"), []);
+        assert_shows(&ui, &[why]);
+        assert!(!ui.shows("Move PAY-155 to"), "{}", ui.text());
+    }
+}
+
+/// Somebody else has moved it meanwhile.
+#[test]
+fn an_old_choice_on_a_page_does_nothing() {
+    let mut ui = detail(snapshot(), story(155));
+    ui.keys("m");
+    let mut data = snapshot();
+    change(&mut data, "PAY-155", |story| {
+        story.status = status("In Review");
+    });
+    receive(&mut ui, data);
+    assert_eq!(ui.keys("3"), []);
+    assert_shows(&ui, &[GONE]);
+}
+
+#[test]
+fn a_pull_request_without_a_story_has_nothing_to_move() {
+    let mut data = snapshot();
+    let mut prs = data.prs.iter_mut();
+    prs.find(|x| x.id.number == 88)
+        .expect("a pull request")
+        .story = None;
+    let mut ui = detail(data, pr(88));
+    assert_eq!(ui.keys("m"), []);
+    assert_shows(&ui, &["Use this in :board or in an open story."]);
 }

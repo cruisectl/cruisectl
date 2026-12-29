@@ -404,9 +404,8 @@ pub const TO_THE_NEXT_TAB: &str = "Use {next_tab} for the next tab.";
 /// broken. Screens ask only for keys that they have no use for themselves.
 pub fn notice(cmd: Cmd, is_filtered: bool) -> Option<String> {
     let text = match cmd {
-        Cmd::MoveLeft | Cmd::MoveRight | Cmd::CardLeft | Cmd::CardRight | Cmd::Status => {
-            "Use this in :board."
-        }
+        Cmd::MoveLeft | Cmd::MoveRight | Cmd::CardLeft | Cmd::CardRight => "Use this in :board.",
+        Cmd::Status => "Use this in :board or in an open story.",
         Cmd::RankDown | Cmd::RankUp | Cmd::ToggleSprint | Cmd::ToSprint | Cmd::Select => {
             "Use this in :backlog."
         }

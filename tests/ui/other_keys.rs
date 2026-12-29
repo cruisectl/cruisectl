@@ -38,7 +38,7 @@ fn open_any(screen: &str, data: Snapshot) -> Ui {
 
 #[test]
 fn keys_of_another_screen_name_it() {
-    for (home, keys) in [(":board", "hlHLm"), (":backlog", "JKbv")] {
+    for (home, keys) in [(":board", "hlHL"), (":backlog", "JKbv")] {
         for screen in everywhere().filter(|screen| *screen != home) {
             for key in keys.chars() {
                 if "hl".contains(key) && [":pipelines", DETAILS].contains(&screen) {
@@ -51,6 +51,17 @@ fn keys_of_another_screen_name_it() {
                 assert_eq!(ui.bottom(), text, "{screen} {key}");
             }
         }
+    }
+}
+
+/// It moves a story also where one reads it, and in My work.
+#[test]
+fn the_key_for_another_column_names_both_places() {
+    for screen in SCREENS.into_iter().filter(|screen| *screen != ":board") {
+        let mut ui = open_any(screen, snapshot());
+        assert_eq!(ui.keys("m"), []);
+        let text = " Use this in :board or in an open story.";
+        assert_eq!(ui.bottom(), text, "{screen}");
     }
 }
 

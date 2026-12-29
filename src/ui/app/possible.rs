@@ -397,7 +397,8 @@ impl App {
         }
         match cmd {
             Cmd::Stop if self.is_for_own_pr(cmd) => "it's your own pull request",
-            Cmd::MoveLeft | Cmd::MoveRight | Cmd::CardLeft | Cmd::CardRight | Cmd::Status
+            Cmd::Status => self.no_other_column(),
+            Cmd::MoveLeft | Cmd::MoveRight | Cmd::CardLeft | Cmd::CardRight
                 if !self.is_on(ScreenId::Board) =>
             {
                 ON_BOARD
@@ -576,6 +577,16 @@ impl App {
     fn has_match(&self) -> bool {
         let both = self.pages.get(self.open).zip(self.snapshot.as_ref());
         both.is_some_and(|(page, s)| page.screen.has_match(s))
+    }
+
+    fn no_other_column(&self) -> &'static str {
+        if self.is_on(ScreenId::Board) || self.story_to_move(Cmd::Status).is_some() {
+            NOT_THIS
+        } else if self.detail.is_some() || self.is_on(ScreenId::Work) {
+            NO_STORY
+        } else {
+            "open a story first"
+        }
     }
 
     fn has_story_here(&self) -> bool {
