@@ -321,7 +321,11 @@ impl FolderHands for World {
             });
         }
         let expected = self.truth().plan.message.clone();
-        assert_eq!(message, expected.as_deref().unwrap_or("Pay by card"));
+        let expected = expected.unwrap_or_else(|| "Pay by card".into());
+        // The plan has the message for the first story.
+        let key = work.branch.trim_start_matches("feat/pay-");
+        let expected = expected.replace("PAY-1", &format!("PAY-{key}"));
+        assert_eq!(message, expected);
         let commit_all = |truth: &mut Truth| {
             let folder = truth.folder(work);
             assert_eq!(folder.files, files.0, "other files than were tested");
