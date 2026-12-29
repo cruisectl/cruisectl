@@ -4,7 +4,7 @@
 use rusqlite::Connection;
 
 use super::{Loaded, Store, StoreError};
-use crate::domain::{NotedBranch, NotesOf, PrId, ReviewDraft};
+use crate::domain::{NotesOf, PrId, ReviewDraft};
 
 /// The notes on this as they are now, `None` if they go: after they were sent, or if the user
 /// throws them away.
@@ -41,10 +41,10 @@ fn save(conn: &Connection, of: &NotesOf, json: &str) -> Result<(), StoreError> {
                 ON CONFLICT (repo, number) DO UPDATE SET json = ?3";
             conn.execute(sql, (repo, number, json))?;
         }
-        NotesOf::Folder(NotedBranch { repo, branch }) => {
+        NotesOf::Folder(at) => {
             let sql = "INSERT INTO folder_notes (repo, branch, json) VALUES (?1, ?2, ?3)
                 ON CONFLICT (repo, branch) DO UPDATE SET json = ?3";
-            conn.execute(sql, (repo, branch, json))?;
+            conn.execute(sql, (at.repo(), at.branch(), json))?;
         }
     }
     Ok(())
@@ -56,9 +56,9 @@ fn delete(conn: &Connection, of: &NotesOf) -> Result<(), StoreError> {
             let sql = "DELETE FROM review_drafts WHERE repo = ?1 AND number = ?2";
             conn.execute(sql, (repo, number))?;
         }
-        NotesOf::Folder(NotedBranch { repo, branch }) => {
+        NotesOf::Folder(at) => {
             let sql = "DELETE FROM folder_notes WHERE repo = ?1 AND branch = ?2";
-            conn.execute(sql, (repo, branch))?;
+            conn.execute(sql, (at.repo(), at.branch()))?;
         }
     }
     Ok(())
@@ -67,6 +67,7 @@ fn delete(conn: &Connection, of: &NotesOf) -> Result<(), StoreError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::NotedBranch;
     use crate::domain::samples::{folder_notes, pr_id, review_draft};
     use crate::store::tests::temp_store;
 
@@ -83,10 +84,7 @@ mod tests {
         let (_dir, mut store) = temp_store();
         let number = 99;
         let pr = PrId { number, ..pr_id() };
-        let other_branch = NotedBranch {
-            repo: pr_id().repo,
-            branch: "PAY-159-other".into(),
-        };
+        let other_branch = NotedBranch::new(&pr_id().repo, "PAY-159-other");
         let other = |of: NotesOf, draft: ReviewDraft| ReviewDraft { of, ..draft };
         let changed = |draft: ReviewDraft| ReviewDraft {
             body: "One more thing.".into(),

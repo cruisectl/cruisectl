@@ -10,8 +10,8 @@ use uuid::Uuid;
 use super::unchanged;
 use crate::domain::work::Noted;
 use crate::domain::{
-    Answered, Deed, DeedId, Errand, LineRemark, NotesOf, OwnAnswer, PrId, RemarkId, ReviewDraft,
-    Sha,
+    Answered, Deed, DeedId, Errand, LineRemark, NotesOf, OwnAnswer, PrId, PrState, RemarkId,
+    ReviewDraft, Sha,
 };
 use crate::engine::Engine;
 use crate::engine::action_log::NOTE_LIMIT;
@@ -194,45 +194,51 @@ impl Engine {
             }
             request => request,
         };
-        let (of, disk) = {
+        let (of, note, disk) = {
             let mut state = self.lock();
             if state.stop.is_on {
                 return Err(STOPPING.into());
             }
-            let of = match request {
+            let (of, note) = match request {
                 DraftRequest::Read(of) => {
-                    let of = state.where_now(of);
+                    let of = state.where_now(of, None);
                     return Ok(state.reviews.of(&of).cloned().map(Box::new));
                 }
                 DraftRequest::Note { of, head, was, now } => {
-                    let of = state.where_now(of);
+                    let of = state.where_now(of, was.as_ref().map(|was| was.id));
                     let now = now.map(|now| *now);
-                    state.change_note(&of, &head, was.as_deref(), now)?;
-                    of
+                    let note = state.change_note(&of, &head, was.as_deref(), now)?;
+                    (of, note)
                 }
                 DraftRequest::Move { was, now } => {
                     state.move_notes(&was, *now);
-                    state.where_now(was.of)
+                    let all = was.lines.iter().chain(&was.lost);
+                    let mut all = all.chain(was.given.iter().map(|given| &given.note));
+                    (was.of.clone(), all.next().map(|note| note.id))
                 }
                 DraftRequest::Give { of, session, notes } => {
-                    let of = state.where_now(of);
+                    let note = notes.first().map(|one| one.note.id);
+                    let of = state.where_now(of, note);
                     state.give_notes(&of, session, &notes)?;
-                    of
+                    (of, note)
                 }
                 DraftRequest::Forget { of, note } => {
-                    let of = state.where_now(of);
+                    let of = state.where_now(of, Some(note));
                     state.forget_given(&of, note);
-                    of
+                    (of, None)
                 }
                 DraftRequest::KeepText { .. } | DraftRequest::DropText(_) => return Ok(None),
             };
             self.publish(&mut state);
-            (of, state.store.clone())
+            (of, note, state.store.clone())
         };
         if !is_saved(&disk, Source::SavedReviews).await {
             return Err(NOTES_NOT_SAVED.into());
         }
-        Ok(self.lock().reviews.of(&of).cloned().map(Box::new))
+        // They can have moved while this waited.
+        let state = self.lock();
+        let of = state.where_now(of, note);
+        Ok(state.reviews.of(&of).cloned().map(Box::new))
     }
 }
 
@@ -258,8 +264,11 @@ impl State {
         self.move_folder_notes();
     }
 
-    /// Notes on a work folder go on to the pull request that shows its changes now.
+    /// Notes on a work folder go on to the pull request that shows its changes now. If that is
+    /// closed, they go back first: the folder has its changes to itself again, until the next
+    /// one opens.
     pub fn move_folder_notes(&mut self) {
+        self.take_notes_back();
         let prs = &self.github.data.prs;
         let found = self.reviews.all().iter().filter_map(|draft| {
             let NotesOf::Folder(branch) = &draft.of else {
@@ -269,16 +278,44 @@ impl State {
             Some((draft.clone(), pr.clone()))
         });
         for (draft, pr) in found.collect::<Vec<_>>() {
-            let was = draft.of.clone();
-            let there = self.reviews.of_pr(&pr).cloned();
-            let moved = draft.moved_onto(pr, there);
-            // Both in one go, or a crash could lose the notes or double them.
-            self.change_reviews([(was, None), (moved.of.clone(), Some(moved))]);
+            self.move_draft(draft, pr.into(), None);
         }
     }
 
-    /// Where notes about this are kept. A window can still show the work folder.
-    fn where_now(&self, of: NotesOf) -> NotesOf {
+    fn take_notes_back(&mut self) {
+        let prs = &self.github.data.prs;
+        let is_closed = |id: &PrId| {
+            let mut found = prs.iter().filter(|pr| pr.id == *id);
+            found.any(|pr| matches!(pr.state, PrState::Closed(_)))
+        };
+        let found = self.reviews.all().iter().filter_map(|draft| {
+            let folder = draft.folder.clone()?;
+            let is_to_go = draft.has_notes() && draft.pr().is_some_and(is_closed);
+            is_to_go.then(|| (draft.clone(), NotesOf::Folder(folder)))
+        });
+        for (draft, folder) in found.collect::<Vec<_>>() {
+            let rest = draft.clone().without_notes();
+            self.move_draft(draft, folder, rest);
+        }
+    }
+
+    fn move_draft(&mut self, draft: ReviewDraft, of: NotesOf, rest: Option<ReviewDraft>) {
+        let was = draft.of.clone();
+        let there = self.reviews.of(&of).cloned();
+        let moved = draft.moved_onto(of, there);
+        // Both in one go. The disk can have begun with the first of two saves when it hears of
+        // the second one, and a crash between them would lose the notes.
+        self.change_reviews([(was, rest), (moved.of.clone(), Some(moved))]);
+    }
+
+    /// Where notes about this are kept, or this note of them. A window can still show the work
+    /// folder, or a pull request from which they went back there.
+    fn where_now(&self, of: NotesOf, note: Option<Uuid>) -> NotesOf {
+        let mut all = self.reviews.all().iter();
+        let note = note.filter(|note| !note.is_nil());
+        if let Some(draft) = note.and_then(|note| all.find(|draft| draft.holds(note))) {
+            return draft.of.clone();
+        }
         let pr = match &of {
             NotesOf::Folder(branch) => branch.open_pr(&self.github.data.prs),
             NotesOf::Pr(_) => None,
@@ -304,13 +341,14 @@ impl State {
         self.reviews.unsaved.clear();
     }
 
+    /// Returns the note as it is known from now on, unless it is gone.
     fn change_note(
         &mut self,
         of: &NotesOf,
         head: &Sha,
         was: Option<&LineRemark>,
         now: Option<LineRemark>,
-    ) -> Result<(), &'static str> {
+    ) -> Result<Option<Uuid>, &'static str> {
         let known = self.reviews.of(of).cloned();
         let mut draft = known.unwrap_or_else(|| ReviewDraft {
             of: of.clone(),
@@ -320,6 +358,7 @@ impl State {
             lines: Vec::new(),
             lost: Vec::new(),
             given: Vec::new(),
+            folder: None,
             at: Timestamp::now(),
         });
         // Those that an agent got know their own commit.
@@ -341,9 +380,11 @@ impl State {
                 return Err(SENT);
             }
         }
+        let mut kept = None;
         match (place, now) {
             (Some(at), Some(now)) => {
                 let id = draft.lines[at].id;
+                kept = Some(id);
                 let now = LineRemark { id, ..now };
                 // The user has changed it back to what is on GitHub already.
                 if self.known.has_sent(&now) {
@@ -366,6 +407,7 @@ impl State {
                     let mut all = draft.lines.iter().chain(&draft.lost).chain(given);
                     let is_free = |id: &Uuid| !all.any(|note| note.id == *id);
                     let id = old.filter(is_free).unwrap_or_else(Uuid::new_v4);
+                    kept = Some(id);
                     let now = LineRemark { id, ..now };
                     if !self.known.has_sent(&now) {
                         draft.lines.push(now);
@@ -375,7 +417,7 @@ impl State {
             (None, None) => {}
         }
         self.keep_review(draft);
-        Ok(())
+        Ok(kept)
     }
 
     fn move_notes(&mut self, was: &ReviewDraft, now: ReviewDraft) {

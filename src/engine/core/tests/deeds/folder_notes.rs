@@ -12,10 +12,7 @@ use crate::protocol::DraftRequest;
 const BRANCH: &str = "PAY-151-limit";
 
 fn folder(w: &World) -> NotesOf {
-    NotesOf::Folder(NotedBranch {
-        repo: w.pr().id.repo,
-        branch: BRANCH.into(),
-    })
+    NotesOf::Folder(NotedBranch::new(&w.pr().id.repo, BRANCH))
 }
 
 /// What stands for the files in the folder.
@@ -59,8 +56,13 @@ fn bodies(notes: &[LineRemark]) -> Vec<String> {
 
 /// GitHub has a pull request of this branch from now on. Returns its ID.
 async fn open_pr(w: &World, state: PrState) -> PrId {
+    pr_is(w, 900, state).await
+}
+
+/// GitHub says this about the pull request with this number of the branch.
+async fn pr_is(w: &World, number: u32, state: PrState) -> PrId {
     let id = PrId {
-        number: 900,
+        number,
         ..w.pr().id
     };
     let pr = Pr {
@@ -70,8 +72,27 @@ async fn open_pr(w: &World, state: PrState) -> PrId {
         state,
         ..w.pr()
     };
-    w.tell(|data| data.prs.push(pr.clone())).await;
+    w.tell(|data| {
+        data.prs.retain(|known| known.id != pr.id);
+        data.prs.push(pr.clone());
+    })
+    .await;
     id
+}
+
+/// The texts of all notes, with the number of their pull request, or 0 for a work folder.
+fn everywhere(w: &World) -> Vec<(u32, String)> {
+    let all = w.t.now().reviews.clone();
+    let notes = all.iter().flat_map(|draft| {
+        let number = draft.pr().map_or(0, |id| id.number);
+        let notes = draft.lines.iter().chain(&draft.lost);
+        notes.map(move |note| (number, note.body.clone()))
+    });
+    notes.collect()
+}
+
+fn at(number: u32, text: &str) -> (u32, String) {
+    (number, text.into())
 }
 
 async fn read_pr(w: &World, id: &PrId) -> Option<ReviewDraft> {
@@ -221,4 +242,132 @@ async fn they_go_on_to_a_pull_request_that_was_merged_since() {
         assert_eq!(read_pr(&w, &id).await.is_some(), moves, "{state:?}");
         assert_eq!(read_folder(&w).await.is_none(), moves, "{state:?}");
     }
+}
+
+/// The agent goes on in the folder after that, but a window can still have the old note.
+#[tokio::test(start_paused = true)]
+async fn a_change_reaches_a_note_that_went_to_a_merged_pull_request() {
+    let w = World::new().await;
+    let one = write(&w, 5, "One").await;
+    let two = write(&w, 9, "Two").await;
+    let since = Timestamp::now() + SignedDuration::from_hours(1);
+    open_pr(&w, PrState::Merged(since)).await;
+    w.t.engine.sync().await;
+
+    let draft = change(&w, Some(&one), Some(&note(5, "Newer"))).await;
+    let draft = draft.expect("saves").expect("a draft");
+    assert_eq!(bodies(&draft.lines), texts(&["Newer", "Two"]));
+    change(&w, Some(&two), None).await.expect("saves");
+    assert_eq!(everywhere(&w), [at(900, "Newer")]);
+
+    // A new one is about what came after the merge.
+    write(&w, 7, "Three").await;
+    assert_eq!(everywhere(&w), [at(900, "Newer"), at(0, "Three")]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn notes_go_back_to_the_folder_if_their_pull_request_is_closed() {
+    let w = World::new().await;
+    let one = write(&w, 5, "One").await;
+    let id = open_pr(&w, PrState::Open).await;
+    w.t.engine.sync().await;
+    let two = DraftRequest::Note {
+        of: id.clone().into(),
+        head: files(),
+        was: None,
+        now: Some(Box::new(note(7, "Two"))),
+    };
+    ask(&w, two).await.expect("saves");
+
+    pr_is(&w, 900, PrState::Closed(Timestamp::now())).await;
+    w.t.engine.sync().await;
+    w.t.engine.saved().await;
+    let w = w.after_a_crash().await;
+    let draft = read_folder(&w).await.expect("a draft");
+    assert_eq!(bodies(&draft.lines), texts(&["One", "Two"]));
+    assert_eq!((draft.of, draft.folder), (folder(&w), None));
+    assert_eq!(read_pr(&w, &id).await, None);
+    // A window with the closed one still finds its note.
+    let newer = DraftRequest::Note {
+        of: id.into(),
+        head: files(),
+        was: Some(Box::new(one)),
+        now: Some(Box::new(note(5, "Newer"))),
+    };
+    let answer = ask(&w, newer).await.expect("saves").expect("a draft");
+    assert_eq!(answer.of, folder(&w));
+
+    pr_is(&w, 901, PrState::Open).await;
+    w.t.engine.sync().await;
+    assert_eq!(everywhere(&w), [at(901, "Newer"), at(901, "Two")]);
+}
+
+/// Its text is about that pull request, and so are notes that never were on a folder.
+#[tokio::test(start_paused = true)]
+async fn a_closed_pull_request_keeps_its_own_review() {
+    let w = World::new().await;
+    let id = open_pr(&w, PrState::Open).await;
+    let own = DraftRequest::Note {
+        of: id.clone().into(),
+        head: files(),
+        was: None,
+        now: Some(Box::new(note(7, "Own"))),
+    };
+    ask(&w, own).await.expect("saves");
+    w.t.engine.sync().await;
+    pr_is(&w, 900, PrState::Closed(Timestamp::now())).await;
+    w.t.engine.sync().await;
+    assert_eq!(everywhere(&w), [at(900, "Own")]);
+}
+
+/// The answer would say otherwise that there is none.
+#[tokio::test(start_paused = true)]
+async fn a_note_that_moves_while_it_is_saved_is_in_the_answer() {
+    let w = World::new().await;
+    open_pr(&w, PrState::Open).await;
+    let mut moved = 0;
+    for line in 20..28 {
+        let one = note(line, &format!("Line {line}"));
+        let ask = change(&w, None, Some(&one));
+        let (answer, ()) = tokio::join!(ask, w.t.engine.sync());
+        let draft = answer.expect("saves").expect("a draft");
+        moved += usize::from(draft.pr().is_some());
+        let mut all = draft.lines.iter().chain(&draft.lost);
+        assert!(all.any(|note| note.body == one.body), "{draft:?}");
+    }
+    assert!(moved > 0);
+}
+
+/// Such as after a change of the settings.
+#[tokio::test(start_paused = true)]
+async fn another_spelling_of_the_repo_has_the_same_notes() {
+    let w = World::new().await;
+    write(&w, 5, "One").await;
+    let repo = w.pr().id.repo.to_uppercase();
+    let json = serde_json::json!({ "repo": repo, "branch": BRANCH });
+    let read: NotesOf = serde_json::from_value(json).expect("a place");
+    for of in [NotesOf::Folder(NotedBranch::new(&repo, BRANCH)), read] {
+        let draft = ask(&w, DraftRequest::Read(of)).await.expect("reads");
+        assert!(draft.is_some());
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn new_places_from_a_window_with_the_folder_reach_the_notes() {
+    let w = World::new().await;
+    write(&w, 5, "One").await;
+    let was = read_folder(&w).await.expect("a draft");
+    let id = open_pr(&w, PrState::Open).await;
+    w.t.engine.sync().await;
+
+    let mut now = was.clone();
+    now.head = Sha("f22".into());
+    now.lines[0].line = 8;
+    let moves = DraftRequest::Move {
+        was: Box::new(was),
+        now: Box::new(now),
+    };
+    let answer = ask(&w, moves).await.expect("saves");
+    assert_eq!(everywhere(&w), [at(900, "One")]);
+    assert_eq!(answer, read_pr(&w, &id).await);
 }
