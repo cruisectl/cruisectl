@@ -203,6 +203,68 @@ async fn an_agent_only_begins_if_there_is_time_left() {
     }
 }
 
+/// It may only wait for what the setup has left, and that says nothing about the app.
+#[tokio::test]
+async fn an_app_that_had_too_little_time_is_no_finding() {
+    let settings = starting("ready = \"http://localhost:4173/\"");
+    let Some((site, commit)) = site("sleep 600", &settings).await else {
+        return;
+    };
+    let (folders, folder) = site.folders.open(&place()).await.expect("open");
+    let (_, repo) = site.folders.linked.settings_of(&place()).await.expect("ok");
+    let mut app = repo.app.clone().expect("an app");
+    app.limit = Duration::from_secs(400);
+    let copy = site.folders.review_place(&place(), &commit).await;
+    let begun = Begun {
+        folders: &folders,
+        folder: &folder,
+        repo: &repo,
+        app: &app,
+        since: Instant::now() - Duration::from_secs(396),
+    };
+    let known = [ENV.to_owned()];
+    let start = site.folders.start_in(
+        copy.expect("a copy"),
+        &begun,
+        &known,
+        CancellationToken::new(),
+    );
+    let ended = tokio::time::timeout(Duration::from_secs(30), start).await;
+    let Err(failure) = ended.expect("the end of the time") else {
+        panic!("this isn't about the app");
+    };
+    assert!(failure.why.contains("\"try_minutes\""), "{failure:?}");
+}
+
+#[tokio::test]
+async fn without_a_sandbox_the_app_gets_no_file_and_does_not_start() {
+    let Some((site, commit)) = site("touch started.log", &starting("")).await else {
+        return;
+    };
+    // The engine looks for one again each time, so it would find that of this computer.
+    let git = site.world.git.clone().without_sandbox();
+    let store = site.folders.open(&place()).await.expect("open").0;
+    let folders = WorkFolders::new(store.store().clone().with_git(git));
+    let folder = folders.find(BRANCH).await.expect("a look").expect("one");
+    let (_, repo) = site.folders.linked.settings_of(&place()).await.expect("ok");
+    let copy = site.folders.review_place(&place(), &commit).await;
+    let copy: AgentPlace = copy.expect("a copy");
+    let begun = Begun {
+        folders: &folders,
+        folder: &folder,
+        repo: &repo,
+        app: repo.app.as_ref().expect("an app"),
+        since: Instant::now(),
+    };
+    let known = [ENV.to_owned()];
+    let files = copy.folder.clone();
+    let stop = CancellationToken::new();
+    let ended = site.folders.start_in(copy, &begun, &known, stop).await;
+    assert!(ended.is_err(), "{}", told(ended));
+    assert!(!files.join(ENV).exists());
+    assert!(!files.join("started.log").exists());
+}
+
 #[tokio::test]
 async fn it_is_known_which_files_of_the_commit_were_written_to_since_the_start() {
     // The app itself writes to one, and that is no news.

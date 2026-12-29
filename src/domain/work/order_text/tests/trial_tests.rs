@@ -109,3 +109,14 @@ fn a_small_one_goes_along_but_begins_nothing() {
     case.told = Vec::new();
     assert!(case.order().data.is_empty());
 }
+
+#[test]
+fn a_small_one_of_an_older_trial_does_not_go_along() {
+    let mut one = tried("The button is grey", "grey");
+    one.finding.weight = Weight::Low;
+    let mut case = case(one);
+    case.told = vec![finding_point("f")];
+    case.trial.as_mut().expect("a trial").commit = Sha("older".into());
+    let order = case.order();
+    assert_eq!(order.data["comments"].as_array().map(Vec::len), Some(1));
+}

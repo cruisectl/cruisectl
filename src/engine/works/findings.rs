@@ -1013,6 +1013,7 @@ fn note(id: &str, json: serde_json::Value) -> Note {
 mod tests {
     use super::*;
     use crate::domain::fixtures;
+    use crate::domain::trial::TrialLeftOut;
     use crate::domain::work::WorkId;
 
     const WHY: &str = "Nobody pays in yen";
@@ -1141,6 +1142,87 @@ mod tests {
             assert!(!known.is_complete);
             assert_eq!(known.standing(&sha()), Standing::default());
         }
+    }
+
+    fn tried(finding: AiFinding) -> TrialAnswer {
+        let one = TrialFinding {
+            finding,
+            steps: vec![said("Pay in yen")],
+            output: None,
+            picture: None,
+        };
+        TrialAnswer {
+            commit: sha(),
+            criteria: Vec::new(),
+            findings: vec![one],
+            checked: vec![said("The form")],
+            left_out: TrialLeftOut::default(),
+        }
+    }
+
+    fn trial(answer: &TrialAnswer, criteria: &[String]) -> Note {
+        trial_note(answer, "claude", criteria, &Seen::default())
+    }
+
+    const TRIED: &str = "trial/1";
+
+    #[test]
+    fn a_trial_that_can_not_be_read_is_missing() {
+        let whole = trial(&tried(finding(TRIED, FindingState::Open)), &[]);
+        let broken = Note {
+            json: json!({ "commit": "a1" }),
+            ..whole.clone()
+        };
+        for (note, is_complete) in [(whole, true), (broken, false)] {
+            let known = Findings::of(&loaded(vec![note]), &work(&[]));
+            assert_eq!(known.is_complete, is_complete);
+            assert_eq!(known.trial().is_some(), is_complete);
+        }
+    }
+
+    /// The user is asked again, but not about something that isn't there any more.
+    #[test]
+    fn a_decision_about_a_trial_that_can_not_be_read_is_asked_for_again() {
+        let gone = FindingState::Gone { fixed: None };
+        for (state, is_asked) in [(FindingState::Open, true), (gone, false)] {
+            let odd = note(TRIED, json!("odd"));
+            let notes = vec![trial(&tried(finding(TRIED, state)), &[]), odd];
+            let expected = is_asked.then(|| ours(TRIED));
+            let disputes = standing(notes, &work(&[])).disputes;
+            assert_eq!(disputes, expected.into_iter().collect::<Vec<_>>());
+        }
+    }
+
+    #[test]
+    fn a_rejection_since_the_trial_wants_another_one() {
+        let notes = || vec![trial(&tried(finding(TRIED, FindingState::Open)), &[])];
+        let quiet = standing(notes(), &work(&[]));
+        assert!(!quiet.trial.wants_another);
+        let standing = standing(notes(), &work(&[(ours(TRIED), WHY)]));
+        assert!(standing.trial.wants_another);
+        assert_eq!(standing.unjudged, [ours(TRIED)]);
+    }
+
+    /// Nobody knows what they are about.
+    #[test]
+    fn findings_that_had_no_room_want_another_trial() {
+        let mut answer = tried(finding(TRIED, FindingState::Fixed(sha())));
+        for (high, low, is_wanted) in [(0, 0, false), (0, 1, false), (1, 0, true)] {
+            (answer.left_out.high, answer.left_out.low) = (high, low);
+            let standing = standing(vec![trial(&answer, &[])], &work(&[]));
+            assert_eq!(standing.trial.wants_another, is_wanted, "{high} {low}");
+        }
+    }
+
+    #[test]
+    fn the_criterion_of_a_trial_has_its_words() {
+        let words = "Yen can be paid".to_string();
+        let mut one = finding(TRIED, FindingState::Open);
+        let id = CriterionId::of(&words);
+        one.criterion = Some(id.clone());
+        let note = trial(&tried(one), &[words.clone()]);
+        let known = Findings::of(&loaded(vec![note]), &work(&[]));
+        assert_eq!(known.words_of_criterion(&id), Some(words));
     }
 
     #[test]
