@@ -387,7 +387,6 @@ mod tests {
         assert_eq!(runs_of(&pr(2), runs), [2]);
     }
 
-    /// Such as `develop`, which goes into `main` again and again.
     /// Runs of two repos, branches and series, in no order.
     #[test]
     fn the_index_finds_the_same_as_a_look_at_all_runs() {
@@ -438,6 +437,7 @@ mod tests {
         }
     }
 
+    /// Such as `develop`, which goes into `main` again and again.
     #[test]
     fn later_runs_of_its_branch_are_not_of_a_pr_that_has_ended() {
         let of = |id, second, head: &str| Run {
