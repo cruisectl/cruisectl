@@ -32,11 +32,14 @@ impl App {
             // Also after a failure: Jira can have it.
             self.read_changed(Some(key));
         }
+        self.follow_hours(&asked, Some(&answer));
         match answer {
             PostAnswer::Page(page) if is_awaited => self.show_post(*page),
             // The user has closed the form meanwhile.
             PostAnswer::Page(_) => {}
-            PostAnswer::Kept { id, moved } => self.on_kept_post(&asked, id, moved),
+            PostAnswer::Kept { id, version, moved } => {
+                self.on_kept_post(&asked, (id, version), moved);
+            }
             PostAnswer::Ask {
                 question,
                 agree,
@@ -102,22 +105,31 @@ impl App {
 
     fn show_post(&mut self, mut page: PostPage) {
         let found = page.found.take();
+        let hours = self.hours_of_page(&mut page);
         if let Some(posting) = self.posting() {
             posting.saves.begin(page.version);
             posting.is_typed = page.is_kept;
             posting.prefill(&mut page);
-            posting.sheet = Some(PostSheet::new(page));
+            let mut sheet = PostSheet::new(page);
+            sheet.has_report = hours.as_ref().is_some_and(|hours| hours.can_stay_here);
+            posting.hours = hours;
+            posting.sheet = Some(sheet);
         }
         if let Some(found) = found {
             self.offer_left(found);
         }
     }
 
-    fn on_kept_post(&mut self, asked: &Asked, id: Uuid, moved: Option<String>) {
+    /// The draft has this ID and this version now.
+    fn on_kept_post(&mut self, asked: &Asked, (id, version): (Uuid, Uuid), moved: Option<String>) {
         let is_foreign = asked.account != self.account();
         let posting = self.posting();
-        let posting =
-            posting.and_then(|posting| posting.saves.note_kept(asked.ask).then_some(posting));
+        let posting = posting.and_then(|posting| {
+            posting
+                .saves
+                .note_kept(asked.ask, version)
+                .then_some(posting)
+        });
         match posting.and_then(|posting| posting.sheet.as_mut()) {
             Some(sheet) => {
                 sheet.id = id;
@@ -178,7 +190,9 @@ impl App {
         let mut asked = self.posts.asked.iter();
         let is_unknown = asked.any(|asked| matches!(asked.what, What::Send(_)));
         let is_unsaved = self.posts.is_saving();
-        self.posts.asked.clear();
+        for asked in std::mem::take(&mut self.posts.asked) {
+            self.follow_hours(&asked, None);
+        }
         if is_unsaved {
             self.say_unknown_save();
         }

@@ -233,6 +233,7 @@ impl Office {
             asks_copilot: false,
             only_here: false,
             prepare: Preparing::default(),
+            setup: None,
         }
     }
 

@@ -297,6 +297,7 @@ async fn a_story_goes_from_the_form_to_a_draft_whose_findings_are_fixed() {
         asks_copilot: repo.asks_copilot,
         only_here: false,
         prepare: repo.prepare.clone(),
+        setup: None,
     };
 
     let outcome = whole.engine.work(WorkRequest::Start(Box::new(order))).await;

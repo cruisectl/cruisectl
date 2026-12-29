@@ -204,8 +204,8 @@ fn linked(story: &Linked) -> Value {
         "title": lines(&story.title),
         "status": lines(&story.status),
     });
-    if !story.relation.is_empty() {
-        told["relation"] = lines(&story.relation);
+    if let Some(how) = story.how() {
+        told["relation"] = lines(&how);
     }
     told
 }
@@ -324,7 +324,7 @@ mod tests {
         assert_eq!(
             story["links"],
             json!([{
-                "relation": "blocks", "key": "PAY-2", "title": "Pay by invoice",
+                "relation": "this story blocks PAY-2", "key": "PAY-2", "title": "Pay by invoice",
                 "status": "To Do"
             }])
         );

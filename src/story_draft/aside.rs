@@ -201,6 +201,7 @@ mod tests {
             account: None,
             edits: None,
             field: None,
+            noticed: None,
             input: StoryInput::default(),
         };
         let file = files.lend(&about, "One").expect("a file");

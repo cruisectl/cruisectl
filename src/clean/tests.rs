@@ -176,3 +176,46 @@ fn what_is_left_of_codes_for_colors_goes() {
         assert_eq!(without_colors(&clean(text)), expected);
     }
 }
+
+/// A line can be long and full of them.
+#[test]
+fn hidden_characters_are_named_only_as_far_as_somebody_reads() {
+    let many = "\u{200b}".repeat(50_000);
+    assert_eq!(name_hidden(&many, 9).expect("names"), "<U+200B>".repeat(2));
+
+    assert_eq!(name_hidden("a\tb\rc", 99).expect("names"), "a\tb<U+000D>c");
+    assert_eq!(name_hidden("abcd\u{202e}", 2).expect("names"), "ab");
+    assert_eq!(name_hidden("abcd", 2), None);
+}
+
+/// Whoever judges a line could take each of them for a usual space.
+#[test]
+fn blanks_that_only_look_like_a_space_are_named_in_code() {
+    let blanks = "\u{a0}\u{1680}\u{2000}\u{2003}\u{200a}\u{202f}\u{205f}\u{2800}\u{3000}";
+    for blank in blanks.chars() {
+        let named = name_hidden(&format!("a{blank}== b"), 99);
+        let expected = format!("a<U+{:04X}>== b", u32::from(blank));
+        assert_eq!(named, Some(expected));
+    }
+    assert_eq!(name_hidden("\ta  b ", 99), None);
+}
+
+/// A joiner there has nothing to join any more, and would get lost on the screen.
+#[test]
+fn what_stands_behind_a_name_is_named_too() {
+    for (line, expected) in [
+        ("👩\u{200b}\u{200d}👧", "👩<U+200B><U+200D>👧"),
+        ("❤\u{200b}\u{fe0f}x", "❤<U+200B><U+FE0F>x"),
+        (
+            "\u{628}\u{202e}\u{200c}\u{628}",
+            "\u{628}<U+202E><U+200C>\u{628}",
+        ),
+        ("👩\u{200d}\u{200b}👧", "👩<U+200D><U+200B>👧"),
+        ("👩\u{a0}\u{fe0f}", "👩<U+00A0><U+FE0F>"),
+    ] {
+        let named = name_hidden(line, 99).expect("names");
+        assert_eq!(named, expected);
+        assert_eq!(clean(&named), named, "nothing is lost behind it");
+        assert_eq!(clean(&show_hidden(line)), show_hidden(line));
+    }
+}

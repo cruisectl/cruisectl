@@ -11,12 +11,14 @@ mod last_looks;
 mod links;
 mod log;
 pub(crate) mod look;
+mod main_runs;
 mod noticed;
 mod numbers;
 mod remarks;
 mod rules;
 mod said;
 mod sessions;
+mod setup_answers;
 mod wipe;
 mod works;
 
@@ -49,10 +51,12 @@ pub use cache::{Cached, Loaded, Meta};
 pub use deeds::{DeedState, SavedDeed};
 pub use go_back::WayBack;
 pub use links::PrLink;
+pub use main_runs::SavedMainRun;
 pub use remarks::RemarkAnswer;
 pub use rules::CommentsOfPr;
 pub use said::{Said, SavedSaid};
 pub use sessions::{Program, SavedSession};
+pub use setup_answers::SavedSetupAnswer;
 pub use wipe::{Copies, OldGitHub, is_github_marked, is_marked, mark, mark_github};
 #[cfg(test)]
 pub(crate) use works::tests::saved_works;
@@ -316,6 +320,8 @@ pub enum StoreError {
     OldCopies(Vec<StoreError>),
     #[error("The saved board settings are damaged. Sync to load them again.")]
     DamagedMeta,
+    #[error("The last run of these tests can't be read any more.")]
+    DamagedMainRun,
     #[error("Something went wrong while saving. Restart cruisectl.")]
     Interrupted,
 }

@@ -171,6 +171,10 @@ impl Jira for JiraCloud {
         self.writer(Limit::start()).estimate(id, points).await
     }
 
+    async fn relate(&self, id: &IssueId, to: &StoryKey) -> Result<(), PortError> {
+        self.writer(Limit::start()).relate(id, to).await
+    }
+
     async fn find_created(
         &self,
         project: &str,

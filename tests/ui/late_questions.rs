@@ -173,6 +173,30 @@ fn nothing_typed_into_a_form_answers_a_question_that_comes_meanwhile() {
     }
 }
 
+/// In a question, these keys go to the yes and give it.
+#[test]
+fn no_enter_in_a_form_answers_a_question_that_comes_meanwhile() {
+    for (question, start) in all() {
+        let (mut ui, late) = start();
+        open_form(&mut ui);
+        ui.keys("Shops wa");
+
+        late(&mut ui);
+
+        // Opens the list of priorities and picks one there.
+        ui.click("Priority");
+        type_on(&mut ui, &[Down, KeyCode::Enter, Down, KeyCode::Enter]);
+        assert!(!ui.shows(question), "{question}: {}", ui.text());
+        assert_eq!(ui.bottom().trim(), WAITS, "{question}");
+        ui.key(ESC);
+        if !ui.shows(question) {
+            // It closed the list first.
+            ui.key(ESC);
+        }
+        assert!(ui.shows(question), "{question}: {}", ui.text());
+    }
+}
+
 /// An idea can have a question, which the user answers in the box.
 #[test]
 fn nothing_typed_into_the_box_with_ideas_answers_a_question() {

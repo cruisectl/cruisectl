@@ -60,6 +60,8 @@ pub fn offer(story: &str) -> AgentOffer {
                 has_tests: true,
                 asks_copilot: false,
                 prepare: Preparing::default(),
+                has_servers: true,
+                idea: None,
             },
             AgentRepo {
                 name: "shop/web-shop".into(),
@@ -69,6 +71,8 @@ pub fn offer(story: &str) -> AgentOffer {
                 has_tests: false,
                 asks_copilot: true,
                 prepare: Preparing::default(),
+                has_servers: true,
+                idea: None,
             },
         ],
         instructions: "Work on the story.\nDon't push.".into(),
@@ -201,6 +205,7 @@ fn an_agent_starts_as_the_user_has_chosen_and_written() {
         instructions: "Work on the story.\nDon't push. Plan first.".into(),
         task: seen.task,
         prepare: Preparing::default(),
+        setup: None,
         fresh: None,
     };
     assert_eq!(start, wanted);

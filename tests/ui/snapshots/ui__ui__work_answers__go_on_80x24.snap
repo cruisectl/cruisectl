@@ -10,19 +10,19 @@ expression: ui.text()
  claude   ? asks you   9m   shop/billing-api
 
  The tests failed 3 times in a row. Go on to run them again, and for more tries
- if they s┌ Please confirm ──────────────────────────────────────────┐
-          │ The tests failed 3 times in a row. Go on to run them     │
- Last test│ again, and for more tries if they still fail, tell the   │
- Command  │ agent what to try, or take over.                         │
- Result   │                                                          │
- ! It want│ Go on?                                                   │
-          │                                                          │
- │ test re│ y Yes   n No                                             │
- │ error: └──────────────────────────────────────────────────────────┘
+ if they still fail, tell the agent what to try, or take over.
 
- Story         Refund a part
- Step          building the story
- Branch        feat/PAY-155
-                                                                     1-16 of 27
+ Last tests  27m ago
+ Command       just test
+━ Please confirm ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ? The tests failed 3 times in a row. Go on to run them again, and for more
+   tries if they still fail, tell the agent what to try, or take over.
+
+   Go on?
+
+ ❯ No                                                                         n
+   Yes                                                                        y
+
+ Up Down Move   Enter Choose   Esc No
 
                                                                 synced just now

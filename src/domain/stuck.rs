@@ -195,7 +195,7 @@ pub enum StuckUnread {
 
 impl WhyStuck {
     pub fn of_story(key: &StoryKey, s: &Snapshot) -> Self {
-        let works: Vec<_> = open_works(s).filter(|work| work.story == *key).collect();
+        let works: Vec<_> = s.open_works().filter(|work| work.story == *key).collect();
         let is_its = |pr: &&Pr| {
             let mut of_works = works.iter().filter_map(|work| work.pr.as_ref());
             pr.story.as_ref() == Some(key) || of_works.any(|id| *id == pr.id)
@@ -203,7 +203,8 @@ impl WhyStuck {
         let prs: Vec<_> = s.prs.iter().filter(is_its).collect();
         let story = s.stories.iter().find(|story| story.key == *key);
         let mut unread = Vec::new();
-        unread.extend(story.is_none().then_some(StuckUnread::Story));
+        let is_missing = story.is_none() && key.own_task().is_none();
+        unread.extend(is_missing.then_some(StuckUnread::Story));
         unread.extend((!knows_all_prs(s)).then_some(StuckUnread::PrsOfStory));
 
         let is_over = story.is_some_and(|story| is_done(s, story));
@@ -245,7 +246,7 @@ impl WhyStuck {
             story: key,
             session: session.and_then(|key| newest_session(s, key, Some(&id.repo))),
             prs: vec![pr],
-            works: open_works(s).filter(|work| is_work_of(work, pr)).collect(),
+            works: s.open_works().filter(|work| is_work_of(work, pr)).collect(),
             ..About::nothing(s)
         };
         about.why(None, Vec::new())
@@ -353,12 +354,6 @@ impl<'a> About<'a> {
         let name = of_session.or_else(|| work.map(|work| work.agent.clone()));
         name.map(StuckTurn::Agent)
     }
-}
-
-/// Those of the site that is shown and that aren't over.
-fn open_works(s: &Snapshot) -> impl Iterator<Item = &WorkView> {
-    let works = s.works.iter().flatten();
-    works.filter(|work| !work.phase.is_over() && s.is_same_site(work.account.as_ref()))
 }
 
 /// Before it has a pull request, only the story and the repo tell where it belongs.

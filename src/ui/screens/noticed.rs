@@ -128,7 +128,11 @@ impl NoticedScreen {
     fn why_closed(&self) -> Option<String> {
         self.at_cursor(|page, row| {
             let story = &rows::notes(page, row).first()?.from.story;
-            Some(format!("{} isn't on the board.", clean(&story.0)))
+            let name = clean(&story.0);
+            Some(match story.own_task() {
+                Some(_) => format!("The agent worked on no story here, but on {name}."),
+                None => format!("{name} isn't on the board."),
+            })
         })
     }
 }
@@ -225,7 +229,8 @@ impl Screen for NoticedScreen {
         let opens = self.several().is_some() || self.current(snapshot).is_some();
         let open = opens.then_some(Cmd::Open);
         let away = self.put_away().map(|_| Cmd::Stop);
-        let own = [open, away].into_iter().flatten();
+        let story = (!self.noticed().is_empty()).then_some(Cmd::NewStory);
+        let own = [open, story, away].into_iter().flatten();
         own.chain(self.list.hints()).collect()
     }
 
@@ -267,8 +272,17 @@ impl Screen for NoticedScreen {
         self.at_cursor(rows::put_away)
     }
 
+    fn noticed(&self) -> Vec<NoticedId> {
+        let ids = |page: &NoticedPage, row| {
+            let notes = rows::notes(page, row).iter();
+            Some(notes.map(Noticed::id).collect())
+        };
+        self.at_cursor(ids).unwrap_or_default()
+    }
+
     fn name_of(&self, cmd: Cmd) -> Option<&'static str> {
         match cmd {
+            Cmd::NewStory => Some("Make a story"),
             Cmd::Stop => Some("Put away"),
             Cmd::Open => Some(match self.several() {
                 Some(group) if self.is_open(&group) => "Show one",

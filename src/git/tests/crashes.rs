@@ -100,7 +100,7 @@ async fn merge_again(story: &Story, ours: &Commit, main: &Commit) -> MainMerged 
     let half = folders.half_merge(&story.folder).await.expect("look");
     if half.is_some() {
         let undone = story.undo().await.expect("undone");
-        assert_eq!(undone.kept, None, "nobody has changed anything");
+        assert_eq!(undone.kept, [], "nobody has changed anything");
         assert_eq!(&story.head(), ours);
         assert_eq!(story.tree().await, story.tree_of(ours));
         assert_eq!(story.status(), "");

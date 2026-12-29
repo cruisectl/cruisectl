@@ -485,6 +485,7 @@ fn a_question_is_saved_under_the_name_of_its_kind() {
         Why::OwnReview,
         Why::Answers,
         Why::Unreachable,
+        Why::Conflicts,
         Why::Jira,
         Why::OwnData,
         Why::OtherHead,

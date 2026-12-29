@@ -9,20 +9,20 @@ expression: ui.text()
 
  claude   ● working   9m   shop/billing-api
 
- Story    ┌ Please confirm ──────────────────────────────────────────┐
- Step     │ Take over PAY-155 in shop/billing-api?                   │
- Branch   │ The step that runs is cut short. What it has changed so  │
- Work fold│ far stays in the work folder.                            │
-          │ The agent does nothing more here until you hand it back. │
- Last test│ The work folder is /home/alex/work/feat-PAY-155          │
- Command  │ Add commits there if you like, but don't amend, rebase   │
- Result   │ or remove those that are there.                          │
- ! It want│                                                          │
-          │ y Yes   n No                                             │
- │ test re└──────────────────────────────────────────────────────────┘
- │ error: no route to host
+ Story         Refund a part
+ Step          building the story
+━ Please confirm ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ? Take over PAY-155 in shop/billing-api?
+   The step that runs is cut short. What it has changed so far stays in the
+   work folder.
+   The agent does nothing more here until you hand it back.
+   The work folder is /home/alex/work/feat-PAY-155
+   Add commits there if you like, but don't amend, rebase or remove those that
+   are there.
 
- Steps  the newest first
-                                                                     1-16 of 24
+ ❯ No                                                                         n
+   Yes                                                                        y
+
+ Up Down Move   Enter Choose   Esc No
 
                                                                 synced just now
