@@ -570,7 +570,11 @@ async fn a_picked_comment_counts_unless_the_work_asks_something_new() {
 /// It is no answer to a question, so it doesn't matter when the user has looked.
 #[tokio::test(start_paused = true)]
 async fn a_check_of_the_user_gets_to_the_work() {
-    let office = Office::open(Plan::default()).await;
+    let plan = Plan {
+        criteria: vec!["Visa works".into()],
+        ..Plan::default()
+    };
+    let office = Office::open(plan).await;
     let id = office.begin().await;
     let set = UserWish::SetCheck {
         criterion: CriterionId::of("Nobody wants this"),
