@@ -315,17 +315,16 @@ async fn a_new_secret_is_asked_about_before_anything_starts() {
 /// The first agent can be of another service, and so can the reviewer from before.
 #[tokio::test(start_paused = true)]
 async fn a_yes_for_another_reader_does_not_count() {
-    let files = vec![".env.test".to_owned()];
-    let heard = |reader: &str| {
+    let heard = |reader: &str, files: &[&str]| {
         Some(TrialSecrets {
             reader: reader.into(),
-            files: files.clone(),
+            files: files.iter().map(ToString::to_string).collect(),
         })
     };
     let told = [
         (None, false),
-        (heard("codex"), false),
-        (heard("claude"), true),
+        (heard("codex", &[".env.old", ".env.test"]), false),
+        (heard("claude", &[".env.test"]), true),
     ];
     for (trial_secrets, is_enough) in told {
         let turns = [
@@ -339,7 +338,7 @@ async fn a_yes_for_another_reader_does_not_count() {
         let stage = Stage::with_team(with_app(AppPlan::HasSecret), settings(), Some(team));
         stage.start().await;
         let mut new = new_work(1);
-        new.beside.known_secrets.clone_from(&files);
+        new.beside.known_secrets = vec![".env.test".into()];
         new.beside.trial_secrets = trial_secrets;
         let id = stage.works.add(new).await.expect("add");
         if is_enough {
@@ -347,6 +346,8 @@ async fn a_yes_for_another_reader_does_not_count() {
         } else {
             let hold = stage.until_held(id).await;
             assert!(matches!(hold, Hold::Needs(Need::StepFailed { .. })));
+            let asked = stage.saved(id).beside.trial_secrets;
+            assert_eq!(asked, heard("claude", &[".env.test"]));
         }
     }
 }
@@ -443,7 +444,7 @@ async fn the_agent_hears_how_long_it_really_has() {
     let asked = stage.world.truth().trials[0].most;
     assert_eq!(asked, Duration::from_secs(330));
     // The place for the app takes a moment, and that is gone too.
-    assert_eq!(job.limits.time, asked - SHORT);
+    assert_eq!(job.limits.time + SHORT, asked);
     assert_eq!(job.data["app"]["minutes"], 5);
 }
 
