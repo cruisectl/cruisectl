@@ -302,6 +302,40 @@ async fn notes_go_back_to_the_folder_if_their_pull_request_is_closed() {
     assert_eq!(everywhere(&w), [at(901, "Newer"), at(901, "Two")]);
 }
 
+/// With a note from the folder, and without any more.
+#[tokio::test(start_paused = true)]
+async fn the_text_of_a_review_stays_on_its_closed_pull_request() {
+    for has_note in [true, false] {
+        let w = World::new().await;
+        let one = write(&w, 5, "One").await;
+        let id = open_pr(&w, PrState::Open).await;
+        w.t.engine.sync().await;
+        let was = read_pr(&w, &id).await.expect("a draft");
+        let with_text = ReviewDraft {
+            body: "Nearly.".into(),
+            ..was.clone()
+        };
+        let text = DraftRequest::Move {
+            was: Box::new(was),
+            now: Box::new(with_text),
+        };
+        ask(&w, text).await.expect("saves");
+        if !has_note {
+            change(&w, Some(&one), None).await.expect("saves");
+        }
+
+        pr_is(&w, 900, PrState::Closed(Timestamp::now())).await;
+        w.t.engine.sync().await;
+        w.t.engine.saved().await;
+        let w = w.after_a_crash().await;
+        let left = read_pr(&w, &id).await.expect("a text");
+        assert_eq!((&*left.body, left.has_notes()), ("Nearly.", false));
+        let back = read_folder(&w).await;
+        assert_eq!(back.is_some(), has_note, "{back:?}");
+        assert!(back.is_none_or(|draft| draft.body.is_empty()));
+    }
+}
+
 /// Its text is about that pull request, and so are notes that never were on a folder.
 #[tokio::test(start_paused = true)]
 async fn a_closed_pull_request_keeps_its_own_review() {
