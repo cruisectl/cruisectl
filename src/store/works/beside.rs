@@ -94,6 +94,7 @@ impl Beside {
             weakened: reader.part("weakened"),
             check: reader.part("check"),
             own_task: reader.part("own_task"),
+            clean: reader.part("clean"),
         };
         lost.logins += usize::from(is_login_lost);
         lost.words += usize::from(are_words_lost);

@@ -20,6 +20,7 @@ use crate::blocking::NoAnswer;
 use crate::cli::Service;
 use crate::config::setup::github_remote;
 use crate::config::{Config, GitHubConfig, IssuesConfig, RepoConfig, TokenFrom};
+use crate::domain::numbers::PrCommits;
 use crate::domain::repo_check::BranchRules;
 use crate::domain::{
     Content, Deed, Evidence, Made, Person, Pr, PrId, RepoRoot, Sha, Subject, in_quotes,
@@ -575,6 +576,11 @@ impl GitHub for GitHubAccount {
         login
             .read(async |cloud| cloud.may_write(repo, person).await)
             .await
+    }
+
+    async fn pr_commits(&self, pr: &PrId) -> Result<PrCommits, PortError> {
+        let login = self.login_now();
+        login.read(async |cloud| cloud.pr_commits(pr).await).await
     }
 
     async fn pr_texts(&self, pr: &PrId) -> Result<PrTexts, PortError> {

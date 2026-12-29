@@ -8,6 +8,7 @@ use async_trait::async_trait;
 use jiff::Timestamp;
 
 use super::{AboutRepo, LoginProblem, NotConnected, PortError};
+use crate::domain::numbers::PrCommits;
 use crate::domain::repo_check::BranchRules;
 use crate::domain::report::{Facts, Unread};
 use crate::domain::{
@@ -205,6 +206,11 @@ pub trait GitHub: Send + Sync {
     /// Whether this person may change the files of this repo. An error doesn't mean no:
     /// GitHub tells it only to those who may do so themselves.
     async fn may_write(&self, _repo: &str, _person: &Person) -> Result<bool, PortError> {
+        Err(PortError::Refused("This is not available here.".into()))
+    }
+
+    /// All commits of a pull request that its base doesn't have, in the order of GitHub.
+    async fn pr_commits(&self, _pr: &PrId) -> Result<PrCommits, PortError> {
         Err(PortError::Refused("This is not available here.".into()))
     }
 

@@ -3,9 +3,11 @@
 
 use jiff::Timestamp;
 
-use crate::domain::numbers::{Corrected, End, Ending, Model, Ran, Stop, StopKind, WorkRecord};
-use crate::domain::work::{Event, Hold, Need, Phase, Spent, StepRecord, Wish};
-use crate::store::SavedWork;
+use crate::domain::numbers::{
+    CleanPoint, Corrected, End, Ending, Model, Ran, Stop, StopKind, WorkRecord,
+};
+use crate::domain::work::{Event, Hold, Need, Phase, Spent, StepRecord, Wish, Work};
+use crate::store::{Beside, SavedWork};
 
 /// A change of a work.
 pub(super) struct Change<'a> {
@@ -38,12 +40,26 @@ impl Change<'_> {
                 .spent
                 .filter(|spent| *spent == before.spent)
                 .map(|_| after.spent),
-            corrected: match record.corrected {
-                Corrected::NeverClean if after.phase == Phase::Clean => Corrected::Unknown,
-                corrected => corrected,
-            },
+            corrected: self.corrected(record.corrected),
             ..record
         })
+    }
+
+    fn corrected(&self, known: Corrected) -> Corrected {
+        let after = &self.after.work;
+        let known = match (known, self.event) {
+            // Nobody has looked since.
+            (Corrected::NeverClean, _) if after.phase == Phase::Clean => Corrected::Unknown,
+            (Corrected::NeverClean, _) => known,
+            (_, Some(Event::Facts(facts))) => known.and_now(facts.corrected),
+            _ => known,
+        };
+        // Nobody looks at GitHub as long as the user has it.
+        if after.hold == Some(Hold::TakenOver) {
+            known.unwatched()
+        } else {
+            known
+        }
     }
 
     /// As it was before this change.
@@ -167,6 +183,23 @@ impl Change<'_> {
         };
         is_other_kind || !is_part && before != hold
     }
+}
+
+/// With the moment in which the work became clean, if that is the first time. If it may have
+/// been clean before anybody noted it, there is none: what was done since then would be missing.
+pub(super) fn with_clean_point(
+    beside: Beside,
+    known: Option<&WorkRecord>,
+    after: &Work,
+    at: Timestamp,
+) -> Beside {
+    let never = known.is_some_and(|record| record.corrected == Corrected::NeverClean);
+    if !never || after.phase != Phase::Clean {
+        return beside;
+    }
+    let commit = after.pushed.clone();
+    let clean = commit.map(|commit| CleanPoint { commit, at });
+    Beside { clean, ..beside }
 }
 
 /// What a saved work has if nobody could read its costs.

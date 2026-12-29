@@ -8,6 +8,7 @@ use super::{
     FindingId, LeftOver, LostFile, LostSeal, Noted, Open, Picked, PrState, Spent, StepEnd,
     StepRecord, Tree, WeakId, Why, Work, Yield,
 };
+use crate::domain::numbers::Corrected;
 use crate::domain::proof::CriterionId;
 use crate::domain::{Check, CopilotReview, Evidence, PrId};
 
@@ -99,6 +100,8 @@ pub struct Facts {
     pub criteria: Option<Vec<CriterionId>>,
     pub since_push: SignedDuration,
     pub pr: PrState,
+    /// What people have done since cruisectl called it clean, only for the figures.
+    pub corrected: Corrected,
 }
 
 /// The first error in the log of a failed check.

@@ -36,6 +36,7 @@ mod one;
 mod owners;
 mod pages;
 mod patch;
+mod pr_commits;
 mod prs;
 mod reader;
 mod repos;

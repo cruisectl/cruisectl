@@ -12,12 +12,14 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
+mod corrected;
 mod figures;
 mod page;
 mod stop;
 #[cfg(test)]
 mod tests;
 
+pub use corrected::{CleanPoint, PrCommit, PrCommits};
 pub use figures::{Figures, Middle, Reason, Share, Total};
 pub use page::NumbersPage;
 pub use stop::StopKind;

@@ -22,7 +22,7 @@ use super::entries::{
 };
 use super::look_up::look_up;
 use super::outside::Page;
-use super::record::Change;
+use super::record::{Change, with_clean_point};
 use super::shelf::Hub;
 use crate::domain::Fingerprint;
 use crate::domain::noticed::StepNoticed;
@@ -291,6 +291,7 @@ impl Driver {
         let beside = with_secrets(beside, outcome, &work);
         let beside = without_request(beside, &before.work, event, &work);
         let beside = with_login(beside, &before.work, event);
+        let beside = with_clean_point(beside, self.record.as_ref(), &work, now);
         let mut beside = with_word(beside, &before.work, event, &work, now);
         let mut price = self.price;
         if let Some(Order::Do(record)) = &order {
