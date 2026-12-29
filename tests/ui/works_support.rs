@@ -224,3 +224,8 @@ pub fn has_notes(ui: &mut Ui, effects: &[Effect], notes: Option<ReviewDraft>) ->
     ui.buffer();
     ui.app.on_tick(now())
 }
+
+/// It looks like a login. Built here, so that no scanner for secrets finds one in this repo.
+pub fn token() -> String {
+    format!("{}{}", "ghp_", "a1B2".repeat(10))
+}

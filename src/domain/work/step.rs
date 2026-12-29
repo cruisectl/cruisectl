@@ -75,6 +75,11 @@ impl Step {
         matches!(self, Self::Agree | Self::Review)
     }
 
+    /// Whether agents only settle in it how the criteria will be checked.
+    pub(super) fn settles_checks(self) -> bool {
+        matches!(self, Self::Agree | Self::Reply)
+    }
+
     /// Whether files can be others afterwards. The agents of the other steps may
     /// only read.
     pub fn changes_files(self) -> bool {

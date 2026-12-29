@@ -141,11 +141,18 @@ impl WorkView {
         left.is_some_and(|left| left.orders.iter().any(|order| !asked.contains(order)))
     }
 
-    /// Whether it asks about its story, which can be checked once more.
+    /// Whether it asks about a check of its story, or of how its criteria will be checked, and
+    /// that can be done once more.
     pub fn can_check_again(&self) -> bool {
-        let is_about_story =
-            |hold: &Hold| matches!(hold, Hold::Needs(Need::NotReady(_) | Need::NotChecked(_)));
-        !self.phase.is_over() && self.hold.as_ref().is_some_and(is_about_story)
+        let is_about_check = |hold: &Hold| {
+            matches!(
+                hold,
+                Hold::Needs(
+                    Need::NotReady(_) | Need::NotChecked(_) | Need::ChecksNotSettled { .. }
+                )
+            )
+        };
+        !self.phase.is_over() && self.hold.as_ref().is_some_and(is_about_check)
     }
 
     /// Whether it asks about something that another login on GitHub can help with.
