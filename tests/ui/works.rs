@@ -2,7 +2,7 @@
 
 use cruisectl::domain::work::{
     Act, AgentNow, Change, Deed, Hold, HowEnded, LeftOver, Need, Open, OrderId, PastStep, Phase,
-    Running, Standstill, Step, TestsEnd, Tried, Waiting, Why, WorkPage,
+    Running, Standstill, Step, TestsEnd, Tried, Waiting, Why, WorkPage, WorkView,
 };
 use cruisectl::domain::{BoardId, JiraAccount, PrId, Snapshot, StoryKey, Subject};
 use cruisectl::protocol::ToUi;

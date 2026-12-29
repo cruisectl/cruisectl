@@ -24,21 +24,40 @@ fn a_pause_stops_the_step_and_goes_on_later() {
 /// The program can also end in its own way before it is stopped.
 #[test]
 fn a_step_that_the_user_has_stopped_leaves_no_doubt() {
-    let running = until(queued(), Step::Build);
     let failed = StepEnd::Failed {
         why: "killed".into(),
         again: true,
     };
-    for end in [StepEnd::Stopped, StepEnd::Stalled, failed] {
-        for (hold, wish_for) in [
-            (Hold::Paused, Wish::Pause),
-            (Hold::TakenOver, Wish::TakeOver),
-        ] {
-            let held = wish(&running, wish_for).work;
+    let ends_of = [StepEnd::Stopped, StepEnd::Stalled, failed];
+    let holds = [
+        (Hold::Paused, Wish::Pause),
+        (Hold::TakenOver, Wish::TakeOver),
+    ];
+    for step in [Step::Build, Step::Push] {
+        let running = until(queued(), step);
+        for (end, (hold, asked)) in ends_of
+            .iter()
+            .flat_map(|end| holds.iter().map(move |it| (end, it)))
+        {
+            let held = wish(&running, asked.clone()).work;
             assert!(held.was_stopped());
+
             let ended = send(&held, &ends(&held, end.clone())).work;
-            assert_eq!((&ended.hold, ended.wait), (&Some(hold), None), "{end:?}");
-            assert!(ended.step.is_some() && ended.was_stopped(), "{end:?}");
+
+            let case = format!("{step:?} {hold:?} {end:?}");
+            assert_eq!(
+                (ended.hold.as_ref(), &ended.wait),
+                (Some(hold), &None),
+                "{case}"
+            );
+            // The user has the folder now, so nobody needs to know what this agent did there.
+            let is_over =
+                step == Step::Build && *hold == Hold::TakenOver && *end != StepEnd::Stopped;
+            assert_eq!(
+                (ended.step.is_none(), ended.was_stopped()),
+                (is_over, !is_over),
+                "{case}"
+            );
         }
     }
 }
