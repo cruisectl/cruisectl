@@ -96,9 +96,9 @@ fn q_closes_a_pane_together_with_its_story() {
     split.keys("/PAY-151");
     split.key(ENTER);
     split.keys("gs");
-    assert!(is_in_a_story(&split.ui), "{}", split.ui.text());
+    assert!(split.ui.shows("Add rate limit"), "{}", split.ui.text());
     assert!(!quits(&mut split, ":q"));
-    assert!(!is_in_a_story(&split.ui), "{}", split.ui.text());
+    assert!(!split.ui.shows("Add rate limit"), "{}", split.ui.text());
     assert_eq!(split.titles(), ["alpha", "bravo"]);
 }
 

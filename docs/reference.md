@@ -129,7 +129,8 @@ The Overview tab begins with what needs you, the next step with its key, and wha
 | `:sync` | Get new data now |
 | `:mute` | Get no notifications and sounds until you type it again |
 | `:settings` | Open your settings file in your editor |
-| `:vs`, `:sp` | Split the pane side by side, or above and below |
+| `:vs` | Split the pane side by side |
+| `:sp` | Split the pane above and below |
 | `:q` | Close the help, the pane or the story on top. If nothing is open, close cruisectl |
 | `:qa` | Close cruisectl, whatever is open; the engine keeps running |
 | `:shutdown` | Stop the engine |

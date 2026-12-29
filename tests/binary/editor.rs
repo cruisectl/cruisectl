@@ -8,6 +8,12 @@ use super::ui::Ui;
 
 /// The demo with a script as the editor.
 fn start(home: &Home, script: &str) -> Ui {
+    let ui = with_editor(home, script, &["--demo"]);
+    ui.wait_for(&["DEMO", "PAY-155"]);
+    ui
+}
+
+fn with_editor(home: &Home, script: &str, args: &[&str]) -> Ui {
     let editor = home.path().join("my editor");
     fs::write(&editor, format!("#!/bin/sh\n{script}\n")).expect("write");
     fs::set_permissions(&editor, fs::Permissions::from_mode(0o755)).expect("a program");
@@ -15,9 +21,7 @@ fn start(home: &Home, script: &str) -> Ui {
     env.push(("VISUAL", format!("'{}' --flag", editor.display())));
     env.push(("PATH", "/usr/bin:/bin".into()));
     let program = std::path::Path::new(env!("CARGO_BIN_EXE_cruisectl"));
-    let ui = Ui::start(program, &["--demo"], &env, 80, 24);
-    ui.wait_for(&["DEMO", "PAY-155"]);
-    ui
+    Ui::start(program, args, &env, 80, 24)
 }
 
 /// The same with a form for a new story.
@@ -148,5 +152,24 @@ fn ctrl_c_ends_only_the_editor() {
     ui.wait_for(&["ended with an error", "Pay by card"]);
     ui.press("\x1b");
     ui.wait_for(&["Kept as a draft."]);
+    ui.quit();
+}
+
+#[test]
+fn the_settings_open_in_the_editor() {
+    let home = Home::new();
+    let account = "[jira]\nsite = \"a.atlassian.net\"\nemail = \"a@example.com\"\nboard = 7\n";
+    let file = home.write_settings("default", account);
+    let script = r#"echo "Ready"; read -r line; for file; do :; done; echo "$line" >> "$file""#;
+    let mut ui = with_editor(&home, script, &[]);
+    ui.wait_for(&["No connection to Jira yet."]);
+
+    ui.command(":settings");
+    ui.wait_for(&["Ready"]);
+    ui.press("# mine\r");
+
+    ui.wait_for(&["All changes count once you open cruisectl again"]);
+    let saved = fs::read_to_string(file).expect("the settings");
+    assert_eq!(saved, format!("{account}# mine\n"));
     ui.quit();
 }
