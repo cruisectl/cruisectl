@@ -10,7 +10,7 @@ use super::words::{count, duration, price};
 use super::work::ago;
 use crate::domain::work::{Hold, HowEnded, PastStep, Tried, WorkPage, WorkView};
 use crate::ui::signs;
-use crate::ui::text::{pad, width};
+use crate::ui::text::{listed, pad, width};
 use crate::ui::theme::Theme;
 
 /// For texts that belong to the row above.
@@ -170,14 +170,6 @@ fn draw_tried(doc: &mut Doc, tried: &Tried, runs: bool) {
     };
     let text = format!("Of the comments and findings, the agent says that it {says}.");
     doc.wrapped(Span::raw(lead), &text, Style::new());
-}
-
-/// As in a sentence.
-fn listed(names: &[String]) -> String {
-    match names {
-        [first @ .., last] if !first.is_empty() => format!("{} and {last}", first.join(", ")),
-        _ => names.concat(),
-    }
 }
 
 #[cfg(test)]

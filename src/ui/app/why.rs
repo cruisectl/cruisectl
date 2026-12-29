@@ -61,7 +61,7 @@ impl NoWhy {
             Self::NoData => "The data isn't here yet.",
             Self::NoItem => "Go to a story or a pull request first.",
             Self::Several => "This works for one story at a time.",
-            Self::OtherSite => "This agent works at another Jira site. Look at its story there.",
+            Self::OtherSite => "The story of this agent is at another site. Look at it there.",
         }
     }
 }

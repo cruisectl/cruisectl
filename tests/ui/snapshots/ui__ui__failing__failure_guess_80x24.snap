@@ -22,7 +22,7 @@ expression: ui.text()
        ok  2 cart.spec.ts:31 removes an item (1.8s)
      Warning: Retry 1 of 2 for checkout.spec.ts
    > Timed out waiting for #pay-button
-                                                                     1-16 of 20
- Enter Whole log   / Search   Esc Close
+       after 30s, checkout.spec.ts:88
+                                                                     1-17 of 20
 
-                                                                synced just now
+ Esc Close   Enter Whole log   / Search   Space Menu   ? Keys   synced just now

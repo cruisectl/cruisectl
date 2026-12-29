@@ -22,7 +22,7 @@ expression: ui.text()
          Finished `test` profile in 41.20s
           Running unittests src/lib.rs
      running 48 tests
-                                                                     1-16 of 33
- Enter Whole log   / Search   Esc Close
+     audit::keeps_every_entry ... ok
+                                                                     1-17 of 33
 
-                                                                synced just now
+ Esc Close   Enter Whole log   / Search   Space Menu   ? Keys   synced just now

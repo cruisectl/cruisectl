@@ -9,6 +9,8 @@ use crate::config::{AppAddress, AppSettings, PORT_OF_STORY};
 use crate::pty::{FIRST_LOCAL_PORT, PROXY_PORT};
 
 const USUAL_MINUTES: u32 = 20;
+/// The setup, the start and the agent share them, so with less the agent has no time left.
+const LEAST_MINUTES: u32 = 5;
 
 impl Checker<'_> {
     pub(super) fn app(
@@ -18,7 +20,7 @@ impl Checker<'_> {
     ) -> Option<AppSettings> {
         let start = self.start(repo);
         let ready = self.ready(repo, local_port);
-        let minutes = self.limit(repo, "try_minutes", 1..=120, USUAL_MINUTES);
+        let minutes = self.limit(repo, "try_minutes", LEAST_MINUTES..=120, USUAL_MINUTES);
         Some(AppSettings {
             start: start?,
             ready,

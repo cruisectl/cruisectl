@@ -2806,7 +2806,8 @@
                   }
                 ],
                 "minutes": 15,
-                "setup": "npm ci"
+                "setup": "npm ci",
+                "tries_app": true
               },
               "repo": "shop/pay",
               "reviewer": {
@@ -2844,7 +2845,8 @@
               "prepare": {
                 "files": [],
                 "minutes": 0,
-                "setup": null
+                "setup": null,
+                "tries_app": false
               },
               "repo": "shop/pay",
               "reviewer": {
@@ -3268,6 +3270,28 @@
         "Work": {
           "id": 1,
           "request": {
+            "Tell": {
+              "seen": "1970-01-01T00:00:01Z",
+              "what": {
+                "SetCheck": {
+                  "criterion": "158adf5f5a6c1b334cb14183b40badee3d038f69c792948029e370e9631b13b6",
+                  "way": {
+                    "Test": {
+                      "path": "tests/pay.rs",
+                      "shows": "Visa pays"
+                    }
+                  }
+                }
+              },
+              "work": "00000000-0000-0000-0000-000000000001"
+            }
+          }
+        }
+      },
+      {
+        "Work": {
+          "id": 1,
+          "request": {
             "PutAway": {
               "gaps": [
                 "00000000-0000-0000-0000-000000000005"
@@ -3338,6 +3362,7 @@
           "request": {
             "Note": {
               "head": "a1b2c3",
+              "is_lost": false,
               "now": {
                 "body": "Why twice?",
                 "code": "pay();",
@@ -3364,6 +3389,7 @@
           "request": {
             "Note": {
               "head": "a1b2c3",
+              "is_lost": false,
               "now": null,
               "of": {
                 "number": 12,
@@ -4026,7 +4052,8 @@
                   }
                 ],
                 "minutes": 15,
-                "setup": "npm ci"
+                "setup": "npm ci",
+                "tries_app": true
               },
               "repo": "shop/pay",
               "setup": "Never",
@@ -4110,6 +4137,9 @@
                 "agents": [
                   {
                     "id": "opencode",
+                    "leaves_none": [
+                      "PAY"
+                    ],
                     "loses": [
                       {
                         "program": "Claude Code",
@@ -4120,6 +4150,9 @@
                     ],
                     "model": "ollama/qwen3:8b",
                     "name": "OpenCode",
+                    "takes_out": [
+                      "OPS"
+                    ],
                     "why_not": "It isn't installed."
                   }
                 ],
@@ -8168,6 +8201,31 @@
             ],
             "pr": {
               "number": 12,
+              "repo": "shop/pay"
+            },
+            "verdict": null
+          },
+          {
+            "at": "1970-01-01T00:00:06Z",
+            "body": "",
+            "head": "a1b2c3",
+            "lines": [
+              {
+                "body": "Why twice?",
+                "code": "pay();",
+                "file": "9f86d081884c7d659f86d081884c7d659f86d081884c7d659f86d081884c7d65",
+                "from": null,
+                "id": "00000000-0000-0000-0000-000000000001",
+                "line": 3,
+                "near": null,
+                "path": "src/card.rs",
+                "side": "Old",
+                "written_at": null
+              }
+            ],
+            "lost": [],
+            "pr": {
+              "branch": "PAY-160-limit",
               "repo": "shop/pay"
             },
             "verdict": null
@@ -17884,7 +17942,18 @@
                     "words": "The form takes one"
                   },
                   {
-                    "check": null,
+                    "check": {
+                      "Planned": {
+                        "by": "User",
+                        "fit": "NotCompared",
+                        "way": {
+                          "Test": {
+                            "path": null,
+                            "shows": "The form takes a Visa card"
+                          }
+                        }
+                      }
+                    },
                     "criterion": "158adf5f5a6c1b334cb14183b40badee3d038f69c792948029e370e9631b13b6",
                     "disputes": [
                       {
@@ -22167,6 +22236,7 @@
                 {
                   "advice": "Choose another model.",
                   "agent": "opencode",
+                  "is_elsewhere": false,
                   "is_here": true,
                   "model": "ollama/qwen3:8b",
                   "warning": "It keeps too little in mind."
@@ -22243,7 +22313,8 @@
                       }
                     ],
                     "minutes": 15,
-                    "setup": "npm ci"
+                    "setup": "npm ci",
+                    "tries_app": true
                   },
                   "since_main": "The branch lacks 2 newer commits of main.",
                   "why_first": "The title names shop/pay."
@@ -22282,7 +22353,8 @@
                       }
                     ],
                     "minutes": 15,
-                    "setup": "npm ci"
+                    "setup": "npm ci",
+                    "tries_app": true
                   },
                   "since_main": "The branch lacks 2 newer commits of main.",
                   "why_first": "The title names shop/pay."
@@ -22314,7 +22386,8 @@
                       }
                     ],
                     "minutes": 15,
-                    "setup": "npm ci"
+                    "setup": "npm ci",
+                    "tries_app": true
                   },
                   "since_main": "The branch lacks 2 newer commits of main.",
                   "why_first": "The title names shop/pay."
@@ -22328,6 +22401,9 @@
                   "agents": [
                     {
                       "id": "opencode",
+                      "leaves_none": [
+                        "PAY"
+                      ],
                       "loses": [
                         {
                           "program": "Claude Code",
@@ -22338,6 +22414,9 @@
                       ],
                       "model": "ollama/qwen3:8b",
                       "name": "OpenCode",
+                      "takes_out": [
+                        "OPS"
+                      ],
                       "why_not": "It isn't installed."
                     }
                   ],
@@ -22365,6 +22444,7 @@
                 {
                   "advice": "Choose another model.",
                   "agent": "opencode",
+                  "is_elsewhere": false,
                   "is_here": true,
                   "model": "ollama/qwen3:8b",
                   "warning": "It keeps too little in mind."
@@ -22441,7 +22521,8 @@
                       }
                     ],
                     "minutes": 15,
-                    "setup": "npm ci"
+                    "setup": "npm ci",
+                    "tries_app": true
                   },
                   "since_main": "The branch lacks 2 newer commits of main.",
                   "why_first": "The title names shop/pay."
@@ -22480,7 +22561,8 @@
                       }
                     ],
                     "minutes": 15,
-                    "setup": "npm ci"
+                    "setup": "npm ci",
+                    "tries_app": true
                   },
                   "since_main": "The branch lacks 2 newer commits of main.",
                   "why_first": "The title names shop/pay."
@@ -22512,7 +22594,8 @@
                       }
                     ],
                     "minutes": 15,
-                    "setup": "npm ci"
+                    "setup": "npm ci",
+                    "tries_app": true
                   },
                   "since_main": "The branch lacks 2 newer commits of main.",
                   "why_first": "The title names shop/pay."
@@ -22526,6 +22609,9 @@
                   "agents": [
                     {
                       "id": "opencode",
+                      "leaves_none": [
+                        "PAY"
+                      ],
                       "loses": [
                         {
                           "program": "Claude Code",
@@ -22536,6 +22622,9 @@
                       ],
                       "model": "ollama/qwen3:8b",
                       "name": "OpenCode",
+                      "takes_out": [
+                        "OPS"
+                      ],
                       "why_not": "It isn't installed."
                     }
                   ],

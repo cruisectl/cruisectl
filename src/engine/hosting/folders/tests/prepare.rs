@@ -26,7 +26,7 @@ pub(super) fn known() -> [String; 1] {
     [ENV.into()]
 }
 
-async fn ready(site: &Site) -> Readied {
+pub(super) async fn ready(site: &Site) -> Readied {
     let stop = CancellationToken::new();
     let readied = FolderHands::prepare(&site.folders, &place(), &known(), stop).await;
     readied.expect("a folder")
@@ -61,7 +61,7 @@ async fn as_agreed(site: &Site, agreed: &AgreedSetup) -> Result<Readied, NotRead
     LiveFolders::prepare(&site.folders, &place(), agreed, stop).await
 }
 
-async fn worked(site: &Site) -> String {
+pub(super) async fn worked(site: &Site) -> String {
     match prepare(site).await {
         Ok(Prepared::Now(run)) => run.end.output,
         Ok(Prepared::Failed { run, .. }) => panic!("{}", run.end.output),

@@ -110,8 +110,8 @@ fn a_wrong_start_is_explained() {
     // One mistake is said once.
     let both = format!("start = \"\"\n{address}");
     assert_eq!(problems(&repo(&both)), one(3, empty));
-    let limit = "\"try_minutes\" must be a whole number from 1 to 120.";
-    for wrong in ["0", "121", "\"5\""] {
+    let limit = "\"try_minutes\" must be a whole number from 5 to 120.";
+    for wrong in ["4", "121", "\"5\""] {
         let text = repo(&format!("start = \"serve\"\ntry_minutes = {wrong}"));
         assert_eq!(problems(&text), one(4, limit));
     }

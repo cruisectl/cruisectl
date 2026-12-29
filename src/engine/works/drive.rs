@@ -14,7 +14,7 @@ use tokio::time::timeout;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
-use super::agreed::{AboutChecks, answered, instead_of_going_on, settled};
+use super::agreed::{AboutChecks, answered, instead_of_going_on, settled, with_check};
 use super::carry_out::{Task, TextNow, carry_out};
 use super::entries::{
     accepted, agreed, learned, lines, with_login, with_secrets, with_text, with_word,
@@ -33,7 +33,7 @@ use crate::domain::work::{
     Wish, Work, WorkId, WorkPlace, after_restart, inspect_anew, next,
 };
 use crate::store::{
-    Beside, Note, NoteKind, SavedWork, SentDeed, StoreError, StoryCheck, ToldStory,
+    Beside, Note, NoteKind, SavedWork, SentDeed, StoreError, StoryCheck, ToldStory, TrialSecrets,
 };
 
 /// How long a deed waits for the time of GitHub. Without it, one whose answer
@@ -84,6 +84,8 @@ pub(super) struct Outcome {
     pub has_lost: bool,
     /// Files that may hold secrets, which the event asks about.
     pub new_secrets: Vec<String>,
+    /// The same, if it asks for the program that tries the app.
+    pub trial_secrets: Option<TrialSecrets>,
     /// What an agent has noticed outside of its story.
     pub noticed: StepNoticed,
 }
@@ -103,6 +105,7 @@ impl From<Event> for Outcome {
             notes: Vec::new(),
             has_lost: false,
             new_secrets: Vec::new(),
+            trial_secrets: None,
             noticed: StepNoticed::default(),
         }
     }
@@ -121,7 +124,7 @@ struct Running {
     end: Pin<Box<dyn Future<Output = Outcome> + Send>>,
 }
 
-enum News {
+pub(super) enum News {
     /// The engine has just started.
     Restart,
     Outcome(Box<Outcome>),
@@ -273,7 +276,7 @@ impl Driver {
             News::Mail(mail) => (Some(&mail.event), None),
             News::Outcome(outcome) => (Some(&outcome.event), Some(&**outcome)),
         };
-        let (settled, list) = about_checks(&self.hub, &before.work, event, outcome)
+        let (settled, list) = about_checks(&self.hub, before, event, outcome)
             .await?
             .unzip();
         let event = settled.as_ref().or(event);
@@ -306,8 +309,10 @@ impl Driver {
             }
         }
         let mut notes = notes_of(news, &before.work, &mut beside, now);
-        let answered = answered(&*self.hub.outside.book, &before.work, event, &work).await?;
-        let lists = list.flatten().into_iter().chain(answered);
+        let book = &*self.hub.outside.book;
+        let answered = answered(book, &before.work, event, &work).await?;
+        let set = with_check(book, &before.work, event).await?;
+        let lists = list.flatten().into_iter().chain(answered).chain(set);
         notes.extend(lists.map(|list| (NoteKind::Proof, list)));
         let saved = SavedWork { work, beside };
         let lines = lines(&before.work, event, &saved.work, now);
@@ -531,17 +536,17 @@ async fn told_of_lost(hub: &Hub, news: &News, place: &WorkPlace) {
 /// nothing else can come in between then.
 async fn about_checks(
     hub: &Hub,
-    work: &Work,
+    saved: &SavedWork,
     event: Option<&Event>,
     outcome: Option<&Outcome>,
 ) -> Result<Option<(Event, Option<Note>)>, StoreError> {
     let book = &*hub.outside.book;
     match (event, outcome) {
         (Some(event), Some(outcome)) => {
-            settled(book, work, event, outcome.about_checks.as_ref()).await
+            settled(book, saved, event, outcome.about_checks.as_ref()).await
         }
         (Some(Event::User(Wish::Go)), None) => {
-            let instead = instead_of_going_on(book, work).await?;
+            let instead = instead_of_going_on(book, &saved.work).await?;
             Ok(instead.map(|event| (event, None)))
         }
         _ => Ok(None),

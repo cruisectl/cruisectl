@@ -22,6 +22,9 @@ fn said(words: &str) -> Said {
     Said::of(words).expect("words")
 }
 
+/// What an agent hears that doesn't know the code yet.
+const SPARING: &str = "Search the code for names before you open files";
+
 /// A plan with something to look at for both criteria.
 fn plans() -> Turn {
     Turn::plans_with(json!([look(1, "The form"), look(2, "The list")]))
@@ -111,6 +114,10 @@ async fn another_agent_reads_the_checks_before_the_story_is_built() {
     ]);
     assert_eq!(judge.data["checks"], checks);
     assert_eq!(judge.data["story"]["criteria"], json!([VISA, AMEX]));
+    let is_sparing = |job: &StepJob| job.instructions.contains(SPARING);
+    // Whoever builds goes on in a conversation that knows the code.
+    let all = [plan, judge, build].map(is_sparing);
+    assert_eq!(all, [true, true, false]);
     // Else it can object to every test of something new.
     let nothing_yet = "Nothing of the story is built yet";
     assert!(judge.instructions.contains(nothing_yet));
@@ -637,6 +644,9 @@ async fn words_during_a_pause_lead_to_another_plan() {
         let first = orders.next().expect("one gets the words");
         assert!(first.instructions.contains("Make a plan"), "{step:?}");
         assert_eq!(count(&stage, id, Step::Plan), 2);
+        // The second one goes on in a conversation that knows the code.
+        assert!(first.conversation.is_started);
+        assert!(!first.instructions.contains(SPARING), "{step:?}");
     }
 }
 
@@ -886,13 +896,15 @@ async fn only_the_open_step_changes_the_list() {
     stage.until_step(id, Step::Plan).await;
     let work = stage.work(id);
     let open = work.step.as_ref().expect("a step").id;
+    let beside = Beside::default();
+    let saved = SavedWork { work, beside };
     for (step, counts) in [(open, true), (Uuid::nil(), false)] {
         let event = Event::Ended {
             step,
             end: StepEnd::Done(Yield::Plan("First the form".into())),
             spent: Spent::default(),
         };
-        let settled = settled(&*stage.book, &work, &event, None).await;
+        let settled = settled(&*stage.book, &saved, &event, None).await;
         assert_eq!(settled.expect("a list").is_some(), counts);
     }
 }

@@ -7,6 +7,7 @@ use super::*;
 use crate::config::{AppAddress, AppSettings};
 use crate::pty::network_tests::HOST;
 use crate::pty::tests::fake::PATIENCE;
+use crate::pty::{MemoryFull, start_piped};
 
 /// A quarter of it is far more than any of these apps needs.
 const LONG: Duration = Duration::from_secs(240);
@@ -97,6 +98,7 @@ fn told(end: Result<AppStart, String>) -> String {
         Ok(AppStart::Ready { .. }) => "ready".into(),
         Ok(AppStart::Ended { code, log }) => format!("ended {code:?}: {}", log.output),
         Ok(AppStart::NotReady { why, log }) => format!("not ready, {why}: {}", log.output),
+        Ok(AppStart::OutOfMemory(full)) => format!("no memory: {full:?}"),
         Ok(AppStart::Stopped) => "stopped".into(),
         Err(why) => format!("error: {why}"),
     }
@@ -195,6 +197,22 @@ async fn an_app_that_was_killed_has_no_code() {
     assert_eq!(end, "ended None: ");
     let said = stage.with_script(&app, "app start || true").await;
     assert_eq!(said.replace("begun\n", ""), "The app ended.\n");
+}
+
+/// Its code can be fine, so nobody should look for a mistake in it.
+#[tokio::test]
+async fn an_app_that_did_not_start_without_enough_memory_says_so() {
+    if !has_sandbox() {
+        return;
+    }
+    let mut stage = stage();
+    stage.runner.start =
+        Arc::new(|launch, input| Ok(start_piped(launch, input)?.pretend_full(MemoryFull::Shared)));
+    assert_eq!(stage.end_of("exit 137", LONG).await, "no memory: Shared");
+    assert_eq!(stage.end_of("sleep 1000", SHORT).await, "no memory: Shared");
+    // It could do without what was ended.
+    let status = "HTTP/1.0 200 OK";
+    assert_eq!(stage.end_of(&serving(status), LONG).await, "ready");
 }
 
 #[tokio::test]

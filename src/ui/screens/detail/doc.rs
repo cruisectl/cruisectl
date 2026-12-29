@@ -6,6 +6,7 @@ use std::ops::Range;
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use unicode_segmentation::UnicodeSegmentation;
+use uuid::Uuid;
 
 use super::shorten::{Long, fit_line, fit_with};
 use crate::domain::{BAR, StoryKey, ThreadId, quoted};
@@ -91,6 +92,8 @@ pub struct Row {
     pub said: Option<ThreadId>,
     /// The hint that it is from, if that stands between the code, as its place in the list.
     pub hint: Option<usize>,
+    /// The note of the user that it is from.
+    pub note: Option<Uuid>,
     /// Which part of the text it belongs to.
     pub part: String,
     pub links: Links,
@@ -357,6 +360,7 @@ impl Doc {
             about: None,
             said: None,
             hint: None,
+            note: None,
             part: self.part.clone(),
             links: Vec::new(),
         });
