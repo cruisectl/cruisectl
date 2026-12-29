@@ -188,7 +188,13 @@ fn told_before_push(work: Work) -> Vec<(Step, usize)> {
 #[test]
 fn nothing_is_pushed_while_a_note_waits() {
     let built_once = [(Step::Build, 1)];
-    for step in [Step::Build, Step::Test, Step::Commit, Step::Inspect, Step::Push] {
+    for step in [
+        Step::Build,
+        Step::Test,
+        Step::Commit,
+        Step::Inspect,
+        Step::Push,
+    ] {
         for is_done in [true, false] {
             let paused = wish(&until(queued(), step), Wish::Pause).work;
             let found = if is_done && step != Step::Push {
@@ -198,7 +204,11 @@ fn nothing_is_pushed_while_a_note_waits() {
             };
             let sent = send_on_folder(&paused, 7);
             let work = super::support::send(&sent, &finds(&sent, found)).work;
-            assert_eq!(told_before_push(work.clone()), built_once, "{step:?} {is_done}");
+            assert_eq!(
+                told_before_push(work.clone()),
+                built_once,
+                "{step:?} {is_done}"
+            );
             let done = checking(work);
             assert!(done.has_done(OrderId(1)), "{step:?} {is_done}");
         }
@@ -223,15 +233,37 @@ fn a_second_note_is_built_before_the_push_too() {
     assert_eq!(told_before_push(work), [(Step::Build, 1)]);
 }
 
-/// Nobody knows whether the agent or the user has done it, so the agent looks.
+/// Nobody knows whether the user has done it there, so the agent looks.
 #[test]
 fn a_note_is_built_before_the_push_after_the_user_had_the_folder() {
+    let paused = wish(&until(queued(), Step::Test), Wish::Pause).work;
+    let sent = super::support::send(&paused, &finds(&paused, Found::NotDone)).work;
+    let sent = send_on_folder(&sent, 7);
+    assert_eq!((sent.phase, &sent.step), (Phase::Doing(Step::Build), &None));
+    let back = hand_back(&wish(&sent, Wish::TakeOver).work).work;
+    assert_eq!(back.phase, Phase::Doing(Step::Test));
+    assert_eq!(told_before_push(back), [(Step::Build, 1)]);
+}
+
+/// Then nobody knows which files were there in between. So the user is asked about the note
+/// before anything is pushed.
+#[test]
+fn a_note_is_a_question_before_the_push_if_the_user_took_the_folder_from_a_build() {
     let paused = wish(&until(queued(), Step::Test), Wish::Pause).work;
     let build = until(send_on_folder(&paused, 7), Step::Build);
     let taken = wish(&build, Wish::TakeOver).work;
     let taken = super::support::send(&taken, &ends(&taken, StepEnd::Stopped)).work;
-    let back = hand_back(&taken).work;
-    assert_eq!(told_before_push(back), [(Step::Build, 1)]);
+    let mut work = hand_back(&taken).work;
+    while work.hold.is_none() {
+        work = super::support::send(&work, &well(&work)).work;
+    }
+    assert_eq!(work.pushed, None);
+    assert!(
+        matches!(&work.hold, Some(Hold::Needs(Need::NoProgress { open, .. })) if open.len() == 1),
+        "{:?}",
+        work.hold
+    );
+    assert_eq!(told_before_push(wish(&work, Wish::Go).work), []);
 }
 
 /// "Ready to push" would be wrong as long as a note waits.

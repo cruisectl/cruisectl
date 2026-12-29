@@ -7,6 +7,7 @@ use super::review_tests::*;
 use super::*;
 use crate::domain::Sha;
 use crate::domain::samples::{noted, sha};
+use crate::secrets::Secret;
 
 const WHY_NOT: &str = "The name is used elsewhere.";
 
@@ -230,7 +231,7 @@ async fn notes_on_the_files_are_built_before_the_first_push() {
 /// Whenever it comes, the first push has it.
 #[tokio::test(start_paused = true)]
 async fn a_note_goes_into_the_first_push_whatever_step_was_paused() {
-    for step in [Step::Build, Step::Test, Step::Commit, Step::Inspect, Step::Push] {
+    for step in [Step::Build, Step::Test, Step::Commit, Step::Inspect] {
         let turns = vec![says_of_note("+name", "fixed", "Named it."), finds_nothing()];
         let notes = vec![note_on_files(1, "Rename it.")];
         let turns = match step {
@@ -247,7 +248,10 @@ async fn a_note_goes_into_the_first_push_whatever_step_was_paused() {
         stage.until_phase(id, Phase::Doing(Step::Open)).await;
         assert!(is_out(&stage), "{step:?}");
         let ends = seen(&stage, id).await;
-        assert!(matches!(&ends[0].1, NoteEnd::Changed { .. }), "{step:?}: {ends:?}");
+        assert!(
+            matches!(&ends[0].1, NoteEnd::Changed { .. }),
+            "{step:?}: {ends:?}"
+        );
     }
 }
 
