@@ -240,17 +240,8 @@ impl App {
                 Question::new(lines, Answer::Tell(Box::new(tell(wish))))
             }
             Cmd::Rerun if work.can_check_again() => {
-                let mut lines = answer::question(work);
-                let is_about_story =
-                    !matches!(work.hold, Some(Hold::Needs(Need::ChecksNotSettled { .. })));
-                let asks = if is_about_story {
-                    CHECK_AGAIN
-                } else {
-                    SETTLE_AGAIN
-                };
-                lines.extend([String::new(), asks.into()]);
                 let wish = tell(UserWish::CheckAgain);
-                Question::new(lines, Answer::Tell(Box::new(wish)))
+                Question::new(ask_to_check_again(work), Answer::Tell(Box::new(wish)))
             }
             Cmd::Rerun => {
                 let request = tell(UserWish::AskCopilot);
@@ -599,6 +590,16 @@ fn about_copilot(work: &WorkView) -> Vec<String> {
     if !lines.is_empty() {
         lines.push(String::new());
     }
+    lines
+}
+
+fn ask_to_check_again(work: &WorkView) -> Vec<String> {
+    let asks = match work.hold {
+        Some(Hold::Needs(Need::ChecksNotSettled { .. })) => SETTLE_AGAIN,
+        _ => CHECK_AGAIN,
+    };
+    let mut lines = answer::question(work);
+    lines.extend([String::new(), asks.into()]);
     lines
 }
 

@@ -283,7 +283,7 @@ A proof only says that this test passed. Whether it tests the right thing, you h
 | Key | What it does there |
 |---|---|
 | `a` | Go on after a question, on the Agent tab. It shows the whole question first. After a pause it also works in `:queue`. If you have logged in to GitHub as somebody else since the story was handed over, it asks whether the work goes on as that login. If the agent has weakened a check, two agents can't agree, the agent did nothing about a note of yours, or the title or the description of the pull request is wrong, it opens the page where you decide |
-| `r` | Check the story again while cruisectl asks whether it is ready, or have the planned checks read again if that failed, on the Agent tab. Otherwise, have Copilot asked again. Both after a question |
+| `r` | Check the story again while cruisectl asks whether it is ready, or have an agent try again that failed at the planned checks, on the Agent tab. Otherwise, have Copilot asked again. Both after a question |
 | `A` | Go on without Copilot in this story, after a question |
 | `p` | Send the pull request to the team, also from `:queue` |
 | `C` | Tell the agent what to do, on the Agent tab, when it asks something or has finished. Your notes on lines go along. `PgDn` and `PgUp` move a long question. An agent in a terminal [gets only your notes](guide.md#an-agent-for-a-story) |
