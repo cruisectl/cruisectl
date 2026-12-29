@@ -21,6 +21,7 @@ const MAX_FILES: usize = 200;
 /// Larger files, and more of them, aren't compared. It would take too long.
 pub(super) const MAX_BYTES: usize = 1 << 18;
 const MAX_ALL_BYTES: usize = 1 << 20;
+const BUILD_SCRIPT: &str = "Cargo runs this before the tests, and it can switch some of them off.";
 /// How many changed files times patterns are compared.
 const MAX_COMPARISONS: usize = 2_000_000;
 
@@ -42,6 +43,10 @@ pub(super) fn ask(files: &[FilePair], used: &UsedByChecks) -> Option<Controls> {
         size += size_of(file);
         let is_too_much = size > MAX_ALL_BYTES;
         if let Some(mut found) = look(file, is_too_much, left.min(MAX_LINES), &mut room) {
+            let is_script = |path: &str| used.is_build_script(path);
+            if is_script(&file.path) || is_script(file.path_before()) {
+                found.words.push(BUILD_SCRIPT.into());
+            }
             found.words.extend(all_count.map(String::from));
             left -= found.lines.len();
             parts.extend([file.path.as_str(), file.path_before()]);

@@ -117,6 +117,10 @@ pub(super) fn learn(work: Work, record: &StepRecord, result: &Yield) -> Option<W
             has_new_words: false,
             ..work
         },
+        (Step::Try, Yield::Tried) => Work {
+            tried: record.before.head.clone(),
+            ..work
+        },
         // The commit is the same, but what the reviewer has read isn't there any more.
         (Step::Describe, Yield::Nothing | Yield::Noted(_)) if work.has_new_words => Work {
             reviewed: None,
@@ -136,16 +140,8 @@ pub(super) fn learn(work: Work, record: &StepRecord, result: &Yield) -> Option<W
             reruns: count_rerun(&work.reruns, run, attempt),
             ..work
         },
-        (Step::AskCopilot, Yield::Nothing) => Work {
-            copilot: work.copilot.was_there(record),
-            ..work
-        },
-        (Step::AskCopilot, Yield::CopilotAsked) => Work {
-            copilot: work.copilot.was_asked(record),
-            ..work
-        },
-        (Step::AskCopilot, Yield::CopilotRefused { why, refusal }) => Work {
-            copilot: work.copilot.was_refused(record, why, *refusal),
+        (Step::AskCopilot, _) => Work {
+            copilot: work.copilot.learn(record, result)?,
             ..work
         },
         // Whoever has written a story wants what is in it.
@@ -170,6 +166,7 @@ pub(super) fn learn(work: Work, record: &StepRecord, result: &Yield) -> Option<W
         | (Step::Commit, Yield::Lacks { .. })
         | (Step::Inspect, Yield::Inspected(_))
         | (Step::MergeMain, Yield::MergedMain(_))
+        | (Step::Try, Yield::NothingToTry)
         | (Step::Describe | Step::Retitle, Yield::Nothing | Yield::Noted(_)) => work,
         _ => return None,
     };

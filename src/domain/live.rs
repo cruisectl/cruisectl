@@ -85,6 +85,9 @@ pub struct AgentRepo {
     pub name: String,
     /// The branch for the story, or why there can't be one.
     pub branch: Result<String, String>,
+    /// The name and address that the commits will carry, or why nobody knows them. It isn't
+    /// cleaned.
+    pub commits_as: Result<String, String>,
     /// What becomes of a branch from earlier if the main branch has moved on since, or that
     /// nobody can tell whether it has.
     pub since_main: Option<String>,
@@ -93,6 +96,9 @@ pub struct AgentRepo {
     pub agents: Vec<AgentKind>,
     /// Why the first one isn't the one that the settings name for the work, if they name one.
     pub passed_over: Option<String>,
+    /// Why the form begins with this repo, if the settings and the title of the story don't
+    /// name the same one.
+    pub why_first: Option<String>,
     /// Whether the settings name a command for its tests, or nobody can say that.
     pub has_tests: bool,
     /// Whether they let Copilot review what an agent builds by itself. That can cost money.

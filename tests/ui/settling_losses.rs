@@ -9,7 +9,7 @@ use cruisectl::domain::{Sha, Snapshot};
 use cruisectl::protocol::ActionOutcome;
 
 use super::detail_support::show;
-use super::settling::{all_of, asking, look_again, page, settling, told};
+use super::settling::{all_of, asking, look_again, no_second_click_is_a_yes, page, settling, told};
 use super::support::*;
 use super::works_support::*;
 
@@ -543,4 +543,10 @@ fn the_page_about_a_lost_line() {
 fn a_work_without_its_lines_says_that_the_question_can_be_decided() {
     let ui = open_work(held(&["src/pay.rs"]), shown(vec![lacks("src/pay.rs")]));
     assert!(ui.shows("Decide"), "{}", ui.text());
+}
+
+#[test]
+fn a_second_click_never_decides_about_a_file() {
+    let page = || loss_page(&[lacks("src/pay.rs")]);
+    no_second_click_is_a_yes(page, &["a It's fine", "x Put back"]);
 }

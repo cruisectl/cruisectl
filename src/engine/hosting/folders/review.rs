@@ -29,7 +29,10 @@ impl GitFolders {
         };
         match copied {
             // Who only reads runs nothing that needs a server.
-            Ok(copied) => Ok(AgentPlace::new(&copied.git, temp.clone())),
+            Ok(copied) => Ok(AgentPlace {
+                is_copy: true,
+                ..AgentPlace::new(&copied.git, temp.clone())
+            }),
             Err(error) => {
                 self.temps.delete_all(&temps).await;
                 Err(failed(error))

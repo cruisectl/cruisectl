@@ -1,0 +1,64 @@
+---
+source: tests/ui/folder_changes.rs
+expression: ui.text()
+---
+ My work / PAY-151  Add rate limit              In Progress   DEMO   6 need you
+ 1 Overview   2 Story   3 Agent  [4 Changes]  5 Review   6 Checks
+────────────────────────────────────────────────────────────────────────────────
+ shop/billing-api PAY-151-rate-limit   work folder
+
+ No pull request yet. This is what the work folder has changed, committed or
+ not, compared with commit 4f06d3a of the main branch. Its agent still works,
+ so it can change at any time.
+
+ 9 files aren't shown here. Below the changes you see why.
+
+ 2 files   +15 -0
+   src/http/limit.rs   +14 -0
+   src/http/mod.rs     +1 -0
+
+ ▾ src/http/limit.rs   new                                  file 1 of 2, +14 -0
+         1 + //! Refuses clients that ask too often.
+         2 +
+         3 + pub struct RateLimit {
+         4 +     per_minute: u32,
+         5 + }
+         6 +
+         7 + impl RateLimit {
+         8 +     pub fn allows(&self, asked: u32) -> Result<()> {
+         9 +         if asked < self.per_minute {
+        10 +             return Ok(());
+        11 +         }
+        12 +         Err(Error::TooManyRequests)
+        13 +     }
+        14 + }
+
+ ▾ src/http/mod.rs                                           file 2 of 2, +1 -0
+    1    1   mod auth;
+         2 + mod limit;
+    2    3   mod router;
+    3    4   mod server;
+
+ Not shown, because they could hold a key or a login:
+   one, two.env
+   a<U+202E>b.env
+
+ Not looked at, because they are repos of their own:
+   vendor/tool
+
+ Not shown, because they have a login that an agent works with:
+   1 file whose name can't be shown either
+
+ Not looked at, because somebody has told Git to skip them:
+   c<U+001B>[31m.txt
+
+ 4 more files are not named here.
+
+❯Files that Git ignores aren't shown, also if the agent has committed them.
+
+
+
+
+
+
+ Esc Back   o Browser   ) Next change   / Search   Space Menu   ? Keys

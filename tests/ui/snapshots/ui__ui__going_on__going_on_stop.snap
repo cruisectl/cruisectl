@@ -20,9 +20,9 @@ expression: ui.text()
    It has further worktrees or submodules. Nobody has looked into them, and
    they only stay if they are in its work folder.
 
- ❯ No                                                                         n
-   Yes                                                                        y
+ ❯ Not now                                                                    n
+   Stop                                                                       y
 
- Up Down Move   Enter Choose   Esc No
+ Up Down Move   Enter Choose   Esc Not now
 
                                                                 synced just now

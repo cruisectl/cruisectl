@@ -161,6 +161,14 @@ impl ReposScreen {
         })
     }
 
+    /// The repo, if the cursor is on its guide and an agent could write that.
+    pub fn lacks_guide(&self) -> Option<String> {
+        let point = self.point()?;
+        let is_missing = matches!(point.way, Some(RepoWay::NewFile(_)));
+        let is_it = point.what == RepoNeed::Guide && is_missing;
+        is_it.then(|| self.repo())?
+    }
+
     /// What `Copy` takes, and what to say about it.
     fn text(&self) -> Option<(String, &'static str)> {
         let point = self.point()?;
@@ -187,6 +195,7 @@ impl ReposScreen {
             Cmd::Copy if is_line() => "Copy the line",
             Cmd::Copy => "Copy the output",
             Cmd::Reload => "Check again",
+            Cmd::NewStory if self.lacks_guide().is_some() => "Make a story",
             _ => return None,
         })
     }
@@ -324,7 +333,8 @@ impl Screen for ReposScreen {
         let run = self.why_not_run().is_none().then_some(Cmd::Rerun);
         let stop = self.runs_now().then_some(Cmd::Stop);
         let link = self.link().map(|_| Cmd::Browser);
-        let first = [back, open, copy, stop, run].into_iter().flatten();
+        let story = self.lacks_guide().map(|_| Cmd::NewStory);
+        let first = [back, open, story, copy, stop, run].into_iter().flatten();
         first
             .chain(hints)
             .chain(link)
