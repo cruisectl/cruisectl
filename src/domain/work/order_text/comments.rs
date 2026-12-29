@@ -8,7 +8,7 @@ use crate::domain::review::{
     About, AiFinding, Decision, LONGEST_COMMENT, PlaceFound, ReviewAnswer,
 };
 use crate::domain::work::{FindingId, Noted, Open, Picked};
-use crate::domain::{Remark, RemarkId, Side, TalkAnswers};
+use crate::domain::{Remark, RemarkId, Sha, Side, TalkAnswers};
 
 /// In characters. A longer one is hardly about one thing.
 const LONGEST: usize = LONGEST_COMMENT;
@@ -261,7 +261,7 @@ pub(super) fn noted(noted: &Noted, texts: &Texts) -> Value {
     if !note.code.is_empty() {
         data["code"] = texts.start(&note.code, LONGEST_CODE).0.into();
     }
-    if let Some(commit) = &noted.commit {
+    if let Some(commit) = noted.commit.as_ref().and_then(Sha::commit) {
         data["commit"] = texts.line(&commit.0).into();
     }
     if noted.may_not_fit {

@@ -131,6 +131,23 @@ impl Phase {
     pub fn is_over(self) -> bool {
         matches!(self, Self::Merged | Self::Dropped)
     }
+
+    /// Whether no agent has changed files in its way to here, so there are no lines to note.
+    pub fn is_before_build(self) -> bool {
+        match self {
+            Self::Queued => true,
+            Self::Doing(step) => matches!(
+                step,
+                Step::Folder
+                    | Step::Prepare
+                    | Step::Readiness
+                    | Step::Plan
+                    | Step::Agree
+                    | Step::Reply
+            ),
+            _ => false,
+        }
+    }
 }
 
 /// What a round started with.

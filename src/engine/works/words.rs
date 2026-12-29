@@ -30,6 +30,7 @@ use crate::domain::noticed::Claims;
 use crate::domain::weakened::SeenChange;
 use crate::domain::work::{
     Conversation, Facts, FixOrder, LoopRules, Open, OwnWords, Step, StepRecord, TakeLess, WorkId,
+    notes_order,
 };
 use crate::domain::{Fingerprint, RerunWhat, StoryDetails};
 use crate::ports::{GitHub, LoopDeed};
@@ -145,6 +146,9 @@ pub(super) const HAS_CHANGED: &str = "The story has changed since you have read 
     follow what it says now.";
 const HAS_BEGUN: &str = "This folder can already have files from an earlier try to build the \
     story, also some that are only half done. Look at them first, and go on from there.";
+const PLAN_NOTED: &str = "\n\nThe `line_comments` are from the user, so they count like `orders`: \
+    plan what each of them wants too. They are only for you: repeat nothing of them in what \
+    others read.";
 const HAS_BEGUN_FIX: &str = "This folder can already have changes from an earlier try, also some \
     that are only half done. Look at them first, and go on from there.";
 
@@ -209,6 +213,8 @@ impl Wanted {
             match open {
                 Open::Wish { text, .. } => wanted.orders.push(text.clone()),
                 Open::Undo { .. } => {}
+                // They have an order of their own.
+                Open::Noted { .. } => {}
                 // The order of a fix tells them.
                 _ if step == Step::Fix => {}
                 Open::Check { .. }
@@ -217,7 +223,6 @@ impl Wanted {
                 | Open::Conflict(_)
                 | Open::Lost(_)
                 | Open::Picked { .. }
-                | Open::Noted { .. }
                 | Open::Weakened(_) => return not_yet(),
             }
         }
@@ -407,9 +412,11 @@ fn takes_less(saved: &SavedWork) -> bool {
 
 /// What holds for each change of the files.
 #[derive(Clone, Copy)]
-struct How<'a> {
-    undo: &'a Undo,
-    hides_key: bool,
+pub(super) struct How<'a> {
+    pub undo: &'a Undo,
+    /// The user's notes on lines, if nothing is on GitHub yet.
+    pub notes: &'a FixOrder,
+    pub hides_key: bool,
 }
 
 /// What to do in this step, and the form of the answer.
@@ -420,11 +427,14 @@ fn order_of(
     fix: Option<&fix::Order>,
     how: How<'_>,
 ) -> (String, Value) {
-    let How { undo, hides_key } = how;
     let is_tidy_up = saved.work.is_tidy_up();
     let is_dropped = saved.work.asks_nobody();
     if step == Step::Plan {
-        let order = plan::order(checks);
+        let (mut task, shape) = plan::order(checks);
+        if !how.notes.asked.is_empty() {
+            task.push_str(PLAN_NOTED);
+        }
+        let order = (task, shape);
         return if is_tidy_up {
             tidy_up::plan(order, is_dropped)
         } else {
@@ -432,12 +442,9 @@ fn order_of(
         };
     }
     let (task, shape) = match fix {
-        None if takes_less(saved) => {
-            let task = build::task_of(&tidy_up::less(), undo, hides_key);
-            (task, build::shape())
-        }
-        None => (build::task(undo, hides_key), build::shape()),
-        Some(fix) => (fix::task(fix, undo, hides_key), fix::shape()),
+        None if takes_less(saved) => build::order_of(&tidy_up::less(), how),
+        None => build::order(how),
+        Some(fix) => (fix::task(fix, how.undo, how.hides_key), fix::shape()),
     };
     // The rules are about changing files.
     let is_about_words = fix.is_some_and(|fix| fix.words.is_some());
@@ -555,11 +562,16 @@ impl Words {
         let (checks, to_check) = self
             .add_criteria(&mut briefing, saved, record, &story.criteria, has_begun)
             .await?;
+        // The order of a fix has them already.
+        let notes: &[Open] = if fix.is_some() { &[] } else { open };
+        let notes = notes_order(notes, &|text| self.hidden.redact(text));
+        briefing.add_order(&notes);
         if let Some(fix) = &fix {
             fix.add_to(&mut briefing, &self.hidden);
         }
         let how = How {
             undo: &wanted.undo,
+            notes: &notes,
             hides_key: means.hides_key,
         };
         let (mut task, shape) = order_of(saved, step, checks, fix.as_ref(), how);
@@ -708,7 +720,7 @@ impl Script for Words {
                 };
                 agreed::read_plan(record.attempt, asked, answer)
             }
-            Step::Build => build::read(answer),
+            Step::Build => build::read(answer, &record.before.told),
             Step::Fix => {
                 let given = match given {
                     Some(Given::Fix(given)) => Some(given),

@@ -526,8 +526,11 @@ impl State {
     }
 
     /// Whether the user still has each of these with the same text, wherever it stands by now.
-    pub fn has_notes(&self, pr: &PrId, notes: &[LineRemark]) -> bool {
-        let known = self.reviews.of_pr(pr).into_iter();
+    pub fn has_notes(&self, of: &NotesOf, notes: &[LineRemark]) -> bool {
+        let known = self
+            .reviews
+            .of(&self.where_now(of.clone(), None))
+            .into_iter();
         let known: Vec<_> = known
             .flat_map(|draft| draft.lines.iter().chain(&draft.lost))
             .collect();

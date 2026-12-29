@@ -6,9 +6,11 @@ use uuid::Uuid;
 use super::noticed;
 use super::outside::{Built, Reading};
 use super::saying;
-use super::words::{CANNOT, cannot, no_answer};
+use super::words::{CANNOT, How, cannot, no_answer};
 use crate::domain::weakened::{ControlFile, SeenChange, WeakChange, excerpt};
-use crate::domain::work::{Open, Spent, Step, StepEnd, WeakId, Yield};
+use crate::domain::work::{
+    Open, Spent, Step, StepEnd, WeakId, Yield, answers_shape, notes_order, read_answers,
+};
 use crate::store::{StepLine, StepPart, StepResult};
 
 const TASK: &str = "Build the whole story in this folder now, with tests for it.";
@@ -29,6 +31,7 @@ pub(super) const RULES: &str = "Rules:\n\
     \"Address family not supported by protocol\", change nothing for it: that says nothing \
     about the code.";
 const PARTS: &str = "Your answer has three parts.";
+const PARTS_WITH_NOTES: &str = "Besides `answers`, your answer has three parts.";
 
 const UNDO: &str = "The user wants the weakened checks in `undo` to be undone. Put each check in \
     `undo` back as it is in the commit `base`, and repair the code where it fails then.";
@@ -138,23 +141,31 @@ pub(super) fn has_begun(steps: &[StepLine], now: Uuid) -> bool {
     since_push.any(|step| matches!(step, Step::Build | Step::Fix))
 }
 
-pub(super) fn task(undo: &Undo, hides_key: bool) -> String {
-    task_of(TASK, undo, hides_key)
+/// What to do, and the form of the answer.
+pub(super) fn order(how: How<'_>) -> (String, Value) {
+    order_of(TASK, how)
 }
 
 /// With something else to do than to build the story.
-pub(super) fn task_of(what: &str, undo: &Undo, hides_key: bool) -> String {
-    let undo = undo.words();
-    let keyless = saying::keyless(hides_key);
-    format!(
-        "{what} {RULES}{keyless}\n\n{PARTS}\n\n{}{}\n\n{CANNOT}{undo}",
+pub(super) fn order_of(what: &str, how: How<'_>) -> (String, Value) {
+    let undo = how.undo.words();
+    let keyless = saying::keyless(how.hides_key);
+    let has_notes = !how.notes.asked.is_empty();
+    let parts = if has_notes {
+        format!("{}\n\n{PARTS_WITH_NOTES}", how.notes.task)
+    } else {
+        PARTS.to_owned()
+    };
+    let task = format!(
+        "{what} {RULES}{keyless}\n\n{parts}\n\n{}{}\n\n{CANNOT}{undo}",
         saying::TASK,
         noticed::task()
-    )
+    );
+    (task, shape(has_notes))
 }
 
-pub(super) fn shape() -> Value {
-    noticed::with_part(json!({
+pub(super) fn shape(has_notes: bool) -> Value {
+    let mut shape = json!({
         "type": "object",
         "properties": {
             "pull_request": saying::shape(),
@@ -162,15 +173,34 @@ pub(super) fn shape() -> Value {
         },
         "required": ["pull_request", "cannot"],
         "additionalProperties": false,
-    }))
+    });
+    if has_notes {
+        shape["properties"]["answers"] = answers_shape();
+        shape["required"] = json!(["answers", "pull_request", "cannot"]);
+    }
+    noticed::with_part(shape)
 }
 
-/// What it has built, only its files show.
-pub(super) fn read(answer: &Value) -> Reading {
-    match cannot(answer) {
-        Some(why) => Reading::GaveUp(why),
-        None if answer.get("cannot").is_none() => no_answer("the agent gave no answer"),
-        None => Reading::Built(Built::default()),
+/// What it has built, only its files show. What it says about the notes of the user counts
+/// as after a fix.
+pub(super) fn read(answer: &Value, told: &[Open]) -> Reading {
+    if let Some(why) = cannot(answer) {
+        return Reading::GaveUp(why);
+    }
+    if answer.get("cannot").is_none() {
+        return no_answer("the agent gave no answer");
+    }
+    // The numbers are those of the order, which had the same points.
+    let asked = notes_order(told, &str::to_owned).asked;
+    if asked.is_empty() {
+        return Reading::Built(Built::default());
+    }
+    match read_answers(answer, &asked, &[]) {
+        Ok(read) => Reading::Built(Built {
+            answers: read.answers,
+            ..Built::default()
+        }),
+        Err(why) => no_answer(&why.to_string()),
     }
 }
 

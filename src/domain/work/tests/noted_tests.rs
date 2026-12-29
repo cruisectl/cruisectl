@@ -109,16 +109,9 @@ fn notes_are_refused_if_the_agent_can_do_nothing_about_them() {
     refuses(&wish(&work, Wish::TakeOver).work, &one, NotNoted::NotNow);
     refuses(&wish(&work, Wish::Drop).work, &one, NotNoted::NotNow);
     refuses(&until(queued(), Step::Build), &one, NotNoted::NotNow);
-    let without_pr = Work {
-        pr: None,
-        ..work.clone()
-    };
-    refuses(&without_pr, &one, NotNoted::NotNow);
-    let not_pushed = Work {
-        pushed: None,
-        ..work.clone()
-    };
-    refuses(&not_pushed, &one, NotNoted::NotNow);
+    // Its folder isn't there yet.
+    let new = wish(&until(queued(), Step::Folder), Wish::Pause).work;
+    refuses(&new, &one, NotNoted::NotNow);
 
     let most = u64::try_from(MOST_NOTED).expect("small");
     let many: Vec<Noted> = (0..most).map(noted_at).collect();
@@ -133,6 +126,45 @@ fn notes_are_refused_if_the_agent_can_do_nothing_about_them() {
     };
     assert_eq!(work.why_not_noted(&[long(LONGEST_NOTED)]), None);
     refuses(&work, &[long(LONGEST_NOTED + 1)], NotNoted::TooLong);
+}
+
+fn on_folder(number: u64) -> Noted {
+    Noted {
+        commit: Some(Sha::of_files("9f8e")),
+        ..noted_at(number)
+    }
+}
+
+#[test]
+fn notes_on_the_files_go_to_the_agent_that_builds() {
+    for step in [Step::Build, Step::Test, Step::Commit, Step::Inspect] {
+        let paused = wish(&until(queued(), step), Wish::Pause).work;
+        assert_eq!((&paused.pr, &paused.pushed), (&None, &None), "{step:?}");
+        let note = on_folder(7);
+        assert_eq!(paused.why_not_noted(std::slice::from_ref(&note)), None);
+        let notes = vec![note.clone()];
+        let text = String::new();
+        let sent = wish(&paused, Wish::SendNotes { text, notes }).work;
+        let id = OrderId(1);
+        // Nothing has been committed since, so the user saw the newest lines.
+        assert_eq!(sent.open, [Open::Noted { id, note }], "{step:?}");
+        assert_eq!(sent.hold, None);
+
+        let built = until(sent, Step::Build);
+        let told = &built.step.as_ref().expect("a step").before.told;
+        assert_eq!(*told, built.open, "{step:?}");
+        let done = checking(built);
+        assert_eq!((&*done.open, done.has_done(id)), (&[][..], true));
+    }
+}
+
+/// What was in no commit then is in one now, and more can have changed with it.
+#[test]
+fn a_note_on_the_files_is_older_than_any_push() {
+    let work = clean_work();
+    assert!(work.is_ahead_of(&on_folder(7)));
+    let pushed = None;
+    assert!(!Work { pushed, ..work }.is_ahead_of(&on_folder(7)));
 }
 
 /// Those that it hasn't done yet count too.
