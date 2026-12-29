@@ -72,17 +72,17 @@ expression: ui.text()
 
 
 
-
 ━ PAY-151 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
    1  Back (Esc)
-   2  Browser (o)
-   3  Next change ())
-   4  Fold (Enter)
-   5  Search (/)
-   6  Select lines (V)
-   7  Copy (y)
-   8  Next tab (Tab)
-   9  Log time (T)
+   2  Note (c)
+   3  Browser (o)
+   4  Next change ())
+   5  Fold (Enter)
+   6  Search (/)
+   7  Select lines (V)
+   8  Copy (y)
+   9  Next tab (Tab)
+      Log time (T)
       Start an agent (s)
       Open a pull request (:pr)
       Menu (Space)

@@ -36,6 +36,8 @@ const TAKE: KeyEvent = KeyEvent::new(KeyCode::Char('t'), KeyModifiers::CONTROL);
 const NO_PR: &str = "This pull request isn't in the list any more.";
 pub(super) const NEW_COMMITS: &str =
     "New commits came since you looked. Close this and look at them first.";
+/// Whether it is still on its way, gone or can't be read, which the page says.
+const NOTHING_HERE: &str = "There is no code here for a note.";
 const NOT_READ: &str = "Wait until your notes are here.";
 const NOT_PLACED: &str = "Wait until the changes are here, to see where your notes belong.";
 const NO_WORDS: &str = "GitHub wants a text for this. Write one first.";
@@ -141,7 +143,7 @@ pub struct SeenFolder {
 }
 
 pub fn open_in_folder(folder: &SeenFolder, seen: Option<&Seen>) -> Result<Opened, String> {
-    let (branch, seen) = folder.branch.as_ref().zip(seen).ok_or(note::NO_CODE)?;
+    let (branch, seen) = folder.branch.as_ref().zip(seen).ok_or(NOTHING_HERE)?;
     let lines = (seen.lines.clone()?, seen.named.clone());
     let of = NotedCode {
         of: NotesOf::Folder(branch.clone()),
