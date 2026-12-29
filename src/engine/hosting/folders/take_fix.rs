@@ -113,22 +113,12 @@ fn not_taken(error: GitError) -> Failure {
     no_fix(match why {
         Refused::Markers(files) => format!(
             "The agent has left marks of a conflict in {}",
-            some_of(
-                &files
-                    .iter()
-                    .map(|file| shown(&file.path))
-                    .collect::<Vec<_>>()
-            )
+            some_of(files.iter().map(|file| Path::new(&file.path)))
         ),
         Refused::Doubts(files) => format!(
             "The agent has changed files that cruisectl doesn't commit without a look of yours, \
              such as very large ones: {}",
-            some_of(
-                &files
-                    .iter()
-                    .map(|file| shown(&file.path))
-                    .collect::<Vec<_>>()
-            )
+            some_of(files.iter().map(|file| Path::new(&file.path)))
         ),
         Refused::Given(_) => {
             "The agent has copied a file that Git ignores, and that can hold secrets".into()
