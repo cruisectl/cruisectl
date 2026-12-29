@@ -21,7 +21,7 @@ Use cruisectl to:
 
 The picture shows the demo, which has made-up data.
 
-cruisectl is in early development, so expect errors and changes. Try it in a test repo before you let agents work on your own code.
+cruisectl is in early development, so expect errors and changes.
 
 ## Agent harness
 

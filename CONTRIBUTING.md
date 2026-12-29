@@ -101,6 +101,7 @@ Use them if you like. Read, understand and test every line before you open the P
 
 - Describe what cruisectl does, so that the text stays true until the code changes. Leave out that something is new, what is coming and how often something was tried.
 - Only the README says how mature cruisectl is, and only its [roadmap](README.md#roadmap) says what is planned.
+- Say how it is, and leave it to users what they make of it.
 - Name a limit where users meet it, and change it together with the code.
 - The README stays short. Details go into `docs/`.
 
