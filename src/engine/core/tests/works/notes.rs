@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 use super::*;
 use crate::domain::samples::review_draft;
-use crate::domain::work::{MOST_NOTED, Need, Noted, Open};
+use crate::domain::work::{MOST_NOTED, Need, Noted, Open, Step};
 use crate::domain::{LineRemark, NotedBranch, NotesOf, PrId, Sha};
 use crate::protocol::DraftRequest;
 

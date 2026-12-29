@@ -188,7 +188,8 @@ async fn notes_on_the_files_are_built_before_the_first_push() {
     assert_eq!(job.data["line_comments"][0]["text"], "Rename it.");
     assert_eq!(job.data["line_comments"][0].get("commit"), None);
     assert!(job.instructions.contains("Each of the `line_comments`"));
-    assert!(job.shape["properties"]["answers"].is_object());
+    let shape = job.shape.as_ref().expect("a form");
+    assert!(shape["properties"]["answers"].is_object());
     assert!(!job.instructions.contains("Rename it"));
 
     // Nobody but the user reads them.

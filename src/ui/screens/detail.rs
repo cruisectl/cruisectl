@@ -467,6 +467,19 @@ impl Detail {
         }
     }
 
+    /// Whether the user has notes for the agent that is shown, and it can have them now.
+    fn gives_notes(&self, s: &Snapshot) -> bool {
+        if let Some(work) = self.work_of_folder(s) {
+            let of = NotesOf::Folder(NotedBranch::new(&work.repo, &work.branch));
+            let can_have = work.can_be_told() && !work.phase.is_before_build();
+            return can_have && s.reviews.iter().any(|draft| draft.of == of);
+        }
+        self.session_to_tell(s).is_some_and(|session| {
+            let has_pr = || self.pr_to_tell(s, session).is_some();
+            !session.state.is_over() && (has_pr() || has_folder_notes(s, session))
+        })
+    }
+
     /// The keys to list as hints. Those for switching between pull requests
     /// stand next to the pull request.
     pub fn available(&self, s: &Snapshot) -> Vec<Cmd> {
@@ -492,17 +505,6 @@ impl Detail {
         let checks_again = work.is_some_and(WorkView::can_check_again);
         let is_theirs = work.is_some_and(WorkView::can_be_handed_back);
         let in_talk = |cmd| self.name_in_talk(cmd, s).is_some();
-        let gives_notes = || {
-            self.session_to_tell(s).is_some_and(|session| {
-                let has_pr = || self.pr_to_tell(s, session).is_some();
-                !session.state.is_over() && (has_pr() || has_folder_notes(s, session))
-            })
-        };
-        let gets_notes = |work: &WorkView| {
-            let of = NotesOf::Folder(NotedBranch::new(&work.repo, &work.branch));
-            let may = work.can_be_told() && !work.phase.is_before_build();
-            may && s.reviews.iter().any(|draft| draft.of == of)
-        };
         [
             (Cmd::Back, true),
             (Cmd::Approve, on_work(Cmd::Approve)),
@@ -513,7 +515,7 @@ impl Detail {
                 asks_copilot && on_work(Cmd::WithoutCopilot),
             ),
             (Cmd::Answer, on_work(Cmd::Answer)),
-            (Cmd::Answer, self.tab == Tab::Agent && gives_notes()),
+            (Cmd::Answer, self.tab == Tab::Agent && self.gives_notes(s)),
             (
                 Cmd::Rerun,
                 !asks_copilot && !checks_again && on_work(Cmd::Rerun),
@@ -529,8 +531,7 @@ impl Detail {
             (Cmd::TakeOver, !is_theirs && on_work(Cmd::TakeOver)),
             (Cmd::Rerun, checks_again),
             (Cmd::Comment, in_code(Cmd::Comment)),
-            (Cmd::Answer, self.tab == Tab::Changes && gives_notes()),
-            (Cmd::Answer, self.work_of_folder(s).is_some_and(gets_notes)),
+            (Cmd::Answer, self.tab == Tab::Changes && self.gives_notes(s)),
             (Cmd::Approve, in_code(Cmd::Approve) || in_talk(Cmd::Approve)),
             (Cmd::Stop, in_code(Cmd::Stop) || in_talk(Cmd::Stop)),
             (Cmd::Comment, in_talk(Cmd::Comment)),
