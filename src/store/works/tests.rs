@@ -121,6 +121,7 @@ fn beside() -> Beside {
         words: None,
         are_words_lost: false,
         only_here: false,
+        skips_checks: false,
         known_secrets: Vec::new(),
         earlier: Vec::new(),
         prices: vec![
@@ -509,6 +510,7 @@ fn has_own_work(hold: &Hold) -> bool {
         is_about_story,
         is_about_tidying,
         is_about_trials,
+        is_not_settled,
     ];
     kinds.iter().any(|is_one| is_one(hold))
 }
@@ -547,6 +549,33 @@ fn without_word_on_conflicts() -> SavedWork {
             ..queued(131)
         },
         beside: Beside::default(),
+    }
+}
+
+fn is_not_settled(hold: &Hold) -> bool {
+    matches!(hold, Hold::Needs(Need::ChecksNotSettled { .. }))
+}
+
+/// An agent failed at the planned checks.
+fn without_settled_checks() -> SavedWork {
+    SavedWork {
+        work: Work {
+            phase: Phase::Doing(Step::Agree),
+            hold: holds().into_iter().find(is_not_settled),
+            ..queued(134)
+        },
+        beside: Beside::default(),
+    }
+}
+
+/// Its checks were never planned.
+fn without_checks() -> SavedWork {
+    SavedWork {
+        work: queued(135),
+        beside: Beside {
+            skips_checks: true,
+            ..Beside::default()
+        },
     }
 }
 
@@ -664,6 +693,20 @@ fn never_taken() -> SavedWork {
     }
 }
 
+/// The last run of its agent had too little of it.
+fn without_enough_memory() -> SavedWork {
+    SavedWork {
+        work: queued(132),
+        beside: Beside {
+            last_run: Some(RunNotes {
+                out_of_memory: Some(own_memory_full()),
+                ..run_notes()
+            }),
+            ..Beside::default()
+        },
+    }
+}
+
 /// Every phase and every kind of question.
 pub fn saved_works() -> Vec<SavedWork> {
     let first = SavedWork {
@@ -756,11 +799,14 @@ pub fn saved_works() -> Vec<SavedWork> {
         },
         ..saved
     });
-    works
-        .chain(newest_works())
-        .chain(tidy_ups())
-        .chain([with_trials()])
-        .collect()
+    let works = works.chain(newest_works()).chain(tidy_ups());
+    let last = [
+        without_settled_checks(),
+        without_checks(),
+        without_enough_memory(),
+        with_trials(),
+    ];
+    works.chain(last).collect()
 }
 
 fn newest_works() -> [SavedWork; 5] {
@@ -1121,7 +1167,7 @@ const NO_NOTES: &str = "Could not read some notes about 1 work, such as what its
     cost. What is lost counts as unknown from now on.";
 
 /// All that is beside a work.
-const PARTS: [&str; 15] = [
+const PARTS: [&str; 16] = [
     "me",
     "earlier",
     "account",
@@ -1135,6 +1181,7 @@ const PARTS: [&str; 15] = [
     "kind",
     "words",
     "only_here",
+    "skips_checks",
     "known_secrets",
     "own_task",
 ];
@@ -1160,6 +1207,8 @@ fn lose(beside: &mut Beside, part: &str) {
         }
         // Nobody may break a promise that they can't read.
         "only_here" => beside.only_here = true,
+        // Then the checks are planned.
+        "skips_checks" => beside.skips_checks = none.skips_checks,
         // Then it asks once more.
         "known_secrets" => beside.known_secrets = none.known_secrets,
         _ => panic!("there is no {part}"),
@@ -1175,6 +1224,7 @@ fn a_damaged_part_beside_a_work_takes_no_other_with_it() {
     saved.beside.weakened = Some(weakened());
     saved.beside.earlier = vec!["b2".into()];
     saved.beside.kind = Some("Bug".into());
+    saved.beside.skips_checks = true;
     saved.beside.known_secrets = vec![".env.test".into()];
     saved.beside.words = Some(own_words());
     saved.beside.check = Some(checks()[0].clone());

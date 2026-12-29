@@ -22,7 +22,6 @@ use super::outside::{Assignment, Failure, NoJob, Reading};
 use super::people::Below;
 use super::words::{Briefing, Words, also_called, limits_of, no_answer, unread};
 use super::{outside, test_run};
-use crate::agent::live::story_data;
 use crate::agent::{Rights, StepJob, start_of};
 use crate::ai::{length, quote};
 use crate::clean::clean;
@@ -141,17 +140,25 @@ pub struct Given {
     fixed_before: Vec<RemarkId>,
 }
 
-/// The title and the description of a pull request for an agent, without the logins that we
-/// know. Says what is left out.
+/// The title and the description of a pull request for an agent, without secrets. Says what is
+/// left out.
 pub(super) fn shown_texts(texts: &PrTexts, hidden: &Hidden, briefing: &mut Briefing) -> Value {
     // A cut must not leave half of a secret.
-    let whole = hidden.redact(&texts.body);
+    let whole = briefing.safe(&[hidden.redact(&texts.body)]).concat();
     let body = start_of(&whole, MOST_OF_DESCRIPTION);
     if body.len() < whole.len() {
         let what = "the end of the description of the pull request, which is too long";
         briefing.left_out.push(what.into());
     }
     json!({ "title": hidden.redact(&texts.title), "description": body })
+}
+
+/// The reviewer has to name a test exactly as the run does, and the files have the names too.
+fn add_tests(briefing: &mut Briefing, mut tests: Value) {
+    let names = tests["names"].take();
+    let mut told = briefing.without_secrets(&tests);
+    told["names"] = names;
+    briefing.explain_as_it_is("tests", told, TESTS);
 }
 
 impl Words {
@@ -206,25 +213,24 @@ impl Words {
             texts: of_comments,
         };
         let mut briefing = Briefing::new(FACTS);
-        briefing.add("commit", given.commit.0.clone().into());
-        briefing.add("story", story_data(&story));
-        briefing.add(
-            "criteria",
-            numbered(&given.criteria, |text| json!({ "text": text })),
-        );
+        briefing.add("commit", &given.commit.0.clone().into());
+        briefing.add_story(&story);
+        let criteria = briefing.safe(&given.criteria);
+        let criteria = numbered(&criteria, |text| json!({ "text": text }));
+        briefing.add("criteria", &criteria);
         planned.tell_reviewer(&mut briefing, &given.criteria);
         briefing.add_guide(guide);
         let texts = shown_texts(&texts, &self.hidden, &mut briefing);
-        briefing.add("pull_request", texts);
+        briefing.add("pull_request", &texts);
         let (given, changes) = in_background(move || {
             let changes = changes_of(&given.changes);
             (given, changes)
         })
         .await?;
-        briefing.add("changes", changes.shown.into());
+        briefing.add_as_it_is("changes", changes.shown.into());
         briefing.left_out.extend(changes.left_out);
         match tests {
-            Some(tests) => briefing.explain("tests", tests, TESTS),
+            Some(tests) => add_tests(&mut briefing, tests),
             None => {
                 let what = "what the tests said about these files, since nobody knows it";
                 briefing.left_out.push(what.into());
@@ -232,7 +238,7 @@ impl Words {
         }
         if !given.earlier.is_empty() {
             let earlier = numbered(&given.earlier, |it| earlier(it, &given.criteria));
-            briefing.explain("earlier", earlier, EARLIER);
+            briefing.explain("earlier", &earlier, EARLIER);
         }
         if !echoes.is_empty() {
             let what = "comments of other AIs that the user has to read first";
@@ -311,6 +317,7 @@ impl Words {
             let mut remarks = thread.remarks.iter();
             remarks.find(|one| one.id == id).map(|one| (thread, one))
         });
+        // A cut must not leave half of a login. It leaves none of what only looks like one.
         let words = |one: &Remark| Said::of_comment(&self.hidden.redact(&one.text), one.is_cut);
         Comment {
             id,

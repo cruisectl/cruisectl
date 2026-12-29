@@ -7,8 +7,8 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::{
-    CopilotView, Hold, LeftOver, LostFile, LostSeal, Need, Noted, Open, OwnWords, Phase, Picked,
-    Running, Spent, Step, Waiting, WeakId, WorkId,
+    CopilotView, Hold, LeftOver, LostFile, LostSeal, Need, Noted, Open, OutOfMemory, OwnWords,
+    Phase, Picked, Running, Spent, Step, Waiting, WeakId, WorkId,
 };
 use crate::domain::noticed::NoticedPutAway;
 use crate::domain::{JiraAccount, PrId, Preparing, Reviewer, SetupAnswer, StoryKey};
@@ -141,11 +141,18 @@ impl WorkView {
         left.is_some_and(|left| left.orders.iter().any(|order| !asked.contains(order)))
     }
 
-    /// Whether it asks about its story, which can be checked once more.
+    /// Whether it asks about a check of its story, or of how its criteria will be checked, and
+    /// that can be done once more.
     pub fn can_check_again(&self) -> bool {
-        let is_about_story =
-            |hold: &Hold| matches!(hold, Hold::Needs(Need::NotReady(_) | Need::NotChecked(_)));
-        !self.phase.is_over() && self.hold.as_ref().is_some_and(is_about_story)
+        let is_about_check = |hold: &Hold| {
+            matches!(
+                hold,
+                Hold::Needs(
+                    Need::NotReady(_) | Need::NotChecked(_) | Need::ChecksNotSettled { .. }
+                )
+            )
+        };
+        !self.phase.is_over() && self.hold.as_ref().is_some_and(is_about_check)
     }
 
     /// Whether it asks about something that another login on GitHub can help with.
@@ -217,6 +224,9 @@ pub struct RunNotes {
     /// Nothing limited its memory.
     #[serde(default)]
     pub is_memory_open: bool,
+    /// A program that it started was ended for that. The agent may have gone on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub out_of_memory: Option<OutOfMemory>,
 }
 
 /// Without the texts of the agent.

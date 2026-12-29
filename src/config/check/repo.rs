@@ -3,13 +3,15 @@
 use toml::de::{DeTable, DeValue};
 
 use super::{Checker, Value, suggestion};
-use crate::config::{AgentEntry, AiProject, DEFAULT_BRANCH, MissingRepo, RepoConfig, expand_home};
+use crate::config::{
+    AgentEntry, AiProject, CheckPlans, DEFAULT_BRANCH, MissingRepo, RepoConfig, expand_home,
+};
 
 pub const AGENTS: [&str; 5] = ["claude", "codex", "copilot", "gemini", "opencode"];
 /// This reviewer can also run on GitHub, so it does not need to see the code here.
 const GITHUB_REVIEWER: &str = "copilot";
 const LIST_MESSAGE: &str = "\"repos\" must be a list of tables, like [[repos]].";
-const FIELDS: [&str; 30] = [
+const FIELDS: [&str; 32] = [
     "path",
     "github",
     "quick_environments",
@@ -19,6 +21,7 @@ const FIELDS: [&str; 30] = [
     "reviewer",
     "branch",
     "test",
+    "plan_checks",
     "ask_before_push",
     "copilot_review",
     "pr_title",
@@ -38,6 +41,7 @@ const FIELDS: [&str; 30] = [
     "start",
     "ready",
     "try_minutes",
+    "memory_gb",
     "tidy",
     "tidy_topics",
 ];
@@ -102,6 +106,11 @@ impl Checker<'_> {
             reviewer,
             branch: branch.unwrap_or_else(|| DEFAULT_BRANCH.to_string()),
             test: self.text(table, "test").map(|(test, _)| test),
+            check_plans: if self.flag(table, "plan_checks", true) {
+                CheckPlans::On
+            } else {
+                CheckPlans::Off
+            },
             ask_before_push: self.flag(table, "ask_before_push", false),
             copilot_review: self.copilot_review(table),
             pr_title: self.pr_title(table),
@@ -115,6 +124,7 @@ impl Checker<'_> {
             network,
             tools: self.tools(table),
             prepare: self.prepare(table),
+            memory_gb: self.memory_gb(table),
             tidy_ups: self.tidy_ups(table),
             agents,
             path: path?,

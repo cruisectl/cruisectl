@@ -87,6 +87,12 @@ pub enum Need {
     /// The agents don't agree how to check the criteria of the story, or couldn't say it. This
     /// is the list as the user has to see it.
     ChecksOpen(Agreed),
+    /// One of the steps that settle how to check them came to nothing, for this reason. If the
+    /// user goes on, they get the list with what is open.
+    ChecksNotSettled {
+        step: Step,
+        why: String,
+    },
     /// This version can't read how they will be checked.
     ChecksUnread,
     StepFailed {
