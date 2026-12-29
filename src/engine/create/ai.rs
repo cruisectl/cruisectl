@@ -20,6 +20,7 @@ mod replies;
 mod rules;
 mod same_note;
 mod secrets;
+mod split;
 mod suggest;
 mod take_back;
 mod verdict;
@@ -44,6 +45,7 @@ use crate::story_draft::Draft;
 use self::hints::ForReviewer;
 pub(in crate::engine) use self::improve::Wanted;
 use self::replies::ForAuthor;
+use self::split::ForSplit;
 pub(super) use self::suggest::Look;
 
 pub(super) const STILL_WRITES: &str = "The AI is still writing this story. Stop it first.";
@@ -114,11 +116,21 @@ impl Engine {
                 let wanted = ForReviewer { pr, head };
                 Box::pin(self.ask_about_pr(account, id, &wanted, agreed.as_ref())).await
             }
+            AiRequest::Split {
+                id,
+                pr,
+                head,
+                agreed,
+            } => {
+                let wanted = ForSplit { pr, head };
+                Box::pin(self.ask_about_pr(account, id, &wanted, agreed.as_ref())).await
+            }
             AiRequest::Replies { id, pr, agreed } => {
                 let wanted = ForAuthor { pr };
                 Box::pin(self.ask_about_pr(account, id, &wanted, agreed.as_ref())).await
             }
             AiRequest::PutAway(wish) => self.put_away(&wish),
+            AiRequest::PutReplyAway(wish) => self.put_reply_away(&wish),
             // It becomes a change, and those know which window it belongs to.
             AiRequest::Improve { .. } => Err(REPORT.into()),
             AiRequest::Reject { title } => self.reject(account, &title, true).await,

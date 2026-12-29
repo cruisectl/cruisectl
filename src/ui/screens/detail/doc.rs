@@ -110,6 +110,8 @@ pub struct Doc {
     pub theme: Theme,
     /// Whether the end is the interesting place, as in a terminal.
     pub follows: bool,
+    /// Whether it says that something was left out, which no search finds then.
+    pub is_partial: bool,
     pub width: usize,
     part: String,
     /// The first row of every part. Looking for it takes long in long texts.
@@ -122,6 +124,7 @@ impl Doc {
             rows: Vec::new(),
             theme,
             follows: false,
+            is_partial: false,
             width,
             part: String::new(),
             starts: HashMap::new(),

@@ -4,7 +4,8 @@ use super::super::code::fits_as_reason;
 use super::*;
 use crate::domain::fixtures::at;
 use crate::domain::weakened::{
-    Agreed, ChangedLine, ControlFile, Controls, LinePart, WeakChange, WeakId, WeakKind, Weakened,
+    Agreed, ChangedLine, ControlFile, ControlFileNamer, Controls, LinePart, WeakChange, WeakId,
+    WeakKind, Weakened,
 };
 
 const REASON: &str = "It was a bad test.";
@@ -51,6 +52,7 @@ fn file(path: &str) -> ControlFile {
     ControlFile {
         path: path.into(),
         old_path: None,
+        named_by: None,
         words: Vec::new(),
         lines: Vec::new(),
         hidden_old: 0,
@@ -84,6 +86,77 @@ The test it_pays is gone.
 ```
 ";
     assert_eq!(text(&[check(gone())]), expected);
+}
+
+fn named(path: &str, namer: ControlFileNamer) -> ControlFile {
+    ControlFile {
+        named_by: Some(namer),
+        ..file(path)
+    }
+}
+
+/// Nobody can say of it that it changes what is checked.
+#[test]
+fn a_file_that_a_check_only_names_is_no_weakened_check() {
+    let calc = || named("calc.py", ControlFileNamer::File(".github/style.py".into()));
+    let expected = "\
+### Changed files that checks may use
+
+Each of these files can be a part of a check, or only what is checked. The person who started \
+the agent has accepted each of these changes.
+
+**`calc.py`**
+
+Accepted because: `It was a bad test.`
+
+```diff
+File: calc.py
+It, its folder or a file with the same name is named in: .github/style.py
+```
+";
+    assert_eq!(text(&[controls(vec![calc()])]), expected);
+    let by_command = named("test.sh", ControlFileNamer::TestCommand);
+    let both = text(&[controls(vec![calc(), by_command])]);
+    assert!(
+        both.starts_with("### Changed files that checks may use\n"),
+        "{both}"
+    );
+    assert!(both.contains("**2 files that checks may use: `calc.py`, `test.sh`**"));
+    assert!(
+        both.contains("same name is named in the command for the tests.\n"),
+        "{both}"
+    );
+    // One that does change it is still called by its name.
+    let more = |more| {
+        let mut seen = controls(vec![calc()]);
+        if let WeakChange::Controls(controls) = &mut seen.change {
+            controls.more = more;
+        }
+        seen
+    };
+    for seen in [
+        vec![controls(vec![calc(), file("justfile")])],
+        vec![controls(vec![calc()]), check(gone())],
+        vec![more(1)],
+    ] {
+        let text = text(&seen);
+        assert!(text.starts_with("### Weakened checks\n"), "{text}");
+        assert!(text.contains(" is named in: .github/style.py\n"), "{text}");
+    }
+    let mixed = text(&[controls(vec![calc(), file("justfile")])]);
+    for part in [
+        "**2 files that control the checks, or that checks may use: `calc.py`, `justfile`**",
+        "File: justfile\nIt controls the checks.\n",
+    ] {
+        assert!(mixed.contains(part), "{mixed}");
+    }
+    assert_eq!(mixed.matches("It controls the checks.").count(), 1);
+    // What nobody has accepted isn't in the text, so it doesn't count for the heading.
+    let open = SeenChange {
+        agreed: None,
+        ..check(gone())
+    };
+    assert_eq!(text(&[open, controls(vec![calc()])]), expected);
 }
 
 #[test]
@@ -184,6 +257,7 @@ fn nothing_from_a_repo_leaves_its_code() {
         };
         let changed = ControlFile {
             old_path: Some(hostile.into()),
+            named_by: Some(ControlFileNamer::File(hostile.into())),
             words: vec![hostile.into()],
             lines: vec![ChangedLine {
                 is_new: true,

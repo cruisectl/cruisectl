@@ -37,13 +37,21 @@ impl Engine {
                 let known = self.lock().said_about(pr).map(|saved| saved.told.clone());
                 return Ok(Box::new(Content::Replies(known.map(Box::new))));
             }
+            Subject::Split(pr) => {
+                let known = self.lock().said_about(pr).map(|saved| saved.told.clone());
+                return Ok(Box::new(Content::Split(known.map(Box::new))));
+            }
             Subject::Noticed => {
                 let page = self.noticed_page().await?;
                 return Ok(Box::new(Content::Noticed(Box::new(page))));
             }
-            Subject::Repo(repo) => {
+            // The demo makes up both.
+            Subject::Repo(repo) if !self.has_made_up_repos() => {
                 let page = self.repo_page(repo).await?;
                 return Ok(Box::new(Content::Repo(Box::new(page))));
+            }
+            Subject::Repos if !self.has_made_up_repos() => {
+                return Ok(Box::new(Content::Repos(self.names_of_repos().await?)));
             }
             Subject::PutAside => {
                 let list = self.put_aside().await?;
@@ -54,8 +62,8 @@ impl Engine {
                 return Ok(Box::new(Content::OnlyAside(Box::new(only))));
             }
             Subject::HalfMerge(at) => {
-                let merge = self.waiting_merge(at).await?;
-                return Ok(Box::new(Content::HalfMerge(merge)));
+                let folder = self.merge_folder(at).await?;
+                return Ok(Box::new(Content::HalfMerge(folder.map(Box::new))));
             }
             _ => {}
         }

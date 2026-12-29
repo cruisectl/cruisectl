@@ -231,6 +231,7 @@ impl World {
             env: &env,
             web: &web,
             github: &github,
+            follows_first_setup: false,
         });
         Outcome {
             result,
@@ -417,7 +418,12 @@ fn the_work_opens_in_the_same_profile_and_the_demo_in_none() {
     let args = ["cruisectl", "--profile", "work", "setup"];
     let start = || Start::of(Cli::try_parse_checked(args).expect("should parse"));
 
-    let work = start().then(Next::Work).expect("the UI").cli;
+    for is_first in [true, false] {
+        let next = start().then(Next::Work { is_first }).expect("the UI");
+        assert_eq!(next.follows_first_setup, is_first);
+    }
+    let work = start().then(Next::Work { is_first: true });
+    let work = work.expect("the UI").cli;
     assert_eq!(work.profile.as_deref(), Some("work"));
     assert!(!work.demo && work.command.is_none());
 

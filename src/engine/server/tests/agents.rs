@@ -7,8 +7,8 @@ use tokio::net::UnixListener;
 
 use super::*;
 use crate::domain::{Consent, Deed, Deployments, RunState};
-use crate::pty::start;
 use crate::pty::tests::fake::{Fake, PATIENCE, finish, has_sandbox, read_until};
+use crate::pty::{own_sockets_are_possible, start};
 
 /// Sends the messages in each file to a socket, and then reads what became of the deed
 /// 1. In Perl, which Git needs anyway.
@@ -99,7 +99,11 @@ async fn no_agent_can_approve_a_deployment() {
     agent.write(b"\r").expect("should write");
     let (text, _) = finish(&agent).await;
 
-    let refused = "refused: Address family not supported by protocol";
+    let refused = if own_sockets_are_possible() {
+        "no way: Permission denied"
+    } else {
+        "refused: Address family not supported by protocol"
+    };
     assert!(text.contains(refused), "{text}");
     assert_eq!(waits_for(&setup, run).await.waiting.len(), 1);
     // Outside of the sandbox, the same program does it.

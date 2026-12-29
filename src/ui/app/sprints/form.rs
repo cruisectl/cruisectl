@@ -281,14 +281,20 @@ impl SprintBox {
         }
     }
 
-    pub fn on_wheel(&mut self, key: KeyCode) {
-        if let Some(page) = self.seen_page() {
-            page.on_wheel(key);
+    pub fn wait_again(&self, now: Timestamp) {
+        if let Some(page) = self.open_page() {
+            page.shown.wait_again(now);
         }
     }
 
-    pub fn select(&mut self, id: &str) -> bool {
-        self.seen_page().is_some_and(|page| page.select(id))
+    pub fn on_wheel(&mut self, key: KeyCode, now: Timestamp) {
+        if let Some(page) = self.seen_page() {
+            page.on_wheel(key, now);
+        }
+    }
+
+    pub fn select(&mut self, id: &str, now: Timestamp) -> bool {
+        self.seen_page().is_some_and(|page| page.select(id, now))
     }
 
     pub fn point(&mut self, text: &str, limit: usize, column: usize) {

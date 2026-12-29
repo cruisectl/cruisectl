@@ -7,6 +7,7 @@ use ratatui::text::Span;
 
 use super::doc::{Doc, GAP, Link};
 use super::subject::Subject;
+use super::words::capital;
 use super::{Context, Detail, Tab};
 use crate::domain::proof::{
     CheckBy, CriterionId, Fit, ProofPage, ProofState, RunBy, Seen, SeenCheck, SeenDispute,
@@ -271,10 +272,10 @@ fn draw_check(doc: &mut Doc, check: &SeenCheck) {
         CheckBy::Agents => "This was agreed before the build.",
         CheckBy::User => "You went on with this check.",
         CheckBy::AfterAnswer => {
-            "An agent named this check after your answer. No other agent has read it."
+            "An agent named this check after your answer. No other agent read it before the build."
         }
         CheckBy::AfterObjection => {
-            "An agent named this check after an objection. No other agent has read it."
+            "An agent named this check after an objection. No other agent read it before the build."
         }
     };
     let (what, words) = match way {
@@ -366,12 +367,6 @@ fn name(target: &Target, line: Option<u32>) -> String {
         Target::Change { path, line } => format!("line {line} of {}", clean(path)),
         Target::Check { name } => format!("the check \"{}\"", clean(name)),
     }
-}
-
-fn capital(text: &str) -> String {
-    let mut letters = text.chars();
-    let first = letters.next().map(|first| first.to_ascii_uppercase());
-    first.into_iter().chain(letters).collect()
 }
 
 impl Detail {
