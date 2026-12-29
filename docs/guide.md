@@ -199,7 +199,7 @@ If commits came since you last looked, the tab says so, and `d` shows only what 
 
 Before an agent's changes have a pull request, the tab shows what is new in its work folder since its branch left the main branch. That includes what isn't committed yet. While the tab is open, cruisectl looks again every half minute, because the agent can go on at any time. Below the changes it names the files that it doesn't show, and says why: they could hold a login, Git was told to skip them, or they are repos of their own, such as submodules. Files that Git ignores aren't shown, also if the agent has committed them.
 
-If a story has several pull requests or work folders, `h` and `l` go from one to the next. A work folder isn't among them while its repo has an open pull request of the story, because that shows its changes. After a merge, it is there as long as an agent goes on in it. Notes on lines, `d` and `e` need a pull request.
+If a story has several pull requests or work folders, `h` and `l` go from one to the next. A work folder isn't among them while its repo has an open pull request of the story, because that shows its changes. After a merge, it is there only if its agent has gone on since. Notes on lines, `d` and `e` need a pull request.
 
 ## Hints for a review
 
