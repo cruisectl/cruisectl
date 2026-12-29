@@ -207,6 +207,8 @@ impl App {
         let own = restart.map(|name| (Cmd::Rerun, name)).into_iter();
         let own = own.chain(stop.map(|name| (Cmd::Stop, name)));
         let own = own.chain(in_terminal.iter().copied());
+        let step = self.step_at_cursor().filter(|_| in_terminal.is_empty());
+        let own = own.chain(step.map(|(_, name)| (Cmd::Open, name)));
         let look = self.look_at_work();
         let own = own.chain(look.map(|_| (Cmd::AskAi, "Stop looking for stories")));
         let is_muted = self.snapshot.as_ref().is_some_and(Snapshot::is_muted);
@@ -330,6 +332,7 @@ impl App {
                 self.open_report().is_some_and(ReportScreen::has_later)
             }
             Cmd::PreviousTab if self.is_on(ScreenId::Report) => is_offered(Cmd::NextTab),
+            Cmd::NextTab | Cmd::PreviousTab if self.has_months() => true,
             Cmd::Unsent
             | Cmd::NextNeed
             | Cmd::Mute
@@ -388,6 +391,7 @@ impl App {
         if let Some(why) = why
             .or_else(|| self.not_in_noticed(cmd))
             .or_else(|| self.not_in_put_aside(cmd))
+            .or_else(|| self.not_in_numbers(cmd))
         {
             return why;
         }

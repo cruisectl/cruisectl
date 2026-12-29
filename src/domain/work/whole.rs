@@ -118,6 +118,7 @@ fn texts(need: &Need) -> Vec<String> {
         | Need::RerunsUsed { .. }
         | Need::MergesUsed
         | Need::ReviewsUsed
+        | Need::TrialsUsed
         | Need::ForeignCommit
         | Need::PrClosed(_)
         | Need::ConflictUnclear
@@ -275,9 +276,14 @@ fn named<'a>(points: impl Iterator<Item = &'a Open>) -> Vec<String> {
             "{} comments of AIs",
         ),
         count(
-            |open| matches!(open, Open::Finding(_)),
+            |open| matches!(open, Open::Finding(id) if !id.is_of_trial()),
             "a finding of our review",
             "{} findings of our review",
+        ),
+        count(
+            |open| matches!(open, Open::Finding(id) if id.is_of_trial()),
+            "a finding from trying the app",
+            "{} findings from trying the app",
         ),
         count(
             |open| matches!(open, Open::Conflict(_)),

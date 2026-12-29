@@ -78,7 +78,9 @@ impl StopKind {
                 Need::GaveUp(_) => Self::GaveUp,
                 Need::TestsRed => Self::TestsRed,
                 Need::NoChange => Self::NothingBuilt,
-                Need::RoundsUsed(_) | Need::MergesUsed | Need::ReviewsUsed => Self::RoundsUsed,
+                Need::RoundsUsed(_) | Need::MergesUsed | Need::ReviewsUsed | Need::TrialsUsed => {
+                    Self::RoundsUsed
+                }
                 Need::NoProgress { .. } => Self::NoProgress,
                 Need::RerunsUsed { .. } | Need::CheckNeedsYou(_) | Need::CheckElsewhere { .. } => {
                     Self::ChecksNotGreen

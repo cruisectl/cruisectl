@@ -228,6 +228,7 @@ impl App {
         let text = match self.list_of_noticed() {
             // Both are on this computer.
             Some(_) => "Reading the notes again.",
+            None if self.is_on(ScreenId::Numbers) => "Reading the numbers again.",
             None if self.is_on(ScreenId::PutAside) => "Reading the saved work again.",
             None => "Reading GitHub again.",
         };
