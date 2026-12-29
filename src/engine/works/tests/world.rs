@@ -160,6 +160,8 @@ pub struct Plan {
     pub facts_take: Option<Duration>,
     /// How long each push takes, if not a moment.
     pub push_takes: Option<Duration>,
+    /// How long our tests run, if not a moment.
+    pub test_run_takes: Option<Duration>,
     /// How long it takes to look for tests in a commit, if not a moment.
     pub tests_take: Option<Duration>,
     /// The next look for a deed gets this answer.
