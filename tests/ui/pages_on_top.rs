@@ -458,13 +458,13 @@ fn a_click_on_what_is_gone_does_nothing() {
     assert_shows(&ui, &["❯✗ unit tests"]);
 }
 
-/// The wheel was meant for the page that the user saw.
+/// The wheel was meant for the page, which has closed since the user last saw it.
 #[test]
-fn the_wheel_doesnt_scroll_a_page_nobody_has_seen() {
+fn the_wheel_for_a_closed_page_doesnt_scroll_what_is_behind() {
     let open = || {
-        let mut ui = long_log();
+        let mut ui = proofs::opened();
         ui.size = (80, 24);
-        ui.keys("gg");
+        ui.text();
         ui
     };
     let mut seen = open();
