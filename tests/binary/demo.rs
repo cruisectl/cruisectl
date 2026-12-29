@@ -64,7 +64,7 @@ fn every_screen_opens() {
         (":pipelines", ["Failed", "Running"]),
         (":agents", ["DEMO", "Agents"]),
         (":log", ["start claude", "PAY-151"]),
-        (":help", ["Open My work", "Go to My work"]),
+        (":help", ["Half a page down", "Card left"]),
     ] {
         ui.command(command);
         ui.wait_for(&texts);

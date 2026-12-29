@@ -6,7 +6,7 @@ use ratatui::Frame;
 use ratatui::layout::Rect;
 
 use super::list::{Entry, List, draw_input};
-use super::page::{Page, draw_long_trouble, hint};
+use super::page::{LEAST_INSIDE, Page, draw_long_trouble, hint};
 use super::values::Values;
 use crate::domain::{Content, Deed, Errand, PrId, Repo, Snapshot, StartNames, Subject, Workflows};
 use crate::ui::app::hints::Hint;
@@ -352,7 +352,9 @@ impl Form for NewForm {
         let page = Page {
             title: &self.title(),
             about: &self.about(),
+            least_inside: LEAST_INSIDE,
             problem: self.problem.as_deref(),
+            send: None,
             hints: &self.hints(),
         };
         let inside = page.draw(frame, area, view);

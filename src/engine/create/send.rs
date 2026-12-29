@@ -6,9 +6,9 @@ use uuid::Uuid;
 use super::super::text::{Label, OFFLINE_IN_FORM, one_line};
 use super::claim::{Claimed, Typed};
 use super::desk::{at_stage, remarks};
-use super::{Account, Engine, GONE, IS_SENT, State};
+use super::{Account, Engine, GONE, IS_SENT, State, says};
 use crate::domain::sprint_name::{id_if_needed, in_text};
-use crate::domain::{Created, NewStory, StoryAnswer, in_line, quoted};
+use crate::domain::{Created, NewStory, StoryAnswer, StoryService, in_line, quoted};
 use crate::ports::{LostStoryFate, PortError};
 use crate::story_draft::{Draft, DraftStage};
 
@@ -87,7 +87,7 @@ impl Engine {
             return StoryAnswer::NotSent { id, why };
         }
         if self.is_too_early(&draft) {
-            let why = TOO_EARLY.into();
+            let why = says(account, TOO_EARLY);
             return StoryAnswer::NotSent { id, why };
         }
         let doubt = self.lock().doubt(id, account);
@@ -102,7 +102,7 @@ impl Engine {
         if !asked.confirmed {
             self.lock().forget_told(id, account);
             let public = self.lock().public_question(&draft);
-            let tried = draft.may_be_a_story().then(|| TRIED.to_string());
+            let tried = draft.may_be_a_story().then(|| says(account, TRIED));
             let questions: Vec<String> = tried.into_iter().chain(public).collect();
             if !questions.is_empty() {
                 return StoryAnswer::NeedsConfirmation(questions.join(" "));
@@ -145,8 +145,9 @@ impl Engine {
                 return Box::pin(self.finish_story(account, &draft, mark, created, true)).await;
             }
             Err(error) => {
+                let service = StoryService::of(account.as_ref()).name();
                 let why = format!(
-                    "Nothing was sent, because Jira couldn't be searched for an earlier try. \
+                    "Nothing was sent, because {service} couldn't be searched for an earlier try. \
                      {error}"
                 );
                 return StoryAnswer::NotSent { id, why };
@@ -159,7 +160,7 @@ impl Engine {
             Err((id, why)) => return StoryAnswer::NotSent { id, why },
         };
         if !saved.may_be_sent() {
-            let why = IS_SENT.into();
+            let why = says(account, IS_SENT);
             return StoryAnswer::NotSent { id, why };
         }
         match self.try_once(account, &draft).await {
@@ -169,13 +170,17 @@ impl Engine {
             }
             Try::Not(why) => self.refused(account, &draft, why).await,
             Try::Unknown => {
-                self.log_story(&draft, "Jira's answer got lost");
+                let result = match StoryService::of(account.as_ref()) {
+                    StoryService::Jira => "Jira's answer got lost",
+                    StoryService::GitHub => "GitHub's answer got lost",
+                };
+                self.log_story(&draft, result);
                 self.seek(id, account.clone());
-                StoryAnswer::Failed(
+                StoryAnswer::Failed(says(
+                    account,
                     "Jira's answer got lost, so it's unclear whether the story was created. \
-                     cruisectl looks for it."
-                        .into(),
-                )
+                     cruisectl looks for it.",
+                ))
             }
         }
     }
@@ -214,8 +219,9 @@ impl Engine {
             // It stays sent, so a search settles it.
             Err((id, problem)) => {
                 self.seek(id, account.clone());
+                let service = StoryService::of(account.as_ref()).name();
                 StoryAnswer::Failed(format!(
-                    "{why} {problem} Once cruisectl has made sure that Jira doesn't have the \
+                    "{why} {problem} Once cruisectl has made sure that {service} doesn't have the \
                      story, you can send it again."
                 ))
             }
@@ -306,8 +312,9 @@ impl State {
             () if title.is_empty() => "The story needs a title.",
             () if title.contains(char::is_control) => "The title has to be a single line.",
             () if title.chars().count() > LONGEST_TITLE => {
+                let service = StoryService::of(account.as_ref()).name();
                 return Some(format!(
-                    "The title is too long: Jira takes {LONGEST_TITLE} characters."
+                    "The title is too long: {service} takes {LONGEST_TITLE} characters."
                 ));
             }
             () if draft.stage == DraftStage::Sent => IS_SENT,
@@ -317,11 +324,36 @@ impl State {
                 return is_gone.then(|| "This sprint is over. Choose another one.".into());
             }
         };
-        Some(text.into())
+        Some(says(account, text))
     }
 
-    /// The question before a story that the whole team sees at once.
+    /// The questions before a story that others see at once.
     pub(super) fn public_question(&self, draft: &Draft) -> Option<String> {
+        let all = [self.everybody_question(draft), self.team_question(draft)];
+        let all: Vec<String> = all.into_iter().flatten().collect();
+        (!all.is_empty()).then(|| format!("{} Create it?", all.join(" ")))
+    }
+
+    /// Only an admin of the repo can delete an issue, and by then others may have read it.
+    fn everybody_question(&self, draft: &Draft) -> Option<String> {
+        if StoryService::of(draft.account.as_ref()) != StoryService::GitHub {
+            return None;
+        }
+        let mut open = self.new_stories.open.iter();
+        let entry = open.find(|entry| entry.draft.id == draft.id);
+        let repo = one_line(&draft.project);
+        match entry.and_then(|entry| entry.is_public) {
+            Some(false) => None,
+            Some(true) => Some(format!(
+                "{repo} is public, so everybody can read this story."
+            )),
+            None => Some(format!(
+                "If {repo} is public, everybody can read this story."
+            )),
+        }
+    }
+
+    fn team_question(&self, draft: &Draft) -> Option<String> {
         let mut sprints = self.board.sprints.iter();
         let sprint = sprints.find(|sprint| Some(sprint.id) == draft.sprint)?;
         let place = quoted(&one_line(&sprint.name));
@@ -330,13 +362,13 @@ impl State {
         let place = in_line(&format!("This story goes into {which}.\n{place}"));
         sprint
             .active
-            .then(|| format!("{place} The whole team sees it at once. Create it?"))
+            .then(|| format!("{place} The whole team sees it at once."))
     }
 }
 
 /// For answers about a draft that isn't there any more.
-pub(super) fn gone() -> StoryAnswer {
-    StoryAnswer::Failed(GONE.into())
+pub(super) fn gone(account: &Account) -> StoryAnswer {
+    StoryAnswer::Failed(says(account, GONE))
 }
 
 #[cfg(test)]

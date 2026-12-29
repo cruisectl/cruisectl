@@ -37,6 +37,7 @@ fn record(number: u128, step: Step) -> StepRecord {
         is_stopped: true,
         is_counted: true,
         is_gone: true,
+        is_lost: false,
         why: Some("no".into()),
     }
 }
@@ -138,6 +139,7 @@ fn beside() -> Beside {
         weakened: None,
         check: None,
         own_task: None,
+        clean: None,
         trial_secrets: None,
     }
 }
@@ -598,6 +600,22 @@ fn without_checks() -> SavedWork {
     }
 }
 
+/// The user has paused it when nobody could tell any more how its push went.
+fn with_lost_end() -> SavedWork {
+    SavedWork {
+        work: Work {
+            phase: Phase::Doing(Step::Push),
+            hold: Some(Hold::Paused),
+            step: Some(StepRecord {
+                is_lost: true,
+                ..record(22, Step::Push)
+            }),
+            ..queued(137)
+        },
+        beside: Beside::default(),
+    }
+}
+
 fn is_about_notes(hold: &Hold) -> bool {
     matches!(hold, Hold::Needs(Need::NotesRefused(_)))
 }
@@ -824,6 +842,7 @@ pub fn saved_works() -> Vec<SavedWork> {
         without_checks(),
         with_trials(),
         without_enough_memory(),
+        with_lost_end(),
         with_trial_secrets(),
     ];
     works.chain(last).collect()

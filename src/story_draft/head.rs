@@ -42,7 +42,7 @@ pub(super) struct Head<'a> {
 /// Splits the head from the text. A mistake costs only its own line. If nothing
 /// closes the head or no line has one of the keys, all of it is text, since `---`
 /// can be just a line across the page. Keys count in any case.
-pub(super) fn split(text: &str) -> Head<'_> {
+pub(super) fn split(text: &str, has_wide_labels: bool) -> Head<'_> {
     let is_mark = |line: &str| line.trim_end() == MARK;
     let whole = Head {
         text,
@@ -91,7 +91,7 @@ pub(super) fn split(text: &str) -> Head<'_> {
     };
     let mut seen = Vec::new();
     for (at, line) in text.lines().enumerate().skip(1).take(count) {
-        if let Err(message) = head.read(line.trim(), &mut seen) {
+        if let Err(message) = head.read(line.trim(), &mut seen, has_wide_labels) {
             head.mistakes.push(mistake(at + 1, message));
         }
     }
@@ -119,7 +119,12 @@ fn first_of_unknown_keys<'t>(lines: impl Iterator<Item = &'t str>) -> Option<usi
 }
 
 impl Head<'_> {
-    fn read(&mut self, line: &str, seen: &mut Vec<String>) -> Result<(), String> {
+    fn read(
+        &mut self,
+        line: &str,
+        seen: &mut Vec<String>,
+        has_wide_labels: bool,
+    ) -> Result<(), String> {
         if line.is_empty() || line.starts_with('#') {
             return Ok(());
         }
@@ -134,7 +139,7 @@ impl Head<'_> {
         match &*known {
             "title" => self.title = unquoted(value).into(),
             "labels" => {
-                let (labels, wrong) = labels(value);
+                let (labels, wrong) = labels(value, has_wide_labels);
                 self.labels = labels;
                 seen.push(known);
                 return wrong.map_or(Ok(()), Err);
@@ -152,7 +157,7 @@ impl Head<'_> {
 }
 
 /// The labels, and what is wrong with the first one that isn't among them.
-fn labels(value: &str) -> (Vec<String>, Option<String>) {
+fn labels(value: &str, is_wide: bool) -> (Vec<String>, Option<String>) {
     let list = value.strip_prefix('[').and_then(|v| v.strip_suffix(']'));
     let labels = list
         .unwrap_or(value)
@@ -161,7 +166,7 @@ fn labels(value: &str) -> (Vec<String>, Option<String>) {
         .map(unquoted);
     let labels = labels.filter(|label| !label.is_empty());
     let (good, bad): (Vec<_>, Vec<_>) =
-        labels.partition(|label| !label.contains(char::is_whitespace));
+        labels.partition(|label| is_wide || !label.contains(char::is_whitespace));
     let message =
         |label: &&str| format!("The label \"{label}\" has a space, which Jira doesn't allow.");
     (

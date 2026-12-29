@@ -1,6 +1,7 @@
 //! What a reviewer should look at in the pull request of a colleague. It is about the
 //! commit that the user sees or not asked at all.
 
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 use super::about_pr::{Asked, Logins, Question, Wish, not_open};
@@ -33,6 +34,8 @@ pub(super) struct Material {
     story: Option<StoryDetails>,
     /// What the pull request names, whether they are stories or not.
     pub named: NamedByPr,
+    /// See [`Question::keys_now`].
+    pub keys_now: BTreeMap<StoryKey, StoryKey>,
     pub changes: Changes,
 }
 
@@ -79,7 +82,7 @@ impl Wish for ForReviewer {
         let material = engine
             .material_of(account, logins, &self.pr, &self.head)
             .await?;
-        let named = material.named.clone();
+        let (named, keys_now) = (material.named.clone(), material.keys_now.clone());
         let asked = in_background(move || {
             let job = hints_job(&material.about())?;
             let read = move |value: &_| {
@@ -89,6 +92,7 @@ impl Wish for ForReviewer {
         });
         Ok(Question {
             named,
+            keys_now,
             head: self.head.clone(),
             asked: asked.await?.ok_or(NOTHING_TO_SEE)?,
         })
@@ -109,20 +113,31 @@ impl Engine {
         let NamedByPr { story, keys } = named.clone();
         let changes = self.changes_now(logins, pr, head).await?;
         let texts = self.texts_of_pr(logins, pr).await?;
+        let mut keys_now = BTreeMap::new();
+        let mut read = async |key: StoryKey, but: &str| {
+            let story = self.story_for_hints(account, pr, key.clone(), but).await?;
+            keys_now.insert(key, story.key.clone());
+            Ok::<_, String>(Some(story))
+        };
         let story = match story {
             StoryOfPr::Unread => return Err(unread(StoryService::of(account.as_ref()), pr, &keys)),
-            StoryOfPr::None | StoryOfPr::Unsure => None,
-            StoryOfPr::Known(key) => Some(self.story_for_hints(account, pr, key, "").await?),
+            StoryOfPr::None => None,
+            StoryOfPr::Unsure => {
+                keys_now = self.story_keys_now(pr, &named).await?;
+                None
+            }
+            StoryOfPr::Known(key) => read(key, "").await?,
             StoryOfPr::Elsewhere(key) => {
                 let but = " If it isn't its story, link the pull request to another one or to \
                            none.";
-                Some(self.story_for_hints(account, pr, key, but).await?)
+                read(key, but).await?
             }
         };
         Ok(Material {
             texts,
             story,
             named,
+            keys_now,
             changes,
         })
     }

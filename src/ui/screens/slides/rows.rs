@@ -120,15 +120,15 @@ impl Row {
         }
     }
 
-    fn slide(place: usize, slide: &Slide, note: Option<&str>, is_changed: bool) -> Self {
+    fn slide(place: usize, slide: &Slide, note: Option<&str>, by: &str) -> Self {
         let picture = slide.picture.as_deref();
         // Whoever makes the presentation can start in another folder.
         let is_lost = picture.is_some_and(|path| !Path::new(path).is_absolute());
-        let note = match (is_lost, is_changed, note) {
-            (true, ..) => "its picture needs the whole path",
-            (_, true, _) => "your text",
-            (_, _, Some(reason)) => reason,
-            _ => "",
+        let note = match note {
+            _ if is_lost => "its picture needs the whole path",
+            _ if !by.is_empty() => by,
+            Some(reason) => reason,
+            None => "",
         };
         Self {
             place: place.to_string(),
@@ -149,10 +149,17 @@ pub(super) fn groups(
     let picks = suggest(material).picks.into_iter();
     let reasons: HashMap<StoryKey, &str> =
         picks.map(|pick| (pick.key, pick.reason.text())).collect();
+    let own = choice.of_user();
+    // Who has written its text, as the user has to read one of an AI before others do.
+    let written_by = |key: &StoryKey| match choice.is_changed(key) {
+        true if own.contains(key) => "your text",
+        true => "text by an AI",
+        false => "",
+    };
     let slides = deck.slides.iter().enumerate().map(|(index, slide)| {
         let key = &slide.story.key;
         let reason = reasons.get(key).copied();
-        Row::slide(index + 1, slide, reason, choice.is_changed(key))
+        Row::slide(index + 1, slide, reason, written_by(key))
     });
     let mut gaps: Vec<String> = Vec::new();
     for unread in &deck.unread {
@@ -167,12 +174,9 @@ pub(super) fn groups(
         }
     });
     let of = |part: Part, stories: &[StoryLine]| {
-        let rows = stories.iter().map(|story| {
-            let is_changed = choice.is_changed(&story.key);
-            Row {
-                note: if is_changed { "your text" } else { "" }.into(),
-                ..Row::of(part, story)
-            }
+        let rows = stories.iter().map(|story| Row {
+            note: written_by(&story.key).into(),
+            ..Row::of(part, story)
         });
         (part, rows.collect::<Vec<Row>>())
     };

@@ -2,12 +2,13 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use jiff::Timestamp;
 use tokio::time::timeout;
 
 use super::failure::{OR_DROP, failed, question};
+use super::fix_place::FixPlace;
 use super::without_stop;
 use crate::clean::clean;
 use crate::config::{Config, MissingRepo, RepoConfig};
@@ -27,9 +28,12 @@ const STORES: &str = "git/stores";
 pub(super) struct Linked {
     data_dir: PathBuf,
     settings: Reader,
-    git: Mutex<Option<Git>>,
-    /// By the name that the work has for its repo.
-    repos: Mutex<HashMap<String, WorkFolders>>,
+    git: Arc<Mutex<Option<Git>>>,
+    /// By the name that the work has for its repo. The fixes share them, so these are the work
+    /// folders of the stories.
+    repos: Arc<Mutex<HashMap<String, WorkFolders>>>,
+    /// Where all work folders are instead, for the steps of a fix.
+    fix: Option<FixPlace>,
 }
 
 impl Linked {
@@ -37,9 +41,33 @@ impl Linked {
         Self {
             data_dir: data_dir.into(),
             settings: Reader::new(settings),
-            git: Mutex::default(),
-            repos: Mutex::default(),
+            git: Arc::default(),
+            repos: Arc::default(),
+            fix: None,
         }
+    }
+
+    /// The same repos, but all of their work folders are in the place of this fix.
+    pub fn for_fix(&self, fix: FixPlace) -> Self {
+        Self {
+            data_dir: self.data_dir.clone(),
+            settings: self.settings.clone(),
+            git: Arc::clone(&self.git),
+            repos: Arc::clone(&self.repos),
+            fix: Some(fix),
+        }
+    }
+
+    pub fn is_of_fix(&self) -> bool {
+        self.fix.is_some()
+    }
+
+    async fn placed(&self, folders: WorkFolders) -> Result<WorkFolders, Failure> {
+        let Some(fix) = &self.fix else {
+            return Ok(folders);
+        };
+        let (path, name) = fix.find().await?;
+        Ok(folders.apart(&path, name))
     }
 
     pub fn data_dir(&self) -> &Path {
@@ -49,7 +77,7 @@ impl Linked {
     #[cfg(test)]
     pub fn with_git(self, git: Git) -> Self {
         Self {
-            git: Mutex::new(Some(git)),
+            git: Arc::new(Mutex::new(Some(git))),
             ..self
         }
     }
@@ -82,29 +110,36 @@ impl Linked {
 
     /// The work folders of a repo, which is linked first if it isn't yet.
     pub async fn folders(&self, repo: &str) -> Result<WorkFolders, Failure> {
-        let (git, path) = self.place(repo).await?;
+        let (git, path, repo) = self.place(repo).await?;
         let address = address(&git, &path).await?;
-        match self.known_at(repo, &git, &path, address.as_ref()) {
-            Some(folders) => Ok(folders),
-            None => self.link(&git, repo, path).await,
-        }
+        let folders = match self.known_at(&repo, &git, &path, address.as_ref()) {
+            Some(folders) => folders,
+            None => self.link(&git, &repo, path).await?,
+        };
+        self.placed(folders).await
     }
 
     /// The same, with all that the remote has now.
     pub async fn newest(&self, repo: &str) -> Result<WorkFolders, Failure> {
-        let (git, path) = self.place(repo).await?;
-        let folders = self.link(&git, repo, path).await?;
+        let (git, path, repo) = self.place(repo).await?;
+        let folders = self.link(&git, &repo, path).await?;
         folders.store().fetch().await.map_err(failed)?;
-        Ok(folders)
+        self.placed(folders).await
     }
 
     /// The first folder of the repo, for each of its stories: all copies have the same
     /// remote, and with another one everything would be linked anew.
-    async fn place(&self, repo: &str) -> Result<(Git, PathBuf), Failure> {
+    ///
+    /// Also the name under which it is linked. A work keeps the one it began with. That of a fix
+    /// comes from GitHub, which can write it in other letters than the settings, and then all of
+    /// the repo would be here twice.
+    async fn place(&self, repo: &str) -> Result<(Git, PathBuf, String), Failure> {
         let config = self.config().await?;
         let of = repos_of(&config, repo).next();
         let of = of.ok_or_else(|| not_there(&config, repo))?;
-        Ok((self.git().await?, of.path.clone()))
+        let name = of.github.as_deref().filter(|_| self.fix.is_some());
+        let name = name.unwrap_or(repo).to_owned();
+        Ok((self.git().await?, of.path.clone(), name))
     }
 
     /// Without a sandbox, it looks again each time: the user can have installed it since,
@@ -154,15 +189,15 @@ impl Linked {
 
     /// The work folders of a repo, if it was ever linked. It asks no remote.
     pub async fn existing(&self, repo: &str) -> Result<Option<WorkFolders>, Failure> {
-        let (git, path) = self.place(repo).await?;
-        self.opened(git, repo, path).await
+        let (git, path, repo) = self.place(repo).await?;
+        self.opened(git, &repo, path).await
     }
 
     /// Whom the commits on this branch will name, also before there is a work folder for it.
     pub async fn who_commits(&self, repo: &str, branch: &str) -> Result<String, Failure> {
-        let (git, path) = self.place(repo).await?;
+        let (git, path, repo) = self.place(repo).await?;
         let looks = async {
-            if let Some(folders) = self.opened(git.clone(), repo, path.clone()).await?
+            if let Some(folders) = self.opened(git.clone(), &repo, path.clone()).await?
                 && let Some(folder) = folders.find(branch).await.map_err(failed)?
             {
                 return folders.who_commits(&folder).await.map_err(failed);
@@ -170,7 +205,7 @@ impl Linked {
             // A new one takes over what the user has set in the last one.
             let (data, name) = (
                 self.data_dir.clone(),
-                RepoName::parse(repo).map_err(failed)?,
+                RepoName::parse(&repo).map_err(failed)?,
             );
             let trash = on_disk(move || TrashList::of_work_folders(&data, &name)).await;
             let trash = trash.map_err(|why| Failure { why, again: true })?;
@@ -189,16 +224,17 @@ impl Linked {
     /// The same for somebody who also needs the main branch. That is the one that the remote
     /// had when the repo was last linked.
     pub async fn existing_with_main(&self, repo: &str) -> Result<Option<WorkFolders>, Failure> {
-        let (git, path) = self.place(repo).await?;
+        let (git, path, repo) = self.place(repo).await?;
         let address = address(&git, &path).await?;
-        if let Some(known) = self.known_at(repo, &git, &path, address.as_ref()) {
-            return Ok(Some(known));
+        if let Some(known) = self.known_at(&repo, &git, &path, address.as_ref()) {
+            return self.placed(known).await.map(Some);
         }
-        let Some(folders) = self.opened(git, repo, path).await? else {
+        let Some(store) = self.store(git, &repo, path).await? else {
             return Ok(None);
         };
-        let store = folders.store().clone().with_noted_branch().await;
-        Ok(Some(WorkFolders::new(store.map_err(failed)?)))
+        let store = store.with_noted_branch().await;
+        let folders = WorkFolders::new(store.map_err(failed)?);
+        self.placed(folders).await.map(Some)
     }
 
     /// Whether we have Git data of the repo, also if that is from another address.
@@ -214,6 +250,13 @@ impl Linked {
         name: &str,
         path: PathBuf,
     ) -> Result<Option<WorkFolders>, Failure> {
+        let Some(store) = self.store(git, name, path).await? else {
+            return Ok(None);
+        };
+        self.placed(WorkFolders::new(store)).await.map(Some)
+    }
+
+    async fn store(&self, git: Git, name: &str, path: PathBuf) -> Result<Option<Store>, Failure> {
         let Some(address) = address(&git, &path).await? else {
             return Ok(None);
         };
@@ -230,7 +273,7 @@ impl Linked {
                 lock(&self.repos).remove(name);
                 Ok(None)
             }
-            store => Ok(Some(WorkFolders::new(store.map_err(failed)?))),
+            store => store.map(Some).map_err(failed),
         }
     }
 
