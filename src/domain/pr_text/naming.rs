@@ -92,6 +92,7 @@ mod tests {
     fn named(said: Option<&str>, pattern: Option<&str>, habit: &[String]) -> String {
         let titles = ["Pay by card for Contoso".to_string()];
         let story = StoryNames {
+            is_open: false,
             titles: &titles,
             texts: &[],
             site: Some("shop.atlassian.net"),
