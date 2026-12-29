@@ -194,7 +194,7 @@ mod tests {
         draw_rows(&mut doc, &[Row::new(&step, false, &context)]);
 
         let row = doc.rows[0].line.to_string();
-        assert!(row.starts_with("✓ buil"), "{row}");
+        assert!(row.starts_with("✓ building"), "{row}");
         assert!(row.ends_with("3m 2s   $0.20   40m ago"), "{row}");
     }
 }
