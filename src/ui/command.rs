@@ -634,7 +634,6 @@ mod tests {
             ":reply",
             ":retry",
             ":spent",
-            ":split",
             ":sprint state",
             ":shelve",
             ":reader",
@@ -665,7 +664,7 @@ mod tests {
         assert_eq!(complete("  :  b "), ["backlog", "board"]);
         assert_eq!(
             complete(":s"),
-            ["saved", "shell", "shutdown", "sprint", "sync"]
+            ["saved", "shell", "shutdown", "split", "sprint", "sync"]
         );
         assert_eq!(
             complete(":sprint"),
@@ -708,6 +707,7 @@ mod tests {
                 "saved",
                 "shell",
                 "shutdown",
+                "split",
                 "sprint",
                 "sync",
                 "unsent",
