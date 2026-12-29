@@ -33,6 +33,7 @@ use crate::domain::review::{
 use crate::domain::weakened::{FilePair, Text};
 use crate::domain::work::{Conversation, Step, StepRecord, Work};
 use crate::domain::{PrId, Remark, RemarkId, Same, Sha, Talk, Thread};
+use crate::engine::create::projects_beside;
 use crate::ports::PrTexts;
 use crate::secrets::Hidden;
 use crate::store::{NoteKind, SavedWork};
@@ -262,6 +263,7 @@ impl Words {
                 data,
                 shape: Some(shape()),
                 limits,
+                beside: projects_beside(&saved.work.story, &story),
             },
             // The writer still has to hear if the story has changed, but nobody else may hear
             // its new title.
