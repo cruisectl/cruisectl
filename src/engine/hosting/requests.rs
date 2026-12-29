@@ -298,6 +298,9 @@ impl Host {
             UserWish::CheckAgain => Wish::CheckAgain,
             UserWish::GoAs(me) => Wish::GoAs { me, seen },
             UserWish::SetCheck { criterion, way } => {
+                let hidden = self.hidden_in_comments();
+                let way = way.anew(|text| hidden.redact(text));
+                let way = way.map_err(|why| why.to_string())?;
                 return self.works.set_check(work, criterion, way).await;
             }
             UserWish::TakeOver => Wish::TakeOver,

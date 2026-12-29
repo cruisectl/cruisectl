@@ -52,16 +52,24 @@ impl ChecksLeft {
 }
 
 impl Turn<'_> {
-    /// The engine keeps the list, and only a question has one here. Once nothing is open in it
-    /// any more, it is answered.
-    pub(super) fn set_check(self, work: Work, criterion: &CriterionId, way: &Way) -> Next {
+    /// The engine keeps the list, and only a question has one here. Once the user has nothing to
+    /// decide in it any more, it is answered. Nobody can decide about a criterion that the story
+    /// has lost since the question.
+    pub(super) fn set_check(
+        self,
+        work: Work,
+        criterion: &CriterionId,
+        way: &Way,
+        criteria: &[String],
+    ) -> Next {
         let Some(Hold::Needs(Need::ChecksOpen(list))) = &work.hold else {
             return Next::rest(work);
         };
-        let Some(list) = list.clone().decided(criterion, way.clone()) else {
+        let list = list.clone().for_story(criteria);
+        let Some(list) = list.decided(criterion, way.clone()) else {
             return Next::rest(work);
         };
-        if list.left() == Left::Decision {
+        if !list.waiting_for(Left::Decision).is_empty() {
             let hold = Some(Hold::Needs(Need::ChecksOpen(list)));
             return Next::rest(Work { hold, ..work });
         }
