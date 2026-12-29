@@ -53,7 +53,8 @@ impl Step {
         // Above the panes and below them are things to click, and in a menu.
         let last = before.lines().count() - 1;
         let is_outside = |place: (u16, u16)| !(4..last).contains(&usize::from(place.1));
-        let has_menu = before.contains("(i)");
+        // A new shell from the question about a new pane gets the keys.
+        let has_menu = before.contains("(i)") || before.contains("What opens ");
         match self {
             Self::Click(place) | Self::Mouse(_, place) => has_menu || is_outside(place),
             Self::Drag(from, to) => has_menu || is_outside(from) || is_outside(to),
