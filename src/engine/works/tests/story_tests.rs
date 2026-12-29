@@ -99,6 +99,7 @@ async fn the_rules_are_in_the_words_of_each_step() {
             &[
                 "Never change, skip or delete a test to make it pass",
                 "Never weaken a check",
+                "may have no Unix sockets",
                 "Don't commit",
                 "don't use `git stash`",
                 "write no file for it",

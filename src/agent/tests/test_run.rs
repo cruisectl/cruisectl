@@ -195,6 +195,10 @@ async fn closed_sockets_are_only_named_where_one_was_missing() {
             is_closed,
         ),
         ("echo '{ code: \"EAFNOSUPPORT\" }' >&2; exit 1", is_closed),
+        (
+            "echo 'listen unix /tmp/a: socket: address family not supported by protocol'; exit 1",
+            is_closed,
+        ),
         ("echo 'Address family not supported by protocol'", false),
         ("echo 'another reason'; exit 1", false),
     ] {

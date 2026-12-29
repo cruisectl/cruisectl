@@ -126,10 +126,10 @@ const CHECK: &str = "- `check`: what somebody found who looked before you whethe
 const FAILED_TESTS: &str = "- `failed_tests`: how the last run of the tests failed. If `is_setup` is \
     true, the tests didn't run: this is the command that installs what they need, and it failed \
     or took too long before them. The user has chosen it, and it can run code of this repo. `blocked` \
-    names what the sandbox kept from them, such as a server. Find the reason. If it is in the \
-    code, repair it there. If it isn't, for example since a program is missing or a server is \
-    blocked, change nothing for it, and say in `cannot` what is missing. Only the user can \
-    allow or install it.\n";
+    names what the sandbox may have kept from them, such as a server or a Unix socket. Find \
+    the reason. If it is in the code, repair it there. If it isn't, for example since a program \
+    is missing or a server is blocked, change nothing for it, and say in `cannot` what is \
+    missing. Only the user can allow or install it.\n";
 const TO_UNDO: &str = "- `undo`: weakened checks that the user wants back: what happened to each, and \
     the texts before and after, if there are any. The end of a long text is cut off.\n";
 const HEADINGS: &str = "- `template_headings`: the headings in the template of this repo for pull \

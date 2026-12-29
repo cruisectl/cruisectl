@@ -26,11 +26,15 @@ use landlock::{
 };
 
 /// What to say if a program may have missed one, as a short sentence without a full stop.
-pub const CLOSED_SOCKETS: &str = "Unix sockets only work here with Linux 7.1 or newer";
+/// Nobody knows for sure: without IPv6, a server at `::1` fails with the same words.
+pub const CLOSED_SOCKETS: &str =
+    "If it was about a Unix socket: the sandbox has none here, see \"Unix sockets\" in the docs";
 
+/// The command with which this program becomes another one, see [`with_own_sockets`].
+pub(crate) const COMMAND: [&str; 2] = ["own-sockets", "--"];
 /// How the sandbox starts this program. It is open there as file 7.
 #[cfg(not(test))]
-const HELPER: [&str; 3] = ["/proc/self/fd/7", "own-sockets", "--"];
+const HELPER: [&str; 3] = ["/proc/self/fd/7", COMMAND[0], COMMAND[1]];
 /// The program with the tests plays it. It writes something of its own first, which
 /// nobody may see.
 #[cfg(test)]

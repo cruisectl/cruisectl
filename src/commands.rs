@@ -6,6 +6,7 @@ mod connect;
 mod start;
 mod typing;
 
+use std::fmt::Display;
 use std::io::{self, BufRead, IsTerminal, Write};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -271,12 +272,12 @@ fn end(result: Result<(), String>) -> ExitCode {
 fn open_network(ports: &[u16]) -> ExitCode {
     match crate::pty::open_network(ports) {
         Ok(()) => ExitCode::SUCCESS,
-        Err(error) => only_for_the_engine(&error),
+        Err(error) => only_for_the_engine(&error.kind()),
     }
 }
 
-fn only_for_the_engine(error: &io::Error) -> ExitCode {
-    eprintln!("Only the engine can use this command: {}.", error.kind());
+fn only_for_the_engine(why: &dyn Display) -> ExitCode {
+    eprintln!("Only the engine can use this command: {why}.");
     ExitCode::FAILURE
 }
 

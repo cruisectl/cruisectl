@@ -473,11 +473,15 @@ A company can also set this in its account at Claude. Claude Code gets that only
 
 ### Unix sockets
 
-Some tests start a server that listens at a file instead of a port, such as a database. Agents and tests can only do that with **Linux 7.1 or newer** (`uname -r` shows yours). From then on, Linux itself can keep the sockets of your other programs out of their reach, such as those of Docker, your keyring and your SSH keys. On an older Linux, they can't use any, and a test that needs one fails with "Address family not supported by protocol". cruisectl then names that. If you can't update Linux, let the tests use a port, or leave out those that need a socket.
+Some tests start a server that listens at a file instead of a port, such as a database. Agents and tests can only do that with **Linux 7.1 or newer** (`uname -r` shows yours). From then on, Linux itself can keep the sockets of your other programs out of their reach, such as those of Docker, your keyring and your SSH keys. On an older Linux, they can't use any, and a test that needs one fails with "Address family not supported by protocol". When cruisectl runs the tests and they fail with these words, it says that a socket may be the reason. An agent that runs them itself sees only the words. If it works by itself, cruisectl has told it that they say nothing about the code. In a terminal, tell it yourself. If you can't update Linux, let the tests use a port, or leave out those that need a socket.
 
-It also needs Landlock, a part of Linux that most distributions switch on. If your Linux is new enough and cruisectl still says so, look for `landlock` in `/sys/kernel/security/lsm`.
+If your Linux is new enough and cruisectl still says so, there are three other reasons:
 
-The other way round, a program of yours can reach a socket that an agent made in its work folder.
+- **Landlock is off.** This part of Linux keeps the sockets apart, and most distributions switch it on. Look for `landlock` in `/sys/kernel/security/lsm`.
+- **cruisectl itself can't start in the sandbox,** because it needs files that aren't shown there. That happens with the Nix package on another distribution. The log of the engine then has the line "a sandbox got no Unix sockets" with the reason.
+- **It was about something else.** A test that wants the address `::1` on a computer without IPv6 fails with the same words.
+
+The other way round, a program of yours can reach a socket that an agent made in its work folder. The agent can also delete a socket of yours there and put its own in that place, and then your program talks to the agent. So keep no sockets of your own in its work folder.
 
 ## Saved work
 

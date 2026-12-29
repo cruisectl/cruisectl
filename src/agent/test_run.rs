@@ -15,8 +15,9 @@ use crate::pty::{CLOSED_SOCKETS, Tail};
 
 /// How much of the end of the output is kept, in bytes.
 const MOST_OUTPUT: usize = 64 * 1024;
-/// How a program names the answer of the sandbox to a Unix socket if there are none.
-const NO_SOCKET: [&str; 2] = ["Address family not supported", "EAFNOSUPPORT"];
+/// How a program names the answer of the sandbox to a Unix socket if there are none, in small
+/// letters. Go writes them so, and C begins with a capital one.
+const NO_SOCKET: [&str; 2] = ["address family not supported", "eafnosupport"];
 
 /// How a run of tests came to its end.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -118,7 +119,8 @@ impl Runner {
         let mut lacks_socket = false;
         let mut read = |line: Vec<u8>| {
             let line = String::from_utf8_lossy(&line);
-            lacks_socket |= NO_SOCKET.iter().any(|text| line.contains(text));
+            let small = line.to_ascii_lowercase();
+            lacks_socket |= NO_SOCKET.iter().any(|text| small.contains(text));
             names.add(&line);
         };
         let followed = follow(&piped, &mut watch, &stop, |piece, _| {

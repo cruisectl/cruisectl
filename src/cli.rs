@@ -124,6 +124,17 @@ mod tests {
         assert_eq!(cli.profile.as_deref(), Some("work"));
     }
 
+    /// If they didn't fit, no sandbox would have sockets, and nobody would notice.
+    #[test]
+    fn the_sandbox_can_start_this_program_as_its_helper() {
+        let mut words = crate::pty::OWN_SOCKETS.to_vec();
+        words.extend(["/bin/bash", "-c", "--", "-x"]);
+        let cli = parse(&words).expect("should parse");
+
+        let command = ["/bin/bash", "-c", "--", "-x"].map(Into::into).into();
+        assert_eq!(cli.command, Some(Command::OwnSockets { command }));
+    }
+
     #[test]
     fn every_command_is_parsed() {
         let cases: [(&[&str], Command); 10] = [

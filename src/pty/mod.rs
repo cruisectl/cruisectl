@@ -78,6 +78,8 @@ pub use network::{FIRST_LOCAL_PORT, LocalModel, Network, PROXY_PORT, is_host, op
 #[cfg(test)]
 pub(crate) use network::{Internet, tests as network_tests};
 #[cfg(test)]
+pub(crate) use own_sockets::COMMAND as OWN_SOCKETS;
+#[cfg(test)]
 pub(crate) use own_sockets::are_possible as own_sockets_are_possible;
 pub use own_sockets::{CLOSED_SOCKETS, with_own_sockets};
 #[cfg(test)]
