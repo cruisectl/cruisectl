@@ -159,10 +159,9 @@ fn possible_here(ui: &mut Ui) -> Vec<(String, String)> {
     ui.keys("?");
     let lines = ui.lines().into_iter();
     let below = lines.skip_while(|line| !line.starts_with(" Possible here"));
-    let rows = below.skip(1).take_while(|line| {
-        let is_row = line.starts_with(' ') && !line.starts_with("  ");
-        is_row
-    });
+    let rows = below
+        .skip(1)
+        .take_while(|line| line.starts_with(' ') && !line.starts_with("  "));
     let row = |line: String| {
         let mut parts = line.split("  ").map(str::trim).filter(|x| !x.is_empty());
         let mut next = || parts.next().expect("a part").to_string();
@@ -174,7 +173,7 @@ fn possible_here(ui: &mut Ui) -> Vec<(String, String)> {
 /// The most useful first, and nothing that another group says.
 #[test]
 fn the_help_says_what_is_possible_on_each_page() {
-    let mut all = String::new();
+    let mut all = Vec::new();
     everywhere(|name, make| {
         let is_example = [
             "the board",
@@ -194,9 +193,9 @@ fn the_help_says_what_is_possible_on_each_page() {
         let rows = rows
             .iter()
             .map(|(keys, what)| format!("  {keys:8} {what}\n"));
-        all.push_str(&format!("{name}\n{}\n", rows.collect::<String>()));
+        all.push(format!("{name}\n{}", rows.collect::<String>()));
     });
-    insta::assert_snapshot!("possible_here", all);
+    insta::assert_snapshot!("possible_here", all.join("\n"));
 }
 
 /// Neither silence nor a reason why it isn't possible after all.
