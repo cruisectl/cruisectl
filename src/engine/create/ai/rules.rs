@@ -1,7 +1,5 @@
 //! What the user's settings say about AI, read anew for each request.
 
-use std::slice;
-
 use crate::ai::Program;
 use crate::ai::local::is_of_cloud;
 use crate::clean::clean;
@@ -202,7 +200,7 @@ pub(in crate::engine) fn why_no_issue(
     repo: &str,
     agent: &AgentEntry,
 ) -> Option<String> {
-    let is_here = are_all_local(slice::from_ref(agent));
+    let is_here = are_all_local(std::slice::from_ref(agent));
     let refuses = |agents: &[AgentEntry]| {
         let is_in = agents.iter().any(|one| one.allows(agent));
         !agents.is_empty() && (!is_in || !is_here && are_all_local(agents))
