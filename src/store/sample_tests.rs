@@ -164,7 +164,7 @@ fn queue() -> [WorkId; 2] {
 }
 
 /// The first one is as older versions saved it: its notes know only their lines.
-fn drafts() -> [ReviewDraft; 3] {
+fn drafts() -> [ReviewDraft; 4] {
     let new = review_draft();
     let mut old = ReviewDraft {
         lost: Vec::new(),
@@ -188,7 +188,11 @@ fn drafts() -> [ReviewDraft; 3] {
         of: of(14).into(),
         ..given_draft()
     };
-    [old, new, given]
+    let moved = ReviewDraft {
+        of: of(15).into(),
+        ..moved_notes()
+    };
+    [old, new, given, moved]
 }
 
 fn links() -> [PrLink; 2] {

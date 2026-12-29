@@ -2,7 +2,7 @@
 //! has yet.
 
 use jiff::Timestamp;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
@@ -24,8 +24,11 @@ pub enum NotesOf {
 /// The branch of a work folder, as long as no pull request shows its changes.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NotedBranch {
-    pub repo: String,
-    pub branch: String,
+    /// In small letters, because GitHub doesn't tell others apart. Two spellings would be two
+    /// lists of notes.
+    #[serde(deserialize_with = "in_small_letters")]
+    repo: String,
+    branch: String,
 }
 
 /// It is kept on this computer until it was sent or thrown away.
@@ -49,6 +52,10 @@ pub struct ReviewDraft {
     /// GitHub, unless the user writes them again.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub given: Vec<GivenNote>,
+    /// The work folder from which notes have come here. If the pull request is closed, they go
+    /// back there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<NotedBranch>,
     /// When it was changed last.
     pub at: Timestamp,
 }
@@ -151,6 +158,21 @@ impl From<PrId> for NotesOf {
 }
 
 impl NotedBranch {
+    pub fn new(repo: &str, branch: &str) -> Self {
+        Self {
+            repo: repo.to_ascii_lowercase(),
+            branch: branch.into(),
+        }
+    }
+
+    pub fn repo(&self) -> &str {
+        &self.repo
+    }
+
+    pub fn branch(&self) -> &str {
+        &self.branch
+    }
+
     /// The open pull request of this branch, which gets all that is done in the work folder.
     pub fn open_pr<'a>(&self, prs: &'a [Pr]) -> Option<&'a PrId> {
         self.newest(prs, Pr::is_open)
@@ -186,13 +208,42 @@ impl ReviewDraft {
         !(self.lines.is_empty() && self.lost.is_empty() && self.given.is_empty())
     }
 
-    /// Those on a work folder go on to its pull request, where the user may have written some
-    /// already. Two notes can only find their lines together if they are about the same files.
+    /// Whether it has this note, also if an agent got it.
+    pub fn holds(&self, note: Uuid) -> bool {
+        let given = self.given.iter().map(|given| &given.note);
+        let mut all = self.lines.iter().chain(&self.lost).chain(given);
+        all.any(|its| its.id == note)
+    }
+
+    /// What stays of a review if its notes go somewhere else. `None` if that is nothing.
+    pub fn without_notes(self) -> Option<Self> {
+        let is_empty = self.body.is_empty();
+        (!is_empty).then_some(Self {
+            lines: Vec::new(),
+            lost: Vec::new(),
+            given: Vec::new(),
+            folder: None,
+            ..self
+        })
+    }
+
+    /// Its notes go on from a work folder to the pull request, or back. The user may have
+    /// written some there already. Two notes can only find their lines together if they are
+    /// about the same files.
     #[must_use]
-    pub fn moved_onto(self, pr: PrId, there: Option<Self>) -> Self {
-        let of = NotesOf::Pr(pr);
+    pub fn moved_onto(self, of: NotesOf, there: Option<Self>) -> Self {
+        let folder = match (&self.of, &of) {
+            (NotesOf::Folder(from), NotesOf::Pr(_)) => Some(from.clone()),
+            _ => None,
+        };
         let Some(mut there) = there else {
-            return Self { of, ..self };
+            return Self {
+                of,
+                verdict: None,
+                body: String::new(),
+                folder,
+                ..self
+            };
         };
         let has_text = !there.body.is_empty();
         if there.lines.is_empty() && there.lost.is_empty() && !has_text {
@@ -212,6 +263,7 @@ impl ReviewDraft {
         Self {
             of,
             given,
+            folder,
             at,
             ..there
         }
@@ -240,6 +292,10 @@ impl ReviewDraft {
             ..self
         }
     }
+}
+
+fn in_small_letters<'de, D: Deserializer<'de>>(from: D) -> Result<String, D::Error> {
+    String::deserialize(from).map(|repo| repo.to_ascii_lowercase())
 }
 
 impl LineRemark {

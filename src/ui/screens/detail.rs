@@ -614,9 +614,7 @@ impl Detail {
         open.retain(|pr| pr.id.repo.eq_ignore_ascii_case(&session.repo));
         let has_notes = |pr: &&&Pr| {
             let mut drafts = s.reviews.iter().filter(|draft| draft.pr() == Some(&pr.id));
-            drafts.any(|draft| {
-                !(draft.lines.is_empty() && draft.lost.is_empty() && draft.given.is_empty())
-            })
+            drafts.any(ReviewDraft::has_notes)
         };
         let shown = open.iter().find(|pr| Some(&pr.id) == self.pr.as_ref());
         let noted = shown.filter(has_notes);
