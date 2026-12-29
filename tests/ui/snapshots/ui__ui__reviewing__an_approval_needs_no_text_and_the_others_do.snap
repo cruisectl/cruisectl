@@ -2,7 +2,7 @@
 source: tests/ui/reviewing.rs
 expression: ui.text()
 ---
-[My work 6] Board                                                     DEMO   Sprint 42, 4 days left
+ My work / PAY-129  Token refresh                                In Review   DEMO   5 more need you
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  Review shop/billing-api#91 "Token refresh"
  Commit e80d47b.

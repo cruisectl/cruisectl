@@ -2,7 +2,7 @@
 source: tests/ui/reviewing.rs
 expression: ui.text()
 ---
-[My work 6] Board                                                     DEMO   Sprint 42, 4 days left
+ My work / PAY-129  Token refresh                                In Review   DEMO   5 more need you
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  Note on "src/auth/token.rs", line 64
  self.client.renew().await

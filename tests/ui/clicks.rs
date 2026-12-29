@@ -150,13 +150,15 @@ fn the_names_of_the_screens_open_them() {
             other.command(command);
             assert_eq!(ui.text(), other.text(), "{name}");
         }
-        // Also over the detail view and the help, and while something is typed.
+        // Also over the help, and while something is typed. An open story has only the name
+        // of its screen above it.
         ui.key(ENTER);
+        ui.click("My work");
+        assert!(ui.shows("Needs you  6"), "{}", ui.text());
+        ui.keys("?");
         ui.click("Backlog");
         assert!(ui.shows("Sprint 42  active"), "{}", ui.text());
-        ui.keys("?");
         ui.click("My work");
-        assert!(ui.shows("Needs you"), "{}", ui.text());
         ui.keys(":boa");
         ui.click("Backlog");
         assert!(ui.shows("Sprint 42  active"), "{}", ui.text());
