@@ -85,6 +85,12 @@ fn asked_losses(all: &[LeftWithout], lost: &Result<LostInMerge, Failure>) -> Vec
 
 fn safe_loss(change: &LostChange) -> LostChange {
     let mut change = change.clone();
+    make_safe(&mut change);
+    change
+}
+
+/// The lines are code that others wrote, for a user who compares them with the file.
+pub(in crate::engine) fn make_safe(change: &mut LostChange) {
     for place in &mut change.places {
         for line in place.missing.iter_mut().chain(&mut place.still_there) {
             *line = clean_code_line(line);
@@ -93,7 +99,6 @@ fn safe_loss(change: &LostChange) -> LostChange {
     for (path, _) in &mut change.elsewhere {
         *path = clean_code(path);
     }
-    change
 }
 
 fn asked_change(id: &WeakId, known: &[SeenChange]) -> AskedChange {

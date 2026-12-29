@@ -158,14 +158,14 @@ fn a_story_without_a_title_has_its_key() {
 }
 
 #[test]
-fn many_criteria_are_all_in_the_notes_but_not_on_the_slide() {
+fn a_slide_gets_all_criteria_however_many_fit() {
     let criteria: Vec<String> = (1..=8).map(|at| format!("Point {at}")).collect();
     let candidate = DemoStory {
         criteria: criteria.clone(),
         ..done("PAY-1", "Pay by card")
     };
     let slide = Slide::of(&candidate);
-    assert_eq!(slide.details, criteria[..5]);
+    assert_eq!(slide.details, criteria);
     assert_eq!(slide.show, criteria.join("\n"));
 }
 

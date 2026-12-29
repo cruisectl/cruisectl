@@ -108,7 +108,7 @@ fn a_click_within_400_ms_is_no_answer() {
         assert_eq!(ui.blind_mouse(LEFT, place, soon), [], "{soon}");
         assert!(ui.shows("Question 1?"), "{soon}");
         assert_eq!(
-            ui.blind_mouse(LEFT, place, 400),
+            ui.blind_mouse(LEFT, place, soon + 400),
             [act(1, move_story("PAY-129"), true)]
         );
     }
@@ -120,7 +120,7 @@ fn a_click_within_400_ms_is_no_answer() {
     assert_eq!(ui.blind_mouse(LEFT, place, 9000), [], "nobody saw it");
     let place = ui.place_of("Yes");
     assert_eq!(ui.blind_mouse(LEFT, place, 399), []);
-    assert_eq!(ui.blind_mouse(LEFT, place, 400), [act(2, undo(), true)]);
+    assert_eq!(ui.blind_mouse(LEFT, place, 799), [act(2, undo(), true)]);
 }
 
 #[test]
@@ -153,11 +153,13 @@ fn a_choice_is_selected_first_and_sent_with_the_second_click() {
     let mut ui = start();
     assert_eq!(ui.double_click("Approve"), moved(Some("31"), &[]));
 
-    // Too soon for an answer, but it may select.
+    // Too soon to select, or `Enter` could follow.
     let mut ui = start();
     let place = ui.place_of("Approve");
     ui.blind_mouse(LEFT, place, 100);
     assert_eq!(ui.blind_mouse(LEFT, place, 399), []);
+    assert!(!ui.shows("❯ 1  Approve"), "{}", ui.text());
+    assert_eq!(ui.blind_mouse(LEFT, place, 799), []);
     assert!(ui.shows("❯ 1  Approve"), "{}", ui.text());
 
     // The hint names several keys, so it picks none of them.

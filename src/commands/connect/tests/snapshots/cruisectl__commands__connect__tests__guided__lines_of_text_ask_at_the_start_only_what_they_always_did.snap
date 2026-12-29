@@ -5,7 +5,8 @@ expression: "outcome.output.replace(&home, \"HOME\")"
 Jira isn't connected yet.
 1. See a demo with made-up stories
 2. Connect Jira
-3. No Jira, and don't ask again
+3. Show issues of GitHub
+4. Neither, and don't ask again
 Number of your first step: This connects your Jira account. To look around first: cruisectl --demo
 You need an API token from https://id.atlassian.com/manage-profile/security/api-tokens
 

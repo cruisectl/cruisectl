@@ -229,7 +229,7 @@ fn an_early_click_asks_for_another_one() {
         assert_eq!(ui.blind_mouse(LEFT, place, 399), []);
         assert!(ui.shows(CLICK), "{what} {}", ui.text());
         assert!(ui.shows("Question 1?"), "{}", ui.text());
-        assert_eq!(ui.blind_mouse(LEFT, place, 400).len(), effects);
+        assert_eq!(ui.blind_mouse(LEFT, place, 799).len(), effects);
         assert!(!ui.shows("Question 1?"), "{}", ui.text());
     }
     let mut ui = two_on_their_way();

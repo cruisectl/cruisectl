@@ -314,6 +314,7 @@ fn every_gap_from_reading_prevents_clean() {
 fn unreadable_checks_are_never_clean() {
     let causes = [
         Gap::NotReadYet,
+        Gap::JustChanged,
         Gap::ChecksNotReadable,
         Gap::SourceFailed("checks".into()),
         Gap::MoreThanWeRead("checks".into()),

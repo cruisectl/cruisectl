@@ -3,7 +3,7 @@
 use std::io;
 
 use super::super::{Context, say};
-use super::{Now, add_jira, runtime, set_up_repos};
+use super::{Now, add_jira, issues, runtime, set_up_repos};
 use crate::config::Config;
 use crate::config::setup::{AboutQuestion, SetupError};
 use crate::files::{self, is_missing};
@@ -27,7 +27,9 @@ pub(in crate::commands) enum Offered {
 enum FirstWish {
     Demo,
     Connect,
-    /// To go on without Jira, now and at every other start.
+    /// The stories are issues of GitHub.
+    ShowIssues,
+    /// To go on without both, now and at every other start.
     Never,
 }
 
@@ -59,9 +61,9 @@ pub(in crate::commands) fn offer(
     } else {
         ask_for_board(context)
     };
-    match asked {
+    let wish = match asked {
         Ok(FirstWish::Demo) => return Ok(Offered::Demo),
-        Ok(FirstWish::Connect) => {}
+        Ok(wish @ (FirstWish::Connect | FirstWish::ShowIssues)) => wish,
         Ok(FirstWish::Never) => {
             if let Err(error) = remember_no(context.paths) {
                 let note = "Could not remember that, so the next start asks again";
@@ -76,10 +78,16 @@ pub(in crate::commands) fn offer(
             return Err(format!("Could not read the answer: {kind}. Try again."));
         }
         Err(error) => return Err(error.to_string()),
-    }
+    };
     let now = Now::read(context)?;
     if now.has_board() || now.has_issues {
         // Another window was faster.
+        return Ok(Offered::Asked);
+    }
+    if matches!(wish, FirstWish::ShowIssues) {
+        if now.account.is_none() {
+            issues::set_up(context, &now, !now.has_repos)?;
+        }
         return Ok(Offered::Asked);
     }
     let reached = add_jira(context, &runtime()?, &now, None, !now.has_repos)?;
@@ -94,12 +102,13 @@ fn ask_first_wish(context: &mut Context) -> Result<FirstWish, SetupError> {
     let ways = [
         ("See a demo with made-up stories", FirstWish::Demo),
         ("Connect Jira", FirstWish::Connect),
-        ("No Jira, and don't ask again", FirstWish::Never),
+        ("Show issues of GitHub", FirstWish::ShowIssues),
+        ("Neither, and don't ask again", FirstWish::Never),
     ];
     let texts = ways.each_ref().map(|(text, _)| text.to_string());
     let meaning = format!(
-        "The demo needs no account, and :connect leads on from there. You can also connect \
-         Jira at any time with: cruisectl setup{}",
+        "The demo needs no account, and :connect leads on from there. You can also choose \
+         at any time with: cruisectl setup{}",
         context.flags
     );
     let chosen = context.talk(|talk| {
