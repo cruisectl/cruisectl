@@ -12,6 +12,7 @@ use crate::ui::pane::Pane;
 
 const ONLY_SESSIONS: &str = "Only a session or a shell can be chosen.";
 const OFF: &str = "Typing together is off.";
+const OTHERS_CLOSED: &str = "The other panes are closed. What ran there runs on.";
 
 #[derive(Debug, Default)]
 pub(super) struct Together {
@@ -176,6 +177,15 @@ impl Panes {
         let name = self.name_of(id);
         let text = format!("The pane is closed, but {name} runs on.");
         messages.inform(&text);
+    }
+
+    /// The user has closed all other panes in this tab.
+    pub(super) fn say_only(&mut self, messages: &mut Messages) {
+        let was_on = self.together.is_on;
+        self.check_together(messages);
+        if was_on == self.together.is_on {
+            messages.inform(OTHERS_CLOSED);
+        }
     }
 
     /// Forgets the choice as well.

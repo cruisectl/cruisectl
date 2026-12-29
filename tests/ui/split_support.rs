@@ -87,10 +87,10 @@ impl Split {
         let mut split = Self::new(size);
         for (index, name) in names.iter().enumerate() {
             if index > 0 {
-                split.window("v");
-                split.window("L");
+                split.beside('v', name);
+            } else {
+                split.open(name);
             }
-            split.open(name);
         }
         split
     }
@@ -233,6 +233,33 @@ impl Split {
         self.key(ENTER);
         self.key(ENTER);
         assert!(self.is_open(name), "{}", self.ui.text());
+    }
+
+    /// Opens a shell in a new pane, from a pane with another one: `v` on the right, `s`
+    /// below, `t` in a tab of its own.
+    pub fn beside(&mut self, key: char, name: &str) {
+        self.window(&key.to_string());
+        self.pick(&format!("shell in {name}"));
+        assert!(self.is_open(name), "{}", self.ui.text());
+    }
+
+    /// Opens the list in a new pane, from a pane with something else.
+    pub fn list_beside(&mut self, key: char) {
+        self.window(&key.to_string());
+        self.pick("The list of sessions");
+    }
+
+    /// Picks an entry of the question about a new pane.
+    pub fn pick(&mut self, entry: &str) {
+        assert!(self.ui.shows("What opens"), "{}", self.ui.text());
+        let effects = self.ui.click(entry);
+        self.take(effects);
+        self.key(ENTER);
+    }
+
+    /// How many panes show the list.
+    pub fn lists(&self) -> usize {
+        self.ui.places_of("Needs you  ").len()
     }
 
     pub fn mouse(&mut self, kind: MouseEventKind, place: (u16, u16)) {

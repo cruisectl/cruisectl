@@ -330,7 +330,13 @@ impl Panes {
     fn end_start(&mut self, pane: PaneId) {
         match self.starting.get_mut(&pane) {
             Some(terminal) if terminal.is_typing() => terminal.on_end(),
-            _ => drop(self.starting.remove(&pane)),
+            _ => {
+                self.starting.remove(&pane);
+                // Without the shell, it shows the list, which may be open already.
+                if self.pane_with(&LIST).is_some_and(|list| list != pane) {
+                    self.leave(pane);
+                }
+            }
         }
     }
 
@@ -349,6 +355,21 @@ impl Panes {
         panes
             .filter(|pane| self.session_in(*pane) == Some(session))
             .collect()
+    }
+
+    /// The pane where this is open already: the one with the focus, or else one in the open
+    /// tab. A shell that is starting only has the list in its place.
+    pub fn pane_with(&self, what: &Shows) -> Option<PaneId> {
+        let mut panes = self.tabs.panes();
+        let is_there = |pane: &PaneId| !self.starting.contains_key(pane);
+        panes.find(|pane| self.tabs.shows(*pane) == Some(what) && is_there(pane))
+    }
+
+    /// Closes a pane whose contents are gone. The last one shows the list instead. The
+    /// story of the next one with the focus has to be taken out then.
+    pub fn leave(&mut self, pane: PaneId) {
+        let tabs = self.tabs.close(pane);
+        self.set(tabs.unwrap_or_else(|| self.tabs.show(pane, LIST)));
     }
 
     /// Takes another arrangement.

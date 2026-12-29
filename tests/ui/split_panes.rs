@@ -11,14 +11,13 @@ fn a_split_shows_two_sessions_at_once() {
     let mut split = Split::new(LARGE);
     split.open("alpha");
     split.write("alpha", "first program");
-    split.window("v");
-    split.open("bravo");
+    split.beside('v', "bravo");
     split.write("bravo", "second program");
 
     assert!(split.ui.shows("first program"), "{}", split.ui.text());
     assert!(split.ui.shows("second program"));
-    // The new one is on the left, as in Neovim.
-    assert_eq!(split.titles(), ["bravo", "alpha"]);
+    // The new one is on the right.
+    assert_eq!(split.titles(), ["alpha", "bravo"]);
     assert_eq!(split.size_of("alpha").0 + split.size_of("bravo").0, 159);
 }
 
@@ -26,10 +25,9 @@ fn a_split_shows_two_sessions_at_once() {
 fn a_split_can_be_one_above_the_other() {
     let mut split = Split::new(LARGE);
     split.open("alpha");
-    split.window("s");
-    split.open("bravo");
+    split.beside('s', "bravo");
 
-    let (above, below) = (split.title("bravo"), split.title("alpha"));
+    let (above, below) = (split.title("alpha"), split.title("bravo"));
     assert!(above.1 < below.1, "{}", split.ui.text());
     assert_eq!(split.size_of("alpha").0, 160);
 }
@@ -88,9 +86,8 @@ fn closing_a_pane_ends_nothing() {
     assert_eq!(split.size_of("alpha").0, 160, "it has all the room");
 
     // It is still in the list, and opens again.
-    split.window("v");
-    split.open("bravo");
-    assert_eq!(split.titles(), ["bravo", "alpha"]);
+    split.beside('v', "bravo");
+    assert_eq!(split.titles(), ["alpha", "bravo"]);
 }
 
 #[test]
@@ -178,8 +175,7 @@ fn ready_made_arrangements_are_one_key_away() {
 fn a_session_in_two_panes_has_the_size_of_the_last_used_one() {
     let mut split = Split::new(LARGE);
     split.open("alpha");
-    split.window("v");
-    split.open("alpha");
+    split.beside('v', "alpha");
     split.window(">>>");
     assert_eq!(split.titles(), ["alpha", "alpha"]);
     let wide = split.size_of("alpha").0;
@@ -196,8 +192,7 @@ fn a_session_in_two_panes_has_the_size_of_the_last_used_one() {
 #[test]
 fn a_small_window_shows_one_pane_and_loses_nothing() {
     let mut split = Split::columns(LARGE, &["alpha", "bravo"]);
-    split.window("s");
-    split.open("coral");
+    split.beside('s', "coral");
     let before = split.ui.text();
 
     split.ui.size = SMALL;
@@ -222,9 +217,8 @@ fn a_small_window_shows_one_pane_and_loses_nothing() {
 fn a_small_window_still_stacks_panes() {
     let mut split = Split::new(SMALL);
     split.open("alpha");
-    split.window("s");
-    split.open("bravo");
-    assert_eq!(split.titles(), ["bravo", "alpha"]);
+    split.beside('s', "bravo");
+    assert_eq!(split.titles(), ["alpha", "bravo"]);
     split.window("2");
     assert_eq!(split.titles().len(), 2);
 }
@@ -250,7 +244,7 @@ fn a_story_stands_beside_its_session() {
     let mut split = Split::new(LARGE);
     split.open("alpha");
     split.write("alpha", "still running");
-    split.window("v");
+    split.list_beside('v');
     split.keys("/PAY-151");
     split.key(ENTER);
     split.keys("gs");
@@ -258,12 +252,12 @@ fn a_story_stands_beside_its_session() {
     assert!(split.ui.shows("still running"), "{}", split.ui.text());
 
     // It stays when the focus goes.
-    split.window("l");
+    split.window("h");
     assert!(split.ui.shows("1 Overview"), "{}", split.ui.text());
     split.keys("ix");
     split.ctrl('q');
     assert_eq!(split.typed(), text_of(&[("alpha", "x")]));
-    split.window("h");
+    split.window("l");
     split.keys("2");
     assert!(split.ui.shows("1 Overview"));
     split.key(ESC);
@@ -313,7 +307,7 @@ fn after_ctrl_w_the_hints_say_what_can_follow() {
     let mut split = Split::columns(LARGE, &["alpha", "bravo"]);
     split.ctrl('w');
     let hints = split.ui.hints();
-    assert!(hints.contains("v Split"), "{hints}");
+    assert!(hints.contains("v Open beside"), "{hints}");
     assert!(hints.contains("q Close"), "{hints}");
     assert!(!hints.contains("Next tab"), "there is only one: {hints}");
 }

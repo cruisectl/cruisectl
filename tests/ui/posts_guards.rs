@@ -540,7 +540,7 @@ fn a_story_that_only_has_a_change_can_be_commented() {
 fn a_story_in_another_pane_is_read_again_too() {
     let mut split = Split::new(LARGE);
     split.open("alpha");
-    split.window("v");
+    split.list_beside('v');
     split.keys("/PAY-151");
     split.key(ENTER);
     split.keys("gs");

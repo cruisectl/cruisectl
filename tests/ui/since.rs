@@ -673,14 +673,14 @@ fn a_note_over_two_parts_of_the_whole_pull_request_is_refused() {
 fn beside_a_shell() -> Split {
     let mut split = Split::new((220, 60));
     split.open("alpha");
-    split.window("v");
+    split.list_beside('v');
     split.keys("/PAY-142");
     split.key(ENTER);
     split.keys("gs");
     split.ui.keys("4");
     split.ui.read();
     assert!(split.ui.shows(OLD_LINE), "{}", split.ui.text());
-    split.window("l");
+    split.window("h");
     split
 }
 

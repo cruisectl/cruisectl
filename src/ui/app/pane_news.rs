@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 use super::App;
 use super::messages::Messages;
-use super::panes::{LIST, Panes};
+use super::panes::Panes;
 use super::pasted::STILL_LISTED;
 use crate::protocol::ToUi;
 use crate::ui::Cmd;
@@ -53,6 +53,8 @@ impl App {
             ToUi::Signal { session, signal } => self.on_signal(session, signal),
             _ => {}
         }
+        // The pane with the focus may be gone.
+        self.take_story_out();
     }
 
     /// An agent that has no terminal has at least its recorded output.
@@ -81,7 +83,7 @@ impl App {
         for pane in self.panes.panes_of(session) {
             match self.output_of(session) {
                 Some(detail) => self.put_story(pane, detail),
-                None => self.panes.set(self.panes.tabs.show(pane, LIST)),
+                None => self.panes.leave(pane),
             }
         }
         self.panes.follow_typing();
@@ -98,7 +100,7 @@ impl App {
         let session = unseen.and_then(Pane::session);
         match session.and_then(|session| self.output_of(session)) {
             Some(detail) => self.put_story(self.panes.focused(), detail),
-            None => self.show_in_pane(LIST),
+            None => self.leave_pane(),
         }
     }
 }
@@ -166,7 +168,7 @@ impl Panes {
             pane.on_end();
         } else {
             for pane in self.panes_of(session) {
-                self.set(self.tabs.show(pane, LIST));
+                self.leave(pane);
             }
         }
         messages.inform(IS_GONE);

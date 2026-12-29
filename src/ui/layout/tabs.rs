@@ -58,10 +58,29 @@ impl Tabs {
     /// The pane that shows this: the focused one, or else another one in the
     /// current tab, or else one in the other tabs.
     pub fn find(&self, what: &Shows) -> Option<PaneId> {
+        let mut panes = self.panes();
+        panes.find(|pane| self.shows(*pane) == Some(what))
+    }
+
+    /// All panes: the focused one, then those in the current tab, then the others. The
+    /// first ones come once more.
+    pub fn panes(&self) -> impl Iterator<Item = PaneId> {
         let tabs = iter::once(self.current()).chain(&self.list);
         let panes = tabs.flat_map(|tab| tab.root.panes());
-        let mut panes = iter::once(self.current().focused).chain(panes);
-        panes.find(|pane| self.shows(*pane) == Some(what))
+        iter::once(self.current().focused).chain(panes)
+    }
+
+    /// Without the panes that show what another one shows too.
+    #[must_use]
+    pub fn without_doubles(&self) -> Self {
+        let is_double = |pane: &PaneId| {
+            let shows = self.shows(*pane);
+            shows.and_then(|what| self.find(what)) != Some(*pane)
+        };
+        let doubles = self.panes().filter(is_double);
+        doubles.fold(self.clone(), |tabs, pane| {
+            tabs.close(pane).unwrap_or(tabs)
+        })
     }
 
     /// Gives a pane in any tab the focus, and goes to that tab.
@@ -97,12 +116,21 @@ impl Tabs {
         self.with_current(changed).without_closed()
     }
 
-    /// Splits the focused pane. `None` if there are too many panes already, or if
+    /// Splits the focused pane, with the new one on the right or below. `None` if there are too many panes already, or if
     /// the splits would be too deep.
     #[must_use]
     pub fn split(&self, flow: Flow, shows: Shows) -> Option<Self> {
         let (tabs, pane) = self.with_new_pane(shows)?;
         let split = tabs.current().split(pane, flow)?;
+        Some(tabs.with_current(split))
+    }
+
+    /// Like [`split`](Self::split), but behind all that lies on that side in the same
+    /// split.
+    #[must_use]
+    pub fn split_behind(&self, flow: Flow, shows: Shows) -> Option<Self> {
+        let (tabs, pane) = self.with_new_pane(shows)?;
+        let split = tabs.current().split_behind(pane, flow)?;
         Some(tabs.with_current(split))
     }
 

@@ -36,7 +36,7 @@ impl App {
     #[must_use]
     pub fn with_kept_panes(mut self, kept: Option<&str>) -> Self {
         let (tabs, problem) = match kept.map(Tabs::from_json) {
-            Some((tabs, None)) => (known(&tabs), None),
+            Some((tabs, None)) => (known(&tabs).without_doubles(), None),
             Some((_, problem)) => (Tabs::new("", LIST), problem),
             None => (Tabs::new("", LIST), None),
         };
@@ -53,6 +53,29 @@ impl App {
         self.panes.tabs = tabs;
         self.panes.names = Names::with(numbers);
         self
+    }
+
+    /// With the first snapshot: programs that are over don't get their panes back. An agent
+    /// that is missing may only be read later, but shells are all there.
+    pub(super) fn leave_ended_panes(&mut self) {
+        let Some(s) = &self.snapshot else {
+            return;
+        };
+        let mut over = panes(&self.panes.tabs);
+        over.retain(|pane| match self.panes.tabs.shows(*pane) {
+            Some(Shows::Shell(id)) => {
+                let shell = s.shells.iter().find(|x| x.id == *id);
+                shell.is_none_or(|x| x.state.is_over())
+            }
+            Some(Shows::Session(id)) => {
+                (s.sessions.iter()).any(|x| x.id == *id && x.state.is_over())
+            }
+            _ => false,
+        });
+        for pane in over {
+            self.panes.leave(pane);
+        }
+        self.take_story_out();
     }
 
     /// The arrangement could not be written; `why` is for the user.

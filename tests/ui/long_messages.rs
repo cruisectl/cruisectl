@@ -216,9 +216,7 @@ fn a_long_message_changes_no_pane() {
     for size in [SMALL, LARGE] {
         let mut split = Split::of(waiting_with(with_shells(2), size));
         split.open("alpha");
-        split.window("v");
-        split.window("L");
-        split.open("bravo");
+        split.beside('v', "bravo");
         let (text, before) = (split.ui.text(), split.size_of("bravo"));
         let long = format!("{REFUSAL} {REFUSAL}");
         split.ui.app.on_message(failed(1, &long));
@@ -264,9 +262,7 @@ fn a_click_on_a_long_message_does_not_reach_the_pane_behind_it() {
     for from in [0, 10, 100] {
         let mut split = Split::of(waiting_with(with_shells(2), LARGE));
         split.open("alpha");
-        split.window("v");
-        split.window("L");
-        split.open("bravo");
+        split.beside('v', "bravo");
         for name in ["alpha", "bravo"] {
             let lines: Vec<String> = (0..99).map(|x| format!("{x} ").repeat(50)).collect();
             split.write(name, &lines.join("\r\n"));
@@ -452,9 +448,7 @@ fn what_a_drop_would_do_never_takes_a_second_row() {
     let mut split = Split::of(Ui::showing(data));
     split.ui.size = LARGE;
     split.open("alpha");
-    split.window("v");
-    split.window("L");
-    split.open("bravo");
+    split.beside('v', "bravo");
     split.mouse(LEFT, split.title("bravo"));
     split.mouse(DRAG, (10, 20));
     let bottom = split.ui.bottom();

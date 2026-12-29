@@ -6,8 +6,7 @@ use super::support::*;
 /// Two shells in the first tab and one in the second, which is open.
 fn two_tabs() -> Split {
     let mut split = Split::columns(LARGE, &["alpha", "bravo"]);
-    split.window("t");
-    split.open("coral");
+    split.beside('t', "coral");
     split
 }
 

@@ -13,7 +13,7 @@ use ratatui::layout::{Position, Rect};
 use uuid::Uuid;
 
 use super::Cmd;
-use super::layout::{Border, PaneId};
+use super::layout::{Border, Flow, PaneId};
 use super::saving::Format;
 use super::screens::detail::Link;
 use crate::domain::noticed::NoticedId;
@@ -77,6 +77,8 @@ pub enum Target {
     OpenSlides(ReportOf),
     /// Opens a shell in this folder.
     Folder(PathBuf),
+    /// Opens this in a new pane.
+    NewPane(NewPane, PaneStart),
     /// The option of a dialog with this ID.
     Choice(String),
     /// A row of the form for a new story or a comment, of whose value `limit` columns are
@@ -102,6 +104,25 @@ pub enum Target {
     Border(Border),
     /// Opens the tab of panes with this place in the line.
     PaneTab(usize),
+}
+
+/// Where a new pane goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NewPane {
+    /// In this direction from the pane with the focus.
+    Beside(Flow),
+    /// Into a tab of its own.
+    Tab,
+}
+
+/// What a new pane begins with.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PaneStart {
+    /// The list of sessions.
+    List,
+    Session(Uuid),
+    /// A new shell in this folder.
+    Shell(PathBuf),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

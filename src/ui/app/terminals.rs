@@ -160,7 +160,12 @@ impl App {
 
     pub(super) fn start_shell(&mut self, folder: PathBuf) -> Vec<Effect> {
         self.go_to_agents();
-        self.show_in_pane(LIST);
+        self.start_shell_here(folder)
+    }
+
+    /// In the pane with the focus, whatever is there.
+    pub(super) fn start_shell_here(&mut self, folder: PathBuf) -> Vec<Effect> {
+        self.put_in_pane(LIST);
         self.last_ask += 1;
         let (ask, size) = (self.last_ask, self.panes.size());
         self.panes.start(ask);
@@ -192,14 +197,10 @@ impl App {
         let Some(session) = session else {
             return;
         };
-        let tabs = &self.panes.tabs;
-        if let Some(pane) = tabs.find(&self.shows_of(session)) {
-            return self.arrange(tabs.focus_on(pane));
+        if let Some(pane) = self.panes.pane_with(&self.shows_of(session)) {
+            return self.arrange(self.panes.tabs.focus_on(pane));
         }
-        match tabs.find(&LIST) {
-            Some(pane) => self.arrange(tabs.focus_on(pane)),
-            None => self.show_in_pane(LIST),
-        }
+        self.show_in_pane(LIST);
         let both = self.pages.get_mut(self.open).zip(self.snapshot.as_ref());
         let Some((page, snapshot)) = both else {
             return;

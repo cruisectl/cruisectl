@@ -33,9 +33,9 @@ fn selecting_text_ends_typing_for_all() {
 #[test]
 fn a_refused_session_takes_no_keys_for_commands() {
     let mut split = Split::new(LARGE);
-    split.window("v");
     split.keys("/coral");
     split.key(ENTER);
+    split.window("v");
     split.ui.keys("i");
     let why = "This shell can not be opened.".to_string();
     let session = id("coral");

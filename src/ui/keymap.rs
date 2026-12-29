@@ -79,8 +79,16 @@ impl KeyMap {
         }
     }
 
-    /// `pending` holds the keys of the last [`Press::Wait`], if any.
+    /// `pending` holds the keys of the last [`Press::Wait`], if any. `Ctrl+w Ctrl+v` is as
+    /// good as `Ctrl+w v`, unless it has a meaning of its own.
     pub fn press(&self, pending: &[Key], key: Key) -> Press {
+        let press = self.press_exactly(pending, key);
+        let first = pending.first().filter(|_| press == Press::Nothing);
+        let plain = first.and_then(|first| key.without_held_ctrl(*first));
+        plain.map_or(press, |key| self.press_exactly(pending, key))
+    }
+
+    fn press_exactly(&self, pending: &[Key], key: Key) -> Press {
         let typed = [pending, &[key]].concat();
         let mut waiting = false;
         for binding in &self.bindings {

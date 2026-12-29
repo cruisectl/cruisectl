@@ -124,6 +124,7 @@ impl Panes {
     /// commands are for `following_hints` only.
     pub(super) fn pane_commands(&self) -> Vec<(Vec<Cmd>, &'static str)> {
         let has_others = self.count() > 1;
+        let has_last = self.tabs.current().last_focused().is_some();
         let has_tabs = self.tabs.list().len() > 1;
         let has_program = self.open().is_some_and(|x| !x.has_ended());
         let is_chosen = self.open().and_then(Pane::session);
@@ -137,8 +138,8 @@ impl Panes {
             "Type together"
         };
         let all = [
-            (one(PaneCmd::Split(Flow::Row)), "Split", true),
-            (one(PaneCmd::Split(Flow::Column)), "Split below", true),
+            (one(PaneCmd::Split(Flow::Row)), "Open beside", true),
+            (one(PaneCmd::Split(Flow::Column)), "Open below", true),
             (one(PaneCmd::Close), "Close", !self.is_alone()),
             (GO.to_vec(), "Go to", has_others),
             (many(&MOVES), "Move", has_others),
@@ -156,6 +157,11 @@ impl Panes {
                 is_on || self.together.is_ready(),
             ),
             (one(PaneCmd::Swap), "Swap", has_others),
+            (one(PaneCmd::Only), "Close the others", has_others),
+            (one(PaneCmd::Next), "Next", has_others),
+            (one(PaneCmd::Previous), "Previous", has_others),
+            (one(PaneCmd::Last), "Last", has_last),
+            (one(PaneCmd::New), "New", true),
         ];
         let works = all.into_iter().filter(|(.., works)| *works);
         works.map(|(cmds, what, _)| (cmds, what)).collect()

@@ -197,6 +197,7 @@ impl App {
                 let question = Question::link(address);
                 self.dialogs.extend(question.map(Into::into));
             }
+            Wish::Close if self.panes.open().is_none_or(Pane::has_ended) => self.leave_pane(),
             Wish::Close => self.show_in_pane(LIST),
             Wish::Nothing => {
                 if let Some(text) = notice(cmd, false) {

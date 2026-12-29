@@ -73,6 +73,16 @@ impl Key {
         Some(Self::new(code, ctrl, alt))
     }
 
+    /// The same key without `Ctrl`, if the user may only not have let go of it since `first`.
+    /// `Ctrl+c` cancels, as in Neovim.
+    pub(super) fn without_held_ctrl(self, first: Self) -> Option<Self> {
+        let is_held = first.ctrl && self.ctrl && self.code != KeyCode::Char('c');
+        is_held.then_some(Self {
+            ctrl: false,
+            ..self
+        })
+    }
+
     /// Whether live terminals need this key for themselves.
     pub(super) fn is_reserved(self) -> bool {
         self.ctrl && !self.alt && matches!(self.code, KeyCode::Char('q' | '\\' | '4'))

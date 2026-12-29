@@ -122,7 +122,8 @@ fn it_needs_two_chosen_panes() {
 #[test]
 fn another_tab_turns_it_off() {
     let mut split = together();
-    split.window("tn");
+    split.list_beside('t');
+    split.window("h");
     split.keys("ix");
     assert_eq!(split.typed(), text_of(&[("bravo", "x")]));
     assert!(!split.ui.shows("CHOSEN"));
@@ -133,7 +134,7 @@ fn another_tab_turns_it_off() {
 fn another_screen_turns_it_off() {
     for leave in ["Esc", "gb"] {
         let mut split = together();
-        split.window("v");
+        split.list_beside('v');
         split.key(ESC);
         assert!(!split.ui.shows("1 shown"), "{}", split.ui.text());
         let badges = split.ui.places_of("TOGETHER ─").len();

@@ -1468,7 +1468,7 @@ fn panes_stay_where_they_are() {
     let mut split = Split::new((120, 40));
     split.open("alpha");
     split.write("alpha", "one\r\ntwo");
-    split.window("sJ");
+    split.list_beside('s');
     let before = split.ui.lines();
     let cursor = split.ui.app.chosen_place().expect("a row");
     split.ui.key(SPACE);

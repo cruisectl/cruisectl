@@ -36,14 +36,12 @@ fn kept(split: &mut Split) -> Option<String> {
 fn arranged() -> (Split, String) {
     let mut split = start(None);
     split.open("alpha");
-    split.window("v");
-    split.open("bravo");
-    split.window("s");
+    split.beside('v', "bravo");
+    split.list_beside('s');
     split.keys("/PAY-151");
     split.key(ENTER);
     split.keys("gs");
-    split.window("t");
-    split.open("coral");
+    split.beside('t', "coral");
     split.window("p");
     split.window("l");
     let text = kept(&mut split).expect("something to keep");

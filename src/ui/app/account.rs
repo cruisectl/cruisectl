@@ -2,7 +2,6 @@
 
 use super::App;
 use super::news::News;
-use super::panes::LIST;
 use crate::domain::{JiraAccount, StoryService};
 
 const STORY_CLOSED: &str = "The Jira account changed, so the open story is closed.";
@@ -54,7 +53,7 @@ impl App {
             self.messages.inform(&self.says(STORY_CLOSED));
         }
         for pane in closed {
-            self.panes.set(self.panes.tabs.show(pane, LIST));
+            self.panes.leave(pane);
         }
     }
 

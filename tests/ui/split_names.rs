@@ -62,7 +62,7 @@ fn a_late_question_names_the_pane_that_asks() {
 #[test]
 fn a_shell_that_is_starting_is_named_too() {
     let mut split = Split::columns(LARGE, &["alpha", "bravo"]);
-    split.window("v");
+    split.list_beside('v');
     split.ui.command(":shell");
     split.ui.app.on_paste("one\ntwo\n");
     let text = split.ui.text();
@@ -77,9 +77,7 @@ fn sessions_with_the_same_name_get_numbers_that_stay() {
     assert!(split.ui.shows("shell 1") && split.ui.shows("shell 2"));
     split.key(ENTER);
     split.window("v");
-    split.window("L");
-    split.keys("j");
-    split.key(ENTER);
+    split.pick("shell in api 2");
     assert!(split.ui.shows("─ shell in api 1 ─"), "{}", split.ui.text());
     assert!(split.ui.shows("─ shell in api 2 ─"), "{}", split.ui.text());
     let second = |split: &mut Split| {
@@ -140,7 +138,7 @@ fn a_text_that_nobody_can_answer_for_is_not_lost_in_silence() {
     let effects = split.ui.app.on_paste("one\ntwo\n");
     split.take(effects);
     split.ctrl('q');
-    split.window("t");
+    split.list_beside('t');
     let ask = ToUi::AskPaste {
         session: id("bravo"),
         number: 1,
@@ -178,7 +176,7 @@ fn a_waiting_session_is_marked_before_its_title() {
     ui.size = LARGE;
     let mut split = Split::of(ui);
     split.open("alpha");
-    split.window("v");
+    split.list_beside('v');
     split.write("alpha", "\x1b]2;calm\x07");
     let text = split.ui.text();
     let (mark, title) = (text.find("NEEDS YOU"), text.find("\"calm\""));
@@ -242,8 +240,7 @@ fn an_open_question_follows_a_changed_name() {
     ui.size = LARGE;
     let mut split = Split::of(ui);
     split.key(ENTER);
-    split.window("v");
-    split.window("L");
+    split.list_beside('v');
     split.keys("x");
     assert!(split.ui.shows("Stop shell in api?"), "{}", split.ui.text());
     show_folders(&mut split, &["a/api", "b/api"]);
@@ -266,7 +263,7 @@ fn an_open_question_follows_a_changed_name() {
 #[test]
 fn a_shell_that_has_just_started_is_named_in_a_paste() {
     let mut split = Split::columns(LARGE, &["alpha", "bravo"]);
-    split.window("v");
+    split.list_beside('v');
     split.told();
     let effects = split.ui.command(":shell");
     split.take(effects);

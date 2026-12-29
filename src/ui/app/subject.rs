@@ -108,6 +108,10 @@ impl Subject {
         ) {
             return true;
         }
+        // It names what opens, and depends only on the pane that it lies beside.
+        if matches!(target, Target::NewPane(..)) {
+            return self.is_same_place(now);
+        }
         if matches!(target, Target::Row(..) | Target::Cmd(Cmd::Open)) {
             return self == now;
         }

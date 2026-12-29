@@ -1,7 +1,7 @@
 //! Stories in panes. The one in the pane with the focus is the open story of the
 //! app, as on every other screen. The others wait here until it is their turn.
 
-use super::panes::{LIST, Panes};
+use super::panes::Panes;
 use super::{App, Kind};
 use crate::domain::{ItemRef, Snapshot};
 use crate::ui::layout::{PaneId, Shows};
@@ -41,7 +41,9 @@ impl App {
         let shown = self.panes.tabs.shows(pane);
         let next = match &self.detail {
             Some(detail) => Shows::Item(detail.scene().0),
-            None if matches!(shown, Some(Shows::Item(_))) && !self.panes.awaits_story() => LIST,
+            None if matches!(shown, Some(Shows::Item(_))) && !self.panes.awaits_story() => {
+                return self.leave_pane();
+            }
             None => return,
         };
         if shown != Some(&next) {
@@ -74,8 +76,19 @@ impl App {
         }
     }
 
-    /// Opens a story in any pane, whatever is there.
+    /// Opens a story in any pane, whatever is there. If another pane has it already, it
+    /// opens there.
     pub(super) fn put_story(&mut self, pane: PaneId, detail: Detail) {
+        let is_focused = self.panes.is_shown && pane == self.panes.focused();
+        let open = self.panes.pane_with(&Shows::Item(detail.scene().0));
+        let pane = match open.filter(|open| *open != pane) {
+            Some(open) if is_focused => {
+                self.arrange(self.panes.tabs.focus_on(open));
+                open
+            }
+            Some(_) => return self.panes.leave(pane),
+            None => pane,
+        };
         self.panes.awaited.remove(&pane);
         self.panes.forget_start(pane);
         if self.panes.is_shown && pane == self.panes.focused() {
@@ -119,9 +132,11 @@ impl App {
         }
         for (pane, text) in gone {
             self.panes.awaited.remove(&pane);
-            self.panes.set(self.panes.tabs.show(pane, LIST));
+            self.panes.leave(pane);
             self.messages.inform(&text);
         }
+        // The pane with the focus may be gone.
+        self.take_story_out();
     }
 }
 
