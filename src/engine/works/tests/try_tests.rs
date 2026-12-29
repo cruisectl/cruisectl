@@ -427,9 +427,13 @@ async fn at_the_limit_of_the_story_the_user_hears_about_that_one() {
     let turns = [finds_nothing(), Turn::ends(StepEnd::Limit(LimitKind::Time))];
     let (stage, id) = office(with_app(AppPlan::Starts), turns).await;
     let team = stage.team.as_ref().expect("a team");
-    let mut means = team.means.lock().expect("means");
-    means.as_mut().expect("means").rules.step_seconds = 330;
-    drop(means);
+    team.means
+        .lock()
+        .expect("means")
+        .as_mut()
+        .expect("means")
+        .rules
+        .step_seconds = 330;
     let hold = stage.until_held(id).await;
     let limit = Need::StepLimit {
         step: Step::Try,
