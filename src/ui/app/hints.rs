@@ -422,6 +422,7 @@ impl App {
             return Some(name);
         }
         let in_list = self.name_in_noticed(cmd);
+        let in_list = in_list.or_else(|| self.name_in_numbers(cmd));
         if let Some(name) = in_list.or_else(|| self.name_in_put_aside(cmd)) {
             return Some(name);
         }

@@ -119,6 +119,9 @@ impl GitHubCloud {
             Subject::Hints(_) | Subject::Replies(_) | Subject::Split(_) => Err(Failed::NotSent(
                 "GitHub doesn't know what an AI said.".into(),
             )),
+            Subject::Numbers(_) => Err(Failed::NotSent(
+                "GitHub doesn't know how agents get on.".into(),
+            )),
             Subject::Noticed => Err(Failed::NotSent(
                 "GitHub doesn't know what agents noticed.".into(),
             )),

@@ -810,3 +810,99 @@ fn what_a_record_lacks_is_unknown() {
         whole
     );
 }
+
+fn page(records: &[WorkRecord], filter: &Filter) -> NumbersPage {
+    NumbersPage::new(records, filter, Vec::new())
+}
+
+fn in_repo(record: WorkRecord, repo: &str) -> WorkRecord {
+    WorkRecord {
+        repo: repo.into(),
+        ..record
+    }
+}
+
+#[test]
+fn a_page_has_each_repo_by_name() {
+    let records = [
+        in_repo(merged(1, 10), "shop/web"),
+        in_repo(merged(2, 10), "shop/api"),
+        in_repo(dropped(merged(3, 10)), "shop/web"),
+        // It has nothing in this period.
+        in_repo(merged(4, 90), "shop/old"),
+    ];
+    let filter = Filter {
+        period: Some(day(5)..day(20)),
+        ..Filter::default()
+    };
+
+    let page = page(&records, &filter);
+
+    assert_eq!(page.numbers, Numbers::of(&records, &filter));
+    let repos = page.by_repo.iter().map(|(repo, figures)| {
+        let figures = (figures.finished, figures.dropped);
+        (repo.as_str(), figures)
+    });
+    let repos: Vec<_> = repos.collect();
+    assert_eq!(repos, [("shop/api", (1, 0)), ("shop/web", (1, 1))]);
+}
+
+#[test]
+fn a_page_about_one_repo_has_no_list_of_repos() {
+    let records = [
+        in_repo(merged(1, 10), "shop/web"),
+        in_repo(merged(2, 10), "shop/api"),
+    ];
+    let filter = Filter {
+        repo: Some("shop/web".into()),
+        ..Filter::default()
+    };
+
+    let page = page(&records, &filter);
+
+    assert_eq!(page.numbers.all.finished, 1);
+    assert_eq!(page.by_repo, []);
+}
+
+/// The way to earlier months ends there, whatever the page is about.
+#[test]
+fn a_page_knows_the_first_time_of_all_records() {
+    let stop = |on| Stop {
+        kind: StopKind::TestsRed,
+        at: day(on),
+    };
+    let began = merged(1, 10);
+    let only_ended = WorkRecord {
+        began: None,
+        ..merged(2, 8)
+    };
+    let only_stopped = WorkRecord {
+        began: None,
+        end: None,
+        stops: vec![stop(7), stop(6)],
+        ..merged(3, 30)
+    };
+    let filter = Filter {
+        repo: Some("shop/none".into()),
+        period: Some(day(20)..day(30)),
+    };
+
+    let first = |records: &[WorkRecord]| page(records, &filter).first;
+    let nowhere = WorkRecord {
+        stops: Vec::new(),
+        ..only_stopped.clone()
+    };
+
+    assert_eq!(first(&[]), None);
+    assert_eq!(first(&[nowhere]), None);
+    assert_eq!(first(&[merged(4, 40), began.clone()]), Some(day(9)));
+    assert_eq!(first(&[began.clone(), only_ended.clone()]), Some(day(8)));
+    assert_eq!(first(&[began, only_ended, only_stopped]), Some(day(6)));
+}
+
+#[test]
+fn a_page_tells_what_could_not_be_read() {
+    let problems = vec!["One is damaged.".to_owned()];
+    let page = NumbersPage::new(&[], &Filter::default(), problems.clone());
+    assert_eq!(page.problems, problems);
+}

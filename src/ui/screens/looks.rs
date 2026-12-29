@@ -8,6 +8,7 @@ use ratatui::style::Style;
 
 use super::words::{LOADING, age};
 use crate::domain::noticed::NoticedPage;
+use crate::domain::numbers::NumbersPage;
 use crate::domain::proof::{ProofFile, ProofPage};
 use crate::domain::put_aside::{AsideId, AsideList, OnlyAside};
 use crate::domain::repo_check::RepoPage;
@@ -360,6 +361,13 @@ impl Looks {
     pub fn noticed(&self) -> Option<&NoticedPage> {
         match self.content(&Subject::Noticed)? {
             Content::Noticed(page) => Some(page),
+            _ => None,
+        }
+    }
+
+    pub fn numbers(&self, at: &Subject) -> Option<&NumbersPage> {
+        match self.content(at)? {
+            Content::Numbers(page) => Some(page),
             _ => None,
         }
     }

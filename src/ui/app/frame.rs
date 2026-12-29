@@ -425,6 +425,7 @@ impl App {
             ScreenId::Report
             | ScreenId::Slides
             | ScreenId::Noticed
+            | ScreenId::Numbers
             | ScreenId::PutAside
             | ScreenId::Repos => false,
             _ => true,

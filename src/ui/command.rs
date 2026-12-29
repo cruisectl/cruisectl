@@ -21,6 +21,8 @@ pub enum ScreenId {
     Slides,
     /// What agents noticed outside of their stories.
     Noticed,
+    /// How well agents get on by themselves.
+    Numbers,
     /// Work folders and commits of agents that were put aside.
     PutAside,
     /// What each repo lacks before agents work in it.
@@ -304,6 +306,7 @@ pub(super) const COMMANDS: &[Command] = &[
     command(Cmd::Show(ScreenId::Agents), &["agents"], "Open the agents and shells"),
     command(Cmd::Show(ScreenId::Queue), &["queue"], "Open the works of agents"),
     command(Cmd::Show(ScreenId::Noticed), &["noticed"], "Open what agents noticed"),
+    command(Cmd::Show(ScreenId::Numbers), &["numbers"], "See how well agents get on"),
     command(Cmd::Show(ScreenId::PutAside), &["saved"], "Open the saved work"),
     command(Cmd::Why, &["why"], "See what holds a story up"),
     command(Cmd::Show(ScreenId::Repos), &["repos"], "What repos lack for agents"),
@@ -488,6 +491,7 @@ mod tests {
             (":agents", Cmd::Show(ScreenId::Agents)),
             (":queue", Cmd::Show(ScreenId::Queue)),
             (":noticed", Cmd::Show(ScreenId::Noticed)),
+            (":numbers", Cmd::Show(ScreenId::Numbers)),
             (":saved", Cmd::Show(ScreenId::PutAside)),
             (":log", Cmd::Show(ScreenId::Log)),
             (":repos", Cmd::Show(ScreenId::Repos)),
@@ -702,6 +706,7 @@ mod tests {
                 "mute",
                 "new",
                 "noticed",
+                "numbers",
                 "pipelines",
                 "pr",
                 "q",

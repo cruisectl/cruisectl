@@ -328,6 +328,7 @@ impl App {
                 self.open_report().is_some_and(ReportScreen::has_later)
             }
             Cmd::PreviousTab if self.is_on(ScreenId::Report) => is_offered(Cmd::NextTab),
+            Cmd::NextTab | Cmd::PreviousTab if self.has_months() => true,
             Cmd::Unsent
             | Cmd::NextNeed
             | Cmd::Mute
@@ -386,6 +387,7 @@ impl App {
         if let Some(why) = why
             .or_else(|| self.not_in_noticed(cmd))
             .or_else(|| self.not_in_put_aside(cmd))
+            .or_else(|| self.not_in_numbers(cmd))
         {
             return why;
         }
