@@ -202,7 +202,7 @@ impl App {
             }
             Drag::Moving(_, pull) => *pull = pull.to(place),
         }
-        self.last_click = self.last_click.take().filter(|_| !self.is_dragging());
+        self.last_click = self.last_click.take().filter(|_| !self.panes.is_dragging());
         Some(Vec::new())
     }
 
@@ -236,14 +236,6 @@ impl App {
             Load::Session(id) => tabs.drop_new(self.shows_of(id), onto, zone),
         };
         Some((tabs, onto, zone))
-    }
-
-    /// Whether something is on its way, apart from a border.
-    pub(super) fn is_dragging(&self) -> bool {
-        matches!(
-            self.panes.drag,
-            Some(Drag::Moving(_, Pull { at: Some(_), .. }))
-        )
     }
 
     /// Where the pointer would drop what it holds.
@@ -315,7 +307,7 @@ impl App {
     pub(super) fn can_cancel_drag(&self) -> bool {
         match &self.panes.drag {
             Some(Drag::Border(_, before)) => **before != self.panes.tabs,
-            _ => self.is_dragging() || self.is_dragging_story(),
+            _ => self.panes.is_dragging() || self.is_dragging_story(),
         }
     }
 
@@ -344,6 +336,11 @@ impl App {
 }
 
 impl Panes {
+    /// Whether something is on its way, apart from a border.
+    pub(super) fn is_dragging(&self) -> bool {
+        matches!(self.drag, Some(Drag::Moving(_, Pull { at: Some(_), .. })))
+    }
+
     /// `None` between the panes and outside.
     fn pane_at(&self, place: Position) -> Option<PaneId> {
         let layout = self.layout();
