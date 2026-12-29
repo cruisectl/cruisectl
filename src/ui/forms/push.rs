@@ -8,7 +8,7 @@ use ratatui::text::Line;
 use uuid::Uuid;
 
 use super::reader::{Reader, is_plain};
-use super::settle::words::{Text, of_change, ours, quoted};
+use super::settle::{Text, of_change, ours, quoted};
 use super::start::page::{LEAST_INSIDE, Page, hint};
 use super::text::draw_text;
 use super::{Form, FormStep};

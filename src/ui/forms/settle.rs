@@ -5,7 +5,7 @@
 //! the other.
 
 mod losses;
-pub(super) mod words;
+mod words;
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use jiff::Timestamp;
@@ -14,9 +14,8 @@ use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::text::Line;
 
 use self::losses::{is_whole, of_loss};
-use self::words::{
-    Agents, Text, is_answered, last_words, of_change, of_note, of_point, of_wrong_words,
-};
+use self::words::{Agents, is_answered, last_words, of_note, of_point, of_wrong_words};
+pub(super) use self::words::{Text, of_change, ours, quoted};
 use super::reader::{Reader, is_plain};
 use super::start::page::{LEAST_INSIDE, Page, hint};
 use super::text::draw_text;

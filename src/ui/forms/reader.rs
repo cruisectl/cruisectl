@@ -5,7 +5,7 @@ use std::cell::Cell;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::Rect;
 
-use super::settle::words::Text;
+use super::settle::Text;
 use super::start::page::hint;
 use crate::ui::app::hints::Hint;
 
