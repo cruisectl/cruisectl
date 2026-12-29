@@ -16,8 +16,8 @@ const SECOND: &str = "qwen3.5:9b";
 fn changed(change: impl Fn(&mut SuitedModels)) -> Ui {
     let mut ui = open(":models", real_snapshot());
     ui.read_changed(|content| {
-        if let Content::LocalModels(models) = content {
-            change(models);
+        if let Content::LocalModels(page) = content {
+            change(&mut page.found);
         }
     });
     ui

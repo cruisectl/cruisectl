@@ -1,6 +1,6 @@
 //! What a repo needs before an agent or the tests, with real commands in the sandbox.
 
-use super::super::live::{AgreedSetup, LiveFolders, Next, NotReady, given_in};
+use super::super::live::{AgreedSetup, LiveFolders, LiveStart, Next, NotReady, given_in};
 use super::super::prepare::{give, place as place_for, setup_of};
 use super::*;
 use crate::config::Prepare;
@@ -922,7 +922,37 @@ async fn a_setup_that_nobody_could_follow_counts_as_cut_off() {
     let ran = site.folders.run_begun(both, command, &place, stop).await;
     assert!(ran.expect_err("it can't start").again);
 
+    // Nobody has looked yet what it has left.
+    let folder = folder.path().to_owned();
+    stays_although_main_moves_on(&site, &folder).await;
+
     site.write("total.rs", "of what still runs\n").await;
     let failure = prepare(&site).await.expect_err("a question");
     assert!(failure.why.contains("total.rs"), "{failure:?}");
+}
+
+async fn stays_although_main_moves_on(site: &Site, folder: &Path) {
+    let had = site.world.commit_of(folder, "HEAD");
+    let main = site.main_moves("other.rs", "other\n");
+    let start = LiveStart::New { fresh: None };
+    let opened = LiveFolders::open(&site.folders, &place(), &start).await;
+    let opened = opened.expect("opens");
+    assert_ne!(opened.commit, main);
+    assert_eq!(site.world.commit_of(folder, "HEAD"), had);
+}
+
+/// The answer never got to them, for example because the engine ended.
+#[tokio::test]
+async fn a_folder_with_lost_changes_that_the_user_has_not_heard_of_does_not_begin_again() {
+    let more = "setup = \"git checkout --quiet HEAD -- total.rs; exit 1\"";
+    let Some(site) = site(more).await else {
+        return;
+    };
+    site.write("total.rs", "of the user\n").await;
+    let lost = ready(&site).await.lost;
+    assert!(lost.is_some());
+
+    stays_although_main_moves_on(&site, &site.folder().await).await;
+
+    assert_eq!(ready(&site).await.lost, lost);
 }

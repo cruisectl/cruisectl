@@ -274,9 +274,10 @@ async fn the_demo_has_a_repo_with_a_failed_run_and_one_that_nobody_has_prepared(
 #[tokio::test]
 async fn the_demo_has_models_for_a_computer_that_it_makes_up() {
     let ports = ports(now());
-    let Content::LocalModels(found) = look(&ports, &Subject::LocalModels).await else {
+    let Content::LocalModels(page) = look(&ports, &Subject::LocalModels).await else {
         panic!("other content");
     };
+    let found = page.found;
     assert!(found.computer.card.is_some());
     let has = |is_it: fn(&SuitedModel) -> bool| found.models.iter().any(is_it);
     assert!(has(|model| model.is_small));

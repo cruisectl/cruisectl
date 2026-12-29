@@ -1,0 +1,28 @@
+---
+source: tests/ui/models.rs
+expression: ui.text()
+---
+ My work 6  Board  Backlog  Pipelines  Agents 2  Log [Models]       4 days left
+────────────────────────────────────────────────────────────────────────────────
+ llmfit sees 32 GB of memory and a graphics card with 10 GB: NVIDIA GeForce RTX
+ 3080
+
+ Models  4
+ ❯ gpt-oss:20b           13.8 GB  graphics card and memory  21 tokens/s
+   qwen3.5:9b             6.6 GB  graphics card             27 tokens/s  small
+   qwen3.5:4b             3.3 GB  graphics card             48 tokens/s  small
+   devstral-small-2:24b  15.2 GB  graphics card and memory   5 tokens/s  slow
+
+
+
+
+
+
+
+
+
+ The speeds are estimates, based on llmfit, and can be much lower.
+ To download one for agents, run in a terminal: cruisectl models
+
+
+ y Copy the line for the settings   / Filter   Space Menu   ? Keys

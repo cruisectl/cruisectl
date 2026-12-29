@@ -55,8 +55,8 @@ impl Engine {
             }
             // So does the demo here.
             Subject::LocalModels if !self.has_made_up_repos() => {
-                let models = self.local_models().await?;
-                return Ok(Box::new(Content::LocalModels(Box::new(models))));
+                let page = self.models_page().await?;
+                return Ok(Box::new(Content::LocalModels(Box::new(page))));
             }
             Subject::PutAside => {
                 let list = self.put_aside().await?;

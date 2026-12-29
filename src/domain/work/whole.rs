@@ -92,6 +92,7 @@ fn texts(need: &Need) -> Vec<String> {
         | Need::Login(text)
         | Need::ReviewerLogin(text)
         | Need::GaveUp(text)
+        | Need::NoTidyUp(text)
         | Need::NotChecked(text)
         | Need::CheckNeedsYou(text)
         | Need::CheckElsewhere { name: text, .. } => vec![text.clone()],

@@ -7,7 +7,7 @@ use jiff::{SignedDuration, Timestamp};
 use ratatui::style::Style;
 
 use super::words::{LOADING, age};
-use crate::domain::local_models::SuitedModels;
+use crate::domain::local_models::ModelsPage;
 use crate::domain::noticed::NoticedPage;
 use crate::domain::proof::{ProofFile, ProofPage};
 use crate::domain::put_aside::{AsideId, AsideList, OnlyAside};
@@ -393,9 +393,9 @@ impl Looks {
         }
     }
 
-    pub fn local_models(&self) -> Option<&SuitedModels> {
+    pub fn local_models(&self) -> Option<&ModelsPage> {
         match self.content(&Subject::LocalModels)? {
-            Content::LocalModels(models) => Some(models),
+            Content::LocalModels(page) => Some(page),
             _ => None,
         }
     }

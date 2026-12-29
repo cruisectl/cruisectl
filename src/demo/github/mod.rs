@@ -172,7 +172,7 @@ pub(super) fn look(at: &Subject, site: &Site) -> Result<Content, PortError> {
             let page = readiness::page_of(repo, site.now);
             page.map(|page| Content::Repo(Box::new(page)))
         }
-        Subject::LocalModels => Some(Content::LocalModels(Box::new(models::suited()))),
+        Subject::LocalModels => Some(Content::LocalModels(Box::new(models::page()))),
         Subject::Repos => Some(Content::Repos([REPO, SHOP].map(String::from).into())),
     };
     content.ok_or_else(|| PortError::Refused("The demo doesn't have this.".into()))

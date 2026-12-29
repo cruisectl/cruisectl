@@ -1,7 +1,8 @@
 //! Models that suit a computer, with every variant.
 
 use crate::domain::local_models::{
-    CardMemory, ModelList, ModelPlace, SeenCard, SeenComputer, SuitedModel, SuitedModels,
+    CardMemory, ModelList, ModelPlace, ModelsPage, SeenCard, SeenComputer, SuitedModel,
+    SuitedModels,
 };
 
 /// Fails to compile when a variant is added. Then add it below.
@@ -45,5 +46,12 @@ pub fn suited_models() -> [SuitedModels; 5] {
         models: models.to_vec(),
         unknown: vec!["new:1b".into()],
         list,
+    })
+}
+
+pub fn models_pages() -> [ModelsPage; 5] {
+    suited_models().map(|found| ModelsPage {
+        found,
+        command: "cruisectl models --profile work".into(),
     })
 }

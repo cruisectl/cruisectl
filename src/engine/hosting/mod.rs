@@ -29,11 +29,11 @@ use self::checks::RepoChecks;
 pub(super) use self::folders::{AsideFolders, HalfMerges};
 use self::live::{Live, SaveSetup};
 pub use self::logins::AgentLogins;
-use self::models::FindsModels;
+use self::models::LocalModels;
 pub(super) use self::real::settings_in;
 pub(super) use self::requests::folders_of;
 #[cfg(test)]
-pub(super) use self::requests::model_of;
+pub(crate) use self::requests::model_of;
 pub use self::settings::ReadSettings;
 pub(super) use self::settings::Reader;
 use self::shown::view;
@@ -66,7 +66,7 @@ pub struct Host {
     /// Looks what repos lack. Without it, nobody can ask for that.
     checks: Option<RepoChecks>,
     /// Finds local models that suit this computer. Without it, nobody can ask for them.
-    models: Option<Arc<dyn FindsModels>>,
+    models: Option<LocalModels>,
     /// Writes into the settings what the user says yes to. Without it, that isn't possible.
     save_setup: Option<SaveSetup>,
     /// What was put aside. Without it, nothing ever is.

@@ -50,7 +50,8 @@ fn looks() -> Looks {
     let slides = Content::Slides(Box::new(material()));
     let noticed = Content::Noticed(Box::new(several()));
     let mut models = look_in_demo(&Subject::LocalModels).expect("models of the demo");
-    if let Content::LocalModels(found) = &mut models {
+    if let Content::LocalModels(page) = &mut models {
+        let found = &mut page.found;
         let others = (1..9).map(|number| SuitedModel {
             name: format!("tool-{number}:20b"),
             ..found.models[0].clone()

@@ -11167,6 +11167,49 @@
             "trouble": null,
             "wait": null,
             "wrong_words": []
+          },
+          {
+            "account": null,
+            "agent": null,
+            "branch": "feat/pay-1",
+            "conflict": [],
+            "copilot": {
+              "can_ask": true,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "LeftOut": "It never came."
+              }
+            },
+            "has_begun": true,
+            "hold": {
+              "Needs": {
+                "NoTidyUp": "a dependency is changed: Cargo.toml"
+              }
+            },
+            "id": "00000000-0000-0000-0000-000000000030",
+            "last_run": null,
+            "left": null,
+            "me": null,
+            "phase": "Checking",
+            "place": null,
+            "pr": null,
+            "puts_back": false,
+            "repo": "shop/pay",
+            "round": 2,
+            "since": "1970-01-01T00:00:01Z",
+            "spent": {
+              "is_price_complete": true,
+              "micro_dollars": null,
+              "seconds": 0,
+              "tokens": null,
+              "turns": null
+            },
+            "step": null,
+            "story": "PAY-1",
+            "trouble": null,
+            "wait": null,
+            "wrong_words": []
           }
         ]
       }
@@ -17758,43 +17801,46 @@
           "answer": {
             "Ok": {
               "LocalModels": {
-                "computer": {
-                  "card": {
-                    "count": 1,
-                    "memory": {
-                      "Own": 10.5
+                "command": "cruisectl models --profile work",
+                "found": {
+                  "computer": {
+                    "card": {
+                      "count": 1,
+                      "memory": {
+                        "Own": 10.5
+                      },
+                      "name": "A card"
                     },
-                    "name": "A card"
+                    "memory": 31.5
                   },
-                  "memory": 31.5
-                },
-                "list": "Newest",
-                "models": [
-                  {
-                    "download": 13793441427,
-                    "is_small": false,
-                    "name": "gpt-oss:20b",
-                    "place": "Card",
-                    "speed": 28.5
-                  },
-                  {
-                    "download": 13793441427,
-                    "is_small": false,
-                    "name": "gpt-oss:20b",
-                    "place": "Both",
-                    "speed": 28.5
-                  },
-                  {
-                    "download": 13793441427,
-                    "is_small": false,
-                    "name": "gpt-oss:20b",
-                    "place": "Memory",
-                    "speed": 28.5
-                  }
-                ],
-                "unknown": [
-                  "new:1b"
-                ]
+                  "list": "Newest",
+                  "models": [
+                    {
+                      "download": 13793441427,
+                      "is_small": false,
+                      "name": "gpt-oss:20b",
+                      "place": "Card",
+                      "speed": 28.5
+                    },
+                    {
+                      "download": 13793441427,
+                      "is_small": false,
+                      "name": "gpt-oss:20b",
+                      "place": "Both",
+                      "speed": 28.5
+                    },
+                    {
+                      "download": 13793441427,
+                      "is_small": false,
+                      "name": "gpt-oss:20b",
+                      "place": "Memory",
+                      "speed": 28.5
+                    }
+                  ],
+                  "unknown": [
+                    "new:1b"
+                  ]
+                }
               }
             }
           },
@@ -17812,41 +17858,44 @@
           "answer": {
             "Ok": {
               "LocalModels": {
-                "computer": {
-                  "card": {
-                    "count": 1,
-                    "memory": "Shared",
-                    "name": "A card"
+                "command": "cruisectl models --profile work",
+                "found": {
+                  "computer": {
+                    "card": {
+                      "count": 1,
+                      "memory": "Shared",
+                      "name": "A card"
+                    },
+                    "memory": 31.5
                   },
-                  "memory": 31.5
-                },
-                "list": "NotLoaded",
-                "models": [
-                  {
-                    "download": 13793441427,
-                    "is_small": false,
-                    "name": "gpt-oss:20b",
-                    "place": "Card",
-                    "speed": 28.5
-                  },
-                  {
-                    "download": 13793441427,
-                    "is_small": false,
-                    "name": "gpt-oss:20b",
-                    "place": "Both",
-                    "speed": 28.5
-                  },
-                  {
-                    "download": 13793441427,
-                    "is_small": false,
-                    "name": "gpt-oss:20b",
-                    "place": "Memory",
-                    "speed": 28.5
-                  }
-                ],
-                "unknown": [
-                  "new:1b"
-                ]
+                  "list": "NotLoaded",
+                  "models": [
+                    {
+                      "download": 13793441427,
+                      "is_small": false,
+                      "name": "gpt-oss:20b",
+                      "place": "Card",
+                      "speed": 28.5
+                    },
+                    {
+                      "download": 13793441427,
+                      "is_small": false,
+                      "name": "gpt-oss:20b",
+                      "place": "Both",
+                      "speed": 28.5
+                    },
+                    {
+                      "download": 13793441427,
+                      "is_small": false,
+                      "name": "gpt-oss:20b",
+                      "place": "Memory",
+                      "speed": 28.5
+                    }
+                  ],
+                  "unknown": [
+                    "new:1b"
+                  ]
+                }
               }
             }
           },
@@ -17864,41 +17913,44 @@
           "answer": {
             "Ok": {
               "LocalModels": {
-                "computer": {
-                  "card": {
-                    "count": 1,
-                    "memory": "Unused",
-                    "name": "A card"
+                "command": "cruisectl models --profile work",
+                "found": {
+                  "computer": {
+                    "card": {
+                      "count": 1,
+                      "memory": "Unused",
+                      "name": "A card"
+                    },
+                    "memory": 31.5
                   },
-                  "memory": 31.5
-                },
-                "list": "NotUnderstood",
-                "models": [
-                  {
-                    "download": 13793441427,
-                    "is_small": false,
-                    "name": "gpt-oss:20b",
-                    "place": "Card",
-                    "speed": 28.5
-                  },
-                  {
-                    "download": 13793441427,
-                    "is_small": false,
-                    "name": "gpt-oss:20b",
-                    "place": "Both",
-                    "speed": 28.5
-                  },
-                  {
-                    "download": 13793441427,
-                    "is_small": false,
-                    "name": "gpt-oss:20b",
-                    "place": "Memory",
-                    "speed": 28.5
-                  }
-                ],
-                "unknown": [
-                  "new:1b"
-                ]
+                  "list": "NotUnderstood",
+                  "models": [
+                    {
+                      "download": 13793441427,
+                      "is_small": false,
+                      "name": "gpt-oss:20b",
+                      "place": "Card",
+                      "speed": 28.5
+                    },
+                    {
+                      "download": 13793441427,
+                      "is_small": false,
+                      "name": "gpt-oss:20b",
+                      "place": "Both",
+                      "speed": 28.5
+                    },
+                    {
+                      "download": 13793441427,
+                      "is_small": false,
+                      "name": "gpt-oss:20b",
+                      "place": "Memory",
+                      "speed": 28.5
+                    }
+                  ],
+                  "unknown": [
+                    "new:1b"
+                  ]
+                }
               }
             }
           },
@@ -17916,41 +17968,44 @@
           "answer": {
             "Ok": {
               "LocalModels": {
-                "computer": {
-                  "card": {
-                    "count": 1,
-                    "memory": "Unknown",
-                    "name": "A card"
+                "command": "cruisectl models --profile work",
+                "found": {
+                  "computer": {
+                    "card": {
+                      "count": 1,
+                      "memory": "Unknown",
+                      "name": "A card"
+                    },
+                    "memory": 31.5
                   },
-                  "memory": 31.5
-                },
-                "list": "Newest",
-                "models": [
-                  {
-                    "download": 13793441427,
-                    "is_small": false,
-                    "name": "gpt-oss:20b",
-                    "place": "Card",
-                    "speed": 28.5
-                  },
-                  {
-                    "download": 13793441427,
-                    "is_small": false,
-                    "name": "gpt-oss:20b",
-                    "place": "Both",
-                    "speed": 28.5
-                  },
-                  {
-                    "download": 13793441427,
-                    "is_small": false,
-                    "name": "gpt-oss:20b",
-                    "place": "Memory",
-                    "speed": 28.5
-                  }
-                ],
-                "unknown": [
-                  "new:1b"
-                ]
+                  "list": "Newest",
+                  "models": [
+                    {
+                      "download": 13793441427,
+                      "is_small": false,
+                      "name": "gpt-oss:20b",
+                      "place": "Card",
+                      "speed": 28.5
+                    },
+                    {
+                      "download": 13793441427,
+                      "is_small": false,
+                      "name": "gpt-oss:20b",
+                      "place": "Both",
+                      "speed": 28.5
+                    },
+                    {
+                      "download": 13793441427,
+                      "is_small": false,
+                      "name": "gpt-oss:20b",
+                      "place": "Memory",
+                      "speed": 28.5
+                    }
+                  ],
+                  "unknown": [
+                    "new:1b"
+                  ]
+                }
               }
             }
           },
@@ -17968,37 +18023,40 @@
           "answer": {
             "Ok": {
               "LocalModels": {
-                "computer": {
-                  "card": null,
-                  "memory": 31.5
-                },
-                "list": "Newest",
-                "models": [
-                  {
-                    "download": 13793441427,
-                    "is_small": false,
-                    "name": "gpt-oss:20b",
-                    "place": "Card",
-                    "speed": 28.5
+                "command": "cruisectl models --profile work",
+                "found": {
+                  "computer": {
+                    "card": null,
+                    "memory": 31.5
                   },
-                  {
-                    "download": 13793441427,
-                    "is_small": false,
-                    "name": "gpt-oss:20b",
-                    "place": "Both",
-                    "speed": 28.5
-                  },
-                  {
-                    "download": 13793441427,
-                    "is_small": false,
-                    "name": "gpt-oss:20b",
-                    "place": "Memory",
-                    "speed": 28.5
-                  }
-                ],
-                "unknown": [
-                  "new:1b"
-                ]
+                  "list": "Newest",
+                  "models": [
+                    {
+                      "download": 13793441427,
+                      "is_small": false,
+                      "name": "gpt-oss:20b",
+                      "place": "Card",
+                      "speed": 28.5
+                    },
+                    {
+                      "download": 13793441427,
+                      "is_small": false,
+                      "name": "gpt-oss:20b",
+                      "place": "Both",
+                      "speed": 28.5
+                    },
+                    {
+                      "download": 13793441427,
+                      "is_small": false,
+                      "name": "gpt-oss:20b",
+                      "place": "Memory",
+                      "speed": 28.5
+                    }
+                  ],
+                  "unknown": [
+                    "new:1b"
+                  ]
+                }
               }
             }
           },
@@ -20145,7 +20203,8 @@
                     ],
                     "minutes": 15,
                     "setup": "npm ci"
-                  }
+                  },
+                  "since_main": "The branch lacks 2 newer commits of main."
                 },
                 {
                   "agents": [
@@ -20179,7 +20238,8 @@
                     ],
                     "minutes": 15,
                     "setup": "npm ci"
-                  }
+                  },
+                  "since_main": "The branch lacks 2 newer commits of main."
                 },
                 {
                   "agents": [],
@@ -20206,7 +20266,8 @@
                     ],
                     "minutes": 15,
                     "setup": "npm ci"
-                  }
+                  },
+                  "since_main": "The branch lacks 2 newer commits of main."
                 }
               ],
               "story": "PAY-1",
@@ -20304,7 +20365,8 @@
                     ],
                     "minutes": 15,
                     "setup": "npm ci"
-                  }
+                  },
+                  "since_main": "The branch lacks 2 newer commits of main."
                 },
                 {
                   "agents": [
@@ -20338,7 +20400,8 @@
                     ],
                     "minutes": 15,
                     "setup": "npm ci"
-                  }
+                  },
+                  "since_main": "The branch lacks 2 newer commits of main."
                 },
                 {
                   "agents": [],
@@ -20365,7 +20428,8 @@
                     ],
                     "minutes": 15,
                     "setup": "npm ci"
-                  }
+                  },
+                  "since_main": "The branch lacks 2 newer commits of main."
                 }
               ],
               "story": "PAY-1",

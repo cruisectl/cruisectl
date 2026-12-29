@@ -19,7 +19,7 @@ use super::repo::Commit;
 use super::rules::ignored_in;
 use super::since::Since;
 use super::stand_in::StandIn;
-use super::state::{check_idle, leads_to, on_branch, own_tip};
+use super::state::{leads_to, own_tip};
 use super::switch::switch;
 use super::tree::{Files, Purpose, Tree, sorted, tip_of, tree_of};
 use super::work_folder::{WorkFolder, WorkFolders};
@@ -53,53 +53,7 @@ pub struct Undone {
     pub rescued: Vec<PathBuf>,
 }
 
-/// What [`WorkFolders::keep_open_changes`] has kept.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct KeptChanges {
-    /// `None` if there was nothing to keep.
-    pub commit: Option<Commit>,
-    /// Files that are not in it: those that look like a key, those that Git
-    /// can't have, submodules with something in them, and other repos.
-    pub left_out: Vec<PathBuf>,
-    /// Files that the user told Git not to look at. They aren't in it either.
-    pub hidden: Vec<PathBuf>,
-    /// Files that Git takes as unchanged, although it has them in another form,
-    /// for example with other ends of lines. What is in the folder is nowhere
-    /// else byte for byte.
-    pub converted: Vec<PathBuf>,
-}
-
 impl WorkFolders {
-    /// Keeps everything that isn't committed in a commit that no branch has,
-    /// and changes neither files nor the index. `None` if there is nothing.
-    /// Files that Git ignores and those that look like a key are not in it.
-    ///
-    /// It reads every file that Git knows: with 50,000 files about 3 s, and 8 s
-    /// if all of them have other ends of lines than in Git.
-    ///
-    /// The commit stays until the work folder is removed, and the user is asked
-    /// before that. A second parent has what was staged, if that is different.
-    pub async fn keep_open_changes(&self, folder: &WorkFolder) -> Result<KeptChanges, GitError> {
-        let _lock = self.enter(folder).await?;
-        check_idle(&folder.data()).await?;
-        let own = StandIn::of_folder(&self.store, &folder.path).await?;
-        if !on_branch(&own, &folder.branch).await? {
-            return Err(GitError::OtherHead);
-        }
-        let tip = tip_of(&own, folder).await?;
-        let half = self.read_half(&own, folder).await?;
-        let files = self.files_now(&own, folder, half.as_ref(), &Purpose::KeepOpen);
-        let files = files.await?;
-        let known = [tree_of(&own, &tip).await?];
-        let commit = keep(&own, folder, &tip, &files, Some(&known)).await?;
-        Ok(KeptChanges {
-            commit,
-            left_out: not_kept(files.left_out, files.submodules),
-            hidden: files.hidden,
-            converted: files.converted,
-        })
-    }
-
     /// Puts all files and the branch back to where they were before a merge of
     /// main that isn't done, or that someone else has ended and nobody has
     /// looked at ([`HalfMerge::is_over`]). `None` if there is no such merge, and
@@ -149,7 +103,7 @@ impl WorkFolders {
             kept: half.kept,
             commits,
             is_agent_aside,
-            left_out: not_kept(left_out, written.stay),
+            left_out: sorted([left_out, written.stay].concat()),
             taken_back: half.taken_back,
             rescued: sorted([early, written.rescued].concat()),
         }))
@@ -211,10 +165,6 @@ async fn from_branch(
     }
     half.taken_back.extend(keep_ours(own, &half, tip).await?);
     Ok((HalfMerge { ours, ..half }, since.commits()))
-}
-
-fn not_kept(files: Vec<PathBuf>, submodules: Vec<PathBuf>) -> Vec<PathBuf> {
-    sorted([files, submodules].concat())
 }
 
 /// Keeps the files of a half merge, unless Git has all of them already. Returns all

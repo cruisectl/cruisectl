@@ -31,36 +31,64 @@ pub(in crate::commands) struct RepoToAllow {
     /// `owner/name`
     pub github: String,
     /// Also those that are missing right now.
-    pub folders: Vec<PathBuf>,
-    /// Those that at least one of the folders names.
+    pub folders: Vec<FolderToAllow>,
+    /// The program that reviews what agents built, if the settings name one.
+    pub reviewer: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::commands) struct FolderToAllow {
+    pub path: PathBuf,
     pub agents: Vec<AgentEntry>,
+}
+
+impl RepoToAllow {
+    /// Whether at least one of the folders names an agent.
+    pub fn has_agent(&self) -> bool {
+        self.folders.iter().any(|folder| !folder.agents.is_empty())
+    }
+
+    /// Its folders as the user reads them.
+    pub fn places(&self, home: Option<&Path>) -> String {
+        let folders = self.folders.iter();
+        let folders = folders.map(|folder| shorten(&folder.path, home));
+        folders.collect::<Vec<_>>().join(", ")
+    }
+
+    /// The same as the settings do it with a yes: a folder that allows it already stays.
+    pub fn allow(&mut self, agent: &AgentEntry) {
+        for folder in &mut self.folders {
+            if !folder.agents.iter().any(|one| one.allows(agent)) {
+                folder.agents.push(agent.clone());
+            }
+        }
+    }
 }
 
 pub(in crate::commands) fn repos_of(config: &Config, home: Option<&Path>) -> Vec<RepoToAllow> {
     let config = with_names(config.clone());
     let there = config.repos.into_iter();
-    let there = there.filter_map(|repo| Some((repo.github?, repo.path, repo.agents)));
+    let there = there.filter_map(|repo| {
+        let (path, agents) = (repo.path, repo.agents);
+        Some((repo.github?, FolderToAllow { path, agents }, repo.reviewer))
+    });
     let missing = config.missing_repos.into_iter().map(|repo| {
-        let folder = expand_home(&repo.folder, home);
-        (repo.github, folder, repo.agents)
+        let path = expand_home(&repo.folder, home);
+        let agents = repo.agents;
+        (repo.github, FolderToAllow { path, agents }, None)
     });
     let mut repos: Vec<RepoToAllow> = Vec::new();
-    let all = there.chain(missing);
-    for (github, folder, agents) in all {
+    for (github, folder, reviewer) in there.chain(missing) {
         let is_same = |repo: &&mut RepoToAllow| repo.github.eq_ignore_ascii_case(&github);
-        let Some(known) = repos.iter_mut().find(is_same) else {
+        if let Some(known) = repos.iter_mut().find(is_same) {
+            known.folders.push(folder);
+            known.reviewer = known.reviewer.take().or(reviewer);
+        } else {
             repos.push(RepoToAllow {
                 github,
                 folders: vec![folder],
-                agents,
+                reviewer,
             });
-            continue;
-        };
-        known.folders.push(folder);
-        for agent in agents {
-            if !known.agents.contains(&agent) {
-                known.agents.push(agent);
-            }
         }
     }
     repos
@@ -77,7 +105,7 @@ pub(super) fn set_up(context: &mut Context, reached: &Reached) -> Result<(), Str
         end(context, SetupStep::Agents, StepEnd::needs("a repo"));
         return Ok(());
     }
-    repos.retain(|repo| repo.agents.is_empty());
+    repos.retain(|repo| !repo.has_agent());
     if repos.is_empty() {
         let end_of_it = StepEnd::Done("every repo has one already".into());
         end(context, SetupStep::Agents, end_of_it);
@@ -101,7 +129,7 @@ pub(super) fn set_up(context: &mut Context, reached: &Reached) -> Result<(), Str
             allow(context, program, &mut repos[at])?;
         }
     }
-    let allowed = repos.iter().filter(|repo| !repo.agents.is_empty()).count();
+    let allowed = repos.iter().filter(|repo| repo.has_agent()).count();
     let reached = if allowed == 0 {
         let flags = &context.flags;
         let next = format!("No agent was allowed. To choose again, run: cruisectl setup{flags}");
@@ -153,13 +181,10 @@ fn ask(
     repos: &[RepoToAllow],
 ) -> Result<Vec<usize>, SetupError> {
     let home = context.home;
-    let option = |repo: &RepoToAllow| {
-        let folders = repo.folders.iter().map(|folder| shorten(folder, home));
-        TickOption {
-            text: repo.github.clone(),
-            note: folders.collect::<Vec<_>>().join(", "),
-            is_ticked: false,
-        }
+    let option = |repo: &RepoToAllow| TickOption {
+        text: repo.github.clone(),
+        note: repo.places(home),
+        is_ticked: false,
     };
     let options: Vec<_> = repos.iter().map(option).collect();
     // In a small window the meaning gives way, but not what the user says yes to.
@@ -193,22 +218,27 @@ pub(super) fn allow(
         name: program.command().into(),
         model: None,
     };
-    allow_entry(context, agent, program.name(), "setup", repo)
+    allow_entry(context, &agent, program.name(), "setup", repo)
 }
 
 /// `name` is what the user calls this agent, and `command` leads to this question again.
 pub(in crate::commands) fn allow_entry(
     context: &mut Context,
-    agent: AgentEntry,
+    agent: &AgentEntry,
     name: &str,
     command: &str,
     repo: &mut RepoToAllow,
 ) -> Result<(), String> {
     let (file, home) = (&context.paths.config_file, context.home);
     let is_still = |config: &Config| repos_of(config, home).contains(repo);
-    let said = match allow_agent(file, home, &repo.folders, &agent, is_still) {
+    let folders: Vec<_> = repo
+        .folders
+        .iter()
+        .map(|folder| folder.path.clone())
+        .collect();
+    let said = match allow_agent(file, home, &folders, agent, is_still) {
         Ok(Allowed::Now | Allowed::Before) => {
-            repo.agents.push(agent);
+            repo.allow(agent);
             format!("{name} may work on {}.", repo.github)
         }
         Ok(Allowed::Gone | Allowed::Changed) => format!(

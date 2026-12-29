@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use super::Host;
 use crate::ai::{Environment, LlmfitError, suited_models};
-use crate::domain::local_models::{ANY_MODEL, SuitedModels};
+use crate::domain::local_models::{ANY_MODEL, ModelsPage, SuitedModels};
 use crate::engine::Engine;
 
 const NOT_HERE: &str = "cruisectl can't look for models here.";
@@ -24,11 +24,17 @@ impl FindsModels for WithLlmfit {
     }
 }
 
+pub(super) struct LocalModels {
+    finds: Arc<dyn FindsModels>,
+    /// The profile as an option for commands, or empty.
+    flags: String,
+}
+
 impl Host {
     #[must_use]
-    pub(super) fn with_models(self, models: Arc<dyn FindsModels>) -> Self {
+    pub(super) fn with_models(self, finds: Arc<dyn FindsModels>, flags: String) -> Self {
         Self {
-            models: Some(models),
+            models: Some(LocalModels { finds, flags }),
             ..self
         }
     }
@@ -36,11 +42,13 @@ impl Host {
 
 impl Engine {
     /// Each look takes some seconds, so a window asks only once by itself.
-    pub(in crate::engine) async fn local_models(&self) -> Result<SuitedModels, String> {
+    pub(in crate::engine) async fn models_page(&self) -> Result<ModelsPage, String> {
         let host = self.host().ok_or(NOT_HERE)?;
-        let models = host.models.as_ref().ok_or(NOT_HERE)?;
-        let found = models.find().await;
-        found.map_err(|error| format!("{} {ANY_MODEL}", error.in_full()))
+        let LocalModels { finds, flags } = host.models.as_ref().ok_or(NOT_HERE)?;
+        let found = finds.find().await;
+        let found = found.map_err(|error| format!("{} {ANY_MODEL}", error.in_full()))?;
+        let command = format!("cruisectl models{flags}");
+        Ok(ModelsPage { found, command })
     }
 }
 
@@ -65,7 +73,9 @@ mod tests {
     async fn look(found: Result<SuitedModels, LlmfitError>) -> Result<Box<Content>, String> {
         let stage = Stage::without_agents().await;
         let made = Arc::new(Made(Mutex::new(Some(found))));
-        stage.engine.set_host(stage.host().with_models(made));
+        stage
+            .engine
+            .set_host(stage.host().with_models(made, " --profile work".into()));
         let content = stage.engine.look_at(Subject::LocalModels).await;
         stage.stop().await;
         content
@@ -77,7 +87,11 @@ mod tests {
 
         let content = look(Ok(models.clone())).await.expect("a list");
 
-        assert_eq!(*content, Content::LocalModels(Box::new(models)));
+        let page = ModelsPage {
+            found: models,
+            command: "cruisectl models --profile work".into(),
+        };
+        assert_eq!(*content, Content::LocalModels(Box::new(page)));
     }
 
     #[tokio::test]

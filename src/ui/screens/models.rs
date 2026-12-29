@@ -14,7 +14,7 @@ use super::table::{Column, Group, Table};
 use super::words::notice;
 use super::{Screen, View};
 use crate::domain::local_models::{
-    ANY_MODEL, ESTIMATES, NONE_SUITS, SLOW, SMALL, SuitedModel, SuitedModels,
+    ANY_MODEL, ESTIMATES, ModelsPage, NONE_SUITS, SLOW, SMALL, SuitedModel, SuitedModels,
 };
 use crate::domain::{Action, Snapshot, Subject};
 use crate::ui::Cmd;
@@ -29,7 +29,6 @@ const COLUMNS: [Column; 5] = [
     Column::Right,
     Column::Reason,
 ];
-const HOW_TO_GET: &str = "To download one for agents, run in a terminal: cruisectl models";
 const COPIED: &str = "Copied. Add it to a repo in your settings, once Ollama has the model.";
 const NOTHING_TO_COPY: &str = "There is nothing to copy here.";
 const TOO_SMALL: &str = "The window is too small for the rest.";
@@ -116,7 +115,7 @@ fn head(found: &SuitedModels, view: &View, columns: usize) -> Vec<Line<'static>>
 }
 
 /// About this model.
-fn foot(model: &SuitedModel, view: &View, columns: usize) -> Vec<Line<'static>> {
+fn foot(model: &SuitedModel, command: &str, view: &View, columns: usize) -> Vec<Line<'static>> {
     let mut lines = Vec::new();
     for (is_so, text) in [(model.is_small, SMALL), (model.is_slow(), SLOW)] {
         if is_so {
@@ -124,7 +123,8 @@ fn foot(model: &SuitedModel, view: &View, columns: usize) -> Vec<Line<'static>> 
         }
     }
     lines.extend(say(ESTIMATES, columns, view.theme.dim()));
-    lines.extend(say(HOW_TO_GET, columns, Style::new()));
+    let how = format!("To download one for agents, run in a terminal: {command}");
+    lines.extend(say(&how, columns, Style::new()));
     lines
 }
 
@@ -152,7 +152,7 @@ impl Screen for ModelsScreen {
             .looks
             .state(&Subject::LocalModels, view.now, view.theme);
         let mut above = state.map_or_else(Vec::new, |(text, style)| say(&text, columns, style));
-        let Some(found) = view.looks.local_models() else {
+        let Some(ModelsPage { found, command }) = view.looks.local_models() else {
             self.seen.borrow_mut().clear();
             return frame.render_widget(Paragraph::new(above), area);
         };
@@ -168,7 +168,10 @@ impl Screen for ModelsScreen {
         // Each with an empty row beside the list. The longest text counts, so that the list
         // doesn't jump. The one above is what can get long, and it keeps a row to say so.
         let most = area.height.saturating_sub(LEAST_ROWS);
-        let texts = found.models.iter().map(|model| foot(model, view, columns));
+        let texts = found
+            .models
+            .iter()
+            .map(|model| foot(model, command, view, columns));
         let longest = texts.map(|text| text.len()).max().unwrap_or(0);
         let bottom = (height(longest) + 1).min(most.saturating_sub(2));
         let top = (height(above.len()) + 1).min(most - bottom);
@@ -198,7 +201,7 @@ impl Screen for ModelsScreen {
         let model = current.and_then(|name| found.models.iter().find(|model| model.name == name));
         if let Some(model) = model {
             let room = below.height.saturating_sub(1);
-            let mut lines = fit(foot(model, view, columns), room, view);
+            let mut lines = fit(foot(model, command, view, columns), room, view);
             lines.insert(0, Line::default());
             frame.render_widget(Paragraph::new(lines), below);
         }

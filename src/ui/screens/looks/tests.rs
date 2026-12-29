@@ -1,6 +1,6 @@
 use super::*;
 use crate::domain::fixtures::{at, pr_id};
-use crate::domain::samples::suited_models;
+use crate::domain::samples::models_pages;
 use crate::domain::{FailedTests, Finding, RunState, Source};
 
 fn talk(number: u32) -> Subject {
@@ -380,11 +380,11 @@ fn the_names_of_comments_are_worked_out_once_for_each_talk() {
 #[test]
 fn local_models_are_looked_for_once_and_then_only_on_wish() {
     let at_models = [Subject::LocalModels];
-    let [models, ..] = suited_models();
+    let [page, ..] = models_pages();
     let mut looks = Looks::default();
     assert!(looks.due(&at_models, at(100)).is_some());
     looks.ask(1, Subject::LocalModels, &at_models, at(100));
-    looks.answer(1, Ok(Box::new(Content::LocalModels(Box::new(models)))));
+    looks.answer(1, Ok(Box::new(Content::LocalModels(Box::new(page)))));
     assert_eq!(looks.due(&at_models, at(100_000)), None);
 
     // They have nothing to do with the login.

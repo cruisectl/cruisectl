@@ -4,13 +4,14 @@ use std::io::Write;
 
 use tokio::runtime::Runtime;
 
-use super::super::connect::{allow_entry, current, installed, repos_of};
+use super::super::connect::{RepoToAllow, allow_entry, current, installed, repos_of};
 use super::super::{Context, say};
 use super::by_hand;
 use crate::ai::local::{LocalError, Warning};
 use crate::ai::{LocalOllama, Program, PullStep};
-use crate::config::AgentEntry;
-use crate::config::setup::{SetupError, shorten};
+use crate::clean::clean;
+use crate::config::setup::SetupError;
+use crate::config::{AgentEntry, models_for_all};
 use crate::domain::local_models::{SuitedModel, in_gigabytes};
 
 #[cfg(test)]
@@ -31,10 +32,14 @@ pub(super) fn offer(
     let name = &first.name;
     if let Err(error) = runtime.block_on(ollama.check(name)) {
         let steps = by_hand(name);
-        let text =
-            format!("{steps}\n\n{error} Then \"cruisectl models\" can download a model for you.");
+        let text = format!(
+            "{steps}\n\n{error} Then \"cruisectl models{}\" can download a model for you.",
+            context.flags
+        );
         return say(context, &text);
     }
+    // With a mistake in them, nothing could be allowed after the long download.
+    current(context)?;
     let picked = pick(context, models)?;
     let model = match picked {
         Some(model) if get(context, runtime, ollama, model)? => model,
@@ -43,15 +48,21 @@ pub(super) fn offer(
     let name = &model.name;
     let found = runtime.block_on(ollama.look(name));
     let found = found.map_err(|error| error.to_string())?;
-    let warning = found.warning();
-    let warning = warning.map(|Warning { what, advice }| match advice {
-        Some(advice) => format!("{what} {advice}"),
-        None => what,
-    });
-    match warning {
-        Some(warning) if !found.has_tools => return Err(warning),
-        Some(warning) => say(context, &warning)?,
-        None => {}
+    if !found.has_tools {
+        return Err(format!(
+            "{name} can't use tools, so it can't work as an agent. To choose another model, run: \
+             cruisectl models{}",
+            context.flags
+        ));
+    }
+    let warning = found
+        .warning()
+        .map(|Warning { what, advice }| match advice {
+            Some(advice) => format!("{what} {advice}"),
+            None => what,
+        });
+    if let Some(warning) = warning {
+        say(context, &warning)?;
     }
     let_agents_use(context, name)?;
     // `None` is that the disk didn't answer.
@@ -174,42 +185,145 @@ impl ProgressLine {
     }
 }
 
-/// Asks for which repos. Only those are offered that don't allow the model yet.
+/// What a yes for a model would do in a repo.
+enum YesInRepo {
+    /// Agents can use it there already.
+    Nothing,
+    Allows,
+    /// It has these other ones, and with two of them no agent could start.
+    HasOther(Vec<String>),
+    /// It allows the model only by a pattern, but agents need the full name of one.
+    LacksName,
+}
+
+fn yes_in(repo: &RepoToAllow, agent: &AgentEntry) -> YesInRepo {
+    let models_in = |repo: &RepoToAllow| -> Vec<String> {
+        let folders: Vec<_> = repo.folders.iter().map(|folder| &*folder.agents).collect();
+        let models = models_for_all(&folders, &agent.name).into_iter();
+        models.map(String::from).collect()
+    };
+    let mut others = models_in(repo);
+    let has_it = others.iter().any(|one| Some(one) == agent.model.as_ref());
+    others.retain(|one| Some(one) != agent.model.as_ref());
+    if !others.is_empty() {
+        return YesInRepo::HasOther(others);
+    }
+    if has_it {
+        return YesInRepo::Nothing;
+    }
+    let mut after = repo.clone();
+    after.allow(agent);
+    if models_in(&after).is_empty() {
+        YesInRepo::LacksName
+    } else {
+        YesInRepo::Allows
+    }
+}
+
+/// Asks for which repos. Only those are offered where agents can use the model after a yes.
 fn let_agents_use(context: &mut Context, name: &str) -> Result<(), String> {
     let agent = AgentEntry {
         name: Program::OpenCode.command().into(),
         model: Some(format!("ollama/{name}")),
     };
-    let mut repos = repos_of(&current(context)?, context.home);
-    if repos.is_empty() {
+    let all = repos_of(&current(context)?, context.home);
+    if all.is_empty() {
         let text = format!(
             "Your settings have no repo on GitHub yet. Once they do, let agents use it with \
              agents = [\"opencode: ollama/{name}\"] there."
         );
         return say(context, &text);
     }
-    repos.retain(|repo| !repo.agents.iter().any(|entry| entry.allows(&agent)));
+    let mut repos = Vec::new();
+    let mut has_all = true;
+    for repo in all {
+        let github = &repo.github;
+        let text = match yes_in(&repo, &agent) {
+            YesInRepo::Nothing => continue,
+            YesInRepo::Allows => {
+                repos.push(repo);
+                continue;
+            }
+            YesInRepo::HasOther(others) => format!(
+                "{github} has another model for OpenCode: {}. A repo can have only one. To \
+                 change it, put \"opencode: ollama/{name}\" in its place in your settings.",
+                clean(&others.join(", "))
+            ),
+            YesInRepo::LacksName => format!(
+                "{github} allows {name}, but agents need the full name of one model. Add \
+                 \"opencode: ollama/{name}\" to its agents in your settings."
+            ),
+        };
+        has_all = false;
+        say(context, &text)?;
+    }
     if repos.is_empty() {
+        if !has_all {
+            return Ok(());
+        }
         let text = format!("Agents may work with {name} on all your repos already.");
         return say(context, &text);
     }
     let mut about = "\nAgents get the code of a repo only if you allow it.".to_string();
-    if repos.iter().any(|repo| repo.agents.is_empty()) {
+    if repos.iter().any(|repo| !repo.has_agent()) {
         about +=
             " If a repo has no agent yet, other AI programs then get no stories of it any more.";
     }
     say(context, &about)?;
-    let home = context.home;
     for (at, repo) in repos.iter().enumerate() {
-        let folders = repo.folders.iter().map(|folder| shorten(folder, home));
-        let folders = folders.collect::<Vec<_>>().join(", ");
-        say(context, &format!("{}. {}, {folders}", at + 1, repo.github))?;
+        let places = repo.places(context.home);
+        say(context, &format!("{}. {}, {places}", at + 1, repo.github))?;
     }
-    let question =
-        format!("Numbers of the repos for agents with {name}, such as \"1 2\", or Enter for none");
+    for text in repos.iter().filter_map(|repo| new_reviewer(repo, name)) {
+        say(context, &text)?;
+    }
+    let question = if repos.len() == 1 {
+        format!("Type 1 to let agents with {name} work on it, or press Enter for none")
+    } else {
+        format!("Numbers of the repos for agents with {name}, such as \"1 2\", or Enter for none")
+    };
     let label = format!("{} with {name}", Program::OpenCode.name());
     for at in numbers(context, &question, repos.len())? {
-        allow_entry(context, agent.clone(), &label, "models", &mut repos[at])?;
+        allow_entry(context, &agent, &label, "models", &mut repos[at])?;
     }
     Ok(())
+}
+
+/// Without a reviewer in the settings, the first other program reviews what an agent built. So
+/// a yes can change who does that, also for work that is under way.
+fn new_reviewer(repo: &RepoToAllow, name: &str) -> Option<String> {
+    let is_named = |command: &str| {
+        let mut folders = repo.folders.iter();
+        folders.all(|folder| folder.agents.iter().any(|agent| agent.name == command))
+    };
+    // This one reviews on GitHub, beside the others.
+    let is_on_github = |program: &Program| *program == Program::Copilot;
+    let reviewer = repo.reviewer.as_deref();
+    if reviewer.is_some_and(|reviewer| reviewer != Program::Copilot.command()) {
+        return None;
+    }
+    let all = Program::ALL
+        .into_iter()
+        .filter(|program| !is_on_github(program));
+    let there: Vec<_> = all
+        .clone()
+        .filter(|program| *program != Program::OpenCode && is_named(program.command()))
+        .collect();
+    let first_other = |writer: Program| {
+        let mut others = all.clone().filter(|program| *program != writer);
+        others.find(|program| *program == Program::OpenCode || there.contains(program))
+    };
+    let mut writers = there.clone();
+    writers.retain(|writer| first_other(*writer) == Some(Program::OpenCode));
+    let first = *writers.first()?;
+    let before = there.iter().find(|program| **program != first);
+    let before = before.unwrap_or(&first).command();
+    let names: Vec<_> = writers.iter().map(|writer| writer.name()).collect();
+    let build = if names.len() == 1 { "builds" } else { "build" };
+    Some(format!(
+        "In {}, {name} would then also review what {} {build}. To keep the reviewer, add this to \
+         the repo in your settings: reviewer = \"{before}\"",
+        repo.github,
+        names.join(" and ")
+    ))
 }

@@ -86,6 +86,14 @@ pub struct SuitedModels {
     pub list: ModelList,
 }
 
+/// What a window shows about them.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ModelsPage {
+    pub found: SuitedModels,
+    /// What downloads one of them, in a terminal. It has the profile.
+    pub command: String,
+}
+
 impl SeenComputer {
     /// What the list is based on, so that the user notices a card that llmfit has missed.
     pub fn words(&self) -> String {

@@ -26,7 +26,7 @@ use crate::jira::{Client, connect_over};
 use crate::ports::{LoginProblem, PortError};
 use crate::secrets::jira::{JiraToken, entry};
 use crate::secrets::{Secret, SecretError, or_variable, variable};
-pub(super) use agents::{allow_entry, installed, repos_of};
+pub(super) use agents::{RepoToAllow, allow_entry, installed, repos_of};
 use board::{NoBoard, PickedBoard, pick_board};
 pub(super) use first::{Offered, offer};
 use issues::StoriesIn;

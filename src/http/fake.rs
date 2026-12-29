@@ -36,6 +36,8 @@ enum Ending {
     Cut,
     /// The connection drops before the answer.
     Lost,
+    /// Nothing comes any more in the middle of the body, but the connection stays.
+    Stuck,
 }
 
 impl Reply {
@@ -85,6 +87,10 @@ impl Reply {
 
     pub(crate) fn cut(self) -> Self {
         self.ending(Ending::Cut)
+    }
+
+    pub(crate) fn stuck(self) -> Self {
+        self.ending(Ending::Stuck)
     }
 
     pub(crate) fn lost(self) -> Self {
@@ -271,12 +277,16 @@ async fn serve<S: Service>(stream: UnixStream, state: Arc<Mutex<State<S>>>) {
 async fn send(stream: &mut BufReader<UnixStream>, reply: &Reply) -> std::io::Result<()> {
     let body = match reply.ending {
         Ending::Lost => return Ok(()),
-        Ending::Cut => &reply.body[..reply.body.len() / 2],
+        Ending::Cut | Ending::Stuck => &reply.body[..reply.body.len() / 2],
         Ending::Complete | Ending::WithoutLength => &reply.body,
     };
     stream.write_all(reply.head().as_bytes()).await?;
     stream.write_all(body).await?;
-    stream.flush().await
+    stream.flush().await?;
+    if reply.ending == Ending::Stuck {
+        std::future::pending::<()>().await;
+    }
+    Ok(())
 }
 
 /// `None` once the client has closed the connection.

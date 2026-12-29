@@ -112,6 +112,31 @@ async fn a_download_that_ollama_gives_up_says_why() {
     assert_eq!(early.0, refused);
 }
 
+/// What Ollama 0.40 says after a lost connection, but for the numbers. The address is signed,
+/// so it must not be told, and the reason comes after it.
+#[tokio::test]
+async fn a_reason_with_a_signed_address_keeps_only_what_helps() {
+    let signed = "X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=0000%2F20261229%2Fauto%2Fs3\
+        %2Faws4_request&X-Amz-Date=20261229T062042Z&X-Amz-Expires=86400&X-Amz-SignedHeaders=host\
+        &X-Amz-Signature=0000";
+    let why = format!(
+        "max retries exceeded: Get \"https://0000.r2.cloudflarestorage.com/ollama/docker/registry\
+         /v2/blobs/sha256/e5/{}/data?{signed}\": read tcp 127.0.0.1:56384->127.0.0.1:5999: read: \
+         connection reset by peer",
+        "e56a".repeat(16)
+    );
+
+    let (result, _) = pull(lines(&[part("a", 1, 900), json!({"error": why})])).await;
+
+    assert_eq!(
+        result.expect_err("no download").to_string(),
+        "Ollama couldn't download small:9b: max retries exceeded: \
+         Get \"https://0000.r2.cloudflarestorage.com\": read tcp 127.0.0.1:56384->127.0.0.1:5999: \
+         read: connection reset by peer\n\
+         Once that is solved, try again: the download goes on where it stopped."
+    );
+}
+
 #[tokio::test]
 async fn a_download_without_a_clear_end_is_not_done() {
     let stopped = Err(PullError::Stopped(NAME.into()));

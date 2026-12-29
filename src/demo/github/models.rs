@@ -1,10 +1,18 @@
 //! Local models that would suit a computer with a graphics card.
 
 use crate::domain::local_models::{
-    CardMemory, ModelList, ModelPlace, SeenCard, SeenComputer, SuitedModel, SuitedModels,
+    CardMemory, ModelList, ModelPlace, ModelsPage, SeenCard, SeenComputer, SuitedModel,
+    SuitedModels,
 };
 
-pub(super) fn suited() -> SuitedModels {
+pub(super) fn page() -> ModelsPage {
+    ModelsPage {
+        found: suited(),
+        command: "cruisectl models".into(),
+    }
+}
+
+fn suited() -> SuitedModels {
     let model = |name: &str, download, place, speed| SuitedModel {
         name: name.into(),
         download,

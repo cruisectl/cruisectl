@@ -39,7 +39,7 @@ impl Host {
         let host = Self::put_together(engine, &paths.data_dir, parts);
         let models = Arc::new(WithLlmfit(Environment::of_this_process()));
         host.saving_setups(saver_of(paths.config_file.clone()))
-            .with_models(models)
+            .with_models(models, paths.profile.flags())
     }
 
     /// Everything that the works use, one part connected to the other.
