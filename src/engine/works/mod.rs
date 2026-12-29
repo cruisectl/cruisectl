@@ -226,10 +226,12 @@ impl Works {
                 "{story} is with an agent already. Finish or drop that first."
             ));
         }
-        let saved = SavedWork {
-            work,
-            beside: new.beside,
-        };
+        let mut beside = new.beside;
+        if work.story.own_task().is_some() {
+            // It belongs to no site, and nothing of it may get to Jira.
+            beside.account = None;
+        }
+        let saved = SavedWork { work, beside };
         let page = Page {
             saved: saved.clone(),
             lines: Vec::new(),

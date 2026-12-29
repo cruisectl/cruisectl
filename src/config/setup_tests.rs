@@ -115,6 +115,7 @@ impl Home {
             home: Some(self.home.path()),
             started_in: None,
             is_login_open: false,
+            has_projects: true,
         };
         let mut talk = Lines {
             input: &mut Cursor::new(answers),
@@ -229,6 +230,7 @@ fn a_repo_whose_path_is_no_text_is_left_out() {
             home: Some(home.home.path()),
             started_in: None,
             is_login_open: false,
+            has_projects: true,
         };
 
         add_found(&target, &Config::default(), &found, &mut talk).expect("should succeed");

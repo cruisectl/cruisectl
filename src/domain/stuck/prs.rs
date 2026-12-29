@@ -215,6 +215,7 @@ impl About<'_> {
     fn hides_reasons(&self, pr: &Pr, gap: &Gap) -> bool {
         match gap {
             Gap::NotReadYet
+            | Gap::JustChanged
             | Gap::ChecksNotReadable
             | Gap::SourceFailed(_)
             | Gap::MoreThanWeRead(_)

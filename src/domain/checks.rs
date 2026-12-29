@@ -184,6 +184,7 @@ pub(super) fn has_read_all(gaps: &[Gap]) -> bool {
         matches!(
             gap,
             Gap::NotReadYet
+                | Gap::JustChanged
                 | Gap::ChecksNotReadable
                 | Gap::SourceFailed(_)
                 | Gap::MoreThanWeRead(_)

@@ -78,14 +78,18 @@ impl App {
         }
     }
 
-    /// Whether keys go to a program. The question about a paste interrupts that,
-    /// since the user has just asked for it.
+    /// Whether keys go to a program.
     pub(super) fn is_typing(&self) -> bool {
-        let pane = self.panes.open();
-        pane.is_some_and(Pane::is_typing)
-            && self.help.is_none()
-            && self.prompt.is_none()
-            && !self.dialogs.front().is_some_and(Dialog::is_about_paste)
+        self.panes.open().is_some_and(Pane::is_typing) && !self.keys_go_elsewhere()
+    }
+
+    /// Whether the help, the prompt or the question about a paste takes the keys from a
+    /// program. The user has just asked for these. Other questions wait while a program
+    /// gets the keys, so they don't count here, even if one is open.
+    fn keys_go_elsewhere(&self) -> bool {
+        self.help.is_some()
+            || self.prompt.is_some()
+            || self.dialogs.front().is_some_and(Dialog::is_about_paste)
     }
 
     /// The question that is on the screen. While typing, it waits.
@@ -105,39 +109,18 @@ impl App {
         self.panes.know_panes();
         self.panes.fit();
         self.panes.check_together(&mut self.messages);
-        let told = self.tell_engine(now);
+        let elsewhere = self.keys_go_elsewhere();
+        let told = if self.engine == Engine::Connected {
+            self.panes.tell_engine(elsewhere, now)
+        } else {
+            Vec::new()
+        };
         let mut notices = self.panes.terminals().filter_map(Pane::take_notice);
         if let Some(notice) = notices.next() {
             self.messages.inform(notice);
         }
+        let told = told.into_iter().map(Effect::Send);
         copied.into_iter().chain(told).collect()
-    }
-
-    fn tell_engine(&mut self, now: Timestamp) -> Vec<Effect> {
-        if self.engine != Engine::Connected {
-            return Vec::new();
-        }
-        let mut told = Vec::new();
-        let in_view = self.panes.in_view();
-        let colors = &self.panes.outer.colors;
-        // Not before they are of use: an engine of another version gets nothing
-        // that it may not know.
-        if !in_view.is_empty()
-            && !std::mem::replace(&mut self.panes.told_colors, true)
-            && *colors != Colors::default()
-        {
-            told.push(ToEngine::Colors(colors.clone()));
-        }
-        let closed = self.panes.to_close.drain(..);
-        told.extend(closed.map(|session| ToEngine::Close { session }));
-        let focused = self.panes.open().and_then(Pane::session);
-        let has_focus = !self.panes.is_away && self.is_typing();
-        for (session, _) in in_view {
-            if let Some(pane) = self.panes.of(session) {
-                told.extend(pane.on_tick(has_focus && focused == Some(session), now));
-            }
-        }
-        told.into_iter().map(Effect::Send).collect()
     }
 
     /// Opens the terminal of a session in the pane with the focus.
@@ -281,6 +264,32 @@ impl App {
 }
 
 impl Panes {
+    /// `keys_go_elsewhere` is the answer of [`App::keys_go_elsewhere`]. Each pane knows by
+    /// itself whether the user is typing in it.
+    fn tell_engine(&mut self, keys_go_elsewhere: bool, now: Timestamp) -> Vec<ToEngine> {
+        let mut told = Vec::new();
+        let in_view = self.in_view();
+        let colors = &self.outer.colors;
+        // Not before they are of use: an engine of another version gets nothing
+        // that it may not know.
+        if !in_view.is_empty()
+            && !std::mem::replace(&mut self.told_colors, true)
+            && *colors != Colors::default()
+        {
+            told.push(ToEngine::Colors(colors.clone()));
+        }
+        let closed = self.to_close.drain(..);
+        told.extend(closed.map(|session| ToEngine::Close { session }));
+        let focused = self.open().and_then(Pane::session);
+        let has_focus = !self.is_away && !keys_go_elsewhere;
+        for (session, _) in in_view {
+            if let Some(pane) = self.of(session) {
+                told.extend(pane.on_tick(has_focus && focused == Some(session), now));
+            }
+        }
+        told
+    }
+
     /// With the connection, the engine forgets what this client had open.
     pub(super) fn lose(&mut self, messages: &mut Messages) {
         self.told_colors = false;

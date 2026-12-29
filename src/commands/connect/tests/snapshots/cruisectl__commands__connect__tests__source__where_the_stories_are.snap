@@ -1,0 +1,28 @@
+---
+source: src/commands/connect/tests/source.rs
+expression: shown.frame(QUESTION)
+---
+ cruisectl  First start
+────────────────────────────────────────────────────────────────────────────────
+ Set up
+   ○ Jira        later
+   ○ Board       later
+   ○ Repos       later
+   ○ GitHub      later
+   ○ Agents      later
+   ○ Your work   later
+
+ Where are your stories?
+ A profile shows one board, of Jira or of GitHub. For the other one, make a
+ second profile with --profile.
+
+   In Jira
+ ❯ In issues on GitHub
+
+   Go on                                                                  Enter
+   Not now                                                                  Esc
+
+
+
+
+ Enter Go on   Esc Skip   Ctrl+c Stop, and go on later

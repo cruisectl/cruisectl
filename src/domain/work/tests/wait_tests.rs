@@ -228,7 +228,7 @@ fn time_asks_for_a_new_look_when_one_is_due() {
 /// GitHub changed the pull request a moment ago, so more checks can still appear.
 fn early(work: &Work) -> Event {
     let mut early = facts(work);
-    early.evidence.gaps = vec![Gap::NotReadYet];
+    early.evidence.gaps = vec![Gap::JustChanged];
     Event::Facts(Box::new(early))
 }
 
