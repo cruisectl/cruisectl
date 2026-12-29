@@ -22,7 +22,9 @@ use super::table::{Column, Group, Table};
 use super::words::notice;
 use super::{Screen, View};
 use crate::domain::report::ReportOf;
-use crate::domain::slides::{Deck, DemoMaterial, Slide, SlideChoice, StoryState, deck, suggest};
+use crate::domain::slides::{
+    Deck, DemoMaterial, SentSlides, Slide, SlideChoice, SlideText, StoryState, deck, suggest,
+};
 use crate::domain::{Action, ItemRef, Snapshot, StoryKey, Subject, is_done};
 use crate::ui::Cmd;
 use crate::ui::app::Effect;
@@ -58,6 +60,7 @@ pub(super) fn screen() -> Box<dyn Screen> {
         choice: RefCell::default(),
         seen: RefCell::new(None),
         in_editor: None,
+        at_ai: None,
     })
 }
 
@@ -74,6 +77,8 @@ pub struct SlidesScreen {
     seen: RefCell<Option<SeenStories>>,
     /// The slide whose text the user changes now.
     in_editor: Option<InEditor>,
+    /// Those whose texts an AI writes now. There is one request at a time.
+    at_ai: Option<SentSlides>,
 }
 
 struct UsualSlides {
@@ -125,6 +130,9 @@ impl SlidesScreen {
         let mut all = self.usual.iter_mut();
         if let Some(before) = all.find(|usual| is_days(&usual.of) && is_days(of)) {
             self.choice.get_mut().go_on(&before.of, of);
+            if let Some(sent) = &mut self.at_ai {
+                sent.go_on(&before.of, of);
+            }
             before.of = of.clone();
             return;
         }
@@ -183,6 +191,7 @@ impl SlidesScreen {
         self.seen.take();
         self.choice.take();
         self.in_editor = None;
+        self.at_ai = None;
     }
 
     /// What was read isn't for this login, but the user's own choice and texts are.
@@ -280,9 +289,51 @@ impl SlidesScreen {
         let seen = self.seen.borrow();
         if let Some(text) = text {
             let now = seen.as_ref().map_or(&material, |seen| &seen.now);
-            self.choice.get_mut().edit(slide.with_text(text), now);
+            let choice = self.choice.get_mut();
+            let edited = slide.with_text(text);
+            // An AI has written it while the editor was open, and the user has changed nothing.
+            let is_old = edited.has_same_text(&slide)
+                && !choice.slide(&slide.story, now).has_same_text(&slide);
+            if !is_old {
+                choice.edit(edited, now);
+            }
         }
         true
+    }
+
+    /// The stories with a slide whose text the user has written.
+    pub fn with_own_text(&self) -> Vec<StoryKey> {
+        let slides = self.deck().map(|deck| deck.slides).unwrap_or_default();
+        let mut own = self.choice.borrow().of_user();
+        own.retain(|key| slides.iter().any(|slide| slide.story.key == *key));
+        own
+    }
+
+    /// The goal and the stories whose slides an AI should write.
+    pub fn send_to_ai(&mut self, also_own: bool) -> Option<(Option<String>, Vec<StoryKey>)> {
+        let mut slides = self.deck()?.slides;
+        if !also_own {
+            let own = self.with_own_text();
+            slides.retain(|slide| !own.contains(&slide.story.key));
+        }
+        let seen = self.seen.borrow();
+        let now = &seen.as_ref()?.now;
+        let keys = slides.iter().map(|slide| slide.story.key.clone()).collect();
+        let sent = self.choice.borrow().send(slides, now);
+        self.at_ai = Some(sent);
+        Some((now.goal.clone(), keys))
+    }
+
+    /// The stories that have their new text, and those that the user has changed meanwhile.
+    /// `None` if these slides are gone.
+    pub fn on_texts(&mut self, texts: Vec<SlideText>) -> Option<(Vec<StoryKey>, Vec<StoryKey>)> {
+        let sent = self.at_ai.take()?;
+        let mut kept: Vec<StoryKey> = texts.iter().map(|text| text.key.clone()).collect();
+        let seen = self.seen.borrow();
+        let now = seen.as_ref().map_or(&sent.material, |seen| &seen.now);
+        let placed = self.choice.get_mut().place_texts(&sent, texts, now);
+        kept.retain(|key| !placed.contains(key));
+        Some((placed, kept))
     }
 
     fn groups(&self) -> Option<Vec<Group<Row>>> {

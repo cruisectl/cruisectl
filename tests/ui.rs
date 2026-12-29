@@ -2,6 +2,7 @@
 
 mod ui {
     mod accounts;
+    mod agent_page;
     mod agents;
     mod ai_ideas;
     mod ai_stories;
@@ -50,6 +51,8 @@ mod ui {
     mod first_tip;
     mod folder_changes;
     mod foot;
+    mod form_guards;
+    mod form_rows;
     mod frame;
     mod giving_comments;
     mod go_to;
@@ -175,6 +178,7 @@ mod ui {
     mod undoing;
     mod unheard;
     mod unsaved;
+    mod vim;
     mod way_back;
     mod wheel;
     mod whose_turn;

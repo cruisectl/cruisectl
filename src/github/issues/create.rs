@@ -38,14 +38,14 @@ const TYPE: &str = "type";
 const PROJECT: &str = "project";
 /// Nobody finds a name in a longer list, and each hundred costs a request.
 const MOST_PEOPLE: usize = 500;
+const TELLS: &str = "GitHub sends a message to everybody whose @name is in the text.";
+const FIRST_PEOPLE: &str = "More people can get this issue than the list has. Give it to others on \
+                            GitHub.";
 const MOST_LABELS: usize = 20;
-const NO_ISSUES: &str =
-    "Issues are turned off in this repo. Turn them on in its settings on GitHub.";
-const ARCHIVED: &str = "This repo is archived, so nobody can create issues in it.";
 
 const FORM: &str = "query IssueForm($owner: String!, $name: String!, $after: String) {
   repository(owner: $owner, name: $name) {
-    nameWithOwner viewerPermission isArchived hasIssuesEnabled
+    nameWithOwner viewerPermission isArchived hasIssuesEnabled isPrivate
     issueTypes(first: 100) { nodes { id name isEnabled } }
     assignableUsers(first: 100, after: $after) {
       pageInfo { hasNextPage endCursor }
@@ -118,6 +118,8 @@ struct Type {
 struct WithPeople {
     #[serde(flatten)]
     place: Place,
+    /// Also for a repo that a whole company can read.
+    is_private: bool,
     assignable_users: Option<People>,
 }
 
@@ -175,12 +177,17 @@ struct Id {
 impl Place {
     /// Why nobody can create an issue here.
     fn refusal(&self) -> Result<(), Failed> {
+        let repo = clean(&self.name.name_with_owner);
         let why = match () {
-            () if self.is_archived => ARCHIVED,
-            () if !self.has_issues_enabled => NO_ISSUES,
+            () if self.is_archived => {
+                format!("{repo} is archived, so nobody can create issues in it.")
+            }
+            () if !self.has_issues_enabled => {
+                format!("Issues are turned off in {repo}. Turn them on in its settings on GitHub.")
+            }
             () => return Ok(()),
         };
-        Err(Failed::Refused(why.into()))
+        Err(Failed::Refused(why))
     }
 
     /// GitHub drops labels, people and types of others without a word.
@@ -227,6 +234,7 @@ pub(super) async fn form(
     let (answer, missing) = on.ask::<Answer<WithPeople>>(FORM, variables).await?.split();
     let WithPeople {
         place,
+        is_private,
         assignable_users,
     } = answer.repository;
     place.refusal()?;
@@ -236,14 +244,6 @@ pub(super) async fn form(
     }
     let kind = kind.unwrap_or(NO_TYPE);
     place.kind(kind)?;
-    let mut fields = Vec::new();
-    if place.takes_fields() {
-        fields.push(field(LABELS, "Labels", FormKind::Labels));
-        if let Some(page) = assignable_users {
-            let people = people(&on, (owner, name), page).await?;
-            fields.push(field(ASSIGNEE, "Assignee", FormKind::Person(people)));
-        }
-    }
     let has_estimate = match project {
         Some(project) => match project.target(&on).await {
             Ok(target) => target.has_estimate && !target.is_closed,
@@ -253,14 +253,29 @@ pub(super) async fn form(
         },
         None => false,
     };
+    let (mut fields, mut notes) = (Vec::new(), Vec::new());
+    if place.takes_fields() {
+        fields.push(field(LABELS, "Labels", FormKind::Names));
+        let why = super::reason(missing, "repository.assignableUsers");
+        let (people, short) = people(&on, (owner, name), assignable_users, why).await;
+        if !people.is_empty() {
+            fields.push(field(ASSIGNEE, "Assignee", FormKind::Person(people)));
+        }
+        notes.extend(short);
+    }
+    // The last one, since there may not be room for all.
+    notes.push(TELLS.into());
     Ok(StoryForm {
         project: repo.into(),
+        projects: Vec::new(),
         kinds: place.kinds(),
         kind: kind.into(),
         fields,
         cannot: Vec::new(),
         text: None,
         has_estimate,
+        is_public: !is_private,
+        notes,
     })
 }
 
@@ -273,28 +288,55 @@ fn field(id: &str, name: &str, kind: FormKind) -> FormField {
     }
 }
 
-/// Everybody who can get an issue of the repo, as far as somebody would look for them.
+/// Everybody who can get an issue of the repo, as far as somebody would look for them, and what
+/// to say if somebody is missing. That is no reason to have no form.
 async fn people(
     on: &Reader,
     (owner, name): (&str, &str),
-    mut page: People,
-) -> Result<Vec<Choice>, Failed> {
+    first: Option<People>,
+    mut why: Option<String>,
+) -> (Vec<Choice>, Option<String>) {
     let mut people: Vec<Choice> = Vec::new();
-    loop {
-        let named = page.nodes.into_iter().flatten().map(|one| Choice {
+    let (mut page, mut is_short) = (first, false);
+    let mut before: Option<String> = None;
+    while let Some(found) = page.take() {
+        is_short |= found.nodes.iter().any(Option::is_none);
+        let named = found.nodes.into_iter().flatten().map(|one| Choice {
             via: one.id,
             label: clean(&one.login),
         });
         people.extend(named);
-        let after = page.page_info.end_cursor;
-        let after = after.filter(|_| page.page_info.has_next_page);
-        let Some(after) = after.filter(|_| people.len() < MOST_PEOPLE) else {
-            return Ok(people);
-        };
+        if !found.page_info.has_next_page {
+            let is_whole = why.is_none() && !is_short;
+            return (people, (!is_whole).then(|| lacks_people(why)));
+        }
+        if people.len() >= MOST_PEOPLE {
+            return (people, Some(FIRST_PEOPLE.into()));
+        }
+        let after = found.page_info.end_cursor;
+        if after.is_none() || after == before {
+            break;
+        }
         let variables = json!({"owner": owner, "name": name, "after": after});
-        let (next, _) = on.ask::<Answer<WithPeople>>(FORM, variables).await?.split();
-        page = next.repository.assignable_users.ok_or_else(unreadable)?;
+        match on.ask::<Answer<WithPeople>>(FORM, variables).await {
+            Ok(next) => {
+                let (next, missing) = next.split();
+                let here = super::reason(missing.as_ref(), "repository.assignableUsers");
+                why = why.or(here);
+                page = next.repository.assignable_users;
+            }
+            Err(error) => why = Some(error.to_string()),
+        }
+        before = after;
     }
+    (people, Some(lacks_people(why)))
+}
+
+fn lacks_people(why: Option<String>) -> String {
+    let why = why.unwrap_or_default();
+    format!("GitHub didn't give all people who can get this issue. {why}")
+        .trim_end()
+        .into()
 }
 
 /// What goes to GitHub, and what of the story can't go there.

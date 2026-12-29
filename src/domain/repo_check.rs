@@ -457,14 +457,14 @@ fn after_run(run: &MainRun, can_run: bool) -> Finding {
     let (state, help) = if run.is_old {
         let help = "The main branch or your settings have changed since the last run. Run the tests \
             again.";
-        (RepoPointState::Old, help)
+        (RepoPointState::Old, help.to_string())
     } else {
         match what_failed(run) {
             None => return FINE,
             Some(failed) => failed,
         }
     };
-    another_run(state, help, can_run)
+    another_run(state, &help, can_run)
 }
 
 fn another_run(state: RepoPointState, help: &str, can_run: bool) -> Finding {
@@ -476,7 +476,7 @@ fn another_run(state: RepoPointState, help: &str, can_run: bool) -> Finding {
 }
 
 /// What to do about it, or nothing if all passed.
-fn what_failed(run: &MainRun) -> Option<(RepoPointState, &'static str)> {
+fn what_failed(run: &MainRun) -> Option<(RepoPointState, String)> {
     let how = |part: Option<MainRunPart>| part.map(|part| part.how);
     let mut state = RepoPointState::Gap;
     let help = match (how(run.setup), how(run.tests)) {
@@ -496,6 +496,12 @@ fn what_failed(run: &MainRun) -> Option<(RepoPointState, &'static str)> {
             "The tests took too long. Give them more `minutes` under `[loop]` in your settings, or \
                 name a faster command."
         }
+        (None | Some(TestsEnd::Passed), Some(TestsEnd::OutOfMemory(full))) => {
+            // Nobody knows whether they pass.
+            let advice = full.advice("They");
+            let help = format!("The memory ran out while the tests ran. {advice}.");
+            return Some((RepoPointState::NotRun, help));
+        }
         (None | Some(TestsEnd::Passed), None | Some(TestsEnd::NotRun)) => {
             "The tests didn't start. Check the command `test` in your settings."
         }
@@ -513,11 +519,17 @@ fn what_failed(run: &MainRun) -> Option<(RepoPointState, &'static str)> {
             "The setup took too long, so the tests didn't run. Give it more time with \
                 `setup_minutes` in your settings."
         }
+        (Some(TestsEnd::OutOfMemory(full)), _) => {
+            let advice = full.advice("It");
+            let help =
+                format!("The memory ran out during the setup, so the tests didn't run. {advice}.");
+            return Some((RepoPointState::NotRun, help));
+        }
         (Some(TestsEnd::NotRun), _) => {
             "The setup didn't start. Check the command `setup` in your settings."
         }
     };
-    Some((state, help))
+    Some((state, help.to_string()))
 }
 
 fn required_checks(facts: &RepoFacts) -> RepoPoint {

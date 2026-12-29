@@ -32,6 +32,9 @@ pub fn page() -> StoryPage {
         is_required,
     };
     let form = StoryForm {
+        projects: Vec::new(),
+        is_public: false,
+        notes: Vec::new(),
         project: "PAY".into(),
         kinds: vec!["Story".into(), "Bug".into()],
         kind: "Story".into(),

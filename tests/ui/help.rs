@@ -36,8 +36,8 @@ fn help_lists_every_key_and_command_in_groups() {
     for name in command::complete("") {
         assert!(help.contains(&format!(":{name}")), "{name}");
     }
-    assert!(help.contains(":q, :quit"));
-    assert!(help.contains("Close, engine keeps running"), "{help}");
+    assert!(help.contains(":qa "));
+    assert!(help.contains("Quit, engine keeps running"), "{help}");
 }
 
 #[test]

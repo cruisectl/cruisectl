@@ -8,7 +8,7 @@ use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
 
 use super::noted::NoteList;
-use super::start::page::{Page, hint};
+use super::start::page::{LEAST_INSIDE, Page, hint};
 use super::text::draw_text;
 use super::{Form, FormStep};
 use crate::domain::work::{Noted, UserWish, WorkId, WorkRequest, WorkView};
@@ -258,7 +258,9 @@ impl Form for AnswerForm {
         let page = Page {
             title: &self.title,
             about: &about,
+            least_inside: LEAST_INSIDE,
             problem: self.problem,
+            send: None,
             hints: &self.hints(),
         };
         let area = page.draw(frame, area, view);

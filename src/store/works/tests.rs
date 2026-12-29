@@ -138,6 +138,7 @@ fn beside() -> Beside {
         weakened: None,
         check: None,
         own_task: None,
+        clean: None,
     }
 }
 
@@ -693,6 +694,20 @@ fn never_taken() -> SavedWork {
     }
 }
 
+/// The last run of its agent had too little of it.
+fn without_enough_memory() -> SavedWork {
+    SavedWork {
+        work: queued(132),
+        beside: Beside {
+            last_run: Some(RunNotes {
+                out_of_memory: Some(own_memory_full()),
+                ..run_notes()
+            }),
+            ..Beside::default()
+        },
+    }
+}
+
 /// Every phase and every kind of question.
 pub fn saved_works() -> Vec<SavedWork> {
     let first = SavedWork {
@@ -786,7 +801,12 @@ pub fn saved_works() -> Vec<SavedWork> {
         ..saved
     });
     let works = works.chain(newest_works()).chain(tidy_ups());
-    let last = [without_settled_checks(), without_checks(), with_trials()];
+    let last = [
+        without_settled_checks(),
+        without_checks(),
+        with_trials(),
+        without_enough_memory(),
+    ];
     works.chain(last).collect()
 }
 

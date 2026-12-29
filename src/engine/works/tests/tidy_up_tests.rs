@@ -6,6 +6,8 @@ use super::form_tests::find;
 use super::*;
 use crate::domain::OwnTaskKind;
 use crate::domain::agreed::Agreed;
+use crate::domain::pr_text::code_without_secrets;
+use crate::domain::samples::token;
 use crate::domain::tidy_up::{NoTidyUp, RefusedTidyUp, TidyChange, TidyTopic};
 use crate::domain::work::TakeLess;
 use crate::engine::works::plan::{Checks, order};
@@ -35,15 +37,23 @@ async fn office(
     kind: Option<OwnTaskKind>,
     turns: impl IntoIterator<Item = Turn>,
 ) -> (Stage, Arc<Team>, WorkId) {
+    office_about(kind, TOPIC, turns).await
+}
+
+async fn office_about(
+    kind: Option<OwnTaskKind>,
+    topic: &str,
+    turns: impl IntoIterator<Item = Turn>,
+) -> (Stage, Arc<Team>, WorkId) {
     let team = Team::new(turns);
     let mut new = new_work(1);
     let mut message = "PAY-1 Pay by card".into();
     if let Some(kind) = kind {
         new.story = kind.key(Uuid::from_u128(1));
-        let topic = TidyTopic::of(TOPIC).expect("a topic");
+        let topic = TidyTopic::of(topic).expect("a topic");
         let task = tidy_up_task(&topic).expect("a task");
         team.change_story(|story| *story = task.details(&new.story));
-        message = format!("{} {}", new.story, task.title());
+        message = code_without_secrets(&format!("{} {}", new.story, task.title()));
         new.beside.own_task = Some(Box::new(task));
     }
     let plan = draft_tests::with_message(&message);
@@ -110,6 +120,22 @@ fn the_task_names_the_topic_of_the_user() {
         assert!(task.title().contains(topic.as_str()));
         let key = OwnTaskKind::TidyUp.key(Uuid::from_u128(1));
         assert_eq!(task.details(&key).criteria.len(), 3);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_looks_like_a_login_in_a_topic_reaches_no_agent() {
+    let topic = format!("Sums with {}", token());
+    let (stage, team, id) = office_about(Some(OwnTaskKind::TidyUp), &topic, builds()).await;
+    until_opened(&stage, id).await;
+
+    for job in team.jobs() {
+        let data = job.data.to_string();
+        assert!(!data.contains("ghp_"), "{data}");
+        assert_eq!(
+            job.data["story"]["title"],
+            "Tidy up one place: Sums with (hidden)"
+        );
     }
 }
 

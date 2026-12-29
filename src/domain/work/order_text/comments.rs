@@ -166,8 +166,8 @@ fn of_finding(
     if let Some(more) = &finding.more {
         data["added"] = texts.line(more.as_str()).into();
     }
-    if let Some(criterion) = criterion(finding, known.criteria) {
-        data["criterion"] = texts.start_of_line(criterion, LONGEST).into();
+    if let Some(criterion) = criterion(finding, known.criteria, texts) {
+        data["criterion"] = texts.start_of_line(&criterion, LONGEST).into();
     }
     if let Some(place) = &finding.place {
         add_place(&mut data, &place.path, place.line, texts);
@@ -190,12 +190,12 @@ fn of_finding(
     data
 }
 
-/// The words of the criterion that isn't met because of it.
-fn criterion<'a>(finding: &AiFinding, criteria: &'a [String]) -> Option<&'a str> {
+/// The words of the criterion that isn't met because of it. A key can go through several.
+fn criterion(finding: &AiFinding, criteria: &[String], texts: &Texts) -> Option<String> {
     let id = finding.criterion.as_ref()?;
-    let mut criteria = criteria.iter();
-    let found = criteria.find(|text| CriterionId::of(text) == *id);
-    found.map(String::as_str)
+    let mut all = criteria.iter();
+    let place = all.position(|text| CriterionId::of(text) == *id)?;
+    Some(texts.hiding.one_of(criteria, place))
 }
 
 /// `answers` are those in the same talk.

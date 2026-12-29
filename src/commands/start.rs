@@ -8,7 +8,7 @@ use super::typing::leave_signals_to_ui;
 use super::{Context, Next};
 use crate::config::{Config, ConfigProblem, explain};
 use crate::files::is_missing;
-use crate::ui::app::{App, Effect, FirstSetup, Leaving};
+use crate::ui::app::{App, Effect, FirstSetup, Leaving, SettingsCheck};
 use crate::ui::editor::Editor;
 use crate::ui::inbox::{Receiver, Sender, channel};
 use crate::ui::keeper::{self, Keeper};
@@ -53,11 +53,13 @@ pub(super) fn start(context: &mut Context, demo: bool) -> Result<Next, String> {
     let panes = keeper::file_in(&context.paths.data_dir);
     let kept = keeper::read(&panes);
     let keeper = Keeper::start(panes, sender.clone());
+    let check = check_of(context);
     let app = App::new(settings.keymap)
         .for_demo(demo)
         .with_flags(&context.flags)
         .with_site(settings.site)
         .with_mouse(settings.config.mouse)
+        .with_settings_file((!demo).then(|| context.paths.config_file.clone()), check)
         .with_folders(folders, home())
         .with_folder(std::env::current_dir().unwrap_or_else(|_| home()))
         .with_demo_template(settings.config.demo_template)
@@ -193,6 +195,14 @@ pub(super) struct Settings {
     /// The host name of Jira.
     pub site: Option<String>,
     pub config: Config,
+}
+
+/// For the user's own changes while the window is open.
+fn check_of(context: &Context) -> SettingsCheck {
+    let file = context.paths.config_file.clone();
+    let home = context.home.map(Path::to_path_buf);
+    let flags = context.flags.clone();
+    Box::new(move || read_settings(&file, home.as_deref(), &flags).map(|_| ()))
 }
 
 /// Checks all the settings, also those that the UI doesn't need. Without a file,
