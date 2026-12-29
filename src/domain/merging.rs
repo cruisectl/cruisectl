@@ -330,6 +330,7 @@ enum Bearing {
 fn bearing(gap: &Gap) -> Bearing {
     match gap {
         Gap::NotReadYet
+        | Gap::JustChanged
         | Gap::SourceFailed(_)
         | Gap::RightUnknown
         | Gap::QueueUnknown

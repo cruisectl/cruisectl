@@ -77,6 +77,7 @@ fn a_gap_of_another_ai_is_none_of_copilot() {
 fn a_review_that_may_be_hidden_is_not_missing() {
     for unread in [
         Gap::NotReadYet,
+        Gap::JustChanged,
         Gap::SourceFailed("reviews".into()),
         Gap::MoreThanWeRead("reviews".into()),
         Gap::SourceFailed("all reviewers".into()),
