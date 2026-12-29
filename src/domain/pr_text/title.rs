@@ -121,6 +121,11 @@ impl<'a> Conventional<'a> {
     }
 }
 
+/// Whether this is `feat` or `fix(api)!`, which stands before the words of a title.
+pub(super) fn is_only_type(start: &str) -> bool {
+    Conventional::read(&format!("{start}: x")).is_some()
+}
+
 /// Whether most of these begin with a capital letter.
 fn starts_large(titles: &[Conventional<'_>]) -> bool {
     let with = |is_so: fn(char) -> bool| {

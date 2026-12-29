@@ -185,3 +185,45 @@ fn the_example_for_issues_works() {
 fn the_installation_uses_the_tested_versions() {
     assert!(README.contains("cargo install --locked --git https://github.com/"));
 }
+
+/// Such notes are out of date soon, and nobody remembers to remove them.
+#[test]
+fn the_pages_have_no_notes_that_go_out_of_date() {
+    let pages = [
+        ("README.md", README),
+        ("CONTRIBUTING.md", include_str!("../CONTRIBUTING.md")),
+        ("SECURITY.md", include_str!("../SECURITY.md")),
+        ("setup.md", SETUP),
+        ("guide.md", GUIDE),
+        ("reference.md", REFERENCE),
+        (
+            "data-and-access.md",
+            include_str!("../docs/data-and-access.md"),
+        ),
+        ("architecture.md", include_str!("../docs/architecture.md")),
+    ];
+    let notes = [
+        "this is new",
+        "part is new",
+        "so far, cruisectl",
+        "only been t",
+        "only tried",
+        "been tried on",
+        "n't been tried",
+        "work yet",
+        "works today",
+        "no release yet",
+    ];
+    for (page, text) in pages {
+        for (number, line) in (1..).zip(text.lines()) {
+            let line = line.to_lowercase();
+            for note in notes {
+                assert!(
+                    !line.contains(note),
+                    "{page}, line {number}, has \"{note}\", which is soon out of date. \
+                     See \"Documentation\" in CONTRIBUTING.md."
+                );
+            }
+        }
+    }
+}

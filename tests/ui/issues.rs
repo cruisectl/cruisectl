@@ -6,9 +6,9 @@ use std::slice;
 use crossterm::event::KeyCode;
 use cruisectl::domain::report::ReportOf;
 use cruisectl::domain::{
-    Action, BoardId, BoardKind, Content, IssueParts, ItemRef, JiraAccount, Person, Pr, ReviewTrip,
-    Snapshot, StatusId, StoryAnswer, StoryKey, StoryRequest, StoryService, Subject, ToReview,
-    UnsavedStage, is_done, no_connection,
+    Action, BoardId, BoardKind, Content, IssueParts, ItemRef, JiraAccount, Person, Pr, Readiness,
+    ReviewTrip, Snapshot, StatusId, StoryAnswer, StoryKey, StoryRequest, StoryService, Subject,
+    ToReview, UnsavedStage, is_done, no_connection,
 };
 use cruisectl::protocol::{ActionOutcome, ToEngine, ToUi};
 use cruisectl::ui::app::Effect;
@@ -19,6 +19,7 @@ use super::giving_comments::{review, with_work};
 use super::kanban::kanban;
 use super::lists::*;
 use super::new_story_support::{answer, asked, page, unsaved};
+use super::signs::{in_colors, look_of, on_white};
 use super::split_support::UP;
 use super::starting::offers_agent;
 use super::support::*;
@@ -667,7 +668,60 @@ fn the_details_show_what_only_an_issue_has() {
     }
 }
 
-/// The page is the only place for it in the column that is the backlog, which has no cards.
+/// The backlog with issues that are all ready.
+fn ready_backlog(board: BoardKind, is_closed: bool) -> Ui {
+    let mut data = on_github(real_snapshot());
+    data.board = board;
+    for story in &mut data.stories {
+        story.readiness = Readiness::Ready;
+        story.on_github = Some(Box::new(IssueParts {
+            is_closed,
+            ..IssueParts::default()
+        }));
+    }
+    open(":backlog", data)
+}
+
+/// Whether an issue is ready or in a column says nothing once it is closed.
+#[test]
+fn a_row_of_the_backlog_says_that_an_issue_is_closed_in_any_column_but_the_last() {
+    let row_of = |name: &str, board, is_closed, width| {
+        let mut ui = ready_backlog(board, is_closed);
+        ui.size = (width, 40);
+        go_to(&mut ui, name);
+        cursor_row(&ui)
+    };
+    let closed = "closed on GitHub";
+    let (unstarted, started) = ("shop/pay#155", "shop/pay#142");
+    for width in [80, 120] {
+        for board in [BoardKind::Sprints, BoardKind::BacklogColumn] {
+            let row = row_of(unstarted, board, true, width);
+            assert!(row.contains(closed) && !row.contains("ready"), "{row}");
+            let row = row_of(unstarted, board, false, width);
+            assert!(row.contains("ready") && !row.contains(closed), "{row}");
+        }
+        let row = row_of(started, BoardKind::Sprints, true, width);
+        assert!(row.contains(closed), "{row}");
+        let row = row_of("shop/pay#130", BoardKind::Sprints, true, width);
+        assert!(!row.contains(closed), "{row}");
+    }
+}
+
+#[test]
+fn a_closed_issue_has_the_color_of_a_warning_in_the_backlog() {
+    let color_of = |text: &str, is_closed| {
+        let mut ui = in_colors(ready_backlog(BoardKind::Sprints, is_closed));
+        // The chosen row has colors of its own.
+        go_to(&mut ui, "shop/pay#130");
+        look_of(&ui, text).0
+    };
+    let theme = on_white();
+    assert_eq!(color_of("closed on GitHub", true), theme.warning().fg);
+    assert_eq!(color_of("ready", false), theme.dim().fg);
+    assert_ne!(theme.dim().fg, theme.warning().fg);
+}
+
+/// The column that is the backlog has no cards.
 #[test]
 fn the_details_say_that_an_issue_is_closed_in_any_column_but_the_last() {
     let status_of = |name: &str, board, is_closed| {
