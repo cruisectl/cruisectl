@@ -274,7 +274,7 @@ async fn an_issue_is_edited_and_the_change_taken_back() {
 #[tokio::test]
 async fn what_became_of_a_change_is_said_about_github() {
     let w = Editor::new().await;
-    let long = w.titled(&"a".repeat(256)).await;
+    let long = w.titled(&"a".repeat(257)).await;
     speaks_of_github(&w.said(&long).await);
     w.drop(&long).await;
 

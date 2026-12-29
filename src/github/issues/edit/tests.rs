@@ -1084,7 +1084,7 @@ async fn a_lost_answer_is_looked_up_wherever_the_issue_is_now() {
     // From here on, no look can tell any more.
     w.edit(|shop| shop.id = "I_99");
     let landed = w.issues.find_change(&change).await.expect("a look");
-    let other = "shop/pay#7 is another issue on GitHub now, so nobody can tell what became of \
+    let other = "shop/pay#12 is another issue on GitHub now, so nobody can tell what became of \
                  the change.";
     let gone = |why: &str| Landed {
         gone: Some(why.into()),
@@ -1098,7 +1098,7 @@ async fn a_lost_answer_is_looked_up_wherever_the_issue_is_now() {
     );
     w.edit(|shop| drop(shop.broken.insert("IssueToEdit", reply)));
     let landed = w.issues.find_change(&change).await.expect("a look");
-    let deleted = "shop/pay#7 isn't on GitHub any more, or your login may not see it, so nobody \
+    let deleted = "shop/pay#12 isn't on GitHub any more, or your login may not see it, so nobody \
                    can tell what became of the change.";
     assert_eq!(landed, gone(deleted));
 
