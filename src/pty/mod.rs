@@ -70,6 +70,7 @@ use std::num::NonZeroU64;
 use std::path::PathBuf;
 
 pub use child::{Running, WriteError, stop_all};
+pub(crate) use filter::filter as socket_filter;
 pub(crate) use helper::watch_exit;
 pub use home::{AgentHome, HomeLock};
 pub use leftovers::clear_leftovers;

@@ -171,6 +171,8 @@ A pull request belongs to the issue that it closes, as GitHub says. Otherwise a 
 
 The Changes tab lists the files and shows their lines. `)` and `(` go to the next and to the previous change, and so do `]c` and `[c`. Files with more than 400 changed lines and generated ones, such as lock files, begin folded. `Enter` on the name of a file folds or unfolds it, and a search looks into all of them.
 
+A line can have characters that nobody sees, and some of them make it look different from what it is. They are shown with a name where they stand, such as `<U+202E>` for one that turns the direction of the text. So are blanks that only look like a space, such as `<U+00A0>`, also where French and Japanese texts have them. The end of a line has the name `<U+000D>` if only some of the lines there end like in files from Windows. Below the name of the file you see how many of its lines have some, also while it is folded. If its own name has hidden characters, or its old name after a move, it says so there too, but not where. A copy of the line is without hidden characters, and cruisectl says so. The blanks stay in it. That a file became executable isn't shown, because GitHub's list of files doesn't tell it.
+
 Comments stand below the line that they are about. A resolved conversation takes one row, and a long one shows its first and its last comments. `Enter` on a comment goes to its conversation in the Review tab, where you can answer it. Comments on code that has changed since are only counted at the file.
 
 If commits came since you last looked, the tab says so, and `d` shows only what they changed. `d` again shows everything. What you have seen is kept on this computer, for each pull request up to its newest commit. A commit counts as seen once you press a key or use the mouse while its changes are in front of you, so what comes while you are away is still new when you are back. If somebody has rewritten the branch, or GitHub no longer has the old commit, you see all changes and why. After a merge from another branch, files that the pull request itself doesn't change are left out and counted.
@@ -226,7 +228,7 @@ If new commits came in between, your notes move along with their lines, and the 
 
 `p` also moves the story to where your team looks for reviews. The form asks Jira where that is and says so, and you can choose to leave the story. The question before it names the move too, and whose story it is if it isn't yours. The story moves once GitHub is done. `u` takes the move back, but the pull request stays with the team. cruisectl finds the place by its name, such as "In Review". If there is no such name, more than one, or one that may be for another review, the story stays where it is and the form says why. Then name the status or the column as `review_column` of the repo in your settings. That is one name for each repo, so a story of another Jira project whose statuses have other names stays too. A story also stays if the link between them is a guess, if it was moved somewhere else in the meantime, or if Jira wants something for the move, such as a field. In the last case, press `p` again and name nobody: the pull request is with the team already, so only the story moves, and cruisectl shows you Jira's question. The same works after a colleague has sent the story back.
 
-`:merge` shows the commit, the branch it goes into, whether GitHub would merge it, and the ways the repo allows. You can change the title and the text that GitHub proposes. A merge queue decides about these itself. After the merge, cruisectl offers to delete the branch. It also offers to move the story to the last column, if this was the last open pull request of the story, the link between them isn't a guess and it went into the default branch. It does neither by itself, and it forgets the offer if you close it before. It doesn't offer to move an issue on GitHub, because GitHub itself closes those that the pull request says it closes.
+`:merge` shows the commit, the branch it goes into, whether GitHub would merge it, and the ways the repo allows. You can change the title and the text that GitHub proposes. If they have an email address, such as the one of a co-author, the form says so, because it stays in the branch for good. A merge queue decides about these itself. After the merge, cruisectl offers to delete the branch. It also offers to move the story to the last column, if this was the last open pull request of the story, the link between them isn't a guess and it went into the default branch. It does neither by itself, and it forgets the offer if you close it before. It doesn't offer to move an issue on GitHub, because GitHub itself closes those that the pull request says it closes.
 
 Some things to know:
 
@@ -267,11 +269,11 @@ In the demo, try it on `PAY-139` and on `PAY-151`.
 
 ## Stories by an AI
 
-`:ai pay by invoice` writes the whole story from your note, in your template and in the language of the note, and creates it in the backlog. The writing is done by an AI program that you have installed: Claude Code, GitHub Copilot CLI, OpenCode or Codex. It gets no tool that could read your files, change something or run a program, and never talks to Jira. Your note is a draft in the backlog before anything else happens. Before the first text goes to a program, cruisectl asks you, and names the address if your settings of the program have another one. It asks again whenever your note or the template seems to show a password, a token or a key. If you say no, the draft stays.
+`:ai pay by invoice` writes the whole story from your note, in your template and in the language of the note, and creates it in the backlog. What the note leaves open stands at the end, as questions. The writing is done by an AI program that you have installed: Claude Code, GitHub Copilot CLI, OpenCode or Codex. It gets no tool that could read your files, change something or run a program, and never talks to Jira. Your note is a draft in the backlog before anything else happens. Before the first text goes to a program, cruisectl asks you, and names the address if your settings of the program have another one. It asks again whenever your note or the template seems to show a password, a token or a key. If you say no, the draft stays.
 
 You can go on working meanwhile; the card says "AI is writing", and `Enter` on it lets you stop the AI at any time. Right after a story was created, `u` deletes it again if nobody has changed it. The story stays a draft and says why if:
 
-- a required field is missing, or the answer doesn't fit the template
+- a required field is missing, or the answer doesn't fit the template, such as with a sentence that nobody can read
 - a story with the same words in its title exists, you used the same note in the last 24 hours, or a draft or a story on its way came from it
 - a list of the board couldn't be read in full, so cruisectl can't know whether the story exists
 
@@ -281,7 +283,7 @@ To look at every story before it is created, set `ai_stories = "draft"` for a re
 
 ```toml
 [ai]
-programs = ["claude", "opencode: ollama/qwen3:8b"] # the first one is asked
+programs = ["claude", "opencode: ollama/qwen3.5:9b"] # the first one is asked
 
 [[repos]]
 path = "~/work/web"
@@ -367,7 +369,7 @@ OpenCode needs version 2, the name of a model, and an API key or Ollama with a m
 
 An agent finds Codex if it was installed with OpenAI's own installer or with npm, and Gemini CLI if it was installed with npm. If one of them or Node.js is in another place in your home folder, such as `~/.nvm/versions/node/v22.12.0`, name that folder [in `tools`](reference.md#agents-that-work-by-themselves).
 
-To keep the code of a repo away from AI services, allow only a model on this computer, such as `agents = ["opencode: ollama/qwen3:8b"]`, and don't set `copilot_review`. The form before the start says who gets the code, and warns you if the model is too weak. If it says that no AI service gets the code, that holds for the whole story, also if you change your settings later: Copilot isn't asked, and cruisectl asks you before an agent with a service would get the code. The agent can still reach the servers in `package_servers`, and pull requests go to GitHub as always.
+To keep the code of a repo away from AI services, allow only a model on this computer, such as `agents = ["opencode: ollama/qwen3.5:9b"]`, and don't set `copilot_review`. The form before the start says who gets the code, and warns you if the model is too weak. If it says that no AI service gets the code, that holds for the whole story, also if you change your settings later: Copilot isn't asked, and cruisectl asks you before an agent with a service would get the code. The agent can still reach the servers in `package_servers`, and pull requests go to GitHub as always.
 
 In the form you can also let the agent work by itself: it then plans, builds and tests the story, opens a draft pull request and asks you when it needs you. This is new, so read [how it works](reference.md#agents-that-work-by-themselves) first. The rest of this section is about an agent in a terminal.
 
@@ -382,6 +384,8 @@ The agent works in a sandbox, in a folder and on a branch of its own. A new bran
 The first time, the agent needs a login of its own, unless its model runs on this computer. cruisectl then shows you the command for that, and `Ctrl+y` copies it.
 
 In a terminal, Claude Code asks at each start whether you trust the folder, also when it goes on with an earlier conversation. cruisectl doesn't answer that for you: after a yes, commands in the settings of the repo run without a question, and the agent before can have changed those settings. The other questions of its first start don't come.
+
+Claude Code usually signs commits and pull requests with a line about itself. Here it doesn't, unless the settings of the repo ask for it.
 
 An agent keeps its commits in a Git folder of its own, and the next agent for the story goes on with it. If that folder has something that isn't on the branch, for example commits that you took out with `git reset`, no agent starts. The form names these commits. `Ctrl+f` starts the agent with a fresh Git folder and without them. Two cases can't be told from new work of the agent, so there the commits come back: if you delete the branch and make it again, and once Git has forgotten that they were on the branch, after 30 days at the earliest.
 

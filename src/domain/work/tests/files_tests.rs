@@ -18,7 +18,7 @@ pub fn done(work: &Work, tree: &str) -> Work {
 /// The tests can't run after the user has changed something.
 fn untested_change() -> Work {
     let taken = wish(&checking(queued()), Wish::TakeOver).work;
-    let changed = Wish::HandBack(Tree("by hand".into()));
+    let changed = gives_back(Tree("by hand".into()));
     let work = until(wish(&taken, changed).work, Step::Test);
     send(&work, &ends(&work, StepEnd::Limit(LimitKind::Time))).work
 }
@@ -153,7 +153,7 @@ fn older_files_after_a_step_that_was_cut_short_are_a_question() {
     let asked = reads(&work, "start").work;
     assert_eq!(asked.hold, None, "that was before the push");
 
-    let changed = Wish::HandBack(Tree("by hand".into()));
+    let changed = gives_back(Tree("by hand".into()));
     let taken = wish(&checking(queued()), Wish::TakeOver).work;
     let old = last_files(&taken).0;
     let work = until(wish(&taken, changed).work, Step::Test);
@@ -189,7 +189,7 @@ fn after_an_agent_was_stopped_for_the_user_nothing_counts_as_done() {
     assert_eq!(fixing.carried_out, [order(1, "rename x")]);
     // The agent may have brought back older files, which the user then changed.
     let taken = wish(&fixing, Wish::TakeOver).work;
-    let changed = Wish::HandBack(Tree("by hand".into()));
+    let changed = gives_back(Tree("by hand".into()));
     let back = wish(&taken, changed).work;
     assert_eq!(back.open, [order(1, "rename x"), order(2, "add y")]);
     assert_eq!(back.carried_out, []);
@@ -202,7 +202,7 @@ fn files_that_may_be_old_are_a_question_until_the_next_push() {
     let mut now = work.clone();
     for nth in 0..250 {
         let taken = wish(&now, Wish::TakeOver).work;
-        let files = Wish::HandBack(Tree(format!("by hand {nth}")));
+        let files = gives_back(Tree(format!("by hand {nth}")));
         now = wish(&taken, files).work;
     }
     assert_eq!(now.files.trees.len(), 200);
@@ -237,7 +237,7 @@ fn merge(tree: &str) -> Yield {
 }
 
 fn hand_back(work: &Work, tree: &str) -> Work {
-    wish(work, Wish::HandBack(Tree(tree.into()))).work
+    wish(work, gives_back(Tree(tree.into()))).work
 }
 
 /// An agent works after this one, and leaves these files.
@@ -296,6 +296,35 @@ fn an_agent_that_goes_back_to_a_merge_from_before_a_change_of_the_user_is_a_ques
             assert!(asks_about_older_files(&asked), "{step:?}: {asked:?}");
         }
     }
+}
+
+#[test]
+fn an_agent_that_goes_back_to_a_commit_of_the_user_from_before_more_changes_is_a_question() {
+    let taken = wish(&checking(queued()), Wish::TakeOver).work;
+    let back = Wish::HandBack(GivenBack {
+        files: Tree("mine and more".into()),
+        commit: Tree("mine".into()),
+    });
+    let back = wish(&taken, back).work;
+    assert_eq!(back.hold, None);
+    let asked = after_an_agent(&until(back.clone(), Step::Test), "mine");
+    assert!(asks_about_older_files(&asked), "{asked:?}");
+    let goes_on = after_an_agent(&until(back, Step::Test), "mine and even more");
+    assert!(!asks_about_older_files(&goes_on), "{goes_on:?}");
+}
+
+#[test]
+fn a_user_who_takes_back_their_own_commit_is_not_asked() {
+    let work = checking(queued());
+    let before = last_files(&work);
+    let taken = wish(&work, Wish::TakeOver).work;
+    let back = Wish::HandBack(GivenBack {
+        files: before.clone(),
+        commit: Tree("mine".into()),
+    });
+    let back = wish(&taken, back).work;
+    assert_eq!(back.hold, None);
+    assert_eq!(back.files.trees.last(), Some(&before));
 }
 
 #[test]
@@ -419,7 +448,7 @@ fn a_change_that_a_stopped_agent_took_away_is_a_question_after_the_hand_back() {
     let old = last_files(&checking(queued()));
     let work = until(orders(&untested_change(), "rename x"), Step::Fix);
     let taken = wish(&work, Wish::TakeOver).work;
-    let back = wish(&taken, Wish::HandBack(old));
+    let back = wish(&taken, gives_back(old));
     assert_eq!(back.order, None);
     assert!(text(&back.work).contains("older files"));
     assert_eq!(back.work.open, [order(1, "rename x")]);
@@ -434,10 +463,10 @@ fn a_change_that_a_stopped_agent_took_away_is_a_question_after_the_hand_back() {
 fn older_files_that_the_user_brought_back_are_no_question() {
     let old = last_files(&checking(queued()));
     let taken = wish(&checking(queued()), Wish::TakeOver).work;
-    let changed = wish(&taken, Wish::HandBack(Tree("by hand".into()))).work;
+    let changed = wish(&taken, gives_back(Tree("by hand".into()))).work;
     // The tests have ended, so the files are known.
     let taken = wish(&until(changed, Step::Commit), Wish::TakeOver).work;
-    let back = wish(&taken, Wish::HandBack(old)).work;
+    let back = wish(&taken, gives_back(old)).work;
     assert_eq!(back.hold, None);
 }
 
@@ -459,7 +488,7 @@ fn files_that_nobody_saw_before_a_take_over_may_come_back() {
     let fixing = until(orders(&checking(queued()), "rename x"), Step::Fix);
     // The agent has changed something by now, and nobody has seen that.
     let taken = wish(&fixing, Wish::TakeOver).work;
-    let changed = Wish::HandBack(Tree("by hand".into()));
+    let changed = gives_back(Tree("by hand".into()));
     let back = wish(&wish(&taken, changed).work, Wish::Pause).work;
     let next = wish(&back, Wish::SendBack("add y".into())).work;
     let next = send(&next, &finds(&next, Found::NotDone)).work;

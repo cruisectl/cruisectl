@@ -205,7 +205,7 @@ impl Folders for World {
         Ok(login.map(LoginValues::of).unwrap_or_default())
     }
 
-    async fn given_back(&self, work: &WorkPlace, since: &Sha) -> Result<Tree, Failure> {
+    async fn given_back(&self, work: &WorkPlace, since: &Sha) -> Result<GivenBack, Failure> {
         let no = |why: &str| {
             Err(Failure {
                 why: why.into(),
@@ -222,7 +222,10 @@ impl Folders for World {
         if !self.in_folder(work, has_it).await {
             return no("The branch was rewritten");
         }
-        self.tree(work).await
+        let commit = |truth: &mut Truth| Tree(newest(truth.folder(work)).files.clone());
+        let commit = self.in_folder(work, commit).await;
+        let files = self.tree(work).await?;
+        Ok(GivenBack { files, commit })
     }
 
     async fn agent_place(&self, work: &WorkPlace) -> Result<AgentPlace, Failure> {

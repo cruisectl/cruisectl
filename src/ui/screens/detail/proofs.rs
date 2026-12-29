@@ -263,6 +263,10 @@ fn state(proof: &SeenProof) -> String {
             "The reviewing agent says that it is met, but names nothing that shows it.".into()
         }
         Why::NotThere if is_change => format!("The pull request doesn't change {what}."),
+        // It can have a name that nobody could match.
+        Why::NotThere if matches!(target, Some(Target::Test { .. })) => {
+            format!("cruisectl can't find {what} at this commit.")
+        }
         Why::NotThere => format!("The commit doesn't have {what}."),
         Why::Skipped => format!("{} was skipped.", capital(what)),
         Why::Failed => format!("{} failed.", capital(what)),

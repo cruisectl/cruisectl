@@ -100,7 +100,7 @@ static FILE: Mutex<Option<File>> = Mutex::new(None);
 
 /// The path of a file with the filter, for as long as this process lives.
 /// `None` on an unknown processor.
-pub(super) fn filter() -> io::Result<Option<PathBuf>> {
+pub(crate) fn filter() -> io::Result<Option<PathBuf>> {
     let Some(processor) = PROCESSOR else {
         return Ok(None);
     };

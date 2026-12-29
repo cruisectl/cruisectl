@@ -152,6 +152,26 @@
           },
           "ask": 1,
           "request": {
+            "FromNoticed": {
+              "noticed": [
+                {
+                  "nth": 1,
+                  "step": "00000000-0000-0000-0000-000000000001"
+                }
+              ]
+            }
+          }
+        }
+      },
+      {
+        "NewStory": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "ask": 1,
+          "request": {
             "Kind": {
               "id": "00000000-0000-0000-0000-000000000001",
               "input": {
@@ -176,6 +196,17 @@
                   }
                 ],
                 "edits": "PAY-1",
+                "noticed": {
+                  "notes": [
+                    {
+                      "nth": 0,
+                      "step": "00000000-0000-0000-0000-000000000005"
+                    }
+                  ],
+                  "stories": [
+                    "PAY-1"
+                  ]
+                },
                 "now": "00000000-0000-0000-0000-000000000003",
                 "seen": [
                   "00000000-0000-0000-0000-000000000002"
@@ -247,6 +278,17 @@
                   }
                 ],
                 "edits": "PAY-1",
+                "noticed": {
+                  "notes": [
+                    {
+                      "nth": 0,
+                      "step": "00000000-0000-0000-0000-000000000005"
+                    }
+                  ],
+                  "stories": [
+                    "PAY-1"
+                  ]
+                },
                 "now": "00000000-0000-0000-0000-000000000003",
                 "seen": [
                   "00000000-0000-0000-0000-000000000002"
@@ -290,6 +332,17 @@
                   }
                 ],
                 "edits": "PAY-1",
+                "noticed": {
+                  "notes": [
+                    {
+                      "nth": 0,
+                      "step": "00000000-0000-0000-0000-000000000005"
+                    }
+                  ],
+                  "stories": [
+                    "PAY-1"
+                  ]
+                },
                 "now": "00000000-0000-0000-0000-000000000003",
                 "seen": [
                   "00000000-0000-0000-0000-000000000002"
@@ -1160,6 +1213,14 @@
               "number": 12,
               "repo": "shop/pay"
             }
+          }
+        }
+      },
+      {
+        "Look": {
+          "ask": 1,
+          "at": {
+            "Repo": "shop/pay"
           }
         }
       },
@@ -2817,6 +2878,32 @@
     ],
     [
       {
+        "Repo": {
+          "id": 1,
+          "request": {
+            "RunTests": "shop/pay"
+          }
+        }
+      },
+      {
+        "Repo": {
+          "id": 1,
+          "request": {
+            "StopTests": "shop/pay"
+          }
+        }
+      },
+      {
+        "Repo": {
+          "id": 1,
+          "request": {
+            "LookAgain": "shop/pay"
+          }
+        }
+      }
+    ],
+    [
+      {
         "Draft": {
           "ask": 1,
           "request": {
@@ -3384,6 +3471,7 @@
                   }
                 ],
                 "edits": null,
+                "noticed": null,
                 "now": "00000000-0000-0000-0000-000000000003",
                 "seen": [
                   "00000000-0000-0000-0000-000000000002"
@@ -3427,6 +3515,7 @@
                     }
                   ],
                   "edits": null,
+                  "noticed": null,
                   "now": "00000000-0000-0000-0000-000000000003",
                   "seen": [
                     "00000000-0000-0000-0000-000000000002"
@@ -6896,6 +6985,41 @@
             "reviewers": [],
             "state": "Open",
             "story": null,
+            "title": "Add card form",
+            "updated": "1970-01-01T00:00:03Z",
+            "url": "https://github.com/shop/pay/pull/12"
+          },
+          {
+            "also": [
+              "PAY-2"
+            ],
+            "author": {
+              "id": "a1",
+              "name": "Alex"
+            },
+            "base": "main",
+            "branch": "feat/card",
+            "checks": [],
+            "clean": {
+              "Unknown": [
+                "JustChanged"
+              ]
+            },
+            "draft": true,
+            "had_conflict": false,
+            "head": "a1b2c3",
+            "id": {
+              "number": 23,
+              "repo": "shop/pay"
+            },
+            "link": "Branch",
+            "merge": "Ready",
+            "open_threads": 2,
+            "remarks": null,
+            "resolved": [],
+            "reviewers": [],
+            "state": "Open",
+            "story": "PAY-1",
             "title": "Add card form",
             "updated": "1970-01-01T00:00:03Z",
             "url": "https://github.com/shop/pay/pull/12"
@@ -11746,6 +11870,7 @@
                             },
                             {
                               "kind": "Added",
+                              "named": "let card<U+200B> = 1;",
                               "new": 3,
                               "old": 2,
                               "text": "let card = 1;"
@@ -11772,6 +11897,7 @@
                         }
                       ]
                     },
+                    "has_odd_old_path": false,
                     "has_odd_path": false,
                     "kind": "Modified",
                     "old_path": "src/form.rs",
@@ -11781,6 +11907,7 @@
                   {
                     "added": 1,
                     "body": "OnlyRenamed",
+                    "has_odd_old_path": false,
                     "has_odd_path": false,
                     "kind": "Renamed",
                     "old_path": "src/form.rs",
@@ -11790,6 +11917,7 @@
                   {
                     "added": 1,
                     "body": "TooLarge",
+                    "has_odd_old_path": false,
                     "has_odd_path": false,
                     "kind": "Added",
                     "old_path": "src/form.rs",
@@ -11799,6 +11927,7 @@
                   {
                     "added": 1,
                     "body": "Binary",
+                    "has_odd_old_path": false,
                     "has_odd_path": false,
                     "kind": "Removed",
                     "old_path": "src/form.rs",
@@ -11808,6 +11937,7 @@
                   {
                     "added": 1,
                     "body": "NoPatch",
+                    "has_odd_old_path": false,
                     "has_odd_path": false,
                     "kind": "Copied",
                     "old_path": "src/form.rs",
@@ -11817,6 +11947,7 @@
                   {
                     "added": 1,
                     "body": "Unreadable",
+                    "has_odd_old_path": false,
                     "has_odd_path": false,
                     "kind": "Other",
                     "old_path": "src/form.rs",
@@ -11860,6 +11991,7 @@
                               },
                               {
                                 "kind": "Added",
+                                "named": "let card<U+200B> = 1;",
                                 "new": 3,
                                 "old": 2,
                                 "text": "let card = 1;"
@@ -11886,6 +12018,7 @@
                           }
                         ]
                       },
+                      "has_odd_old_path": false,
                       "has_odd_path": false,
                       "kind": "Modified",
                       "old_path": "src/form.rs",
@@ -11895,6 +12028,7 @@
                     {
                       "added": 1,
                       "body": "OnlyRenamed",
+                      "has_odd_old_path": false,
                       "has_odd_path": false,
                       "kind": "Renamed",
                       "old_path": "src/form.rs",
@@ -11904,6 +12038,7 @@
                     {
                       "added": 1,
                       "body": "TooLarge",
+                      "has_odd_old_path": false,
                       "has_odd_path": false,
                       "kind": "Added",
                       "old_path": "src/form.rs",
@@ -11913,6 +12048,7 @@
                     {
                       "added": 1,
                       "body": "Binary",
+                      "has_odd_old_path": false,
                       "has_odd_path": false,
                       "kind": "Removed",
                       "old_path": "src/form.rs",
@@ -11922,6 +12058,7 @@
                     {
                       "added": 1,
                       "body": "NoPatch",
+                      "has_odd_old_path": false,
                       "has_odd_path": false,
                       "kind": "Copied",
                       "old_path": "src/form.rs",
@@ -11931,6 +12068,7 @@
                     {
                       "added": 1,
                       "body": "Unreadable",
+                      "has_odd_old_path": false,
                       "has_odd_path": false,
                       "kind": "Other",
                       "old_path": "src/form.rs",
@@ -12023,6 +12161,7 @@
                       },
                       {
                         "kind": "Added",
+                        "named": "let card<U+200B> = 1;",
                         "new": 3,
                         "old": 2,
                         "text": "let card = 1;"
@@ -12189,6 +12328,7 @@
                       },
                       {
                         "kind": "Added",
+                        "named": "let card<U+200B> = 1;",
                         "new": 3,
                         "old": 2,
                         "text": "let card = 1;"
@@ -12355,6 +12495,7 @@
                       },
                       {
                         "kind": "Added",
+                        "named": "let card<U+200B> = 1;",
                         "new": 3,
                         "old": 2,
                         "text": "let card = 1;"
@@ -17385,6 +17526,122 @@
         "Look": {
           "answer": {
             "Ok": {
+              "Repo": {
+                "points": [
+                  {
+                    "help": null,
+                    "state": "Fine",
+                    "way": null,
+                    "what": "Sandbox",
+                    "why": "Agents read it first."
+                  },
+                  {
+                    "help": "Write a short one.",
+                    "state": "Gap",
+                    "way": {
+                      "NewFile": "AGENTS.md"
+                    },
+                    "what": "Guide",
+                    "why": "Agents read it first."
+                  },
+                  {
+                    "help": "Write a short one.",
+                    "state": "Hint",
+                    "way": null,
+                    "what": "Setup",
+                    "why": "Agents read it first."
+                  },
+                  {
+                    "help": "Write a short one.",
+                    "state": "Gap",
+                    "way": {
+                      "Setting": "test = \"npm test\""
+                    },
+                    "what": "Tests",
+                    "why": "Agents read it first."
+                  },
+                  {
+                    "help": "Write a short one.",
+                    "state": "NotRun",
+                    "way": "RunTests",
+                    "what": "MainRun",
+                    "why": "Agents read it first."
+                  },
+                  {
+                    "help": "Write a short one.",
+                    "state": {
+                      "NotRead": "GitHub is away."
+                    },
+                    "way": null,
+                    "what": "RequiredChecks",
+                    "why": "Agents read it first."
+                  },
+                  {
+                    "help": "Write a short one.",
+                    "state": "Gap",
+                    "way": "RulesPage",
+                    "what": "Protection",
+                    "why": "Agents read it first."
+                  }
+                ],
+                "repo": "shop/pay",
+                "runs": {
+                  "last": {
+                    "at": "1970-01-01T00:00:09Z",
+                    "commit": "a1b2c3",
+                    "setup": {
+                      "seconds": 95,
+                      "seen": {
+                        "at": "1970-01-01T00:00:09Z",
+                        "blocked": [
+                          "example.com"
+                        ],
+                        "command": "npm ci",
+                        "how": "Passed",
+                        "is_memory_open": false,
+                        "is_setup": true,
+                        "output": "1 failed"
+                      }
+                    },
+                    "tests": {
+                      "seconds": 95,
+                      "seen": {
+                        "at": "1970-01-01T00:00:09Z",
+                        "blocked": [
+                          "example.com"
+                        ],
+                        "command": "npm test",
+                        "how": {
+                          "Code": 1
+                        },
+                        "is_memory_open": false,
+                        "is_setup": false,
+                        "output": "1 failed"
+                      }
+                    }
+                  },
+                  "now": {
+                    "repo": "shop/web",
+                    "since": "1970-01-01T00:00:08Z"
+                  },
+                  "problem": "GitHub is away."
+                }
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
               "Noticed": {
                 "gaps": [
                   {
@@ -18316,9 +18573,21 @@
                   "text": "## Why",
                   "title": "Pay by card"
                 },
+                "is_kept": true,
                 "notes": [
                   "A note."
                 ],
+                "noticed": {
+                  "notes": [
+                    {
+                      "nth": 0,
+                      "step": "00000000-0000-0000-0000-000000000005"
+                    }
+                  ],
+                  "stories": [
+                    "PAY-1"
+                  ]
+                },
                 "version": "00000000-0000-0000-0000-000000000002"
               },
               "replaced": {
@@ -18455,9 +18724,21 @@
                   "text": "## Why",
                   "title": "Pay by card"
                 },
+                "is_kept": true,
                 "notes": [
                   "A note."
                 ],
+                "noticed": {
+                  "notes": [
+                    {
+                      "nth": 0,
+                      "step": "00000000-0000-0000-0000-000000000005"
+                    }
+                  ],
+                  "stories": [
+                    "PAY-1"
+                  ]
+                },
                 "version": "00000000-0000-0000-0000-000000000002"
               },
               "question": "Save this in Jira?"
@@ -18590,9 +18871,21 @@
                 "text": "## Why",
                 "title": "Pay by card"
               },
+              "is_kept": true,
               "notes": [
                 "A note."
               ],
+              "noticed": {
+                "notes": [
+                  {
+                    "nth": 0,
+                    "step": "00000000-0000-0000-0000-000000000005"
+                  }
+                ],
+                "stories": [
+                  "PAY-1"
+                ]
+              },
               "version": "00000000-0000-0000-0000-000000000002"
             }
           },
@@ -18858,7 +19151,8 @@
           "answer": {
             "Kept": {
               "id": "00000000-0000-0000-0000-000000000001",
-              "moved": "Moved."
+              "moved": "Moved.",
+              "version": "00000000-0000-0000-0000-000000000002"
             }
           },
           "ask": 1

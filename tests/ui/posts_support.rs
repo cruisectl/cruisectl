@@ -11,6 +11,8 @@ use super::support::*;
 
 pub const ID: Uuid = Uuid::from_u128(5);
 pub const VERSION: Uuid = Uuid::from_u128(50);
+/// The version of a text that the engine has saved.
+pub const SAVED: Uuid = Uuid::from_u128(51);
 pub const AGREE: Uuid = Uuid::from_u128(500);
 
 pub fn developers() -> Audience {
@@ -104,7 +106,15 @@ pub fn asked(effects: &[Effect]) -> (u64, PostRequest) {
 /// The engine has saved what this question had.
 pub fn kept(ui: &mut Ui, ask: u64) {
     let moved = None;
-    answer(ui, ask, PostAnswer::Kept { id: ID, moved });
+    answer(
+        ui,
+        ask,
+        PostAnswer::Kept {
+            id: ID,
+            version: SAVED,
+            moved,
+        },
+    );
 }
 
 /// The request to throw a comment away. What wasn't saved yet is saved before.

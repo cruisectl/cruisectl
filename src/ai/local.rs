@@ -20,6 +20,9 @@ use crate::http::web::{Failure, Reply, Web};
 pub const OLLAMA_PORT: u16 = 11434;
 /// How many tokens an agent should be able to keep in mind, as Ollama's guide says.
 pub const ENOUGH_TOKENS: u64 = 64_000;
+/// In billions of parameters. We tried an agent with a model of 9 billion: it went in circles
+/// and needed help in a very small story.
+const SMALL: u64 = 20;
 /// In bytes, for a name.
 const MOST_NAME: usize = 200;
 /// In characters, for the place where a model runs.
@@ -172,12 +175,17 @@ pub fn no_tools(name: &str) -> String {
     )
 }
 
+/// Whether an agent with a model of so many billions of parameters often needs help.
+pub(super) fn is_small(billions: u64) -> bool {
+    billions < SMALL
+}
+
 fn is_too_few(tokens: u64) -> bool {
     tokens < ENOUGH_TOKENS
 }
 
 /// With a comma before every three digits, as in 64,000.
-fn grouped(number: u64) -> String {
+pub fn grouped(number: u64) -> String {
     let digits = number.to_string();
     let mut text = String::new();
     for (at, digit) in digits.chars().enumerate() {

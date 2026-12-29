@@ -133,6 +133,7 @@ fn a_text_from_the_editor_is_not_free_before_it_is_saved() {
 
     let kept = || PostAnswer::Kept {
         id: ID,
+        version: SAVED,
         moved: None,
     };
     answer(&mut ui, keeping, kept());
@@ -325,7 +326,7 @@ fn a_long_warning_has_to_be_read_to_its_end() {
         ui.size = (80, 24);
         answer(&mut ui, ask, careful_about(&long));
         assert!(!ui.shows("The end of it."), "{}", ui.text());
-        assert!(!ui.shows("n No"), "{}", ui.text());
+        assert!(!ui.shows("❯ No"), "{}", ui.text());
         assert_eq!(ui.key(key), [], "{key}");
         for _ in 0..40 {
             ui.keys("j");
@@ -340,7 +341,7 @@ fn a_long_warning_has_to_be_read_to_its_end() {
     for _ in 0..40 {
         ui.keys("j");
     }
-    assert!(has_read(&ui.click("n No")));
+    assert!(has_read(&ui.click("❯ No")));
 }
 
 #[test]

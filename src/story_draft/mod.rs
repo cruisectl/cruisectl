@@ -42,7 +42,7 @@ mod wait;
 pub(crate) use ai::note_hash;
 pub use ai::{AiAnswer, AiPart, EPIC};
 pub use aside::Aside;
-pub use draft::{Draft, Saved};
+pub use draft::{Draft, OnlyLinks, Saved};
 pub use editing::{EditedPost, EditedText, EditorFile, EditorFiles, LeftText, LeftTexts, LoneFile};
 pub use edits::{EditState, EditStore, StoryEdit};
 pub use file::{TemplateFile, TemplateProblem};

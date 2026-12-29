@@ -264,6 +264,7 @@ async fn a_text_from_a_closed_window_is_offered_for_the_same_story() {
         account: None,
         edits: Some(key(KEY)),
         field: None,
+        noticed: None,
         input: page.input.clone(),
     };
     let store = crate::engine::core::tests::create::support::drafts(&e.t.dir);

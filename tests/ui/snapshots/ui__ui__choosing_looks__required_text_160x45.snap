@@ -21,13 +21,6 @@ expression: ui.text()
                                        │                                        │     Lena · your review, 2h            │
                                        │                                        │     not proven: checks missing        │
                                        │                                        │                                       │
-                                       │          ┌ Fill in (1 of 2) ────────────────────────────────────────┐          │
-                                       │          │ Jira needs this field: Reason                            │          │
-                                       │          │                                                          │          │
-                                       │          │ > Only names changed                                     │          │
-                                       │          │                                                          │          │
-                                       │          │ Enter Go on   Esc Cancel                                 │          │
-                                       │          └──────────────────────────────────────────────────────────┘          │
                                        │                                        │                                       │
                                        │                                        │                                       │
                                        │                                        │                                       │
@@ -45,5 +38,12 @@ expression: ui.text()
                                        │                                        │                                       │
                                        │                                        │                                       │
                                        │                                        │                                       │
+                                       │                                        │                                       │
+━ Fill in (1 of 2) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ? Jira needs this field: Reason
+
+ > Only names changed
+
+ Enter Go on   Esc Cancel
 
                                                                                                                                                 synced just now

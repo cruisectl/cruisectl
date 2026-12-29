@@ -186,6 +186,93 @@ fn every_way_keeps_its_own_texts() {
     assert_eq!(sent(&ui.ctrl('s')).1, expected);
 }
 
+const ADDRESS: &str = "The text has an email address. It stays in the history of \"main\".";
+
+/// GitHub proposes the addresses of the commits, and the text can be longer than its field.
+#[test]
+fn an_address_in_the_text_is_told_while_it_is_there() {
+    let body = "* One\n\nCo-authored-by: Alex <alex@example.com>";
+    let mut ui = form(|plan| {
+        for way in &mut plan.ways {
+            if way.method == MergeMethod::Squash {
+                way.body = body.into();
+            }
+        }
+    });
+    shows(&ui, &[ADDRESS]);
+    let deed = merge(Some(MergeMethod::Squash), TITLE, body);
+    assert_eq!(sent(&ui.ctrl('s')).1, deed, "it only tells");
+
+    let mut ui = form(|_| {});
+    assert!(!ui.shows("email address"), "{}", ui.text());
+    ui.key(KeyCode::Tab);
+    ui.keys(" by alex@example.com");
+    shows(&ui, &[ADDRESS]);
+    ui.click("Rebase");
+    assert!(!ui.shows("email address"), "{}", ui.text());
+    ui.click("One commit");
+    ui.key(KeyCode::Tab);
+    ui.ctrl('u');
+    assert!(!ui.shows("email address"), "{}", ui.text());
+}
+
+/// Then nobody can see the text, nor change it.
+#[test]
+fn an_address_is_not_told_if_the_text_is_not_shown() {
+    let ui = form(|plan| {
+        plan.ways
+            .iter_mut()
+            .for_each(|way| way.body = "By alex@example.com".into());
+        plan.merge = MergeState::Blocked {
+            by: vec![MergeBlock::Conflict],
+            gaps: Vec::new(),
+        };
+    });
+    assert!(!ui.shows("By alex"), "{}", ui.text());
+    assert!(!ui.shows("email address"), "{}", ui.text());
+}
+
+#[test]
+fn only_the_address_of_somebody_is_told() {
+    for (text, is_told) in [
+        ("Co-authored-by: Alex <alex@example.com>", true),
+        ("Ask alex.b+pay@mail.example.com.", true),
+        ("mailto:ALEX@EXAMPLE.COM", true),
+        ("Ask \"alex@example.com\"'s team", true),
+        ("This is alex@example.com\u{2019}s idea", true),
+        ("alex@example.com\u{2014}thanks", true),
+        ("|alex@example.com|Bob|", true),
+        ("mailto:alex@example.com?subject=x", true),
+        ("Ask alex@example.com: they know it", true),
+        ("Ask alex@163.com...", true),
+        (
+            "<1+alex@users.noreply.github.com> and alex@example.com",
+            true,
+        ),
+        (
+            "Co-authored-by: Alex <1+alex@users.noreply.github.com>",
+            false,
+        ),
+        ("Co-authored-by: Bot <noreply@example.com>", false),
+        ("Signed-off-by: Bot <No-Reply@example.com>", false),
+        ("Thanks to @alex and @shop/pay", false),
+        ("Update tool@1.2.3 and actions/checkout@v4", false),
+        (
+            "Update lodash@4.17.x, node@20.x and react@18.3.0-next.canary",
+            false,
+        ),
+        ("Update tool@v2.0.0-rc.one and @types/node@20.x", false),
+        ("Add logo@2x.png", false),
+        ("cc:@shop.team", false),
+        ("Clone git@example.com:shop/pay", false),
+        ("See https://alex@example.com/pay", false),
+        ("Costs 3 @ 5.", false),
+    ] {
+        let ui = form(|plan| plan.ways.iter_mut().for_each(|way| way.body = text.into()));
+        assert_eq!(ui.shows(ADDRESS), is_told, "{text}\n{}", ui.text());
+    }
+}
+
 #[test]
 fn a_method_that_is_not_allowed_is_not_offered() {
     let only = |plan: &mut MergePlan| plan.ways.retain(|way| way.method == MergeMethod::Merge);
@@ -277,6 +364,23 @@ fn what_nobody_knows_is_not_called_fine() {
     assert!(!ui.shows("It is clean."), "{}", ui.text());
     let expected = merge(Some(MergeMethod::Squash), TITLE, "");
     assert_eq!(sent(&ui.ctrl('s')).1, expected);
+}
+
+/// A check can still appear then, and the form is open before that is over.
+#[test]
+fn the_form_says_that_it_is_early_until_it_is_not() {
+    let mut ui = form(|plan| plan.clean = Cleanliness::Unknown(vec![Gap::JustChanged]));
+    shows(
+        &ui,
+        &["It has just changed, so a check may still start. Wait about a minute."],
+    );
+
+    later(&mut ui, |plan| {
+        plan.clean = Cleanliness::Clean(plan.head.clone());
+    });
+
+    shows(&ui, &["It is clean."]);
+    assert!(!ui.shows("It has just changed"), "{}", ui.text());
 }
 
 #[test]

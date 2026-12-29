@@ -46,11 +46,10 @@ fn change(data: &mut Snapshot, name: &str, change: impl FnOnce(&mut Story)) {
 
 /// What stands behind the numbers.
 fn entries(ui: &Ui) -> Vec<String> {
-    let lines = ui.lines();
+    let lines = ui.below();
     let entry = |number: usize| {
-        let number = format!("│  {number}  ");
-        let (_, text) = lines.iter().find_map(|line| line.split_once(&number))?;
-        let (text, _) = text.split_once('│')?;
+        let number = format!("   {number}  ");
+        let text = lines.iter().find_map(|line| line.strip_prefix(&number))?;
         Some(text.trim().to_string())
     };
     (1..).map_while(entry).collect()
