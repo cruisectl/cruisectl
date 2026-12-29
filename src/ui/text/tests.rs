@@ -78,7 +78,7 @@ fn clean_keeps_ordinary_text() {
     }
 }
 
-/// A text that is only ASCII takes a shorter way, and one more letter makes it take the long
+/// A text of printable ASCII takes a shorter way, and one more letter makes it take the long
 /// one.
 #[test]
 fn a_text_with_only_ascii_is_as_wide_as_with_others_behind_it() {

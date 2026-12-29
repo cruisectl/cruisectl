@@ -1,11 +1,12 @@
 //! Which runs belong to a pull request, and which of them still count.
 
 use std::cell::OnceCell;
+use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 
 use jiff::Timestamp;
 
-use super::{Check, CheckState, Gap, Job, Need, Pr, PrId, Run, RunState, Snapshot, newest};
+use super::{Check, CheckState, Gap, Job, Need, Pr, Run, RunState, Snapshot, newest};
 
 /// Repo, series and branch.
 type Series<'a> = (&'a str, &'a str, &'a str);
@@ -16,35 +17,32 @@ type End = (Timestamp, u64, bool);
 /// often there is no question at all, so the first one does it.
 pub struct RunIndex<'a> {
     runs: &'a [Run],
-    sorted: OnceCell<Sorted<'a>>,
+    sorted: OnceCell<Sorted>,
 }
 
-struct Sorted<'a> {
-    by_pr: HashMap<&'a PrId, Vec<&'a Run>>,
-    /// Runs that name no pull request, by repo and then by branch.
-    by_branch: HashMap<&'a str, HashMap<&'a str, Vec<&'a Run>>>,
-    siblings: HashMap<Series<'a>, Vec<&'a Run>>,
+/// Places in the list of runs, each time in another order. With references instead, the cell
+/// would tie the lifetime of all that has an index.
+struct Sorted {
+    /// Only the runs that name a pull request.
+    by_pr: Vec<usize>,
+    /// Only the others.
+    by_branch: Vec<usize>,
+    siblings: Vec<usize>,
 }
 
-impl<'a> Sorted<'a> {
-    fn new(runs: &'a [Run]) -> Self {
-        let mut index = Self {
-            by_pr: HashMap::new(),
-            by_branch: HashMap::new(),
-            siblings: HashMap::new(),
-        };
-        for run in runs {
-            match &run.pr {
-                Some(id) => index.by_pr.entry(id).or_default().push(run),
-                None => {
-                    let branches = index.by_branch.entry(&run.repo).or_default();
-                    branches.entry(&run.branch).or_default().push(run);
-                }
-            }
-            let siblings = index.siblings.entry(series(run)).or_default();
-            siblings.push(run);
+impl Sorted {
+    fn new(runs: &[Run]) -> Self {
+        let (mut by_pr, mut by_branch): (Vec<_>, Vec<_>) =
+            (0..runs.len()).partition(|place| runs[*place].pr.is_some());
+        let mut siblings: Vec<_> = (0..runs.len()).collect();
+        by_pr.sort_by_key(|place| &runs[*place].pr);
+        by_branch.sort_by_key(|place| branch(&runs[*place]));
+        siblings.sort_by_key(|place| series(&runs[*place]));
+        Self {
+            by_pr,
+            by_branch,
+            siblings,
         }
-        index
     }
 }
 
@@ -56,8 +54,20 @@ impl<'a> RunIndex<'a> {
         }
     }
 
-    fn sorted(&self) -> &Sorted<'a> {
+    fn sorted(&self) -> &Sorted {
         self.sorted.get_or_init(|| Sorted::new(self.runs))
+    }
+
+    /// The runs that `compare` finds equal, in the order of the snapshot. The places have to
+    /// be sorted by the same.
+    fn equal(
+        &self,
+        places: &[usize],
+        compare: impl Fn(&Run) -> Ordering,
+    ) -> impl Iterator<Item = &'a Run> {
+        let start = places.partition_point(|place| compare(&self.runs[*place]).is_lt());
+        let end = places.partition_point(|place| compare(&self.runs[*place]).is_le());
+        places[start..end].iter().map(|place| &self.runs[*place])
     }
 
     /// The runs of a pull request, replaced ones included. A run belongs to the
@@ -65,14 +75,12 @@ impl<'a> RunIndex<'a> {
     /// can go on after a pull request has ended, which is not about it any more.
     pub fn runs_of(&self, pr: &Pr) -> impl Iterator<Item = &'a Run> {
         let sorted = self.sorted();
-        let named = sorted.by_pr.get(&pr.id);
-        let branches = sorted.by_branch.get(pr.id.repo.as_str());
-        let others = branches.and_then(|branches| branches.get(pr.branch.as_str()));
+        let named = self.equal(&sorted.by_pr, |run| run.pr.as_ref().cmp(&Some(&pr.id)));
+        let own = (pr.id.repo.as_str(), pr.branch.as_str());
+        let others = self.equal(&sorted.by_branch, move |run| branch(run).cmp(&own));
         let end = pr.state.ended();
         let is_later = move |run: &Run| end.is_some_and(|end| run.at > end) && run.head != pr.head;
-        let others = others.into_iter().flatten().copied();
-        let others = others.filter(move |run| !is_later(run));
-        named.into_iter().flatten().copied().chain(others)
+        named.chain(others.filter(move |run| !is_later(run)))
     }
 
     /// Whether a newer run of the same workflow on the same branch replaces this
@@ -81,8 +89,9 @@ impl<'a> RunIndex<'a> {
     /// started again, so an older one never replaces a newer one: it is about an
     /// older commit.
     pub fn is_superseded(&self, run: &Run) -> bool {
-        let siblings = self.sorted().siblings.get(&series(run));
-        siblings.into_iter().flatten().any(|new| replaces(new, run))
+        let own = series(run);
+        let mut siblings = self.equal(&self.sorted().siblings, |other| series(other).cmp(&own));
+        siblings.any(|new| replaces(new, run))
     }
 
     /// The runs of a pull request: those that count, and those that were replaced.
@@ -330,6 +339,11 @@ fn has_result(checks: &[&Check]) -> bool {
     checks.iter().all(is_over) && (has_failed || has(Passed) && !has(Cancelled))
 }
 
+/// Its repo too.
+fn branch(run: &Run) -> (&str, &str) {
+    (&run.repo, &run.branch)
+}
+
 fn series(run: &Run) -> Series<'_> {
     (&run.repo, &run.series, &run.branch)
 }
@@ -339,7 +353,7 @@ mod tests {
     use super::*;
     use crate::domain::checks::tests::check;
     use crate::domain::fixtures::*;
-    use crate::domain::{Cleanliness, PrState, Sha};
+    use crate::domain::{Cleanliness, PrId, PrState, Sha};
 
     fn runs_of(pr: &Pr, runs: Vec<Run>) -> Vec<u64> {
         let s = Snapshot { runs, ..snapshot() };
@@ -374,6 +388,56 @@ mod tests {
     }
 
     /// Such as `develop`, which goes into `main` again and again.
+    /// Runs of two repos, branches and series, in no order.
+    #[test]
+    fn the_index_finds_the_same_as_a_look_at_all_runs() {
+        let repos = ["shop/pay", "shop/app"];
+        let id = |repo: &str, number| PrId {
+            repo: repo.into(),
+            number,
+        };
+        let mixed = (0..48).map(|n| n * 29 % 48);
+        let runs = mixed.map(|n: u64| {
+            let is_odd = |half: u64| n / half % 2 == 1;
+            let repo = repos[usize::from(is_odd(1))];
+            let number = u32::try_from(n / 8 % 3).expect("a small number");
+            Run {
+                repo: repo.into(),
+                branch: if is_odd(2) { "a" } else { "b" }.into(),
+                series: if is_odd(4) { "1" } else { "2" }.into(),
+                pr: (number > 0).then(|| id(repo, number)),
+                at: at(i64::try_from(n / 24).expect("a small number")),
+                ..run(n, RunState::Failed)
+            }
+        });
+        let s = Snapshot {
+            runs: runs.collect(),
+            ..snapshot()
+        };
+        let index = RunIndex::new(&s);
+
+        for run in &s.runs {
+            let is_newer = |new: &Run| series(new) == series(run) && replaces(new, run);
+            assert_eq!(index.is_superseded(run), s.runs.iter().any(is_newer));
+        }
+        for (repo, number, name) in repos
+            .iter()
+            .flat_map(|repo| [(repo, 1, "a"), (repo, 2, "b"), (repo, 3, "c")])
+        {
+            let pr = Pr {
+                id: id(repo, number),
+                branch: name.into(),
+                ..pr(number)
+            };
+            let named = s.runs.iter().filter(|run| run.pr.as_ref() == Some(&pr.id));
+            let others = s.runs.iter().filter(|run| run.pr.is_none());
+            let others = others.filter(|run| branch(run) == (*repo, name));
+            let all: Vec<_> = named.chain(others).collect();
+            assert_eq!(all.is_empty(), number == 3, "{repo} {number}");
+            assert_eq!(index.runs_of(&pr).collect::<Vec<_>>(), all);
+        }
+    }
+
     #[test]
     fn later_runs_of_its_branch_are_not_of_a_pr_that_has_ended() {
         let of = |id, second, head: &str| Run {

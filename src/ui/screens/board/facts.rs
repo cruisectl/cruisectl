@@ -248,7 +248,7 @@ impl<'a> Facts<'a> {
     }
 
     /// The name of the status, if the column does not already say it.
-    fn status<'s>(&self, story: &'s Story) -> Option<&'s str> {
+    fn status(&self, story: &'a Story) -> Option<&'a str> {
         let column = self.snapshot.column_of(story);
         let column = column.and_then(|index| self.snapshot.columns.get(index));
         let is_clear = column.is_some_and(|column| column.statuses.len() < 2);
