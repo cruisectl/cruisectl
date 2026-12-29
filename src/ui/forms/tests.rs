@@ -42,7 +42,7 @@ fn a_key_belongs_to_the_tab_where_it_is_pressed() {
         (
             Cmd::Comment,
             Tab::Changes,
-            text(text::Wish::Whole(review::NO_CHANGES)),
+            text(text::Wish::Whole(review::NOT_OPEN)),
         ),
         (Cmd::Approve, Tab::Changes, review(review::Wish::Approve)),
         (
