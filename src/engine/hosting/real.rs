@@ -51,7 +51,7 @@ impl Host {
         let folders = Arc::new(Beside::new(folders));
         let live = Live::new(folders.clone(), runner.clone(), data_dir);
         let checks = RepoChecks::new(folders.clone());
-        let (aside, merges) = (folders.clone(), folders.clone());
+        let (aside, merges, changed) = (folders.clone(), folders.clone(), folders.clone());
         let folders: Arc<dyn FolderHands> = folders;
         let book = Arc::new(engine.book());
         let ports = engine.ports();
@@ -77,7 +77,7 @@ impl Host {
         };
         let host = Self::new(outside, runner, settings);
         let host = host.with_live(live).with_checks(checks).with_aside(aside);
-        host.with_merges(merges)
+        host.with_merges(merges).with_changed(changed)
     }
 }
 

@@ -132,6 +132,8 @@ feat(config)!: rename the config file
 
 Keep a PR to one change, and fill in the template. Open it as a draft while you are still working on it.
 
+If a PR changes more than about 1,000 lines, not counting tests and generated files, split it where each part works by itself. If you move or rename a lot of code, do it in a PR of its own, so that other changes don't get lost in it. If a split would make it harder to follow, say why in the description.
+
 `main` only changes through pull requests with passing checks and resolved comments.
 
 ## License
