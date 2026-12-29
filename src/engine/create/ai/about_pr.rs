@@ -2,7 +2,7 @@
 //! questions give code to an AI, so the repo has to allow it. The answer is kept, and
 //! nobody pays twice for the same.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
 use jiff::Timestamp;
@@ -13,7 +13,7 @@ use uuid::Uuid;
 
 use super::check::needs_yes;
 use super::consent::{Chosen, Purpose};
-use super::rules::{NamedProjects, projects_of};
+use super::rules::NamedProjects;
 use super::secrets::ShownSecrets;
 use super::suggest::{LookKind, unless_stopped};
 use super::{Account, AiDesk, Engine, in_background};
@@ -101,8 +101,9 @@ pub(super) struct Logins {
 
 pub(super) struct Question<T> {
     pub named: NamedByPr,
-    /// The key that its story has now. It has another one after a move to another project.
-    pub story_now: Option<StoryKey>,
+    /// The present key of its story, or of each that can be it. A move to another project
+    /// changes it.
+    pub keys_now: BTreeMap<StoryKey, StoryKey>,
     /// The commit that the pull request has.
     pub head: Sha,
     pub asked: Asked<T>,
@@ -123,12 +124,7 @@ const CODE: &str = "lines";
 impl<T> Question<T> {
     /// What the pull request names, and what the texts name that the AI would get.
     fn all_named(&self, repo: &str) -> (NamedProjects, Vec<StoryKey>) {
-        let mut projects = NamedProjects::of(&self.named);
-        if let (StoryOfPr::Known(asked) | StoryOfPr::Elsewhere(asked), Some(now)) =
-            (&self.named.story, &self.story_now)
-        {
-            projects.of_story = projects_of(asked, now);
-        }
+        let mut projects = NamedProjects::of(&self.named, &self.keys_now);
         let mut in_texts = Vec::new();
         // The text of its story can mean an issue beside that one.
         let mut own = vec![repo.to_owned()];
@@ -143,7 +139,7 @@ impl<T> Question<T> {
         projects
             .mentioned
             .extend(of_texts.into_iter().map(String::from));
-        in_texts.extend(self.story_now.clone());
+        in_texts.extend(self.keys_now.values().cloned());
         (projects, [self.named.keys.clone(), in_texts].concat())
     }
 }
@@ -301,25 +297,33 @@ impl Engine {
         Ok(known.map_or_else(|| First::Ask(Box::new(question)), First::Known))
     }
 
-    /// The key that the story of a pull request has now, for a question without its texts.
-    pub(super) async fn story_now(
+    /// The key that the story of a pull request has now, for a question without its texts. As
+    /// long as nobody can tell which one it is, that of each story that it names.
+    pub(super) async fn story_keys_now(
         &self,
         pr: &PrId,
         named: &NamedByPr,
-    ) -> Result<Option<StoryKey>, String> {
-        let (StoryOfPr::Known(key) | StoryOfPr::Elsewhere(key)) = &named.story else {
-            return Ok(None);
+    ) -> Result<BTreeMap<StoryKey, StoryKey>, String> {
+        let asked = match &named.story {
+            StoryOfPr::Known(key) | StoryOfPr::Elsewhere(key) => std::slice::from_ref(key),
+            StoryOfPr::Unsure | StoryOfPr::Unread => &named.keys,
+            StoryOfPr::None => &[],
         };
-        let (jira, login, _) = self.jira_of_now();
-        let (mut now, unknown) = self.keys_of_now(&jira, login, [key.clone()].into()).await;
-        if unknown.is_empty() {
-            Ok(now.remove(key))
-        } else {
-            Err(format!(
-                "{key}, the story of {pr}, couldn't be read, so nothing was sent to an AI. Try \
-                 again."
-            ))
+        let mut all = BTreeMap::new();
+        // Each of them counts, so none is left out, however many there are.
+        for some in asked.chunks(MOST_KEYS) {
+            let (jira, login, _) = self.jira_of_now();
+            let some = some.iter().cloned().collect();
+            let (now, unknown) = self.keys_of_now(&jira, login, some).await;
+            if let Some(key) = unknown.first() {
+                return Err(format!(
+                    "{key} can be the story of {pr} and couldn't be read, so nothing was sent to \
+                     an AI. Try again."
+                ));
+            }
+            all.extend(now);
         }
+        Ok(all)
     }
 
     /// Why nothing of these pull requests goes to an AI service, if the user was told so when

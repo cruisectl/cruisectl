@@ -728,14 +728,23 @@ async fn a_saved_draft_is_not_written_again() {
 /// The AI doesn't get the story, but the code belongs to it.
 #[tokio::test(start_paused = true)]
 async fn the_limits_of_a_story_that_moved_count_for_answers_too() {
-    let a = author_with_comment(&only_codex_for("OPS")).await;
-    a.agree_to("Replies");
-    moves(&a, STORY, "OPS-9");
+    // The board has it, or no story of its old project any more, or wasn't read yet.
+    let boards: [fn(&mut State); 3] = [
+        |_| {},
+        |state| state.board.stories.clear(),
+        State::empty_board,
+    ];
+    for board in boards {
+        let a = author_with_comment(&only_codex_for("OPS")).await;
+        a.agree_to("Replies");
+        a.w.t.engine.change(board);
+        moves(&a, STORY, "OPS-9");
 
-    let why = failed(a.prepares().await);
+        let why = failed(a.prepares().await);
 
-    assert!(why.contains("stories of OPS"), "{why}");
-    assert!(a.sent().is_empty());
+        assert!(why.contains("stories of OPS"), "{why}");
+        assert!(a.sent().is_empty());
+    }
 }
 
 /// Then nobody knows whose limits count.
@@ -746,7 +755,7 @@ async fn no_answers_are_prepared_if_the_story_can_not_be_read() {
 
     let why = failed(a.prepares().await);
 
-    assert!(why.contains("PAY-142, the story of"), "{why}");
+    assert!(why.starts_with("PAY-142 can be the story of "), "{why}");
     assert!(why.contains("nothing was sent"), "{why}");
     assert!(a.sent().is_empty());
 }

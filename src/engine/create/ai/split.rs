@@ -52,7 +52,7 @@ impl Wish for ForSplit {
         let (settings, repo) = (engine.ports().github.clone(), pr.repo.clone());
         let most = in_time(move || settings.most_lines(&repo)).await;
         let most_lines = Most::of(most.map_err(|why| unread(&why))?).limit();
-        let (named, story_now) = (material.named.clone(), material.story_now());
+        let (named, keys_now) = (material.named.clone(), material.keys_now.clone());
         let asked = in_background(move || {
             let job = split_job(&to_split(&material, most_lines))?;
             let now = SplitFacts::of(&to_split(&material, most_lines));
@@ -65,7 +65,7 @@ impl Wish for ForSplit {
         });
         Ok(Question {
             named,
-            story_now,
+            keys_now,
             head: head.clone(),
             asked: asked.await?.ok_or(NOTHING_TO_SPLIT)?,
         })

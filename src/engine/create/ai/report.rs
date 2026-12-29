@@ -1,7 +1,7 @@
 //! A page of the report as sentences. The window has the report, so it sends the page along,
 //! and nothing of it stays here.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::hash::Hash;
 
 use tokio_util::sync::CancellationToken;
@@ -175,7 +175,10 @@ impl About {
         }
         let state = engine.lock();
         for of_pr in prs.iter().filter_map(|pr| state.named_by_pr(pr)) {
-            add(&mut places.own, NamedProjects::of(&of_pr).of_story);
+            add(
+                &mut places.own,
+                NamedProjects::of(&of_pr, &BTreeMap::new()).of_story,
+            );
             named.extend(of_pr.keys);
         }
         add(&mut places.mentioned, named.iter().filter_map(project_of));

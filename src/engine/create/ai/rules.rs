@@ -1,5 +1,7 @@
 //! What the user's settings say about AI, read anew for each request.
 
+use std::collections::BTreeMap;
+
 use crate::ai::Program;
 use crate::ai::local::is_of_cloud;
 use crate::config::{AgentEntry, AiStories, Config};
@@ -30,11 +32,12 @@ pub(super) struct NamedProjects {
 }
 
 impl NamedProjects {
-    pub fn of(named: &NamedByPr) -> Self {
-        let of = |key: &StoryKey| key.project().map(String::from);
-        let mentioned: Vec<_> = named.keys.iter().filter_map(of).collect();
+    /// `now` has the present keys of those that were asked about.
+    pub fn of(named: &NamedByPr, now: &BTreeMap<StoryKey, StoryKey>) -> Self {
+        let of = |key: &StoryKey| projects_of(key, now.get(key).unwrap_or(key));
+        let mentioned: Vec<_> = named.keys.iter().flat_map(of).collect();
         let of_story = match &named.story {
-            StoryOfPr::Known(key) | StoryOfPr::Elsewhere(key) => of(key).into_iter().collect(),
+            StoryOfPr::Known(key) | StoryOfPr::Elsewhere(key) => of(key),
             StoryOfPr::None | StoryOfPr::Unsure => Vec::new(),
             StoryOfPr::Unread => mentioned.clone(),
         };

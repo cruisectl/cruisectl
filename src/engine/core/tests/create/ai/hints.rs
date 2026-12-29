@@ -382,6 +382,50 @@ async fn a_promise_counts_for_the_old_and_the_new_key_of_a_story() {
     assert!(a.sent().is_empty());
 }
 
+/// If a whole project moved, the board has no story of the old one any more.
+#[tokio::test(start_paused = true)]
+async fn the_new_project_counts_also_if_the_board_lacks_the_old_one() {
+    let a = reviewer_with(&only_codex_for("OPS")).await;
+    a.agree_to("Hints");
+    has_an_empty_board(&a);
+    moves(&a, STORY, "OPS-9");
+    let why = failed(a.asks().await);
+    assert!(why.contains("stories of OPS"), "{why}");
+    assert!(a.sent().is_empty());
+
+    let a = reviewer().await;
+    has_an_empty_board(&a);
+    moves(&a, STORY, "OPS-9");
+    a.hands_over("OPS-9", only_here);
+    let why = failed(a.asks().await);
+    assert!(why.contains("When you handed over OPS-9"), "{why}");
+    assert!(a.sent().is_empty());
+}
+
+/// Each can be its story, so none of them is left out, and many names don't stop anybody.
+#[tokio::test(start_paused = true)]
+async fn each_of_many_names_is_followed_if_nobody_knows_the_story() {
+    for (moved, is_sent) in [("ABC-1", false), ("ABC-7", false), ("ABC-12", true)] {
+        let a = reviewer_with(&only_codex_for("OPS")).await;
+        a.agree_to("Hints");
+        a.ai.say(Ok(answer()));
+        a.turns(|pr| pr.also = (1..=7).map(|n| issue(&format!("ABC-{n}"))).collect())
+            .await;
+        has_an_empty_board(&a);
+        moves(&a, moved, "OPS-9");
+
+        let answer = a.asks().await;
+
+        if is_sent {
+            assert_eq!(answer, done(LOOKED));
+        } else {
+            let why = failed(answer);
+            assert!(why.contains("stories of OPS"), "{why}");
+        }
+        assert_eq!(a.sent().is_empty(), !is_sent);
+    }
+}
+
 /// The AI gets its texts too.
 #[tokio::test(start_paused = true)]
 async fn each_issue_in_the_story_of_a_pull_request_counts() {
