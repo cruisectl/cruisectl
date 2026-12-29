@@ -973,3 +973,28 @@ async fn what_an_agent_can_not_do_is_said_before_the_start() {
     };
     assert_eq!(now.notes, wanted);
 }
+
+#[tokio::test]
+async fn an_agent_gets_no_title_of_a_linked_story_that_it_may_not_read() {
+    let ops = |agent: &str| {
+        format!(
+            "\n[[repos]]\npath = \"~/api\"\njira_projects = [\"OPS\"]\nagents = [\"{agent}\"]\n"
+        )
+    };
+    for (agent, is_told) in [("claude", true), ("codex", false)] {
+        let stage = Stage::new().await;
+        *stage.settings.lock().expect("no panic") = of_repo(&ops(agent));
+        stage.fake.now().link = Some(("OPS-7", "Rotate the keys"));
+
+        let offer = stage.look().await;
+        stage.begin_with(yes_to(&offer)).await;
+
+        let brief = stage.fake.job().brief.expect("a task");
+        for text in [offer.task, brief.text().expect("short enough")] {
+            assert!(text.contains("OPS-7"), "{text}");
+            assert_eq!(text.contains("Rotate the keys"), is_told, "{text}");
+            let gap = "the title of 1 linked story";
+            assert_eq!(text.contains(gap), !is_told, "{text}");
+        }
+    }
+}

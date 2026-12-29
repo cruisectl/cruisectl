@@ -27,8 +27,8 @@ use crate::domain::fixtures::key;
 use crate::domain::repo_check::BranchRules;
 use crate::domain::work::{HandOver, WorkPlace, WorkRequest};
 use crate::domain::{
-    AgentAnswer, AgentOffer, AgentRequest, AgentStart, Content, JiraAccount, OpenWork, Pr, PrId,
-    Preparing, RepoRoot, Session, Sha, Snapshot, Subject,
+    AgentAnswer, AgentOffer, AgentRequest, AgentStart, Content, JiraAccount, Linked, OpenWork, Pr,
+    PrId, Preparing, RepoRoot, Session, Sha, Snapshot, StoryDetails, StoryKey, Subject,
 };
 use crate::engine::Engine;
 use crate::engine::hosting::folders::{
@@ -40,7 +40,10 @@ use crate::engine::works::tests::stage::outside;
 use crate::engine::works::tests::world::{Plan, World};
 use crate::engine::works::{Cut, Failure, Prepared, Readied};
 use crate::git::Had;
-use crate::ports::{GitHub, GitHubAsk, GitHubFetched, PortError, Ports, PrTexts};
+use crate::ports::{
+    Ask, Fetched, GitHub, GitHubAsk, GitHubFetched, Jira, PortError, Ports, PrTexts, RankMove,
+    Refusal, SprintMove, StatusMove, StoryMoved, Unplanned,
+};
 use crate::protocol::ActionOutcome;
 use crate::pty::{self, Launch, Limits, Network};
 use crate::store::{SavedSession, Store};
@@ -117,6 +120,8 @@ pub struct Now {
     pub program: PathBuf,
     /// The settings can't be written, or the engine ends right after it.
     pub save_fails: Option<SaveFails>,
+    /// A story of another project that each story is linked to, with its title.
+    pub link: Option<(&'static str, &'static str)>,
     /// Is done while the login is opened, or before a yes is written into the settings.
     pub meanwhile: Option<Box<dyn FnOnce() + Send>>,
 }
@@ -172,6 +177,7 @@ impl Fake {
             opens_slowly: false,
             program: "/bin/sh".into(),
             save_fails: None,
+            link: None,
             meanwhile: None,
         };
         Self {
@@ -474,6 +480,44 @@ impl GitHub for WithFiles {
     }
 }
 
+/// The demo, whose stories are all of one project, and a link of the test.
+struct WithLink {
+    demo: Arc<dyn Jira>,
+    fake: Arc<Fake>,
+}
+
+#[async_trait]
+impl Jira for WithLink {
+    async fn fetch(&self, ask: &Ask) -> Result<Fetched, PortError> {
+        self.demo.fetch(ask).await
+    }
+
+    async fn details(&self, key: &StoryKey, known: Option<u64>) -> Result<StoryDetails, PortError> {
+        let mut story = self.demo.details(key, known).await?;
+        story
+            .links
+            .extend(self.fake.now().link.map(|(key, title)| Linked {
+                relation: "blocks".into(),
+                key: StoryKey(key.into()),
+                title: title.into(),
+                status: "Done".into(),
+            }));
+        Ok(story)
+    }
+
+    async fn move_story(&self, change: &StatusMove) -> Result<StoryMoved, PortError> {
+        self.demo.move_story(change).await
+    }
+
+    async fn rank(&self, change: &RankMove) -> Result<(), PortError> {
+        self.demo.rank(change).await
+    }
+
+    async fn set_sprint(&self, change: &SprintMove) -> Result<Vec<Refusal>, Unplanned> {
+        self.demo.set_sprint(change).await
+    }
+}
+
 /// An engine with agents in terminals. Works by themselves are made up too.
 pub struct Stage {
     pub engine: Engine,
@@ -773,7 +817,12 @@ fn engine(dir: &TempDir, fake: &Arc<Fake>) -> Engine {
         demo: demo.github.clone(),
         fake: fake.clone(),
     };
+    let jira = WithLink {
+        demo: demo.jira.clone(),
+        fake: fake.clone(),
+    };
     let ports = Ports {
+        jira: Arc::new(jira),
         github: Arc::new(github),
         ..demo
     };

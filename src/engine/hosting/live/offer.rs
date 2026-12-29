@@ -14,11 +14,12 @@ use crate::domain::{
     StoryKey,
 };
 use crate::engine::Engine;
+use crate::engine::create::leave_out_titles;
 use crate::engine::hosting::Host;
 use crate::engine::hosting::branches::{UntoldInBranch, branch_of};
 use crate::engine::hosting::requests::{
-    agent_of, asks_copilot, folders_of, is_missing, may_work, missing_for, missing_of, model_for,
-    named_agent, repos_of,
+    agent_of, agents_of, asks_copilot, folders_of, is_missing, may_work, missing_for, missing_of,
+    model_for, named_agent, repos_of,
 };
 use crate::engine::hosting::reviewer::review_after;
 use crate::engine::text::missing;
@@ -98,7 +99,9 @@ impl Engine {
             dollars: limits.dollars,
         };
         let to_allow = live.questions(&config, key, &repos).await;
-        let mut offer = self.offer_in(account, key, repos, Some(by_itself)).await?;
+        let mut offer = self
+            .offer_in(account, key, repos, Some(by_itself), Some(&config))
+            .await?;
         offer.shown.to_allow = to_allow;
         Ok(offer)
     }
@@ -128,10 +131,16 @@ impl Engine {
         key: &StoryKey,
         repos: Vec<AgentRepo>,
         by_itself: Option<ByItself>,
+        config: Option<&Config>,
     ) -> Result<Offer, String> {
         let details = self.details(key.clone(), None).await;
-        let details = details.map_err(|unread| unread.why)?;
+        let mut details = details.map_err(|unread| unread.why)?;
         self.check_account(account)?;
+        if let Some(config) = config {
+            // The text is the same for all of them.
+            let agents = repos.iter().flat_map(|repo| agents_of(config, &repo.name));
+            leave_out_titles(config, &mut details, &agents.collect::<Vec<_>>());
+        }
         offer_of(details, repos, by_itself)
     }
 

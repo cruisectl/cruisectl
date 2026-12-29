@@ -96,7 +96,7 @@ impl Engine {
         if let Some(first) = repos.first_mut() {
             first.why_first = why_first;
         }
-        let Offer { shown, .. } = self.offer_in(account, key, repos, None).await?;
+        let Offer { shown, .. } = self.offer_in(account, key, repos, None, None).await?;
         Ok(shown)
     }
 
