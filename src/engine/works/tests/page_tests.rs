@@ -438,7 +438,7 @@ async fn tests_without_enough_memory_are_a_question_and_start_no_agent() {
         why,
         "the memory ran out during your tests, so nobody knows whether the code is fine. They may \
          take 16 GB of memory. If your computer has more to give, raise \"memory_gb\" for this \
-         repo in your settings"
+         repo in your settings. If the code itself takes too much, tell the agent"
     );
     let work = stage.work(id);
     assert_eq!((work.counts.red, work.round), (0, 0));

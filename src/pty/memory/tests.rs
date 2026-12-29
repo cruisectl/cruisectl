@@ -14,6 +14,7 @@ const MB: u64 = 1024 * 1024;
 const MOST: Most = Most {
     each: 64 * MB,
     all: 96 * MB,
+    wanted: None,
 };
 
 fn soon() -> Instant {
@@ -142,20 +143,33 @@ fn the_parts_of_the_memory_are_known() {
     let expected = Most {
         each: 15_625 * MB,
         all: 23_437 * MB,
+        wanted: None,
     };
     assert_eq!(Most::of(info), Some(expected));
     assert_eq!(Most::of("MemFree: 1 kB"), None);
 }
 
-/// More for one never takes the part that is left for everything else.
+/// More for one never takes the part that is left for everything else. If nothing limits all
+/// together, two of them at once could.
 #[test]
 fn the_user_can_give_one_more_or_less_but_not_everything() {
-    let each = |wanted| MOST.with(wanted).each;
-    assert_eq!(each(None), 64 * MB);
-    assert_eq!(each(Some(80 * MB)), 80 * MB);
-    assert_eq!(each(Some(10 * MB)), 10 * MB);
-    assert_eq!(each(Some(1000 * MB)), 96 * MB);
-    assert_eq!(MOST.with(Some(1000 * MB)).all, 96 * MB);
+    for (wanted, together, bytes, can_grow) in [
+        (None, true, 64, true),
+        (Some(80), true, 80, true),
+        (Some(10), true, 10, true),
+        (Some(1000), true, 96, false),
+        (None, false, 64, false),
+        (Some(80), false, 64, false),
+        (Some(10), false, 10, true),
+    ] {
+        let wanted = wanted.map(|most| most * MB);
+        let expected = MostForOne {
+            bytes: bytes * MB,
+            can_grow,
+        };
+        let one = Most { wanted, ..MOST }.for_one(together);
+        assert_eq!(one, expected, "{wanted:?} {together}");
+    }
 }
 
 /// The program goes on afterwards, as one does that has started a compiler.
@@ -196,15 +210,30 @@ async fn what_was_ended_for_its_memory_is_noticed() {
 fn whoever_has_the_most_that_is_possible_can_not_get_more() {
     let folder = temp_dir();
     let systemd = played(folder.path(), &[("XDG_RUNTIME_DIR", "/made/up")]);
-    script(&systemd.control, "#!/bin/sh\n:\n");
-    for (wanted, each, can_grow) in [(None, 64 * MB, true), (Some(1000 * MB), 96 * MB, false)] {
-        let line = format!("echo '{each} {} ${{PATH}}'", MOST.all);
+    for (wanted, together, each, can_grow) in [
+        (None, true, 64 * MB, true),
+        (Some(1000 * MB), true, 96 * MB, false),
+        // The system refuses the limit for all.
+        (None, false, 64 * MB, false),
+        (Some(1000 * MB), false, 64 * MB, false),
+        (Some(10 * MB), false, 10 * MB, true),
+    ] {
+        let (says, all) = if together {
+            (0, MOST.all.to_string())
+        } else {
+            (1, "max".into())
+        };
+        script(&systemd.control, &format!("#!/bin/sh\nexit {says}\n"));
+        let line = format!("echo '{each} {all} ${{PATH}}'");
         script(&systemd.run, &format!("#!/bin/sh\n{line}\n"));
-        let group = find_with(&systemd, MOST.with(wanted), soon()).expect("a group");
+        let most = Most { wanted, ..MOST };
+        let group = find_with(&systemd, most, soon()).expect("a group");
         assert_eq!(
             (group.counted.most, group.counted.can_grow),
             (each, can_grow)
         );
+        let limit = format!("MemoryMax={each}");
+        assert!(group.arguments.contains(&limit.into()));
         // What it follows is the group that it starts.
         let unit = format!("--unit={}", group.counted.scope);
         assert!(group.arguments.contains(&unit.into()));

@@ -110,15 +110,20 @@ pub(super) fn why_not_known(run: &TestRun) -> Option<String> {
 }
 
 fn out_of_memory(run: &TestRun, full: OutOfMemory) -> String {
-    let (what, whose) = if run.is_setup {
-        ("your setup", "It")
-    } else {
-        (
-            "your tests, so nobody knows whether the code is fine",
-            "They",
-        )
+    if run.is_setup {
+        let advice = full.advice("It");
+        return format!("the memory ran out during your setup. {advice}");
+    }
+    let advice = full.advice("They");
+    // More would not help then, and only the user can see that.
+    let of_code = match full {
+        OutOfMemory::Own { .. } => ". If the code itself takes too much, tell the agent",
+        OutOfMemory::Shared => "",
     };
-    format!("the memory ran out during {what}. {}", full.advice(whose))
+    format!(
+        "the memory ran out during your tests, so nobody knows whether the code is fine. \
+         {advice}{of_code}"
+    )
 }
 
 /// Without a full stop, as every reason.

@@ -34,7 +34,7 @@ impl OutOfMemory {
                 can_grow: false,
             } => format!(
                 "{whose} may take {} of memory, and cruisectl never gives more on this computer. \
-                 Let it do less at the same time",
+                 Doing less at the same time can help",
                 in_gb(most_mb)
             ),
             Self::Shared => "Too much ran at the same time on this computer. Try again when less \

@@ -1041,6 +1041,8 @@ async fn the_limit_for_the_memory_comes_from_the_settings() {
         let folders = folders_with(&site.world, move || text.clone());
         let agent = folders.agent_place(&place()).await.expect("a place");
         assert_eq!(agent.most_memory, most);
+        let reader = folders.reading_place(&place()).await.expect("a copy");
+        assert_eq!(reader.most_memory, most);
 
         let (_, repo) = folders
             .linked

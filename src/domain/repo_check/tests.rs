@@ -555,6 +555,27 @@ fn a_run_that_failed_says_what_failed() {
     }
 }
 
+/// More for one doesn't help if too much ran at once, or if there is no more.
+#[test]
+fn a_run_without_enough_memory_says_what_helps() {
+    let own = |can_grow| OutOfMemory::Own {
+        most_mb: 2048,
+        can_grow,
+    };
+    for (full, has_setting) in [
+        (own(true), true),
+        (own(false), false),
+        (OutOfMemory::Shared, false),
+    ] {
+        let full = Some(TestsEnd::OutOfMemory(full));
+        for (setup, tests) in [(full, None), (None, full)] {
+            let facts = with(|facts| facts.main_run = Ok(Some(run(setup, tests))));
+            let help = help(&facts, RepoNeed::MainRun);
+            assert_eq!(help.contains("memory_gb"), has_setting, "{help}");
+        }
+    }
+}
+
 /// `tools` takes folders, and a name of a program there is an error.
 #[test]
 fn a_missing_program_needs_its_folder_in_the_settings() {

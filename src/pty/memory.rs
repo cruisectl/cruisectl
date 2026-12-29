@@ -46,10 +46,20 @@ pub(super) struct Group {
 /// How much memory may be taken, in bytes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Most {
-    /// By one agent with all its children.
+    /// By one agent with all its children, unless the user wants something else.
     each: u64,
     /// By all agents together, also those of another engine.
     all: u64,
+    /// What the user wants for one.
+    wanted: Option<u64>,
+}
+
+/// How much memory one agent may take.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct MostForOne {
+    bytes: u64,
+    /// Whether the user can get more for it.
+    can_grow: bool,
 }
 
 impl Most {
@@ -64,14 +74,19 @@ impl Most {
         Some(Self {
             each: part(all / 2),
             all: part(all / 4 * 3),
+            wanted: None,
         })
     }
 
-    /// What the user wants for one instead of the half. The rest of the computer keeps its
-    /// quarter all the same.
-    fn with(self, wanted: Option<u64>) -> Self {
-        let each = wanted.unwrap_or(self.each).min(self.all);
-        Self { each, ..self }
+    /// `together` is whether something limits all of them. If not, more than the half for one
+    /// would leave the user nothing as soon as two of them take it.
+    fn for_one(self, together: bool) -> MostForOne {
+        let top = if together { self.all } else { self.each };
+        let bytes = self.wanted.unwrap_or(self.each).min(top);
+        MostForOne {
+            bytes,
+            can_grow: bytes < top,
+        }
     }
 }
 
@@ -88,7 +103,10 @@ pub(super) fn group(bus: &[(String, String)], wanted: Option<u64>) -> Option<Gro
     let systemd = Systemd::find(bus, NAME)?;
     find_with(
         &systemd,
-        Most::of(&info)?.with(wanted),
+        Most {
+            wanted,
+            ..Most::of(&info)?
+        },
         Instant::now() + MOST_TIME,
     )
 }
@@ -109,6 +127,7 @@ fn find_with(systemd: &Systemd, most: Most, deadline: Instant) -> Option<Group> 
 
 /// The first way that works.
 fn choose(systemd: &Systemd, most: Most, together: bool, deadline: Instant) -> Option<Group> {
+    let one = most.for_one(together);
     // Without the first, it would change our commands. Without the second, one
     // greedy test would surely end the agent as well. Older versions don't know
     // them.
@@ -117,43 +136,44 @@ fn choose(systemd: &Systemd, most: Most, together: bool, deadline: Instant) -> O
     let mut choices = [&new[..], &others_go_on, &[]].into_iter();
     let more = choices.find(|more| {
         // It has a group of its own, since its name may be there for a moment.
-        let mut order = arguments(systemd, &systemd.scope(), most, together, more);
+        let mut order = arguments(systemd, &systemd.scope(), one, together, more);
         order.extend(["/bin/sh", "-c", SHOW, "sh", UNTOUCHED].map(Into::into));
         let said = systemd.ask(&systemd.run, order, deadline);
-        said.is_some_and(|said| counts(&said, most, together))
+        said.is_some_and(|said| counts(&said, one, together.then_some(most.all)))
     })?;
     let scope = systemd.scope();
     Some(Group {
         program: systemd.run.clone(),
-        arguments: arguments(systemd, &scope, most, together, more),
+        arguments: arguments(systemd, &scope, one, together, more),
         variables: systemd.bus.clone(),
         counted: Counted {
             scope,
-            most: most.each,
-            can_grow: most.each < most.all,
+            most: one.bytes,
+            can_grow: one.can_grow,
             groups: systemd.groups.clone(),
         },
     })
 }
 
 /// Whether both limits are there, and nothing has changed the command.
-fn counts(said: &str, most: Most, together: bool) -> bool {
+fn counts(said: &str, one: MostForOne, all: Option<u64>) -> bool {
     let mut words = said.split_whitespace();
-    let each = words.next() == Some(&most.each.to_string());
-    let all = words.next() == Some(&most.all.to_string());
-    each && (all || !together) && words.eq([UNTOUCHED])
+    let is_one = words.next() == Some(&one.bytes.to_string());
+    let of_all = words.next();
+    let is_all = all.is_none_or(|all| of_all == Some(&all.to_string()));
+    is_one && is_all && words.eq([UNTOUCHED])
 }
 
 fn arguments(
     systemd: &Systemd,
     scope: &str,
-    most: Most,
+    one: MostForOne,
     together: bool,
     more: &[&str],
 ) -> Vec<OsString> {
     let unit = format!("--unit={scope}");
     let slice = format!("--slice={}", systemd.slice());
-    let most = format!("MemoryMax={}", most.each);
+    let most = format!("MemoryMax={}", one.bytes);
     let mut all = vec!["--user", "--scope", "--quiet", "--collect", &unit];
     if together {
         all.push(&slice);

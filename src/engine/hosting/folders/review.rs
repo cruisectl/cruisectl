@@ -2,7 +2,7 @@
 //! has now, and what that commit has changed.
 
 use super::failure::failed;
-use super::{GitFolders, commit_of, folder_of, inspect, main_of, tree_of};
+use super::{GitFolders, commit_of, folder_of, inspect, main_of, most_memory, tree_of};
 use crate::agent::AgentPlace;
 use crate::domain::Sha;
 use crate::domain::work::WorkPlace;
@@ -21,6 +21,7 @@ impl GitFolders {
             return Err(failed(GitError::NoSandbox));
         }
         let commit = commit.map(commit_of).transpose()?;
+        let (_, repo) = self.linked.settings_of(work).await?;
         let temps = self.temps.several().await?;
         let [copy, git, temp] = &temps;
         let copied = match &commit {
@@ -29,7 +30,10 @@ impl GitFolders {
         };
         match copied {
             // Who only reads runs nothing that needs a server.
-            Ok(copied) => Ok(AgentPlace::new(&copied.git, temp.clone())),
+            Ok(copied) => Ok(AgentPlace {
+                most_memory: most_memory(&repo),
+                ..AgentPlace::new(&copied.git, temp.clone())
+            }),
             Err(error) => {
                 self.temps.delete_all(&temps).await;
                 Err(failed(error))

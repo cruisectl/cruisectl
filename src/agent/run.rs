@@ -26,7 +26,7 @@ use super::words::Words;
 use super::{AgentEnd, AgentPlace, Sign, StepJob, StepRunner};
 use crate::ai;
 use crate::ai::local::OLLAMA_PORT;
-use crate::domain::work::{LimitKind, StepEnd, WorkId};
+use crate::domain::work::{LimitKind, OutOfMemory, StepEnd, WorkId};
 use crate::pty::{Launch, Limits, Piped, Size, StartError, start_piped};
 
 /// Starts a program, or says why not.
@@ -238,6 +238,7 @@ impl StepRunner for Runner {
         let (program, care) = running.split();
         let login = care.finish().await;
         let end = program.end(followed.code, took);
+        let out_of_memory = out_of_memory(&piped).await;
         let how = self.how(end.end, &followed, is_over, &job);
         let how = match (how, login.verdict.failure()) {
             (how, _) if followed.is_left => how,
@@ -251,6 +252,11 @@ impl StepRunner for Runner {
                 let why = "The login was renewed elsewhere while the agent worked".into();
                 StepEnd::Failed { why, again: true }
             }
+            // The program itself can be what the system ended, and it can't say so.
+            (StepEnd::Failed { why, again }, None) if followed.cut.is_none() => StepEnd::Failed {
+                why: with_memory(why, out_of_memory),
+                again,
+            },
             (how, None) => how,
         };
         let end = AgentEnd {
@@ -259,7 +265,7 @@ impl StepRunner for Runner {
             left_out: piped.left_out().to_vec(),
             blocked: piped.blocked(),
             is_memory_open: !piped.has_memory_limit(),
-            out_of_memory: out_of_memory(&piped).await,
+            out_of_memory,
             ..end
         };
         let errors = piped.errors().await;
@@ -315,6 +321,13 @@ impl Runner {
             (_, end) => end,
         }
     }
+}
+
+/// Trying again ends the same way if nobody knows what the limit was.
+fn with_memory(why: String, full: Option<OutOfMemory>) -> String {
+    let Some(full) = full else { return why };
+    let advice = full.advice("It");
+    format!("{why}. The memory ran out while it worked. {advice}")
 }
 
 /// What the user should know, also about logins that were left before.
