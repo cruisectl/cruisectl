@@ -459,6 +459,19 @@ fn a_story_of_another_site_does_not_open() {
 }
 
 #[test]
+fn a_note_of_a_work_without_a_story_opens_none() {
+    let mut all = step(1, PAY, &json!([one(REFUND, None)]));
+    all[0].from.story = story_key("tidy:3f2a9c0b");
+    let mut ui = showing(page(all));
+    assert!(ui.shows("From tidy:3f2a9c0b in shop/pay"), "{}", ui.text());
+
+    ui.key(KeyCode::Enter);
+
+    let why = "The agent worked on no story here, but on tidy:3f2a9c0b.";
+    assert!(ui.shows(why), "{}", ui.text());
+}
+
+#[test]
 fn the_site_is_only_named_if_it_is_another_one() {
     let mut all = step(1, PAY, &json!([one(REFUND, None)]));
     all[0].from.site = Some("example.atlassian.net".into());

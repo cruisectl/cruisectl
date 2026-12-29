@@ -231,6 +231,38 @@ async fn a_note_of_this_jira_becomes_a_story_however_the_site_is_written() {
     assert!(matches!(answer, StoryAnswer::Page(_)), "{answer:?}");
 }
 
+/// It belongs to no Jira, so its note becomes a story in the one that the user has open.
+#[tokio::test(start_paused = true)]
+async fn a_note_of_a_work_without_a_story_is_linked_to_nothing() {
+    let w = writer().await;
+    w.note_down(vec![note(&origin(1, "tidy:3f2a9c0b"), REFUND)])
+        .await;
+    let account = Some(JiraAccount {
+        site: "pay.atlassian.net".into(),
+        email: "alex@example.com".into(),
+        board: crate::domain::BoardId::Jira(1),
+    });
+    w.t.engine.lock().whose.account.clone_from(&account);
+
+    let answer =
+        w.t.engine
+            .new_story(account.clone(), from_notes(&[1]))
+            .await;
+
+    let StoryAnswer::Page(page) = answer else {
+        panic!("a page, not {answer:?}")
+    };
+    assert!(!page.input.text.contains("tidy"), "{}", page.input.text);
+    let notice = "Once Jira has this story, the note goes from :noticed.";
+    assert_eq!(page.notes, [notice]);
+
+    let answer = w.t.engine.new_story(account, send(&page)).await;
+
+    assert_eq!(answer, done("Created PAY-201."));
+    assert_eq!((w.count("create"), w.count("relate")), (1, 0));
+    assert_eq!(w.noticed().await, []);
+}
+
 /// Their keys would name other stories here.
 #[tokio::test(start_paused = true)]
 async fn a_note_of_another_jira_is_no_story_here() {
