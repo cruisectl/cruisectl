@@ -198,16 +198,19 @@ async fn an_agent_that_commits_itself_uses_the_same_names() {
 /// With the real Git of an agent, which sees no settings of the user.
 #[tokio::test]
 async fn an_agent_commits_with_these_names_or_not_at_all() {
-    for has_name in [true, false] {
+    let only_author = format!("[user]\nname = Robin\n[author]\nemail = {WORK}");
+    let both = format!("[user]\nname = Robin\nemail = {WORK}");
+    for (settings, has_names) in [
+        (&*both, true),
+        ("", false),
+        ("[user]\nname = Robin\nemail =", false),
+        (&*only_author, false),
+    ] {
         let story = Story::new().await;
         if !has_sandbox(&story.world.git) {
             return;
         }
-        if has_name {
-            set(&story, "user.email", WORK);
-        } else {
-            story.world.write("home/settings", "");
-        }
+        story.world.write("home/settings", settings);
         let agent = story.world.prepare(&story.folder).await;
         let script = "unset GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME \
                       GIT_COMMITTER_EMAIL EMAIL; export GIT_CONFIG_GLOBAL=/dev/null; \
@@ -218,13 +221,13 @@ async fn an_agent_commits_with_these_names_or_not_at_all() {
         let has_committed = story.world.agent_runs(&agent, &script);
 
         let text = fs::read_to_string(&out).expect("read");
-        assert_eq!(has_committed, has_name, "{text}");
-        let expected = if has_name {
+        assert_eq!(has_committed, has_names, "{settings}: {text}");
+        let expected = if has_names {
             format!("{WORK} {WORK}")
         } else {
             "auto-detection is disabled".into()
         };
-        assert!(text.contains(&expected), "{text}");
+        assert!(text.contains(&expected), "{settings}: {text}");
     }
 }
 

@@ -13,6 +13,7 @@ use std::sync::Arc;
 use jiff::Timestamp;
 
 use super::call::{Call, Settings};
+use super::create_commit::Author;
 use super::deadline::Deadline;
 use super::error::GitError;
 use super::files::{is_missing, on_disk, private_folder, read_small, rename};
@@ -369,11 +370,16 @@ impl WorkFolders {
         let there = self.store.settings_in_repo().await?;
         // Else Git makes up an address with the name of the computer if there is none.
         let mut text = "[user]\n\tuseConfigOnly = true\n".to_string();
+        let value_of = |name: &str| here.get(name).or_else(|| there.who(name));
+        if Author::with(value_of).is_err() {
+            // With only a part of them it would commit with an empty address.
+            return Ok(text);
+        }
         for role in ["user", "author", "committer"] {
             let _ = writeln!(text, "[{role}]");
             for name in ["name", "email"] {
                 let key = format!("{role}.{name}");
-                if let Some(value) = here.get(&key).or_else(|| there.who(&key)) {
+                if let Some(value) = value_of(&key) {
                     let value = value.replace(['\n', '\0'], " ");
                     let _ = writeln!(text, "\t{name} = {}", quoted(&value));
                 }

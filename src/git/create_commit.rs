@@ -30,7 +30,8 @@ impl Author {
         Self::with(|name| here.get(name).or_else(|| there.who(name)))
     }
 
-    fn with<'a>(value_of: impl Fn(&str) -> Option<&'a str>) -> Result<Self, GitError> {
+    /// Fails unless there is a name and an address for both.
+    pub fn with<'a>(value_of: impl Fn(&str) -> Option<&'a str>) -> Result<Self, GitError> {
         let get = |name: &str| {
             let value = value_of(name).map(|value| value.trim().to_string());
             value.filter(|value| !value.is_empty())
