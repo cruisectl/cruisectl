@@ -11,6 +11,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use serde_json::Value;
+use tokio::sync::watch;
 use tokio::task::spawn_blocking;
 use tokio::time::sleep;
 use tokio_util::sync::CancellationToken;
@@ -25,9 +26,18 @@ const MOST: u64 = 16 * 1024 * 1024;
 
 pub(in crate::agent) struct Meter {
     seen: Seen,
+    told: watch::Sender<Count>,
     most: u64,
     pause: Duration,
     is_over: bool,
+}
+
+/// The answers of the model in this step, and the tokens of the whole conversation, also
+/// before it.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct Count {
+    pub answers: u64,
+    pub tokens: Option<u64>,
 }
 
 /// What was found in the file so far.
@@ -59,6 +69,7 @@ impl Meter {
                 file,
                 ..Seen::default()
             },
+            told: watch::Sender::default(),
             most: most.into(),
             pause: Duration::from_secs(2),
             is_over: false,
@@ -84,6 +95,15 @@ impl Meter {
             seen
         });
         self.seen = looking.await.unwrap_or_default();
+        self.told.send_replace(Count {
+            answers: self.seen.answers,
+            tokens: self.seen.tokens,
+        });
+    }
+
+    /// What it finds from now on, for others.
+    pub(super) fn count(&self) -> watch::Receiver<Count> {
+        self.told.subscribe()
     }
 
     /// Whether the step was ended for this.

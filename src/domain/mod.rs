@@ -181,7 +181,7 @@ pub use subject::{
     Skipped, Subject, Talk, Thread, ThreadId, ThreadKind, ThreadRights, Unsure, Workflow,
     Workflows, is_fence, suggestions,
 };
-pub use to_review::{ReviewTrip, ToReview};
+pub use to_review::{ReviewTrip, ToReview, by_itself, left_alone};
 pub use to_team::{AboutWork, Left, OpenCheck, Owners, ToTeam, Unproven};
 pub use unsaved::{
     DraftDoubt, FoundText, KnownDraft, KnownText, Notice, StoryAnswer, StoryInput, StoryPage,

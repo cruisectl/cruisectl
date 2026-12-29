@@ -9,8 +9,9 @@ use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::text::{Line, Span, Text};
 
 use crate::domain::{
-    Cleanliness, Content, Deed, Effort, Errand, Link, Pr, PrId, Review, Sha, Snapshot, StoryKey,
-    StoryService, Subject, ToReview, ToTeam, in_quotes, is_copilot,
+    BoardKind, Cleanliness, Content, Deed, Effort, Errand, Link, Pr, PrId, Review, ReviewTrip, Sha,
+    Snapshot, Story, StoryKey, StoryService, Subject, ToReview, ToTeam, by_itself, in_quotes,
+    is_copilot, is_done, left_alone,
 };
 use crate::ui::app::hints::Hint;
 use crate::ui::forms::fields::{Fields, SEND};
@@ -37,8 +38,6 @@ const MOST_NAMES: usize = 8;
 const HOW: &str = "Names of people or teams, such as lena or shop/payments, with commas between \
     them. A review by Copilot can cost money, so it has a question of its own.";
 const NOT_HERE: &str = "Choose Copilot below, it can cost money.";
-const NO_ISSUES: &str = "cruisectl can't move an issue with its pull request yet. Move it on the \
-    board.";
 const NOBODY: &str = "Name a reviewer first.";
 const WAIT_FOR_NOTES: &str = "Wait until it's clear who gets a message and how big the change is.";
 const WAIT: &str = "Wait until Jira says where the story goes, or choose to leave it.";
@@ -52,7 +51,7 @@ pub fn open(pr: &Pr, head: &Sha, s: &Snapshot) -> Opened {
 enum Its {
     /// There is none to move, and perhaps the user has to know why.
     Nothing(Option<String>),
-    /// Jira hasn't said yet where it goes.
+    /// Its service hasn't said yet where it goes.
     Asked(StoryKey),
     Known(ToReview),
 }
@@ -62,6 +61,10 @@ impl Its {
         let Some(key) = &pr.story else {
             return Self::Nothing(None);
         };
+        // The issue is only open or closed then, so it can't wait for a review anywhere.
+        if s.service == StoryService::GitHub && s.board == BoardKind::Columns {
+            return Self::Nothing(None);
+        }
         if !pr.link.is_sure() {
             let why = match pr.link {
                 Link::Number => format!("Only the number in the branch fits {key}"),
@@ -71,11 +74,9 @@ impl Its {
                 "{why}, so the story stays where it is. To have it moved, link them first."
             )));
         }
-        if s.service == StoryService::GitHub {
-            return Self::Nothing(Some(NO_ISSUES.into()));
-        }
         if s.stories.iter().all(|story| story.key != *key) {
             let why = format!("The board doesn't show {key}, so the story stays where it is.");
+            let why = why + by_itself(key, s);
             return Self::Nothing(Some(why));
         }
         Self::Asked(key.clone())
@@ -107,6 +108,8 @@ struct TeamForm {
     /// Who was asked for the last pull request, as they are in the field, and its number.
     last: Option<(String, u32)>,
     story: Its,
+    /// Where its story is.
+    service: StoryService,
     /// What the user has chosen for it, for when the choice isn't there.
     story_choice: usize,
     /// Who else gets a message, as soon as that is known.
@@ -134,6 +137,7 @@ impl TeamForm {
             known: known(pr, s),
             last,
             story: Its::of(pr, s),
+            service: s.service,
             story_choice: MOVE,
             team: None,
             is_news: false,
@@ -207,33 +211,34 @@ impl TeamForm {
     }
 
     /// What the question has to say about the story, or why that isn't known yet.
-    fn to_review(&self) -> Result<Option<ToReview>, &'static str> {
+    fn to_review(&self) -> Result<Option<ToReview>, String> {
         match &self.story {
             _ if !self.moves_story() => Ok(None),
-            Its::Asked(_) => Err(WAIT),
-            Its::Nothing(_) | Its::Known(ToReview::There { .. }) => Ok(None),
+            Its::Asked(_) => Err(self.service.says(WAIT)),
+            Its::Nothing(_)
+            | Its::Known(ToReview::There { .. } | ToReview::OnlyOpenOrClosed(_)) => Ok(None),
             Its::Known(to) => Ok(Some(to.clone())),
         }
     }
 
-    fn decided(&self) -> Result<FormStep, &'static str> {
+    fn decided(&self) -> Result<FormStep, String> {
         if self.people().iter().any(|name| is_copilot(name)) {
-            return Err(NOT_HERE);
+            return Err(NOT_HERE.into());
         }
         let story = self.to_review()?;
         if self.is_draft && self.team.is_none() {
-            return Err(WAIT_FOR_NOTES);
+            return Err(WAIT_FOR_NOTES.into());
         }
         match (self.errand(), story) {
             (Some(errand), story) => Ok(FormStep::Send(Box::new(Errand { story, ..errand }))),
             (None, Some(ToReview::Goes(trip))) => Ok(FormStep::Move(trip)),
-            (None, _) => Err(NOBODY),
+            (None, _) => Err(NOBODY.into()),
         }
     }
 
     fn send(&mut self) -> FormStep {
         self.decided().unwrap_or_else(|why| {
-            self.problem = Some(why.into());
+            self.problem = Some(why);
             FormStep::Stay
         })
     }
@@ -242,13 +247,46 @@ impl TeamForm {
     fn about_story(&self, s: &Snapshot) -> Option<String> {
         match &self.story {
             Its::Nothing(why) => why.clone(),
-            its if !self.moves_story() => Some(format!("{} stays where it is.", its.key()?)),
-            Its::Asked(key) => Some(format!("Jira is asked where {key} goes.")),
+            its if !self.moves_story() => left_alone(&[its.key()?], s),
+            Its::Asked(key) => Some(format!(
+                "{} is asked where {key} goes.",
+                self.service.name()
+            )),
             Its::Known(to) => {
-                let others = to.trip().and_then(|trip| self.other_drafts(&trip.key, s));
-                Some(to.text(s) + &others.unwrap_or_default())
+                let Some(trip) = to.trip() else {
+                    return Some(to.text(s));
+                };
+                let others = [self.other_issues(trip, s), self.other_drafts(&trip.key, s)];
+                let others = others.into_iter().flatten();
+                Some(others.fold(to.text(s), |text, other| format!("{text} {other}")))
             }
         }
+    }
+
+    /// A pull request often closes several issues, and only the first one goes along.
+    fn other_issues(&self, trip: &ReviewTrip, s: &Snapshot) -> Option<String> {
+        if self.service != StoryService::GitHub {
+            return None;
+        }
+        let pr = s.prs.iter().find(|pr| pr.id == self.pr)?;
+        // One column can join the statuses of several owners.
+        let review = s.column_with(&trip.to.id);
+        let is_there = |story: &Story| {
+            story.status.id == trip.to.id || (review.is_some() && s.column_of(story) == review)
+        };
+        let has_to_go = |key: &&StoryKey| {
+            let story = s.stories.iter().find(|story| story.key == **key);
+            story.is_some_and(|it| !is_there(it) && !is_done(s, it))
+        };
+        let others: Vec<_> = pr.also.iter().filter(has_to_go).collect();
+        let text = left_alone(&others, s)?;
+        let (they, them) = match others[..] {
+            [_] => ("it", "it"),
+            _ => ("they", "them"),
+        };
+        Some(format!(
+            "{text} If {they} should go too, move {them} on the board."
+        ))
     }
 
     /// The team would look for all of the story.
@@ -258,7 +296,7 @@ impl TeamForm {
         let mut others = others.filter(|pr| pr.story.as_ref() == Some(key));
         let other = others.next()?;
         Some(format!(
-            " Another of its pull requests is still a draft: {}.",
+            "Another of its pull requests is still a draft: {}.",
             other.id
         ))
     }
