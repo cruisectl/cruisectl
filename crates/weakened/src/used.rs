@@ -2,13 +2,14 @@
 
 use std::collections::{BTreeSet, HashSet};
 
-use super::Text;
 use super::controls::{controls_checks, has_commands, is_like_settings, is_manifest};
+use super::difference::visible;
 use super::links::Links;
 use super::named::{Named, TOO_MANY};
 use super::question::MAX_BYTES;
 use super::reading::{extension, file_name, folders};
 use super::tree::{Format, Node, has, read};
+use super::{ControlFileNamer, Text};
 
 const MAX_FILES: usize = 5000;
 /// Larger texts aren't read, and those of more than [`MAX_BYTES`] only as they are,
@@ -157,13 +158,37 @@ impl UsedByChecks {
     }
 
     fn has(&self, name: &str) -> bool {
+        self.is_settings(name) || self.is_named(name)
+    }
+
+    /// Whether it looks like settings, next to a manifest.
+    fn is_settings(&self, name: &str) -> bool {
         let folder = name.rsplit_once('/').map_or("", |(folder, _)| folder);
-        self.projects.contains(folder) && is_like_settings(name) || self.is_named(name)
+        self.projects.contains(folder) && is_like_settings(name)
     }
 
     /// Not only because it looks like settings.
     fn is_named(&self, name: &str) -> bool {
         controls_checks(name) || self.named.has(name)
+    }
+
+    /// Whether a file controls the checks by itself, and not only because something names it.
+    pub(super) fn decides(&self, path: &str) -> bool {
+        let is_known = |name: &String| {
+            self.is_settings(name) || controls_checks(name) || Named::is_too_deep(name)
+        };
+        let names = self.links.names(path);
+        names.is_none_or(|names| names.iter().any(is_known))
+    }
+
+    /// What names this file.
+    pub(super) fn namer(&self, path: &str) -> Option<ControlFileNamer> {
+        let names = self.links.names(path)?;
+        let namer = names.iter().find_map(|name| self.named.namer_of(name))?;
+        Some(match namer {
+            "" => ControlFileNamer::TestCommand,
+            path => ControlFileNamer::File(visible(path)),
+        })
     }
 
     /// Why any file could control the checks, if there was too much to read.

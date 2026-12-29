@@ -23,6 +23,7 @@ pub mod proof;
 pub(super) mod put_aside;
 pub(in crate::ui) mod queue;
 pub(super) mod report;
+pub(super) mod repos;
 pub(super) mod slides;
 pub(super) mod start_agent;
 mod table;
@@ -201,6 +202,11 @@ pub trait Screen {
         None
     }
 
+    /// The check of the repos has these too.
+    fn repos(&self) -> Option<&repos::ReposScreen> {
+        None
+    }
+
     /// So have the slides for a demo.
     fn slides(&self) -> Option<&slides::SlidesScreen> {
         None
@@ -274,5 +280,6 @@ pub fn all() -> Vec<Page> {
         Page::new(ScreenId::Slides, "Slides", slides::screen()),
         Page::new(ScreenId::Noticed, "Noticed", noticed::screen()),
         Page::new(ScreenId::PutAside, "Saved work", put_aside::screen()),
+        Page::new(ScreenId::Repos, "Repos", repos::screen()),
     ]
 }
