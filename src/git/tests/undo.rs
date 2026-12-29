@@ -450,7 +450,7 @@ async fn all_that_was_kept_can_be_listed_with_the_newest_first() {
     let work = only(undone.kept);
     assert_eq!(kept().await, slice::from_ref(&work));
 
-    let later = "alias.later=!GIT_COMMITTER_DATE=2100-01-01T00:00:00Z git commit-tree -m later";
+    let later = "alias.later=!GIT_COMMITTER_DATE=2099-01-01T00:00:00Z git commit-tree -m later";
     let newest = story.git(&["-c", later, "later", &format!("{work}^{{tree}}")]);
     story.git(&["update-ref", &format!("refs/agent/kept/{newest}"), &newest]);
     let ids: Vec<String> = kept().await.iter().map(ToString::to_string).collect();
