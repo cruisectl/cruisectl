@@ -246,18 +246,11 @@ async fn a_note_of_the_user_on_a_line_is_a_correction_too() {
 /// The user has the folder before anybody could look what the agent had written.
 #[tokio::test(start_paused = true)]
 async fn what_an_agent_had_written_when_the_user_took_over_leaves_it_open() {
-    // The order still stands after that, so there is a second fix.
-    let turns = [Turn::fixes("+visa"), finds_nothing()];
-    let turns = turns.clone().into_iter().chain(turns);
+    // The first fix is cut short, and the order still stands after that.
+    let turns = [finds_nothing(), Turn::fixes("+visa"), finds_nothing()];
     let (stage, id) = clean(turns).await;
-    let jobs = |stage: &Stage| stage.team.as_ref().expect("a team").jobs().len();
-    let before = jobs(&stage);
     stage.wish(id, Wish::SendBack("Also for Visa".into())).await;
     stage.until_step(id, Step::Fix).await;
-    // Until the agent is at work.
-    while jobs(&stage) == before {
-        sleep(SHORT).await;
-    }
     let write = |truth: &mut Truth| {
         let folder = truth.folders.get_mut(BRANCH).expect("a folder");
         folder.files.push_str("+half");
