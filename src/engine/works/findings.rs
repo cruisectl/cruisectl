@@ -813,6 +813,12 @@ impl Findings {
         id_of(point).is_some_and(|id| self.left.contains(&id))
     }
 
+    /// Whether nobody can read some of what the user or the writer has said about a trial.
+    pub fn has_lost_words_about_trial(&self) -> bool {
+        let mut lost = self.unread.iter().chain(&self.lost);
+        lost.any(FindingId::is_of_trial)
+    }
+
     /// What our own reviewer has found, without the comments of others that it was asked about.
     pub fn own(&self) -> impl Iterator<Item = &AiFinding> {
         let own = self.review.iter().flat_map(|review| &review.findings);
