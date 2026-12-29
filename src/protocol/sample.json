@@ -11234,10 +11234,10 @@
             "conflict": [],
             "copilot": {
               "can_ask": true,
-              "can_skip": true,
+              "can_skip": false,
               "is_question": false,
               "part": {
-                "LeftOut": "It never came."
+                "Off": "No reviews are left."
               }
             },
             "has_begun": true,
