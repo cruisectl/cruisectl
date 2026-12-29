@@ -17,7 +17,8 @@ const AGREED: &str = " The person who started the agent has looked at that and k
 
 #[derive(Clone, Copy)]
 pub struct PartFacts<'a> {
-    pub key: &'a str,
+    /// `None` if nobody may read it.
+    pub key: Option<&'a str>,
     /// The page of the story.
     pub address: Option<&'a str>,
     /// The program that wrote the change.
@@ -52,7 +53,9 @@ pub enum TextBeside<'a> {
 pub fn our_part(facts: &PartFacts<'_>) -> String {
     let blocks = [
         Some("---".into()),
-        Some(format!("Story: {}", story(facts.key, facts.address))),
+        facts
+            .key
+            .map(|key| format!("Story: {}", story(key, facts.address))),
         Some(written_by(facts)),
         match facts.beside {
             TextBeside::First(template) => about_template(template),

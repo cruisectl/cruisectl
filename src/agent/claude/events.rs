@@ -42,12 +42,14 @@ pub(super) fn read(claude: &mut Claude, line: &[u8]) -> Vec<Sign> {
     let event = (line.len() <= MOST_LINE).then(|| serde_json::from_slice(line).ok());
     let Some(event @ Value::Object(_)) = event.flatten() else {
         claude.rest = Rest::Unreadable;
+        claude.doing.lose();
         return vec![Sign::Alive];
     };
     take(claude, &event)
 }
 
 fn take(claude: &mut Claude, event: &Value) -> Vec<Sign> {
+    claude.doing.goes_on();
     let text = |field: &str| event[field].as_str().unwrap_or_default();
     claude.has_gone_on |= matches!(
         (text("type"), text("subtype")),
@@ -66,6 +68,7 @@ fn take(claude: &mut Claude, event: &Value) -> Vec<Sign> {
         ("rate_limit_event", _) => return vec![limit(claude, &event["rate_limit_info"])],
         ("assistant", _) => {
             claude.rest = claude.rest.max(Rest::Work);
+            count(claude, &event["message"]["id"]);
             let signs = said(claude, &event["message"]["content"]);
             let text = texts(&signs);
             let is_answer = event["error"].is_null() && !is_known(&text);
@@ -80,18 +83,36 @@ fn take(claude: &mut Claude, event: &Value) -> Vec<Sign> {
             }
             return signs;
         }
-        ("user", _) => claude.rest = claude.rest.max(Rest::Work),
+        ("user", _) => {
+            claude.rest = claude.rest.max(Rest::Work);
+            let parts = event["message"]["content"].as_array();
+            for part in parts.into_iter().flatten() {
+                let tool = part["tool_use_id"].as_str();
+                claude.doing.end(tool.unwrap_or_default());
+            }
+        }
         ("result", _) => {
             claude.refused.add_calls(&event["permission_denials"]);
             let outcome = Outcome::read(event, claude.fault.take());
             let tokens = claude.tokens.into_iter().chain(outcome.tokens);
             claude.tokens = tokens.reduce(u64::saturating_add);
             claude.outcome = Some(outcome);
+            claude.doing.end_all();
             claude.rest = Rest::Nothing;
         }
         _ => {}
     }
     vec![Sign::Alive]
+}
+
+/// Counts the answers of the model by their IDs.
+fn count(claude: &mut Claude, id: &Value) {
+    let id = id.as_str();
+    if id.is_some() && claude.message.as_deref() != id {
+        claude.message = id.map(Into::into);
+        claude.turns += 1;
+        claude.doing.end_all();
+    }
 }
 
 /// Whether the total of this version has what earlier runs of the conversation
@@ -265,6 +286,7 @@ fn said(claude: &mut Claude, content: &Value) -> Vec<Sign> {
                 signs.extend((!shown.is_empty()).then_some(Sign::Words(shown)));
             }
             "tool_use" if field("name") != ANSWER_TOOL => {
+                claude.doing.begin(field("id"), field("name"));
                 signs.push(Sign::Tool(name(field("name"))));
             }
             _ => {}
