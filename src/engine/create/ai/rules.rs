@@ -45,6 +45,18 @@ impl NamedProjects {
     }
 }
 
+/// Whose limits hold for a page of the report.
+#[derive(Default)]
+pub(super) struct ReportPlaces {
+    /// The projects of its stories and of those that its pull requests are about, and the
+    /// repos in which something was done.
+    pub own: Vec<String>,
+    /// The projects of other stories that something on it names.
+    pub mentioned: Vec<String>,
+    /// Whether something on it can belong to a story, or name one, of which nobody knows.
+    pub is_unsure: bool,
+}
+
 impl Rules {
     fn of(config: &Config, project: &str) -> Self {
         let usual: Vec<_> = Program::usual().map(Program::command).collect();
@@ -111,21 +123,59 @@ impl Rules {
             };
             rules.refusal = Some(why);
         }
-        // Everybody can mention an issue of a project that isn't theirs. Nothing of it is sent.
-        let is_foreign = |project: &&String| RepoLimits::of(config, project).is_guess;
-        let mentioned = named.mentioned.iter().filter(|x| !is_foreign(x));
-        for project in named.of_story.iter().chain(mentioned) {
-            let of_project = Self::of(config, project);
-            let theirs = &of_project.programs;
-            rules.programs.retain(|program| theirs.contains(program));
-            if rules.programs.is_empty() && rules.refusal.is_none() {
-                let usual = || not_for_project(repo, project);
-                rules.refusal = Some(of_project.refusal.unwrap_or_else(usual));
-            }
-            rules.stays_here = rules.stays_here.or(of_project.stays_here);
-        }
+        let projects = (named.of_story.iter(), &*named.mentioned);
+        rules.narrow(config, projects, |project| not_for_project(repo, project));
         if folders.iter().any(|(_, agents)| are_all_local(agents)) {
             rules.stays_here = Some(only_here(repo));
+        }
+        rules
+    }
+
+    /// Only what each of these lets see its stories. `why` says for one of them why nothing is
+    /// left.
+    fn narrow<'a>(
+        &mut self,
+        config: &Config,
+        (own, mentioned): (impl Iterator<Item = &'a String>, &'a [String]),
+        why: impl Fn(&str) -> String,
+    ) {
+        // Everybody can mention an issue of a project that isn't theirs. Nothing of it is sent.
+        let is_foreign = |project: &&String| RepoLimits::of(config, project).is_guess;
+        let mentioned = mentioned.iter().filter(|x| !is_foreign(x));
+        for project in own.chain(mentioned) {
+            let of_project = Self::of(config, project);
+            let theirs = &of_project.programs;
+            self.programs.retain(|program| theirs.contains(program));
+            if self.programs.is_empty() && self.refusal.is_none() {
+                self.refusal = Some(of_project.refusal.unwrap_or_else(|| why(project)));
+            }
+            self.stays_here = self.stays_here.take().or(of_project.stays_here);
+        }
+    }
+
+    /// For what was done in several places. A program has to be allowed for each of them.
+    fn of_report(config: &Config, places: &ReportPlaces) -> Self {
+        let mut rules = Self::of(config, "");
+        if rules.programs.is_empty() {
+            rules.refusal = Some(ALL_OFF.into());
+            return rules;
+        }
+        let projects = (places.own.iter(), &*places.mentioned);
+        rules.narrow(config, projects, not_for_whole_page);
+        if places.is_unsure {
+            let limits = RepoLimits::of_all(config);
+            rules.programs.retain(|(program, model)| {
+                limits.allow(&AgentEntry {
+                    name: program.command().into(),
+                    model: model.clone(),
+                })
+            });
+            if rules.programs.is_empty() && rules.refusal.is_none() {
+                rules.refusal = Some(UNSURE_FOR_ALL.into());
+            }
+            if limits.is_local() {
+                rules.stays_here = rules.stays_here.or(Some(UNSURE_ONLY_HERE.into()));
+            }
         }
         rules
     }
@@ -144,16 +194,23 @@ impl<'a> RepoLimits<'a> {
     /// None for a project of Jira.
     fn of(config: &'a Config, repo: &str) -> Self {
         let folders = folders_of(config, repo);
-        let is_unknown = folders.is_empty() && is_github_repo(repo);
-        let mut lists: Vec<_> = if is_unknown {
-            config.ai.projects.iter().map(|of| &*of.agents).collect()
-        } else {
-            folders.into_iter().map(|(_, agents)| agents).collect()
-        };
+        if folders.is_empty() && is_github_repo(repo) {
+            return Self::of_all(config);
+        }
+        let mut lists: Vec<_> = folders.into_iter().map(|(_, agents)| agents).collect();
         lists.retain(|agents| !agents.is_empty());
         Self {
             lists,
-            is_guess: is_unknown,
+            is_guess: false,
+        }
+    }
+
+    /// Those of all repos, for something that can belong to each of them.
+    fn of_all(config: &'a Config) -> Self {
+        let lists = config.ai.projects.iter().map(|of| &*of.agents);
+        Self {
+            lists: lists.filter(|agents| !agents.is_empty()).collect(),
+            is_guess: true,
         }
     }
 
@@ -164,8 +221,7 @@ impl<'a> RepoLimits<'a> {
 
     /// Why only a model on this computer may read the issues, if that is so.
     fn stays_here(&self, repo: &str) -> Option<String> {
-        let is_local = self.lists.iter().any(|agents| are_all_local(agents));
-        is_local.then(|| {
+        self.is_local().then(|| {
             if self.is_guess {
                 perhaps_only_here(repo)
             } else {
@@ -173,10 +229,22 @@ impl<'a> RepoLimits<'a> {
             }
         })
     }
+
+    fn is_local(&self) -> bool {
+        self.lists.iter().any(|agents| are_all_local(agents))
+    }
 }
 
 const ALL_OFF: &str = "Your settings turn off all AI programs, so nothing was sent. Name one in \
                        \"programs\" under [ai] first.";
+
+const UNSURE_FOR_ALL: &str = "cruisectl couldn't read which stories some pull request on this page \
+                              names, so the page may only go to a program that every repo \
+                              allows, and nothing was sent. Read the report again, or choose \
+                              other days.";
+const UNSURE_ONLY_HERE: &str = "cruisectl couldn't read which stories some pull request on this \
+                                page names, and one repo allows only models on this computer, \
+                                so nothing was sent. Read the report again, or choose other days.";
 
 fn unknown(repo: &str) -> String {
     format!(
@@ -203,6 +271,14 @@ fn not_in_both(repo: &str) -> String {
     )
 }
 
+/// `place` is a project or a repo.
+fn not_for_whole_page(place: &str) -> String {
+    format!(
+        "No AI program may read all of this page, because of {place}, so nothing was sent. Look at \
+         \"programs\" under [ai] and at \"agents\" of its repos, or go to a day without it."
+    )
+}
+
 fn not_for_project(repo: &str, project: &str) -> String {
     format!(
         "No AI program that may see the code of {repo} may also read stories of {project}, which \
@@ -213,7 +289,7 @@ fn not_for_project(repo: &str, project: &str) -> String {
 
 fn not_for_all(repo: &str) -> String {
     format!(
-        "Your settings don't say which repo is {repo}, so its issues may only go to a program \
+        "Your settings don't say which repo is {repo}, so its texts may only go to a program \
          that every repo allows, and nothing was sent. {}",
         how_to_name(repo)
     )
@@ -350,6 +426,12 @@ impl Desk {
         }
         let repo = repo.to_string();
         let read = move |config| Rules::of_code(&with_names(config), &repo, &named);
+        self.read_rules(read).await
+    }
+
+    /// See [`Rules::of_report`].
+    pub(super) async fn rules_for_report(&self, places: ReportPlaces) -> Result<Rules, String> {
+        let read = move |config| Rules::of_report(&with_names(config), &places);
         self.read_rules(read).await
     }
 

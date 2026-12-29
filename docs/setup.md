@@ -111,8 +111,8 @@ project = "shop/7" # if you use a Project: its owner and number, as in its addre
 
 Every later `cruisectl setup` says which of them it can't read. A profile shows one board: if your settings have `[jira]`, remove that table first, or use another profile with `--profile`.
 
-- **With a Project**, the board has its columns, sprints, estimates and order, and shows only the issues in it, also those of other repos. An issue of `repos` that isn't in the Project isn't shown. The columns come from its field "Status", the sprints from the field "Sprint" or "Iteration", and the estimates from "Estimate", "Story points" or "Points". Your login needs a right to read Projects, and to move issues also one to change them: for that of gh, run `gh auth refresh -s project`. For a Project of an organization, a fine-grained token needs "Projects: write". It can't have a right for the Project of a person. If your login can't read the Project, you see the issues of `repos`.
-- **Without a Project**, there are no sprints and no estimates, and the newest issue comes first.
+- **With a Project**, the board has its columns, sprints, estimates and order, and shows only the issues in it, also those of other repos. An issue of `repos` that isn't in the Project isn't shown. The columns come from its field "Status", the sprints from the field "Sprint" or "Iteration", and the estimates from "Estimate", "Story points" or "Points". Your login needs a right to read Projects, and to move or plan issues also one to change them: for that of gh, run `gh auth refresh -s project`. For a Project of an organization, a fine-grained token needs "Projects: write". It can't have a right for the Project of a person. If your login can't read the Project, you see the issues of `repos`.
+- **Without a Project**, there are no sprints and no estimates, and the newest issue comes first. You can't change that order.
 
 To comment on issues and to move them, a fine-grained token needs "Issues: write".
 

@@ -18,6 +18,8 @@ mod push;
 mod put_aside;
 mod quiet;
 mod review;
+mod room;
+mod since_main;
 mod temp;
 mod template;
 mod tests_at;
@@ -36,11 +38,15 @@ use self::failure::{failed, question};
 pub(in crate::engine) use self::half_merge::HalfMerges;
 use self::linked::Linked;
 pub(super) use self::linked::repo_in;
-pub(super) use self::live::{AgreedSetup, LiveFolders, Look, NotOpen, NotReady, Opening};
+pub(super) use self::live::{
+    AgreedSetup, LiveFolders, LiveStart, Look, NotOpen, NotReady, Opening,
+};
 pub(super) use self::main_tests::{MainRan, MainTests, NO_COMMAND};
 use self::prepare::{ended, place, variables};
 pub(super) use self::push::{PushStep, SayPushStep};
 pub(in crate::engine) use self::put_aside::AsideFolders;
+use self::room::NoRoom;
+use self::since_main::RemoteWaits;
 use self::temp::Temps;
 use super::ReadSettings;
 use crate::agent::{AgentPlace, LoginValues, Runner};
@@ -49,7 +55,8 @@ use crate::config::{Config, HOLDS_LOGINS, RepoConfig, holds_logins};
 use crate::domain::Sha;
 use crate::domain::pr_text::Places;
 use crate::domain::proof::{HeadTests, Proposal};
-use crate::domain::weakened::{Text, WeakChange};
+use crate::domain::tidy_up::{TidyChange, judge};
+use crate::domain::weakened::{FilePair, Judged, Text, WeakChange};
 use crate::domain::work::{AgreedLoss, GivenBack, LostInMerge, Merged, Tree, WorkPlace};
 use crate::engine::create::on_disk;
 use crate::engine::works::{
@@ -57,8 +64,9 @@ use crate::engine::works::{
     Start, TestRun, Tested,
 };
 use crate::git::{
-    AgentGit, Agreed, AgreedFiles, Commit, Committed, GitError, Head, Kept, LostLook, MainMerged,
-    Missing, MissingChange, PartFolder, PartOfChange, Refused, Taken, WorkFolder, WorkFolders,
+    AgentGit, Agreed, AgreedFiles, Commit, Committed, GitError, Head, LostLook, MainMerged,
+    Missing, MissingChange, PartFolder, PartOfChange, Refused, Taken, Trashed, WorkFolder,
+    WorkFolders,
 };
 
 /// Where a repo says how to work in it.
@@ -76,6 +84,7 @@ pub(super) struct GitFolders {
     runner: Arc<Runner>,
     temps: Temps,
     home: Option<PathBuf>,
+    waits: RemoteWaits,
     /// What a merge lacked at the last look. An open page asks for it again and again.
     lost: Mutex<Option<LostLook>>,
 }
@@ -88,6 +97,7 @@ impl GitFolders {
             runner,
             temps: Temps::new(data_dir),
             home: std::env::home_dir(),
+            waits: RemoteWaits::default(),
             lost: Mutex::default(),
         }
     }
@@ -181,7 +191,7 @@ impl GitFolders {
         folders: &WorkFolders,
         folder: &WorkFolder,
         work: &WorkPlace,
-    ) -> Result<(), Failure> {
+    ) -> Result<Trashed, NoRoom> {
         // Without it, the copies of its files are a question like all others.
         let settings = self.linked.settings_of(work).await.ok();
         let originals = settings.map(|(_, repo)| repo.path);
@@ -193,6 +203,19 @@ impl GitFolders {
         let folders = self.linked.folders(&work.repo).await?;
         let folder = folder_of(&folders, work).await?;
         Ok((folders, folder))
+    }
+
+    /// All that the branch has changed up to this commit, and what that does to the checks.
+    async fn look_at(
+        &self,
+        work: &WorkPlace,
+        commit: &Sha,
+    ) -> Result<(Vec<FilePair>, Judged), Failure> {
+        // The last fetch can be hours ago, and what the checks use can have changed since.
+        let folders = self.linked.newest(&work.repo).await?;
+        let folder = folder_of(&folders, work).await?;
+        self.judged_in(work, (&folders, &folder), &commit_of(commit)?)
+            .await
     }
 }
 
@@ -207,7 +230,8 @@ impl Folders for GitFolders {
                 Ok(start(&newest))
             }
             Err(GitError::Taken(Taken::WorkFolder(folder))) => {
-                self.make_room(&folders, &folder, work).await?;
+                let made = self.make_room(&folders, &folder, work).await;
+                made.map_err(|why| why.into_question(&folder))?;
                 let created = folders.create(&work.branch, &main).await.map_err(failed)?;
                 let newest = folders.newest(&created.folder).await.map_err(failed)?;
                 Ok(start(&newest))
@@ -239,7 +263,8 @@ impl Folders for GitFolders {
         };
         let made = match folders.create_part(&work.branch, &main, &part).await {
             Err(GitError::Taken(Taken::WorkFolder(folder))) => {
-                self.make_room(&folders, &folder, work).await?;
+                let made = self.make_room(&folders, &folder, work).await;
+                made.map_err(|why| why.into_question(&folder))?;
                 folders.create_part(&work.branch, &main, &part).await
             }
             made => made,
@@ -538,11 +563,13 @@ impl Folders for GitFolders {
     }
 
     async fn inspect(&self, work: &WorkPlace, commit: &Sha) -> Result<Vec<WeakChange>, Failure> {
-        // The last fetch can be hours ago, and what the checks use can have changed since.
-        let folders = self.linked.newest(&work.repo).await?;
-        let folder = folder_of(&folders, work).await?;
-        let commit = commit_of(commit)?;
-        self.weakened_in(work, (&folders, &folder), &commit).await
+        let (_, judged) = self.look_at(work, commit).await?;
+        Ok(judged.changes())
+    }
+
+    async fn judge_tidy_up(&self, work: &WorkPlace, commit: &Sha) -> Result<TidyChange, Failure> {
+        let (changes, judged) = self.look_at(work, commit).await?;
+        inspect::beside(move || judge(&changes, &judged)).await
     }
 
     async fn push(&self, work: &WorkPlace, commit: &Sha) -> Result<(), Failure> {
@@ -710,45 +737,24 @@ async fn make_room(
     folders: &WorkFolders,
     folder: &WorkFolder,
     originals: Option<PathBuf>,
-) -> Result<(), Failure> {
-    let path = folder.path().display();
-    let move_it = |what| {
-        format!(
-            "There are {what} from earlier in the work folder {path}. Move it elsewhere, then go on"
-        )
-    };
+) -> Result<Trashed, NoRoom> {
     if !is_folder_quiet(folder).await? {
-        return Err(Failure {
-            why: format!("A program from earlier still runs in the work folder {path}"),
-            again: true,
-        });
+        return Err(NoRoom::Runs);
     }
     if look_at_programs(folder.path(), quiet::has_visitor).await? {
-        return Err(question(format!(
-            "A terminal or another program is still open in the work folder {path}. Close it, \
-             then go on"
-        )));
+        return Err(NoRoom::IsOpen);
     }
     // Commits of an agent that nobody has taken over yet are changes too.
     folders.import(folder).await.map_err(failed)?;
     if untouched(folders, folder).await?.is_none() {
-        return Err(question(move_it("changes")));
+        return Err(NoRoom::Changed);
     }
     let agreed = Agreed {
         originals,
         ..Agreed::default()
     };
-    match folders.remove(folder, &agreed, None).await {
-        Ok(_) => Ok(()),
-        Err(Kept::Busy(busy)) => Err(failed(busy.into())),
-        Err(Kept::Unknown(error @ GitError::Damaged { .. })) => Err(question(format!(
-            "{}. Repair it or move the work folder {path} elsewhere, then go on",
-            failed(error).why
-        ))),
-        Err(Kept::Unknown(error)) => Err(failed(error)),
-        Err(Kept::Ignored(_)) => Err(question(move_it("files that Git ignores"))),
-        Err(_) => Err(question(move_it("changes"))),
-    }
+    let removed = folders.remove(folder, &agreed, None).await;
+    removed.map_err(NoRoom::Kept)
 }
 
 /// The newest commit of the main branch at the last fetch.

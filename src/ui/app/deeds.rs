@@ -106,6 +106,7 @@ impl App {
             tab: None,
             said: None,
             proof: None,
+            merge: None,
             item,
         }
     }
@@ -271,6 +272,7 @@ impl App {
             FormStep::Give(giving) => return self.ask_to_give(*giving),
             FormStep::Send(errand) => return self.send_from_form(*errand),
             FormStep::Move(trip) => return self.move_from_form(&trip),
+            FormStep::EndMerge(wish) => return self.want_end_of_merge(*wish),
         }
         Vec::new()
     }
@@ -294,7 +296,8 @@ impl App {
         if let Some(why) = &edited.why {
             self.messages.fail(why);
         }
-        if self.on_slide_text(edited.text.as_deref()) {
+        if self.on_slide_text(edited.text.as_deref()) || self.on_report_text(edited.text.as_deref())
+        {
             return;
         }
         if self.on_agent_text(edited.text.as_deref()) {

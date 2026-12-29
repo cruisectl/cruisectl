@@ -131,7 +131,7 @@ async fn a_kill_at_any_moment_leaves_nothing_half_done() {
         assert!(is_clean, "round {round}: {state:?}");
         world.folders.import(&folder).await.expect("import");
         push(&world, &folder).await;
-        for trashed in world.folders.trash().await.expect("trash").entries {
+        for trashed in world.folders.all_in("trash").await.expect("trash").entries {
             assert!(trashed.path.join("total.rs").exists(), "round {round}");
         }
         world.remove(&folder).await.expect("remove");

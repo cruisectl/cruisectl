@@ -27,9 +27,9 @@ impl App {
             Cmd::Edit => self.code_at_cursor().is_some(),
             Cmd::StartAgent => self.can_give_comment(),
             // Without sprints, this is about the column that is the backlog.
-            Cmd::ToggleSprint | Cmd::ToSprint => !s.board.has_sprints(),
+            Cmd::ToggleSprint | Cmd::ToSprint => !s.board.has_sprints() || s.can_plan(),
             // Works stay from a time with Jira.
-            Cmd::RankDown | Cmd::RankUp => self.is_on(ScreenId::Queue),
+            Cmd::RankDown | Cmd::RankUp => self.is_on(ScreenId::Queue) || s.can_plan(),
             _ => false,
         };
         (!is_other).then_some(gap)

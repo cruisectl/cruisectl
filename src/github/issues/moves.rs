@@ -25,7 +25,7 @@ use crate::github::reader::{Hands, Reader};
 use crate::ports::{CHANGE_LIMIT, IssueClosed, PortError, StatusMove, StoryMoved};
 
 const CLOSED_STATE: &str = "CLOSED";
-const NOT_SAID: &str = "GitHub didn't say where this issue is now, so it wasn't moved.";
+pub(super) const NOT_SAID: &str = "GitHub didn't say where this issue is now, so it wasn't moved.";
 const NO_FIELD: &str = "The Project has no field \"Status\" for its columns any more.";
 const NO_PROJECT: &str = "This board is from a Project that isn't in your settings.";
 /// After the reason why nobody can move a card of the Project.
@@ -304,12 +304,17 @@ async fn field_of(
     let project = Project { on, preview, name };
     match project.status_field().await {
         Ok(field) => field.ok_or_else(|| lost(NO_FIELD)),
-        Err(error) if error.is_closed_to_us() => {
-            let what = format!("The Project {name} can't be read");
-            Err(lost(&about(&what, &error)))
-        }
-        Err(error) => Err(error),
+        Err(error) => Err(unreadable_project(name, error)),
     }
+}
+
+/// Why nothing on the Project can be changed, if it's the login that can't read it.
+pub(super) fn unreadable_project(name: &str, error: Failed) -> Failed {
+    if !error.is_closed_to_us() {
+        return error;
+    }
+    let why = about(&format!("The Project {name} can't be read"), &error);
+    Failed::Refused(format!("{why} {LEFT_ALONE}"))
 }
 
 async fn plan(
@@ -331,13 +336,8 @@ async fn plan(
     let now = answer
         .node
         .ok_or_else(|| why(missing, "node").unwrap_or(Failed::NotFound))?;
-    // The ID goes on to work after somebody has given the issue to another repo.
     let key = key(&now.repository.name_with_owner, now.number);
-    if !key.0.eq_ignore_ascii_case(&change.key.0) {
-        let old = &change.key;
-        let why = format!("{old} is {key} now, so it wasn't moved. Sync to see it.");
-        return Err(Failed::Refused(why));
-    }
+    is_still(&change.key, &key)?;
     match field {
         Some(field) => now.on_project(field, missing, change),
         None => now.by_itself(missing, &change.to),
@@ -478,7 +478,16 @@ impl Now {
     }
 }
 
-fn gone(key: &StoryKey) -> Failed {
+/// The ID of an issue goes on to work after somebody has given it to another repo.
+pub(super) fn is_still(old: &StoryKey, now: &StoryKey) -> Result<(), Failed> {
+    if now.0.eq_ignore_ascii_case(&old.0) {
+        return Ok(());
+    }
+    let why = format!("{old} is {now} now, so it wasn't moved. Sync to see it.");
+    Err(Failed::Refused(why))
+}
+
+pub(super) fn gone(key: &StoryKey) -> Failed {
     let why = format!("{key} isn't in the Project any more, so it wasn't moved. Sync to see that.");
     Failed::Refused(why)
 }

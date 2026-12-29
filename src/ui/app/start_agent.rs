@@ -180,7 +180,8 @@ impl App {
             AgentRequest::Look(_)
             | AgentRequest::OpenWork(_)
             | AgentRequest::LookAtPush(_)
-            | AgentRequest::Push(_) => (None, None),
+            | AgentRequest::Push(_)
+            | AgentRequest::Allow(_) => (None, None),
         };
         let effect = self.send_to_agents(request);
         self.agents.asked.push(Asked {

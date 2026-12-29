@@ -44,7 +44,7 @@ fn the_overview_says_which_of_two_sprints_with_one_name_it_is() {
         sprint.name = "決済".repeat(15);
     }
     let mut ui = tab(data, story(142), "1");
-    ui.size = (80, 24);
+    ui.size = (80, 60);
     assert!(value(&ui, "Sprint").ends_with("… (ID 42)"), "{}", ui.text());
 }
 
@@ -83,17 +83,12 @@ fn the_overview_says_who_has_to_act() {
         (151, "claude", "Works on it"),
         (148, "copilot", "Works on it"),
         (157, "You", "Clarify the story"),
-        (155, "You", "Start the story"),
-        (158, "Anyone", "Take the story"),
+        (155, "Next", "Start the story"),
+        (158, "Next", "Take the story"),
     ] {
         let ui = overview(number);
-        let lines = body(&ui);
-        let row = format!("{who} ");
-        let found = lines.iter().any(|line| {
-            let line = line.trim_matches(['❯', ' ']);
-            line.starts_with(&row) && line.contains(what)
-        });
-        assert!(found, "PAY-{number} {who}: {what}\n{}", ui.text());
+        let found = turn(&ui, who);
+        assert!(found.contains(what), "PAY-{number} {who}: {found}");
     }
     assert!(overview(130).shows("Nobody. This story is done."));
 }
@@ -116,7 +111,7 @@ fn an_agent_can_wait_for_an_answer_or_for_help() {
     ] {
         let s = with(|s| session_in(s, 151).state = state);
         let ui = tab(s, story(151), "1");
-        assert!(value(&ui, "You").starts_with(what), "{}", ui.text());
+        assert!(turn(&ui, "You").starts_with(what), "{}", ui.text());
     }
 }
 
@@ -124,7 +119,7 @@ fn an_agent_can_wait_for_an_answer_or_for_help() {
 fn an_agent_can_wait_for_its_limit() {
     let s = with(|s| session_in(s, 151).state = limited(true));
     let ui = tab(s, story(151), "1");
-    let waits = value(&ui, "claude").starts_with("Waits for its usage limit");
+    let waits = turn(&ui, "claude").starts_with("Waits for its usage limit");
     assert!(waits, "{}", ui.text());
 }
 
@@ -137,7 +132,7 @@ fn my_approved_pull_request_waits_for_its_merge() {
     });
 
     let ui = tab(s, story(133), "1");
-    assert!(value(&ui, "You").starts_with("Merge #83"), "{}", ui.text());
+    assert!(turn(&ui, "You").starts_with("Merge #83"), "{}", ui.text());
 }
 
 #[test]
@@ -145,7 +140,7 @@ fn a_story_with_only_merged_work_waits_to_be_moved() {
     let s = with(|s| pr_in(s, 85).state = PrState::Merged(now()));
 
     let ui = tab(s, story(139), "1");
-    assert_eq!(value(&ui, "You"), "Move the story to Done");
+    assert_eq!(turn(&ui, "Next"), "Move the story to Done");
     assert!(value(&ui, "Pull request").ends_with("merged"));
 }
 
@@ -160,7 +155,7 @@ fn a_pull_request_without_a_story_names_its_author() {
     let ui = tab(s, pr(91), "1");
 
     assert_eq!(value(&ui, "Author"), "Lena");
-    assert_eq!(value(&ui, "Lena"), "Go on with #91");
+    assert_eq!(turn(&ui, "Lena"), "Go on with #91");
     assert!(!ui.shows("Agent") && !ui.shows("Points"), "{}", ui.text());
 }
 
@@ -173,7 +168,7 @@ fn a_deployment_waits_for_my_approval() {
     });
     let ui = tab(s, story(133), "1");
 
-    assert!(value(&ui, "You").starts_with("Approve Deploy production"));
+    assert!(turn(&ui, "You").starts_with("Approve Deploy production"));
     assert!(value(&ui, "Checks").starts_with("! 1 waiting for approval"));
 }
 
@@ -216,7 +211,7 @@ fn a_merge_waits_for_the_checks() {
     ] {
         let ui = approved(&[passed, state]);
         assert!(!ui.shows("Merge #83"), "{state:?}\n{}", ui.text());
-        assert!(value(&ui, who).starts_with(what), "{}", ui.text());
+        assert!(turn(&ui, who).starts_with(what), "{}", ui.text());
     }
 }
 
@@ -267,7 +262,7 @@ fn a_run_belongs_only_to_the_pull_request_it_names() {
 fn a_story_on_a_board_without_columns_can_be_started() {
     let ui = tab(with(|s| s.columns.clear()), story(155), "1");
 
-    assert_eq!(value(&ui, "You"), "Start the story");
+    assert_eq!(turn(&ui, "Next"), "Start the story");
 }
 
 /// The overview after this change to #85, which Alex opened.

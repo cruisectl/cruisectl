@@ -4,7 +4,7 @@ use super::live::{both_work, git_of};
 use super::*;
 use crate::agent::tests::noted;
 use crate::domain::ToPush;
-use crate::engine::hosting::folders::{LiveFolders, PushStep};
+use crate::engine::hosting::folders::{LiveFolders, LiveStart, PushStep};
 
 const VALUE: &str = "made-up-value-0123456789";
 /// The conversation of an agent that worked on the branch before.
@@ -83,7 +83,7 @@ async fn the_commits_of_the_agent_are_taken_over_first() {
     if !has_sandbox(&site.world.git) {
         return;
     }
-    let opening = LiveFolders::open(&site.folders, &place(), None).await;
+    let opening = LiveFolders::open(&site.folders, &place(), &LiveStart::New { fresh: None }).await;
     let agent = git_of(&opening.expect("opens").place);
     let commit = Sha(site.world.agent_work(&agent, "agent.rs").to_string());
 
@@ -102,7 +102,7 @@ async fn nothing_is_pushed_if_the_agent_and_the_user_both_made_commits() {
     if !has_sandbox(&site.world.git) {
         return;
     }
-    let opening = LiveFolders::open(&site.folders, &place(), None).await;
+    let opening = LiveFolders::open(&site.folders, &place(), &LiveStart::New { fresh: None }).await;
     both_work(&site, &opening.expect("opens").place);
     let why = why(site.look_at_push().await);
     assert!(

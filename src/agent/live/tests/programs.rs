@@ -369,6 +369,7 @@ fn open_code_with_a_model_of_this_computer_reaches_nothing_else_and_asks_the_sam
         tokens: None,
         own_tokens: None,
         tokens_now: None,
+        parameters: None,
     });
     let start = describe(&job, &places(), "", Some(&local));
     let start = start.unwrap_or_else(|error| panic!("{error}"));

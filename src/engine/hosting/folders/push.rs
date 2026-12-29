@@ -69,7 +69,7 @@ impl GitFolders {
 
         say(PushStep::LooksAtChecks);
         let places = (&folders, &folder);
-        let weakened = self.weakened_in(work, places, &found.commit).await?;
+        let (_, judged) = self.judged_in(work, places, &found.commit).await?;
         let titles = found.commits.iter().take(ToPush::MOST_TITLES);
         Ok(ToPush {
             repo: work.repo.clone(),
@@ -80,7 +80,7 @@ impl GitFolders {
                 .collect(),
             commits: found.commits.len(),
             files,
-            weakened: weakened.iter().map(safe_change).collect(),
+            weakened: judged.changes().iter().map(safe_change).collect(),
             folder: folder.path().display().to_string(),
         })
     }
