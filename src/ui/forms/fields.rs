@@ -25,6 +25,8 @@ const GAP: &str = "   ";
 const MARGIN: u16 = 2;
 /// What `Enter` says on the last field.
 const THEN_SEND: &str = "To send it, press Tab and then Enter.";
+/// So many rows more than one the long text gets before what stands above it is left out.
+const MORE_OF_TEXT: u16 = 2;
 /// Stands in an empty text.
 const MARKDOWN: &str = "Markdown.";
 /// Stands in an empty line without the keys, so that nobody takes it for one that is missing.
@@ -125,9 +127,19 @@ impl Fields {
 
     /// So many rows they need, to show each one with a row of the long text.
     pub fn least_rows(&self) -> u16 {
-        let is_long = |field: &Field| matches!(field.value, Value::Text(_));
-        let gap = self.all.len() > 1 && self.all.iter().any(is_long);
+        let gap = self.all.len() > 1 && self.has_text();
         u16::try_from(self.all.len() + usize::from(gap)).unwrap_or(u16::MAX)
+    }
+
+    /// The same with some rows more for the long text, if there is one.
+    pub fn good_rows(&self) -> u16 {
+        let more = if self.has_text() { MORE_OF_TEXT } else { 0 };
+        self.least_rows().saturating_add(more)
+    }
+
+    fn has_text(&self) -> bool {
+        let is_long = |field: &Field| matches!(field.value, Value::Text(..));
+        self.all.iter().any(is_long)
     }
 
     pub fn send_row(&self, what: &'static str) -> Option<SendRow> {
