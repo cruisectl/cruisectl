@@ -7,7 +7,8 @@ use super::noted::run_sql;
 use super::*;
 use crate::domain::fixtures::at;
 use crate::domain::{
-    Answered, Consent, Deed, OwnAnswer, Pr, PrId, RemarkHead, RemarkId, RemarkKind, Repo,
+    Answered, Consent, Content, Deed, OwnAnswer, Pr, PrId, RemarkHead, RemarkId, RemarkKind, Repo,
+    Subject,
 };
 use crate::engine::hosting::Here;
 use crate::engine::works::{AnswerChange, Answers};
@@ -351,4 +352,22 @@ async fn the_works_only_read_answers_that_are_on_the_disk() {
     let read = here.of(&pr).await.expect("the answers");
     assert_eq!(read.get(&remark), Some(&answer));
     assert_eq!(open_remarks(&*after_restart(&t).await), open[1..]);
+}
+
+/// The form then proposes the title of the story without it.
+#[tokio::test(start_paused = true)]
+async fn a_new_pull_request_says_whether_its_repo_leaves_the_key_out() {
+    let t = synced_engine().await;
+    let of = |repo: &str| Subject::NewPr {
+        repo: repo.into(),
+        branch: "PAY-151-rate-limit".into(),
+    };
+    for (leaves_out, expected) in [("shop/web", false), ("shop/billing-api", true)] {
+        *t.fake.hides_key_of.lock().expect("lock") = Some(leaves_out.into());
+        let seen = t.engine.look_at(of("shop/billing-api")).await;
+        let Content::NewPr(plan) = *seen.expect("a plan") else {
+            panic!("another content");
+        };
+        assert_eq!(plan.hides_key, expected, "{leaves_out}");
+    }
 }

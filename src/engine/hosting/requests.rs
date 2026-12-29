@@ -8,14 +8,15 @@ use tokio::task::JoinSet;
 use tokio::time::timeout;
 
 use super::Host;
+use super::branches::{UntoldInBranch, start_of_branches};
 use super::live::{SAVED, preparing};
 use super::reviewer::review_after;
 use super::settings::copilot_effort;
-use super::sources::tells_everybody;
+use super::sources::{hides_key, tells_everybody};
 use crate::agent::agent_programs;
 use crate::ai::Program;
 use crate::clean::clean;
-use crate::config::{AgentEntry, Config, DEFAULT_BRANCH, MissingRepo, RepoConfig};
+use crate::config::{AgentEntry, Config, MissingRepo, RepoConfig};
 use crate::domain::review::{Decision, Said};
 use crate::domain::work::{
     HandOver, Hold, LostFile, Need, Noted, Open, OwnWords, UserWish, Wish, WorkId, WorkRequest,
@@ -24,7 +25,6 @@ use crate::domain::{IssueGap, LineRemark, Story, StoryKey, StoryService};
 use crate::engine::Engine;
 use crate::engine::text::missing;
 use crate::engine::works::{MOVED_ON, NewWork};
-use crate::git::{branch_name, up_to_key};
 use crate::protocol::ActionOutcome;
 use crate::store::Beside;
 
@@ -134,20 +134,20 @@ impl Engine {
         // It comes only after the push, which is too late to hear that it can't work.
         let reviewer = review_after(&config, repo, &agent)?;
         let name = name_of(&config, &order.repo).to_owned();
-        let hides = self.hides_story(&config, &name).await;
+        let untold = host.untold(&config, &name, self.hides_story(&config, &name).await);
         let words = order.words.as_ref().map_or("", OwnWords::as_str);
         let words = OwnWords::of(words)?;
         let story = self.story_for(&order)?;
         let live = host.live.as_ref();
         let account = order.account.as_ref();
-        let found = self.branch_for(live, account, &story, repo, hides).await;
+        let found = self.branch_for(live, account, &story, repo, untold).await;
         let branch = found.name?;
         if let Some(why) = found.not_alone {
             return Err(why);
         }
-        let start = up_to_key(&repo.branch);
         // A branch that is there already needs no setting, so a mistake in that stops nothing.
-        let up_to_key = branch_of(&name, start, &story, hides).unwrap_or_else(|_| branch.clone());
+        let up_to_key = start_of_branches(&name, &repo.branch, &story, untold);
+        let up_to_key = up_to_key.unwrap_or_else(|_| branch.clone());
         let prepare = preparing(live, repo).await.after(order.setup.as_ref());
         let is_as_seen = prepare.is_some_and(|now| order.prepare.tells(&now))
             && branch == order.branch
@@ -231,24 +231,15 @@ impl Engine {
     }
 }
 
-/// The key is no secret, and without it nobody would find the story again.
-pub(super) fn branch_of(
-    repo: &str,
-    pattern: &str,
-    story: &Story,
-    hides_title: bool,
-) -> Result<String, String> {
-    let name = |pattern, title| branch_name(repo, pattern, &story.key, title, &story.kind);
-    let branch = if hides_title {
-        // The pattern can have nothing but the title.
-        name(pattern, "").or_else(|_| name(DEFAULT_BRANCH, ""))
-    } else {
-        name(pattern, &story.title)
-    };
-    branch.map_err(|error| error.to_string())
-}
-
 impl Host {
+    /// `title` says whether others must not read that one.
+    pub(super) fn untold(&self, config: &Config, repo: &str, title: bool) -> UntoldInBranch<'_> {
+        UntoldInBranch {
+            title,
+            key: hides_key(config, repo).then_some(&self.codes),
+        }
+    }
+
     /// Both, since the reviewer would stop only after the push.
     async fn check_company(&self, writer: Program, reviewer: Program) -> Result<(), String> {
         if let Some(why) = self.runner.why_company_stops(writer).await {
@@ -428,7 +419,10 @@ pub(in crate::engine) fn folders_of<'a>(config: &'a Config, name: &str) -> Vec<F
     there.chain(missing).collect()
 }
 
-fn missing_of<'a>(config: &'a Config, name: &str) -> impl Iterator<Item = &'a MissingRepo> {
+pub(super) fn missing_of<'a>(
+    config: &'a Config,
+    name: &str,
+) -> impl Iterator<Item = &'a MissingRepo> {
     let missing = config.missing_repos.iter();
     missing.filter(|other| other.github.eq_ignore_ascii_case(name))
 }
