@@ -1,5 +1,5 @@
 ---
-source: tests/ui/telling_about_folders.rs
+source: tests/ui/folder_notes_to_agents.rs
 expression: ui.text()
 ---
  My work 6  Board  Backlog  Pipelines [Agents 2] Log         DEMO   4 days left

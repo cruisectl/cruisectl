@@ -53,6 +53,7 @@ mod ui {
     mod first_tip;
     mod folder_changes;
     mod folder_notes;
+    mod folder_notes_to_agents;
     mod foot;
     mod form_guards;
     mod form_rows;
@@ -172,7 +173,6 @@ mod ui {
     mod sub_tasks;
     mod support;
     mod tab_bar;
-    mod telling_about_folders;
     mod telling_sessions;
     mod terminal_keys;
     mod terminal_looks;
