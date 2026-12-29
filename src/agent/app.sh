@@ -24,6 +24,10 @@ fi
 # Two at once would start the app twice, and the second one finds its port taken. Nobody keeps
 # the turn while they wait for the app, and it is free again whatever ends its owner.
 take_turn() {
+    if ! command -v flock >/dev/null; then
+        echo "The program \"flock\" is missing, which lets only one start or stop run at a time."
+        exit 6
+    fi
     exec {turn}>>"$state/turn" && flock -w 60 "$turn" && return
     echo "Another start or stop of the app isn't over yet."
     exit 6

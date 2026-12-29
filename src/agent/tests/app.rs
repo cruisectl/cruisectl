@@ -659,12 +659,20 @@ async fn it_says_why_it_could_not_start_the_app() {
         return;
     }
     let stage = stage();
-    let ask = "mkdir programs
-               for folder in ${PATH//:/ }; do ln -s $folder/* programs 2>/dev/null || true; done
-               rm programs/script; PATH=$PWD/programs app start || true; test -e begun || echo no";
-    let said = stage.with_script(&in_terminal("echo >begun"), ask).await;
-    let why = "The program \"script\" is missing, which gives the app a terminal.";
-    assert_eq!(said, format!("{why}\nno\n"));
+    for (program, why) in [
+        ("script", "which gives the app a terminal"),
+        ("flock", "which lets only one start or stop run at a time"),
+    ] {
+        let ask = format!(
+            "mkdir {program}s
+             for folder in ${{PATH//:/ }}; do ln -s $folder/* {program}s 2>/dev/null || true; done
+             rm {program}s/{program}
+             PATH=$PWD/{program}s app start || true; test -e begun || echo no"
+        );
+        let said = stage.with_script(&in_terminal("echo >begun"), &ask).await;
+        let why = format!("The program \"{program}\" is missing, {why}.");
+        assert_eq!(said, format!("{why}\nno\n"));
+    }
 
     let closed = std::os::unix::fs::PermissionsExt::from_mode(0o500);
     fs::set_permissions(&stage.fake.temp, closed).expect("rights");
