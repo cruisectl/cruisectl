@@ -784,9 +784,14 @@ fn a_step_that_the_user_has_stopped_says_so() {
     }
     // The user has stopped only the newest one.
     let two = [open, past(5, Step::Build, None)];
-    let paused = text_of(&two, Some(Hold::Paused), None, true);
-    assert_eq!(paused.matches("You paused it.").count(), 1, "{paused}");
-    assert_eq!(paused.matches(unseen).count(), 1, "{paused}");
+    for (hold, why) in [
+        (Hold::Paused, "You paused it."),
+        (Hold::TakenOver, "when you took over"),
+    ] {
+        let text = text_of(&two, Some(hold), None, true);
+        assert_eq!(text.matches(why).count(), 1, "{text}");
+        assert_eq!(text.matches(unseen).count(), 1, "{text}");
+    }
 }
 
 #[test]
