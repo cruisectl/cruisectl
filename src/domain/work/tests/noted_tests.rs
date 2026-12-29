@@ -149,7 +149,11 @@ fn notes_on_the_files_go_to_the_agent_that_builds() {
         assert_eq!(paused.why_not_noted(std::slice::from_ref(&note)), None);
         let notes = vec![note.clone()];
         let text = String::new();
-        let sent = wish(&paused, Wish::SendNotes { text, notes }).work;
+        let sent = wish(&paused, Wish::SendNotes { text, notes });
+        // Nobody waits for tests of files that change anyway.
+        let begun = begun_until(&sent, Step::Build);
+        assert_eq!(begun, [Step::ReadFolder, Step::Build], "{step:?}");
+        let sent = sent.work;
         let id = OrderId(1);
         // Nothing has been committed since, so the user saw the newest lines.
         assert_eq!(sent.open, [Open::Noted { id, note }], "{step:?}");
@@ -162,6 +166,21 @@ fn notes_on_the_files_go_to_the_agent_that_builds() {
         let done = checking(built);
         assert_eq!((&*done.open, done.has_done(id)), (&[][..], true));
     }
+}
+
+/// The steps that begin after this, up to the first one of this kind.
+fn begun_until(next: &Next, step: Step) -> Vec<Step> {
+    let (mut next, mut begun) = (next.clone(), Vec::new());
+    for _ in 0..50 {
+        if let Some(Order::Do(record)) = &next.order {
+            begun.push(record.step);
+            if record.step == step {
+                return begun;
+            }
+        }
+        next = super::support::send(&next.work, &well(&next.work));
+    }
+    panic!("it never gets there: {begun:?}");
 }
 
 /// The orders that the agent hears with each step of its own, until the first push begins.
