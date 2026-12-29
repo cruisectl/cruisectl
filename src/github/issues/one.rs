@@ -105,6 +105,7 @@ fragment Whole on Issue {
 }
 fragment Who on Actor {
   __typename login ...on User { databaseId } ...on Bot { databaseId }
+  ...on Mannequin { databaseId }
 }"
         )
     };

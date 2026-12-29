@@ -382,6 +382,34 @@ async fn if_github_does_not_tell_all_who_changed_an_issue_nobody_knows_it() {
     assert_eq!(nobody.changed_by, Some(Vec::new()));
 }
 
+/// An import has the author and everybody else as placeholders.
+#[tokio::test(start_paused = true)]
+async fn the_author_of_an_imported_issue_is_nobody_else() {
+    let placeholder =
+        |id: u64, login: &str| json!({"__typename": "Mannequin", "databaseId": id, "login": login});
+    let (sam, kim) = (placeholder(105, "old-sam"), placeholder(106, "old-kim"));
+    for (last, others) in [
+        (sam.clone(), vec![]),
+        (kim, vec!["old-kim"]),
+        // The numbers of a person and of a placeholder have nothing to do with each other.
+        (user(105, "sam"), vec!["sam"]),
+    ] {
+        let author = author_with(&json!({
+            "author": sam,
+            "lastEditedAt": "2026-12-23T10:00:00Z",
+            "userContentEdits": edits(&[last, sam.clone()]),
+        }))
+        .await;
+        let changed_by = author.changed_by.expect("all of them");
+        let names: Vec<_> = changed_by.iter().map(|who| &*who.name).collect();
+        assert_eq!(names, others);
+    }
+    for query in WHOLE_ISSUE {
+        let who = query.split("fragment Who on Actor").nth(1).expect("it");
+        assert!(who.contains("...on Mannequin { databaseId }"), "{query}");
+    }
+}
+
 async fn author_with(changes: &Value) -> IssueAuthor {
     author_in(Issue::with(changes)).await
 }

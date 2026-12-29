@@ -322,7 +322,8 @@ impl Account {
     /// Whether both are surely the same one. A name isn't enough: a placeholder can have that of
     /// somebody else.
     pub fn is_surely(&self, other: &Self) -> bool {
-        self.database_id.is_some() && self.database_id == other.database_id
+        let is_same = self.kind == other.kind && self.database_id == other.database_id;
+        is_same && self.database_id.is_some()
     }
 
     /// Stands for somebody of another site, after an import.
