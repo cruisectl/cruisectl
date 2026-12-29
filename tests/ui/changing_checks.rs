@@ -2,20 +2,20 @@
 
 use cruisectl::domain::agreed::Way;
 use cruisectl::domain::proof::{CheckBy, CriterionId, SeenCheck, SeenProof};
-use cruisectl::domain::work::{Phase, UserWish, WorkRequest};
-use cruisectl::domain::{Snapshot, Subject};
+use cruisectl::domain::work::{Phase, UserWish, WorkRequest, WorkView};
+use cruisectl::domain::{Snapshot, StoryKey, Subject};
 use cruisectl::protocol::{ActionOutcome, ToUi};
 use cruisectl::ui::app::Effect;
 
-use super::proofs::{a_run, a_test, overview_of, page, planned, proof};
+use super::proofs::{a_look, a_run, a_test, overview_of, page, planned, proof};
 use super::support::*;
-use super::works_support::{asked_for, asked_once, id, one};
+use super::works_support::{asked_for, asked_once, id, one, works_in};
 
 const CRITERION: &str = "Refunds work";
 const OTHER: &str = "The customer gets a mail";
 
 /// The cursor is on the first criterion, which has this check.
-fn at_criterion(s: Snapshot, check: Option<SeenCheck>) -> Ui {
+pub fn at_criterion(s: Snapshot, check: Option<SeenCheck>) -> Ui {
     let with = |x: &mut SeenProof| (x.check, x.opens) = (check, None);
     let criteria = vec![proof(CRITERION, with), proof(OTHER, |_| {})];
     let mut ui = overview_of(s, Ok(page(criteria)));
@@ -44,7 +44,9 @@ fn a_criterion_without_a_check_gets_one_of_the_user() {
 
     ui.keys("E");
     assert!(ui.shows("Change how this criterion gets checked"));
-    assert!(ui.shows(CRITERION), "{}", ui.text());
+    for text in [CRITERION, "Write it here."] {
+        assert!(ui.shows(text), "{}", ui.text());
+    }
     // Without a word there is nothing to go by.
     assert_eq!(asked_for(&ui.ctrl('s')), []);
     assert!(ui.shows("Say first how to check it."), "{}", ui.text());
@@ -65,15 +67,63 @@ fn the_form_begins_with_the_check_that_is_there() {
     for text in ["Half of a payment goes back", "src/refund.rs"] {
         assert!(ui.shows(text), "{}", ui.text());
     }
+    let (_, way) = set(&ui.ctrl('s'));
+    let same = Way::test("Half of a payment goes back", Some("src/refund.rs"));
+    assert_eq!(way, same.expect("a check"));
 
-    // The words stay for another kind, and only a test has a file.
+    for (way, same) in [
+        (a_run(), Way::run("End to end")),
+        (a_look(), Way::look("The mail in the inbox")),
+    ] {
+        let mut ui = at_criterion(one(|_| {}), Some(planned(way, CheckBy::Agents, None)));
+        ui.keys("E");
+        assert_eq!(set(&ui.ctrl('s')).1, same.expect("a check"));
+    }
+}
+
+/// Only a test has a file.
+#[test]
+fn another_kind_of_check_keeps_what_was_written() {
+    let check = planned(a_test(Some("src/refund.rs")), CheckBy::Agents, None);
+    let of_test = || at_criterion(one(|_| {}), Some(check.clone()));
+    let mut ui = of_test();
+    ui.keys("E");
     ui.click("a run");
     assert!(!ui.shows("src/refund.rs"), "{}", ui.text());
     let (_, way) = set(&ui.ctrl('s'));
-    assert_eq!(
-        way,
-        Way::run("Half of a payment goes back").expect("a check")
-    );
+    let run = Way::run("Half of a payment goes back");
+    assert_eq!(way, run.expect("a check"));
+
+    let mut ui = of_test();
+    ui.keys("E");
+    ui.click("a run");
+    ui.click("a look");
+    ui.click("a test");
+    assert!(ui.shows("src/refund.rs"), "{}", ui.text());
+}
+
+#[test]
+fn what_the_user_wrote_is_only_thrown_away_after_a_yes() {
+    let check = planned(a_test(Some("src/refund.rs")), CheckBy::Agents, None);
+    for (field, asks) in [
+        (None, false),
+        (Some("What"), true),
+        (Some("In the file"), true),
+    ] {
+        let mut ui = at_criterion(one(|_| {}), Some(check.clone()));
+        ui.keys("E");
+        if let Some(field) = field {
+            ui.click(field);
+            ui.keys("x");
+        }
+        ui.key(ESC);
+        assert_eq!(
+            ui.shows("Throw your text away?"),
+            asks,
+            "{field:?}\n{}",
+            ui.text()
+        );
+    }
 }
 
 /// What the open view asks now, one after the other. Nobody knows an answer.
@@ -110,7 +160,15 @@ fn the_new_check_is_read_as_soon_as_it_is_kept() {
 
 #[test]
 fn nobody_changes_the_checks_of_a_work_that_has_ended() {
-    let mut ui = at_criterion(one(|work| work.phase = Phase::Merged), None);
+    let mut s = one(|work| work.phase = Phase::Merged);
+    // Another one still goes on.
+    let other = WorkView {
+        id: id(2),
+        story: StoryKey("PAY-142".into()),
+        ..one(|_| {}).works.expect("works").remove(0)
+    };
+    works_in(&mut s).insert(0, other);
+    let mut ui = at_criterion(s, None);
     assert!(!ui.hints().contains("Change check"), "{}", ui.text());
 
     assert_eq!(ui.keys("E"), []);
