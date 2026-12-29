@@ -43,7 +43,7 @@ The most important keys. Press `?` in cruisectl for all of them.
 | `s` | Start an agent |
 | `a` | Approve or accept |
 | `x` | Stop or reject |
-| `p` | Send to the team or push |
+| `p` | Send or push |
 | `r` | Run again or go on |
 | `u` | Undo the last change |
 | `Q` | Mute notifications |
