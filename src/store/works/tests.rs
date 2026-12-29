@@ -148,6 +148,7 @@ fn beside() -> Beside {
         weakened: None,
         check: None,
         own_task: None,
+        clean: None,
     }
 }
 

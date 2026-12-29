@@ -178,7 +178,10 @@ impl Runner {
         let (home, step) = self.gemini_home(place, mode, kept, stop).await?;
         // Before the agent writes there.
         let meter = match step.conversation() {
-            Some((own, file)) => on_disk(move || Meter::new(&own, file.as_deref())).await,
+            Some((own, file)) => {
+                let others = step.other_conversations();
+                on_disk(move || Meter::new(&own, file.as_deref(), others)).await
+            }
             None => None,
         };
         let checked = self.check_rules_of_gemini(&home, place, mode, stop).await;

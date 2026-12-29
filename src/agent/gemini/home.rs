@@ -4,13 +4,13 @@
 //! at the end, so nothing that one agent sets up counts for the next. Only a step keeps its
 //! conversation, for the next one in it.
 
-use std::io;
 use std::path::{Path, PathBuf};
+use std::{fs, io};
 
 use uuid::Uuid;
 
 use super::key;
-use super::meter;
+use super::meter::{self, Place};
 use super::settings::{self, Mode, RULES, SEARCH};
 use crate::agent::copy::{delete, digest};
 use crate::agent::had;
@@ -68,9 +68,22 @@ impl StepHome {
     }
 
     /// The place of the conversation, and its file once there is one.
-    pub fn conversation(&self) -> Option<(PathBuf, Option<PathBuf>)> {
+    pub fn conversation(&self) -> Option<Place> {
         let (own, conversation) = self.own.as_ref()?;
         Some((own.clone(), find(own, *conversation)))
+    }
+
+    /// The same for the others of this work.
+    pub fn other_conversations(&self) -> Vec<Place> {
+        let own = self.own.as_ref().map(|(own, _)| own);
+        let all = own.and_then(|own| fs::read_dir(own.parent()?).ok());
+        let others = all.into_iter().flatten().filter_map(|entry| {
+            let place = entry.ok()?.path();
+            let conversation = place.file_name()?.to_str()?.parse().ok()?;
+            let file = find(&place, conversation);
+            (Some(&place) != own).then_some((place, file))
+        });
+        others.collect()
     }
 }
 

@@ -334,7 +334,7 @@ async fn a_step_that_is_cut_keeps_its_conversation() {
     if !has_sandbox() {
         return;
     }
-    let stage = playing("sleep 60");
+    let stage = playing("exec sleep 60");
     let mut job = step();
     job.limits.time = Duration::from_secs(1);
 
@@ -377,7 +377,7 @@ async fn a_step_that_is_cut_tells_what_its_answers_took() {
         (whole.spent.tokens, whole.spent.cached),
         (Some(60), Some(25))
     );
-    play(&stage, &format!("{}; sleep 60", answers("second")));
+    play(&stage, &format!("{}; exec sleep 60", answers("second")));
     let mut job = going_on();
     job.limits.time = Duration::from_secs(1);
 
@@ -396,7 +396,10 @@ async fn what_was_used_up_before_a_crash_counts_in_the_next_step() {
     if !has_sandbox() {
         return;
     }
-    for next in [going_on(), step()] {
+    let mut apart = step();
+    // Whoever judges begins a new conversation each time.
+    apart.conversation.id = Uuid::from_u128(77);
+    for next in [going_on(), step(), apart] {
         let stage = playing("true");
         let whole = stage.0.run(step()).await;
         assert_eq!(whole.spent.tokens, Some(60));

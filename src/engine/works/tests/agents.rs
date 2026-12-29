@@ -422,6 +422,7 @@ impl Truth {
                 _ if self.plan.is_sent => PrState::Ready,
                 _ => PrState::Draft,
             },
+            corrected: self.plan.corrected,
         }
     }
 }
