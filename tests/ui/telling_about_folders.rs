@@ -5,6 +5,7 @@ use cruisectl::domain::work::Noted;
 use cruisectl::domain::*;
 use cruisectl::protocol::{DraftRequest, Input, ToEngine, ToUi};
 use cruisectl::ui::app::Effect;
+use uuid::Uuid;
 
 use super::detail_support::*;
 use super::folder_notes::{draft, found, known, note, older};
