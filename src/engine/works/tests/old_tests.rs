@@ -318,3 +318,28 @@ async fn a_work_stays_if_the_log_takes_no_line() {
     assert!(is_there(&stage, id));
     assert_eq!(saved_count(&stage), 1);
 }
+
+/// Without the work, nobody would know whose they are.
+#[tokio::test(start_paused = true)]
+async fn a_work_stays_while_its_pictures_can_not_be_deleted() {
+    let (stage, id) = merged(Plan::default()).await;
+    let since = stage.work(id).since;
+    let all = stage.world.data.path().join("trials");
+    fs::create_dir_all(&all).expect("a folder");
+    let folder = all.join(id.0.to_string());
+    // Stands for a folder that can't be deleted now.
+    fs::write(&folder, "a picture").expect("a picture");
+
+    let forgotten = stage.works.forget(id, since, None).await;
+    let why = forgotten.expect_err("they are still there");
+    assert!(why.contains("The pictures of this work"), "{why}");
+    assert!(why.contains(&*folder.to_string_lossy()), "{why}");
+    sleep(DAY * 31).await;
+    assert!(is_there(&stage, id));
+    assert_eq!(saved_count(&stage), 1);
+
+    fs::remove_file(&folder).expect("delete");
+    sleep(DAY).await;
+    assert!(!is_there(&stage, id));
+    assert_eq!(saved_count(&stage), 0);
+}

@@ -57,8 +57,8 @@ use crate::domain::weakened::{FilePair, Judged};
 use crate::domain::work::{AgreedLoss, Merged, Tree, WorkPlace};
 use crate::engine::create::on_disk;
 use crate::engine::works::{
-    AppPlace, Cut, Failure, FileStamps, FolderHands, Folders, LoopCommit, PartStart, Readied,
-    Start, TestRun, Tested,
+    AppPlace, Cut, Failure, FileStamps, FolderHands, Folders, LoopCommit, PartStart, Pictures,
+    Readied, Start, TestRun, Tested,
 };
 use crate::git::{
     AgentGit, Agreed, AgreedFiles, Commit, Committed, GitError, Head, LostLook, MainMerged,
@@ -76,6 +76,7 @@ pub(super) struct GitFolders {
     linked: Linked,
     runner: Arc<Runner>,
     temps: Temps,
+    pictures: Pictures,
     home: Option<PathBuf>,
     waits: RemoteWaits,
     /// What a merge lacked at the last look. An open page asks for it again and again.
@@ -89,6 +90,7 @@ impl GitFolders {
             linked: Linked::new(data_dir, settings),
             runner,
             temps: Temps::new(data_dir),
+            pictures: Pictures::new(data_dir),
             home: std::env::home_dir(),
             waits: RemoteWaits::default(),
             lost: Mutex::default(),

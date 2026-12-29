@@ -226,13 +226,8 @@ impl Server {
                     self.open_file(ask, *wish, place_in(&outcomes)?).await;
                 }
                 Some(ToEngine::OpenPicture { ask, work, name }) => {
-                    let place = place_in(&outcomes)?;
-                    let engine = self.engine.clone();
-                    self.begin(async move {
-                        let answer = engine.picture(work, &name).await;
-                        place.send(ToUi::Picture { ask, answer });
-                    })
-                    .await;
+                    self.open_picture(ask, work, name, place_in(&outcomes)?)
+                        .await;
                 }
                 Some(
                     wish @ (ToEngine::PutBack { .. }
@@ -289,6 +284,21 @@ impl Server {
         self.begin(async move {
             let answer = engine.open_file(wish).await;
             place.send(ToUi::File { ask, answer });
+        })
+        .await;
+    }
+
+    async fn open_picture(
+        &self,
+        ask: u64,
+        work: WorkId,
+        name: String,
+        place: mpsc::OwnedPermit<ToUi>,
+    ) {
+        let engine = self.engine.clone();
+        self.begin(async move {
+            let answer = engine.picture(work, &name).await;
+            place.send(ToUi::Picture { ask, answer });
         })
         .await;
     }

@@ -239,7 +239,7 @@ fn tried(trial: AppTrial) -> String {
     } else {
         ""
     };
-    let mut text = if count.is_all_untried() {
+    let start = if count.is_all_untried() {
         format!(
             "Another agent started the running app{how}, but could try none of the acceptance \
              criteria."
@@ -251,10 +251,12 @@ fn tried(trial: AppTrial) -> String {
         );
         format!("Another agent tried the running app{how}{outcomes}")
     };
-    if count.findings.found > 0 {
-        text += &format!(" It found {}", count.findings.ends(TRIER));
-    }
-    text += &match count.changed {
+    let found = if count.findings.found > 0 {
+        format!(" It found {}", count.findings.ends(TRIER))
+    } else {
+        String::new()
+    };
+    let changed = match count.changed {
         Some(0) => String::new(),
         Some(changed) => {
             let files = if changed == 1 {
@@ -266,7 +268,7 @@ fn tried(trial: AppTrial) -> String {
         }
         None => " Nobody knows whether files of the commit were changed meanwhile.".into(),
     };
-    text
+    format!("{start}{found}{changed}")
 }
 
 /// `None` without criteria. Only the first number says what is counted.

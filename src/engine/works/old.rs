@@ -28,10 +28,13 @@ pub(super) async fn forget_old(hub: Arc<Hub>) {
         let states = hub.states().into_iter();
         for state in states.filter(|state| is_old(state, now)) {
             let id = state.saved.work.id;
+            if let Err(why) = hub.outside.pictures.forget(id).await {
+                tracing::warn!("the pictures of an old work could not be deleted: {why}");
+                continue;
+            }
             // If it can't be deleted, it has to stay in the list, or it would be back after
             // the next start.
             let lines = farewell(&state.saved, Actor::Engine, now);
-            hub.outside.pictures.forget(id).await;
             match hub.outside.book.forget(id, lines).await {
                 Ok(()) => hub.remove(id),
                 Err(error) => tracing::warn!("an old work could not be deleted: {error}"),
