@@ -242,6 +242,8 @@ pub struct Fake {
     no_comments: AtomicBool,
     /// Whether Jira says nothing about what a story needs.
     no_forms: AtomicBool,
+    /// The projects that a form was asked for, `None` for the one of the board.
+    form_projects: Mutex<Vec<Option<String>>>,
     /// The text of the last new story.
     text: Mutex<String>,
     /// Whether Jira takes no estimate with a new story.
@@ -324,6 +326,7 @@ impl Fake {
             required: Mutex::default(),
             lacking: Mutex::default(),
             no_forms: AtomicBool::default(),
+            form_projects: Mutex::default(),
             no_details: AtomicBool::default(),
             no_comments: AtomicBool::default(),
             text: Mutex::default(),
@@ -538,6 +541,10 @@ impl Fake {
 
     pub fn on_agents(&self, reply: Reply) {
         *self.agents.lock().expect("lock") = reply;
+    }
+
+    pub fn form_projects(&self) -> Vec<Option<String>> {
+        self.form_projects.lock().expect("lock").clone()
     }
 
     /// All calls to Jira so far.
@@ -877,6 +884,8 @@ impl Jira for Fake {
         if self.no_forms.load(SeqCst) {
             return Err(PortError::Offline);
         }
+        let asked = project.map(String::from);
+        self.form_projects.lock().expect("lock").push(asked);
         let mut form = self.world.jira.form(project, kind).await?;
         let required = self.required.lock().expect("lock").clone();
         form.fields.extend(required.map(|name| FormField {

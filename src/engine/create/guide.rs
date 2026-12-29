@@ -57,7 +57,9 @@ impl Engine {
         let form = self.form(account, None, None).await?;
         let mut repos = form.projects.iter();
         let is_named = repos.any(|one| one.eq_ignore_ascii_case(repo));
-        Ok((form, is_named.then_some(why)))
+        // The form says it already if this repo is the first one.
+        let is_new = is_named && !form.notes.contains(&why);
+        Ok((form, is_new.then_some(why)))
     }
 }
 
