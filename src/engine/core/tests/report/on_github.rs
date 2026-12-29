@@ -214,6 +214,20 @@ async fn the_report_says_what_a_pull_request_closes_without_a_board() {
     }
 }
 
+/// It is named all the same, so the limits of its repo hold.
+#[tokio::test(start_paused = true)]
+async fn an_issue_of_github_is_no_story_while_jira_has_them() {
+    let t = synced_engine().await;
+    let mut did = github(REPO, "tidy-up", [commit(later(30), REPO, "b2")]);
+    did.prs[0].issues.named = vec![(key("shop/ops#4"), Link::Closes)];
+    t.fake.did_on_github(did);
+
+    let names = t.report().await.names;
+
+    assert_eq!(names[0].keys, [key("shop/ops#4")]);
+    assert_eq!(names[0].sure, []);
+}
+
 /// Also one that the board doesn't have any more.
 #[tokio::test(start_paused = true)]
 async fn the_report_keeps_what_the_user_said_about_a_pull_request() {

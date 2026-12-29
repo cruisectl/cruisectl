@@ -194,7 +194,7 @@ impl Links {
     }
 
     /// All that it names, whether there is such a story or not. `story` is its own, if that is
-    /// known, and `service` has the stories.
+    /// known, also from what the user said. `service` has the stories.
     pub fn names_of(
         &self,
         pr: &ActivePr,
@@ -202,11 +202,10 @@ impl Links {
         service: StoryService,
     ) -> PrNames {
         let are_stories = service == StoryService::GitHub;
-        let said = self.said_with(&pr.id, service).into_iter().flatten();
         let mut sure: Vec<StoryKey> = Vec::new();
         let issues = pr.issues.named.iter();
         let of_sure = issues.filter(|(_, link)| are_stories && link.is_sure());
-        for key in of_sure.map(|(key, _)| key).chain(said).chain(story) {
+        for key in of_sure.map(|(key, _)| key).chain(story) {
             if !sure.contains(key) {
                 sure.push(key.clone());
             }
