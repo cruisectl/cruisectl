@@ -45,6 +45,7 @@ mod task;
 mod test_run;
 #[cfg(test)]
 pub(crate) mod tests;
+mod used;
 mod verdict;
 mod watch;
 mod words;

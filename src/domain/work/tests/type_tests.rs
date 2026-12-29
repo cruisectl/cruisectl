@@ -198,6 +198,7 @@ fn an_unknown_part_of_what_was_spent_does_not_hide_the_known_one() {
         seconds: 5,
         turns: Some(2),
         tokens: None,
+        cached: None,
         micro_dollars: Some(u64::MAX),
     };
     let unknown = Spent {

@@ -45,8 +45,8 @@ pub(super) struct StepHome {
     _lock: HomeLock,
     /// What tells the key from another one.
     used: String,
-    /// Where the conversation of a step is kept.
-    own: Option<PathBuf>,
+    /// Where the conversation of a step is kept, and its ID.
+    own: Option<(PathBuf, Uuid)>,
 }
 
 impl StepHome {
@@ -61,7 +61,15 @@ impl StepHome {
 
     /// The next step begins a new conversation then.
     pub fn forget(&self) {
-        self.own.as_deref().map(delete);
+        if let Some((own, _)) = &self.own {
+            delete(own);
+        }
+    }
+
+    /// The file of the conversation, once there is one.
+    pub fn conversation(&self) -> Option<PathBuf> {
+        let (own, conversation) = self.own.as_ref()?;
+        find(own, *conversation)
     }
 }
 
@@ -86,7 +94,7 @@ pub(super) fn open(
             had::note(&folders, &work, &values)?;
             let own = folders.own(&work, conversation.id);
             begin_or_go_on(&own, conversation)?;
-            Some(own)
+            Some((own, conversation.id))
         }
         None => None,
     };
@@ -155,7 +163,7 @@ fn fill(
         files::create(&step.folder.join(name), &text)?;
     }
     let mut home = home_in(&step.folder, steps::HOME, SETTINGS, lock)?;
-    if let Some(own) = &step.own {
+    if let Some((own, _)) = &step.own {
         make_folder(&home.folder.join(KEPT))?;
         home.own.push((KEPT, own.join(KEPT)));
     }

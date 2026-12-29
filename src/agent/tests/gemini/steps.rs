@@ -356,6 +356,40 @@ async fn a_step_that_is_cut_keeps_its_conversation() {
     assert!(is_done(&stage.0.run(going_on()).await));
 }
 
+/// Gemini CLI tells its tokens only at the end, but keeps them with each answer.
+#[tokio::test]
+async fn a_step_that_is_cut_tells_what_its_answers_took() {
+    if !has_sandbox() {
+        return;
+    }
+    let answers = |id: &str| {
+        let tokens = json!({ "total": 1000, "cached": 900 });
+        let answer = json!({ "id": id, "type": "gemini", "tokens": tokens });
+        // It writes an answer again once its tools have ended.
+        format!(
+            "printf '%s\\n' '{answer}' '{answer}' >>\"$chats/session-2026-12-28T00-54-$id.jsonl\""
+        )
+    };
+    let stage = playing(&answers("first"));
+    let whole = stage.0.run(step()).await;
+    // The program itself knows best.
+    assert_eq!(
+        (whole.spent.tokens, whole.spent.cached),
+        (Some(60), Some(25))
+    );
+    play(&stage, &format!("{}; sleep 60", answers("second")));
+    let mut job = going_on();
+    job.limits.time = Duration::from_secs(1);
+
+    let cut = stage.0.run(job).await;
+
+    assert_eq!(cut.end, StepEnd::Limit(LimitKind::Time));
+    assert_eq!(
+        (cut.spent.tokens, cut.spent.cached),
+        (Some(1000), Some(900))
+    );
+}
+
 /// An agent can write the file, and a full disk can leave half of it.
 #[tokio::test]
 async fn a_conversation_that_gemini_can_not_read_begins_anew() {

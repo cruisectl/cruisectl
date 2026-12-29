@@ -289,7 +289,12 @@ pub struct Spent {
     pub seconds: u64,
     /// `None` if the program doesn't say.
     pub turns: Option<u64>,
+    /// All that went through the model, also what came from a cache.
     pub tokens: Option<u64>,
+    /// How many of them came from a cache, which costs far less. `None` if nobody knows that
+    /// for all of them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cached: Option<u64>,
     /// In millionths of a dollar, as the program estimates it.
     pub micro_dollars: Option<u64>,
     /// `false` if a part of it has no known price, so that it cost more.
@@ -304,6 +309,7 @@ impl Default for Spent {
             seconds: 0,
             turns: None,
             tokens: None,
+            cached: None,
             micro_dollars: None,
             is_price_complete: true,
         }
@@ -317,6 +323,7 @@ impl Spent {
         seconds: 0,
         turns: None,
         tokens: None,
+        cached: None,
         micro_dollars: Some(0),
         is_price_complete: true,
     };
@@ -333,6 +340,14 @@ impl Spent {
             seconds: self.seconds.saturating_add(other.seconds),
             turns: add(self.turns, other.turns),
             tokens: add(self.tokens, other.tokens),
+            cached: match (self.tokens, other.tokens) {
+                (_, None) => self.cached,
+                (None, _) => other.cached,
+                (Some(_), Some(_)) => {
+                    let both = self.cached.zip(other.cached);
+                    both.map(|(one, other)| one.saturating_add(other))
+                }
+            },
             micro_dollars: add(self.micro_dollars, other.micro_dollars),
             is_price_complete: self.is_price_complete && other.is_price_complete,
         }

@@ -14,6 +14,7 @@ use crate::agent::answer;
 use crate::agent::doing::Doing;
 use crate::agent::lines::MOST_LINE;
 use crate::agent::program::Program;
+use crate::agent::used::UsedTokens;
 use crate::agent::words::{Words, identifier, name};
 use crate::agent::{AgentEnd, PriceOf, Sign, StepJob};
 use crate::domain::work::{AgentNow, LimitKind, Spent, StepEnd, Yield};
@@ -73,7 +74,7 @@ pub(crate) struct Gemini {
     last_words: Words,
     /// The same as it came, to find the answer in it. `None` if it got lost.
     last_text: Option<String>,
-    tokens: Option<u64>,
+    tokens: Option<UsedTokens>,
 }
 
 impl Gemini {
@@ -97,6 +98,16 @@ impl Gemini {
             last_text: None,
             tokens: None,
         }
+    }
+
+    /// Whether it hasn't told what it has used up, as when it was ended.
+    pub fn lacks_tokens(&self) -> bool {
+        self.tokens.is_none()
+    }
+
+    /// Has the tokens from another place.
+    pub fn measure(&mut self, used: Option<UsedTokens>) {
+        self.tokens = self.tokens.or(used);
     }
 
     /// Whether going on with the conversation would fail each time. `code` is there if
@@ -186,7 +197,11 @@ impl Gemini {
     fn close(&mut self, event: &Value) -> Vec<Sign> {
         let mut signs: Vec<_> = self.say().into_iter().collect();
         self.state = State::Complete;
-        self.tokens = event["stats"]["total_tokens"].as_u64();
+        let stats = &event["stats"];
+        self.tokens = stats["total_tokens"].as_u64().map(|all| UsedTokens {
+            all,
+            cached: stats["cached"].as_u64(),
+        });
         if event["status"] == "success" {
             self.fault = self.fault.take().filter(Fault::is_loop);
         } else if event["error"]["type"] == NO_TURNS_LEFT {
@@ -306,7 +321,8 @@ impl Program for Gemini {
             spent: Spent {
                 seconds: took.as_secs(),
                 turns: (self.turns > 0).then_some(self.turns),
-                tokens: self.tokens,
+                tokens: self.tokens.map(|used| used.all),
+                cached: self.tokens.and_then(|used| used.cached),
                 micro_dollars: None,
                 is_price_complete: false,
             },

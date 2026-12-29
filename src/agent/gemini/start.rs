@@ -5,6 +5,7 @@ use tokio::task::spawn_blocking;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
+use super::NAME;
 use super::company::COMPANY;
 use super::files::check_folder;
 use super::home::{self, StepHome};
@@ -80,7 +81,8 @@ impl Agent for GeminiAgent {
     ) -> Result<(AgentHome, Box<dyn Care>), Refusal> {
         let opened = runner.gemini_in_terminal(place, job.conversation);
         let (home, step) = opened.await?;
-        Ok((home, Box::new(Kept(step))))
+        let meter = None;
+        Ok((home, Box::new(Kept { step, meter })))
     }
 
     async fn asks_the_user(
@@ -97,8 +99,11 @@ impl Agent for GeminiAgent {
     }
 }
 
-/// The key of an agent, which stays as it is.
-struct Kept(StepHome);
+/// The key of an agent, which stays as it is. Only a step has a file to count in.
+struct Kept {
+    step: StepHome,
+    meter: Option<Meter>,
+}
 
 #[async_trait]
 impl Care for Kept {
@@ -111,7 +116,7 @@ impl Care for Kept {
     }
 
     async fn finish(self: Box<Self>) -> Finished {
-        let closing = spawn_blocking(move || self.0.close());
+        let closing = spawn_blocking(move || self.step.close());
         finished(closing.await.unwrap_or(false))
     }
 }
@@ -127,7 +132,7 @@ impl Step for Gemini {
         stop: &CancellationToken,
     ) -> Result<(Piped, Box<dyn Running>), Refusal> {
         let started = runner.start_gemini(work, place, job, stop).await;
-        started.map(|(piped, step)| (piped, running(*self, Kept(step))))
+        started.map(|(piped, kept)| (piped, running(*self, kept)))
     }
 }
 
@@ -141,8 +146,13 @@ impl Counted<Kept> for Gemini {
         followed: &Followed,
         _: &CancellationToken,
     ) {
+        let Kept { step, meter } = kept;
+        let file = step.conversation().filter(|_| self.lacks_tokens());
+        if let Some((meter, file)) = meter.take().zip(file) {
+            self.measure(on_disk(move || meter.since(file)).await.flatten());
+        }
         if self.is_stuck(followed.code.filter(|_| followed.cut.is_none())) {
-            kept.0.forget();
+            step.forget();
         }
     }
 }
@@ -154,19 +164,22 @@ impl Runner {
         place: &AgentPlace,
         job: &StepJob,
         stop: &CancellationToken,
-    ) -> Result<(Piped, StepHome), Refusal> {
+    ) -> Result<(Piped, Kept), Refusal> {
         let place = &self.place_of_gemini(place).await?;
         check_folder(place).await?;
         let mode = Mode::Step(job.rights, job.limits.turns);
         let kept = Some((*work, job.conversation));
         let (home, step) = self.gemini_home(place, mode, kept, stop).await?;
+        // Before the agent writes there.
+        let file = step.conversation();
+        let meter = on_disk(move || Meter::new(file)).await;
         let checked = self.check_rules_of_gemini(&home, place, mode, stop).await;
         let started = match (checked, command(job, &home)) {
             (Ok(()), Ok(call)) => self.start_in(home, place, job, call).await,
             (Err(refusal), _) | (_, Err(refusal)) => Err(refusal),
         };
         match started {
-            Ok(piped) => Ok((piped, step)),
+            Ok(piped) => Ok((piped, Kept { step, meter })),
             Err(refusal) => {
                 // Whether there is another key by now doesn't matter here.
                 let _ = spawn_blocking(move || step.close()).await;
@@ -174,6 +187,17 @@ impl Runner {
             }
         }
     }
+}
+
+/// Without what a step has used up, it is still a good one.
+async fn on_disk<T: Send + 'static>(
+    read: impl FnOnce() -> io::Result<T> + Send + 'static,
+) -> Option<T> {
+    let read = spawn_blocking(read).await.ok()?;
+    let warn = |error: &io::Error| {
+        tracing::warn!("could not read a conversation of {NAME}: {}", error.kind());
+    };
+    read.inspect_err(warn).ok()
 }
 
 pub(super) fn command(job: &StepJob, home: &AgentHome) -> Result<Call, Refusal> {

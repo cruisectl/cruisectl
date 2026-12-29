@@ -15,6 +15,7 @@ fn a_clean_result_is_done() {
         seconds: 95,
         turns: Some(4),
         tokens: Some(2440),
+        cached: Some(800),
         micro_dollars: Some(153_400),
         is_price_complete: true,
     };
@@ -111,6 +112,39 @@ fn a_success_without_a_start_is_a_failure() {
     failure(&end(output, 0));
 }
 
+/// The turns, all tokens and those from a cache.
+fn used(end: &AgentEnd) -> (Option<u64>, Option<u64>, Option<u64>) {
+    (end.spent.turns, end.spent.tokens, end.spent.cached)
+}
+
+/// Whoever ends a step early still has paid for its answers. Each comes in several lines.
+#[test]
+fn a_step_that_is_cut_off_tells_what_its_answers_took() {
+    let answer = |id: &str, text: &str| {
+        let usage = json!({
+            "input_tokens": 10, "output_tokens": 1,
+            "cache_read_input_tokens": 900, "cache_creation_input_tokens": 89,
+        });
+        let content = json!([{ "type": "text", "text": text }]);
+        let message = json!({ "id": id, "content": content, "usage": usage });
+        json!({ "type": "assistant", "message": message }).to_string()
+    };
+    let start = BUILD.lines().next().expect("a start");
+    let lines = [
+        start.into(),
+        answer("a", "One"),
+        answer("a", "Two"),
+        answer("b", "Three"),
+    ];
+
+    let cut = read(&job(), lines.join("\n").as_bytes(), None).1;
+
+    assert_eq!(used(&cut), (Some(2), Some(2000), Some(1800)));
+    // The result has them too.
+    let whole = [lines.join("\n"), result(&json!({}))].join("\n");
+    assert_eq!(used(&end(&whole, 0)).1, Some(2440));
+}
+
 #[test]
 fn a_missing_result_is_a_failure() {
     let crash = include_str!("lines/crash.jsonl");
@@ -123,7 +157,14 @@ fn a_missing_result_is_a_failure() {
         let end = end(output, code);
 
         assert!(failure(&end).0, "{output}");
-        assert_eq!((end.spent.turns, end.spent.tokens), (None, None));
+        // What came before the crash has been paid for.
+        let before = (Some(1), Some(2440), Some(800));
+        let counted = if output == crash {
+            before
+        } else {
+            (None, None, None)
+        };
+        assert_eq!(used(&end), counted);
         assert_eq!(end.spent.micro_dollars, None);
         assert_eq!(end.spent.seconds, 95);
         assert!(!end.spent.is_price_complete);

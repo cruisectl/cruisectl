@@ -135,6 +135,7 @@ fn a_missing_price_is_unknown_and_not_zero() {
         seconds: 95,
         turns: Some(4),
         tokens: Some(60),
+        cached: Some(25),
         micro_dollars: None,
         is_price_complete: false,
     };
