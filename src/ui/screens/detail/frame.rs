@@ -311,10 +311,11 @@ impl Detail {
         let Some((index, pr)) = self.shown_pr(subject) else {
             return self.pinned_folder(subject, context, place);
         };
-        if !self.tab.is_for_pr() || subject.story.is_none() {
+        let is_alone = self.in_turn(subject).len() == 1;
+        if !self.tab.is_for_pr() || (subject.story.is_none() && is_alone) {
             return Vec::new();
         }
-        let place = place(index, subject.prs.len());
+        let place = place(index, self.in_turn(subject).len());
         let state = format!("   {}{place}", words::pr_state(pr));
         let title = format!("#{} {}", pr.id.number, clean(&pr.title));
         let title = Long::text(Span::styled(title, context.theme.title()));

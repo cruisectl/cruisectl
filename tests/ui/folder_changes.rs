@@ -1,14 +1,14 @@
 //! What an agent has changed in its work folder, in the Changes tab of a story that has no pull
 //! request yet.
 
-use cruisectl::domain::folder_changes::{FolderChanges, FolderOwner};
+use cruisectl::domain::folder_changes::{FolderChanges, FolderOwner, LeftOutFile, WhyLeftOut};
 use cruisectl::domain::put_aside::FirstOf;
 use cruisectl::domain::work::{Phase, Step};
 use cruisectl::domain::*;
 use cruisectl::protocol::ToUi;
 use cruisectl::ui::app::Effect;
 use insta::assert_snapshot;
-use jiff::SignedDuration;
+use jiff::{SignedDuration, Timestamp};
 use uuid::Uuid;
 
 use super::detail_support::*;
@@ -41,11 +41,34 @@ fn folder(change: impl Fn(&mut FolderChanges)) -> impl Fn(&mut Content) {
     }
 }
 
-fn first_of(names: &[&str], total: usize) -> FirstOf<String> {
+fn left_out(files: &[(Option<&str>, WhyLeftOut)], total: usize) -> FirstOf<LeftOutFile> {
+    let file = |(path, why): &(Option<&str>, WhyLeftOut)| LeftOutFile {
+        path: path.map(String::from),
+        why: *why,
+    };
     FirstOf {
-        first: names.iter().map(|name| (*name).into()).collect(),
+        first: files.iter().map(file).collect(),
         total,
     }
+}
+
+/// The first row with this text on the screen.
+fn row_of(ui: &Ui, text: &str) -> usize {
+    let all = ui.text();
+    let row = all.lines().position(|line| line.contains(text));
+    row.unwrap_or_else(|| panic!("no {text}\n{all}"))
+}
+
+/// With the pull request that the demo has for another story, which is in the repo of the agent.
+fn with_pr(mut s: Snapshot, state: PrState) -> Snapshot {
+    let pr = pr_in(&mut s, 88);
+    pr.story = Some(StoryKey("PAY-151".into()));
+    pr.state = state;
+    s
+}
+
+fn hours_ago(hours: i64) -> Timestamp {
+    now() - SignedDuration::from_hours(hours)
 }
 
 /// Answers the open question.
@@ -162,28 +185,101 @@ fn a_missing_folder_and_one_without_changes_are_told_apart() {
 }
 
 #[test]
-fn files_that_were_left_out_are_named() {
-    let some = changed(|found| found.left_out = first_of(&[".env", "a\u{1b}[31mb"], 5));
-    let text = some.text();
-    assert!(text.contains(".env"), "{text}");
-    assert!(text.contains("and 3 more"), "{text}");
-    assert!(!text.contains('\u{1b}'), "{text}");
-    assert!(text.contains(INSIDE), "{text}");
+fn files_that_were_left_out_have_a_reason_below_the_changes() {
+    let files = [
+        (Some("one, two.env"), WhyLeftOut::LooksPrivate),
+        (Some("vendor/tool"), WhyLeftOut::OtherRepo),
+        (Some("a\u{202e}b.env"), WhyLeftOut::LooksPrivate),
+        (None, WhyLeftOut::AgentLogin),
+        (Some("c\u{1b}[31m.txt"), WhyLeftOut::Hidden),
+    ];
+    let mut ui = changed(|found| found.left_out = left_out(&files, 9));
+    let text = ui.text();
+    assert!(ui.shows("9 files aren't shown here."), "{text}");
+    assert!(!text.contains(['\u{202e}', '\u{1b}']), "{text}");
+    // Each in a row of its own.
+    let rows: Vec<_> = text.lines().map(str::trim).collect();
+    for name in ["one, two.env", "a<U+202E>b.env", "vendor/tool"] {
+        assert!(rows.contains(&name), "{name}\n{text}");
+    }
+    assert!(row_of(&ui, INSIDE) < row_of(&ui, "one, two.env"), "{text}");
+    assert!(ui.shows("4 more files are not named here."), "{text}");
+    ui.size = (80, 60);
+    ui.keys("G");
+    assert_snapshot!("left_out", ui.text());
 
     // Then something has changed.
     let only = changed(|found| {
         found.changes.files.clear();
-        found.left_out = first_of(&[".env"], 1);
+        found.left_out = left_out(&files[..1], 1);
     });
-    assert!(only.shows(".env"), "{}", only.text());
+    assert!(only.shows("1 file isn't shown here."), "{}", only.text());
+    assert!(only.shows("one, two.env"), "{}", only.text());
     assert!(!only.shows("Nothing has changed"), "{}", only.text());
+}
+
+#[test]
+fn many_files_that_were_left_out_do_not_push_the_changes_away() {
+    let names: Vec<_> = (0..200).map(|x| format!("vendor/{x}/server.key")).collect();
+    let files: Vec<_> = names
+        .iter()
+        .map(|name| (Some(&**name), WhyLeftOut::LooksPrivate));
+    let files: Vec<_> = files.collect();
+    let mut ui = changed(|found| found.left_out = left_out(&files, 900));
+    ui.size = (80, 24);
+    assert!(ui.shows("2 files"), "{}", ui.text());
+    assert!(ui.shows("900 files aren't shown here."), "{}", ui.text());
+}
+
+#[test]
+fn it_says_that_ignored_files_are_missing() {
+    let ui = changes();
+    assert!(
+        ui.shows("Files that Git ignores aren't shown"),
+        "{}",
+        ui.text()
+    );
+}
+
+/// Nobody has counted its lines.
+#[test]
+fn a_file_that_was_not_read_has_no_sizes() {
+    for body in [ChangeBody::TooLarge, ChangeBody::Unreadable] {
+        let ui = changed(|found| {
+            let file = &mut found.changes.files[0];
+            (file.added, file.removed) = (0, 0);
+            file.body = body.clone();
+        });
+        assert!(!ui.shows("+0 -0"), "{}", ui.text());
+    }
+}
+
+#[test]
+fn a_cut_list_without_a_file_is_not_called_unchanged() {
+    let ui = changed(|found| {
+        found.changes.files.clear();
+        found.changes.is_cut = true;
+    });
+    assert!(ui.shows("There are more files."), "{}", ui.text());
+    assert!(!ui.shows("Nothing has changed"), "{}", ui.text());
+}
+
+/// The look before could take longer than that, and a new question would end it.
+#[test]
+fn nothing_is_asked_again_before_the_answer_is_there() {
+    let mut ui = changes();
+    let later = |seconds| now() + SignedDuration::from_secs(seconds);
+    assert!(ui.looks_for(later(30)).is_some());
+    for seconds in [60, 90, 600] {
+        assert_eq!(ui.looks_for(later(seconds)), None);
+    }
 }
 
 #[test]
 fn the_name_of_the_branch_is_made_safe() {
     let ui = changed(|found| found.branch = "one\u{202e}two".into());
     assert!(!ui.text().contains('\u{202e}'), "{}", ui.text());
-    assert!(ui.shows("one"), "{}", ui.text());
+    assert!(ui.shows("one<U+202E>two"), "{}", ui.text());
 }
 
 /// Neither GitHub nor the browser has these files.
@@ -264,6 +360,97 @@ fn keys_that_need_a_pull_request_say_so() {
         assert_eq!(effects, [], "{key}");
         assert!(ui.bottom().contains(why), "{key}\n{}", ui.text());
     }
+}
+
+#[test]
+fn the_same_keys_say_so_while_nothing_is_there_to_see() {
+    for (key, why) in [
+        ("c", "A note on a line needs a pull request"),
+        ("e", "Only files of a pull request open here"),
+    ] {
+        let mut ui = detail(snapshot(), story(151));
+        ui.keys("4");
+        assert!(ui.shows("Loading"), "{}", ui.text());
+        ui.keys(key);
+        assert!(ui.bottom().contains(why), "{key}\n{}", ui.text());
+
+        let mut ui = detail(snapshot(), story(151));
+        ui.keys("4");
+        tell(&mut ui, 0, Err("The work folder can't be read."));
+        ui.keys(key);
+        assert!(ui.bottom().contains(why), "{key}\n{}", ui.text());
+    }
+}
+
+/// The agent of the other folder says nothing about this one.
+#[test]
+fn only_the_agent_of_this_folder_can_change_it() {
+    let content = || look_in_demo(&Subject::FolderChanges(owner())).expect("the demo has it");
+    for is_first_at_work in [true, false] {
+        let mut s = two_folders();
+        let ended = if is_first_at_work {
+            s.sessions.last_mut().expect("just added")
+        } else {
+            session_in(&mut s, 151)
+        };
+        ended.state = SessionState::Finished;
+        let mut ui = tab(s, story(151), "4");
+        assert_eq!(
+            ui.shows("can change at any time"),
+            is_first_at_work,
+            "{}",
+            ui.text()
+        );
+
+        ui.keys("l");
+        tell(&mut ui, 0, Ok(content()));
+        assert!(ui.shows("2 of 2") && ui.shows(INSIDE), "{}", ui.text());
+        assert_ne!(
+            ui.shows("can change at any time"),
+            is_first_at_work,
+            "{}",
+            ui.text()
+        );
+    }
+}
+
+/// Both were read already.
+#[test]
+fn each_folder_shows_its_own_files() {
+    let mut ui = tab(two_folders(), story(151), "4");
+    ui.keys("l");
+    let mut other = look_in_demo(&Subject::FolderChanges(owner())).expect("the demo has it");
+    folder(|found| found.changes.files.truncate(1))(&mut other);
+    folder(|found| found.changes.files[0].path = "web/only-here.ts".into())(&mut other);
+    tell(&mut ui, 0, Ok(other));
+    assert!(ui.shows("web/only-here.ts"), "{}", ui.text());
+
+    ui.keys("h");
+    assert!(ui.shows(NEW) && !ui.shows("only-here"), "{}", ui.text());
+    ui.keys("l");
+    assert!(ui.shows("only-here") && !ui.shows(NEW), "{}", ui.text());
+}
+
+#[test]
+fn a_selection_ends_when_another_session_goes_on() {
+    let mut ui = changes();
+    ui.click(INSIDE);
+    ui.keys("Vj");
+    assert!(ui.shows("2 lines selected"), "{}", ui.text());
+    let later = with(|s| {
+        let first = session_in(s, 151).clone();
+        s.sessions.push(Session {
+            id: Uuid::from_u128(9),
+            since: first.since + SignedDuration::from_mins(5),
+            ..first
+        });
+    });
+    show(&mut ui, later);
+    let content = look_in_demo(&Subject::FolderChanges(owner())).expect("the demo has it");
+    // Before the new answer too, as nobody knows what it brings.
+    assert!(!ui.shows("selected"), "{}", ui.text());
+    tell(&mut ui, 0, Ok(content));
+    assert!(!ui.shows("selected"), "{}", ui.text());
 }
 
 #[test]
@@ -375,6 +562,7 @@ fn a_session_that_goes_on_replaces_the_one_before() {
 #[test]
 fn a_new_pull_request_takes_its_place() {
     let mut ui = changes();
+    ui.click("mod router;");
     let with_pr = with(|s| {
         let pr = pr_in(s, 88).clone();
         s.prs.push(Pr {
@@ -388,19 +576,99 @@ fn a_new_pull_request_takes_its_place() {
 
     assert!(ui.shows("#99 Limit the rate"), "{}", ui.text());
     assert!(!ui.shows(INSIDE), "{}", ui.text());
-    let (_, at) = ui.looks_for(now()).expect("a question");
+    assert!(ui.bottom().contains("#99 is there now."), "{}", ui.text());
+    let (ask, at) = ui.looks_for(now()).expect("a question");
     assert_eq!(at, Subject::Changes(pr_id(99)));
+    // The row of before is another line there.
+    let changes = look_in_demo(&Subject::Changes(pr_id(88))).expect("the demo has it");
+    let answer = Ok(Box::new(changes));
+    ui.app.on_message(ToUi::Look { ask, at, answer });
+    assert!(row_of(&ui, "❯") < row_of(&ui, "▾ "), "{}", ui.text());
 }
 
-/// The keys would change something that nobody sees.
+/// It has all that its agent does.
 #[test]
-fn the_folders_cannot_be_switched_behind_a_pull_request() {
-    let mut s = two_folders();
-    pr_in(&mut s, 88).story = Some(StoryKey("PAY-151".into()));
-    let mut ui = tab(s, story(151), "4");
-    assert!(ui.shows("#88 "), "{}", ui.text());
+fn an_open_pull_request_stands_for_the_folder_of_its_repo_only() {
+    let mut ui = tab(with_pr(snapshot(), PrState::Open), story(151), "4");
+    assert!(ui.shows("#88 ") && !ui.shows("of 2"), "{}", ui.text());
     ui.keys("l");
+    assert!(ui.shows("#88 "), "{}", ui.text());
     assert!(ui.bottom().contains("tab"), "{}", ui.text());
+
+    let mut ui = tab(with_pr(two_folders(), PrState::Open), story(151), "4");
+    assert!(ui.shows("#88 ") && ui.shows("1 of 2"), "{}", ui.text());
+    ui.keys("l");
+    assert!(ui.shows(OTHER_REPO) && ui.shows("2 of 2"), "{}", ui.text());
+    assert!(
+        ui.shows("This repo has no pull request yet."),
+        "{}",
+        ui.text()
+    );
+    let (_, at) = ui.looks_for(now()).expect("a question");
+    let other = FolderOwner::Session(Uuid::from_u128(9));
+    assert_eq!(at, Subject::FolderChanges(other));
+
+    // What the keys do is about what is in front, not about the pull request behind it.
+    let effects = ui.keys("c");
+    assert_eq!(effects, []);
+    assert!(
+        ui.bottom().contains("needs a pull request"),
+        "{}",
+        ui.text()
+    );
+    // The other tabs still have it.
+    ui.keys("5");
+    assert!(ui.shows("#88 ") && !ui.shows("of 2"), "{}", ui.text());
+    ui.keys("4");
+    assert!(ui.shows("2 of 2"), "{}", ui.text());
+    ui.keys("h");
+    assert!(ui.shows("#88 ") && ui.shows("1 of 2"), "{}", ui.text());
+}
+
+#[test]
+fn after_a_closed_pull_request_the_folder_comes_first() {
+    let closed = || with_pr(snapshot(), PrState::Closed(hours_ago(9)));
+    let mut ui = tab(closed(), story(151), "4");
+    assert!(ui.shows("work folder   2 of 2"), "{}", ui.text());
+    assert!(ui.shows("Pull request #88 is closed."), "{}", ui.text());
+    assert!(ui.shows(INSIDE), "{}", ui.text());
+
+    // Who goes to the old one stays there.
+    ui.keys("h");
+    show(&mut ui, closed());
+    assert!(ui.shows("#88 ") && ui.shows("1 of 2"), "{}", ui.text());
+}
+
+/// The folder has nothing new then, but the main branch in it can be older than the merge.
+#[test]
+fn after_a_merge_the_folder_is_there_while_an_agent_goes_on() {
+    for is_at_work in [true, false] {
+        let mut s = with_pr(snapshot(), PrState::Merged(hours_ago(9)));
+        if !is_at_work {
+            session_in(&mut s, 151).state = SessionState::Finished;
+        }
+        let ui = tab(s, story(151), "4");
+        let has_folder = ui.shows("of 2") && ui.shows("Pull request #88 is merged.");
+        assert_eq!(has_folder, is_at_work, "{}", ui.text());
+    }
+}
+
+#[test]
+fn a_work_whose_pull_request_is_not_here_is_not_said_to_have_none() {
+    for (phase, why) in [
+        (None, "Pull request #4711 isn't here yet."),
+        (Some(Phase::Merged), "This work is merged."),
+    ] {
+        let s = one(|work| {
+            work.has_begun = true;
+            work.pr = Some(pr_id(4711));
+            work.phase = phase.unwrap_or(work.phase);
+        });
+        let mut ui = detail(s, story(155));
+        ui.keys("4");
+        assert!(ui.shows(why), "{}", ui.text());
+        assert!(!ui.shows("No pull request yet"), "{}", ui.text());
+    }
 }
 
 #[test]

@@ -15,7 +15,7 @@ const DELETED: &str = "The pull request deletes this file, so there is nothing t
 
 impl Detail {
     pub fn shows_changes_of(&self, pr: &PrId) -> bool {
-        self.tab == Tab::Changes && self.pr.as_ref() == Some(pr)
+        self.tab == Tab::Changes && self.pr() == Some(pr)
     }
 
     /// What the key for editing means in the changes, or why it does nothing there. `None`
@@ -25,8 +25,8 @@ impl Detail {
             return None;
         }
         let subject = Subject::find(&self.item, s)?;
-        let Some(pr) = self.pr.clone() else {
-            return self.changes_in_folder().map(|_| Err(IN_FOLDER));
+        let Some(pr) = self.pr().cloned() else {
+            return self.folder_in_front().map(|_| Err(IN_FOLDER));
         };
         let shown = self.shown_changes();
         let Some(changes) = shown.as_ref().and_then(Shown::changes) else {

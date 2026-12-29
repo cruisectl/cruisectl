@@ -410,7 +410,7 @@ fn draw_name(doc: &mut Doc, file: &FileChange, hidden: Option<&Inside>) {
     let word = (!word.is_empty()).then(|| doc.dim(word));
     let mut after: Vec<_> = word.into_iter().collect();
     if let Some(inside) = hidden {
-        after.extend(sizes(doc, file.added.into(), file.removed.into()));
+        after.extend(sizes_of(doc, file));
         let why = file.skipped().map(|why| match why {
             Skipped::Generated => "generated",
             Skipped::Large => "large",
@@ -454,7 +454,7 @@ fn draw_odd(doc: &mut Doc, index: usize, file: &FileChange) {
 /// Every file with its sizes, which start in the same column.
 fn draw_list(doc: &mut Doc, files: &[(usize, &FileChange)]) {
     let rows = files.iter().map(|(_, file)| {
-        let sizes = sizes(doc, file.added.into(), file.removed.into());
+        let sizes = sizes_of(doc, file);
         (clean(&file.path), sizes)
     });
     let rows: Vec<_> = rows.collect();
@@ -471,6 +471,14 @@ fn draw_list(doc: &mut Doc, files: &[(usize, &FileChange)]) {
         let after = [gap].into_iter().chain(sizes).collect();
         doc.line_with(vec![Span::raw(INDENT)], path, after);
         doc.about(About::Listed(*index));
+    }
+}
+
+fn sizes_of(doc: &Doc, file: &FileChange) -> Vec<Span<'static>> {
+    if file.has_sizes() {
+        sizes(doc, file.added.into(), file.removed.into()).into()
+    } else {
+        Vec::new()
     }
 }
 

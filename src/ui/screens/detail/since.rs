@@ -65,7 +65,7 @@ impl Detail {
     /// The user does something while these changes are in front of them. Returns their commit
     /// for the engine, if that is new to it.
     pub fn sees(&mut self, s: &Snapshot, now: Timestamp) -> Option<(PrId, Sha)> {
-        let pr = self.pr.clone().filter(|_| self.tab == Tab::Changes)?;
+        let pr = self.pr().cloned().filter(|_| self.tab == Tab::Changes)?;
         if !self.prepared.has_doc() {
             return None;
         }
@@ -101,7 +101,7 @@ impl Detail {
 
     /// The commit after which something is new, if the user has seen an older one.
     pub(super) fn seen_before<'a>(&'a self, s: &'a Snapshot) -> Option<&'a SeenCommit> {
-        let pr = self.pr.as_ref()?;
+        let pr = self.pr()?;
         if let Some(from) = self.new.only.get(pr) {
             return Some(from);
         }
@@ -111,7 +111,7 @@ impl Detail {
 
     /// What to ask GitHub for besides the changes.
     pub(super) fn wants_since(&self) -> Option<domain::Subject> {
-        let pr = self.pr.as_ref()?;
+        let pr = self.pr()?;
         let from = self.new.only.get(pr)?;
         let to = &self.looks.changes(pr)?.head;
         (from.commit != *to).then(|| domain::Subject::Since {
@@ -123,7 +123,7 @@ impl Detail {
 
     /// `None` as long as nothing is here.
     pub(super) fn shown_changes(&self) -> Option<Shown<'_>> {
-        let Some(pr) = self.pr.as_ref() else {
+        let Some(pr) = self.pr() else {
             return self.changes_in_folder().map(Shown::All);
         };
         let all = self.looks.changes(pr)?;
@@ -146,7 +146,7 @@ impl Detail {
         if self.tab != Tab::Changes {
             return Some("Use this in the Changes tab.");
         }
-        let Some(pr) = &self.pr else {
+        let Some(pr) = self.pr() else {
             return Some(NO_PR);
         };
         if self.looks.changes(pr).is_none() {
@@ -160,17 +160,14 @@ impl Detail {
         if self.why_nothing_new(s).is_some() {
             return None;
         }
-        let is_on = self
-            .pr
-            .as_ref()
-            .is_some_and(|pr| self.new.only.contains_key(pr));
+        let is_on = self.pr().is_some_and(|pr| self.new.only.contains_key(pr));
         Some(if is_on { "All changes" } else { "Only new" })
     }
 
     /// Goes from all changes to the new ones, or back.
     pub(super) fn turn_new(&mut self, s: &Snapshot) {
         let from = self.seen_before(s).cloned();
-        let (Some(pr), Some(from)) = (self.pr.clone(), from) else {
+        let (Some(pr), Some(from)) = (self.pr().cloned(), from) else {
             return;
         };
         if self.new.only.remove(&pr).is_none() {

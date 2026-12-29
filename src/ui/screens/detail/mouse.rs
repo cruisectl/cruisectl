@@ -65,7 +65,7 @@ impl Detail {
             item: Some(item),
             tab: Some(tab),
             pr: shown,
-            is_folder: tab == Tab::Changes && self.changes_in_folder().is_some(),
+            is_folder: self.folder_in_front().is_some(),
             run: at_cursor.or(opened),
             seen: self.seen_at_cursor(s).map(Box::new),
             said: self.said_at_cursor(s).map(Box::new),

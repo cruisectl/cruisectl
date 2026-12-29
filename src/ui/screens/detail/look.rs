@@ -51,7 +51,7 @@ impl Detail {
                 all.chain(said.into_iter().flatten()).collect()
             }
             (Tab::Changes, None) => {
-                let folder = self.folder.map(domain::Subject::FolderChanges);
+                let folder = self.folder_in_front().map(domain::Subject::FolderChanges);
                 folder.into_iter().collect()
             }
             (Tab::Review, Some(pr)) => {
@@ -122,7 +122,13 @@ impl Detail {
     /// What to tell the user about the changes in front, once: they may have been
     /// elsewhere when new commits came.
     pub fn news(&mut self) -> Option<String> {
-        let pr = self.pr.as_ref().filter(|_| self.tab == Tab::Changes)?;
+        if let Some(pr) = self.arrived.take() {
+            let number = pr.number;
+            return Some(format!(
+                "#{number} is there now. These are its changes, no longer those of the work folder."
+            ));
+        }
+        let pr = self.pr().filter(|_| self.tab == Tab::Changes)?;
         let is_new = self.moved.remove(pr);
         is_new.then(|| format!("#{} has new commits. These are its changes now.", pr.number))
     }

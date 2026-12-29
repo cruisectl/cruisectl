@@ -191,7 +191,7 @@ impl Detail {
     }
 
     fn place_of_hint(&self, index: usize) -> Option<(&str, Option<HintLine>)> {
-        Hints::of(&self.looks, self.pr.as_ref()?)?.place(index)
+        Hints::of(&self.looks, self.pr()?)?.place(index)
     }
 
     /// Goes to the line that a hint is about, or else to its file, and says so if that isn't
@@ -251,7 +251,7 @@ impl Detail {
             let is_folded = self.has_folded(subject, thread);
             (thread.id.clone(), review::part_of(thread), is_folded)
         });
-        let Some(((id, part, is_folded), pr)) = found.zip(self.pr.clone()) else {
+        let Some(((id, part, is_folded), pr)) = found.zip(self.pr().cloned()) else {
             return;
         };
         let folds = self.picked.folds.entry(pr).or_default();
@@ -282,7 +282,7 @@ impl Detail {
     }
 
     fn talk(&self) -> Option<&Talk> {
-        let pr = self.pr.as_ref().filter(|_| self.tab == Tab::Review)?;
+        let pr = self.pr().filter(|_| self.tab == Tab::Review)?;
         self.looks.talk(pr)
     }
 
@@ -307,7 +307,7 @@ impl Detail {
             .or_else(|| remarks.find(|remark| remark.open))
             .or(thread.remarks.first())?;
         let me = s.github_me.as_ref();
-        let posted = self.looks.posted(self.pr.as_ref()?, me)?;
+        let posted = self.looks.posted(self.pr()?, me)?;
         let draft = answer.and_then(|(answers, proposal)| match &proposal.what {
             Proposed::Reply(words) if !proposal.is_away => {
                 let is_older = answers.is_older(proposal, thread);
@@ -346,7 +346,7 @@ impl Detail {
     pub(in crate::ui) fn answer_to_turn(&self, s: &Snapshot) -> Option<PutReplyAway> {
         let (_, proposal) = self.answer_at_cursor(&Subject::find(&self.item, s)?)?;
         Some(PutReplyAway {
-            pr: self.pr.clone()?,
+            pr: self.pr().cloned()?,
             thread: proposal.thread().clone(),
             what: proposal.what.clone(),
             is_away: !proposal.is_away,
@@ -356,7 +356,7 @@ impl Detail {
     /// The remark that these keys are about if a person has written it, and its pull request.
     pub(in crate::ui) fn comment_to_give(&self, s: &Snapshot) -> Option<(PrId, Said)> {
         let said = self.said_at_cursor(s)?;
-        let pr = self.pr.clone()?;
+        let pr = self.pr().cloned()?;
         (!said.remark.from_ai).then_some((pr, said))
     }
 
@@ -392,7 +392,7 @@ impl Detail {
 
     /// A search has to see everything.
     pub(super) fn unfold_all(&mut self) {
-        if let (Some(talk), Some(pr)) = (self.talk(), self.pr.clone()) {
+        if let (Some(talk), Some(pr)) = (self.talk(), self.pr().cloned()) {
             let folds = talk.threads.iter().map(|thread| (thread.id.clone(), false));
             let folds: Folds = folds.collect();
             if self.picked.folds.insert(pr, folds.clone()) != Some(folds) {
@@ -463,7 +463,7 @@ impl Detail {
     }
 
     fn hints_here(&self) -> Option<Hints<'_>> {
-        Hints::of(&self.looks, self.pr.as_ref()?)
+        Hints::of(&self.looks, self.pr()?)
     }
 
     /// In the list above the files or between the code. Selected lines count more.
@@ -485,7 +485,7 @@ impl Detail {
         let index = self.hint_at_cursor(&Subject::find(&self.item, s)?)?;
         let (head, place) = self.hints_here()?.risky(index)?;
         Some(PutAway {
-            pr: self.pr.clone()?,
+            pr: self.pr().cloned()?,
             head: head.clone(),
             place: place.clone(),
             is_away: !place.is_away,
@@ -590,7 +590,7 @@ impl Detail {
 
     /// Shows all of it in the Review tab, where it can be answered.
     fn go_to_thread(&mut self, id: ThreadId, subject: &Subject) {
-        let Some(pr) = self.pr.clone() else {
+        let Some(pr) = self.pr().cloned() else {
             return;
         };
         let mut threads = self.looks.talk(&pr).into_iter().flat_map(|x| &x.threads);
@@ -608,7 +608,7 @@ impl Detail {
     }
 
     pub(super) fn changes(&self) -> Option<&Changes> {
-        self.looks.changes(self.pr.as_ref()?)
+        self.looks.changes(self.pr()?)
     }
 }
 

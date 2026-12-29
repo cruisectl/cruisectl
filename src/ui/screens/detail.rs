@@ -121,8 +121,12 @@ pub struct Detail {
     tab: Tab,
     /// The pull request to show. Without one it is the first of the story.
     pr: Option<PrId>,
-    /// The work folder to show the changes of, as long as there is no pull request.
+    /// The work folder whose changes the Changes tab shows instead of those of the pull
+    /// request.
     folder: Option<FolderOwner>,
+    /// The pull request that has taken the place of a work folder while that was open. The
+    /// user hasn't heard of it yet.
+    arrived: Option<PrId>,
     /// A place in every tab.
     pagers: [Pager; Tab::ALL.len()],
     search: String,
@@ -158,6 +162,7 @@ impl Detail {
             tab,
             pr,
             folder: None,
+            arrived: None,
             pagers: Default::default(),
             search: String::new(),
             before_search: None,
@@ -210,7 +215,7 @@ impl Detail {
 
     /// The item, the open tab and the pull request that is shown.
     pub fn place(&self) -> (ItemRef, Tab, Option<PrId>) {
-        (self.item.clone(), self.tab, self.pr.clone())
+        (self.item.clone(), self.tab, self.pr().cloned())
     }
 
     /// Finds the item in new data. The error is what to say if it is gone.
@@ -234,9 +239,7 @@ impl Detail {
             if !tabs.contains(&self.tab) {
                 self.tab = *tabs.first().unwrap_or(&self.tab);
             }
-            // A newer pull request must not push away the one that is shown.
-            self.pr = self.shown_pr(&subject).map(|(_, pr)| pr.id.clone());
-            self.folder = self.folder_in(&subject);
+            self.follow_changes(&subject);
             if before != (self.tab, self.changes_of()) {
                 self.picked.end_selection();
             }
@@ -318,11 +321,8 @@ impl Detail {
                 self.tab = *before.or(tabs.last()).unwrap_or(&self.tab);
             }
             Cmd::MoveLeft | Cmd::MoveRight => {
-                if let Some(pr) = self.neighbor(cmd, &subject) {
-                    self.go_to_pr(pr);
-                } else if let Some(other) = self.other_folder(cmd == Cmd::MoveRight, &subject) {
-                    self.folder = Some(other);
-                    self.pagers[Tab::Changes.index()] = Pager::default();
+                if let Some(other) = self.neighbor(cmd, &subject) {
+                    self.go_to_changes_of(other);
                 }
             }
             Cmd::OnlyNew => self.turn_new(s),
@@ -344,15 +344,15 @@ impl Detail {
         let Some(subject) = Subject::find(&self.item, s) else {
             return;
         };
-        let before = (self.tab, self.pr.clone());
+        let before = (self.tab, self.changes_of());
         if subject.tabs().contains(&tab) {
             self.tab = tab;
         }
         let is_there = |id: &PrId| subject.prs.iter().any(|pr| pr.id == *id);
-        if let Some(id) = pr.filter(|id| Some(id) != self.pr.as_ref() && is_there(id)) {
+        if let Some(id) = pr.filter(|id| Some(id) != self.pr() && is_there(id)) {
             self.go_to_pr(id);
         }
-        if before != (self.tab, self.pr.clone()) {
+        if before != (self.tab, self.changes_of()) {
             self.picked.end_selection();
         }
     }
@@ -360,6 +360,7 @@ impl Detail {
     /// The places in the text were in the other one.
     fn go_to_pr(&mut self, id: PrId) {
         self.pr = Some(id);
+        self.folder = None;
         let tabs = Tab::ALL.into_iter().filter(|tab| tab.is_for_pr());
         tabs.for_each(|tab| self.pagers[tab.index()] = Pager::default());
     }
@@ -377,7 +378,7 @@ impl Detail {
             tabs.iter()
                 .any(|tab| tab.index() + 1 == usize::from(number))
         };
-        let has_prs = subject.prs.len() > 1;
+        let has_others = self.in_turn(subject).len() > 1;
         if self.picks(cmd, subject) {
             return None;
         }
@@ -391,9 +392,8 @@ impl Detail {
             Cmd::SelectLines | Cmd::Copy => self.why_not_picked(),
             Cmd::NextMatch | Cmd::PreviousMatch if !self.search.is_empty() => return None,
             Cmd::NextMatch | Cmd::PreviousMatch => "No search is on.",
-            Cmd::MoveLeft | Cmd::MoveRight if has_prs && self.tab.is_for_pr() => return None,
-            Cmd::MoveLeft | Cmd::MoveRight if self.has_other_folders(subject) => return None,
-            Cmd::MoveLeft | Cmd::MoveRight if has_prs => {
+            Cmd::MoveLeft | Cmd::MoveRight if has_others => return None,
+            Cmd::MoveLeft | Cmd::MoveRight if subject.prs.len() > 1 => {
                 "Use this in the Changes, Review or Checks tab."
             }
             Cmd::MoveLeft | Cmd::MoveRight if tabs.len() > 1 => words::TO_THE_NEXT_TAB,
@@ -583,8 +583,15 @@ impl Detail {
         self.notice.take()
     }
 
-    /// The pull request that is shown, and its place among all of them.
+    /// The pull request that is shown, and its place among all of them. `None` also if a work
+    /// folder is in front.
     fn shown_pr<'a>(&self, subject: &Subject<'a>) -> Option<(usize, &'a Pr)> {
+        let found = self.chosen_pr(subject);
+        found.filter(|_| self.folder_in_front().is_none())
+    }
+
+    /// The one that the tabs for pull requests are about.
+    fn chosen_pr<'a>(&self, subject: &Subject<'a>) -> Option<(usize, &'a Pr)> {
         let mut prs = subject.prs.iter().copied().enumerate();
         let chosen = prs.clone().find(|(_, pr)| Some(&pr.id) == self.pr.as_ref());
         chosen.or_else(|| prs.next())
@@ -661,14 +668,16 @@ impl Detail {
         (self.tab == Tab::Review).then_some(pr)
     }
 
-    /// The pull request to the left or right on the tabs that show just one.
-    fn neighbor(&self, cmd: Cmd, subject: &Subject) -> Option<PrId> {
-        let (index, _) = self.shown_pr(subject).filter(|_| self.tab.is_for_pr())?;
+    /// What is to the left or right on the tabs that show one pull request or work folder.
+    fn neighbor(&self, cmd: Cmd, subject: &Subject) -> Option<ChangesOf> {
+        let shown = self.changes_of()?;
+        let mut all = self.in_turn(subject);
+        let index = all.iter().position(|one| *one == shown)?;
         let index = match cmd {
             Cmd::MoveLeft => index.checked_sub(1)?,
             _ => index + 1,
         };
-        subject.prs.get(index).map(|pr| pr.id.clone())
+        (index < all.len()).then(|| all.swap_remove(index))
     }
 
     fn details(&self) -> Option<&StoryDetails> {
@@ -685,17 +694,17 @@ impl Detail {
             // These can be long, so they are kept as long as they look the same.
             Tab::Changes => {
                 let of = |at: fn(PrId) -> domain::Subject| {
-                    let at = self.pr.clone().map(at)?;
+                    let at = self.pr().cloned().map(at)?;
                     let state = self.looks.state(&at, context.now, context.theme)?;
                     Some(state.0)
                 };
-                let in_folder = self.folder.map(domain::Subject::FolderChanges);
+                let in_folder = self.folder_in_front().map(domain::Subject::FolderChanges);
                 let in_folder =
                     in_folder.and_then(|at| self.looks.state(&at, context.now, context.theme));
                 let in_folder = in_folder.map(|(text, _)| text);
                 // The ages of the comments. A minute is as exact as they are.
                 let minute = (context.now.as_second() / 60).to_string();
-                let has_ages = self.pr.as_ref().is_some_and(|pr| self.has_comments(pr))
+                let has_ages = self.pr().is_some_and(|pr| self.has_comments(pr))
                     || self.seen_before(subject.snapshot).is_some();
                 let since = self.wants_since();
                 let since = since.and_then(|at| self.looks.state(&at, context.now, context.theme));
@@ -706,9 +715,9 @@ impl Detail {
                     of(domain::Subject::Hints),
                     of(domain::Subject::Split),
                 ];
-                let hints = self.pr.as_ref().and_then(|pr| self.looks.hints(pr));
+                let hints = self.pr().and_then(|pr| self.looks.hints(pr));
                 let hints = hints.map(|known| words::age(context.now, known.at));
-                let split = self.pr.as_ref().and_then(|pr| self.looks.split(pr));
+                let split = self.pr().and_then(|pr| self.looks.split(pr));
                 let split = split.map(|known| words::age(context.now, known.at));
                 states
                     .into_iter()
@@ -800,9 +809,9 @@ impl Detail {
             (Tab::Checks, Some(pr)) => {
                 checks::draw(&mut doc, subject, pr, &self.looks, context);
             }
-            (tab, None) => match (subject.run, self.folder) {
+            (_, None) => match (subject.run, self.folder_in_front()) {
                 (Some(run), _) => checks::draw_run(&mut doc, run, Some(&self.looks), context),
-                (None, Some(owner)) if tab == Tab::Changes => {
+                (None, Some(owner)) => {
                     let folds = self.picked.files(&ChangesOf::Folder(owner));
                     folder::draw(&mut doc, (subject, owner), &self.looks, folds, context);
                 }
