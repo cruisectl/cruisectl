@@ -163,6 +163,11 @@ fn a_question_about_the_story_has_its_reason_and_every_question() {
     });
     let expected = [long.as_str(), "Who pays?", "When?"];
     assert_eq!(Hold::Needs(need).unsaid(), expected);
+    let not_settled = Need::ChecksNotSettled {
+        step: Step::Agree,
+        why: long.clone(),
+    };
+    assert_eq!(Hold::Needs(not_settled).unsaid(), [long.clone()]);
     assert_eq!(Hold::Needs(Need::NotChecked(long.clone())).unsaid(), [long]);
 }
 
