@@ -83,6 +83,10 @@ pub struct Plan {
     pub company_stops: Option<Program>,
     /// The first files that are pushed have a failed check.
     pub needs_fix: bool,
+    /// Our own tests end because of that.
+    pub tests_out_of_memory: Option<OutOfMemory>,
+    /// Something that an agent started ended because of that.
+    pub agents_out_of_memory: Option<OutOfMemory>,
     /// A run is cancelled at its first attempt.
     pub is_cancelled: bool,
     /// The main branch has something that conflicts.

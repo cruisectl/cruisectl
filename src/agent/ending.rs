@@ -4,7 +4,7 @@ use std::fmt;
 
 use serde_json::Value;
 
-use crate::domain::work::{LimitKind, PriceBefore, Spent, StepEnd};
+use crate::domain::work::{LimitKind, OutOfMemory, PriceBefore, Spent, StepEnd};
 
 /// What a program tells about itself.
 ///
@@ -59,6 +59,9 @@ pub struct AgentEnd {
     /// Nothing limited the memory of the step, because systemd can't do it here.
     /// Show that.
     pub is_memory_open: bool,
+    /// The system ended the agent for that, or something that it started. Show that too: an
+    /// agent often only sees that its command failed.
+    pub out_of_memory: Option<OutOfMemory>,
 }
 
 /// Leaves out all texts, because they may come from the agent or a repo.
@@ -118,6 +121,7 @@ impl AgentEnd {
             blocked: Vec::new(),
             about_login: None,
             is_memory_open: false,
+            out_of_memory: None,
         }
     }
 
@@ -322,6 +326,7 @@ mod tests {
                 blocked: Vec::new(),
                 about_login: None,
                 is_memory_open: false,
+                out_of_memory: None,
             };
             let text = format!("{end:?}");
             assert!(!text.contains("repo"), "{text}");

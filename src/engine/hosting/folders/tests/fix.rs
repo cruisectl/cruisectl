@@ -13,10 +13,10 @@ use crate::engine::hosting::folders::fix_place::{DELETIONS, FixPlace};
 use crate::engine::hosting::folders::{Beside, ChangedFolders, FolderPlace};
 use crate::git::stops::{run_until, watch};
 
-const PR: &str = "feat/PAY-142-rounding";
+pub(super) const PR: &str = "feat/PAY-142-rounding";
 
 /// The fix with this number, for a comment on the branch [`PR`].
-fn fix(number: u128) -> WorkPlace {
+pub(super) fn fix(number: u128) -> WorkPlace {
     WorkPlace {
         id: WorkId(Uuid::from_u128(number)),
         branch: PR.into(),
@@ -26,12 +26,17 @@ fn fix(number: u128) -> WorkPlace {
 
 /// Somebody pushes this file to the branch of the pull request.
 fn pr_moves(site: &Site, text: &str) -> Sha {
+    pr_moves_with(site, "round.rs", text)
+}
+
+/// The same with another file.
+pub(super) fn pr_moves_with(site: &Site, name: &str, text: &str) -> Sha {
     let git = |words: &[&str]| site.world.git_in("repo", words);
     if site.on_github(PR).is_none() {
         git(&["branch", PR]);
     }
     git(&["checkout", "--quiet", PR]);
-    site.world.write("repo/round.rs", text);
+    site.world.write(&format!("repo/{name}"), text);
     git(&["add", "."]);
     git(&["commit", "--quiet", "-m", "Round"]);
     git(&["push", "--quiet", "origin", PR]);
@@ -40,14 +45,40 @@ fn pr_moves(site: &Site, text: &str) -> Sha {
 }
 
 async fn site() -> (Site, Sha) {
-    let site = Site::new().await;
+    site_with("").await
+}
+
+/// With this in the settings of the repo.
+pub(super) async fn site_with(more: &str) -> (Site, Sha) {
+    let site = Site::with(more).await;
     let head = pr_moves(&site, "round();\n");
     (site, head)
 }
 
-async fn folder(folders: &GitFolders, fix: &WorkPlace) -> PathBuf {
+pub(super) async fn folder(folders: &GitFolders, fix: &WorkPlace) -> PathBuf {
     let path = folders.of_fix(&fix.id).path(fix).await.expect("a look");
     path.expect("a folder")
+}
+
+/// The user has set it for this branch, and sees no other place where it could be wrong.
+#[tokio::test]
+async fn a_fix_names_whom_the_work_folder_of_the_branch_names() {
+    let (site, head) = site().await;
+    let folders = site.folders.linked.newest(&place().repo).await.expect("ok");
+    let of_story = folders.adopt(PR).await.expect("adopt").folder;
+    let address = ["config", "user.email", "robin@story.example"];
+    site.world.git_in(of_story.path(), &address);
+
+    let fix = fix(1);
+    site.folders.begin_fix(&fix, &head).await.expect("begin");
+    write(&site.folders, &fix, "round_up();\n").await;
+    let commit = commit(&site.folders, &fix, &head).await.expect("commit");
+
+    let commit = commit.expect("a change").0;
+    let folder = folder(&site.folders, &fix).await;
+    let words = ["show", "-s", "--format=%ae %ce", &commit];
+    let expected = "robin@story.example robin@story.example";
+    assert_eq!(site.world.git_in(folder, &words), expected);
 }
 
 /// What an agent would do.
@@ -64,7 +95,7 @@ async fn commit(folders: &GitFolders, fix: &WorkPlace, head: &Sha) -> Result<Opt
 }
 
 /// Everything below `fixes` in the data folder.
-fn left(site: &Site) -> Vec<String> {
+pub(super) fn left(site: &Site) -> Vec<String> {
     let names = fs::read_dir(site.world.path("works/fixes")).into_iter();
     let names = names.flatten().flatten().map(|entry| entry.file_name());
     let mut names: Vec<_> = names
@@ -74,7 +105,7 @@ fn left(site: &Site) -> Vec<String> {
     names
 }
 
-fn name(fix: &WorkPlace) -> String {
+pub(super) fn name(fix: &WorkPlace) -> String {
     fix.id.0.to_string()
 }
 
@@ -735,17 +766,22 @@ async fn a_repo_in_other_letters_is_not_copied_again() {
     assert_eq!(stores, ["shop"]);
 }
 
+/// The agent of this fix has had this one.
+pub(super) fn with_login(site: &Site, fix: &WorkPlace, value: &str) {
+    let home = site.world.path("works/agent-homes/claude");
+    fs::create_dir_all(home.join("works").join(name(fix))).expect("folder");
+    fs::create_dir_all(home.join("login")).expect("folder");
+    let login = format!(r#"{{"claudeAiOauth":{{"accessToken":"{value}"}}}}"#);
+    fs::write(home.join("login/.credentials.json"), login).expect("write");
+    noted(&site.world.path("works"), "claude", &name(fix), value);
+}
+
 #[tokio::test]
 async fn a_login_of_the_agent_never_gets_into_a_fix() {
     let (site, head) = site().await;
     site.folders.begin_fix(&fix(1), &head).await.expect("begin");
-    let home = site.world.path("works/agent-homes/claude");
-    fs::create_dir_all(home.join("works").join(name(&fix(1)))).expect("folder");
-    fs::create_dir_all(home.join("login")).expect("folder");
     let value = "made-up-value-0123456789";
-    let login = format!(r#"{{"claudeAiOauth":{{"accessToken":"{value}"}}}}"#);
-    fs::write(home.join("login/.credentials.json"), login).expect("write");
-    noted(&site.world.path("works"), "claude", &name(&fix(1)), value);
+    with_login(&site, &fix(1), value);
     write(&site.folders, &fix(1), value).await;
 
     let committed = commit(&site.folders, &fix(1), &head).await;

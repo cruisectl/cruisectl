@@ -184,6 +184,7 @@ impl App {
             now,
             time_zone: &self.time_zone,
             theme: self.theme,
+            is_on_its_way: false,
             hits: &self.hits,
         });
         let page = self.detail.as_ref().zip(view.as_ref());
