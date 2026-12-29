@@ -657,6 +657,45 @@ async fn an_issue_that_left_the_project_gets_no_estimate() {
     assert!(why.contains("isn't on the Project"), "{why}");
 }
 
+/// Each of them sends the user to another place.
+#[tokio::test(start_paused = true)]
+async fn an_estimate_without_a_place_says_what_is_in_the_way() {
+    let denied = || {
+        Reply::graph(
+            &json!({"repositoryOwner": {"planningStatuses": null, "projectV2": null}}),
+            &[("FORBIDDEN", "repositoryOwner.projectV2")],
+        )
+    };
+    let gone = || {
+        Reply::graph(
+            &json!({"repositoryOwner": {"planningStatuses": null, "projectV2": null}}),
+            &[("NOT_FOUND", "repositoryOwner.projectV2")],
+        )
+    };
+    for (reply, reason) in [(denied(), "FORBIDDEN"), (gone(), "Not found")] {
+        let w = World::new(Shop::default()).await;
+        let change = w.change(&[(ESTIMATE, json!(5.0))]).await;
+        w.edit(|shop| drop(shop.broken.insert("ProjectFields", reply)));
+        let why = w.refusal(&change).await;
+        let closed = "cruisectl can't read the Project now, so the estimate can't be saved. ";
+        let github = why.strip_prefix(closed).unwrap_or_else(|| panic!("{why}"));
+        assert!(github.contains(reason), "{why}");
+    }
+
+    let w = World::new(Shop::default()).await;
+    let change = w.change(&[(ESTIMATE, json!(5.0))]).await;
+    w.edit(|shop| shop.fields.clear());
+    let why = w.refusal(&change).await;
+    assert_eq!(why, "The Project has no field for estimates any more.");
+
+    let w = World::with(Shop::default(), false).await;
+    let why = w.refusal(&change).await;
+    assert_eq!(
+        why,
+        "The settings name no Project any more, so this issue has no estimate."
+    );
+}
+
 #[tokio::test(start_paused = true)]
 async fn labels_that_are_there_are_not_sent() {
     let w = World::new(Shop::default()).await;
