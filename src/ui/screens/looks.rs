@@ -7,6 +7,7 @@ use jiff::{SignedDuration, Timestamp};
 use ratatui::style::Style;
 
 use super::words::{LOADING, age};
+use crate::domain::half_merge::{MergeAt, MergeFolder};
 use crate::domain::noticed::NoticedPage;
 use crate::domain::proof::{ProofFile, ProofPage};
 use crate::domain::put_aside::{AsideId, AsideList, OnlyAside};
@@ -374,6 +375,14 @@ impl Looks {
     pub fn only_aside(&self, id: &AsideId) -> Option<&OnlyAside> {
         match self.content(&Subject::OnlyAside(id.clone()))? {
             Content::OnlyAside(only) => Some(only),
+            _ => None,
+        }
+    }
+
+    /// `None` also if the work folder isn't there.
+    pub fn merge_folder(&self, at: &MergeAt) -> Option<&MergeFolder> {
+        match self.content(&Subject::HalfMerge(at.clone()))? {
+            Content::HalfMerge(folder) => folder.as_deref(),
             _ => None,
         }
     }

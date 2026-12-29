@@ -7,13 +7,13 @@ expression: ui.text()
  PAY-133  Audit log endpoint                                          In Review
  1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
 
- Waiting for
- You           Merge #83   20h
+ Needs you
+ ! Merge #83   20h
+   :merge  Merge it
+   4       See the changes
 
- Status        In Review
- Person        Alex (you)
- Points        5
- Sprint        Sprint 42
+ Pull request  #83 Add audit log endpoint   open
+ State         ✓ Clean
 ━ What holds up PAY-133 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
      No reason found, but not everything could be read.
 

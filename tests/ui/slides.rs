@@ -559,7 +559,7 @@ fn the_name_says_what_the_slides_are_written_as() {
 fn slides_in(file: &NewFile) -> &SlidesInFile {
     match &file.about {
         FileAbout::Slides(slides) => slides,
-        FileAbout::Report { .. } => panic!("a report"),
+        FileAbout::Report { .. } | FileAbout::ReportText { .. } => panic!("a report"),
     }
 }
 

@@ -11,7 +11,7 @@ use super::doc::{Doc, GAP};
 use super::shorten::Long;
 use super::subject::{NoChecks, Subject};
 use super::words::{NOT_READ, age, count, duration, run_event, run_mark, step_text};
-use crate::domain::{Check, Gap, Job, MergeBlock, MergeState, Pr, Run, RunState};
+use crate::domain::{Check, Gap, Job, MergeBlock, Pr, Run, RunState};
 use crate::ui::screens::looks::{Looks, Reason, deployments_of, failure_of, missing_jobs, reasons};
 use crate::ui::screens::new_there;
 use crate::ui::text::{clean, pad, width};
@@ -80,10 +80,7 @@ fn draw_missing(doc: &mut Doc, pr: &Pr) {
         Gap::RequiredMissing(name) => Some(name),
         _ => None,
     });
-    let by = match &pr.merge {
-        MergeState::Blocked { by, .. } => &by[..],
-        MergeState::Ready | MergeState::Unknown(_) => &[],
-    };
+    let by = pr.merge.blocks();
     let of_merge = by.iter().filter_map(|block| match block {
         MergeBlock::CheckMissing(name) => Some(name),
         _ => None,
