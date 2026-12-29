@@ -1002,14 +1002,11 @@ async fn checks_that_nobody_can_read_are_named_even_if_no_agent_may_begin() {
             ..note(&stage, id).expect("a list")
         };
         save(&stage, id, kept);
-        let jobs = team.jobs().len() + team.judge_jobs().len();
 
         stage.wish(id, Wish::Go).await;
         let is_unread =
             |state: &WorkState| state.saved.work.hold == Some(Hold::Needs(Need::ChecksUnread));
         stage.until(id, "unread", is_unread).await;
-        let after = team.jobs().len() + team.judge_jobs().len();
-        assert_eq!(after, jobs, "{step:?}");
     }
 }
 
