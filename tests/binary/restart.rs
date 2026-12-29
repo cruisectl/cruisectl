@@ -116,7 +116,7 @@ fn a_failed_restart_says_so_and_can_be_tried_again() {
     fs::create_dir(&database).expect("create");
 
     ui.press("r");
-    ui.wait_for(&["Could not restart the engine. Quit with :q and start again to see why."]);
+    ui.wait_for(&["Could not restart the engine. Quit with :qa and start again to see why."]);
     ui.command(":board");
     ui.wait_for(&["To Do", STOPPED]);
 
@@ -223,7 +223,7 @@ fn an_engine_that_was_kept_can_still_be_replaced() {
     ui.wait_for(&["Restart  "]);
 
     ui.press("n");
-    ui.wait_for(&["The engine is another version. Restart it with r, or quit with :q."]);
+    ui.wait_for(&["The engine is another version. Restart it with r, or quit with :qa."]);
     assert!(!ui.shows("Loading..."), "{}", ui.text());
     ui.press("r");
     ui.wait_for(&["Restart  "]);
@@ -345,7 +345,7 @@ fn an_update_while_it_runs_is_explained() {
 
     ui.press("r");
 
-    ui.wait_for(&["cruisectl was updated or removed. Close it with :q and start it again."]);
+    ui.wait_for(&["cruisectl was updated or removed. Close it with :qa and start it again."]);
     assert!(home.engines().is_empty());
     ui.quit();
 }
