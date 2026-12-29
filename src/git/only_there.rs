@@ -43,25 +43,8 @@ pub struct OpenFiles {
     pub ignored: Vec<PathBuf>,
 }
 
-impl OnlyThere {
-    /// Whether nothing at all would be gone with it.
-    pub fn is_empty(&self) -> bool {
-        self.own.is_empty()
-            && self.agent.is_empty()
-            && self.files.as_ref().is_some_and(OpenFiles::is_empty)
-            && self.repos.is_empty()
-            && self.too_deep.is_empty()
-    }
-}
-
-impl OpenFiles {
-    pub fn is_empty(&self) -> bool {
-        self.changed.is_empty() && self.new.is_empty() && self.ignored.is_empty()
-    }
-}
-
 impl WorkFolders {
-    /// Looks into an entry of [`WorkFolders::trash`], [`WorkFolders::old_agents`] or
+    /// Looks into an entry of the trash, [`WorkFolders::old_agents`] or
     /// [`TrashList::left_by_agents`](super::TrashList::left_by_agents) and changes nothing in
     /// it: that would count as new work, and it would stay forever. Doesn't ask the remote. It
     /// is an error if any part can't be read.

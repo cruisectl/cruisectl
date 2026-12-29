@@ -11385,6 +11385,49 @@
             "trouble": null,
             "wait": null,
             "wrong_words": []
+          },
+          {
+            "account": null,
+            "agent": null,
+            "branch": "feat/pay-1",
+            "conflict": [],
+            "copilot": {
+              "can_ask": true,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "LeftOut": "It never came."
+              }
+            },
+            "has_begun": true,
+            "hold": {
+              "Needs": {
+                "NoTidyUp": "a dependency is changed: Cargo.toml"
+              }
+            },
+            "id": "00000000-0000-0000-0000-000000000030",
+            "last_run": null,
+            "left": null,
+            "me": null,
+            "phase": "Checking",
+            "place": null,
+            "pr": null,
+            "puts_back": false,
+            "repo": "shop/pay",
+            "round": 2,
+            "since": "1970-01-01T00:00:01Z",
+            "spent": {
+              "is_price_complete": true,
+              "micro_dollars": null,
+              "seconds": 0,
+              "tokens": null,
+              "turns": null
+            },
+            "step": null,
+            "story": "PAY-1",
+            "trouble": null,
+            "wait": null,
+            "wrong_words": []
           }
         ]
       }
@@ -20161,7 +20204,8 @@
                     ],
                     "minutes": 15,
                     "setup": "npm ci"
-                  }
+                  },
+                  "since_main": "The branch lacks 2 newer commits of main."
                 },
                 {
                   "agents": [
@@ -20195,7 +20239,8 @@
                     ],
                     "minutes": 15,
                     "setup": "npm ci"
-                  }
+                  },
+                  "since_main": "The branch lacks 2 newer commits of main."
                 },
                 {
                   "agents": [],
@@ -20222,7 +20267,8 @@
                     ],
                     "minutes": 15,
                     "setup": "npm ci"
-                  }
+                  },
+                  "since_main": "The branch lacks 2 newer commits of main."
                 }
               ],
               "story": "PAY-1",
@@ -20320,7 +20366,8 @@
                     ],
                     "minutes": 15,
                     "setup": "npm ci"
-                  }
+                  },
+                  "since_main": "The branch lacks 2 newer commits of main."
                 },
                 {
                   "agents": [
@@ -20354,7 +20401,8 @@
                     ],
                     "minutes": 15,
                     "setup": "npm ci"
-                  }
+                  },
+                  "since_main": "The branch lacks 2 newer commits of main."
                 },
                 {
                   "agents": [],
@@ -20381,7 +20429,8 @@
                     ],
                     "minutes": 15,
                     "setup": "npm ci"
-                  }
+                  },
+                  "since_main": "The branch lacks 2 newer commits of main."
                 }
               ],
               "story": "PAY-1",
