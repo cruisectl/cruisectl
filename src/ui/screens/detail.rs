@@ -57,11 +57,12 @@ use super::{View, words};
 use crate::domain::folder_changes::FolderOwner;
 use crate::domain::work::WorkView;
 use crate::domain::{
-    self, Closed, ItemRef, NotedBranch, NotesOf, Pr, PrId, ReviewDraft, Session, Snapshot,
-    StoryDetails, StoryKey, Unread,
+    self, Closed, ItemRef, NotesOf, Pr, PrId, ReviewDraft, Session, Snapshot, StoryDetails,
+    StoryKey, Unread,
 };
 use crate::ui::Cmd;
 use crate::ui::app::Effect;
+use crate::ui::forms::answer::noted_folder;
 use crate::ui::text::clean;
 use crate::ui::theme::Theme;
 use doc::Doc;
@@ -470,9 +471,7 @@ impl Detail {
     /// Whether the user has notes for the agent that is shown, and it can have them now.
     fn gives_notes(&self, s: &Snapshot) -> bool {
         if let Some(work) = self.work_of_folder(s) {
-            let of = NotesOf::Folder(NotedBranch::new(&work.repo, &work.branch));
-            let can_have = work.can_be_told() && !work.phase.is_before_build();
-            return can_have && s.reviews.iter().any(|draft| draft.of == of);
+            return work.can_be_told() && noted_folder(work, s).is_some();
         }
         self.session_to_tell(s).is_some_and(|session| {
             let has_pr = || self.pr_to_tell(s, session).is_some();

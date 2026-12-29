@@ -76,15 +76,25 @@ struct SentBefore {
     news: Option<&'static str>,
 }
 
+/// Under which branch the user has notes on its files that it can get, as long as it has no pull
+/// request. Without any, nobody has to wait for a look at the folder.
+pub fn noted_folder(work: &WorkView, s: &Snapshot) -> Option<NotedBranch> {
+    let branch = NotedBranch::new(&work.repo, &work.branch);
+    let of = NotesOf::Folder(branch.clone());
+    let has_notes = || s.reviews.iter().any(|draft| draft.of == of);
+    let has_built = work.pr.is_none() && !work.phase.is_before_build();
+    (has_built && has_notes()).then_some(branch)
+}
+
 pub fn open(work: &WorkView, s: &Snapshot) -> Box<dyn Form> {
     let story = clean(&s.story_of_work(work));
     let pr = s.prs.iter().find(|pr| Some(&pr.id) == work.pr.as_ref());
     let head = pr.map(|pr| &pr.head);
-    let has_built = work.pr.is_none() && !work.phase.is_before_build();
-    let branch = has_built.then(|| NotedBranch::new(&work.repo, &work.branch));
+    let branch = noted_folder(work, s);
+    let owner = Subject::FolderChanges(FolderOwner::Work(work.id));
     Box::new(AnswerForm {
         work: work.id,
-        folder: has_built.then_some(Subject::FolderChanges(FolderOwner::Work(work.id))),
+        folder: branch.as_ref().map(|_| owner),
         seen: work.since,
         title: title(work, &story),
         story,

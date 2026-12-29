@@ -1,0 +1,49 @@
+---
+source: tests/ui/folder_notes.rs
+expression: ui.text()
+---
+ My work / PAY-155  Cache customer lookup                                   To Do   5 more need you
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ Answer claude about PAY-155
+ Paused. Go on when you like.
+
+ Your notes on lines, 1 of 1 go along:
+  [x] src/http/limit.rs:6 Why public?
+
+ Say what the agent should do.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ Ctrl+s Send   Ctrl+e Editor   Tab Notes   Esc Cancel
+
+                                                                                    synced just now
