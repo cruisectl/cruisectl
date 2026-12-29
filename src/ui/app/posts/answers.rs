@@ -5,7 +5,7 @@ use uuid::Uuid;
 use super::{
     App, Asked, Engine, KEPT, PostSheet, PostYes, Question, Rest, TRY_AGAIN, What, where_it_is,
 };
-use crate::domain::{PostAnswer, PostNotice, PostPage};
+use crate::domain::{PostAnswer, PostKind, PostNotice, PostPage};
 use crate::ui::app::dialogs::Dialog;
 use crate::ui::app::questions::ToShow;
 
@@ -47,11 +47,13 @@ impl App {
                 ..
             } if is_awaited => {
                 let posting = self.posting();
+                let mut kind = PostKind::Comment;
                 if let Some(sheet) = posting.and_then(|posting| posting.sheet.as_mut()) {
                     sheet.now_seen_by(audience);
+                    kind = sheet.page().kind.clone();
                 }
                 let question = self.with_whole_text(question);
-                let question = Question::post(&question, PostYes::Send(agree));
+                let question = Question::post(&question, PostYes::Send(agree, kind));
                 self.ask_about_post(question);
             }
             PostAnswer::WouldLose { .. } if is_foreign => self.messages.fail(NOT_DROPPED),
@@ -133,6 +135,7 @@ impl App {
         match posting.and_then(|posting| posting.sheet.as_mut()) {
             Some(sheet) => {
                 sheet.id = id;
+                sheet.note_saved(moved.is_none());
                 sheet.tell(moved);
             }
             // The form was closed meanwhile.
@@ -182,6 +185,7 @@ impl App {
         posting.is_dirty = posting.is_typed;
         if let Some(sheet) = &mut posting.sheet {
             sheet.id = id;
+            sheet.note_saved(false);
             sheet.problem = Some(why.into());
         }
     }

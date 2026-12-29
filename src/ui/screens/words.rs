@@ -397,25 +397,20 @@ pub const TO_THE_LEFT: &str = "Use {pane_left} for the pane to the left.";
 /// Before each of several points.
 pub const POINT: &str = "- ";
 pub const TO_THE_RIGHT: &str = "Use {pane_right} for the pane to the right.";
-pub const TO_THE_NEXT_TAB: &str = "Use {next_tab} for the next tab.";
 
 /// The answer to a key that did nothing on the open screen, but has a use
 /// elsewhere, later, or in another state. A key without any reaction looks
 /// broken. Screens ask only for keys that they have no use for themselves.
 pub fn notice(cmd: Cmd, is_filtered: bool) -> Option<String> {
     let text = match cmd {
-        Cmd::MoveLeft | Cmd::MoveRight | Cmd::CardLeft | Cmd::CardRight | Cmd::Status => {
-            "Use this in :board."
-        }
+        Cmd::MoveLeft | Cmd::MoveRight | Cmd::CardLeft | Cmd::CardRight => "Use this in :board.",
+        Cmd::Status => "Use this on a story, such as in :board.",
         Cmd::RankDown | Cmd::RankUp | Cmd::ToggleSprint | Cmd::ToSprint | Cmd::Select => {
             "Use this in :backlog."
         }
-        Cmd::Tab(_)
-        | Cmd::NextTab
-        | Cmd::PreviousTab
-        | Cmd::NextChange
-        | Cmd::PreviousChange
-        | Cmd::OnlyNew => "Use this in the details of an item.",
+        Cmd::Tab(_) | Cmd::NextChange | Cmd::PreviousChange | Cmd::OnlyNew => {
+            "Use this in the details of an item."
+        }
         Cmd::Type | Cmd::Copy | Cmd::SelectLines => "Use this in an open terminal.",
         Cmd::Stop => "Use this on an agent, a run or a pull request.",
         Cmd::Story => "Use this in :agents.",

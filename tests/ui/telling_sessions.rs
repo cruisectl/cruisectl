@@ -31,7 +31,7 @@ fn working() -> Snapshot {
     world(SessionState::Working)
 }
 
-fn note(id: u32, body: &str) -> LineRemark {
+pub fn note(id: u32, body: &str) -> LineRemark {
     LineRemark {
         id: uuid::Uuid::from_u128(id.into()),
         path: "src/pay.rs".into(),
@@ -49,15 +49,16 @@ fn note(id: u32, body: &str) -> LineRemark {
     }
 }
 
-fn draft(lines: Vec<LineRemark>) -> ReviewDraft {
+pub fn draft(lines: Vec<LineRemark>) -> ReviewDraft {
     ReviewDraft {
-        pr: pr_id(NUMBER),
+        of: pr_id(NUMBER).into(),
         head: pr_in(&mut snapshot(), NUMBER).head.clone(),
         verdict: None,
         body: String::new(),
         lines,
         lost: Vec::new(),
         given: Vec::new(),
+        folder: None,
         at: now(),
     }
 }
@@ -68,6 +69,14 @@ fn given(note: LineRemark, commit: Option<Sha>) -> GivenNote {
         commit,
         session: Some(ID),
         at: ago(5),
+    }
+}
+
+/// Only one that the agent has already got.
+pub fn given_one() -> ReviewDraft {
+    ReviewDraft {
+        given: vec![given(note(2, "Why?"), None)],
+        ..draft(Vec::new())
     }
 }
 
@@ -82,7 +91,7 @@ fn page(s: Snapshot) -> Ui {
     ui
 }
 
-fn form(notes: ReviewDraft) -> Ui {
+pub fn form(notes: ReviewDraft) -> Ui {
     let mut ui = page(working());
     let effects = ui.keys("C");
     has_notes(&mut ui, &effects, Some(notes));
@@ -119,8 +128,8 @@ fn pasted(effects: &[Effect]) -> Option<(String, Vec<LineRemark>)> {
         _ => None,
     })?;
     match draft_ask(effects).1 {
-        DraftRequest::Give { pr, session, notes } => {
-            assert_eq!((pr, session), (pr_id(NUMBER), ID));
+        DraftRequest::Give { of, session, notes } => {
+            assert_eq!((of, session), (pr_id(NUMBER).into(), ID));
             Some((text, notes.into_iter().map(|one| one.note).collect()))
         }
         other => panic!("{other:?}"),
@@ -241,7 +250,7 @@ fn asked_about(state: SessionState) -> (String, bool) {
 #[test]
 fn the_question_names_what_cruisectl_can_not_see_in_the_terminal() {
     let may_ask = "can't see whether it is asking you something";
-    let menu = "If its terminal shows a menu, say no and close that first.";
+    let menu = "If its terminal shows a menu, close that before you paste this.";
     let states = [
         (SessionState::Running { quiet_since: None }, Some(may_ask)),
         (SessionState::Stalled, Some(may_ask)),
@@ -435,7 +444,9 @@ fn an_agent_in_another_repo_is_not_offered_these_notes() {
     pr_in(&mut s, 88).state = PrState::Open;
     pr_in(&mut s, 88).id.repo = "Shop/Web".into();
     match draft_ask(&page(s).keys("C")).1 {
-        DraftRequest::Read(pr) => assert_eq!((&*pr.repo, pr.number), ("Shop/Web", 88)),
+        DraftRequest::Read(NotesOf::Pr(pr)) => {
+            assert_eq!((&*pr.repo, pr.number), ("Shop/Web", 88));
+        }
         other => panic!("{other:?}"),
     }
 }
@@ -453,14 +464,14 @@ fn the_notes_are_those_of_an_open_pull_request_of_the_story() {
         pr.state = PrState::Open;
     }
     let asked = |ui: &mut Ui| match draft_ask(&ui.keys("C")).1 {
-        DraftRequest::Read(pr) => pr.number,
+        DraftRequest::Read(NotesOf::Pr(pr)) => pr.number,
         other => panic!("{other:?}"),
     };
     let first = asked(&mut page(s.clone()));
     let rest: Vec<u32> = all.into_iter().filter(|it| *it != first).collect();
     let with_notes = |numbers: &[u32]| {
         let review = |number: &u32| ReviewDraft {
-            pr: pr_id(*number),
+            of: pr_id(*number).into(),
             ..draft(vec![note(1, "Rename it")])
         };
         Snapshot {
@@ -511,13 +522,10 @@ fn notes_that_the_agent_got_can_go_again_or_be_deleted() {
     let (_, kept) = pasted(&ui.keys("y")).expect("a paste");
     assert_eq!(kept, [note(1, "Rename it"), note(2, "Why?")]);
 
-    let mut ui = form(ReviewDraft {
-        given: vec![given(note(2, "Why?"), None)],
-        ..draft(Vec::new())
-    });
+    let mut ui = form(given_one());
     let (_, request) = draft_ask(&ui.keys("x"));
     let expected = DraftRequest::Forget {
-        pr: pr_id(NUMBER),
+        of: pr_id(NUMBER).into(),
         note: note(2, "").id,
     };
     assert_eq!(request, expected);

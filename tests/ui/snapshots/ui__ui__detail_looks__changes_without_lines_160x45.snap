@@ -12,8 +12,8 @@ expression: ui.text()
    docs/audit.md   +0 -0
    Cargo.lock      +2617 -12
 
- ▾ src/audit.rs
- @@ -12,3 +12,8 @@ pub fn routes() -> Router {
+ ▾ src/audit.rs                                                                                                                              file 1 of 3, +5 -0
+         …   pub fn routes() -> Router {
    12   12       Router::new()
    13   13           .route("/invoices", get(list_invoices))
         14 +         .route("/invoices/{id}/audit", get(audit_log))
@@ -23,11 +23,11 @@ expression: ui.text()
         18 +     Ok(Json(admin.store.audit_entries(id).await?))
         19 + }
 
- ▾ docs/audit.md   renamed
+ ▾ docs/audit.md   renamed                                                                                                                   file 2 of 3, +0 -0
  Before: docs/logging.md
  The name changed, but no line of text.
 
- ▾ Cargo.lock
+ ▾ Cargo.lock                                                                                                                            file 3 of 3, +2617 -12
  No preview. The change is too large. Open the pull request in the browser to see it.
 
 
@@ -46,4 +46,4 @@ expression: ui.text()
 
 
 
- Esc Back   a Review   o Browser   ) Next change   / Search   Tab Next tab   T Log time   s Start an agent   W Why stuck   Space Menu   ? Keys
+ Esc Back   a Review   o Browser   ) Next change   c Comment   m Move   / Search   Tab Next tab   T Log time   s Start an agent   Space Menu   ? Keys

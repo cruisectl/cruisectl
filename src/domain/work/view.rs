@@ -7,10 +7,12 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::{
-    CopilotView, Hold, LeftOver, LostFile, LostSeal, Need, Noted, Open, OwnWords, Phase, Picked,
-    Running, Spent, Step, Waiting, WeakId, WorkId,
+    CopilotView, Hold, LeftOver, LostFile, LostSeal, Need, Noted, Open, OutOfMemory, OwnWords,
+    Phase, Picked, Running, Spent, Step, Waiting, WeakId, WorkId,
 };
+use crate::domain::agreed::Way;
 use crate::domain::noticed::NoticedPutAway;
+use crate::domain::proof::CriterionId;
 use crate::domain::{JiraAccount, PrId, Preparing, Reviewer, SetupAnswer, StoryKey};
 
 /// A work as the engine shows it. Its texts come from stories, agents and GitHub.
@@ -61,6 +63,9 @@ pub struct WorkView {
     /// While the user has the work: the files in which we have left the marks of a conflict
     /// with the main branch. Git itself knows of no merge there.
     pub conflict: Vec<String>,
+    /// Whether the user has stopped the step that is still open while its program ran. Otherwise
+    /// nobody knows why it has no end.
+    pub was_stopped: bool,
 }
 
 /// Its texts must not get into a log.
@@ -141,11 +146,18 @@ impl WorkView {
         left.is_some_and(|left| left.orders.iter().any(|order| !asked.contains(order)))
     }
 
-    /// Whether it asks about its story, which can be checked once more.
+    /// Whether it asks about a check of its story, or of how its criteria will be checked, and
+    /// that can be done once more.
     pub fn can_check_again(&self) -> bool {
-        let is_about_story =
-            |hold: &Hold| matches!(hold, Hold::Needs(Need::NotReady(_) | Need::NotChecked(_)));
-        !self.phase.is_over() && self.hold.as_ref().is_some_and(is_about_story)
+        let is_about_check = |hold: &Hold| {
+            matches!(
+                hold,
+                Hold::Needs(
+                    Need::NotReady(_) | Need::NotChecked(_) | Need::ChecksNotSettled { .. }
+                )
+            )
+        };
+        !self.phase.is_over() && self.hold.as_ref().is_some_and(is_about_check)
     }
 
     /// Whether it asks about something that another login on GitHub can help with.
@@ -217,6 +229,9 @@ pub struct RunNotes {
     /// Nothing limited its memory.
     #[serde(default)]
     pub is_memory_open: bool,
+    /// A program that it started was ended for that. The agent may have gone on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub out_of_memory: Option<OutOfMemory>,
 }
 
 /// Without the texts of the agent.
@@ -283,6 +298,11 @@ pub enum UserWish {
     GoAs(String),
     /// Look again whether the story is ready.
     CheckAgain,
+    /// Check this criterion in this way, whatever the agents say. It counts at any time.
+    SetCheck {
+        criterion: CriterionId,
+        way: Way,
+    },
     TakeOver,
     /// The engine looks which files the folder has now.
     HandBack,
@@ -344,9 +364,12 @@ impl UserWish {
             | Self::SendBack(_)
             | Self::SendNotes { .. }
             | Self::Forget { .. } => true,
-            Self::Pause | Self::WithoutCopilot | Self::TakeOver | Self::HandBack | Self::Drop => {
-                false
-            }
+            Self::Pause
+            | Self::SetCheck { .. }
+            | Self::WithoutCopilot
+            | Self::TakeOver
+            | Self::HandBack
+            | Self::Drop => false,
         }
     }
 }

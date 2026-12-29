@@ -4,9 +4,9 @@ use jiff::{SignedDuration, Timestamp};
 
 use super::copilot::Missing;
 use super::files::Seen;
-use super::judge::{disputes, fingerprints, is_running, points};
+use super::judge::{disputes, fingerprints, has_no_check, has_read_no_check, is_running, points};
 use super::points::{all_points, each_once, fixable_points};
-use super::rules::WaitKind;
+use super::rules::{TIME_TO_START, WaitKind};
 use super::turn::{Turn, remember_round};
 use super::waiting::forget;
 use super::{
@@ -24,6 +24,7 @@ pub fn next(work: &Work, event: &Event, rules: &LoopRules, now: Timestamp) -> Ne
     } else {
         after(work.clone(), event, turn)
     };
+    let next = with_doubt(work, event, next);
     if next.work.hold == work.hold {
         return next;
     }
@@ -34,6 +35,20 @@ pub fn next(work: &Work, event: &Event, rules: &LoopRules, now: Timestamp) -> Ne
     // Also when a question was answered: an old answer must not count for what comes then.
     let since = after_that(work.since, now).max(next.work.since);
     let work = Work { since, ..next.work };
+    Next { work, ..next }
+}
+
+/// Remembers it if a step is still open after its end or a look at it: nobody knows then how it
+/// went, unless the user has stopped it. `work` is from before.
+fn with_doubt(work: &Work, event: &Event, next: Next) -> Next {
+    let (Event::Ended { step: id, .. } | Event::Found { step: id, .. }) = event else {
+        return next;
+    };
+    let is_open = next.work.step.as_ref().is_some_and(|step| step.id == *id);
+    if !is_open || work.is_held_by_user() {
+        return next;
+    }
+    let work = next.work.with_lost_end();
     Next { work, ..next }
 }
 
@@ -125,6 +140,7 @@ impl Turn<'_> {
     /// Does what the verdict says.
     fn follow(self, work: Work, facts: &Facts) -> Next {
         let work = title::remember(with_review(work, facts), facts);
+        let work = with_unchecked(work, facts);
         let verdict = judge(&work, facts);
         if verdict == Verdict::Clean {
             return self.clean(work, facts);
@@ -149,6 +165,7 @@ impl Turn<'_> {
             Verdict::Weakened(ids) => self.hold(work, Hold::Weakened(ids)),
             Verdict::Review if work.reviewed == work.pushed => self.go_to(work, Step::Review),
             Verdict::Review => self.go_to(work, Step::AskCopilot),
+            Verdict::Try => self.go_to(work, Step::Try),
             Verdict::Retitle => self.go_to(title::with_try(work, facts), Step::Retitle),
             Verdict::Rerun { run, attempt } => self.go_to(work, Step::Rerun { run, attempt }),
             Verdict::MergeMain(open) => {
@@ -310,6 +327,21 @@ fn with_review(work: Work, facts: &Facts) -> Work {
         },
         None => work,
     }
+}
+
+/// Remembers whether the repo starts any check at all.
+fn with_unchecked(work: Work, facts: &Facts) -> Work {
+    let head = Some(&facts.evidence.head).filter(|head| work.pushed.as_ref() == Some(head));
+    let unchecked = match head {
+        Some(_) if !has_no_check(facts) => None,
+        // The older one still says it, and this one has to be another one for that.
+        Some(_) if work.unchecked.is_some() => return work,
+        Some(head) if has_read_no_check(facts) && facts.since_push >= TIME_TO_START => {
+            Some(head.clone())
+        }
+        _ => return work,
+    };
+    Work { unchecked, ..work }
 }
 
 /// Without the waits that this look shows to be over. While GitHub doesn't

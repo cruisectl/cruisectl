@@ -78,7 +78,7 @@ impl Pager {
             return if doc.follows { last } else { 0 };
         };
         let Some(start) = doc.start(&place.part) else {
-            return place.index.min(last);
+            return doc.without(&place.part, place.index);
         };
         if let Some(row) = place.moved(doc, start) {
             return row;

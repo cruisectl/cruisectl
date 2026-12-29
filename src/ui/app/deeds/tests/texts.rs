@@ -120,7 +120,7 @@ fn a_kept_text_goes_only_after_a_yes() {
     open(&mut ui);
     ui.shows("text=<Hello>");
     ui.key(KeyCode::Esc);
-    assert_eq!(ui.click("Yes"), [drops(7)]);
+    assert_eq!(ui.click("Throw away"), [drops(7)]);
     assert!(!ui.text().contains("text=<"));
 }
 
@@ -136,7 +136,7 @@ fn a_no_keeps_the_text_as_it_is_now() {
         let effects = if by_key {
             ui.key(KeyCode::Char('n'))
         } else {
-            ui.click("No")
+            ui.click("Keep it")
         };
 
         let (text, deed) = keeps(&effects).expect("a text");

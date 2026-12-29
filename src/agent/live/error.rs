@@ -55,7 +55,7 @@ pub enum LiveError {
     PartOfPath { folder: PathBuf },
     #[error(
         "The instructions and the story are too long for an agent ({size} KiB, at most {most} \
-         KiB). Shorten the instructions, or the description of the story in Jira."
+         KiB). Shorten the instructions, or the description of the story."
     )]
     LargeTask { size: usize, most: usize },
 }

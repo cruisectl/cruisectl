@@ -3,10 +3,7 @@
 
 use std::collections::HashSet;
 
-/// They look like the one on a keyboard, and an AI likes to write them.
-const HYPHENS: [char; 6] = [
-    '\u{2010}', '\u{2011}', '\u{2012}', '\u{2013}', '\u{2212}', '\u{FE63}',
-];
+use crate::clean::HYPHENS;
 
 /// In the languages that reports are likely to have. "One" says too often something else, and
 /// so do "due" and "once".
@@ -135,7 +132,7 @@ const BEFORE_TAG: [&str; 9] = [
 ];
 
 /// Whether the text says nothing of this kind that its sources don't have.
-pub(super) fn has_only_claims_of(text: &str, sources: &str) -> bool {
+pub(in crate::ai) fn has_only_claims_of(text: &str, sources: &str) -> bool {
     let (text, sources) = (Claims::of(text), Claims::of(sources));
     let is_known = |pr: &String| sources.prs.iter().any(|known| is_same_pr(pr, known));
     text.keys.is_subset(&sources.keys)

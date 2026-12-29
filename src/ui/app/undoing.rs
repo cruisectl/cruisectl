@@ -67,7 +67,7 @@ impl App {
     /// The same, whatever is asked on top of the screen.
     pub(super) fn undo_behind(&self) -> Option<&UndoOffer> {
         let is_covered =
-            self.help.is_some() || self.panes.open().is_some() || self.panes.awaits_story();
+            self.is_covered() || self.panes.open().is_some() || self.panes.awaits_story();
         let is_for_change = !is_covered && !self.has_made_story();
         self.undo.as_ref().filter(|_| is_for_change)
     }

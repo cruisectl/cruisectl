@@ -116,7 +116,7 @@ fn page_of(s: Snapshot, folder: &MergeFolder) -> Ui {
     ui
 }
 
-fn page(stage: MergeStage) -> Ui {
+pub fn page(stage: MergeStage) -> Ui {
     page_of(one(over), &waiting(stage))
 }
 
@@ -402,6 +402,25 @@ fn an_undo_needs_a_yes() {
     assert_says(&ui, "The merge is undone.");
     assert!(!ui.shows("Undoing the merge"), "{}", ui.text());
     assert_reads_again(&mut ui);
+}
+
+/// The question comes where the keys were, so the second click of whoever saw nothing happen
+/// lands on it.
+#[test]
+fn a_second_click_undoes_no_merge() {
+    let open = || page(MergeStage::InConflict);
+    let (left, row) = open().place_of("u Undo");
+    for column in left..left + 6 {
+        for after in [450, 700, 1500] {
+            let effects = open().click_again((column, row), after);
+            let is_end =
+                |effect: &Effect| matches!(effect, Effect::Send(ToEngine::EndMerge { .. }));
+            assert!(
+                !effects.iter().any(is_end),
+                "{column}, {after} ms: {effects:?}"
+            );
+        }
+    }
 }
 
 #[test]
@@ -743,15 +762,52 @@ fn what_cannot_be_ended_now_says_why() {
     });
     let taken = page_of(taken, &waiting(MergeStage::InConflict));
 
-    for (mut ui, why) in [
-        (blocked, "A rebase is open here. Finish it first."),
-        (taken, "Drop the work first"),
+    let on_page = "This merge can't be ended now. The page says why.";
+    let drop_first = "Drop the work first, with x on the Agent tab.";
+    for (mut ui, why, says, in_menu) in [
+        (
+            blocked,
+            "A rebase is open here. Finish it first.",
+            on_page,
+            "the page says why",
+        ),
+        (
+            taken,
+            "Drop the work first",
+            drop_first,
+            "drop the work first",
+        ),
     ] {
         assert!(ui.shows(why), "{}", ui.text());
-        assert!(!ui.shows("u Undo"), "{}", ui.text());
-        assert_eq!(ui.keys("u"), []);
-        assert_eq!(ui.keys("a"), []);
+        assert_keys_say(&mut ui, says, in_menu);
+    }
+}
+
+/// The same keys mean something else behind the page, so they never lead there.
+#[track_caller]
+fn assert_keys_say(ui: &mut Ui, says: &str, in_menu: &str) {
+    ui.app.on_message(can_undo(7, "Moved PAY-148"));
+    assert!(!ui.hints().contains("u Undo"), "{}", ui.text());
+    assert!(!ui.hints().contains("a Sorted out"), "{}", ui.text());
+    for key in ["u", "a"] {
+        ui.keys("k");
+        assert_eq!(ui.keys(key), []);
+        assert_says(ui, says);
+        assert!(!ui.shows("Close this page first"), "{}", ui.text());
         assert!(!ui.shows("Undo the merge"), "{}", ui.text());
+    }
+
+    ui.size = (80, 250);
+    ui.key(KeyCode::Char(' '));
+    for name in ["Undo", "Sorted out"] {
+        let lines = ui.lines();
+        let mut named = lines
+            .iter()
+            .map(|line| line.trim_start_matches([' ', '❯']))
+            .filter(|line| line.starts_with(name));
+        let row = named.next().unwrap_or_else(|| panic!("{}", ui.text()));
+        assert!(row.contains(in_menu), "{row}");
+        assert_eq!(named.next(), None);
     }
 }
 
@@ -765,8 +821,15 @@ fn a_merge_that_is_gone_has_no_keys() {
     ui.app.on_message(ToUi::Look { ask, at, answer });
     ui.buffer();
     assert!(ui.shows("No merge waits here."), "{}", ui.text());
-    assert!(!ui.shows("u Undo"), "{}", ui.text());
-    assert_eq!(ui.keys("u"), []);
+    assert_keys_say(&mut ui, "No merge waits here.", "no merge waits here");
+
+    let mut ui = page(MergeStage::InConflict);
+    let (ask, at) = ui.looks_for(later).expect("a question");
+    let answer = Ok(Box::new(Content::HalfMerge(None)));
+    ui.app.on_message(ToUi::Look { ask, at, answer });
+    ui.buffer();
+    let says = "The work folder isn't there any more.";
+    assert_keys_say(&mut ui, says, "the work folder is gone");
 }
 
 #[test]

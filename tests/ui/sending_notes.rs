@@ -48,7 +48,8 @@ fn note(id: u128, body: &str) -> LineRemark {
 fn draft(lines: Vec<LineRemark>, lost: Vec<LineRemark>) -> ReviewDraft {
     ReviewDraft {
         given: Vec::new(),
-        pr: pr_id(NUMBER),
+        folder: None,
+        of: pr_id(NUMBER).into(),
         head: head(),
         verdict: None,
         body: String::new(),
@@ -59,7 +60,7 @@ fn draft(lines: Vec<LineRemark>, lost: Vec<LineRemark>) -> ReviewDraft {
 }
 
 /// The form in which the user tells the agent what to do, with these notes on the computer.
-fn form(notes: Option<ReviewDraft>) -> Ui {
+pub fn form(notes: Option<ReviewDraft>) -> Ui {
     form_and_next(notes).0
 }
 
@@ -125,12 +126,61 @@ fn notes_need_no_text() {
 }
 
 #[test]
+fn a_text_with_a_login_goes_out_with_its_notes_only_after_a_yes() {
+    let mut ui = form(Some(draft(vec![note(1, "Rename it")], vec![])));
+    let text = format!("Use {}", token());
+    ui.keys(&text);
+    assert_eq!(asked_for(&ui.ctrl('s')), []);
+    shows(&ui, &["Send it to the agent anyway?"]);
+    let expected = vec![as_sent(note(1, "Rename it"), Some(head()), false)];
+    assert_eq!(sent(&ui.keys("y")), wish(&text, expected));
+}
+
+/// The agent would only get the mark, and the user would wonder why it can't do it.
+#[test]
+fn a_note_with_a_login_goes_out_only_after_a_yes() {
+    let secret = format!("Send {}", token());
+    let notes = || vec![note(1, "Rename it"), note(2, &secret)];
+    let expected = || {
+        let notes = notes().into_iter();
+        let notes = notes.map(|note| as_sent(note, Some(head()), false));
+        notes.collect::<Vec<_>>()
+    };
+    let hides = "The agent gets (hidden) in its place";
+
+    let mut ui = form(Some(draft(notes(), vec![])));
+    ui.keys("Round down");
+    assert_eq!(asked_for(&ui.ctrl('s')), []);
+    shows(&ui, &["Send your notes anyway?", hides]);
+    assert!(!ui.shows("goes out as it is"), "{}", ui.text());
+    insta::assert_snapshot!(ui.text());
+    assert_eq!(sent(&ui.keys("y")), wish("Round down", expected()));
+
+    // The text goes out with it, and the notes without.
+    let mut ui = form(Some(draft(notes(), vec![])));
+    ui.keys(&secret);
+    assert_eq!(asked_for(&ui.ctrl('s')), []);
+    shows(
+        &ui,
+        &["Send it to the agent anyway?", "goes out as it is", hides],
+    );
+    ui.keys("n");
+    shows(&ui, &["Nothing was sent."]);
+
+    // One that stays here doesn't matter.
+    let mut ui = form(Some(draft(notes(), vec![])));
+    ui.click("[x] src/pay.rs:12");
+    let expected = expected()[..1].to_vec();
+    assert_eq!(sent(&ui.ctrl('s')), wish("", expected));
+}
+
+#[test]
 fn a_note_can_be_left_out_with_keys_and_mouse() {
     let notes = || Some(draft(vec![note(1, "Rename it"), note(2, "Why?")], vec![]));
     let first = || wish("", vec![as_sent(note(1, "Rename it"), Some(head()), false)]);
 
     let mut ui = form(notes());
-    ui.key(TAB);
+    ui.key(KeyCode::BackTab);
     ui.key(KeyCode::Down);
     ui.keys(" ");
     shows(
@@ -158,7 +208,7 @@ fn a_note_can_be_left_out_with_keys_and_mouse() {
     shows(&ui, &["[ ] src/pay.rs:11"]);
 }
 
-fn notes_of(count: u128) -> ReviewDraft {
+pub fn notes_of(count: u128) -> ReviewDraft {
     let notes = (1..=count).map(|id| note(id, &format!("Note {id}")));
     draft(notes.collect(), vec![])
 }
@@ -167,9 +217,11 @@ fn notes_of(count: u128) -> ReviewDraft {
 fn without_a_note_only_the_text_goes() {
     let mut ui = form(None);
     assert!(!ui.shows("go along"), "{}", ui.text());
-    assert!(!ui.shows("Tab"), "{}", ui.text());
+    assert!(!ui.shows("Space "), "{}", ui.text());
     assert_eq!(asked_for(&ui.ctrl('s')), []);
     shows(&ui, &["Write something first."]);
+    // Once round, since there is only the text and the last row.
+    ui.key(TAB);
     ui.key(TAB);
     ui.keys("Round down");
     assert_eq!(sent(&ui.ctrl('s')), UserWish::SendBack("Round down".into()));
@@ -344,7 +396,7 @@ fn a_long_list_moves_with_the_cursor() {
     let mut ui = form(Some(notes_of(9)));
     shows(&ui, &["9 of 9 go along", "Note 1", "Note 4"]);
     assert!(!ui.shows("Note 5"), "{}", ui.text());
-    ui.key(TAB);
+    ui.key(KeyCode::BackTab);
     for _ in 0..20 {
         ui.key(KeyCode::Down);
     }
@@ -422,15 +474,15 @@ fn only_one_place_has_the_keys() {
     let mut ui = form(Some(notes_of(2)));
     let marked = |ui: &Ui| ui.lines().iter().any(|line| line.contains("❯[x]"));
     assert!(!marked(&ui), "{}", ui.text());
-    shows(&ui, &["Tab Notes", "Ctrl+e Editor"]);
+    shows(&ui, &["Tab Next", "Ctrl+e Editor"]);
     assert!(is_in_text(&ui));
-    ui.key(TAB);
+    ui.key(KeyCode::BackTab);
     assert!(marked(&ui), "{}", ui.text());
     assert!(!is_in_text(&ui));
     ui.key(KeyCode::Down);
     assert!(read(&ui).contains("Note 2"), "{}", read(&ui));
     ui.key(KeyCode::Up);
-    shows(&ui, &["Space Leave out", "Tab Text"]);
+    shows(&ui, &["Space Leave out", "Tab Next"]);
     ui.keys(" ");
     shows(&ui, &["Space Take along"]);
     ui.click("Take along");
@@ -474,7 +526,7 @@ fn a_list_that_is_empty_by_now_gives_the_keys_back() {
     for left in [None, Some(notes_of(1))] {
         let mut ui = form(Some(notes_of(3)));
         ui.keys("Go");
-        ui.key(TAB);
+        ui.key(KeyCode::BackTab);
         for _ in 0..3 {
             ui.key(KeyCode::Down);
         }
@@ -546,14 +598,14 @@ fn a_long_path_leaves_the_line_the_doubt_and_the_note_visible() {
     );
 }
 
-fn refused_once(ui: &mut Ui) -> Vec<Effect> {
+pub fn refused_once(ui: &mut Ui) -> Vec<Effect> {
     let (id, _) = asked_once(&ui.ctrl('s'));
     let refused = ActionOutcome::Failed("No.".into());
     ui.app.on_message(outcome(id, refused));
     ui.ctrl('s')
 }
 
-fn now_asks(ui: &mut Ui, change: impl FnOnce(&mut WorkView)) {
+pub fn now_asks(ui: &mut Ui, change: impl FnOnce(&mut WorkView)) {
     let other = one(|work| {
         work.pr = Some(pr_id(NUMBER));
         work.hold = Some(push_failed("rejected"));

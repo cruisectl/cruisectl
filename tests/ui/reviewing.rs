@@ -19,7 +19,7 @@ fn head() -> Sha {
 }
 
 /// Her changes, with the cursor on the first added line.
-fn changes(s: Snapshot) -> Ui {
+pub fn changes(s: Snapshot) -> Ui {
     let mut ui = tab(s, pr(HERS), "4");
     ui.size = (100, 40);
     ui.keys("]c");
@@ -50,7 +50,7 @@ fn first_change() -> Vec<Row> {
 }
 
 /// As the form makes it.
-fn note(body: &str) -> LineRemark {
+pub fn note(body: &str) -> LineRemark {
     let rows = first_change();
     let note = LineRemark::about(PATH, &[&rows[0]], body).expect("a line");
     note.within(&file())
@@ -64,10 +64,11 @@ fn known(id: u128, body: &str) -> LineRemark {
     }
 }
 
-fn draft(lines: Vec<LineRemark>) -> ReviewDraft {
+pub fn draft(lines: Vec<LineRemark>) -> ReviewDraft {
     ReviewDraft {
         given: Vec::new(),
-        pr: pr_id(HERS),
+        folder: None,
+        of: pr_id(HERS).into(),
         head: head(),
         verdict: None,
         body: String::new(),
@@ -96,10 +97,10 @@ pub fn answers(ui: &mut Ui, ask: u64, draft: Option<ReviewDraft>) -> Vec<Effect>
 }
 
 /// The form after this key, with these notes on the computer.
-fn form(ui: &mut Ui, key: &str, notes: Option<ReviewDraft>) -> Vec<Effect> {
+pub fn form(ui: &mut Ui, key: &str, notes: Option<ReviewDraft>) -> Vec<Effect> {
     let effects = ui.keys(key);
     let (ask, request) = asks(&effects);
-    assert_eq!(request, DraftRequest::Read(pr_id(HERS)));
+    assert_eq!(request, DraftRequest::Read(pr_id(HERS).into()));
     answers(ui, ask, notes)
 }
 
@@ -109,13 +110,13 @@ fn saved(effects: &[Effect]) -> (u64, Option<LineRemark>, Option<LineRemark>) {
         (
             ask,
             DraftRequest::Note {
-                pr,
+                of,
                 head: at,
                 was,
                 now,
             },
         ) => {
-            assert_eq!((pr, at), (pr_id(HERS), head()));
+            assert_eq!((of, at), (pr_id(HERS).into(), head()));
             (ask, was.map(|note| *note), now.map(|note| *note))
         }
         other => panic!("{other:?}"),
@@ -161,7 +162,7 @@ fn shows(ui: &Ui, texts: &[&str]) {
 
 /// The form with notes about an older commit. It has to read the changes to know where
 /// they belong, and GitHub has these.
-fn form_with_old(ui: &mut Ui, key: &str, notes: ReviewDraft, change: impl Fn(&mut Changes)) {
+pub fn form_with_old(ui: &mut Ui, key: &str, notes: ReviewDraft, change: impl Fn(&mut Changes)) {
     let effects = form(ui, key, Some(notes));
     let mut looks = effects.into_iter().filter_map(|effect| match effect {
         Effect::Send(ToEngine::Look { ask, at }) => Some((ask, at)),
@@ -265,19 +266,60 @@ fn a_note_that_is_not_saved_stays_open() {
     shows(&ui, &["Note on", "Why?", "The disk is full."]);
 }
 
-#[test]
-fn a_note_needs_a_line_of_code() {
-    let mut ui = tab(snapshot(), pr(HERS), "4");
+/// What they type next would run as keys if there was no form.
+fn comments_on(ui: &mut Ui, id: u32, why: &str) {
     assert_eq!(ui.keys("c"), []);
-    shows(&ui, &["Go to a line of code first."]);
+    shows(
+        ui,
+        &[
+            &format!("Comment on #{id}"),
+            why,
+            "where others read it at once",
+        ],
+    );
+    ui.keys("Why?");
+    let body = "Why?".into();
+    let expected = Deed::Comment {
+        pr: pr_id(id),
+        body,
+    };
+    assert_eq!(sent(&ui.ctrl('s')), expected);
+}
+
+#[test]
+fn without_a_line_a_comment_is_for_the_whole_pull_request() {
+    let mut ui = tab(snapshot(), pr(HERS), "4");
+    comments_on(&mut ui, HERS, "For a note on the code, go to a line first.");
 }
 
 #[test]
 fn a_note_is_about_one_part_of_a_file() {
     let mut ui = tab(snapshot(), pr(85), "4");
     ui.keys("]cVG");
-    assert_eq!(ui.keys("c"), []);
-    shows(&ui, &["Select lines of one part of a file."]);
+    let why = "A note can only be about lines of one part of a file.";
+    comments_on(&mut ui, 85, why);
+}
+
+#[test]
+fn a_merged_pull_request_takes_a_comment_but_no_notes() {
+    let mut data = snapshot();
+    pr_in(&mut data, HERS).state = PrState::Merged(now());
+    let mut ui = changes(data);
+    comments_on(&mut ui, HERS, "Notes on lines are for open pull requests.");
+}
+
+#[test]
+fn before_the_changes_are_here_a_comment_is_for_the_whole_pull_request() {
+    let mut ui = detail(snapshot(), pr(HERS));
+    ui.keys("4");
+    comments_on(&mut ui, HERS, "The changes aren't here yet");
+}
+
+#[test]
+fn in_the_changes_of_a_story_without_any_a_comment_is_for_the_story() {
+    let mut ui = detail(snapshot(), story(155));
+    ui.keys("4c");
+    shows(&ui, &["Comment on PAY-155"]);
 }
 
 #[test]
@@ -346,7 +388,7 @@ fn an_approval_needs_no_text_and_the_others_do() {
 fn nothing_is_sent_before_the_notes_are_here() {
     let mut ui = changes(snapshot());
     let (_, request) = asks(&ui.keys("a"));
-    assert_eq!(request, DraftRequest::Read(pr_id(HERS)));
+    assert_eq!(request, DraftRequest::Read(pr_id(HERS).into()));
     assert_eq!(ui.ctrl('s'), []);
     shows(&ui, &["Wait until your notes are here."]);
 }
@@ -617,7 +659,7 @@ fn on_the_checks_no_key_is_about_the_code() {
             let effects = ui.keys(key);
             let is_draft = |effect: &Effect| matches!(effect, Effect::Send(ToEngine::Draft { .. }));
             assert!(!effects.iter().any(is_draft), "{effects:?}");
-            assert!(!ui.shows("Verdict >"), "{}", ui.text());
+            assert!(!ui.shows("Verdict   ["), "{}", ui.text());
         }
     }
 }
@@ -641,7 +683,7 @@ fn the_list_of_a_right_click_has_all_of_it() {
         ],
     );
     let effects = ui.click("Approve the code");
-    assert_eq!(asks(&effects).1, DraftRequest::Read(pr_id(HERS)));
-    shows(&ui, &["Verdict >"]);
+    assert_eq!(asks(&effects).1, DraftRequest::Read(pr_id(HERS).into()));
+    shows(&ui, &["Verdict   ["]);
     ui.key(KeyCode::Esc);
 }

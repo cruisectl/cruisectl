@@ -48,11 +48,11 @@ fn enter_folds_the_file_and_opens_it_again() {
     ui.key(ENTER);
 
     assert!(!ui.shows(INSIDE), "{}", ui.text());
-    assert_eq!(cursor(&ui), format!("❯▸ {FIRST}   +8 -1"));
+    assert!(cursor(&ui).starts_with(&format!("❯▸ {FIRST}  ")));
     assert!(ui.shows("async fn a_failed_webhook"), "the others stay");
     ui.key(ENTER);
     assert!(ui.shows(INSIDE));
-    assert_eq!(cursor(&ui), format!("❯▾ {FIRST}"));
+    assert!(cursor(&ui).starts_with(&format!("❯▾ {FIRST}  ")));
 }
 
 #[test]
@@ -80,7 +80,7 @@ fn enter_in_the_list_goes_to_the_file() {
 
     ui.key(ENTER);
 
-    assert_eq!(cursor(&ui), format!("❯▾ {SECOND}"));
+    assert!(cursor(&ui).starts_with(&format!("❯▾ {SECOND}  ")));
     // Nothing is folded by that.
     assert!(ui.shows("async fn a_failed_webhook"));
 }
@@ -545,7 +545,7 @@ fn ten_thousand_lines_scroll() {
     ui.click("▾ src/webhook/retry.rs");
 
     // Wide numbers move no line.
-    ui.keys("jj");
+    ui.keys("j");
     assert_eq!(cursor(&ui), "❯          1 + let x1 = 1;");
     for _ in 0..3 {
         ui.ctrl('d');
@@ -676,7 +676,11 @@ fn a_narrow_window_cuts_no_warning_about_a_file() {
         lines.next().expect("the file")
     };
     let folded = name(&ui, "▸");
-    assert!(folded.contains("+1401 -220   large"), "{folded}");
+    assert!(folded.contains("   renamed   large  "), "{folded}");
+    assert!(
+        folded.trim_end().ends_with("   file 1 of 3, +1401 -220"),
+        "{folded}"
+    );
     let says = below_name(&ui);
     assert_eq!(
         says[..2],
@@ -756,5 +760,5 @@ fn the_start_of_a_part_shows_where_something_is_hidden() {
             hunks[0].named = Some("@@ -1 +1 @@ fn pay(<U+202E>cba)".into());
         }
     });
-    assert!(ui.shows("@@ -1 +1 @@ fn pay(<U+202E>cba)"), "{}", ui.text());
+    assert!(ui.shows("…   fn pay(<U+202E>cba)"), "{}", ui.text());
 }

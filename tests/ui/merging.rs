@@ -172,10 +172,10 @@ fn every_way_keeps_its_own_texts() {
     ui.key(KeyCode::Tab);
     ui.keys("!");
     ui.click("Merge commit");
-    shows(&ui, &["Title > Merge pull request #83"]);
+    shows(&ui, &["Title   Merge pull request #83"]);
     ui.click("Rebase");
     shows(&ui, &["The commits keep their texts."]);
-    assert!(!ui.shows("Title >"), "{}", ui.text());
+    assert!(!ui.shows("Title   "), "{}", ui.text());
     ui.key(KeyCode::Right);
     let expected = merge(Some(MergeMethod::Squash), &format!("{TITLE}!"), "");
     assert_eq!(sent(&ui.ctrl('s')).1, expected);
@@ -390,7 +390,7 @@ fn a_queue_decides_about_the_method_and_the_texts() {
         &ui,
         &["The branch has a merge queue.", "Ctrl+s Into the queue"],
     );
-    assert!(!ui.shows("Title >"), "{}", ui.text());
+    assert!(!ui.shows("Title   "), "{}", ui.text());
     assert_eq!(sent(&ui.ctrl('s')).1, merge(None, "", ""));
 }
 

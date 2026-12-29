@@ -114,6 +114,7 @@ impl Truth {
         let is_new = !job.conversation.is_started;
         AgentEnd {
             words: format!("{} is done.", job.instructions),
+            out_of_memory: self.plan.agents_out_of_memory,
             spent: Spent {
                 seconds: LONG.as_secs(),
                 turns: Some(3),
@@ -401,6 +402,7 @@ impl Truth {
         let pr = self.prs.iter().rfind(|pr| pr.branch == work.branch);
         let title = pr.map(|pr| pr.title.clone()).unwrap_or_default();
         Facts {
+            trial: None,
             findings: (work.reviewed.as_ref() == Some(&evidence.head)).then(Vec::new),
             copilot: self.copilot_review(pr, &evidence.head),
             evidence,
@@ -420,6 +422,7 @@ impl Truth {
                 _ if self.plan.is_sent => PrState::Ready,
                 _ => PrState::Draft,
             },
+            corrected: self.plan.corrected,
         }
     }
 }

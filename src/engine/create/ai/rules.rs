@@ -1,7 +1,10 @@
 //! What the user's settings say about AI, read anew for each request.
 
+use std::collections::BTreeMap;
+
 use crate::ai::Program;
 use crate::ai::local::is_of_cloud;
+use crate::clean::clean;
 use crate::config::{AgentEntry, AiStories, Config};
 use crate::domain::{StoryKey, is_github_repo};
 use crate::engine::create::desk::{Desk, on_disk};
@@ -30,11 +33,12 @@ pub(super) struct NamedProjects {
 }
 
 impl NamedProjects {
-    pub fn of(named: &NamedByPr) -> Self {
-        let of = |key: &StoryKey| key.project().map(String::from);
-        let mentioned: Vec<_> = named.keys.iter().filter_map(of).collect();
+    /// `now` has the present keys of those that were asked about.
+    pub fn of(named: &NamedByPr, now: &BTreeMap<StoryKey, StoryKey>) -> Self {
+        let of = |key: &StoryKey| projects_of(key, now.get(key).unwrap_or(key));
+        let mentioned: Vec<_> = named.keys.iter().flat_map(of).collect();
         let of_story = match &named.story {
-            StoryOfPr::Known(key) | StoryOfPr::Elsewhere(key) => of(key).into_iter().collect(),
+            StoryOfPr::Known(key) | StoryOfPr::Elsewhere(key) => of(key),
             StoryOfPr::None | StoryOfPr::Unsure => Vec::new(),
             StoryOfPr::Unread => mentioned.clone(),
         };
@@ -43,6 +47,15 @@ impl NamedProjects {
             mentioned,
         }
     }
+}
+
+/// The projects whose limits count for a story: that of the key by which it was asked, and that
+/// of the key that it has now.
+pub(in crate::engine) fn projects_of(asked: &StoryKey, now: &StoryKey) -> Vec<String> {
+    let both = [asked, now].into_iter().filter_map(StoryKey::project);
+    let mut both: Vec<_> = both.map(String::from).collect();
+    both.dedup_by(|now, asked| now.eq_ignore_ascii_case(asked));
+    both
 }
 
 /// Whose limits hold for a page of the report.
@@ -153,6 +166,18 @@ impl Rules {
         }
     }
 
+    /// For several stories, and what they name. A program has to be allowed for each of them.
+    fn of_slides(config: &Config, places: &ReportPlaces) -> Self {
+        let mut rules = Self::of(config, "");
+        if rules.programs.is_empty() {
+            rules.refusal = Some(ALL_OFF.into());
+            return rules;
+        }
+        let projects = (places.own.iter(), &*places.mentioned);
+        rules.narrow(config, projects, not_for_all_slides);
+        rules
+    }
+
     /// For what was done in several places. A program has to be allowed for each of them.
     fn of_report(config: &Config, places: &ReportPlaces) -> Self {
         let mut rules = Self::of(config, "");
@@ -179,6 +204,59 @@ impl Rules {
         }
         rules
     }
+}
+
+/// Why an agent that works in another repo may not get an issue of this one, if that is so.
+pub(in crate::engine) fn why_no_issue(
+    config: &Config,
+    repo: &str,
+    agent: &AgentEntry,
+) -> Option<String> {
+    let is_here = are_all_local(std::slice::from_ref(agent));
+    let refuses = |agents: &[AgentEntry]| {
+        let is_in = agents.iter().any(|one| one.allows(agent));
+        !agents.is_empty() && (!is_in || !is_here && are_all_local(agents))
+    };
+    let limits = RepoLimits::of(config, repo);
+    if !limits.lists.iter().any(|agents| refuses(agents)) {
+        return None;
+    }
+    let shown = match &agent.model {
+        Some(model) => format!("{}: {}", agent.name, model),
+        None => agent.name.clone(),
+    };
+    let shown = clean(&shown);
+    let name = clean(repo);
+    Some(if limits.is_guess {
+        format!(
+            "Your settings don't say which repo is {name}, so its issues may only go to an \
+             agent that every repo allows. {shown} isn't one. {}",
+            how_to_name(&name)
+        )
+    } else {
+        let folders = folders_of(config, repo);
+        let stricter = folders.iter().find(|(_, agents)| refuses(agents));
+        let (place, there) = match stricter {
+            Some((folder, _)) if folders.len() > 1 => {
+                (format!("in its folder {}", clean(folder)), "there")
+            }
+            _ => ("there".into(), "of that repo"),
+        };
+        format!(
+            "This story is an issue of {name}, and your settings don't allow {shown} {place}. Add \
+             it to \"agents\" {there} too."
+        )
+    })
+}
+
+/// Whether issues of this repo may only go to models on this computer.
+pub(in crate::engine) fn issues_stay_here(config: &Config, repo: &str) -> bool {
+    RepoLimits::of(config, repo).is_local()
+}
+
+/// The same for a repo that the settings don't know.
+pub(in crate::engine) fn unknown_issues_stay_here(config: &Config) -> bool {
+    RepoLimits::of_all(config).is_local()
 }
 
 /// What `agents` of the repos say about the issues of a repo.
@@ -272,6 +350,14 @@ fn not_in_both(repo: &str) -> String {
 }
 
 /// `place` is a project or a repo.
+fn not_for_all_slides(place: &str) -> String {
+    format!(
+        "No AI program may read all of these stories, because of {place}, so nothing was sent. \
+         Look at \"programs\" under [ai] and at \"agents\" of its repos, or take the slides \
+         about it away."
+    )
+}
+
 fn not_for_whole_page(place: &str) -> String {
     format!(
         "No AI program may read all of this page, because of {place}, so nothing was sent. Look at \
@@ -377,12 +463,12 @@ fn in_settings(AgentEntry { name, model }: &AgentEntry) -> String {
 }
 
 fn how_to_name(repo: &str) -> String {
-    format!("Add it under [[repos]], or write github = \"{repo}\" in its entry.")
+    format!("Add {repo} under [[repos]], or write github = \"{repo}\" in its entry.")
 }
 
 /// Whoever allows only models of Ollama wants to keep everything on this computer, unless
 /// they name one of the internet themselves.
-fn stays_here(config: &Config, project: &str) -> bool {
+pub(in crate::engine) fn stays_here(config: &Config, project: &str) -> bool {
     config.ai.agents(project).any(are_all_local)
 }
 
@@ -433,6 +519,12 @@ impl Desk {
     /// See [`Rules::of_report`].
     pub(super) async fn rules_for_report(&self, places: ReportPlaces) -> Result<Rules, String> {
         let read = move |config| Rules::of_report(&with_names(config), &places);
+        self.read_rules(read).await
+    }
+
+    /// See [`Rules::of_slides`].
+    pub(super) async fn rules_for_slides(&self, places: ReportPlaces) -> Result<Rules, String> {
+        let read = move |config| Rules::of_slides(&with_names(config), &places);
         self.read_rules(read).await
     }
 

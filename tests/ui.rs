@@ -2,16 +2,19 @@
 
 mod ui {
     mod accounts;
+    mod agent_page;
     mod agents;
     mod ai_ideas;
     mod ai_stories;
     mod all_actions;
+    mod allowing;
     mod areas;
     mod backlog;
     mod below;
     mod browser;
     mod busy;
     mod changes;
+    mod changes_rows;
     mod choosing;
     mod choosing_columns;
     mod choosing_looks;
@@ -39,6 +42,7 @@ mod ui {
     mod detail_tabs;
     mod dragging;
     mod dragging_care;
+    mod dragging_marks;
     mod edit_replaced;
     mod edit_story;
     mod edit_texts;
@@ -47,7 +51,11 @@ mod ui {
     mod failing_care;
     mod first_tab;
     mod first_tip;
+    mod folder_changes;
     mod foot;
+    mod form_guards;
+    mod form_rows;
+    mod form_text_rows;
     mod frame;
     mod giving_comments;
     mod go_to;
@@ -84,11 +92,14 @@ mod ui {
     mod next_need;
     mod note_answers;
     mod noticed;
+    mod numbers;
     mod older_engine;
     mod on_screen;
     mod opening;
     mod other_keys;
+    mod own_review;
     mod page_head;
+    mod pages_on_top;
     mod pauses;
     mod pipelines;
     mod planning;
@@ -98,6 +109,8 @@ mod ui {
     mod posts_guards;
     mod posts_mouse;
     mod posts_support;
+    mod posts_vim;
+    mod posts_vim_care;
     mod prepared_answers;
     mod prompt;
     mod proofs;
@@ -158,6 +171,8 @@ mod ui {
     mod story_page;
     mod sub_tasks;
     mod support;
+    mod tab_bar;
+    mod taken_keys;
     mod telling_sessions;
     mod terminal_keys;
     mod terminal_looks;
@@ -173,7 +188,9 @@ mod ui {
     mod undoing;
     mod unheard;
     mod unsaved;
+    mod vim;
     mod way_back;
+    mod way_forward;
     mod wheel;
     mod whose_turn;
     mod why;

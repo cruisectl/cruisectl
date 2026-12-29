@@ -12,7 +12,7 @@ use uuid::Uuid;
 use super::{Loaded, Store, StoreError};
 use super::{log, noticed, numbers};
 use crate::domain::noticed::StepNoticed;
-use crate::domain::numbers::WorkRecord;
+use crate::domain::numbers::{CleanPoint, WorkRecord};
 use crate::domain::weakened::{Agreed, SeenChange, WeakId};
 use crate::domain::work::{
     CheckWord, Conversation, OwnWords, PriceBefore, RunNotes, Spent, Step, StepEnd, StepRecord,
@@ -79,6 +79,9 @@ pub struct Beside {
     /// whatever the settings say later.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub only_here: bool,
+    /// The user wants the story built without settling first how its criteria get checked.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub skips_checks: bool,
     /// Files that are copied into the work folder and may hold secrets, as the user knows.
     /// Before any other one like that is copied, they are asked.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -104,6 +107,10 @@ pub struct Beside {
     /// What it is about, if that is no story. The key of the work says whether there has to be one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub own_task: Option<Box<OwnTask>>,
+    /// When it was called clean for the first time. Also `None` if that was before anybody
+    /// noted it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub clean: Option<CleanPoint>,
 }
 
 /// What was checked before the plan, and what the user said to that.

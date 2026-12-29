@@ -143,6 +143,7 @@ pub fn showing_works(snapshot: Snapshot, works: &[(&str, Phase, Option<Hold>)]) 
         puts_back: false,
         left: None,
         conflict: Vec::new(),
+        was_stopped: false,
     };
     Snapshot {
         works: Some((1..).zip(works).map(work).collect()),
@@ -366,6 +367,15 @@ impl Ui {
     /// Clicks on the first place with this text.
     pub fn click(&mut self, text: &str) -> Vec<Effect> {
         self.mouse(LEFT, self.place_of(text))
+    }
+
+    /// Two clicks on the same place, this far apart.
+    pub fn click_again(&mut self, place: (u16, u16), milliseconds: u64) -> Vec<Effect> {
+        let mut effects = self.mouse(LEFT, place);
+        let first = self.clicks * 1000;
+        self.buffer_at(now() + Duration::from_millis(first + 1));
+        effects.extend(self.blind_mouse(LEFT, place, first + milliseconds));
+        effects
     }
 
     /// Two clicks on the same place, 100 ms apart.

@@ -284,6 +284,10 @@ impl Task {
                 extra
                     .notes
                     .push((NoteKind::Proof, test_run::note(&tested, now)));
+                if let Some(why) = tested.run.as_ref().and_then(test_run::why_not_known) {
+                    // The same would run out of memory again, and no agent can repair that.
+                    return Err(Failure { why, again: false });
+                }
                 let passed = tested.is_fine();
                 let tree = tested.tree;
                 Yield::Tested { tree, passed }
@@ -783,7 +787,7 @@ fn about_findings(notes: Vec<Note>) -> Notes {
     notes.map(|note| (NoteKind::Finding, note)).collect()
 }
 
-pub(super) fn run_notes(step: Uuid, end: &AgentEnd) -> RunNotes {
+pub(in crate::engine) fn run_notes(step: Uuid, end: &AgentEnd) -> RunNotes {
     RunNotes {
         step,
         words: end.words.clone(),
@@ -792,5 +796,6 @@ pub(super) fn run_notes(step: Uuid, end: &AgentEnd) -> RunNotes {
         left_out: end.left_out.clone(),
         about_login: end.about_login.clone(),
         is_memory_open: end.is_memory_open,
+        out_of_memory: end.out_of_memory,
     }
 }

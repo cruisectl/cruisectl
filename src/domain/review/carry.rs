@@ -9,7 +9,7 @@ use crate::domain::Sha;
 /// What the reviewer says about an earlier finding.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub(super) enum Now {
+pub(in crate::domain) enum Now {
     Gone,
     /// The reviewer can't tell, or says nothing about it.
     #[default]
@@ -18,10 +18,18 @@ pub(super) enum Now {
 }
 
 #[derive(Clone, Default)]
-pub(super) struct Word {
+pub(in crate::domain) struct Word {
     pub now: Now,
     pub line: Option<serde_json::Number>,
     pub more: Option<Said>,
+}
+
+impl Word {
+    /// About something that isn't in a file.
+    pub fn without_line(now: Now, more: Option<Said>) -> Self {
+        let line = None;
+        Self { now, line, more }
+    }
 }
 
 impl FindingState {
@@ -83,4 +91,14 @@ pub(super) fn carry_over(
         });
     }
     (known, new)
+}
+
+/// The same for findings that aren't in a file, such as those of a trial.
+pub(in crate::domain) fn seen_again(
+    earlier: &[AiFinding],
+    words: Vec<Word>,
+    new: Vec<AiFinding>,
+    commit: &Sha,
+) -> (Vec<AiFinding>, Vec<AiFinding>) {
+    carry_over(earlier, words, new, commit, &mut Files::of(&[]))
 }

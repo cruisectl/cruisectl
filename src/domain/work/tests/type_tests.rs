@@ -166,6 +166,10 @@ fn questions_are_kept() {
         })),
         Hold::Needs(Need::NotChecked("no answer".into())),
         Hold::Needs(Need::ChecksOpen(Agreed::of(&["Visa works".into()]))),
+        Hold::Needs(Need::ChecksNotSettled {
+            step: Step::Reply,
+            why: "no answer".into(),
+        }),
         Hold::Needs(Need::ChecksUnread),
         Hold::Needs(Need::MergesUsed),
         Hold::Needs(Need::Disputed(vec![Open::Finding(FindingId("f".into()))])),
@@ -228,6 +232,7 @@ fn steps_and_waits_are_kept() {
         is_stopped: false,
         is_counted: true,
         is_gone: false,
+        is_lost: false,
         why: None,
     };
     assert_kept(vec![record]);

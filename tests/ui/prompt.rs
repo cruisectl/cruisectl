@@ -62,15 +62,19 @@ fn matching_commands_are_shown_while_typing() {
 
 #[test]
 fn an_empty_prompt_lists_every_command_in_full() {
+    let mut all = command::complete("");
+    // ":q" is enough to find one, and "?" is always at the top for the other.
+    // And Vim users don't look for theirs.
+    let hidden = ["help", "qa", "vs", "vsplit", "sp"];
+    all.retain(|name| !hidden.contains(name));
+    // Room for all of them with some space between, however many there are.
+    let columns: usize = all.iter().map(|name| name.len() + 4).sum();
     let mut ui = Ui::demo();
-    ui.size = (210, 24);
+    ui.size = (u16::try_from(columns).expect("a width"), 24);
     ui.keys(":");
 
     let line = bottom(&ui);
     let shown: Vec<_> = line.split_whitespace().skip(1).collect();
-    let mut all = command::complete("");
-    // ":q" is enough to find one, and "?" is always at the top for the other.
-    all.retain(|name| !["help", "quit"].contains(name));
     assert_eq!(shown, all);
 }
 
@@ -119,7 +123,7 @@ fn an_unknown_command_is_explained() {
     let mut ui = Ui::demo();
     ui.command(":foo");
 
-    assert_eq!(bottom(&ui), "Unknown command \"foo\". Press ? for help.");
+    assert_eq!(bottom(&ui), "Unknown command \"foo\". :help lists all.");
 }
 
 #[test]
@@ -149,7 +153,7 @@ fn a_click_on_an_unknown_command_opens_the_help() {
     let mut ui = Ui::demo();
     let mut keyed = Ui::demo();
     ui.command(":foo");
-    ui.click("Press ? for help");
+    ui.click(":help lists all");
     keyed.keys("?");
 
     assert_eq!(ui.text(), keyed.text());

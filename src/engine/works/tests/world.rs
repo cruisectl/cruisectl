@@ -83,6 +83,10 @@ pub struct Plan {
     pub company_stops: Option<Program>,
     /// The first files that are pushed have a failed check.
     pub needs_fix: bool,
+    /// Our own tests end because of that.
+    pub tests_out_of_memory: Option<OutOfMemory>,
+    /// Something that an agent started ended because of that.
+    pub agents_out_of_memory: Option<OutOfMemory>,
     /// A run is cancelled at its first attempt.
     pub is_cancelled: bool,
     /// The main branch has something that conflicts.
@@ -126,6 +130,10 @@ pub struct Plan {
     pub bad_requests: Vec<PortError>,
     /// Our own code panics before a commit of this work, and when it reads its facts.
     pub mistake: Option<WorkId>,
+    /// One more test that passes.
+    pub test_name: Option<String>,
+    /// How the tests are started, if not as usual.
+    pub test_command: Option<String>,
     /// Our own code panics when it reads what an agent of this work said.
     pub misreads: Option<WorkId>,
     /// Our own code panics when it is asked for the program of an agent.
@@ -156,6 +164,8 @@ pub struct Plan {
     pub facts_take: Option<Duration>,
     /// How long each push takes, if not a moment.
     pub push_takes: Option<Duration>,
+    /// How long our tests run, if not a moment.
+    pub test_run_takes: Option<Duration>,
     /// How long it takes to look for tests in a commit, if not a moment.
     pub tests_take: Option<Duration>,
     /// The next look for a deed gets this answer.
@@ -223,6 +233,10 @@ pub struct Plan {
     /// What was said about the pull request.
     pub talk: Option<Talk>,
     pub people: Box<People>,
+    /// What people have done since it was clean, for works whose facts are made up too.
+    pub corrected: Corrected,
+    /// The commits that GitHub lists. `None` if it doesn't.
+    pub commits: Option<PrCommits>,
     /// Nobody can read or save what was said here about comments.
     pub hides_answers: bool,
     /// Why runs failed, by their ID. Nobody may read the others.
@@ -318,6 +332,8 @@ pub struct Truth {
     /// How often somebody asked which commit came first.
     pub history_looks: usize,
     pub most_looks: usize,
+    /// How often somebody asked for the commits of a pull request.
+    pub commit_looks: usize,
 }
 
 pub struct World {

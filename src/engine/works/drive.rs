@@ -14,15 +14,15 @@ use tokio::time::timeout;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
-use super::agreed::{AboutChecks, answered, settled};
+use super::agreed::{AboutChecks, answered, instead_of_going_on, settled, with_check};
 use super::carry_out::{Task, TextNow, carry_out};
 use super::entries::{
     accepted, agreed, learned, lines, with_login, with_secrets, with_text, with_word,
     without_request,
 };
 use super::look_up::look_up;
-use super::outside::Page;
-use super::record::Change;
+use super::outside::{Book, Page};
+use super::record::{Change, with_clean_point};
 use super::shelf::Hub;
 use crate::domain::Fingerprint;
 use crate::domain::noticed::StepNoticed;
@@ -121,7 +121,7 @@ struct Running {
     end: Pin<Box<dyn Future<Output = Outcome> + Send>>,
 }
 
-enum News {
+pub(super) enum News {
     /// The engine has just started.
     Restart,
     Outcome(Box<Outcome>),
@@ -273,7 +273,7 @@ impl Driver {
             News::Mail(mail) => (Some(&mail.event), None),
             News::Outcome(outcome) => (Some(&outcome.event), Some(&**outcome)),
         };
-        let (settled, list) = about_checks(&self.hub, &before.work, outcome)
+        let (settled, list) = about_checks(&self.hub, before, event, outcome)
             .await?
             .unzip();
         let event = settled.as_ref().or(event);
@@ -291,6 +291,7 @@ impl Driver {
         let beside = with_secrets(beside, outcome, &work);
         let beside = without_request(beside, &before.work, event, &work);
         let beside = with_login(beside, &before.work, event);
+        let beside = with_clean_point(beside, self.record.as_ref(), &work, now);
         let mut beside = with_word(beside, &before.work, event, &work, now);
         let mut price = self.price;
         if let Some(Order::Do(record)) = &order {
@@ -304,22 +305,11 @@ impl Driver {
                 price = prepare(&self.hub, &mut beside, record, work.spent).await;
             }
         }
-        let mut notes = match news {
-            News::Outcome(outcome) => outcome.notes.clone(),
-            News::Mail(mail) => match &mail.said {
-                // Nobody will read it any more.
-                Said::Decision(_) if before.work.phase.is_over() => Vec::new(),
-                Said::Decision(note) => vec![(NoteKind::Finding, note.clone())],
-                _ => agreed(&before.work, mail, now).map_or_else(Vec::new, |yes| {
-                    let (checks, agreed) = yes;
-                    beside.agree(&checks, &agreed);
-                    accepted(&checks, &agreed)
-                }),
-            },
-            News::Restart => Vec::new(),
-        };
-        let answered = answered(&*self.hub.outside.book, &before.work, event, &work).await?;
-        let lists = list.flatten().into_iter().chain(answered);
+        let mut notes = notes_of(news, &before.work, &mut beside, now);
+        let book = &*self.hub.outside.book;
+        let answered = answered(book, &before.work, event, &work).await?;
+        let set = with_check(book, &before.work, event).await?;
+        let lists = list.flatten().into_iter().chain(answered).chain(set);
         notes.extend(lists.map(|list| (NoteKind::Proof, list)));
         let saved = SavedWork { work, beside };
         let lines = lines(&before.work, event, &saved.work, now);
@@ -343,9 +333,16 @@ impl Driver {
             };
             self.hub.outside.book.save(page).await?;
             self.saved = saved;
+        } else {
+            save_corrected(
+                &*self.hub.outside.book,
+                self.record.as_ref(),
+                record.as_ref(),
+            )
+            .await?;
         }
-        // A new record alone waits for the next change. To save it now would also replace what
-        // can't be read of the work, and the user hasn't said yet that this is fine.
+        // The rest of a new record waits for the next change. To save it now would also replace
+        // what can't be read of the work, and the user hasn't said yet that this is fine.
         self.record = record;
         self.price = price;
         told_of_lost(&self.hub, news, &self.saved.work.place()).await;
@@ -530,21 +527,26 @@ async fn told_of_lost(hub: &Hub, news: &News, place: &WorkPlace) {
     }
 }
 
-/// The end of a step that is about the checks for the criteria, and their list. The user can
+/// The end of a step that is about the checks for the criteria, and their list, or what a yes of
+/// the user means for them. The user can
 /// have decided something since the agent was asked, so call it only when the end is saved:
 /// nothing else can come in between then.
 async fn about_checks(
     hub: &Hub,
-    work: &Work,
+    saved: &SavedWork,
+    event: Option<&Event>,
     outcome: Option<&Outcome>,
 ) -> Result<Option<(Event, Option<Note>)>, StoreError> {
-    match outcome {
-        Some(Outcome {
-            event,
-            about_checks,
-            ..
-        }) => settled(&*hub.outside.book, work, event, about_checks.as_ref()).await,
-        None => Ok(None),
+    let book = &*hub.outside.book;
+    match (event, outcome) {
+        (Some(event), Some(outcome)) => {
+            settled(book, saved, event, outcome.about_checks.as_ref()).await
+        }
+        (Some(Event::User(Wish::Go)), None) => {
+            let instead = instead_of_going_on(book, &saved.work).await?;
+            Ok(instead.map(|event| (event, None)))
+        }
+        _ => Ok(None),
     }
 }
 
@@ -587,6 +589,42 @@ fn answer(mail: Mail, result: Result<(), String>) {
 
 pub(super) fn trouble(error: &StoreError) -> String {
     format!("This could not be saved, so nothing more is done for now. {error}")
+}
+
+/// What to keep of the news. The checks that the user accepts with it are agreed on from now on.
+fn notes_of(
+    news: &News,
+    before: &Work,
+    beside: &mut Beside,
+    now: Timestamp,
+) -> Vec<(NoteKind, Note)> {
+    match news {
+        News::Outcome(outcome) => outcome.notes.clone(),
+        News::Mail(mail) => match &mail.said {
+            // Nobody will read it any more.
+            Said::Decision(_) if before.phase.is_over() => Vec::new(),
+            Said::Decision(note) => vec![(NoteKind::Finding, note.clone())],
+            _ => agreed(before, mail, now).map_or_else(Vec::new, |(checks, agreed)| {
+                beside.agree(&checks, &agreed);
+                accepted(&checks, &agreed)
+            }),
+        },
+        News::Restart => Vec::new(),
+    }
+}
+
+/// What people have corrected can be gone at the next look, and the engine can end before that.
+async fn save_corrected(
+    book: &dyn Book,
+    known: Option<&WorkRecord>,
+    new: Option<&WorkRecord>,
+) -> Result<(), StoreError> {
+    match (known, new) {
+        (Some(known), Some(new)) if known.corrected != new.corrected => {
+            book.save_corrected(new.work, new.corrected).await
+        }
+        _ => Ok(()),
+    }
 }
 
 fn stopped(record: StepRecord) -> StepRecord {

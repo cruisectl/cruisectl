@@ -221,6 +221,9 @@ impl App {
         let details = self.way.stories_mut().chain(&mut self.detail).chain(others);
         details.for_each(Detail::forget_questions);
         self.looks.forget_question();
+        if let Some(top) = &mut self.on_top {
+            top.looks_mut().forget_question();
+        }
         if let Some(snapshot) = &mut self.snapshot {
             snapshot.pending.clear();
             snapshot.putting_back.clear();
@@ -297,13 +300,13 @@ impl App {
 
     /// `first` is what to press before the key.
     pub(super) fn late(&self, first: &str) -> String {
-        let key = self.restart_key();
+        let key = self.way_to_restart();
         format!("The engine wasn't ready in time. Press {first}{key} to try again.")
     }
 
     pub(super) fn other_version(&self) -> String {
-        let key = self.restart_key();
-        format!("The engine is another version. Restart it with {key}, or quit with :q.")
+        let key = self.way_to_restart();
+        format!("The engine is another version. Restart it with {key}, or quit with :qa.")
     }
 
     /// What becomes of agents that work by themselves. `running` is what the user reads

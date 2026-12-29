@@ -11,7 +11,7 @@ use crate::ui::hits::Target;
 
 pub(super) const AT_WORK: &str =
     "Several stories are being checked already. :ready stop ends that.";
-const NO_SPRINT: &str = "Go to a story of the sprint first, or select stories with v and type \
+const NO_SPRINT: &str = "Go to a story of the sprint first, or select stories with {select} and type \
                          :ready.";
 
 /// For the menu that a right click opens.
@@ -29,7 +29,7 @@ impl App {
     /// The sprint of the story under the cursor, or else the only one that is active.
     pub(super) fn check_sprint(&mut self) -> Vec<Effect> {
         let Some(id) = self.sprint_here().map(|sprint| sprint.id) else {
-            self.messages.inform(NO_SPRINT);
+            self.inform_with_keys(NO_SPRINT);
             return Vec::new();
         };
         self.check_unless_busy(ManyStories::Sprint(id))
