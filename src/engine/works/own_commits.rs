@@ -252,6 +252,16 @@ mod tests {
             let found = own_commits(&[&cut[..], &looked].concat());
             assert_eq!(found, commits(&[], &[]), "end {nth}");
 
+            // The same, although the step in between says nothing about the files.
+            let silent = [
+                began(Step::Commit, Some("new")),
+                ended_as(StepResult::NotDone),
+                began(Step::Commit, Some("newer")),
+                commit("one"),
+            ];
+            let found = own_commits(&[&cut[..], &silent].concat());
+            assert_eq!(found, commits(&[], &[]), "end {nth}");
+
             // What the user changes later is surely theirs.
             let later = [
                 began(Step::Test, Some("new")),
@@ -262,6 +272,19 @@ mod tests {
             let found = own_commits(&[&cut[..], &later].concat());
             assert_eq!(found, commits(&[], &[]), "end {nth}");
         }
+    }
+
+    #[test]
+    fn a_change_of_the_user_stays_theirs_after_a_step_that_was_cut_short() {
+        let lines = [
+            tested("old"),
+            began(Step::Test, Some("theirs")),
+            ended_as(StepResult::NotDone),
+            began(Step::Commit, Some("with more")),
+            commit("one"),
+        ];
+
+        assert_eq!(own_commits(&lines), commits(&[], &[]));
     }
 
     /// A step that only reads has written nothing.
