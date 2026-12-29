@@ -9,8 +9,9 @@ use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::text::{Line, Span, Text};
 
 use crate::domain::{
-    BoardKind, Cleanliness, Content, Deed, Effort, Errand, Link, Pr, PrId, Review, Sha, Snapshot,
-    StoryKey, StoryService, Subject, ToReview, ToTeam, in_quotes, is_copilot,
+    BoardKind, Cleanliness, Content, Deed, Effort, Errand, Link, Pr, PrId, Review, ReviewTrip, Sha,
+    Snapshot, StoryKey, StoryService, Subject, ToReview, ToTeam, by_itself, in_quotes, is_copilot,
+    is_done, left_alone,
 };
 use crate::ui::app::hints::Hint;
 use crate::ui::forms::fields::{Fields, SEND};
@@ -75,6 +76,7 @@ impl Its {
         }
         if s.stories.iter().all(|story| story.key != *key) {
             let why = format!("The board doesn't show {key}, so the story stays where it is.");
+            let why = why + by_itself(key, s);
             return Self::Nothing(Some(why));
         }
         Self::Asked(key.clone())
@@ -213,7 +215,8 @@ impl TeamForm {
         match &self.story {
             _ if !self.moves_story() => Ok(None),
             Its::Asked(_) => Err(self.service.says(WAIT)),
-            Its::Nothing(_) | Its::Known(ToReview::There { .. }) => Ok(None),
+            Its::Nothing(_)
+            | Its::Known(ToReview::There { .. } | ToReview::OnlyOpenOrClosed(_)) => Ok(None),
             Its::Known(to) => Ok(Some(to.clone())),
         }
     }
@@ -244,16 +247,41 @@ impl TeamForm {
     fn about_story(&self, s: &Snapshot) -> Option<String> {
         match &self.story {
             Its::Nothing(why) => why.clone(),
-            its if !self.moves_story() => Some(format!("{} stays where it is.", its.key()?)),
+            its if !self.moves_story() => left_alone(&[its.key()?], s),
             Its::Asked(key) => Some(format!(
                 "{} is asked where {key} goes.",
                 self.service.name()
             )),
             Its::Known(to) => {
-                let others = to.trip().and_then(|trip| self.other_drafts(&trip.key, s));
-                Some(to.text(s) + &others.unwrap_or_default())
+                let Some(trip) = to.trip() else {
+                    return Some(to.text(s));
+                };
+                let others = [self.other_issues(trip, s), self.other_drafts(&trip.key, s)];
+                let others = others.into_iter().flatten();
+                Some(others.fold(to.text(s), |text, other| format!("{text} {other}")))
             }
         }
+    }
+
+    /// A pull request often closes several issues, and only the first one goes along.
+    fn other_issues(&self, trip: &ReviewTrip, s: &Snapshot) -> Option<String> {
+        if self.service != StoryService::GitHub {
+            return None;
+        }
+        let pr = s.prs.iter().find(|pr| pr.id == self.pr)?;
+        let has_to_go = |key: &&StoryKey| {
+            let story = s.stories.iter().find(|story| story.key == **key);
+            story.is_some_and(|it| it.status.id != trip.to.id && !is_done(s, it))
+        };
+        let others: Vec<_> = pr.also.iter().filter(has_to_go).collect();
+        let text = left_alone(&others, s)?;
+        let (they, them) = match others[..] {
+            [_] => ("it", "it"),
+            _ => ("they", "them"),
+        };
+        Some(format!(
+            "{text} If {they} should go too, move {them} on the board."
+        ))
     }
 
     /// The team would look for all of the story.
@@ -263,7 +291,7 @@ impl TeamForm {
         let mut others = others.filter(|pr| pr.story.as_ref() == Some(key));
         let other = others.next()?;
         Some(format!(
-            " Another of its pull requests is still a draft: {}.",
+            "Another of its pull requests is still a draft: {}.",
             other.id
         ))
     }

@@ -12,12 +12,17 @@ use super::text::{REPORT, service_of};
 use crate::blocking::within;
 use crate::domain::review_column::{ReviewFacts, ReviewMove, review_move};
 use crate::domain::{ReviewTrip, Status, StoryKey, ToReview};
-use crate::ports::{PortError, StoryWays};
+use crate::ports::{PortError, StoryWays, Stuck};
 
 /// How long the settings may take.
 const LIMIT: Duration = Duration::from_secs(3);
 const NOT_SHOWN: &str =
     "The board doesn't show the story, so it stays where it is. Move it in Jira.";
+
+/// The board can be that of a Project while GitHub has only the issue itself, or the other way
+/// round. Then a move would change something that the user doesn't see.
+const OTHER_BOARD: &str = "The columns of your board come from somewhere else by now, so the \
+                           story stays where it is. Sync to see them.";
 
 impl Engine {
     /// Reads all of it anew each time: somebody can have moved the story, and the user can
@@ -45,10 +50,18 @@ impl Engine {
         if *self.logins().borrow() != login {
             return Err(LOGIN_CHANGED.into());
         }
-        if state.board.stories.iter().all(|story| story.key != key) {
+        let mut shown = state.board.stories.iter();
+        let Some(shown) = shown.find(|story| story.key == key) else {
             let service = service_of(slice::from_ref(&key));
             let why = service.says(NOT_SHOWN);
             return Ok(ToReview::Stays { key, why });
+        };
+        if shown.status.id.is_on_project() != ways.now.id.is_on_project() {
+            let why = OTHER_BOARD.into();
+            return Ok(ToReview::Stays { key, why });
+        }
+        if ways.stuck == Some(Stuck::NoStatuses) {
+            return Ok(ToReview::OnlyOpenOrClosed(key));
         }
         let columns = &state.board.columns;
         let facts = ReviewFacts {
@@ -58,19 +71,23 @@ impl Engine {
             now: &ways.now,
             ways: ways.ways.as_deref(),
         };
-        Ok(match review_move(&facts) {
-            ReviewMove::Go { to, column } => ToReview::Goes(Box::new(ReviewTrip {
+        Ok(match (review_move(&facts), &ways.stuck) {
+            (ReviewMove::Go { .. }, Some(Stuck::NotAllowed(why))) => {
+                let why = why.clone();
+                ToReview::Stays { key, why }
+            }
+            (ReviewMove::Go { to, column }, _) => ToReview::Goes(Box::new(ReviewTrip {
                 key,
                 account,
                 from: named(&ways),
                 to,
                 column,
             })),
-            ReviewMove::There => ToReview::There {
+            (ReviewMove::There, _) => ToReview::There {
                 key,
                 status: named(&ways).name,
             },
-            ReviewMove::Stay(why) => ToReview::Stays {
+            (ReviewMove::Stay(why), _) => ToReview::Stays {
                 key,
                 why: why.to_string(),
             },

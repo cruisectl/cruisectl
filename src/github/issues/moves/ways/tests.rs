@@ -8,7 +8,7 @@ use crate::github::fake::Reply;
 use crate::github::issues::moves::tests::{Shop, World};
 use crate::github::issues::one::NO_KEY;
 use crate::github::issues::tests::questions;
-use crate::ports::{Jira, PortError, StoryWays};
+use crate::ports::{Jira, PortError, StoryWays, Stuck};
 
 impl World {
     async fn ways(&self) -> Result<StoryWays, PortError> {
@@ -39,6 +39,7 @@ fn from(now: Status, all: &[(&str, &str)]) -> StoryWays {
         now,
         statuses: Some(all.clone()),
         ways: Some(all),
+        stuck: None,
     }
 }
 
@@ -82,7 +83,10 @@ async fn without_statuses_an_issue_is_open_or_closed() {
             ..Shop::default()
         })
         .await;
-        let expected = from(status("open", "Open"), &all);
+        let expected = StoryWays {
+            stuck: Some(Stuck::NoStatuses),
+            ..from(status("open", "Open"), &all)
+        };
         assert_eq!(world.ways().await, Ok(expected));
     }
 
@@ -93,7 +97,10 @@ async fn without_statuses_an_issue_is_open_or_closed() {
     })
     .await;
     let all = [("no-status", "No status"), ("closed", "Closed")];
-    let expected = from(status("no-status", "No status"), &all);
+    let expected = StoryWays {
+        stuck: Some(Stuck::NoStatuses),
+        ..from(status("no-status", "No status"), &all)
+    };
     assert_eq!(world.ways().await, Ok(expected));
 }
 
@@ -130,6 +137,7 @@ async fn a_status_that_is_missing_leaves_the_others_open() {
         now: status("no-status", "No status"),
         statuses: None,
         ways: None,
+        stuck: None,
     };
     assert_eq!(world.ways().await, Ok(expected));
 }
@@ -140,8 +148,12 @@ async fn a_project_that_can_not_be_read_gives_no_ways() {
         "message": "Could not resolve to a ProjectV2 with the number 7."}]);
     let body = json!({"data": {"repositoryOwner": {"projectV2": null}}, "errors": not_found});
     for (reply, expected) in [
-        (Reply::json(200, &body), "shop/7 can't be read"),
-        (Reply::text(502, ""), "502"),
+        (
+            Reply::json(200, &body),
+            "The Project shop/7 can't be read: Not found, or your login may not see it. Sync to \
+             see what the board can show now.",
+        ),
+        (Reply::text(502, ""), "GitHub has a problem (error 502)."),
     ] {
         let shop = Shop {
             broken_project: Some(reply),
@@ -149,10 +161,11 @@ async fn a_project_that_can_not_be_read_gives_no_ways() {
         };
         let world = World::on_project(None, shop).await;
         let why = world.no_ways().await;
-        assert!(why.contains(expected), "{why}");
+        assert_eq!(why, expected);
     }
 }
 
+/// Nothing was to be moved yet, so the form doesn't say that something wasn't.
 #[tokio::test(start_paused = true)]
 async fn an_issue_that_is_somewhere_else_has_no_ways() {
     let world = World::new(Shop {
@@ -161,12 +174,19 @@ async fn an_issue_that_is_somewhere_else_has_no_ways() {
     })
     .await;
     let why = world.no_ways().await;
-    assert!(why.contains("is shop/web#12 now"), "{why}");
+    assert_eq!(why, "shop/pay#12 is shop/web#12 now. Sync to see it.");
 
     let world = World::on_project(None, Shop::default()).await;
     world.shop.lock().expect("lock").projects = vec![Some("PVT_1")];
     let why = world.no_ways().await;
-    assert!(why.contains("isn't in the Project any more"), "{why}");
+    let gone = "shop/pay#12 isn't in the Project any more. Sync to see that.";
+    assert_eq!(why, gone);
+
+    // Another one of its Projects may be this one.
+    world.shop.lock().expect("lock").projects = vec![None];
+    let why = world.no_ways().await;
+    let not_said = "GitHub didn't say where this issue is now. Try again.";
+    assert_eq!(why, not_said);
 }
 
 #[tokio::test(start_paused = true)]
@@ -191,7 +211,8 @@ async fn what_github_did_not_give_is_not_guessed() {
 async fn an_issue_that_is_not_there_has_no_ways() {
     let world = World::new(Shop::default()).await;
     let error = world.ways_of("shop/pay#13").await;
-    assert_eq!(error, Err(crate::github::error::Failed::NotFound.into()));
+    let why = "shop/pay#13: not found, or your login may not see it.";
+    assert_eq!(error, Err(PortError::Refused(why.into())));
 
     let asked = questions(&world.fake).len();
     let error = world.ways_of("PAY-12").await;
@@ -210,4 +231,48 @@ async fn a_slow_answer_about_the_ways_ends_in_time() {
     let start = Instant::now();
     world.no_ways().await;
     assert!(start.elapsed() < Duration::from_secs(20));
+}
+
+/// Whoever may only read would send the pull request, and then the move would fail.
+#[tokio::test(start_paused = true)]
+async fn a_login_that_may_not_move_the_issue_learns_it_before() {
+    let end = "so cruisectl leaves shop/pay#12 where it is. Somebody who may has to move it.";
+    let locked = |[project, status]: [Option<bool>; 2]| Shop {
+        may_change: [project, status],
+        ..Shop::default()
+    };
+    let stuck = |ways: Result<StoryWays, PortError>| ways.expect("ways").stuck;
+    let says = |what: &str| {
+        let why = format!("Your login may not change {what}, {end}");
+        Some(Stuck::NotAllowed(why))
+    };
+
+    let world = World::new(locked([None, Some(false)])).await;
+    assert_eq!(stuck(world.ways().await), says("the status of this issue"));
+    let world = World::on_project(None, locked([Some(false), None])).await;
+    assert_eq!(stuck(world.ways().await), says("the Project shop/7"));
+
+    // Each right is only about its own kind of board.
+    let world = World::new(locked([Some(false), Some(true)])).await;
+    assert_eq!(stuck(world.ways().await), None);
+    let world = World::on_project(None, locked([Some(true), Some(false)])).await;
+    assert_eq!(stuck(world.ways().await), None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn if_github_says_nothing_about_the_right_the_issue_can_go() {
+    for lacks_right in [false, true] {
+        let shop = || Shop {
+            may_change: [None; 2],
+            lacks_right,
+            ..Shop::default()
+        };
+        let world = World::new(shop()).await;
+        let expected = from(status("no-status", "No status"), &OF_REPO);
+        assert_eq!(world.ways().await, Ok(expected), "{lacks_right}");
+
+        let world = World::on_project(None, shop()).await;
+        let expected = from(status("project:no-status", "No status"), &OF_PROJECT);
+        assert_eq!(world.ways().await, Ok(expected), "{lacks_right}");
+    }
 }

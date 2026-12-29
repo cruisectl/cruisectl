@@ -5,7 +5,7 @@ use crossterm::event::KeyCode;
 use cruisectl::domain::report::ReportOf;
 use cruisectl::domain::{
     Action, BoardId, BoardKind, Content, IssueParts, ItemRef, JiraAccount, Person, Pr, ReviewTrip,
-    Snapshot, StatusId, StoryKey, StoryService, Subject, ToReview, no_connection,
+    Snapshot, StatusId, StoryKey, StoryService, Subject, ToReview, is_done, no_connection,
 };
 use cruisectl::protocol::{ActionOutcome, ToEngine, ToUi};
 use cruisectl::ui::app::Effect;
@@ -421,6 +421,151 @@ fn an_issue_goes_to_the_team_with_its_pull_request() {
         &format!("{key} moves from \"In progress\" to \"In review\"."),
     );
     says(&ui, "Move to review");
+}
+
+/// The form for the draft of an issue, after GitHub has said where the issue goes. The pull
+/// request also closes these.
+fn to_the_team(mut data: Snapshot, also: &[StoryKey], say: impl Fn(ReviewTrip) -> ToReview) -> Ui {
+    let draft = draft_of_issue(&data);
+    let (number, key) = (draft.id.number, draft.story.clone().expect("an issue"));
+    for pr in &mut data.prs {
+        if pr.id.number == number {
+            pr.also = also.to_vec();
+        }
+    }
+    let trip = ReviewTrip {
+        key,
+        account: data.account.clone(),
+        from: status("In progress"),
+        to: status("In review"),
+        column: Some("In review".into()),
+    };
+    let mut ui = detail(data, pr(number));
+    ui.size = (160, 45);
+    ui.keys("p");
+    let (ask, at) = ui.looks_for(now()).expect("a question");
+    let answer = Ok(Box::new(Content::ToReview(say(trip))));
+    ui.app.on_message(ToUi::Look { ask, at, answer });
+    ui
+}
+
+/// The same board, but with the columns of a Project.
+fn with_columns_of_project(mut data: Snapshot) -> Snapshot {
+    for column in &mut data.columns {
+        for id in &mut column.statuses {
+            *id = id.on_project();
+        }
+    }
+    for story in &mut data.stories {
+        story.status.id = story.status.id.on_project();
+    }
+    data
+}
+
+/// Issues other than that of the draft, which aren't done.
+fn others(data: &Snapshot) -> Vec<StoryKey> {
+    let own = draft_of_issue(data).story.clone();
+    let others = data.stories.iter().filter(|story| !is_done(data, story));
+    let others = others.map(|story| story.key.clone());
+    others.filter(|key| Some(key) != own.as_ref()).collect()
+}
+
+fn goes(trip: ReviewTrip) -> ToReview {
+    ToReview::Goes(Box::new(trip))
+}
+
+/// Only the first one goes to the review.
+#[test]
+fn the_form_names_the_other_issues_of_the_pull_request() {
+    let data = with_columns_of_project(on_github(snapshot()));
+    let others = others(&data);
+    let (one, two) = (&others[0], &others[1]);
+    let done = data.stories.iter().find(|story| is_done(&data, story));
+    let done = done.expect("one that is done").key.clone();
+    let hidden = StoryKey("shop/pay#99999".into());
+
+    let ui = to_the_team(data.clone(), &[one.clone()], goes);
+    let left = "stays where it is. If it should go too, move it on the board.";
+    says(&ui, &format!("{one} {left}"));
+
+    let ui = to_the_team(data.clone(), &[one.clone(), two.clone()], goes);
+    let left = "stay where they are. If they should go too, move them on the board.";
+    says(&ui, &format!("{one} and {two} {left}"));
+
+    let ui = to_the_team(data.clone(), &[done, hidden], goes);
+    assert!(!ui.shows("where they are"), "{}", ui.text());
+    assert!(!ui.shows("where it is"), "{}", ui.text());
+
+    let there = |trip: ReviewTrip| ToReview::There {
+        key: trip.key,
+        status: "In review".into(),
+    };
+    let ui = to_the_team(data, &[one.clone()], there);
+    assert!(!ui.shows("where it is"), "{}", ui.text());
+}
+
+/// One that waits for its review already needs no move.
+#[test]
+fn an_issue_that_is_there_already_is_not_named() {
+    let data = with_columns_of_project(on_github(snapshot()));
+    let one = others(&data)[0].clone();
+    let mut stories = data.stories.iter();
+    let there = stories.find(|story| story.key == one).expect("an issue");
+    let there = there.status.clone();
+    let ui = to_the_team(data, &[one], |trip| {
+        goes(ReviewTrip {
+            to: there.clone(),
+            ..trip
+        })
+    });
+    assert!(!ui.shows("where it is"), "{}", ui.text());
+}
+
+/// GitHub moves a linked issue once its draft is ready, but not on a Project with a field of
+/// its own.
+#[test]
+fn no_word_promises_what_github_may_change() {
+    let data = on_github(snapshot());
+    let key = draft_of_issue(&data).story.clone().expect("an issue");
+    let stays = |trip: ReviewTrip| ToReview::Stays {
+        key: trip.key,
+        why: "Nobody knows where it goes.".into(),
+    };
+    let may = "GitHub may move it by itself.";
+    let still = "Nobody knows where it goes. GitHub may still move it by itself.";
+
+    let mut ui = to_the_team(data.clone(), &[], goes);
+    ui.click("Leave it");
+    says(&ui, &format!("cruisectl leaves {key} where it is. {may}"));
+    says(&to_the_team(data.clone(), &[], stays), still);
+    let two = others(&data)[..2].to_vec();
+    let ui = to_the_team(data.clone(), &two, goes);
+    says(&ui, "GitHub may move them by itself.");
+    let mut unseen = data.clone();
+    unseen.stories.retain(|story| story.key != key);
+    let number = draft_of_issue(&unseen).id.number;
+    let mut ui = detail(unseen, pr(number));
+    ui.keys("p");
+    says(&ui, "GitHub may still move it by itself.");
+
+    let data = with_columns_of_project(data);
+    let mut ui = to_the_team(data.clone(), &[], goes);
+    ui.click("Leave it");
+    says(&ui, &format!("{key} stays where it is."));
+    assert!(!ui.shows("by itself"), "{}", ui.text());
+    let ui = to_the_team(data, &[], stays);
+    assert!(!ui.shows("by itself"), "{}", ui.text());
+}
+
+/// Other issues of the board can have statuses, so only GitHub's answer tells it.
+#[test]
+fn an_issue_that_can_only_be_open_or_closed_stays_without_a_question() {
+    let data = on_github(snapshot());
+    let ui = to_the_team(data, &[], |trip| ToReview::OnlyOpenOrClosed(trip.key));
+    says(&ui, "so it stays as it is.");
+    assert!(!ui.shows("Move to review"), "{}", ui.text());
+    assert!(!ui.shows("by itself"), "{}", ui.text());
+    assert!(!ui.shows("review_column"), "{}", ui.text());
 }
 
 /// An issue that is only open or closed can't wait for a review.

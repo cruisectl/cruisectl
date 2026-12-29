@@ -213,6 +213,7 @@ impl Jira for Demo {
             now,
             statuses: Some(statuses),
             ways: Some(ways),
+            stuck: None,
         })
     }
 

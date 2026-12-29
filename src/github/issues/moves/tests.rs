@@ -46,6 +46,11 @@ pub(super) struct Shop {
     pub(super) is_silent: bool,
     /// The answer to the look after a change.
     pub(super) broken_look: Option<Reply>,
+    /// Whether the login may change the Project, and the status of the issue. `None` if
+    /// GitHub doesn't say it.
+    pub(super) may_change: [Option<bool>; 2],
+    /// Whether GitHub has no field for the right to set a status.
+    pub(super) lacks_right: bool,
 }
 
 impl Default for Shop {
@@ -71,6 +76,8 @@ impl Default for Shop {
             opens_at: None,
             is_silent: false,
             broken_look: None,
+            may_change: [Some(true); 2],
+            lacks_right: false,
         }
     }
 }
@@ -101,7 +108,9 @@ impl Shop {
         ]);
         let field = |name| json!({"id": "F_status", "name": name, "dataType": "SINGLE_SELECT", "options": options});
         let fields: Vec<_> = self.field.map(field).into_iter().collect();
-        let project = json!({"id": "PVT_7", "fields": {"nodes": fields}});
+        let project = json!({
+            "id": "PVT_7", "viewerCanUpdate": self.may_change[0], "fields": {"nodes": fields},
+        });
         let statuses = self.statuses.as_ref().map(|all| json!({"nodes": all}));
         let owner = json!({"planningStatuses": statuses, "projectV2": project});
         Reply::graph(&json!({"repositoryOwner": owner}), &[])
@@ -218,10 +227,17 @@ impl Shop {
 }
 
 /// There is no other issue.
-fn which(asked: &Value) -> Reply {
+fn which(shop: &Shop, asked: &Value, question: &str) -> Reply {
+    if question.contains("viewerCanSetStatus") && (shop.is_old || shop.lacks_right) {
+        let message = "Field 'viewerCanSetStatus' doesn't exist on type 'Issue'";
+        return Reply::json(200, &json!({"errors": [{"message": message}]}));
+    }
     let issue = |issue: Value| json!({"repository": {"issue": issue}});
     if *asked == json!({"owner": "shop", "name": "pay", "number": 12}) {
-        return Reply::graph(&issue(json!({"id": "I_12"})), &[]);
+        return Reply::graph(
+            &issue(json!({"id": "I_12", "viewerCanSetStatus": shop.may_change[1]})),
+            &[],
+        );
     }
     Reply::graph(&issue(Value::Null), &[("NOT_FOUND", "repository.issue")])
 }
@@ -268,9 +284,12 @@ impl World {
     pub(super) async fn with(shop: Shop, project: Option<&str>) -> Self {
         let shop = Arc::new(Mutex::new(shop));
         let all = (shop.clone(), shop.clone(), shop.clone());
+        let asked_for = shop.clone();
         let mut data = Data::default()
             .person("ghp_made-up-by-alex", 101, "alex")
-            .answers("WhichIssue", which)
+            .answers_text("WhichIssue", move |asked, question| {
+                which(&asked_for.lock().expect("lock"), asked, question)
+            })
             .answers("ProjectFields", move |_| {
                 all.0.lock().expect("lock").fields()
             })

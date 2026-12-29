@@ -148,7 +148,7 @@ pub fn to_team() -> ToTeam {
     }
 }
 
-pub fn to_review() -> [ToReview; 3] {
+pub fn to_review() -> [ToReview; 4] {
     let trip = ReviewTrip {
         key: key(),
         account: None,
@@ -166,6 +166,7 @@ pub fn to_review() -> [ToReview; 3] {
             key: key(),
             why: "Nobody can tell where it goes.".into(),
         },
+        ToReview::OnlyOpenOrClosed(key()),
     ]
 }
 
