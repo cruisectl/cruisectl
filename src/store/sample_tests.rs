@@ -12,6 +12,7 @@ use super::rules::tests::kept_comments;
 use super::works::tests::{notes, saved_ready, saved_works, step_lines, work_id};
 use super::*;
 use crate::domain::replies::Replies;
+use crate::domain::repo_check::LastRun;
 use crate::domain::samples::*;
 use crate::domain::work::WorkId;
 use crate::domain::*;
@@ -84,7 +85,7 @@ fn current() -> Value {
         "remark_answer": answers(),
         "review_draft": drafts(),
         "last_look": [last_look()],
-        "review_hints": [saved_hints()],
+        "review_hints": all_hints(),
         "prepared_replies": [saved_replies()],
         "deed": saved_deeds(),
         "action_log": log_of(SAMPLES.len()),
@@ -101,7 +102,32 @@ fn current() -> Value {
         "noticed": noticed(),
         "noticed_gap": noticed_gaps(),
         "review_comment": kept_comments(),
+        "setup_answer": setup_answers(),
+        "main_run": main_runs(),
     })
+}
+
+fn all_hints() -> [SavedSaid<ReviewHints>; 2] {
+    [saved_hints(), saved_said(hints_with_lines())]
+}
+
+fn setup_answers() -> [SavedSetupAnswer; 3] {
+    let taken = SavedSetupAnswer::new("Shop/Pay", Some("npm ci".into()));
+    let newer = SavedSetupAnswer::new("shop/api", Some("make".into()));
+    let last = SavedSetupAnswer::new("shop/api", Some("make deps".into()));
+    let newer = newer.after(Some(&last), Some("make deps"));
+    [taken, SavedSetupAnswer::new("shop/web", None), newer]
+}
+
+/// The second one has never had a setup.
+fn main_runs() -> [SavedMainRun; 2] {
+    let settings = r#"{"test":"npm test"}"#;
+    let first = SavedMainRun::new("Shop/Pay", settings.into(), last_run());
+    let run = LastRun {
+        setup: None,
+        ..last_run()
+    };
+    [first, SavedMainRun::new("shop/web", settings.into(), run)]
 }
 
 pub(super) fn saved_hints() -> SavedSaid<ReviewHints> {
@@ -401,6 +427,8 @@ fn rows_of_every_version_can_be_read() {
         assert_reads(&store, &runs(), &sample);
         assert_reads(&store, &sessions(), &sample);
         assert_reads(&store, &[sprint()], &sample);
+        assert_reads(&store, &setup_answers(), &sample);
+        assert_reads(&store, &main_runs(), &sample);
         let meta = store.load_meta().expect(WHAT_TO_DO);
         assert!(meta.is_none_or(|meta| meta == board()), "{WHAT_TO_DO}");
         let own = store.load_sessions();
@@ -417,7 +445,7 @@ fn rows_of_every_version_can_be_read() {
             sample.known(&[last_look()], "last_look"),
         );
         let hints = store.said::<ReviewHints>();
-        assert_keeps(&hints, sample.known(&[saved_hints()], "review_hints"));
+        assert_keeps(&hints, sample.known(&all_hints(), "review_hints"));
         let replies = store.said::<Replies>();
         assert_keeps(
             &replies,

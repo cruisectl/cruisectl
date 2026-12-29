@@ -23,12 +23,15 @@ pub(super) const ENTER: &str = "\r";
 pub(super) const ESC: &str = "\x1b";
 pub(super) const DOWN: &str = "\t";
 pub(super) const UP: &str = "\x0b";
+pub(super) const BACK: &str = "\x08";
 /// Ctrl+C at a question.
 pub(super) const STOP_THERE: &str = "\x04";
 /// These two are pressed while the setup is at work.
 pub(super) const STOP: &str = "\x03";
 pub(super) const LEAVE: &str = "\x18";
-pub(super) const LOGIN: [&str; 6] = [
+/// From the question where the stories are, whose first answer is Jira.
+pub(super) const LOGIN: [&str; 7] = [
+    ENTER,
     "example.atlassian.net",
     ENTER,
     "alex@example.com",
@@ -81,6 +84,7 @@ impl GuideWindow for Screen {
             }
             '\t' => KeyCode::Down,
             '\x0b' => KeyCode::Up,
+            '\x08' => KeyCode::Backspace,
             c => KeyCode::Char(c),
         };
         Ok(Some(Event::Key(KeyEvent::from(code))))
@@ -155,7 +159,7 @@ pub(super) fn new_user() -> World {
 #[test]
 fn the_screen_saves_what_the_lines_save_and_says_all_that_they_say() {
     let world = new_user();
-    let lines = "example.atlassian.net\nalex@example.com\npay\n2\n~/work\nAPI\nPAY, OPS\n";
+    let lines = "1\nexample.atlassian.net\nalex@example.com\npay\n2\n~/work\nAPI\nPAY, OPS\n";
     let lines = world.run(&["setup"], lines);
     assert_eq!(lines.result, Ok(()), "{}", lines.output);
 
@@ -369,6 +373,7 @@ fn wrong_answers_can_be_corrected() {
     offer_boards(&world, &[]);
     offer_boards(&world, &["Payments"]);
     let keys = [
+        ENTER,
         // It could be a token, so it doesn't stay.
         "typed-token",
         ENTER,
@@ -400,7 +405,7 @@ fn wrong_answers_can_be_corrected() {
         .frames
         .iter()
         .filter(|frame| frame.contains("Your Jira site"));
-    let mut again = sites.filter(|frame| frame.contains("Type the address of your site"));
+    let mut again = sites.filter(|frame| frame.contains("This isn't a site in Jira Cloud."));
     assert!(!again.next().expect("asked again").contains("typed"));
     let mut frames = shown.frames.iter();
     let again = frames.find(|frame| frame.contains("Please type your email"));
@@ -571,7 +576,7 @@ fn a_keyring_that_hangs_can_be_stopped() {
     let mut world = new_user();
     world.keyring = Some(Arc::new(StuckKeyring));
     let began = std::time::Instant::now();
-    let keys = [&LOGIN[..4], &[STOP]].concat();
+    let keys = [&LOGIN[..5], &[STOP]].concat();
     let shown = on_screen(&world, &keys, set_up);
     assert!(shown.has("Asking your keyring..."));
     assert!(failure(shown.outcome).starts_with("Setup was cancelled."));
@@ -582,7 +587,7 @@ fn a_keyring_that_hangs_can_be_stopped() {
 #[test]
 fn a_stop_after_the_last_answer_counts() {
     let world = new_user();
-    let shown = on_screen(&world, &[DOWN, DOWN, ENTER, STOP], |context| {
+    let shown = on_screen(&world, &[DOWN, DOWN, DOWN, ENTER, STOP], |context| {
         offer(context, &Config::default())
     });
     assert_eq!(failure(shown.outcome), "Setup was cancelled.");

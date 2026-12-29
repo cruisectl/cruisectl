@@ -32,6 +32,8 @@ pub(in crate::ui) enum PostWish {
     /// Writes the text in the user's editor.
     Edit,
     Send,
+    /// Leaves the hours in the report.
+    OnlyHere,
     Close,
     Drop,
     Restart,
@@ -56,6 +58,8 @@ pub(in crate::ui) struct PostSheet {
     pub problem: Option<String>,
     /// Whether the engine is away, so that nothing can be saved.
     pub is_alone: bool,
+    /// Whether the report can have these hours without Jira.
+    pub has_report: bool,
 }
 
 /// What stands behind an `@` before the cursor, and who could be meant.
@@ -86,6 +90,7 @@ impl PostSheet {
             ignored: None,
             problem: None,
             is_alone: false,
+            has_report: false,
             page,
         }
     }
@@ -117,6 +122,7 @@ impl PostSheet {
         if event.modifiers == KeyModifiers::CONTROL {
             match event.code {
                 KeyCode::Char('s') => return PostWish::Send,
+                KeyCode::Char('o') if self.has_report => return PostWish::OnlyHere,
                 KeyCode::Char('e') => return PostWish::Edit,
                 KeyCode::Char('x') => return PostWish::Drop,
                 KeyCode::Char('r') if self.is_alone => return PostWish::Restart,

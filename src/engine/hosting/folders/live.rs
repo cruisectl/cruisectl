@@ -493,7 +493,7 @@ impl PutAside {
         let folder = self.folder.as_deref().map(|old| {
             format!(
                 "The branch {} had nothing of its own, so it began again. Its old work folder is \
-                 in {} for two weeks.",
+                 in {} for at least two weeks, and :saved lists it.",
                 clean(branch),
                 old.display()
             )

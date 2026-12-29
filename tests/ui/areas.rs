@@ -14,6 +14,8 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::Position;
 
 use super::lists::with_log;
+use super::noticed::several;
+use super::put_aside::all as put_aside;
 use super::report::{facts, report, sprint};
 use super::slides::material;
 use super::support::*;
@@ -37,9 +39,12 @@ fn looks() -> Looks {
     let mut looks = Looks::default();
     let report = Content::Report(Box::new(report(facts())));
     let slides = Content::Slides(Box::new(material()));
+    let noticed = Content::Noticed(Box::new(several()));
     let all = [
         (Subject::Report(sprint(42)), report),
         (Subject::Slides(sprint(42)), slides),
+        (Subject::Noticed, noticed),
+        (Subject::PutAside, Content::PutAside(put_aside())),
     ];
     for (at, content) in all {
         looks.ask(1, at.clone(), &[at], now());

@@ -46,7 +46,7 @@ impl App {
         self.end_drag();
         if self.too_small.get() {
             self.forget_keys();
-            self.forget_way_out();
+            self.panes.forget_way_out();
             return self.on_unseen_key(as_everywhere(event));
         }
         self.unseen = Unseen::default();
@@ -148,7 +148,9 @@ impl App {
         let prompt = self.unseen.prompt.take();
         let quits = prompt.is_some_and(|p| command::parse(p.text()) == Ok(Cmd::Quit));
         if typed == Typed::Submitted && quits {
-            let is_at_risk = self.has_text_at_risk() || self.unsaved_slides().is_some();
+            let is_at_risk = self.has_text_at_risk()
+                || self.unsaved_slides().is_some()
+                || self.unsaved_hours().is_some();
             if is_at_risk && !std::mem::replace(&mut self.unseen.was_warned, true) {
                 self.note = Some(Note::QuitAgain);
                 return Vec::new();
@@ -194,7 +196,7 @@ impl App {
 
     /// Pasted text counts only where text is typed.
     pub fn on_paste(&mut self, text: &str) -> Vec<Effect> {
-        self.forget_way_out();
+        self.panes.forget_way_out();
         if self.too_small.get() {
             return Vec::new();
         }

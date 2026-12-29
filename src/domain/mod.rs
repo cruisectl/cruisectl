@@ -13,7 +13,7 @@ pub mod agreed;
 mod ai_story;
 mod attention;
 mod checks;
-mod clean;
+mod cleanliness;
 mod closing;
 mod code_file;
 pub mod code_owners;
@@ -25,6 +25,7 @@ mod draft;
 mod edit;
 mod entries;
 mod given;
+pub mod half_merge;
 mod hint;
 mod issue_gap;
 mod last_look;
@@ -34,6 +35,7 @@ mod merging;
 mod new_story;
 pub mod noticed;
 pub mod numbers;
+pub(crate) mod own_task;
 mod plain;
 mod post;
 mod pr;
@@ -56,6 +58,7 @@ mod run;
 mod run_index;
 mod running;
 mod session;
+mod setup_idea;
 mod size;
 pub mod slides;
 mod snapshot;
@@ -95,7 +98,7 @@ pub use attention::{
     still_calls, work_list,
 };
 pub use checks::{Check, CheckState, MORE_CHECKS, Need, Required, Sha, UNREAD_CHECKS, newest};
-pub use clean::{
+pub use cleanliness::{
     AiRemark, Answered, Cleanliness, Evidence, Flaw, Gap, JudgedChecks, NextStep, OwnAnswer,
     RemarkId, RemarkKind, Repeat, ResolvedThread, Same, TalkAnswers, cleanliness, settles,
 };
@@ -119,7 +122,7 @@ pub use edit::{
 pub use entries::{Entries, valid_line, valid_row};
 pub use given::{GivenNote, LinesSince, MOST_GIVEN, notes_in_words};
 pub use hint::{
-    CriterionHint, HintGap, HintLine, HintPlace, IsThere, NoLines, ReviewHints, RiskyPlace,
+    CriterionHint, HintGap, HintLine, HintPlace, IsThere, NoLines, PutAway, ReviewHints, RiskyPlace,
 };
 pub use issue_gap::IssueGap;
 pub use last_look::{LastLook, SeenCommit};
@@ -132,6 +135,7 @@ pub use merging::{
     MergeBlock, MergeFacts, MergeQueue, MergeState, MergeStatus, ReviewDecision, Rule, merge_state,
 };
 pub use new_story::{Created, FormField, FormKind, NewStory, StoryForm, cannot_fill_in, is_empty};
+pub use own_task::{OwnTask, OwnTaskKind};
 pub use plain::{line as plain_line, plain, plain_without_names, row as plain_row};
 pub use post::{
     Audience, AudienceKind, Closed, PostAnswer, PostForm, PostInput, PostKind, PostNotice,
@@ -152,6 +156,7 @@ pub use rich::{
 pub use run::{Job, Run, RunState, StepState};
 pub use run_index::{CountedCheck, RunIndex};
 pub use session::{How, Limit, Session, SessionState, Shell, Wants, Why};
+pub use setup_idea::{DevContainer, RepoHead, RepoRoot, SetupAnswer, SetupIdea, SuggestedSetup};
 pub use size::{ChangeSize, Generated, HowBig, Most, USUAL_MOST};
 pub use snapshot::{
     Actor, Ages, BoardKind, Column, Denied, Limits, LogEntry, Mute, ON_BOARD, Pause, Right,
@@ -174,13 +179,13 @@ pub use subject::{
     Workflows,
 };
 pub use to_review::{ReviewTrip, ToReview};
-pub use to_team::{AboutWork, Left, Owners, ToTeam, Unproven};
+pub use to_team::{AboutWork, Left, OpenCheck, Owners, ToTeam, Unproven};
 pub use unsaved::{
     DraftDoubt, FoundText, KnownDraft, KnownText, Notice, StoryAnswer, StoryInput, StoryPage,
     StoryRequest, Typing, Unsaved, UnsavedStage, start_of,
 };
 pub use waiting::{LONGEST_WAIT, too_long_ago};
-pub use work_time::{work_minutes, work_time};
+pub use work_time::{DAY_AND_TIME, work_minutes, work_start, work_time};
 
 // What the readers of GitHub's texts give.
 mod finding;
@@ -188,5 +193,5 @@ mod hunk;
 mod input;
 
 pub use finding::{FilePlace, Finding, LineKind, LogLine, Source};
-pub use hunk::{Hunk, Row, RowKind};
+pub use hunk::{Hunk, Row, RowKind, with_names};
 pub use input::{Given, Input, InputKind};

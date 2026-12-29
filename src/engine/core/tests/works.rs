@@ -4,6 +4,7 @@
 mod handing_over;
 mod judged;
 mod notes;
+mod noticed;
 mod put_aside;
 mod real_board;
 mod reasons;
@@ -232,6 +233,7 @@ impl Office {
             asks_copilot: false,
             only_here: false,
             prepare: Preparing::default(),
+            setup: None,
         }
     }
 

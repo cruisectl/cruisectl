@@ -189,6 +189,7 @@ pub struct Fake {
     creations: Mutex<Reply>,
     searches: Mutex<Reply>,
     estimates: Mutex<Reply>,
+    links: Mutex<Reply>,
     deletions: Mutex<Reply>,
     edits: Mutex<Reply>,
     /// What else Jira tells of a saved change.
@@ -289,6 +290,7 @@ impl Fake {
             creations: Mutex::default(),
             searches: Mutex::default(),
             estimates: Mutex::default(),
+            links: Mutex::default(),
             deletions: Mutex::default(),
             edits: Mutex::default(),
             news: Mutex::default(),
@@ -364,6 +366,11 @@ impl Fake {
     pub fn on_estimate(&self, reply: Reply) {
         self.no_estimate.store(true, SeqCst);
         *self.estimates.lock().expect("lock") = reply;
+    }
+
+    /// For links between stories.
+    pub fn on_relate(&self, reply: Reply) {
+        *self.links.lock().expect("lock") = reply;
     }
 
     /// For stories that go again.
@@ -896,6 +903,11 @@ impl Jira for Fake {
         self.world.jira.estimate(id, points).await
     }
 
+    async fn relate(&self, id: &IssueId, to: &StoryKey) -> Result<(), PortError> {
+        self.note(format!("relate {id}: {to}"));
+        answer(&self.links, ()).await
+    }
+
     async fn find_created(
         &self,
         project: &str,
@@ -914,6 +926,9 @@ impl Jira for Fake {
     async fn open_post(&self, key: &StoryKey, kind: &PostKind) -> Result<OpenPost, PortError> {
         let takes = *self.opening_takes.lock().expect("lock");
         sleep(takes).await;
+        if self.no_forms.load(SeqCst) {
+            return Err(PortError::Offline);
+        }
         let mut open = self.world.jira.open_post(key, kind).await?;
         self.openings.lock().expect("lock")(&mut open);
         Ok(open)

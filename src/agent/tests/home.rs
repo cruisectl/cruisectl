@@ -8,6 +8,10 @@ use super::*;
 use crate::ai::Program;
 use crate::pty::tests::fake::SECRET;
 
+/// The look of the terminal, and no line about the program in a commit or a pull request.
+const OUR_SETTINGS: &str =
+    r#"{"theme":"auto","attribution":{"commit":"","pr":"","sessionUrl":false}}"#;
+
 #[tokio::test]
 async fn the_home_is_the_works_own() {
     if !has_sandbox() {
@@ -33,7 +37,7 @@ async fn the_home_is_the_works_own() {
             .starts_with(steps.to_str().expect("text"))
     );
     assert!(steps.read_dir().expect("a folder").next().is_none());
-    let seen = format!("{}{{}}", a_login("the first login"));
+    let seen = format!("{}{OUR_SETTINGS}", a_login("the first login"));
     assert_eq!(stage.note("seen").trim(), seen);
     let users = stage.note("users");
     assert!(
@@ -128,7 +132,7 @@ async fn settings_left_by_an_agent_do_not_load() {
     for left in ["bad", "new-kind", "pipe", "managed-settings", "away"] {
         assert!(!seen.contains(left), "{left}: {seen}");
     }
-    assert_eq!(stage.note("settings").trim(), "{}");
+    assert_eq!(stage.note("settings").trim(), OUR_SETTINGS);
 }
 
 /// Each has a login of its own, and changes nothing for the other one.
@@ -195,7 +199,9 @@ async fn the_login_command_works_and_meets_nothing_of_an_agent() {
     assert!(is_done(&stage.run(job()).await));
     assert_eq!(
         stage.note("seen"),
-        format!("{new}\n{{\"oauthAccount\":{{\"accountUuid\":\"pat\"}}}}")
+        format!(
+            "{new}\n{{\"hasCompletedOnboarding\":true,\"oauthAccount\":{{\"accountUuid\":\"pat\"}}}}"
+        )
     );
     // There is only one copy of a login.
     assert_eq!(find(&stage.data, ".credentials.json"), [stage.login()]);

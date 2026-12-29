@@ -139,6 +139,24 @@ fn a_work_of_another_site_is_not_shown_as_a_story_of_this_one() {
     );
 }
 
+/// It belongs to no account of Jira, so its questions are there for every login and without one.
+#[test]
+fn a_work_without_a_story_needs_you_on_every_site() {
+    let story = OwnTaskKind::TidyUp.key(uuid::Uuid::nil());
+    let held = WorkView {
+        hold: Some(Hold::AskPush),
+        ..work(&story.0, Phase::Doing(Step::Push), 5)
+    };
+    for account in [None, Some(samples::account())] {
+        let list = work_list(&Snapshot {
+            account,
+            ..with(held.clone())
+        });
+        let item = work_item(ItemRef::Work(held.id), LOOK, at(5)).of(WorkReason::Question);
+        assert_eq!(list.needs_you, [item]);
+    }
+}
+
 /// Somebody can move the card while an agent still works on it.
 #[test]
 fn a_question_of_a_work_is_shown_also_if_its_story_is_done() {

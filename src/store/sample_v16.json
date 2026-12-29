@@ -4503,6 +4503,41 @@
       "title": "Add card form",
       "updated": "1970-01-01T00:00:03Z",
       "url": "https://github.com/shop/pay/pull/12"
+    },
+    {
+      "also": [
+        "PAY-2"
+      ],
+      "author": {
+        "id": "a1",
+        "name": "Alex"
+      },
+      "base": "main",
+      "branch": "feat/card",
+      "checks": [],
+      "clean": {
+        "Unknown": [
+          "JustChanged"
+        ]
+      },
+      "draft": true,
+      "had_conflict": false,
+      "head": "a1b2c3",
+      "id": {
+        "number": 23,
+        "repo": "shop/pay"
+      },
+      "link": "Branch",
+      "merge": "Ready",
+      "open_threads": 2,
+      "remarks": null,
+      "resolved": [],
+      "reviewers": [],
+      "state": "Open",
+      "story": "PAY-1",
+      "title": "Add card form",
+      "updated": "1970-01-01T00:00:03Z",
+      "url": "https://github.com/shop/pay/pull/12"
     }
   ],
   "pr_link": [
@@ -5170,6 +5205,137 @@
             },
             {
               "at": "Texts",
+              "words": "A second click pays twice."
+            }
+          ],
+          "summary": "Shops can take cards."
+        },
+        "pr": {
+          "number": 12,
+          "repo": "shop/pay"
+        }
+      },
+      "whose": "a1"
+    },
+    {
+      "asked": "5ca1ab1e",
+      "told": {
+        "at": "1970-01-01T00:00:05Z",
+        "by": "Claude Code",
+        "head": "a1b2c3",
+        "hints": {
+          "criteria": [
+            {
+              "criterion": "Visa works",
+              "is_there": "Yes",
+              "path": "src/card.rs",
+              "words": "The form takes it."
+            },
+            {
+              "criterion": "Visa works",
+              "is_there": "No",
+              "path": null,
+              "words": "The form takes it."
+            },
+            {
+              "criterion": "Visa works",
+              "is_there": "Unsure",
+              "path": null,
+              "words": null
+            }
+          ],
+          "gaps": [
+            {
+              "File": {
+                "path": "src/card.rs",
+                "why": "Private"
+              }
+            },
+            {
+              "File": {
+                "path": "src/card.rs",
+                "why": "TooLarge"
+              }
+            },
+            {
+              "File": {
+                "path": "src/card.rs",
+                "why": "Binary"
+              }
+            },
+            {
+              "File": {
+                "path": "src/card.rs",
+                "why": "Unread"
+              }
+            },
+            {
+              "File": {
+                "path": "src/card.rs",
+                "why": "NoRoom"
+              }
+            },
+            {
+              "PartOfFile": {
+                "path": "src/card.rs"
+              }
+            },
+            "MoreFiles",
+            "TitleOfPr",
+            "TextOfPr",
+            {
+              "Story": "Description"
+            },
+            "Comments",
+            "Attachments",
+            {
+              "PerhapsStories": [
+                "OPS-12"
+              ]
+            }
+          ],
+          "made_up": 1,
+          "places": [
+            {
+              "at": {
+                "Line": [
+                  "src/card.rs",
+                  {
+                    "number": 7,
+                    "side": "New"
+                  }
+                ]
+              },
+              "is_away": false,
+              "line": {
+                "body": "",
+                "code": "pay(card);",
+                "from": null,
+                "id": "00000000-0000-0000-0000-000000000000",
+                "line": 7,
+                "near": {
+                  "after": null,
+                  "before": "fn pay() {",
+                  "is_alone": true
+                },
+                "path": "src/card.rs",
+                "side": "New",
+                "written_at": null
+              },
+              "words": "A second click pays twice."
+            },
+            {
+              "at": {
+                "Line": [
+                  "src/card.rs",
+                  {
+                    "number": 7,
+                    "side": "Old"
+                  }
+                ]
+              },
+              "is_away": true,
+              "line": null,
               "words": "A second click pays twice."
             }
           ],
@@ -12116,6 +12282,184 @@
         "waited": [],
         "was_taken": false
       }
+    },
+    {
+      "beside": {
+        "account": null,
+        "agent": null,
+        "last_run": null,
+        "me": null,
+        "prices": [],
+        "sent": null,
+        "told": null
+      },
+      "work": {
+        "base": null,
+        "begun": [],
+        "branch": "feat/pay-131",
+        "carried_out": [],
+        "conversation": null,
+        "copilot": {
+          "asked": 0,
+          "at": "1970-01-01T00:00:00Z",
+          "has_found_one": false,
+          "head": null,
+          "is_left_out": false,
+          "is_wanted": false,
+          "off": null,
+          "refused": 0,
+          "why": null
+        },
+        "counts": {
+          "failed": 0,
+          "is_merged": false,
+          "is_retitled": false,
+          "merges": 0,
+          "more": 0,
+          "red": 0,
+          "reviews": 0,
+          "rounds": 0,
+          "steps": 0
+        },
+        "described": null,
+        "described_criteria": null,
+        "files": {
+          "committed": null,
+          "folder": {
+            "Unread": {
+              "told": []
+            }
+          },
+          "has_gap": false,
+          "trees": []
+        },
+        "head": null,
+        "hold": {
+          "Needs": {
+            "WaitedTooLong": "Conflicts"
+          }
+        },
+        "id": "00000000-0000-0000-0000-000000000083",
+        "is_finishing": false,
+        "is_ready": false,
+        "next_order": 1,
+        "open": [],
+        "past": [],
+        "phase": "Checking",
+        "pr": null,
+        "pushed": null,
+        "refused": [],
+        "rejected": [],
+        "repo": "shop/pay",
+        "reruns": [],
+        "reviewed": null,
+        "round": 0,
+        "since": "1970-01-01T00:00:01Z",
+        "spent": {
+          "is_price_complete": true,
+          "micro_dollars": null,
+          "seconds": 0,
+          "tokens": null,
+          "turns": null
+        },
+        "step": null,
+        "story": "PAY-1",
+        "title_checks": [],
+        "wait": null,
+        "waited": [],
+        "was_taken": false
+      }
+    },
+    {
+      "beside": {
+        "account": null,
+        "agent": null,
+        "last_run": null,
+        "me": null,
+        "own_task": {
+          "criteria": [
+            "Only one of them is left",
+            "It behaves as before"
+          ],
+          "text": "Both files add up the lines.\n\nKeep the one in src/sum.rs.",
+          "title": "Put the two sums together"
+        },
+        "prices": [],
+        "sent": null,
+        "told": null
+      },
+      "work": {
+        "base": null,
+        "begun": [],
+        "branch": "feat/pay-500",
+        "carried_out": [],
+        "conversation": null,
+        "copilot": {
+          "asked": 0,
+          "at": "1970-01-01T00:00:00Z",
+          "has_found_one": false,
+          "head": null,
+          "is_left_out": false,
+          "is_wanted": false,
+          "off": null,
+          "refused": 0,
+          "why": null
+        },
+        "counts": {
+          "failed": 0,
+          "is_merged": false,
+          "is_retitled": false,
+          "lost": 0,
+          "merges": 0,
+          "more": 0,
+          "red": 0,
+          "reviews": 0,
+          "steps": 0
+        },
+        "described": null,
+        "described_criteria": null,
+        "files": {
+          "committed": null,
+          "folder": {
+            "Unread": {
+              "told": []
+            }
+          },
+          "has_gap": false,
+          "trees": []
+        },
+        "head": null,
+        "hold": null,
+        "id": "00000000-0000-0000-0000-0000000001f4",
+        "is_finishing": false,
+        "is_ready": false,
+        "next_order": 1,
+        "open": [],
+        "past": [],
+        "phase": "Queued",
+        "pr": null,
+        "pushed": null,
+        "refused": [],
+        "rejected": [],
+        "repo": "shop/pay",
+        "reruns": [],
+        "reviewed": null,
+        "round": 0,
+        "since": "1970-01-01T00:00:01Z",
+        "spent": {
+          "is_price_complete": true,
+          "micro_dollars": null,
+          "seconds": 0,
+          "tokens": null,
+          "turns": null
+        },
+        "step": null,
+        "story": "tidy:0000000a",
+        "title_checks": [],
+        "wait": null,
+        "waited": [],
+        "was_taken": false
+      }
     }
   ],
   "work_note": [
@@ -16237,6 +16581,88 @@
         }
       },
       "whose": "a1"
+    }
+  ],
+  "setup_answer": [
+    {
+      "repo": "shop/pay",
+      "taken": "npm ci",
+      "before": null
+    },
+    {
+      "repo": "shop/web",
+      "taken": null,
+      "before": null
+    },
+    {
+      "repo": "shop/api",
+      "taken": "make",
+      "before": "make deps"
+    }
+  ],
+  "main_run": [
+    {
+      "repo": "shop/pay",
+      "settings": "{\"test\":\"npm test\"}",
+      "run": {
+        "at": "1970-01-01T00:00:09Z",
+        "commit": "a1b2c3",
+        "setup": {
+          "seconds": 95,
+          "seen": {
+            "at": "1970-01-01T00:00:09Z",
+            "blocked": [
+              "example.com"
+            ],
+            "command": "npm ci",
+            "how": "Passed",
+            "is_memory_open": false,
+            "is_setup": true,
+            "output": "1 failed"
+          }
+        },
+        "tests": {
+          "seconds": 95,
+          "seen": {
+            "at": "1970-01-01T00:00:09Z",
+            "blocked": [
+              "example.com"
+            ],
+            "command": "npm test",
+            "how": {
+              "Code": 1
+            },
+            "is_memory_open": false,
+            "is_setup": false,
+            "output": "1 failed"
+          }
+        }
+      }
+    },
+    {
+      "repo": "shop/web",
+      "settings": "{\"test\":\"npm test\"}",
+      "run": {
+        "at": "1970-01-01T00:00:09Z",
+        "commit": "a1b2c3",
+        "setup": null,
+        "tests": {
+          "seconds": 95,
+          "seen": {
+            "at": "1970-01-01T00:00:09Z",
+            "blocked": [
+              "example.com"
+            ],
+            "command": "npm test",
+            "how": {
+              "Code": 1
+            },
+            "is_memory_open": false,
+            "is_setup": false,
+            "output": "1 failed"
+          }
+        }
+      }
     }
   ]
 }

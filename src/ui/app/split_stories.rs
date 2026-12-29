@@ -1,7 +1,7 @@
 //! Stories in panes. The one in the pane with the focus is the open story of the
 //! app, as on every other screen. The others wait here until it is their turn.
 
-use super::panes::LIST;
+use super::panes::{LIST, Panes};
 use super::{App, Kind};
 use crate::domain::{ItemRef, Snapshot};
 use crate::ui::layout::{PaneId, Shows};
@@ -31,11 +31,6 @@ impl App {
         self.panes.stories.get(&pane).map(|shelved| &shelved.detail)
     }
 
-    /// Whether the pane with the focus waits for its story from the last time.
-    pub(super) fn awaits_story(&self) -> bool {
-        self.panes.is_shown && self.panes.awaited.contains(&self.panes.focused())
-    }
-
     /// Brings the arrangement in line with the open story, which links and the
     /// way back can change.
     pub(super) fn follow_story(&mut self) {
@@ -46,22 +41,13 @@ impl App {
         let shown = self.panes.tabs.shows(pane);
         let next = match &self.detail {
             Some(detail) => Shows::Item(detail.scene().0),
-            None if matches!(shown, Some(Shows::Item(_))) && !self.awaits_story() => LIST,
+            None if matches!(shown, Some(Shows::Item(_))) && !self.panes.awaits_story() => LIST,
             None => return,
         };
         if shown != Some(&next) {
             self.panes.forget_start(pane);
             self.panes.set(self.panes.tabs.show(pane, next));
         }
-    }
-
-    /// For a pane that waits for its item.
-    pub(super) fn why_waits(&self, pane: PaneId) -> String {
-        let why = match (self.panes.tabs.shows(pane), &self.snapshot) {
-            (Some(Shows::Item(item)), Some(s)) => why_missing(item, s),
-            _ => None,
-        };
-        why.unwrap_or_else(|| LOADING.into())
     }
 
     pub(super) fn put_story_away(&mut self) {
@@ -173,5 +159,21 @@ fn could_know(snapshot: &Snapshot, item: &ItemRef) -> bool {
         // It doesn't say of which repo it is.
         ItemRef::Run(_) => was_all_read(),
         ItemRef::Work(_) => snapshot.works.is_some(),
+    }
+}
+
+impl Panes {
+    /// For a pane that waits for its item.
+    pub(super) fn why_waits(&self, pane: PaneId, snapshot: Option<&Snapshot>) -> String {
+        let why = match (self.tabs.shows(pane), snapshot) {
+            (Some(Shows::Item(item)), Some(s)) => why_missing(item, s),
+            _ => None,
+        };
+        why.unwrap_or_else(|| LOADING.into())
+    }
+
+    /// Whether the pane with the focus waits for its story from the last time.
+    pub(super) fn awaits_story(&self) -> bool {
+        self.is_shown && self.awaited.contains(&self.focused())
     }
 }

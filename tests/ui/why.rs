@@ -824,6 +824,26 @@ fn an_agent_of_another_site_has_no_list_here() {
     assert!(ui.shows("at another Jira site"), "{}", ui.text());
 }
 
+/// It belongs to no Jira site, so none is another one, and no story is missing.
+#[test]
+fn an_agent_that_works_on_no_story_has_a_list_too() {
+    let mut data = accounts::of("one.example");
+    let key = "tidy:3f2a9c0b";
+    let works = [(key, Phase::Doing(Step::Build), Some(Hold::Paused))];
+    let account = data.account.take();
+    data = showing_works(data, &works);
+    for work in data.works.iter_mut().flatten() {
+        work.account = None;
+    }
+    data.account = account;
+    let mut ui = open(":queue", data);
+    go_to(&mut ui, key);
+    ui.keys("W");
+    assert!(is_listed(&ui), "{}", ui.text());
+    assert!(ui.shows("claude is paused"), "{}", ui.text());
+    assert!(!ui.shows("Look at it in Jira"), "{}", ui.text());
+}
+
 #[test]
 fn without_the_engine_nothing_counts_as_fine() {
     let old = "The engine isn't connected, so this can be old.";
@@ -1044,9 +1064,6 @@ fn a_service_that_isnt_set_up_is_called_so() {
     let ui = why(unread, story(133));
     assert!(ui.shows(text), "{}", ui.text());
     assert!(!ui.shows("Not all pull requests"), "{}", ui.text());
-    // Without agents nothing is missing.
-    let ui = why(data("No connection to any agent yet."), story(133));
-    assert!(ui.shows("Nothing holds it up."), "{}", ui.text());
 }
 
 /// `Enter` on the row of a job is still about its run.

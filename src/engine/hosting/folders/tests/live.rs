@@ -649,7 +649,7 @@ async fn a_folder_without_an_agent_begins_again_too() {
     };
     let told = format!(
         "The branch {BRANCH} had nothing of its own, so it began again. Its old work folder is in \
-         {} for two weeks.",
+         {} for at least two weeks, and :saved lists it.",
         old.display()
     );
     assert_eq!(opening.notes, [told]);
@@ -687,7 +687,10 @@ async fn a_start_that_fails_after_the_old_folder_went_away_says_where_it_is() {
     let [old] = &trash[..] else {
         panic!("{trash:?}");
     };
-    let told = format!("Its old work folder is in {} for two weeks", old.display());
+    let told = format!(
+        "Its old work folder is in {} for at least two weeks, and :saved lists it",
+        old.display()
+    );
     assert!(failure.why.ends_with(&told), "{failure:?}");
 }
 

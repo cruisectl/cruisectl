@@ -261,7 +261,7 @@ async fn one_that_just_changed_is_not_called_clean() {
 
     let clean = read(&world(pr).await).await.clean;
 
-    assert_eq!(clean, Cleanliness::Unknown(vec![Gap::NotReadYet]));
+    assert_eq!(clean, Cleanliness::Unknown(vec![Gap::JustChanged]));
 }
 
 /// The engine can take these reasons away, and then nothing would say that it is early.
@@ -272,7 +272,7 @@ async fn one_that_just_changed_says_so_beside_what_can_be_settled_here() {
     pr["whole"]["files"] = json!([{"path": ".github/ci.yml", "changeType": "MODIFIED"}]);
     let changed = Gap::ChecksChanged(".github/ci.yml".into());
     let clean = read(&world(pr.clone()).await).await.clean;
-    let both = vec![Gap::NotReadYet, changed];
+    let both = vec![Gap::JustChanged, changed];
     assert_eq!(clean, Cleanliness::Unknown(both));
 
     pr["whole"]["files"] = json!([]);
@@ -286,7 +286,7 @@ async fn one_that_just_changed_says_so_beside_what_can_be_settled_here() {
     }]);
     let clean = read(&world(pr).await).await.clean;
     assert_eq!(clean.flaws(), [Flaw::OpenAiRemark(RemarkId("1".into()))]);
-    assert_eq!(clean.gaps(), [Gap::NotReadYet]);
+    assert_eq!(clean.gaps(), [Gap::JustChanged]);
 }
 
 /// A work can do without Copilot, and then nothing would say that it is early either.
@@ -300,7 +300,7 @@ async fn one_that_just_changed_says_so_beside_a_review_that_is_missing() {
     let clean = read(&world(pr.clone()).await).await.clean;
 
     let missing = Gap::AiReviewPending("Copilot".into());
-    assert_eq!(clean.gaps(), [Gap::NotReadYet, missing]);
+    assert_eq!(clean.gaps(), [Gap::JustChanged, missing]);
 
     let review = |commit: &str| {
         json!([{
@@ -321,7 +321,7 @@ async fn one_that_just_changed_says_so_beside_a_review_that_is_missing() {
         pr["whole"]["reviews"] = review(commit);
         let clean = read(&world(pr.clone()).await).await.clean;
         let gaps = clean.gaps();
-        assert_eq!((gaps.len(), &gaps[0]), (2, &Gap::NotReadYet), "{gaps:?}");
+        assert_eq!((gaps.len(), &gaps[0]), (2, &Gap::JustChanged), "{gaps:?}");
         let is_old = matches!(gaps[1], Gap::AiReviewOutdated(_));
         let is_unclear = matches!(gaps[1], Gap::AiReviewUnclear { .. });
         assert_eq!((is_old, is_unclear), (commit == "older", commit != "older"));
@@ -349,7 +349,7 @@ async fn slow_rules_do_not_use_up_the_minute_after_a_push() {
 
     let clean = read(&world).await.clean;
 
-    assert_eq!(clean, Cleanliness::Unknown(vec![Gap::NotReadYet]));
+    assert_eq!(clean, Cleanliness::Unknown(vec![Gap::JustChanged]));
 }
 
 /// It can have many pages, and its checks are as old as the first question.
@@ -367,7 +367,7 @@ async fn a_slow_pull_request_does_not_use_up_the_minute_after_a_push() {
 
     let clean = read(&world).await.clean;
 
-    assert_eq!(clean, Cleanliness::Unknown(vec![Gap::NotReadYet]));
+    assert_eq!(clean, Cleanliness::Unknown(vec![Gap::JustChanged]));
 }
 
 /// Ours can be fast, and then the minute would be over at once.
@@ -396,7 +396,7 @@ async fn if_github_tells_no_time_nothing_is_called_clean() {
 
     let clean = read(&world).await.clean;
 
-    assert_eq!(clean, Cleanliness::Unknown(vec![Gap::NotReadYet]));
+    assert_eq!(clean, Cleanliness::Unknown(vec![Gap::JustChanged]));
 }
 
 /// Whoever asks may only take the first for a pull request that is gone.

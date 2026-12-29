@@ -3,6 +3,7 @@
 mod find;
 mod suggest;
 mod talk;
+mod typed;
 
 use std::fs;
 use std::io;
@@ -15,9 +16,10 @@ pub use talk::{
     AboutQuestion, LeftTalk, Lines, SetupStep, StepEnd, Talk, TickOption, Ticked, Ticks, Wait,
     wait_for, wait_for_thread,
 };
+pub use typed::{typed_project, typed_repo, typed_site};
 
 use super::edit::{Added, EditError, add_repo, close_login, has_repo};
-use super::{Config, JiraConfig, cloud_site, expand_home, is_email};
+use super::{Config, IssuesConfig, JiraConfig, expand_home, is_email};
 
 const SEARCH_DEPTH: usize = 3;
 
@@ -44,6 +46,8 @@ pub struct Target<'a> {
     /// Whether the question about the login of gh comes only after the repos. The engine takes
     /// that login as soon as there is a repo, unless the settings say something else by then.
     pub is_login_open: bool,
+    /// Without Jira, a repo has no projects there.
+    pub has_projects: bool,
 }
 
 const NO_AGENT_YET: &str = "No agent may see their code yet. List agents for a repo to allow them.";
@@ -148,9 +152,7 @@ fn add_new(
             ))?;
             continue;
         };
-        let projects = if settings.issues.is_some() {
-            String::new()
-        } else {
+        let projects = if target.has_projects {
             match ask_projects(talk, &short) {
                 Err(SetupError::Skipped) => {
                     talk.say(&format!("{short} is left out."))?;
@@ -158,6 +160,8 @@ fn add_new(
                 }
                 projects => projects?,
             }
+        } else {
+            String::new()
         };
         let projects = projects.split([',', ' ']).filter(|x| !x.is_empty());
         let projects: Vec<_> = projects.map(str::to_string).collect();
@@ -274,16 +278,17 @@ pub fn ask_account(
     let site = loop {
         let question = "Your Jira site, such as example.atlassian.net";
         talk.explain(AboutQuestion::meaning(
-            "It's what your browser shows after https:// when Jira is open.",
+            "You can paste the address that your browser shows when Jira is open.",
         ));
         let site = talk.ask(question, before.map(|jira| &*jira.site))?;
-        if let Some(site) = cloud_site(&site) {
+        if let Some(site) = typed_site(&site) {
             break site;
         }
         // Not what was typed: it could be a token.
         talk.say(
-            "Type the address of your site in Jira Cloud, like example.atlassian.net. \
-             It's what your browser shows after https:// when Jira is open.",
+            "This isn't a site in Jira Cloud. The address of one has a name before \
+             .atlassian.net, like example.atlassian.net. A Jira on a server of its own doesn't \
+             work with cruisectl.",
         )?;
     };
     let mut typed = String::new();
@@ -417,6 +422,13 @@ pub(super) fn render_jira(jira: &JiraConfig) -> String {
     let board = jira.board.map(|board| format!("board = {board}\n"));
     let board = board.unwrap_or_default();
     format!("[jira]\nsite = {site}\nemail = {email}\n{board}")
+}
+
+pub(super) fn render_issues(IssuesConfig { repos, project }: &IssuesConfig) -> String {
+    let project = project.as_ref().map(|name| quoted(name));
+    let project = project.map(|name| format!("project = {name}\n"));
+    let (repos, project) = (quoted_list(repos), project.unwrap_or_default());
+    format!("[issues]\nrepos = {repos}\n{project}")
 }
 
 pub(super) fn render_repo(path: &str, projects: &[String]) -> String {

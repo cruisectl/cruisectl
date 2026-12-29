@@ -84,6 +84,8 @@ pub struct Row {
     pub about: Option<About>,
     /// The conversation that it is from, if that stands between the code.
     pub said: Option<ThreadId>,
+    /// The hint that it is from, if that stands between the code, as its place in the list.
+    pub hint: Option<usize>,
     /// Which part of the text it belongs to.
     pub part: String,
     pub links: Links,
@@ -103,6 +105,8 @@ pub struct Doc {
     pub theme: Theme,
     /// Whether the end is the interesting place, as in a terminal.
     pub follows: bool,
+    /// Whether it says that something was left out, which no search finds then.
+    pub is_partial: bool,
     pub width: usize,
     part: String,
     /// The first row of every part. Looking for it takes long in long texts.
@@ -115,6 +119,7 @@ impl Doc {
             rows: Vec::new(),
             theme,
             follows: false,
+            is_partial: false,
             width,
             part: String::new(),
             starts: HashMap::new(),
@@ -325,6 +330,7 @@ impl Doc {
             starts_change: false,
             about: None,
             said: None,
+            hint: None,
             part: self.part.clone(),
             links: Vec::new(),
         });

@@ -147,6 +147,16 @@ fn the_program_hears_when_the_window_loses_the_focus() {
 }
 
 #[test]
+fn the_program_has_no_focus_while_a_question_takes_the_keys() {
+    let mut open = Running::typing("$ ", SMALL);
+    assert_eq!(focus(&open.ui.app.on_tick(now())), [true]);
+    open.ui.app.on_paste("one\ntwo");
+    assert_eq!(focus(&open.ui.app.on_tick(now())), [false]);
+    open.ui.keys("n");
+    assert_eq!(focus(&open.ui.app.on_tick(now())), [true]);
+}
+
+#[test]
 fn a_new_connection_hears_the_colors_again() {
     let mut open = Running::typing("$ ", SMALL);
     let colors = Colors {

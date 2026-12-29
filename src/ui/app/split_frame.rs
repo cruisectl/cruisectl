@@ -8,6 +8,7 @@ use ratatui::widgets::{Block, BorderType, Clear, Paragraph, Wrap};
 
 use super::App;
 use super::pane_frame::Head;
+use super::panes::Panes;
 use crate::ui::Cmd;
 use crate::ui::hits::Target;
 use crate::ui::layout::{Flow, PaneId, Placed, Shows, Tab};
@@ -27,17 +28,6 @@ pub(super) struct Part {
 }
 
 impl App {
-    /// `None` on the other screens.
-    pub(super) fn parts(&self) -> Option<Vec<Part>> {
-        let layout = self.panes.is_shown.then(|| self.panes.layout())?;
-        let part = |placed: Placed| Part {
-            pane: placed.pane,
-            area: placed.area,
-            shows: self.panes.tabs.shows(placed.pane).cloned(),
-        };
-        Some(layout.panes.into_iter().map(part).collect())
-    }
-
     /// `area` is all between the hints and the message line.
     pub(super) fn draw_panes(&self, frame: &mut Frame, area: Rect, view: Option<&View>) {
         self.panes.area.set(area);
@@ -80,7 +70,7 @@ impl App {
         if self.story_in(pane).is_none() {
             if let Some(terminal) = self.panes.terminal_in(pane) {
                 if let Some(session) = terminal.session() {
-                    self.draw_notes(frame, placed, session);
+                    self.panes.draw_notes(frame, placed, session, self.theme);
                 }
                 return self.draw_pane(frame, placed.inner, terminal, is_focused);
             }
@@ -92,7 +82,7 @@ impl App {
         match (self.story_in(pane), view) {
             (Some(detail), Some(view)) => detail.draw(frame, area, view, &self.switch_keys()),
             _ if self.panes.awaited.contains(&pane) => {
-                let text = Paragraph::new(self.why_waits(pane));
+                let text = Paragraph::new(self.panes.why_waits(pane, self.snapshot.as_ref()));
                 frame.render_widget(text.wrap(Wrap { trim: true }), area);
             }
             _ => self.draw_page(frame, area, view),
@@ -109,24 +99,17 @@ impl App {
         }
         let head = Head {
             is_focused: pane == self.panes.focused(),
+            is_typing: self.is_typing(),
             is_alone,
-            is_narrow: room < 60,
-            hidden: self.place_among_hidden(pane),
+            room,
+            hidden: self.panes.place_among_hidden(pane),
         };
         if let Some(terminal) = terminal {
-            return self.head_of(terminal, &head);
+            return self.panes.head_of(terminal, &head, self.theme);
         }
-        let mut parts = self.first_parts(&head, None);
+        let mut parts = self.panes.first_parts(&head, None, self.theme);
         parts.push(Span::styled(self.pane_name(pane), self.theme.title()));
         parts
-    }
-
-    /// The number of the pane and of all panes, if some are out of view.
-    fn place_among_hidden(&self, pane: PaneId) -> Option<(usize, usize)> {
-        let all = self.panes.tabs.current().root().panes();
-        let place = all.iter().position(|other| *other == pane)?;
-        let is_hidden = self.panes.visible().len() < all.len();
-        is_hidden.then_some((place + 1, all.len()))
     }
 
     /// What the user calls the contents of a pane.
@@ -135,7 +118,7 @@ impl App {
             return detail.name();
         }
         if let Some(session) = self.panes.session_in(pane) {
-            return self.name_of(session);
+            return self.panes.name_of(session);
         }
         match self.panes.tabs.shows(pane) {
             _ if self.panes.terminal_in(pane).is_some() => "new shell".into(),
@@ -172,7 +155,7 @@ impl App {
         let panes = tab.root().panes();
         let wants_user = panes.iter().any(|pane| {
             let session = self.panes.session_in(*pane);
-            let state = session.and_then(|id| Some(self.session_name(id)?.1));
+            let state = session.and_then(|id| Some(self.panes.session_name(id)?.1));
             state.is_some_and(needs_user)
         });
         let mark = if wants_user { " ? needs you" } else { "" };
@@ -185,7 +168,7 @@ impl App {
                 let pane = tab.focused();
                 let session = self.panes.session_in(pane);
                 let session = session.filter(|_| self.story_in(pane).is_none());
-                session.map_or_else(|| self.pane_name(pane), |id| self.short_name(id))
+                session.map_or_else(|| self.pane_name(pane), |id| self.panes.short_name(id))
             }
             name => clean(name),
         };
@@ -212,6 +195,27 @@ impl App {
         let keys = [Cmd::MoveLeft, Cmd::MoveRight].into_iter();
         keys.filter_map(|cmd| Some((self.keys_for(cmd)?, cmd)))
             .collect()
+    }
+}
+
+impl Panes {
+    /// `None` on the other screens.
+    pub(super) fn parts(&self) -> Option<Vec<Part>> {
+        let layout = self.is_shown.then(|| self.layout())?;
+        let part = |placed: Placed| Part {
+            pane: placed.pane,
+            area: placed.area,
+            shows: self.tabs.shows(placed.pane).cloned(),
+        };
+        Some(layout.panes.into_iter().map(part).collect())
+    }
+
+    /// The number of the pane and of all panes, if some are out of view.
+    fn place_among_hidden(&self, pane: PaneId) -> Option<(usize, usize)> {
+        let all = self.tabs.current().root().panes();
+        let place = all.iter().position(|other| *other == pane)?;
+        let is_hidden = self.visible().len() < all.len();
+        is_hidden.then_some((place + 1, all.len()))
     }
 }
 

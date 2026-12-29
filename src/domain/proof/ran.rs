@@ -4,6 +4,7 @@
 //! a case. That is only taken away in the way of the runner that runs such a file. What
 //! looks different is no name of ours, since a wrong one would be a false proof.
 
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
@@ -24,6 +25,8 @@ pub enum Form {
     /// The same, but it only names the file in which a test or a part of one was left out,
     /// and nothing else in the run says which one.
     Unnamed,
+    /// `test_adds (tests.test_money.TestMoney.test_adds) ... ok`, as Python's unittest writes it.
+    Unittest,
     /// `✓ adds money`
     Mark,
     /// `1) adds money`, which can be any other list too.
@@ -109,9 +112,10 @@ pub fn test_results(written: &[Written], tests: &HeadTests) -> Vec<TestResult> {
             found.retain(|(around, end)| *end != TestEnd::Passed || !unnamed.may_have(around));
         }
         for (around, end) in found {
-            let path = around.path;
             let result = TestResult {
-                path: path.and_then(|path| sure_path(path, test.name, tests)),
+                path: around
+                    .path
+                    .and_then(|path| sure_path(&path, test.name, tests)),
                 name: test.name.into(),
                 case: around.case.map(Into::into),
                 end,
@@ -134,7 +138,7 @@ impl<'a> Unnamed<'a> {
     /// Whether a case or a part of this test can be among them.
     fn may_have(&self, around: &Around) -> bool {
         let mut files = self.0.iter();
-        files.any(|file| around.path == Some(*file) || !is_file_of_tests(file))
+        files.any(|file| around.path.as_deref() == Some(*file) || !is_file_of_tests(file))
     }
 }
 
@@ -164,6 +168,9 @@ impl Wanted<'_> {
         if written.time > 0 && is_confused(Confused::ByTime) {
             return None;
         }
+        if written.form == Form::Unittest {
+            return unittest(&written.name, self.name, is_pass, tests);
+        }
         let read = |name| self.runner.read(name, self.name, is_pass);
         // What looks like a time can be the end of the name.
         let found = read(&written.name).or_else(|| read(written.short()))?;
@@ -175,7 +182,7 @@ impl Wanted<'_> {
 /// What stands around the name of a test.
 #[derive(Default)]
 struct Around<'a> {
-    path: Option<&'a str>,
+    path: Option<Cow<'a, str>>,
     case: Option<&'a str>,
     /// Whether the end of a longer name was taken for its own.
     is_in_group: bool,
@@ -210,7 +217,8 @@ impl Runner {
     fn writes(self, form: Form) -> bool {
         match self {
             Self::Rust => matches!(form, Form::Cargo | Form::Nextest),
-            Self::Python | Self::Java => form == Form::Word,
+            Self::Python => matches!(form, Form::Word | Form::Unittest),
+            Self::Java => form == Form::Word,
             Self::Go => form == Form::Go,
             Self::Script => matches!(form, Form::Mark | Form::Numbered | Form::Tap),
             Self::Other => form == Form::Tap,
@@ -264,12 +272,61 @@ fn python<'a>(written: &'a str, name: &str, is_pass: bool) -> Option<Around<'a>>
     };
     let (path, inside) = test.split_once("::")?;
     let is_it = Runner::of(path) == Runner::Python && inside.split("::").last() == Some(name);
-    let (path, is_in_group) = (Some(path), false);
+    let (path, is_in_group) = (Some(path.into()), false);
     is_it.then_some(Around {
         path,
         case,
         is_in_group,
     })
+}
+
+/// `test_adds (tests.test_money.TestMoney.test_adds)`, and before Python 3.11 without the name
+/// at the end. Behind it, ` (i=1)` stands for a part, of which there is only a line if it didn't
+/// pass.
+fn unittest<'a>(
+    written: &'a str,
+    name: &str,
+    is_pass: bool,
+    tests: &HeadTests,
+) -> Option<Around<'a>> {
+    let (place, case) = written
+        .strip_prefix(name)?
+        .strip_prefix(" (")?
+        .split_once(')')?;
+    let case = Some(case.trim_start()).filter(|case| !case.is_empty());
+    if is_pass && case.is_some() {
+        return None;
+    }
+    Some(Around {
+        path: Some(file_of(place, name, tests).into()),
+        case,
+        is_in_group: false,
+    })
+}
+
+/// The file of a place such as `tests.test_money.TestMoney`, as a run in some folder names it.
+/// Nobody can see where the module ends and the class begins, so the files that have such a test
+/// tell it. If none or several fit, it is the place, which is no file.
+fn file_of(place: &str, name: &str, tests: &HeadTests) -> String {
+    let found = tests.found.iter().map(|test| (&test.path, &test.name));
+    let unread = tests.unread.iter().map(|test| (&test.path, &test.name));
+    let of_name = found.chain(unread).filter(|(_, its)| *its == name);
+    let paths: Vec<&str> = of_name.map(|(path, _)| path.as_str()).collect();
+    let modules = place.match_indices('.').flat_map(|(end, _)| {
+        let module = place[..end].replace('.', "/");
+        [format!("{module}.py"), format!("{module}/__init__.py")]
+    });
+    let mut fitting = modules.filter(|file| {
+        let is_it = |path: &&str| {
+            let outer = path.strip_suffix(file.as_str());
+            outer.is_some_and(|outer| outer.is_empty() || outer.ends_with('/'))
+        };
+        paths.iter().any(is_it)
+    });
+    match (fitting.next(), fitting.next()) {
+        (Some(file), None) => file,
+        _ => place.into(),
+    }
 }
 
 /// Ends a name that was too long.
@@ -312,7 +369,7 @@ fn script<'a>(written: &'a str, name: &str) -> Option<Around<'a>> {
     let outer = title.strip_suffix(name)?;
     let is_it = Runner::of(path) == Runner::Script && (outer.is_empty() || outer.ends_with(" > "));
     is_it.then_some(Around {
-        path: Some(path),
+        path: Some(path.into()),
         case: None,
         is_in_group: !outer.is_empty(),
     })

@@ -5,8 +5,11 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::half_merge::{MergeAt, WaitingMerge};
+use super::noticed::NoticedPage;
 use super::proof::{CriterionId, ProofFile, ProofPage};
 use super::put_aside::{AsideId, AsideList, OnlyAside};
+use super::repo_check::RepoPage;
 use super::report::{Report, ReportOf};
 use super::slides::DemoMaterial;
 use super::work::{WorkId, WorkPage};
@@ -88,6 +91,9 @@ pub enum Subject {
     },
     /// What the user and their agents did. The engine puts it together.
     Report(ReportOf),
+    /// What agents noticed outside of their stories, and the user hasn't put away. The engine
+    /// has this.
+    Noticed,
     /// What slides about these days can show. The engine asks Jira and GitHub.
     Slides(ReportOf),
     /// What the user has to know before this draft goes to the team. GitHub knows whom it
@@ -97,6 +103,10 @@ pub enum Subject {
     PutAside,
     /// What would be gone with one of these. It takes Git a while.
     OnlyAside(AsideId),
+    /// The merge of the main branch that waits in a work folder. The engine finds it there.
+    HalfMerge(MergeAt),
+    /// What this repo of the settings lacks before agents work in it. The engine collects it.
+    Repo(String),
 }
 
 /// The answer to the [`Subject`] of the same name.
@@ -121,10 +131,14 @@ pub enum Content {
     Replies(Option<Box<KnownReplies>>),
     ToReview(ToReview),
     Report(Box<Report>),
+    Noticed(Box<NoticedPage>),
     Slides(Box<DemoMaterial>),
     ToTeam(Box<ToTeam>),
     PutAside(AsideList),
     OnlyAside(Box<OnlyAside>),
+    /// `None` if none waits.
+    HalfMerge(Option<WaitingMerge>),
+    Repo(Box<RepoPage>),
 }
 
 /// The workflows that can be started by hand, as far as that is known.

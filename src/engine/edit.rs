@@ -347,6 +347,8 @@ fn page(edit: &StoryEdit, mut notes: Vec<String>) -> StoryPage {
         input: edit.input.clone(),
         notes,
         found: None,
+        is_kept: false,
+        noticed: None,
         edit: Some(EditPart {
             key: story.key.clone(),
             url: story.url.clone(),

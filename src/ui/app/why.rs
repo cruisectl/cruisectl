@@ -23,9 +23,7 @@ use crate::ui::forms::start::list::scrolled;
 use crate::ui::hits::{Hits, Pane, Target};
 use crate::ui::screens::detail::{home, pr_of_run};
 use crate::ui::screens::story_of_session;
-use crate::ui::screens::words::{
-    AGENTS, GITHUB, age, misses, repo_name, run_mark, stuck_agent_mark,
-};
+use crate::ui::screens::words::{GITHUB, age, misses, repo_name, run_mark, stuck_agent_mark};
 use crate::ui::signs::{AT_WORK, CURSOR, LOOK, UNSURE, WAITS};
 use crate::ui::text::{clean, fit, pad, width, wrap};
 use crate::ui::theme::{Theme, Tone};
@@ -504,8 +502,7 @@ impl WhyBox {
         let has_more = self.rows().len() > 1;
         let has_cause = self.cursor < self.why.reasons.len();
         let hints = [
-            (has_more, key("j", "Down", KeyCode::Char('j'))),
-            (has_more, key("k", "Up", KeyCode::Char('k'))),
+            (has_more, Hint::moves()),
             (has_cause, key("Enter", "Open it", KeyCode::Enter)),
             (true, key("Esc", "Close", KeyCode::Esc)),
         ];
@@ -521,7 +518,7 @@ fn story_of_work(item: ItemRef, s: &Snapshot) -> Result<ItemRef, NoWhy> {
     };
     let mut works = s.works.iter().flatten();
     let work = works.find(|work| work.id == id).ok_or(NoWhy::NoItem)?;
-    if s.is_same_site(work.account.as_ref()) {
+    if s.has_here(work) {
         Ok(ItemRef::Story(work.story.clone()))
     } else {
         Err(NoWhy::OtherSite)
@@ -566,10 +563,8 @@ impl App {
 
     /// Says of the problems only what can hide a reason, and what the messages leave out.
     fn name_troubles(&self, s: &Snapshot, unread: &mut Vec<StuckUnread>) {
-        // A mistake in the settings keeps nothing from being read, and neither do agents
-        // that aren't there.
-        let is_harmless =
-            |problem: &&String| self.warnings.contains(problem) || misses(problem, AGENTS);
+        // A mistake in the settings keeps nothing from being read.
+        let is_harmless = |problem: &&String| self.warnings.contains(problem);
         let problems = s.problems.iter().filter(|problem| !is_harmless(problem));
         let (no_github, others): (Vec<_>, Vec<_>) =
             problems.partition(|problem| misses(problem, GITHUB));

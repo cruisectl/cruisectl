@@ -749,6 +749,191 @@ fn an_agent_is_allowed_above_topics_for_tidying_up() {
     }
 }
 
+fn issues() -> IssuesConfig {
+    IssuesConfig {
+        repos: vec!["shop/pay".into(), "shop/web".into()],
+        project: Some("shop/7".into()),
+    }
+}
+
+const ISSUES: &str = "[issues]\nrepos = [\"shop/pay\", \"shop/web\"]\nproject = \"shop/7\"\n";
+
+#[test]
+fn issues_are_added_and_all_the_rest_stays() {
+    let no_project = IssuesConfig {
+        project: None,
+        ..issues()
+    };
+    let keys = "# Mine\n\n[keys] # vim\nundo = [\"U\"]";
+    for (before, issues, after) in [
+        ("", issues(), ISSUES.to_string()),
+        (keys, issues(), format!("{keys}\n\n{ISSUES}")),
+        (
+            "[github]\r\nlogin = \"gh\"\r\n",
+            no_project,
+            "[github]\r\nlogin = \"gh\"\r\n\r\n\
+             [issues]\r\nrepos = [\"shop/pay\", \"shop/web\"]\r\n"
+                .to_string(),
+        ),
+    ] {
+        let settings = Settings::new(before);
+        // The second time, they are there already.
+        for _ in 0..2 {
+            add_issues(&settings.file, None, &issues).expect("should succeed");
+            assert_eq!(settings.text(), after);
+        }
+    }
+}
+
+#[test]
+fn settings_are_made_for_issues_if_there_are_none() {
+    let settings = Settings::new("");
+    fs::remove_file(&settings.file).expect("remove");
+
+    add_issues(&settings.file, None, &issues()).expect("should succeed");
+
+    assert_eq!(settings.text(), ISSUES);
+    let mode = settings.file.metadata().expect("exists").permissions();
+    assert_eq!(mode.mode() & 0o777, 0o600);
+}
+
+/// A profile shows one board, and the user has to say which one goes.
+#[test]
+fn issues_never_replace_what_the_settings_say_about_stories() {
+    let other = "[issues]\nrepos = [\"shop/pay\"]\n";
+    for (before, instead) in [
+        (JIRA, "Remove [jira] first, or use another profile."),
+        (other, "Make sure that it has these lines:\n[issues]\n"),
+    ] {
+        let settings = Settings::new(before);
+
+        let error = add_issues(&settings.file, None, &issues()).expect_err("should fail");
+
+        assert!(error.to_string().contains(instead), "{error}");
+        assert_eq!(settings.text(), before);
+    }
+}
+
+impl Settings {
+    fn set_up(&self, repo: &str, seen: Option<&str>, setup: &str) -> Result<SetupSaved, EditError> {
+        let home = self.folder.path();
+        save_setup(&self.file, Some(home), &home.join(repo), seen, setup)
+    }
+}
+
+#[test]
+fn a_setup_is_saved_and_all_the_rest_stays() {
+    let cases = [
+        (
+            "# Mine\n[[repos]]\npath = \"~/pay\" # here\ntest = \"just test\"\n\n[keys]\n# vim\n",
+            "# Mine\n[[repos]]\npath = \"~/pay\" # here\nsetup = \"npm ci\"\ntest = \"just test\"\n\n\
+             [keys]\n# vim\n",
+        ),
+        (
+            "[[repos]]\r\n  path = \"~/pay\"\r\n",
+            "[[repos]]\r\n  path = \"~/pay\"\r\n  setup = \"npm ci\"\r\n",
+        ),
+        (
+            "repos = [{ path = \"~/pay\", agents = [] }]\n",
+            "repos = [{ path = \"~/pay\", setup = \"npm ci\", agents = [] }]\n",
+        ),
+    ];
+    for (before, after) in cases {
+        let settings = Settings::new(before);
+        settings.repo("pay");
+
+        let saved = settings.set_up("pay", None, "npm ci").expect(before);
+
+        assert_eq!(saved, SetupSaved::Yes);
+        assert_eq!(settings.text(), after);
+        let setup = settings.config().repos[0].prepare.setup.clone();
+        assert_eq!(setup.as_deref(), Some("npm ci"));
+        // Another yes to the same changes nothing.
+        let again = settings.set_up("pay", None, "npm ci").expect(before);
+        assert_eq!(again, SetupSaved::Yes);
+        assert_eq!(settings.text(), after);
+    }
+}
+
+#[test]
+fn a_new_setup_takes_the_place_of_the_one_before() {
+    let settings = Settings::new(
+        "[[repos]]\npath = \"~/web\"\nsetup = \"npm ci\"\n\n[[repos]]\npath = \"~/pay\"\n\
+         setup = 'npm ci' # as before\nsetup_minutes = 5\n",
+    );
+    for repo in ["web", "pay"] {
+        settings.repo(repo);
+    }
+
+    let command = "bash -c 'a \"b\" \\ é'";
+    let saved = settings.set_up("pay", Some("npm ci"), command);
+
+    assert_eq!(saved.expect("no failure"), SetupSaved::Yes);
+    let config = settings.config();
+    let setups: Vec<_> = config
+        .repos
+        .iter()
+        .map(|x| x.prepare.setup.as_deref())
+        .collect();
+    assert_eq!(setups, [Some("npm ci"), Some(command)]);
+    assert_eq!(config.repos[1].prepare.minutes, 5);
+    assert!(
+        settings
+            .text()
+            .contains(" # as before\nsetup_minutes = 5\n")
+    );
+}
+
+/// The user can have written one of their own meanwhile.
+#[test]
+fn a_setup_that_the_user_has_not_seen_stays() {
+    let with = |setup: &str| format!("[[repos]]\npath = \"~/pay\"\n{setup}");
+    for (setup, seen) in [
+        ("setup = \"make\"\n", None),
+        ("setup = \"make\"\n", Some("npm ci")),
+        ("", Some("npm ci")),
+    ] {
+        let settings = Settings::new(&with(setup));
+        settings.repo("pay");
+        let saved = settings
+            .set_up("pay", seen, "yarn install")
+            .expect("no failure");
+        assert_eq!(saved, SetupSaved::Changed, "{setup}{seen:?}");
+        assert_eq!(settings.text(), with(setup));
+    }
+
+    let settings = Settings::new(&with(""));
+    // Its folder is missing, or it isn't in the settings at all.
+    for repo in ["pay", "web"] {
+        let saved = settings.set_up(repo, None, "npm ci").expect("no failure");
+        assert_eq!(saved, SetupSaved::Changed);
+    }
+    assert_eq!(settings.text(), with(""));
+}
+
+#[test]
+fn the_setup_to_add_is_named_if_the_file_can_not_change() {
+    let settings = Settings::new("[[repos]]\npath = \"~/pay\"\n");
+    settings.repo("pay");
+    fs::set_permissions(&settings.file, Permissions::from_mode(0o400)).expect("chmod");
+
+    let error = settings
+        .set_up("pay", None, "npm ci")
+        .expect_err("should fail");
+
+    let wanted = "it is read-only. Give the repo in ~/pay this line:\nsetup = \"npm ci\"";
+    assert!(error.to_string().ends_with(wanted), "{error}");
+}
+
+#[test]
+fn a_setup_without_settings_leaves_nothing_behind() {
+    let folder = TempDir::new().expect("temp dir");
+    let file = folder.path().join("new/default.toml");
+    let saved = save_setup(&file, None, &folder.path().join("pay"), None, "npm ci");
+    assert_eq!(saved.expect("no failure"), SetupSaved::Changed);
+    assert!(!folder.path().join("new").exists());
+}
+
 /// Somebody may have written an answer since the settings were read.
 #[test]
 fn a_login_is_closed_only_if_there_is_none() {

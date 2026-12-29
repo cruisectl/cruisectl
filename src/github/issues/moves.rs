@@ -14,7 +14,7 @@ use super::look::about;
 use super::project::{self, Project, StatusField, value};
 use super::status::{self, Planning, Preview, Without, with_and_without_preview};
 use super::talk::{FRESH, READ};
-use super::{is_closed_to_us, refused, why};
+use super::{refused, why};
 use crate::domain::{Status, StatusId, StoryKey};
 use crate::github::answer::Missing;
 use crate::github::cloud::of_change;
@@ -251,7 +251,7 @@ async fn field_of(
     let project = Project { on, preview, name };
     match project.status_field().await {
         Ok(field) => field.ok_or_else(|| lost(NO_FIELD)),
-        Err(error) if is_closed_to_us(&error) => {
+        Err(error) if error.is_closed_to_us() => {
             let what = format!("The Project {name} can't be read");
             Err(lost(&about(&what, &error)))
         }

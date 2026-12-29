@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 use std::process::Output;
 use std::time::Instant;
 
+use cruisectl::domain::half_merge::{MergeAt, MergeEnd};
 use cruisectl::domain::put_aside::{AsideId, AsideKind};
 use cruisectl::domain::work::{HandOver, WorkRequest};
 use cruisectl::domain::{Action, Preparing, Reviewer, Snapshot, StoryKey};
@@ -442,7 +443,7 @@ async fn a_login_that_a_step_has_left_is_settled_at_the_start() {
 }
 
 #[tokio::test]
-async fn no_story_can_be_handed_over_yet() {
+async fn a_story_is_handed_over_only_in_a_repo_of_the_settings() {
     let world = World::new(&Profile::default());
     let mut client = world.connect().await;
     let request = WorkRequest::Start(Box::new(HandOver {
@@ -462,6 +463,7 @@ async fn no_story_can_be_handed_over_yet() {
         asks_copilot: false,
         only_here: false,
         prepare: Preparing::default(),
+        setup: None,
     }));
     let request = Box::new(request);
     client
@@ -472,7 +474,7 @@ async fn no_story_can_be_handed_over_yet() {
         ToUi::Outcome { id: 1, outcome } => Some(outcome),
         _ => None,
     });
-    let why = "cruisectl can't hand a story to an agent yet.";
+    let why = "Your settings have no repo shop/pay. Add it with the agents that may see its code.";
     assert_eq!(outcome.await, ActionOutcome::Failed(why.into()));
 }
 
@@ -507,4 +509,27 @@ async fn something_that_is_not_there_any_more_is_neither_put_back_nor_deleted() 
         _ => None,
     });
     assert_eq!(answer.await, Err(why.into()));
+}
+
+#[tokio::test]
+async fn a_merge_without_a_work_folder_is_not_ended() {
+    let world = World::new(&Profile::default());
+    let mut client = world.connect().await;
+    let at = MergeAt {
+        repo: "shop/pay".into(),
+        branch: "feat/PAY-1".into(),
+    };
+    let how = MergeEnd::Undo;
+    client
+        .send(ToEngine::EndMerge { ask: 7, at, how })
+        .expect("should send");
+
+    let answer = find(&mut client, |message| match message {
+        ToUi::EndMerge { ask: 7, answer } => Some(answer),
+        _ => None,
+    });
+
+    let why = answer.await.expect_err("there is none");
+    let end = "is gone. Put it back, or run: cruisectl setup.";
+    assert!(why.ends_with(end), "{why}");
 }

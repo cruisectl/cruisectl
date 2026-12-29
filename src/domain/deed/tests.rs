@@ -291,6 +291,7 @@ fn a_question_does_not_say_that_nobody_approved_it_if_nobody_can_know() {
         Gap::SourceFailed("all reviews".into()),
         Gap::SourceFailed("all of the pull request".into()),
         Gap::NotReadYet,
+        Gap::JustChanged,
     ] {
         let by_ai = Review {
             verdict: Verdict::Approved,
@@ -455,6 +456,7 @@ fn a_quick_environment_needs_only_a_yes() {
     };
     let repo = |id: &str| crate::domain::Repo {
         id: id.into(),
+        has_older_runs: false,
         quick_environments: vec!["staging".into(), "test".into()],
         ..crate::domain::samples::repo()
     };

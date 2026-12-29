@@ -67,8 +67,10 @@ impl Access {
                 // profile without stories, whose board would go.
                 return Err(PortError::NotSent(ON_GITHUB.into()));
             }
-            let jira = config.jira.and_then(|jira| Some((jira.board?, jira)));
-            let (board, jira) = jira.ok_or_else(|| self.not_connected("setup"))?;
+            let Some(jira) = config.jira else {
+                return Err(self.without_source());
+            };
+            let board = jira.board.ok_or_else(|| self.not_connected("setup"))?;
             Ok((jira, board))
         }))
     }
@@ -76,6 +78,15 @@ impl Access {
     fn settings(&self, look: Look) -> Settings {
         let settings = self.settings_in_time(look);
         settings.unwrap_or_else(|error| Err(too_slow(error)))
+    }
+
+    /// Whoever has chosen nothing yet may not have Jira at all. The command comes first,
+    /// because a small window cuts the end.
+    fn without_source(&self) -> PortError {
+        let flags = &self.flags;
+        not_connected(format!(
+            "Run: cruisectl setup{flags} (also for issues on GitHub)"
+        ))
     }
 
     fn not_connected(&self, command: &str) -> PortError {
@@ -363,6 +374,10 @@ impl Jira for Login {
             .await
     }
 
+    async fn relate(&self, id: &IssueId, to: &StoryKey) -> Result<(), PortError> {
+        self.change(async |jira| jira.relate(id, to).await).await
+    }
+
     async fn find_created(
         &self,
         project: &str,
@@ -531,6 +546,10 @@ impl Jira for Account {
 
     async fn estimate(&self, id: &IssueId, points: f32) -> Result<(), PortError> {
         self.login_now().estimate(id, points).await
+    }
+
+    async fn relate(&self, id: &IssueId, to: &StoryKey) -> Result<(), PortError> {
+        self.login_now().relate(id, to).await
     }
 
     async fn find_created(
