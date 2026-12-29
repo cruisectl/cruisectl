@@ -175,6 +175,7 @@ async fn nobody_sets_a_check_once_the_work_is_over() {
     stage.wish(id, Wish::Drop).await;
     stage.until_phase(id, Phase::Dropped).await;
 
-    assert!(set(&stage, id, VISA, "Mine").await.is_err());
+    let result = set(&stage, id, VISA, "Mine").await;
+    assert_eq!(result, Err(super::super::drive::NOTHING_CHANGED.into()));
     assert_eq!(note(&stage, id), before);
 }
