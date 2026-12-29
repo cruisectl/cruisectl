@@ -266,7 +266,7 @@ impl App {
         if let Some(effects) = self.run_on_github(cmd) {
             return effects;
         }
-        if matches!(cmd, Cmd::ToSprint | Cmd::Status) && self.choose_way(cmd) {
+        if self.choose_way(cmd) {
             return Vec::new();
         }
         let (Some(snapshot), Some(page)) = (&self.snapshot, self.pages.get_mut(self.open)) else {

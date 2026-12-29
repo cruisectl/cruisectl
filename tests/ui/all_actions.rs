@@ -1332,7 +1332,7 @@ fn a_step_is_named_and_never_chosen_by_itself() {
     let row = chosen(&ui).expect("a row");
     assert_ne!(row, first.text);
     ui.key(ENTER);
-    assert!(!ui.shows("Reviewers > "), "{row}\n{}", ui.text());
+    assert!(!ui.shows("Reviewers   "), "{row}\n{}", ui.text());
 
     // It is still there for those who want it.
     let mut ui = on_a_step();
@@ -1340,7 +1340,7 @@ fn a_step_is_named_and_never_chosen_by_itself() {
     ui.keys("enter");
     assert_eq!(chosen(&ui).as_deref(), Some("Send to the team"));
     ui.key(ENTER);
-    assert!(ui.shows("Reviewers > "), "{}", ui.text());
+    assert!(ui.shows("Reviewers   "), "{}", ui.text());
 }
 
 #[test]
