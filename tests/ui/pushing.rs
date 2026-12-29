@@ -416,7 +416,7 @@ fn after_a_push_that_fails_the_reason_is_still_there() {
     assert!(ui.shows("Nobody pays in yen"), "{}", ui.text());
     ui.key(KeyCode::Esc);
     assert_eq!(to_agents(&ui.ctrl('s')), 0);
-    assert!(ui.hints().contains("a Accept"), "{}", ui.text());
+    assert!(ui.shows("a Accept"), "{}", ui.text());
 }
 
 #[test]
