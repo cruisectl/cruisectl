@@ -11,9 +11,9 @@ use super::fields::{EDIT, Fields, SEND};
 use super::start::page::{Page, hint};
 use super::{Form, FormStep, Opened};
 use crate::domain::Snapshot;
-use crate::domain::agreed::{NoWay, Way};
+use crate::domain::agreed::{Left, NoWay, Point, Way};
 use crate::domain::proof::{CriterionId, SeenCheck, SeenWay};
-use crate::domain::work::{UserWish, WorkId, WorkRequest, WorkView};
+use crate::domain::work::{Hold, Need, Step, UserWish, WorkId, WorkRequest, WorkView};
 use crate::ui::app::hints::Hint;
 use crate::ui::hits::Target;
 use crate::ui::screens::View;
@@ -26,6 +26,8 @@ const WHAT: &str = "What";
 const KINDS: [&str; 3] = ["a test", "a run", "a look"];
 const COUNTS: &str = "Your check counts more than what the agents say. Whoever builds, repairs or \
     reviews the story from now on gets it.";
+const LAST_ONE: &str = "No other check is open, so saving it starts the build.";
+const NOT_HEARD: &str = "The agent that works on the story now doesn't hear of it.";
 /// Then nobody would read it.
 const OVER: &str = "The work on this story has ended, so its checks stay as they are.";
 const NO_TEXT: &str = "Say first how to check it.";
@@ -56,6 +58,8 @@ struct CheckForm {
     criterion: CriterionId,
     /// The words of the criterion, in lines that are safe to show.
     about: Vec<String>,
+    /// What saving does, or doesn't do, as the work stands.
+    effects: Vec<&'static str>,
     /// How the fields were laid out.
     kind: Kind,
     fields: Fields,
@@ -72,15 +76,30 @@ pub fn work_of<'a>(proven: &Proven, s: &'a Snapshot) -> Option<&'a WorkView> {
     works.find(|work| work.id == proven.work && !work.phase.is_over())
 }
 
-/// It begins with the check that the criterion has. An error is for the user.
+/// What the user is asked about before the build. Empty if they aren't.
+fn asked_about(work: &WorkView) -> Vec<&Point> {
+    let Some(Hold::Needs(Need::ChecksOpen(list))) = &work.hold else {
+        return Vec::new();
+    };
+    let open = list.waiting_for(Left::Decision).into_iter();
+    open.map(|(_, point)| point).collect()
+}
+
+/// It begins with the check that the criterion has, or with the one that the user is asked
+/// about. An error is for the user.
 pub fn open(proven: &Proven, s: &Snapshot) -> Result<Opened, String> {
     let work = work_of(proven, s).ok_or(OVER)?;
     let proof = &proven.proof;
+    let open = asked_about(work);
+    let asked = open.iter().find(|point| point.id() == proof.criterion);
     let way = match &proof.check {
-        Some(SeenCheck::Planned { way, .. }) => Some(way),
-        _ => None,
+        Some(SeenCheck::Planned { way, .. }) => Some(way.clone()),
+        _ => asked.and_then(|point| point.way()).map(Way::seen),
     };
-    let (kind, what, file) = match way {
+    let is_last = asked.is_some() && open.len() == 1;
+    let is_missed = work.step.is_some_and(Step::needs_agent);
+    let effects = [(is_last, LAST_ONE), (is_missed, NOT_HEARD)].into_iter();
+    let (kind, what, file) = match &way {
         Some(SeenWay::Test { shows, path }) => {
             (Kind::Test, &**shows, path.as_deref().unwrap_or_default())
         }
@@ -93,6 +112,9 @@ pub fn open(proven: &Proven, s: &Snapshot) -> Result<Opened, String> {
         seen: work.since,
         criterion: proof.criterion.clone(),
         about: marked(std::slice::from_ref(&proof.text)),
+        effects: effects
+            .filter_map(|(is_so, text)| is_so.then_some(text))
+            .collect(),
         kind,
         fields: laid_out(kind, what, file).at(WHAT),
         file: file.into(),
@@ -178,7 +200,8 @@ impl CheckForm {
 
 impl Form for CheckForm {
     fn draw(&self, frame: &mut Frame, area: Rect, view: &View) {
-        let ours = [COUNTS, self.kind.about()].map(String::from);
+        let ours = [COUNTS].into_iter().chain(self.effects.iter().copied());
+        let ours = ours.chain([self.kind.about()]).map(String::from);
         let about: Vec<String> = self.about.iter().cloned().chain(ours).collect();
         let page = Page {
             title: "Change how this criterion gets checked",

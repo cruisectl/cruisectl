@@ -51,6 +51,8 @@ const TRY_AGAIN: &str = "Not saved. Open it in :unsent to try again";
 const STAYS: &str = "Nothing was thrown away.";
 const NO_STORY: &str = "Only stories can be commented so far. Open one, or go to one in a list.";
 const NO_COMMENT: &str = "Go to a comment in the text of the story first.";
+const NO_CRITERION: &str =
+    "Go to a criterion first to change its check, or to a comment to edit it.";
 const NOT_YOURS: &str = "You can only edit your own comments. Answer this one instead.";
 
 /// The box in which a comment is written.
@@ -226,7 +228,13 @@ impl App {
         match cmd {
             Cmd::LogTime => Ok(PostKind::Time),
             Cmd::Answer | Cmd::EditComment => {
-                let comment = self.comment_at_cursor().ok_or(NO_COMMENT)?;
+                let comment = self.comment_at_cursor().ok_or_else(|| {
+                    if cmd == Cmd::EditComment && self.has_checks_to_set() {
+                        NO_CRITERION
+                    } else {
+                        NO_COMMENT
+                    }
+                })?;
                 let id = comment.id.clone();
                 let is_mine = self
                     .snapshot

@@ -1,11 +1,12 @@
 //! The user says how a criterion of a story gets checked, from the tab Overview.
 
-use cruisectl::domain::agreed::Way;
+use cruisectl::domain::agreed::{Agreed, Left, Way, read_checks, unanswered};
 use cruisectl::domain::proof::{CheckBy, CriterionId, SeenCheck, SeenProof};
-use cruisectl::domain::work::{Phase, UserWish, WorkRequest, WorkView};
+use cruisectl::domain::work::{Hold, Need, Phase, Step, UserWish, WorkRequest, WorkView};
 use cruisectl::domain::{Snapshot, StoryKey, Subject};
 use cruisectl::protocol::{ActionOutcome, ToUi};
 use cruisectl::ui::app::Effect;
+use serde_json::{Value, json};
 
 use super::proofs::{a_look, a_run, a_test, overview_of, page, planned, proof};
 use super::support::*;
@@ -21,6 +22,28 @@ pub fn at_criterion(s: Snapshot, check: Option<SeenCheck>) -> Ui {
     let mut ui = overview_of(s, Ok(page(criteria)));
     ui.click(CRITERION);
     ui
+}
+
+/// The user is asked about the check of each of these criteria, since no agent has read it.
+fn asked_about(checks: &[(&str, Value)]) -> Snapshot {
+    let criteria: Vec<String> = checks.iter().map(|(text, _)| (*text).into()).collect();
+    let list = Agreed::of(&criteria);
+    let numbered = (1..).zip(checks);
+    let checks: Vec<Value> = numbered
+        .map(|(number, (_, check))| json!({ "number": number, "check": check }))
+        .collect();
+    let answers = read_checks(&json!(checks), &list).expect("checks");
+    let list = list.with(&answers);
+    let list = list.clone().with(&unanswered(&list, Left::Reading));
+    one(|work| work.hold = Some(Hold::Needs(Need::ChecksOpen(list))))
+}
+
+fn json_test() -> Value {
+    json!({ "kind": "test", "what": "Visa pays", "path": "tests/pay.rs" })
+}
+
+fn json_run() -> Value {
+    json!({ "kind": "run", "what": "End to end", "path": null })
 }
 
 /// One letter more, in front of this text in its field.
@@ -85,6 +108,88 @@ fn the_form_begins_with_the_check_that_is_there() {
         ui.keys("E");
         assert_eq!(set(&ui.ctrl('s')).1, same.expect("a check"));
     }
+}
+
+#[test]
+fn the_form_begins_with_the_check_that_the_user_is_asked_about() {
+    for (check, same) in [
+        (json_test(), Way::test("Visa pays", Some("tests/pay.rs"))),
+        (json_run(), Way::run("End to end")),
+    ] {
+        let s = asked_about(&[(OTHER, json_test()), (CRITERION, check)]);
+        let mut ui = at_criterion(s, Some(SeenCheck::Open));
+        ui.keys("E");
+        assert_eq!(set(&ui.ctrl('s')).1, same.expect("a check"));
+    }
+}
+
+#[test]
+fn the_form_says_if_saving_it_starts_the_build() {
+    let (this, other) = ((CRITERION, json_test()), (OTHER, json_run()));
+    for (s, starts) in [
+        (asked_about(std::slice::from_ref(&this)), true),
+        (asked_about(&[this, other.clone()]), false),
+        (asked_about(&[other]), false),
+        (one(|_| {}), false),
+    ] {
+        let mut ui = at_criterion(s, Some(SeenCheck::Open));
+        ui.keys("E");
+        assert!(ui.shows("Change how this criterion"), "{}", ui.text());
+        assert_eq!(ui.shows("starts the build"), starts, "{}", ui.text());
+    }
+}
+
+#[test]
+fn the_form_says_if_an_agent_at_work_does_not_hear_of_it() {
+    for (step, is_missed) in [
+        (Some(Step::Build), true),
+        (Some(Step::Review), true),
+        (Some(Step::Test), false),
+        (None, false),
+    ] {
+        let mut ui = at_criterion(one(|work| work.step = step), Some(SeenCheck::Open));
+        ui.keys("E");
+        assert!(ui.shows("Change how this criterion"), "{}", ui.text());
+        let says = ui.shows("doesn't hear of it");
+        assert_eq!(says, is_missed, "{step:?}\n{}", ui.text());
+    }
+}
+
+/// The words of others have a bar in front, also where they go on in the next row.
+#[test]
+fn each_row_of_a_long_criterion_has_the_bar() {
+    let form = |times| {
+        let long = "refunds ".repeat(times);
+        let criteria = vec![proof(long.trim(), |x| x.opens = None)];
+        let mut ui = overview_of(one(|_| {}), Ok(page(criteria)));
+        ui.click("refunds refunds");
+        ui.keys("E");
+        assert!(ui.shows("Change how this criterion"), "{}", ui.text());
+        let lines = ui.lines().into_iter();
+        let rows: Vec<String> = lines.filter(|line| line.contains("refunds")).collect();
+        for row in &rows {
+            assert!(row.trim_start().starts_with("│ refunds"), "{}", ui.text());
+        }
+        rows
+    };
+    assert_eq!(form(20).len(), 3);
+    let cut = form(100);
+    assert_eq!(cut.len(), 4);
+    assert!(cut[3].trim_end().ends_with('…'), "{cut:?}");
+}
+
+#[test]
+fn a_reason_not_to_save_goes_away_with_the_next_key() {
+    let mut ui = at_criterion(one(|_| {}), Some(SeenCheck::Open));
+    ui.keys("E");
+    ui.app.on_paste(&"x".repeat(2_001));
+    assert_eq!(asked_for(&ui.ctrl('s')), []);
+    let why = "A check has at most 2,000 characters. Make it shorter.";
+    assert!(ui.shows(why), "{}", ui.text());
+
+    ui.key(BACKSPACE);
+    assert!(!ui.shows(why), "{}", ui.text());
+    set(&ui.ctrl('s'));
 }
 
 /// Only a test has a file.
@@ -180,6 +285,31 @@ fn nobody_changes_the_checks_of_a_work_that_has_ended() {
     assert_eq!(ui.keys("E"), []);
     assert!(!ui.shows("Change how this criterion"), "{}", ui.text());
     assert!(ui.shows("has ended"), "{}", ui.text());
+}
+
+#[test]
+fn whoever_is_at_no_criterion_hears_where_to_go() {
+    let go = "Go to a criterion";
+    for (s, is_named) in [
+        (one(|_| {}), true),
+        (one(|work| work.phase = Phase::Merged), false),
+    ] {
+        let mut ui = at_criterion(s, Some(SeenCheck::Open));
+        ui.keys("gg");
+        assert!(!ui.hints().contains("Change check"), "{}", ui.text());
+        ui.keys("E");
+        assert_eq!(ui.shows(go), is_named, "{}", ui.text());
+        assert_eq!(ui.shows("Go to a comment"), !is_named, "{}", ui.text());
+
+        // Nothing but a comment is there.
+        ui.keys("2");
+        ui.keys("E");
+        assert!(!ui.shows(go), "{}", ui.text());
+    }
+
+    let mut ui = overview_of(one(|_| {}), Ok(page(Vec::new())));
+    ui.keys("E");
+    assert!(!ui.shows(go), "{}", ui.text());
 }
 
 #[test]

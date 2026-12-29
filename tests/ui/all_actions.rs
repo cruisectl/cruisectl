@@ -923,7 +923,16 @@ fn each_impossible_entry_says_why_on_a_criterion() {
         || at_criterion(one(|work| work.phase = Phase::Merged), None),
         &[("E", Some("its work has ended"))],
     );
-    check_reasons(&[running, ended]);
+    let beside: Reasons = (
+        "the Overview, above the criteria",
+        || {
+            let mut ui = at_criterion(one(|_| {}), Some(SeenCheck::Open));
+            ui.keys("gg");
+            ui
+        },
+        &[("E", Some("go to a criterion or a comment first"))],
+    );
+    check_reasons(&[running, ended, beside]);
 }
 
 #[test]

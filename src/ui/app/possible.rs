@@ -476,6 +476,7 @@ impl App {
         match cmd {
             Cmd::EditComment if self.may_set_check() == Some(false) => "its work has ended",
             Cmd::EditComment if self.comment_at_cursor().is_some() => "it isn't your own comment",
+            Cmd::EditComment if self.has_checks_to_set() => "go to a criterion or a comment first",
             Cmd::Answer if self.is_at_session() => "it can't get your notes now",
             _ if self.is_on_work() => NOT_THIS,
             _ => "go to a comment first",

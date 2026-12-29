@@ -131,6 +131,11 @@ impl App {
         self.detail.as_ref()?.may_set_check(self.snapshot.as_ref()?)
     }
 
+    pub(super) fn has_checks_to_set(&self) -> bool {
+        let at = self.detail.as_ref().zip(self.snapshot.as_ref());
+        at.is_some_and(|(detail, s)| detail.has_checks_to_set(s))
+    }
+
     /// Whether there is a pull request whose story can be another one.
     pub(super) fn can_link(&self) -> bool {
         let snapshot = self.snapshot.as_ref();

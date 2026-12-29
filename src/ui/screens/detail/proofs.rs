@@ -403,4 +403,15 @@ impl Detail {
         let proven = self.criterion_at_cursor(s)?;
         Some(check::work_of(&proven, s).is_some())
     }
+
+    /// Whether the user can go to a criterion here, to say how it gets checked.
+    pub(in crate::ui) fn has_checks_to_set(&self, s: &Snapshot) -> bool {
+        let subject = Subject::find(&self.item, s).filter(|_| self.tab == Tab::Overview);
+        let works = subject.as_ref().map(works).unwrap_or_default();
+        works.into_iter().any(|work| {
+            let page = self.looks.proofs(work.id);
+            let criteria = page.and_then(|page| page.criteria.as_ref());
+            !work.phase.is_over() && criteria.is_some_and(|all| !all.is_empty())
+        })
+    }
 }
