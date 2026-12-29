@@ -17,6 +17,7 @@ use super::outside::{
     Answers, Assignment, Book, Clock, Failure, Folders, Given, Guide, NoJob, Reading, Script,
     Settings, Written,
 };
+use super::part_words::{self, Reader};
 use super::readiness::{doubts, share_of};
 use super::saying::Saying;
 use super::texts::{PrMeans, ReasonTurn};
@@ -32,6 +33,7 @@ use crate::domain::work::{
     Conversation, Facts, FixOrder, LoopRules, Open, OwnWords, Step, StepRecord, TakeLess, WorkId,
 };
 use crate::domain::{Fingerprint, RerunWhat, StoryDetails};
+use crate::engine::text::sentence;
 use crate::ports::{GitHub, LoopDeed};
 use crate::secrets::Hidden;
 use crate::store::{Note, NoteKind, SavedWork, StoreError, ToldStory};
@@ -314,10 +316,19 @@ impl Words {
                 .await
                 .map_err(|error| unread(&error))?;
             has_begun = build::has_begun(&steps.items, record.id);
+            let steps = match work.part {
+                // Its own steps have none.
+                Some(part) => self.book.steps(part.split).await.map_err(|e| unread(&e))?,
+                None => steps,
+            };
             match plan::newest(&steps.items) {
                 Some((plan, at)) => {
                     let is_old = changed.is_some_and(|changed| changed >= at);
-                    let words = if is_old { OLD_PLAN } else { PLAN };
+                    let words = match work.part {
+                        Some(_) => part_words::PLAN,
+                        None if is_old => OLD_PLAN,
+                        None => PLAN,
+                    };
                     briefing.explain("plan", plan.into(), words);
                 }
                 None => briefing
@@ -352,6 +363,17 @@ impl Words {
             briefing.add("base", base.into());
         }
         Ok(has_begun)
+    }
+
+    /// Those that this work has to meet, as the board knows them.
+    pub(super) async fn known_criteria(&self, saved: &SavedWork) -> Result<Vec<String>, String> {
+        let story = self.sources.criteria(saved).await?;
+        part_words::criteria_of(saved, story).map_err(|failure| {
+            sentence(&format!(
+                "This is only a part of a change, and {}",
+                failure.why
+            ))
+        })
     }
 
     /// The story for a job, and what to remember of it and of the words of the user. They are
@@ -436,6 +458,10 @@ fn order_of(
             let task = build::task_of(&tidy_up::less(), undo, hides_key);
             (task, build::shape())
         }
+        None if saved.work.part.is_some() => {
+            let task = build::task_of(part_words::TASK, undo, hides_key);
+            (task, build::shape())
+        }
         None => (build::task(undo, hides_key), build::shape()),
         Some(fix) => (fix::task(fix, undo, hides_key), fix::shape()),
     };
@@ -513,6 +539,7 @@ impl Words {
         limits_of(&means, saved)?;
         let guide = self.folders.guide(&saved.work.place()).await?;
         let story = self.sources.story(saved).await?;
+        let criteria = part_words::criteria_of(saved, story.criteria.clone())?;
         // The story can take minutes, and until then a check can have passed.
         let fix = if step == Step::Fix {
             let known = self.on_github(saved, open).await?;
@@ -534,6 +561,7 @@ impl Words {
 
         let mut briefing = Briefing::new(FACTS);
         briefing.add("story", story_data(&story));
+        briefing.add_part(saved, &criteria, Reader::Writer)?;
         briefing.add_guide(guide);
         let words = if means.test.is_some() {
             HAS_TESTS
@@ -553,7 +581,7 @@ impl Words {
             )
             .await?;
         let (checks, to_check) = self
-            .add_criteria(&mut briefing, saved, record, &story.criteria, has_begun)
+            .add_criteria(&mut briefing, saved, record, &criteria, has_begun)
             .await?;
         if let Some(fix) = &fix {
             fix.add_to(&mut briefing, &self.hidden);
@@ -773,7 +801,7 @@ impl Script for Words {
     }
 
     async fn criteria(&self, saved: &SavedWork) -> Result<Vec<String>, String> {
-        self.sources.criteria(saved).await
+        self.known_criteria(saved).await
     }
 
     async fn for_others(&self, saved: &SavedWork, reasons: &[String]) -> Vec<Option<String>> {

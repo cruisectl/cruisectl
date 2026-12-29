@@ -64,6 +64,24 @@ fn the_first_work_waits_until_the_part_is_merged() {
     assert_eq!(does(&conflict), Step::MergeMain);
 }
 
+/// The story was looked at and planned before the change was made that it is taken from.
+#[test]
+fn a_part_is_built_without_another_plan() {
+    let part = PartOf {
+        split: WorkId(Uuid::from_u128(1)),
+        number: 1,
+        of: 3,
+    };
+    for (part, expected) in [(None, Step::Readiness), (Some(part), Step::Build)] {
+        let mut next = send(&Work { part, ..queued() }, &Event::Start);
+        for step in [Step::Folder, Step::Prepare] {
+            assert_eq!(does(&next), step);
+            next = send(&next.work, &well(&next.work));
+        }
+        assert_eq!(next.work.phase, Phase::Doing(expected));
+    }
+}
+
 /// Every one of them would change what the parts are taken from, or what people read.
 #[test]
 fn nothing_begins_while_it_waits_for_a_part() {

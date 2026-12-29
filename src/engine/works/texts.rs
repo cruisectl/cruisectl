@@ -15,6 +15,7 @@ use tokio_util::sync::CancellationToken;
 use super::deeds::github_failed;
 use super::findings::Findings;
 use super::outside::{Failure, RepoTemplate, Written};
+use super::part_words;
 use super::proofs::{Eyes, Wanted, proofs_for_text};
 use super::saying::Saying;
 use super::sent::{Kept, Outside};
@@ -232,9 +233,9 @@ impl Words {
     async fn criteria_for_text(&self, saved: &SavedWork) -> Option<Vec<String>> {
         let story = timeout(LOOK, self.sources.story(saved)).await;
         if let Ok(Ok(story)) = story {
-            return Some(story.criteria);
+            return part_words::criteria_of(saved, story.criteria).ok();
         }
-        let known = timeout(LOOK, self.sources.criteria(saved)).await;
+        let known = timeout(LOOK, self.known_criteria(saved)).await;
         known.ok()?.ok()
     }
 

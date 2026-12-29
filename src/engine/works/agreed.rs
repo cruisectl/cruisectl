@@ -237,6 +237,19 @@ impl Planned {
     }
 }
 
+/// The list of a work that was split, for one of its parts. It has all criteria, so whoever uses
+/// it looks for those of the part.
+pub(super) fn for_part(notes: &Loaded<Note>) -> Option<Note> {
+    let list = notes.items.iter().find(|note| note.id == ID).cloned();
+    // It can be among those that nobody can read.
+    let unread = || Note {
+        id: ID.into(),
+        version: 0,
+        json: Value::Null,
+    };
+    list.or_else(|| (!notes.problems.is_empty()).then(unread))
+}
+
 /// Whether nobody settles anything about this work. The criteria of a tidy-up are ours, and no
 /// check can show each of them.
 pub(super) fn is_small(work: &Work, list: &Agreed) -> bool {
@@ -354,6 +367,8 @@ impl Words {
             return Ok(());
         };
         let list = list.for_story(criteria);
+        // A part is built after everything was settled that anybody wanted to settle.
+        let is_first = is_first && work.part.is_none();
         if is_first && !is_small(work, &list) && list.left() != Left::Nothing {
             return Err(NoJob::Checks(AboutChecks::nothing(&list)));
         }
