@@ -10,7 +10,7 @@ use super::error::GitError;
 use super::program::failure;
 use super::repo::{Commit, shared_folder};
 use super::store::Store;
-use super::user::UserSettings;
+use super::user::{InRepo, UserSettings};
 
 /// What the remote says about itself and one branch.
 #[derive(Debug, PartialEq, Eq)]
@@ -64,6 +64,11 @@ impl Store {
         let user = shared_folder(&self.repo.path).await;
         let user = user.unwrap_or_else(|_| self.path().to_path_buf());
         UserSettings::read(&self.git, &user, self.path()).await
+    }
+
+    /// For what is in a commit.
+    pub(super) async fn settings_in_repo(&self) -> Result<InRepo, GitError> {
+        InRepo::read(&self.git, &self.repo.path).await
     }
 
     /// Asks the remote right now, and leaves the store as it is.

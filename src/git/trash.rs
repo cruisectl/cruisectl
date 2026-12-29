@@ -105,6 +105,12 @@ impl TrashList {
         Self::read_each(folder, |path| Trashed::at(path, names).map(Some))
     }
 
+    /// The newest one of this branch. Of the older ones, it has taken over what still counts.
+    pub fn last_of(self, branch: &str) -> Option<Trashed> {
+        let mut entries = self.entries.into_iter();
+        entries.find(|trashed| trashed.branch == branch)
+    }
+
     fn read_each(
         folder: &Path,
         read: impl Fn(PathBuf) -> Result<Option<Trashed>, GitError>,
