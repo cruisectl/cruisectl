@@ -43,4 +43,7 @@ pub(super) struct Try {
     /// [`Draft::content`](super::Draft::content) at that time, to tell what the
     /// user typed since.
     pub content: u64,
+    /// Whether it surely made no story, because the answer was a clear no.
+    #[serde(default)]
+    pub is_refused: bool,
 }

@@ -1,5 +1,7 @@
 //! Questions that need a yes or a no.
 
+mod names;
+
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 
@@ -9,6 +11,8 @@ use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::text::{Line, Span};
 use uuid::Uuid;
+
+use names::NOT_NOW;
 
 use super::deeds::Asked;
 use super::dialogs::{SKIP, STILL_FIRST};
@@ -35,7 +39,14 @@ use crate::ui::theme::Theme;
 
 /// Keeps an engine that this program can do nothing with.
 const QUIT: char = 'q';
-const NOT_NOW: &str = "Not now";
+const AS_IT_IS: &str = "Send it to the agent anyway? A password, a token or a key seems to stand in \
+    what you wrote. The text goes out as it is.";
+/// Behind the one before.
+const NOTES_TOO: &str =
+    "One is also in your notes on lines. The agent gets (hidden) in its place there.";
+const HIDDEN_IN_NOTES: &str = "Send your notes anyway? A password, a token or a key seems to stand in \
+    them. The agent gets (hidden) in its place.";
+const NOT_SENT: &str = "Nothing was sent. Your text is still here.";
 const NO_TEXT: &str = "This needs your OK. Go ahead?";
 /// Columns for the sign before the text and the cursor before an answer.
 pub(super) const SIGNS: usize = 2;
@@ -44,6 +55,16 @@ const FIXED: usize = 3;
 /// A key that is held down on the last row of the text comes again within this time. Some
 /// keyboards wait much longer before the first repeat than between the others.
 const FIRST_REPEAT: SignedDuration = SignedDuration::from_secs(1);
+
+/// Where a secret seems to be in the words of the user for an agent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum SecretsIn {
+    /// It goes out as it is.
+    Text,
+    /// Only the mark goes out for it.
+    Notes,
+    Both,
+}
 
 /// What a yes leads to.
 #[derive(Debug, Clone)]
@@ -96,6 +117,11 @@ pub(super) enum Answer {
     Tell(Box<WorkRequest>),
     /// Do this with work that was put aside.
     Aside(Box<AsideWish>),
+    /// Tell a work this text from the open form, though it seems to show a secret.
+    TellAsItIs(Box<WorkRequest>),
+    /// Start the agent of the open form with words that seem to show one. The user may have
+    /// agreed to a fresh Git folder before, and why it needs one.
+    StartAsItIs(Option<String>),
     /// End a merge that waits in a work folder.
     EndMerge(Box<MergeWish>),
     /// This is on GitHub. A no says that it isn't.
@@ -274,6 +300,16 @@ impl Question {
             after_no: is_undo.then_some(STILL_FIRST),
             ..Self::new(paragraphs, Answer::Act(id, action))
         }
+    }
+
+    /// About words of the user for an agent, in which a secret seems to be.
+    pub fn with_secrets(place: SecretsIn, yes: Answer) -> Self {
+        let texts = match place {
+            SecretsIn::Text => vec![AS_IT_IS.into()],
+            SecretsIn::Notes => vec![HIDDEN_IN_NOTES.into()],
+            SecretsIn::Both => vec![AS_IT_IS.into(), NOTES_TOO.into()],
+        };
+        Self::new(texts, yes).after_no(NOT_SENT)
     }
 
     pub fn leave(why: &str, leaving: Leaving) -> Self {
@@ -455,13 +491,17 @@ impl Question {
     }
 
     pub fn takes_yes(&self, now: Timestamp) -> bool {
+        !self.yes.only_closes() && self.can_end(now)
+    }
+
+    fn can_end(&self, now: Timestamp) -> bool {
         self.was_read() && self.takes_answers(now)
     }
 
     /// After any answer to a question with a notice, the engine forgets that text
     /// for good. So a no has to wait there like a yes.
     pub fn takes_no(&self, now: Timestamp) -> bool {
-        self.notice.is_none() || self.takes_yes(now)
+        self.notice.is_none() || self.can_end(now)
     }
 
     /// The number of the undo that it is about.
@@ -588,14 +628,14 @@ impl Question {
         event.code == KeyCode::Esc || self.all_replies().any(|(_, reply)| is_it(&reply))
     }
 
-    fn read_first(&self) -> &'static str {
+    fn read_first(&self) -> String {
         if self.is_only_read() {
-            "Read to the end, then you can close it."
-        } else if self.notice.is_some() {
-            "Read to the end, then you can answer."
-        } else {
-            "Read to the end, then you can say yes."
+            return "Read to the end, then you can close it.".into();
         }
+        if self.notice.is_some() {
+            return "Read to the end, then you can answer.".into();
+        }
+        format!("Read to the end, then you can choose “{}”.", self.yes.yes())
     }
 
     pub fn scroll_down(&mut self) {
@@ -720,7 +760,7 @@ impl Question {
                     needs_reading: true,
                     ..
                 },
-            ) if !is_read => unheard::row(Some(self.read_first()), theme),
+            ) if !is_read => unheard::row(Some(&self.read_first()), theme),
             Some(Unheard::TooSoon { why, .. }) => unheard::row(Some(why), theme),
             Some(Unheard::Other) => {
                 let enter = Hint::new("Enter", "", Target::key(KeyCode::Enter));
@@ -748,11 +788,7 @@ impl Question {
 
     /// All answers, with whether they count already. The first one changes nothing.
     fn all_replies(&self) -> impl Iterator<Item = (bool, Reply)> {
-        let (yes, no) = match self.yes {
-            Answer::Seen(_) => ("It is there", "It isn't there"),
-            Answer::Known => ("I have read it", ""),
-            _ => ("Yes", "No"),
-        };
+        let (yes, no) = (self.yes.yes(), self.no());
         let can_say_no = self.notice.is_none() || self.was_read();
         let first = match self.yes {
             Answer::Seen(_) => Some(Reply {
@@ -770,6 +806,7 @@ impl Question {
         let both = match self.yes {
             Answer::Seen(_) => [Some(yes), Some(no)],
             Answer::Known => [Some(yes), None],
+            _ if self.yes.only_closes() => [Some(no), None],
             _ => [Some(no), Some(yes)],
         };
         first
@@ -808,7 +845,7 @@ impl Question {
             let no = match self.yes {
                 Answer::Seen(_) => Some(NOT_NOW),
                 Answer::Known => None,
-                _ => Some("No"),
+                _ => Some(self.no()),
             };
             hints.extend(no.map(|no| key("Esc", no, KeyCode::Esc)));
         }
@@ -927,10 +964,10 @@ mod tests {
         drawn(&question, 80, start);
         let later = start + SignedDuration::from_secs(1);
         question.on_other_key(KeyCode::Down.into(), later);
-        assert!(drawn(&question, 80, later).contains("❯ Yes"));
+        assert!(drawn(&question, 80, later).contains("❯ Quit"));
         question.say(words("Stop two?"));
         question.show_again();
-        assert!(drawn(&question, 80, start).contains("❯ No"));
+        assert!(drawn(&question, 80, start).contains("❯ Not now"));
     }
 
     #[test]
