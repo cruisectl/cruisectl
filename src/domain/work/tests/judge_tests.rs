@@ -3,7 +3,7 @@
 use jiff::SignedDuration;
 
 use super::support::*;
-use crate::domain::checks::tests::check;
+use crate::domain::checks::tests::{check, required};
 use crate::domain::proof::CriterionId;
 use crate::domain::work::*;
 use crate::domain::{Check, CheckState, Gap, Sha};
@@ -394,6 +394,86 @@ fn ci_that_does_not_start_is_no_failure() {
 
     let broken = with_checks(&work, vec![check("ci", CheckState::StartupFailure)]);
     assert_eq!(judge(&work, &broken), Verdict::Wait(Why::ChecksDown));
+}
+
+fn without_checks(work: &Work, since_push: i64) -> Facts {
+    let mut facts = facts(work);
+    facts.evidence.checks = Vec::new();
+    facts.since_push = SignedDuration::from_mins(since_push);
+    facts
+}
+
+/// Its next commit, with a finding of the reviewer fixed.
+fn fixes_a_finding(work: &Work, facts: Facts) -> Work {
+    let findings = Some(vec![FindingId("f".into())]);
+    let next = told(work, Facts { findings, ..facts }).work;
+    assert_eq!(next.phase, Phase::Doing(Step::Fix));
+    let next = checking(next);
+    assert_ne!(next.pushed, work.pushed);
+    next
+}
+
+/// Else each round would wait for checks that can't come.
+#[test]
+fn a_repo_that_starts_no_checks_makes_only_the_first_round_wait() {
+    let work = checking(queued());
+    let early = told(&work, without_checks(&work, 9)).work;
+    let why = |work: &Work| work.wait.map(|wait| wait.why);
+    assert_eq!(why(&early), Some(Why::ChecksStarting));
+    assert_eq!(early.unchecked, None);
+    // GitHub may only be slow once.
+    let late = told(&early, without_checks(&early, 10)).work;
+    assert_eq!(why(&late), Some(Why::ChecksDown));
+
+    let second = fixes_a_finding(&early, without_checks(&early, 10));
+
+    let facts = without_checks(&second, 1);
+    let unreviewed = Work {
+        reviewed: None,
+        ..second.clone()
+    };
+    assert_eq!(judge(&unreviewed, &facts), Verdict::Review);
+    // Nothing has checked it, so the user is asked at once.
+    let need = Need::Unproven(vec![Gap::NoCheckRan]);
+    assert_eq!(judge(&second, &facts), Verdict::Ask(need.clone()));
+    // A long review ends when the checks of this commit had their time too.
+    for minutes in [9, 10, 30] {
+        let next = told(&second, without_checks(&second, minutes)).work;
+        assert_eq!(next.hold, Some(Hold::Needs(need.clone())), "{minutes}");
+    }
+}
+
+#[test]
+fn checks_that_can_still_come_are_waited_for() {
+    let work = checking(queued());
+    let waits = Verdict::Wait(Why::ChecksStarting);
+    // It only waited for the reviewer, and nobody looked for a check for long enough.
+    let quick = fixes_a_finding(&work, facts(&work));
+    assert_eq!(judge(&quick, &without_checks(&quick, 1)), waits);
+
+    let none = without_checks(&work, 10);
+    let second = fixes_a_finding(&work, none.clone());
+    // Somebody has switched them on.
+    let running = with_checks(&second, vec![check("ci", CheckState::Running)]);
+    let work = told(&second, running).work;
+    assert_eq!(work.unchecked, None);
+    let mut others = facts(&second);
+    others.evidence.required = vec![required("lint")];
+    others.since_push = SignedDuration::from_mins(1);
+    assert_eq!(judge(&second, &others), waits);
+    // Or GitHub doesn't say what there is.
+    let mut unread = without_checks(&second, 1);
+    unread.evidence.runs = None;
+    assert_eq!(judge(&second, &unread), Verdict::Wait(Why::Unreachable));
+
+    let work = checking(queued());
+    let mut unread = without_checks(&work, 10);
+    unread.evidence.gaps = vec![Gap::ChecksNotReadable];
+    assert_eq!(told(&work, unread).work.unchecked, None);
+    // One of the runs can wait for a yes.
+    let mut unread = without_checks(&work, 10);
+    unread.evidence.runs = None;
+    assert_eq!(told(&work, unread).work.unchecked, None);
 }
 
 /// GitHub did answer in both cases, so nobody has to look at the connection.
