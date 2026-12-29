@@ -2953,6 +2953,28 @@
         "Work": {
           "id": 1,
           "request": {
+            "Tell": {
+              "seen": "1970-01-01T00:00:01Z",
+              "what": {
+                "SetCheck": {
+                  "criterion": "158adf5f5a6c1b334cb14183b40badee3d038f69c792948029e370e9631b13b6",
+                  "way": {
+                    "Test": {
+                      "path": "tests/pay.rs",
+                      "shows": "Visa pays"
+                    }
+                  }
+                }
+              },
+              "work": "00000000-0000-0000-0000-000000000001"
+            }
+          }
+        }
+      },
+      {
+        "Work": {
+          "id": 1,
+          "request": {
             "PutAway": {
               "gaps": [
                 "00000000-0000-0000-0000-000000000005"

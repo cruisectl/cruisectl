@@ -258,7 +258,7 @@ fn is_left_out(saved: &SavedWork, list: &Agreed) -> bool {
 /// list to save with it. `None` if the event isn't such an end of the open step.
 pub(super) async fn settled(
     book: &dyn Book,
-    work: &Work,
+    saved: &SavedWork,
     event: &Event,
     about: Option<&AboutChecks>,
 ) -> Result<Option<(Event, Option<Note>)>, StoreError> {
@@ -270,6 +270,7 @@ pub(super) async fn settled(
     else {
         return Ok(None);
     };
+    let work = &saved.work;
     if work.step.as_ref().is_none_or(|record| record.id != *step) {
         return Ok(None);
     }
@@ -287,7 +288,7 @@ pub(super) async fn settled(
                 Some(about) => about.put_into(list),
                 None => list,
             };
-            if is_small(&list) {
+            if is_left_out(saved, &list) {
                 (ChecksLeft::Nothing, (!is_new).then_some(list))
             } else {
                 (ChecksLeft::of(&list), Some(list))

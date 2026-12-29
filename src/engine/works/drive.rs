@@ -275,9 +275,7 @@ impl Driver {
             News::Mail(mail) => (Some(&mail.event), None),
             News::Outcome(outcome) => (Some(&outcome.event), Some(&**outcome)),
         };
-        let (settled, list) = about_checks(&self.hub, &before.work, outcome)
-            .await?
-            .unzip();
+        let (settled, list) = about_checks(&self.hub, before, outcome).await?.unzip();
         let event = settled.as_ref().or(event);
         let Next { work, order } = match event {
             Some(event) => next(&before.work, event, &rules, now),
@@ -542,7 +540,7 @@ async fn told_of_lost(hub: &Hub, news: &News, place: &WorkPlace) {
 /// nothing else can come in between then.
 async fn about_checks(
     hub: &Hub,
-    work: &Work,
+    saved: &SavedWork,
     outcome: Option<&Outcome>,
 ) -> Result<Option<(Event, Option<Note>)>, StoreError> {
     match outcome {
@@ -550,7 +548,7 @@ async fn about_checks(
             event,
             about_checks,
             ..
-        }) => settled(&*hub.outside.book, work, event, about_checks.as_ref()).await,
+        }) => settled(&*hub.outside.book, saved, event, about_checks.as_ref()).await,
         None => Ok(None),
     }
 }
