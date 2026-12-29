@@ -61,8 +61,8 @@ pub use wipe::{Copies, OldGitHub, is_github_marked, is_marked, mark, mark_github
 #[cfg(test)]
 pub(crate) use works::tests::saved_works;
 pub use works::{
-    Beside, LostWork, Note, NoteKind, PartTask, SavedReady, SavedWork, SentDeed, StepLine,
-    StepPart, StepResult, StoryCheck, ToldStory,
+    Beside, LostWork, Note, NoteKind, PartTask, PlannedPart, SavedReady, SavedWork, SentDeed,
+    SplitPlan, StepLine, StepPart, StepResult, StoryCheck, ToldStory,
 };
 
 /// One entry per database version, oldest first. Never change a released one.

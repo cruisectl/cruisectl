@@ -1,6 +1,7 @@
 //! Several works on one story, since one of them was split.
 
 use super::*;
+use crate::store::PartTask;
 
 /// A work of this story that is clean, and that was split into so many.
 async fn split(of: u8) -> (Stage, WorkId) {
@@ -18,7 +19,24 @@ fn part(split: WorkId, number: u8) -> NewWork {
             number,
             of: 3,
         }),
+        beside: Beside {
+            part: Some(Box::new(task())),
+            ..new_work(1).beside
+        },
         ..new_work(1)
+    }
+}
+
+fn task() -> PartTask {
+    PartTask {
+        whole: Sha("a11".into()),
+        titles: vec!["The form".into(), "The card".into(), "Yen".into()],
+        words: "Adds the form.".into(),
+        criteria: Vec::new(),
+        shared: Vec::new(),
+        files: vec!["form.rs".into()],
+        conflicts: Vec::new(),
+        missing: Vec::new(),
     }
 }
 
@@ -176,7 +194,7 @@ async fn a_part_is_not_forgotten_before_its_end_was_heard() {
     until_known(&stage, first, id).await;
     // A mistake of ours ends the driver of the work that was split.
     stage.world.truth().plan.mistake = Some(first);
-    let is_stuck = |state: &WorkState| state.trouble.is_some();
+    let is_stuck = |state: &WorkState| state.trouble.as_deref() == Some(MISTAKE);
     stage.until(first, "in trouble", is_stuck).await;
     stage.wish(id, Wish::Drop).await;
     stage.until_phase(id, Phase::Dropped).await;

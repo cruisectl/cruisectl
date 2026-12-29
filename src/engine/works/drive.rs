@@ -21,7 +21,7 @@ use super::entries::{
     without_request,
 };
 use super::look_up::look_up;
-use super::outside::Page;
+use super::outside::{Page, PartStart};
 use super::record::Change;
 use super::shelf::Hub;
 use crate::domain::Fingerprint;
@@ -33,7 +33,7 @@ use crate::domain::work::{
     Wish, Work, WorkId, WorkPlace, after_restart, inspect_anew, next,
 };
 use crate::store::{
-    Beside, Note, NoteKind, SavedWork, SentDeed, StoreError, StoryCheck, ToldStory,
+    Beside, Note, NoteKind, SavedWork, SentDeed, SplitPlan, StoreError, StoryCheck, ToldStory,
 };
 
 /// How long a deed waits for the time of GitHub. Without it, one whose answer
@@ -60,6 +60,8 @@ pub(super) enum Said {
     Reason(String),
     /// About a finding.
     Decision(Note),
+    /// How to split the change.
+    Split(Box<SplitPlan>),
 }
 
 /// What came of an order.
@@ -84,6 +86,8 @@ pub(super) struct Outcome {
     pub has_lost: bool,
     /// Files that may hold secrets, which the event asks about.
     pub new_secrets: Vec<String>,
+    /// The folder of a part, if the step has made it.
+    pub part: Option<PartStart>,
     /// What an agent has noticed outside of its story.
     pub noticed: StepNoticed,
 }
@@ -103,6 +107,7 @@ impl From<Event> for Outcome {
             notes: Vec::new(),
             has_lost: false,
             new_secrets: Vec::new(),
+            part: None,
             noticed: StepNoticed::default(),
         }
     }
@@ -135,6 +140,16 @@ impl News {
             return matches!(self, Self::Restart);
         };
         matches!(outcome.event, Event::Ended { .. } | Event::Found { .. })
+    }
+
+    fn plan(&self) -> Option<&Box<SplitPlan>> {
+        match self {
+            Self::Mail(mail) => match &mail.said {
+                Said::Split(plan) => Some(plan),
+                _ => None,
+            },
+            _ => None,
+        }
     }
 }
 
@@ -268,6 +283,11 @@ impl Driver {
         let now = self.hub.outside.clock.now();
         let before = &self.saved;
         let rules = self.hub.rules_for(before);
+        let plan = news.plan();
+        if plan.is_some_and(|plan| before.work.pushed.as_ref() != Some(&plan.whole)) {
+            // The user has seen another change.
+            return Ok(false);
+        }
         let (event, outcome) = match news {
             News::Restart => (None, None),
             News::Mail(mail) => (Some(&mail.event), None),
@@ -292,6 +312,9 @@ impl Driver {
         let beside = without_request(beside, &before.work, event, &work);
         let beside = with_login(beside, &before.work, event);
         let mut beside = with_word(beside, &before.work, event, &work, now);
+        if before.work.parts.is_empty() && !work.parts.is_empty() {
+            beside.split = plan.cloned();
+        }
         let mut price = self.price;
         if let Some(Order::Do(record)) = &order {
             if self.is_closing {
@@ -567,14 +590,16 @@ async fn look(hub: Arc<Hub>, saved: SavedWork, record: StepRecord, is_restart: b
     } else {
         None
     };
-    let found = look_up(&hub, &saved, &record).await;
-    let step = record.id;
-    Event::Found {
-        step,
+    let (found, part) = look_up(&hub, &saved, &record).await;
+    let event = Event::Found {
+        step: record.id,
         found,
         spent: None,
+    };
+    Outcome {
+        part,
+        ..event.into()
     }
-    .into()
 }
 
 async fn read_facts(hub: Arc<Hub>, saved: SavedWork) -> Outcome {

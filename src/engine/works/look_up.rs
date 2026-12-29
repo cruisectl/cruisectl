@@ -2,7 +2,8 @@
 //! and whatever it can't tell is unclear.
 
 use super::deeds::{Asked, ask, no_look, result_of};
-use super::outside::Failure;
+use super::outside::{Failure, PartStart};
+use super::part_words;
 use super::sent::sought;
 use super::shelf::Hub;
 use crate::clean::clean;
@@ -23,15 +24,22 @@ const THEIR_TITLE: &str = "cruisectl can't tell whether its new title has reache
     since somebody seems to have changed it meanwhile. It leaves the title as it is now. Look at \
     it on GitHub.";
 
-pub(super) async fn look_up(hub: &Hub, saved: &SavedWork, record: &StepRecord) -> Found {
+/// Also returns the folder of a part, if that step has made it.
+pub(super) async fn look_up(
+    hub: &Hub,
+    saved: &SavedWork,
+    record: &StepRecord,
+) -> (Found, Option<PartStart>) {
     let look = Look { hub, saved, record };
-    match record.step {
+    let mut part = None;
+    let found = match record.step {
         Step::Open => look.at_the_pr().await,
         Step::AskCopilot => look.at_the_review().await,
         Step::Describe | Step::Retitle => look.at_the_text().await,
         Step::Rerun { .. } => look.at_the_deed(None).await,
-        _ => look.in_the_folder().await,
-    }
+        _ => look.in_the_folder(&mut part).await,
+    };
+    (found, part)
 }
 
 struct Look<'a> {
@@ -41,7 +49,7 @@ struct Look<'a> {
 }
 
 impl Look<'_> {
-    async fn in_the_folder(&self) -> Found {
+    async fn in_the_folder(&self, part: &mut Option<PartStart>) -> Found {
         let place = self.saved.work.place();
         let _folder = self.hub.folder(&place).await;
         match self.hub.outside.folders.is_quiet(&place).await {
@@ -50,7 +58,7 @@ impl Look<'_> {
             Err(failure) => return later(&failure),
         }
         let found = match self.record.step {
-            Step::Folder => self.for_the_folder(&place).await,
+            Step::Folder => self.for_the_folder(&place, part).await,
             Step::Commit => self.for_the_commit(&place).await,
             Step::Push => self.for_the_push(&place).await,
             Step::MergeMain => self.for_the_merge(&place).await,
@@ -72,8 +80,21 @@ impl Look<'_> {
         work.hold == Some(Hold::TakenOver) || self.record.is_left && goes_on
     }
 
-    async fn for_the_folder(&self, place: &WorkPlace) -> Result<Found, Failure> {
-        let start = self.hub.outside.folders.find(place).await?;
+    async fn for_the_folder(
+        &self,
+        place: &WorkPlace,
+        part: &mut Option<PartStart>,
+    ) -> Result<Found, Failure> {
+        let folders = &self.hub.outside.folders;
+        let start = match part_words::task_of(self.saved) {
+            Ok(None) => folders.find(place).await?,
+            Ok(Some((_, task))) => {
+                *part = folders.find_part(place, &task.whole, &task.files).await?;
+                part.as_ref().map(|part| part.start.clone())
+            }
+            // The next try says why.
+            Err(_) => None,
+        };
         Ok(start.map_or(Found::NotDone, |start| {
             Found::Done(Yield::Folder {
                 base: start.base,

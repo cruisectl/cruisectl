@@ -110,6 +110,52 @@ pub struct Beside {
     /// What it is about if it is only a part of a change that was split.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub part: Option<Box<PartTask>>,
+    /// If its change was split: which parts there are.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub split: Option<Box<SplitPlan>>,
+}
+
+/// How the change of a work was split, as the user agreed to it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SplitPlan {
+    /// The commit with the whole change.
+    pub whole: Sha,
+    /// In the order in which they go to the team. The last one is what is left in the work that
+    /// was split.
+    pub parts: Vec<PlannedPart>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlannedPart {
+    pub title: String,
+    pub words: String,
+    /// The criteria of the story that it has to meet, as they were then.
+    pub criteria: Vec<String>,
+    /// As Git names them.
+    pub files: Vec<String>,
+}
+
+impl SplitPlan {
+    /// What the part with this number is about. The first one has 1.
+    pub fn task(&self, number: u8) -> Option<PartTask> {
+        let at = usize::from(number).checked_sub(1)?;
+        let part = self.parts.get(at)?;
+        let others = || {
+            let others = self.parts.iter().enumerate();
+            others.filter(|(other, _)| *other != at)
+        };
+        let is_shared = |file: &&String| others().any(|(_, other)| other.files.contains(file));
+        Some(PartTask {
+            whole: self.whole.clone(),
+            titles: self.parts.iter().map(|part| part.title.clone()).collect(),
+            words: part.words.clone(),
+            criteria: part.criteria.clone(),
+            shared: part.files.iter().filter(is_shared).cloned().collect(),
+            files: part.files.clone(),
+            conflicts: Vec::new(),
+            missing: Vec::new(),
+        })
+    }
 }
 
 /// What one part of a change is about, as the user agreed to it when the change was split.
@@ -125,6 +171,15 @@ pub struct PartTask {
     pub criteria: Vec<String>,
     /// Its files that other parts have too.
     pub shared: Vec<String>,
+    /// All its files.
+    #[serde(default)]
+    pub files: Vec<String>,
+    /// Those that the main branch had changed too when its folder was made.
+    #[serde(default)]
+    pub conflicts: Vec<String>,
+    /// Those that no commit of ours would take, such as ignored ones.
+    #[serde(default)]
+    pub missing: Vec<String>,
 }
 
 /// What was checked before the plan, and what the user said to that.

@@ -5,6 +5,7 @@ use super::*;
 use crate::agent::LoginValues;
 use crate::domain::proof::{self, Form, Written};
 use crate::domain::tidy_up::TidyChange;
+use std::future::pending;
 use std::path::PathBuf;
 
 /// Before the branch in the name of a copy.
@@ -39,6 +40,12 @@ fn commit(parents: Vec<Sha>, files: &str) -> Commit {
         parents,
         files,
     }
+}
+
+/// A part of a change begins with its files, which nobody has committed yet.
+fn files_of_part(files: &[String]) -> String {
+    let files = files.iter().map(|file| format!("+{file}"));
+    format!("start{}", files.collect::<String>())
 }
 
 /// What the main branch adds.
@@ -136,8 +143,24 @@ impl FolderHands for World {
         self.find(work).await?.ok_or_else(missing)
     }
 
-    async fn make_part(&self, _: &WorkPlace, _: &Sha, _: &[String]) -> Result<PartStart, Failure> {
-        unreachable!("no work here is a part")
+    async fn make_part(
+        &self,
+        work: &WorkPlace,
+        whole: &Sha,
+        files: &[String],
+    ) -> Result<PartStart, Failure> {
+        FolderHands::make(self, work).await?;
+        let begin = |truth: &mut Truth| {
+            truth.deeds.push(format!("part of {}", whole.0));
+            truth.folder(work).files = files_of_part(files);
+        };
+        self.in_folder(work, begin).await;
+        let found = self.find_part(work, whole, files).await?;
+        if self.truth().plan.dies_after_part {
+            // The folder is there, and nobody hears of it.
+            pending::<()>().await;
+        }
+        found.ok_or_else(missing)
     }
 
     async fn agent_place(&self, work: &WorkPlace) -> Result<AgentPlace, Failure> {
@@ -387,11 +410,25 @@ impl Folders for World {
 
     async fn find_part(
         &self,
-        _: &WorkPlace,
+        work: &WorkPlace,
         _: &Sha,
-        _: &[String],
+        files: &[String],
     ) -> Result<Option<PartStart>, Failure> {
-        unreachable!("no work here is a part")
+        let find = |truth: &mut Truth| {
+            let folder = truth.folder(work);
+            let is_untouched = folder.files == files_of_part(files);
+            let base = folder.commits.first().filter(|_| is_untouched).cloned();
+            base.map(|base| PartStart {
+                start: Start {
+                    base: base.sha,
+                    tree: Tree(base.files),
+                },
+                conflicts: truth.plan.conflicts_of_part.clone(),
+                missing: truth.plan.missing_in_part.clone(),
+                held_up: Vec::new(),
+            })
+        };
+        Ok(self.in_folder(work, find).await)
     }
 
     async fn path(&self, work: &WorkPlace) -> Result<Option<PathBuf>, Failure> {

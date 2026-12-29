@@ -21,6 +21,9 @@ fn task() -> PartTask {
         words: "Adds Amex to the form.".into(),
         criteria: vec![AMEX.into()],
         shared: vec!["src/pay.rs".into()],
+        files: vec!["src/pay.rs".into()],
+        conflicts: Vec::new(),
+        missing: Vec::new(),
     }
 }
 
@@ -79,6 +82,8 @@ async fn an_agent_hears_which_part_it_builds() {
         "words": "Adds Amex to the form.",
         "criteria": [AMEX],
         "shared": ["src/pay.rs"],
+        "conflicts": [],
+        "missing": [],
         "whole": "a11",
     });
     assert_eq!(build.data["part"], expected);

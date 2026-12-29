@@ -7,13 +7,15 @@ use std::time::Duration;
 use tokio::sync::oneshot;
 use tokio::time::{MissedTickBehavior, interval};
 
+use super::begin::Starter;
 use super::drive::{Mail, Said};
 use super::shelf::Hub;
 use crate::domain::work::{Event, Work, WorkId, may_start};
 
 const MINUTE: Duration = Duration::from_secs(60);
 
-pub(super) async fn wake(hub: Arc<Hub>) {
+pub(super) async fn wake(starter: Starter) {
+    let hub = Arc::clone(&starter.hub);
     let mut changed = hub.changed.subscribe();
     let mut minutes = interval(MINUTE);
     minutes.set_missed_tick_behavior(MissedTickBehavior::Delay);
@@ -31,6 +33,7 @@ pub(super) async fn wake(hub: Arc<Hub>) {
         }
         changed.borrow_and_update();
         tell_of_parts(&hub);
+        starter.begin_parts().await;
         give_agents(&hub).await;
     }
 }

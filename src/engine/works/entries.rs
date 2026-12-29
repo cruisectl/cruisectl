@@ -33,6 +33,10 @@ pub(super) fn learned(beside: &Beside, before: &Work, outcome: Option<&Outcome>)
     if outcome.weakened.is_some() {
         beside.weakened.clone_from(&outcome.weakened);
     }
+    if let (Some(start), Some(task)) = (&outcome.part, &mut beside.part) {
+        task.conflicts.clone_from(&start.conflicts);
+        task.missing.clone_from(&start.missing);
+    }
     if is_answered(before, &outcome.event) {
         beside.sent = None;
     }

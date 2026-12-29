@@ -11,8 +11,9 @@ use super::agreed::AboutChecks;
 use super::deeds::{Answered, ask, made, same_login};
 use super::drive::Outcome;
 use super::outside::{
-    Assignment, Cut, Failure, Given, LoopCommit, NoJob, Prepared, Readied, Reading,
+    Assignment, Cut, Failure, Given, LoopCommit, NoJob, PartStart, Prepared, Readied, Reading,
 };
+use super::part_words;
 use super::readiness;
 use super::sent::prepare;
 use super::shelf::Hub;
@@ -51,6 +52,7 @@ struct Extra {
     text: Option<TextNow>,
     has_lost: bool,
     new_secrets: Vec<String>,
+    part: Option<PartStart>,
 }
 
 /// What became of our text in the description of the pull request.
@@ -135,6 +137,7 @@ pub(super) async fn carry_out(mut task: Task) -> Outcome {
         text: extra.text,
         has_lost: extra.has_lost,
         new_secrets: extra.new_secrets,
+        part: extra.part,
         weakened,
         ..event.into()
     }
@@ -226,7 +229,13 @@ impl Task {
         let before = &self.record.before;
         let result = match self.record.step {
             Step::Folder => {
-                let start = folders.make(place).await?;
+                let start = match part_words::task_of(&self.saved)? {
+                    None => folders.make(place).await?,
+                    Some((_, task)) => {
+                        let made = folders.make_part(place, &task.whole, &task.files).await?;
+                        extra.part.insert(made).start.clone()
+                    }
+                };
                 Yield::Folder {
                     base: start.base,
                     tree: start.tree,
@@ -560,6 +569,7 @@ async fn let_agent(task: &Task) -> Outcome {
         spent,
     };
     Outcome {
+        part: None,
         event,
         price: Some((conversation.id, end.price_after(task.price))),
         run: Some(run_notes(step, &end)),

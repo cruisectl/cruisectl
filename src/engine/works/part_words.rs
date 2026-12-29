@@ -28,7 +28,10 @@ const FOR_WRITER: &str = "- `part`: the change for this story was too big to be 
     `criteria` are those of the story that it has to meet. Everything else that the story asks \
     for comes with other parts, so don't build it here. The commit `whole` has the whole change. \
     It is there only to read, for example with `git show`. `shared` names the files of this part \
-    that other parts change too.\n";
+    that other parts change too. In those in `conflicts`, the main branch had changed the same \
+    place, so look there for the marks of a conflict. Those in `missing` belong to this part too, \
+    but Git leaves them out here, for example because it ignores them. They stay in the whole \
+    change: don't write them anew.\n";
 
 const FOR_REVIEWER: &str = "- `part`: the change for this story was too big to be reviewed at once, \
     so it becomes several pull requests. This is only one of them, which is part `number` of \
@@ -49,7 +52,7 @@ pub(super) enum Reader {
 
 /// `None` if the work is about all of its story. It is an error if nobody knows what belongs to
 /// the part, since an agent would take it for the whole.
-fn of(saved: &SavedWork) -> Result<Option<(PartOf, &PartTask)>, Failure> {
+pub(super) fn task_of(saved: &SavedWork) -> Result<Option<(PartOf, &PartTask)>, Failure> {
     let Some(part) = saved.work.part else {
         return Ok(None);
     };
@@ -66,7 +69,7 @@ pub(super) fn criteria_of(
     saved: &SavedWork,
     mut story: Vec<String>,
 ) -> Result<Vec<String>, Failure> {
-    if let Some((_, task)) = of(saved)? {
+    if let Some((_, task)) = task_of(saved)? {
         let its = CriterionId::of_all(&task.criteria);
         story.retain(|criterion| its.contains(&CriterionId::of(criterion)));
     }
@@ -81,7 +84,7 @@ impl Briefing {
         criteria: &[String],
         reader: Reader,
     ) -> Result<(), Failure> {
-        let Some((part, task)) = of(saved)? else {
+        let Some((part, task)) = task_of(saved)? else {
             return Ok(());
         };
         let mut told: Value = json!({
@@ -94,6 +97,8 @@ impl Briefing {
             Reader::Writer => {
                 told["criteria"] = json!(self.safe(criteria));
                 told["shared"] = json!(task.shared);
+                told["conflicts"] = json!(task.conflicts);
+                told["missing"] = json!(task.missing);
                 told["whole"] = task.whole.0.clone().into();
                 FOR_WRITER
             }

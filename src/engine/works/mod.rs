@@ -87,7 +87,7 @@ use crate::domain::work::{
     Running, WeakId, Wish, WorkId,
 };
 use crate::domain::{Actor, push_first};
-use crate::store::{Loaded, NoteKind, SavedWork, StoreError};
+use crate::store::{Loaded, NoteKind, PlannedPart, SavedWork, SplitPlan, StoreError};
 
 const LOADING: &str = "cruisectl is still loading. Try again in a moment.";
 const GONE: &str = "This work isn't there any more.";
@@ -112,6 +112,8 @@ const NOT_HEARD: &str = "The work that was split hasn't heard yet how this part 
     nothing was changed. Try again in a moment. If that doesn't help, close cruisectl, run \
     cruisectl stop, and open it.";
 const IS_SPLIT: &str = "This work was split, so its parts go to the team first. Nothing was sent.";
+const NO_PARTS: &str = "Every part but the last needs a file, and there have to be at least two. \
+    Nothing was changed.";
 const NO_TEXT: &str = "This comment has no text.";
 const HAS_COMMENT: &str = "The agent has this comment already.";
 const NO_REASON: &str = "Write why this is fine. Nothing was changed.";
@@ -166,7 +168,7 @@ impl Works {
             let record = records.remove(&saved.work.id);
             starter.drive(saved, |driver| driver.after_restart(record));
         }
-        starter.spawn(wake::wake(self.hub.clone()));
+        starter.spawn(wake::wake(starter.clone()));
         starter.spawn(old::forget_old(self.hub.clone()));
         self.hub.is_loaded.store(true, Ordering::Release);
         Ok([works.problems, queue.problems].concat())
@@ -323,6 +325,24 @@ impl Works {
             return Ok(());
         }
         self.wish(id, Wish::SendNotes { text, notes }).await
+    }
+
+    /// Makes several pull requests of the change of a work, one after the other. The last part
+    /// is what is left of it then.
+    pub async fn split(&self, id: WorkId, plan: SplitPlan) -> Result<(), String> {
+        self.check_loaded()?;
+        let states = self.states();
+        let state = states.iter().find(|state| state.saved.work.id == id);
+        let work = &state.ok_or(GONE)?.saved.work;
+        if work.pushed.as_ref() != Some(&plan.whole) {
+            return Err(MOVED_ON.into());
+        }
+        let rest = plan.parts.split_last().map(|(_, others)| others);
+        let has_files = |part: &PlannedPart| !part.files.is_empty();
+        let is_whole = rest.is_some_and(|parts| !parts.is_empty() && parts.iter().all(has_files));
+        let of = u8::try_from(plan.parts.len()).ok().filter(|_| is_whole);
+        let wish = Wish::Split(of.ok_or(NO_PARTS)?);
+        self.send(id, wish, Said::Split(Box::new(plan))).await
     }
 
     /// Gives a work back that the user had taken over, with the files that are in its

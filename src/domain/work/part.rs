@@ -145,7 +145,7 @@ impl Work {
     }
 
     /// All parts, with this work as the last one.
-    fn count_parts(&self) -> u8 {
+    pub fn count_parts(&self) -> u8 {
         let last = self.parts.iter().map(|part| part.number).max();
         last.unwrap_or(0).saturating_add(1)
     }

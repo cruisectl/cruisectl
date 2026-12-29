@@ -160,6 +160,12 @@ pub struct Plan {
     pub slow_files: Vec<String>,
     /// Nobody can look where the work folder is, and it takes so long to find that out.
     pub hides_folder_for: Option<Duration>,
+    /// The engine dies once the folder of a part is there.
+    pub dies_after_part: bool,
+    /// Files that the main branch has changed too.
+    pub conflicts_of_part: Vec<String>,
+    /// Files of a part that no commit takes.
+    pub missing_in_part: Vec<String>,
     /// How long it takes to read the facts, if not a moment.
     pub facts_take: Option<Duration>,
     /// How long each push takes, if not a moment.

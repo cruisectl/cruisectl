@@ -138,6 +138,7 @@ fn beside() -> Beside {
         check: None,
         own_task: None,
         part: None,
+        split: None,
     }
 }
 
@@ -584,23 +585,76 @@ fn works_with_parts() -> Vec<SavedWork> {
         }),
         ..queued(170)
     };
-    let of_part = Beside {
-        part: Some(Box::new(part_task())),
-        ..Beside::default()
+    // The first one is as it was saved before a part knew its files.
+    let files = PartTask {
+        files: vec!["src/pay.rs".into(), "form.rs".into()],
+        conflicts: vec!["src/pay.rs".into()],
+        missing: vec!["pay.log".into()],
+        ..part_task()
     };
-    let part_with_task = SavedWork {
+    let tasks = [part_task(), files].into_iter().zip(171..);
+    let tasks = tasks.map(|(task, number)| SavedWork {
         work: Work {
-            id: work_id(171),
-            branch: "feat/pay-171".into(),
-            ..part.clone()
+            part: part.part,
+            ..queued(number)
         },
-        beside: of_part,
-    };
+        beside: Beside {
+            part: Some(Box::new(task)),
+            ..Beside::default()
+        },
+    });
+    let tasks: Vec<_> = tasks.collect();
     let works = split.chain([part]).map(|work| SavedWork {
         work,
         beside: Beside::default(),
     });
-    works.chain([part_with_task]).collect()
+    let with_plan = SavedWork {
+        work: Work {
+            phase: Phase::Checking,
+            parts: parts(),
+            ..queued(173)
+        },
+        beside: Beside {
+            split: Some(Box::new(split_plan())),
+            ..Beside::default()
+        },
+    };
+    works.chain(tasks).chain([with_plan]).collect()
+}
+
+fn split_plan() -> SplitPlan {
+    let part = |title: &str, files: &[&str]| PlannedPart {
+        title: title.into(),
+        words: format!("Why {title} stands here."),
+        criteria: vec![format!("{title} works")],
+        files: files.iter().map(ToString::to_string).collect(),
+    };
+    SplitPlan {
+        whole: sha(),
+        parts: vec![
+            part("Take cards", &["src/pay.rs", "form.rs"]),
+            part("Pay in yen", &["src/pay.rs"]),
+        ],
+    }
+}
+
+#[test]
+fn each_part_gets_what_is_about_it() {
+    let plan = split_plan();
+    let first = PartTask {
+        whole: sha(),
+        titles: vec!["Take cards".into(), "Pay in yen".into()],
+        words: "Why Take cards stands here.".into(),
+        criteria: vec!["Take cards works".into()],
+        shared: vec!["src/pay.rs".into()],
+        files: vec!["src/pay.rs".into(), "form.rs".into()],
+        conflicts: Vec::new(),
+        missing: Vec::new(),
+    };
+    assert_eq!(plan.task(1), Some(first));
+    let second = plan.task(2).expect("a part");
+    assert_eq!(second.words, "Why Pay in yen stands here.");
+    assert_eq!((plan.task(0), plan.task(3)), (None, None));
 }
 
 fn part_task() -> PartTask {
@@ -610,6 +664,9 @@ fn part_task() -> PartTask {
         words: "Adds the form.".into(),
         criteria: vec!["Visa works".into()],
         shared: vec!["src/pay.rs".into()],
+        files: Vec::new(),
+        conflicts: Vec::new(),
+        missing: Vec::new(),
     }
 }
 

@@ -48,6 +48,8 @@ impl Drop for Runs {
 
 struct Entry {
     state: WorkState,
+    /// Why its next part can't begin. Its own driver knows nothing of that.
+    part_trouble: Option<String>,
     mail: UnboundedSender<Mail>,
 }
 
@@ -222,7 +224,11 @@ impl Hub {
             saved,
             trouble: None,
         };
-        lock(&self.shelf).entries.push(Entry { state, mail });
+        lock(&self.shelf).entries.push(Entry {
+            state,
+            part_trouble: None,
+            mail,
+        });
         self.has_changed();
     }
 
@@ -245,7 +251,11 @@ impl Hub {
         shelf
             .entries
             .iter()
-            .map(|entry| entry.state.clone())
+            .map(|entry| {
+                let state = entry.state.clone();
+                let trouble = state.trouble.or_else(|| entry.part_trouble.clone());
+                WorkState { trouble, ..state }
+            })
             .collect()
     }
 
@@ -334,6 +344,18 @@ impl Hub {
 
     pub fn set_trouble(&self, id: WorkId, trouble: Option<String>) {
         self.change(id, |state| state.trouble = trouble);
+    }
+
+    pub fn set_part_trouble(&self, id: WorkId, trouble: Option<String>) {
+        let mut shelf = lock(&self.shelf);
+        let mut entries = shelf.entries.iter_mut();
+        let entry = entries.find(|entry| entry.state.saved.work.id == id);
+        let Some(entry) = entry.filter(|entry| entry.part_trouble != trouble) else {
+            return;
+        };
+        entry.part_trouble = trouble;
+        drop(shelf);
+        self.has_changed();
     }
 
     pub fn set_busy(&self, id: WorkId, is_busy: bool) {
