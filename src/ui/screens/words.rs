@@ -76,6 +76,7 @@ pub fn link_text(pr: &Pr) -> String {
         (Link::Unread, None) => "None found, but GitHub didn't tell what it closes".into(),
         (_, None) => "None that it names".into(),
         (Link::Manual, Some(key)) => format!("{key}, linked by you"),
+        (Link::Own, Some(key)) => format!("{key}, handed to an agent"),
         (Link::Closes, Some(key)) => format!("{key}, which it closes"),
         (Link::Branch, Some(key)) => format!("{key}, named in the branch"),
         (Link::Title, Some(key)) => format!("{key}, named in the title"),
