@@ -152,7 +152,9 @@ impl Counted<Kept> for Gemini {
         let Kept { step, meter } = kept;
         if let Some((meter, (own, file))) = meter.take().zip(step.conversation()) {
             let owed = meter.owed;
-            let used = on_disk(move || meter.end(&own, file)).await.flatten();
+            let used = on_disk(move || meter.end(&own, file.as_deref()))
+                .await
+                .flatten();
             self.measure(used, owed);
         }
         if self.is_stuck(followed.code.filter(|_| followed.cut.is_none())) {
@@ -176,7 +178,7 @@ impl Runner {
         let (home, step) = self.gemini_home(place, mode, kept, stop).await?;
         // Before the agent writes there.
         let meter = match step.conversation() {
-            Some((own, file)) => on_disk(move || Meter::new(&own, file)).await,
+            Some((own, file)) => on_disk(move || Meter::new(&own, file.as_deref())).await,
             None => None,
         };
         let checked = self.check_rules_of_gemini(&home, place, mode, stop).await;

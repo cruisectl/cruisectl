@@ -10,6 +10,7 @@ use ratatui::text::Span;
 use super::Context;
 use super::doc::{Doc, GAP};
 use super::shorten::Long;
+use super::test_output;
 use super::words::{NO_MEMORY_LIMIT, POINT, age, count, duration, price, work_mark};
 use crate::clean::in_one_line;
 use crate::domain::half_merge::MergeAt;
@@ -17,7 +18,7 @@ use crate::domain::work::{
     AgentNow, CopilotPart, Hold, HowEnded, Need, PastStep, Phase, RunNotes, SeenPlan, SeenTests,
     Spent, Step, TestsEnd, Tried, WorkId, WorkPage, WorkView,
 };
-use crate::domain::{BAR, Subject, grouped};
+use crate::domain::{Subject, grouped};
 use crate::ui::screens::looks::Looks;
 use crate::ui::text::clean;
 
@@ -127,6 +128,7 @@ pub fn draw(
         doc.part(format!("{name} plan"));
         draw_plan(doc, plan, context);
     }
+    test_output::draw_earlier(doc, &name, page);
 }
 
 /// The agent with its state and the repo. Both are in the first row, since a story can have
@@ -579,8 +581,7 @@ fn draw_output(doc: &mut Doc, tests: &SeenTests) {
         });
     } else {
         doc.gap();
-        let lead = doc.edge(BAR);
-        doc.recorded_behind(&lead, &tests.output, Style::new());
+        test_output::draw(doc, tests);
     }
 }
 

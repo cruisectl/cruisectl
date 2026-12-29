@@ -96,6 +96,7 @@ pub fn red_page() -> WorkPage {
             is_setup: false,
             how: TestsEnd::Code(101),
             output: "test refund ... FAILED\nerror: no route to host".into(),
+            failed_at: None,
             blocked: vec!["It wanted to reach db.example.com".into()],
             is_memory_open: false,
             at: ago(27),
