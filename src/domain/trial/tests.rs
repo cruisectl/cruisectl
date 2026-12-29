@@ -249,9 +249,40 @@ fn a_small_finding_starts_no_round() {
 fn the_same_finding_twice_counts_once() {
     let mut small = finding(None, FROZEN);
     small["weight"] = json!("low");
-    let trial = Case::new().trial(&found(vec![small, finding(None, FROZEN)]));
-    assert_eq!(trial.findings.len(), 1);
-    assert_eq!(trial.findings[0].finding.weight, Weight::High);
+    small["steps"] = json!(["Look at it"]);
+    small["output"] = json!(null);
+    small["picture"] = json!(null);
+    let important = finding(None, FROZEN);
+    for both in [
+        vec![small.clone(), important.clone()],
+        vec![important.clone(), small.clone()],
+    ] {
+        let trial = Case::new().trial(&found(both));
+        assert_eq!(trial.findings.len(), 1);
+        let one = &trial.findings[0];
+        assert_eq!(one.finding.weight, Weight::High);
+        assert_eq!(one.steps[0], said("Open /pay"));
+        assert!(one.output.is_some());
+        assert!(one.picture.is_some());
+    }
+
+    // Of two that matter as much, the one that shows more.
+    small["weight"] = json!("high");
+    let trial = Case::new().trial(&found(vec![small, important]));
+    assert!(trial.findings[0].output.is_some());
+}
+
+/// Their first words are the same, and only those are kept.
+#[test]
+fn findings_that_differ_late_are_two() {
+    let long = "The page is slow. ".repeat(500);
+    let both = ["first", "second"].map(|end| finding(None, &format!("{long}{end}")));
+    let trial = Case::new().trial(&found(both.into()));
+    let [one, other] = &trial.findings[..] else {
+        panic!("two findings");
+    };
+    assert_eq!(one.finding.words, other.finding.words);
+    assert_ne!(one.finding.id, other.finding.id);
 }
 
 #[test]
@@ -354,6 +385,92 @@ fn what_the_user_leaves_starts_nothing_any_more() {
     assert_eq!(trial.criteria[1].outcome, TrialOutcome::Fails);
 }
 
+/// What the user has said is only about that finding. Anything else that is wrong with the
+/// criterion has to be shown, or the work would be clean with it.
+#[test]
+fn what_the_user_leaves_explains_no_other_failure() {
+    let fails = |now: &str| changed(earlier(now), "/criteria/1/outcome", json!("fails"));
+    let silent = with("/criteria/1/outcome", json!("fails"));
+    let no = Some(Decision::Rejects(said("Nobody does that.")));
+    let left = Case::after(&before(FindingState::Open, no.clone()));
+    for answer in [fails("gone"), fails("unsure"), silent] {
+        assert_eq!(left.read(&answer), Err(NoTrial::NoSteps), "{answer}");
+    }
+
+    let shown = changed(
+        fails("gone"),
+        "/findings",
+        json!([finding(Some(2), FROZEN)]),
+    );
+    let trial = left.trial(&shown);
+    assert_eq!(trial.findings[0].finding.decision, no);
+    assert_eq!(trial.criteria[1].outcome, TrialOutcome::Fails);
+}
+
+/// Nobody has decided anything about it, so it explains nothing.
+#[test]
+fn a_finding_that_is_gone_explains_no_failure() {
+    let old = before(FindingState::Open, None);
+    let answer = changed(earlier("gone"), "/criteria/1/outcome", json!("fails"));
+    assert_eq!(Case::after(&old).read(&answer), Err(NoTrial::NoSteps));
+}
+
+#[test]
+fn nothing_is_gone_that_nobody_tried() {
+    let mut answer = changed(earlier("gone"), "/criteria/1/outcome", json!("not_tried"));
+    answer["criteria"][1]["words"] = json!("There was no time left.");
+    let old = [
+        FindingState::Open,
+        rejected(Reply::NotYet),
+        rejected(Reply::No),
+    ];
+    for state in old {
+        let next = Case::after(&before(state.clone(), None));
+        assert_eq!(next.read(&answer), Err(NoTrial::GoneUntried), "{state:?}");
+    }
+
+    // Nothing hangs on these any more.
+    let no = Some(Decision::Rejects(said("Nobody does that.")));
+    let settled = [
+        before(FindingState::Gone { fixed: None }, None),
+        before(rejected(Reply::Agrees), None),
+        before(FindingState::Open, no),
+    ];
+    for old in settled {
+        let trial = Case::after(&old).trial(&answer);
+        assert_eq!(trial.criteria[1].outcome, TrialOutcome::NotTried);
+    }
+}
+
+#[test]
+fn a_finding_about_a_criterion_that_the_story_has_lost_can_be_gone() {
+    let mut next = Case::after(&before(FindingState::Open, None));
+    next.criteria.pop();
+    let mut answer = earlier("gone");
+    answer["criteria"].as_array_mut().expect("a list").pop();
+    let trial = next.trial(&answer);
+    let gone = FindingState::Gone { fixed: None };
+    assert_eq!(trial.findings[0].finding.state, gone);
+}
+
+/// It is no refusal: some stories show nothing in an app, and those would wait for ever.
+#[test]
+fn a_trial_says_whether_any_criterion_was_tried() {
+    let mut answer = with("/criteria/1/outcome", json!("not_tried"));
+    answer["criteria"][1]["words"] = json!("The page didn't load.");
+    assert!(!Case::new().trial(&answer).is_all_untried());
+
+    answer["criteria"][0]["outcome"] = json!("not_tried");
+    assert!(Case::new().trial(&answer).is_all_untried());
+
+    let without = Case {
+        criteria: Vec::new(),
+        ..Case::new()
+    };
+    let trial = without.trial(&with("/criteria", json!([])));
+    assert!(!trial.is_all_untried(), "there was none to try");
+}
+
 #[test]
 fn a_word_about_no_earlier_finding_is_no_trial() {
     assert_eq!(
@@ -386,6 +503,10 @@ fn too_many_findings_are_counted() {
         checked: 4,
     };
     assert_eq!(trial.left_out, left_out, "the small ones go first");
+
+    let important = (0..MOST_FINDINGS + 2).map(|nth| finding(None, &format!("Fault {nth}")));
+    let trial = Case::new().trial(&found(important.collect()));
+    assert_eq!((trial.left_out.high, trial.left_out.low), (2, 0));
 }
 
 #[test]

@@ -2,8 +2,9 @@
 //!
 //! Like a review, its answer comes from an AI, and here the app itself can tell it what to say
 //! too. So [`read_trial`] takes nothing but what was asked for. An answer without a word about a
-//! criterion or about what was tried is no trial, and a finding that nobody could repeat makes
-//! the whole answer none: it is asked for once more.
+//! criterion or about what the agent did is no trial, and a finding that nobody could repeat
+//! makes the whole answer none: it is asked for once more. That it couldn't try something is an
+//! answer: see [`TrialAnswer::is_all_untried`].
 //!
 //! What a trial finds goes the way of a finding of a review: it has a [`FindingId`] that lasts,
 //! the writer can fix it or reject it for a reason, and the next trial or the user has the last
@@ -52,6 +53,16 @@ pub struct TrialAnswer {
     /// What the agent has tried. Never empty.
     pub checked: Vec<Said>,
     pub left_out: TrialLeftOut,
+}
+
+impl TrialAnswer {
+    /// Whether the agent couldn't try any of the criteria. It is a trial all the same, since a
+    /// story can have none that an app shows. So whoever tells the user what was tried has to
+    /// say this, or it looks like a good one.
+    pub fn is_all_untried(&self) -> bool {
+        let mut all = self.criteria.iter();
+        !self.criteria.is_empty() && all.all(|one| one.outcome == TrialOutcome::NotTried)
+    }
 }
 
 /// How much more the answer had than we keep.
@@ -119,6 +130,8 @@ pub enum NoTrial {
     TooManySteps,
     #[error("the agent didn't try a criterion and doesn't say why")]
     NoReason,
+    #[error("the agent says that an earlier finding is gone, but it didn't try its criterion")]
+    GoneUntried,
 }
 
 #[derive(Deserialize)]
@@ -200,7 +213,8 @@ pub fn shape() -> Value {
 /// What the answer says, together with what was known before.
 ///
 /// A finding counts more than a criterion that is said to work, and than an earlier finding that
-/// is said to be gone.
+/// is said to be gone. None is gone if nobody tried its criterion: whoever says both is asked
+/// again, since the finding would be settled by a guess.
 pub fn read_trial(answer: &Value, asked: &AskedTrial) -> Result<TrialAnswer, NoTrial> {
     if !has_objects(answer) {
         return Err(NoTrial::Form);
@@ -215,6 +229,7 @@ pub fn read_trial(answer: &Value, asked: &AskedTrial) -> Result<TrialAnswer, NoT
     let words = words(&raw.earlier, asked.earlier.len())?;
     let earlier = asked.earlier.iter().map(|old| old.finding.clone());
     let earlier: Vec<AiFinding> = earlier.collect();
+    let now: Vec<Now> = words.iter().map(|word| word.now).collect();
 
     // By their ID, so that one that is there twice counts once.
     let mut shown: BTreeMap<FindingId, TrialFinding> = BTreeMap::new();
@@ -224,11 +239,31 @@ pub fn read_trial(answer: &Value, asked: &AskedTrial) -> Result<TrialAnswer, NoT
         let id = &one.finding.id;
         if let Some(before) = new.iter_mut().find(|before| before.id == *id) {
             before.weight = before.weight.max(one.finding.weight);
+            // The writer has to see why it matters.
+            if let Some(kept) = shown.get_mut(id)
+                && shows(&one) > shows(kept)
+            {
+                *kept = one;
+            }
             continue;
         }
         new.push(one.finding.clone());
         shown.insert(id.clone(), one);
     }
+
+    // The others don't matter: what is shown again is there, whatever the agent says beside it.
+    let unseen = |old: &AiFinding| !shown.contains_key(&old.id);
+    let mut said = earlier.iter().zip(&now);
+    if said.any(|(old, now)| {
+        *now == Now::Gone && old.stands() && unseen(old) && is_untried(old, &criteria)
+    }) {
+        return Err(NoTrial::GoneUntried);
+    }
+    // What the user has said is about that finding alone, so the agent has to see it again.
+    let left = earlier.iter().zip(&now);
+    let left = left.filter(|(old, now)| **now == Now::StillThere || !unseen(old));
+    let left = left.filter(|(old, _)| matches!(old.decision, Some(Decision::Rejects(_))));
+    let left: Vec<CriterionId> = left.filter_map(|(old, _)| old.criterion.clone()).collect();
 
     let (known, mut new) = seen_again(&earlier, words, new, asked.commit);
     for one in &mut criteria {
@@ -236,7 +271,7 @@ pub fn read_trial(answer: &Value, asked: &AskedTrial) -> Result<TrialAnswer, NoT
             |it: &&AiFinding| it.stands() && it.criterion.as_ref() == Some(&one.criterion);
         if known.iter().chain(&new).any(|it| is_against(&it)) {
             one.outcome = TrialOutcome::Fails;
-        } else if one.outcome == TrialOutcome::Fails && !is_answered(&known, &one.criterion) {
+        } else if one.outcome == TrialOutcome::Fails && !left.contains(&one.criterion) {
             return Err(NoTrial::NoSteps);
         }
     }
@@ -267,12 +302,19 @@ pub fn read_trial(answer: &Value, asked: &AskedTrial) -> Result<TrialAnswer, NoT
     })
 }
 
-/// Whether it fails for something that the user leaves as it is.
-fn is_answered(known: &[AiFinding], criterion: &CriterionId) -> bool {
-    let mut its = known
-        .iter()
-        .filter(|it| it.criterion.as_ref() == Some(criterion));
-    its.any(|it| matches!(it.decision, Some(Decision::Rejects(_))))
+/// Whether nobody has looked at the criterion that isn't met because of it.
+fn is_untried(finding: &AiFinding, criteria: &[TriedCriterion]) -> bool {
+    let its = criteria.iter();
+    let its = its.filter(|one| finding.criterion.as_ref() == Some(&one.criterion));
+    let mut its = its.peekable();
+    // The story can have lost it since.
+    its.peek().is_some() && its.all(|one| one.outcome == TrialOutcome::NotTried)
+}
+
+/// Which of two that say the same is the better one to keep.
+fn shows(one: &TrialFinding) -> impl Ord + use<> {
+    let evidence = (one.output.is_some(), one.picture.is_some());
+    (one.finding.weight, evidence)
 }
 
 /// Whether there is an object wherever one belongs. A list would be read as its parts in their

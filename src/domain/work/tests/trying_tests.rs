@@ -105,6 +105,29 @@ fn an_agent_tries_the_pushed_commit_in_a_conversation_of_its_own() {
     assert_eq!(work.counts.trials, 1);
 }
 
+/// A commit that is only here is nothing that anybody could merge.
+#[test]
+fn a_commit_that_is_only_here_is_not_tried() {
+    let work = Work {
+        head: Some(Sha("local".into())),
+        ..checking(queued())
+    };
+    let next = told(&work, with_app(&work)).work;
+    let work = until(next, Step::Try);
+    let record = work.step.as_ref().expect("a step");
+    assert_ne!(work.head, work.pushed);
+    assert_eq!(record.before.head, work.pushed);
+}
+
+/// The program that reviews does it, which can be another one than the writer.
+#[test]
+fn a_missing_login_is_the_one_of_the_reviewer() {
+    let work = trying();
+    let command = "codex login";
+    let asked = send(&work, &ends(&work, StepEnd::Login(command.into()))).work;
+    assert_eq!(need(&asked), &Need::ReviewerLogin(command.into()));
+}
+
 /// The text says what was tried, so it is written after the trial.
 #[test]
 fn a_trial_that_finds_nothing_leads_to_a_clean_work() {
