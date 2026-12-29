@@ -23,7 +23,7 @@ pub const OLLAMA_PORT: u16 = 11434;
 pub const ENOUGH_TOKENS: u64 = 64_000;
 /// In billions of parameters. We tried an agent with a model of 9 billion: it went in circles
 /// and needed help in a very small story.
-const SMALL: u64 = 20;
+pub const SMALL: u64 = 20;
 /// In bytes, for a name.
 const MOST_NAME: usize = 200;
 /// In characters, for the place where a model runs.
@@ -153,7 +153,7 @@ impl LocalModel {
 
     fn is_small(&self) -> bool {
         self.parameters
-            .is_some_and(|count| is_small(count / 1_000_000_000))
+            .is_some_and(|count| count / 1_000_000_000 < SMALL)
     }
 
     /// How many tokens it keeps in mind, as far as anybody knows. It can be fewer.
@@ -188,11 +188,6 @@ pub fn no_tools(name: &str) -> String {
         "{name} can't use tools, so it can't work as an agent. Choose another model in your \
          settings."
     )
-}
-
-/// Whether an agent with a model of so many billions of parameters often needs help.
-pub(super) fn is_small(billions: u64) -> bool {
-    billions < SMALL
 }
 
 fn is_too_few(tokens: u64) -> bool {

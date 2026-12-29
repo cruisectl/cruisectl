@@ -31,8 +31,9 @@ use super::terminal_support::{ID as SHELL, Running, with_shell};
 use super::works_support::{id, one, open_work, queue, red_page, works_in};
 
 const SPACE: KeyCode = KeyCode::Char(' ');
-/// Room for every entry at once.
-const HIGH: (u16, u16) = (80, 250);
+/// Room for every entry at once, and for those that others will add. The menu only takes three
+/// fifths of the window.
+const HIGH: (u16, u16) = (80, 320);
 const CHANGED: &str = "This has changed, so nothing was done.";
 const NOT_NOW: &str = "Not possible now";
 
@@ -711,7 +712,36 @@ fn each_impossible_entry_says_why_for_works() {
         || at(":noticed", data()),
         &[("x", Some("there is nothing to put away"))],
     );
-    check_reasons(&[none, doing, queued, clean, over, paused, taken, noticed]);
+    let numbers: Reasons = (
+        "numbers without any work",
+        || at(":numbers", data()),
+        &[
+            ("h", Some("no month has numbers yet")),
+            ("l", Some("no month has numbers yet")),
+        ],
+    );
+    let months: Reasons = (
+        "the numbers of all the time",
+        || super::numbers::showing(&super::numbers::team()),
+        &[
+            ("h", None),
+            ("l", Some("there is nothing later")),
+            ("Tab", None),
+            ("Shift+Tab", None),
+        ],
+    );
+    let story: Reasons = (
+        "a story on top of the numbers",
+        || {
+            let mut ui = super::numbers::showing(&super::numbers::team());
+            ui.keys("gn");
+            ui
+        },
+        &[("h", Some("only on the board"))],
+    );
+    check_reasons(&[
+        none, doing, queued, clean, over, paused, taken, noticed, numbers, months, story,
+    ]);
 }
 
 #[test]

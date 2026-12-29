@@ -46,6 +46,10 @@ impl Engine {
                 let page = self.noticed_page().await?;
                 return Ok(Box::new(Content::Noticed(Box::new(page))));
             }
+            Subject::Numbers(filter) => {
+                let page = self.numbers_page(filter.clone()).await?;
+                return Ok(Box::new(Content::Numbers(Box::new(page))));
+            }
             // The demo makes up both.
             Subject::Repo(repo) if !self.has_made_up_repos() => {
                 let page = self.repo_page(repo).await?;
@@ -54,19 +58,10 @@ impl Engine {
             Subject::Repos if !self.has_made_up_repos() => {
                 return Ok(Box::new(Content::Repos(self.names_of_repos().await?)));
             }
-            Subject::PutAside => {
-                let list = self.put_aside().await?;
-                return Ok(Box::new(Content::PutAside(list)));
-            }
-            Subject::OnlyAside(id) => {
-                let only = self.only_aside(id).await?;
-                return Ok(Box::new(Content::OnlyAside(Box::new(only))));
-            }
-            Subject::HalfMerge(at) => {
-                let folder = self.merge_folder(at).await?;
-                return Ok(Box::new(Content::HalfMerge(folder.map(Box::new))));
-            }
             _ => {}
+        }
+        if let Some(content) = self.look_into_folders(&at).await? {
+            return Ok(Box::new(content));
         }
         if let Subject::ToReview { story, repo } = at {
             let to = self.story_to_review(story, repo).await?;
@@ -84,6 +79,10 @@ impl Engine {
             let material = self.demo_material(of).await?;
             return Ok(Box::new(Content::Slides(Box::new(material))));
         }
+        self.look_on_github(at).await
+    }
+
+    async fn look_on_github(&self, at: Subject) -> Result<Box<Content>, String> {
         let github = self.ports().github.clone();
         let login = *self.github_logins().borrow();
         let asked = at.clone();
@@ -115,6 +114,23 @@ impl Engine {
             }
             (_, content) => content,
         }))
+    }
+
+    /// What is in the folders of cruisectl. `None` if it is about something else.
+    async fn look_into_folders(&self, at: &Subject) -> Result<Option<Content>, String> {
+        let content = match at {
+            Subject::PutAside => Content::PutAside(self.put_aside().await?),
+            Subject::OnlyAside(id) => Content::OnlyAside(Box::new(self.only_aside(id).await?)),
+            Subject::HalfMerge(at) => {
+                Content::HalfMerge(self.merge_folder(at).await?.map(Box::new))
+            }
+            // The demo makes them up.
+            Subject::FolderChanges(of) if !self.has_made_up_repos() => {
+                Content::FolderChanges(self.folder_changes(*of).await?.map(Box::new))
+            }
+            _ => return Ok(None),
+        };
+        Ok(Some(content))
     }
 
     /// Asks something that somebody waits for, with this login. The error is for the user.
