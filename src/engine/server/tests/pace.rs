@@ -261,10 +261,10 @@ async fn without_news_a_client_only_hears_of_the_age() {
 async fn how_far_a_step_is_comes_alone() {
     let setup = Setup::synced().await;
     let engine = &setup.server.engine;
-    let id = work("PAY-1", Phase::Doing(Step::Build), 1).id;
-    engine.change(|state| {
-        state.works = Some(vec![work("PAY-1", Phase::Doing(Step::Build), 1)]);
-    });
+    let mut building = work("PAY-1", Phase::Doing(Step::Build), 1);
+    building.step = Some(Step::Build);
+    let id = building.id;
+    engine.change(|state| state.works = Some(vec![building]));
     let (mut client, _served) = setup.connect(1 << 20).await;
     let shown = loop {
         if let Some(ToUi::Snapshot(shown)) = read(&mut client).await {
