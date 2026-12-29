@@ -25,14 +25,16 @@ use crate::ui::forms::{self, Wanted};
 
 const DO_IT: &str = "Do it";
 const NO_CODE: &str = "Go to a line of code first.";
-const ONLY_IN_NEW: &str = "This line can't have a note here. Press {only_new} to see all changes, \
-    and write it there.";
+// Why a text can't be a note on lines, for the form of a comment.
+const NO_LINE: &str = "For a note on the code, go to a line first.";
+const ONLY_IN_NEW: &str = "This line can't have a note here. Press Esc and then {only_new} to \
+    see all changes.";
+const TOO_FAR: &str = "A note can only be about lines of one part of a file.";
 const NO_FILE_ANY_MORE: &str = "This file isn't in the changes any more.";
 const FILE_IS_OLD: &str = "This file isn't among the new changes. Press {only_new} to see all \
     changes.";
 const LINE_IS_OLD: &str = "This line isn't among the new changes. Press {only_new} to see all \
     changes.";
-const TOO_FAR: &str = "Select lines of one part of a file. A note can't be about more.";
 
 /// What the user picked in the changes.
 #[derive(Default)]
@@ -515,18 +517,18 @@ impl Detail {
             _ => None,
         });
         let (parts, rows): (Vec<_>, Vec<_>) = lines.unzip();
-        let first = parts.first().ok_or(NO_CODE)?;
+        let first = parts.first().ok_or(NO_LINE)?;
         if parts.iter().any(|part| part != first) {
             return Err(TOO_FAR);
         }
         let (file, rows) = match self.shown_changes() {
             Some(Shown::Only { new, .. }) => {
-                let path = &new.files.get(first.0).ok_or(NO_CODE)?.path;
+                let path = &new.files.get(first.0).ok_or(NO_LINE)?.path;
                 rows_in(changes, path, &rows).ok_or(ONLY_IN_NEW)?
             }
-            _ => (changes.files.get(first.0).ok_or(NO_CODE)?, rows),
+            _ => (changes.files.get(first.0).ok_or(NO_LINE)?, rows),
         };
-        let note = LineRemark::about(&file.path, &rows, "").ok_or(NO_CODE)?;
+        let note = LineRemark::about(&file.path, &rows, "").ok_or(NO_LINE)?;
         Ok(note.within(file))
     }
 

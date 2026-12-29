@@ -370,12 +370,30 @@ impl App {
     /// Fills in the key of an action that a notice names as `{action}`, because
     /// screens do not know the keys of the user. Without a key, it names the menu.
     pub(super) fn with_keys(&self, notice: String) -> String {
-        let mut bindings = self.keymap.bindings().iter();
-        let name = |action: &str| format!("{{{action}}}");
-        let Some(binding) = bindings.find(|b| notice.contains(&name(b.action.name))) else {
+        let Some((name, cmd)) = self.named_in(&notice) else {
             return notice;
         };
-        notice.replace(&name(binding.action.name), &self.way_to(binding.action.cmd))
+        notice.replace(&name, &self.way_to(cmd))
+    }
+
+    /// The same for a reason in a form, where nobody can open the menu. If the user has no
+    /// key for the action, only what stands before it is left.
+    pub(super) fn reason_with_keys(&self, why: &str) -> String {
+        let Some((name, cmd)) = self.named_in(why) else {
+            return why.into();
+        };
+        let reason = || why.split(" Press ").next().unwrap_or(why).into();
+        let keys = self.keys_for(cmd);
+        keys.map_or_else(reason, |keys| why.replace(&name, &keys))
+    }
+
+    /// The action that a text names, and how it is written there.
+    fn named_in(&self, text: &str) -> Option<(String, Cmd)> {
+        let mut bindings = self.keymap.bindings().iter();
+        bindings.find_map(|binding| {
+            let name = format!("{{{}}}", binding.action.name);
+            text.contains(&name).then_some((name, binding.action.cmd))
+        })
     }
 
     /// What runs the command, for a sentence: its key, or its name in the menu.
@@ -392,15 +410,13 @@ impl App {
     /// What a notice tells the user to use: the action that it names as
     /// `{action}`, or a command that opens something.
     pub(super) fn offer_in(&self, notice: &str) -> Option<Target> {
-        let mut bindings = self.keymap.bindings().iter();
-        let action = bindings.find(|b| notice.contains(&format!("{{{}}}", b.action.name)));
         let mut words = notice.split_whitespace();
         let screen = words.find_map(|word| {
             let name = word.strip_prefix(':')?.trim_end_matches('.');
             let cmd = command::parse(name).ok()?;
             matches!(cmd, Cmd::Show(_) | Cmd::Settings | Cmd::Shell).then_some(cmd)
         });
-        let action = action.map(|binding| binding.action.cmd);
+        let action = self.named_in(notice).map(|(_, cmd)| cmd);
         action.or(screen).map(Target::Cmd)
     }
 }

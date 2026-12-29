@@ -59,7 +59,7 @@ impl Form for Probe {
                 FormStep::Look(Subject::Talk(pr()))
             }
             KeyCode::Char('d') if key.modifiers == KeyModifiers::CONTROL => {
-                FormStep::Draft(DraftRequest::Read(pr()))
+                FormStep::Draft(DraftRequest::Read(pr().into()))
             }
             _ => {
                 self.text.on_key(key);
