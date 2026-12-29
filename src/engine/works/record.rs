@@ -52,11 +52,7 @@ impl Change<'_> {
             (Corrected::NeverClean, _) if after.phase == Phase::Clean => Corrected::Unknown,
             (Corrected::NeverClean, _) => known,
             (_, Some(Event::Facts(facts))) => known.and_now(facts.corrected),
-            (_, Some(Event::User(Wish::SendBack(_) | Wish::SendNotes { .. })))
-                if self.after.beside.clean.is_some() && after.open != self.before.work.open =>
-            {
-                known.sent_back()
-            }
+            _ if self.after.beside.clean.is_some() && self.is_sent_back() => known.sent_back(),
             _ => known,
         };
         // Nobody looks at GitHub as long as the user has it.
@@ -64,6 +60,21 @@ impl Change<'_> {
             known.unwatched()
         } else {
             known
+        }
+    }
+
+    /// Whether the user has given the agent something to change.
+    fn is_sent_back(&self) -> bool {
+        let (before, after) = (&self.before.work, &self.after.work);
+        match self.event {
+            Some(Event::User(Wish::SendBack(_) | Wish::SendNotes { .. } | Wish::Pick(_))) => {
+                after.open != before.open
+            }
+            // While a step runs, that can leave the work as it is.
+            Some(Event::User(Wish::Decide { is_wanted, .. })) => {
+                *is_wanted && !before.phase.is_over()
+            }
+            _ => false,
         }
     }
 

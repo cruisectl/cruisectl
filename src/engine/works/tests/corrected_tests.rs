@@ -1,10 +1,14 @@
 //! What people still did to a pull request that was called clean.
 
+use serde_json::json;
+
 use super::fix_tests::{remark, remarked};
 use super::hand_back_tests::{commit_by_hand, hand_back, take_over};
-use super::review_tests::{finds_nothing, office_in, plan};
+use super::review_tests::{finding, finds_nothing, leaves, office_in, plan, point, review, says};
 use super::*;
-use crate::domain::samples::noted;
+use crate::domain::review::Decision;
+use crate::domain::samples::{noted, picked};
+use crate::domain::work::Picked;
 
 const BRANCH: &str = "feat/pay-1";
 
@@ -241,6 +245,91 @@ async fn a_note_of_the_user_on_a_line_is_a_correction_too() {
     stage.wish(id, Wish::SendNotes { text, notes }).await;
 
     assert_eq!(corrected(&stage, id), with_sent_back(Corrected::Unknown, 1));
+}
+
+/// Whoever gives a comment to the agent says that it is no praise.
+#[tokio::test(start_paused = true)]
+async fn a_general_comment_that_the_user_gives_to_the_agent_is_a_correction() {
+    let turns = [Turn::fixes("+visa"), finds_nothing()];
+    let (stage, id) = clean(turns).await;
+    let comment = Picked {
+        place: None,
+        ..picked()
+    };
+    assert_eq!(stage.works.pick(id, comment).await, Ok(()));
+    stage.until_step(id, Step::Fix).await;
+    stage.until_phase(id, Phase::Clean).await;
+    show_commits(&stage, None);
+
+    merge(&stage, id).await;
+
+    let sent_back = with_sent_back(known(0, 0, true), 1);
+    assert_eq!(corrected(&stage, id), sent_back);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_comment_that_the_agent_does_not_get_is_no_correction() {
+    let (stage, id) = clean([Turn::fixes("+visa"), finds_nothing()]).await;
+    let blank = Picked {
+        text: " ".into(),
+        ..picked()
+    };
+    // The second way is that of a window that doesn't know the newest state.
+    assert!(stage.works.pick(id, blank.clone()).await.is_err());
+    assert!(stage.works.wish(id, Wish::Pick(blank)).await.is_err());
+    assert_eq!(corrected(&stage, id), Corrected::Unknown);
+
+    assert_eq!(stage.works.pick(id, picked()).await, Ok(()));
+    assert!(stage.works.pick(id, picked()).await.is_err());
+    assert!(stage.works.wish(id, Wish::Pick(picked())).await.is_err());
+
+    assert_eq!(corrected(&stage, id), with_sent_back(Corrected::Unknown, 1));
+}
+
+/// A work that is clean although its reviewer has found something small.
+async fn clean_with_a_finding() -> (Stage, WorkId, Open) {
+    let small = finding("An odd name", "low");
+    let turns = [
+        review("met", &json!([small]), &json!([])),
+        Turn::fixes("+name"),
+        says("gone"),
+    ];
+    let (stage, id) = office_in(plan(), turns).await;
+    stage.until_phase(id, Phase::Clean).await;
+    let point = point(&stage, id);
+    (stage, id, point)
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_finding_that_the_user_wants_fixed_after_all_is_a_correction() {
+    let (stage, id, point) = clean_with_a_finding().await;
+    let decide = |decision| stage.works.decide(id, point.clone(), decision);
+    // That changes nothing of the pull request.
+    assert_eq!(decide(leaves("Not now")).await, Ok(()));
+    stage.until_phase(id, Phase::Clean).await;
+    assert_eq!(corrected(&stage, id), known(0, 0, true));
+
+    assert_eq!(decide(Decision::Wants).await, Ok(()));
+    stage.until_step(id, Step::Fix).await;
+    stage.until_phase(id, Phase::Clean).await;
+    show_commits(&stage, None);
+    merge(&stage, id).await;
+
+    let sent_back = with_sent_back(known(0, 0, true), 1);
+    assert_eq!(corrected(&stage, id), sent_back);
+}
+
+/// A window can still show it as open.
+#[tokio::test(start_paused = true)]
+async fn a_finding_can_not_be_wanted_any_more_after_the_merge() {
+    let (stage, id, point) = clean_with_a_finding().await;
+    merge(&stage, id).await;
+    let is_wanted = true;
+
+    let late = stage.works.wish(id, Wish::Decide { point, is_wanted });
+
+    assert!(late.await.is_err());
+    assert_eq!(corrected(&stage, id), known(0, 0, true));
 }
 
 /// The user has the folder before anybody could look what the agent had written.
