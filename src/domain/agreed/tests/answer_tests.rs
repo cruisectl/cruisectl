@@ -1,7 +1,14 @@
 use super::*;
 
 fn no_checks(answer: &Value) -> NoAnswer {
-    read_checks(answer, &list()).expect_err("no answer")
+    read_checks(answer, &list()).expect_err("no answer").why
+}
+
+/// What becomes of the list if the agent isn't asked again.
+fn kept_of(read: Result<Answers, NotWhole>, list: Agreed, left: Left) -> Vec<State> {
+    let said = read.expect_err("no whole answer").said;
+    let answers = said.with_rest(&list, left);
+    states(&list.with(&answers))
 }
 
 /// The answer after a change of one of its parts.
@@ -39,6 +46,124 @@ fn a_criterion_can_not_be_dropped_joined_or_made_up() {
     }
 }
 
+/// A plan costs money, and the reviewer reads each check anyway.
+#[test]
+fn the_good_checks_stay_if_another_one_is_missing() {
+    let [visa, log, looks]: [State; 3] = states(&proposed()).try_into().expect("three");
+    let kept = |answer: &Value| kept_of(read_checks(answer, &list()), list(), Left::Check);
+    assert_eq!(
+        kept(&without_the_last(&checks())),
+        [visa.clone(), log, State::NotProposed]
+    );
+    let change = |change: fn(&mut Value)| with_change(&checks(), change);
+    for bad in [
+        change(|answer| answer[1]["check"]["what"] = json!(" ")),
+        change(|answer| answer[1]["check"]["what"] = json!("long ".repeat(1_000))),
+        change(|answer| answer[1]["check"] = json!({ "kind": "test", "what": "a", "path": null })),
+        change(|answer| answer[1]["check"]["kind"] = json!("change")),
+        change(|answer| answer[1]["check"] = json!(["run", "Secrets", null])),
+        change(|answer| answer[1] = json!("Secrets")),
+        change(|answer| answer[1]["number"] = json!("2")),
+        // Nobody knows which of both counts.
+        json!([checks()[0], checks()[1], checks()[1], checks()[2]]),
+        json!([
+            checks()[1],
+            checks()[0],
+            checks()[1],
+            checks()[1],
+            checks()[2]
+        ]),
+    ] {
+        let expected = [visa.clone(), State::NotProposed, looks.clone()];
+        assert_eq!(kept(&bad), expected, "{bad}");
+    }
+}
+
+/// If the agent has counted in another way, each number can be that of another criterion.
+#[test]
+fn nothing_counts_from_an_answer_with_a_number_that_nobody_gave() {
+    let shifted = with_change(&checks(), |answer| {
+        for (number, entry) in answer
+            .as_array_mut()
+            .expect("a list")
+            .iter_mut()
+            .enumerate()
+        {
+            entry["number"] = json!(number);
+        }
+    });
+    let not_whole = read_checks(&shifted, &list()).expect_err("no answer");
+    assert_eq!(not_whole.why, NoAnswer::NotAsked);
+    assert_eq!(not_whole.said, Answers::default());
+    let bad_too = with_change(&shifted, |answer| answer[2]["check"]["what"] = json!(""));
+    let not_whole = read_checks(&bad_too, &list()).expect_err("no answer");
+    assert_eq!(not_whole.said, Answers::default());
+
+    let one_more = with_change(&objections(), |answer| answer[2]["number"] = json!(4));
+    let kept = kept_of(
+        read_objections(&one_more, &proposed()),
+        proposed(),
+        Left::Reading,
+    );
+    assert_eq!(kept, states(&given_up(proposed(), Left::Reading)));
+}
+
+/// Nobody reads these checks again. If an agent leaves one out and counts on, each of the next
+/// ones would stay at the wrong criterion.
+#[test]
+fn an_answer_to_the_words_of_the_user_only_counts_as_a_whole() {
+    let list = given_up(list(), Left::Check);
+    let list = list.clone().with(&told(&list));
+    let counted_on = json!([
+        checks()[0],
+        { "number": 2, "check": checks()[2]["check"] },
+    ]);
+    for answer in [counted_on, without_the_last(&checks())] {
+        let not_whole = read_checks(&answer, &list).expect_err("no answer");
+        assert_eq!(not_whole.why, NoAnswer::LeftOut);
+        assert_eq!(not_whole.said, Answers::default());
+    }
+
+    // The same if only one of them comes from the user.
+    let one = Agreed::of(&criteria(&[LOG]));
+    let one = given_up(one, Left::Check);
+    let one = one.clone().with(&told(&one));
+    let mixed = one.for_story(&criteria(&[VISA, LOG, LOOKS]));
+    let read = read_checks(&without_the_last(&checks()), &mixed);
+    assert_eq!(read.expect_err("no answer").said, Answers::default());
+    assert!(read_checks(&checks(), &mixed).is_ok());
+}
+
+/// What the others say about the rest counts too.
+#[test]
+fn the_good_objections_and_replies_stay_as_well() {
+    let missing = without_the_last(&objections());
+    let read = read_objections(&missing, &proposed());
+    let [visa, log, _]: [State; 3] = states(&objected()).try_into().expect("three");
+    let unread = State::NotRead(look("the button to pay"));
+    assert_eq!(
+        kept_of(read, proposed(), Left::Reading),
+        [visa, log, unread]
+    );
+
+    let all = with_change(&objections(), |answer| {
+        answer[2]["objection"] = json!("Which one?");
+    });
+    let list = proposed();
+    let list = list
+        .clone()
+        .with(&read_objections(&all, &list).expect("an answer"));
+    let [_, _, looks]: [State; 3] = states(&given_up(list.clone(), Left::Reply))
+        .try_into()
+        .expect("three");
+    let kept = states(&replied(&kept()));
+    let read = read_replies(&super::kept(), &list);
+    assert_eq!(
+        kept_of(read, list, Left::Reply),
+        [kept[0].clone(), kept[1].clone(), looks]
+    );
+}
+
 #[test]
 fn the_order_of_an_answer_does_not_matter() {
     let mut entries = checks().as_array().expect("a list").clone();
@@ -57,18 +182,21 @@ fn an_agent_only_speaks_about_what_it_was_asked() {
     assert!(read(json!([check(4)])).is_ok());
     for other in [1, 2] {
         let answer = json!([check(4), check(other)]);
-        assert_eq!(read(answer), Err(NoAnswer::NotAsked));
+        let not_whole = read(answer).expect_err("no answer");
+        assert_eq!(not_whole.why, NoAnswer::NotAsked);
     }
 
     let mine = decided(proposed(), LOG, look("the log"));
     let read = |answer: &Value| read_objections(answer, &mine);
-    assert_eq!(read(&objections()), Err(NoAnswer::NotAsked));
+    let not_whole = read(&objections()).expect_err("no answer");
+    assert_eq!(not_whole.why, NoAnswer::NotAsked);
     let mut entries = objections().as_array().expect("a list").clone();
     entries.remove(1);
     assert!(read(&entries.into()).is_ok());
 
     let reply = json!([{ "number": 1, "check": null, "reason": "It is fine." }]);
-    assert_eq!(read_replies(&reply, &objected()), Err(NoAnswer::NotAsked));
+    let not_whole = read_replies(&reply, &objected()).expect_err("no answer");
+    assert_eq!(not_whole.why, NoAnswer::NotAsked);
 }
 
 #[test]
@@ -115,20 +243,23 @@ fn another_form_is_no_answer() {
     let with_doubt = with_change(&objections(), |answer| answer[0]["doubt"] = json!("Maybe"));
     for answer in [json!([[1, null], [2, null], [3, null]]), with_doubt] {
         let read = read_objections(&answer, &proposed());
-        assert_eq!(read, Err(NoAnswer::Form), "{answer}");
+        assert_eq!(read.expect_err("no answer").why, NoAnswer::Form, "{answer}");
     }
     let listed = json!([{ "number": 2, "check": ["run", "Logs", null], "reason": null }]);
     let with_doubt = with_change(&kept(), |answer| answer[0]["doubt"] = json!("Maybe"));
     for answer in [listed, with_doubt] {
         let read = read_replies(&answer, &objected());
-        assert_eq!(read, Err(NoAnswer::Form), "{answer}");
+        assert_eq!(read.expect_err("no answer").why, NoAnswer::Form, "{answer}");
     }
 }
 
 /// Silence is no yes.
 #[test]
 fn the_reviewer_has_a_word_about_each_check() {
-    let read = |answer: &Value| read_objections(answer, &proposed()).err();
+    let read = |answer: &Value| {
+        let read = read_objections(answer, &proposed());
+        read.err().map(|not_whole| not_whole.why)
+    };
     assert_eq!(
         read(&without_the_last(&objections())),
         Some(NoAnswer::LeftOut)
@@ -144,7 +275,8 @@ fn a_reply_keeps_the_check_with_a_reason_or_gives_another_one() {
     let read = |check: Value, reason: Value| {
         let list = objected();
         let answer = json!([{ "number": 2, "check": check, "reason": reason }]);
-        read_replies(&answer, &list).map(|replies| state(&list.with(&replies), LOG))
+        let read = read_replies(&answer, &list).map_err(|not_whole| not_whole.why);
+        read.map(|replies| state(&list.with(&replies), LOG))
     };
     let same = || json!({ "kind": "run", "what": " secrets. ", "path": null });
     for reason in [json!(null), json!(""), json!("-")] {

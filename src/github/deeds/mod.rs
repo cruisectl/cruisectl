@@ -19,6 +19,7 @@ mod now;
 pub(super) mod open;
 mod retitle;
 mod review;
+pub(super) mod root;
 mod runs;
 mod talk;
 

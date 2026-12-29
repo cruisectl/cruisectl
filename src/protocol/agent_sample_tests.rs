@@ -56,7 +56,7 @@ fn offer() -> AgentOffer {
             Some(why) => Err(why.into()),
         },
     };
-    let repo = |branch, agents| AgentRepo {
+    let repo = |branch, agents, idea| AgentRepo {
         name: "shop/pay".into(),
         branch,
         agents,
@@ -64,6 +64,8 @@ fn offer() -> AgentOffer {
         has_tests: true,
         asks_copilot: true,
         prepare: preparing(),
+        has_servers: true,
+        idea: Some(idea),
     };
     AgentOffer {
         story: key(),
@@ -72,10 +74,20 @@ fn offer() -> AgentOffer {
             repo(
                 Ok("feat/PAY-1-pay-by-card".into()),
                 vec![agent("claude", Some("opus"), None)],
+                SetupIdea::Command(suggested()),
             ),
             repo(
                 Err("That can't be a branch.".into()),
                 vec![agent("copilot", None, Some("Not yet."))],
+                SetupIdea::Unread("You're offline.".into()),
+            ),
+            repo(
+                Err("That can't be a branch.".into()),
+                Vec::new(),
+                SetupIdea::Unfit {
+                    file: ".devcontainer.json".into(),
+                    why: "can't be read".into(),
+                },
             ),
         ],
         instructions: "Build it.".into(),
@@ -114,6 +126,7 @@ pub fn to_engine() -> Vec<ToEngine> {
         instructions: "Build it.".into(),
         task: "# Rules".into(),
         prepare: preparing(),
+        setup: Some(SetupAnswer::Never),
         fresh: Some("The agent before has a commit.".into()),
     };
     let requests = [

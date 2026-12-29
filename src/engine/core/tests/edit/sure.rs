@@ -325,6 +325,7 @@ async fn fields_with_hostile_names_cant_write_our_questions() {
         account: None,
         edits: Some(key(KEY)),
         field: Some("parent".into()),
+        noticed: None,
         input: page.input.clone(),
     };
     let store = drafts(&e.t.dir);

@@ -23,7 +23,9 @@ pub(super) fn too_soon(event: KeyEvent) -> String {
 
 /// It isn't one of these.
 pub(super) fn others(hints: &[Hint]) -> String {
-    let keys: Vec<&str> = hints.iter().map(|hint| hint.keys.as_str()).collect();
+    // Some hints name two keys.
+    let keys = hints.iter().flat_map(|hint| hint.keys.split(' '));
+    let keys: Vec<&str> = keys.collect();
     match keys.split_last() {
         Some((last, [])) => format!("Press {last}."),
         Some((last, before)) => format!("Press {} or {last}.", before.join(", ")),

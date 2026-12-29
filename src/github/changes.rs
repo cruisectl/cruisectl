@@ -11,7 +11,7 @@ use super::line::WHOLE_READ_OF_USER;
 use super::log_text::tidy;
 use super::patch::patch;
 use super::reader::Reader;
-use crate::domain::{ChangeBody, ChangeKind, Changes, FileChange, Hunk, PrId, Sha, Since};
+use crate::domain::{ChangeBody, ChangeKind, Changes, FileChange, Hunk, PrId, Row, Sha, Since};
 use crate::http::aside::aside;
 
 /// GitHub lists no more.
@@ -287,10 +287,12 @@ fn described_one(file: Listed, room: &mut Room) -> FileChange {
     };
     let old_path = file.previous_filename.filter(|_| has_moved);
     let path = tidy(&file.filename);
+    let shown = old_path.as_deref().map(tidy);
     FileChange {
         has_odd_path: path != file.filename,
+        has_odd_old_path: shown != old_path,
         path,
-        old_path: old_path.map(|path| tidy(&path)),
+        old_path: shown,
         kind,
         added: file.additions,
         removed: file.deletions,
@@ -311,8 +313,11 @@ impl Room {
         let rows = hunks.iter().map(|hunk| hunk.lines.len() + 1);
         let rows = self.rows + rows.sum::<usize>();
         let of_hunk = |hunk: &Hunk| {
-            let lines = hunk.lines.iter().map(|row| row.text.len());
-            hunk.header.len() + lines.sum::<usize>()
+            let size = |text: &str, named: &Option<String>| {
+                text.len() + named.as_ref().map_or(0, String::len)
+            };
+            let lines = hunk.lines.iter().map(|row| size(&row.text, &row.named));
+            size(&hunk.header, &hunk.named) + lines.sum::<usize>()
         };
         let text = self.text + hunks.iter().map(of_hunk).sum::<usize>();
         let has_room = rows <= MOST_ROWS && text <= MOST_TEXT;
@@ -323,6 +328,6 @@ impl Room {
     }
 
     fn size(&self) -> usize {
-        self.text + self.rows * size_of::<crate::domain::Row>()
+        self.text + self.rows * size_of::<Row>()
     }
 }

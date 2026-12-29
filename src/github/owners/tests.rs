@@ -178,6 +178,11 @@ async fn what_can_not_be_read_is_said() {
     let odd = look(all(), vec![file("a\u{200b}.rs")], 1).await;
     let why = "A changed file has a name that can't be shown.";
     assert_eq!(odd.unread.as_deref(), Some(why));
+    let mut moved = file("b.rs");
+    moved["status"] = "renamed".into();
+    moved["previous_filename"] = "a\u{200b}.rs".into();
+    let moved = look(all(), vec![moved], 1).await;
+    assert_eq!(moved.unread.as_deref(), Some(why));
 
     let unclear = look(text("* @lena\n!b.rs @sam"), vec![file("a.rs")], 1).await;
     let why = "CODEOWNERS has a line that GitHub doesn't support.";

@@ -81,7 +81,6 @@ pub(super) use choices::list::List;
 pub(super) use hints::{Hint, place};
 pub use panes::Outer;
 pub(super) use posts::{unsent_heading, unsent_stage};
-pub(super) use questions::{AROUND, draw_box};
 
 pub use super::saving::{FileAbout, NewFile, SavedFile, SavedGaps, SlidesFormat, SlidesInFile};
 
@@ -499,6 +498,7 @@ impl App {
                 self.tell_elsewhere();
                 self.follow_stories();
                 self.tell_unsent();
+                self.follow_sent_hours();
                 self.tell_gone(were_there);
                 self.tell_works();
                 self.offer_when_idle();
@@ -616,7 +616,7 @@ impl App {
     fn note_text(&self, note: Note) -> String {
         match (note, self.engine) {
             (Note::HowToQuit, _) => HOW_TO_QUIT.into(),
-            (Note::QuitAgain, _) => "Type :q again to quit: a text is on its way.".into(),
+            (Note::QuitAgain, _) => "Type :q again to quit: something would be lost.".into(),
             (Note::NoEngine, Engine::Starting) => "The engine isn't ready yet.".into(),
             (Note::NoEngine, Engine::Late) => self.late(""),
             (Note::NoEngine, Engine::OtherVersion) => self.other_version(),
