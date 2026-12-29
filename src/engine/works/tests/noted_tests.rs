@@ -218,6 +218,39 @@ async fn an_answer_that_leaves_the_notes_out_counts_for_nothing() {
     assert_eq!(jobs(&stage).len(), 5);
 }
 
+/// Only an agent that came to a good end has done something with them.
+#[tokio::test(start_paused = true)]
+async fn notes_on_the_files_outlive_a_build_that_fails() {
+    let fails = Turn::ends(StepEnd::Failed {
+        why: "The agent has crashed".into(),
+        again: false,
+    });
+    let turns = vec![
+        fails,
+        says_of_note("+name", "fixed", "Named it."),
+        finds_nothing(),
+    ];
+    let notes = vec![note_on_files(1, "Rename it.")];
+    let (stage, id) = with_notes_on_files(turns, notes).await;
+    let hold = stage.until_held(id).await;
+    assert!(matches!(hold, Hold::Needs(Need::StepFailed { .. })));
+    assert_eq!(
+        seen(&stage, id).await,
+        [("Rename it.".into(), NoteEnd::Open)]
+    );
+
+    stage.wish(id, Wish::Go).await;
+    stage.until_phase(id, Phase::Clean).await;
+    let told = jobs(&stage);
+    for job in &told[2..4] {
+        assert_eq!(job.data["line_comments"][0]["text"], "Rename it.");
+    }
+    assert!(matches!(
+        &seen(&stage, id).await[0].1,
+        NoteEnd::Changed { .. }
+    ));
+}
+
 /// The agent says that it did something, but the files are the same.
 #[tokio::test(start_paused = true)]
 async fn a_note_without_a_change_is_never_called_done() {
