@@ -154,7 +154,7 @@ pub fn run(cli: Cli) -> ExitCode {
     if let (Some(Command::BugReport), Ok(profile)) = (&cli.command, profile_of(&cli)) {
         return end(bug_report::run(&profile));
     }
-    // It is about the computer, whatever the profile.
+    // The same for every profile.
     if let Some(Command::Models) = &cli.command {
         return end(models::run());
     }

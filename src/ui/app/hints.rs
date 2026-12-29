@@ -59,6 +59,21 @@ impl Hint {
         self.draw_before(GAP, theme)
     }
 
+    /// Keeps the row free, so that what follows this and `before` begins at this column at
+    /// the earliest. `None` if it does anyway.
+    pub fn free_up_to(column: usize, before: &Self) -> Option<Self> {
+        let room = column
+            .checked_sub(before.columns(GAP))
+            .filter(|it| *it > 0)?;
+        let nothing = Self {
+            keys: String::new(),
+            what: "",
+            target: None,
+        };
+        let keys = " ".repeat(room.saturating_sub(nothing.columns(GAP)));
+        Some(Self { keys, ..nothing })
+    }
+
     fn draw_before(&self, gap: &str, theme: Theme) -> [Span<'static>; 2] {
         [
             Span::styled(self.keys.clone(), theme.key()),
@@ -90,6 +105,11 @@ fn place_apart<'a>(gap: &str, hits: &Hits, row: Rect, hints: impl IntoIterator<I
         .into_iter()
         .flat_map(|hint| [(hint.width(), hint.target.clone()), (gap.len(), None)]);
     hits.add_row(row, parts);
+}
+
+/// The column behind the last one of a row.
+pub(in crate::ui) fn end_of(hints: &[Hint]) -> usize {
+    columns(hints, GAP).saturating_sub(GAP.len())
 }
 
 fn columns(hints: &[Hint], gap: &str) -> usize {
@@ -422,6 +442,7 @@ impl App {
             return Some(name);
         }
         let in_list = self.name_in_noticed(cmd);
+        let in_list = in_list.or_else(|| self.name_in_numbers(cmd));
         if let Some(name) = in_list.or_else(|| self.name_in_put_aside(cmd)) {
             return Some(name);
         }
