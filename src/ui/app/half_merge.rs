@@ -2,7 +2,7 @@
 //! out by hand.
 
 use super::dialogs::Dialog;
-use super::questions::{Answer, INNER, Question};
+use super::questions::{Answer, Question};
 use super::{App, Effect, Engine, Note};
 use crate::domain::half_merge::{
     ForgottenMerge, LateInMerge, MergeEnd, MergeEnded, OpenInMerge, UndoneMerge,
@@ -15,7 +15,7 @@ use crate::ui::screens::detail::Detail;
 use crate::ui::screens::half_merge::{MergeWish, name};
 use crate::ui::screens::put_aside::some;
 use crate::ui::screens::words::count;
-use crate::ui::text::{clean, wrap_path};
+use crate::ui::text::clean;
 
 const UNDOES: &str = "Undoing the merge...";
 const LOOKS: &str = "Looking at what is still open...";
@@ -127,16 +127,16 @@ fn says(how: &MergeEnd) -> &'static str {
     }
 }
 
-fn which(wish: &MergeWish) -> Vec<String> {
-    wrap_path(&format!("This is about {}.", clean(&wish.path)), INNER)
+fn which(wish: &MergeWish) -> String {
+    format!("This is about {}.", clean(&wish.path))
 }
 
 fn ask_to_undo(wish: &MergeWish) -> Vec<String> {
     let mut lines = vec![
         format!("Undo the merge in {}?", name(&wish.at)),
         String::new(),
+        which(wish),
     ];
-    lines.extend(which(wish));
     lines.push("All files go back to how they were before the merge.".into());
     if wish.commits > 0 {
         let commits = count(wish.commits, "commit", "commits");
@@ -162,12 +162,12 @@ fn ask_to_forget(wish: &MergeWish, open: &OpenInMerge, is_again: bool) -> Vec<St
     lines.extend([
         format!("Count the merge in {} as sorted out?", name(&wish.at)),
         String::new(),
+        which(wish),
     ]);
-    lines.extend(which(wish));
-    let file = |name: &String| wrap_path(&format!("- {}", clean(name)), INNER);
+    let file = |name: &String| format!("- {}", clean(name));
     let lacks = |change: &LostChange| {
         let what = what_is_lacking(change);
-        wrap_path(&format!("- {} ({what})", clean(&change.file.name)), INNER)
+        format!("- {} ({what})", clean(&change.file.name))
     };
     let marks = ("file has", "files have");
     let parts = [

@@ -10,17 +10,23 @@ const PAGE: &str = include_str!("../docs/data-and-access.md");
 const SETUP: &str = include_str!("../docs/setup.md");
 
 /// Hosts in the code to which nothing of the user is sent.
-const NOT_CONTACTED: [(&str, &str); 9] = [
+const NOT_CONTACTED: [(&str, &str); 14] = [
+    ("anthropic.com", SIGNATURE),
     ("api.business.githubcopilot.com", NO_COPILOT),
     ("api.enterprise.githubcopilot.com", NO_COPILOT),
     ("api.githubcopilot.com", NO_COPILOT),
     ("api.individual.githubcopilot.com", NO_COPILOT),
+    ("claude.ai", SIGNATURE),
+    ("claude.com", SIGNATURE),
     ("cli.github.com", "a link"),
     ("id.atlassian.com", "a link"),
     ("ollama.com", "a link"),
+    ("openai.com", SIGNATURE),
     ("registry.npmjs.org", "an example in a message"),
     ("ssh.github.com", "addresses of repos"),
+    ("users.noreply.github.com", SIGNATURE),
 ];
+const SIGNATURE: &str = "known by it, a line with which an agent program signs is left out";
 const NO_COPILOT: &str = "agents with Copilot don't start yet";
 
 /// Hosts that only `OpenCode` itself contacts, for its list of models. The code names none of them.

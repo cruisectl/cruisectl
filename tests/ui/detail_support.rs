@@ -224,6 +224,7 @@ pub fn read_older(ui: &mut Ui) {
     let file = FileChange {
         path: "src/queue.rs".into(),
         has_odd_path: false,
+        has_odd_old_path: false,
         old_path: None,
         kind: ChangeKind::Modified,
         added: 1,
@@ -298,8 +299,10 @@ pub fn rows(rows: &[(RowKind, Option<u32>, &str)]) -> ChangeBody {
         old: line.filter(|_| *kind != RowKind::Added),
         new: line.filter(|_| *kind != RowKind::Removed),
         text: (*text).into(),
+        named: None,
     };
     ChangeBody::Rows(vec![Hunk {
+        named: None,
         header: "@@ -1 +1 @@".into(),
         lines: rows.iter().map(row).collect(),
     }])

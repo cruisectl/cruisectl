@@ -1,7 +1,7 @@
 //! What can be done with work that was put aside: look into it, put it back, or delete it.
 
 use super::dialogs::Dialog;
-use super::questions::{Answer, INNER, Question};
+use super::questions::{Answer, Question};
 use super::{App, Effect, Engine, Note};
 use crate::domain::Subject;
 use crate::domain::put_aside::{
@@ -11,7 +11,7 @@ use crate::protocol::{ToEngine, ToUi};
 use crate::ui::screens::Screen;
 use crate::ui::screens::put_aside::{name, page, what_is_only_there};
 use crate::ui::screens::words::count;
-use crate::ui::text::{clean, wrap_path};
+use crate::ui::text::clean;
 use crate::ui::{Cmd, ScreenId};
 
 const NOTHING_HERE: &str = "no saved work is chosen";
@@ -189,8 +189,8 @@ impl App {
 }
 
 /// The same branch can be there more than once.
-fn which(entry: &AsideEntry) -> Vec<String> {
-    wrap_path(&format!("This is about {}.", clean(&entry.path)), INNER)
+fn which(entry: &AsideEntry) -> String {
+    format!("This is about {}.", clean(&entry.path))
 }
 
 /// What happens after a yes, for each kind.
@@ -214,10 +214,13 @@ fn ask_to_put_back(entry: &AsideEntry) -> Vec<String> {
              what to do with them. The Git folder of the agent stays in this list.",
         ],
     };
-    let head = [format!("Put back {}?", name(entry)), String::new()];
-    let head = head.into_iter().chain(which(entry));
-    head.chain(texts.iter().map(|text| (*text).to_owned()))
-        .collect()
+    let head = [
+        format!("Put back {}?", name(entry)),
+        String::new(),
+        which(entry),
+    ];
+    let texts = texts.iter().map(|text| (*text).to_owned());
+    head.into_iter().chain(texts).collect()
 }
 
 /// All that would be gone, by its name as far as there is room.
@@ -229,9 +232,8 @@ fn ask_to_delete(entry: &AsideEntry, only: &OnlyAside, is_again: bool) -> Vec<St
         lines.extend([text.into(), String::new()]);
     }
     lines.extend([format!("Delete {} for good?", name(entry)), String::new()]);
-    lines.extend(which(entry));
-    lines.push(String::new());
-    lines.extend(what_is_only_there(only, INNER));
+    lines.extend([which(entry), String::new()]);
+    lines.extend(what_is_only_there(only));
     lines.extend([String::new(), "Nothing can bring it back.".into()]);
     lines
 }

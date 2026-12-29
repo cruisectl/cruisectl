@@ -306,7 +306,7 @@ fn with_another_protocol_enter_keeps_the_engine() {
         ui.text()
     );
     assert!(ui.shows("interrupted too."), "{}", ui.text());
-    assert!(ui.shows("Enter Keep it and quit"), "{}", ui.text());
+    assert!(ui.shows("Keep it and quit"), "{}", ui.text());
 
     // It may have been for something else.
     assert_eq!(ui.key_after(100, KeyCode::Enter), []);
@@ -337,11 +337,12 @@ fn an_engine_with_another_protocol_never_counts_as_idle() {
     assert!(ui.shows(MAY_WORK), "{}", ui.text());
 }
 
-/// Enter answers no other question.
+/// Enter changes nothing in the other questions.
 #[test]
 fn enter_does_not_quit_from_another_question() {
     let mut ui = after_an_update(&idle());
     assert!(!ui.shows("Keep it and quit"), "{}", ui.text());
-    assert_eq!(ui.key(KeyCode::Enter), []);
     assert!(ui.shows(ASKS));
+    assert_eq!(ui.key(KeyCode::Enter), []);
+    assert!(!ui.shows(ASKS), "{}", ui.text());
 }

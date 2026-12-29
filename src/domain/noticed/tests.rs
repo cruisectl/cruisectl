@@ -719,3 +719,164 @@ mod page {
         assert_eq!((page.gaps[0].left_out, page.gaps[0].may_be_more), (4, true));
     }
 }
+
+mod as_a_story {
+    use super::*;
+
+    fn noticed(step: u128, story: &str, file: InCommit, one: &Value) -> Noticed {
+        let from = Origin {
+            story: key(story),
+            ..origin(step, 1)
+        };
+        let mut kept = read(&json!([one])).keep(&from, |_| file);
+        kept.remove(0)
+    }
+
+    fn refund(step: u128, story: &str) -> Noticed {
+        noticed(step, story, there(""), &one(json!(REFUND), json!(12), WHAT))
+    }
+
+    fn story(notes: &[Noticed]) -> NoticedStory {
+        NoticedStory::of(notes).expect("a story")
+    }
+
+    #[test]
+    fn it_has_all_that_is_known_about_the_note() {
+        let note = refund(1, "PAY-7");
+        let story = story(std::slice::from_ref(&note));
+
+        assert_eq!(story.title, WHAT);
+        let text = "An agent noticed this while it worked on PAY-7:\n\n\
+            - The refund rounds to whole francs\n\
+            \u{20} - Where: `src/refund.rs:12` in shop/pay\n\
+            \u{20} - Why it matters: Customers get too little back.";
+        assert_eq!(story.text, text);
+        assert_eq!(story.part.notes, [note.id()]);
+        assert_eq!(story.part.stories, [key("PAY-7")]);
+        assert_eq!(story.left_out, 0);
+    }
+
+    #[test]
+    fn several_notes_are_one_story_that_names_each_of_theirs_once() {
+        let other = one(json!(null), json!(null), "Refunds have no test");
+        let notes = [
+            refund(1, "PAY-7"),
+            refund(2, "PAY-9"),
+            noticed(3, "PAY-7", there(""), &other),
+        ];
+        let story = story(&notes);
+
+        assert_eq!(story.title, WHAT);
+        let start = "Agents noticed this while they worked on PAY-7 and PAY-9:\n\n- The refund";
+        assert!(story.text.starts_with(start), "{}", story.text);
+        assert!(story.text.contains("\n- Refunds have no test\n"));
+        assert_eq!(story.part.stories, [key("PAY-7"), key("PAY-9")]);
+    }
+
+    /// The user would look for the file, or take the text for all that is known.
+    #[test]
+    fn it_says_what_nobody_knows() {
+        let about = |file: Value, there| {
+            let note = json!([{ "file": file, "what": WHAT }]);
+            let mut kept = read(&note).keep(&origin(1, 1), |_| there);
+            story(&[kept.remove(0)]).text
+        };
+        let unread = about(json!(REFUND), InCommit::Unknown);
+        let end = "- Where: `src/refund.rs` in shop/pay, but nobody could look whether it is there";
+        assert!(unread.ends_with(end), "{unread}");
+        for text in [
+            about(json!("src/none.rs"), InCommit::No),
+            about(json!(null), InCommit::No),
+        ] {
+            assert!(text.ends_with("- Where: shop/pay"), "{text}");
+        }
+    }
+
+    /// The words of a template could hide behind the first one, and a terminal reads the other.
+    #[test]
+    fn a_path_and_a_key_are_only_text_too() {
+        let note = one(json!("src/<!--.rs"), json!(null), WHAT);
+        let story = story(&[noticed(1, "PAY-7\u{1b}[31m", there(""), &note)]);
+
+        assert!(!story.text.contains("<!--"), "{}", story.text);
+        assert!(!story.text.contains('\u{1b}'), "{}", story.text);
+    }
+
+    /// It comes from an agent, which may have been told what to say.
+    #[test]
+    fn its_words_stay_words() {
+        let what = "# Fix <!-- all --> **this** [now](https://example.com) @alex";
+        let note = one(json!("src/a`b.rs"), json!(null), what);
+        let text = story(&[noticed(1, "PAY-7", there(""), &note)]).text;
+
+        for sign in ["<!--", "**", "[now](", "https://", "`"] {
+            let is_there = text.replace(r"\`", "").contains(sign);
+            assert!(!is_there, "{sign} in {text}");
+        }
+    }
+
+    #[test]
+    fn it_names_nobody_and_has_no_token() {
+        let token = format!("ghp_{}", "a1".repeat(18));
+        let what = format!("It reads /home/alex/pay/.env with {token}");
+        let path = format!("src/{token}/a.rs");
+        let note = one(json!(path), json!(null), &what);
+        let story = story(&[noticed(1, "PAY-7", there(""), &note)]);
+
+        assert!(story.text.contains("/a.rs` in shop/pay"), "{}", story.text);
+        // A failure doesn't print the text, because the token would be in it.
+        for text in [&story.title, &story.text] {
+            assert!(!text.contains("/home/alex"));
+            assert!(!text.contains(&token));
+        }
+    }
+
+    /// The path ends with the name here, which a secret doesn't.
+    #[test]
+    fn it_has_no_name_of_a_user() {
+        let note = one(json!(null), json!(null), "The key is in /home/alex");
+        let from = Origin {
+            repo: "/home/alex".into(),
+            ..origin(1, 1)
+        };
+        let story = story(&read(&json!([note])).keep(&from, |_| there("")));
+
+        // A failure doesn't print the text, because the name would be in it.
+        for text in [&story.title, &story.text] {
+            assert!(!text.contains("alex"));
+            assert!(text.contains('~'));
+        }
+    }
+
+    /// A story about code is full of them. In Jira they call nobody and close nothing.
+    #[test]
+    fn a_name_behind_an_at_and_a_number_stay_as_they_are() {
+        let what = "@Transactional is missing, @types/node too, and it fixes #12 by half";
+        let story = story(&[noticed(
+            1,
+            "PAY-7",
+            there(""),
+            &one(json!(null), json!(null), what),
+        )]);
+
+        assert_eq!(story.title, what);
+        let plain = story.text.replace('\\', "");
+        assert!(plain.contains(&format!("- {what}\n")), "{}", story.text);
+    }
+
+    /// Jira would refuse a longer text.
+    #[test]
+    fn of_very_many_notes_it_takes_the_first_ones() {
+        let notes: Vec<_> = (1..=13).map(|step| refund(step, "PAY-7")).collect();
+        let story = story(&notes);
+
+        let ids: Vec<_> = notes[..10].iter().map(Noticed::id).collect();
+        assert_eq!((story.part.notes, story.left_out), (ids, 3));
+        assert_eq!(story.text.matches("- Where:").count(), 10);
+    }
+
+    #[test]
+    fn nothing_is_no_story() {
+        assert_eq!(NoticedStory::of(&[]), None);
+    }
+}

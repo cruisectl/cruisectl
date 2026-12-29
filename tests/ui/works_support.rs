@@ -195,15 +195,10 @@ pub fn question(ui: &Ui) -> String {
     let mut lines = lines
         .iter()
         .skip_while(|line| !line.contains("Please confirm"));
-    let title = lines
-        .next()
-        .unwrap_or_else(|| panic!("no question in\n{}", ui.text()));
-    let left = title.chars().take_while(|c| *c != '┌').count();
-    let rows = lines.take_while(|line| !line.contains('└'));
-    let rows = rows.map(|line| {
-        let inside = line.chars().skip(left + 1);
-        inside.take_while(|c| *c != '│').collect::<String>()
-    });
+    assert!(lines.next().is_some(), "no question in\n{}", ui.text());
+    // Down to its answers.
+    let rows = lines.take_while(|line| !line.contains('❯'));
+    let rows = rows.map(|line| line.replacen("? ", "", 1));
     let text = rows.collect::<Vec<_>>().join(" ");
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }

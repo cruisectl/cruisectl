@@ -760,7 +760,7 @@ fn a_question_with_a_word_keeps_its_lines() {
         panic!("no word");
     };
     let question = format!(
-        "{question}\n│ The words of somebody, which are longer than one row of it\nHid\u{200d}den"
+        "{question}\n│ The words of somebody, which are longer than one row that has room for them\nHid\u{200d}den"
     );
     ui.app
         .on_message(outcome(id, ActionOutcome::NeedsTyped { question, word }));
@@ -770,12 +770,12 @@ fn a_question_with_a_word_keeps_its_lines() {
         all += &ui.text();
     }
     for row in [
-        "│ - \"…/shop/payments/CardProvider.java\": 4000 lines",
-        "│ - \"src/pay.rs\": 700 lines",
-        "│ Type override to send it all the same.",
-        "│ │ The words of somebody",
-        "│ │ of it",
-        "│ Hidden",
+        "   - \"…/shop/payments/CardProvider.java\": 4000 lines",
+        "   - \"src/pay.rs\": 700 lines",
+        "   Type override to send it all the same.",
+        "  │ The words of somebody",
+        "  │ them",
+        "   Hidden",
     ] {
         assert!(all.contains(row), "{row}\n{all}");
     }

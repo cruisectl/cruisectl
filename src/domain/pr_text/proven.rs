@@ -140,6 +140,10 @@ fn state(proof: &Proof, has_words: bool, named: Named<'_>) -> String {
             "The reviewing agent says that it is met, but names nothing that shows it.".into()
         }
         Why::NotThere if is_change => format!("The change doesn't add {what}."),
+        // It can have a name that nobody could match.
+        Why::NotThere if matches!(target, Some(Target::Test { .. })) => {
+            format!("cruisectl can't find {what} at this commit.")
+        }
         Why::NotThere => format!("The commit doesn't have {what}."),
         Why::Skipped => format!("Nobody ran {what}, it was skipped."),
         Why::Failed => format!("It failed: {what}."),
