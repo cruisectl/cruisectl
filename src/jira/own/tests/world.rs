@@ -6,7 +6,6 @@ use fastrand::Rng;
 
 use super::*;
 use crate::domain::{IssueId, Spot, samples};
-use crate::jira::rank::is_there;
 
 pub(super) type List = Option<u64>;
 pub(super) const LISTS: [List; 3] = [None, Some(1), Some(2)];
@@ -286,7 +285,7 @@ impl World {
         };
         // Then nothing is sent.
         let is_there_in =
-            |order: &[StoryKey]| is_there(&spot(order, list, &key).expect("a spot"), &place);
+            |order: &[StoryKey]| place.is_at(&spot(order, list, &key).expect("a spot"));
         if is_there_in(&before) && is_there_in(&ranked(&raw.stories, list)) {
             return Ok(());
         }

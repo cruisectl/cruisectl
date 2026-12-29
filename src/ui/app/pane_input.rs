@@ -116,12 +116,15 @@ impl App {
             | Answer::Sprint(_)
             | Answer::Leave(_)
             | Answer::ReplaceFile(_)
+            | Answer::WriteAnew
             | Answer::OtherLogin(_)
             | Answer::DropText
             | Answer::DropWords
             | Answer::Tell(_)
             | Answer::Aside(_)
-            | Answer::Seen(_) => Vec::new(),
+            | Answer::EndMerge(_)
+            | Answer::Seen(_)
+            | Answer::Known => Vec::new(),
         }
     }
 

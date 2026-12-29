@@ -95,8 +95,8 @@ pub use ai_story::{
 };
 pub use attention::{
     Call, Caller, CallsNow, Cause, Failures, IN_PROGRESS, ItemRef, Kind, Pipeline, Reason,
-    WorkItem, WorkList, WorkReason, calls, is_done, is_mergeable, is_unstarted, newest_sessions,
-    still_calls, work_list,
+    WorkItem, WorkList, WorkReason, asks_to_clarify, calls, is_done, is_mergeable, is_unstarted,
+    newest_sessions, still_calls, work_list,
 };
 pub use checks::{Check, CheckState, MORE_CHECKS, Need, Required, Sha, UNREAD_CHECKS, newest};
 pub use cleanliness::{
@@ -130,8 +130,9 @@ pub use issue_gap::IssueGap;
 pub use last_look::{LastLook, SeenCommit};
 pub use likeness::Likeness;
 pub use live::{
-    AgentAnswer, AgentKind, AgentNote, AgentOffer, AgentRepo, AgentRequest, AgentStart, Alone,
-    ByItself, CopiedFile, LocalNote, OpenWork, Preparing, Price, RepoChecks, Reviewer,
+    AgentAnswer, AgentKind, AgentNote, AgentOffer, AgentRepo, AgentRequest, AgentStart,
+    AgentToAllow, AgentYes, Alone, ByItself, CopiedFile, LocalNote, LostStories, OpenWork,
+    Preparing, Price, RepoChecks, RepoToAllow, Reviewer,
 };
 pub use merging::{
     MergeBlock, MergeFacts, MergeQueue, MergeState, MergeStatus, ReviewDecision, Rule, merge_state,
@@ -180,7 +181,7 @@ pub use subject::{
     Skipped, Subject, Talk, Thread, ThreadId, ThreadKind, ThreadRights, Unsure, Workflow,
     Workflows, is_fence, suggestions,
 };
-pub use to_review::{ReviewTrip, ToReview};
+pub use to_review::{ReviewTrip, ToReview, by_itself, left_alone};
 pub use to_team::{AboutWork, Left, OpenCheck, Owners, ToTeam, Unproven};
 pub use unsaved::{
     DraftDoubt, FoundText, KnownDraft, KnownText, Notice, StoryAnswer, StoryInput, StoryPage,

@@ -445,7 +445,10 @@ pub(in crate::engine) fn folders_of<'a>(config: &'a Config, name: &str) -> Vec<F
     there.chain(missing).collect()
 }
 
-fn missing_of<'a>(config: &'a Config, name: &str) -> impl Iterator<Item = &'a MissingRepo> {
+pub(super) fn missing_of<'a>(
+    config: &'a Config,
+    name: &str,
+) -> impl Iterator<Item = &'a MissingRepo> {
     let missing = config.missing_repos.iter();
     missing.filter(|other| other.github.eq_ignore_ascii_case(name))
 }

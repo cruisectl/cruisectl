@@ -94,6 +94,23 @@ fn ids(repo: &AgentRepo) -> Vec<&str> {
     repo.agents.iter().map(|agent| &*agent.id).collect()
 }
 
+#[tokio::test]
+async fn the_form_says_if_a_branch_from_earlier_lacks_something_or_nobody_knows() {
+    let stage = Stage::new().await;
+    assert_eq!(stage.look().await.repos[0].since_main, None);
+    let told = "The branch lacks 1 newer commit of main.";
+    stage.fake.now().since_main = Ok(Some(told.into()));
+    assert_eq!(
+        stage.look().await.repos[0].since_main.as_deref(),
+        Some(told)
+    );
+    stage.fake.now().since_main = Err(failure("The disk is slow"));
+    let repo = stage.look().await.repos.remove(0);
+    let unknown = "Nobody could find out whether the branch lacks newer commits: The disk is slow.";
+    assert_eq!(repo.since_main.as_deref(), Some(unknown));
+    assert_eq!(repo.why_not(), None, "it can start all the same");
+}
+
 const TWO: &str = "agents = [\"opencode: anthropic/claude-x\", \"claude\"]\n";
 
 #[tokio::test]

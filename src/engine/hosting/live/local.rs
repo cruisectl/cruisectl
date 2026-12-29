@@ -18,13 +18,16 @@ const PATIENCE: Duration = Duration::from_secs(3);
 /// Asks Ollama about all that the agents of this offer could use, at the same time.
 pub(super) async fn add_local_notes(agents: &Arc<dyn LiveAgents>, offer: &mut AgentOffer) {
     let mut found = BTreeSet::new();
+    let mut add = |id: &str, model: &Option<String>| {
+        let model = model.as_deref();
+        if let Some((model, name)) = model.zip(local_model(id, model)) {
+            found.insert((id.to_string(), model.to_string(), name.to_string()));
+        }
+    };
+    for agent in offer.agents_to_allow() {
+        add(&agent.id, &agent.model);
+    }
     for agent in offer.repos.iter().flat_map(|repo| &repo.agents) {
-        let mut add = |id: &str, model: &Option<String>| {
-            let model = model.as_deref();
-            if let Some((model, name)) = model.zip(local_model(id, model)) {
-                found.insert((id.to_string(), model.to_string(), name.to_string()));
-            }
-        };
         add(&agent.id, &agent.model);
         if let Ok(alone) = &agent.by_itself {
             add(&agent.id, &alone.model);
@@ -70,6 +73,10 @@ pub(super) mod tests {
 
     #[async_trait]
     impl LiveAgents for Nothing {
+        fn installed(&self) -> Vec<Program> {
+            Vec::new()
+        }
+
         async fn open(&self, _: &AgentPlace, _: LiveJob) -> Result<Opened, NotOpened> {
             Err(NotOpened::Failed("Not here.".into()))
         }
@@ -104,6 +111,7 @@ pub(super) mod tests {
             name: "shop/pay".into(),
             branch: Ok("feat/pay".into()),
             agents: vec![agent],
+            since_main: None,
             passed_over: None,
             has_tests: true,
             asks_copilot: false,
@@ -121,6 +129,7 @@ pub(super) mod tests {
             by_itself: None,
             local: Vec::new(),
             notes: Vec::new(),
+            to_allow: Vec::new(),
         }
     }
 
