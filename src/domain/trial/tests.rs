@@ -272,6 +272,31 @@ fn the_same_finding_twice_counts_once() {
     assert!(trial.findings[0].output.is_some());
 }
 
+/// Both could be shown, so the writer gets the one that says why it matters.
+#[test]
+fn of_the_same_finding_twice_the_one_that_shows_more_stays() {
+    let change = |weight: &str, output: Value, picture: Value, step: &str| {
+        let mut one = finding(None, FROZEN);
+        one["weight"] = json!(weight);
+        one["output"] = output;
+        one["picture"] = picture;
+        one["steps"] = json!([step]);
+        one
+    };
+    let error = || json!("500 Internal Server Error");
+    let important = change("high", Value::Null, Value::Null, "better");
+    let small = change("low", error(), json!("frozen.png"), "worse");
+    let pictured = change("high", error(), json!("frozen.png"), "better");
+    let plain = change("high", error(), Value::Null, "worse");
+    for (better, worse) in [(important, small), (pictured, plain)] {
+        for both in [[better.clone(), worse.clone()], [worse, better]] {
+            let trial = Case::new().trial(&found(both.to_vec()));
+            assert_eq!(trial.findings.len(), 1);
+            assert_eq!(trial.findings[0].steps, [said("better")]);
+        }
+    }
+}
+
 /// Their first words are the same, and only those are kept.
 #[test]
 fn findings_that_differ_late_are_two() {
@@ -440,6 +465,18 @@ fn nothing_is_gone_that_nobody_tried() {
         let trial = Case::after(&old).trial(&answer);
         assert_eq!(trial.criteria[1].outcome, TrialOutcome::NotTried);
     }
+}
+
+/// It is there all the same, so the word about the earlier one doesn't matter.
+#[test]
+fn a_finding_that_is_shown_again_needs_no_trial_of_its_criterion() {
+    let mut answer = changed(earlier("gone"), "/criteria/1/outcome", json!("not_tried"));
+    answer["criteria"][1]["words"] = json!("There was no time left.");
+    answer["findings"] = json!([finding(Some(2), FROZEN)]);
+    let trial = Case::after(&before(FindingState::Open, None)).trial(&answer);
+    assert_eq!(trial.findings.len(), 1);
+    assert_eq!(trial.findings[0].finding.state, FindingState::Open);
+    assert_eq!(trial.criteria[1].outcome, TrialOutcome::Fails);
 }
 
 #[test]
