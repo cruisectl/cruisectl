@@ -8,7 +8,7 @@ use super::fields::{EDIT, Fields, SEND};
 use super::start::list::{Entry, List};
 use super::start::page::{Page, draw_long_trouble, hint};
 use super::{Form, FormStep, NO_REPO, Opened};
-use crate::domain::pr_text::title_without_keys;
+use crate::domain::pr_text::{text_without_keys, title_without_keys};
 use crate::domain::{
     Content, Deed, NewPr, Pr, Repo, Snapshot, StoryKey, Subject, in_quotes, issues_in_branch,
 };
@@ -220,12 +220,8 @@ impl OpenPrForm {
         FormStep::Stay
     }
 
-    fn title_of_story(&self, hides_key: bool) -> Option<String> {
+    fn title_of_story(&self) -> Option<String> {
         let (key, title) = self.story.as_ref()?;
-        if hides_key {
-            let bare = title_without_keys(title, key);
-            return Some(bare).filter(|bare| !bare.is_empty());
-        }
         let title = title.split_whitespace().collect::<Vec<_>>().join(" ");
         Some(format!("{key} {title}"))
     }
@@ -239,13 +235,24 @@ impl OpenPrForm {
                 .choice(STATE, STATES.into(), usize::from(!draft))
                 .long(TEXT, body)
         };
-        let title = Some(&plan.title).filter(|title| !title.trim().is_empty());
-        let title = title
-            .cloned()
-            .or_else(|| self.title_of_story(plan.hides_key));
+        // The first title can come from the only commit of the branch, which an agent in a
+        // terminal wrote, and the text too.
+        let untold = self.story.as_ref().filter(|_| plan.hides_key);
+        let bare = |title: String| match untold {
+            Some((key, _)) => title_without_keys(&title, key),
+            None => title,
+        };
+        let titles = [Some(plan.title.clone()), self.title_of_story()];
+        let mut titles = titles.into_iter().chain([self.branch.clone()]).flatten();
+        let title =
+            titles.find_map(|title| Some(bare(title)).filter(|bare| !bare.trim().is_empty()));
         let title = title.or_else(|| self.branch.clone()).unwrap_or_default();
+        let body = match untold {
+            Some((key, _)) => text_without_keys(&plan.body, key),
+            None => plan.body.clone(),
+        };
         self.step = Step::Texts;
-        self.fields = fill(&title, &plan.base, true, &plan.body);
+        self.fields = fill(&title, &plan.base, true, &body);
         self.proposed = self.deed();
         if let Some(Deed::Open {
             base,

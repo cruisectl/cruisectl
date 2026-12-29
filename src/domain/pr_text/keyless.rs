@@ -89,7 +89,7 @@ fn title_without(title: &str, keys: Keys<'_>) -> String {
 }
 
 /// The same for a text with several lines, which stay as they are.
-pub(super) fn text_without_keys(text: &str, key: &str) -> String {
+pub fn text_without_keys(text: &str, key: &str) -> String {
     let mut safe = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(found) = find(rest, Keys::Project(key)) {

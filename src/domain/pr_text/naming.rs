@@ -1,6 +1,6 @@
 //! What a change is called, in the title of its pull request and in its commits.
 
-use super::keyless::{pattern_without_key, title_without_keys};
+use super::keyless::{pattern_without_key, title_without_key, title_without_keys};
 use super::private::Private;
 use super::title::{TitleStory, is_only_type, title};
 
@@ -50,7 +50,15 @@ pub fn name(naming: &Naming<'_>) -> String {
         return own.map_or(nameless, |own| called(&own));
     }
     let own = naming.said.filter(|said| !private.is_title_of_story(said));
-    let own = own.and_then(|said| words_without_keys(&private.taken_out_but_key(said), story.key));
+    let own = own.and_then(|said| {
+        let said = private.taken_out_but_key(said);
+        // Only the setting is about the other stories of the project too.
+        if private.key.is_some() {
+            words_without_keys(&said, story.key)
+        } else {
+            words_of(&title_without_key(&said, story.key))
+        }
+    });
     let own = own.map(|said| called(&said));
     // The setting can have such words too, and the user wants those.
     let own = own.filter(|own| private.tells_the_same(own, &nameless));
@@ -59,7 +67,10 @@ pub fn name(naming: &Naming<'_>) -> String {
 
 /// `None` if a title has nothing to say but keys and the type of the change.
 pub(super) fn words_without_keys(title: &str, key: &str) -> Option<String> {
-    let words = title_without_keys(title, key);
+    words_of(&title_without_keys(title, key))
+}
+
+fn words_of(words: &str) -> Option<String> {
     let bare = words.trim_end_matches([':', ' ']);
     let is_type = bare.len() < words.len() && is_only_type(bare);
     (!is_type && bare.contains(char::is_alphanumeric)).then(|| bare.into())
@@ -189,7 +200,7 @@ mod tests {
         for (said, expected) in [
             ("[PAY-1] Add a form", "Add a form"),
             ("pay-1: Add a form", "Add a form"),
-            ("Add PAY-12 (PAY-1)", "Add another story"),
+            ("Add PAY-12 (PAY-1)", "Add PAY-12"),
             ("Add a form (PAY-1), again", "Add a form, again"),
             ("Add a form - PAY-1", "Add a form"),
             ("feat: PAY-1 add a form", "feat: add a form"),

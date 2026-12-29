@@ -125,7 +125,36 @@ fn a_key_that_is_left_out_is_not_proposed_as_a_part_of_the_title() {
         "PAY-151 Limit the rate"
     );
     // Nothing is left, so the branch has to do.
-    assert_eq!(title_with(true, "PAY-151"), PUSHED);
+    assert_eq!(title_with(true, "PAY-151"), "rate-limit");
+}
+
+#[test]
+fn a_key_in_the_only_commit_is_left_out_too() {
+    for hides_key in [true, false] {
+        let mut ui = form(with_run(), story(151));
+        ui.key(ENTER);
+        gives(&mut ui, |plan| {
+            plan.title = "feat: limit the rate (PAY-151)".into();
+            plan.body = "As asked in PAY-151.\n\nLike PAY-23.".into();
+            plan.hides_key = hides_key;
+        });
+        let effects = ui.ctrl('s');
+        let Deed::Open { title, body, .. } = sent(&effects) else {
+            panic!("{effects:?}");
+        };
+        let expected = if hides_key {
+            (
+                "feat: limit the rate",
+                "As asked in the story.\n\nLike another story.",
+            )
+        } else {
+            (
+                "feat: limit the rate (PAY-151)",
+                "As asked in PAY-151.\n\nLike PAY-23.",
+            )
+        };
+        assert_eq!((title.as_str(), body.as_str()), expected);
+    }
 }
 
 #[test]
