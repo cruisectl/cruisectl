@@ -125,7 +125,7 @@ pub(super) fn has_begun(steps: &[StepLine], now: Uuid) -> bool {
                     Yield::Reworded { .. } | Yield::OnlyWords { .. }
                 ))
             );
-            line.step == step && (is_words || *spent == Some(Spent::NO_AGENT))
+            line.step == step && (is_words || spent.as_deref() == Some(&Spent::NO_AGENT))
         })
     };
     let began = steps.iter().rev().filter_map(|line| match &line.part {
@@ -222,11 +222,11 @@ mod tests {
     /// If nobody knows how it ended, one can have changed something.
     #[test]
     fn a_step_without_an_agent_is_no_earlier_try() {
-        let ended = |spent| StepLine {
+        let ended = |spent: Option<Spent>| StepLine {
             step: Uuid::from_u128(1),
             part: StepPart::Ended {
                 result: StepResult::Said(StepEnd::Stalled),
-                spent,
+                spent: spent.map(Box::new),
                 at: at(2),
             },
         };

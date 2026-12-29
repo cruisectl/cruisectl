@@ -113,6 +113,7 @@ fn full() -> Work {
             is_retitled: false,
             lost: 0,
             more: 1,
+            tokens_before: 7,
             rounds: 0,
             is_round_due: false,
         },
@@ -1015,7 +1016,7 @@ pub fn step_lines() -> Vec<StepLine> {
             let began = record(number, step);
             let ended = StepPart::Ended {
                 result,
-                spent,
+                spent: spent.map(Box::new),
                 at: at(8),
             };
             let id = began.id;

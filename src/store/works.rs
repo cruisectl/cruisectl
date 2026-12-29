@@ -247,7 +247,7 @@ pub enum StepPart {
         result: StepResult,
         /// `None` if nobody knows.
         #[serde(default)]
-        spent: Option<Spent>,
+        spent: Option<Box<Spent>>,
         at: Timestamp,
     },
 }

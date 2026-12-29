@@ -227,6 +227,7 @@ impl OpenCode {
             cached: used.and_then(|used| used.cached),
             micro_dollars,
             is_price_complete,
+            unpriced: None,
         }
     }
 }

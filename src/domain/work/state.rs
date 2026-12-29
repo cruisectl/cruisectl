@@ -7,7 +7,7 @@ use uuid::Uuid;
 use super::rules::LOST_TRIES;
 use super::{
     AgreedLoss, Conversation, Copilot, Files, Fingerprint, Hold, LeftOut, LimitKind, LoopRules,
-    MERGES, Open, OrderId, RED_TESTS, RERUNS, REVIEWS, RefusedNote, Rejection, Spent, Step,
+    MERGES, Need, Open, OrderId, RED_TESTS, RERUNS, REVIEWS, RefusedNote, Rejection, Spent, Step,
     StepRecord, TRIES, Tidying, Tree, Waited, Waiting, Why, WorkId,
 };
 use crate::domain::proof::CriterionId;
@@ -228,11 +228,11 @@ pub struct Counts {
 }
 
 #[expect(clippy::trivially_copy_pass_by_ref, reason = "serde wants it so")]
-#[expect(clippy::trivially_copy_pass_by_ref, reason = "serde wants it so")]
 fn is_none_yet(tokens: &u64) -> bool {
     *tokens == 0
 }
 
+#[expect(clippy::trivially_copy_pass_by_ref, reason = "serde wants it so")]
 fn is_zero(number: &u32) -> bool {
     *number == 0
 }
@@ -249,6 +249,7 @@ impl Counts {
             merges: MERGES,
             lost: LOST_TRIES,
             reviews: REVIEWS,
+            tokens_before: 0,
             is_merged: true,
             is_retitled: true,
             more: 0,

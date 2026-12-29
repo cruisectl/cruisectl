@@ -157,6 +157,7 @@ pub(super) fn lines(
     }
     let ended = id(before).map(|step| {
         let (result, spent) = result_of(step, event);
+        let spent = spent.map(Box::new);
         let part = StepPart::Ended { result, spent, at };
         StepLine { step, part }
     });

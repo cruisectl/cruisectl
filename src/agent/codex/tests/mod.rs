@@ -130,6 +130,7 @@ fn a_missing_price_is_unknown_and_not_zero() {
         cached: Some(10),
         micro_dollars: None,
         is_price_complete: false,
+        unpriced: None,
     };
     assert_eq!(end(BUILD).spent, expected);
 }
