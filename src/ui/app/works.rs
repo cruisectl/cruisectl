@@ -881,7 +881,7 @@ fn why_not_copilot(
 fn why_no_notes(work: &WorkView) -> Option<String> {
     let why = if work.phase.is_before_build() && work.hold != Some(Hold::TakenOver) {
         NOT_BUILT
-    } else if !work.can_be_told() && work.can_pause() {
+    } else if !work.can_be_told() && work.can_pause() && !work.is_split() {
         PAUSE_FIRST
     } else {
         return why_not_told(work);

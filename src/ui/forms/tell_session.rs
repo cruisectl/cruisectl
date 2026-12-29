@@ -28,7 +28,9 @@ const HOW: &str = "They go into its terminal as one message. You see it first, a
     with Enter.";
 
 const SEND: &str = "Show the message";
-const NOT_GIVEN: &str = "To delete this note, go to it in the Changes tab, and press c there.";
+/// The app fills in the key of the user.
+pub const NOT_GIVEN: &str =
+    "To delete this note, go to it in the Changes tab. Press {comment} there.";
 const NO_FOLDER: &str = "Its work folder isn't there any more, so it gets no notes on it.";
 const NONE: &str = "You have no notes here. Write some on lines in the Changes tab first.";
 /// The page can show notes of another branch, which aren't about the files there now.
@@ -79,11 +81,14 @@ struct SessionForm {
     notes: NoteList,
     /// Only the row that shows the message. While it rests, the notes have the keys.
     last: Fields,
-    problem: Option<&'static str>,
+    problem: Option<String>,
+    /// [`NOT_GIVEN`] with the key of the user.
+    not_given: String,
 }
 
 /// `story` is safe to show. Without a pull request, the notes are about the work folder.
-pub fn open(session: &Session, pr: Option<&Pr>, story: &str) -> Box<dyn Form> {
+/// `not_given` is [`NOT_GIVEN`] with the key of the user.
+pub fn open(session: &Session, pr: Option<&Pr>, story: &str, not_given: String) -> Box<dyn Form> {
     let place = pr.map_or("the files in its work folder".into(), |pr| {
         format!("{} #{}", clean(&pr.id.repo), pr.id.number)
     });
@@ -101,6 +106,7 @@ pub fn open(session: &Session, pr: Option<&Pr>, story: &str) -> Box<dyn Form> {
         },
         last: Fields::default().and_send(),
         problem: None,
+        not_given,
     })
 }
 
@@ -128,7 +134,7 @@ impl SessionForm {
     fn send(&mut self) -> FormStep {
         let notes = self.notes.chosen();
         let length = |one: &Noted| one.note.body.chars().count();
-        self.problem = if self.is_gone {
+        let problem = if self.is_gone {
             Some(NO_FOLDER)
         } else if self.notes.is_awaited() {
             Some(NOT_READ)
@@ -141,6 +147,7 @@ impl SessionForm {
         } else {
             None
         };
+        self.problem = problem.map(Into::into);
         match self.notes.of().filter(|_| self.problem.is_none()) {
             Some(of) => FormStep::Give(Box::new(Giving {
                 session: self.session,
@@ -165,7 +172,10 @@ impl Form for SessionForm {
             title: &self.title,
             about: &about,
             least_inside: LEAST_INSIDE,
-            problem: self.problem.or(self.is_gone.then_some(NO_FOLDER)),
+            problem: self
+                .problem
+                .as_deref()
+                .or(self.is_gone.then_some(NO_FOLDER)),
             send: self.last.send_row(SEND).filter(|_| self.can_send()),
             hints: &self.hints(),
         };
@@ -195,7 +205,7 @@ impl Form for SessionForm {
                 }
             }
             (KeyCode::Char('x'), None) if !self.notes.is_empty() => {
-                self.problem = Some(NOT_GIVEN);
+                self.problem = Some(self.not_given.clone());
             }
             _ => self.notes.on_key(key),
         }
