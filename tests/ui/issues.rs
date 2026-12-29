@@ -545,6 +545,7 @@ fn no_word_promises_what_github_may_change() {
     unseen.stories.retain(|story| story.key != key);
     let number = draft_of_issue(&unseen).id.number;
     let mut ui = detail(unseen, pr(number));
+    ui.size = (160, 45);
     ui.keys("p");
     says(&ui, "GitHub may still move it by itself.");
 
