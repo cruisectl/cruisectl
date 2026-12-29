@@ -27,6 +27,7 @@ use crate::engine::create::{issues_stay_here, why_no_issue};
 use crate::engine::text::missing;
 use crate::engine::works::{MOVED_ON, NewWork, reader_of};
 use crate::protocol::ActionOutcome;
+use crate::secrets::Hidden;
 use crate::store::{Beside, TrialSecrets};
 
 const ONLY_A_DEMO: &str = "In the demo, no agent builds a story for real. Nothing was changed.";
@@ -77,7 +78,9 @@ impl Engine {
                             self.send_notes(&host, work, seen, text, notes).await
                         }
                         what => {
-                            let told = host.pass_on(work, seen, what).await;
+                            let told = host
+                                .pass_on(work, seen, what, &self.hidden_in_comments())
+                                .await;
                             told.map(|()| said.into())
                         }
                     },
@@ -111,7 +114,8 @@ impl Engine {
             return Err(OTHER_NOTES.into());
         }
         let wish = UserWish::SendNotes { text, notes };
-        host.pass_on(work, seen, wish).await?;
+        host.pass_on(work, seen, wish, &self.hidden_in_comments())
+            .await?;
         let is_saved = self.drop_notes(&own).await;
         let given = match own.len() {
             1 => "The agent has your note now.".into(),
@@ -289,12 +293,24 @@ impl Host {
         files.iter().any(|left| left.file == *file)
     }
 
-    async fn pass_on(&self, work: WorkId, seen: Timestamp, wish: UserWish) -> Result<(), String> {
+    /// `hidden` has the logins that no agent may get.
+    async fn pass_on(
+        &self,
+        work: WorkId,
+        seen: Timestamp,
+        wish: UserWish,
+        hidden: &Hidden,
+    ) -> Result<(), String> {
         let wish = match wish {
             UserWish::Pause => Wish::Pause,
             UserWish::Go => Wish::Go,
             UserWish::CheckAgain => Wish::CheckAgain,
             UserWish::GoAs(me) => Wish::GoAs { me, seen },
+            UserWish::SetCheck { criterion, way } => {
+                let way = way.anew(|text| hidden.redact(text));
+                let way = way.map_err(|why| why.to_string())?;
+                return self.works.set_check(work, criterion, way).await;
+            }
             UserWish::TakeOver => Wish::TakeOver,
             UserWish::HandBack => return self.works.hand_back(work).await,
             UserWish::Accept { checks, reason } => {
