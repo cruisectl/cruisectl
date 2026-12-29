@@ -74,11 +74,12 @@ coverage: (need "cargo-llvm-cov" "cargo install --locked cargo-llvm-cov") (need 
 
 # CI measures the coverage in parts and joins them. With `%1m`, all processes of a
 # program add their numbers to one file, in turn: a file of 7 MB for each test takes
-# minutes to add up. A process that is killed while it writes can spoil the file,
-# which only lowers the coverage. The report reads the measured programs too. They
-# are the same in every part, so the first one hands them over, in an archive,
-# because GitHub's artifacts forget that a file is a program. Each part starts
-# afresh and deletes the others, so on one computer use `just coverage`.
+# minutes to add up. A process that is killed while it makes the file can spoil it.
+# That never raises the coverage, but tests that compare stderr then fail with an
+# "LLVM Profile Error" in it. The report reads the measured programs too. They are
+# the same in every part, so the first one hands them over, in an archive, because
+# GitHub's artifacts forget that a file is a program. Each part starts afresh and
+# deletes the others, so on one computer use `just coverage`.
 
 # Measure one part of the coverage, such as `just coverage-part 2/3`
 coverage-part part: (need "cargo-llvm-cov" "cargo install --locked cargo-llvm-cov") (need "cargo-nextest" "cargo install --locked cargo-nextest") (need "zstd" "the package zstd")
