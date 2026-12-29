@@ -86,13 +86,15 @@ impl Words {
 }
 
 impl Task {
-    /// The places that the agent names and the commit has. `None` if there are none.
+    /// The places that the agent names and the commit has. `None` if there are none, or if
+    /// it hasn't heard the story.
     pub(super) async fn found_places(
         &self,
         folder: &Path,
-        story: Fingerprint,
+        story: Option<Fingerprint>,
         end: &AgentEnd,
     ) -> Option<FoundPlaces> {
+        let story = story?;
         let step = self.record.step;
         if !matches!(step, Step::Readiness | Step::Plan) {
             return None;

@@ -132,7 +132,8 @@ pub(super) async fn look(
         other => other.clone(),
     };
     let folder = &agent_place.folder;
-    let found_places = task.found_places(folder, asked.story.clone(), &end).await;
+    let story = Some(asked.story.clone());
+    let found_places = task.found_places(folder, story, &end).await;
     let step = task.record.id;
     let event = Event::Ended {
         step,

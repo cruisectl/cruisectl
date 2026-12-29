@@ -556,13 +556,8 @@ async fn let_agent(task: &Task) -> Outcome {
         notes,
         about_checks,
     } = task.result(&place, given.as_ref(), &end).await;
-    let found_places = match &story {
-        Some(story) => {
-            let print = story.print.clone();
-            task.found_places(&folder, print, &end).await
-        }
-        None => None,
-    };
+    let print = story.as_ref().map(|story| story.print.clone());
+    let found_places = task.found_places(&folder, print, &end).await;
     // Any other end can have come before it read the story.
     let has_answered = matches!(told, StepEnd::Done(_) | StepEnd::GaveUp(_));
     let event = Event::Ended {
