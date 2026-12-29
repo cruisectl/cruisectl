@@ -523,6 +523,32 @@ fn an_issue_that_is_there_already_is_not_named() {
     assert!(!ui.shows("where it is"), "{}", ui.text());
 }
 
+/// The board joins the statuses of two owners in one column if their names are the same.
+#[test]
+fn an_issue_of_another_owner_counts_by_its_column() {
+    let mut data = on_github(snapshot());
+    let one = others(&data)[0].clone();
+    let [ours, theirs] = ["S4", "T4"].map(|id| StatusId(id.into()));
+    let last = data.columns.len() - 1;
+    let mut column = data.columns[last].clone();
+    column.name = "In review".into();
+    column.statuses = vec![ours.clone(), theirs.clone()];
+    data.columns.insert(last, column);
+    let to_ours = |trip: ReviewTrip| {
+        let mut to = trip.to.clone();
+        to.id = ours.clone();
+        goes(ReviewTrip { to, ..trip })
+    };
+    let ui = to_the_team(data.clone(), slice::from_ref(&one), to_ours);
+    says(&ui, &format!("cruisectl leaves {one} where it is."));
+
+    let mut stories = data.stories.iter_mut();
+    let there = stories.find(|story| story.key == one).expect("an issue");
+    there.status.id = theirs;
+    let ui = to_the_team(data, &[one], to_ours);
+    assert!(!ui.shows("where it is"), "{}", ui.text());
+}
+
 /// GitHub moves a linked issue once its draft is ready, but not on a Project with a field of
 /// its own.
 #[test]

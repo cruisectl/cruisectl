@@ -10,8 +10,8 @@ use ratatui::text::{Line, Span, Text};
 
 use crate::domain::{
     BoardKind, Cleanliness, Content, Deed, Effort, Errand, Link, Pr, PrId, Review, ReviewTrip, Sha,
-    Snapshot, StoryKey, StoryService, Subject, ToReview, ToTeam, by_itself, in_quotes, is_copilot,
-    is_done, left_alone,
+    Snapshot, Story, StoryKey, StoryService, Subject, ToReview, ToTeam, by_itself, in_quotes,
+    is_copilot, is_done, left_alone,
 };
 use crate::ui::app::hints::Hint;
 use crate::ui::forms::fields::{Fields, SEND};
@@ -269,9 +269,14 @@ impl TeamForm {
             return None;
         }
         let pr = s.prs.iter().find(|pr| pr.id == self.pr)?;
+        // One column can join the statuses of several owners.
+        let review = s.column_with(&trip.to.id);
+        let is_there = |story: &Story| {
+            story.status.id == trip.to.id || (review.is_some() && s.column_of(story) == review)
+        };
         let has_to_go = |key: &&StoryKey| {
             let story = s.stories.iter().find(|story| story.key == **key);
-            story.is_some_and(|it| it.status.id != trip.to.id && !is_done(s, it))
+            story.is_some_and(|it| !is_there(it) && !is_done(s, it))
         };
         let others: Vec<_> = pr.also.iter().filter(has_to_go).collect();
         let text = left_alone(&others, s)?;
