@@ -88,9 +88,8 @@ fn in_a_narrow_row_the_number_gives_way_first() {
     assert!(row.ends_with("   +8 -1"), "{row}");
 }
 
-/// A size that is cut inside its number says another one.
-#[test]
-fn whatever_a_folded_file_tells_its_size_stays_whole() {
+/// A folded file with so many comments, notes and added lines, and one hint.
+fn folded((comments, notes, added): (usize, usize, u32)) -> Ui {
     let path = "web/a/long/way/down/yarn.lock";
     let row = Row {
         kind: RowKind::Same,
@@ -108,7 +107,7 @@ fn whatever_a_folded_file_tells_its_size_stays_whole() {
             head: pr.head,
             verdict: None,
             body: String::new(),
-            lines: vec![note],
+            lines: vec![note.clone(); notes],
             lost: Vec::new(),
             at: now(),
         }];
@@ -118,16 +117,21 @@ fn whatever_a_folded_file_tells_its_size_stays_whole() {
     let known = knows(&known);
     let mut comment = asked();
     comment.place.as_mut().expect("a place").path = path.into();
-    let mut ui = tab_with(s, story(142), "4", move |content| {
+    tab_with(s, story(142), "4", move |content| {
         files(|files| {
             files[0].path = path.into();
             files[0].kind = ChangeKind::Renamed;
-            (files[0].added, files[0].removed) = (1401, 220);
+            (files[0].added, files[0].removed) = (added, 220);
         })(content);
-        threads(|all| *all = vec![comment.clone()])(content);
+        threads(|all| *all = vec![comment.clone(); comments])(content);
         known(content);
-    });
+    })
+}
 
+/// A size that is cut inside its number says another one.
+#[test]
+fn whatever_a_folded_file_tells_its_size_stays_whole() {
+    let mut ui = folded((1, 1, 1401));
     let all = "   renamed   generated   1 open comment   1 note   1 AI hint   ";
     ui.size.0 = 120;
     let row = heading(&ui, "yarn.lock");
@@ -138,10 +142,21 @@ fn whatever_a_folded_file_tells_its_size_stays_whole() {
     let row = heading(&ui, "yarn.lock");
     let end = "/yarn.lock   renamed   1 open comment   1 note   1 AI hint   …   +1401 -220";
     assert!(row.ends_with(end), "{row}");
-    for width in 80..=120 {
-        ui.size.0 = width;
-        let row = heading(&ui, "yarn.lock");
-        assert!(row.ends_with(" +1401 -220"), "{width}: {row}");
+}
+
+/// The sign needs room too, or the end of the number is missing.
+#[test]
+fn the_size_of_a_folded_file_stays_whole_at_every_width() {
+    for (many, size) in [
+        ((1, 1, 1401), " +1401 -220"),
+        ((12, 3, 14010), " +14010 -220"),
+    ] {
+        let mut ui = folded(many);
+        for width in 80..=120 {
+            ui.size.0 = width;
+            let row = heading(&ui, ".lock");
+            assert!(row.ends_with(size), "{width}: {row}");
+        }
     }
 }
 
