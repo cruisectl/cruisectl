@@ -298,6 +298,13 @@ impl Engine {
         if !may_read_all(&config, beside, &[entry]) {
             return Err(changed.into());
         }
+        let entry = AgentEntry {
+            name: agent.id.clone(),
+            model: agent.model.clone(),
+        };
+        if !may_read_all(&config, beside, &[entry]) {
+            return Err(changed.into());
+        }
         let in_words = |failure: Failure| format!("{}.", failure.why);
         let repo = repo_in(&config, &work.repo, &work.story).map_err(in_words)?;
         let gives_the_same = config.continue_after_limit == continues
