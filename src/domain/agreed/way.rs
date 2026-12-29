@@ -56,7 +56,10 @@ impl Way {
         let text = |said: &Said| words(said.as_str()).map(|said| hide(said.as_str()));
         match self {
             Self::Test { shows, path } => {
-                let path = path.as_ref().map(text).transpose()?;
+                let path = match path.as_ref().map(text) {
+                    None | Some(Err(NoWay::NoWords)) => None,
+                    Some(path) => Some(path?),
+                };
                 Self::test(&text(shows)?, path.as_deref())
             }
             Self::Run { name } => Self::run(&text(name)?),
