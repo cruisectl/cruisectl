@@ -14970,6 +14970,7 @@
                     "example.com"
                   ],
                   "command": "just test",
+                  "failed_at": 0,
                   "how": "Passed",
                   "is_memory_open": true,
                   "is_setup": true,
@@ -15070,6 +15071,7 @@
                     "example.com"
                   ],
                   "command": "just test",
+                  "failed_at": 0,
                   "how": {
                     "Code": 1
                   },
@@ -15116,6 +15118,7 @@
                     "example.com"
                   ],
                   "command": "just test",
+                  "failed_at": 0,
                   "how": "NotRun",
                   "is_memory_open": true,
                   "is_setup": true,
@@ -15158,6 +15161,7 @@
                     "example.com"
                   ],
                   "command": "just test",
+                  "failed_at": 0,
                   "how": "Passed",
                   "is_memory_open": true,
                   "is_setup": true,
@@ -15200,6 +15204,7 @@
                     "example.com"
                   ],
                   "command": "just test",
+                  "failed_at": 0,
                   "how": "Signal",
                   "is_memory_open": true,
                   "is_setup": true,
@@ -15242,6 +15247,7 @@
                     "example.com"
                   ],
                   "command": "just test",
+                  "failed_at": 0,
                   "how": "TimeUp",
                   "is_memory_open": true,
                   "is_setup": true,
@@ -15284,6 +15290,7 @@
                     "example.com"
                   ],
                   "command": "just test",
+                  "failed_at": 0,
                   "how": {
                     "OutOfMemory": {
                       "Own": {
@@ -15333,6 +15340,7 @@
                     "example.com"
                   ],
                   "command": "just test",
+                  "failed_at": 0,
                   "how": {
                     "OutOfMemory": "Shared"
                   },
@@ -19352,6 +19360,7 @@
                           "example.com"
                         ],
                         "command": "npm ci",
+                        "failed_at": 0,
                         "how": "Passed",
                         "is_memory_open": false,
                         "is_setup": true,
@@ -19366,6 +19375,7 @@
                           "example.com"
                         ],
                         "command": "npm test",
+                        "failed_at": 0,
                         "how": {
                           "Code": 1
                         },
@@ -22670,6 +22680,7 @@
                   "example.com"
                 ],
                 "command": "npm ci",
+                "failed_at": 0,
                 "how": {
                   "Code": 1
                 },
