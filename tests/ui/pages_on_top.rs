@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use crossterm::event::{KeyCode, MouseEventKind};
 use cruisectl::domain::half_merge::MergeStage;
-use cruisectl::domain::{Content, Subject};
+use cruisectl::domain::{Content, Snapshot, Subject};
 use cruisectl::protocol::{ToEngine, ToUi};
 use cruisectl::ui::app::Effect;
 use cruisectl::ui::keymap::KeyMap;
@@ -13,7 +13,7 @@ use cruisectl::ui::keymap::KeyMap;
 use super::detail_support::*;
 use super::failing::{FAILED, RUNNING, log_with, numbered, why};
 use super::lists::{assert_shows, cursor_row};
-use super::split_support::Split;
+use super::split_support::{Split, with_shells};
 use super::support::*;
 use super::way_forward::alt;
 use super::{half_merge, news, proofs, put_aside_page};
@@ -49,6 +49,14 @@ fn long_log() -> Ui {
         log.lines[149].text = "a needle".into();
         log.lines[199].text = "another needle".into();
     })
+}
+
+/// What lay behind a page is gone then.
+fn lose_stories(ui: &mut Ui, mut now: Snapshot) {
+    now.runs.clear();
+    now.prs.clear();
+    now.stories.clear();
+    ui.app.on_message(ToUi::Snapshot(Box::new(now)));
 }
 
 fn has_menu(ui: &Ui) -> bool {
@@ -461,17 +469,30 @@ fn a_right_click_offers_what_works_there() {
 #[test]
 fn it_stays_if_what_is_behind_goes_away() {
     let mut ui = why(FAILED);
-    let gone = with(|s| {
-        s.runs.clear();
-        s.prs.clear();
-        s.stories.clear();
-    });
-    ui.app.on_message(ToUi::Snapshot(Box::new(gone)));
+    lose_stories(&mut ui, snapshot());
     assert_shows(&ui, &["Why it failed"]);
     ui.keys("G");
     assert_shows(&ui, &["Why it failed"]);
     ui.key(ESC);
     assert!(!ui.shows("Why it failed"), "{}", ui.text());
+}
+
+/// Also if nothing else is there to go back to.
+#[test]
+fn the_menu_knows_that_ctrl_o_closes_it() {
+    let mut ui = why(FAILED);
+    lose_stories(&mut ui, snapshot());
+    ui.size = (100, 250);
+    ui.key(SPACE);
+    let back = entry(&ui, "Back to where you were");
+    assert!(!back.contains("nothing to go back to"), "{back}");
+    ui.key(ESC);
+    ui.ctrl('o');
+    assert!(!ui.shows("Why it failed"), "{}", ui.text());
+
+    ui.key(SPACE);
+    let back = entry(&ui, "Back to where you were");
+    assert!(back.contains("nothing to go back to"), "{back}");
 }
 
 /// Nobody else is asked for something while the page is read.
@@ -650,12 +671,7 @@ fn the_menu_is_about_the_page() {
 fn a_search_goes_on_if_what_is_behind_goes_away() {
     let mut ui = long_log();
     ui.keys("gg/nee");
-    let gone = with(|s| {
-        s.runs.clear();
-        s.prs.clear();
-        s.stories.clear();
-    });
-    ui.app.on_message(ToUi::Snapshot(Box::new(gone)));
+    lose_stories(&mut ui, snapshot());
     ui.keys("dle");
     assert!(ui.bottom().trim().starts_with("/needle"), "{}", ui.text());
     ui.key(ENTER);
@@ -809,4 +825,22 @@ fn it_opens_from_a_story_beside_others_too() {
     split.key(ESC);
     assert!(!split.ui.shows("Why it failed  "), "{}", split.ui.text());
     assert!(!split.ui.shows("Esc Close"), "{}", split.ui.text());
+}
+
+/// `:split` alone is about panes only where the user sees them.
+#[test]
+fn split_waits_also_if_the_story_over_the_panes_goes_away() {
+    let mut split = Split::columns((160, 45), &["alpha"]);
+    split.window("v");
+    split.keys("/PAY-148");
+    split.key(ENTER);
+    split.keys("gs6");
+    split.ui.key(ENTER);
+    split.ui.read();
+    lose_stories(&mut split.ui, with_shells(6));
+    split.ui.command(":split");
+    assert_shows(&split.ui, &["Close this page first", "Why it failed"]);
+    split.key(ESC);
+    split.ui.command(":split");
+    assert_shows(&split.ui, &["Use :sp for panes."]);
 }
