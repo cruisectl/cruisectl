@@ -8,8 +8,8 @@ expression: ui.text()
  shop/billing-api PAY-151-rate-limit   work folder
 
  No pull request yet. This is what the work folder has changed, committed or
- not, compared with commit 4f06d3a of the main branch. An agent still works on
- this story, so it can change at any time.
+ not, compared with commit 4f06d3a of the main branch. Its agent still works,
+ so it can change at any time.
 
  2 files   +15 -0
    src/http/limit.rs   +14 -0
@@ -39,7 +39,7 @@ expression: ui.text()
     2    3   mod router;
     3    4   mod server;
 
-
+ Files that Git ignores aren't shown, also if the agent has committed them.
 
 
 

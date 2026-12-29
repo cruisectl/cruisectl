@@ -8,6 +8,7 @@ use crate::domain::{ChangeBody, ChangeKind, FileChange, FileWish, PrId, Row, Row
 
 const NOT_READ: &str = "The changes aren't here yet. Try again in a moment.";
 const IN_FOLDER: &str = "Only files of a pull request open here. Open this one in its folder.";
+const NO_FOLDER: &str = "There is no work folder, so there is no file to open.";
 const NO_FILE: &str = "Go to a file or a line first.";
 const ODD_PATH: &str = "This file has signs in its name that can't be shown, so it can't be opened \
                         from here.";
@@ -26,7 +27,9 @@ impl Detail {
         }
         let subject = Subject::find(&self.item, s)?;
         let Some(pr) = self.pr().cloned() else {
-            return self.folder_in_front().map(|_| Err(IN_FOLDER));
+            let folder = self.looks.folder(self.folder_in_front()?);
+            let is_gone = folder.is_some_and(|found| found.is_none());
+            return Some(Err(if is_gone { NO_FOLDER } else { IN_FOLDER }));
         };
         let shown = self.shown_changes();
         let Some(changes) = shown.as_ref().and_then(Shown::changes) else {

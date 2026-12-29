@@ -176,8 +176,10 @@ fn a_missing_folder_and_one_without_changes_are_told_apart() {
     assert!(none.shows("No pull request yet."), "{}", none.text());
     assert!(none.shows("There is no work folder"), "{}", none.text());
     assert!(!none.shows("Nothing has changed"), "{}", none.text());
-    // Then the key is about the story, as on the other tabs.
-    assert!(none.hints().contains("Edit"), "{}", none.text());
+    // The key isn't about the story, as it is about files here.
+    let mut none = none;
+    none.keys("e");
+    assert!(none.bottom().contains("no file to open"), "{}", none.text());
 
     let same = changed(|found| found.changes.files.clear());
     assert!(same.shows("Nothing has changed"), "{}", same.text());
@@ -221,7 +223,7 @@ fn files_that_were_left_out_have_a_reason_below_the_changes() {
 #[test]
 fn many_files_that_were_left_out_do_not_push_the_changes_away() {
     let names: Vec<_> = (0..200).map(|x| format!("vendor/{x}/server.key")).collect();
-    let files: Vec<_> = names
+    let files = names
         .iter()
         .map(|name| (Some(&**name), WhyLeftOut::LooksPrivate));
     let files: Vec<_> = files.collect();
@@ -260,8 +262,13 @@ fn a_cut_list_without_a_file_is_not_called_unchanged() {
         found.changes.files.clear();
         found.changes.is_cut = true;
     });
-    assert!(ui.shows("There are more files."), "{}", ui.text());
+    assert!(
+        ui.shows("Files have changed, but none is listed"),
+        "{}",
+        ui.text()
+    );
     assert!(!ui.shows("Nothing has changed"), "{}", ui.text());
+    assert!(!ui.shows("GitHub listed"), "{}", ui.text());
 }
 
 /// The look before could take longer than that, and a new question would end it.
@@ -576,8 +583,8 @@ fn a_new_pull_request_takes_its_place() {
 
     assert!(ui.shows("#99 Limit the rate"), "{}", ui.text());
     assert!(!ui.shows(INSIDE), "{}", ui.text());
-    assert!(ui.bottom().contains("#99 is there now."), "{}", ui.text());
     let (ask, at) = ui.looks_for(now()).expect("a question");
+    assert!(ui.bottom().contains("#99 is there now."), "{}", ui.text());
     assert_eq!(at, Subject::Changes(pr_id(99)));
     // The row of before is another line there.
     let changes = look_in_demo(&Subject::Changes(pr_id(88))).expect("the demo has it");

@@ -283,10 +283,7 @@ fn draw_files(doc: &mut Doc, (changes, shown): (&Changes, &Shown), beside: &Besi
         }
     }
     if files.is_empty() && changes.is_cut {
-        doc.prose_note(
-            "GitHub listed no files, but there are some. \
-             Open the pull request in the browser to see them.",
-        );
+        doc.prose_note(none_listed(beside.from));
         return;
     }
     if files.is_empty() {
@@ -354,6 +351,18 @@ fn draw_files(doc: &mut Doc, (changes, shown): (&Changes, &Shown), beside: &Besi
             reader: beside.reader,
         };
         diff::draw(doc, index, file, &below);
+    }
+}
+
+fn none_listed(from: ReadFrom) -> &'static str {
+    match from {
+        ReadFrom::GitHub => {
+            "GitHub listed no files, but there are some. \
+             Open the pull request in the browser to see them."
+        }
+        ReadFrom::Folder => {
+            "Files have changed, but none is listed here. The work folder has them."
+        }
     }
 }
 
