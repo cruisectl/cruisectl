@@ -33,6 +33,7 @@ mod kept_work;
 mod kills;
 mod kinds;
 mod large;
+mod last_use;
 mod late;
 mod losses;
 mod lost;

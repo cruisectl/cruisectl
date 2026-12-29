@@ -20,7 +20,7 @@ fn afresh(why: &str) -> LiveStart {
 }
 
 impl Site {
-    async fn open(&self) -> Opening {
+    pub(super) async fn open(&self) -> Opening {
         let opening = LiveFolders::open(&self.folders, &place(), &anew()).await;
         opening.expect("opens")
     }

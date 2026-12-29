@@ -3,6 +3,7 @@
 mod after;
 mod allowed;
 mod before;
+mod finished;
 mod folder_changes;
 mod half_merge;
 mod notifications;

@@ -18,15 +18,15 @@ const UNKNOWN: &str = "It's unclear whether your last words were saved.";
 fn closed() -> Vec<(Ui, u64, &'static str)> {
     let mut post = posts::form();
     post.keys("Half a tho");
-    let (post_ask, _) = posts::asked(&post.key(ESC));
+    let (post_ask, _) = posts::asked(&posts::close(&mut post));
 
     let mut story = stories::form();
     story.keys("Pay by card");
-    let (story_ask, _) = stories::asked(&story.key(ESC));
+    let (story_ask, _) = stories::asked(&posts::close(&mut story));
 
     let mut edit = form_of(edit_page(&[], false));
     edit.keys("!");
-    let (edit_ask, _) = stories::asked(&edit.key(ESC));
+    let (edit_ask, _) = stories::asked(&posts::close(&mut edit));
 
     vec![
         (post, post_ask, "Kept as a draft."),
@@ -102,7 +102,7 @@ fn a_form_closed_during_a_save_waits_for_it() {
     let (story_ask, _) = stories::asked(&stories::tick(&mut story, 1));
 
     for (mut ui, ask, is_story) in [(post, post_ask, false), (story, story_ask, true)] {
-        assert_eq!(ui.key(ESC), []);
+        assert_eq!(posts::close(&mut ui), []);
         assert!(!ui.shows("Kept"), "{}", ui.text());
         posts::receive(&mut ui, draft("", is_story));
         answer(&mut ui, ask, None, None);
@@ -123,7 +123,7 @@ fn a_form_that_is_saved_says_kept_at_once() {
     for (mut ui, ask, is_story) in [(post, post_ask, false), (story, story_ask, true)] {
         posts::receive(&mut ui, draft("", is_story));
         answer(&mut ui, ask, None, None);
-        assert_eq!(ui.key(ESC), []);
+        assert_eq!(posts::close(&mut ui), []);
         assert!(ui.bottom().contains("Kept as a draft."), "{}", ui.bottom());
     }
 }
@@ -134,7 +134,7 @@ fn a_save_that_failed_is_never_called_kept() {
         answer(&mut ui, ask, Some(DISK), None);
         assert!(ui.bottom().contains(DISK), "{}", ui.bottom());
         assert!(ui.bottom().contains("Not saved"), "{}", ui.bottom());
-        ui.key(ESC);
+        posts::close(&mut ui);
         assert!(!ui.shows("Kept") && !ui.shows(SAVING), "{}", ui.text());
     }
 }
@@ -144,7 +144,7 @@ fn a_text_that_became_a_draft_of_its_own_says_so() {
     for (mut ui, ask, _) in closed() {
         answer(&mut ui, ask, None, Some("It is on its own now."));
         assert!(ui.bottom().contains("It is on its own"), "{}", ui.bottom());
-        ui.key(ESC);
+        posts::close(&mut ui);
         assert!(!ui.shows("Kept") && !ui.shows(SAVING), "{}", ui.text());
     }
 }
@@ -154,7 +154,7 @@ fn an_engine_that_ends_during_the_last_save_leaves_a_doubt() {
     for (mut ui, ask, _) in closed() {
         ui.app.on_disconnect();
         assert!(ui.bottom().contains(UNKNOWN), "{}", ui.bottom());
-        ui.key(ESC);
+        posts::close(&mut ui);
         answer(&mut ui, ask, None, None);
         assert!(!ui.shows("Kept"), "{}", ui.text());
     }
@@ -179,7 +179,7 @@ fn a_text_kept_for_another_account_says_so() {
         });
         posts::receive(&mut ui, data);
         // The change of the account is news too, and it goes first.
-        ui.key(ESC);
+        posts::close(&mut ui);
         answer(&mut ui, ask, None, None);
         let kept = "Kept as a draft, in its own account.";
         assert!(ui.bottom().contains(kept), "{}", ui.bottom());

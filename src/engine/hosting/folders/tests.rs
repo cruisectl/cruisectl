@@ -33,6 +33,7 @@ mod at_commit;
 mod changes;
 mod crashes;
 mod failures;
+pub(in crate::engine::hosting) mod finished;
 mod fix;
 mod half_merge;
 mod leftovers;
@@ -47,7 +48,7 @@ mod put_aside;
 mod reviews;
 mod texts;
 
-const BRANCH: &str = "feat/PAY-142-round-totals";
+pub(in crate::engine::hosting) const BRANCH: &str = "feat/PAY-142-round-totals";
 
 /// The commit, if nothing of the main branch was missing.
 fn made(committed: Result<LoopCommit, Failure>) -> Option<Sha> {
@@ -66,7 +67,7 @@ pub struct Site {
 }
 
 impl Site {
-    async fn new() -> Self {
+    pub(in crate::engine::hosting) async fn new() -> Self {
         Self::with("").await
     }
 

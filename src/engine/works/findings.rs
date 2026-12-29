@@ -19,6 +19,7 @@ use serde_json::json;
 use super::answers::{Settlement, Texts, fixed_in};
 use super::people::Heard;
 use super::questions::{Question, Questions};
+use crate::domain::agreed::Way;
 use crate::domain::proof::CriterionId;
 use crate::domain::review::{
     About, AiFinding, Decision, FindingPlace, FindingState, LeftOut, Reply, ReviewAnswer, Said,
@@ -48,6 +49,9 @@ const WORDS: &str = "words_of_criteria";
 const TEXTS: &str = "texts";
 /// Also there: the comments that it only got because they were fixed in an older commit.
 const FIXED_BEFORE: &str = "fixed_before";
+/// Also there: the planned check of each criterion, as the reviewer was told. The user can set
+/// another one later.
+const CHECKS: &str = "checks";
 
 const NOT_KNOWN: &str =
     "Nobody has asked about this, so nothing was changed. Look at the work again.";
@@ -132,6 +136,9 @@ pub(super) struct Findings {
     by: Option<String>,
     /// The words of the criteria that its findings name, as far as they are known.
     words: HashMap<CriterionId, String>,
+    /// The planned checks that the reviewer was told. An older note says nothing about them, so
+    /// nobody knows that it was told any.
+    checks: BTreeMap<CriterionId, Way>,
     /// What the writer has rejected and no reviewer can judge: the review doesn't have it,
     /// or the reason says nothing. The user hasn't left it either.
     lost: Vec<FindingId>,
@@ -224,6 +231,7 @@ impl Findings {
             review: None,
             by: None,
             words: HashMap::new(),
+            checks: BTreeMap::new(),
             lost: Vec::new(),
             unread: Vec::new(),
             answered: Vec::new(),
@@ -249,6 +257,7 @@ impl Findings {
                 found.by = json[BY].as_str().map(Into::into);
                 found.words = serde_json::from_value(json[WORDS].clone()).unwrap_or_default();
                 found.texts = serde_json::from_value(json[TEXTS].clone()).unwrap_or_default();
+                found.checks = serde_json::from_value(json[CHECKS].clone()).unwrap_or_default();
                 let before = json[FIXED_BEFORE].clone();
                 found.confirmed = serde_json::from_value(before).unwrap_or_default();
                 found.review = serde_json::from_value(json).ok();
@@ -526,6 +535,11 @@ impl Findings {
     /// The newest review, with what was decided and rejected since.
     pub fn review(&self) -> Option<&ReviewAnswer> {
         self.review.as_ref()
+    }
+
+    /// The planned check of this criterion that the reviewer knew.
+    pub fn told(&self, criterion: &CriterionId) -> Option<&Way> {
+        self.checks.get(criterion)
     }
 
     pub fn wanted(&self) -> &[RemarkId] {
@@ -910,6 +924,12 @@ pub(super) fn review_note(
     json[TEXTS] = json!(texts);
     json[FIXED_BEFORE] = json!(fixed_before);
     note(REVIEW, json)
+}
+
+/// The same note with the planned checks that the reviewer was told.
+pub(super) fn with_checks(mut review: Note, checks: &BTreeMap<CriterionId, Way>) -> Note {
+    review.json[CHECKS] = json!(checks);
+    review
 }
 
 pub(super) fn questions_note(questions: &Questions) -> Note {

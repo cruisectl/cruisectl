@@ -1,23 +1,20 @@
 //! All that is known about one of them, on the whole screen: each commit and file by its name.
 
-use crossterm::event::{KeyCode, KeyEvent};
 use jiff::Timestamp;
 use ratatui::Frame;
-use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::layout::Rect;
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 
 use super::super::View;
 use super::super::detail::doc::{Doc, GAP, Join};
 use super::super::detail::pager::Pager;
-use super::super::failure::page::Page;
+use super::super::failure::page::{Page, Reader};
 use super::super::failure::text::Text;
+use super::super::top_page::TopPage;
 use super::rows::{GOING_BY, about, name, name_style, nobody_looked};
 use crate::domain::put_aside::{AsideCommit, AsideEntry, AsideKind, FirstOf, OnlyAside};
 use crate::domain::{Sha, Subject};
-use crate::ui::app::{Hint, place};
-use crate::ui::forms::{Form, FormStep};
-use crate::ui::hits::Target;
 use crate::ui::text::{clean, width, wrap_path};
 use crate::ui::theme::Theme;
 
@@ -35,7 +32,7 @@ const NO_GIT_OF_AGENT: &str = "The agent has a Git folder of its own in this one
     programs that they name. Press r in the list to put back the whole folder with these \
     commits, or fetch them from another clone of the repo.";
 
-pub fn open(entry: AsideEntry) -> Box<dyn Form> {
+pub fn open(entry: AsideEntry) -> Box<dyn TopPage> {
     Box::new(AsidePage {
         at: Subject::OnlyAside(entry.id.clone()),
         entry,
@@ -72,33 +69,8 @@ impl AsidePage {
     }
 }
 
-/// The keys of a page, with those of its own first.
-pub fn hints<K: PartialEq>(page: &Page<K>, own: Vec<Hint>) -> Vec<Hint> {
-    let key = |keys: &str, what, code| Hint::new(keys, what, Target::key(code));
-    if page.is_typing() {
-        return vec![
-            key("Enter", "Keep", KeyCode::Enter),
-            key("Esc", "Cancel", KeyCode::Esc),
-        ];
-    }
-    let is_searching = page.is_searching();
-    let mut hints = own;
-    if is_searching {
-        hints.push(key("n", "Next", KeyCode::Char('n')));
-        hints.push(key("N", "Previous", KeyCode::Char('N')));
-    }
-    if page.has_rows() {
-        hints.push(key("/", "Search", KeyCode::Char('/')));
-    }
-    let back = if is_searching { "End search" } else { "Close" };
-    hints.push(key("Esc", back, KeyCode::Esc));
-    hints
-}
-
-impl Form for AsidePage {
+impl TopPage for AsidePage {
     fn draw(&self, frame: &mut Frame, area: Rect, view: &View) {
-        let rows = [Constraint::Fill(1), Constraint::Length(1)];
-        let [body, keys] = Layout::vertical(rows).areas(area);
         let width = usize::from(area.width);
         let name = (name(&self.entry), name_style());
         let about = [vec![name], about(&self.entry, view)].concat();
@@ -126,36 +98,19 @@ impl Form for AsidePage {
             Text::of(doc)
         };
         self.page
-            .draw(frame, body, (view.hits, view.theme), (basis, make));
-
-        let hints = hints(&self.page, Vec::new());
-        let line = Line::from_iter(hints.iter().flat_map(|hint| hint.draw(view.theme)));
-        frame.render_widget(line, keys);
-        place(view.hits, keys, hints.iter());
+            .draw(frame, area, (view.hits, view.theme), (basis, make));
     }
 
-    fn on_key(&mut self, key: KeyEvent) -> FormStep {
-        if !self.page.on_key(key) && key.code == KeyCode::Esc {
-            return FormStep::Close;
-        }
-        FormStep::Stay
+    fn reader(&self) -> &Reader {
+        &self.page.reader
     }
 
-    fn on_choice(&mut self, id: &str, _is_double: bool) -> FormStep {
-        self.page.on_choice(id);
-        FormStep::Stay
+    fn reader_mut(&mut self) -> &mut Reader {
+        &mut self.page.reader
     }
 
-    fn on_point(&mut self, text: &str, limit: usize, column: usize) {
-        self.page.on_point(text, limit, column);
-    }
-
-    fn on_paste(&mut self, text: &str) {
-        self.page.on_paste(text);
-    }
-
-    fn first_look(&self) -> Option<Subject> {
-        Some(self.at.clone())
+    fn looks_at(&self) -> Subject {
+        self.at.clone()
     }
 
     fn says_problem(&self) -> bool {

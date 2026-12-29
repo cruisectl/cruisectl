@@ -99,6 +99,7 @@ mod ui {
     mod other_keys;
     mod own_review;
     mod page_head;
+    mod pages_on_top;
     mod pauses;
     mod pipelines;
     mod planning;
@@ -108,6 +109,8 @@ mod ui {
     mod posts_guards;
     mod posts_mouse;
     mod posts_support;
+    mod posts_vim;
+    mod posts_vim_care;
     mod prepared_answers;
     mod prompt;
     mod proofs;
