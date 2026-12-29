@@ -981,3 +981,41 @@ async fn an_agent_gets_no_title_of_a_linked_story_that_it_may_not_read() {
         }
     }
 }
+
+/// The text is the same for all of them.
+#[tokio::test]
+async fn a_title_that_an_agent_of_another_repo_may_not_read_is_left_out_for_all() {
+    let rest = |agent: &str| {
+        format!(
+            "\n[[repos]]\npath = \"~/folder\"\ngithub = \"shop/app\"\nagents = [\"{agent}\"]\n\
+             \n[[repos]]\npath = \"~/api\"\njira_projects = [\"OPS\"]\nagents = [\"claude\"]\n"
+        )
+    };
+    for (agent, is_told) in [("claude", true), ("codex", false)] {
+        let stage = Stage::new().await;
+        *stage.settings.lock().expect("no panic") = of_repo(&rest(agent));
+        stage.fake.now().link = Some(("OPS-7", "Rotate the keys"));
+
+        let offer = stage.look().await;
+
+        assert_eq!(offer.repos.len(), 2);
+        let text = offer.task;
+        assert_eq!(text.contains("Rotate the keys"), is_told, "{text}");
+    }
+}
+
+/// It would keep the title until its end.
+#[tokio::test]
+async fn an_agent_does_not_start_with_a_title_that_is_forbidden_meanwhile() {
+    let stage = Stage::new().await;
+    let ops = "\n[[repos]]\npath = \"~/api\"\njira_projects = [\"OPS\"]\nagents = [\"claude\"]\n";
+    *stage.settings.lock().expect("no panic") = of_repo(ops);
+    stage.fake.now().link = Some(("OPS-7", "Rotate the keys"));
+    let start = stage.seen().await;
+    stage.take_out_meanwhile("jira_projects = [\"OPS\"]\n");
+
+    let why = failed(stage.begin_with(start).await);
+
+    assert!(why.starts_with("Your settings changed, so"), "{why}");
+    assert_eq!(stage.fake.did()[1..], ["login", "login back", "leave"]);
+}

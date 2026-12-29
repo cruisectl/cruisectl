@@ -353,7 +353,9 @@ async fn too_few_stories_that_it_may_read_are_no_reason_to_guess() {
 
 #[tokio::test(start_paused = true)]
 async fn an_epic_of_a_project_that_does_not_allow_it_is_not_sent() {
-    for epic in ["OPS-1", "NEW-1"] {
+    let of_new = "Your settings don't know NEW: name it in \"jira_projects\" of its repo.";
+    let of_ops = "Look at \"agents\" of the repos of OPS.";
+    for (epic, advice) in [("OPS-1", of_ops), ("NEW-1", of_new)] {
         let a = author_with(TWO_PROJECTS).await;
         a.agree();
 
@@ -364,6 +366,7 @@ async fn an_epic_of_a_project_that_does_not_allow_it_is_not_sent() {
         };
         let project = &epic[..3];
         assert!(why.contains(&format!("those of {project}")), "{why}");
+        assert!(why.ends_with(advice), "{why}");
         assert!(a.ai.runs().is_empty());
     }
 }
@@ -377,4 +380,73 @@ async fn an_epic_of_the_same_project_has_no_other_limits() {
     says(&a, &["Pay by invoice"]);
 
     assert_eq!(ideas(a.ask(look(Some(&epic.0))).await).len(), 1);
+}
+
+/// From now on, Jira answers `old` with this story of OPS, which has the text of PAY-142.
+fn moves_to_ops(a: &Author, old: &StoryKey) {
+    let new = StoryKey("OPS-9".into());
+    let text = StoryKey("PAY-142".into());
+    *a.w.t.fake.new_key.lock().expect("lock") = Some((old.clone(), new.clone()));
+    *a.w.t.fake.issue.lock().expect("lock") = Some((new, text));
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_epic_that_moved_to_a_project_that_does_not_allow_it_is_not_sent() {
+    let a = author_with(TWO_PROJECTS).await;
+    a.agree();
+    moves_to_ops(&a, &StoryKey("PAY-900".into()));
+
+    let answer = a.ask(look(Some("PAY-900"))).await;
+
+    let StoryAnswer::Failed(why) = answer else {
+        panic!("a failure, not {answer:?}")
+    };
+    assert!(why.contains("those of OPS"), "{why}");
+    assert!(a.ai.runs().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_example_that_moved_to_a_project_that_does_not_allow_it_is_not_sent() {
+    for (settings, is_sent) in [
+        (TWO_PROJECTS.replace("codex", "claude"), true),
+        (TWO_PROJECTS.into(), false),
+    ] {
+        let a = author_with(&settings).await;
+        a.agree();
+        let now = a.w.t.now();
+        let first = now.stories.iter().find(|story| story.sub_task_of.is_none());
+        moves_to_ops(&a, &first.expect("a story").key);
+        let title = a.w.t.story("PAY-142").title;
+        says(&a, &["Pay by invoice"]);
+
+        ideas(a.ask(look(None)).await);
+
+        let examples = a.ai.runs()[0].1["examples"].to_string();
+        assert_eq!(examples.contains(&title), is_sent, "{examples}");
+    }
+}
+
+/// It waits until another request has its answer, and that can take minutes.
+#[tokio::test(start_paused = true)]
+async fn an_epic_that_is_forbidden_while_it_waits_is_not_sent() {
+    let a = author_with(&TWO_PROJECTS.replace("codex", "claude")).await;
+    a.agree();
+    let key = |name: &str| StoryKey(name.into());
+    *a.w.t.fake.issue.lock().expect("lock") = Some((key("OPS-9"), key("PAY-142")));
+    a.ai.take(60);
+    let other = a.start(write(NOTE)).await;
+    let before = a.ai.runs().len();
+    let waits = a.begin(look(Some("OPS-9")));
+    tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+    let file = a.w.t.dir.path().join("settings.toml");
+    std::fs::write(file, TWO_PROJECTS).expect("write");
+    other.await.expect("no panic");
+
+    let answer = waits.await.expect("no panic");
+
+    let StoryAnswer::Failed(why) = answer else {
+        panic!("a failure, not {answer:?}")
+    };
+    assert!(why.contains("those of OPS"), "{why}");
+    assert_eq!(a.ai.runs().len(), before);
 }

@@ -394,7 +394,7 @@ fn is_told(settings: &str, other: &str, agents: &[(&str, Option<&str>)]) -> bool
         links: vec![linked("pay-3"), linked(other)],
         ..alone("PAY-1")
     };
-    leave_out_titles(&config, &mut story, &agents);
+    leave_out_titles(&config, &StoryKey("PAY-1".into()), &mut story, &agents);
     assert_eq!(story.subtasks[0].title, "About PAY-2");
     assert_eq!(story.links[0].title, "About pay-3");
     let [first, second] = [&story.subtasks[1], &story.links[1]].map(|one| !one.title.is_empty());
@@ -437,4 +437,35 @@ fn the_title_of_a_story_of_an_unknown_project_is_left_out_if_there_are_limits() 
         assert!(is_told(&of_pay("/pay", ""), other, &claude));
         assert!(is_told("", other, &claude));
     }
+}
+
+/// Whoever may read stories of the one project may not have to be allowed for the other one.
+#[test]
+fn beside_a_story_that_moved_no_project_is_its_own() {
+    let two = [
+        repo("/pay", "jira_projects = [\"PAY\"]\n", "\"claude\""),
+        repo("/ops", "jira_projects = [\"OPS\"]\n", "\"codex\""),
+    ]
+    .concat();
+    let config = Config::parse(&two, None).expect("settings");
+    let codex = AgentEntry {
+        name: "codex".into(),
+        model: None,
+    };
+    let story = StoryDetails {
+        links: vec![linked("PAY-2"), linked("OPS-8")],
+        ..alone("PAY-1")
+    };
+    let titles_for = |asked: &str| {
+        let asked = StoryKey(asked.into());
+        let mut story = story.clone();
+        leave_out_titles(&config, &asked, &mut story, slice::from_ref(&codex));
+        let titles = story.links.iter().map(|one| one.title.clone());
+        (titles.collect::<Vec<_>>(), projects_beside(&asked, &story))
+    };
+
+    let both = vec!["About PAY-2".to_string(), "About OPS-8".into()];
+    assert_eq!(titles_for("PAY-1"), (both, vec!["OPS".into()]));
+    let one = vec![String::new(), "About OPS-8".into()];
+    assert_eq!(titles_for("OPS-3"), (one, vec!["OPS".into()]));
 }

@@ -46,7 +46,9 @@ use crate::story_draft::Draft;
 use self::hints::ForReviewer;
 pub(in crate::engine) use self::improve::Wanted;
 use self::replies::ForAuthor;
-pub(in crate::engine) use self::rules::{are_all_local, leave_out_titles};
+pub(in crate::engine) use self::rules::{
+    are_all_local, leave_out_titles, may_read_all, projects_beside,
+};
 use self::split::ForSplit;
 pub(super) use self::suggest::Look;
 
