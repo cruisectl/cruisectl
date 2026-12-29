@@ -53,6 +53,8 @@ fn to_allow() -> RepoToAllow {
                 program: "Claude Code".into(),
                 projects: vec!["PAY".into()],
             }],
+            leaves_none: vec!["PAY".into()],
+            takes_out: vec!["OPS".into()],
         }],
     }
 }
@@ -77,6 +79,10 @@ fn offer() -> AgentOffer {
     };
     let repo = |branch, agents, idea| AgentRepo {
         name: "shop/pay".into(),
+        commits_as: match &branch {
+            Ok(_) => Ok("Alex <alex@example.com>".into()),
+            Err(why) => Err::<String, String>(String::clone(why)),
+        },
         branch,
         agents,
         since_main: Some("The branch lacks 2 newer commits of main.".into()),
@@ -121,6 +127,7 @@ fn offer() -> AgentOffer {
             agent: "opencode".into(),
             model: "ollama/qwen3:8b".into(),
             is_here: true,
+            is_elsewhere: false,
             warning: Some("It keeps too little in mind.".into()),
             advice: Some("Choose another model.".into()),
         }],

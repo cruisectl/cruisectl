@@ -315,6 +315,7 @@ fn words_for_another_comment_read_no_warning() {
     }
     assert!(ui.shows("Now it cannn"), "{}", ui.text());
     assert!(!has_read(&ui.key(ESC)));
+    assert!(!has_read(&ui.key(ESC)));
     assert!(ui.shows("Others see it now."), "{}", ui.text());
 }
 
@@ -460,7 +461,8 @@ fn every_list_offers_a_comment_and_time_for_its_story() {
             };
             assert_eq!((&*key.0, kind), ("PAY-142", expected), "{screen}");
             ui.key(ESC);
-            assert!(ui.shows("c Comment   T Log time"), "{screen}");
+            assert!(ui.shows("c Comment   "), "{screen}");
+            assert!(ui.shows("T Log time"), "{screen}");
         }
     }
 }

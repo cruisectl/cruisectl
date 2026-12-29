@@ -10,6 +10,7 @@ use rustix::fd::OwnedFd;
 use rustix::net::{AddressFamily, SocketAddrUnix, SocketType, bind, listen, socket};
 
 use super::super::own_sockets::are_possible;
+use super::super::places::SHORT_TEMP;
 use super::super::start::start_with;
 use super::super::*;
 use super::fake::{Fake, finish, has_sandbox, read_until, script, write};
@@ -98,7 +99,11 @@ async fn no_unix_socket_of_this_computer_can_be_reached() {
     let neighbor = start(fake.launch(&neighbor, limits.clone())).expect("should start");
     read_until(&neighbor, "ready").await;
     // They only come once all is shown, as when the user starts such a program later.
-    let wait = format!("echo ready; read -r _; {attack} own");
+    let short = attack.replace(&fake.temp.display().to_string(), SHORT_TEMP);
+    let wait = format!(
+        "echo ready; read -r _; {short} | sed 's/^/short /'; \
+         rm {SHORT_TEMP}/link {SHORT_TEMP}/below/hard; {attack} own"
+    );
     let running = start(fake.launch(&wait, limits)).expect("should start");
     read_until(&running, "ready").await;
     let mut served = Served(Vec::new());
@@ -120,7 +125,9 @@ async fn no_unix_socket_of_this_computer_can_be_reached() {
     let (text, _) = finish(&running).await;
     // Whoever holds that one is as free as it, and it isn't tied to the rule for sockets.
     let first = are_possible().then_some("first process");
-    for way in WAYS.into_iter().chain(["neighbor"]).chain(first) {
+    let ways = WAYS.into_iter().chain(["neighbor"]).chain(first);
+    let short = WAYS.map(|way| format!("short {way}"));
+    for way in ways.chain(short.iter().map(String::as_str)) {
         let answer = answer(&text, way);
         assert_ne!(answer, "works", "{way}: {text}");
         assert_ne!(answer, "No such file or directory", "{way}: {text}");

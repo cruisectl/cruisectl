@@ -132,7 +132,9 @@ impl Gemini {
         if text.trim().is_empty() {
             return None;
         }
-        self.last_words = Words::of(&text);
+        let shape = self.shape.as_ref();
+        let list = shape.and_then(|shape| answer::in_words(&text, shape));
+        self.last_words = Words::of(list.as_deref().unwrap_or(&text));
         let shown = self.words.add(&text);
         self.last_text = (!is_cut).then_some(text);
         (!shown.is_empty()).then_some(Sign::Words(shown))

@@ -17,7 +17,7 @@ use crate::domain::samples::*;
 use crate::domain::work::WorkId;
 use crate::domain::*;
 
-const SAMPLES: [&str; 17] = [
+const SAMPLES: [&str; 18] = [
     include_str!("sample_v1.json"),
     include_str!("sample_v2.json"),
     include_str!("sample_v3.json"),
@@ -35,6 +35,7 @@ const SAMPLES: [&str; 17] = [
     include_str!("sample_v15.json"),
     include_str!("sample_v16.json"),
     include_str!("sample_v17.json"),
+    include_str!("sample_v18.json"),
 ];
 
 const WHAT_TO_DO: &str = "Rows from an earlier version can no longer be read. \
@@ -85,6 +86,7 @@ fn current() -> Value {
         "pr_link": links(),
         "remark_answer": answers(),
         "review_draft": drafts(),
+        "folder_notes": [folder_notes(), notes_on_one_file()],
         "last_look": [last_look()],
         "review_hints": all_hints(),
         "prepared_replies": all_replies(),
@@ -162,7 +164,7 @@ fn queue() -> [WorkId; 2] {
 }
 
 /// The first one is as older versions saved it: its notes know only their lines.
-fn drafts() -> [ReviewDraft; 3] {
+fn drafts() -> [ReviewDraft; 4] {
     let new = review_draft();
     let mut old = ReviewDraft {
         lost: Vec::new(),
@@ -178,12 +180,19 @@ fn drafts() -> [ReviewDraft; 3] {
         };
     }
     let of = |number| PrId { number, ..pr_id() };
-    let new = ReviewDraft { pr: of(13), ..new };
+    let new = ReviewDraft {
+        of: of(13).into(),
+        ..new
+    };
     let given = ReviewDraft {
-        pr: of(14),
+        of: of(14).into(),
         ..given_draft()
     };
-    [old, new, given]
+    let moved = ReviewDraft {
+        of: of(15).into(),
+        ..moved_notes()
+    };
+    [old, new, given, moved]
 }
 
 fn links() -> [PrLink; 2] {
@@ -319,6 +328,10 @@ fn database(path: &Path, version: usize, sample: &Value) {
                     let sql = "INSERT INTO review_drafts VALUES ('shop/pay', ?1, ?2)";
                     store.conn.execute(sql, [&id, &json])
                 }
+                "folder_notes" => {
+                    let sql = "INSERT INTO folder_notes VALUES ('shop/pay', ?1, ?2)";
+                    store.conn.execute(sql, [&id, &json])
+                }
                 "work" => {
                     let sql = "INSERT INTO works SELECT ?1 ->> '$.work.id',
                         ?1 ->> '$.work.story', ?1 ->> '$.work.repo', ?1 ->> '$.work.branch',
@@ -446,7 +459,12 @@ fn rows_of_every_version_can_be_read() {
         assert_keeps(&store.links(), sample.known(&links(), "pr_link"));
         assert_keeps(&store.answers(), sample.known(&answers(), "remark_answer"));
         assert_keeps(&store.deeds(), sample.known(&saved_deeds(), "deed"));
-        assert_keeps(&store.drafts(), sample.known(&drafts(), "review_draft"));
+        let (reviews, on_folders) = (drafts(), [folder_notes(), notes_on_one_file()]);
+        let known = [
+            sample.known(&reviews, "review_draft"),
+            sample.known(&on_folders, "folder_notes"),
+        ];
+        assert_keeps(&store.drafts(), &known.concat());
         assert_keeps(
             &store.last_looks(),
             sample.known(&[last_look()], "last_look"),

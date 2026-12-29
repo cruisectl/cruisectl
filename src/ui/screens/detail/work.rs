@@ -7,22 +7,22 @@ use jiff::Timestamp;
 use ratatui::style::Style;
 use ratatui::text::Span;
 
-use super::Context;
 use super::doc::{Doc, GAP};
+use super::overview::draw_page_steps;
+use super::past::{draw_steps, draw_tries};
 use super::shorten::Long;
 use super::words::{NO_MEMORY_LIMIT, POINT, age, count, duration, price, work_mark};
+use super::{Context, PageStep};
 use crate::clean::in_one_line;
 use crate::domain::half_merge::MergeAt;
 use crate::domain::work::{
-    AgentNow, CopilotPart, Hold, HowEnded, Need, Open, PastStep, Phase, RunNotes, SeenPlan,
-    SeenTests, SeenTrial, Spent, Step, TestsEnd, Tried, WorkId, WorkPage, WorkView,
+    AgentNow, CopilotPart, Hold, Need, Open, Phase, RunNotes, SeenPlan, SeenTests, SeenTrial,
+    Spent, Step, TestsEnd, WorkId, WorkPage, WorkView,
 };
 use crate::domain::{BAR, Subject, grouped};
 use crate::ui::screens::looks::Looks;
-use crate::ui::text::clean;
+use crate::ui::text::{clean, width};
 
-/// For texts that belong to the row above.
-const INDENT: usize = 2;
 /// If the settings of the work name no agent.
 const AN_AGENT: &str = "An agent";
 
@@ -36,12 +36,13 @@ pub fn agent(work: &WorkView) -> String {
     work.agent.as_deref().map_or(AN_AGENT.into(), clean)
 }
 
+/// First what it asks and how to answer, then what it does and has done, and at the end where.
 /// `merge` is where one may wait for the user.
 pub fn draw(
     doc: &mut Doc,
-    work: &WorkView,
-    merge: Option<&MergeAt>,
+    (work, merge): (&WorkView, Option<&MergeAt>),
     looks: &Looks,
+    answers: &[PageStep],
     context: &Context,
 ) {
     let name = part(work.id);
@@ -50,6 +51,10 @@ pub fn draw(
     doc.line_with(Vec::new(), agent, rest);
     draw_question(doc, work);
     draw_left(doc, work);
+    if !answers.is_empty() {
+        doc.gap();
+        draw_page_steps(doc, &name, answers);
+    }
     super::half_merge::draw(doc, (&name, merge), looks, context);
     let page = looks.work(work.id);
     if let Some(page) = page.filter(|_| is_at_end_of_rounds(work)) {
@@ -90,22 +95,32 @@ pub fn draw(
     if let Some(trial) = trial.filter(|_| is_about_trial) {
         draw_trial(doc, trial);
     }
-    doc.part(format!("{name} facts"));
+    // Whoever has taken over needs the folder.
+    let is_users = work.can_be_handed_back();
+    if is_users {
+        doc.part(format!("{name} place"));
+        draw_place(doc, work, page);
+    }
+    doc.part(format!("{name} now"));
     doc.gap();
-    draw_facts(doc, work, page, context);
+    draw_now(doc, work, page, context);
+    doc.part(format!("{name} steps"));
+    doc.gap();
+    draw_used(doc, work, context);
     let state = looks.state(&Subject::Work(work.id), context.now, context.theme);
     if let Some((text, style)) = state {
-        doc.gap();
         doc.wrapped(Span::raw(""), &text, style);
     }
     let unread = page.into_iter().flat_map(|page| &page.unread);
     for text in unread {
-        doc.gap();
-        doc.wrapped(
-            Span::raw(""),
-            &format!("{} {text}", signs::LOOK),
-            doc.theme.warning(),
-        );
+        warn(doc, text);
+    }
+    if let Some(page) = page {
+        draw_steps(doc, page, work, context);
+    }
+    if let Some(tests) = tests.filter(|_| !is_about_tests) {
+        doc.part(format!("{name} tests"));
+        draw_tests(doc, tests, context);
     }
     if let Some(page) = notes.filter(|_| !asks_about_notes) {
         draw_notes_of(doc, page);
@@ -114,10 +129,6 @@ pub fn draw(
         doc.part(format!("{name} notes"));
         draw_notes(doc, notes, page);
     }
-    if let Some(tests) = tests.filter(|_| !is_about_tests) {
-        doc.part(format!("{name} tests"));
-        draw_tests(doc, tests, context);
-    }
     if let Some(setup) = setup.filter(|_| !is_about_setup) {
         doc.part(format!("{name} setup"));
         draw_setup(doc, setup, context);
@@ -125,11 +136,18 @@ pub fn draw(
     if let Some(trial) = trial.filter(|_| !is_about_trial) {
         draw_trial(doc, trial);
     }
-    let Some(page) = page else {
-        return;
-    };
-    doc.part(format!("{name} steps"));
-    draw_steps(doc, page, work, context);
+    if !is_users {
+        doc.part(format!("{name} place"));
+        draw_place(doc, work, page);
+    }
+    if let Some(page) = page {
+        draw_told(doc, &name, page, context);
+        test_output::draw_earlier(doc, &name, page);
+    }
+}
+
+/// What the agent has got from the user, and its plan.
+fn draw_told(doc: &mut Doc, name: &str, page: &WorkPage, context: &Context) {
     if let Some(words) = &page.words {
         doc.part(format!("{name} words"));
         doc.gap();
@@ -281,7 +299,8 @@ fn draw_left(doc: &mut Doc, work: &WorkView) {
     draw_whole(doc, &left.details(), &left.unsaid());
 }
 
-fn draw_facts(doc: &mut Doc, work: &WorkView, page: Option<&WorkPage>, context: &Context) {
+/// The story as the agents know it, and how it stands.
+fn draw_now(doc: &mut Doc, work: &WorkView, page: Option<&WorkPage>, context: &Context) {
     let theme = doc.theme;
     if let Some(title) = page.and_then(|page| page.title.as_ref()) {
         doc.long_field("Story", title, Style::new());
@@ -330,17 +349,6 @@ fn draw_facts(doc: &mut Doc, work: &WorkView, page: Option<&WorkPage>, context: 
     if work.round > 0 {
         doc.field("Round", vec![Span::raw(work.round.to_string())]);
     }
-    let branch = Long::path(Span::raw(clean(&work.branch)));
-    doc.field_with("Branch", branch, Vec::new());
-    if let Some(folder) = page.and_then(|page| page.folder.as_ref()) {
-        let folder = Long::path(Span::raw(clean(folder)));
-        doc.field_with("Work folder", folder, Vec::new());
-    }
-    if let Some(pr) = &work.pr {
-        let number = Span::raw(format!("#{}", pr.number));
-        let repo = Long::path(Span::raw(clean(&pr.repo)));
-        doc.field_with("Pull request", repo, vec![number]);
-    }
     if let Some(copilot) = &work.copilot {
         let (text, style) = match &copilot.part {
             CopilotPart::Asks => (COPILOT_ASKS.into(), Style::new()),
@@ -353,14 +361,38 @@ fn draw_facts(doc: &mut Doc, work: &WorkView, page: Option<&WorkPage>, context: 
         };
         doc.long_field("Copilot", &text, style);
     }
-    let used = used(&work.spent);
-    if !used.is_empty() {
-        // What the step uses that runs isn't in there.
-        let is_before = running.is_some();
-        doc.field_list(
-            if is_before { "Used before" } else { "Used" },
-            used.into_iter().map(|text| vec![Span::raw(text)]).collect(),
-        );
+}
+
+/// The title of the steps, with what all of them have used.
+fn draw_used(doc: &mut Doc, work: &WorkView, context: &Context) {
+    let used = used(&work.spent).join(", ");
+    // What the step uses that runs isn't in there.
+    let is_before = !used.is_empty() && running(work, context).is_some();
+    let used = used + if is_before { " before this one" } else { "" };
+    // The price is at its end, so it must not be cut.
+    if width(STEPS) + GAP.len() + width(&used) <= doc.width {
+        doc.heading(STEPS, &used);
+    } else {
+        doc.heading(STEPS, "");
+        doc.prose_note(&used);
+    }
+}
+
+const STEPS: &str = "Steps";
+
+fn draw_place(doc: &mut Doc, work: &WorkView, page: Option<&WorkPage>) {
+    doc.gap();
+    doc.heading("Where it works", "");
+    let branch = Long::path(Span::raw(clean(&work.branch)));
+    doc.field_with("Branch", branch, Vec::new());
+    if let Some(folder) = page.and_then(|page| page.folder.as_ref()) {
+        let folder = Long::path(Span::raw(clean(folder)));
+        doc.field_with("Work folder", folder, Vec::new());
+    }
+    if let Some(pr) = &work.pr {
+        let number = Span::raw(format!("#{}", pr.number));
+        let repo = Long::path(Span::raw(clean(&pr.repo)));
+        doc.field_with("Pull request", repo, vec![number]);
     }
 }
 
@@ -452,7 +484,7 @@ fn time(spent: &Spent) -> String {
     duration(u32::try_from(spent.seconds).unwrap_or(u32::MAX))
 }
 
-fn ago(since: Timestamp, context: &Context) -> String {
+pub fn ago(since: Timestamp, context: &Context) -> String {
     match age(context.now, since).as_str() {
         "now" => "just now".into(),
         age => format!("{age} ago"),
@@ -469,8 +501,12 @@ fn draw_notes(doc: &mut Doc, notes: &RunNotes, page: Option<&WorkPage>) {
         left_out,
         about_login,
         is_memory_open,
+        out_of_memory,
     } = notes;
-    let is_quiet = words.trim().is_empty() && about_login.is_none() && !is_memory_open;
+    let is_quiet = words.trim().is_empty()
+        && about_login.is_none()
+        && !is_memory_open
+        && out_of_memory.is_none();
     if is_quiet
         && [refused, blocked, left_out]
             .iter()
@@ -484,7 +520,7 @@ fn draw_notes(doc: &mut Doc, notes: &RunNotes, page: Option<&WorkPage>) {
     doc.gap();
     doc.heading("Last run of the agent", &step);
     if !words.trim().is_empty() {
-        doc.quoted(0, words);
+        doc.quoted_list(0, words);
     }
     let warning = doc.theme.warning();
     for text in refused {
@@ -504,6 +540,13 @@ fn draw_notes(doc: &mut Doc, notes: &RunNotes, page: Option<&WorkPage>) {
     if *is_memory_open {
         warn(doc, NO_MEMORY_LIMIT);
     }
+    if let Some(full) = out_of_memory {
+        let advice = full.advice("The agent with all that it starts");
+        warn(
+            doc,
+            &format!("The memory ran out while it worked. {advice}."),
+        );
+    }
 }
 
 const COPILOT_ASKS: &str = "asked to review each pushed commit, which can cost money";
@@ -519,15 +562,15 @@ fn warn(doc: &mut Doc, text: &str) {
 }
 
 fn draw_tests(doc: &mut Doc, tests: &SeenTests, context: &Context) {
-    doc.gap();
-    doc.heading("Last tests", &ago(tests.at, context));
-    let Some(command) = &tests.command else {
+    let command = tests.command.as_deref();
+    draw_title(doc, "Last tests", &ago(tests.at, context), command);
+    if command.is_none() {
         doc.prose_note(
             "Your settings name no test command for this repo, so nobody has tested it.",
         );
         return;
-    };
-    draw_result(doc, tests, command);
+    }
+    draw_result(doc, tests);
     if tests.is_setup {
         doc.prose_note(if tests.how == TestsEnd::TimeUp {
             "This was the setup, so the tests didn't run. If it needs more time, raise \
@@ -542,19 +585,30 @@ fn draw_tests(doc: &mut Doc, tests: &SeenTests, context: &Context) {
 /// The setup of the work folder, before the first agent. If it failed, the question says what
 /// helps.
 fn draw_setup(doc: &mut Doc, setup: &SeenTests, context: &Context) {
-    doc.gap();
-    doc.heading("Setup of the work folder", &ago(setup.at, context));
-    draw_result(doc, setup, setup.command.as_deref().unwrap_or_default());
+    let command = setup.command.as_deref();
+    let title = "Setup of the work folder";
+    draw_title(doc, title, &ago(setup.at, context), command);
+    draw_result(doc, setup);
     draw_output(doc, setup);
 }
 
-fn draw_result(doc: &mut Doc, tests: &SeenTests, command: &str) {
+/// What ran and when.
+fn draw_title(doc: &mut Doc, title: &str, when: &str, command: Option<&str>) {
+    doc.gap();
+    let Some(command) = command else {
+        doc.heading(title, when);
+        return;
+    };
+    let before = vec![
+        Span::styled(title.to_owned(), doc.theme.title()),
+        doc.dim(format!("  {when}{GAP}")),
+    ];
+    let command = Long::text(Span::raw(in_one_line(command)));
+    doc.line_with(before, command, Vec::new());
+}
+
+fn draw_result(doc: &mut Doc, tests: &SeenTests) {
     let theme = doc.theme;
-    doc.field_with(
-        "Command",
-        Long::text(Span::raw(in_one_line(command))),
-        Vec::new(),
-    );
     let (sign, text, tone) = match tests.how {
         TestsEnd::Passed => (signs::DONE, "passed".into(), Tone::Good),
         TestsEnd::Code(code) => {
@@ -566,10 +620,11 @@ fn draw_result(doc: &mut Doc, tests: &SeenTests, command: &str) {
         }
         TestsEnd::Signal => (signs::FAILED, "were ended from outside".into(), Tone::Bad),
         TestsEnd::TimeUp => (signs::FAILED, "took too long".into(), Tone::Bad),
+        TestsEnd::OutOfMemory(_) => (signs::LOOK, "ran out of memory".into(), Tone::Ask),
         TestsEnd::NotRun => (signs::LOOK, "didn't start".into(), Tone::Ask),
     };
     let sign = Span::styled(format!("{sign} "), theme.sign(tone));
-    doc.field("Result", vec![sign, Span::styled(text, theme.word(tone))]);
+    doc.line(vec![sign, Span::styled(text, theme.word(tone))]);
 }
 
 /// What the sandbox kept from them, and what they wrote.
@@ -590,113 +645,6 @@ fn draw_output(doc: &mut Doc, tests: &SeenTests) {
         doc.gap();
         let lead = doc.edge(BAR);
         doc.recorded_behind(&lead, &tests.output, Style::new());
-    }
-}
-
-fn draw_steps(doc: &mut Doc, page: &WorkPage, work: &WorkView, context: &Context) {
-    doc.gap();
-    doc.heading("Steps", "the newest first");
-    if page.steps.is_empty() && page.unread.is_empty() {
-        doc.note("No step has begun yet.");
-    }
-    let newest = page.steps.last().map(|step| step.id);
-    for step in page.steps.iter().rev() {
-        // Nobody knows about another one without an end whether it still runs.
-        let runs = Some(step.id) == newest && work.step == Some(step.step);
-        draw_step(doc, step, runs, context);
-    }
-    if page.earlier > 0 {
-        doc.note(&count(page.earlier, "earlier step", "earlier steps"));
-    }
-}
-
-/// More tries than these are only counted at a question.
-const MOST_TRIES: usize = 5;
-
-/// Whoever decides about more rounds has to know what came of the last ones.
-fn draw_tries(doc: &mut Doc, page: &WorkPage, context: &Context) {
-    let steps = page.steps.iter().rev();
-    let tries: Vec<_> = steps.filter(|step| step.tried.is_some()).collect();
-    if tries.is_empty() {
-        return;
-    }
-    doc.gap();
-    doc.heading("What was tried", "the newest first");
-    for step in tries.iter().take(MOST_TRIES) {
-        draw_step(doc, step, false, context);
-    }
-    if tries.len() > MOST_TRIES {
-        let earlier = tries.len() - MOST_TRIES;
-        doc.note(&count(earlier, "earlier try", "earlier tries"));
-    }
-}
-
-/// What an agent had to settle, and what it says about it.
-fn draw_tried(doc: &mut Doc, tried: &Tried, runs: bool) {
-    let Tried {
-        about,
-        fixed,
-        rejected,
-    } = tried;
-    let lead = " ".repeat(INDENT);
-    let is = if runs { "is" } else { "was" };
-    let text = format!("It {is} about {}.", listed(about));
-    doc.wrapped(Span::raw(lead.clone()), &text, Style::new());
-    let says = match (*fixed, *rejected) {
-        (0, 0) => return,
-        (fixed, 0) => format!("fixed {fixed}"),
-        (0, rejected) => format!("rejected {rejected}"),
-        (fixed, rejected) => format!("fixed {fixed} and rejected {rejected}"),
-    };
-    let text = format!("Of the comments and findings, the agent says that it {says}.");
-    doc.wrapped(Span::raw(lead), &text, Style::new());
-}
-
-/// As in a sentence.
-fn listed(names: &[String]) -> String {
-    match names {
-        [first @ .., last] if !first.is_empty() => format!("{} and {last}", first.join(", ")),
-        _ => names.concat(),
-    }
-}
-
-fn draw_step(doc: &mut Doc, past: &PastStep, runs: bool, context: &Context) {
-    let theme = doc.theme;
-    let how = past.end.as_ref().map(|end| &end.how);
-    let (symbol, style, text) = match how {
-        None if runs => (signs::AT_WORK, theme.active(), None),
-        None => (
-            signs::UNSURE,
-            theme.dim(),
-            Some("Nobody has seen how it ended."),
-        ),
-        Some(HowEnded::Unknown) => {
-            let text = "It isn't known how it ended.";
-            (signs::UNSURE, theme.dim(), Some(text))
-        }
-        Some(HowEnded::Done) => (signs::DONE, theme.good(), None),
-        Some(HowEnded::Found(text)) => (signs::LOOK, theme.warning(), Some(&**text)),
-        Some(HowEnded::Failed(text)) => (signs::FAILED, theme.danger(), Some(&**text)),
-    };
-    let took = past.end.as_ref().map(|end| {
-        let seconds = end.at.duration_since(past.began).as_secs().max(0);
-        duration(u32::try_from(seconds).unwrap_or(u32::MAX))
-    });
-    let price = past.end.as_ref().and_then(|end| price(end.spent.as_ref()?));
-    let rest = [Some(ago(past.began, context)), took, price];
-    let rest = rest.into_iter().flatten();
-    let rest = rest.map(|text| doc.dim(format!("{GAP}{text}"))).collect();
-    let mark = Span::styled(format!("{symbol} "), style);
-    doc.line_with(
-        vec![mark],
-        Long::text(Span::raw(past.step.to_string())),
-        rest,
-    );
-    if let Some(tried) = &past.tried {
-        draw_tried(doc, tried, runs);
-    }
-    if let Some(text) = text {
-        doc.quoted(INDENT, text);
     }
 }
 

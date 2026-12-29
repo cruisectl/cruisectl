@@ -48,17 +48,18 @@ async fn change(
     now: Option<LineRemark>,
 ) -> Vec<LineRemark> {
     let request = DraftRequest::Note {
-        pr: pr(office),
+        of: pr(office).into(),
         head: head(office),
         was: was.map(Box::new),
         now: now.map(Box::new),
+        is_lost: false,
     };
     let draft = office.t.engine.draft(request).await.expect("saves");
     draft.map_or_else(Vec::new, |draft| draft.lines)
 }
 
 async fn left(office: &Office) -> Vec<String> {
-    let request = DraftRequest::Read(pr(office));
+    let request = DraftRequest::Read(pr(office).into());
     let draft = office.t.engine.draft(request).await.expect("reads");
     let notes = draft.into_iter().flat_map(|draft| {
         let draft = *draft;
@@ -130,7 +131,7 @@ async fn notes_leave_the_list_once_the_agent_has_them() {
 #[tokio::test(start_paused = true)]
 async fn a_note_without_a_line_goes_too() {
     let (office, id, notes) = with_notes(&["One"]).await;
-    let request = DraftRequest::Read(pr(&office));
+    let request = DraftRequest::Read(pr(&office).into());
     let was = office.t.engine.draft(request).await.expect("reads");
     let was = was.expect("a draft");
     let mut now = was.clone();

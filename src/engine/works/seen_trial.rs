@@ -14,8 +14,8 @@ use crate::domain::pr_text::{AppTrial, TrialCount, count_of};
 use crate::domain::review::{AiFinding, Decision, FindingState, Reply, Said};
 use crate::domain::trial::{TrialFinding, TrialOutcome};
 use crate::domain::work::{
-    AboutTrial, FindingId, FindingNow, PointTrial, SeenCriterion, SeenFinding, SeenTrial, StepEnd,
-    Work, WorkId, Yield,
+    AboutTrial, FindingId, FindingNow, PointTrial, SeenCriterion, SeenTrial, SeenTrialFinding,
+    StepEnd, Work, WorkId, Yield,
 };
 use crate::store::{Loaded, Note, NoteKind, SavedWork, StepLine, StepPart, StepResult};
 
@@ -58,7 +58,7 @@ pub(super) fn seen_trial(
         Some(head) => findings.earlier_trials(head),
         None => answer.findings.clone(),
     };
-    let shown: Vec<SeenFinding> = known.iter().filter_map(seen_finding).collect();
+    let shown: Vec<SeenTrialFinding> = known.iter().filter_map(seen_finding).collect();
     let criteria = answer.criteria.iter().map(|one| SeenCriterion {
         words: trial
             .words
@@ -130,8 +130,8 @@ fn about(seen: &Seen) -> AboutTrial {
 }
 
 /// `None` if the agent doesn't see it any more.
-fn seen_finding(known: &TrialFinding) -> Option<SeenFinding> {
-    Some(SeenFinding {
+fn seen_finding(known: &TrialFinding) -> Option<SeenTrialFinding> {
+    Some(SeenTrialFinding {
         state: state_of(&known.finding)?,
         words: safe(&known.finding.words),
         steps: known.steps.iter().map(safe).collect(),

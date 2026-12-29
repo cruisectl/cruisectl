@@ -15,7 +15,7 @@ pub(super) struct ReposAsked(Vec<(u64, String)>);
 impl App {
     /// The check of the repos, if nothing lies on top of it.
     pub(super) fn open_repos(&self) -> Option<&ReposScreen> {
-        if self.detail.is_some() || self.help.is_some() {
+        if self.detail.is_some() || self.is_covered() {
             return None;
         }
         self.pages.get(self.open)?.screen.repos()

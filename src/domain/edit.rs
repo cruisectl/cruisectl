@@ -32,6 +32,9 @@ pub struct OpenStory {
     pub fields: Vec<FormField>,
     /// Why some fields can't be changed, by their IDs.
     pub locked: BTreeMap<String, String>,
+    /// What to know about the form, such as that a list is short. Edits on disk may lack it.
+    #[serde(default)]
+    pub notes: Vec<String>,
 }
 
 /// A change of some fields of a story.

@@ -3,16 +3,17 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use super::Tab;
 use super::doc::Doc;
+use super::folder::ChangesOf;
 use super::search::{Match, find};
-use super::{PrId, Tab};
 use crate::ui::theme::Theme;
 
 /// What the rows depend on, as long as the data is the same.
 #[derive(PartialEq)]
 pub struct Basis {
     pub tab: Tab,
-    pub pr: Option<PrId>,
+    pub of: Option<ChangesOf>,
     pub width: usize,
     pub theme: Theme,
     /// The times in the text.
@@ -68,7 +69,7 @@ mod tests {
     fn basis(width: usize, time: &str) -> Basis {
         Basis {
             tab: Tab::Agent,
-            pr: None,
+            of: None,
             width,
             theme: Theme::default(),
             times: vec![time.into()],

@@ -86,6 +86,10 @@ pub struct Work {
     pub refused: Vec<Attempt>,
     /// The checks that have refused a title. Not all of them say it by their name.
     pub title_checks: Vec<KnownCheck>,
+    /// The first commit that got no check at all, although there was time for it. As long as
+    /// none has got one since, nobody has to wait for the checks of the next one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unchecked: Option<Sha>,
     pub spent: Spent,
     /// Since when the phase or the hold is as it is.
     pub since: Timestamp,
@@ -297,6 +301,7 @@ impl Work {
             reruns: Vec::new(),
             refused: Vec::new(),
             title_checks: Vec::new(),
+            unchecked: None,
             spent: Spent::default(),
             since: now,
             files: Files::default(),
@@ -362,6 +367,25 @@ impl Work {
             is_there && !record.is_gone
         };
         self.hold == Some(Hold::TakenOver) && self.step.as_ref().is_some_and(may_be)
+    }
+
+    /// Whether the user has stopped the step that is still open while its program ran.
+    pub fn was_stopped(&self) -> bool {
+        self.is_held_by_user() && self.step.as_ref().is_some_and(|record| !record.is_lost)
+    }
+
+    /// Whether the user has stopped all that ran for it.
+    pub(super) fn is_held_by_user(&self) -> bool {
+        matches!(self.hold, Some(Hold::Paused | Hold::TakenOver))
+    }
+
+    /// Nobody hears any more how the step that is still open went. Only a look can tell.
+    pub(super) fn with_lost_end(self) -> Self {
+        let step = self.step.map(|record| StepRecord {
+            is_lost: true,
+            ..record
+        });
+        Self { step, ..self }
     }
 
     /// The files with the marks of a conflict that the user has to solve while they have the
