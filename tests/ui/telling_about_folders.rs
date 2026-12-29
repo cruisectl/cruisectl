@@ -116,6 +116,25 @@ fn without_its_folder_an_agent_gets_nothing() {
 }
 
 #[test]
+fn once_its_folder_is_gone_so_is_the_last_row() {
+    let mut ui = form(draft(vec![known("Why public?")]));
+    ui.key(TAB);
+    assert!(ui.shows("❯ Show the message"), "{}", ui.text());
+
+    let later = now() + jiff::SignedDuration::from_secs(60);
+    let (ask, at) = ui.looks_for(later).expect("another look");
+    let answer = Ok(Box::new(Content::FolderChanges(None)));
+    ui.app.on_message(ToUi::Look { ask, at, answer });
+    let before = ui.text();
+    assert!(!ui.shows("Show the message"), "{before}");
+    ui.key(TAB);
+    assert_eq!(ui.text(), before);
+    // The notes have the keys again.
+    ui.keys(" ");
+    assert_ne!(ui.text(), before);
+}
+
+#[test]
 fn a_folder_that_cannot_be_read_says_why() {
     let mut ui = page(noted(draft(vec![known("Why public?")])));
     ui.keys("C");

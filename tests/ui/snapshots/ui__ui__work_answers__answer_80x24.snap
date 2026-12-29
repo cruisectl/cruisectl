@@ -8,8 +8,8 @@ expression: ui.text()
  The tests failed 3 times in a row. Go on to run them again, and for more tries
  if they still fail, tell the agent what to try, or take over.
 
- Use the mock server,
- and not the real one.
+   Use the mock server,
+ ❯ and not the real one.
 
 
 
@@ -22,7 +22,7 @@ expression: ui.text()
 
 
 
-
- Ctrl+s Send   Ctrl+e Editor   Esc Cancel
+   Send   Ctrl+s or F2
+ Ctrl+s Send   Tab Next   Ctrl+e Editor   Esc Cancel
 
                                                                 synced just now

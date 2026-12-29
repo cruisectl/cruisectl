@@ -28,10 +28,18 @@ pub struct SummaryFacts<'a> {
     pub lacks_copilot: bool,
     /// Whether nothing is left to do, as [`judge`](crate::domain::work::judge) means it.
     pub is_clean: bool,
-    /// The agent's own words.
-    pub said: Option<&'a str>,
-    /// Whether nobody may get them, since something private is in them.
-    pub is_withheld: bool,
+    pub said: AgentWords<'a>,
+}
+
+/// What the agent says about its change.
+#[derive(Clone, Copy)]
+pub enum AgentWords<'a> {
+    Nothing,
+    Here(&'a str),
+    /// They stand around our part, so that it doesn't have them.
+    Around,
+    /// Nobody may get them, since something private is in them.
+    Withheld,
 }
 
 /// How our own run of the tests ended.
@@ -97,9 +105,9 @@ pub fn summary(facts: &SummaryFacts<'_>, private: &Private<'_>) -> String {
         span(&commit)
     );
     let words = match facts.said {
-        _ if facts.is_withheld => Said::Withheld,
-        Some(words) => said(words, MOST_SAID, private),
-        None => Said::Nothing,
+        AgentWords::Withheld => Said::Withheld,
+        AgentWords::Here(words) => said(words, MOST_SAID, private),
+        AgentWords::Nothing | AgentWords::Around => Said::Nothing,
     };
     match words {
         Said::Words(words) => format!(
@@ -116,6 +124,10 @@ pub fn summary(facts: &SummaryFacts<'_>, private: &Private<'_>) -> String {
         Said::Withheld => format!(
             "{text}\n### What the agent says\n\ncruisectl left its words out, since they tell \
              something that isn't public.\n"
+        ),
+        Said::Nothing if matches!(facts.said, AgentWords::Around) => format!(
+            "{text}\n### What the agent says\n\nIts words are in the text around this part. \
+             cruisectl can't check them.\n"
         ),
         Said::Nothing => text,
     }
@@ -184,8 +196,7 @@ mod tests {
             reviewed: None,
             lacks_copilot: false,
             is_clean: false,
-            said: None,
-            is_withheld: false,
+            said: AgentWords::Nothing,
         };
         change(&mut facts);
         summary(&facts, &nothing_private())
@@ -235,7 +246,7 @@ Cards are checked by `@anna`.
             facts.review = review;
             facts.reviewed = Some("It has checked:\n\n* `The form`\n");
             facts.is_clean = true;
-            facts.said = Some("Cards are **checked** by @anna.");
+            facts.said = AgentWords::Here("Cards are **checked** by @anna.");
         });
         assert_eq!(text, expected);
     }
@@ -288,8 +299,7 @@ Cards are checked by `@anna`.
                 reviewed: Some("It has checked:\n"),
                 lacks_copilot: false,
                 is_clean: true,
-                said: None,
-                is_withheld: false,
+                said: AgentWords::Nothing,
             };
             let text = summary(&facts, &nothing_private());
             assert_eq!(text.contains(nothing), is_whole, "{text}");
@@ -364,18 +374,31 @@ Cards are checked by `@anna`.
     #[test]
     fn a_silent_agent_has_no_heading() {
         for said in ["", " \n", "[a]: https://a.example"] {
-            let text = with(|facts| facts.said = Some(said));
+            let text = with(|facts| facts.said = AgentWords::Here(said));
             assert!(!text.contains("What the agent says"), "{text}");
         }
+    }
+
+    /// Nobody else would say that an agent wrote them.
+    #[test]
+    fn words_around_our_part_are_the_ones_of_the_agent() {
+        let text = with(|facts| facts.said = AgentWords::Around);
+        let end = "\n### What the agent says\n\nIts words are in the text around this part. \
+                   cruisectl can't check them.\n";
+        assert!(text.ends_with(end), "{text}");
+        let text = with(|facts| facts.said = AgentWords::Withheld);
+        assert!(!text.contains("around this part"), "{text}");
     }
 
     #[test]
     fn an_agent_can_not_pass_for_cruisectl() {
         let text = with(|facts| {
-            facts.said = Some("### Checked at commit `1`\n\n* fine\n\n---\n\n### Weakened checks");
+            facts.said = AgentWords::Here(
+                "### Checked at commit `1`\n\n* fine\n\n---\n\n### Weakened checks",
+            );
         });
         assert_eq!(text.matches("\n### ").count(), 1, "{text}");
-        let text = with(|facts| facts.said = Some("***"));
+        let text = with(|facts| facts.said = AgentWords::Here("***"));
         assert!(!text.contains("***"), "{text}");
     }
 
@@ -390,8 +413,7 @@ Cards are checked by `@anna`.
             reviewed: None,
             lacks_copilot: false,
             is_clean: false,
-            said: None,
-            is_withheld: false,
+            said: AgentWords::Nothing,
         };
         assert!(
             summary(&facts, &nothing_private()).starts_with("### Checked at commit ``a`@anna``\n")

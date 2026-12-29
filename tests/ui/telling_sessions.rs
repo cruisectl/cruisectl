@@ -32,7 +32,7 @@ pub fn working() -> Snapshot {
     world(SessionState::Working)
 }
 
-fn note(id: u32, body: &str) -> LineRemark {
+pub fn note(id: u32, body: &str) -> LineRemark {
     LineRemark {
         id: uuid::Uuid::from_u128(id.into()),
         path: "src/pay.rs".into(),
@@ -51,7 +51,7 @@ fn note(id: u32, body: &str) -> LineRemark {
     }
 }
 
-fn draft(lines: Vec<LineRemark>) -> ReviewDraft {
+pub fn draft(lines: Vec<LineRemark>) -> ReviewDraft {
     ReviewDraft {
         of: pr_id(NUMBER).into(),
         head: pr_in(&mut snapshot(), NUMBER).head.clone(),
@@ -74,6 +74,14 @@ fn given(note: LineRemark, commit: Option<Sha>) -> GivenNote {
     }
 }
 
+/// Only one that the agent has already got.
+pub fn given_one() -> ReviewDraft {
+    ReviewDraft {
+        given: vec![given(note(2, "Why?"), None)],
+        ..draft(Vec::new())
+    }
+}
+
 /// The tab of agents of the story.
 pub fn page(s: Snapshot) -> Ui {
     let mut ui = Ui::showing(s);
@@ -93,7 +101,7 @@ fn noted(notes: ReviewDraft, s: Snapshot) -> Snapshot {
     }
 }
 
-fn form(notes: ReviewDraft) -> Ui {
+pub fn form(notes: ReviewDraft) -> Ui {
     let mut ui = page(noted(notes.clone(), working()));
     let effects = ui.keys("C");
     has_notes(&mut ui, &effects, Some(notes));
@@ -253,7 +261,7 @@ fn asked_about(state: SessionState) -> (String, bool) {
 #[test]
 fn the_question_names_what_cruisectl_can_not_see_in_the_terminal() {
     let may_ask = "can't see whether it is asking you something";
-    let menu = "If its terminal shows a menu, say no and close that first.";
+    let menu = "If its terminal shows a menu, close that before you paste this.";
     let states = [
         (SessionState::Running { quiet_since: None }, Some(may_ask)),
         (SessionState::Stalled, Some(may_ask)),
@@ -520,10 +528,7 @@ fn notes_that_the_agent_got_can_go_again_or_be_deleted() {
     let (_, kept) = pasted(&ui.keys("y")).expect("a paste");
     assert_eq!(kept, [note(1, "Rename it"), note(2, "Why?")]);
 
-    let mut ui = form(ReviewDraft {
-        given: vec![given(note(2, "Why?"), None)],
-        ..draft(Vec::new())
-    });
+    let mut ui = form(given_one());
     let (_, request) = draft_ask(&ui.keys("x"));
     let expected = DraftRequest::Forget {
         of: pr_id(NUMBER).into(),

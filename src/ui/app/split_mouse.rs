@@ -78,7 +78,7 @@ impl App {
         event: MouseEvent,
         now: Timestamp,
     ) -> Option<Vec<Effect>> {
-        let is_covered = self.help.is_some() || self.dialog().is_some() || self.too_small.get();
+        let is_covered = self.is_covered() || self.dialog().is_some() || self.too_small.get();
         if !self.panes.is_shown || is_covered {
             self.end_drag();
             return None;
@@ -297,7 +297,7 @@ impl App {
     /// Everything is as before the drag. Returns whether there was one.
     pub(super) fn cancel_drag(&mut self) -> bool {
         let had_effect = self.can_cancel_drag();
-        self.put_story_back();
+        self.give_story_up();
         if let Some(Drag::Border(_, before)) = self.panes.drag.take() {
             self.panes.tabs = *before;
         }

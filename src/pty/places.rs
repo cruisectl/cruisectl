@@ -8,6 +8,10 @@ use std::path::{Component, Path, PathBuf};
 
 use super::AgentHome;
 
+/// Where the temporary folder is a second time, with a path that leaves room for the name of a
+/// Unix socket: that may have about 100 characters with it.
+pub(crate) const SHORT_TEMP: &str = "/tmp/own";
+
 /// A path as the caller named it, and where it really is.
 struct Place {
     named: PathBuf,
@@ -41,8 +45,34 @@ pub(super) struct Wanted<'a> {
     pub agent_home: Option<&'a AgentHome>,
 }
 
+impl Wanted<'_> {
+    /// At the place of its temporary files, the program would find something else, or these
+    /// would get into a folder of the user.
+    fn keep_short(self) -> Result<(), String> {
+        let short = Path::new(SHORT_TEMP);
+        let home = self.agent_home.into_iter().flat_map(AgentHome::shown);
+        let all = [Some(self.folder), self.git, self.temp];
+        let reads = self.reads.iter().map(PathBuf::as_path);
+        let mut all = all.into_iter().flatten().chain(home).chain(reads);
+        let taken = |path: &&Path| path.starts_with(short) || short.starts_with(path);
+        match all.find(taken) {
+            None => Ok(()),
+            // Every home is in there, which matters more.
+            Some(path) if path.parent().is_none() => {
+                Err(format!("{} holds the whole home folder.", path.display()))
+            }
+            Some(path) => Err(format!(
+                "{} can't be shown, since agents have their temporary files at {SHORT_TEMP}.",
+                path.display()
+            )),
+        }
+    }
+}
+
 impl Places {
     pub fn check(wanted: Wanted<'_>) -> Result<Self, String> {
+        // Below, each of these has to be named as what it really is.
+        wanted.keep_short()?;
         let home = wanted.home.map(home).transpose()?;
         // The real one counts as well, also if the program doesn't get it.
         let known = home.iter().cloned().chain(std::env::home_dir());

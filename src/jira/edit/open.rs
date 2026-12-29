@@ -92,6 +92,7 @@ pub(super) fn opened(
         base: Base::new(now.values, opened.unwrap_or_else(|_| NOT_SHOWN.into())),
         fields: fields.into(),
         locked,
+        notes: Vec::new(),
     }
 }
 

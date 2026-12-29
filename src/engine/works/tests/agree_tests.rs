@@ -12,6 +12,7 @@ use super::*;
 use crate::ai::Program;
 use crate::domain::agreed::{Agreed, State, Way};
 use crate::domain::review::Said;
+use crate::domain::samples;
 
 fn way(what: &str) -> Way {
     Way::look(what).expect("a check")
@@ -21,12 +22,15 @@ fn said(words: &str) -> Said {
     Said::of(words).expect("words")
 }
 
+/// What an agent hears that doesn't know the code yet.
+const SPARING: &str = "Search the code for names before you open files";
+
 /// A plan with something to look at for both criteria.
 fn plans() -> Turn {
     Turn::plans_with(json!([look(1, "The form"), look(2, "The list")]))
 }
 
-fn judges(objections: &[Option<&str>]) -> Turn {
+pub fn judges(objections: &[Option<&str>]) -> Turn {
     let checks = (1..).zip(objections);
     let checks: Vec<Value> = checks
         .map(|(number, objection)| json!({ "number": number, "objection": objection }))
@@ -34,21 +38,21 @@ fn judges(objections: &[Option<&str>]) -> Turn {
     Turn::answers(json!({ "checks": checks }))
 }
 
-fn replies(checks: &Value) -> Turn {
+pub fn replies(checks: &Value) -> Turn {
     Turn::answers(json!({ "checks": checks }))
 }
 
-fn keeps(number: u64, reason: &str) -> Value {
+pub fn keeps(number: u64, reason: &str) -> Value {
     json!({ "number": number, "check": null, "reason": reason })
 }
 
-fn changes(number: u64, what: &str) -> Value {
+pub fn changes(number: u64, what: &str) -> Value {
     let check = json!({ "kind": "look", "what": what, "path": null });
     json!({ "number": number, "check": check, "reason": null })
 }
 
 /// The one who reviews does these turns, and the one who writes the others.
-async fn office_with(
+pub async fn office_with(
     judges: impl IntoIterator<Item = Turn>,
     turns: impl IntoIterator<Item = Turn>,
 ) -> (Stage, Arc<Team>, WorkId) {
@@ -110,6 +114,10 @@ async fn another_agent_reads_the_checks_before_the_story_is_built() {
     ]);
     assert_eq!(judge.data["checks"], checks);
     assert_eq!(judge.data["story"]["criteria"], json!([VISA, AMEX]));
+    let is_sparing = |job: &StepJob| job.instructions.contains(SPARING);
+    // Whoever builds goes on in a conversation that knows the code.
+    let all = [plan, judge, build].map(is_sparing);
+    assert_eq!(all, [true, true, false]);
     // Else it can object to every test of something new.
     let nothing_yet = "Nothing of the story is built yet";
     assert!(judge.instructions.contains(nothing_yet));
@@ -636,6 +644,9 @@ async fn words_during_a_pause_lead_to_another_plan() {
         let first = orders.next().expect("one gets the words");
         assert!(first.instructions.contains("Make a plan"), "{step:?}");
         assert_eq!(count(&stage, id, Step::Plan), 2);
+        // The second one goes on in a conversation that knows the code.
+        assert!(first.conversation.is_started);
+        assert!(!first.instructions.contains(SPARING), "{step:?}");
     }
 }
 
@@ -885,13 +896,15 @@ async fn only_the_open_step_changes_the_list() {
     stage.until_step(id, Step::Plan).await;
     let work = stage.work(id);
     let open = work.step.as_ref().expect("a step").id;
+    let beside = Beside::default();
+    let saved = SavedWork { work, beside };
     for (step, counts) in [(open, true), (Uuid::nil(), false)] {
         let event = Event::Ended {
             step,
             end: StepEnd::Done(Yield::Plan("First the form".into())),
             spent: Spent::default(),
         };
-        let settled = settled(&*stage.book, &work, &event, None).await;
+        let settled = settled(&*stage.book, &saved, &event, None).await;
         assert_eq!(settled.expect("a list").is_some(), counts);
     }
 }
@@ -915,6 +928,38 @@ async fn after_a_crash_the_checks_are_read_again() {
         let build = jobs.last().expect("a build");
         assert_eq!(build.data["agreed"][1]["check"]["what"], "The receipt");
     }
+}
+
+/// A field for the criteria can have a key line by line.
+#[tokio::test(start_paused = true)]
+async fn what_looks_like_a_login_in_a_criterion_reaches_no_agent() {
+    let (begin, end) = (samples::key_edge("BEGIN"), samples::key_edge("END"));
+    let visa = format!("Visa works with {}", samples::token());
+    let criteria = [visa.as_str(), &begin, "MIIa", &end];
+    let looks: Vec<Value> = (1..=4).map(|number| look(number, "The form")).collect();
+    let answers = json!([changes(1, "The receipt"), changes(3, "The receipt")]);
+    let turns = [
+        Turn::plans_with(json!(looks)),
+        replies(&answers),
+        Turn::builds("+form"),
+    ];
+    let (stage, team, id) = office(&criteria, turns).await;
+    let objects = judges(&[Some("Too short."), None, Some("Too short."), None]);
+    team.judges.lock().expect("judges").push_back(objects);
+    until_built(&stage, id).await;
+
+    let (jobs, judges) = (team.jobs(), team.judge_jobs());
+    assert_eq!((jobs.len(), judges.len()), (3, 1));
+    for job in jobs.iter().chain(&judges) {
+        let data = job.data.to_string();
+        assert!(!data.contains("a1B2") && !data.contains("MIIa"), "{data}");
+    }
+    let hidden = "Visa works with (hidden)";
+    assert_eq!(jobs[0].data["criteria"][0]["text"], hidden);
+    assert_eq!(judges[0].data["checks"][0]["criterion"], hidden);
+    assert_eq!(jobs[1].data["objections"][0]["criterion"], hidden);
+    assert_eq!(jobs[1].data["objections"][1]["criterion"], "(hidden)");
+    assert_eq!(jobs[2].data["agreed"][0]["criterion"], hidden);
 }
 
 fn breaks() -> Turn {

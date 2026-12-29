@@ -6,8 +6,10 @@ use uuid::Uuid;
 
 use super::{
     FindingId, LeftOver, LostFile, LostSeal, Noted, Open, Picked, PrState, Spent, StepEnd,
-    StepRecord, Tree, WeakId, Why, Work, Yield,
+    StepRecord, Tree, TrialFacts, WeakId, Why, Work, Yield,
 };
+use crate::domain::agreed::Way;
+use crate::domain::numbers::Corrected;
 use crate::domain::proof::CriterionId;
 use crate::domain::{Check, CopilotReview, Evidence, PrId};
 
@@ -84,6 +86,9 @@ pub struct Facts {
     /// Our review of this commit isn't enough: the agent has rejected something since that
     /// no reviewer has seen, or it found more than we keep.
     pub wants_review: bool,
+    /// What trying the app has shown. `None` if the settings don't say how to start it, so
+    /// that nobody tries it.
+    pub trial: Option<TrialFacts>,
     /// What became of the newest review by Copilot.
     pub copilot: CopilotReview,
     /// The weakened checks that nobody has accepted.
@@ -99,6 +104,8 @@ pub struct Facts {
     pub criteria: Option<Vec<CriterionId>>,
     pub since_push: SignedDuration,
     pub pr: PrState,
+    /// What people have done since cruisectl called it clean, only for the figures.
+    pub corrected: Corrected,
 }
 
 /// The first error in the log of a failed check.
@@ -152,6 +159,13 @@ pub enum Wish {
     },
     /// Look again whether the story is ready. An agent may have to do that.
     CheckAgain,
+    /// Check this criterion of the story in this way, whatever the agents say.
+    SetCheck {
+        criterion: CriterionId,
+        way: Way,
+        /// Those that the story has now.
+        criteria: Vec<String>,
+    },
     TakeOver,
     /// The user is done in the folder, and nothing runs there any more.
     HandBack(GivenBack),

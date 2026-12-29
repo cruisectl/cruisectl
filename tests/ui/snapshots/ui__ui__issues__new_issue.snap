@@ -1,0 +1,49 @@
+---
+source: tests/ui/issues.rs
+expression: ui.text()
+---
+ My work 5 [Board] Backlog  Pipelines  Agents  Log                                                                                       Sprint 42, 4 days left
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ ┌ New story in shop/pay ─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+ │  Repo             shop/pay                                                                                                                                 │
+ │  Type             Story                                                                                                                                    │
+ │ ❯Title*                                                                                                                                                    │
+ │  Description      7 lines                                                                                                                                  │
+ │  Estimate                                                                                                                                                  │
+ │  Sprint           Backlog                                                                                                                                  │
+ │  Priority*                                                                                                                                                 │
+ │  Due date                                                                                                                                                  │
+ │                                                                                                                                                            │
+ │ ## Why                                                                                                                                                     │
+ │                                                                                                                                                            │
+ │ Shops really want it.                                                                                                                                      │
+ │                                                                                                                                                            │
+ │ ## Acceptance criteria                                                                                                                                     │
+ │                                                                                                                                                            │
+ │ - [ ] It works                                                                                                                                             │
+ │                                                                                                                                                            │
+ │                                                                                                                                                            │
+ │                                                                                                                                                            │
+ │                                                                                                                                                            │
+ │                                                                                                                                                            │
+ │                                                                                                                                                            │
+ │                                                                                                                                                            │
+ │                                                                                                                                                            │
+ │                                                                                                                                                            │
+ │                                                                                                                                                            │
+ │                                                                                                                                                            │
+ │                                                                                                                                                            │
+ │                                                                                                                                                            │
+ │                                                                                                                                                            │
+ │                                                                                                                                                            │
+ │                                                                                                                                                            │
+ │                                                                                                                                                            │
+ │                                                                                                                                                            │
+ │                                                                                                                                                            │
+ │                                                                                                                                                            │
+ │                                                                                                                                                            │
+ │ GitHub sends a message to everybody.                                                                                                                       │
+ │ Tab Next   Enter Go on   Ctrl+s Create   Esc Close   Ctrl+x Throw away                                                                                     │
+ └────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+
+                                                                                                                                                synced just now

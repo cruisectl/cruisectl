@@ -2,21 +2,21 @@
 
 use std::collections::HashMap;
 
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use crossterm::event::{KeyCode, KeyEvent};
 use jiff::Timestamp;
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use uuid::Uuid;
 
+use super::fields::Fields;
 use super::noted::NoteList;
-use super::start::page::{Page, hint};
+use super::start::page::{LEAST_INSIDE, Page, hint};
 use super::{Form, FormStep};
 use crate::domain::folder_changes::FolderOwner;
 use crate::domain::work::{LONGEST_NOTED, MOST_NOTED, Noted};
 use crate::domain::{Content, NotesOf, Pr, ReviewDraft, Session, Subject};
 use crate::protocol::DraftRequest;
 use crate::ui::app::hints::Hint;
-use crate::ui::hits::Target;
 use crate::ui::screens::View;
 use crate::ui::text::clean;
 
@@ -27,6 +27,7 @@ const TOO_LONG: &str = "These notes are too long for one message. Leave some out
 const HOW: &str = "They go into its terminal as one message. You see it first, and send it there \
     with Enter.";
 
+const SEND: &str = "Show the message";
 const NOT_GIVEN: &str = "To delete this note, go to it in the Changes tab, and press c there.";
 const NO_FOLDER: &str = "Its work folder isn't there any more, so it gets no notes on it.";
 const NONE: &str = "You have no notes here. Write some on lines in the Changes tab first.";
@@ -76,6 +77,8 @@ struct SessionForm {
     title: String,
     about: Vec<String>,
     notes: NoteList,
+    /// Only the row that shows the message. While it rests, the notes have the keys.
+    last: Fields,
     problem: Option<&'static str>,
 }
 
@@ -96,18 +99,24 @@ pub fn open(session: &Session, pr: Option<&Pr>, story: &str) -> Box<dyn Form> {
             Some(pr) => NoteList::for_terminal(session.id, &pr.id, Some(&pr.head)),
             None => NoteList::for_terminal_in_folder(session.id),
         },
+        last: Fields::default().and_send(),
         problem: None,
     })
 }
 
 impl SessionForm {
+    fn can_send(&self) -> bool {
+        !self.notes.is_empty() && !self.is_gone
+    }
+
     fn hints(&self) -> Vec<Hint> {
-        let send = KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL);
         let has_notes = !self.notes.is_empty();
-        let is_given = self.notes.given_at_cursor().is_some();
+        let is_in_notes = has_notes && self.last.is_resting();
+        let is_given = is_in_notes && self.notes.given_at_cursor().is_some();
         [
-            has_notes.then(|| Hint::new("Ctrl+s", "Show the message", Target::Key(send))),
-            has_notes.then(|| hint("Space", self.notes.verb(), KeyCode::Char(' '))),
+            self.last.send_hint(SEND).filter(|_| self.can_send()),
+            self.can_send().then(|| hint("Tab", "Next", KeyCode::Tab)),
+            is_in_notes.then(|| hint("Space", self.notes.verb(), KeyCode::Char(' '))),
             is_given.then(|| hint("x", "Delete", KeyCode::Char('x'))),
             Some(hint("Esc", "Cancel", KeyCode::Esc)),
         ]
@@ -155,20 +164,31 @@ impl Form for SessionForm {
         let page = Page {
             title: &self.title,
             about: &about,
+            least_inside: LEAST_INSIDE,
             problem: self.problem.or(self.is_gone.then_some(NO_FOLDER)),
+            send: self.last.send_row(SEND).filter(|_| self.can_send()),
             hints: &self.hints(),
         };
         let area = page.draw(frame, area, view);
-        self.notes.draw(frame, area, true, view);
+        self.notes.draw(frame, area, self.last.is_resting(), view);
+    }
+
+    fn is_answer(&self, key: KeyEvent) -> bool {
+        self.last.sends(key)
     }
 
     fn on_key(&mut self, key: KeyEvent) -> FormStep {
-        if key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char('s') {
+        if self.last.sends(key) {
             return self.send();
         }
         self.problem = None;
         match (key.code, self.notes.given_at_cursor()) {
             (KeyCode::Esc, _) => return FormStep::Close,
+            (KeyCode::Tab | KeyCode::BackTab, _) if self.can_send() => {
+                self.last.on_tab_beside(key);
+            }
+            (KeyCode::Up, _) if self.last.is_at_send() => self.last.rest(),
+            _ if self.last.is_at_send() => {}
             (KeyCode::Char('x'), Some(note)) => {
                 if let Some(of) = self.notes.of().cloned() {
                     return FormStep::Draft(DraftRequest::Forget { of, note });
@@ -204,7 +224,11 @@ impl Form for SessionForm {
     }
 
     fn on_draft(&mut self, answer: Result<Option<&ReviewDraft>, &str>) -> FormStep {
-        self.notes.take(answer)
+        let next = self.notes.take(answer);
+        if self.notes.is_empty() {
+            self.last.rest();
+        }
+        next
     }
 
     fn on_look(&mut self, content: &Content) {
@@ -215,7 +239,10 @@ impl Form for SessionForm {
                 self.must_read |= self.notes.is_new_folder(found.noted_branch());
                 self.notes.look(&found.changes);
             }
-            Content::FolderChanges(None) => self.is_gone = true,
+            Content::FolderChanges(None) => {
+                self.is_gone = true;
+                self.last.rest();
+            }
             _ => {}
         }
     }
