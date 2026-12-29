@@ -368,6 +368,21 @@ fn an_action_can_lose_its_only_key() {
     assert!(keys_of(&map, "undo").is_empty());
 }
 
+/// It counts what is left, so another default key for `back` would be enough.
+#[test]
+fn one_key_is_enough_to_go_back() {
+    let map = KeyMap::with(&overrides(&[("comment", &["z"])])).expect("valid");
+    let named = |name| {
+        let mut bindings = map.bindings().iter();
+        let binding = bindings.find(|binding| binding.action.name == name);
+        binding.expect("an action").clone()
+    };
+    let (mut back, mut comment) = (named("back"), named("comment"));
+    back.keys.extend(comment.keys.clone());
+    assert_eq!(give_way(&mut back, &[&mut comment]), None);
+    assert_eq!(back.keys, named("back").keys);
+}
+
 /// Otherwise it would never come to the longer one.
 #[test]
 fn a_default_key_that_starts_your_own_one_gives_way() {
