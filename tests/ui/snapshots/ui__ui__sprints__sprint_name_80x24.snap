@@ -11,18 +11,18 @@ expression: ui.text()
    ! run      Deploy production  bill… v2.14.0  deploy to production waits  25m
    ! PAY-139  Rename export columns             Jonas commented              8m
    ! PAY-157  Improve errors                    unclear
-          ┌ Complete Sprint 42 (2 of 2) ─────────────────────────────┐
- Agents wo│ Type the name to complete the sprint for good: Sprint 42 │
-   ● PAY-1│                                                          │      12m
-   ● PAY-1│ >                                                        │       4m
-          │                                                          │
- Waiting f│ Enter Go on   Esc Cancel                                 │
-   ○ PAY-1└──────────────────────────────────────────────────────────┘       5d
 
- To do  1
-   ○ PAY-155  Cache customer lookup             ready
+ Agents working  2
+   ● PAY-151  Add rate limit                    claude works                12m
+   ● PAY-148  Fix date parsing                  copilot works                4m
 
+ Waiting for others  1
+   ○ PAY-133  Audit log endpoint                waiting for Lena, late       5d
+━ Complete Sprint 42 (2 of 2) ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ? Type the name to complete the sprint for good: Sprint 42
 
+ >
 
+ Enter Go on   Esc Cancel
 
                                                                 synced just now

@@ -33,6 +33,7 @@ mod failures;
 mod leftovers;
 mod live;
 mod logins;
+mod main_tests;
 mod part;
 mod prepare;
 mod put_aside;

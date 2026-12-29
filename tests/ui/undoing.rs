@@ -335,7 +335,7 @@ fn the_question_of_an_undo_hides_the_offer() {
     ui.app.on_message(can_undo(3, what));
     ui.app.on_message(told(3, "Moved PAY-157 to In Progress."));
 
-    assert!(ui.shows("u Skip"), "{}", ui.text());
+    assert!(ui.shows("Skip"), "{}", ui.text());
     assert_eq!(ui.bottom(), " Moved PAY-157 to In Progress.");
 }
 

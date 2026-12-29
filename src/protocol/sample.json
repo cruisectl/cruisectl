@@ -1262,6 +1262,14 @@
       {
         "Look": {
           "ask": 1,
+          "at": {
+            "Repo": "shop/pay"
+          }
+        }
+      },
+      {
+        "Look": {
+          "ask": 1,
           "at": "Noticed"
         }
       },
@@ -2907,6 +2915,32 @@
                 }
               ]
             }
+          }
+        }
+      }
+    ],
+    [
+      {
+        "Repo": {
+          "id": 1,
+          "request": {
+            "RunTests": "shop/pay"
+          }
+        }
+      },
+      {
+        "Repo": {
+          "id": 1,
+          "request": {
+            "StopTests": "shop/pay"
+          }
+        }
+      },
+      {
+        "Repo": {
+          "id": 1,
+          "request": {
+            "LookAgain": "shop/pay"
           }
         }
       }
@@ -17364,6 +17398,122 @@
                   "unread": [
                     "what became of the comments"
                   ]
+                }
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "Repo": {
+                "points": [
+                  {
+                    "help": null,
+                    "state": "Fine",
+                    "way": null,
+                    "what": "Sandbox",
+                    "why": "Agents read it first."
+                  },
+                  {
+                    "help": "Write a short one.",
+                    "state": "Gap",
+                    "way": {
+                      "NewFile": "AGENTS.md"
+                    },
+                    "what": "Guide",
+                    "why": "Agents read it first."
+                  },
+                  {
+                    "help": "Write a short one.",
+                    "state": "Hint",
+                    "way": null,
+                    "what": "Setup",
+                    "why": "Agents read it first."
+                  },
+                  {
+                    "help": "Write a short one.",
+                    "state": "Gap",
+                    "way": {
+                      "Setting": "test = \"npm test\""
+                    },
+                    "what": "Tests",
+                    "why": "Agents read it first."
+                  },
+                  {
+                    "help": "Write a short one.",
+                    "state": "NotRun",
+                    "way": "RunTests",
+                    "what": "MainRun",
+                    "why": "Agents read it first."
+                  },
+                  {
+                    "help": "Write a short one.",
+                    "state": {
+                      "NotRead": "GitHub is away."
+                    },
+                    "way": null,
+                    "what": "RequiredChecks",
+                    "why": "Agents read it first."
+                  },
+                  {
+                    "help": "Write a short one.",
+                    "state": "Gap",
+                    "way": "RulesPage",
+                    "what": "Protection",
+                    "why": "Agents read it first."
+                  }
+                ],
+                "repo": "shop/pay",
+                "runs": {
+                  "last": {
+                    "at": "1970-01-01T00:00:09Z",
+                    "commit": "a1b2c3",
+                    "setup": {
+                      "seconds": 95,
+                      "seen": {
+                        "at": "1970-01-01T00:00:09Z",
+                        "blocked": [
+                          "example.com"
+                        ],
+                        "command": "npm ci",
+                        "how": "Passed",
+                        "is_memory_open": false,
+                        "is_setup": true,
+                        "output": "1 failed"
+                      }
+                    },
+                    "tests": {
+                      "seconds": 95,
+                      "seen": {
+                        "at": "1970-01-01T00:00:09Z",
+                        "blocked": [
+                          "example.com"
+                        ],
+                        "command": "npm test",
+                        "how": {
+                          "Code": 1
+                        },
+                        "is_memory_open": false,
+                        "is_setup": false,
+                        "output": "1 failed"
+                      }
+                    }
+                  },
+                  "now": {
+                    "repo": "shop/web",
+                    "since": "1970-01-01T00:00:08Z"
+                  },
+                  "problem": "GitHub is away."
                 }
               }
             }

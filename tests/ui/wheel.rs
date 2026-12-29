@@ -149,8 +149,8 @@ fn the_help_and_a_long_question_scroll() {
         ui
     };
     let (mut ui, mut keyed) = (ask(), ask());
-    // Beside it there is nothing to scroll.
-    ui.mouse(ScrollDown, (2, 12));
+    // Above it there is nothing to scroll.
+    ui.mouse(ScrollDown, (2, 1));
     assert!(ui.shows("Line 1."), "{}", ui.text());
     ui.mouse(ScrollDown, MIDDLE);
     keyed.keys("jjj");

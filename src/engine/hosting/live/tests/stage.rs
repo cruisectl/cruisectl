@@ -23,6 +23,7 @@ use crate::config::edit::save_setup;
 use crate::config::{Config, Prepare};
 use crate::domain::Reviewer;
 use crate::domain::fixtures::key;
+use crate::domain::repo_check::BranchRules;
 use crate::domain::work::{HandOver, WorkPlace, WorkRequest};
 use crate::domain::{
     AgentAnswer, AgentOffer, AgentRequest, AgentStart, Content, JiraAccount, OpenWork, Pr, PrId,
@@ -63,6 +64,8 @@ pub struct Fake {
     jobs: Mutex<Vec<LiveJob>>,
     /// The repos whose files GitHub was asked for.
     pub asked: Mutex<Vec<String>>,
+    /// The branches whose rules it was asked for.
+    pub asked_rules: Mutex<Vec<String>>,
     /// Lets one work that is being put away go on, if it has to wait.
     pub go_on: Notify,
     /// The login isn't good any more.
@@ -96,6 +99,8 @@ pub struct Now {
     pub models: HashMap<String, Result<LocalModel, LocalError>>,
     /// What GitHub says about the root of a repo. Without it, it never answers.
     pub root: Option<Result<RepoRoot, PortError>>,
+    /// The same about the rules of its main branch.
+    pub rules: Result<BranchRules, PortError>,
     pub lacks_login: Option<Program>,
     pub is_slow: bool,
     /// The same for the making of the folder.
@@ -149,6 +154,7 @@ impl Fake {
             about_login: None,
             models: HashMap::new(),
             root: Some(Ok(RepoRoot::default())),
+            rules: Err(PortError::Refused("Nobody has asked for them.".into())),
             lacks_login: None,
             is_slow: false,
             opens_slowly: false,
@@ -163,6 +169,7 @@ impl Fake {
             agreed: Mutex::default(),
             jobs: Mutex::default(),
             asked: Mutex::default(),
+            asked_rules: Mutex::default(),
             go_on: Notify::new(),
             bad_login: Notify::new(),
         }
@@ -413,6 +420,16 @@ impl GitHub for WithFiles {
             Some(root) => root,
             None => std::future::pending().await,
         }
+    }
+
+    async fn branch_rules(&self, _: &str, branch: &str) -> Result<BranchRules, PortError> {
+        let asked = &self.fake.asked_rules;
+        asked.lock().expect("no panic").push(branch.into());
+        let rules = self.fake.now().rules.clone();
+        rules.map(|rules| BranchRules {
+            branch: branch.into(),
+            ..rules
+        })
     }
 }
 

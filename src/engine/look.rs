@@ -45,6 +45,10 @@ impl Engine {
                 let page = self.noticed_page().await?;
                 return Ok(Box::new(Content::Noticed(Box::new(page))));
             }
+            Subject::Repo(repo) => {
+                let page = self.repo_page(repo).await?;
+                return Ok(Box::new(Content::Repo(Box::new(page))));
+            }
             Subject::PutAside => {
                 let list = self.put_aside().await?;
                 return Ok(Box::new(Content::PutAside(list)));

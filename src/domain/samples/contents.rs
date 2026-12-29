@@ -2,7 +2,7 @@
 
 use super::{
     alex, at, demo_material, hints_with_lines, key, known_replies, known_split, noticed_page,
-    place, pr_id, report, settling, sha, spent, to_review, to_team,
+    place, pr_id, repo_page, report, settling, sha, spent, to_review, to_team,
 };
 use crate::domain::proof::{
     CheckBy, CiJob, CriterionId, Fit, Opens, ProofFile, ProofPage, ProofState, RunBy, Seen,
@@ -41,6 +41,7 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Subject::Replies(_)
         | Subject::Split(_)
         | Subject::ToReview { .. }
+        | Subject::Repo(_)
         | Subject::Report(ReportOf::Sprint(..) | ReportOf::Days(_))
         | Subject::Noticed
         | Subject::Slides(_)
@@ -70,6 +71,7 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Content::Split(_)
         | Content::ToReview(_)
         | Content::Report(_)
+        | Content::Repo(_)
         | Content::Noticed(_)
         | Content::Slides(_)
         | Content::ToTeam(_)
@@ -191,6 +193,7 @@ pub fn subjects() -> Vec<Subject> {
         Subject::Report(ReportOf::Days(report().period)),
         Subject::Slides(ReportOf::Days(report().period)),
         Subject::ToTeam(pr_id()),
+        Subject::Repo(REPO.into()),
         Subject::Noticed,
         Subject::PutAside,
         Subject::OnlyAside(aside_id(AsideKind::WorkFolder)),
@@ -250,6 +253,7 @@ pub fn contents() -> Vec<Content> {
     .chain([Content::Report(Box::new(report()))])
     .chain([Content::Slides(Box::new(demo_material()))])
     .chain([Content::ToTeam(Box::new(to_team()))])
+    .chain([Content::Repo(Box::new(repo_page()))])
     .chain([Content::Noticed(Box::new(noticed_page()))])
     .chain([Content::PutAside(aside_list())])
     .chain([true, false].map(|has_files| Content::OnlyAside(Box::new(only_aside(has_files)))))

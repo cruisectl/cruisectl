@@ -11,24 +11,24 @@ expression: ui.text()
 
  It's unclear whether Copilot was asked for a review. Look at the pull request. You can go on to
  look again, have it asked once more, or go on without it.
-                    ┌ Please confirm ──────────────────────────────────────────┐
- Story         Refun│ It's unclear whether Copilot was asked for a review.     │
- Step          askin│ Look at the pull request. You can go on to look again,   │
- Branch        feat/│ have it asked once more, or go on without it.            │
- Work folder   /home│                                                          │
- Copilot       asked│ Ask Copilot for a review again?                          │
-                    │ If it is still at it or has reviewed the newest commit,  │
- Last tests  27m ago│ nothing is sent. Otherwise, also if its review is        │
- Command       just │ unclear, it is asked again, and that can cost money.     │
- Result        ✗ fai│                                                          │
- ! It wanted to reac│ y Yes   n No                                             │
-                    └──────────────────────────────────────────────────────────┘
- │ test refund ... FAILED
- │ error: no route to host
 
- Steps  the newest first
- ! testing   30m ago   3m 2s   $0.20
-   │ the tests failed
-                                                                                         1-22 of 28
+ Story         Refund a part
+ Step          asking Copilot for a review
+ Branch        feat/PAY-155
+ Work folder   /home/alex/work/feat-PAY-155
+ Copilot       asked to review each pushed commit, which can cost money
+
+━ Please confirm ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ? It's unclear whether Copilot was asked for a review. Look at the pull request. You can
+   go on to look again, have it asked once more, or go on without it.
+
+   Ask Copilot for a review again?
+   If it is still at it or has reviewed the newest commit, nothing is sent. Otherwise,
+   also if its review is unclear, it is asked again, and that can cost money.
+
+ ❯ No                                                                                   n
+   Yes                                                                                  y
+
+ Up Down Move   Enter Choose   Esc No
 
                                                                                     synced just now
