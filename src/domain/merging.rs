@@ -96,6 +96,14 @@ pub enum MergeState {
 }
 
 impl MergeState {
+    /// What is known to stop a merge.
+    pub fn blocks(&self) -> &[MergeBlock] {
+        match self {
+            Self::Blocked { by, .. } => by,
+            Self::Ready | Self::Unknown(_) => &[],
+        }
+    }
+
     /// What stops a merge in either of two readings.
     #[must_use]
     pub fn and(&self, other: &Self) -> Self {

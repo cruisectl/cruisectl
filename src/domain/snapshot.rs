@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use super::review_column::is_about_review;
 use super::sprint_name::called;
-use super::work::WorkView;
+use super::work::{Running, WorkId, WorkView};
 use super::{
     BoardId, Cancelled, ChecksUnderWay, Doubt, Ended, ItemRef, JiraAccount, KeptText, LastLook,
     Person, Pr, Repo, Review, ReviewDraft, Run, Session, Shell, StatusId, Story, StoryKey,
@@ -268,6 +268,13 @@ impl Snapshot {
         }
     }
 
+    /// What runs now for the works. The steps of all others have ended.
+    pub fn take_running(&mut self, running: &[(WorkId, Running)]) {
+        for work in self.works.iter_mut().flatten() {
+            work.take_running(running);
+        }
+    }
+
     /// Whether an ordinary cancel didn't work, so that the user may force it.
     pub fn may_force(&self, repo: &str, run: u64, attempt: u32, now: Timestamp) -> bool {
         let is_it = |known: &&Run| known.repo == repo && known.id == run;
@@ -309,7 +316,12 @@ impl Snapshot {
 
     /// `None` if the board leaves the status of the story out.
     pub fn column_of(&self, story: &Story) -> Option<usize> {
-        let has_it = |column: &Column| column.statuses.contains(&story.status.id);
+        self.column_with(&story.status.id)
+    }
+
+    /// `None` if the board leaves the status out.
+    pub fn column_with(&self, status: &StatusId) -> Option<usize> {
+        let has_it = |column: &Column| column.statuses.contains(status);
         self.columns.iter().position(has_it)
     }
 

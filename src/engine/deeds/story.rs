@@ -8,7 +8,8 @@ use super::Order;
 use super::words::unchanged;
 use crate::domain::{Person, ReviewTrip, StoryKey};
 use crate::engine::Engine;
-use crate::engine::text::{ACCOUNT_CHANGED, Label, OFFLINE, missing, one_line};
+use crate::engine::text::{ACCOUNT_CHANGED, Label, OFFLINE, missing, one_line, service_of};
+use crate::ports::NOT_ALLOWED;
 use crate::protocol::ActionOutcome;
 
 const ONCE_MORE: &str = "To move it, send the pull request to the team once more, or move it on \
@@ -139,9 +140,11 @@ fn problem(key: &StoryKey, why: &str) -> String {
     let why = why.replace(OFFLINE, "You're offline. Nothing was changed.");
     let why = why.replace("Nothing was changed.", "The story stays where it is.");
     let text = format!("But there was a problem with the move of {key}: {why}");
+    let other_account = service_of(slice::from_ref(key)).says(ACCOUNT_CHANGED);
     // It may be there already, belong to an account that isn't in use, or be gone from the
-    // board.
-    if why.contains("unclear") || why == ACCOUNT_CHANGED || why == missing(key) {
+    // board, or the login may not move it.
+    let is_open = why.contains("unclear") || why.contains(NOT_ALLOWED);
+    if is_open || why == other_account || why == missing(key) {
         return text;
     }
     format!("{text} {ONCE_MORE}")

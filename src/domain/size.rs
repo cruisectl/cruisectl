@@ -19,6 +19,7 @@ const MOST_NAMED: usize = 3;
 /// In columns. With its lines, a path then fits into a row of the question.
 const LONGEST: usize = 40;
 const UNREAD: &str = "cruisectl couldn't read how big the change is.";
+const HOW_TO_SPLIT: &str = "In the Changes tab, :split asks an AI how to split it.";
 
 /// What people have to read. Files that count as generated are apart.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -164,6 +165,9 @@ impl HowBig {
                 "In your settings, most_lines is {most} for this repo."
             )),
             Most::Usual | Most::Set(_) => {}
+        }
+        if is_too_big {
+            says.push(HOW_TO_SPLIT.into());
         }
         let largest = size.largest.iter().filter(|_| is_too_big);
         let mut largest = largest.map(|(path, lines)| {

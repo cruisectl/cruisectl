@@ -78,8 +78,10 @@ mod queue;
 mod readiness;
 mod recover;
 mod rules;
+mod running;
 mod saved;
 mod settle;
+mod stage;
 mod standing;
 mod state;
 mod step;
@@ -136,10 +138,12 @@ pub use rules::{
     CHECK_SHARE, FACTS_EVERY, LoopLimits, LoopRules, MERGES, RED_TESTS, RERUNS, REVIEWS, ROUNDS,
     TRIES,
 };
+pub use running::{Act, AgentNow, Deed, Running};
 pub use settle::{
     Answerer, AskedChange, AskedLoss, AskedPoint, Dispute, Echo, LossNow, PersonsAnswer,
     PersonsAnswers, ToSettle, Unsettled,
 };
+pub use stage::{PrNeeds, StageFacts, StagePr, StageResult, StageState, WorkStage};
 pub use state::{Attempt, Counts, KnownCheck, Phase, Reruns, RoundMark, Work};
 pub use step::{
     Before, Conversation, LimitKind, Merged, PriceBefore, Spent, Step, StepEnd, StepRecord, Tree,

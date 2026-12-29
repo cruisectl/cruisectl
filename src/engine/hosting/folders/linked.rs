@@ -2,12 +2,13 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use jiff::Timestamp;
 use tokio::time::timeout;
 
 use super::failure::{OR_DROP, failed, question};
+use super::fix_place::FixPlace;
 use super::without_stop;
 use crate::clean::clean;
 use crate::config::{Config, MissingRepo, RepoConfig};
@@ -27,18 +28,12 @@ const STORES: &str = "git/stores";
 pub(super) struct Linked {
     data_dir: PathBuf,
     settings: Reader,
-    git: Mutex<Option<Git>>,
-    /// By the name that the work has for its repo.
-    repos: Mutex<HashMap<String, WorkFolders>>,
-    /// Where all work folders are instead, for something that has a place of its own.
-    apart: Option<Apart>,
-}
-
-#[derive(Clone)]
-struct Apart {
-    data: PathBuf,
-    /// See [`WorkFolders::apart`].
-    name: &'static str,
+    git: Arc<Mutex<Option<Git>>>,
+    /// By the name that the work has for its repo. The fixes share them, so these are the work
+    /// folders of the stories.
+    repos: Arc<Mutex<HashMap<String, WorkFolders>>>,
+    /// Where all work folders are instead, for the steps of a fix.
+    fix: Option<FixPlace>,
 }
 
 impl Linked {
@@ -46,28 +41,29 @@ impl Linked {
         Self {
             data_dir: data_dir.into(),
             settings: Reader::new(settings),
-            git: Mutex::default(),
-            repos: Mutex::default(),
-            apart: None,
+            git: Arc::default(),
+            repos: Arc::default(),
+            fix: None,
         }
     }
 
-    /// The same repos, but all of their work folders are below `data`.
-    pub fn apart(&self, data: PathBuf, name: &'static str) -> Self {
+    /// The same repos, but all of their work folders are in the place of this fix.
+    pub fn for_fix(&self, fix: FixPlace) -> Self {
         Self {
             data_dir: self.data_dir.clone(),
             settings: self.settings.clone(),
-            git: Mutex::new(lock(&self.git).clone()),
-            repos: Mutex::new(lock(&self.repos).clone()),
-            apart: Some(Apart { data, name }),
+            git: Arc::clone(&self.git),
+            repos: Arc::clone(&self.repos),
+            fix: Some(fix),
         }
     }
 
-    fn placed(&self, folders: WorkFolders) -> WorkFolders {
-        match &self.apart {
-            Some(apart) => folders.apart(&apart.data, apart.name),
-            None => folders,
-        }
+    async fn placed(&self, folders: WorkFolders) -> Result<WorkFolders, Failure> {
+        let Some(fix) = &self.fix else {
+            return Ok(folders);
+        };
+        let (path, name) = fix.find().await?;
+        Ok(folders.apart(&path, name))
     }
 
     pub fn data_dir(&self) -> &Path {
@@ -77,7 +73,7 @@ impl Linked {
     #[cfg(test)]
     pub fn with_git(self, git: Git) -> Self {
         Self {
-            git: Mutex::new(Some(git)),
+            git: Arc::new(Mutex::new(Some(git))),
             ..self
         }
     }
@@ -110,35 +106,41 @@ impl Linked {
 
     /// The work folders of a repo, which is linked first if it isn't yet.
     pub async fn folders(&self, repo: &str) -> Result<WorkFolders, Failure> {
-        let (git, path) = self.place(repo).await?;
+        let (git, path, repo) = self.place(repo).await?;
         let address = address(&git, &path).await?;
-        let known = self.known(repo, &git);
+        let known = self.known(&repo, &git);
         let known = known.filter(|folders| {
             let known = folders.store().repo();
             known.path == path && Some(&known.address) == address.as_ref()
         });
         let folders = match known {
             Some(folders) => folders,
-            None => self.link(&git, repo, path).await?,
+            None => self.link(&git, &repo, path).await?,
         };
-        Ok(self.placed(folders))
+        self.placed(folders).await
     }
 
     /// The same, with all that the remote has now.
     pub async fn newest(&self, repo: &str) -> Result<WorkFolders, Failure> {
-        let (git, path) = self.place(repo).await?;
-        let folders = self.link(&git, repo, path).await?;
+        let (git, path, repo) = self.place(repo).await?;
+        let folders = self.link(&git, &repo, path).await?;
         folders.store().fetch().await.map_err(failed)?;
-        Ok(self.placed(folders))
+        self.placed(folders).await
     }
 
     /// The first folder of the repo, for each of its stories: all copies have the same
     /// remote, and with another one everything would be linked anew.
-    async fn place(&self, repo: &str) -> Result<(Git, PathBuf), Failure> {
+    ///
+    /// Also the name under which it is linked. A work keeps the one it began with. That of a fix
+    /// comes from GitHub, which can write it in other letters than the settings, and then all of
+    /// the repo would be here twice.
+    async fn place(&self, repo: &str) -> Result<(Git, PathBuf, String), Failure> {
         let config = self.config().await?;
         let of = repos_of(&config, repo).next();
         let of = of.ok_or_else(|| not_there(&config, repo))?;
-        Ok((self.git().await?, of.path.clone()))
+        let name = of.github.as_deref().filter(|_| self.fix.is_some());
+        let name = name.unwrap_or(repo).to_owned();
+        Ok((self.git().await?, of.path.clone(), name))
     }
 
     /// Without a sandbox, it looks again each time: the user can have installed it since,
@@ -188,8 +190,8 @@ impl Linked {
 
     /// The work folders of a repo, if it was ever linked. It asks no remote.
     pub async fn existing(&self, repo: &str) -> Result<Option<WorkFolders>, Failure> {
-        let (git, path) = self.place(repo).await?;
-        self.opened(git, repo, path).await
+        let (git, path, repo) = self.place(repo).await?;
+        self.opened(git, &repo, path).await
     }
 
     /// Whether we have Git data of the repo, also if that is from another address.
@@ -223,7 +225,7 @@ impl Linked {
             }
             store => {
                 let folders = WorkFolders::new(store.map_err(failed)?);
-                Ok(Some(self.placed(folders)))
+                self.placed(folders).await.map(Some)
             }
         }
     }

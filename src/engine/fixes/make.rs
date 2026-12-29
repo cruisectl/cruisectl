@@ -10,7 +10,7 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use super::FixFolders;
-use crate::agent::{AgentEnd, Rights, StepJob, StepLimits, StepRunner};
+use crate::agent::{AgentEnd, Rights, StepJob, StepLimits, StepRunner, Tell};
 use crate::ai::Choice;
 use crate::clean::clean;
 use crate::domain::numbers::Model;
@@ -21,7 +21,8 @@ use crate::domain::work::{
 use crate::domain::{Person, Sha, Talk, ThreadId};
 use crate::engine::text::REPORT;
 use crate::engine::works::{
-    Cut, Failure, Folders, Guide, LoopCommit, Prepared, TestRun, Tested, run_notes, why_not_set_up,
+    Cut, Failure, FolderHands, Guide, LoopCommit, Prepared, TestRun, Tested, run_notes,
+    why_not_set_up,
 };
 use crate::replies::{BadFix, FixOrder, FixSaid, NoQuestion, ToAnswer, ToFix, fix_order, read_fix};
 
@@ -58,7 +59,8 @@ pub struct Comment {
 }
 
 pub struct ToMake<'a> {
-    /// With the branch of the pull request and a new ID.
+    /// With the branch of the pull request, and an ID that no fix has had: without a fix, all in
+    /// the place of this ID is deleted.
     pub place: &'a WorkPlace,
     /// The commit that the comment and its lines were read at.
     pub head: &'a Sha,
@@ -89,7 +91,7 @@ pub enum How {
     Fix(Box<Fix>),
     /// The agent says why there is none, for the user.
     Cannot(String),
-    /// The agent has changed no file.
+    /// No file is different from the pull request, or from what the setup has made of it.
     Unchanged,
     None(NoFix),
 }
@@ -166,10 +168,18 @@ pub struct FixMaker {
 
 impl FixMaker {
     /// The user has to have picked the comment: in a public repo, everybody can write one.
-    pub async fn make(&self, wanted: &ToMake<'_>, stop: &CancellationToken) -> Made {
+    /// `tell` hears what the agent does while it runs.
+    pub async fn make(
+        &self,
+        wanted: &ToMake<'_>,
+        stop: &CancellationToken,
+        tell: Tell<'_>,
+    ) -> Made {
         let mut ran = None;
         let mut to_know = Vec::new();
-        let how = self.steps(wanted, stop, &mut ran, &mut to_know).await;
+        let how = self
+            .steps(wanted, (stop, tell), &mut ran, &mut to_know)
+            .await;
         let how = how.unwrap_or_else(|why| {
             How::None(match why {
                 // What was stopped has not failed.
@@ -189,7 +199,7 @@ impl FixMaker {
     async fn steps(
         &self,
         wanted: &ToMake<'_>,
-        stop: &CancellationToken,
+        (stop, tell): (&CancellationToken, Tell<'_>),
         ran: &mut Option<Ran>,
         to_know: &mut Vec<String>,
     ) -> Result<How, NoFix> {
@@ -207,7 +217,7 @@ impl FixMaker {
         let FixOrder { asked, gaps, .. } = &order;
         let (asked, gaps) = (asked.clone(), gaps.clone());
         let end = self
-            .run(&*folders, place, (means, order), stop, ran)
+            .run(&*folders, place, (means, order), (stop, tell), ran)
             .await?;
         let said = match &end.end {
             StepEnd::Done(Yield::Nothing) => end.answer.as_ref().map(read_fix),
@@ -220,7 +230,9 @@ impl FixMaker {
         if tree == before {
             return Ok(How::Unchanged);
         }
-        let commit = commit(&*folders, wanted, &tree).await?;
+        let Some(commit) = commit(&*folders, wanted, &tree).await? else {
+            return Ok(How::Unchanged);
+        };
         Ok(How::Fix(Box::new(Fix {
             commit,
             tree,
@@ -231,10 +243,10 @@ impl FixMaker {
 
     async fn run(
         &self,
-        folders: &dyn Folders,
+        folders: &dyn FolderHands,
         place: &WorkPlace,
         (means, order): (FixMeans, FixOrder),
-        stop: &CancellationToken,
+        (stop, tell): (&CancellationToken, Tell<'_>),
         ran: &mut Option<Ran>,
     ) -> Result<AgentEnd, NoFix> {
         let model = means.choice.model.clone();
@@ -251,7 +263,8 @@ impl FixMaker {
             limits: means.limits,
         };
         let agent_place = folders.agent_place(place).await?;
-        let run = self.runner.run(&place.id, &agent_place, job, stop.clone());
+        let stop = stop.clone();
+        let run = self.runner.run(&place.id, &agent_place, job, stop, tell);
         let end = run.await;
         folders.leave_place(&agent_place).await;
         *ran = Some(Ran {
@@ -294,7 +307,7 @@ fn bad(why: BadFix) -> NoFix {
 }
 
 async fn set_up(
-    folders: &dyn Folders,
+    folders: &dyn FolderHands,
     wanted: &ToMake<'_>,
     stop: &CancellationToken,
     to_know: &mut Vec<String>,
@@ -346,7 +359,13 @@ async fn order_for(
     order.map_err(NoFix::Thread)
 }
 
-async fn commit(folders: &dyn Folders, wanted: &ToMake<'_>, files: &Tree) -> Result<Sha, NoFix> {
+/// `None` if these are the files of the pull request, such as after the agent has only deleted
+/// what the setup had made.
+async fn commit(
+    folders: &dyn FolderHands,
+    wanted: &ToMake<'_>,
+    files: &Tree,
+) -> Result<Option<Sha>, NoFix> {
     let ToMake {
         place,
         head,
@@ -354,9 +373,7 @@ async fn commit(folders: &dyn Folders, wanted: &ToMake<'_>, files: &Tree) -> Res
         ..
     } = *wanted;
     match folders.commit(place, head, files, message, &[]).await? {
-        LoopCommit::Made(Some(commit)) => Ok(commit),
-        // The agent has committed all of it.
-        LoopCommit::Made(None) => Ok(folders.newest(place).await?.commit),
+        LoopCommit::Made(commit) => Ok(commit),
         LoopCommit::MadeWithout { .. } | LoopCommit::Lacks { .. } => Err(Failure {
             why: "Git is in the middle of a merge in the folder of this fix".into(),
             again: false,

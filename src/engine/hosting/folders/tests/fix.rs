@@ -4,7 +4,10 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use super::*;
+use crate::agent::tests::noted;
+use crate::engine::captured::Captured;
 use crate::engine::fixes::FixFolders;
+use crate::engine::hosting::folders::Beside;
 use crate::git::stops::{run_until, watch};
 
 pub(super) const PR: &str = "feat/PAY-142-rounding";
@@ -78,8 +81,24 @@ pub(super) fn left(site: &Site) -> Vec<String> {
     names
 }
 
-fn name(fix: &WorkPlace) -> String {
+pub(super) fn name(fix: &WorkPlace) -> String {
     fix.id.0.to_string()
+}
+
+/// As if the engine had died, or a file couldn't be deleted, right after the fix was dropped.
+fn drop_half(site: &Site, fix: &WorkPlace) -> String {
+    let fixes = site.world.path("works/fixes");
+    let rest = format!("{}.dropped", name(fix));
+    fs::rename(fixes.join(name(fix)), fixes.join(&rest)).expect("rename");
+    rest
+}
+
+/// What a program finds there in place of the name and the port of a story.
+async fn variables(folders: &GitFolders, fix: &WorkPlace) -> Vec<(String, String)> {
+    let steps = folders.at_fix(&fix.id);
+    let (folders, folder) = steps.open(fix).await.expect("a folder");
+    let own = folders.own_variables(&folder, Vec::new()).await;
+    own.expect("some")
 }
 
 #[tokio::test]
@@ -231,7 +250,11 @@ async fn a_fix_that_was_begun_before_a_crash_goes_on_but_never_loses_changes() {
     write(&next, &fix(1), "round_up();\n").await;
     let failure = next.begin_fix(&fix(1), &head).await;
 
-    assert!(!failure.expect_err("a question").again);
+    let failure = failure.expect_err("a question");
+    assert!(
+        !failure.again && failure.why.contains("changed files"),
+        "{failure:?}"
+    );
     let file = folder(&next, &fix(1)).await.join("round.rs");
     assert_eq!(fs::read_to_string(file).expect("read"), "round_up();\n");
 }
@@ -398,4 +421,257 @@ async fn a_fix_can_go_to_its_branch_but_never_over_the_commits_of_others() {
     assert_eq!(site.on_github(PR), Some(commits[0].clone()));
     assert!(push(2, &commits[1]).await.is_err());
     assert_eq!(site.on_github(PR), Some(commits[0].clone()));
+}
+
+/// The comment is read again after a crash, and somebody has pushed meanwhile.
+#[tokio::test]
+async fn a_fix_from_before_a_crash_is_not_used_for_a_newer_commit() {
+    let (site, old) = site().await;
+    site.folders.begin_fix(&fix(1), &old).await.expect("begin");
+    let new = pr_moves(&site, "round(2);\n");
+
+    let failure = site.next().begin_fix(&fix(1), &new).await;
+
+    let failure = failure.expect_err("a question");
+    assert!(
+        !failure.again && failure.why.contains("at another commit"),
+        "{failure:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_push_while_a_fix_begins_does_not_change_where_it_begins() {
+    let (site, head) = site().await;
+    let site = Rc::new(site);
+    site.folders.begin_fix(&fix(9), &head).await.expect("begin");
+    site.folders.drop_fix(&fix(9).id).await.expect("drop");
+    // As soon as the place is there, the look at the branch is over.
+    let place = site.world.path("works/fixes").join(name(&fix(1)));
+    let has_moved = Rc::new(Cell::new(false));
+    let (moved, there) = (has_moved.clone(), site.clone());
+    let move_on = move || {
+        if place.exists() && !moved.get() {
+            pr_moves(&there, "round(2);\n");
+            let remote = there.world.path("remote").display().to_string();
+            let words = ["fetch", "--quiet", &remote, "+refs/heads/*:refs/heads/*"];
+            there.world.git_in("works/git/stores/shop/pay", &words);
+            moved.set(true);
+        }
+    };
+    let one = fix(1);
+
+    let start = watch(move_on, Box::pin(site.folders.begin_fix(&one, &head))).await;
+
+    assert!(has_moved.get());
+    assert_eq!(start.expect("begin").base, head);
+}
+
+#[tokio::test]
+async fn an_agent_of_before_a_crash_ends_first() {
+    let (site, head) = site().await;
+    if !has_sandbox(&site.world.git) {
+        return;
+    }
+    site.folders.begin_fix(&fix(1), &head).await.expect("begin");
+    let program = in_sandbox(&folder(&site.folders, &fix(1)).await);
+    let next = site.next();
+
+    let failure = next.begin_fix(&fix(1), &head).await;
+    drop(program);
+
+    let failure = failure.expect_err("not yet");
+    assert!(failure.again && failure.why.contains("still runs"));
+    assert!(next.begin_fix(&fix(1), &head).await.is_ok());
+}
+
+/// Such as with a data folder on another disk. The sandbox takes no path with a link in it.
+#[tokio::test]
+async fn an_agent_can_work_in_a_fix_behind_a_link() {
+    let (site, head) = site().await;
+    if !has_sandbox(&site.world.git) {
+        return;
+    }
+    fs::create_dir_all(site.world.path("works")).expect("folder");
+    let data = site.world.path("linked");
+    symlink(site.world.path("works"), &data).expect("link");
+    let env = environment(&site.world.root, &[]);
+    let text = |part: std::ffi::OsString| part.into_string().expect("text");
+    let env = env
+        .into_iter()
+        .map(|(name, value)| (text(name), text(value)));
+    let runner = Arc::new(Runner::new(&data, env.collect()));
+    let folders = GitFolders::new(&data, runner.clone(), site.read_settings());
+    let folders = folders.of_world(&site.world);
+    folders.begin_fix(&fix(1), &head).await.expect("begin");
+    let place = folders.of_fix(&fix(1).id).agent_place(&fix(1)).await;
+    let (place, limit) = (place.expect("a place"), Duration::from_secs(60));
+
+    let run = runner.run_test(&place, "echo fine", limit, CancellationToken::new());
+    let run = run.await.expect("it starts");
+
+    assert!(run.output.contains("fine"), "{}", run.output);
+    let program = in_sandbox(&folder(&folders, &fix(1)).await);
+    let failure = folders.drop_fix(&fix(1).id).await;
+    drop(program);
+    assert!(failure.expect_err("a question").why.contains("still runs"));
+    assert_eq!(left(&site), [name(&fix(1))]);
+}
+
+/// What is left of its files would look as if the agent had deleted the others.
+#[tokio::test]
+async fn a_drop_that_was_cut_off_leaves_no_half_of_a_fix() {
+    let (site, head) = site().await;
+    for number in [1, 2] {
+        let one = fix(number);
+        site.folders.begin_fix(&one, &head).await.expect("begin");
+        write(&site.folders, &one, "round_up();\n").await;
+        let rest = drop_half(&site, &one);
+
+        let next = site.next();
+        assert_eq!(next.of_fix(&one.id).path(&one).await, Ok(None));
+        assert!(commit(&next, &one, &head).await.is_err());
+        assert_eq!(left(&site), [rest]);
+        // With the next try, or at the next start, even if the fix is still noted.
+        if number == 1 {
+            assert_eq!(next.drop_fix(&one.id).await, Ok(()));
+        } else {
+            next.keep_fixes(&[one.id]).await;
+        }
+        assert_eq!(left(&site), [""; 0]);
+    }
+}
+
+#[tokio::test]
+async fn a_fix_gets_another_name_before_it_is_deleted() {
+    let (site, head) = site().await;
+    site.folders.begin_fix(&fix(1), &head).await.expect("begin");
+    // This one can't go away, since a terminal is open in it.
+    let rest = drop_half(&site, &fix(1));
+    let mut shell = Command::new("sleep");
+    shell.arg("60");
+    shell.current_dir(site.world.path("works/fixes").join(&rest));
+    let mut shell = shell.spawn().expect("start");
+    site.folders.begin_fix(&fix(1), &head).await.expect("begin");
+
+    let failure = site.folders.drop_fix(&fix(1).id).await;
+    let is_there = left(&site);
+    shell.kill().expect("kill");
+    shell.wait().expect("wait");
+
+    assert!(failure.is_err());
+    assert_eq!(is_there, [name(&fix(1)), rest]);
+    assert_eq!(site.folders.drop_fix(&fix(1).id).await, Ok(()));
+    assert_eq!(left(&site), [""; 0]);
+}
+
+/// The tests of a repo can delete the database with this name, and all fixes reach the same ones.
+#[tokio::test]
+async fn fixes_at_the_same_time_have_names_of_their_own() {
+    let (site, head) = site().await;
+    for number in [1, 2] {
+        let begun = site.folders.begin_fix(&fix(number), &head).await;
+        begun.expect("begin");
+    }
+    let one = variables(&site.folders, &fix(1)).await;
+    let two = variables(&site.folders, &fix(2)).await;
+    assert!(
+        one.iter().zip(&two).all(|(one, two)| one != two),
+        "{one:?} {two:?}"
+    );
+    assert!(one[0].1.starts_with("cruisectl_fix_"), "{one:?}");
+
+    let next = site.next();
+    assert_eq!(variables(&next, &fix(2)).await, two);
+    // So that no database is left behind for each fix.
+    next.drop_fix(&fix(1).id).await.expect("drop");
+    next.begin_fix(&fix(3), &head).await.expect("begin");
+    assert_eq!(variables(&next, &fix(3)).await, one);
+    assert_eq!(variables(&next, &fix(2)).await, two);
+}
+
+#[tokio::test]
+async fn a_fix_becomes_a_commit_also_without_the_internet() {
+    let (site, head) = site().await;
+    site.folders.begin_fix(&fix(1), &head).await.expect("begin");
+    write(&site.folders, &fix(1), "round_up();\n").await;
+    fs::rename(site.world.path("remote"), site.world.path("away")).expect("rename");
+
+    let commit = commit(&site.folders, &fix(1), &head).await;
+
+    assert!(commit.expect("a commit").is_some());
+}
+
+/// GitHub can write the name in other letters than the settings.
+#[tokio::test]
+async fn a_repo_in_other_letters_is_not_copied_again() {
+    let (site, head) = site().await;
+    let other = WorkPlace {
+        repo: "Shop/Pay".into(),
+        ..fix(1)
+    };
+    site.folders.begin_fix(&other, &head).await.expect("begin");
+    write(&site.folders, &other, "round_up();\n").await;
+
+    let commit = commit(&site.folders, &other, &head).await;
+
+    assert!(commit.expect("a commit").is_some());
+    let stores = fs::read_dir(site.world.path("works/git/stores")).expect("a list");
+    let stores: Vec<_> = stores.flatten().map(|entry| entry.file_name()).collect();
+    assert_eq!(stores, ["shop"]);
+}
+
+#[tokio::test]
+async fn a_login_of_the_agent_never_gets_into_a_fix() {
+    let (site, head) = site().await;
+    site.folders.begin_fix(&fix(1), &head).await.expect("begin");
+    let home = site.world.path("works/agent-homes/claude");
+    fs::create_dir_all(home.join("works").join(name(&fix(1)))).expect("folder");
+    fs::create_dir_all(home.join("login")).expect("folder");
+    let value = "made-up-value-0123456789";
+    let login = format!(r#"{{"claudeAiOauth":{{"accessToken":"{value}"}}}}"#);
+    fs::write(home.join("login/.credentials.json"), login).expect("write");
+    noted(&site.world.path("works"), "claude", &name(&fix(1)), value);
+    write(&site.folders, &fix(1), value).await;
+
+    let committed = commit(&site.folders, &fix(1), &head).await;
+
+    let failure = committed.expect_err("a refusal");
+    assert!(!failure.why.contains(value), "{failure:?}");
+}
+
+#[tokio::test]
+async fn the_log_says_which_fixes_could_not_be_cleaned_up() {
+    let (site, head) = site().await;
+    site.folders.begin_fix(&fix(1), &head).await.expect("begin");
+    let folder = folder(&site.folders, &fix(1)).await;
+    let mut shell = Command::new("sleep");
+    let mut shell = shell.arg("60").current_dir(folder).spawn().expect("start");
+    let captured = Captured::start();
+
+    site.folders.keep_fixes(&[]).await;
+    shell.kill().expect("kill");
+    shell.wait().expect("wait");
+    let fixes = site.world.path("works/fixes");
+    fs::remove_dir_all(&fixes).expect("delete");
+    fs::write(&fixes, "").expect("write");
+    site.folders.keep_fixes(&[]).await;
+
+    let log = captured.text();
+    assert!(log.contains("something still runs in it"), "{log}");
+    assert!(log.contains("could not look for old fixes"), "{log}");
+}
+
+#[tokio::test]
+async fn a_fix_also_works_on_the_thread_of_the_work_folders() {
+    let (site, head) = site().await;
+    let folders = Beside::new(site.next());
+    let start = folders.begin_fix(&fix(1), &head).await.expect("begin");
+    folders.begin_fix(&fix(2), &head).await.expect("begin");
+    let steps = folders.of_fix(&fix(1).id);
+
+    assert_eq!(steps.tree(&fix(1)).await, Ok(start.tree));
+    folders.keep_fixes(&[fix(1).id]).await;
+    assert_eq!(left(&site), [name(&fix(1))]);
+    assert_eq!(folders.drop_fix(&fix(1).id).await, Ok(()));
+    assert_eq!(steps.path(&fix(1)).await, Ok(None));
 }

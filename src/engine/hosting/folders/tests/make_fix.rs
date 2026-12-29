@@ -3,10 +3,10 @@
 use async_trait::async_trait;
 use serde_json::{Value, json};
 
-use super::fix::{PR, fix, folder, left, pr_moves_with, site_with};
+use super::fix::{PR, fix, folder, left, name, pr_moves_with, site_with};
 use super::*;
 use crate::agent::samples::{done, ended, job};
-use crate::agent::{AgentEnd, AgentPlace, Rights, StepJob, StepRunner};
+use crate::agent::{AgentEnd, AgentPlace, Rights, StepJob, StepRunner, Tell};
 use crate::domain::ThreadId;
 use crate::domain::work::{LimitKind, Spent, StepEnd};
 use crate::engine::fixes::{
@@ -36,6 +36,7 @@ impl StepRunner for Fake {
         place: &AgentPlace,
         job: StepJob,
         stop: CancellationToken,
+        _: Tell<'_>,
     ) -> AgentEnd {
         self.jobs.lock().expect("no panic").push(job);
         (self.act)(place);
@@ -139,7 +140,7 @@ impl Stage {
             message: "Round up",
             known_secrets: &self.known_secrets,
         };
-        self.maker.make(&wanted, stop).await
+        self.maker.make(&wanted, stop, &|_, _| {}).await
     }
 
     async fn make(&self) -> Made {
@@ -311,6 +312,34 @@ async fn a_stop_leaves_nothing() {
     });
     let made = stage.make_until(&stop).await;
     assert_eq!(none(made), NoFix::Ended(StepEnd::Stopped), "no failure");
+
+    let stop = CancellationToken::new();
+    let of_rules = stop.clone();
+    stage.maker.rules = Rules::say(move || {
+        of_rules.cancel();
+        Ok(None)
+    });
+    let made = stage.make_until(&stop).await;
+    assert!(made.ran.is_none());
+    assert_eq!(none(made), NoFix::Ended(StepEnd::Stopped));
+    assert_eq!(stage.jobs(), 1, "it doesn't even start");
+    stage.assert_nothing_is_left();
+}
+
+#[tokio::test]
+async fn an_agent_that_only_deletes_what_the_setup_made_has_no_fix() {
+    let more = "setup = \"touch made-by-setup\"";
+    let stage = Stage::with(more, says(OK), |place: &AgentPlace| {
+        fs::remove_file(place.folder.join("made-by-setup")).expect("the setup made it");
+    });
+    let stage = stage.await;
+    if !has_sandbox(&stage.site.world.git) {
+        return;
+    }
+    let made = stage.make().await;
+    assert_eq!(made.how, How::Unchanged);
+    assert!(made.ran.is_some());
+    stage.assert_nothing_is_left();
 }
 
 #[tokio::test]
@@ -356,11 +385,15 @@ async fn no_agent_starts_after_a_setup_that_failed() {
 
 #[tokio::test]
 async fn no_agent_starts_that_the_settings_do_not_allow_any_more() {
-    let mut stage = Stage::new(says(OK), rounds_up).await;
+    let mut stage = Stage::with("setup = \"touch set-up\"", says(OK), rounds_up).await;
+    if !has_sandbox(&stage.site.world.git) {
+        return;
+    }
     // The user takes it back while the setup runs.
-    let place = stage.site.world.path("works/fixes");
+    let steps = stage.site.world.path("works/fixes").join(name(&fix(1)));
+    let folder = steps.join("work/shop/pay").join(PR.replace('/', "~"));
     stage.maker.rules = Rules::say(move || {
-        if place.exists() {
+        if folder.join("set-up").exists() {
             Err("Claude Code isn't allowed")
         } else {
             Ok(None)

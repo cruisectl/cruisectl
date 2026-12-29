@@ -104,6 +104,7 @@ fn every_cmd() -> Vec<Cmd> {
             AskAi,
             Improve,
             Hints,
+            ProposeSplit,
             PrepareAnswers,
             Redraw,
             Sync,
@@ -131,7 +132,7 @@ fn every_cmd() -> Vec<Cmd> {
         Show(every!(ScreenId { Work, Board, Backlog, Pipelines, Agents, Queue, Log, Report, Slides, Noticed, PutAside, Repos })),
         Sprint(every!(SprintCmd { Create, Start, Close })),
         Ready(every!(ReadyCmd { Check, Ask, Yes, No, Sprint, Stop })),
-        Report(every!(ReportCmd { Open, Save, Client, Full })),
+        Report(every!(ReportCmd { Open, Save, Client, Full, Text })),
         Slides(every!(SlidesCmd { Open, Save })),
     )
 }
