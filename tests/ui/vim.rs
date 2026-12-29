@@ -285,7 +285,7 @@ fn wq_ends_nothing_before_the_page_is_saved() {
         for command in [":wq", ":x", ":wqa", ":xa", ":Wq"] {
             let mut ui = open();
             assert_eq!(ui.command(command), [], "{command}");
-            let text = "Save it with :w first, or leave it with :q.";
+            let text = "Save with :w, then leave with :q.";
             assert_eq!(ui.bottom().trim(), text, "{command}");
             ui.size = (40, 5);
             ui.buffer();
@@ -293,6 +293,23 @@ fn wq_ends_nothing_before_the_page_is_saved() {
         }
         assert!(open().command(":q").contains(&Effect::Quit));
     }
+}
+
+/// With a name behind it, a file is wanted, and there is none.
+#[test]
+fn wq_with_a_name_closes_nothing() {
+    for command in [":wq a.md", ":x a.md", ":wqa a.md", ":xa a.md"] {
+        for open in [Ui::demo, in_a_story] {
+            let (mut ui, mut by_w) = (open(), open());
+            assert_eq!(ui.command(command), [], "{command}");
+            by_w.command(":w a.md");
+            assert!(ui.shows("There is nothing to save here."), "{}", ui.text());
+            assert_eq!(ui.text(), by_w.text(), "{command}");
+        }
+    }
+    let (mut ui, mut by_w) = (showing(facts()), showing(facts()));
+    assert_eq!(ui.command(":wq a.csv"), by_w.command(":w a.csv"));
+    assert_eq!(ui.text(), by_w.text());
 }
 
 #[test]
@@ -358,7 +375,10 @@ fn a_mistake_in_the_settings_is_named_after_the_editor() {
     let text = ui.text();
     let words = text.split_whitespace().collect::<Vec<_>>().join(" ");
     assert!(words.contains("line 5: a value is missing."), "{text}");
-    assert!(words.contains("Repair it with :settings"), "{text}");
+    assert!(
+        words.contains("Open :settings again to repair this"),
+        "{text}"
+    );
     assert!(!ui.shows("within a minute"), "{}", ui.text());
 }
 

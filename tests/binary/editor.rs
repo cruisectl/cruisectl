@@ -175,10 +175,6 @@ fn the_settings_open_in_the_editor() {
     ui.command(":settings");
     ui.wait_for(&["Ready"]);
     ui.press("nonsense = = 3\r");
-    ui.wait_for(&[
-        "There is a mistake in",
-        "line 6",
-        "Repair it with :settings",
-    ]);
+    ui.wait_for(&["There is a mistake in", "line 6", "Open :settings again"]);
     ui.quit();
 }

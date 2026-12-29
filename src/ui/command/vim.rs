@@ -88,6 +88,10 @@ pub fn read(input: &str) -> Option<VimWord> {
         "w" | "write" | "wa" | "wall" | "up" | "update" | "saveas" => {
             VimWord::Save(rest.map(|_| file_in(input)))
         }
+        // Closing is only right once the file is there, and saving it can fail.
+        "wq" | "x" | "xit" | "exi" | "exit" | "wqa" | "wqall" | "xa" | "xall" if rest.is_some() => {
+            VimWord::Save(Some(file_in(input)))
+        }
         // In Vim, `:exit` is another name for `:x`.
         "wq" | "x" | "xit" | "exi" | "exit" => VimWord::SaveAnd(Cmd::Close),
         "wqa" | "wqall" | "xa" | "xall" => VimWord::SaveAnd(Cmd::Quit),

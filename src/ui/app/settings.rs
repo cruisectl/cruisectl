@@ -56,7 +56,7 @@ impl App {
         match self.settings.check.as_ref().map(|check| check()) {
             Some(Err(why)) => {
                 let text =
-                    format!("{why} Repair it with :settings, or cruisectl won't open again.");
+                    format!("{why} Open :settings again to repair this, or cruisectl won't start.");
                 self.messages.fail(&text);
             }
             _ => self.messages.inform(ONCE_SAVED),

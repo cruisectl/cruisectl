@@ -6,7 +6,7 @@ use crate::ui::command::{Cmd, DaysCommand, PaneCmd, ReportCmd, ScreenId, SlidesC
 
 const NOTHING_TO_SAVE: &str =
     "There is nothing to save here. Drafts of stories and comments are kept.";
-const SAVE_FIRST: &str = "Save it with :w first, or leave it with :q.";
+const SAVE_FIRST: &str = "Save with :w, then leave with :q.";
 
 impl App {
     /// A single key never ends the program, it only says how.
