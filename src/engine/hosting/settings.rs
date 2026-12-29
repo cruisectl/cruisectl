@@ -58,6 +58,7 @@ fn settings_of(config: &Config) -> Settings {
         step_seconds: u64::from(own.minutes) * 60,
         seconds: u64::from(own.hours) * 60 * 60,
         micro_dollars: u64::from(own.dollars) * MICROS,
+        tokens: u64::from(own.million_tokens) * 1_000_000,
     };
     let mut of_repos: Vec<(String, LoopRules)> = Vec::new();
     for repo in &config.repos {

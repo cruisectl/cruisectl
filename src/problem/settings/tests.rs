@@ -157,6 +157,7 @@ minutes = 13
 turns = 14
 hours = 15
 dollars = 16
+million_tokens = 17
 [ai]
 programs = ["copilot", "claude:secret"]
 variables = ["SECRET"]
@@ -212,7 +213,7 @@ failed = false
             "AI for texts: copilot, claude with a model, 1 variable",
             "Stories that AI writes: drafts in 2, created at once in 1, not set in 0 of the repos",
             "Limits for agents: 11 at once, 12 waiting pull requests, 13 minutes, 14 turns, \
-             15 hours, 16 dollars",
+             15 hours, 16 dollars, 17 million tokens",
             "Mouse: no",
             "Notifications: yes",
             "Sounds: an own one for what needs the user, the usual one for what finished, none for what failed",

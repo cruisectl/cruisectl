@@ -594,6 +594,7 @@ async fn an_offer_says_who_can_work_by_itself_and_how_far() {
 [loop]
 hours = 2
 dollars = 5
+million_tokens = 6
 
 [[repos]]
 path = \"~/billing\"
@@ -614,6 +615,7 @@ agents = [\"claude: opus\", \"opencode\"]
     let limits = ByItself {
         hours: 2,
         dollars: 5,
+        million_tokens: 6,
     };
     assert_eq!(offer.by_itself, Some(limits));
     let has_tests: Vec<_> = offer.repos.iter().map(|repo| repo.has_tests).collect();

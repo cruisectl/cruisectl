@@ -224,6 +224,33 @@ fn a_work_that_used_too_much_asks_before_the_next_agent() {
     }
 }
 
+/// Without a price, the limit in dollars never holds.
+#[test]
+fn tokens_are_only_limited_as_far_as_no_price_is_known() {
+    let work = |tokens, micro_dollars, is_price_complete| {
+        let work = until(queued(), Step::Plan);
+        let step = work.step.as_ref().expect("a step").id;
+        let end = StepEnd::Done(good(&work));
+        let spent = Spent {
+            tokens,
+            micro_dollars,
+            is_price_complete,
+            ..Spent::default()
+        };
+        send(&work, &Event::Ended { step, end, spent }).work
+    };
+    let most = LoopRules::default().tokens;
+    assert_eq!(most, 30_000_000);
+    for price in [None, Some(1)] {
+        let held = work(Some(most), price, false);
+        assert_eq!(need(&held), &Need::WorkLimit(LimitKind::Tokens));
+        assert!(wish(&held, Wish::Go).work.waits_for_agent());
+        assert_eq!(work(Some(most - 1), price, false).hold, None);
+    }
+    assert_eq!(work(Some(most), Some(1), true).hold, None);
+    assert_eq!(work(None, None, false).hold, None);
+}
+
 /// Our tests have run and failed.
 fn red(work: &Work) -> Work {
     let work = until(work.clone(), Step::Test);

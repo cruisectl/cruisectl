@@ -88,6 +88,7 @@ impl Engine {
         let by_itself = ByItself {
             hours: limits.hours,
             dollars: limits.dollars,
+            million_tokens: limits.million_tokens,
         };
         let to_allow = live.questions(&config, &repos).await;
         let mut offer = self.offer_in(account, key, repos, Some(by_itself)).await?;

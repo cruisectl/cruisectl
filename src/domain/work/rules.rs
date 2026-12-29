@@ -62,6 +62,9 @@ pub struct LoopRules {
     pub seconds: u64,
     /// What a work may cost, in millionths of a dollar.
     pub micro_dollars: u64,
+    /// How many tokens may go through the models for a work, as long as a part of it has no
+    /// known price.
+    pub tokens: u64,
 }
 
 impl Default for LoopRules {
@@ -72,6 +75,7 @@ impl Default for LoopRules {
             step_seconds: 60 * 60,
             seconds: 4 * 60 * 60,
             micro_dollars: 20_000_000,
+            tokens: 30_000_000,
         }
     }
 }

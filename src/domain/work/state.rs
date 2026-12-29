@@ -381,6 +381,10 @@ impl Work {
             Some(LimitKind::Time)
         } else if is_used(price, rules.micro_dollars) {
             Some(LimitKind::Price)
+        } else if !self.spent.is_price_complete
+            && is_used(self.spent.tokens.unwrap_or(0), rules.tokens)
+        {
+            Some(LimitKind::Tokens)
         } else {
             None
         }

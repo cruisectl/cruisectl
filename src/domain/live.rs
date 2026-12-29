@@ -76,6 +76,8 @@ pub struct LocalNote {
 pub struct ByItself {
     pub hours: u32,
     pub dollars: u32,
+    /// Only counts if an agent doesn't tell its price.
+    pub million_tokens: u32,
 }
 
 /// A repo of the settings in which the agent could work.

@@ -280,6 +280,7 @@ pub enum LimitKind {
     Time,
     Turns,
     Price,
+    Tokens,
 }
 
 /// What agents have used up: of one step alone, or of a work in all.

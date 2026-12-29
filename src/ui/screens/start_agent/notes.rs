@@ -28,7 +28,11 @@ struct Noted<'a> {
 impl AgentSheet {
     /// How far it goes before it asks, such as `4 hours or $20`, and what doesn't count there.
     pub(super) fn limits(&self, limits: ByItself) -> (String, String) {
-        let ByItself { hours, dollars } = limits;
+        let ByItself {
+            hours,
+            dollars,
+            million_tokens,
+        } = limits;
         let hours = match hours {
             1 => "1 hour".into(),
             hours => format!("{hours} hours"),
@@ -49,16 +53,24 @@ impl AgentSheet {
                 [one] => format!("{one} doesn't say what it costs"),
                 more => format!("{} don't say what they cost", more.join(" and ")),
             };
-            return (hours, format!("{who}, so there is no limit in dollars."));
+            return (
+                format!("{hours} or {million_tokens} million tokens"),
+                format!("{who}, so there is no limit in dollars."),
+            );
         }
         let untold = untold
             .into_iter()
-            .map(|name| format!("{name} doesn't say what it costs, so that doesn't count."));
+            .map(|name| format!("{name} doesn't say what it costs, so tokens count too."));
         let some = named(Price::TellsSome)
             .into_iter()
-            .map(|name| format!("What {name} costs only counts if it knows the price."));
+            .map(|name| format!("{name} only knows some prices. Without one, tokens count too."));
         let uncounted: Vec<String> = untold.chain(some).collect();
-        (format!("{hours} or ${dollars}"), uncounted.join(" "))
+        let all = if uncounted.is_empty() {
+            format!("{hours} or ${dollars}")
+        } else {
+            format!("{hours}, ${dollars} or {million_tokens} million tokens")
+        };
+        (all, uncounted.join(" "))
     }
 
     /// What the user has to get first, and what won't be possible later.

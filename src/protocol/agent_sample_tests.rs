@@ -115,6 +115,7 @@ fn offer() -> AgentOffer {
         by_itself: Some(ByItself {
             hours: 4,
             dollars: 20,
+            million_tokens: 30,
         }),
         local: vec![LocalNote {
             agent: "opencode".into(),

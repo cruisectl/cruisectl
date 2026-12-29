@@ -451,6 +451,7 @@ pub(super) fn limit(kind: LimitKind) -> &'static str {
         LimitKind::Time => "time",
         LimitKind::Turns => "turn",
         LimitKind::Price => "price",
+        LimitKind::Tokens => "token",
     }
 }
 
