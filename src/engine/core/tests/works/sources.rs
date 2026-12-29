@@ -150,9 +150,15 @@ async fn an_issue_needs_the_settings_for_issues_again() {
 
     let story = now(&two.t.engine).story(&ours).await;
 
-    let text = "shop/web#12 is on GitHub, but your stories come from Jira now. Choose GitHub again \
-        with \"cruisectl setup\", then go on";
+    let text = "Put [issues] in place of [jira] in your settings, then go on. shop/web#12 is on \
+        GitHub";
     assert_eq!(story, failure(text, false));
+    let question = Need::StepFailed {
+        step: Step::Build,
+        why: text.into(),
+    };
+    let question = question.to_string();
+    assert!(question.contains(text), "cut off: {question}");
 }
 
 /// Another site can have a story with the same key.

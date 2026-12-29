@@ -251,13 +251,17 @@ fn elsewhere(saved: &SavedWork, now: &JiraAccount) -> String {
     let key = &saved.work.story;
     let (of, of_now) = (key.service(), StoryService::of(Some(now)));
     match &saved.beside.account {
-        // The settings decide that, and no login.
-        Some(_) if of != of_now => format!(
-            "{key} is on {of}, but your stories come from {} now. Choose {of} again with \
-             \"cruisectl setup\", then go on",
-            of_now.name(),
-            of = of.name()
-        ),
+        // The settings decide that, and no login. What to do comes first, since a question shows
+        // only the beginning of a long reason.
+        Some(_) if of != of_now => {
+            let (wanted, other, place) = match of {
+                StoryService::GitHub => ("[issues]", "[jira]", "on GitHub"),
+                StoryService::Jira => ("[jira]", "[issues]", "in Jira"),
+            };
+            format!(
+                "Put {wanted} in place of {other} in your settings, then go on. {key} is {place}"
+            )
+        }
         Some(account) => format!(
             "{key} is a story on {site}, but you are logged in to {}. Log in to {site} again, \
              then go on",
