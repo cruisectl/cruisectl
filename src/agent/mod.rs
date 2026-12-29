@@ -62,6 +62,7 @@ pub(crate) use opencode::opencode_answer;
 pub use opencode::{local_model, quiet_here};
 pub use passed::{Ran, is_unittest_sum, names_of_passed, tests_in};
 pub use program::Sign;
+pub(crate) use results::OR_DROP_IT;
 pub use run::Runner;
 pub use runner::{AgentPlace, News, StepRunner, Tell};
 pub use start::Logins;

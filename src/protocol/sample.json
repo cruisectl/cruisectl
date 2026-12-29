@@ -1564,6 +1564,26 @@
             }
           }
         }
+      },
+      {
+        "Look": {
+          "ask": 1,
+          "at": {
+            "FolderChanges": {
+              "Work": "00000000-0000-0000-0000-000000000001"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "ask": 1,
+          "at": {
+            "FolderChanges": {
+              "Session": "00000000-0000-0000-0000-000000000002"
+            }
+          }
+        }
       }
     ],
     [
@@ -11549,6 +11569,53 @@
             "trouble": null,
             "wait": null,
             "wrong_words": []
+          },
+          {
+            "account": null,
+            "agent": null,
+            "branch": "feat/pay-1",
+            "conflict": [],
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": {
+                "Off": "No reviews are left."
+              }
+            },
+            "has_begun": true,
+            "hold": {
+              "Needs": {
+                "ChecksNotSettled": {
+                  "step": "Agree",
+                  "why": "it isn't installed"
+                }
+              }
+            },
+            "id": "00000000-0000-0000-0000-000000000031",
+            "last_run": null,
+            "left": null,
+            "me": null,
+            "phase": "Checking",
+            "place": null,
+            "pr": null,
+            "puts_back": false,
+            "repo": "shop/pay",
+            "round": 2,
+            "running": null,
+            "since": "1970-01-01T00:00:01Z",
+            "spent": {
+              "is_price_complete": true,
+              "micro_dollars": null,
+              "seconds": 0,
+              "tokens": null,
+              "turns": null
+            },
+            "step": null,
+            "story": "PAY-1",
+            "trouble": null,
+            "wait": null,
+            "wrong_words": []
           }
         ]
       }
@@ -18856,6 +18923,176 @@
           "answer": {
             "Ok": {
               "HalfMerge": null
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "FolderChanges": null
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "FolderChanges": {
+                "branch": "feat/card",
+                "changes": {
+                  "files": [
+                    {
+                      "added": 1,
+                      "body": {
+                        "Rows": [
+                          {
+                            "header": "@@ -2,3 +3,3 @@",
+                            "lines": [
+                              {
+                                "kind": "Same",
+                                "new": 3,
+                                "old": 2,
+                                "text": "let card = 1;"
+                              },
+                              {
+                                "kind": "Added",
+                                "named": "let card<U+200B> = 1;",
+                                "new": 3,
+                                "old": 2,
+                                "text": "let card = 1;"
+                              },
+                              {
+                                "kind": "Removed",
+                                "new": 3,
+                                "old": 2,
+                                "text": "let card = 1;"
+                              },
+                              {
+                                "kind": "NoNewline",
+                                "new": 3,
+                                "old": 2,
+                                "text": "let card = 1;"
+                              },
+                              {
+                                "kind": "Cut",
+                                "new": 3,
+                                "old": 2,
+                                "text": "let card = 1;"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      "has_odd_old_path": false,
+                      "has_odd_path": false,
+                      "kind": "Modified",
+                      "old_path": "src/form.rs",
+                      "path": "src/card.rs",
+                      "removed": 1
+                    },
+                    {
+                      "added": 1,
+                      "body": "OnlyRenamed",
+                      "has_odd_old_path": false,
+                      "has_odd_path": false,
+                      "kind": "Renamed",
+                      "old_path": "src/form.rs",
+                      "path": "src/card.rs",
+                      "removed": 1
+                    },
+                    {
+                      "added": 1,
+                      "body": "TooLarge",
+                      "has_odd_old_path": false,
+                      "has_odd_path": false,
+                      "kind": "Added",
+                      "old_path": "src/form.rs",
+                      "path": "src/card.rs",
+                      "removed": 1
+                    },
+                    {
+                      "added": 1,
+                      "body": "Binary",
+                      "has_odd_old_path": false,
+                      "has_odd_path": false,
+                      "kind": "Removed",
+                      "old_path": "src/form.rs",
+                      "path": "src/card.rs",
+                      "removed": 1
+                    },
+                    {
+                      "added": 1,
+                      "body": "NoPatch",
+                      "has_odd_old_path": false,
+                      "has_odd_path": false,
+                      "kind": "Copied",
+                      "old_path": "src/form.rs",
+                      "path": "src/card.rs",
+                      "removed": 1
+                    },
+                    {
+                      "added": 1,
+                      "body": "Unreadable",
+                      "has_odd_old_path": false,
+                      "has_odd_path": false,
+                      "kind": "Other",
+                      "old_path": "src/form.rs",
+                      "path": "src/card.rs",
+                      "removed": 1
+                    }
+                  ],
+                  "head": "a1b2c3",
+                  "is_cut": true
+                },
+                "from": "a1b2c3",
+                "left_out": {
+                  "first": [
+                    {
+                      "path": ".env",
+                      "why": "LooksPrivate"
+                    },
+                    {
+                      "path": null,
+                      "why": "AgentLogin"
+                    },
+                    {
+                      "path": "local.toml",
+                      "why": "Hidden"
+                    },
+                    {
+                      "path": "a.lock",
+                      "why": "NotForGit"
+                    },
+                    {
+                      "path": "vendor/card",
+                      "why": "OtherRepo"
+                    },
+                    {
+                      "path": "vendor/tax",
+                      "why": "Submodule"
+                    }
+                  ],
+                  "total": 6
+                },
+                "repo": "shop/pay"
+              }
             }
           },
           "ask": 1,
