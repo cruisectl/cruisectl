@@ -60,6 +60,27 @@ pub(super) async fn folder(folders: &GitFolders, fix: &WorkPlace) -> PathBuf {
     path.expect("a folder")
 }
 
+/// The user has set it for this branch, and sees no other place where it could be wrong.
+#[tokio::test]
+async fn a_fix_names_whom_the_work_folder_of_the_branch_names() {
+    let (site, head) = site().await;
+    let folders = site.folders.linked.newest(&place().repo).await.expect("ok");
+    let of_story = folders.adopt(PR).await.expect("adopt").folder;
+    let address = ["config", "user.email", "robin@story.example"];
+    site.world.git_in(of_story.path(), &address);
+
+    let fix = fix(1);
+    site.folders.begin_fix(&fix, &head).await.expect("begin");
+    write(&site.folders, &fix, "round_up();\n").await;
+    let commit = commit(&site.folders, &fix, &head).await.expect("commit");
+
+    let commit = commit.expect("a change").0;
+    let folder = folder(&site.folders, &fix).await;
+    let words = ["show", "-s", "--format=%ae %ce", &commit];
+    let expected = "robin@story.example robin@story.example";
+    assert_eq!(site.world.git_in(folder, &words), expected);
+}
+
 /// What an agent would do.
 async fn write(folders: &GitFolders, fix: &WorkPlace, text: &str) {
     let file = folder(folders, fix).await.join("round.rs");

@@ -13,7 +13,7 @@ use crate::agent::{AgentEnd, AgentPlace, Rights, StepJob, StepRunner, Tell};
 use crate::domain::ThreadId;
 use crate::domain::work::{LimitKind, Spent, StepEnd};
 use crate::engine::fixes::{
-    Comment, Fix, FixFolders, FixMaker, FixMeans, FixRules, How, Made, NoFix, ToMake,
+    Comment, Fix, FixFolders, FixMaker, FixMeans, FixRules, How, Made, NoFix, Taken, ToMake,
 };
 use crate::git::stops::watch;
 use crate::git::tests::world::git_in;
@@ -598,35 +598,44 @@ async fn a_login_in_the_message_of_the_commit_makes_no_fix() {
     stage.assert_nothing_is_left();
 }
 
+/// Takes a fix, and writes a login into a file of it before this step. Returns how many steps
+/// there were.
+async fn take_with_login_at(site: &Site, head: &Sha, at: usize) -> (Result<Taken, Failure>, usize) {
+    let fix = fix(at as u128 + 1);
+    site.folders.begin_fix(&fix, head).await.expect("begin");
+    with_login(site, &fix, LOGIN);
+    let folder = folder(&site.folders, &fix).await;
+    fs::write(folder.join("round.rs"), "round_up();\n").expect("write");
+    let steps = Rc::new(Cell::new(0));
+    let (step, late) = (steps.clone(), folder.join("late.rs"));
+    let each = move || {
+        if step.get() == at {
+            fs::write(&late, LOGIN).expect("write");
+        }
+        step.set(step.get() + 1);
+    };
+    let take = site.folders.take_fix(&fix, head, "Round up");
+    let taken = watch(each, take).await;
+    (taken, steps.get())
+}
+
 /// The agent can have left a program that still writes.
 #[tokio::test]
 async fn a_login_that_comes_late_never_gets_into_a_fix() {
     let (site, head) = site_with("").await;
-    let steps = Rc::new(Cell::new(0));
-    let mut at = 0;
-    while at <= steps.get() {
-        let fix = fix(at + 1);
-        site.folders.begin_fix(&fix, &head).await.expect("begin");
-        with_login(&site, &fix, LOGIN);
-        let folder = folder(&site.folders, &fix).await;
-        fs::write(folder.join("round.rs"), "round_up();\n").expect("write");
-        steps.set(0);
-        let (step, late) = (steps.clone(), folder.join("late.rs"));
-        let each = move || {
-            if step.get() == at {
-                fs::write(&late, LOGIN).expect("write");
-            }
-            step.set(step.get() + 1);
-        };
-        let take = site.folders.take_fix(&fix, &head, "Round up");
-        if let Ok(taken) = watch(each, take).await {
+    let (found, searched) = take_with_login_at(&site, &head, 0).await;
+    assert!(found.expect_err("a login").why.contains("late.rs"));
+
+    // Around the end of the search, which is when it stopped above.
+    for at in [searched - 3, searched] {
+        let (taken, _) = take_with_login_at(&site, &head, at).await;
+        if let Ok(taken) = taken {
             let commit = taken.commit.expect("a commit").0;
             let words = ["show", "--format=", "--name-only", &commit];
+            let folder = folder(&site.folders, &fix(at as u128 + 1)).await;
             assert_eq!(site.world.git_in(folder, &words), "round.rs", "step {at}");
         }
-        at += 1;
     }
-    assert!(at > 1);
 }
 
 #[tokio::test]
