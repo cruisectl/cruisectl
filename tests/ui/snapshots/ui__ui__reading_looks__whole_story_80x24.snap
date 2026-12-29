@@ -2,11 +2,9 @@
 source: tests/ui/reading_looks.rs
 expression: ui.text()
 ---
-[My work 6] Board                                 DEMO   Sprint 42, 4 days left
+ My work / PAY-142  Retry failed webhooks  In Progress   DEMO   5 more need you
+ 1 Overview  [2 Story]  3 Agent   4 Changes   5 Review   6 Checks
 ────────────────────────────────────────────────────────────────────────────────
- PAY-142  Retry failed webhooks                                     In Progress
- 1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
-
 ❯Description
  As a payment operator I want failed webhooks retried so that customers don't
  miss events.
@@ -23,6 +21,8 @@ expression: ui.text()
  Delays
 
  Try    │ Wait before it      │ What the customer sees
-                                                                     1-16 of 65
+ ───────┼─────────────────────┼──────────────────────────────────────────────
+ 1      │ none                │ nothing
+                                                                     1-18 of 65
 
  p Send to the team   Esc Back   e Edit   c Comment   Space Menu   ? Keys

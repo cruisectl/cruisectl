@@ -2,11 +2,9 @@
 source: tests/ui/work_take_over.rs
 expression: ui.text()
 ---
-[My work 6] Board                                                                                                                        Sprint 42, 4 days left
+ My work / PAY-155  Cache customer lookup                                                                                               To Do   5 more need you
+ 1 Overview   2 Story  [3 Agent]  4 Changes   5 Review   6 Checks
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- PAY-155  Cache customer lookup                                                                                                                           To Do
- 1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
-
 ❯claude   ! with you   9m   shop/billing-api
 
  You have taken over. Hand it back when you are done.
@@ -33,6 +31,8 @@ expression: ui.text()
  Plan  47m ago
  │ 1. Add the amount.
  │ 2. Test it.
+
+
 
 
 

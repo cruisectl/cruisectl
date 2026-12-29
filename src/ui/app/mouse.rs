@@ -169,7 +169,8 @@ impl App {
         }
         if self.is_repeated(&hit.target, now) {
             // Nobody misses a second step back, or news that they haven't read yet.
-            if !matches!(hit.target, Target::Cmd(Cmd::Back) | Target::News(_)) {
+            let is_back = cmd_of(&hit.target) == Some(Cmd::Back);
+            if !is_back && !matches!(hit.target, Target::News(_)) {
                 self.messages.inform(TOO_SOON);
             }
             return Vec::new();
@@ -198,6 +199,7 @@ impl App {
             Target::Change(cmd, plan) if self.plan(*cmd).as_ref() == Some(&**plan) => *cmd,
             // The way back has several steps, and a double click is one.
             Target::Cmd(cmd) if !cmd.only_looks() || *cmd == Cmd::Back => *cmd,
+            Target::BackTo(_) => Cmd::Back,
             Target::Undo(_) => Cmd::Undo,
             // The next message lies where the first one was.
             Target::News(_) => Cmd::OpenNews,
@@ -401,6 +403,10 @@ impl App {
             Target::Way(cmd, name, plan) => self.go_way(cmd, &name, &plan),
             Target::Item(item) => {
                 self.open_made(&item);
+                Vec::new()
+            }
+            Target::BackTo(story) => {
+                self.go_back_to(story.as_ref());
                 Vec::new()
             }
             Target::News(about) => {
