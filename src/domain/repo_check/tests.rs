@@ -798,3 +798,46 @@ fn texts_from_outside_stay_short_and_in_quotes() {
     let unknown = NotRead("Nobody knows why.".into());
     assert_eq!(state(&facts, RepoNeed::Setup), unknown);
 }
+
+#[test]
+fn the_story_names_the_repo_and_the_criteria() {
+    let story = GuideStory::of("shop/\u{1b}web");
+    assert_eq!(story.title, "Write a short guide for agents in shop/web");
+    assert!(names_repo(&story.title, "Shop/Web"));
+    let (_, criteria) = story
+        .text
+        .split_once("## Acceptance criteria")
+        .expect("criteria");
+    for word in [
+        "fewer than 60 lines",
+        "Each command in it was run.",
+        "No rule is made up",
+        "`GEMINI.md` of the repo already says is kept",
+    ] {
+        assert!(criteria.contains(word), "{word} in {criteria}");
+    }
+    assert!(story.text.contains("`shop/web` has none"), "{}", story.text);
+}
+
+#[test]
+fn a_title_names_a_repo_only_with_its_full_name() {
+    for title in [
+        "Fix shop/web",
+        "(shop/web) is slow",
+        "shop/web: slow",
+        "Look at SHOP/web.",
+    ] {
+        assert!(names_repo(title, "shop/web"), "{title}");
+    }
+    for title in [
+        "Fix shop/web-api",
+        "Fix my-shop/web",
+        "Fix web",
+        "",
+        "Fix shop/web/src",
+        "Fix shop/web-",
+    ] {
+        assert!(!names_repo(title, "shop/web"), "{title}");
+    }
+    assert!(names_repo("Fix shop/.github", "shop/.github"));
+}

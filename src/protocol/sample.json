@@ -172,6 +172,21 @@
           },
           "ask": 1,
           "request": {
+            "ForGuide": {
+              "repo": "shop/web"
+            }
+          }
+        }
+      },
+      {
+        "NewStory": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "ask": 1,
+          "request": {
             "Kind": {
               "id": "00000000-0000-0000-0000-000000000001",
               "input": {

@@ -8,6 +8,7 @@ use crate::agent::{check_model, check_program};
 use crate::ai::Program;
 use crate::clean::clean;
 use crate::config::{Config, RepoConfig};
+use crate::domain::repo_check::names_repo;
 use crate::domain::{
     AgentKind, AgentOffer, AgentRepo, Alone, ByItself, JiraAccount, Preparing, Story, StoryDetails,
     StoryKey,
@@ -192,8 +193,8 @@ fn offer_of(
     })
 }
 
-/// Each repo once with its name, those for the project of the story first. The folder for the
-/// story can be missing.
+/// Each repo once with its name: first one that the title of the story names, then those for its
+/// project. The folder for the story can be missing.
 fn repos<'a>(config: &'a Config, story: &Story) -> Vec<(&'a str, Option<&'a RepoConfig>)> {
     let names = config
         .repos
@@ -207,7 +208,8 @@ fn repos<'a>(config: &'a Config, story: &Story) -> Vec<(&'a str, Option<&'a Repo
     }
     found.sort_by_key(|name| {
         let is_first = repos_of(config, name).any(|repo| is_for(&repo.jira_projects, &story.key));
-        !is_first && missing_for(config, name, &story.key).is_none()
+        let is_other = !is_first && missing_for(config, name, &story.key).is_none();
+        (!names_repo(&story.title, name), is_other)
     });
     let found = found.into_iter();
     found

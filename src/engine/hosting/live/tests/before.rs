@@ -1,5 +1,6 @@
 //! What the user sees before an agent starts, and when none starts.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use tokio::time::timeout;
@@ -10,11 +11,12 @@ use crate::ai::Program;
 use crate::ai::local::{LocalError, LocalModel, Warning};
 use crate::config::Config;
 use crate::domain::fixtures::{key, story};
+use crate::domain::repo_check::GuideStory;
 use crate::domain::samples::account_on_github;
 use crate::domain::work::{HandOver, WorkRequest};
 use crate::domain::{
-    AgentAnswer, AgentNote, AgentRepo, AgentRequest, AgentStart, Alone, BoardId, ByItself,
-    JiraAccount, LocalNote, Price, Reviewer,
+    AgentAnswer, AgentNote, AgentOffer, AgentRepo, AgentRequest, AgentStart, Alone, BoardId,
+    ByItself, JiraAccount, LocalNote, Price, Reviewer,
 };
 use crate::engine::hosting::folders::NotOpen;
 use crate::ports::AccountNow;
@@ -83,6 +85,35 @@ agents = [\"claude\", \"opencode\"]
 }
 
 /// The repo of the story as the form gets it, with these settings for it.
+/// Such as the story for the guide of a repo. The user still sees the name on the form.
+#[tokio::test]
+async fn the_offer_comes_with_the_right_repo() {
+    let stage = Stage::new().await;
+    *stage.settings.lock().expect("no panic") = "
+[[repos]]
+path = \"~/billing\"
+github = \"shop/billing-api\"
+jira_projects = [\"PAY\"]
+agents = [\"claude\"]
+
+[[repos]]
+path = \"~/api\"
+github = \"shop/api\"
+agents = [\"claude\"]
+"
+    .into();
+    let first = |offer: &AgentOffer| offer.repos[0].name.clone();
+    assert_eq!(first(&stage.look().await), "shop/billing-api");
+
+    stage.engine.updates().send_modify(|snapshot| {
+        let mut stories = Arc::make_mut(snapshot).stories.iter_mut();
+        let story = stories.find(|story| story.key == key(STORY));
+        story.expect("the story").title = GuideStory::of("shop/api").title;
+    });
+
+    assert_eq!(first(&stage.look().await), "shop/api");
+}
+
 async fn offered(settings: &str) -> AgentRepo {
     let stage = Stage::new().await;
     *stage.settings.lock().expect("no panic") =

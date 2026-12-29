@@ -10,6 +10,7 @@ mod claim;
 mod desk;
 mod finish;
 mod found;
+mod guide;
 mod keep;
 mod known;
 mod noticed;
@@ -135,6 +136,7 @@ impl Engine {
             StoryRequest::FromNoticed { noticed } => {
                 self.start_from_noticed(&account, &noticed).await
             }
+            StoryRequest::ForGuide { repo } => self.start_for_guide(&account, &repo).await,
             StoryRequest::Kind {
                 id,
                 typing,
