@@ -10,7 +10,7 @@ use crate::domain::Reviewer;
 /// error is for the user.
 ///
 /// Another one than the writer comes first, since an AI easily overlooks its own mistakes.
-pub(super) fn reviewer_of(
+pub(crate) fn reviewer_of(
     config: &Config,
     repo: &RepoConfig,
     writer: &str,

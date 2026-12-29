@@ -297,8 +297,7 @@ fn new_reviewer(repo: &RepoToAllow, name: &str) -> Option<String> {
     };
     // This one reviews on GitHub, beside the others.
     let is_on_github = |program: &Program| *program == Program::Copilot;
-    let reviewer = repo.reviewer.as_deref();
-    if reviewer.is_some_and(|reviewer| reviewer != Program::Copilot.command()) {
+    if repo.reviewer.is_some() {
         return None;
     }
     let all = Program::ALL
@@ -319,9 +318,14 @@ fn new_reviewer(repo: &RepoToAllow, name: &str) -> Option<String> {
     let before = before.unwrap_or(&first).command();
     let names: Vec<_> = writers.iter().map(|writer| writer.name()).collect();
     let build = if names.len() == 1 { "builds" } else { "build" };
+    // Two agents review each other's work, and no single name keeps that.
+    let advice = if there.len() == 1 {
+        "To keep the reviewer, add this to the repo in your settings:"
+    } else {
+        "To choose the reviewer yourself, name it for the repo in your settings, such as"
+    };
     Some(format!(
-        "In {}, {name} would then also review what {} {build}. To keep the reviewer, add this to \
-         the repo in your settings: reviewer = \"{before}\"",
+        "In {}, {name} would then also review what {} {build}. {advice} reviewer = \"{before}\"",
         repo.github,
         names.join(" and ")
     ))

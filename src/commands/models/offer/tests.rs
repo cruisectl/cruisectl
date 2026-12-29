@@ -7,8 +7,8 @@ use super::super::super::tests::{Outcome, World};
 use super::super::go_on;
 use super::*;
 use crate::ai::ModelPlace;
-use crate::config::Config;
-use crate::engine::model_of;
+use crate::config::{Config, RepoConfig};
+use crate::engine::{model_of, reviewer_of};
 use crate::http::fake::{Fake, Reply, Seen, Service};
 use crate::http::web::Web;
 
@@ -404,32 +404,80 @@ fn a_repo_that_allows_the_model_without_its_name_says_what_is_missing() {
 
 #[test]
 fn a_model_that_would_become_the_reviewer_says_so() {
-    let about = |agents: &str, more: &str| {
-        let settings = with_agents(REPO, agents) + more;
-        yes_for(&settings).outcome.output
-    };
-    let says = |who: &str, keep: &str| {
-        format!(
-            "In shop/web, quite-big:20b would then also review what {who} builds. To keep the \
-             reviewer, add this to the repo in your settings: reviewer = \"{keep}\"\n"
-        )
-    };
+    let about = |agents: &str| yes_for(&with_agents(REPO, agents)).outcome.output;
 
-    let alone = about("\"claude\"", "");
-    assert!(alone.contains(&says("Claude Code", "claude")), "{alone}");
-    let two = about("\"claude\", \"codex\"", "");
-    assert!(two.contains(&says("Claude Code", "codex")), "{two}");
-    let without_claude = about("\"codex\", \"gemini\"", "");
-    let expected = says("Codex and Gemini CLI", "gemini").replace("builds", "build");
-    assert!(without_claude.contains(&expected), "{without_claude}");
+    let alone = about("\"claude\"");
+    let expected = "In shop/web, quite-big:20b would then also review what Claude Code builds. \
+                    To keep the reviewer, add this to the repo in your settings: \
+                    reviewer = \"claude\"\n";
+    assert!(alone.contains(expected), "{alone}");
 
-    // Copilot reviews on GitHub, beside this one.
-    let copilot = about("\"claude\"", "reviewer = \"copilot\"\n");
-    assert!(copilot.contains("would then also review"), "{copilot}");
-    for (agents, more) in [("\"claude\"", "reviewer = \"claude\"\n"), ("", "")] {
-        let output = about(agents, more);
-        assert!(!output.contains("review"), "{output}");
+    // No single reviewer keeps what two agents do for each other.
+    let two = about("\"claude\", \"codex\"");
+    let expected = "In shop/web, quite-big:20b would then also review what Claude Code builds. \
+                    To choose the reviewer yourself, name it for the repo in your settings, such \
+                    as reviewer = \"codex\"\n";
+    assert!(two.contains(expected), "{two}");
+    let without_claude = about("\"codex\", \"gemini\"");
+    let expected = "would then also review what Codex and Gemini CLI build. To choose the";
+    assert!(without_claude.contains(expected), "{without_claude}");
+}
+
+/// Compared with the reviewer that the engine takes before and after the yes.
+#[test]
+fn only_a_reviewer_that_changes_is_mentioned() {
+    let web = |agents: &str, more: &str| with_agents(REPO, agents) + more;
+    let twice = |first: String, second: &str| {
+        let second = second.replace("~/web", "~/pay");
+        format!("{first}\n{second}")
+    };
+    let copilot = "reviewer = \"copilot\"\n";
+    let claude = "reviewer = \"claude\"\n";
+    let both = "\"claude\", \"codex\"";
+    let cases = [
+        (web("", ""), vec![]),
+        (web("\"claude\"", ""), vec!["Claude Code"]),
+        (web("\"claude\"", claude), vec![]),
+        // Copilot reviews on GitHub, beside the others.
+        (web("\"claude\"", copilot), vec!["Claude Code"]),
+        (web("\"claude\", \"copilot\"", ""), vec!["Claude Code"]),
+        (
+            twice(web("\"claude\"", copilot), &web("\"claude\"", claude)),
+            vec![],
+        ),
+        // An agent works on a repo only if all its folders allow it.
+        (twice(web(both, ""), &web("\"codex\"", "")), vec!["Codex"]),
+    ];
+    for (settings, expected) in cases {
+        let done = yes_for(&settings);
+
+        let changed: Vec<_> = Program::ALL
+            .into_iter()
+            .filter(|writer| {
+                let before = reviewer_in(&settings, *writer);
+                before.is_some() && before != reviewer_in(&done.settings, *writer)
+            })
+            .map(Program::name)
+            .collect();
+        assert_eq!(changed, expected, "{settings}");
+        let output = &done.outcome.output;
+        let said = output.split_once("would then also review what ");
+        let said = said.and_then(|(_, rest)| rest.split_once(" build"));
+        let said: Vec<_> = said.map_or(vec![], |(who, _)| who.split(" and ").collect());
+        assert_eq!(said, expected, "{settings}{output}");
     }
+}
+
+/// Who would review what this program built in the first repo, if it may work there.
+fn reviewer_in(settings: &str, writer: Program) -> Option<String> {
+    let world = world(settings);
+    let config = Config::parse(settings, Some(world.temp.path())).expect("settings");
+    let writer = writer.command();
+    let is_allowed = |repo: &RepoConfig| repo.agents.iter().any(|agent| agent.name == writer);
+    if !config.repos.iter().all(is_allowed) {
+        return None;
+    }
+    Some(reviewer_of(&config, &config.repos[0], writer).expect("a reviewer"))
 }
 
 /// So that nobody waits for a download in vain.
