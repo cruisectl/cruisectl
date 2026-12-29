@@ -57,7 +57,7 @@ New behavior needs a test. Write it first, see it fail, and then change the code
 | `src` | `cargo test --lib -p cruisectl <name>` |
 | `tests/ui`, as most tests of the screens | `cargo test --test ui -p cruisectl <name>` |
 
-If it says `0 passed`, no test in that place has this name. Both are large builds. On four cores, the first command takes about seven minutes and 11 GB of memory, the second about four minutes and 7 GB. If your computer has less memory, let GitHub run the tests.
+If it says `0 passed`, no test in that place has this name. Both are large builds. The first time, the first command can take 18 GB of memory, and the second 7 GB. On four cores, that takes about seven and four minutes. Without debug information, the first one needs about 12 GB: add `--config profile.dev.package.cruisectl.debug=0` behind `cargo test`. If your computer has less memory, let GitHub run the tests.
 
 To send your change, [fork](https://github.com/cruisectl/cruisectl/fork) the repository, push a branch to your fork and open a draft PR from there. GitHub then runs all tests. For your first PR, one of us may have to allow that first.
 

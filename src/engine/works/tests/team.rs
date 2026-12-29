@@ -443,6 +443,7 @@ impl StepRunner for Crew {
         };
         let is_lost = turn.is_lost;
         AgentEnd {
+            out_of_memory: truth.plan.agents_out_of_memory,
             answer: turn.answer,
             spent,
             price_of,
