@@ -20523,7 +20523,8 @@
             "Offer": {
               "by_itself": {
                 "dollars": 20,
-                "hours": 4
+                "hours": 4,
+                "million_tokens": 30
               },
               "instructions": "Build it.",
               "local": [
@@ -20712,7 +20713,8 @@
             "Changed": {
               "by_itself": {
                 "dollars": 20,
-                "hours": 4
+                "hours": 4,
+                "million_tokens": 30
               },
               "instructions": "Build it.",
               "local": [
