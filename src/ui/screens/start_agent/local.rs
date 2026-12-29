@@ -29,8 +29,8 @@ impl AgentSheet {
     }
 
     /// A model on this computer is only good news if nobody else gets the code afterwards.
-    pub(super) fn about_code(&self) -> Vec<String> {
-        let who = match self.seen() {
+    pub(super) fn who_gets_code(&self) -> Option<String> {
+        match self.seen() {
             Seen::Unknown(others) if others.is_empty() => None,
             Seen::Unknown(others) => Some(format!(
                 "For the review, your code goes to {}.",
@@ -43,11 +43,16 @@ impl AgentSheet {
                 others.join(" and to ")
             )),
             Seen::Services(all) => Some(format!("{A_SERVICE} {}.", all.join(" and to "))),
-        };
+        }
+    }
+
+    /// The warnings about models on this computer, with advice.
+    pub(super) fn about_models(&self) -> Vec<String> {
         if self.is_asked() {
-            // A small window has no room for both. The user has read the warnings before they
-            // started this agent, and the question goes away when they choose another one.
-            return who.into_iter().collect();
+            // A small window has no room for them beside the question. The user has read them
+            // before they started this agent, and the question goes away when they choose another
+            // one.
+            return Vec::new();
         }
         // One without advice can end with a command, so nothing may follow it in its row.
         let mut alone: Vec<&str> = Vec::new();
@@ -65,8 +70,7 @@ impl AgentSheet {
         }
         let weak = [weak, advice].concat().join(" ");
         let warnings = alone.into_iter().chain([&*weak]).map(clean);
-        let warnings = warnings.filter(|text| !text.is_empty());
-        who.into_iter().chain(warnings).collect()
+        warnings.filter(|text| !text.is_empty()).collect()
     }
 
     fn seen(&self) -> Seen {
