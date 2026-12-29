@@ -251,7 +251,6 @@ async fn a_login_does_not_reach_the_work_folder() {
     assert!(config.contains("url = \"https://remote\""), "{config}");
 }
 
-/// Nobody goes on with it, so nothing of it may stay.
 /// Somebody can push, and another step fetch it, between a look at the branch and this.
 #[tokio::test]
 async fn a_folder_begins_at_the_commit_that_was_asked_for() {
@@ -272,6 +271,7 @@ async fn a_folder_begins_at_the_commit_that_was_asked_for() {
     assert_eq!(world.commit_of(again.folder.path(), "HEAD"), asked);
 }
 
+/// Nobody goes on with it, so nothing of it may stay.
 #[tokio::test]
 async fn a_work_folder_apart_leaves_no_trace_in_the_others() {
     let world = World::new().await;
