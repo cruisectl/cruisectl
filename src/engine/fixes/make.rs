@@ -91,7 +91,7 @@ pub enum How {
     Fix(Box<Fix>),
     /// The agent says why there is none, for the user.
     Cannot(String),
-    /// No file is different from the pull request, or from what the setup has made of it.
+    /// No file is different from the pull request.
     Unchanged,
     None(NoFix),
 }
@@ -359,8 +359,7 @@ async fn order_for(
     order.map_err(NoFix::Thread)
 }
 
-/// `None` if these are the files of the pull request, such as after the agent has only deleted
-/// what the setup had made.
+/// `None` if nothing is new.
 async fn commit(
     folders: &dyn FolderHands,
     wanted: &ToMake<'_>,

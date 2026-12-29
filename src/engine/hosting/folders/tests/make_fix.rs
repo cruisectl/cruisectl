@@ -326,19 +326,25 @@ async fn a_stop_leaves_nothing() {
     stage.assert_nothing_is_left();
 }
 
+/// It has a commit, but nothing in it for the user.
 #[tokio::test]
-async fn an_agent_that_only_deletes_what_the_setup_made_has_no_fix() {
-    let more = "setup = \"touch made-by-setup\"";
-    let stage = Stage::with(more, says(OK), |place: &AgentPlace| {
-        fs::remove_file(place.folder.join("made-by-setup")).expect("the setup made it");
+async fn an_agent_that_took_its_change_back_made_no_fix() {
+    let mut stage = Stage::new(says(OK), rounds_up).await;
+    let root = stage.site.world.root.clone();
+    stage.maker.runner = Arc::new(Fake {
+        act: Box::new(move |place| {
+            let git = |words: &[&str]| git_in(&root, &place.folder, words);
+            rounds_up(place);
+            git(&["commit", "--quiet", "-a", "-m", "Mine"]);
+            git(&["revert", "--no-edit", "HEAD"]);
+        }),
+        end: says(OK),
+        jobs: Mutex::default(),
     });
-    let stage = stage.await;
-    if !has_sandbox(&stage.site.world.git) {
-        return;
-    }
+
     let made = stage.make().await;
+
     assert_eq!(made.how, How::Unchanged);
-    assert!(made.ran.is_some());
     stage.assert_nothing_is_left();
 }
 
@@ -389,6 +395,8 @@ async fn no_agent_starts_that_the_settings_do_not_allow_any_more() {
     if !has_sandbox(&stage.site.world.git) {
         return;
     }
+    stage.site.main_moves(".gitignore", "set-up\n");
+    stage.head = pr_moves_with(&stage.site, ".gitignore", "set-up\n");
     // The user takes it back while the setup runs.
     let steps = stage.site.world.path("works/fixes").join(name(&fix(1)));
     let folder = steps.join("work/shop/pay").join(PR.replace('/', "~"));
