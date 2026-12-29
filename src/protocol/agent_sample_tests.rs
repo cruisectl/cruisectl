@@ -108,6 +108,7 @@ fn offer() -> AgentOffer {
             .map(|price| AgentNote {
                 agent: "claude".into(),
                 model: Some("opus".into()),
+                receiver: Some("Anthropic".into()),
                 price,
                 goes_on: true,
                 needs: Some("It needs a key.".into()),

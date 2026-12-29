@@ -32,15 +32,11 @@ async fn attributes_change_nothing_in_what_is_kept() {
     for (file, bytes) in files {
         story.write(file, bytes);
     }
-    let folders = &story.world.folders;
-    let open = folders.keep_open_changes(&story.folder).await;
-    let open = open.expect("should keep").commit.expect("a commit");
 
     let undone = story.undo().await.expect("undone");
 
     let kept = only(undone.kept);
     for (file, bytes) in files {
-        assert_eq!(bytes_in(&story, &open, file), bytes, "{file:?}");
         assert_eq!(bytes_in(&story, &kept, file), bytes, "{file:?}");
         assert!(file == "total.rs" || !story.path(file).exists());
     }
@@ -69,25 +65,15 @@ async fn words_that_git_does_not_look_at_are_kept_too() {
 
 #[tokio::test]
 async fn what_is_not_kept_is_named() {
-    let story = Story::new().await;
-    let entry = format!("160000,{},lib", "1".repeat(40));
-    let words = ["update-index", "--add", "--cacheinfo", &entry];
-    story.world.git_in("repo", &words);
-    let main = story.push_main("with a submodule").await;
-    story.merge(&story.start, &main).await.expect("merge");
-    story.git(&["update-index", "--skip-worktree", "src/tax.rs"]);
-    for file in ["lib/work.rs", ".env", "git~1", "new.rs", "src/tax.rs"] {
+    let (story, _) = half().await;
+    for file in [".env", "git~1", "new.rs"] {
         story.write(file, "text\n");
     }
 
-    let folders = &story.world.folders;
-    let kept = folders.keep_open_changes(&story.folder).await;
+    let undone = story.undo().await.expect("undone");
 
-    let kept = kept.expect("should keep");
-    let left_out = [".env", "git~1", "lib"].map(PathBuf::from);
-    assert_eq!(kept.left_out, left_out);
-    assert_eq!(kept.hidden, [PathBuf::from("src/tax.rs")]);
-    bytes_in(&story, &kept.commit.expect("a commit"), "new.rs");
+    assert_eq!(undone.left_out, [".env", "git~1"].map(PathBuf::from));
+    bytes_in(&story, &only(undone.kept), "new.rs");
 }
 
 /// The user has loaded a submodule of main and worked in it.
@@ -161,17 +147,16 @@ async fn a_file_that_is_ignored_again_stays_where_it_is() {
 /// A power cut may not leave a name without what it names, or the other way.
 #[tokio::test]
 async fn the_name_of_what_is_kept_is_saved_at_once() {
-    let mut story = Story::new().await;
+    let (mut story, _) = half().await;
     let log = story.world.path("log");
     let path = story.with_git(&format!("echo \"$*\" >> '{}'", log.display()));
     let more = [("PATH", path.as_os_str())];
     story.world.link_with(&more, Times::default()).await;
     story.write("new.rs", "new\n");
 
-    let folders = &story.world.folders;
-    let kept = folders.keep_open_changes(&story.folder).await;
+    let undone = story.undo().await.expect("undone");
 
-    assert!(kept.expect("should keep").commit.is_some());
+    only(undone.kept);
     let log = fs::read_to_string(log).expect("read");
     let mut names = log.lines().filter(|line| line.contains("refs/agent/kept/"));
     assert!(

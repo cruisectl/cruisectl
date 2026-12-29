@@ -11,7 +11,7 @@ use std::path::PathBuf;
 
 use super::blobs::one_line;
 use super::converted::converted;
-use super::differ::{LINK, SUBMODULE};
+use super::differ::SUBMODULE;
 use super::error::GitError;
 use super::files::on_disk;
 use super::forms::{Same, Saved, stamps};
@@ -126,9 +126,6 @@ pub(super) enum Purpose {
     /// To keep them byte for byte. The files at these paths will be replaced or
     /// deleted then, so more is kept than what Git takes as a change.
     Keep(Vec<PathBuf>),
-    /// To keep only what is open byte for byte, and to name the files that Git
-    /// has in another form.
-    KeepOpen,
 }
 
 /// All files of a work folder at one moment.
@@ -148,8 +145,6 @@ pub(super) struct Files {
     pub left_out: Vec<PathBuf>,
     /// Files that the user told Git not to look at. Some may not be there.
     pub hidden: Vec<PathBuf>,
-    /// Submodules that have something in their folder.
-    pub submodules: Vec<PathBuf>,
     /// Files that Git knew and that look like a key now, with the ID that they
     /// had before.
     pub private: Vec<(PathBuf, String)>,
@@ -189,7 +184,7 @@ impl Files {
         index.update(&["--force-remove"], &gone).await?;
         let taken: Vec<PathBuf> = taken.into_iter().map(|(path, _)| path).collect();
         let how = ["--add", "--replace", "--remove"];
-        if matches!(purpose, Purpose::Keep(_) | Purpose::KeepOpen) {
+        if matches!(purpose, Purpose::Keep(_)) {
             index.add_as_they_are(&how, &taken).await?;
         } else {
             index.update(&how, &taken).await?;
@@ -205,17 +200,13 @@ impl Files {
         });
         let converted = match purpose {
             Purpose::Commit => converted(own, folder, &index, &taken).await?,
-            Purpose::KeepOpen => {
-                other_forms(own, folder, &index, &known, &hidden, &changed).await?
-            }
             Purpose::Look | Purpose::Keep(_) => Vec::new(),
         };
-        let (submodules, repos) = repos_inside(folder, &known).await?;
+        let repos = other_repos_in(folder, &known).await?;
         Ok(Self {
             tree: index.tree().await?,
             new: new.collect(),
             private: private.collect(),
-            submodules,
             taken,
             converted,
             left_out: sorted([left_out, repos].concat()),
@@ -259,57 +250,22 @@ async fn unnoticed(
     Ok(sorted(found.map(|(path, _)| path).collect()))
 }
 
-/// All files that Git takes as unchanged and has in another form.
-async fn other_forms(
-    own: &StandIn<'_>,
-    folder: &WorkFolder,
-    index: &Fresh<'_>,
-    known: &Known,
-    hidden: &[PathBuf],
-    changed: &[(PathBuf, Seen)],
-) -> Result<Vec<PathBuf>, GitError> {
-    let others: HashSet<&PathBuf> = changed.iter().map(|(path, _)| path).chain(hidden).collect();
-    let files = known
-        .iter()
-        .filter(|(path, (kind, _))| !others.contains(path) && kind != SUBMODULE && kind != LINK);
-    let files: Vec<PathBuf> = files.map(|(path, _)| path.clone()).collect();
-    // Most files are as in Git, and these need no closer look.
-    let ids = index.raw_ids(folder, &files).await?;
-    let other = files.into_iter().zip(ids);
-    let other = other.filter(|(path, id)| known[path].1 != *id);
-    let other: Vec<PathBuf> = other.map(|(path, _)| path).collect();
-    unnoticed(own, folder, index, known, hidden, changed, &other).await
-}
-
 pub(super) fn sorted(mut paths: Vec<PathBuf>) -> Vec<PathBuf> {
     paths.sort();
     paths.dedup();
     paths
 }
 
-/// The submodules with something in their folder, and the folders of all other
-/// repos.
-async fn repos_inside(
-    folder: &WorkFolder,
-    known: &Known,
-) -> Result<(Vec<PathBuf>, Vec<PathBuf>), GitError> {
+/// The folders of all other repos, without the submodules.
+async fn other_repos_in(folder: &WorkFolder, known: &Known) -> Result<Vec<PathBuf>, GitError> {
     let modules = known.iter().filter(|(_, (kind, _))| kind == SUBMODULE);
     let mut modules: Vec<PathBuf> = modules.map(|(path, _)| path.clone()).collect();
     modules.sort();
     let root = folder.path.clone();
     on_disk(move || {
-        let failed = |error| GitError::file(&root, &error);
-        let place = Place::open(&root).map_err(failed)?;
-        let others = other_repos(&root, &place, &modules).map_err(failed)?;
-        modules.retain(|path| {
-            let names = place.below(path).and_then(|folder| folder.names());
-            match names {
-                Ok(names) => !names.is_empty(),
-                // Nobody can tell, if it is there.
-                Err(_) => place.has(path),
-            }
-        });
-        Ok((modules, others))
+        let place = Place::open(&root);
+        let others = place.and_then(|place| other_repos(&root, &place, &modules));
+        others.map_err(|error| GitError::file(&root, &error))
     })
     .await
 }

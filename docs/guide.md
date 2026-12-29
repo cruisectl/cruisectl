@@ -222,6 +222,21 @@ If the AI writes something new in a conversation that you rejected, or that is r
 
 If you leave the form, it asks whether to keep your text. If GitHub's answer gets lost, cruisectl looks for your comment and doesn't send it a second time by itself.
 
+## Answers prepared by an AI
+
+`:answers` in the Review tab of your own pull request lets an AI prepare an answer to each comment of a colleague that waits for you. A right click there has it too. Before anything is sent for the first time, cruisectl asks you and names the program. [Data and access](data-and-access.md#what-is-sent-to-whom) says what it gets. `:answers` again stops it, and until you type it, no AI reads the comments.
+
+What it says then stands below each comment, and only you see it. Nothing goes to GitHub by itself. It is one of these:
+
+- A draft of an answer. With the cursor on it, `c` opens the form with this text. The AI has changed no code for it, and it can be wrong, so change it until it says what you mean. Nobody sees it on GitHub until you press `Ctrl+s`, and then it stands there under your name. On the comment itself, `c` opens an empty form as always.
+- What it would change in the code. Nothing is changed yet.
+- That only you can answer, and why.
+- That nobody waits for an answer there, for example after thanks.
+
+`x` puts what is under the cursor away, and one row stays. `x` on that row brings it back. Once you have answered on GitHub, what the AI said about the comment is gone. General comments share one place there, so after an answer to one of them, what the AI said about the others stays under "Answered" until you have answered them too or put it away.
+
+If somebody has written there since, or the pull request has new commits, the page and the form say so, and `:answers` asks again. What the AI didn't get, such as lines that look like a key, is named too. It doesn't get comments of other AIs and of bots to answer.
+
 ## From a branch to a merge
 
 `:pr` opens a pull request for a branch that is on GitHub. In a story, it finds the branch by its key if a workflow has run there. The text comes from the template of the repo, and the pull request is a draft unless you choose otherwise.
@@ -299,7 +314,7 @@ ai_stories = "draft"
 
 Without a note, `:ai` looks for stories that are missing: in the epic of the story under the cursor, or in the whole backlog. It shows up to five suggestions and marks those that are like a story you have. `v` picks several, `a` answers a question of the AI, `x` never shows a suggestion again (`u` brings it back), `:ai` once more stops the search, and `Enter` writes and creates the picked ones. For this, the AI gets the titles of the stories on your board, the text of the epic and that of two stories.
 
-If a repo names `agents`, no other program gets its stories. Without `agents`, or with an empty list, every program under `[ai]` may write stories, after you agreed. It never sees your code. `programs = []` turns this off. Of OpenCode 1, you need version 1.17.0 or newer, and of OpenCode 2, version 2.2.6 or newer. If you leave out `programs`, Claude Code, GitHub Copilot CLI and OpenCode are asked, but not Codex: that one you have to name, as `"codex"`. It needs version 0.180.0 or newer, but not 1.0 yet, and uses the login that you have for it. If you have a key in `CODEX_API_KEY` instead, add `variables = ["CODEX_API_KEY"]` under `[ai]`.
+If a repo names `agents`, no other program gets its stories. If it names a model there, such as `"claude: opus"`, name the same one in `programs`. Without `agents`, or with an empty list, every program under `[ai]` may write stories, after you agreed. It never sees your code. `programs = []` turns this off. Of OpenCode 1, you need version 1.17.0 or newer, and of OpenCode 2, version 2.2.6 or newer. If you leave out `programs`, Claude Code, GitHub Copilot CLI and OpenCode are asked, but not Codex: that one you have to name, as `"codex"`. It needs version 0.180.0 or newer, but not 1.0 yet, and uses the login that you have for it. If you have a key in `CODEX_API_KEY` instead, add `variables = ["CODEX_API_KEY"]` under `[ai]`.
 
 Ollama also has models that run on the internet. If OpenCode uses a model of Ollama, cruisectl asks Ollama where that runs, before it asks you and again before each text. The question then names the place, or says that nobody knows it. If all `agents` of a repo are models of Ollama, such as `agents = ["opencode: ollama/*"]`, its stories only go to a model on this computer. A model with a name like `gpt-oss:120b-cloud` in that list lifts this limit. cruisectl has to rely on what Ollama says.
 
@@ -384,6 +399,8 @@ First you see the repo, the branch and everything that the agent is told. If the
 If the story isn't where the work is on your board, it moves there once the agent has started. The form says so and lets you turn that off, and `u` undoes it. After you move a story there yourself, the message offers **Start an agent**. It never starts an agent by itself.
 
 If the repo has a `setup` or `copy_files` in your settings, the form names them, also which files may hold secrets. The setup runs before the agent starts and can take a while; you can close the form meanwhile. If it has no `setup`, the form may suggest a command from the repo, which only runs if you choose it. [Prepare a repo](reference.md#prepare-a-repo) says more.
+
+If something in the repo makes it harder for agents, such as tests that fail before anything has changed, the form has a line **Check**. It never stops the start, only a missing sandbox does. `:repos` shows [what your repos lack](reference.md#what-your-repos-lack) and what to do.
 
 The agent works in a sandbox, in a folder and on a branch of its own. A new branch begins with the newest commit of the main branch; if there already is one for the story, the agent goes on with it. It asks you in its terminal before it changes files or runs commands. Claude Code doesn't ask for commands that only read, or for what its settings in the repo allow, so look at `.claude/settings.json` there if others can change it. OpenCode asks for every command until you answer "always", which counts until the agent ends. It gets no settings, plugins or MCP servers, neither yours nor those of the repo. If it wouldn't ask, the agent doesn't start. Codex first shows the folder: choose **Open restricted**. It then asks for every command and every change of a file. "Don't ask again" counts until the agent ends. If you say yes to a program that keeps running, such as a shell, the agent can type into it without another question. It also looks at pictures without asking. Codex gets no settings or MCP servers, and isn't told about skills, but you can still call one of the repo with `$` and its name. It doesn't start either if it wouldn't ask. Gemini CLI asks for every command and every change of a file, each time. It gets no settings, hooks, MCP servers, skills or variables of the repo, and no search on the web. It doesn't start either if it wouldn't ask. What an agent can reach, and when settings of a company stop it, is [in the reference](reference.md#what-agents-and-tests-can-reach).
 

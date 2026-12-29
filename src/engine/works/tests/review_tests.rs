@@ -123,7 +123,7 @@ pub fn leaves(reason: &str) -> Decision {
     Decision::Rejects(crate::domain::review::Said::of(reason).expect("words"))
 }
 
-fn last_review(stage: &Stage, id: WorkId) -> StepRecord {
+pub(super) fn last_review(stage: &Stage, id: WorkId) -> StepRecord {
     let steps = stage.steps(id).into_iter();
     let mut reviews = steps.filter_map(|line| match line.part {
         StepPart::Began(record) if record.step == Step::Review => Some(record),

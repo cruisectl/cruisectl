@@ -541,6 +541,28 @@ fn a_hint_can_be_put_away_and_brought_back() {
     assert!(!back.is_away);
 }
 
+/// The same key again brings it back. It must not put the next one away.
+#[test]
+fn the_cursor_stays_on_a_hint_that_was_put_away() {
+    let mut now = hints();
+    let mut ui = theirs(|_| {});
+    // Its last row in the list.
+    ui.click(WORDS);
+    let (ask, put) = wish(&ui.keys("x"));
+    now.said.places[0].is_away = true;
+    answer(&mut ui, ask, StoryAnswer::Done(String::new()));
+    ui.read_changed(knows(&now));
+
+    assert!(
+        cursor(&ui).contains(&format!("Put away: {AT}")),
+        "{}",
+        ui.text()
+    );
+    let (_, back) = wish(&ui.keys("x"));
+    assert_eq!(back.place.at, put.place.at);
+    assert!(!back.is_away);
+}
+
 /// It doesn't show then.
 #[test]
 fn a_hint_behind_the_help_stays() {

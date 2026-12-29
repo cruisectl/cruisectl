@@ -245,7 +245,7 @@ impl App {
     }
 
     /// What starts it without the menu.
-    fn keys_or_command(&self, cmd: Cmd) -> Option<String> {
+    pub(super) fn keys_or_command(&self, cmd: Cmd) -> Option<String> {
         self.keys_for(cmd).or_else(|| {
             let command = COMMANDS.iter().find(|command| command.cmd == cmd)?;
             Some(format!(":{}", command.names.first()?))
@@ -413,11 +413,16 @@ impl App {
         if let Some(name) = report.and_then(|report| report.name_of(cmd)) {
             return Some(name);
         }
+        let repos = self.open_repos();
+        if let Some(name) = repos.and_then(|repos| repos.name_of(cmd)) {
+            return Some(name);
+        }
         let slides = self.open_slides();
         if let Some(name) = slides.and_then(|slides| slides.name_of(cmd)) {
             return Some(name);
         }
-        if let Some(name) = self.name_in_noticed(cmd) {
+        let in_list = self.name_in_noticed(cmd);
+        if let Some(name) = in_list.or_else(|| self.name_in_put_aside(cmd)) {
             return Some(name);
         }
         let name = self.name_on_work(cmd);

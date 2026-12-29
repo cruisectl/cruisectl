@@ -459,10 +459,9 @@ fn nothing_is_offered_if_an_answer_can_be_there_unread() {
         };
         let change = |content: &mut Content| {
             threads(change)(content);
-            let Content::Talk(talk) = content else {
-                panic!("no talk");
-            };
-            talk.is_cut = is_cut;
+            if let Content::Talk(talk) = content {
+                talk.is_cut = is_cut;
+            }
         };
         let mut ui = tab_with(snapshot(), pr(90), REVIEW, change);
         ui.click("Coverage is 85%.");

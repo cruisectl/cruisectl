@@ -331,7 +331,7 @@ impl WorkFolders {
     /// The note in the trash stays. A change there would count as new work, and then nothing
     /// deletes that folder any more.
     pub(super) async fn take_over_lost(&self, new: &WorkFolder) -> Result<(), GitError> {
-        let trash = self.trash().await?;
+        let trash = self.all_in("trash").await?;
         let mut earlier = trash.entries.into_iter();
         // What the older ones had to say, this one has taken over.
         let Some(last) = earlier.find(|trashed| trashed.branch == new.branch) else {
