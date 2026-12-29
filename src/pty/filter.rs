@@ -108,6 +108,11 @@ pub(super) enum UnixSockets {
 static OPEN: Mutex<Option<File>> = Mutex::new(None);
 static CLOSED: Mutex<Option<File>> = Mutex::new(None);
 
+/// The filter for a sandbox in which nothing else keeps Unix sockets out of reach.
+pub(crate) fn socket_filter() -> io::Result<Option<PathBuf>> {
+    filter(UnixSockets::Closed)
+}
+
 /// The path of a file with the filter, for as long as this process lives.
 /// `None` on an unknown processor.
 pub(super) fn filter(sockets: UnixSockets) -> io::Result<Option<PathBuf>> {
@@ -222,6 +227,13 @@ mod tests {
             };
             place += usize::from(if is_true { yes } else { no });
         }
+    }
+
+    #[test]
+    fn a_sandbox_that_keeps_no_sockets_apart_gets_the_closed_filter() {
+        let filters = [UnixSockets::Closed, UnixSockets::Open].map(|it| filter(it).expect("write"));
+        assert_eq!(socket_filter().expect("write"), filters[0]);
+        assert!(filters[0].is_none() || filters[0] != filters[1]);
     }
 
     #[test]

@@ -10,6 +10,13 @@ fn id(answer: &PostAnswer) -> uuid::Uuid {
     }
 }
 
+fn moved(answer: &PostAnswer) -> Option<&str> {
+    match answer {
+        PostAnswer::Kept { moved, .. } => moved.as_deref(),
+        other => panic!("kept, not {other:?}"),
+    }
+}
+
 #[tokio::test(start_paused = true)]
 async fn an_older_window_never_writes_over_a_newer_text() {
     let w = writer().await;
@@ -27,7 +34,7 @@ async fn an_older_window_never_writes_over_a_newer_text() {
     second.input.text = "One or less".into();
     let kept = w.keep(&mut second).await;
 
-    let PostAnswer::Kept { id, moved } = &kept else {
+    let PostAnswer::Kept { id, moved, .. } = &kept else {
         panic!("{kept:?}")
     };
     assert_ne!(*id, first.page.id);
@@ -55,6 +62,71 @@ async fn a_comment_that_one_window_sent_is_not_sent_by_the_other() {
     assert_eq!(w.count("post"), 1);
 }
 
+/// Else each of them has a comment, and the team can get both.
+#[tokio::test(start_paused = true)]
+async fn two_windows_with_the_same_words_keep_one_comment() {
+    let w = writer().await;
+    let mut first = w.start(STORY, PostKind::Comment).await.typed("Done");
+    let answer = w.keep(&mut first).await;
+    first.hear(&answer);
+    let mut second = w.open(first.page.id).await;
+
+    // As after a letter that was typed and deleted before anything was saved.
+    let answer = w.keep(&mut first).await;
+    first.hear(&answer);
+    let mut second_and_more = second.clone().typed("Done now");
+    let answer = w.keep(&mut second_and_more).await;
+    assert_eq!(moved(&answer), None);
+    assert_eq!(w.texts(), ["Done now"]);
+
+    // Both type the same, and each goes on.
+    first.input.text = "Done now".into();
+    let answer = w.keep(&mut first).await;
+    assert_eq!(moved(&answer), None);
+    first.hear(&answer);
+    first.input.text = "Done now, really".into();
+    let answer = w.keep(&mut first).await;
+    assert_eq!(moved(&answer), None);
+    assert_eq!(w.texts(), ["Done now, really"]);
+
+    // What the other one hasn't seen stays.
+    second.input.text = "Not done".into();
+    let answer = w.keep(&mut second).await;
+    assert!(moved(&answer).is_some_and(|why| why.contains("another window")));
+    assert_eq!(w.texts(), ["Done now, really", "Not done"]);
+}
+
+/// The question doesn't say what the engine calls the text.
+#[tokio::test(start_paused = true)]
+async fn a_no_to_the_question_makes_no_second_comment() {
+    for drops in [true, false] {
+        let w = writer().await;
+        let mut first = w.start(STORY, PostKind::Comment).await.typed("Start");
+        let answer = w.keep(&mut first).await;
+        first.hear(&answer);
+        let mut second = w.open(first.page.id).await.typed("Done");
+        let mut third = w.open(first.page.id).await;
+        w.keep(&mut first.typed("Done")).await;
+
+        w.question(&mut second).await;
+
+        if drops {
+            let dropped = w.ask(second.drop_it()).await;
+            assert_eq!(dropped, PostAnswer::Done(String::new()));
+            assert_eq!(w.texts(), [""; 0]);
+            continue;
+        }
+        second.input.text = "Done now".into();
+        let answer = w.keep(&mut second).await;
+        assert_eq!(moved(&answer), None);
+        // The names only counted for the text before.
+        third.seen = vec![second.seen[1]];
+        third.input.text = "Not done".into();
+        assert!(moved(&w.keep(&mut third).await).is_some());
+        assert_eq!(w.texts(), ["Done now", "Not done"]);
+    }
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_window_can_save_the_same_text_again_and_go_on() {
     let w = writer().await;
@@ -62,13 +134,9 @@ async fn a_window_can_save_the_same_text_again_and_go_on() {
     let mut window = window.typed("Done");
     for text in ["Done", "Done", "Done now"] {
         window.input.text = text.into();
-        // Like the UI, it forgets what is older than the last answer.
-        let page = crate::domain::PostPage {
-            version: window.post(&[]).typing.now,
-            ..window.page.clone()
-        };
         let kept = w.keep(&mut window).await;
-        assert_eq!(id(&kept), page.id);
+        assert_eq!((id(&kept), moved(&kept)), (window.page.id, None));
+        window.hear(&kept);
     }
     assert_eq!(w.texts(), ["Done now"]);
 }
@@ -82,7 +150,7 @@ async fn a_text_survives_a_new_engine_that_never_heard_of_it() {
 
     let kept = w.keep(&mut window).await;
 
-    let PostAnswer::Kept { id, moved } = kept else {
+    let PostAnswer::Kept { id, moved, .. } = kept else {
         panic!("{kept:?}")
     };
     assert_eq!(id, window.page.id);

@@ -85,6 +85,8 @@ pub enum Command {
     },
     /// Log out of a service
     Logout { service: Service },
+    /// List models of Ollama for agents that suit this computer. Needs llmfit
+    Models,
     /// Show a report about a problem. Nothing is sent without you
     BugReport,
 }
@@ -137,7 +139,7 @@ mod tests {
 
     #[test]
     fn every_command_is_parsed() {
-        let cases: [(&[&str], Command); 10] = [
+        let cases: [(&[&str], Command); 11] = [
             (&["engine"], Command::Engine),
             (
                 &["open-network", "61217", "5432"],
@@ -149,6 +151,7 @@ mod tests {
             (&["stop", "--force"], Command::Stop { force: true }),
             (&["setup"], Command::Setup),
             (&["bug-report"], Command::BugReport),
+            (&["models"], Command::Models),
             (
                 &["login", "jira"],
                 Command::Login {

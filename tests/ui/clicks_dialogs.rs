@@ -47,7 +47,7 @@ fn a_dialog_covers_what_is_behind_it() {
                 assert_eq!(ui.text(), shown, "{place:?} {kind:?}");
             }
         }
-        ui.click("n No");
+        ui.click("❯ No");
         assert!(!ui.shows("Question 1?"));
         assert_eq!(cursor_row(&ui), before);
     }
@@ -94,7 +94,7 @@ fn a_click_asks_like_the_key() {
     assert_eq!(clicked.text(), pressed.text());
 
     let yes = [act(1, action.clone(), true)];
-    assert_eq!(clicked.click("y Yes"), yes);
+    assert_eq!(clicked.click("Yes"), yes);
     assert_eq!(pressed.keys("y"), yes);
     assert_eq!(clicked.text(), pressed.text());
 }
@@ -104,7 +104,7 @@ fn a_click_asks_like_the_key() {
 fn a_click_within_400_ms_is_no_answer() {
     for soon in [0, 1, 399] {
         let mut ui = asking();
-        let place = ui.place_of("y Yes");
+        let place = ui.place_of("Yes");
         assert_eq!(ui.blind_mouse(LEFT, place, soon), [], "{soon}");
         assert!(ui.shows("Question 1?"), "{soon}");
         assert_eq!(
@@ -115,10 +115,10 @@ fn a_click_within_400_ms_is_no_answer() {
     // The next question is new again, though it is at the same place.
     let mut ui = asking();
     ui.app.on_message(asks(2));
-    let place = ui.place_of("y Yes");
+    let place = ui.place_of("Yes");
     assert_eq!(ui.blind_mouse(LEFT, place, 400).len(), 1);
     assert_eq!(ui.blind_mouse(LEFT, place, 9000), [], "nobody saw it");
-    ui.buffer();
+    let place = ui.place_of("Yes");
     assert_eq!(ui.blind_mouse(LEFT, place, 399), []);
     assert_eq!(ui.blind_mouse(LEFT, place, 400), [act(2, undo(), true)]);
 }
@@ -131,11 +131,11 @@ fn a_long_question_has_to_be_read_before_a_yes() {
         1,
         cruisectl::protocol::ActionOutcome::NeedsConfirmation(text),
     ));
-    assert!(!ui.shows("y Yes"), "{}", ui.text());
-    for _ in 0..40 {
-        ui.click("j Read on");
+    assert!(!ui.shows("Yes"), "{}", ui.text());
+    while ui.shows("Down Read on") {
+        ui.click("Down Read on");
     }
-    assert_eq!(ui.click("y Yes").len(), 1);
+    assert_eq!(ui.click("Yes").len(), 1);
 }
 
 #[test]
@@ -147,7 +147,7 @@ fn a_choice_is_selected_first_and_sent_with_the_second_click() {
     };
     let mut ui = start();
     assert_eq!(ui.click("Skip the review"), []);
-    assert!(ui.shows("❯2  Skip the review"), "{}", ui.text());
+    assert!(ui.shows("❯ 2  Skip the review"), "{}", ui.text());
     assert_eq!(ui.click("Enter Choose"), moved(Some("32"), &[]));
 
     let mut ui = start();
@@ -158,7 +158,7 @@ fn a_choice_is_selected_first_and_sent_with_the_second_click() {
     let place = ui.place_of("Approve");
     ui.blind_mouse(LEFT, place, 100);
     assert_eq!(ui.blind_mouse(LEFT, place, 399), []);
-    assert!(ui.shows("❯1  Approve"), "{}", ui.text());
+    assert!(ui.shows("❯ 1  Approve"), "{}", ui.text());
 
     // The hint names several keys, so it picks none of them.
     let mut ui = start();
@@ -241,7 +241,7 @@ fn a_yes_is_only_for_the_agents_that_were_named() {
     for clicks in [false, true] {
         let yes = |ui: &mut Ui| {
             if clicks {
-                ui.click("y Yes")
+                ui.click("Yes")
             } else {
                 ui.keys("y")
             }

@@ -166,13 +166,14 @@ async fn what_is_missing_is_named_with_the_next_step() {
     let set_up = "No connection to Jira yet. Run: cruisectl setup --profile work";
     let world = World::new();
     let account = world.account();
+    // Without any source, Jira is only one of two.
+    let choose = format!("{set_up} (also for issues on GitHub)");
     fs::remove_file(world.settings()).expect("remove");
+    assert_eq!(problem(&account).await, choose);
+    world.write("");
+    assert_eq!(problem(&account).await, choose);
+    world.write(JIRA);
     assert_eq!(problem(&account).await, set_up);
-    for settings in ["", JIRA] {
-        world.write(settings);
-
-        assert_eq!(problem(&account).await, set_up, "{settings}");
-    }
 
     // Whoever adds the line by hand doesn't have to start anything again.
     world.write(&format!("{JIRA}board = 7\n"));
@@ -422,6 +423,17 @@ async fn a_whole_story_is_read_with_the_same_login() {
 
     let page = format!("https://example.atlassian.net/browse/{key}");
     assert_eq!((details.url, world.logins()), (page, 1));
+}
+
+#[tokio::test]
+async fn stories_are_linked_with_the_same_login() {
+    let world = World::new();
+    let account = world.account();
+    let key = stories(&account).await.expect("should read").remove(0);
+
+    let linked = account.relate(&IssueId("10002".into()), &key).await;
+
+    assert_eq!((linked, world.logins()), (Ok(()), 1));
 }
 
 #[tokio::test]

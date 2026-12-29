@@ -54,15 +54,40 @@ impl WorkFolder {
 #[derive(Clone, Debug)]
 pub struct WorkFolders {
     pub(super) store: Store,
+    /// Only for those apart from the others.
+    pub(super) apart: Option<Apart>,
+}
+
+/// Where work folders come from that have a place of their own, and what they are called.
+#[derive(Clone, Debug)]
+pub(super) struct Apart {
+    /// The data folder of the profile.
+    pub from: PathBuf,
+    pub name: &'static str,
 }
 
 impl WorkFolders {
     pub fn new(store: Store) -> Self {
-        Self { store }
+        Self { store, apart: None }
     }
 
     pub fn store(&self) -> &Store {
         &self.store
+    }
+
+    /// The same repo, but with work folders, locks and a trash of its own in the folder `data`.
+    /// It is for something that nobody goes on with: whoever deletes that folder has deleted all
+    /// of it, and no other work folder is touched.
+    ///
+    /// `name` is what a program in there finds in place of the name of a story. It is the same
+    /// each time, whatever `data` is, so that no database is left behind for each time.
+    #[must_use]
+    pub fn apart(&self, data: &Path, name: &'static str) -> Self {
+        let from = self.store.data.clone();
+        Self {
+            store: self.store.clone().with_work_in(data),
+            apart: Some(Apart { from, name }),
+        }
     }
 
     /// The folder that every clone reads its older commits from.

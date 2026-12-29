@@ -102,6 +102,7 @@ pub enum SetupStep {
     Board,
     Repos,
     GitHub,
+    Issues,
     Agents,
     Work,
 }
@@ -113,6 +114,7 @@ impl SetupStep {
             Self::Board => "Board",
             Self::Repos => "Repos",
             Self::GitHub => "GitHub",
+            Self::Issues => "Issues",
             Self::Agents => "Agents",
             Self::Work => "Your work",
         }
