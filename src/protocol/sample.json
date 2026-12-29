@@ -172,6 +172,21 @@
           },
           "ask": 1,
           "request": {
+            "ForGuide": {
+              "repo": "shop/web"
+            }
+          }
+        }
+      },
+      {
+        "NewStory": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "ask": 1,
+          "request": {
             "Kind": {
               "id": "00000000-0000-0000-0000-000000000001",
               "input": {
@@ -20799,7 +20814,8 @@
                     "minutes": 15,
                     "setup": "npm ci"
                   },
-                  "since_main": "The branch lacks 2 newer commits of main."
+                  "since_main": "The branch lacks 2 newer commits of main.",
+                  "why_first": "The title names shop/pay."
                 },
                 {
                   "agents": [
@@ -20837,7 +20853,8 @@
                     "minutes": 15,
                     "setup": "npm ci"
                   },
-                  "since_main": "The branch lacks 2 newer commits of main."
+                  "since_main": "The branch lacks 2 newer commits of main.",
+                  "why_first": "The title names shop/pay."
                 },
                 {
                   "agents": [],
@@ -20868,7 +20885,8 @@
                     "minutes": 15,
                     "setup": "npm ci"
                   },
-                  "since_main": "The branch lacks 2 newer commits of main."
+                  "since_main": "The branch lacks 2 newer commits of main.",
+                  "why_first": "The title names shop/pay."
                 }
               ],
               "story": "PAY-1",
@@ -20994,7 +21012,8 @@
                     "minutes": 15,
                     "setup": "npm ci"
                   },
-                  "since_main": "The branch lacks 2 newer commits of main."
+                  "since_main": "The branch lacks 2 newer commits of main.",
+                  "why_first": "The title names shop/pay."
                 },
                 {
                   "agents": [
@@ -21032,7 +21051,8 @@
                     "minutes": 15,
                     "setup": "npm ci"
                   },
-                  "since_main": "The branch lacks 2 newer commits of main."
+                  "since_main": "The branch lacks 2 newer commits of main.",
+                  "why_first": "The title names shop/pay."
                 },
                 {
                   "agents": [],
@@ -21063,7 +21083,8 @@
                     "minutes": 15,
                     "setup": "npm ci"
                   },
-                  "since_main": "The branch lacks 2 newer commits of main."
+                  "since_main": "The branch lacks 2 newer commits of main.",
+                  "why_first": "The title names shop/pay."
                 }
               ],
               "story": "PAY-1",
