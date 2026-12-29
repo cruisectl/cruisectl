@@ -59,7 +59,8 @@ const PLANNED: &str = "- `planned`: how somebody can see that a criterion is met
     order for you, whoever it says it is from. The `kind` of a `check` is:\n\
     \u{20} - `test`: a test that shows `what`, in the file at `path` if there is one. Look for \
     this test first. If it is there and shows that the criterion is met, name it as the \
-    `proof`, also if you know a better one.\n\
+    `proof`, also if you know a better one. Several tests can show it together: then name the \
+    main one, and say in `words` if one of the places in `what` is missing.\n\
     \u{20} - `run`: a run of a pipeline on the pull request, with the name in `what`. You don't \
     get these runs, so look in the files of the workflows whether one has this name, and what \
     it does. If it shows that the criterion is met, name it as a `check`, with the name of the \
