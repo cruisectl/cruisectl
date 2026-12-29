@@ -128,7 +128,10 @@ impl Starting {
                     (doing.as_deref(), gaps.as_deref()),
                 );
             }
-            None => draw_waiting(frame, body, theme, hits, (&self.story.0, LOOKING)),
+            None => {
+                let doing = self.story.service().says(LOOKING);
+                draw_waiting(frame, body, theme, hits, (&self.story.0, &doing));
+            }
         }
     }
 }
