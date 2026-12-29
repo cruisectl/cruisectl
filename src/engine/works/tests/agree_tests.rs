@@ -885,13 +885,15 @@ async fn only_the_open_step_changes_the_list() {
     stage.until_step(id, Step::Plan).await;
     let work = stage.work(id);
     let open = work.step.as_ref().expect("a step").id;
+    let beside = Beside::default();
+    let saved = SavedWork { work, beside };
     for (step, counts) in [(open, true), (Uuid::nil(), false)] {
         let event = Event::Ended {
             step,
             end: StepEnd::Done(Yield::Plan("First the form".into())),
             spent: Spent::default(),
         };
-        let settled = settled(&*stage.book, &work, &event, None).await;
+        let settled = settled(&*stage.book, &saved, &event, None).await;
         assert_eq!(settled.expect("a list").is_some(), counts);
     }
 }
