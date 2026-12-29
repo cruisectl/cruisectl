@@ -817,7 +817,7 @@ async fn a_story_that_is_found_later_and_still_waits_for_its_link_is_no_news() {
     assert!(!problems.iter().any(is_told), "{problems:?}");
 }
 
-fn other_account() -> JiraAccount {
+pub fn other_account() -> JiraAccount {
     JiraAccount {
         site: "other.atlassian.net".into(),
         email: "alex@example.com".into(),

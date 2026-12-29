@@ -172,6 +172,21 @@
           },
           "ask": 1,
           "request": {
+            "ForGuide": {
+              "repo": "shop/web"
+            }
+          }
+        }
+      },
+      {
+        "NewStory": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "ask": 1,
+          "request": {
             "Kind": {
               "id": "00000000-0000-0000-0000-000000000001",
               "input": {
@@ -11550,9 +11565,54 @@
             },
             "has_begun": true,
             "hold": {
-              "Needs": "TrialsUsed"
+              "Needs": {
+                "ChecksNotSettled": {
+                  "step": "Agree",
+                  "why": "it isn't installed"
+                }
+              }
             },
             "id": "00000000-0000-0000-0000-000000000031",
+            "last_run": null,
+            "left": null,
+            "me": null,
+            "phase": "Checking",
+            "place": null,
+            "pr": null,
+            "puts_back": false,
+            "repo": "shop/pay",
+            "round": 2,
+            "running": null,
+            "since": "1970-01-01T00:00:01Z",
+            "spent": {
+              "is_price_complete": true,
+              "micro_dollars": null,
+              "seconds": 0,
+              "tokens": null,
+              "turns": null
+            },
+            "step": null,
+            "story": "PAY-1",
+            "trouble": null,
+            "wait": null,
+            "wrong_words": []
+          },
+          {
+            "account": null,
+            "agent": null,
+            "branch": "feat/pay-1",
+            "conflict": [],
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": "OffByUser"
+            },
+            "has_begun": true,
+            "hold": {
+              "Needs": "TrialsUsed"
+            },
+            "id": "00000000-0000-0000-0000-000000000032",
             "last_run": null,
             "left": null,
             "me": null,
@@ -20585,7 +20645,8 @@
                     "minutes": 15,
                     "setup": "npm ci"
                   },
-                  "since_main": "The branch lacks 2 newer commits of main."
+                  "since_main": "The branch lacks 2 newer commits of main.",
+                  "why_first": "The title names shop/pay."
                 },
                 {
                   "agents": [
@@ -20620,7 +20681,8 @@
                     "minutes": 15,
                     "setup": "npm ci"
                   },
-                  "since_main": "The branch lacks 2 newer commits of main."
+                  "since_main": "The branch lacks 2 newer commits of main.",
+                  "why_first": "The title names shop/pay."
                 },
                 {
                   "agents": [],
@@ -20648,7 +20710,8 @@
                     "minutes": 15,
                     "setup": "npm ci"
                   },
-                  "since_main": "The branch lacks 2 newer commits of main."
+                  "since_main": "The branch lacks 2 newer commits of main.",
+                  "why_first": "The title names shop/pay."
                 }
               ],
               "story": "PAY-1",
@@ -20771,7 +20834,8 @@
                     "minutes": 15,
                     "setup": "npm ci"
                   },
-                  "since_main": "The branch lacks 2 newer commits of main."
+                  "since_main": "The branch lacks 2 newer commits of main.",
+                  "why_first": "The title names shop/pay."
                 },
                 {
                   "agents": [
@@ -20806,7 +20870,8 @@
                     "minutes": 15,
                     "setup": "npm ci"
                   },
-                  "since_main": "The branch lacks 2 newer commits of main."
+                  "since_main": "The branch lacks 2 newer commits of main.",
+                  "why_first": "The title names shop/pay."
                 },
                 {
                   "agents": [],
@@ -20834,7 +20899,8 @@
                     "minutes": 15,
                     "setup": "npm ci"
                   },
-                  "since_main": "The branch lacks 2 newer commits of main."
+                  "since_main": "The branch lacks 2 newer commits of main.",
+                  "why_first": "The title names shop/pay."
                 }
               ],
               "story": "PAY-1",

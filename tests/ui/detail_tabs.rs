@@ -145,10 +145,11 @@ fn moving_down_at_the_end_keeps_following() {
 
 #[test]
 fn a_waiting_deployment_says_what_it_waits_for() {
-    let ui = detail(snapshot(), ItemRef::Run(3));
+    let mut ui = detail(snapshot(), ItemRef::Run(3));
+    ui.size = (120, 30);
 
-    assert!(body(&ui)[0].contains("Deploy production  shop/billing-api  v2.14.0"));
-    assert!(body(&ui)[0].ends_with("! waiting for approval"));
+    assert!(title_of_page(&ui).contains("Deploy production  shop/billing-api  v2.14.0"));
+    assert!(title_of_page(&ui).contains("! waiting for approval"));
     assert!(cursor(&ui).contains("! Deploy production"), "{}", ui.text());
     assert!(ui.shows("Waits for your approval to run deploy production."));
     let text = ui.text();

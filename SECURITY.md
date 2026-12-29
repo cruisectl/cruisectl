@@ -12,4 +12,4 @@ You get an answer as soon as possible. Once a fix is out, the problem is publish
 
 ## Supported versions
 
-Only the latest version gets fixes. There is no release yet, so for now that is the `main` branch.
+Only the latest release gets fixes, or the `main` branch as long as there is no release.
