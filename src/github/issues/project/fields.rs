@@ -109,6 +109,11 @@ impl Iteration {
         })
     }
 
+    /// As GitHub has it.
+    pub fn id(&self) -> &str {
+        &self.id
+    }
+
     pub fn starts(&self) -> Date {
         self.start_date
     }

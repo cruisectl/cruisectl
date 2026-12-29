@@ -11,7 +11,9 @@ use ratatui::text::Span;
 
 use super::list::{Entry, ListState};
 use super::table::{Column, Group, Table};
-use super::words::{age, before_jira, marked_title, no_stories, notice, repo_name, story_key};
+use super::words::{
+    age, before_jira, marked_title, no_active_sprint, no_stories, notice, repo_name, story_key,
+};
 use super::{Screen, View};
 use crate::domain::{
     Action, ItemRef, Pr, PrId, Run, RunState, Snapshot, Story, StoryKey, WorkItem, WorkList,
@@ -35,7 +37,6 @@ const COLUMNS: [Column; 5] = [
 const PR_KEY_AT_MOST: usize = 16;
 /// With less room than this, a repo says nothing.
 const LEAST_REPO: usize = 4;
-const NO_SPRINT: &str = "No active sprint. Start one with :sprint start, or open :backlog.";
 
 pub(super) fn screen() -> Box<dyn Screen> {
     Box::new(Work {
@@ -408,6 +409,6 @@ fn cells(row: &Row, view: &View) -> Vec<Span<'static>> {
 /// Four empty groups are good news and stay visible, unless a sprint is missing.
 fn empty_text(s: &Snapshot) -> Option<String> {
     let has_sprint = !s.board.has_sprints() || s.sprints.iter().any(|sprint| sprint.active);
-    let no_sprint = || (!has_sprint).then_some(NO_SPRINT);
+    let no_sprint = || (!has_sprint).then_some(no_active_sprint(s.service));
     no_stories(s).or_else(|| before_jira(s).or_else(no_sprint).map(String::from))
 }

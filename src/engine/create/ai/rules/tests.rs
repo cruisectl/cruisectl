@@ -131,7 +131,7 @@ async fn it_is_said_why_no_program_may_read_an_issue_of_an_unknown_repo() {
     let dir = TempDir::new().expect("a folder");
     let named = |name: &str| format!("github = \"shop/{name}\"\n");
     let repos = repo("/web", &named("web"), "\"claude\"") + &repo("/app", &named("app"), LOCAL);
-    let why = "Your settings don't say which repo is shop/pay, so its issues may only go to a \
+    let why = "Your settings don't say which repo is shop/pay, so its texts may only go to a \
                program that every repo allows, and nothing was sent. Add it under [[repos]], or \
                write github = \"shop/pay\" in its entry.";
 

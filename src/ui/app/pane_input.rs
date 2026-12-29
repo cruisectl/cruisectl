@@ -116,6 +116,7 @@ impl App {
             | Answer::Sprint(_)
             | Answer::Leave(_)
             | Answer::ReplaceFile(_)
+            | Answer::WriteAnew
             | Answer::OtherLogin(_)
             | Answer::DropText
             | Answer::DropWords
@@ -123,7 +124,9 @@ impl App {
             | Answer::Aside(_)
             | Answer::TellAsItIs(_)
             | Answer::StartAsItIs(_)
-            | Answer::Seen(_) => Vec::new(),
+            | Answer::EndMerge(_)
+            | Answer::Seen(_)
+            | Answer::Known => Vec::new(),
         }
     }
 

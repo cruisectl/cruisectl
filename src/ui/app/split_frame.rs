@@ -80,7 +80,9 @@ impl App {
         }
         let area = placed.inner.inner(Margin::new(1, 0));
         match (self.story_in(pane), view) {
-            (Some(detail), Some(view)) => detail.draw(frame, area, view, &self.switch_keys()),
+            (Some(detail), Some(view)) => {
+                detail.draw(frame, area, view, self.page_keys(is_focused));
+            }
             _ if self.panes.awaited.contains(&pane) => {
                 let text = Paragraph::new(self.panes.why_waits(pane, self.snapshot.as_ref()));
                 frame.render_widget(text.wrap(Wrap { trim: true }), area);
