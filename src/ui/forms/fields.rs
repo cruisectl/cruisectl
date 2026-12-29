@@ -32,6 +32,8 @@ const EMPTY: &str = "empty";
 
 /// The app takes `F2` for the first one.
 const SEND_KEYS: &str = "Ctrl+s or F2";
+/// Stands there instead once somebody has typed on the last row.
+const TYPED_BESIDE: &str = "Shift+Tab goes back, Ctrl+s or F2 sends it.";
 pub const SEND: KeyEvent = KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL);
 pub const EDIT: KeyEvent = KeyEvent::new(KeyCode::Char('e'), KeyModifiers::CONTROL);
 
@@ -58,6 +60,9 @@ pub struct Fields {
     /// there is one.
     focus: usize,
     has_send: bool,
+    /// Somebody has typed on the last row. They think that they are still in a text, so their
+    /// next `Enter` would send the half of it.
+    is_typed_beside: bool,
 }
 
 impl Fields {
@@ -112,6 +117,7 @@ impl Fields {
 
     /// Tab, or back, in a form with something above them that takes the keys as well.
     pub fn on_tab_beside(&mut self, key: KeyEvent) {
+        self.is_typed_beside = false;
         let is_end = if key.code == KeyCode::BackTab {
             self.focus == 0
         } else {
@@ -131,7 +137,7 @@ impl Fields {
     /// Whether this key sends them.
     pub fn sends(&self, key: KeyEvent) -> bool {
         let is_enter = key.code == KeyCode::Enter && key.modifiers.is_empty();
-        key == SEND || (is_enter && self.is_at_send())
+        key == SEND || (is_enter && self.is_at_send() && !self.is_typed_beside)
     }
 
     /// Whether they can go out at all. If not, there is no last row, and its keys go back to
@@ -145,7 +151,8 @@ impl Fields {
 
     /// The hint for that. `what` is the verb that the last row has too.
     pub fn send_hint(&self, what: &'static str) -> Option<Hint> {
-        let key = if self.is_at_send() { "Enter" } else { "Ctrl+s" };
+        let is_enter = self.is_at_send() && !self.is_typed_beside;
+        let key = if is_enter { "Enter" } else { "Ctrl+s" };
         let hint = Hint::new(key, what, Target::Key(SEND));
         self.has_send.then_some(hint)
     }
@@ -169,6 +176,7 @@ impl Fields {
         self.has_send.then(|| SendRow {
             what,
             has_focus: self.is_at_send(),
+            is_typed_beside: self.is_at_send() && self.is_typed_beside,
         })
     }
 
@@ -273,13 +281,30 @@ impl Fields {
         }
     }
 
+    /// Whether the last row stays closed to `Enter` after this key, until another one shows
+    /// that the user knows where the keys go.
+    fn is_typing_beside(&self, key: KeyEvent) -> bool {
+        let is_typed = match key.code {
+            KeyCode::Char(_) => !key.modifiers.contains(KeyModifiers::CONTROL),
+            KeyCode::Backspace | KeyCode::Delete => true,
+            KeyCode::Enter => self.is_typed_beside,
+            _ => false,
+        };
+        is_typed && self.is_at_send() && !self.all.is_empty()
+    }
+
     pub fn on_key(&mut self, key: KeyEvent) {
+        self.is_typed_beside = self.is_typing_beside(key);
         let count = self.stops().max(1);
         let last = self.all.len().saturating_sub(1);
         let Some(field) = self.all.get_mut(self.focus) else {
             match key.code {
                 KeyCode::Tab => self.focus = 0,
-                KeyCode::BackTab | KeyCode::Up => self.focus = self.focus.saturating_sub(1),
+                // Without a last row, there is nothing between the last field and what is
+                // beside them.
+                KeyCode::BackTab | KeyCode::Up => {
+                    self.focus = self.focus.min(self.stops()).saturating_sub(1);
+                }
                 _ => {}
             }
             return;
@@ -429,6 +454,8 @@ pub struct SendRow {
     /// The verb.
     pub what: &'static str,
     pub has_focus: bool,
+    /// See [`Fields`].
+    pub is_typed_beside: bool,
 }
 
 impl SendRow {
@@ -441,7 +468,11 @@ impl SendRow {
             Style::new()
         };
         let what = Span::styled(self.what, style);
-        let keys = Span::styled(format!("{GAP}{SEND_KEYS}"), view.theme.dim());
+        let keys = if self.is_typed_beside {
+            Span::styled(format!("{GAP}{TYPED_BESIDE}"), view.theme.warning())
+        } else {
+            Span::styled(format!("{GAP}{SEND_KEYS}"), view.theme.dim())
+        };
         let line = Line::from(vec![what, keys]);
         view.hits
             .add_row(row, [(line.width(), Some(Target::Key(SEND)))]);
@@ -544,7 +575,7 @@ fn draw_long(
 ) -> Option<usize> {
     let columns = usize::from(area.width).saturating_sub(1);
     let all = text.count_rows(columns);
-    if all <= usize::from(area.height) || area.height < 2 {
+    if all <= usize::from(area.height) {
         return draw_text(frame, area, (text, empty), has_focus, view);
     }
     let [area, last] = Layout::vertical([Constraint::Fill(1), Constraint::Length(1)]).areas(area);
