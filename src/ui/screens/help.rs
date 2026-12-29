@@ -307,7 +307,8 @@ mod tests {
         }
     }
 
-    /// In the smallest window, one of them would else have nearly everything.
+    /// In the smallest window, one of them would else have nearly everything. Two thirds is
+    /// the most, however many commands there are.
     #[test]
     fn two_columns_are_about_equally_high() {
         let groups = all_groups(BoardKind::Sprints, StoryService::Jira);
@@ -316,7 +317,12 @@ mod tests {
             .iter()
             .map(|x| x.lines(Theme::default()).len())
             .collect();
-        assert!(heights[0].abs_diff(heights[1]) < 40, "{heights:?}");
+        let all: usize = heights.iter().sum();
+        assert_eq!(heights.len(), 2);
+        assert!(
+            heights.iter().all(|height| height * 3 < all * 2),
+            "{heights:?}"
+        );
     }
 
     #[test]

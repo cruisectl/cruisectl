@@ -255,7 +255,18 @@ They are no review. The AI sees only the changed lines and those around them, so
 
 The answer stands above the files. It names the parts in the order in which they could go to the team, with their files, how many lines they change and which criteria of the story they meet. It can also say that the pull request should stay one. If two parts change the same file, nobody knows yet which lines belong to which of them, so the size is a range, such as "9 to 16 changed lines". Files and criteria that are in none of the parts are named at the end.
 
-cruisectl changes nothing and can't split the pull request for you yet. The AI sees only the changed lines and those around them, and nobody has checked that each part works without the later ones. If new commits came since, it says so, and `:split` asks again.
+`:split change` lets you change the parts, and a right click on them does too. Each part stands there with its files. Choose a row with the arrow keys, then:
+
+- `J` and `K` move a part down or up. They move a file into the next part or the one before, and past the last part into none of them.
+- `r` gives a part another title, and `m` joins it with the one after it.
+- `x` drops a part, or takes a file out of it. Files that are in none of the parts then are listed at the end, so you can still move them into one.
+- `o` brings back what the AI proposed.
+
+Each part should need only those above it. cruisectl doesn't check that.
+
+`Enter` keeps your parts, for you only. There are always at least two, and at least two of them have files. If you ask with `:split` again, cruisectl asks first, because a new proposal replaces your changes. Without your yes, your parts stay as they are.
+
+cruisectl changes nothing on GitHub and can't split the pull request for you yet. The AI sees only the changed lines and those around them, and nobody has checked that each part works without the later ones. If new commits came since, it says so, and `:split` asks again.
 
 ## Comments on a pull request
 

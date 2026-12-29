@@ -143,6 +143,7 @@ fn check_that_the_sample_has_all_ai_requests() {
         | AiRequest::Suggest { .. }
         | AiRequest::PutAway(_)
         | AiRequest::PutReplyAway(_)
+        | AiRequest::ChangeSplit(_)
         | AiRequest::Reject { .. }
         | AiRequest::Restore { .. }
         | AiRequest::Stop { .. }
@@ -316,7 +317,7 @@ fn target() -> AiTarget {
     }
 }
 
-fn ai_requests() -> [AiRequest; 19] {
+fn ai_requests() -> [AiRequest; 20] {
     let id = Uuid::from_u128(1);
     [
         AiRequest::Write {
@@ -374,6 +375,7 @@ fn ai_requests() -> [AiRequest; 19] {
             pr: pr_id(),
             head: sha(),
             agreed: Some(target()),
+            gives_up: Some(changed_split().said.parts),
         },
         AiRequest::Report {
             id,
@@ -398,6 +400,7 @@ fn ai_requests() -> [AiRequest; 19] {
             what: Proposed::Reply("One call can fail.".into()),
             is_away: true,
         })),
+        AiRequest::ChangeSplit(Box::new(split_change())),
         AiRequest::Reject {
             title: "Pay by card".into(),
         },

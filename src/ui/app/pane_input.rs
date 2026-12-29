@@ -119,6 +119,7 @@ impl App {
             | Answer::OtherLogin(_)
             | Answer::DropText
             | Answer::DropWords
+            | Answer::SplitAnew(_)
             | Answer::Tell(_)
             | Answer::Aside(_)
             | Answer::TellAsItIs(_)

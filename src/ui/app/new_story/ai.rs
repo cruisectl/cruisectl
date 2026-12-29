@@ -711,11 +711,18 @@ fn with_consent(request: AiRequest, target: AiTarget) -> AiRequest {
             pr,
             agreed: Some(target),
         },
-        AiRequest::Split { id, pr, head, .. } => AiRequest::Split {
+        AiRequest::Split {
+            id,
+            pr,
+            head,
+            gives_up,
+            ..
+        } => AiRequest::Split {
             id,
             pr,
             head,
             agreed: Some(target),
+            gives_up,
         },
         AiRequest::Report { id, page, .. } => AiRequest::Report {
             id,
@@ -741,6 +748,7 @@ fn with_consent(request: AiRequest, target: AiTarget) -> AiRequest {
         | AiRequest::StopChecks
         | AiRequest::PutAway(_)
         | AiRequest::PutReplyAway(_)
+        | AiRequest::ChangeSplit(_)
         | AiRequest::Reject { .. }
         | AiRequest::Restore { .. }
         | AiRequest::Stop { .. }

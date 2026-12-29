@@ -185,6 +185,7 @@ pub enum Cmd {
     Hints,
     /// Let an AI say how the changes of a pull request could become several ones.
     ProposeSplit,
+    ChangeSplit,
     /// Let an AI prepare answers to the comments in the user's own pull request.
     PrepareAnswers,
     Redraw,
@@ -356,6 +357,7 @@ pub(super) const COMMANDS: &[Command] = &[
     command(Cmd::Improve, &["improve"], "Let an AI rewrite the story"),
     command(Cmd::Hints, &["hints"], "AI hints for a pull request"),
     command(Cmd::ProposeSplit, &["split"], "How to split a pull request"),
+    command(Cmd::ChangeSplit, &["split change"], "Change the parts of a split"),
     command(Cmd::PrepareAnswers, &["answers"], "Let an AI draft answers"),
     command(Cmd::Ready(ReadyCmd::Check), &["ready"], "Check if a story is ready"),
     command(Cmd::Ready(ReadyCmd::Ask), &["ready ask"], "Ask a story's open questions"),
