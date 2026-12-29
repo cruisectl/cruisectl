@@ -52,7 +52,7 @@ impl App {
         self.unseen = Unseen::default();
         let has_read_failure = self.messages.drop_seen();
         let goes_on = self.is_on_way_to_news();
-        self.messages.engine.on_input(goes_on, now);
+        self.messages.on_input(goes_on, now);
         if self.is_typing() {
             let effects = self.type_key(event, now);
             if !self.is_typing() {

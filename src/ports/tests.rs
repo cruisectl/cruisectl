@@ -124,7 +124,7 @@ impl Jira for Few {
         NotConnected::refuse("Jira")
     }
 
-    async fn move_story(&self, _: &StatusMove) -> Result<Status, PortError> {
+    async fn move_story(&self, _: &StatusMove) -> Result<StoryMoved, PortError> {
         NotConnected::refuse("Jira")
     }
 

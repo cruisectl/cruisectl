@@ -12,7 +12,7 @@ use crate::domain::report::{
 };
 use crate::domain::samples::account_on_github;
 use crate::domain::work::WorkId;
-use crate::domain::{Link, PrId, Sha, StoryKey};
+use crate::domain::{Link, OwnTaskKind, PrId, Sha, StoryKey};
 use crate::engine::core::tests::noted::run_sql;
 use crate::store::SavedWork;
 
@@ -507,6 +507,43 @@ async fn a_story_without_a_promise_does_not_matter() {
     told(a.ask(asking(page())).await);
 
     assert_eq!(asked(), before);
+}
+
+/// A task of our own, which no service knows. The rest of its work can be lost too.
+async fn reporter_with_own_task(is_lost: bool) -> (Author, StoryKey) {
+    let a = reporter_with(&settings(&[])).await;
+    let task = OwnTaskKind::TidyUp.key(Uuid::nil());
+    a.hands_over(&task.0, promised);
+    if is_lost {
+        run_sql(&a.w.t, "UPDATE works SET id = 'broken'");
+    }
+    (a, task)
+}
+
+#[tokio::test(start_paused = true)]
+async fn jira_never_hears_of_a_promised_task_of_our_own() {
+    for is_lost in [false, true] {
+        let (a, _) = reporter_with_own_task(is_lost).await;
+        let asked = || a.w.t.fake.details_of.lock().expect("lock").len();
+        let before = asked();
+
+        told(a.ask(asking(page())).await);
+
+        assert_eq!(asked(), before, "lost: {is_lost}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_promise_for_a_task_of_our_own_holds_for_its_page() {
+    for is_lost in [false, true] {
+        let (a, task) = reporter_with_own_task(is_lost).await;
+        let page = page_of(Some(&task.0), vec![merged("shop/pay", 8, "Tidy up")]);
+
+        let why = failed(a.ask(asking(page)).await);
+
+        assert!(why.contains(&task.to_string()), "{why}");
+        assert!(a.sent().is_empty());
+    }
 }
 
 #[tokio::test(start_paused = true)]

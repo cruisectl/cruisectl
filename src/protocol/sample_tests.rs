@@ -15,6 +15,7 @@ use uuid::Uuid;
 use super::*;
 use crate::domain::noticed::{NoticedId, NoticedPart};
 use crate::domain::put_aside::AsideKind;
+use crate::domain::replies::{Proposed, PutReplyAway};
 use crate::domain::report::{Detail, PageToTell, StoryToTell, ToldPage, ToldSentence};
 use crate::domain::samples::*;
 use crate::domain::slides::{SlideText, SlidesByAi};
@@ -139,6 +140,7 @@ fn check_that_the_sample_has_all_ai_requests() {
         | AiRequest::Slides { .. }
         | AiRequest::Suggest { .. }
         | AiRequest::PutAway(_)
+        | AiRequest::PutReplyAway(_)
         | AiRequest::Reject { .. }
         | AiRequest::Restore { .. }
         | AiRequest::Stop { .. }
@@ -307,7 +309,7 @@ fn target() -> AiTarget {
     }
 }
 
-fn ai_requests() -> [AiRequest; 18] {
+fn ai_requests() -> [AiRequest; 19] {
     let id = Uuid::from_u128(1);
     [
         AiRequest::Write {
@@ -381,6 +383,12 @@ fn ai_requests() -> [AiRequest; 18] {
             pr: pr_id(),
             head: Sha("c0ffee".into()),
             place: hints_with_lines().said.places.remove(0),
+            is_away: true,
+        })),
+        AiRequest::PutReplyAway(Box::new(PutReplyAway {
+            pr: pr_id(),
+            thread: ThreadId("PRRT_1".into()),
+            what: Proposed::Reply("One call can fail.".into()),
             is_away: true,
         })),
         AiRequest::Reject {
@@ -858,10 +866,34 @@ fn found_files() -> [ToUi; 2] {
     [Ok(found), Err("You're offline.".into())].map(|answer| ToUi::File { ask: 1, answer })
 }
 
+fn wishes_for_folders() -> Vec<ToEngine> {
+    let id = || aside_id(AsideKind::WorkFolder);
+    let back = ToEngine::PutBack { ask: 1, id: id() };
+    let deletions = [None, Some(aside_mark())].map(|agreed| ToEngine::DeleteAside {
+        ask: 1,
+        id: id(),
+        agreed,
+    });
+    let ends = merge_ends().map(|how| ToEngine::EndMerge {
+        ask: 1,
+        at: merge_at(),
+        how,
+    });
+    [back].into_iter().chain(deletions).chain(ends).collect()
+}
+
 fn answers_to_put_back() -> Vec<ToUi> {
     let back = put_back().map(|back| Ok(Box::new(back)));
     let back = back.into_iter().chain([Err("It isn't there.".into())]);
     back.map(|answer| ToUi::PutBack { ask: 1, answer })
+        .collect()
+}
+
+fn answers_to_end_merge() -> Vec<ToUi> {
+    let ended = ended_merges().map(|ended| Ok(Box::new(ended)));
+    let ended = ended.into_iter().chain([Err("It isn't there.".into())]);
+    ended
+        .map(|answer| ToUi::EndMerge { ask: 1, answer })
         .collect()
 }
 
@@ -924,15 +956,7 @@ fn a_changed_format_needs_a_new_sample() {
             }).collect::<Vec<_>>()),
             json!(sprint::to_engine()),
             json!(looks),
-            json!(ToEngine::PutBack {
-                ask: 1,
-                id: aside_id(AsideKind::WorkFolder),
-            }),
-            json!([None, Some(aside_mark())].map(|agreed| ToEngine::DeleteAside {
-                ask: 1,
-                id: aside_id(AsideKind::WorkFolder),
-                agreed,
-            })),
+            json!(wishes_for_folders()),
             json!(deeds_to_do()),
             json!(ToEngine::Settle {
                 id: doubt().id,
@@ -965,6 +989,7 @@ fn a_changed_format_needs_a_new_sample() {
             json!(seen),
             json!(answers_to_put_back()),
             json!(answers_to_delete_aside()),
+            json!(answers_to_end_merge()),
             json!(drafted),
             json!(found_files()),
             json!(terminal::to_ui()),

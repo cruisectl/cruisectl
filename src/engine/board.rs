@@ -238,18 +238,6 @@ impl Step {
         }
     }
 
-    /// Applies a finished step to data that may be older or newer than it. A
-    /// story without the status that the step took it from has newer data.
-    /// Sprints and ranks have no such sign: `State::keep_orders` keeps newer
-    /// ones away while a step is on its way.
-    pub fn apply_again(&self, stories: &mut [Story]) {
-        match self {
-            Self::Move { key, from, .. }
-                if find(stories, key).is_some_and(|story| story.status.id != from.id) => {}
-            _ => self.apply(stories),
-        }
-    }
-
     /// Whether Jira may have made only a part of this step.
     pub fn is_divisible(&self) -> bool {
         self.keys().len() > 1
@@ -276,6 +264,32 @@ impl Step {
                 .any(|key| find(stories, key).is_some_and(|s| s.sprint == *sprint)),
             _ => self.holds(stories),
         }
+    }
+}
+
+/// A step that Jira took, with what its answer said.
+pub struct TakenStep {
+    pub step: Step,
+    /// Whether the moved story is an issue that GitHub has closed.
+    pub is_closed: bool,
+}
+
+impl TakenStep {
+    /// Applies the step to data that may be older or newer than it. A
+    /// story without the status that the step took it from has newer data.
+    /// Sprints and ranks have no such sign: `State::keep_orders` keeps newer
+    /// ones away while a step is on its way.
+    pub fn apply_again(&self, stories: &mut [Story]) {
+        if let Step::Move { key, from, .. } = &self.step {
+            let story = stories.iter_mut().find(|story| story.key == *key);
+            let Some(story) = story.filter(|story| story.status.id == from.id) else {
+                return;
+            };
+            if let Some(issue) = &mut story.on_github {
+                issue.is_closed = self.is_closed;
+            }
+        }
+        self.step.apply(stories);
     }
 }
 

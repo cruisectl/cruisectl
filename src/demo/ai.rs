@@ -48,6 +48,8 @@ impl Programs for MadeUp {
         let answer = match job.data["note"].as_str() {
             // Only a pull request has files.
             _ if job.data["files"].is_array() => hints(&job.data),
+            // And only its comments come in threads.
+            _ if job.data["threads"].is_array() => replies(&job.data["threads"]),
             // Only a report has entries, each with its story.
             _ if job.data["stories"][0]["entries"].is_array() => report(&job.data["stories"]),
             // Only the slides of a demo have a goal beside their stories.
@@ -144,6 +146,25 @@ fn hints(pr: &serde_json::Value) -> serde_json::Value {
         "criteria": criteria.collect::<Vec<_>>(),
         "places": places,
     })
+}
+
+/// One of each kind, as far as there are comments.
+fn replies(threads: &serde_json::Value) -> serde_json::Value {
+    let kinds = [
+        (
+            "reply",
+            "Good point. I'll look into it before I merge this.",
+        ),
+        ("change", "Do what the comment asks for."),
+        ("decide", "Only you know whether this is planned."),
+    ];
+    let threads = threads.as_array().cloned().unwrap_or_default();
+    let answers = threads.iter().zip(kinds.iter().cycle());
+    let answers = answers.map(|(thread, (kind, words))| {
+        let words = format!("{words} The AI of the demo made this up.");
+        json!({"thread": thread["number"], "kind": kind, "words": words})
+    });
+    json!({"answers": answers.collect::<Vec<_>>()})
 }
 
 /// A sentence for each story, which only repeats its title.

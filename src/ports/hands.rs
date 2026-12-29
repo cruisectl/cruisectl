@@ -27,7 +27,9 @@ use async_trait::async_trait;
 use jiff::Timestamp;
 
 use super::{Found, GitHubHands, PortError, Sent};
-use crate::domain::{Answered, Deed, Effort, Made, PartHash, PrId, RemarkId, RerunWhat, Sha};
+use crate::domain::{
+    Answered, Deed, Effort, Made, PartHash, PrId, RemarkId, RerunWhat, Sha, TextAround,
+};
 
 /// All that the loop ever does on GitHub.
 #[derive(Clone, PartialEq, Eq)]
@@ -40,12 +42,14 @@ pub enum LoopDeed {
         title: String,
         body: String,
     },
-    /// Changes only our own part of the description.
+    /// Changes only what we wrote into the description ourselves.
     Describe {
         pr: PrId,
         part: String,
         /// The part that is there now, as far as we know.
         was: PartHash,
+        /// See [`Deed::Describe`].
+        around: Option<TextAround>,
     },
     /// Changes only a title that is still ours.
     Retitle {
@@ -111,7 +115,17 @@ impl From<LoopDeed> for Deed {
                 body,
                 draft: true,
             },
-            LoopDeed::Describe { pr, part, was } => Self::Describe { pr, part, was },
+            LoopDeed::Describe {
+                pr,
+                part,
+                was,
+                around,
+            } => Self::Describe {
+                pr,
+                part,
+                was,
+                around,
+            },
             LoopDeed::Retitle { pr, title, was } => Self::Retitle { pr, title, was },
             LoopDeed::AskCopilot { pr, head, effort } => Self::AskCopilot { pr, head, effort },
             LoopDeed::Rerun {

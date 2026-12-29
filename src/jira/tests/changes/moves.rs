@@ -18,7 +18,7 @@ async fn a_story_moves_along_the_only_way() {
         .move_story(&to_status(1, TO_DO, &IN_PROGRESS))
         .await;
 
-    assert_eq!(now, Ok(named_status("2", "In Progress")));
+    assert_eq!(now, Ok(StoryMoved::to(named_status("2", "In Progress"))));
     assert_eq!(reader.status_of(1), "2");
     assert_eq!(reader.changes(), [json!({"transition": {"id": "21"}})]);
     let requests = [
@@ -55,7 +55,7 @@ async fn a_story_that_is_there_already_stays() {
 
     let now = reader.jira.move_story(&to_status(1, TO_DO, &[TO_DO])).await;
 
-    assert_eq!(now, Ok(named_status(TO_DO, "To Do")));
+    assert_eq!(now, Ok(StoryMoved::to(named_status(TO_DO, "To Do"))));
     assert_eq!(reader.changes(), Vec::<Value>::new());
 }
 
@@ -79,7 +79,7 @@ async fn two_ways_ask_which_one() {
     assert_eq!(reader.changes(), Vec::<Value>::new());
     change.via = Some(options[1].via.clone());
     let now = reader.jira.move_story(&change).await.expect("should move");
-    assert_eq!(now.id.0, "3");
+    assert_eq!(now.status.id.0, "3");
 }
 
 #[tokio::test(start_paused = true)]
@@ -369,7 +369,7 @@ async fn the_status_that_jira_has_afterwards_counts() {
             .move_story(&to_status(1, TO_DO, &IN_PROGRESS))
             .await;
 
-        assert_eq!(now.expect("should move").name, name);
+        assert_eq!(now.expect("should move").status.name, name);
     }
 }
 

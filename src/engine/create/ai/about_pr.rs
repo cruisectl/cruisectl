@@ -298,7 +298,8 @@ impl Engine {
     }
 
     /// The same for stories that have another key now. The work keeps the one from the day when
-    /// it was handed over, so Jira is asked what has become of it.
+    /// it was handed over, so Jira is asked what has become of it. A task of our own is no story
+    /// there and never gets another key.
     pub(super) async fn promise_by_old_key(
         &self,
         account: &Account,
@@ -311,6 +312,7 @@ impl Engine {
         let stories = promised.map(|saved| saved.work.story);
         let stories: BTreeSet<StoryKey> = stories
             .chain(lost.iter().map(|lost| lost.story.clone()))
+            .filter(|key| key.own_task().is_none())
             .collect();
         let stories: Vec<StoryKey> = stories.into_iter().collect();
         for some in stories.chunks(MOST_KEYS) {

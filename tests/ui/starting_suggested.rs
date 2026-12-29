@@ -3,7 +3,7 @@
 use crossterm::event::KeyCode;
 use cruisectl::domain::work::{HandOver, WorkRequest};
 use cruisectl::domain::{
-    AgentAnswer, AgentOffer, AgentStart, SetupAnswer, SetupIdea, SuggestedSetup,
+    AgentAnswer, AgentNote, AgentOffer, AgentStart, Price, SetupAnswer, SetupIdea, SuggestedSetup,
 };
 use insta::assert_snapshot;
 
@@ -241,6 +241,27 @@ fn a_yes_says_before_the_start_that_nothing_can_be_downloaded() {
     assert!(!words(&ui).contains("package_servers"), "{}", ui.text());
 }
 
+/// What the engine says of the first agent and of its reviewer, if both are at this service.
+fn of_anthropic(offer: &AgentOffer) -> Vec<AgentNote> {
+    let agent = &offer.repos[0].agents[0];
+    let alone = agent.by_itself.as_ref().expect("it can work by itself");
+    let reviewer = &alone.reviewer;
+    let all = [
+        (&agent.id, &agent.model),
+        (&agent.id, &alone.model),
+        (&reviewer.id, &reviewer.model),
+    ];
+    let note = |(id, model): (&String, &Option<String>)| AgentNote {
+        agent: id.clone(),
+        model: model.clone(),
+        receiver: Some("Anthropic".into()),
+        price: Price::Told,
+        goes_on: true,
+        needs: None,
+    };
+    all.map(note).into()
+}
+
 /// The start waits until all of the command is on the screen. With a long one, the user has to
 /// make the window larger.
 #[test]
@@ -253,6 +274,7 @@ fn a_command_of_one_row_fits_beside_the_warning() {
     for alone in [false, true] {
         let mut offer = with_idea(both(), idea.clone());
         offer.repos[0].has_servers = false;
+        offer.notes = of_anthropic(&offer);
         let mut ui = if alone {
             by_itself(offer)
         } else {
@@ -261,6 +283,7 @@ fn a_command_of_one_row_fits_beside_the_warning() {
         ui.size = (80, 24);
         ui.click("none, but .devcontainer");
         says(&ui, "package_servers");
+        says(&ui, "Your code goes to Anthropic.");
         assert!(!ui.ctrl('s').is_empty(), "{}", ui.text());
     }
 }

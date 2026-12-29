@@ -177,8 +177,13 @@ pub struct Remark {
     /// copy doesn't tell. Only the name of a bot ends with `[bot]`.
     #[serde(default)]
     pub edited_by: Option<Person>,
-    /// As it was written, in Markdown.
+    /// As it was written, in Markdown, without hidden characters.
     pub text: String,
+    /// The same with a name such as `<U+202E>` for each hidden character that can mislead, if
+    /// there is any. In code, all of them have one. Only for the screen: neither an AI nor an
+    /// answer on GitHub gets the names.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub named: Option<String>,
     /// Whether the text goes on.
     pub is_cut: bool,
     /// What the user said about it here, or that the thread is resolved.
@@ -204,6 +209,11 @@ impl Remark {
     pub fn shown_at(&self) -> Timestamp {
         self.sent.unwrap_or(self.at)
     }
+
+    /// For a user who judges it, so that it can't read differently from what it is.
+    pub fn to_judge(&self) -> &str {
+        self.named.as_ref().unwrap_or(&self.text)
+    }
 }
 
 impl Thread {
@@ -212,12 +222,23 @@ impl Thread {
         let below = self.remarks.iter().skip_while(move |one| one.id != *remark);
         below.skip(1).filter(|one| !one.from_ai)
     }
+
+    /// Whether a colleague waits for the author of the pull request here. It has to come from
+    /// [`Talk::with_open`].
+    pub fn waits_for_author(&self) -> bool {
+        self.remarks.iter().any(Remark::waits_for_author)
+    }
 }
 
 impl Remark {
     /// Whether there is anything to read in it.
     pub fn has_words(&self) -> bool {
         !clean(&self.text).trim().is_empty()
+    }
+
+    /// Whether a person waits for an answer of the author to it. See [`Talk::with_open`].
+    pub fn waits_for_author(&self) -> bool {
+        self.open && !self.from_ai && !self.is_bot && self.has_words()
     }
 
     pub fn as_seen(&self) -> SeenRemark {
