@@ -205,6 +205,7 @@ pub fn to_ui() -> Vec<ToUi> {
                 is_setup: true,
                 how: TestsEnd::Code(1),
                 output: "1 failed".into(),
+                failed_at: Some(0),
                 blocked: vec!["example.com".into()],
                 is_memory_open: true,
                 at: at(2),
