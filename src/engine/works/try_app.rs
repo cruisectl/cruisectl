@@ -648,8 +648,9 @@ pub(super) fn read(given: Option<&Given>, attempt: u8, end: &AgentEnd) -> Readin
     let why = match trial {
         Some(Ok(trial)) => {
             return match end.out_of_memory {
-                // The system may have ended the app, and the agent only saw that it was gone.
-                Some(full) if trial.shows_faults() => Reading::Failed(Failure {
+                // The system may have ended the app, and the agent only saw that it was gone. With
+                // more memory, it can also try what it couldn't.
+                Some(full) if !trial.is_all_well() => Reading::Failed(Failure {
                     why: why_app_not_known(full),
                     again: false,
                 }),

@@ -64,11 +64,11 @@ impl TrialAnswer {
         !self.criteria.is_empty() && all.all(|one| one.outcome == TrialOutcome::NotTried)
     }
 
-    /// Whether anything in it speaks against the change.
-    pub fn shows_faults(&self) -> bool {
-        let fails = |one: &TriedCriterion| one.outcome == TrialOutcome::Fails;
+    /// Whether it has seen each criterion work, and nothing speaks against the change.
+    pub fn is_all_well(&self) -> bool {
+        let works = |one: &TriedCriterion| one.outcome == TrialOutcome::Works;
         let stands = |one: &TrialFinding| one.finding.stands();
-        self.criteria.iter().any(fails) || self.findings.iter().any(stands)
+        self.criteria.iter().all(works) && !self.findings.iter().any(stands)
     }
 }
 
