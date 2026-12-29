@@ -2,8 +2,8 @@
 
 use cruisectl::domain::work::{
     Act, AgentNow, Change, Deed, Hold, HowEnded, LeftOver, Need, Open, OrderId, OutOfMemory,
-    PastStep, Phase, Running, SeenTests, Standstill, Step, TestsEnd, Tried, Waiting, Why, WorkPage,
-    WorkView,
+    PastStep, Phase, Running, SeenTests, Spent, Standstill, Step, TestsEnd, Tried, Waiting, Why,
+    WorkPage, WorkView,
 };
 use cruisectl::domain::{BoardId, JiraAccount, PrId, Snapshot, StoryKey, Subject};
 use cruisectl::protocol::ToUi;
@@ -1026,6 +1026,7 @@ fn building(change: impl FnOnce(&mut Running)) -> Snapshot {
             act: Some(Act::Does(Deed::Run)),
             turns: Some(12),
             tokens: None,
+            cached: None,
             micro_dollars: None,
         },
     };
@@ -1072,6 +1073,36 @@ fn what_a_program_counts_meanwhile_is_shown() {
         "{words}"
     );
     assert!(!words.contains("is known"), "{words}");
+}
+
+/// Most of them come from a cache, and those cost far less.
+#[test]
+fn tokens_from_a_cache_are_told_apart() {
+    let s = building(|running| {
+        (running.agent.tokens, running.agent.cached) = (Some(90_000), Some(80_000));
+    });
+    let running = words(&open_work(s, red_page()));
+
+    let expected = "So far 12 turns 10,000 new tokens 80,000 more from a cache price unknown";
+    assert!(running.contains(expected), "{running}");
+
+    let used = |cached| {
+        let spent = Spent {
+            cached,
+            ..spent(None, false)
+        };
+        words(&open_work(one(|x| x.spent = spent), WorkPage::default()))
+    };
+    let known = used(Some(80_000));
+    let expected = "10,000 new tokens counted, 80,000 more from a cache, price unknown";
+    assert!(known.contains(expected), "{known}");
+    for cached in [None, Some(0), Some(90_001)] {
+        let whole = used(cached);
+        assert!(
+            whole.contains("90,000 tokens counted, price unknown"),
+            "{whole}"
+        );
+    }
 }
 
 /// Nobody knows it after the end either.

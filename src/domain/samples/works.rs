@@ -206,6 +206,7 @@ pub fn spent() -> Spent {
         seconds: 9,
         turns: Some(2),
         tokens: Some(3),
+        cached: Some(2),
         micro_dollars: Some(4),
         is_price_complete: false,
     }
@@ -352,6 +353,7 @@ pub fn running() -> Vec<(WorkId, Running)> {
                 act,
                 turns: is_told.then_some(3),
                 tokens: is_told.then_some(1200),
+                cached: is_told.then_some(1000),
                 micro_dollars: is_told.then_some(25_000),
             },
         };
