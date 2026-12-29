@@ -100,6 +100,17 @@ fn without_its_folder_an_agent_gets_nothing() {
         "{}",
         ui.text()
     );
+
+    // It was only away for a while, such as on a disk that wasn't mounted.
+    let later = now() + jiff::SignedDuration::from_secs(60);
+    let (ask, at) = ui.looks_for(later).expect("another look");
+    let answer = Ok(Box::new(Content::FolderChanges(Some(Box::new(found())))));
+    ui.app.on_message(ToUi::Look { ask, at, answer });
+    let effects = ui.app.on_tick(later);
+    has_notes(&mut ui, &effects, Some(draft(vec![known("Why public?")])));
+    ui.ctrl('s');
+    terminal_shows(&mut ui, MARKS);
+    assert!(!ui.shows("isn't there any more"), "{}", ui.text());
 }
 
 #[test]

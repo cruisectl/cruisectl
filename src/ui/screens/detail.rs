@@ -817,7 +817,7 @@ impl Detail {
 /// branch that is at.
 fn has_folder_notes(s: &Snapshot, session: &Session) -> bool {
     s.reviews.iter().any(|draft| match &draft.of {
-        NotesOf::Folder(at) => at.repo().eq_ignore_ascii_case(&session.repo) && draft.has_notes(),
+        NotesOf::Folder(at) => at.repo().eq_ignore_ascii_case(&session.repo),
         NotesOf::Pr(_) => false,
     })
 }

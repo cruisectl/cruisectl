@@ -299,6 +299,21 @@ fn a_look_in_between_changes_nothing_that_is_on_its_way() {
 }
 
 #[test]
+fn a_look_after_the_note_is_saved_does_not_keep_the_form_open() {
+    let (mut ui, effects) = form(None);
+    ui.keys("Why public?");
+    tell(&mut ui, looks(&effects), Some(found()));
+    let (ask, _) = saved(&ui.ctrl('s'));
+    let later = now() + SignedDuration::from_secs(60);
+    let look = ui.looks_for(later).expect("a look").0;
+    let answer = Ok(Some(Box::new(draft(vec![known("Why public?")]))));
+    ui.app.on_message(ToUi::Draft { ask, answer });
+    tell(&mut ui, look, Some(found()));
+    ui.app.on_tick(later);
+    assert!(!ui.shows("Ctrl+s Save"), "{}", ui.text());
+}
+
+#[test]
 fn a_note_whose_lines_are_gone_is_not_saved_elsewhere() {
     let (mut ui, effects) = form(Some(older(vec![known("Older.")])));
     ui.keys("Newer.");
