@@ -174,6 +174,13 @@ fn a_click_on_the_story_before_leads_there_during_a_search_too() {
 
 /// Issue 142 of the first repo, opened on top of 151 of the second one.
 fn issue_after(repo: &str, before: &str) -> Ui {
+    let first = ItemRef::Story(StoryKey(format!("{before}#151")));
+    let mut ui = detail(issues(repo, before), first);
+    ui.keys("gn");
+    ui
+}
+
+fn issues(repo: &str, before: &str) -> Snapshot {
     let is_one = |key: &StoryKey| ["PAY-142", "PAY-151"].contains(&&*key.0);
     let mut data = real_snapshot();
     data.mute = true.into();
@@ -194,9 +201,7 @@ fn issue_after(repo: &str, before: &str) -> Ui {
     }
     data.runs.clear();
     data.works = Some(Vec::new());
-    let mut ui = detail(data, ItemRef::Story(StoryKey(format!("{before}#151"))));
-    ui.keys("gn");
-    ui
+    data
 }
 
 #[test]
@@ -257,6 +262,27 @@ fn a_run_before_has_the_name_of_its_workflow() {
     ui.keys("gn");
 
     assert!(top(&ui).starts_with(" Nightly e2e / "), "{}", top(&ui));
+}
+
+#[test]
+fn a_long_way_back_never_cuts_the_name_of_a_run() {
+    let repo = "partner-integrations-team/billing-api-for-partners";
+    let mut data = issues(repo, repo);
+    data.prs.clear();
+    data.runs = snapshot().runs;
+    data.runs.retain(|run| run.workflow == "Nightly e2e");
+    let mut ui = detail(data, ItemRef::Story(StoryKey(format!("{repo}#151"))));
+
+    ui.keys("gn");
+
+    let row = top(&ui);
+    assert!(
+        row.starts_with(" …/billing-api-for-partners#151 / "),
+        "{row}"
+    );
+    // Its repo may give way too, as it does without a way back.
+    assert!(row.contains(" / Nightly e2e  shop/"), "{row}");
+    assert!(row.contains("✗ failed"), "{row}");
 }
 
 /// A work has a page of its own if its story isn't here.

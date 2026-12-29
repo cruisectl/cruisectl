@@ -22,7 +22,7 @@ use super::details::LOGIN_CHANGED;
 use super::linking::{LinkStories, Links};
 use super::text::one_line;
 use crate::domain::report::{
-    Done, Facts, Item, MOST_DAYS, Missing, Period, Report, ReportOf, Unread, Who, Zone,
+    Done, Facts, Item, MOST_DAYS, Missing, Period, PrNames, Report, ReportOf, Unread, Who, Zone,
 };
 use crate::domain::{Link, PrId, SprintFacts, SprintState, StoryKey, StoryService};
 use crate::ports::{ActivePr, GitHubActivity, Jira, LOOK_LIMIT, PortError};
@@ -42,8 +42,8 @@ const MAYBE_TWICE: &str = "Nobody could look up whether these stories have anoth
     what was done is there twice.";
 const CLOSES_UNREAD: &str = "GitHub didn't tell which issues some pull requests close, so what was \
                              done there has no story.";
-/// Of stories that only the log knows. Each is a question to Jira.
-const MOST_KEYS: usize = 5;
+/// Each is a question to Jira.
+pub(super) const MOST_KEYS: usize = 5;
 const KEY_LIMIT: Duration = Duration::from_secs(8);
 
 impl Engine {
@@ -96,6 +96,7 @@ impl Engine {
             in_jira,
             on_github,
             board,
+            site: self.ports().github.site(),
         };
         let (keys, unknown) = self.keys_of_now(&jira, login, parts.unknown_keys()).await;
         let state = self.lock();
@@ -166,7 +167,7 @@ impl Engine {
 
     /// The keys that these stories have now, and the stories of which nobody knows. A story
     /// that moved to another project gets a new one.
-    async fn keys_of_now(
+    pub(super) async fn keys_of_now(
         &self,
         jira: &Arc<dyn Jira>,
         login: u64,
@@ -235,6 +236,8 @@ struct Parts {
     works: Works,
     unread: Vec<Unread>,
     board: Board,
+    /// Where the pages of GitHub are.
+    site: Option<String>,
 }
 
 impl Parts {
@@ -285,6 +288,7 @@ impl Parts {
             mut works,
             mut unread,
             board,
+            site,
         } = self;
         let has_gap = |unread: &[Unread]| !unread.is_empty();
         // GitHub has answers in issues and in pull requests.
@@ -328,6 +332,10 @@ impl Parts {
             prs.say_who(item, &works.traces, &logged.live);
         }
         for item in &mut ours {
+            item.link = item
+                .link
+                .take()
+                .or_else(|| page_of(&item.done, site.as_ref()?));
             prs.complete(item);
             if let Some((title, story)) = pr_of(&item.done).and_then(|pr| board.prs.get(pr)) {
                 set_title(&mut item.done, title);
@@ -351,6 +359,7 @@ impl Parts {
             hours: Vec::new(),
             agent_time: works.agent_time,
             unread,
+            names: prs.names(links, board.service),
         };
         vec![in_jira, on_github.facts, ours]
     }
@@ -422,6 +431,15 @@ impl<'a> KnownPrs<'a> {
         unread.collect()
     }
 
+    /// What each of them names, also if nobody knows such a story.
+    fn names(&self, links: &Links, service: StoryService) -> Vec<PrNames> {
+        let names = self
+            .0
+            .iter()
+            .map(|known| links.names_of(known.pr, known.story.as_ref(), service));
+        names.collect()
+    }
+
     /// The one that this is about, or that it came with.
     fn of(&self, done: &Done) -> Option<&KnownPr<'a>> {
         let is_it = |known: &&KnownPr<'_>| match done {
@@ -468,6 +486,15 @@ impl<'a> KnownPrs<'a> {
             item.who = Who::With(agent.clone());
         }
     }
+}
+
+/// Where GitHub shows this. Our log keeps no links.
+fn page_of(done: &Done, site: &str) -> Option<String> {
+    if let Done::Deployed { repo, run, .. } = done {
+        return Some(format!("{site}/{repo}/actions/runs/{run}"));
+    }
+    let pr = pr_of(done)?;
+    Some(format!("{site}/{}/pull/{}", pr.repo, pr.number))
 }
 
 fn is_same_pr(one: &PrId, other: &PrId) -> bool {

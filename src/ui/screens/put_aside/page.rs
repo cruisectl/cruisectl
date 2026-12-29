@@ -13,8 +13,8 @@ use super::super::detail::pager::Pager;
 use super::super::failure::page::Page;
 use super::super::failure::text::Text;
 use super::rows::{GOING_BY, about, name, name_style, nobody_looked};
-use crate::domain::Subject;
 use crate::domain::put_aside::{AsideCommit, AsideEntry, AsideKind, FirstOf, OnlyAside};
+use crate::domain::{Sha, Subject};
 use crate::ui::app::{Hint, place};
 use crate::ui::forms::{Form, FormStep};
 use crate::ui::hits::Target;
@@ -70,28 +70,29 @@ impl AsidePage {
         let why = has_failed.then(|| view.looks.state(&self.at, view.now, view.theme));
         why.flatten()
     }
+}
 
-    fn hints(&self) -> Vec<Hint> {
-        let key = |keys: &str, what, code| Hint::new(keys, what, Target::key(code));
-        if self.page.is_typing() {
-            return vec![
-                key("Enter", "Keep", KeyCode::Enter),
-                key("Esc", "Cancel", KeyCode::Esc),
-            ];
-        }
-        let is_searching = self.page.is_searching();
-        let mut hints = Vec::new();
-        if is_searching {
-            hints.push(key("n", "Next", KeyCode::Char('n')));
-            hints.push(key("N", "Previous", KeyCode::Char('N')));
-        }
-        if self.page.has_rows() {
-            hints.push(key("/", "Search", KeyCode::Char('/')));
-        }
-        let back = if is_searching { "End search" } else { "Close" };
-        hints.push(key("Esc", back, KeyCode::Esc));
-        hints
+/// The keys of a page, with those of its own first.
+pub fn hints<K: PartialEq>(page: &Page<K>, own: Vec<Hint>) -> Vec<Hint> {
+    let key = |keys: &str, what, code| Hint::new(keys, what, Target::key(code));
+    if page.is_typing() {
+        return vec![
+            key("Enter", "Keep", KeyCode::Enter),
+            key("Esc", "Cancel", KeyCode::Esc),
+        ];
     }
+    let is_searching = page.is_searching();
+    let mut hints = own;
+    if is_searching {
+        hints.push(key("n", "Next", KeyCode::Char('n')));
+        hints.push(key("N", "Previous", KeyCode::Char('N')));
+    }
+    if page.has_rows() {
+        hints.push(key("/", "Search", KeyCode::Char('/')));
+    }
+    let back = if is_searching { "End search" } else { "Close" };
+    hints.push(key("Esc", back, KeyCode::Esc));
+    hints
 }
 
 impl Form for AsidePage {
@@ -127,7 +128,7 @@ impl Form for AsidePage {
         self.page
             .draw(frame, body, (view.hits, view.theme), (basis, make));
 
-        let hints = self.hints();
+        let hints = hints(&self.page, Vec::new());
         let line = Line::from_iter(hints.iter().flat_map(|hint| hint.draw(view.theme)));
         frame.render_widget(line, keys);
         place(view.hits, keys, hints.iter());
@@ -210,7 +211,7 @@ fn go_on(doc: &mut Doc, only: &OnlyAside, kind: AsideKind, view: &View) {
     }
 }
 
-fn names(doc: &mut Doc, heading: &'static str, names: &FirstOf<String>) {
+pub fn names(doc: &mut Doc, heading: &'static str, names: &FirstOf<String>) {
     list(doc, (heading, ""), names, |doc, name| {
         whole(doc, &clean(name));
     });
@@ -223,30 +224,37 @@ fn commits(
     view: &View,
 ) {
     list(doc, heading, commits, |doc, commit| {
-        let day = |at: Timestamp| {
-            let day = view.time_zone.to_datetime(at).date();
-            day.strftime("%-d %b %Y").to_string()
-        };
         let old = commit.is_amended.then(|| "an earlier version".to_owned());
-        let after = [old, commit.date.map(day)].into_iter().flatten();
-        let after: Vec<String> = after.collect();
-        let id = doc.dim(format!("{INDENT}{}  ", clean(&commit.id.short())));
-        let title = clean(&commit.title);
-        let after_title = after.iter().map(|text| GAP.len() + width(text));
-        let columns = id.width() + width(&title) + after_title.sum::<usize>();
-        if columns <= doc.width || title.trim().is_empty() {
-            let after = after.iter().map(|text| doc.dim(format!("{GAP}{text}")));
-            let spans = [id, Span::raw(title)].into_iter().chain(after);
-            doc.line(spans.collect());
-            return;
-        }
-        let indent = " ".repeat(id.width());
-        doc.wrapped(id, &title, Style::new());
-        if !after.is_empty() {
-            let after = doc.dim(format!("{indent}{}", after.join(GAP)));
-            doc.line(vec![after]);
-        }
+        let date = commit.date.map(|date| day(date, view));
+        let after: Vec<String> = [old, date].into_iter().flatten().collect();
+        commit_row(doc, (&commit.id, &commit.title), &after);
     });
+}
+
+pub fn day(at: Timestamp, view: &View) -> String {
+    let day = view.time_zone.to_datetime(at).date();
+    day.strftime("%-d %b %Y").to_string()
+}
+
+/// A commit by its number and title. What comes `after` them gets a row of its own if there is no
+/// room.
+pub fn commit_row(doc: &mut Doc, (id, title): (&Sha, &str), after: &[String]) {
+    let id = doc.dim(format!("{INDENT}{}  ", clean(&id.short())));
+    let title = clean(title);
+    let after_title = after.iter().map(|text| GAP.len() + width(text));
+    let columns = id.width() + width(&title) + after_title.sum::<usize>();
+    if columns <= doc.width || title.trim().is_empty() {
+        let after = after.iter().map(|text| doc.dim(format!("{GAP}{text}")));
+        let spans = [id, Span::raw(title)].into_iter().chain(after);
+        doc.line(spans.collect());
+        return;
+    }
+    let indent = " ".repeat(id.width());
+    doc.wrapped(id, &title, Style::new());
+    if !after.is_empty() {
+        let after = doc.dim(format!("{indent}{}", after.join(GAP)));
+        doc.line(vec![after]);
+    }
 }
 
 /// All of a name, on as many rows as it needs.
@@ -265,7 +273,7 @@ fn whole(doc: &mut Doc, name: &str) {
 }
 
 /// `how` says how to get these back, if the start of the page doesn't.
-fn list<T>(
+pub fn list<T>(
     doc: &mut Doc,
     (heading, how): (&'static str, &str),
     all: &FirstOf<T>,

@@ -24,6 +24,7 @@ mod error;
 mod github;
 mod hands;
 mod not_connected;
+mod place;
 mod post;
 mod sprints;
 
@@ -36,6 +37,7 @@ pub use github::{
 pub use hands::{FewHands, LoopDeed, LoopHands};
 use not_connected::NotConnected;
 pub use not_connected::not_connected;
+pub use place::Place;
 pub use post::{
     CommentEdit, LostPost, NewComment, NewPost, NotPosted, OpenPost, OpenedComment, Posted,
     WorkEntry,
@@ -160,12 +162,6 @@ pub struct StoryWays {
     pub statuses: Option<Vec<Status>>,
     /// Where the user may move it from there. `None` if that could not be read.
     pub ways: Option<Vec<Status>>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Place {
-    Before(StoryKey),
-    After(StoryKey),
 }
 
 /// A story that gets another place in its sprint or in the backlog.

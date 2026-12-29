@@ -69,6 +69,7 @@ impl Detail {
             seen: self.seen_at_cursor(s).map(Box::new),
             said: self.said_at_cursor(s).map(Box::new),
             criterion: self.criterion_at_cursor(s).map(Box::new),
+            merge: self.merge_at_cursor(s).map(Box::new),
         }
     }
 

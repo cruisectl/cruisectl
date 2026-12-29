@@ -291,3 +291,23 @@ fn a_link_to_a_story_that_is_gone_does_not_go_back() {
     try_link(&mut ui, 142);
     assert!(is_open(&ui, 151), "{}", ui.text());
 }
+
+/// Otherwise the second story would come, which nobody has asked for.
+#[test]
+fn a_link_to_the_first_of_three_stories_opens_that_one() {
+    let mut ui = first(snapshot());
+    follow(&mut ui, 151);
+    read(&mut ui, 151, &[133]);
+    follow(&mut ui, 133);
+    read(&mut ui, 133, &[142]);
+
+    follow(&mut ui, 142);
+
+    assert!(
+        ui.lines()[0].starts_with(" Backlog / PAY-142 "),
+        "{}",
+        ui.text()
+    );
+    ui.key(ESC);
+    assert!(is_list(&ui), "{}", ui.text());
+}

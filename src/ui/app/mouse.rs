@@ -396,6 +396,7 @@ impl App {
                 Vec::new()
             }
             Target::Link(link) => self.open_link(&link),
+            Target::Deed(link) => self.open_deed(Some(link)),
             Target::Unsaved(id, step) => self.on_step(id, step),
             Target::Post(id) => self.open_unsent(id),
             Target::Sprint(step) => self.on_sprint_step(step),

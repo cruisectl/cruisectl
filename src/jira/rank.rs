@@ -93,12 +93,12 @@ impl Writer<'_> {
             }
         }
         stories.sort_by_key(|story| story.rank);
-        let Some(place) = place_now(&stories, key, &change.place)? else {
+        let keys: Vec<_> = stories.iter().map(|story| story.key.clone()).collect();
+        let Some(place) = change.place.now(&keys, key)? else {
             return Ok(None);
         };
         // The picture can have our own order although someone else changed it.
-        let is_there_in =
-            |list: &[Story]| is_there(&Spot::of(list, key).unwrap_or_default(), &place);
+        let is_there_in = |list: &[Story]| place.is_at(&Spot::of(list, key).unwrap_or_default());
         if is_there_in(&stories) && is_there_in(&raw) {
             return Ok(None);
         }
@@ -136,32 +136,6 @@ impl Writer<'_> {
              story in Jira."
         );
         Ok(PortError::Refused(text))
-    }
-}
-
-/// The place, if its neighbor is still in the list. The end is behind the story
-/// that is last now, whichever was last before. `None` if there is no other.
-fn place_now(stories: &[Story], key: &StoryKey, place: &Place) -> Result<Option<Place>, PortError> {
-    let (Place::Before(other) | Place::After(other)) = place;
-    if other == key {
-        return Ok(None);
-    }
-    if stories.iter().any(|story| story.key == *other) {
-        return Ok(Some(place.clone()));
-    }
-    if let Place::Before(_) = place {
-        let text = format!("{other} is in another list. Look at the board again.");
-        return Err(PortError::Refused(text));
-    }
-    let last = stories.iter().rfind(|story| story.key != *key);
-    Ok(last.map(|story| Place::After(story.key.clone())))
-}
-
-/// Whether the story of this spot is right beside the other one already.
-pub(super) fn is_there(spot: &Spot, place: &Place) -> bool {
-    match place {
-        Place::Before(other) => spot.next.as_ref() == Some(other),
-        Place::After(other) => spot.previous.as_ref() == Some(other),
     }
 }
 
