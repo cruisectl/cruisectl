@@ -2,11 +2,12 @@
 //! way, and which criteria are proven.
 
 use cruisectl::domain::work::{Hold, Phase, SeenTests, Step, TestsEnd, WorkPage};
-use cruisectl::domain::*;
+use cruisectl::domain::{Snapshot, StoryKey};
 use ratatui::style::Modifier;
 
 use super::detail_support::*;
 use super::lists::{assert_order, assert_shows};
+use super::split_support::*;
 use super::support::*;
 use super::works_support::*;
 
@@ -83,18 +84,19 @@ fn the_next_step_stands_below_with_its_key() {
         ],
     );
     // The same as the first hint.
-    assert!(ui.bottom().trim().starts_with("p Send to the team"));
+    let hints = hints(&ui);
+    assert!(hints.trim().starts_with("p Send to the team"), "{hints}");
 }
 
 #[test]
-fn a_click_on_the_next_step_does_it() {
+fn a_double_click_on_the_next_step_does_it() {
     let mut ui = overview(139);
-    ui.click("Read the comments");
+    ui.double_click("Read the comments");
     assert!(ui.shows("#85 Rename export columns"), "{}", ui.text());
     assert!(open_tab(&ui).contains("Review"), "{}", ui.text());
 
     let mut ui = overview(142);
-    ui.click("See the changes");
+    ui.double_click("See the changes");
     assert!(open_tab(&ui).contains("Changes"), "{}", ui.text());
 }
 
@@ -109,8 +111,8 @@ fn enter_on_the_next_step_does_it_too() {
     by_key.keys("p");
     ui.key(ENTER);
 
-    assert!(ui.shows("❯ No"), "{}", ui.text());
-    assert_eq!(ui.bottom(), by_key.bottom());
+    assert!(ui.shows("Reviewers > "), "{}", ui.text());
+    assert_eq!(ui.text(), by_key.text());
 }
 
 #[test]
@@ -133,6 +135,32 @@ fn one_row_shows_how_far_the_story_is() {
     let (x, y) = ui.place_of("● Build");
     let is_bold = |x| ui.buffer()[(x, y)].modifier.contains(Modifier::BOLD);
     assert!(is_bold(x + 2) && !is_bold(ui.place_of("○ Test").0 + 2));
+}
+
+#[test]
+fn a_narrow_pane_shows_the_whole_way_on_several_rows() {
+    let mut split = Split::columns((100, 45), &["alpha"]);
+    let work = one(|work| {
+        work.phase = Phase::Doing(Step::Build);
+        // It has a session too, which the list beside the shell can open.
+        work.story = StoryKey("PAY-151".into());
+    });
+    let both = Snapshot {
+        works: work.works,
+        ..with_shells(1)
+    };
+    show(&mut split.ui, both);
+    split.window("v");
+    split.keys("/PAY-151");
+    split.key(ENTER);
+    split.keys("gs1");
+
+    let first = "✓ Plan  ● Build  ○ Test  ○ Checks  ○ Your check";
+    let at = usize::from(split.ui.place_of(first).1);
+    let rows = split.ui.lines();
+    let ours = |row: &str| row.split('│').next().unwrap_or_default().trim().to_string();
+    assert_eq!(ours(&rows[at]), first);
+    assert_eq!(ours(&rows[at + 1]), "○ Team  ○ Merge");
 }
 
 /// A command that is missing in the settings tests nothing.

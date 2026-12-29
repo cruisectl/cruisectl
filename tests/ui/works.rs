@@ -556,8 +556,7 @@ fn the_overview_says_whose_turn_it_is() {
     assert!(lines.contains("building the story"), "{lines}");
 
     let ui = tab(one(|x| x.hold = Some(asks_about_tests())), story(155), "1");
-    let you = body(&ui).into_iter().find(|line| line.contains("You"));
-    let you = you.unwrap_or_else(|| panic!("{}", ui.text()));
+    let you = turn(&ui, "You");
     assert!(you.contains("Answer claude"), "{you}");
 }
 

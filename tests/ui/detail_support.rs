@@ -317,6 +317,25 @@ pub fn value(ui: &Ui, label: &str) -> String {
     found.trim().to_string()
 }
 
+/// What the Overview says that this person or service has to do.
+pub fn turn(ui: &Ui, who: &str) -> String {
+    let lines = body(ui);
+    let texts = lines.iter().map(|line| line.trim_matches(['❯', ' ']));
+    let (heading, start) = match who {
+        "You" => ("Needs you", "! ".to_string()),
+        _ => ("Waiting for others", format!("{who} ")),
+    };
+    let mut below = texts.skip_while(|line| *line != heading);
+    let found = below.find_map(|line| match who {
+        "You" => line.strip_prefix(&start),
+        _ => line
+            .trim_start_matches(['●', '○', ' '])
+            .strip_prefix(&start),
+    });
+    let found = found.unwrap_or_else(|| panic!("nothing for {who} in\n{}", ui.text()));
+    found.trim().to_string()
+}
+
 /// A check of #83 that ended like this in a run of GitHub Actions, or elsewhere.
 pub fn check(name: &str, state: CheckState, run: Option<u64>) -> Check {
     Check {
