@@ -5,13 +5,13 @@ use std::sync::Arc;
 use super::reviewer::reviewer_of;
 use crate::ai::Program;
 use crate::blocking::Repeated;
-use crate::config::Config;
+use crate::config::{CheckPlans, Config};
 use crate::domain::Effort;
 use crate::domain::work::{LoopLimits, LoopRules};
-use crate::engine::create::{DISK_LIMIT, on_disk};
+use crate::engine::create::{DISK_LIMIT, issues_stay_here, on_disk, unknown_issues_stay_here};
 use crate::engine::github_account::with_names;
 use crate::engine::text::SLOW_DISK;
-use crate::engine::works::{Reviewer, Settings};
+use crate::engine::works::{LocalIssues, Reviewer, Settings};
 
 /// Reads the settings anew. It is told whether the user surely has some, and then missing
 /// ones are an error. The error is for the user.
@@ -23,6 +23,7 @@ type Found = Result<(Config, Settings), String>;
 
 /// Reads the settings again and again. That goes to the folders of the repos, and one of
 /// them can be on a disk that is gone.
+#[derive(Clone)]
 pub(in crate::engine) struct Reader {
     settings: ReadSettings,
     calls: Arc<Repeated<Found>>,
@@ -92,6 +93,20 @@ fn settings_of(config: &Config) -> Settings {
         rules: of_repo(true, false),
         of_repos,
         reviewers: reviewers_of(config),
+        local_issues: local_issues_of(config),
+    }
+}
+
+/// Also of the repos whose folder is missing.
+fn local_issues_of(config: &Config) -> LocalIssues {
+    let there = config.repos.iter().filter_map(|repo| repo.github.as_ref());
+    let missing = config.missing_repos.iter().map(|repo| &repo.github);
+    let all = there.chain(missing);
+    LocalIssues {
+        of_repos: all
+            .map(|name| (name.clone(), issues_stay_here(config, name)))
+            .collect(),
+        of_others: unknown_issues_stay_here(config),
     }
 }
 
@@ -109,6 +124,17 @@ pub(super) fn copilot_effort(config: &Config, repo: &str) -> Option<Effort> {
     efforts?.into_iter().min()
 }
 
+/// Whether agents settle how the criteria of a story get checked before they build it. All
+/// folders of the repo have to say no. A folder that is missing could be the one that doesn't.
+pub(super) fn plans_checks(config: &Config, repo: &str) -> bool {
+    let is_it = |name: &str| name.eq_ignore_ascii_case(repo);
+    let mut of_repo = config.repos.iter();
+    let is_any_missing = config.missing_repos.iter().any(|of| is_it(&of.github));
+    is_any_missing
+        || of_repo
+            .any(|of| of.check_plans == CheckPlans::On && of.github.as_deref().is_some_and(is_it))
+}
+
 /// Without those that nobody can tell yet. The user is asked once a review begins.
 fn reviewers_of(config: &Config) -> Vec<Reviewer> {
     let mut all: Vec<Reviewer> = Vec::new();
@@ -120,7 +146,9 @@ fn reviewers_of(config: &Config) -> Vec<Reviewer> {
             continue;
         }
         for writer in Program::ALL.map(Program::command) {
-            let found = reviewer_of(config, repo, writer).ok();
+            // For an issue of another repo it can be somebody else. This only says whose usage
+            // limit a review waits for, and the step itself looks again.
+            let found = reviewer_of(config, repo, None, writer).ok();
             all.extend(found.map(|program| Reviewer {
                 repo: name.clone(),
                 writer: writer.into(),

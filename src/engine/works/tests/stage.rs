@@ -92,6 +92,14 @@ impl Book for Fused {
         Ok(())
     }
 
+    async fn save_corrected(&self, work: WorkId, corrected: Corrected) -> Result<(), StoreError> {
+        self.world.point().await;
+        self.has_space()?;
+        self.book.save_corrected(work, corrected).await?;
+        self.world.point().await;
+        Ok(())
+    }
+
     async fn keep(&self, work: WorkId, kind: NoteKind, note: Note) -> Result<(), StoreError> {
         self.world.point().await;
         self.has_space()?;
@@ -174,6 +182,7 @@ pub fn new_work(number: usize) -> NewWork {
         repo: "shop/pay".into(),
         branch: format!("feat/pay-{number}"),
         up_to_key: format!("feat/pay-{number}"),
+        part: None,
         beside: Beside {
             me: Some(ME.into()),
             ..Beside::default()

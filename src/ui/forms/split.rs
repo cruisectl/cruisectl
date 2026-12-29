@@ -7,7 +7,7 @@ use ratatui::Frame;
 use ratatui::layout::Rect;
 
 use super::start::list::{columns_of_row, draw_input, row_line, scrolled};
-use super::start::page::{Page, hint};
+use super::start::page::{LEAST_INSIDE, Page, hint};
 use super::{Form, FormStep};
 use crate::domain::{
     KnownSplit, ProposedPart, ProposedSplit, SplitChange, Toward, has_enough_files,
@@ -341,7 +341,9 @@ impl Form for SplitForm {
         let page = Page {
             title: &format!("How to split {}", clean(&self.change.pr.to_string())),
             about: &[ABOUT.into()],
+            least_inside: LEAST_INSIDE,
             problem: self.problem,
+            send: None,
             hints: &self.hints(),
         };
         let mut inside = page.draw(frame, area, view);

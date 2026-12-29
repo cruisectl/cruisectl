@@ -27,6 +27,8 @@ pub(super) const TIME_TO_START: SignedDuration = SignedDuration::from_mins(10);
 pub(super) const LONGEST_CHECK: SignedDuration = SignedDuration::from_hours(6);
 /// Reviews by our own reviewer before the user is asked.
 pub const REVIEWS: u8 = 8;
+/// Trials of the app before the user is asked. Each one costs more than a review.
+pub const TRIALS: u8 = 3;
 /// While a work waits, it needs to hear from GitHub at least this often.
 pub const FACTS_EVERY: SignedDuration = SignedDuration::from_mins(10);
 
@@ -126,7 +128,7 @@ impl Why {
     /// `None` if somebody else says when it ends.
     pub(super) fn kind(self) -> Option<WaitKind> {
         match self {
-            Self::Slot | Self::UsageLimit => None,
+            Self::Slot | Self::UsageLimit | Self::Part { .. } => None,
             Self::ChecksRunning => Some(WaitKind::Checks),
             Self::StepUnclear => Some(WaitKind::Step),
             Self::ChecksStarting

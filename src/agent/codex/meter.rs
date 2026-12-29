@@ -20,6 +20,7 @@ use super::step::tokens;
 use super::thread::{Thread, find};
 use crate::agent::lines::Lines;
 use crate::agent::plain;
+use crate::agent::used::UsedTokens;
 
 /// For one look, in bytes. Codex itself never writes as much between two of them.
 const MOST: u64 = 16 * 1024 * 1024;
@@ -37,7 +38,7 @@ pub(in crate::agent) struct Meter {
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct Count {
     pub answers: u64,
-    pub tokens: Option<u64>,
+    pub tokens: Option<UsedTokens>,
 }
 
 /// What was found in the file so far.
@@ -49,9 +50,9 @@ struct Seen {
     lines: Lines,
     answers: u64,
     /// As it told them last.
-    last: Option<u64>,
+    last: Option<UsedTokens>,
     /// Of the whole conversation, also before this step.
-    tokens: Option<u64>,
+    tokens: Option<UsedTokens>,
 }
 
 impl Meter {
@@ -115,7 +116,7 @@ impl Meter {
         self.seen.answers
     }
 
-    pub fn tokens(&self) -> Option<u64> {
+    pub fn tokens(&self) -> Option<UsedTokens> {
         self.seen.tokens
     }
 }
@@ -152,7 +153,10 @@ impl Seen {
             self.answers += 1;
             self.last = tokens;
             // It says zero once a conversation got too long.
-            self.tokens = self.tokens.max(tokens);
+            let all = |used: Option<UsedTokens>| used.map(|used| used.all);
+            if all(tokens) > all(self.tokens) {
+                self.tokens = tokens;
+            }
         }
     }
 }
@@ -180,7 +184,12 @@ mod tests {
     const THREAD: Thread = Thread {
         id: Uuid::from_u128(7),
         tokens: None,
+        cached: None,
     };
+
+    fn all(meter: &Meter) -> Option<u64> {
+        meter.tokens().map(|used| used.all)
+    }
 
     fn answered(input: u64) -> String {
         let total = json!({"input_tokens": input, "output_tokens": 5});
@@ -207,25 +216,25 @@ mod tests {
         let sessions = TempDir::new().expect("temp dir");
         let mut meter = Meter::new(sessions.path().into(), None, 9);
         meter.look().await;
-        assert_eq!((meter.answers(), meter.tokens()), (0, None));
+        assert_eq!((meter.answers(), all(&meter)), (0, None));
 
         let file = file(&sessions);
         let (whole, half) = (answered(10), answered(20));
         let (start, rest) = half.split_at(30);
         add(&file, &format!("oops\n{{}}\n{whole}{whole}{start}"));
         meter.look().await;
-        assert_eq!((meter.answers(), meter.tokens()), (1, Some(15)));
+        assert_eq!((meter.answers(), all(&meter)), (1, Some(15)));
         add(&file, rest);
         // What a command wrote isn't such a line.
         let said = json!({"type": "response_item", "payload": {"output": answered(30)}});
         add(&file, &format!("{said}\n"));
         meter.look().await;
-        assert_eq!((meter.answers(), meter.tokens()), (2, Some(25)));
+        assert_eq!((meter.answers(), all(&meter)), (2, Some(25)));
 
         let too_long = answered(0).replace("\"output_tokens\":5", "\"output_tokens\":0");
         add(&file, &too_long);
         meter.look().await;
-        assert_eq!((meter.answers(), meter.tokens()), (3, Some(25)));
+        assert_eq!((meter.answers(), all(&meter)), (3, Some(25)));
     }
 
     #[tokio::test]
@@ -238,7 +247,7 @@ mod tests {
 
         meter.look().await;
 
-        assert_eq!((meter.answers(), meter.tokens()), (1, Some(25)));
+        assert_eq!((meter.answers(), all(&meter)), (1, Some(25)));
     }
 
     #[tokio::test]

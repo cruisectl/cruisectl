@@ -39,6 +39,28 @@ enum AsideDeed {
     Delete(Option<AsideMark>),
 }
 
+#[cfg(test)]
+impl AsideWish {
+    pub(super) fn sample(deletes: bool) -> Self {
+        let entries = crate::domain::samples::aside_list().entries;
+        let what = if deletes {
+            AsideDeed::Delete(None)
+        } else {
+            AsideDeed::PutBack
+        };
+        Self {
+            entry: entries[0].clone(),
+            what,
+        }
+    }
+}
+
+impl AsideWish {
+    pub(super) fn deletes(&self) -> bool {
+        matches!(self.what, AsideDeed::Delete(_))
+    }
+}
+
 /// What the engine hasn't answered yet, with the numbers.
 #[derive(Debug, Default)]
 pub(super) struct AsideWishes(Vec<(u64, AsideWish)>);
@@ -74,7 +96,10 @@ impl App {
     pub(super) fn run_on_put_aside(&mut self, cmd: Cmd) -> Option<Vec<Effect>> {
         let entry = self.list_of_put_aside()?.put_aside()?;
         match cmd {
-            Cmd::Open => Some(self.show_form(page::open(entry), None)),
+            Cmd::Open => {
+                self.show_on_top(page::open(entry));
+                Some(Vec::new())
+            }
             Cmd::Rerun => {
                 let lines = ask_to_put_back(&entry);
                 let what = AsideDeed::PutBack;

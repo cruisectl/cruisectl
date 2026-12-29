@@ -2,11 +2,9 @@
 source: tests/ui/reviewing.rs
 expression: ui.text()
 ---
-[My work 6] Board                                                     DEMO   Sprint 42, 4 days left
+ My work / PAY-129  Token refresh                                In Review   DEMO   5 more need you
+ 1 Overview   2 Story   3 Agent  [4 Changes]  5 Review   6 Checks
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- PAY-129  Token refresh                                                                   In Review
- 1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
-
  #91 Token refresh   open
 
  These notes of yours have no line here any more. Your next review can take them into its text.
@@ -14,8 +12,8 @@ expression: ui.text()
 
  1 file   +4 -1
 
- ▾ src/auth/token.rs
- @@ -63,3 +63,6 @@ impl TokenStore {
+ ▾ src/auth/token.rs                                                                          +4 -1
+         …   impl TokenStore {
    63   63       async fn refresh(&self) -> Result<Token> {
 ❯  64      -         self.client.renew().await
      Your note: Why not the old one?
@@ -41,4 +39,6 @@ expression: ui.text()
 
 
 
- a Give your review   Esc Back   c Note   x Request changes   W Why stuck   Space Menu   ? Keys
+
+
+ a Give your review   Esc Back   c Change note   x Request changes   Space Menu   ? Keys

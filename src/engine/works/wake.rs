@@ -30,7 +30,20 @@ pub(super) async fn wake(hub: Arc<Hub>) {
             },
         }
         changed.borrow_and_update();
+        tell_of_parts(&hub);
         give_agents(&hub).await;
+    }
+}
+
+/// Tells works that were split what became of their parts. Each look finds that anew, so it
+/// gets there also if the engine or a save has failed in between.
+fn tell_of_parts(hub: &Hub) {
+    let states = hub.states();
+    let works: Vec<&Work> = states.iter().map(|state| &state.saved.work).collect();
+    for split in &works {
+        for event in split.news_of_parts(&works) {
+            send(hub, split.id, event, None);
+        }
     }
 }
 

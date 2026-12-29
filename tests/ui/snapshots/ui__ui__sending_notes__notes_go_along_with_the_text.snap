@@ -2,7 +2,7 @@
 source: tests/ui/sending_notes.rs
 expression: ui.text()
 ---
-[My work 5] Board                                        Sprint 42, 4 days left
+ My work / PAY-155  Cache customer lookup                    To Do   5 need you
 ────────────────────────────────────────────────────────────────────────────────
  Tell claude what to change in PAY-155
 
@@ -10,7 +10,7 @@ expression: ui.text()
   [x] src/pay.rs:11 Rename it
   [x] src/pay.rs:12 Why?
 
- Say what the agent should do.
+ ❯ Say what the agent should do.
 
 
 
@@ -22,7 +22,7 @@ expression: ui.text()
 
 
 
-
- Ctrl+s Send   Ctrl+e Editor   Tab Notes   Esc Cancel
+   Send   Ctrl+s or F2
+ Ctrl+s Send   Tab Next   Ctrl+e Editor   Esc Cancel
 
                                                                 synced just now

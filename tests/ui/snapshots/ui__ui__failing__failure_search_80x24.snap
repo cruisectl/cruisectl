@@ -2,10 +2,11 @@
 source: tests/ui/failing.rs
 expression: ui.text()
 ---
-[My work 6] Board                                 DEMO   Sprint 42, 4 days left
+ My work / PAY-148  Fix date parsing            In Progress   DEMO   6 need you
 ────────────────────────────────────────────────────────────────────────────────
  ✗ unit tests   Log of Run tests
 
+     log line 140
      log line 141
      log line 142
      log line 143
@@ -22,7 +23,6 @@ expression: ui.text()
      that is far too long for a small window a line that is far too long for a
      small window
      log line 153
- Search: needle   1 of 1                                         141-156 of 303
- n Next   N Previous   / Search   Esc End search
+ Search: needle   1 of 1                                         140-156 of 303
 
-                                                                synced just now
+ Esc End search   n Next   N Previous   / Search   Space Menu   ? Keys

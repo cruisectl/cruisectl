@@ -18,21 +18,29 @@ use crate::domain::weakened::{Text, WeakChange};
 use crate::domain::work::{AgreedLoss, GivenBack, LostInMerge, Merged, Tree, WorkPlace};
 use crate::engine::own_thread::OwnThread;
 use crate::engine::works::{
-    Changed, Cut, Failure, FolderHands, Folders, Guide, LoopCommit, Newest, PartStart, Readied,
-    RepoTemplate, Start, Tested,
+    AppPlace, Changed, ChangedFiles, Cut, Failure, FileStamps, FolderHands, Folders, Guide,
+    LoopCommit, Newest, PartStart, Readied, RepoTemplate, Start, Tested, TrialRequest,
 };
 
 pub struct Beside<F> {
     inner: Arc<F>,
-    /// Started by the first call, and ends with this.
-    thread: Mutex<Option<OwnThread>>,
+    /// Started by the first call, and ends with the last one that has it.
+    thread: Arc<Mutex<Option<OwnThread>>>,
 }
 
 impl<F: Folders + 'static> Beside<F> {
     pub fn new(inner: F) -> Self {
         Self {
             inner: Arc::new(inner),
-            thread: Mutex::default(),
+            thread: Arc::default(),
+        }
+    }
+
+    /// Something that belongs to it, on the same thread.
+    pub(super) fn with(&self, part: impl FnOnce(&F) -> F) -> Self {
+        Self {
+            inner: Arc::new(part(&self.inner)),
+            thread: Arc::clone(&self.thread),
         }
     }
 
@@ -102,6 +110,27 @@ impl<F: FolderHands + 'static> FolderHands for Beside<F> {
     async fn review_place(&self, work: &WorkPlace, commit: &Sha) -> Result<AgentPlace, Failure> {
         let (work, commit) = (work.clone(), commit.clone());
         self.run(|inner| async move { inner.review_place(&work, &commit).await })
+            .await
+    }
+
+    async fn app_place(
+        &self,
+        work: &WorkPlace,
+        request: &TrialRequest,
+        stop: CancellationToken,
+    ) -> Result<Cut<AppPlace>, Failure> {
+        let (work, request) = (work.clone(), request.clone());
+        self.run(|inner| async move { inner.app_place(&work, &request, stop).await })
+            .await
+    }
+
+    async fn changed_in_app(
+        &self,
+        place: &AgentPlace,
+        files: &FileStamps,
+    ) -> Result<ChangedFiles, Failure> {
+        let (place, files) = (place.clone(), files.clone());
+        self.run(|inner| async move { inner.changed_in_app(&place, &files).await })
             .await
     }
 
@@ -265,6 +294,17 @@ impl<F: Folders + 'static> Folders for Beside<F> {
     ) -> Result<Option<Text>, Failure> {
         let (work, commit, path) = (work.clone(), commit.clone(), path.to_owned());
         self.run(|inner| async move { inner.text_at(&work, &commit, &path).await })
+            .await
+    }
+
+    async fn texts_at(
+        &self,
+        work: &WorkPlace,
+        commit: &Sha,
+        paths: &[String],
+    ) -> Result<Vec<Option<Text>>, Failure> {
+        let (work, commit, paths) = (work.clone(), commit.clone(), paths.to_vec());
+        self.run(|inner| async move { inner.texts_at(&work, &commit, &paths).await })
             .await
     }
 

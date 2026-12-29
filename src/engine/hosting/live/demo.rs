@@ -9,6 +9,7 @@ use super::allow::CANNOT_ALLOW;
 use super::offer::Offer;
 use crate::ai::Program;
 use crate::config::DEFAULT_BRANCH;
+use crate::domain::repo_check::GuideStory;
 use crate::domain::{
     AgentAnswer, AgentKind, AgentOffer, AgentRepo, AgentRequest, AgentStart, JiraAccount, OpenWork,
     Preparing, StoryKey,
@@ -20,6 +21,7 @@ use crate::store::Program as Runs;
 use crate::terminal::{Colors, Size};
 
 const ONLY_LIVE: &str = "In the demo, no agent works by itself.";
+const NO_PUSH: &str = "The demo has no work folders, so there is nothing to push.";
 const NO_CONVERSATION: &str = "In the demo, no agent goes on with a conversation. Start a new \
                                one for the story instead.";
 /// Long enough to see that it starts.
@@ -41,6 +43,7 @@ impl Engine {
             AgentRequest::Resume(_) | AgentRequest::ResumeAfterSetup { .. } => {
                 Err(NO_CONVERSATION.into())
             }
+            AgentRequest::LookAtPush(_) | AgentRequest::Push(_) => Err(NO_PUSH.into()),
             // It allows its only agent everywhere, and has no settings.
             AgentRequest::Allow(_) => Err(CANNOT_ALLOW.into()),
             // The scripts change no files.
@@ -67,22 +70,35 @@ impl Engine {
         };
         let repo = |name: String| AgentRepo {
             branch: branch(&name),
+            commits_as: Ok("Alex <alex@example.com>".into()),
             name,
             agents: vec![claude.clone()],
             since_main: None,
             passed_over: None,
+            why_first: None,
             has_tests: false,
             asks_copilot: false,
             prepare: Preparing::default(),
             has_servers: false,
             idea: None,
         };
-        let names: Vec<_> = {
+        let mut names: Vec<_> = {
             let snapshot = self.updates().borrow();
             snapshot.repos.iter().map(|repo| repo.id.clone()).collect()
         };
-        let repos = names.into_iter().map(repo).collect();
-        let Offer { shown, .. } = self.offer_in(account, key, repos, None).await?;
+        let named = names
+            .iter()
+            .position(|name| GuideStory::is_title_for(&story.title, name));
+        let mut why_first = None;
+        if let Some(at) = named.filter(|at| *at > 0) {
+            why_first = Some(format!("The title names {}.", names[at]));
+            names[..=at].rotate_right(1);
+        }
+        let mut repos: Vec<_> = names.into_iter().map(repo).collect();
+        if let Some(first) = repos.first_mut() {
+            first.why_first = why_first;
+        }
+        let Offer { shown, .. } = self.offer_in(account, key, repos, None, None).await?;
         Ok(shown)
     }
 

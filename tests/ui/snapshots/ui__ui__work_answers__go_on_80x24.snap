@@ -2,27 +2,27 @@
 source: tests/ui/work_answers.rs
 expression: ui.text()
 ---
-[My work 6] Board                                        Sprint 42, 4 days left
+ My work / PAY-155  Cache customer lookup               To Do   5 more need you
+ 1 Overview   2 Story  [3 Agent]  4 Changes   5 Review   6 Checks
 ────────────────────────────────────────────────────────────────────────────────
- PAY-155  Cache customer lookup                                           To Do
- 1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
-
  claude   ? asks you   9m   shop/billing-api
 
  The tests failed 3 times in a row. Go on to run them again, and for more tries
  if they still fail, tell the agent what to try, or take over.
 
- Last tests  27m ago
- Command       just test
+   a  Go on
+   C  Answer it
+   t  Take over by hand
+   x  Drop it
 ━ Please confirm ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ? The tests failed 3 times in a row. Go on to run them again, and for more
    tries if they still fail, tell the agent what to try, or take over.
 
    Go on?
 
- ❯ No                                                                         n
-   Yes                                                                        y
+ ❯ Not now                                                                    n
+   Go on                                                                      y
 
- Up Down Move   Enter Choose   Esc No
+ Up Down Move   Enter Choose   Esc Not now
 
                                                                 synced just now

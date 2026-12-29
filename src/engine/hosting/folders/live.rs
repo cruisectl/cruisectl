@@ -11,12 +11,13 @@ use tokio_util::sync::CancellationToken;
 use super::beside::Beside;
 use super::failure::without_work;
 use super::prepare::variables;
+use super::push::{NotPushed, SayPushStep};
 use super::{GitFolders, failed, is_folder_quiet, main_of, question, sha, without_stop};
 use crate::agent::AgentPlace;
 use crate::clean::{clean, cut_after};
 use crate::config::{Prepare, RepoConfig};
 use crate::domain::work::WorkPlace;
-use crate::domain::{OpenWork, Sha};
+use crate::domain::{OpenWork, Sha, ToPush};
 use crate::engine::works::{Failure, FolderHands, Readied};
 use crate::git::{
     AgentGit, Commit, Created, GitError, Had, Harmless, Imported, LostCommit, Trashed, WorkFolder,
@@ -127,6 +128,10 @@ pub trait LiveFolders: Send + Sync {
     /// The branch of the work folder at this path, if it is one of the repo.
     async fn branch_at(&self, repo: &str, path: &Path) -> Result<Option<String>, Failure>;
 
+    /// The name and address that commits on this branch will carry, now or once it is there. They
+    /// become as public as the repo.
+    async fn who_commits(&self, repo: &str, branch: &str) -> Result<String, Failure>;
+
     /// What the user should know before a new agent begins on this branch, if it is one from
     /// earlier and the main branch has moved on since. It asks the remote, but not for long.
     async fn since_main(&self, repo: &str, branch: &str) -> Result<Option<String>, Failure>;
@@ -165,6 +170,28 @@ pub trait LiveFolders: Send + Sync {
     /// Takes over the commits of an agent that has ended. Says what became of them.
     async fn take_over(&self, work: &WorkPlace) -> Result<Option<String>, Failure>;
 
+    /// Takes over the commits of an agent that has ended, and looks what a push of the branch
+    /// would send. It pushes nothing, and fails if a push may not be. `say` hears of each step,
+    /// since all of them can take minutes. `unclear` are the commits of earlier pushes of this
+    /// branch whose answers were lost: they may be sent again.
+    async fn to_push(
+        &self,
+        work: &WorkPlace,
+        unclear: &[Sha],
+        say: SayPushStep,
+    ) -> Result<ToPush, Failure>;
+
+    /// Pushes the branch if this is still its newest commit, and never with force.
+    async fn push_seen(
+        &self,
+        work: &WorkPlace,
+        commit: &Sha,
+        unclear: &[Sha],
+    ) -> Result<(), NotPushed>;
+
+    /// Whether GitHub had this commit on the branch when cruisectl last heard from it.
+    async fn has_got(&self, work: &WorkPlace, commit: &Sha) -> Result<bool, Failure>;
+
     /// Deletes the temporary folder of an agent that has ended or didn't start.
     async fn leave(&self, place: &AgentPlace);
 }
@@ -176,6 +203,10 @@ impl LiveFolders for GitFolders {
         let all = folders.list().await.map_err(failed)?;
         let found = all.iter().find(|folder| folder.path() == path);
         Ok(found.map(|folder| folder.branch().into()))
+    }
+
+    async fn who_commits(&self, repo: &str, branch: &str) -> Result<String, Failure> {
+        self.linked.who_commits(repo, branch).await
     }
 
     async fn since_main(&self, repo: &str, branch: &str) -> Result<Option<String>, Failure> {
@@ -280,37 +311,30 @@ impl LiveFolders for GitFolders {
                 let copies = given_in(&folders, &folder, &to, Next::Push).await;
                 Some(sentences([Some(done), copies]))
             }
-            // The user merges these with their own Git, and nothing else would stop a copied
-            // file then. So that comes before how to do it.
-            Imported::Diverged { theirs, .. } => Some(sentences([
-                Some(format!(
-                    "You and the agent both made commits, so its own are not on the branch {} yet.",
-                    work.branch
-                )),
-                given_in(&folders, &folder, &theirs, Next::Merge).await,
-                Some(MERGE.into()),
-            ])),
-            Imported::TakenOut { theirs } => Some(sentences([
-                Some(format!(
-                    "It still has commits that were taken out of the branch {}, so none of its own \
-                     are there.",
-                    work.branch
-                )),
-                given_in(&folders, &folder, &theirs, Next::Merge).await,
-                Some(take_back(&folder.path().display().to_string())),
-                Some("Otherwise the next agent can get a fresh Git folder.".into()),
-            ])),
-            Imported::NeedsYou { submodules, theirs } => Some(sentences([
-                Some(format!(
-                    "Its commits change other repos inside of this one ({}), so they are not on \
-                     the branch {} yet. Look at them first.",
-                    names(folder.path(), &submodules),
-                    work.branch
-                )),
-                given_in(&folders, &folder, &theirs, Next::Merge).await,
-                Some(MERGE.into()),
-            ])),
+            other => Some(not_on_branch(&folders, &folder, other, &work.branch).await),
         })
+    }
+
+    async fn to_push(
+        &self,
+        work: &WorkPlace,
+        unclear: &[Sha],
+        say: SayPushStep,
+    ) -> Result<ToPush, Failure> {
+        self.look_at_push(work, unclear, &say).await
+    }
+
+    async fn push_seen(
+        &self,
+        work: &WorkPlace,
+        commit: &Sha,
+        unclear: &[Sha],
+    ) -> Result<(), NotPushed> {
+        self.push_branch(work, commit, unclear).await
+    }
+
+    async fn has_got(&self, work: &WorkPlace, commit: &Sha) -> Result<bool, Failure> {
+        self.has_got(work, commit).await
     }
 
     async fn leave(&self, place: &AgentPlace) {
@@ -613,6 +637,13 @@ impl LiveFolders for Beside<GitFolders> {
             .map_err(without_work)
     }
 
+    async fn who_commits(&self, repo: &str, branch: &str) -> Result<String, Failure> {
+        let (repo, branch) = (repo.to_string(), branch.to_string());
+        self.run(|inner| async move { inner.who_commits(&repo, &branch).await })
+            .await
+            .map_err(without_work)
+    }
+
     async fn since_main(&self, repo: &str, branch: &str) -> Result<Option<String>, Failure> {
         let (repo, branch) = (repo.to_string(), branch.to_string());
         self.run(|inner| async move { inner.since_main(&repo, &branch).await })
@@ -693,8 +724,81 @@ impl LiveFolders for Beside<GitFolders> {
             .map_err(without_work)
     }
 
+    async fn to_push(
+        &self,
+        work: &WorkPlace,
+        unclear: &[Sha],
+        say: SayPushStep,
+    ) -> Result<ToPush, Failure> {
+        let (work, unclear) = (work.clone(), unclear.to_vec());
+        self.run(|inner| async move { inner.look_at_push(&work, &unclear, &say).await })
+            .await
+            .map_err(without_work)
+    }
+
+    async fn push_seen(
+        &self,
+        work: &WorkPlace,
+        commit: &Sha,
+        unclear: &[Sha],
+    ) -> Result<(), NotPushed> {
+        let (work, commit, unclear) = (work.clone(), commit.clone(), unclear.to_vec());
+        let push = |inner: Arc<GitFolders>| async move {
+            Ok(inner.push_branch(&work, &commit, &unclear).await)
+        };
+        // Nobody knows how far it came.
+        self.run(push).await.map_err(NotPushed::Unclear)?
+    }
+
+    async fn has_got(&self, work: &WorkPlace, commit: &Sha) -> Result<bool, Failure> {
+        let (work, commit) = (work.clone(), commit.clone());
+        self.run(|inner| async move { inner.has_got(&work, &commit).await })
+            .await
+            .map_err(without_work)
+    }
+
     async fn leave(&self, place: &AgentPlace) {
         self.leave_place(place).await;
+    }
+}
+
+/// Why the commits of an agent didn't get onto the branch, and how the user gets them.
+pub(super) async fn not_on_branch(
+    folders: &WorkFolders,
+    folder: &WorkFolder,
+    found: Imported,
+    branch: &str,
+) -> String {
+    match found {
+        Imported::Nothing | Imported::Commits { .. } => String::new(),
+        // The user merges these with their own Git, and nothing else would stop a copied
+        // file then. So that comes before how to do it.
+        Imported::Diverged { theirs, .. } => sentences([
+            Some(format!(
+                "You and the agent both made commits, so its own are not on the branch {branch} yet."
+            )),
+            given_in(folders, folder, &theirs, Next::Merge).await,
+            Some(MERGE.into()),
+        ]),
+        Imported::TakenOut { theirs } => sentences([
+            Some(format!(
+                "It still has commits that were taken out of the branch {branch}, so none of its \
+                 own are there."
+            )),
+            given_in(folders, folder, &theirs, Next::Merge).await,
+            Some(take_back(&folder.path().display().to_string())),
+            Some("Otherwise the next agent can get a fresh Git folder.".into()),
+        ]),
+        Imported::NeedsYou { submodules, theirs } => sentences([
+            Some(format!(
+                "Its commits change other repos inside of this one ({}), so they are not on \
+                     the branch {} yet. Look at them first.",
+                names(folder.path(), &submodules),
+                branch
+            )),
+            given_in(folders, folder, &theirs, Next::Merge).await,
+            Some(MERGE.into()),
+        ]),
     }
 }
 

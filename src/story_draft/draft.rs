@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use super::ai::AiPart;
 use super::hints::{TextProblem, plain};
-use super::plan::{CopyReason, apart};
+use super::plan::{CopyReason, apart, settled};
 use super::sections::{Section, empty, missing};
 use super::stage::{DraftStage, SEARCH_DELAY, Try};
 use super::template::Template;
@@ -200,6 +200,11 @@ impl Draft {
         }
     }
 
+    /// The same for a story that was sent already, whose problems the user knows.
+    pub fn sent_text(&self) -> String {
+        plain(&self.text).text
+    }
+
     /// What the user should know about the text before it is sent, such as a hint
     /// that hides all that follows. A serious one keeps the draft from being sent
     /// until the text is changed or, unless [`TextProblem::must_change`] is set,
@@ -250,6 +255,11 @@ impl Draft {
         self.tries.iter().map(|one| one.mark).collect()
     }
 
+    /// The same marks, each with the time of its try.
+    pub fn times_sent(&self) -> impl Iterator<Item = (Uuid, Timestamp)> {
+        self.tries.iter().map(|one| (one.mark, one.at))
+    }
+
     /// When it was sent last.
     pub fn sent_at(&self) -> Option<Timestamp> {
         self.tries.iter().map(|one| one.at).max()
@@ -258,6 +268,11 @@ impl Draft {
     /// When it was sent first. A search has to go back that far.
     pub fn first_sent_at(&self) -> Option<Timestamp> {
         self.tries.iter().map(|one| one.at).min()
+    }
+
+    /// Whether nobody knows for sure of one of the tries that it made no story.
+    pub fn has_open_try(&self) -> bool {
+        self.tries.iter().any(|one| !one.is_refused)
     }
 
     /// Whether a search that starts `now` and finds none of the [`Draft::marks`]
@@ -280,10 +295,12 @@ impl Draft {
     /// copy knows that too.
     #[must_use]
     pub fn copy(&self) -> Self {
-        let is_over = matches!(self.stage, DraftStage::Refused(_));
-        let tries = if is_over { &[] } else { &self.tries[..] };
+        let mut tries = settled(&self.tries, self.mark, &self.stage);
+        if matches!(self.stage, DraftStage::Refused(_)) {
+            tries.retain(|one| !one.is_refused);
+        }
         Self {
-            tries: tries.into(),
+            tries,
             last: None,
             ..apart(self, Uuid::new_v4())
         }

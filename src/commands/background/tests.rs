@@ -9,8 +9,8 @@ use uuid::Uuid;
 use super::super::tests::World;
 use super::*;
 use crate::cli::{Cli, Command};
-use crate::domain::fixtures::{session, snapshot, work};
-use crate::domain::work::Phase;
+use crate::domain::fixtures::{running, session, snapshot, work};
+use crate::domain::work::{Hold, Phase, Step, WorkView};
 use crate::domain::{Session, SessionState, Shell, Snapshot};
 use crate::engine::lock::Lock;
 use crate::protocol::{PROTOCOL, ToEngine, read_frame, write_frame};
@@ -109,19 +109,62 @@ fn it_names_what_would_end() {
 
 /// They need no question, since a stop ends nothing for good.
 #[test]
-fn it_names_the_stories_that_agents_go_on_with_later() {
+fn it_tells_stories_whose_step_it_cuts_short_from_those_that_wait() {
     let world = World::new();
-    let works = [("PAY-1", Phase::Checking), ("PAY-2", Phase::Clean)];
+    let runs = |story, step| WorkView {
+        step: Some(step),
+        running: Some(running(step)),
+        ..work(story, Phase::Doing(step), 1)
+    };
+    let looked_up = WorkView {
+        step: Some(Step::Build),
+        ..work("PAY-6", Phase::Doing(Step::Build), 1)
+    };
+    let paused = WorkView {
+        hold: Some(Hold::Paused),
+        ..runs("PAY-9", Step::Build)
+    };
+    let failed = WorkView {
+        trouble: Some("The disk is full.".into()),
+        ..work("PAY-4", Phase::Doing(Step::Test), 1)
+    };
     let shown = Snapshot {
-        works: Some(works.map(|(story, phase)| work(story, phase, 1)).into()),
+        works: Some(vec![
+            runs("PAY-1", Step::Build),
+            work("PAY-2", Phase::Checking, 1),
+            work("PAY-3", Phase::Doing(Step::Build), 1),
+            failed,
+            work("PAY-5", Phase::Queued, 1),
+            looked_up,
+            work("PAY-7", Phase::Clean, 1),
+            runs("PAY-8", Step::Test),
+            paused,
+        ]),
         ..snapshot()
     };
     let engine = engine_showing(&world, PROTOCOL, 0, Duration::ZERO, shown);
 
     let outcome = world.run(&["stop"], "");
 
-    let expected =
-        "Agents work on PAY-1. They stop now and go on after the next start.\nStopped.\n";
+    let expected = "Agents work on PAY-1, PAY-8. They stop now and go on after the next \
+         start. PAY-2, PAY-3, PAY-4, PAY-6 are waiting and go on after the next start. \
+         PAY-5 waits to begin and will do so by itself after the next start.\nStopped.\n";
+    assert_eq!(outcome.output, expected);
+    assert_eq!(engine.join().expect("engine"), Some(ToEngine::Shutdown));
+}
+
+#[test]
+fn it_names_one_story_that_waits_for_checks() {
+    let world = World::new();
+    let shown = Snapshot {
+        works: Some(vec![work("PAY-2", Phase::Checking, 1)]),
+        ..snapshot()
+    };
+    let engine = engine_showing(&world, PROTOCOL, 0, Duration::ZERO, shown);
+
+    let outcome = world.run(&["stop"], "");
+
+    let expected = "PAY-2 is waiting and goes on after the next start.\nStopped.\n";
     assert_eq!(outcome.output, expected);
     assert_eq!(engine.join().expect("engine"), Some(ToEngine::Shutdown));
 }

@@ -38,6 +38,9 @@ pub fn alone(model: Option<&str>) -> Alone {
     }
 }
 
+const ADDRESS: &str = "Robin Example <12345678+robin-example@users.noreply.github.com>";
+const AT_WORK: &str = "Robin Example <87654321+robin-at-work@users.noreply.github.com>";
+
 /// Two repos, of which the second one has two agents.
 pub fn offer(story: &str) -> AgentOffer {
     let branch = format!("feat/{story}-cache-customer-lookup");
@@ -55,9 +58,12 @@ pub fn offer(story: &str) -> AgentOffer {
             AgentRepo {
                 name: "shop/billing-api".into(),
                 branch: Ok(branch.clone()),
+                // As long as those that GitHub gives to people who hide theirs.
+                commits_as: Ok(ADDRESS.into()),
                 agents: vec![claude],
                 since_main: None,
                 passed_over: None,
+                why_first: None,
                 has_tests: true,
                 asks_copilot: false,
                 prepare: Preparing::default(),
@@ -67,9 +73,11 @@ pub fn offer(story: &str) -> AgentOffer {
             AgentRepo {
                 name: "shop/web-shop".into(),
                 branch: Ok(branch),
+                commits_as: Ok(AT_WORK.into()),
                 agents: vec![with_model, copilot],
                 since_main: None,
                 passed_over: None,
+                why_first: None,
                 has_tests: false,
                 asks_copilot: true,
                 prepare: Preparing::default(),
@@ -145,6 +153,31 @@ fn the_user_sees_all_that_the_agent_is_told_before_it_starts() {
     }
 }
 
+/// It becomes as public as the repo, so the user has to see it before.
+#[test]
+fn the_form_names_the_address_that_the_commits_carry() {
+    let mut ui = form();
+    assert!(ui.shows(&format!("Commits  {ADDRESS}")), "{}", ui.text());
+    ui.key(KeyCode::Right);
+    assert!(ui.shows(&format!("Commits  {AT_WORK}")), "{}", ui.text());
+
+    let mut offer = offer(STORY);
+    offer.repos[0].commits_as = Ok("Robin \u{1b}[31m<robin\u{202e}@example.com>".into());
+    let ui = with_form(offer.clone());
+    assert!(
+        ui.shows("Commits  Robin [31m<robin@example.com>"),
+        "{}",
+        ui.text()
+    );
+    offer.repos[0].commits_as = Err("Git doesn't \u{1b}[31mknow who\u{202e} you are.".into());
+    let ui = with_form(offer);
+    assert!(
+        ui.shows("Commits  Git doesn't [31mknow who you are."),
+        "{}",
+        ui.text()
+    );
+}
+
 /// With the window as large as this.
 fn passed_over(size: (u16, u16), by_itself: bool) -> Ui {
     let mut offer = offer(STORY);
@@ -179,6 +212,36 @@ fn the_form_says_why_it_does_not_begin_with_the_agent_of_the_settings() {
     ui.click("in a terminal, with you");
     assert!(ui.text().contains("by itself, and"), "{}", ui.text());
     assert!(ui.text().contains(PASSED_OVER), "{}", ui.text());
+}
+
+const WHY_FIRST: &str = "The title names shop/billing-api. Your settings have shop/web-shop first \
+     for PAY.";
+
+/// Both ways to work, in the smallest window.
+#[test]
+fn the_form_says_why_it_does_not_begin_with_the_repo_of_the_settings() {
+    let mut offer = offer(STORY);
+    offer.repos[0].why_first = Some(WHY_FIRST.into());
+    offer.by_itself = Some(ByItself {
+        hours: 4,
+        dollars: 20,
+    });
+    let mut ui = with_form(offer);
+    ui.size = (80, 24);
+    assert_snapshot!("starting_in_another_repo_80x24", ui.text());
+    ui.click("in a terminal, with you");
+    assert_snapshot!("by_itself_in_another_repo_80x24", ui.text());
+
+    // The arrows of the row stay where they are, and the reason goes with its repo.
+    ui.size = (160, 45);
+    assert!(ui.text().contains(WHY_FIRST), "{}", ui.text());
+    ui.click("shop/billing-api (1 of 2)");
+    assert!(
+        ui.text().contains("shop/web-shop (2 of 2)"),
+        "{}",
+        ui.text()
+    );
+    assert!(!ui.text().contains("The title names"), "{}", ui.text());
 }
 
 #[test]
@@ -281,9 +344,13 @@ fn another_repo_and_another_agent_can_be_chosen_with_keys_and_the_mouse() {
     assert!(ui.ctrl('s').is_empty());
 }
 
+/// Stands for the rules and the story until somebody opens them.
+pub const FOLDED: &str = "It also gets the rules and the story";
+
 #[test]
 fn the_whole_story_can_be_read() {
     let mut ui = form();
+    ui.click(FOLDED);
     assert!(ui.shows("Line 1 of the story"));
     assert!(!ui.shows("Line 30 of the story"));
     ui.click("Line 1 of the story");
@@ -298,17 +365,19 @@ fn the_whole_story_can_be_read() {
 #[test]
 fn long_instructions_say_that_there_is_more() {
     let mut long = offer(STORY);
-    let lines = (1..=9).map(|line| format!("Order {line}"));
+    let lines = (1..=20).map(|line| format!("Order {line:02}"));
     long.instructions = lines.collect::<Vec<_>>().join("\n");
     let mut ui = with_form(long);
     // The cursor is at the end, where most users add something.
-    assert!(ui.shows("Order 9") && !ui.shows("Order 1"), "{}", ui.text());
-    assert!(ui.shows("You tell the agent (rows 5 to 9 of 9):"));
-    ui.click("Order 5");
-    for _ in 0..4 {
+    let text = ui.text();
+    assert!(ui.shows("Order 20") && !ui.shows("Order 01"), "{text}");
+    assert!(ui.shows("You tell the agent (rows "), "{text}");
+    assert!(ui.shows(" to 20 of 20):"), "{text}");
+    ui.click("Order 19");
+    for _ in 0..18 {
         ui.key(KeyCode::Up);
     }
-    assert!(ui.shows("Order 1"), "{}", ui.text());
+    assert!(ui.shows("Order 01"), "{}", ui.text());
     assert!(ui.shows("You tell the agent (rows 1 to "), "{}", ui.text());
 }
 

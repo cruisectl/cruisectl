@@ -12,6 +12,7 @@ use cruisectl::domain::{LineRemark, Sha, Side, Snapshot};
 use cruisectl::protocol::{ActionOutcome, ToUi};
 
 use super::detail_support::*;
+use super::settling::no_second_click_is_a_yes;
 use super::support::*;
 use super::works_support::*;
 
@@ -26,6 +27,7 @@ fn refused(order: u64, body: &str, reason: Option<&str>) -> RefusedNote {
         from: None,
         code: "let x = pay();".into(),
         near: None,
+        file: None,
         written_at: None,
         body: body.into(),
     };
@@ -153,7 +155,7 @@ fn the_notes_stand_at_a_question_about_them() {
         ..red_page()
     };
     let rests = open_work(one(|_| {}), page);
-    assert!(row(&rests, "Your notes on lines") > row(&rests, " Branch "));
+    assert!(row(&rests, "Your notes on lines") > row(&rests, "✓ planning"));
     let none = open_work(one(|_| {}), red_page());
     assert!(!none.shows("Your notes on lines"), "{}", none.text());
 }
@@ -216,7 +218,7 @@ fn a_note_is_left_after_a_yes_and_without_a_reason() {
     assert_eq!(asked_for(&ui.keys("n")), []);
     assert!(!ui.shows(question), "{}", ui.text());
     ui.keys("a");
-    let (number, request) = asked_once(&ui.click("Yes"));
+    let (number, request) = asked_once(&ui.click("y Leave it"));
     assert_eq!(request, decides(&notes[0], Some("")));
     ui.app
         .on_message(outcome(number, ActionOutcome::Done(String::new())));
@@ -326,4 +328,18 @@ fn a_note_without_its_page_cannot_be_decided() {
         assert_eq!(asked_for(&ui.keys(key)), []);
         assert!(ui.shows("Wait until all of it is here."), "{}", ui.text());
     }
+}
+
+#[test]
+fn a_second_click_never_decides_about_a_note() {
+    no_second_click_is_a_yes(|| deciding(&two()), &["a Leave it", "x Do it"]);
+}
+
+/// They stand apart from the keys before, so somebody could miss them.
+#[test]
+fn the_yes_about_a_note_can_be_clicked() {
+    let mut ui = deciding(&two());
+    ui.click("a Leave it");
+    let (_, request) = asked_once(&ui.click("y Leave it"));
+    assert_eq!(request, decides(&two()[0], Some("")));
 }

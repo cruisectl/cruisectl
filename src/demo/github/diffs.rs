@@ -93,3 +93,29 @@ pub const TOKEN: &str = "\
 +        Ok(new)
      }
 ";
+
+pub const RATE_LIMIT: &str = "\
+@@ -0,0 +1,14 @@
++//! Refuses clients that ask too often.
++
++pub struct RateLimit {
++    per_minute: u32,
++}
++
++impl RateLimit {
++    pub fn allows(&self, asked: u32) -> Result<()> {
++        if asked < self.per_minute {
++            return Ok(());
++        }
++        Err(Error::TooManyRequests)
++    }
++}
+";
+
+pub const WITH_RATE_LIMIT: &str = "\
+@@ -1,3 +1,4 @@
+ mod auth;
++mod limit;
+ mod router;
+ mod server;
+";

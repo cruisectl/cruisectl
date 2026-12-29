@@ -2,7 +2,7 @@
 source: tests/ui/settling.rs
 expression: ui.text()
 ---
-[My work 6] Board                                                                                                                        Sprint 42, 4 days left
+ My work / PAY-155  Cache customer lookup                                                                                               To Do   5 more need you
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Weakened check in PAY-155
 
@@ -37,13 +37,13 @@ expression: ui.text()
 
 
 
-
  Others can read your reason in the pull request.
- The old command is gone
+ ❯ The old command is gone
 
 
 
 
- Ctrl+s Send   Ctrl+e Editor   Esc Back
+   Send   Ctrl+s or F2
+ Ctrl+s Send   Tab Next   Ctrl+e Editor   Esc Back
 
                                                                                                                                                 synced just now

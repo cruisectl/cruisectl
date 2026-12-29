@@ -46,4 +46,4 @@ expression: look(size).ui.text()
 
  Filter: PAY                                                                                                                                             3 of 3
 
- gs Go to its story   Esc Clear the filter   Enter Open   S New shell   / Filter   Ctrl+w v Split   Ctrl+w s Split below   Ctrl+w q Close   Space Menu   ? Keys
+ gs Go to its story   Esc Clear the filter   Enter Open   S New shell   p Push   / Filter   Ctrl+w v Split   Ctrl+w s Split below   Space Menu   ? Keys

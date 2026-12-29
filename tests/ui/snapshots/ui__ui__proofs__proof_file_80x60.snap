@@ -2,7 +2,7 @@
 source: tests/ui/proofs.rs
 expression: ui.text()
 ---
-[My work 5] Board                                        Sprint 42, 4 days left
+ My work / PAY-155  Cache customer lookup                    To Do   5 need you
 ────────────────────────────────────────────────────────────────────────────────
  ✓ Part of a payment can be refunded
  src/refund.rs:4   as of 1a2b3c4
@@ -59,6 +59,6 @@ expression: ui.text()
 
 
 
- / Search   Esc Close
 
-                                                                synced just now
+
+ Esc Close   / Search   Space Menu   ? Keys                     synced just now

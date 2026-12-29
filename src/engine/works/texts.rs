@@ -23,16 +23,17 @@ use super::words::{LOOK, Words, unread};
 use crate::agent::LoginValues;
 use crate::clean::hidden_behind_colors;
 use crate::domain::pr_text::{
-    Criteria, Filled, Filling, Naming, PartFacts, Places, Private, SecondReview, Shown, StoryNames,
-    SummaryFacts, Template, TemplateAt, TextBeside, TitleStory, UntoldKey, accepted, add_part,
-    choose_template, describe_anew, fill, headings, name, our_part, own_part, proven, reason,
-    reviewed, safe_words, stricter, stricter_without_keys, summary,
+    AgentWords, Criteria, Filled, Filling, Naming, PartFacts, Places, Private, SecondReview,
+    Section, Shown, StoryNames, SummaryFacts, Template, TemplateAt, TextBeside, TitleStory,
+    UntoldKey, accepted, add_part, choose_template, code_without_secrets, describe_anew, fill,
+    headings, name, our_part, own_part, proven, reason, replace_part, reviewed, safe_words,
+    stricter, stricter_without_keys, summary, summary_heading,
 };
 use crate::domain::proof::{CriterionId, Proof, Proposal};
 use crate::domain::review::ReviewAnswer;
 use crate::domain::weakened::SeenChange;
 use crate::domain::work::{StepRecord, Why};
-use crate::domain::{Effort, PartHash, Sha};
+use crate::domain::{Effort, PartHash, Sha, StoryKey};
 use crate::ports::{AboutRepo, LoopDeed, PrTexts};
 use crate::secrets::Hidden;
 use crate::store::{Loaded, Note, NoteKind, SavedWork};
@@ -41,8 +42,12 @@ use crate::store::{Loaded, Note, NoteKind, SavedWork};
 const NO_REASON: &str = "(left out, since it tells something that isn't public)";
 
 /// A question shows no more than 100 characters of a reason.
-pub(in crate::engine) const NO_KIND: &str =
+const NO_KIND: &str =
     "Jira hasn't told the type of the story yet. Check your connection and your login to Jira";
+
+pub(in crate::engine) fn no_kind(story: &StoryKey) -> String {
+    story.service().says(NO_KIND)
+}
 
 /// How long a text for people waits until everything about the proofs is read.
 const LONGEST_TEXT: Duration = Duration::from_secs(120);
@@ -84,6 +89,14 @@ pub struct PrMeans {
     pub copilot: Option<Effort>,
     /// The model that writes the change, if the settings name one.
     pub model: Option<String>,
+}
+
+/// What the agent can write something below.
+#[derive(Default)]
+pub(super) struct TemplateHeadings {
+    pub all: Vec<String>,
+    /// The one that gets the summary without asking the agent for more.
+    pub for_summary: Option<String>,
 }
 
 /// All that the texts of one step need.
@@ -246,14 +259,17 @@ impl Words {
 
     /// The headings that the agent can write something for. Without them, the template
     /// stays empty.
-    pub(super) async fn headings(&self, saved: &SavedWork) -> Vec<String> {
+    pub(super) async fn headings(&self, saved: &SavedWork) -> TemplateHeadings {
         let Ok(means) = self.sources.pr(saved).await else {
-            return Vec::new();
+            return TemplateHeadings::default();
         };
         let about = self.about_soon(saved).await;
         match self.template(saved, &means, about.as_ref()).await {
-            Ok(RepoTemplate::Text(text)) => headings(&text),
-            _ => Vec::new(),
+            Ok(RepoTemplate::Text(text)) => TemplateHeadings {
+                all: headings(&text),
+                for_summary: summary_heading(&text),
+            },
+            _ => TemplateHeadings::default(),
         }
     }
 
@@ -262,7 +278,7 @@ impl Words {
         let kind = timeout(LOOK, self.sources.kind(saved)).await;
         kind.unwrap_or_else(|_| {
             Err(Failure {
-                why: NO_KIND.into(),
+                why: no_kind(&saved.work.story),
                 again: true,
             })
         })
@@ -304,8 +320,9 @@ impl Words {
             .template(saved, &facts.means, facts.about.as_ref())
             .await?;
         let body = facts.harmless(|saying| {
-            let Filled { text, state } = facts.filled(&template, saying);
-            let part = facts.part(record, TextBeside::First(&state), saying)?;
+            let Filled { text, state, .. } = facts.filled(&template, saying);
+            let beside = TextBeside::First(&state);
+            let part = facts.part(record, beside, (&text, &template), saying)?;
             let body = add_part(&text, &part);
             body.map_err(|why| last(why.to_string().trim_end_matches('.')))
         })?;
@@ -358,13 +375,23 @@ impl Words {
         } else {
             TextBeside::Known
         };
-        let part = facts.harmless(|saying| facts.part(record, beside, saying))?;
-        let part = facts.last_look(part)?;
-        let around = match outside {
-            Outside::New(around) if facts.may_stand_beside(&around.text, &template, &part) => {
-                Some(around)
+        // The old summary in our part goes, so it doesn't count.
+        let around_now = replace_part(&now, "").unwrap_or_default();
+        let part_below = |text: &str| {
+            let part =
+                facts.harmless(|saying| facts.part(record, beside, (text, &template), saying))?;
+            facts.last_look(part)
+        };
+        let (part, around) = match outside {
+            Outside::New(around) => {
+                let part = part_below(&around.text)?;
+                if facts.may_stand_beside(&around.text, &template, &part) {
+                    (part, Some(around))
+                } else {
+                    (part_below(&around_now)?, None)
+                }
             }
-            _ => None,
+            Outside::Same | Outside::Old => (part_below(&around_now)?, None),
         };
         let deed = LoopDeed::Describe {
             pr,
@@ -498,6 +525,13 @@ impl Words {
     }
 }
 
+/// Each line with its end, but without blank space, since GitHub and people can change that.
+fn lines_alone(text: &str) -> String {
+    let lines = text.lines().map(|line| line.split_whitespace().collect());
+    let lines = lines.filter(|line: &String| !line.is_empty());
+    lines.fold("\n".into(), |all, line| all + &line + "\n")
+}
+
 /// Another try would bring the same.
 fn last(why: &str) -> Failure {
     Failure {
@@ -562,9 +596,11 @@ impl Facts<'_> {
         let told = self.saved.beside.told.as_ref();
         let titles = told.iter();
         let titles = titles.flat_map(|told| told.other_titles.iter().chain([&told.title]));
+        // The agent knows them with marks, and it can repeat them like that.
+        let titles = titles.flat_map(|title| [title.clone(), code_without_secrets(title)]);
         KeptPrivate {
             places: self.places.clone(),
-            titles: titles.cloned().collect(),
+            titles: titles.collect(),
             texts: told.map_or_else(Vec::new, |told| told.texts.clone()),
             site: self.site().map(str::to_owned),
             tells_story: self.tells_story(),
@@ -624,12 +660,45 @@ impl Facts<'_> {
             RepoTemplate::Several => Template::Several,
             RepoTemplate::Unread => Template::Unread,
         };
-        let sections = saying.map(Saying::sections).unwrap_or_default();
-        let filled = self.with_private(|private| fill(template, &sections, private));
-        Filled {
-            text: self.without_logins(&filled.text),
-            ..filled
+        let heading = match template {
+            Template::Text(text) => summary_heading(text),
+            _ => None,
+        };
+        let sections = saying.map(|saying| saying.sections_with(heading.as_deref()));
+        let sections = sections.unwrap_or_default();
+        self.fill(template, &sections)
+    }
+
+    fn fill(&self, template: Template<'_>, sections: &[Section]) -> Filled {
+        let mut filled = self.with_private(|private| fill(template, sections, private));
+        for section in &mut filled.below {
+            section.text = self.without_logins(&section.text);
         }
+        filled.text = self.without_logins(&filled.text);
+        filled
+    }
+
+    /// Whether the summary stands in this text around our part, with all that is taken out of
+    /// it there. In a long template it can be cut earlier than elsewhere.
+    fn has_summary(&self, around: &str, template: &RepoTemplate, saying: &Saying) -> bool {
+        const ALONE: &str = "Summary";
+        let Some(summary) = &saying.summary else {
+            return false;
+        };
+        let alone = Section {
+            heading: ALONE.into(),
+            text: summary.clone(),
+        };
+        let alone = self.fill(Template::Text(&format!("# {ALONE}\n")), &[alone]);
+        let heading = match template {
+            RepoTemplate::Text(text) => summary_heading(text),
+            _ => None,
+        };
+        let in_place = self.filled(template, Some(saying)).below.into_iter();
+        let in_place = in_place.filter(|section| Some(&section.heading) == heading.as_ref());
+        let around = lines_alone(around);
+        let mut words = in_place.chain(alone.below);
+        words.any(|section| around.contains(&lines_alone(&section.text)))
     }
 
     /// What belongs around our part with these words of the agent. `None` if it has none for the
@@ -655,13 +724,23 @@ impl Facts<'_> {
         })
     }
 
-    /// Our own part. `saying` is missing if nobody may get the words of the agents.
+    /// Our own part below or between this text, which was made of this template. `saying` is
+    /// missing if nobody may get the words of the agents.
     fn part(
         &self,
         record: &StepRecord,
         beside: TextBeside<'_>,
+        (around, template): (&str, &RepoTemplate),
         saying: Option<&Saying>,
     ) -> Result<String, Failure> {
+        let said = match saying {
+            None => AgentWords::Withheld,
+            Some(saying) if self.has_summary(around, template, saying) => AgentWords::Around,
+            Some(saying) => match saying.summary.as_deref() {
+                Some(summary) => AgentWords::Here(summary),
+                None => AgentWords::Nothing,
+            },
+        };
         let work = &self.saved.work;
         let head = record.before.head.as_ref();
         let head = head.ok_or_else(|| last("nobody knows which commit it is about"))?;
@@ -698,8 +777,7 @@ impl Facts<'_> {
                 reviewed: words.filter(|_| saying.is_some() || !self.tells_story()),
                 lacks_copilot: work.copilot.is_missing(head),
                 is_clean: work.described.as_ref() == Some(head),
-                said: saying.and_then(|saying| saying.summary.as_deref()),
-                is_withheld: saying.is_none(),
+                said,
             };
             summary(&facts, private)
         });

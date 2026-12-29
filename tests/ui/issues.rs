@@ -6,17 +6,24 @@ use std::slice;
 use crossterm::event::KeyCode;
 use cruisectl::domain::report::ReportOf;
 use cruisectl::domain::{
-    Action, BoardId, BoardKind, Content, IssueParts, ItemRef, JiraAccount, Person, Pr, ReviewTrip,
-    Snapshot, StatusId, StoryKey, StoryService, Subject, ToReview, is_done, no_connection,
+    Action, AuthorStanding, BoardId, BoardKind, Choice, Content, EditPart, EditStage, FormField,
+    FormKind, IssueAuthor, IssueParts, ItemRef, JiraAccount, Person, Pr, Readiness, ReviewTrip,
+    Snapshot, StatusId, StoryAnswer, StoryDetails, StoryForm, StoryInput, StoryKey, StoryPage,
+    StoryRequest, StoryService, Subject, ToReview, UnsavedStage, is_done, no_connection,
 };
 use cruisectl::protocol::{ActionOutcome, ToEngine, ToUi};
 use cruisectl::ui::app::Effect;
+use serde_json::json;
 
 use super::detail_support::{detail, pr, pr_id, show};
 use super::dragging::carry;
+use super::edit_story::{edit_page, with_edit};
 use super::giving_comments::{review, with_work};
 use super::kanban::kanban;
 use super::lists::*;
+use super::new_story_support::{answer, asked, kept, page, tick, unsaved};
+use super::reading::whole;
+use super::signs::{in_colors, look_of, on_white};
 use super::split_support::UP;
 use super::starting::offers_agent;
 use super::support::*;
@@ -25,8 +32,8 @@ use super::works_support::queue;
 
 const NO_PLAN: &str = "Issues have an order and sprints only in a Project. Add yours to the \
                        settings, under [issues].";
-const NO_EDIT: &str = "cruisectl can't edit issues yet. Edit this one on GitHub.";
-const NO_NEW: &str = "cruisectl can't create issues yet. Create it on GitHub.";
+const NO_REWRITE: &str = "An AI can't rewrite issues yet. Edit it yourself with e.";
+const NO_AI: &str = "An AI can't write issues yet, and notes can't become some.";
 const NO_SPRINTS: &str = "cruisectl can't change sprints of GitHub. Change them on GitHub.";
 const NO_TIME: &str = "GitHub can't log time on an issue. Write a comment instead.";
 const NO_AGENTS: &str = "cruisectl can't start agents for issues yet.";
@@ -104,13 +111,7 @@ pub fn says(ui: &Ui, why: &str) {
 
 #[test]
 fn what_can_not_be_done_with_an_issue_says_so() {
-    let everywhere: &[(&str, &str)] = &[
-        ("e", NO_EDIT),
-        ("w", NO_NEW),
-        ("B", NO_SPRINTS),
-        ("T", NO_TIME),
-        ("s", NO_AGENTS),
-    ];
+    let everywhere: &[(&str, &str)] = &[("B", NO_SPRINTS), ("T", NO_TIME), ("s", NO_AGENTS)];
     for (open, keys) in [
         (board as fn() -> Ui, everywhere),
         (backlog, everywhere),
@@ -123,15 +124,14 @@ fn what_can_not_be_done_with_an_issue_says_so() {
         }
     }
     for (command, why) in [
-        (":new", NO_NEW),
         (":sprint create", NO_SPRINTS),
         (":sprint start", NO_SPRINTS),
         (":sprint close", NO_SPRINTS),
         (":log-time", NO_TIME),
-        (":improve", NO_EDIT),
-        (":improve shorter", NO_EDIT),
-        (":ai", NO_NEW),
-        (":ai Pay by invoice", NO_NEW),
+        (":improve", NO_REWRITE),
+        (":improve shorter", NO_REWRITE),
+        (":ai", NO_AI),
+        (":ai Pay by invoice", NO_AI),
     ] {
         let mut ui = board();
         assert_eq!(ui.command(command), [], "{command}");
@@ -144,10 +144,15 @@ fn no_hint_offers_it() {
     for open in [board as fn() -> Ui, backlog, || reading("shop/pay#155")] {
         let mut ui = open();
         ui.size = (300, 45);
-        for name in ["Edit", "New", "Sprints", "Log time", "agent"] {
+        for name in ["Sprints", "Log time", "agent"] {
             assert!(!ui.hints().contains(name), "{name}: {}", ui.hints());
         }
         assert!(ui.hints().contains("Comment"), "{}", ui.hints());
+        assert!(ui.hints().contains("e Edit"), "{}", ui.hints());
+    }
+    for mut ui in [board(), backlog()] {
+        ui.size = (300, 45);
+        assert!(ui.hints().contains("w New story"), "{}", ui.hints());
     }
 }
 
@@ -155,8 +160,11 @@ fn no_hint_offers_it() {
 fn a_right_click_does_not_offer_it() {
     for mut ui in [board(), backlog()] {
         ui.right_click("shop/pay#155");
-        assert_shows(&ui, &["shop/pay#155", "Comment", "Check if it's ready"]);
-        for name in ["Edit", "Log time", "agent", "Rewrite", ":improve"] {
+        assert_shows(
+            &ui,
+            &["shop/pay#155", "Comment", "Edit", "Check if it's ready"],
+        );
+        for name in ["Log time", "agent", "Rewrite", ":improve"] {
             assert!(!ui.text().contains(name), "{name}\n{}", ui.text());
         }
     }
@@ -363,6 +371,9 @@ fn no_other_key_changes_an_issue() {
                 'H' | 'L' => sent_to(&sent).is_some(),
                 'J' | 'K' => ranked(&sent).is_some(),
                 'b' => planned(&sent).is_some(),
+                // Nothing is there before the user sends the form.
+                'w' => asked(&sent).1 == StoryRequest::Start { sprint: None },
+                'e' => matches!(asked(&sent).1, StoryRequest::Edit { .. }),
                 _ => false,
             };
             if is_known {
@@ -661,7 +672,165 @@ fn the_details_show_what_only_an_issue_has() {
     }
 }
 
-/// The page is the only place for it in the column that is the backlog, which has no cards.
+fn person(name: &str) -> Person {
+    Person {
+        id: name.into(),
+        name: name.into(),
+    }
+}
+
+/// The Story tab of an issue by this author.
+fn written_by(author: IssueAuthor) -> Ui {
+    let mut ui = reading("shop/pay#155");
+    ui.size = (100, 30);
+    ui.keys("2");
+    let sent = ui.app.on_tick(now());
+    let ask = sent.iter().find_map(|effect| match effect {
+        Effect::Send(ToEngine::Details { ask, .. }) => Some(*ask),
+        _ => None,
+    });
+    let key = StoryKey("shop/pay#155".into());
+    ui.app.on_message(ToUi::Details {
+        ask: ask.expect("a question"),
+        key: key.clone(),
+        answer: Ok(Box::new(StoryDetails {
+            key,
+            author: Some(author),
+            ..whole(155)
+        })),
+    });
+    ui
+}
+
+/// Everybody can write an issue in a public repo, so the user has to see whether to trust it.
+#[test]
+fn the_story_tab_says_who_wrote_an_issue() {
+    for (standing, says_so) in [
+        (AuthorStanding::You, "You wrote this issue."),
+        (
+            AuthorStanding::OfRepo,
+            "Written by sam, who belongs to shop/pay.",
+        ),
+        (
+            AuthorStanding::Outside,
+            "Written by sam. GitHub lists them as somebody from outside shop/pay.",
+        ),
+        (AuthorStanding::App, "Written by sam, which is an app."),
+        (
+            AuthorStanding::Unclear,
+            "Written by sam. GitHub didn't say whether they belong to shop/pay.",
+        ),
+    ] {
+        let ui = written_by(IssueAuthor {
+            person: Some(person("sam\u{202e}")),
+            standing,
+            changed_by: Some(Vec::new()),
+        });
+        says(&ui, says_so);
+        assert!(!ui.shows("Changed since"), "{}", ui.text());
+    }
+    for (standing, says_so) in [
+        (
+            AuthorStanding::Gone,
+            "The account that wrote this issue is gone.",
+        ),
+        (
+            AuthorStanding::Unclear,
+            "GitHub didn't say who wrote this issue.",
+        ),
+    ] {
+        let ui = written_by(IssueAuthor {
+            person: None,
+            standing,
+            changed_by: Some(Vec::new()),
+        });
+        says(&ui, says_so);
+    }
+}
+
+/// Then the text isn't only the word of the author any more.
+#[test]
+fn the_story_tab_says_who_else_has_changed_an_issue() {
+    let people = |names: &[&str]| names.iter().map(|name| person(name)).collect::<Vec<_>>();
+    for (changed_by, says_so) in [
+        (
+            Some(people(&["sy\u{202e}nc[bot]"])),
+            "Changed since by sync[bot].",
+        ),
+        (
+            Some(people(&["kim", "lena"])),
+            "Changed since by kim and lena.",
+        ),
+        (
+            Some(people(&["kim", "lena", "max", "ole", "pia"])),
+            "Changed since by kim, lena, max and 2 others.",
+        ),
+        (None, "GitHub didn't say who has changed it since."),
+    ] {
+        let ui = written_by(IssueAuthor {
+            person: Some(person("sam")),
+            standing: AuthorStanding::You,
+            changed_by,
+        });
+        says(&ui, "You wrote this issue.");
+        says(&ui, says_so);
+    }
+}
+
+/// The backlog with issues that are all ready.
+fn ready_backlog(board: BoardKind, is_closed: bool) -> Ui {
+    let mut data = on_github(real_snapshot());
+    data.board = board;
+    for story in &mut data.stories {
+        story.readiness = Readiness::Ready;
+        story.on_github = Some(Box::new(IssueParts {
+            is_closed,
+            ..IssueParts::default()
+        }));
+    }
+    open(":backlog", data)
+}
+
+/// Whether an issue is ready or in a column says nothing once it is closed.
+#[test]
+fn a_row_of_the_backlog_says_that_an_issue_is_closed_in_any_column_but_the_last() {
+    let row_of = |name: &str, board, is_closed, width| {
+        let mut ui = ready_backlog(board, is_closed);
+        ui.size = (width, 40);
+        go_to(&mut ui, name);
+        cursor_row(&ui)
+    };
+    let closed = "closed on GitHub";
+    let (unstarted, started) = ("shop/pay#155", "shop/pay#142");
+    for width in [80, 120] {
+        for board in [BoardKind::Sprints, BoardKind::BacklogColumn] {
+            let row = row_of(unstarted, board, true, width);
+            assert!(row.contains(closed) && !row.contains("ready"), "{row}");
+            let row = row_of(unstarted, board, false, width);
+            assert!(row.contains("ready") && !row.contains(closed), "{row}");
+        }
+        let row = row_of(started, BoardKind::Sprints, true, width);
+        assert!(row.contains(closed), "{row}");
+        let row = row_of("shop/pay#130", BoardKind::Sprints, true, width);
+        assert!(!row.contains(closed), "{row}");
+    }
+}
+
+#[test]
+fn a_closed_issue_has_the_color_of_a_warning_in_the_backlog() {
+    let color_of = |text: &str, is_closed| {
+        let mut ui = in_colors(ready_backlog(BoardKind::Sprints, is_closed));
+        // The chosen row has colors of its own.
+        go_to(&mut ui, "shop/pay#130");
+        look_of(&ui, text).0
+    };
+    let theme = on_white();
+    assert_eq!(color_of("closed on GitHub", true), theme.warning().fg);
+    assert_eq!(color_of("ready", false), theme.dim().fg);
+    assert_ne!(theme.dim().fg, theme.warning().fg);
+}
+
+/// The column that is the backlog has no cards.
 #[test]
 fn the_details_say_that_an_issue_is_closed_in_any_column_but_the_last() {
     let status_of = |name: &str, board, is_closed| {
@@ -709,19 +878,19 @@ fn code_opens_and_agents_get_comments() {
 }
 
 #[test]
-fn a_terminal_offers_no_new_issue() {
+fn an_issue_can_be_written_beside_a_terminal() {
     let mut open = Running::open("$ ", (100, 30));
     let data = on_github(with_shell());
     show(&mut open.ui, data);
-    assert_eq!(open.ui.keys("w"), []);
-    says(&open.ui, NO_NEW);
+    let sent = open.ui.keys("w");
+    assert_eq!(asked(&sent).1, StoryRequest::Start { sprint: None });
 }
 
 /// What the menu says where a key does nothing.
 #[test]
 fn the_menu_says_why_it_is_not_possible() {
     let mut ui = board();
-    ui.size = (100, 230);
+    ui.size = (100, 250);
     ui.key(KeyCode::Char(' '));
     let lines = ui.lines();
     let is_there = |name: &str, why: &str| {
@@ -729,10 +898,6 @@ fn the_menu_says_why_it_is_not_possible() {
         lines.any(|line| line.trim().starts_with(name) && line.contains(why))
     };
     let on_github = [
-        "Edit a story or code",
-        "Let an AI rewrite the story",
-        "Write a new story",
-        "Let an AI write new stories",
         "What you can do with sprints",
         "Create a sprint",
         "Start a sprint",
@@ -744,8 +909,18 @@ fn the_menu_says_why_it_is_not_possible() {
     for (name, why) in [
         ("Log time on the story", "GitHub has no logged time"),
         ("Start an agent", "not for issues yet"),
+        ("Let an AI write new stories", "not for issues yet"),
+        ("Let an AI rewrite the story", "not for issues yet"),
     ] {
         assert!(is_there(name, why), "{name}\n{}", ui.text());
+    }
+    for works in ["Write a new story", "Edit a story or code"] {
+        let line = lines.iter().find(|line| line.contains(works));
+        let line = line.expect("a line");
+        assert!(
+            !line.contains("only on GitHub") && !line.contains("not for"),
+            "{line}"
+        );
     }
 }
 
@@ -897,4 +1072,267 @@ fn a_board_whose_sprint_is_empty_says_where_the_issues_are() {
     data.problems = in_trouble.problems;
     let line = "Nothing to show of the active sprints. Everything else is in :backlog.";
     says(&open(":board", data), line);
+}
+
+/// The form of a new issue, as the engine answers for two repos.
+fn writing(picks: &str) -> Ui {
+    let mut ui = board();
+    let effects = ui.keys("w");
+    says(&ui, "Asking GitHub what a new story needs...");
+    let (ask, request) = asked(&effects);
+    assert_eq!(request, StoryRequest::Start { sprint: None });
+    let mut page = page();
+    page.form.projects = vec!["shop/pay".into(), "shop/web".into()];
+    page.form.project = picks.into();
+    page.input.project = picks.into();
+    page.form.notes = vec!["GitHub sends a message to everybody.".into()];
+    answer(&mut ui, ask, StoryAnswer::Page(Box::new(page)));
+    ui
+}
+
+#[test]
+fn the_repo_of_a_new_issue_can_be_chosen() {
+    let mut ui = writing("shop/pay");
+    says(&ui, "GitHub sends a message to everybody.");
+    insta::assert_snapshot!("new_issue", ui.text());
+    ui.keys("Round");
+    ui.key(KeyCode::Up);
+    ui.key(KeyCode::Up);
+    ui.key(ENTER);
+    let sent = ui.keys("2");
+    let (ask, StoryRequest::Kind { input, kind, .. }) = asked(&sent) else {
+        panic!("{sent:?}");
+    };
+    assert_eq!((&*input.project, &*input.title), ("shop/web", "Round"));
+    assert_eq!(kind, input.kind);
+
+    let mut there = page();
+    there.form.projects = vec!["shop/pay".into(), "shop/web".into()];
+    there.form.project = "shop/web".into();
+    there.input = input;
+    answer(&mut ui, ask, StoryAnswer::Page(Box::new(there)));
+
+    says(&ui, "New story in shop/web");
+    // This form has nothing to say.
+    assert!(!ui.shows("GitHub sends a message"), "{}", ui.text());
+    // The cursor stays in the row, so that a wrong choice is quickly put right.
+    says(&ui, "❯Repo");
+}
+
+/// Without the row for the assignee, nothing else says that people are missing.
+#[test]
+fn a_form_with_much_to_say_shows_all_of_it() {
+    let mut ui = board();
+    ui.size = (80, 24);
+    let (ask, _) = asked(&ui.keys("w"));
+    let mut page = page();
+    page.form.projects = vec!["shop/pay".into(), "shop/web".into()];
+    page.notes = vec![
+        "shop/pay has no label good first issues. Create it on GitHub, or take it out here.".into(),
+        "/home/alex/code/shop/pay/issue.md, line 3: \"assignee\" is not known here. Use title, \
+         labels or epic."
+            .into(),
+    ];
+    page.form.notes = vec![
+        "GitHub didn't give all people who can get this issue.".into(),
+        "GitHub sends a message to everybody.".into(),
+    ];
+    answer(&mut ui, ask, StoryAnswer::Page(Box::new(page)));
+    says(&ui, "GitHub didn't give all people");
+    says(&ui, "❯Title");
+    says(&ui, "Description");
+}
+
+#[test]
+fn what_becomes_of_a_new_issue_is_said_about_github() {
+    let waits = |stage: UnsavedStage| on_github(unsaved(&[(7, None, stage)]));
+    let on_its_way = "This story is on its way to GitHub.";
+    let looks = "cruisectl looks for this story again as soon as GitHub answers.";
+    let lost = "GitHub's answer got lost";
+    let not_there = "GitHub doesn't show this story";
+    for (stage, texts) in [
+        (UnsavedStage::Saving, vec![on_its_way]),
+        (UnsavedStage::Unclear, vec![looks, lost]),
+        (UnsavedStage::NotFound, vec![not_there]),
+    ] {
+        let mut ui = open(":backlog", waits(stage));
+        ui.keys("G");
+        ui.key(ENTER);
+        for text in texts {
+            says(&ui, text);
+        }
+    }
+
+    // Another window ended or sent the draft of an open form.
+    let gone = "This isn't here any more. GitHub has it, or it was thrown away.";
+    for (then, text) in [
+        (on_github(snapshot()), gone),
+        (waits(UnsavedStage::Saving), on_its_way),
+    ] {
+        let mut ui = open(":backlog", waits(UnsavedStage::Writing));
+        ui.keys("G");
+        let (ask, _) = asked(&ui.key(ENTER));
+        let mut page = page();
+        page.input.title = "Half a thought".into();
+        answer(&mut ui, ask, StoryAnswer::Page(Box::new(page)));
+        show(&mut ui, then);
+        ui.key(ESC);
+        says(&ui, text);
+    }
+}
+
+/// The form of an issue, as the engine answers.
+fn editing() -> Ui {
+    let mut ui = reading("shop/pay#142");
+    let (ask, request) = asked(&ui.keys("e"));
+    let key = StoryKey("shop/pay#142".into());
+    assert_eq!(request, StoryRequest::Edit { key: key.clone() });
+    says(&ui, "Reading shop/pay#142 from GitHub...");
+    let page = edit_page(&[], false);
+    let edit = page.edit.expect("an edit");
+    let choice = |name: &str| Choice {
+        via: format!("U_{name}"),
+        label: name.into(),
+    };
+    let people = ["kim", "lena"].map(choice).to_vec();
+    let field = |id: &str, name: &str, kind| FormField {
+        id: id.into(),
+        name: name.into(),
+        kind,
+        is_required: false,
+    };
+    let page = StoryPage {
+        form: StoryForm {
+            fields: vec![
+                field("labels", "Labels", FormKind::Names),
+                field("assignee", "Assignee", FormKind::Person(people)),
+            ],
+            notes: vec![
+                "GitHub can send a message to everybody whose @name you add to the text.".into(),
+            ],
+            ..page.form
+        },
+        input: StoryInput {
+            fields: [
+                ("labels".into(), json!(["bug, urgent", "good first issue"])),
+                (
+                    "assignee".into(),
+                    json!({"accountId": "U_lena", "others": ["U_kim"]}),
+                ),
+            ]
+            .into(),
+            ..page.input
+        },
+        edit: Some(EditPart {
+            key,
+            url: "https://github.com/shop/pay/issues/142".into(),
+            locked: [(
+                "assignee".into(),
+                "kim, lena have this issue. Change that on GitHub.".into(),
+            )]
+            .into(),
+            ..edit
+        }),
+        ..page
+    };
+    answer(&mut ui, ask, StoryAnswer::Page(Box::new(page)));
+    ui
+}
+
+#[test]
+fn the_form_of_an_issue_speaks_of_github() {
+    let mut ui = editing();
+    ui.size = (80, 24);
+    says(&ui, "lena, kim (locked)");
+    insta::assert_snapshot!("edit_issue", ui.text());
+    ui.keys("!");
+    ui.click("Throw away");
+    says(&ui, "shop/pay#142 stays as it is on GitHub.");
+    ui.keys("n");
+    let (ask, _) = asked(&ui.key(ESC));
+    let data = on_github(with_edit(EditStage::Writing));
+    show(&mut ui, with_change(data));
+    kept(&mut ui, ask);
+    says(&ui, "shop/pay#142 isn't changed on GitHub yet.");
+
+    let mut ui = editing();
+    ui.keys("!");
+    let (ask, _) = asked(&ui.ctrl('s'));
+    ui.key(ESC);
+    let question = StoryAnswer::NeedsConfirmation("Replace this with yours?".into());
+    answer(&mut ui, ask, question);
+    assert!(!ui.text().contains("Jira"), "{}", ui.text());
+}
+
+/// With the change of an issue instead of a story.
+fn with_change(mut data: Snapshot) -> Snapshot {
+    for edit in &mut data.edits {
+        edit.key = issue(&edit.key);
+    }
+    data
+}
+
+#[test]
+fn what_becomes_of_a_change_of_an_issue_is_said_about_github() {
+    for (stage, text) in [
+        (
+            EditStage::Unclear,
+            "It's unclear whether shop/pay#142 was changed on GitHub.",
+        ),
+        (
+            EditStage::Replaced,
+            "Edit shop/pay#142 again to see what was replaced on GitHub.",
+        ),
+        (
+            EditStage::Saving,
+            "A change of shop/pay#142 is on its way to GitHub.",
+        ),
+    ] {
+        let mut ui = editing();
+        ui.keys("!");
+        // The page behind the form asks for news too.
+        let (ask, _) = asked(&tick(&mut ui, 5)[..1]);
+        show(&mut ui, with_change(on_github(with_edit(stage))));
+        kept(&mut ui, ask);
+        ui.key(ESC);
+        says(&ui, text);
+    }
+
+    let mut ui = editing();
+    ui.keys("!");
+    let (ask, request) = asked(&ui.ctrl('s'));
+    let StoryRequest::Send { id, .. } = request else {
+        panic!("{request:?}");
+    };
+    ui.key(ESC);
+    let why = "Nobody may change it.".into();
+    answer(&mut ui, ask, StoryAnswer::NotSent { id, why });
+    says(&ui, "Not on GitHub: Nobody may change it.");
+}
+
+/// A form in which only the repo or the type was chosen, as for stories of Jira.
+#[test]
+fn a_form_with_another_repo_or_type_is_asked_about() {
+    for (ups, project, kind, focus) in [
+        (2, "shop/web", "Story", "❯Repo"),
+        (1, "shop/pay", "Bug", "❯Type"),
+    ] {
+        let mut ui = writing("shop/pay");
+        for _ in 0..ups {
+            ui.key(KeyCode::Up);
+        }
+        ui.key(ENTER);
+        let (ask, _) = asked(&ui.keys("2"));
+        let mut there = page();
+        there.form.projects = vec!["shop/pay".into(), "shop/web".into()];
+        there.form.project = project.into();
+        there.input.project = project.into();
+        there.form.kind = kind.into();
+        there.input.kind = kind.into();
+        answer(&mut ui, ask, StoryAnswer::Page(Box::new(there)));
+        says(&ui, focus);
+
+        assert_eq!(ui.ctrl('x'), [], "{project} {kind}");
+        says(&ui, "Throw this story away?");
+    }
 }

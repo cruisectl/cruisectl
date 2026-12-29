@@ -19,7 +19,7 @@ use super::starting::{
 };
 use super::starting_care::{LEFT, needs_fresh, needs_login};
 use super::support::*;
-use super::works_support::{asked_for, asked_once, one};
+use super::works_support::{asked_for, asked_once, one, token};
 
 const LIVE: &str = "in a terminal, with you";
 const BY_ITSELF: &str = "by itself, and asks you when it needs you";
@@ -88,6 +88,7 @@ fn the_user_sees_the_setup_and_each_copied_file_before_they_hand_a_story_over() 
             path: ".env.test".into(),
             may_be_secret: true,
         }],
+        tries_app: false,
     };
     let mut ui = by_itself(offer.clone());
     assert_snapshot!(ui.text());
@@ -134,6 +135,7 @@ fn a_story_is_handed_over_as_the_user_has_seen_and_chosen_it() {
         setup: Some("npm ci".into()),
         minutes: 7,
         files: Vec::new(),
+        tries_app: false,
     };
     offer.repos[1].prepare = prepare.clone();
     let mut ui = with_form(offer.clone());
@@ -711,6 +713,7 @@ fn note(model: &str, warning: Option<&str>) -> LocalNote {
         agent: "opencode".into(),
         model: model.into(),
         is_here: true,
+        is_elsewhere: false,
         warning: warning.map(Into::into),
         advice: warning.map(|_| ADVICE.into()),
     }
@@ -1180,6 +1183,7 @@ fn a_small_window_leaves_out_why_another_agent_is_first_before_what_the_agent_ne
                 setup: None,
                 minutes: 15,
                 files: files.collect(),
+                tries_app: false,
             };
             let ui = with_form(offer);
             assert_eq!(ui.size, (80, 24));
@@ -1219,6 +1223,51 @@ fn with_missing_keys(writer: (&str, Price), reviewer: (&str, Price)) -> AgentOff
         note.needs = Some(needs.into());
     }
     offer
+}
+
+/// The user agrees that a second program reads their files, so the form names it.
+#[test]
+fn the_form_says_that_the_second_agent_tries_the_app() {
+    let mut offer = with_notes(CLAUDE, CODEX);
+    offer.repos[0].prepare = Preparing {
+        setup: None,
+        minutes: 15,
+        files: vec![CopiedFile {
+            path: ".env.test".into(),
+            may_be_secret: true,
+        }],
+        tries_app: true,
+    };
+    let trial = "Then a second agent reviews it and tries the app: Codex";
+    let reads = "The second agent, Codex, can too when it tries the app.";
+    let mut ui = with_form(offer.clone());
+    ui.size = (160, 45);
+    assert!(!words(&ui).contains("tries the app"), "{}", ui.text());
+    ui.click(LIVE);
+    says(&ui, "can read .env.test, which may hold secrets.");
+    says(&ui, reads);
+    says(&ui, trial);
+
+    // The same program can ask another service, and that one gets the file then.
+    let mut other = offer.clone();
+    let alone = other.repos[0].agents[0].by_itself.as_mut().expect("it can");
+    alone.reviewer.name = "OpenCode".into();
+    alone.reviewer.model = Some("openai/gpt-5".into());
+    let mut ui = with_form(other);
+    ui.size = (160, 45);
+    ui.click(LIVE);
+    says(
+        &ui,
+        "The second agent, OpenCode (openai), can too when it tries",
+    );
+
+    // Without such a file, there is nothing else to agree to.
+    offer.repos[0].prepare.files.clear();
+    let mut ui = with_form(offer);
+    ui.size = (160, 45);
+    ui.click(LIVE);
+    says(&ui, trial);
+    assert!(!words(&ui).contains("can too"), "{}", ui.text());
 }
 
 /// Below it stands the command, and the user may have run it already.
@@ -1289,6 +1338,11 @@ fn what_an_agent_needs_gives_way_to_the_start() {
                 may_be_secret,
             })
             .into(),
+        tries_app: false,
+    };
+    let with_trial = Preparing {
+        tries_app: true,
+        ..setup.clone()
     };
     let programs = [CODEX, CLAUDE, OPEN_CODE];
     let pairs = programs.map(|one| programs.map(|other| (one, other)));
@@ -1300,6 +1354,7 @@ fn what_an_agent_needs_gives_way_to_the_start() {
             (false, false, None),
             (true, false, None),
             (false, true, Some(&setup)),
+            (false, true, Some(&with_trial)),
         ] {
             let form = |mut offer: AgentOffer, is_alone: bool| {
                 let repo = &mut offer.repos[0];
@@ -1336,6 +1391,9 @@ fn what_an_agent_needs_gives_way_to_the_start() {
                         for text in SETUP {
                             assert!(seen.contains(text), "{text}: {}", with.text());
                         }
+                        let tries = is_alone && prepare.is_some_and(|with| with.tries_app);
+                        let says_so = seen.contains("can too when it tries the app.");
+                        assert_eq!(says_so, tries, "{}", with.text());
                         agreed += 1;
                     }
                 }
@@ -1511,4 +1569,67 @@ fn what_an_agent_can_not_do_leaves_room_for_every_answer() {
         says(&ui, why);
         assert!(!ui.shows("Make the window larger"), "{}", ui.text());
     }
+}
+
+#[test]
+fn own_words_with_a_login_go_to_an_agent_only_after_a_yes() {
+    let text = format!("Use {}", token());
+    for alone in [false, true] {
+        let mut ui = if alone { by_itself(both()) } else { form() };
+        ui.size = (80, 24);
+        writes(&mut ui, &text);
+        assert_eq!(ui.ctrl('s'), [], "{alone}");
+        assert!(ui.shows("Please confirm"), "{}", ui.text());
+        assert!(ui.shows("Send it to the agent anyway?"), "{}", ui.text());
+
+        assert_eq!(ui.keys("n"), []);
+        assert!(!ui.shows("Please confirm"), "{}", ui.text());
+        assert!(ui.shows("Use ghp_"), "{}", ui.text());
+
+        ui.ctrl('s');
+        let effects = ui.keys("y");
+        if alone {
+            let (_, WorkRequest::Start(order)) = asked_once(&effects) else {
+                panic!("{effects:?}")
+            };
+            assert_eq!(told(&order), Some(&*text));
+        } else {
+            assert_eq!(starts(&effects).1.instructions, text);
+        }
+        // The form waits, as without the question.
+        assert_eq!(ui.ctrl('s'), [], "{alone}");
+    }
+}
+
+/// The yes to one thing is none to the other.
+#[test]
+fn a_fresh_folder_is_still_agreed_to_after_the_question_about_a_login() {
+    let mut ui = form();
+    writes(&mut ui, &format!("Use {}", token()));
+    ui.ctrl('s');
+    let (ask, _) = starts(&ui.keys("y"));
+    answer(&mut ui, ask, needs_fresh(LEFT));
+    assert_eq!(ui.ctrl('f'), []);
+    let (_, start) = starts(&ui.keys("y"));
+    assert!(start.fresh.is_some());
+}
+
+#[test]
+fn a_yes_to_a_login_in_the_words_hands_nothing_over_as_somebody_else() {
+    let mut ui = by_itself(both());
+    writes(&mut ui, &format!("Use {}", token()));
+    ui.ctrl('s');
+    let mut s = snapshot();
+    let me = s.github_me.as_mut().expect("a login");
+    me.id = "U_lena".into();
+    me.name = "Lena".into();
+    show(&mut ui, s);
+    assert_eq!(ui.keys("y"), []);
+    says(&ui, "On GitHub, it acts as Lena");
+    says(&ui, "somebody else now");
+    assert_eq!(ui.ctrl('s'), []);
+    let (_, WorkRequest::Start(order)) = asked_once(&ui.keys("y")) else {
+        panic!("{}", ui.text())
+    };
+    assert_eq!(order.me.as_deref(), Some("U_lena"));
 }

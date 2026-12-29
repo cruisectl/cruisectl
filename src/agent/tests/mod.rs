@@ -2,6 +2,7 @@
 //! the program, so nothing here talks to a provider.
 
 mod agents;
+mod app;
 mod codex;
 mod company;
 mod gemini;
@@ -57,6 +58,7 @@ struct Stage {
     network: Network,
     tools: Vec<PathBuf>,
     variables: Vec<(String, String)>,
+    is_copy: bool,
 }
 
 /// Plays the service that knows whose login it is.
@@ -173,6 +175,7 @@ impl Stage {
             network: Network::default(),
             tools: Vec::new(),
             variables: Vec::new(),
+            is_copy: false,
         };
         write(&stage.login(), &a_login("the first login"));
         write(&stage.data.join("agent-homes/claude/account.json"), ACCOUNT);
@@ -234,6 +237,7 @@ impl Stage {
             network: self.network.clone(),
             tools: self.tools.clone(),
             variables: self.variables.clone(),
+            is_copy: self.is_copy,
             ..place
         }
     }

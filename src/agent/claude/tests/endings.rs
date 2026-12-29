@@ -15,6 +15,7 @@ fn a_clean_result_is_done() {
         seconds: 95,
         turns: Some(4),
         tokens: Some(2440),
+        cached: Some(800),
         micro_dollars: Some(153_400),
         is_price_complete: true,
     };
@@ -111,6 +112,53 @@ fn a_success_without_a_start_is_a_failure() {
     failure(&end(output, 0));
 }
 
+/// The turns, all tokens and those from a cache.
+fn used(end: &AgentEnd) -> (Option<u64>, Option<u64>, Option<u64>) {
+    (end.spent.turns, end.spent.tokens, end.spent.cached)
+}
+
+/// Claude Code says that itself, and no model has answered.
+#[test]
+fn an_answer_without_tokens_leaves_them_unknown() {
+    let start = BUILD.lines().next().expect("a start");
+    let usage = json!({ "input_tokens": 0, "output_tokens": 0 });
+    let content = json!([{ "type": "text", "text": "Not logged in" }]);
+    let message = json!({ "id": "a", "content": content, "usage": usage });
+    let answer = json!({ "type": "assistant", "message": message });
+
+    let end = end(&format!("{start}\n{answer}\n"), 1);
+
+    assert_eq!(used(&end), (None, None, None));
+}
+
+/// Whoever ends a step early still has paid for its answers. Each comes in several lines.
+#[test]
+fn a_step_that_is_cut_off_tells_what_its_answers_took() {
+    let answer = |id: &str, text: &str| {
+        let usage = json!({
+            "input_tokens": 10, "output_tokens": 1,
+            "cache_read_input_tokens": 900, "cache_creation_input_tokens": 89,
+        });
+        let content = json!([{ "type": "text", "text": text }]);
+        let message = json!({ "id": id, "content": content, "usage": usage });
+        json!({ "type": "assistant", "message": message }).to_string()
+    };
+    let start = BUILD.lines().next().expect("a start");
+    let lines = [
+        start.into(),
+        answer("a", "One"),
+        answer("a", "Two"),
+        answer("b", "Three"),
+    ];
+
+    let cut = read(&job(), lines.join("\n").as_bytes(), None).1;
+
+    assert_eq!(used(&cut), (Some(2), Some(2000), Some(1800)));
+    // The result has them too.
+    let whole = [lines.join("\n"), result(&json!({}))].join("\n");
+    assert_eq!(used(&end(&whole, 0)).1, Some(2440));
+}
+
 #[test]
 fn a_missing_result_is_a_failure() {
     let crash = include_str!("lines/crash.jsonl");
@@ -123,7 +171,14 @@ fn a_missing_result_is_a_failure() {
         let end = end(output, code);
 
         assert!(failure(&end).0, "{output}");
-        assert_eq!((end.spent.turns, end.spent.tokens), (None, None));
+        // What came before the crash has been paid for.
+        let before = (Some(1), Some(2440), Some(800));
+        let counted = if output == crash {
+            before
+        } else {
+            (None, None, None)
+        };
+        assert_eq!(used(&end), counted);
         assert_eq!(end.spent.micro_dollars, None);
         assert_eq!(end.spent.seconds, 95);
         assert!(!end.spent.is_price_complete);
@@ -213,16 +268,31 @@ fn a_run_that_could_not_start_isnt_repeated() {
 
 #[test]
 fn what_is_unknown_isnt_zero() {
+    let without_tokens = |output: &str| {
+        let mut events: Vec<Value> = output
+            .lines()
+            .map(|line| serde_json::from_str(line).expect("JSON"))
+            .collect();
+        for event in &mut events {
+            if event["type"] == "assistant" {
+                event["message"]["usage"] = Value::Null;
+            }
+        }
+        events
+            .iter()
+            .map(|event| format!("{event}\n"))
+            .collect::<String>()
+    };
     let odd = [json!(null), json!("1"), json!(-1), json!(-0.5)];
     for value in odd {
-        let spent = end(
-            &result(&json!({
-                "num_turns": value, "total_cost_usd": value, "usage": value,
-            })),
-            0,
-        );
-        let spent = spent.spent;
-        assert_eq!((spent.turns, spent.tokens), (None, None), "{value}");
+        let output = result(&json!({
+            "num_turns": value, "total_cost_usd": value, "usage": value,
+        }));
+        // Its answers have told both before.
+        let told = end(&output, 0).spent;
+        assert_eq!((told.turns, told.tokens), (Some(1), Some(2440)), "{value}");
+        let spent = end(&without_tokens(&output), 0).spent;
+        assert_eq!((spent.turns, spent.tokens), (Some(1), None), "{value}");
         assert_eq!(spent.micro_dollars, None, "{value}");
         assert!(!spent.is_price_complete);
     }
@@ -232,9 +302,9 @@ fn what_is_unknown_isnt_zero() {
         "subtype": "error_during_execution", "is_error": true, "total_cost_usd": 0,
         "num_turns": 0, "usage": {"input_tokens": 0, "output_tokens": 0},
     });
-    let spent = end(&result(&crashed), 1).spent;
+    let spent = end(&without_tokens(&result(&crashed)), 1).spent;
     let known = (spent.turns, spent.tokens, spent.micro_dollars);
-    assert_eq!(known, (None, None, None));
+    assert_eq!(known, (Some(1), None, None));
     assert!(!spent.is_price_complete);
 }
 

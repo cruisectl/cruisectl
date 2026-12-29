@@ -1,12 +1,13 @@
 //! What each repo lacks before agents work in it.
 
 use cruisectl::domain::repo_check::{RepoNeed, RepoPage, RepoPointState, RepoRequest, RunsNow};
-use cruisectl::domain::{Content, Subject};
+use cruisectl::domain::{Content, StoryAnswer, StoryRequest, Subject};
 use cruisectl::protocol::{ActionOutcome, ToEngine, ToUi};
 use cruisectl::ui::app::Effect;
 use jiff::{SignedDuration, Timestamp};
 
 use super::lists::*;
+use super::new_story_support;
 use super::support::*;
 
 const BILLING: &str = "shop/billing-api";
@@ -376,4 +377,55 @@ fn the_filter_works_on_both() {
     ui.key(ESC);
     // Back in the list, it is still on.
     assert!(!ui.shows(BILLING), "{}", ui.text());
+}
+
+/// The second repo of the demo has no guide.
+fn without_guide() -> Ui {
+    let mut ui = both();
+    ui.keys("j");
+    ui.key(ENTER);
+    go_to(&mut ui, "Guide for agents");
+    ui
+}
+
+#[test]
+fn a_missing_guide_becomes_a_story() {
+    let mut ui = without_guide();
+    assert!(ui.hints().contains("w Make a story"), "{}", ui.hints());
+    insta::assert_snapshot!("repos_guide_80x24", ui.text());
+
+    let (ask, request) = new_story_support::asked(&ui.keys("w"));
+
+    assert_eq!(request, StoryRequest::ForGuide { repo: SHOP.into() });
+    let filled = new_story_support::page();
+    new_story_support::answer(&mut ui, ask, StoryAnswer::Page(Box::new(filled)));
+    assert_shows(&ui, &["New story"]);
+}
+
+#[test]
+fn the_mouse_makes_a_story_of_a_missing_guide_too() {
+    let mut ui = without_guide();
+    let (_, request) = new_story_support::asked(&ui.click("Make a story"));
+    assert_eq!(request, StoryRequest::ForGuide { repo: SHOP.into() });
+}
+
+/// Nobody may write a guide over one that is there or that couldn't be read.
+#[test]
+fn only_a_missing_guide_becomes_a_story() {
+    let usual = StoryRequest::Start { sprint: None };
+    let not_read = |page: &mut RepoPage| {
+        let mut points = page.points.iter_mut();
+        let point = points.find(|point| point.what == RepoNeed::Guide);
+        let point = point.expect("a guide");
+        point.state = RepoPointState::NotRead("GitHub didn't answer.".into());
+        point.way = None;
+    };
+    for mut ui in [page_with(|_| {}), page_with(not_read)] {
+        go_to(&mut ui, "Guide for agents");
+        assert!(!ui.hints().contains("Make a story"), "{}", ui.hints());
+        assert_eq!(new_story_support::asked(&ui.keys("w")).1, usual);
+    }
+    let mut ui = without_guide();
+    ui.keys("j");
+    assert_eq!(new_story_support::asked(&ui.keys("w")).1, usual);
 }

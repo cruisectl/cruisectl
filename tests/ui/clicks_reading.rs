@@ -192,7 +192,7 @@ fn a_linked_story_opens() {
         } else {
             ui.double_click("PAY-151");
         }
-        assert!(body(&ui)[0].starts_with(" PAY-151"), "{}", ui.text());
+        assert!(title_of_page(&ui).starts_with(" PAY-151"), "{}", ui.text());
     }
 }
 
@@ -240,13 +240,13 @@ fn a_command_in_the_help_can_be_clicked() {
     ui.click(":backlog");
     assert!(ui.shows("Sprint 42  active"), "{}", ui.text());
     ui.keys("?");
-    assert_eq!(ui.click(":q, :quit"), [Effect::Quit]);
+    assert_eq!(ui.click(":qa"), [Effect::Quit]);
 }
 
 #[test]
 fn a_command_of_two_words_in_the_help_can_be_clicked() {
     let mut ui = Ui::demo();
-    ui.size = (160, 52);
+    ui.size = (160, 90);
     let mut typed = Ui::demo();
     typed.size = ui.size;
     ui.keys("?");
@@ -261,7 +261,7 @@ fn a_command_of_two_words_in_the_help_can_be_clicked() {
 fn a_click_in_the_help_never_calls_a_story_ready() {
     for command in [":ready ask", ":ready yes", ":ready no"] {
         let mut ui = Ui::demo();
-        ui.size = (160, 45);
+        ui.size = (160, 90);
         ui.command(":board");
         ui.keys("?");
         assert_eq!(ui.click(command), [], "{command}");
@@ -274,17 +274,11 @@ fn a_click_in_the_help_never_calls_a_story_ready() {
 #[test]
 fn a_key_in_the_help_does_what_the_key_does() {
     let mut ui = Ui::demo();
-    ui.size = (80, 200);
     ui.keys("?");
-    // The first keys come below all the commands. Below this one is only the
-    // position, so there is more to scroll to.
-    let size = (80, ui.place_of("j, Down").1 + 4);
-    ui.size = size;
     let before = ui.text();
     ui.click("j, Down");
     assert_ne!(ui.text(), before);
     let mut keyed = Ui::demo();
-    keyed.size = size;
     keyed.keys("?j");
     assert_eq!(ui.text(), keyed.text());
 }
@@ -293,7 +287,7 @@ fn a_key_in_the_help_does_what_the_key_does() {
 #[test]
 fn a_click_alone_never_stops_the_engine() {
     let mut ui = Ui::demo();
-    ui.size = (160, 60);
+    ui.size = (160, 90);
     ui.keys("?");
     assert_eq!(ui.click(":shutdown"), []);
     assert!(ui.bottom().starts_with(" :shutdown"), "{}", ui.bottom());

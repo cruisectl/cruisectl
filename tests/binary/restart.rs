@@ -116,7 +116,7 @@ fn a_failed_restart_says_so_and_can_be_tried_again() {
     fs::create_dir(&database).expect("create");
 
     ui.press("r");
-    ui.wait_for(&["Could not restart the engine. Quit with :q and start again to see why."]);
+    ui.wait_for(&["Could not restart the engine. Quit with :qa and start again to see why."]);
     ui.command(":board");
     ui.wait_for(&["To Do", STOPPED]);
 
@@ -185,7 +185,7 @@ fn an_engine_of_another_version_can_be_replaced() {
     ui.wait_for(&[
         "The engine is version 0.0.9, but this is 0.1.0.",
         "1 session is running and will end.",
-        "Yes",
+        "Restart  ",
     ]);
 
     ui.answer("y");
@@ -201,12 +201,12 @@ fn while_the_old_engine_does_not_stop_the_ui_can_be_used_and_closed() {
     let home = Home::new();
     let engine = old_engine(&home.paths(&Profile::demo()), When::Never);
     let mut ui = home.open(&["--demo"]);
-    ui.wait_for(&["Yes"]);
+    ui.wait_for(&["Restart  "]);
     ui.answer("y");
     ui.wait_for(&["Waiting for the engine..."]);
 
     ui.press("?");
-    ui.wait_for(&["Open My work", "Waiting for the engine..."]);
+    ui.wait_for(&["Half a page down", "Waiting for the engine..."]);
     let start = Instant::now();
     ui.quit();
 
@@ -220,13 +220,13 @@ fn an_engine_that_was_kept_can_still_be_replaced() {
     let home = Home::new();
     let engine = old_engine(&home.paths(&Profile::demo()), When::AtOnce);
     let mut ui = home.open(&["--demo"]);
-    ui.wait_for(&["Yes"]);
+    ui.wait_for(&["Restart  "]);
 
     ui.press("n");
-    ui.wait_for(&["The engine is another version. Restart it with r, or quit with :q."]);
+    ui.wait_for(&["The engine is another version. Restart it with r, or quit with :qa."]);
     assert!(!ui.shows("Loading..."), "{}", ui.text());
     ui.press("r");
-    ui.wait_for(&["Yes"]);
+    ui.wait_for(&["Restart  "]);
     ui.answer("y");
 
     ui.wait_for(&["DEMO", "PAY-155"]);
@@ -252,12 +252,12 @@ fn a_kept_engine_of_a_demo_stops_after_a_question() {
     let home = Home::new();
     let engine = old_engine(&home.paths(&Profile::demo()), When::AtOnce);
     let mut ui = home.open(&["--demo"]);
-    ui.wait_for(&["Yes"]);
+    ui.wait_for(&["Restart  "]);
     ui.press("n");
     ui.wait_for(&["The engine is another version."]);
 
     ui.command(":shutdown");
-    ui.wait_for(&["Yes"]);
+    ui.wait_for(&["Stop the engine?"]);
     ui.answer("y");
 
     ui.wait_for(&["The engine stopped. Press r to restart it."]);
@@ -345,7 +345,7 @@ fn an_update_while_it_runs_is_explained() {
 
     ui.press("r");
 
-    ui.wait_for(&["cruisectl was updated or removed. Close it with :q and start it again."]);
+    ui.wait_for(&["cruisectl was updated or removed. Close it with :qa and start it again."]);
     assert!(home.engines().is_empty());
     ui.quit();
 }

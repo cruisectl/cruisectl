@@ -395,19 +395,56 @@ pub fn review_draft() -> ReviewDraft {
             after: None,
             is_alone: true,
         }),
+        file: None,
         written_at: from.map(|_| 2),
         code: "pay();".into(),
         body: "Why twice?".into(),
     };
     ReviewDraft {
-        pr: pr_id(),
+        of: pr_id().into(),
         head: sha(),
         verdict: Some(ReviewKind::RequestChanges),
         body: "Almost there.".into(),
         lines: vec![remark(Side::Old, None), remark(Side::New, Some(1))],
         lost: vec![remark(Side::New, None)],
         given: Vec::new(),
+        folder: None,
         at: at(6),
+    }
+}
+
+fn noted_branch() -> NotedBranch {
+    NotedBranch::new(&pr_id().repo, "PAY-158-retry")
+}
+
+/// Of a work folder whose changes no pull request shows yet.
+pub fn folder_notes() -> ReviewDraft {
+    ReviewDraft {
+        of: NotesOf::Folder(noted_branch()),
+        verdict: None,
+        body: String::new(),
+        ..review_draft()
+    }
+}
+
+/// Of another folder. Nothing beside its line tells it from others.
+pub fn notes_on_one_file() -> ReviewDraft {
+    let mut draft = ReviewDraft {
+        of: NotesOf::Folder(NotedBranch::new(&pr_id().repo, "PAY-160-limit")),
+        lost: Vec::new(),
+        ..folder_notes()
+    };
+    draft.lines.truncate(1);
+    draft.lines[0].file = Some("9f86d081884c7d65".repeat(4));
+    draft
+}
+
+/// The first folder after its pull request has opened.
+pub fn moved_notes() -> ReviewDraft {
+    ReviewDraft {
+        of: pr_id().into(),
+        folder: Some(noted_branch()),
+        ..folder_notes()
     }
 }
 

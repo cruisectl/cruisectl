@@ -23,6 +23,9 @@ pub struct StepJob {
     /// our code.
     pub shape: Option<Value>,
     pub limits: StepLimits,
+    /// The projects and repos of other stories whose titles are in `data`. The settings can
+    /// take them back until the agent begins.
+    pub beside: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -31,6 +34,13 @@ pub enum Rights {
     /// a command either. Codex has no other way to read a file, so it can run all that is in
     /// the sandbox, also programs of the repo, and send something to its service.
     Read,
+    /// Runs programs, such as an app that it tries out, but gets no tool to change files,
+    /// and can't commit. Codex always has such a tool, so its step ends if it uses it on the
+    /// files of the work. A program can still write to them, as a build does, so this needs a
+    /// place that is a copy, see [`AgentPlace::is_copy`].
+    ///
+    /// [`AgentPlace::is_copy`]: super::AgentPlace::is_copy
+    Try,
     Write,
 }
 

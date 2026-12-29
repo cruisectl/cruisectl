@@ -1,5 +1,6 @@
 //! What the user wants from a work.
 
+use super::agree;
 use super::copilot::is_about_copilot;
 use super::files::see_theirs;
 use super::finishing::needs_a_word;
@@ -34,9 +35,12 @@ impl Turn<'_> {
             Wish::Pause => self.pause(work),
             Wish::Go => self.go_on(work),
             Wish::GoAs { seen, .. } if work.may_change_login(*seen) => self.go_on(work),
-            Wish::CheckAgain if readiness::is_asked(&work) => {
-                self.go_to(start_afresh(work), Step::Readiness)
-            }
+            Wish::CheckAgain => self.check_again(work),
+            Wish::SetCheck {
+                criterion,
+                way,
+                criteria,
+            } => self.set_check(work, criterion, way, criteria),
             Wish::TakeOver => self.take_over(work),
             Wish::HandBack(back) => self.take_back(work, back),
             Wish::Accept(ids) => self.accept(work, ids),
@@ -56,10 +60,17 @@ impl Turn<'_> {
             Wish::StandStill => Self::stand_still(work),
             Wish::NotSent if work.is_sending => self.not_sent(work),
             Wish::MaybeSent if work.is_sending => self.maybe_sent(work),
-            Wish::GoAs { .. } | Wish::CheckAgain | Wish::NotSent | Wish::MaybeSent => {
-                Next::rest(work)
-            }
+            Wish::GoAs { .. } | Wish::NotSent | Wish::MaybeSent => Next::rest(work),
+            Wish::Split(of) => self.split(work, *of),
             Wish::Drop => self.finish(work, Phase::Dropped),
+        }
+    }
+
+    fn check_again(self, work: Work) -> Next {
+        let step = readiness::is_asked(&work).then_some(Step::Readiness);
+        match step.or_else(|| agree::unsettled(&work)) {
+            Some(step) => self.go_to(start_afresh(work), step),
+            None => Next::rest(work),
         }
     }
 
@@ -242,12 +253,12 @@ impl Turn<'_> {
             ..work
         };
         match work.step.clone() {
-            // First it has to be clear what this step did. Another plan comes in place of those
-            // two, whatever they did.
+            // First it has to be clear what this step did, unless something else comes in its
+            // place anyway.
             Some(record)
                 if !record.is_left
                     && work.phase == Phase::Doing(record.step)
-                    && !matches!(record.step, Step::Agree | Step::Reply) =>
+                    && !is_replaced(&work, record.step) =>
             {
                 // The fix that goes on is the first of the new rounds.
                 let round = u8::from(record.step == Step::Fix);
@@ -351,7 +362,10 @@ impl Turn<'_> {
     fn answer(self, work: Work, need: &Need) -> Next {
         match need {
             Need::NotReady(_) | Need::NotChecked(_) => self.go_to(work, Step::Plan),
-            Need::ChecksOpen(_) | Need::ChecksUnread => self.go_to(work, Step::Build),
+            // The build doesn't begin before the user has seen what is open.
+            Need::ChecksOpen(_) | Need::ChecksNotSettled { .. } | Need::ChecksUnread => {
+                self.go_to(work, Step::Build)
+            }
             Need::WorkLimit(_) => {
                 let counts = Counts {
                     more: work.counts.more.saturating_add(1),
@@ -415,7 +429,24 @@ impl Turn<'_> {
     }
 }
 
+/// Whether an order of the user comes in place of this step, whatever it did. Another plan comes
+/// for those about the planned checks. As long as nothing is on GitHub, another build comes for
+/// those that only look at the files, so nobody waits for tests that count for nothing then.
+fn is_replaced(work: &Work, step: Step) -> bool {
+    match step {
+        Step::Agree | Step::Reply => true,
+        Step::Test | Step::Inspect => work.pushed.is_none(),
+        _ => false,
+    }
+}
+
 impl Work {
+    /// Whether the user wants something that no agent has done yet, and nothing is on GitHub.
+    /// They want it before others can see the change, and a push can't be taken back.
+    pub(super) fn has_orders_to_build(&self) -> bool {
+        self.pushed.is_none() && self.open.iter().any(|open| open.order().is_some())
+    }
+
     /// Whether nothing is under way that an order of the user would have to wait for.
     pub(super) fn takes_orders(&self) -> bool {
         let rests = matches!(self.phase, Phase::Checking | Phase::Clean | Phase::WithTeam);
@@ -503,6 +534,7 @@ pub(super) fn start_afresh(work: Work) -> Work {
         red: 0,
         merges: 0,
         reviews: 0,
+        trials: 0,
         lost: LOST_TRIES,
         ..work.counts
     };

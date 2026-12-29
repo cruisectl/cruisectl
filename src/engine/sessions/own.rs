@@ -11,11 +11,13 @@ use uuid::Uuid;
 use super::Told;
 use crate::agent::goes_on_in_terminal;
 use crate::ai;
-use crate::domain::{Actor, How, JiraAccount, Limit, Session, SessionState, Shell, StoryKey, Why};
+use crate::domain::{
+    Actor, How, JiraAccount, Limit, Session, SessionState, Sha, Shell, StoryKey, Why,
+};
 use crate::engine::state::State;
 use crate::engine::text::{self, Label};
 use crate::engine::trouble::Source;
-use crate::store::{Program, SavedSession, Store};
+use crate::store::{OpenPush, Program, SavedSession, Store};
 
 /// How many ended ones stay, of agents and of shells.
 const MAX_ENDED: [usize; 2] = [100, 20];
@@ -110,6 +112,23 @@ impl OwnSession {
 }
 
 impl Own {
+    /// The pushes of which nobody knows yet whether they arrived, from all sessions in the
+    /// folder of this one.
+    pub fn open_pushes(&self, id: Uuid) -> Vec<(Uuid, Sha)> {
+        let Some(session) = self.0.iter().find(|x| x.saved.id == id) else {
+            return Vec::new();
+        };
+        let folder = &session.saved.folder;
+        let there = self.0.iter().filter(|x| x.saved.folder == *folder);
+        let open = there.filter_map(|x| Some((x.saved.id, x.saved.open_push.as_ref()?)));
+        open.map(|(id, push)| (id, push.commit.clone())).collect()
+    }
+
+    pub fn open_push(&self, id: Uuid) -> Option<OpenPush> {
+        let session = self.0.iter().find(|x| x.saved.id == id)?;
+        session.saved.open_push.clone()
+    }
+
     /// With those of others. Of two with the same ID, ours has the state, and the
     /// other one may have recorded the output.
     pub fn with_others(&self, others: &[Session]) -> Vec<Session> {
@@ -151,6 +170,12 @@ impl Own {
         folders.any(|other| other.starts_with(folder) || folder.starts_with(other))
     }
 
+    /// Whether an agent or a shell of ours was in this folder at this time or later.
+    pub fn was_used_since(&self, folder: &Path, time: Timestamp) -> bool {
+        let mut there = (self.0.iter()).filter(|x| x.saved.folder.starts_with(folder));
+        there.any(|x| x.news.is_some() || x.saved.since >= time)
+    }
+
     /// Whether an agent works in this folder or in one above it right now.
     fn has_agent_at_work_in(&self, folder: &Path) -> bool {
         let mut running = self.0.iter().filter(|x| x.news.is_some());
@@ -170,10 +195,31 @@ impl Own {
         (found.saved.program != Program::Shell).then(|| found.saved.clone())
     }
 
+    /// Whether it still runs or not.
+    pub fn saved(&self, id: Uuid) -> Option<SavedSession> {
+        let found = self.0.iter().find(|x| x.saved.id == id)?;
+        Some(found.saved.clone())
+    }
+
+    /// The conversations of all agents in this repo, whether they still run or not.
+    pub fn conversations_in(&self, repo: &str) -> Vec<Uuid> {
+        let agents = self.0.iter().filter(|x| {
+            matches!(&x.saved.program, Program::Agent { repo: at, .. } if at.eq_ignore_ascii_case(repo))
+        });
+        let ids = agents.filter_map(|x| x.saved.conversation.as_deref()?.parse().ok());
+        ids.collect()
+    }
+
     /// An ended session with a conversation that can go on.
     pub fn resumable(&self, id: Uuid) -> Option<SavedSession> {
         let found = self.0.iter().find(|x| x.saved.id == id)?;
         found.can_resume().then(|| found.saved.clone())
+    }
+
+    /// The agent of this session, if it has ended.
+    pub fn ended_agent(&self, id: Uuid) -> Option<SavedSession> {
+        let mut ended = self.ended_agents().into_iter();
+        ended.find(|saved| saved.id == id)
     }
 
     /// All agents that have ended, the newest first.
@@ -371,6 +417,52 @@ impl State {
         self.save_own_sessions();
     }
 
+    /// Takes back the notes that are `old`, and returns whether there were any.
+    pub fn unnote(&mut self, id: Uuid, old: impl Fn(&str) -> bool) -> bool {
+        let notes = self.own.find(id).map(|session| &session.saved.notes);
+        let has_one = notes.is_some_and(|notes| notes.iter().any(|note| old(note)));
+        if has_one {
+            self.note_anew(id, old, Vec::new());
+        }
+        has_one
+    }
+
+    /// The branch of this session is about to be pushed. GitHub doesn't have what an earlier
+    /// push was about.
+    pub fn begin_push(&mut self, id: Uuid, push: OpenPush) {
+        self.end_push(id, false);
+        let note = push.note.clone();
+        if let Some(session) = self.own.find(id) {
+            session.saved.open_push = Some(push);
+        }
+        self.note(id, vec![note]);
+    }
+
+    /// The push that has just begun sent nothing. Of the `earlier` one, nobody knows more than
+    /// before.
+    pub fn take_back_push(&mut self, id: Uuid, earlier: Option<OpenPush>) {
+        self.end_push(id, false);
+        let Some(earlier) = earlier else {
+            return;
+        };
+        let note = earlier.note.clone();
+        if let Some(session) = self.own.find(id) {
+            session.saved.open_push = Some(earlier);
+        }
+        self.note(id, vec![note]);
+    }
+
+    /// It is clear now whether GitHub has it. Returns what was pushed.
+    pub fn end_push(&mut self, id: Uuid, has_arrived: bool) -> Option<OpenPush> {
+        let push = self.own.find(id)?.saved.open_push.take()?;
+        let after = has_arrived.then(|| push.note_after.clone());
+        self.note_anew(id, |note| note == push.note, after.into_iter().collect());
+        if has_arrived {
+            self.log_push(id, &push.result);
+        }
+        Some(push)
+    }
+
     /// The engine ends. Whatever still runs, it is not ours any more.
     pub fn end_sessions(&mut self, left: &[(Uuid, String)]) {
         let running = self.own.0.iter().filter(|x| x.news.is_some());
@@ -423,6 +515,14 @@ impl State {
                 self.log_agent(Actor::Engine, "stop", saved, result);
             }
             _ => self.log_agent(itself, "end", saved, "Finished."),
+        }
+    }
+
+    /// What became of a push of its branch.
+    pub fn log_push(&mut self, id: Uuid, result: &str) {
+        if let Some(session) = self.own.find(id) {
+            let saved = session.saved.clone();
+            self.log_agent(Actor::Me, "push", &saved, result);
         }
     }
 

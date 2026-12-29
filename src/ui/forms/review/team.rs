@@ -14,9 +14,9 @@ use crate::domain::{
     is_copilot, is_done, left_alone,
 };
 use crate::ui::app::hints::Hint;
-use crate::ui::forms::fields::{Fields, SEND};
-use crate::ui::forms::merge::doubts;
-use crate::ui::forms::start::page::{Page, hint};
+use crate::ui::forms::fields::{Fields, beside_margin};
+use crate::ui::forms::merge::{MOST_REASONS, doubts};
+use crate::ui::forms::start::page::{Page, at_most, hint, that_fit};
 use crate::ui::forms::{After, Form, FormStep, Opened};
 use crate::ui::hits::Target;
 use crate::ui::screens::View;
@@ -25,6 +25,7 @@ use crate::ui::text::{clean, width, wrap};
 const PEOPLE: &str = "Reviewers";
 const COPILOT: &str = "Copilot";
 const STORY: &str = "Story";
+const VERB: &str = "Send";
 const MOVE: usize = 0;
 const STORY_CHOICES: [&str; 2] = ["Move to review", "Leave it"];
 const EFFORTS: [(Option<Effort>, &str); 4] = [
@@ -127,7 +128,8 @@ impl TeamForm {
         let people = last.as_ref().map_or("", |(people, _)| people);
         let fields = Fields::default()
             .line(PEOPLE, people)
-            .choice(COPILOT, copilot, 0);
+            .choice(COPILOT, copilot, 0)
+            .and_send();
         let mut form = Self {
             pr: pr.id.clone(),
             name: in_quotes(&pr.title),
@@ -314,14 +316,15 @@ impl TeamForm {
         self.fields.set(PEOPLE, &people.join(", "));
     }
 
-    fn about(&self) -> Vec<String> {
+    /// A list shows so many reasons at the most.
+    fn about(&self, most: usize) -> Vec<String> {
         let what = if self.is_draft {
             "It is a draft now. Others get a message once it isn't."
         } else {
             "It is no draft any more."
         };
         let mut about = vec![format!("Commit {}. {what}", self.head.short())];
-        about.extend(doubts(&self.clean, &self.head));
+        about.extend(doubts(&self.clean, &self.head, most));
         if let Some((people, number)) = &self.last
             && self.fields.text(PEOPLE) == people
         {
@@ -331,11 +334,22 @@ impl TeamForm {
         about
     }
 
+    fn below(&self, area: Rect, s: &Snapshot) -> Below<'_> {
+        let [_, column] = beside_margin(area);
+        let rows = |text: String| wrap(&clean(&text), usize::from(column.width));
+        let owners = self.team.iter().flat_map(|team| team.owners.lines());
+        Below {
+            story: self.about_story(s).map(rows).unwrap_or_default(),
+            known: &self.known,
+            owners: owners.flat_map(rows).collect(),
+        }
+    }
+
     fn hints(&self) -> Vec<Hint> {
-        let send = Hint::new("Ctrl+s", "Send", Target::Key(SEND));
+        let send = self.fields.send_hint(VERB);
         let close = hint("Esc", "Cancel", KeyCode::Esc);
         let fields = self.fields.hints().into_iter();
-        [send].into_iter().chain(fields).chain([close]).collect()
+        send.into_iter().chain(fields).chain([close]).collect()
     }
 }
 
@@ -402,42 +416,56 @@ fn last_asked(pr: &Pr, s: &Snapshot) -> Option<(String, u32)> {
     Some((format!("{}, ", people.join(", ")), number))
 }
 
-impl Form for TeamForm {
-    fn draw(&self, frame: &mut Frame, area: Rect, view: &View) {
-        let page = Page {
-            title: &format!("Send {} {} to the team", self.pr, self.name),
-            about: &self.about(),
-            problem: self.problem.as_deref(),
-            hints: &self.hints(),
-        };
-        let inside = page.draw(frame, area, view);
-        let about = self.about_story(view.snapshot);
-        let about = about.map(|text| wrap(&clean(&text), usize::from(inside.width)));
-        let about = about.unwrap_or_default();
-        let owners = self.team.iter().flat_map(|team| team.owners.lines());
-        let owners = owners.flat_map(|line| wrap(&clean(&line), usize::from(inside.width)));
-        let has_field = u16::from(self.fields.chosen(STORY).is_some());
+/// What stands below the fields: what becomes of the story, names to click and the owners.
+struct Below<'a> {
+    story: Vec<String>,
+    known: &'a [String],
+    owners: Vec<String>,
+}
+
+impl Below<'_> {
+    /// The gap above the names, and them.
+    fn for_names(&self) -> usize {
+        1 + usize::from(!self.known.is_empty())
+    }
+
+    fn rows(&self) -> u16 {
+        to_u16(self.story.len() + self.for_names() + self.owners.len())
+    }
+
+    /// Each text has a row then, which says if there is more.
+    fn least_rows(&self) -> u16 {
+        to_u16(self.story.len().min(1) + self.for_names() + self.owners.len().min(1))
+    }
+
+    fn draw(self, frame: &mut Frame, area: Rect, view: &View) {
+        let columns = usize::from(area.width);
+        let used = self.for_names() + self.owners.len().min(1);
+        let story = at_most(
+            self.story,
+            usize::from(area.height).saturating_sub(used),
+            columns,
+        );
         let rows = [
-            Constraint::Length(2 + has_field),
-            Constraint::Length(u16::try_from(about.len()).unwrap_or(u16::MAX)),
+            Constraint::Length(to_u16(story.len())),
             Constraint::Length(1),
             Constraint::Length(u16::from(!self.known.is_empty())),
             Constraint::Fill(1),
         ];
-        let [fields, story, _, names, others] = Layout::vertical(rows).areas(inside);
-        self.fields.draw(frame, fields, view);
-        let about = about
+        let [for_story, _, names, others] = Layout::vertical(rows).areas(area);
+        let owners = at_most(self.owners, usize::from(others.height), columns);
+        let story = story
             .into_iter()
             .map(|row| Line::styled(row, view.theme.dim()));
-        frame.render_widget(Text::from_iter(about), story);
-        frame.render_widget(Text::from_iter(owners.map(Line::from)), others);
+        frame.render_widget(Text::from_iter(story), for_story);
+        frame.render_widget(Text::from_iter(owners.into_iter().map(Line::from)), others);
         if self.known.is_empty() {
             return;
         }
         let title = "Known here: ";
         let mut line = vec![Span::styled(title, view.theme.dim())];
         let mut parts = vec![(width(title), None)];
-        for name in &self.known {
+        for name in self.known {
             line.extend([Span::styled(name.clone(), view.theme.key()), "  ".into()]);
             parts.extend([(width(name), Some(Target::Choice(name.clone()))), (2, None)]);
         }
@@ -446,14 +474,46 @@ impl Form for TeamForm {
             view.hits.add_row(row, parts);
         }
     }
+}
+
+fn to_u16(rows: usize) -> u16 {
+    u16::try_from(rows).unwrap_or(u16::MAX)
+}
+
+impl Form for TeamForm {
+    fn draw(&self, frame: &mut Frame, area: Rect, view: &View) {
+        let below = self.below(area, view.snapshot);
+        let for_fields = self.fields.least_rows();
+        // With the row that sends them.
+        let room = below.rows().saturating_add(for_fields + 1);
+        let page = Page {
+            title: &format!("Send {} {} to the team", self.pr, self.name),
+            about: &that_fit(area, room, MOST_REASONS, |most| self.about(most)),
+            least_inside: for_fields + below.least_rows(),
+            problem: self.problem.as_deref(),
+            send: self.fields.send_row(VERB),
+            hints: &self.hints(),
+        };
+        let inside = page.draw(frame, area, view);
+        let rows = [Constraint::Length(for_fields), Constraint::Fill(1)];
+        let [fields, rest] = Layout::vertical(rows).areas(inside);
+        self.fields.draw(frame, fields, view);
+        let [_, rest] = beside_margin(rest);
+        below.draw(frame, rest, view);
+    }
+
+    fn is_answer(&self, key: KeyEvent) -> bool {
+        self.fields.sends(key)
+    }
 
     fn on_key(&mut self, key: KeyEvent) -> FormStep {
         self.problem = None;
         if key.code == KeyCode::Esc {
             return FormStep::Close;
-        } else if key == SEND {
+        } else if self.fields.sends(key) {
             return self.send();
         }
+        self.problem = self.fields.stops_enter(key).map(Into::into);
         self.fields.on_key(key);
         FormStep::Stay
     }
@@ -467,6 +527,10 @@ impl Form for TeamForm {
 
     fn on_point(&mut self, text: &str, limit: usize, column: usize) {
         self.fields.on_point(text, limit, column);
+    }
+
+    fn fields(&mut self) -> Option<&mut Fields> {
+        Some(&mut self.fields)
     }
 
     fn on_paste(&mut self, text: &str) {

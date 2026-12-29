@@ -102,7 +102,7 @@ impl App {
     /// So `Esc` leads back there, whatever is open there.
     fn open_need(&mut self, mut page: Detail, item: ItemRef, seen: Vec<ItemRef>) {
         page.need_round = Some(NeedRound { item, seen });
-        self.help = None;
+        self.uncover();
         if self.panes.open().is_some() {
             // The program there goes on without its pane.
             return self.put_story(self.panes.focused(), page);

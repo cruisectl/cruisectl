@@ -24,14 +24,18 @@ pub(super) fn works_under_way(s: &Index) -> Vec<WorkItem> {
     })
 }
 
+/// Of a work that was split and its open part, only the part counts: it always says something in
+/// one of the groups, and the other one waits for that.
 pub(super) fn works_waiting(s: &Index) -> Vec<WorkItem> {
-    items(s, |work| match (work.phase, &work.wait) {
+    let waits_for_other = |work: &WorkView| s.open_works().any(|other| work.waits_for(other));
+    let reason = |work: &WorkView| match (work.phase, &work.wait) {
         (Phase::Queued, _) => Some("waits to begin".into()),
         (Phase::WithTeam, _) => Some("with the team".into()),
         (Phase::Doing(_) | Phase::Checking, Some(wait)) => Some(wait.why.to_string()),
         (Phase::Checking, None) => Some("waiting for GitHub".into()),
         _ => None,
-    })
+    };
+    items(s, |work| reason(work).filter(|_| !waits_for_other(work)))
 }
 
 fn items(s: &Index, reason: impl Fn(&WorkView) -> Option<String>) -> Vec<WorkItem> {

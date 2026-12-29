@@ -23,9 +23,9 @@ use crate::domain::{
 use crate::engine::call::Call;
 use crate::ports::{
     AboutRepo, Agents, Ask, Fetched, GitHub, GitHubActivity, GitHubAsk, GitHubFetched, Jira,
-    JiraData, LostPost, MergedPrs, Moving, NewPost, NewSprint, NotPosted, OpenPost, Part, Place,
-    PortError, Ports, Posted, PrTexts, RankMove, Refusal, SprintMove, SprintStart, StatusMove,
-    StoryMoved, StoryWays, Unplanned,
+    JiraData, LostPost, LostStory, LostStoryFate, MergedPrs, Moving, NewPost, NewSprint, NotPosted,
+    OpenPost, Part, Place, PortError, Ports, Posted, PrTexts, RankMove, Refusal, SprintMove,
+    SprintStart, StatusMove, StoryMoved, StoryWays, Unplanned,
 };
 
 /// The statuses of the demo.
@@ -50,6 +50,8 @@ pub struct Reply {
     pub missing: &'static [Option<u64>],
     /// Whether the client sends its old copies of these stories.
     pub has_copies: bool,
+    /// Why a look for a change finds no story any more.
+    pub gone: Option<&'static str>,
 }
 
 pub fn after(seconds: u64) -> Reply {
@@ -147,8 +149,12 @@ pub struct Fake {
     pub details_of: Mutex<Vec<StoryKey>>,
     /// A story that has another key now.
     pub new_key: Mutex<Option<(StoryKey, StoryKey)>>,
+    /// A story whose text takes so long.
+    pub slow: Mutex<Option<(StoryKey, Duration)>>,
     /// An issue, and the story of the demo that it looks like.
     pub issue: Mutex<Option<(StoryKey, StoryKey)>>,
+    /// Changes what stories say.
+    pub reworded: Mutex<fn(&mut StoryDetails)>,
     /// Changes when a sprint was.
     pub sprint_dates: Mutex<fn(&mut SprintFacts)>,
     /// The stories whose criteria were asked for, one entry for each question.
@@ -190,6 +196,10 @@ pub struct Fake {
     agents: Mutex<Reply>,
     creations: Mutex<Reply>,
     searches: Mutex<Reply>,
+    /// What the last search for a new story was about.
+    pub looked_for: Mutex<Option<LostStory>>,
+    /// Why such a search can't tell whether the story is there.
+    pub unsure: Mutex<Option<String>>,
     estimates: Mutex<Reply>,
     links: Mutex<Reply>,
     deletions: Mutex<Reply>,
@@ -238,6 +248,8 @@ pub struct Fake {
     no_comments: AtomicBool,
     /// Whether Jira says nothing about what a story needs.
     no_forms: AtomicBool,
+    /// The projects that a form was asked for, `None` for the one of the board.
+    form_projects: Mutex<Vec<Option<String>>>,
     /// The text of the last new story.
     text: Mutex<String>,
     /// Whether Jira takes no estimate with a new story.
@@ -268,7 +280,9 @@ impl Fake {
             jira_did: Mutex::new((Duration::ZERO, Ok(Facts::default()))),
             details_of: Mutex::default(),
             new_key: Mutex::default(),
+            slow: Mutex::default(),
             issue: Mutex::default(),
+            reworded: Mutex::new(|_| ()),
             sprint_dates: Mutex::new(|_| ()),
             criteria_of: Mutex::default(),
             hidden: Mutex::default(),
@@ -292,6 +306,8 @@ impl Fake {
             agents: Mutex::default(),
             creations: Mutex::default(),
             searches: Mutex::default(),
+            looked_for: Mutex::default(),
+            unsure: Mutex::default(),
             estimates: Mutex::default(),
             links: Mutex::default(),
             deletions: Mutex::default(),
@@ -318,6 +334,7 @@ impl Fake {
             required: Mutex::default(),
             lacking: Mutex::default(),
             no_forms: AtomicBool::default(),
+            form_projects: Mutex::default(),
             no_details: AtomicBool::default(),
             no_comments: AtomicBool::default(),
             text: Mutex::default(),
@@ -532,6 +549,10 @@ impl Fake {
 
     pub fn on_agents(&self, reply: Reply) {
         *self.agents.lock().expect("lock") = reply;
+    }
+
+    pub fn form_projects(&self) -> Vec<Option<String>> {
+        self.form_projects.lock().expect("lock").clone()
     }
 
     /// All calls to Jira so far.
@@ -790,6 +811,10 @@ impl Jira for Fake {
 
     async fn details(&self, key: &StoryKey, known: Option<u64>) -> Result<StoryDetails, PortError> {
         self.details_of.lock().expect("lock").push(key.clone());
+        let slow = self.slow.lock().expect("lock").clone();
+        if let Some((_, time)) = slow.filter(|(slow, _)| slow == key) {
+            sleep(time).await;
+        }
         let moved = self.new_key.lock().expect("lock").clone();
         let moved = moved.filter(|(old, _)| old == key).map(|(_, now)| now);
         let key = moved.as_ref().unwrap_or(key);
@@ -803,6 +828,7 @@ impl Jira for Fake {
         if like.is_some() {
             details.key = key.clone();
         }
+        self.reworded.lock().expect("lock")(&mut details);
         if self.no_details.load(SeqCst) {
             details.title.clear();
             details.description.clear();
@@ -871,6 +897,8 @@ impl Jira for Fake {
         if self.no_forms.load(SeqCst) {
             return Err(PortError::Offline);
         }
+        let asked = project.map(String::from);
+        self.form_projects.lock().expect("lock").push(asked);
         let mut form = self.world.jira.form(project, kind).await?;
         let required = self.required.lock().expect("lock").clone();
         form.fields.extend(required.map(|name| FormField {
@@ -911,17 +939,16 @@ impl Jira for Fake {
         answer(&self.links, ()).await
     }
 
-    async fn find_created(
-        &self,
-        project: &str,
-        marks: &[Uuid],
-        since: Timestamp,
-    ) -> Result<Option<(Uuid, Created)>, PortError> {
+    async fn find_created(&self, lost: &LostStory) -> Result<LostStoryFate, PortError> {
         self.note("find".into());
-        let found = if self.hides_new.load(SeqCst) {
-            None
+        *self.looked_for.lock().expect("lock") = Some(lost.clone());
+        let unsure = self.unsure.lock().expect("lock").clone();
+        let found = if let Some(why) = unsure {
+            LostStoryFate::Unsure(why)
+        } else if self.hides_new.load(SeqCst) {
+            LostStoryFate::NotThere
         } else {
-            self.world.jira.find_created(project, marks, since).await?
+            self.world.jira.find_created(lost).await?
         };
         answer(&self.searches, found).await
     }
@@ -1005,7 +1032,9 @@ impl Jira for Fake {
 
     async fn find_change(&self, change: &StoryChange) -> Result<Landed, PortError> {
         self.note(format!("look {}", change.key));
-        answer(&self.searches, self.world.jira.find_change(change).await?).await
+        let mut landed = self.world.jira.find_change(change).await?;
+        landed.gone = self.searches.lock().expect("lock").gone.map(Into::into);
+        answer(&self.searches, landed).await
     }
 
     async fn sprints(&self) -> Result<Vec<SprintFacts>, PortError> {

@@ -6,11 +6,14 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use super::part::{is_waiting, waits_for_work};
 use super::{
-    CopilotView, Hold, LeftOver, LostFile, LostSeal, Need, Noted, Open, OwnWords, Phase, Picked,
-    Running, Spent, Step, Waiting, WeakId, WorkId,
+    CopilotView, Hold, LeftOver, LostFile, LostSeal, Need, Noted, Open, OutOfMemory, OwnWords,
+    Part, PartOf, Phase, Picked, Running, Spent, Step, Waiting, WeakId, WorkId,
 };
+use crate::domain::agreed::Way;
 use crate::domain::noticed::NoticedPutAway;
+use crate::domain::proof::CriterionId;
 use crate::domain::{JiraAccount, PrId, Preparing, Reviewer, SetupAnswer, StoryKey};
 
 /// A work as the engine shows it. Its texts come from stories, agents and GitHub.
@@ -61,6 +64,13 @@ pub struct WorkView {
     /// While the user has the work: the files in which we have left the marks of a conflict
     /// with the main branch. Git itself knows of no merge there.
     pub conflict: Vec<String>,
+    /// If it is a part of a work that was split.
+    pub part: Option<PartOf>,
+    /// If it was split, all parts but itself.
+    pub parts: Vec<Part>,
+    /// Whether the user has stopped the step that is still open while its program ran. Otherwise
+    /// nobody knows why it has no end.
+    pub was_stopped: bool,
 }
 
 /// Its texts must not get into a log.
@@ -141,11 +151,18 @@ impl WorkView {
         left.is_some_and(|left| left.orders.iter().any(|order| !asked.contains(order)))
     }
 
-    /// Whether it asks about its story, which can be checked once more.
+    /// Whether it asks about a check of its story, or of how its criteria will be checked, and
+    /// that can be done once more.
     pub fn can_check_again(&self) -> bool {
-        let is_about_story =
-            |hold: &Hold| matches!(hold, Hold::Needs(Need::NotReady(_) | Need::NotChecked(_)));
-        !self.phase.is_over() && self.hold.as_ref().is_some_and(is_about_story)
+        let is_about_check = |hold: &Hold| {
+            matches!(
+                hold,
+                Hold::Needs(
+                    Need::NotReady(_) | Need::NotChecked(_) | Need::ChecksNotSettled { .. }
+                )
+            )
+        };
+        !self.phase.is_over() && self.hold.as_ref().is_some_and(is_about_check)
     }
 
     /// Whether it asks about something that another login on GitHub can help with.
@@ -158,17 +175,28 @@ impl WorkView {
         self.phase == Phase::Clean && self.hold.is_none() && self.left.is_none()
     }
 
+    /// Whether it was split and waits for the other parts, so that nothing can begin.
+    pub fn is_split(&self) -> bool {
+        !self.phase.is_over() && is_waiting(&self.parts)
+    }
+
+    /// Whether it was split, and that work is a part whose end it still has to hear.
+    pub fn waits_for(&self, other: &Self) -> bool {
+        !self.phase.is_over() && waits_for_work(&self.parts, self.id, other.id, other.part)
+    }
+
     /// Whether it takes an order from the user. While an agent is at work, it doesn't.
     pub fn can_be_told(&self) -> bool {
         let rests = matches!(self.phase, Phase::Checking | Phase::Clean | Phase::WithTeam);
         let may = self.hold.is_some() || rests;
-        may && !self.phase.is_over() && self.hold != Some(Hold::TakenOver)
+        let is_free = self.hold != Some(Hold::TakenOver) && !self.is_split();
+        may && is_free && !self.phase.is_over()
     }
 
     /// Whether its agent can get a comment on its pull request, if it has one, now or after
     /// the step that runs.
     pub fn takes_comments(&self) -> bool {
-        !self.phase.is_over() && self.hold != Some(Hold::TakenOver)
+        !self.is_split() && !self.phase.is_over() && self.hold != Some(Hold::TakenOver)
     }
 
     /// Whether it goes on by itself and could wait until the user lets it.
@@ -183,7 +211,8 @@ impl WorkView {
     /// Whether it has a work folder in which the user can go on by hand.
     pub fn can_be_taken_over(&self) -> bool {
         let has_none = matches!(self.phase, Phase::Queued | Phase::Doing(Step::Folder));
-        !has_none && !self.phase.is_over() && self.hold != Some(Hold::TakenOver)
+        let has_one = !has_none && !self.is_split();
+        has_one && !self.phase.is_over() && self.hold != Some(Hold::TakenOver)
     }
 
     /// Whether the user has its work folder.
@@ -217,6 +246,9 @@ pub struct RunNotes {
     /// Nothing limited its memory.
     #[serde(default)]
     pub is_memory_open: bool,
+    /// A program that it started was ended for that. The agent may have gone on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub out_of_memory: Option<OutOfMemory>,
 }
 
 /// Without the texts of the agent.
@@ -283,6 +315,11 @@ pub enum UserWish {
     GoAs(String),
     /// Look again whether the story is ready.
     CheckAgain,
+    /// Check this criterion in this way, whatever the agents say. It counts at any time.
+    SetCheck {
+        criterion: CriterionId,
+        way: Way,
+    },
     TakeOver,
     /// The engine looks which files the folder has now.
     HandBack,
@@ -344,9 +381,12 @@ impl UserWish {
             | Self::SendBack(_)
             | Self::SendNotes { .. }
             | Self::Forget { .. } => true,
-            Self::Pause | Self::WithoutCopilot | Self::TakeOver | Self::HandBack | Self::Drop => {
-                false
-            }
+            Self::Pause
+            | Self::SetCheck { .. }
+            | Self::WithoutCopilot
+            | Self::TakeOver
+            | Self::HandBack
+            | Self::Drop => false,
         }
     }
 }

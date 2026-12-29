@@ -2,15 +2,18 @@
 source: tests/ui/note_answers.rs
 expression: ui.text()
 ---
-[My work 6] Board                                        Sprint 42, 4 days left
+ My work / PAY-155  Cache customer lookup               To Do   5 more need you
+ 1 Overview   2 Story  [3 Agent]  4 Changes   5 Review   6 Checks
 ────────────────────────────────────────────────────────────────────────────────
- PAY-155  Cache customer lookup                                           To Do
- 1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
-
 ❯claude   ? asks you   9m   shop/billing-api
 
  The agent did nothing about 2 notes of yours. Decide each one: have it done
  all the same, or leave it. You can also tell the agent more.
+
+   a  Decide
+   C  Answer it
+   t  Take over by hand
+   x  Drop it
 
  Your notes on lines
  3 earlier notes
@@ -38,30 +41,27 @@ expression: ui.text()
 
  Story         Refund a part
  Step          building the story
- Branch        feat/PAY-155
- Work folder   /home/alex/work/feat-PAY-155
 
- Last tests  27m ago
- Command       just test
- Result        ✗ failed with exit code 101
+ Steps
+ ! testing              3m 2s   $0.20   30m ago
+   │ the tests failed
+ ✓ building the story   3m 2s   $0.20   40m ago
+ ✓ planning             3m 2s   $0.20   50m ago
+
+ Last tests  27m ago   just test
+ ✗ failed with exit code 101
  ! It wanted to reach db.example.com
 
  │ test refund ... FAILED
  │ error: no route to host
 
- Steps  the newest first
- ! testing   30m ago   3m 2s   $0.20
-   │ the tests failed
- ✓ building the story   40m ago   3m 2s   $0.20
- ✓ planning   50m ago   3m 2s   $0.20
+ Where it works
+ Branch        feat/PAY-155
+ Work folder   /home/alex/work/feat-PAY-155
 
  Plan  47m ago
  │ 1. Add the amount.
  │ 2. Test it.
-
-
-
-
 
 
 

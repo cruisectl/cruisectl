@@ -6,7 +6,7 @@ use super::finishing::needs_a_word;
 use super::readiness::without_check;
 use super::{
     Before, Conversation, Counts, Hold, LoopRules, Need, Next, Order, Phase, REVIEWS, ROUNDS,
-    RoundMark, Step, StepRecord, TRIES, Tidying, Tree, Why, Work,
+    RoundMark, Step, StepRecord, TRIALS, TRIES, Tidying, Tree, Why, Work,
 };
 
 /// One call of [`super::next`]: the rules and the time.
@@ -32,6 +32,7 @@ impl Turn<'_> {
             Step::Folder => self.begin(work, step),
             _ if work.files.is_unread() => self.begin(work, Step::ReadFolder),
             Step::AskCopilot if !self.asks_copilot(&work) => self.after_copilot(work),
+            Step::Push if work.has_orders_to_build() => self.go_to(work, Step::Build),
             Step::Push if needs_a_word(&work) => self.ask_to_finish(work),
             Step::Push if self.rules.ask_before_push => self.hold(work, Hold::AskPush),
             _ => self.go_at_once(work, step),
@@ -76,6 +77,9 @@ impl Turn<'_> {
         if is_review && work.counts.reviews >= REVIEWS {
             return Some(Need::ReviewsUsed);
         }
+        if step == Step::Try && work.counts.trials >= TRIALS {
+            return Some(Need::TrialsUsed);
+        }
         let limit = work.limit_reached(self.rules);
         limit.filter(|_| step.needs_agent()).map(Need::WorkLimit)
     }
@@ -92,6 +96,10 @@ impl Turn<'_> {
 
     /// Orders the step now. For an agent, the work needs a slot first.
     pub fn begin(self, work: Work, step: Step) -> Next {
+        if step == Step::Push && work.has_orders_to_build() {
+            // The user gave them while this push was looked up, and it didn't happen.
+            return self.go_to(Work { step: None, ..work }, Step::Build);
+        }
         if step == Step::Push && needs_a_word(&work) {
             // It was only looked at so far, or the last try has ended.
             return self.ask_to_finish(Work { step: None, ..work });
@@ -124,7 +132,7 @@ impl Turn<'_> {
         let before = Before {
             head: match step {
                 // A merge may be only here, but others see the pushed commit.
-                Step::Review | Step::AskCopilot => work.pushed.clone(),
+                Step::Review | Step::AskCopilot | Step::Try => work.pushed.clone(),
                 _ => work.head.clone(),
             },
             tree: work.tree().cloned(),
@@ -145,6 +153,7 @@ impl Turn<'_> {
             is_stopped: false,
             is_counted: false,
             is_gone: false,
+            is_lost: false,
             why: None,
         };
         let files = if step.changes_files() {

@@ -14,6 +14,7 @@ use crate::agent::answer;
 use crate::agent::doing::Doing;
 use crate::agent::lines::MOST_LINE;
 use crate::agent::program::Program;
+use crate::agent::used::{UsedTokens, sum};
 use crate::agent::words::{Words, identifier, name};
 use crate::agent::{AgentEnd, PriceOf, Sign, StepJob};
 use crate::domain::work::{AgentNow, LimitKind, Spent, StepEnd, Yield};
@@ -73,7 +74,7 @@ pub(crate) struct Gemini {
     last_words: Words,
     /// The same as it came, to find the answer in it. `None` if it got lost.
     last_text: Option<String>,
-    tokens: Option<u64>,
+    tokens: Option<UsedTokens>,
 }
 
 impl Gemini {
@@ -97,6 +98,12 @@ impl Gemini {
             last_text: None,
             tokens: None,
         }
+    }
+
+    /// Has the tokens from another place, which only count if it didn't tell them itself, as
+    /// when it was ended. `owed` is what steps before it took without telling anybody.
+    pub fn measure(&mut self, used: Option<UsedTokens>, owed: Option<UsedTokens>) {
+        self.tokens = sum(self.tokens.or(used), owed);
     }
 
     /// Whether going on with the conversation would fail each time. `code` is there if
@@ -132,7 +139,9 @@ impl Gemini {
         if text.trim().is_empty() {
             return None;
         }
-        self.last_words = Words::of(&text);
+        let shape = self.shape.as_ref();
+        let list = shape.and_then(|shape| answer::in_words(&text, shape));
+        self.last_words = Words::of(list.as_deref().unwrap_or(&text));
         let shown = self.words.add(&text);
         self.last_text = (!is_cut).then_some(text);
         (!shown.is_empty()).then_some(Sign::Words(shown))
@@ -186,7 +195,11 @@ impl Gemini {
     fn close(&mut self, event: &Value) -> Vec<Sign> {
         let mut signs: Vec<_> = self.say().into_iter().collect();
         self.state = State::Complete;
-        self.tokens = event["stats"]["total_tokens"].as_u64();
+        let stats = &event["stats"];
+        self.tokens = stats["total_tokens"].as_u64().map(|all| UsedTokens {
+            all,
+            cached: stats["cached"].as_u64(),
+        });
         if event["status"] == "success" {
             self.fault = self.fault.take().filter(Fault::is_loop);
         } else if event["error"]["type"] == NO_TURNS_LEFT {
@@ -306,7 +319,8 @@ impl Program for Gemini {
             spent: Spent {
                 seconds: took.as_secs(),
                 turns: (self.turns > 0).then_some(self.turns),
-                tokens: self.tokens,
+                tokens: self.tokens.map(|used| used.all),
+                cached: self.tokens.and_then(|used| used.cached),
                 micro_dollars: None,
                 is_price_complete: false,
             },

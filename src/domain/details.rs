@@ -6,6 +6,8 @@ use std::collections::HashSet;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
+use crate::clean::clean;
+
 use super::{
     Audience, Block, Closed, Entries, Person, StoryKey, criteria, pieces, valid_line, valid_row,
 };
@@ -14,6 +16,8 @@ use super::{
 pub struct StoryDetails {
     pub key: StoryKey,
     pub title: String,
+    /// Who wrote an issue on GitHub. `None` for any other story.
+    pub author: Option<IssueAuthor>,
     pub description: Vec<Block>,
     /// Also those that are part of the description.
     pub criteria: Vec<String>,
@@ -47,6 +51,17 @@ impl StoryDetails {
         self.criteria.iter().all(|text| lines.contains(text.trim()))
             // The lines of a scenario can be anywhere in it.
             || criteria(&self.description) == self.criteria
+    }
+
+    /// For an AI that gets the subtasks and the linked stories: how many of them have no title
+    /// here.
+    pub fn untold_titles(&self) -> Option<String> {
+        let all = self.subtasks.iter().chain(&self.links);
+        match all.filter(|other| other.title.is_empty()).count() {
+            0 => None,
+            1 => Some("the title of 1 linked story".into()),
+            many => Some(format!("the titles of {many} linked stories")),
+        }
     }
 
     /// These are only the newest comments. The older ones come from `old`.
@@ -99,6 +114,89 @@ fn add_lines(blocks: &[Block], lines: &mut Entries) {
             | Block::Expand { blocks: inner, .. } => add_lines(inner, lines),
             _ => {}
         }
+    }
+}
+
+/// Everybody can write an issue in a public repo, and an agent does what it reads.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IssueAuthor {
+    /// `None` if the account is gone, or if GitHub didn't say who it is.
+    pub person: Option<Person>,
+    pub standing: AuthorStanding,
+    /// Who else has changed the title or the text since, each one once. So it isn't only the word
+    /// of the author any more. `None` if GitHub didn't tell all of them.
+    pub changed_by: Option<Vec<Person>>,
+}
+
+/// What GitHub says about whoever wrote an issue and its repo.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum AuthorStanding {
+    /// The user who is logged in.
+    You,
+    /// The owner of the repo, a member of its organization, or a collaborator.
+    OfRepo,
+    /// Also somebody who has contributed before.
+    Outside,
+    /// It can pass on what strangers wrote, whoever installed it.
+    App,
+    /// Nobody has this account any more.
+    Gone,
+    /// GitHub said nothing that we know.
+    Unclear,
+}
+
+impl IssueAuthor {
+    /// For the user, as one or two sentences. The names come from outside.
+    pub fn told(&self, repo: &str) -> String {
+        let author = self.author(repo);
+        match self.changed_by.as_deref() {
+            Some([]) => author,
+            Some(others) => format!("{author} Changed since by {}.", names(others)),
+            None => format!("{author} GitHub didn't say who has changed it since."),
+        }
+    }
+
+    fn author(&self, repo: &str) -> String {
+        let repo = clean(repo);
+        let name = self.person.as_ref().map(|person| clean(&person.name));
+        let Some(name) = name else {
+            return match self.standing {
+                AuthorStanding::You => "You wrote this issue.",
+                AuthorStanding::Gone => "The account that wrote this issue is gone.",
+                _ => "GitHub didn't say who wrote this issue.",
+            }
+            .into();
+        };
+        match self.standing {
+            AuthorStanding::You => "You wrote this issue.".into(),
+            AuthorStanding::OfRepo => format!("Written by {name}, who belongs to {repo}."),
+            AuthorStanding::Outside => {
+                format!("Written by {name}. GitHub lists them as somebody from outside {repo}.")
+            }
+            AuthorStanding::App => format!("Written by {name}, which is an app."),
+            AuthorStanding::Gone => format!("Written by {name}, whose account is gone."),
+            AuthorStanding::Unclear => {
+                format!("Written by {name}. GitHub didn't say whether they belong to {repo}.")
+            }
+        }
+    }
+}
+
+/// The first ones, and how many more there are.
+fn names(people: &[Person]) -> String {
+    const SHOWN: usize = 3;
+    let shown = people.iter().take(SHOWN).map(|person| clean(&person.name));
+    let mut names: Vec<String> = shown.collect();
+    match people.len().saturating_sub(SHOWN) {
+        0 => {}
+        1 => names.push("1 other".into()),
+        more => names.push(format!("{more} others")),
+    }
+    let last = names.pop().unwrap_or_default();
+    if names.is_empty() {
+        last
+    } else {
+        format!("{} and {last}", names.join(", "))
     }
 }
 

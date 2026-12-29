@@ -26,7 +26,7 @@ const READS: &str = "The stories are being read, to see which ones need a check.
 const CHECKS_MANY: &str =
     "The stories are being checked, one after the other. :ready stop ends that.";
 const WRITES: &str = "The AI writes the text of this page. Type :report text again to stop it.";
-const LOST_IMPROVED: &str = "The engine stopped while an AI rewrote a story. Press : and then Up to \
+const LOST_IMPROVED: &str = "The engine stopped while an AI rewrote a story. Press {command} and then Up to \
                              ask again.";
 const LOST_ANSWERS: &str =
     "The engine stopped while an AI prepared answers. Type :answers to start again.";
@@ -37,12 +37,15 @@ const LOST_CHECK: &str =
 const LOST_CHECKS: &str = "The engine stopped during the checks. Type the same again for the rest.";
 const LOST: &str = "The engine stopped while an AI was writing. Your note is a draft in :backlog, \
                     unless Jira has the story already.";
-const LOST_NOTE: &str = "The engine stopped before your note was saved. Press : and then Up to get it \
+const LOST_NOTE: &str = "The engine stopped before your note was saved. Press {command} and then Up to get it \
                          back.";
 const LOST_PICKS: &str = "The engine stopped before these picks were saved. They are still here.";
 const KEPT_PICKS: &str = "Some picks couldn't be saved. They are still in the box.";
 const LOST_REPORT: &str = "The engine stopped while an AI wrote the text of a report. Type \
                            :report text to start again.";
+const WRITES_SLIDES: &str = "The AI writes the slides. Type :demo text again to stop it.";
+const LOST_SLIDES: &str = "The engine stopped while an AI wrote the slides. Type :demo text to \
+                           start again.";
 const LOST_LOOK: &str =
     "The engine stopped while an AI looked for stories. Type :ai to start again.";
 
@@ -99,6 +102,7 @@ impl Request {
                 | AiRequest::Replies { .. }
                 | AiRequest::Split { .. }
                 | AiRequest::Report { .. }
+                | AiRequest::Slides { .. }
         )
     }
 }
@@ -159,6 +163,7 @@ impl App {
                 pr.number
             )),
             AiRequest::Report { .. } => self.messages.inform(WRITES),
+            AiRequest::Slides { .. } => self.messages.inform(WRITES_SLIDES),
             _ => self.messages.inform(STARTS),
         }
         let story = StoryRequest::Ai(request.clone());
@@ -341,6 +346,10 @@ impl App {
         if self.ai.asked.iter().any(|one| one.report().is_some()) {
             return Some("AI writes a report".into());
         }
+        let mut asked = self.ai.asked.iter();
+        if asked.any(|one| matches!(one.wanted, AiRequest::Slides { .. })) {
+            return Some("AI writes slides".into());
+        }
         let mut unsaved = self.snapshot.iter().flat_map(|s| &s.unsaved);
         let is_writing = unsaved.any(|story| matches!(story.stage, UnsavedStage::AiWrites(_)));
         is_writing.then(|| "AI is writing".into())
@@ -362,6 +371,7 @@ impl App {
             StoryAnswer::Improved { question, page } => self.on_improved(asked, &question, page),
             StoryAnswer::Ideas(ideas) => self.on_ideas(asked.and_then(|one| one.account), ideas),
             StoryAnswer::Told(told) => self.on_told(asked.and_then(|one| one.report()), told),
+            StoryAnswer::Slides(written) => self.on_slides_written(written),
             StoryAnswer::AiEnded(result) => self.on_ai_ended(asked.as_ref(), result),
             _ => {}
         }
@@ -485,6 +495,10 @@ impl App {
         self.messages.forget_news();
         let kept_picks = self.settle_request(&asked, unsaved);
         asked.wanted = without(asked.wanted, unsaved);
+        let yes = match asked.wanted {
+            AiRequest::CheckMany { .. } => Yes::CheckStories(ask),
+            _ => Yes::LetAi(ask),
+        };
         let ids = notes_of(&asked.wanted);
         if kept_picks {
             self.messages.fail(KEPT_PICKS);
@@ -493,7 +507,7 @@ impl App {
             wanted: with_consent(asked.wanted, target),
             ..asked
         });
-        let mut question = Question::story(question, Yes::LetAi(ask));
+        let mut question = Question::story(question, yes);
         question.after_no = Some(match ids.len() {
             0 => NOTHING_WENT,
             1 => NOTE_IS_THERE,
@@ -594,7 +608,8 @@ impl App {
         let lost = std::mem::take(&mut self.ai);
         for asked in &lost.asked {
             let text = self.what_is_lost(&asked.wanted);
-            self.messages.fail(text);
+            let text = self.with_keys(text.into());
+            self.messages.fail(&text);
             self.on_ai_failed(Some(asked));
         }
     }
@@ -621,6 +636,8 @@ impl App {
             LOST_ANSWERS
         } else if matches!(request, AiRequest::Report { .. }) {
             LOST_REPORT
+        } else if matches!(request, AiRequest::Slides { .. }) {
+            LOST_SLIDES
         } else if ids.is_empty() {
             LOST_LOOK
         } else if self.ideas_with(request).is_some() {
@@ -710,6 +727,14 @@ fn with_consent(request: AiRequest, target: AiTarget) -> AiRequest {
         AiRequest::Report { id, page, .. } => AiRequest::Report {
             id,
             page,
+            agreed: Some(target),
+        },
+        AiRequest::Slides {
+            id, goal, stories, ..
+        } => AiRequest::Slides {
+            id,
+            goal,
+            stories,
             agreed: Some(target),
         },
         AiRequest::Hints { id, pr, head, .. } => AiRequest::Hints {

@@ -5,8 +5,8 @@ use serde_json::json;
 
 use super::consent::consent;
 use super::hints::{
-    after_an_upgrade, delete_copy, done, elsewhere, failed, here, on_disk, repo, reviewer_with,
-    runs_at,
+    after_an_upgrade, delete_copy, done, elsewhere, failed, here, moves, on_disk, only_codex_for,
+    repo, reviewer_with, runs_at,
 };
 use super::*;
 use crate::cli::Service;
@@ -486,6 +486,18 @@ async fn with_issues_the_question_names_github() {
     let gets = "the description and the criteria of its story from GitHub, without the comments.";
     assert!(question.contains(gets), "{question}");
     assert!(!question.contains("Jira"), "{question}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_limits_of_a_story_that_moved_count_for_a_split_too() {
+    let a = reviewer_with(&only_codex_for("OPS")).await;
+    a.agree_to("Split");
+    moves(&a, "PAY-129", "OPS-9");
+
+    let why = failed(a.splits().await);
+
+    assert!(why.contains("stories of OPS"), "{why}");
+    assert!(a.sent().is_empty());
 }
 
 /// The two parts the other way round.
