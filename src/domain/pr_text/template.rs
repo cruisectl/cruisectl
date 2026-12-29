@@ -162,6 +162,23 @@ pub fn headings(template: &str) -> Vec<String> {
     headings.map(|(name, _)| name).collect()
 }
 
+/// The first heading that only asks what the whole change is about.
+pub fn summary_heading(template: &str) -> Option<String> {
+    const ASKS: [&str; 3] = ["summary", "description", "overview"];
+    const BESIDE: [&str; 11] = [
+        "of", "the", "this", "your", "pr", "pull", "request", "change", "changes", "short", "brief",
+    ];
+    headings(template).into_iter().find(|heading| {
+        let heading = heading.to_lowercase();
+        let words = heading.split(|c: char| !c.is_alphanumeric());
+        let words: Vec<&str> = words.filter(|word| !word.is_empty()).collect();
+        words.iter().any(|word| ASKS.contains(word))
+            && words
+                .iter()
+                .all(|word| ASKS.contains(word) || BESIDE.contains(word))
+    })
+}
+
 /// The template with the words of the agent. Of those for a heading that isn't there,
 /// nothing is used.
 pub fn fill(template: Template<'_>, sections: &[Section], private: &Private<'_>) -> Filled {

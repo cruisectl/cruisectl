@@ -103,6 +103,25 @@ fn a_heading_is_found_as_an_agent_writes_it() {
     assert_eq!(empty(&twice), ["A"]);
 }
 
+#[test]
+fn the_heading_that_asks_for_a_summary_is_found() {
+    for (template, expected) in [
+        ("## Summary\n\n## Test plan\n", Some("Summary")),
+        (
+            "## Test plan\n\n### Summary of changes:\n",
+            Some("Summary of changes:"),
+        ),
+        ("# Description of this PR\n", Some("Description of this PR")),
+        ("## 📝 Overview\n## Summary\n", Some("📝 Overview")),
+        ("## Changes\n", None),
+        ("## Description of the bug\n", None),
+        ("## Pull request\n", None),
+        ("Summary\n", None),
+    ] {
+        assert_eq!(summary_heading(template).as_deref(), expected, "{template}");
+    }
+}
+
 /// Only a person can say that something is done.
 #[test]
 fn no_box_is_ticked() {

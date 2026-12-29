@@ -115,6 +115,44 @@ async fn a_repair_renews_the_words_below_the_headings() {
     assert!(after.contains("It adds +yen."), "{after}");
 }
 
+fn with_summary() -> Plan {
+    Plan {
+        template: Some("## Summary\n\n## Test plan\n".into()),
+        ..plan()
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_repair_renews_the_summary_too() {
+    let (stage, id) = repaired(with_summary(), &json!([])).await;
+    stage.until_step(id, Step::Fix).await;
+    let before = body(&stage);
+    let start = format!("## Summary\n\nIt adds +form.\n\n## Test plan\n\n{OLD}\n");
+    assert!(before.starts_with(&start), "{before}");
+    stage.until_phase(id, Phase::Clean).await;
+
+    let after = body(&stage);
+    let start = format!("## Summary\n\nIt adds +yen.\n\n## Test plan\n\n{OLD}\n");
+    assert!(after.starts_with(&start), "{after}");
+    assert_eq!(after.matches("It adds").count(), 1, "{after}");
+}
+
+/// Then it can't go where the template asks for it, but nobody should miss it.
+#[tokio::test(start_paused = true)]
+async fn a_summary_that_has_no_place_above_stands_in_our_part() {
+    let (stage, id) = repaired(with_summary(), &json!([])).await;
+    stage.until_step(id, Step::Fix).await;
+    edit(&stage, OLD, "I tried it by hand.");
+    stage.until_phase(id, Phase::Clean).await;
+
+    let after = body(&stage);
+    let start = "## Summary\n\nIt adds +form.\n\n## Test plan\n\nI tried it by hand.\n";
+    assert!(after.starts_with(start), "{after}");
+    let below = after.find("### What the agent says").expect("our part");
+    assert!(after[below..].contains("It adds +yen."), "{after}");
+    assert!(after.contains(IS_OLD), "{after}");
+}
+
 /// Otherwise it would find fault with words that are about to go.
 #[tokio::test(start_paused = true)]
 async fn the_reviewer_reads_the_renewed_words() {
@@ -232,6 +270,8 @@ async fn whoever_repairs_knows_the_words_that_would_stay() {
         "- `template_words`",
         "keeps the words from before",
         "an empty `text`",
+        "since the branch began",
+        "still true",
     ] {
         assert!(words.contains(part), "{part} is missing:\n{words}");
     }

@@ -26,7 +26,7 @@ use crate::domain::pr_text::{
     Criteria, Filled, Filling, Naming, PartFacts, Places, Private, SecondReview, Shown, StoryNames,
     SummaryFacts, Template, TemplateAt, TextBeside, TitleStory, UntoldKey, accepted, add_part,
     choose_template, describe_anew, fill, headings, name, our_part, own_part, proven, reason,
-    reviewed, safe_words, stricter, stricter_without_keys, summary,
+    replace_part, reviewed, safe_words, stricter, stricter_without_keys, summary, summary_heading,
 };
 use crate::domain::proof::{CriterionId, Proof, Proposal};
 use crate::domain::review::ReviewAnswer;
@@ -305,7 +305,7 @@ impl Words {
             .await?;
         let body = facts.harmless(|saying| {
             let Filled { text, state } = facts.filled(&template, saying);
-            let part = facts.part(record, TextBeside::First(&state), saying)?;
+            let part = facts.part(record, TextBeside::First(&state), &text, saying)?;
             let body = add_part(&text, &part);
             body.map_err(|why| last(why.to_string().trim_end_matches('.')))
         })?;
@@ -358,13 +358,22 @@ impl Words {
         } else {
             TextBeside::Known
         };
-        let part = facts.harmless(|saying| facts.part(record, beside, saying))?;
-        let part = facts.last_look(part)?;
-        let around = match outside {
-            Outside::New(around) if facts.may_stand_beside(&around.text, &template, &part) => {
-                Some(around)
+        // The old summary in our part goes, so it doesn't count.
+        let around_now = replace_part(&now, "").unwrap_or_default();
+        let part_below = |text: &str| {
+            let part = facts.harmless(|saying| facts.part(record, beside, text, saying))?;
+            facts.last_look(part)
+        };
+        let (part, around) = match outside {
+            Outside::New(around) => {
+                let part = part_below(&around.text)?;
+                if facts.may_stand_beside(&around.text, &template, &part) {
+                    (part, Some(around))
+                } else {
+                    (part_below(&around_now)?, None)
+                }
             }
-            _ => None,
+            Outside::Same | Outside::Old => (part_below(&around_now)?, None),
         };
         let deed = LoopDeed::Describe {
             pr,
@@ -624,7 +633,12 @@ impl Facts<'_> {
             RepoTemplate::Several => Template::Several,
             RepoTemplate::Unread => Template::Unread,
         };
-        let sections = saying.map(Saying::sections).unwrap_or_default();
+        let heading = match template {
+            Template::Text(text) => summary_heading(text),
+            _ => None,
+        };
+        let sections = saying.map(|saying| saying.sections_with(heading.as_deref()));
+        let sections = sections.unwrap_or_default();
         let filled = self.with_private(|private| fill(template, &sections, private));
         Filled {
             text: self.without_logins(&filled.text),
@@ -655,11 +669,13 @@ impl Facts<'_> {
         })
     }
 
-    /// Our own part. `saying` is missing if nobody may get the words of the agents.
+    /// Our own part below or between this text. `saying` is missing if nobody may get the words
+    /// of the agents.
     fn part(
         &self,
         record: &StepRecord,
         beside: TextBeside<'_>,
+        around: &str,
         saying: Option<&Saying>,
     ) -> Result<String, Failure> {
         let work = &self.saved.work;
@@ -698,7 +714,7 @@ impl Facts<'_> {
                 reviewed: words.filter(|_| saying.is_some() || !self.tells_story()),
                 lacks_copilot: work.copilot.is_missing(head),
                 is_clean: work.described.as_ref() == Some(head),
-                said: saying.and_then(|saying| saying.summary.as_deref()),
+                said: saying.and_then(|saying| saying.summary_beside(around)),
                 is_withheld: saying.is_none(),
             };
             summary(&facts, private)

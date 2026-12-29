@@ -27,8 +27,12 @@ pub(super) const TASK: &str = "`pull_request`: what colleagues read about the wh
     at. Say it plainly if something is missing or uncertain. Claim nothing that you haven't seen.\n\
     - `sections`: the words for the headings in `template_headings`, if there are any. Take only \
     those for which you know something true, each with its `heading` as it is there. A heading \
-    that you leave out keeps the words from before. So if something there isn't true any more, \
-    write it anew, or take it away with an empty `text`. Tick no boxes.\n\n";
+    that only asks for a summary or a description of the change gets your `summary` by itself, so \
+    leave it out. Below one about tests, say how the whole change since the branch began was \
+    tested, not only what you have done in this step: keep what is still true of the words from \
+    before, and add what is new. A heading that you leave out keeps the words from before. So if \
+    something there isn't true any more, write it anew, or take it away with an empty `text`. \
+    Tick no boxes.\n\n";
 
 /// The agent hears of a key in the story, and could name it in a comment or a test.
 const KEYLESS: &str = "\n- Never write the key of the story or of another one into a file, a name in \
@@ -141,6 +145,38 @@ impl Saying {
             text: text.clone(),
         });
         sections.collect()
+    }
+
+    /// The same, with the summary below the heading that asks for one, unless the agent has
+    /// words of its own for it.
+    pub fn sections_with(&self, summary_heading: Option<&str>) -> Vec<Section> {
+        let mut sections = self.sections();
+        if let Some((heading, summary)) = summary_heading.zip(self.summary.as_deref()) {
+            let is_for_it = |section: &Section| is_same_heading(&section.heading, heading);
+            if !sections
+                .iter()
+                .any(|section| is_for_it(section) && !section.text.is_empty())
+            {
+                sections.retain(|section| !is_for_it(section));
+                sections.push(Section {
+                    heading: heading.into(),
+                    text: summary.into(),
+                });
+            }
+        }
+        sections
+    }
+
+    /// The summary, unless it already stands in this text around our part. The signs in it can
+    /// be others there, since they were made harmless.
+    pub fn summary_beside(&self, around: &str) -> Option<&str> {
+        let letters = |text: &str| -> String {
+            let letters = text.chars().filter(|c| c.is_alphanumeric());
+            letters.collect()
+        };
+        let summary = self.summary.as_deref()?;
+        let words = letters(summary);
+        (words.is_empty() || !letters(around).contains(&words)).then_some(summary)
     }
 }
 

@@ -115,6 +115,40 @@ The form sends the number of the card.
     assert_eq!(pr.body, expected);
 }
 
+/// Most agents leave this heading to the summary that they give anyway.
+#[tokio::test(start_paused = true)]
+async fn the_summary_stands_where_the_template_asks_for_it() {
+    let plan = Plan {
+        template: Some("## Summary\n\n<!-- What changes, and why? -->\n\n## How to test\n".into()),
+        ..with_message("PAY-1 Pay by card")
+    };
+    let pr = opened(plan, says(&usual()), |_| {}).await;
+
+    let words = "The form sends the number of the card.";
+    let start = format!("## Summary\n\n{words}\n\n## How to test\n");
+    assert!(pr.body.starts_with(&start), "{}", pr.body);
+    assert_eq!(pr.body.matches(words).count(), 1, "{}", pr.body);
+    assert!(!pr.body.contains("What the agent says"), "{}", pr.body);
+    let rest = "except for `How to test`.";
+    assert!(pr.body.contains(rest), "{}", pr.body);
+}
+
+#[tokio::test(start_paused = true)]
+async fn words_for_the_heading_itself_come_before_the_summary() {
+    let plan = Plan {
+        template: Some("## Summary\n".into()),
+        ..with_message("PAY-1 Pay by card")
+    };
+    let mut words = usual();
+    words["sections"] = json!([{ "heading": "Summary", "text": "Cards are taken." }]);
+    let pr = opened(plan, says(&words), |_| {}).await;
+
+    let start = "## Summary\n\nCards are taken.\n\n<!-- cruisectl:start";
+    assert!(pr.body.starts_with(start), "{}", pr.body);
+    let below = "check.\n\nThe form sends the number of the card.";
+    assert!(pr.body.contains(below), "{}", pr.body);
+}
+
 /// As the text names it, since the made-up IDs of commits have no fixed form.
 fn commit_in(body: &str) -> &str {
     let after = body.split_once("Checked at commit `").expect("a commit").1;

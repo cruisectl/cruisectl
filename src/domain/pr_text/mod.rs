@@ -63,7 +63,7 @@ pub use stricter::{stricter, stricter_without_keys};
 pub use summary::{Count, SecondReview, SummaryFacts, TestsRun, summary};
 pub use template::{
     Filled, Filling, Section, Template, TemplateAt, choose_template, fill, find_template, headings,
-    is_same_heading,
+    is_same_heading, summary_heading,
 };
 pub use title::{TitleStory, title};
 
