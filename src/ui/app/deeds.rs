@@ -49,6 +49,10 @@ impl App {
         let snapshot = self.snapshot.as_ref()?;
         let wanted = forms::wanted(cmd, &self.place_for(cmd), snapshot)?;
         let me = snapshot.github_me.as_ref().map(|me| me.id.clone());
+        if let Wanted::Text(pr, text::Wish::Whole(why), _) = &wanted {
+            let form = text::whole(pr, &self.reason_with_keys(why));
+            return Some(self.show_form(form, me));
+        }
         match forms::open(&wanted, snapshot) {
             Ok(Opened::Form(form)) => return Some(self.show_form(form, me)),
             Ok(Opened::Deed(errand)) => return Some(self.send_new(me, *errand)),
@@ -149,7 +153,7 @@ impl App {
         wanted.is_some_and(|wanted| forms::open(&wanted, snapshot).is_ok())
     }
 
-    /// Whether a comment is for the lines of a pull request here, and not for the story.
+    /// Whether a comment here is a note on lines of a pull request, or a part of its review.
     pub(super) fn is_in_code(&self) -> bool {
         let snapshot = self.snapshot.as_ref();
         let wanted = snapshot.and_then(|s| forms::wanted(Cmd::Comment, &self.form_place(), s));
@@ -170,7 +174,8 @@ impl App {
         forms::open(&wanted, snapshot).is_ok().then_some(wanted)
     }
 
-    /// Whether the Review tab is in front, where a comment is for the pull request.
+    /// Whether a comment here is for all of the pull request or for what was said there: in the
+    /// Review tab, and in Changes where no note is possible.
     pub(super) fn is_in_talk(&self) -> bool {
         let snapshot = self.snapshot.as_ref();
         let wanted = snapshot.and_then(|s| forms::wanted(Cmd::Comment, &self.form_place(), s));

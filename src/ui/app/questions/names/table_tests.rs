@@ -247,12 +247,15 @@ fn asks_about_a_story(yes: &Yes) -> &'static str {
 fn empty_page() -> StoryPage {
     let form = StoryForm {
         project: "PAY".into(),
+        projects: Vec::new(),
         kinds: Vec::new(),
         kind: "Story".into(),
         fields: Vec::new(),
         cannot: Vec::new(),
         text: None,
         has_estimate: false,
+        is_public: false,
+        notes: Vec::new(),
     };
     StoryPage {
         id: id(),
