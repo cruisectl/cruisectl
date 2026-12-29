@@ -195,6 +195,30 @@ impl Dialog {
         }
     }
 
+    /// For a click or the wheel, wherever that was. Before a question takes answers, it was
+    /// still meant for something else, and so may be the next key.
+    pub fn on_mouse(&self, now: Timestamp) {
+        if self.takes_answers(now) {
+            return;
+        }
+        match self {
+            Self::Question(question) => question.wait_again(now),
+            Self::Choices(choices) => choices.wait_again(now),
+            Self::Sprint(sprint) => sprint.wait_again(now),
+            // Whoever sees these has opened them, or has to type a word first.
+            Self::Typed(_)
+            | Self::Address(_)
+            | Self::Menu(_)
+            | Self::All(_)
+            | Self::Why(_)
+            | Self::Story(_)
+            | Self::Post(_)
+            | Self::Ideas(_)
+            | Self::Agent(_)
+            | Self::Form(_) => {}
+        }
+    }
+
     /// Questions say why a click on one of their answers did nothing yet.
     pub fn on_early_click(&mut self) {
         match self {
@@ -593,6 +617,10 @@ impl App {
             Answer::Tell(request) => {
                 self.dialogs.pop_front();
                 self.ask_works(*request)
+            }
+            Answer::Aside(wish) => {
+                self.dialogs.pop_front();
+                self.ask_about_aside(*wish)
             }
             Answer::Seen(doubt) => self.settle_doubt(*doubt, true),
             // By now it would stop more than the user has read.

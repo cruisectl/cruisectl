@@ -165,8 +165,8 @@ mod tests;
 use std::collections::HashMap;
 
 pub use change::{
-    ChangedLine, ControlFile, Controls, FilePair, Judged, LinePart, Note, NoteKind, Text, WeakId,
-    WeakKind, Weakened, excerpt,
+    ChangedLine, ControlFile, ControlFileNamer, Controls, FilePair, Judged, LinePart, Note,
+    NoteKind, Text, WeakId, WeakKind, Weakened, excerpt,
 };
 pub use classes::classes_around;
 pub use controls::{controls_checks, is_manifest};

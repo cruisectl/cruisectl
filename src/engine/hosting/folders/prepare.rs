@@ -8,7 +8,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::failure::{failed, question};
 use super::live::{AgreedSetup, NotReady, names};
-use super::{GitFolders, tools_of, without_stop};
+use super::{GitFolders, without_stop};
 use crate::agent::{AgentPlace, TestEnd, TestStop};
 use crate::clean::clean;
 use crate::config::{Prepare, RepoConfig};
@@ -136,7 +136,7 @@ impl GitFolders {
             };
         };
         // Before anything is noted.
-        let tools = tools_of(repo).await?;
+        let tools = self.tools_for(repo).await?;
         let variables = variables(folders, folder, repo).await?;
         let temps = self.temps.several().await?;
         let [_, git, temp] = &temps;

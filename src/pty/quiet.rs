@@ -180,6 +180,7 @@ fn plan(question: Question, bwrap: Option<&Path>, deadline: Instant) -> Result<P
         mark: None,
         go_ahead: None,
         open: None,
+        has_sockets: true,
     };
     plan.enter(sandbox, None, deadline)?;
     Ok(plan)

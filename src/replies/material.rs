@@ -286,7 +286,7 @@ impl<'a> People<'a> {
     }
 
     fn is_waiting(&self, remark: &Remark) -> bool {
-        remark.open && self.is_colleague(remark) && remark.has_words()
+        self.is_colleague(remark) && remark.waits_for_author()
     }
 
     fn is_waiting_in(&self, thread: &Thread) -> bool {

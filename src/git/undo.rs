@@ -9,7 +9,7 @@ use super::aside::Aside;
 use super::differ::{Change, differ, read};
 use super::error::GitError;
 use super::forms::Same;
-use super::half_merge::{HalfMerge, drop_note};
+use super::half_merge::{HalfMerge, check_free, drop_note};
 use super::keep::{keep, keep_ours};
 use super::merge::cut_off;
 use super::program::failure;
@@ -17,6 +17,7 @@ use super::put::{Put, Written};
 use super::refused::Refused;
 use super::repo::Commit;
 use super::rules::ignored_in;
+use super::since::Since;
 use super::stand_in::StandIn;
 use super::state::{check_idle, leads_to, on_branch, own_tip};
 use super::switch::switch;
@@ -29,16 +30,24 @@ pub struct Undone {
     /// Where the branch and all files are again. If the user has rewritten the
     /// commit from before the merge, that is their new one.
     pub to: Commit,
-    /// A commit with all files as they were. `None` if nobody had changed any
-    /// since the merge. `git log --glob=refs/agent/kept` shows it.
-    pub kept: Option<Commit>,
+    /// Commits with the files as they were. None if nobody had changed any since
+    /// the merge. If an earlier undo was cut off, what was there before that one
+    /// can be in an older commit alone, so there can be several, the newest last.
+    /// `git log --glob=refs/agent/kept` shows them.
+    pub kept: Vec<Commit>,
+    /// So many commits were made since the merge began, without those of main. The
+    /// branch no longer has them, but those in `kept` lead to them.
+    pub commits: usize,
+    /// The agent had commits that would come back, so its Git folder was put aside.
+    pub is_agent_aside: bool,
     /// What is still in the work folder, because it isn't in that commit: files
     /// that look like a key, those that Git can't have, those that Git ignores
     /// again, submodules with something in them, and other repos.
     pub left_out: Vec<PathBuf>,
     /// The commit from before the merge, if the branch no longer had it. It is
-    /// kept too, since `to` lacks what was in it.
-    pub taken_back: Option<Commit>,
+    /// kept too, since `to` lacks what was in it. After an undo that was cut off,
+    /// there can be several.
+    pub taken_back: Vec<Commit>,
     /// Late work, as in [`Committed::rescued`](super::Committed::rescued). If it
     /// was there before the undo, it is in `kept` under this name.
     pub rescued: Vec<PathBuf>,
@@ -106,12 +115,9 @@ impl WorkFolders {
         let Some(half) = self.waiting(&own, folder).await? else {
             return Ok(None);
         };
-        check_idle(&folder.data()).await?;
-        if !on_branch(&own, &folder.branch).await? {
-            return Err(GitError::OtherHead);
-        }
+        check_free(&own, folder).await?;
         let tip = tip_of(&own, folder).await?;
-        let (half, taken_back) = from_branch(&own, half, &tip).await?;
+        let (half, commits) = from_branch(&own, half, &tip).await?;
         let aside = Aside::of(folder);
         aside.put_back(None).await?;
         let early = aside.rescue(&own).await?;
@@ -129,20 +135,22 @@ impl WorkFolders {
         let half = HalfMerge {
             is_ready: false,
             goes_back: true,
-            kept: kept.clone(),
+            kept,
             ..half
         };
         half.save(folder).await?;
         let back = self
             .go_back(&own, folder, (put, &touched), &half, &tip)
             .await;
-        let written = back.map_err(cut_off)?;
+        let (written, is_agent_aside) = back.map_err(cut_off)?;
         let left_out = [files.left_out, stay.into_iter().collect()].concat();
         Ok(Some(Undone {
             to: half.ours,
-            kept,
+            kept: half.kept,
+            commits,
+            is_agent_aside,
             left_out: not_kept(left_out, written.stay),
-            taken_back,
+            taken_back: half.taken_back,
             rescued: sorted([early, written.rescued].concat()),
         }))
     }
@@ -154,80 +162,63 @@ impl WorkFolders {
         (put, touched): (Put, &[PathBuf]),
         half: &HalfMerge,
         tip: &Commit,
-    ) -> Result<Written, GitError> {
+    ) -> Result<(Written, bool), GitError> {
         let written = put.run(own).await?;
         unstage(own, tip).await?;
         if *tip != half.ours {
             switch(own, folder, tip, &half.ours, &self.deadline(folder)).await?;
         }
         look_anew(own, touched).await?;
-        self.end_agent(own, folder, &half.ours).await?;
+        let is_agent_aside = self.end_agent(own, folder, &half.ours).await?;
         drop_note(own, folder).await?;
-        Ok(written)
+        Ok((written, is_agent_aside))
     }
 
-    /// Or else the commits that it made in the merge would come back.
+    /// Or else the commits that it made in the merge would come back. Tells whether
+    /// its Git folder is aside now.
     async fn end_agent(
         &self,
         own: &StandIn<'_>,
         folder: &WorkFolder,
         ours: &Commit,
-    ) -> Result<(), GitError> {
+    ) -> Result<bool, GitError> {
         let git = self.agent_of(&folder.branch);
         if !git.exists() {
-            return Ok(());
+            return Ok(false);
         }
         let agent = StandIn::of_agent(&self.store, &git).await?;
         match own_tip(&agent, &folder.branch).await? {
             Some(theirs) if !leads_to(own, &theirs, ours).await? => {
-                self.set_aside(&folder.branch).await.map(drop)
+                Ok(self.set_aside(&folder.branch).await?.is_some())
             }
-            _ => Ok(()),
+            _ => Ok(false),
         }
     }
 }
 
-/// The merge as it is to be undone. The commit from before may be rewritten, and
-/// the new one pushed: then the newest one takes its place, and the old one is
-/// kept and returned too.
+/// The merge as it is to be undone, and how many commits the branch loses. The
+/// commit from before may be rewritten, and the new one pushed: then the newest one
+/// takes its place, and the old one is kept.
 async fn from_branch(
     own: &StandIn<'_>,
-    half: HalfMerge,
+    mut half: HalfMerge,
     tip: &Commit,
-) -> Result<(HalfMerge, Option<Commit>), GitError> {
-    let is_there = leads_to(own, &half.ours, tip).await?;
-    let ours = if is_there { &half.ours } else { tip }.clone();
-    if is_pushed(own, [&ours, &half.main], tip).await? {
+) -> Result<(HalfMerge, usize), GitError> {
+    let ours = half.goes_to(own, tip).await?;
+    let since = Since::of(own, &half, &ours, tip).await?;
+    if since.is_sent() {
         return Err(Refused::Pushed.into());
     }
-    let taken_back = keep_ours(own, &half, tip).await?;
-    Ok((HalfMerge { ours, ..half }, taken_back))
-}
-
-/// Whether the remote has any commit that was made since the merge began, or
-/// may have it from a push that nobody knows the end of. Those of main don't
-/// count.
-async fn is_pushed(
-    own: &StandIn<'_>,
-    [ours, main]: [&Commit; 2],
-    tip: &Commit,
-) -> Result<bool, GitError> {
-    let made = format!("{tip}\n^{ours}\n^{main}\n");
-    let sent = own.sent().await?;
-    let sent: String = sent.iter().map(|commit| format!("^{commit}\n")).collect();
-    let only_here = made.clone() + &own.without_known().await? + &sent;
-    let count = async |list: &str| {
-        let call = own.call(["rev-list", "--count", "--stdin"]).long();
-        own.ask(&call.input(own.list(list.as_bytes())?)).await
-    };
-    Ok(count(&made).await? != count(&only_here).await?)
+    half.taken_back.extend(keep_ours(own, &half, tip).await?);
+    Ok((HalfMerge { ours, ..half }, since.commits()))
 }
 
 fn not_kept(files: Vec<PathBuf>, submodules: Vec<PathBuf>) -> Vec<PathBuf> {
     sorted([files, submodules].concat())
 }
 
-/// Keeps the files of a half merge, unless Git has all of them already.
+/// Keeps the files of a half merge, unless Git has all of them already. Returns all
+/// that was kept for this merge until now.
 async fn keep_half(
     own: &StandIn<'_>,
     folder: &WorkFolder,
@@ -235,21 +226,25 @@ async fn keep_half(
     tip: &Commit,
     files: &Files,
     to: &Tree,
-) -> Result<Option<Commit>, GitError> {
+) -> Result<Vec<Commit>, GitError> {
     let mut known = vec![half.tree.clone()];
     if !half.is_ready {
         // Some files were written and others were not.
         known.push(to.clone());
     }
     let mut has_tip = *tip == half.ours;
-    if let Some(kept) = &half.kept {
+    for kept in &half.kept {
         known.push(tree_of(own, kept).await?);
         has_tip = has_tip || leads_to(own, tip, kept).await?;
     }
     // The branch goes back, so something else has to name its commits.
     let known = has_tip.then_some(known.as_slice());
-    let kept = keep(own, folder, tip, files, known).await?;
-    Ok(kept.or(half.kept.clone()))
+    let new = keep(own, folder, tip, files, known).await?;
+    let mut kept = half.kept.clone();
+    // The same can have been kept before.
+    kept.retain(|commit| Some(commit) != new.as_ref());
+    kept.extend(new);
+    Ok(kept)
 }
 
 /// Lets Git forget how big these files were and when it has looked at them. We

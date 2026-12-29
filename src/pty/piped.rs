@@ -41,6 +41,7 @@ pub struct Piped {
     left_out: Vec<String>,
     refusals: Refusals,
     has_memory_limit: bool,
+    has_sockets: bool,
     /// Nobody can change it any more once the program has ended.
     memory: watch::Receiver<Option<MemoryFull>>,
 }
@@ -75,6 +76,7 @@ pub(crate) fn start_piped_with(
     let group = memory::group(&bus, most_memory);
     let counted = group.map(|group| plan.enter_group(group));
     let open = plan.open.take();
+    let has_sockets = plan.has_sockets;
     let refusals = open.as_ref().map(Open::refusals).unwrap_or_default();
     let started = on_lasting_thread({
         let runtime = runtime.clone();
@@ -88,6 +90,7 @@ pub(crate) fn start_piped_with(
     let _runtime = runtime.enter();
     let id = started.id;
     let mut piped = Piped::new(started, input, left_out);
+    piped.has_sockets = has_sockets;
     piped.has_memory_limit = counted.is_some();
     if let Some(counted) = counted {
         let (tell, memory) = watch::channel(None);
@@ -124,6 +127,7 @@ impl Piped {
             left_out,
             refusals: Refusals::default(),
             has_memory_limit: false,
+            has_sockets: false,
             memory: watch::channel(None).1,
         }
     }
@@ -145,6 +149,12 @@ impl Piped {
     /// Without systemd nothing does. So show this.
     pub fn has_memory_limit(&self) -> bool {
         self.has_memory_limit
+    }
+
+    /// Whether it can have Unix sockets of its own. Without them, some tests fail, so
+    /// say it then.
+    pub fn has_sockets(&self) -> bool {
+        self.has_sockets
     }
 
     /// Whether the system ended something of it because the memory ran out. The program itself

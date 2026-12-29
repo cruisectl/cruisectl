@@ -18,9 +18,9 @@ use super::deeds::{Answered, Asked, ask, github_failed, me};
 use super::outside::Failure;
 use super::shelf::Hub;
 use super::words::unread;
-use crate::domain::PartHash;
-use crate::domain::pr_text::{own_part, part_hash};
+use crate::domain::pr_text::{hash_around, hash_beside, own_part, part_hash};
 use crate::domain::work::{Step, StepRecord, Work};
+use crate::domain::{PartHash, TextAround};
 use crate::ports::{Found, LoopDeed, Sent};
 use crate::store::{Loaded, Note, NoteKind, SavedWork, StepPart};
 
@@ -32,12 +32,28 @@ const VERSION: u32 = 1;
 const TIME_LIMIT: Duration = Duration::from_secs(10);
 /// How far the clock of this computer may be ahead of the one of GitHub.
 const CLOCKS: SignedDuration = SignedDuration::from_mins(5);
+/// How many of our texts around our part are known. People hardly put back an older one.
+const MOST_AROUND: usize = 5;
+
+/// What becomes of the words around our part.
+pub(super) enum Outside {
+    /// Nothing is new, or nobody knows what we wrote there.
+    Same,
+    New(TextAround),
+    /// There are newer ones, but somebody has changed those that are there.
+    Old,
+}
 
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub(super) struct Kept {
     /// Our part of the description as GitHub has it, or `None` if it has none of ours.
     /// `draft` may have changed that.
     part: PartHash,
+    /// What we wrote around it, the newest first, see [`hash_around`]. The newest may never
+    /// have arrived, and people can put back an older one. Empty if nobody has kept it, as in
+    /// works from before.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    arounds: Vec<PartHash>,
     /// The title that we gave the pull request last. A person can have changed it since.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     title: Option<String>,
@@ -68,6 +84,8 @@ enum Text {
     Describe {
         part: String,
         was: PartHash,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        around: Option<TextAround>,
     },
     Retitle {
         title: String,
@@ -81,7 +99,9 @@ impl Text {
             LoopDeed::Open {
                 base, title, body, ..
             } => Some(Self::Open { base, title, body }),
-            LoopDeed::Describe { part, was, .. } => Some(Self::Describe { part, was }),
+            LoopDeed::Describe {
+                part, was, around, ..
+            } => Some(Self::Describe { part, was, around }),
             LoopDeed::Retitle { title, was, .. } => Some(Self::Retitle { title, was }),
             _ => None,
         }
@@ -96,9 +116,14 @@ impl Text {
                 title,
                 body,
             }),
-            Self::Describe { part, was } => {
+            Self::Describe { part, was, around } => {
                 let pr = work.pr.clone()?;
-                Some(LoopDeed::Describe { pr, part, was })
+                Some(LoopDeed::Describe {
+                    pr,
+                    part,
+                    was,
+                    around,
+                })
             }
             Self::Retitle { title, was } => {
                 let pr = work.pr.clone()?;
@@ -112,6 +137,16 @@ impl Text {
         match self {
             Self::Open { body, .. } => own_part(body).ok(),
             Self::Describe { part, .. } => Some(part),
+            Self::Retitle { .. } => None,
+        }
+    }
+
+    /// What is around our part if this has arrived. `None` if this doesn't change it, or if a
+    /// person had changed it before.
+    fn around(&self) -> Option<PartHash> {
+        match self {
+            Self::Open { body, .. } => hash_around(body),
+            Self::Describe { around, .. } => hash_beside(&around.as_ref()?.text),
             Self::Retitle { .. } => None,
         }
     }
@@ -177,6 +212,48 @@ impl Kept {
         self.part == part || draft == Some(part)
     }
 
+    /// What becomes of the words around our part in this description if `text` is what we would
+    /// write there now.
+    ///
+    /// Only hashes of our own texts are known, so no words of a person can look like ours.
+    pub fn outside(&self, description: &str, text: String) -> Outside {
+        let ours = self.arounds_with(self.draft.as_ref());
+        let now = hash_around(description);
+        let (Some(new), Some(newest), Some(now)) = (hash_beside(&text), ours.first(), now) else {
+            return Outside::Same;
+        };
+        if ours.contains(&now) {
+            return if now == new {
+                Outside::Same
+            } else {
+                Outside::New(TextAround { text, was: now })
+            };
+        }
+        let is_newer = *newest != new;
+        let is_empty = Some(now) == hash_beside("");
+        if is_newer && !is_empty {
+            Outside::Old
+        } else {
+            Outside::Same
+        }
+    }
+
+    /// All that we have written around our part if this has arrived too.
+    fn arounds_with(&self, draft: Option<&Draft>) -> Vec<PartHash> {
+        let draft = draft.filter(|draft| !draft.is_unsent);
+        let mut all: Vec<PartHash> = draft
+            .and_then(|draft| draft.text.around())
+            .into_iter()
+            .collect();
+        for known in &self.arounds {
+            if !all.contains(known) {
+                all.push(known.clone());
+            }
+        }
+        all.truncate(MOST_AROUND);
+        all
+    }
+
     fn draft_for(&self, record: &StepRecord) -> Option<&Draft> {
         let draft = self.draft.as_ref();
         draft.filter(|draft| draft.step == record.id)
@@ -184,6 +261,7 @@ impl Kept {
 
     /// What to keep once this answer has come, or `None` if nobody knows more than before.
     pub fn after(&self, answer: &Answered) -> Option<Note> {
+        let mut arounds = self.arounds.clone();
         let (part, title) = match answer {
             Answered::Unclear => return None,
             Answered::NotSent => {
@@ -192,11 +270,13 @@ impl Kept {
                 return Some(kept.note());
             }
             Answered::Done(_) => {
-                let text = &self.draft.as_ref()?.text;
+                let draft = self.draft.as_ref()?;
+                let text = &draft.text;
                 let part = match text {
                     Text::Retitle { .. } => self.part.clone(),
                     _ => text.hash(),
                 };
+                arounds = self.arounds_with(Some(draft));
                 (part, text.title().or(self.title.as_ref()).cloned())
             }
             // It surely changed nothing.
@@ -204,6 +284,7 @@ impl Kept {
         };
         let kept = Self {
             part,
+            arounds,
             title,
             draft: None,
         };
@@ -225,7 +306,7 @@ pub(super) async fn prepare(
         () = stop.cancelled() => return Err(stopped()),
         asked = ask(hub, saved, record) => asked?,
     };
-    let part = known_part(hub, saved, &kept).await?;
+    let (part, arounds) = known_texts(hub, saved, &kept).await?;
     if let LoopDeed::Describe { was, .. } = &mut asked.deed {
         was.clone_from(&part);
     }
@@ -237,26 +318,38 @@ pub(super) async fn prepare(
         is_unsent: false,
     });
     let title = kept.title();
-    let kept = Kept { part, title, draft };
+    let kept = Kept {
+        part,
+        arounds,
+        title,
+        draft,
+    };
     let book = &hub.outside.book;
     let saving = book.keep(saved.work.id, NoteKind::Proof, kept.note());
     saving.await.map_err(|error| unread(&error))?;
     Ok((asked, kept))
 }
 
-/// Our part as GitHub has it by now. If the last text was sent without an answer, only a
-/// look can tell.
-async fn known_part(hub: &Hub, saved: &SavedWork, kept: &Kept) -> Result<PartHash, Failure> {
+/// Our part as GitHub has it by now, and what we wrote around it. If the last text was sent
+/// without an answer, only a look can tell.
+async fn known_texts(
+    hub: &Hub,
+    saved: &SavedWork,
+    kept: &Kept,
+) -> Result<(PartHash, Vec<PartHash>), Failure> {
+    let before = || (kept.part.clone(), kept.arounds.clone());
     let (Some(draft), Some(pr)) = (&kept.draft, &saved.work.pr) else {
-        return Ok(kept.part.clone());
+        return Ok(before());
     };
     let Some(part) = draft.text.part().filter(|_| !draft.is_unsent) else {
-        return Ok(kept.part.clone());
+        return Ok(before());
     };
     let deed = LoopDeed::Describe {
         pr: pr.clone(),
         part: part.into(),
         was: kept.part.clone(),
+        // It can still be missing. The description itself shows that to `Kept::outside`.
+        around: None,
     };
     let since = match draft.text {
         // Without its time, a text for an open one could be any of its versions. But an
@@ -274,9 +367,9 @@ async fn known_part(hub: &Hub, saved: &SavedWork, kept: &Kept) -> Result<PartHas
     };
     let found = hub.outside.hands.find_out(&me(saved)?, &deed, &sent).await;
     Ok(match found.map_err(|error| github_failed(&error))? {
-        Found::NotMade(_) => kept.part.clone(),
+        Found::NotMade(_) => before(),
         // If a person changed it, it is another one than ours, and is left alone.
-        Found::Made(_) | Found::Unclear => draft.text.hash(),
+        Found::Made(_) | Found::Unclear => (draft.text.hash(), kept.arounds_with(Some(draft))),
     })
 }
 
@@ -337,6 +430,7 @@ async fn began(hub: &Hub, saved: &SavedWork) -> Result<Option<Timestamp>, Failur
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::pr_text::add_part;
     use crate::domain::work::Yield;
 
     fn draft(text: &str) -> Draft {
@@ -346,6 +440,7 @@ mod tests {
             text: Text::Describe {
                 part: text.into(),
                 was: PartHash(None),
+                around: None,
             },
             is_unsent: false,
         }
@@ -367,6 +462,7 @@ mod tests {
         let before = part_hash("before");
         let kept = Kept {
             part: before.clone(),
+            arounds: Vec::new(),
             title: None,
             draft: Some(draft("now")),
         };
@@ -385,6 +481,7 @@ mod tests {
         let before = part_hash("before");
         let kept = Kept {
             part: before.clone(),
+            arounds: Vec::new(),
             title: None,
             draft: Some(draft("now")),
         };
@@ -408,9 +505,10 @@ mod tests {
 
     #[test]
     fn only_a_part_that_we_wrote_is_ours() {
-        let with = |part: &str| crate::domain::pr_text::add_part("Of others.", part);
+        let with = |part: &str| add_part("Of others.", part);
         let kept = Kept {
             part: part_hash("before"),
+            arounds: Vec::new(),
             title: None,
             draft: Some(draft("now")),
         };
@@ -422,11 +520,105 @@ mod tests {
         assert!(!Kept::default().is_ours("Of others."));
     }
 
+    /// Our part with this text around it.
+    fn words(text: &str) -> Draft {
+        Draft {
+            text: Text::Describe {
+                part: "ours".into(),
+                was: PartHash(None),
+                around: Some(TextAround {
+                    text: text.into(),
+                    was: PartHash(None),
+                }),
+            },
+            ..draft("")
+        }
+    }
+
+    fn with_arounds(arounds: &[&str]) -> Kept {
+        Kept {
+            arounds: arounds
+                .iter()
+                .filter_map(|text| hash_beside(text))
+                .collect(),
+            ..Kept::default()
+        }
+    }
+
+    #[test]
+    fn only_words_of_ours_around_our_part_are_replaced() {
+        let body = |text: &str| add_part(text, "ours").expect("a place");
+        let kept = with_arounds(&["Second.", "First."]);
+        let of = |kept: &Kept, now: &str, new: &str| match kept.outside(&body(now), new.into()) {
+            Outside::Same => "same".into(),
+            Outside::Old => "old".into(),
+            Outside::New(around) => {
+                assert_eq!(around.text, new);
+                let of = |text: &&&str| hash_beside(text).as_ref() == Some(&around.was);
+                let was = ["First.", "Second.", "Sent."];
+                format!("for {}", was.iter().find(of).expect("a text of ours"))
+            }
+        };
+        for (now, new, expected) in [
+            ("Second.", "Third.", "for Second."),
+            ("Second.", "Second.", "same"),
+            // Somebody has put it back, or the second one never arrived.
+            ("First.", "Third.", "for First."),
+            ("First.", "Second.", "for First."),
+            ("First.", "First.", "same"),
+            ("Mine.", "Third.", "old"),
+            // The agent has nothing newer than what somebody has changed.
+            ("Mine.", "Second.", "same"),
+            ("", "Third.", "same"),
+        ] {
+            assert_eq!(of(&kept, now, new), expected, "{now} {new}");
+        }
+        for now in ["First.", "Mine."] {
+            assert_eq!(of(&Kept::default(), now, "Third."), "same");
+        }
+        // Then nobody knows where our part is.
+        assert!(matches!(
+            kept.outside("Second.", "Third.".into()),
+            Outside::Same
+        ));
+
+        let sent = |is_unsent| Kept {
+            draft: Some(Draft {
+                is_unsent,
+                ..words("Sent.")
+            }),
+            ..kept.clone()
+        };
+        // Nobody knows yet whether it has arrived.
+        assert_eq!(of(&sent(false), "Sent.", "Third."), "for Sent.");
+        assert_eq!(of(&sent(false), "Second.", "Third."), "for Second.");
+        assert_eq!(of(&sent(true), "Sent.", "Third."), "old");
+    }
+
+    /// Otherwise the note would grow with each repair.
+    #[test]
+    fn only_the_newest_texts_around_our_part_are_kept() {
+        let mut kept = Kept::default();
+        for number in 0..9 {
+            kept.draft = Some(words(&format!("Text {}", number / 2)));
+            kept = after(&kept, &Answered::Done(Yield::Nothing)).expect("a note");
+        }
+        let newest = [4, 3, 2, 1, 0].map(|number| format!("Text {number}"));
+        let newest = newest.iter().filter_map(|text| hash_beside(text));
+        assert_eq!(kept.arounds, newest.collect::<Vec<_>>());
+
+        kept.draft = Some(words("Text 9"));
+        let kept = after(&kept, &Answered::Done(Yield::Nothing)).expect("a note");
+        assert_eq!(kept.arounds.len(), MOST_AROUND);
+        assert_eq!(kept.arounds.first(), hash_beside("Text 9").as_ref());
+    }
+
     /// Then whatever is in the description looks like the words of somebody else.
     #[test]
     fn without_a_readable_note_nothing_is_ours() {
         let kept = Kept {
             part: part_hash("before"),
+            arounds: Vec::new(),
             title: None,
             draft: Some(draft("now")),
         };
@@ -466,6 +658,7 @@ mod tests {
         };
         let before = Kept {
             part: part_hash("before"),
+            arounds: Vec::new(),
             title: Some("Pay".into()),
             draft: None,
         };

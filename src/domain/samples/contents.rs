@@ -1,8 +1,13 @@
 //! What is only read while somebody looks at it, with every variant.
 
+use super::settling::lost_change;
 use super::{
-    alex, at, demo_material, hints_with_lines, key, known_replies, known_split, noticed_page,
-    own_memory_full, place, pr_id, repo_page, report, settling, sha, spent, to_review, to_team,
+    alex, at, demo_material, hints_with_lines, key, known_split, noticed_page, own_memory_full,
+    place, pr_id, replies_put_away, repo_page, report, settling, sha, spent, to_review, to_team,
+};
+use crate::domain::half_merge::{
+    ForgottenMerge, KeptWork, LateInMerge, MergeAt, MergeEnd, MergeEnded, MergeFolder, MergeMark,
+    MergeStage, OpenInMerge, UndoneMerge, WaitingMerge,
 };
 use crate::domain::proof::{
     CheckBy, CiJob, CriterionId, Fit, Opens, ProofFile, ProofPage, ProofState, RunBy, Seen,
@@ -14,10 +19,11 @@ use crate::domain::put_aside::{
 };
 use crate::domain::report::{ReportOf, Zone};
 use crate::domain::work::{
-    HowEnded, NoteEnd, OutOfMemory, PastEnd, PastStep, SeenNote, SeenPlan, SeenTests, Step,
-    TestsEnd, ToSettle, Tried, WorkId, WorkPage,
+    HowEnded, LostWhat, NoteEnd, OutOfMemory, PastEnd, PastStep, SeenNote, SeenPlan, SeenTests,
+    Step, TestsEnd, ToSettle, Tried, WorkId, WorkPage,
 };
 use crate::domain::*;
+use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use uuid::Uuid;
 
@@ -42,6 +48,7 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Subject::Split(_)
         | Subject::ToReview { .. }
         | Subject::Repo(_)
+        | Subject::Repos
         | Subject::Report(ReportOf::Sprint(..) | ReportOf::Days(_))
         | Subject::Noticed
         | Subject::Slides(_)
@@ -50,7 +57,8 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Subject::OnlyAside(AsideId {
             kind: AsideKind::WorkFolder | AsideKind::AgentGit | AsideKind::LeftByAgent,
             ..
-        }) => {}
+        })
+        | Subject::HalfMerge(_) => {}
     }
     match content {
         Content::Changes(_)
@@ -71,12 +79,14 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Content::Split(_)
         | Content::ToReview(_)
         | Content::Report(_)
-        | Content::Repo(_)
         | Content::Noticed(_)
         | Content::Slides(_)
         | Content::ToTeam(_)
+        | Content::Repo(_)
+        | Content::Repos(_)
         | Content::PutAside(_)
-        | Content::OnlyAside(_) => {}
+        | Content::OnlyAside(_)
+        | Content::HalfMerge(_) => {}
     }
     match body {
         ChangeBody::Rows(_)
@@ -194,11 +204,13 @@ pub fn subjects() -> Vec<Subject> {
         Subject::Slides(ReportOf::Days(report().period)),
         Subject::ToTeam(pr_id()),
         Subject::Repo(REPO.into()),
+        Subject::Repos,
         Subject::Noticed,
         Subject::PutAside,
         Subject::OnlyAside(aside_id(AsideKind::WorkFolder)),
         Subject::OnlyAside(aside_id(AsideKind::AgentGit)),
         Subject::OnlyAside(aside_id(AsideKind::LeftByAgent)),
+        Subject::HalfMerge(merge_at()),
     ]
 }
 
@@ -247,17 +259,117 @@ pub fn contents() -> Vec<Content> {
     )
     .chain([Content::Proofs(proof_page()), Content::Proof(proof_file())])
     .chain([None, Some(Box::new(hints_with_lines()))].map(Content::Hints))
-    .chain([None, Some(Box::new(known_replies()))].map(Content::Replies))
+    .chain([None, Some(Box::new(replies_put_away()))].map(Content::Replies))
     .chain([None, Some(Box::new(known_split()))].map(Content::Split))
     .chain(to_review().map(Content::ToReview))
     .chain([Content::Report(Box::new(report()))])
     .chain([Content::Slides(Box::new(demo_material()))])
     .chain([Content::ToTeam(Box::new(to_team()))])
-    .chain([Content::Repo(Box::new(repo_page()))])
+    .chain([
+        Content::Repo(Box::new(repo_page())),
+        Content::Repos(vec!["shop/pay".into(), "shop/web".into()]),
+    ])
     .chain([Content::Noticed(Box::new(noticed_page()))])
     .chain([Content::PutAside(aside_list())])
     .chain([true, false].map(|has_files| Content::OnlyAside(Box::new(only_aside(has_files)))))
+    .chain(merge_folders())
     .collect()
+}
+
+pub fn merge_at() -> MergeAt {
+    MergeAt {
+        repo: REPO.into(),
+        branch: "feat/card".into(),
+    }
+}
+
+/// One of each stage, one without a merge where nobody could read what was kept, and none.
+fn merge_folders() -> impl Iterator<Item = Content> {
+    let stages = [
+        MergeStage::InConflict,
+        MergeStage::CutOff,
+        MergeStage::Unchecked,
+    ];
+    let waiting = stages.map(|stage| {
+        Some(WaitingMerge {
+            stage,
+            files: one_name("src/tax.rs"),
+            commits: 2,
+            in_the_way: (stage == MergeStage::InConflict).then(|| "Another Git works.".into()),
+        })
+    });
+    let kept = FirstOf {
+        first: vec![KeptWork {
+            id: sha(),
+            title: "Open changes in feat/card".into(),
+            date: Some(Timestamp::UNIX_EPOCH),
+            others: 3,
+            is_on_branch: false,
+        }],
+        total: 1,
+    };
+    let folders = waiting.into_iter().chain([None]).map(move |waiting| {
+        let unread = || "A name in it leads to no commit.".to_string();
+        Some(Box::new(MergeFolder {
+            path: "/data/works/shop/pay/feat~card".into(),
+            kept: waiting.as_ref().map(|_| kept.clone()).ok_or_else(unread),
+            waiting,
+        }))
+    });
+    folders.chain([None]).map(Content::HalfMerge)
+}
+
+/// One of each kind.
+pub fn merge_ends() -> [MergeEnd; 3] {
+    let mark = MergeMark("5f70bf18".into());
+    [
+        MergeEnd::Undo,
+        MergeEnd::Forget(None),
+        MergeEnd::Forget(Some(mark)),
+    ]
+}
+
+/// One of each kind.
+pub fn ended_merges() -> [MergeEnded; 3] {
+    let path = || "/data/works/shop/pay/feat~card".to_string();
+    let late = || LateInMerge {
+        taken_back: vec![sha()],
+        rescued: one_name("src/tax.rs.rescued"),
+    };
+    [
+        MergeEnded::Undone(UndoneMerge {
+            path: path(),
+            to: sha(),
+            kept: vec![sha()],
+            commits: 2,
+            is_agent_aside: true,
+            left_out: one_name(".env"),
+            late: late(),
+        }),
+        MergeEnded::Forgotten(ForgottenMerge {
+            path: path(),
+            kept: vec![sha()],
+            late: late(),
+        }),
+        MergeEnded::Asks {
+            open: OpenInMerge {
+                marks: one_name("src/tax.rs"),
+                lacking: FirstOf {
+                    first: vec![lost_change(LostWhat::Lines)],
+                    total: 1,
+                },
+                uncommitted: one_name("src/total.rs"),
+            },
+            mark: MergeMark("5f70bf18".into()),
+        },
+    ]
+}
+
+fn one_name(name: &str) -> FirstOf<String> {
+    FirstOf {
+        first: vec![name.into()],
+        total: 1,
+    }
 }
 
 pub fn aside_id(kind: AsideKind) -> AsideId {
@@ -326,10 +438,6 @@ pub fn aside_mark() -> AsideMark {
 
 /// Without files, other repos are among them.
 fn only_aside(has_files: bool) -> OnlyAside {
-    let names = |name: &str| FirstOf {
-        first: vec![name.into()],
-        total: 1,
-    };
     let commits = |is_amended: bool| FirstOf {
         first: vec![AsideCommit {
             id: sha(),
@@ -342,14 +450,14 @@ fn only_aside(has_files: bool) -> OnlyAside {
     OnlyAside {
         own: commits(true),
         agent: commits(false),
-        staged: names("staged.rs"),
+        staged: one_name("staged.rs"),
         files: has_files.then(|| AsideFiles {
-            changed: names("changed.rs"),
-            new: names("new.rs"),
-            ignored: names("build"),
+            changed: one_name("changed.rs"),
+            new: one_name("new.rs"),
+            ignored: one_name("build"),
         }),
-        repos: names("vendor/other"),
-        too_deep: names("a/b/c"),
+        repos: one_name("vendor/other"),
+        too_deep: one_name("a/b/c"),
     }
 }
 
@@ -651,6 +759,7 @@ pub fn talk() -> Talk {
         answer,
         open: true,
         edited: Some(at(2)),
+        named: Some("Why<U+202E> twice?".into()),
         is_cut: true,
     });
     let kinds = [

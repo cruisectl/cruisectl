@@ -92,6 +92,10 @@ pub struct Plan {
     pub has_moved_main: bool,
     /// GitHub makes the next deed, but its answer gets lost.
     pub loses_answer: bool,
+    /// The next text with new words around our part never arrives, and nobody hears that.
+    pub loses_words: bool,
+    /// Somebody replaces this in a description right before our next change of it.
+    pub late_edit: Option<(&'static str, &'static str)>,
     /// The model that the settings name for agents.
     pub model: Option<String>,
     /// Agents go on until somebody stops them.

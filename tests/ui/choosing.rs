@@ -1,6 +1,6 @@
 //! Several ways to move a story, and fields that Jira needs for it.
 
-use crossterm::event::KeyCode;
+use crossterm::event::{KeyCode, MouseEventKind};
 use cruisectl::domain::{Action, Choice, FieldAnswer, FieldAsk};
 use cruisectl::protocol::{ActionOutcome, ToUi};
 use cruisectl::ui::app::Effect;
@@ -99,26 +99,95 @@ fn a_key_that_comes_too_soon_is_no_answer() {
     let mut ui = two_on_their_way();
     ui.app
         .on_message(needs(1, vec![field("One", &["A"]), field("Two", &["B"])]));
-    ui.key_after(10, KeyCode::Char('j'));
-    for key in [ENTER, one] {
+    for key in [one, ENTER] {
         for soon in [0, 1, 399] {
             assert_eq!(ui.key_after(soon, key), [], "{key} after {soon} ms");
             assert!(ui.shows("One"), "{key} after {soon} ms");
         }
     }
 
-    assert_eq!(ui.key_after(400, ENTER), []);
+    // Each of them starts the wait again.
+    ui.key_after(799, KeyCode::Char('j'));
+    assert_eq!(ui.key_after(800, ENTER), []);
     assert!(ui.shows("Two"), "{}", ui.text());
-    for key in [ENTER, one] {
-        assert_eq!(ui.key_after(399, key), [], "the next field");
-    }
+    assert_eq!(ui.key_after(399, one), [], "the next field");
     let both = [("one", "A"), ("two", "B")];
-    assert_eq!(ui.key_after(400, one), moved(None, &both));
+    assert_eq!(ui.key_after(799, one), moved(None, &both));
 
     // `Esc` changes nothing, so it always works.
     ui.app.on_message(ways(2, &TWO));
     assert_eq!(ui.key_after(0, ESC), []);
     assert!(!ui.shows("Which way"));
+}
+
+/// Whoever still moves in the list behind it means nothing here.
+#[test]
+fn keys_for_the_list_behind_choose_no_way() {
+    for down in [KeyCode::Down, KeyCode::Char('j')] {
+        let mut ui = two_on_their_way();
+        ui.app.on_message(ways(1, &TWO));
+        for at in [50, 200, 350] {
+            ui.key_after(at, down);
+            assert!(!ui.shows("❯ 1  Approve"), "{}", ui.text());
+            assert!(ui.shows("! That key came too soon."), "{}", ui.text());
+        }
+        // Each of them starts the wait again.
+        assert_eq!(ui.key_after(500, ENTER), []);
+        ui.key_after(749, down);
+        assert_eq!(ui.key_after(750, ENTER), []);
+        ui.key_after(1150, down);
+        assert_eq!(ui.key_after(1151, ENTER), moved(Some("31"), &[]));
+    }
+}
+
+/// In an open story, 1 to 6 are its tabs.
+#[test]
+fn numbers_for_the_tabs_behind_choose_no_way() {
+    let mut ui = two_on_their_way();
+    ui.app.on_message(ways(1, &TWO));
+    for (at, number) in [(200, '2'), (450, '1'), (700, '2'), (1099, '1')] {
+        let sent = ui.key_after(at, KeyCode::Char(number));
+        assert_eq!(sent, [], "{number} after {at} ms");
+    }
+    let sent = ui.key_after(1499, KeyCode::Char('2'));
+    assert_eq!(sent, moved(Some("32"), &[]));
+}
+
+/// The same key undoes, so somebody presses it for one change after another.
+#[test]
+fn undoing_on_and_on_skips_nothing() {
+    let u = KeyCode::Char('u');
+    for question in [ways(2, &TWO), asks(2)] {
+        let mut ui = two_on_their_way();
+        ui.app.on_message(question);
+        for at in [200, 450, 700, 1099] {
+            assert_eq!(ui.key_after(at, u), [], "after {at} ms");
+            assert!(ui.shows("! That key came too soon."), "{}", ui.text());
+        }
+        assert_eq!(ui.key_after(1499, u), [act(2, Action::SkipUndo, false)]);
+    }
+}
+
+/// The rows of the list behind lie where the ways come.
+#[test]
+fn the_mouse_for_the_list_behind_chooses_no_way() {
+    let wheel = (MouseEventKind::ScrollDown, "! The wheel turned too soon.");
+    let click = (LEFT, "! That click came too soon.");
+    for (kind, why) in [wheel, click] {
+        let mut ui = two_on_their_way();
+        ui.app.on_message(ways(1, &TWO));
+        let place = ui.place_of("Skip the review");
+        for at in [100, 300, 699] {
+            assert_eq!(ui.blind_mouse(kind, place, at), []);
+            assert!(ui.shows(why), "{}", ui.text());
+            assert!(!ui.shows("❯ "), "{}", ui.text());
+        }
+        assert_eq!(ui.key_after(1098, ENTER), []);
+
+        assert_eq!(ui.blind_mouse(kind, place, 1498), []);
+        assert!(ui.shows("❯ 2  Skip the review"), "{}", ui.text());
+        assert_eq!(ui.key_after(1499, ENTER), moved(Some("32"), &[]));
+    }
 }
 
 #[test]
@@ -131,7 +200,11 @@ fn a_text_is_not_sent_too_soon_but_typing_works() {
     ui.key_after(0, KeyCode::Char('x'));
     assert_eq!(ui.key_after(399, ENTER), []);
 
-    assert_eq!(ui.key_after(400, ENTER), moved(None, &[("reason", "x")]));
+    // Typing doesn't start the wait again, an early `Enter` does.
+    ui.key_after(700, KeyCode::Backspace);
+    ui.key_after(701, KeyCode::Char('y'));
+    assert_eq!(ui.key_after(798, ENTER), []);
+    assert_eq!(ui.key_after(1198, ENTER), moved(None, &[("reason", "y")]));
 }
 
 #[test]

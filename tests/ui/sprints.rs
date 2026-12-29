@@ -367,6 +367,40 @@ fn the_wheel_before_the_list_of_places_was_seen_says_nothing() {
     assert!(ui.shows("Enter Choose"), "{}", ui.text());
 }
 
+/// They were meant for the question before, or for the list behind it.
+#[test]
+fn an_early_mouse_puts_the_stories_nowhere() {
+    let wheel = crossterm::event::MouseEventKind::ScrollDown;
+    for kind in [wheel, LEFT] {
+        let mut ui = told(&report(), None);
+        assert_eq!(ui.keys("y"), []);
+        let place = ui.place_of("The backlog");
+        for at in [200, 450] {
+            assert_eq!(ui.blind_mouse(kind, place, at), []);
+            assert!(!ui.shows("Enter Choose"), "it moved: {}", ui.text());
+            assert!(ui.shows("too soon."), "{}", ui.text());
+        }
+        assert_eq!(ui.key_after(849, ENTER), []);
+        assert!(ui.shows("Where do the 2 open stories go?"), "{}", ui.text());
+    }
+}
+
+/// Whoever still holds it down has read none of the questions.
+#[test]
+fn enter_held_down_starts_no_sprint() {
+    let mut ui = Ui::demo();
+    let (ask, _) = asked(&ui.command(":sprint start"));
+    let start = SprintAnswer::Start {
+        sprint: sprint(43, SprintState::Future),
+        active: Vec::new(),
+    };
+    answer(&mut ui, ask, start);
+    for at in (30..3_000).step_by(30) {
+        assert_eq!(ui.key_after(at, ENTER), [], "after {at} ms");
+    }
+    assert!(ui.shows("Start Sprint 43 (1 of 3)"), "{}", ui.text());
+}
+
 /// Nobody wants to lose its lines only because a sprint starts.
 #[test]
 fn a_goal_of_several_lines_stays_as_it_is() {
