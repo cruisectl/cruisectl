@@ -16,7 +16,7 @@ fn with<'a>(change: impl FnOnce(&mut PartFacts<'a>)) -> String {
         agent: "Claude Code",
         model: Some("opus"),
         user: "alex",
-        template: None,
+        beside: TextBeside::Known,
         summary: "### Checked\n",
         accepted: None,
         left_out: &[],
@@ -78,7 +78,7 @@ fn only_a_harmless_address_becomes_a_link() {
         agent: "",
         model: None,
         user: "@lena",
-        template: None,
+        beside: TextBeside::Known,
         summary: "",
         accepted: None,
         left_out: &[],
@@ -94,7 +94,7 @@ fn only_a_harmless_address_becomes_a_link() {
 #[test]
 fn what_is_left_of_the_template_is_told() {
     let told = |filling: &Filling| {
-        let text = with(|facts| facts.template = Some(filling));
+        let text = with(|facts| facts.beside = TextBeside::First(filling));
         let (_, rest) = text.split_once("in cruisectl.\n\n").expect("a line");
         rest.split("### Checked")
             .next()
@@ -205,7 +205,7 @@ fn the_longest_text_fits() {
     let accepted = accepted(None).map(|text| text + &"fixes # 1 ".repeat(2_200));
     let summary = summary(&facts, &nothing_private());
     let part = with(|facts| {
-        facts.template = Some(&above.state);
+        facts.beside = TextBeside::First(&above.state);
         facts.summary = &summary;
         facts.accepted = accepted.as_deref();
     });
