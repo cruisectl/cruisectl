@@ -11,7 +11,7 @@ expression: ui.text()
  │             Add "package_servers" there too, or it can't download →        │
  │  Story    ← goes from To Do to In Progress →                               │
  │  Branch   feat/PAY-155-cache-customer-lookup                               │
- │  Commits  Robin <robin@example.com>                                        │
+ │  Commits  Robin Example <12345678+robin-example@users.noreply.github.com>  │
  │                                                                            │
  │  First, your setup runs in its folder, unless it has worked there before.  │
  │  It may take up to 15 minutes:                                             │

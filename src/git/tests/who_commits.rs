@@ -114,7 +114,8 @@ async fn assert_nothing_is_known(story: &Story, what: &str) {
 /// Git takes such a repo as one without settings.
 #[tokio::test]
 async fn a_repo_without_a_settings_file_uses_the_general_names() {
-    let world = World::new().await;
+    let story = Story::new().await;
+    let world = &story.world;
     fs::remove_file(world.path("repo/.git/config")).expect("delete");
 
     let who = world.git.who_commits(&world.path("repo")).await;
@@ -250,9 +251,10 @@ async fn the_form_shows_names_as_git_writes_them() {
         let found = commit(&story, "new").await;
         assert_eq!(found, format!("{expected}, {expected}"));
     }
-    let world = World::new().await;
-    world.git_in("repo", &["config", "user.name", ","]);
-    assert_failed(&world.git.who_commits(&world.path("repo")).await, ",");
+    let story = Story::new().await;
+    set(&story, "user.name", ",");
+    let refused = story.world.folders.who_commits(&story.folder).await;
+    assert_failed(&refused, "a comma");
 }
 
 /// The files of a repo can come from somebody else, and with a copy of a folder its settings do.

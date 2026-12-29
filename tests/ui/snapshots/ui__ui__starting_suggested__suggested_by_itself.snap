@@ -11,10 +11,10 @@ expression: ui.text()
  │ ❯Setup    ← as package-lock.json suggests, and saved in your settings →    │
  │  Story    ← goes from To Do to In Progress →                               │
  │  Branch   feat/PAY-155-cache-customer-lookup                               │
- │  Commits  Robin <robin@example.com>. On GitHub, it acts as Alex.           │
- │  It plans, builds, tests and commits the story step by step. It asks you   │
- │  before it goes on after 4 hours or $20 of work, as set under [loop]. If   │
- │  others are at work, it waits. :queue shows how far it is.                 │
+ │  Commits  Robin Example <12345678+robin-example@users.noreply.github.com>. │
+ │           On GitHub, it acts as Alex.                                      │
+ │                                                                            │
+ │  It asks you before it goes on after 4 hours or $20 of work.               │
  │  First, your setup runs in its folder, unless it has worked there before.  │
  │  It may take up to 15 minutes:                                             │
  │    npm ci                                                                  │

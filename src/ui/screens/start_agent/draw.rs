@@ -69,6 +69,8 @@ enum How {
     Whole,
     /// Only when it stops. In a small window, what the user agrees to needs the room.
     Short,
+    /// As short, with one row less about the setup too.
+    Least,
     Nothing,
 }
 
@@ -276,6 +278,7 @@ impl AgentSheet {
                 (How::Short, Detail::Short),
                 (How::Short, Detail::Needs),
                 (How::Short, Detail::Nothing),
+                (How::Least, Detail::Nothing),
             ]
         } else {
             // The user has read all of it before there was a reason.
@@ -303,24 +306,24 @@ impl AgentSheet {
             let mut rows = wrapped([of_agent, self.about_local()].concat());
             // They have agreed to the setup already, and now what it wrote needs the room.
             if !self.is_alone && !self.has_written() {
-                rows.extend(before(&self.preparing(), columns));
+                rows.extend(before(&self.preparing(), columns, how));
             }
             return rows;
         };
         let (limits, uncounted) = self.limits(limits);
-        let how = match how {
+        let about_steps = match how {
             How::Whole => Some(format!(
                 "It plans, builds, tests and commits the story step by step. It asks you before \
                  it goes on after {limits} of work, as set under [loop]. {uncounted} If others \
                  are at work, it waits. :queue shows how far it is."
             )),
-            How::Short => Some(format!(
+            How::Short | How::Least => Some(format!(
                 "It asks you before it goes on after {limits} of work. {uncounted}"
             )),
             How::Nothing => None,
         };
-        let mut rows = wrapped(how.into_iter().collect());
-        rows.extend(before(&self.preparing(), columns));
+        let mut rows = wrapped(about_steps.into_iter().collect());
+        rows.extend(before(&self.preparing(), columns, how));
         let mut texts = Vec::new();
         texts.push(ALL_CHANGES.into());
         if let Some(Ok(alone)) = self.agent().map(|agent| &agent.by_itself) {
@@ -586,17 +589,21 @@ fn titled(name: &str, visible: usize, [first, last, all]: [usize; 3]) -> String 
 
 /// What happens in the folder before the first agent starts, in rows. The user agrees to
 /// all of it, so nothing of it may look like something else.
-fn before(prepare: &Preparing, columns: usize) -> Vec<String> {
+fn before(prepare: &Preparing, columns: usize, how: How) -> Vec<String> {
     let mut rows = Vec::new();
     if let Some(setup) = &prepare.setup {
         let minutes = match prepare.minutes {
             1 => "1 minute".into(),
             minutes => format!("{minutes} minutes"),
         };
-        let text = format!(
-            "First, your setup runs in its folder, unless it has worked there before. It may take \
-             up to {minutes}:"
-        );
+        let text = if matches!(how, How::Least) {
+            format!("First, your setup runs in its folder, for up to {minutes}:")
+        } else {
+            format!(
+                "First, your setup runs in its folder, unless it has worked there before. It may \
+                 take up to {minutes}:"
+            )
+        };
         rows.extend(wrap(&text, columns));
         let setup = clean_code(setup);
         for line in setup.lines().filter(|line| !line.trim().is_empty()) {
