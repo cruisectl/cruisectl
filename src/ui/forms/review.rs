@@ -9,7 +9,7 @@ use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::text::Line;
 
-use super::fields::{EDIT, Fields, one_row};
+use super::fields::{EDIT, Fields, beside_margin, one_row};
 use super::start::page::{Page, hint};
 use super::{Form, FormStep, Opened};
 use crate::domain::pr_text::span;
@@ -31,6 +31,8 @@ const NAMES: [(ReviewKind, &str); 3] = [
 ];
 /// So many notes leave room for the text.
 const MOST_NOTES: usize = 5;
+/// So many rows more than one the text gets before notes above it are left out.
+const MORE_OF_TEXT: u16 = 2;
 const TAKE: KeyEvent = KeyEvent::new(KeyCode::Char('t'), KeyModifiers::CONTROL);
 const NO_PR: &str = "This pull request isn't in the list any more.";
 pub(super) const NEW_COMMITS: &str =
@@ -361,8 +363,7 @@ impl ReviewForm {
         let take = (!self.lost().is_empty()).then_some(take);
         let close = hint("Esc", "Cancel", KeyCode::Esc);
         let fields = self.fields.hints().into_iter();
-        [send]
-            .into_iter()
+        send.into_iter()
             .chain(take)
             .chain(fields)
             .chain([close])
@@ -370,8 +371,8 @@ impl ReviewForm {
     }
 
     /// The rows above the fields. Those without a line come first, since they need an
-    /// answer.
-    fn rows(&self, columns: usize, view: &View) -> Vec<Line<'static>> {
+    /// answer. Each part shows so many notes at the most.
+    fn rows(&self, most: usize, columns: usize, view: &View) -> Vec<Line<'static>> {
         let (lost, lines) = (self.lost(), self.lines());
         let lines: Vec<&LineRemark> = lines.iter().collect();
         let row = |note: &LineRemark| {
@@ -384,15 +385,14 @@ impl ReviewForm {
             if notes.is_empty() {
                 return Vec::new();
             }
+            if most == 0 {
+                // It has the number of them.
+                return vec![Line::styled(title.replace(':', "."), style)];
+            }
             let mut rows = vec![Line::styled(title, style)];
-            rows.extend(
-                notes
-                    .iter()
-                    .take(MOST_NOTES)
-                    .map(|note| Line::raw(row(note))),
-            );
-            if notes.len() > MOST_NOTES {
-                let more = format!("  And {} more.", notes.len() - MOST_NOTES);
+            rows.extend(notes.iter().take(most).map(|note| Line::raw(row(note))));
+            if notes.len() > most {
+                let more = format!("  And {} more.", notes.len() - most);
                 rows.push(Line::styled(more, view.theme.dim()));
             }
             rows
@@ -441,10 +441,17 @@ impl Form for ReviewForm {
             hints: &self.hints(),
         };
         let inside = page.draw(frame, area, view);
-        let rows = self.rows(usize::from(inside.width), view);
+        let [_, inner] = beside_margin(inside);
+        let least = self.fields.least_rows() + MORE_OF_TEXT;
+        let room = usize::from(inside.height.saturating_sub(least));
+        let rows = |most| self.rows(most, usize::from(inner.width), view);
+        let mut all = (0..=MOST_NOTES).rev().map(rows);
+        let rows = all.find(|all| all.len() <= room);
+        let rows = rows.unwrap_or_else(|| self.rows(0, usize::from(inner.width), view));
         let height = u16::try_from(rows.len()).unwrap_or(u16::MAX);
         let parts = [Constraint::Length(height), Constraint::Fill(1)];
         let [notes, fields] = Layout::vertical(parts).areas(inside);
+        let [_, notes] = beside_margin(notes);
         for (line, row) in rows.into_iter().zip(notes.rows()) {
             frame.render_widget(line, row);
         }
@@ -515,6 +522,7 @@ impl Form for ReviewForm {
 
     fn on_look(&mut self, content: &Content) {
         self.is_old = !self.notes.look(content, &self.head);
+        self.fields.let_send(!self.is_old);
     }
 
     /// The notes stay anyway, so only the text could be lost.

@@ -10,10 +10,10 @@ use super::detail_support::*;
 use super::reviewing;
 use super::support::*;
 
-const SEND_ROW: &str = "Ctrl+s or F2";
+pub const SEND_ROW: &str = "Ctrl+s or F2";
 
 /// The form for a merge, which has a choice, a short text and a long one.
-fn merging(change: impl Fn(&mut MergePlan)) -> Ui {
+pub fn merging(change: impl Fn(&mut MergePlan)) -> Ui {
     let mut ui = detail(snapshot(), pr(83));
     assert_eq!(ui.command(":merge"), []);
     ui.read_changed(|content| {
@@ -27,7 +27,7 @@ fn merging(change: impl Fn(&mut MergePlan)) -> Ui {
 }
 
 /// The rows of the form without the line above it and the one below.
-fn row_with(ui: &Ui, text: &str) -> String {
+pub fn row_with(ui: &Ui, text: &str) -> String {
     let rows = ui.lines().into_iter().skip(2);
     let mut rows = rows.filter(|row| row.contains(text));
     let row = rows.next();
@@ -37,13 +37,13 @@ fn row_with(ui: &Ui, text: &str) -> String {
 }
 
 /// The rows with the sign of the cursor.
-fn chosen(ui: &Ui) -> Vec<String> {
+pub fn chosen(ui: &Ui) -> Vec<String> {
     let rows = ui.lines().into_iter().skip(2);
     let rows = rows.filter(|row| row.contains('❯'));
     rows.map(|row| row.trim_end().to_owned()).collect()
 }
 
-fn is_deed(effects: &[Effect]) -> bool {
+pub fn is_deed(effects: &[Effect]) -> bool {
     matches!(effects, [Effect::Send(ToEngine::Do { .. })])
 }
 

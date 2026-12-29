@@ -23,6 +23,8 @@ const ROW: char = '\n';
 const GAP: &str = "   ";
 /// Before each row, for the sign of the cursor.
 const MARGIN: u16 = 2;
+/// What `Enter` says on the last field.
+const THEN_SEND: &str = "To send it, press Tab and then Enter.";
 /// Stands in an empty text.
 const MARKDOWN: &str = "Markdown.";
 /// Stands in an empty line without the keys, so that nobody takes it for one that is missing.
@@ -97,10 +99,35 @@ impl Fields {
         key == SEND || (is_enter && self.is_at_send())
     }
 
+    /// Whether they can go out at all. If not, there is no last row, and its keys go back to
+    /// the last field.
+    pub fn let_send(&mut self, can_send: bool) {
+        if !can_send && self.is_at_send() {
+            self.focus = self.all.len().saturating_sub(1);
+        }
+        self.has_send = can_send;
+    }
+
     /// The hint for that. `what` is the verb that the last row has too.
-    pub fn send_hint(&self, what: &'static str) -> Hint {
+    pub fn send_hint(&self, what: &'static str) -> Option<Hint> {
         let key = if self.is_at_send() { "Enter" } else { "Ctrl+s" };
-        Hint::new(key, what, Target::Key(SEND))
+        let hint = Hint::new(key, what, Target::Key(SEND));
+        self.has_send.then_some(hint)
+    }
+
+    /// Why `Enter` doesn't go on from here. Whoever holds it, or presses it once too often,
+    /// would send them from the last row, and not every terminal tells that a key is held.
+    pub fn stops_enter(&self, key: KeyEvent) -> Option<&'static str> {
+        let is_last = self.has_send && self.focus + 1 == self.all.len();
+        let is_text = matches!(self.all.last()?.value, Value::Text(_));
+        (key.code == KeyCode::Enter && is_last && !is_text).then_some(THEN_SEND)
+    }
+
+    /// So many rows they need, to show each one with a row of the long text.
+    pub fn least_rows(&self) -> u16 {
+        let is_long = |field: &Field| matches!(field.value, Value::Text(_));
+        let gap = self.all.len() > 1 && self.all.iter().any(is_long);
+        u16::try_from(self.all.len() + usize::from(gap)).unwrap_or(u16::MAX)
     }
 
     pub fn send_row(&self, what: &'static str) -> Option<SendRow> {
@@ -159,8 +186,8 @@ impl Fields {
         }
     }
 
-    /// Takes a choice away, and says what was chosen. If it or one below it had the keys, the
-    /// first field gets them.
+    /// Takes a choice away, and says what was chosen. If it had the keys, the first field gets
+    /// them.
     pub fn take_choice(&mut self, name: &str) -> Option<usize> {
         let chosen = self.chosen(name)?;
         let at = self.place(name)?;
@@ -199,6 +226,7 @@ impl Fields {
 
     pub fn on_key(&mut self, key: KeyEvent) {
         let count = self.stops().max(1);
+        let last = self.all.len().saturating_sub(1);
         let Some(field) = self.all.get_mut(self.focus) else {
             match key.code {
                 KeyCode::Tab => self.focus = 0,
@@ -218,7 +246,8 @@ impl Fields {
                     area.on_key(key);
                 }
             }
-            (KeyCode::Down | KeyCode::Enter, _) => self.focus = (self.focus + 1).min(count - 1),
+            (KeyCode::Enter, _) => self.focus = (self.focus + 1).min(last),
+            (KeyCode::Down, _) => self.focus = (self.focus + 1).min(count - 1),
             (KeyCode::Up, _) => self.focus = self.focus.saturating_sub(1),
             (_, Value::Line(input)) => input.on_key(key),
             (KeyCode::Right | KeyCode::Char(' '), Value::Choice(options, at)) => {
@@ -372,7 +401,7 @@ impl SendRow {
 }
 
 /// The column for the sign of the cursor, and the rest.
-fn beside_margin(area: Rect) -> [Rect; 2] {
+pub fn beside_margin(area: Rect) -> [Rect; 2] {
     Layout::horizontal([Constraint::Length(MARGIN), Constraint::Fill(1)]).areas(area)
 }
 

@@ -40,7 +40,7 @@ fn gives(ui: &mut Ui, change: impl Fn(&mut NewPr)) {
 }
 
 /// The form with the texts for [`PUSHED`].
-fn texts(change: impl Fn(&mut NewPr)) -> Ui {
+pub fn texts(change: impl Fn(&mut NewPr)) -> Ui {
     let mut ui = form(with_run(), story(151));
     ui.key(ENTER);
     gives(&mut ui, change);

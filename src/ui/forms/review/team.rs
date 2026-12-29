@@ -14,9 +14,9 @@ use crate::domain::{
     is_copilot, is_done, left_alone,
 };
 use crate::ui::app::hints::Hint;
-use crate::ui::forms::fields::Fields;
-use crate::ui::forms::merge::doubts;
-use crate::ui::forms::start::page::{Page, hint};
+use crate::ui::forms::fields::{Fields, beside_margin};
+use crate::ui::forms::merge::{MOST_REASONS, doubts};
+use crate::ui::forms::start::page::{Page, at_most, hint, that_fit};
 use crate::ui::forms::{After, Form, FormStep, Opened};
 use crate::ui::hits::Target;
 use crate::ui::screens::View;
@@ -316,14 +316,15 @@ impl TeamForm {
         self.fields.set(PEOPLE, &people.join(", "));
     }
 
-    fn about(&self) -> Vec<String> {
+    /// A list shows so many reasons at the most.
+    fn about(&self, most: usize) -> Vec<String> {
         let what = if self.is_draft {
             "It is a draft now. Others get a message once it isn't."
         } else {
             "It is no draft any more."
         };
         let mut about = vec![format!("Commit {}. {what}", self.head.short())];
-        about.extend(doubts(&self.clean, &self.head));
+        about.extend(doubts(&self.clean, &self.head, most));
         if let Some((people, number)) = &self.last
             && self.fields.text(PEOPLE) == people
         {
@@ -337,7 +338,7 @@ impl TeamForm {
         let send = self.fields.send_hint(VERB);
         let close = hint("Esc", "Cancel", KeyCode::Esc);
         let fields = self.fields.hints().into_iter();
-        [send].into_iter().chain(fields).chain([close]).collect()
+        send.into_iter().chain(fields).chain([close]).collect()
     }
 }
 
@@ -408,32 +409,37 @@ impl Form for TeamForm {
     fn draw(&self, frame: &mut Frame, area: Rect, view: &View) {
         let page = Page {
             title: &format!("Send {} {} to the team", self.pr, self.name),
-            about: &self.about(),
+            about: &that_fit(area, MOST_REASONS, |most| self.about(most)),
             problem: self.problem.as_deref(),
             send: self.fields.send_row(VERB),
             hints: &self.hints(),
         };
         let inside = page.draw(frame, area, view);
+        let for_fields = Constraint::Length(self.fields.least_rows());
+        let [fields, below] = Layout::vertical([for_fields, Constraint::Fill(1)]).areas(inside);
+        self.fields.draw(frame, fields, view);
+        let [_, below] = beside_margin(below);
+        let columns = usize::from(below.width);
+        let for_names = u16::from(!self.known.is_empty());
+        let room = usize::from(below.height.saturating_sub(1 + for_names));
         let about = self.about_story(view.snapshot);
-        let about = about.map(|text| wrap(&clean(&text), usize::from(inside.width)));
-        let about = about.unwrap_or_default();
-        let owners = self.team.iter().flat_map(|team| team.owners.lines());
-        let owners = owners.flat_map(|line| wrap(&clean(&line), usize::from(inside.width)));
-        let has_field = u16::from(self.fields.chosen(STORY).is_some());
+        let about = about.map(|text| wrap(&clean(&text), columns));
+        let about = at_most(about.unwrap_or_default(), room, columns);
         let rows = [
-            Constraint::Length(2 + has_field),
             Constraint::Length(u16::try_from(about.len()).unwrap_or(u16::MAX)),
             Constraint::Length(1),
-            Constraint::Length(u16::from(!self.known.is_empty())),
+            Constraint::Length(for_names),
             Constraint::Fill(1),
         ];
-        let [fields, story, _, names, others] = Layout::vertical(rows).areas(inside);
-        self.fields.draw(frame, fields, view);
+        let [story, _, names, others] = Layout::vertical(rows).areas(below);
+        let owners = self.team.iter().flat_map(|team| team.owners.lines());
+        let owners = owners.flat_map(|line| wrap(&clean(&line), columns));
+        let owners = at_most(owners.collect(), usize::from(others.height), columns);
         let about = about
             .into_iter()
             .map(|row| Line::styled(row, view.theme.dim()));
         frame.render_widget(Text::from_iter(about), story);
-        frame.render_widget(Text::from_iter(owners.map(Line::from)), others);
+        frame.render_widget(Text::from_iter(owners.into_iter().map(Line::from)), others);
         if self.known.is_empty() {
             return;
         }
@@ -461,6 +467,7 @@ impl Form for TeamForm {
         } else if self.fields.sends(key) {
             return self.send();
         }
+        self.problem = self.fields.stops_enter(key).map(Into::into);
         self.fields.on_key(key);
         FormStep::Stay
     }

@@ -306,7 +306,7 @@ impl OpenPrForm {
             Step::Repo | Step::Branch => vec![next, close],
             Step::Texts => {
                 let fields = self.fields.hints().into_iter();
-                [send].into_iter().chain(fields).chain([close]).collect()
+                send.into_iter().chain(fields).chain([close]).collect()
             }
         }
     }
@@ -394,7 +394,10 @@ impl Form for OpenPrForm {
             return;
         };
         self.plan = Some(plan.clone());
-        if self.step == Step::Branch && self.refusal().is_none() {
+        let can_send = self.refusal().is_none();
+        if self.step == Step::Texts {
+            self.fields.let_send(can_send);
+        } else if self.step == Step::Branch && can_send {
             self.show_texts(plan);
         }
     }

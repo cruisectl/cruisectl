@@ -5,7 +5,7 @@ use ratatui::Frame;
 use ratatui::layout::Rect;
 
 use super::fields::{EDIT, Fields};
-use super::start::page::{Page, draw_long_trouble, hint};
+use super::start::page::{Page, draw_long_trouble, hint, that_fit};
 use super::{After, Form, FormStep, Opened};
 use crate::domain::{
     Cleanliness, Content, Deed, MergeMethod, MergePlan, MergeState, MergeWay, Pr, PrId, Sha,
@@ -19,7 +19,7 @@ const HOW: &str = "How";
 const TITLE: &str = "Title";
 const TEXT: &str = "Text";
 /// So many reasons leave room for the rest. The question before the merge has all of them.
-const MOST_REASONS: usize = 3;
+pub(super) const MOST_REASONS: usize = 3;
 /// If it can't be merged, there is nothing else to show.
 const MORE_REASONS: usize = 8;
 const NEW_COMMITS: &str = "New commits came since you looked. Close this and look at them first.";
@@ -204,7 +204,8 @@ impl MergeForm {
         .and_send();
     }
 
-    fn about(&self) -> Vec<String> {
+    /// `room` is the most reasons that a list may show.
+    fn about(&self, room: usize) -> Vec<String> {
         let Some(plan) = &self.plan else {
             return Vec::new();
         };
@@ -235,8 +236,8 @@ impl MergeForm {
         } else {
             MOST_REASONS
         };
-        about.extend(listed(&reasons, most));
-        let doubts = doubts(&plan.clean, &self.head);
+        about.extend(listed(&reasons, most.min(room)));
+        let doubts = doubts(&plan.clean, &self.head, room);
         about.extend(doubts);
         if plan.has_queue && !plan.is_stacked {
             about.push(
@@ -273,7 +274,7 @@ impl MergeForm {
 
     fn hints(&self) -> Vec<Hint> {
         let can_send = self.can_send();
-        let send = can_send.then(|| self.fields.send_hint(self.verb()));
+        let send = self.fields.send_hint(self.verb()).filter(|_| can_send);
         let fields = self.fields.hints().into_iter().filter(|_| can_send);
         let close = hint("Esc", "Cancel", KeyCode::Esc);
         send.into_iter().chain(fields).chain([close]).collect()
@@ -331,7 +332,7 @@ fn name_of(method: MergeMethod) -> &'static str {
 }
 
 /// Whether it is clean, with what speaks against that.
-pub(super) fn doubts(clean: &Cleanliness, head: &Sha) -> Vec<String> {
+pub(super) fn doubts(clean: &Cleanliness, head: &Sha, most: usize) -> Vec<String> {
     let (first, all) = match clean {
         Cleanliness::Clean(its) if its == head => return vec!["It is clean.".into()],
         Cleanliness::Clean(_) => return vec!["Nobody knows whether it is clean.".into()],
@@ -347,11 +348,17 @@ pub(super) fn doubts(clean: &Cleanliness, head: &Sha) -> Vec<String> {
     };
     [first.to_string()]
         .into_iter()
-        .chain(listed(&all, MOST_REASONS))
+        .chain(listed(&all, most.min(MOST_REASONS)))
         .collect()
 }
 
 fn listed(all: &[String], most: usize) -> Vec<String> {
+    match (most, all.len()) {
+        (0, 0) => return Vec::new(),
+        (0, 1) => return vec!["- 1 reason. A larger window shows it.".into()],
+        (0, count) => return vec![format!("- {count} reasons. A larger window shows more.")],
+        _ => {}
+    }
     let mut shown: Vec<_> = all
         .iter()
         .map(|text| format!("- {}", clean(text)))
@@ -368,7 +375,7 @@ impl Form for MergeForm {
     fn draw(&self, frame: &mut Frame, area: Rect, view: &View) {
         let page = Page {
             title: &format!("Merge {} {}", self.pr, self.name),
-            about: &self.about(),
+            about: &that_fit(area, MORE_REASONS, |most| self.about(most)),
             problem: self.problem.or_else(|| self.refusal()),
             send: self
                 .fields
@@ -397,6 +404,7 @@ impl Form for MergeForm {
         } else if let Some(text) = self.fields.to_edit().filter(|_| key == EDIT) {
             return FormStep::Edit(text);
         }
+        self.problem = self.fields.stops_enter(key);
         self.fields.on_key(key);
         self.turn();
         FormStep::Stay

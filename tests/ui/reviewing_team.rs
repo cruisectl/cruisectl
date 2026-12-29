@@ -11,15 +11,15 @@ use super::detail_support::*;
 use super::support::*;
 
 /// A draft, and one that isn't.
-const DRAFT: u32 = 88;
-const READY: u32 = 83;
+pub const DRAFT: u32 = 88;
+pub const READY: u32 = 83;
 
 fn head(number: u32) -> Sha {
     pr_in(&mut snapshot(), number).head.clone()
 }
 
 /// Jira has said that the story is there already.
-fn form(number: u32) -> Ui {
+pub fn form(number: u32) -> Ui {
     form_of(snapshot(), number, |trip| ToReview::There {
         key: trip.key,
         status: "In Review".into(),
@@ -27,7 +27,7 @@ fn form(number: u32) -> Ui {
 }
 
 /// The form with what Jira says about a story that could move, and nobody to ask yet.
-fn form_of(data: Snapshot, number: u32, say: impl Fn(ReviewTrip) -> ToReview) -> Ui {
+pub fn form_of(data: Snapshot, number: u32, say: impl Fn(ReviewTrip) -> ToReview) -> Ui {
     let trip = trip(&data, number);
     let mut ui = detail(data, pr(number));
     assert_eq!(ui.keys("p"), []);
@@ -47,7 +47,7 @@ fn empty(ui: &mut Ui) {
 }
 
 /// The engine says who else gets a message.
-fn tell_team(ui: &mut Ui, at: Timestamp, team: ToTeam) {
+pub fn tell_team(ui: &mut Ui, at: Timestamp, team: ToTeam) {
     let (ask, asked) = ui.looks_for(at).expect("a question");
     assert_eq!(asked, Subject::ToTeam(pr_id(DRAFT)));
     let answer = Ok(Box::new(Content::ToTeam(Box::new(team))));
@@ -68,7 +68,7 @@ fn owned_by(names: &[&str]) -> ToTeam {
     }
 }
 
-fn goes(trip: ReviewTrip) -> ToReview {
+pub fn goes(trip: ReviewTrip) -> ToReview {
     ToReview::Goes(Box::new(trip))
 }
 

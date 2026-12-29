@@ -50,7 +50,7 @@ fn first_change() -> Vec<Row> {
 }
 
 /// As the form makes it.
-fn note(body: &str) -> LineRemark {
+pub fn note(body: &str) -> LineRemark {
     let rows = first_change();
     let note = LineRemark::about(PATH, &[&rows[0]], body).expect("a line");
     note.within(&file())
@@ -64,7 +64,7 @@ fn known(id: u128, body: &str) -> LineRemark {
     }
 }
 
-fn draft(lines: Vec<LineRemark>) -> ReviewDraft {
+pub fn draft(lines: Vec<LineRemark>) -> ReviewDraft {
     ReviewDraft {
         given: Vec::new(),
         pr: pr_id(HERS),
@@ -161,7 +161,7 @@ fn shows(ui: &Ui, texts: &[&str]) {
 
 /// The form with notes about an older commit. It has to read the changes to know where
 /// they belong, and GitHub has these.
-fn form_with_old(ui: &mut Ui, key: &str, notes: ReviewDraft, change: impl Fn(&mut Changes)) {
+pub fn form_with_old(ui: &mut Ui, key: &str, notes: ReviewDraft, change: impl Fn(&mut Changes)) {
     let effects = form(ui, key, Some(notes));
     let mut looks = effects.into_iter().filter_map(|effect| match effect {
         Effect::Send(ToEngine::Look { ask, at }) => Some((ask, at)),

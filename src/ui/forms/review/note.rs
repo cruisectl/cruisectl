@@ -166,8 +166,7 @@ impl NoteForm {
         let delete = self.was.is_some().then_some(delete);
         let close = hint("Esc", "Cancel", KeyCode::Esc);
         let fields = self.fields.hints();
-        [save]
-            .into_iter()
+        save.into_iter()
             .chain(delete)
             .chain(fields)
             .chain([close])
@@ -265,6 +264,7 @@ impl Form for NoteForm {
     fn on_look(&mut self, content: &Content) {
         let was_there = self.notes.draft().is_some();
         self.is_old = !self.notes.look(content, &self.head);
+        self.fields.let_send(!self.is_old);
         if !was_there {
             self.show_old();
         }

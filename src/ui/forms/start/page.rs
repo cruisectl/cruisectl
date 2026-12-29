@@ -15,6 +15,13 @@ use crate::ui::text::{fit, width, wrap};
 /// So many rows a text of others can take. What the user fills in needs the room.
 const MOST_ROWS: usize = 4;
 
+/// So many rows the part for the step has at least, whatever is said above it.
+const LEAST_INSIDE: u16 = 4;
+/// So many it has before reasons above it are left out.
+const GOOD_INSIDE: u16 = 6;
+/// The title, a gap, the problem and the keys.
+const AROUND: u16 = 4;
+
 /// So much of the last row the app needs for its key.
 const FOR_KEY: usize = 20;
 
@@ -32,18 +39,46 @@ pub fn hint(keys: &str, what: &'static str, code: KeyCode) -> Hint {
     Hint::new(keys, what, Target::key(code))
 }
 
+/// The rows of these texts on a page.
+fn rows_of(about: &[String], area: Rect) -> Vec<String> {
+    let rows = about.iter();
+    rows.flat_map(|text| cut(text, usize::from(area.width)))
+        .collect()
+}
+
+/// The texts of a page that can be sent, with as many reasons in a list as there is room for.
+/// `about` gets the most that a list may show.
+pub fn that_fit(area: Rect, most: usize, about: impl Fn(usize) -> Vec<String>) -> Vec<String> {
+    let mut all = (0..=most).rev().map(&about);
+    let room = usize::from(area.height.saturating_sub(AROUND + 1 + GOOD_INSIDE));
+    let fits = |about: &Vec<String>| rows_of(about, area).len() <= room;
+    all.find(fits).unwrap_or_else(|| about(0))
+}
+
+/// These rows, or as many as fit, with a sign that some are missing.
+pub fn at_most(mut rows: Vec<String>, most: usize, columns: usize) -> Vec<String> {
+    if rows.len() > most {
+        rows.truncate(most);
+        if let Some(last) = rows.last_mut() {
+            let text = last.trim_end_matches('\u{2026}');
+            *last = fit(&format!("{text}\u{2026}"), columns);
+        }
+    }
+    rows
+}
+
 impl Page<'_> {
-    fn about(&self, columns: u16) -> Vec<String> {
-        let rows = self.about.iter();
-        rows.flat_map(|text| cut(text, usize::from(columns)))
-            .collect()
+    fn about(&self, area: Rect) -> Vec<String> {
+        let used = AROUND + u16::from(self.send.is_some()) + LEAST_INSIDE;
+        let room = usize::from(area.height.saturating_sub(used));
+        at_most(rows_of(self.about, area), room, usize::from(area.width))
     }
 
     /// The title, the texts, a gap, the part for the step itself, the problem, the row that
     /// sends it and the keys.
     fn parts(&self, area: Rect) -> [Rect; 7] {
         let row = Constraint::Length(1);
-        let about_rows = u16::try_from(self.about(area.width).len()).unwrap_or(u16::MAX);
+        let about_rows = u16::try_from(self.about(area).len()).unwrap_or(u16::MAX);
         let rows = [
             row,
             Constraint::Length(about_rows),
@@ -66,7 +101,7 @@ impl Page<'_> {
         view.hits.add(area, Target::Pane(Pane::Dialog));
         let columns = usize::from(area.width);
         let [title, text, _, inside, problem, send, keys] = self.parts(area);
-        let about = self.about(area.width).into_iter();
+        let about = self.about(area).into_iter();
         let about: Vec<Line> = about
             .map(|row| Line::styled(row, view.theme.dim()))
             .collect();
@@ -80,6 +115,9 @@ impl Page<'_> {
                 Line::styled(fit(why, columns), view.theme.warning()),
                 problem,
             );
+        }
+        if view.is_on_its_way {
+            return inside;
         }
         if let Some(row) = self.send {
             row.draw(frame, send, view);
@@ -114,12 +152,5 @@ pub fn draw_long_trouble(frame: &mut Frame, inside: Rect, at: &Subject, view: &V
 
 /// The rows of a text, with a sign at the end if there are more.
 fn cut(text: &str, columns: usize) -> Vec<String> {
-    let mut rows = wrap(text, columns);
-    if rows.len() > MOST_ROWS {
-        rows.truncate(MOST_ROWS);
-        if let Some(last) = rows.last_mut() {
-            *last = fit(&format!("{last}\u{2026}"), columns);
-        }
-    }
-    rows
+    at_most(wrap(text, columns), MOST_ROWS, columns)
 }
