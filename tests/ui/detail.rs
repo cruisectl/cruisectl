@@ -65,7 +65,7 @@ fn help_lies_on_top_of_the_view() {
     let mut ui = detail(snapshot(), story(142));
     let before = ui.text();
     ui.keys("?");
-    assert!(ui.shows("Open My work"));
+    assert!(ui.shows("Half a page down"));
     ui.key(ESC);
 
     assert_eq!(ui.text(), before);
@@ -181,13 +181,9 @@ fn left_and_right_switch_between_pull_requests() {
     ui.keys("6l");
     assert!(ui.shows("#77"));
 
-    // Elsewhere they only say where they work.
-    ui.keys("2");
-    let before = body(&ui);
-    ui.keys("h");
-    assert_eq!(body(&ui), before);
-    let text = "Use this in the Changes, Review or Checks tab.";
-    assert_eq!(ui.bottom().trim(), text);
+    // Elsewhere they go to the tab beside, and the same one is open again later.
+    ui.keys("2h");
+    assert_eq!(open_tab(&ui), "1 Overview");
     ui.keys("4");
     assert!(ui.shows("#77"));
 }

@@ -61,4 +61,4 @@ expression: look(size).ui.text()
                                                                                                                        │
                                                                                                                        │
 
- Esc Back   e Edit   c Comment   o Browser   / Search   Tab Next tab   T Log time   s Start an agent   Ctrl+w v Split   Ctrl+w s Split below   Ctrl+w q Close   Ctrl+w = Equal   Ctrl+w z Full screen   Ctrl+w t New tab   Space Menu   ? Keys
+ Esc Back   e Edit   c Comment   o Browser   m Move   / Search   Tab Next tab   T Log time   s Start an agent   Ctrl+w v Split   Ctrl+w s Split below   Ctrl+w q Close   Ctrl+w = Equal   Ctrl+w z Full screen   Space Menu   ? Keys

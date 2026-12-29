@@ -15,11 +15,11 @@ expression: ui.text()
 ━ Menu for PAY-155 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  Search
 
+ ❯   Open what is chosen                                                  Enter
      Toggle sprint                                                            b
      Rank down                                                                J
      Move to a sprint                                                         M
      Select several items                                                     v
-     Open what is chosen                                                  Enter
      Edit a story or code                                                     e
      Comment on the story                                                     c
 
