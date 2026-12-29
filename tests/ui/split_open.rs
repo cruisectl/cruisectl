@@ -370,6 +370,22 @@ fn a_shell_that_is_starting_is_not_taken_for_the_list() {
     assert!(text.contains("The list of sessions"), "{text}");
 }
 
+/// Who has left it at once may be asked before it has started.
+#[test]
+fn a_shell_that_starts_meanwhile_changes_nothing_about_the_question() {
+    let mut split = list_and(&["alpha"]);
+    split.window("v");
+    let ask = new_shell(&mut split);
+    split.ctrl('q');
+    split.window("v");
+    let session = Ok(id("bravo"));
+    split.ui.app.on_message(ToUi::Started { ask, session });
+    split.tick();
+    split.pick("shell in coral");
+    let text = split.ui.text();
+    assert_eq!(split.titles(), ["alpha", "bravo", "coral"], "{text}");
+}
+
 #[test]
 fn a_new_shell_opens_beside_the_list_too() {
     let mut split = list_and(&["alpha"]);

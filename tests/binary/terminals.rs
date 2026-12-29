@@ -205,8 +205,8 @@ fn two_shells(home: &Home) -> Ui {
     ui.wait_for(&["DEMO", "PAY-155"]);
     ui.command(":shell");
     ui.wait_for(&["TYPING"]);
-    ui.press("echo le''ft\r");
-    ui.wait_for(&["left"]);
+    ui.press("echo fir''st\r");
+    ui.wait_for(&["first"]);
     leave(&mut ui);
     ui.press("\x17v");
     ui.wait_for(&["What opens on the right?", "The list of sessions"]);
@@ -215,8 +215,8 @@ fn two_shells(home: &Home) -> Ui {
     ui.wait_for(&["─ shell in", "─ Sessions"]);
     ui.command(":shell");
     ui.wait_for(&["TYPING"]);
-    ui.press("echo rig''ht\r");
-    ui.wait_for(&["left", "right"]);
+    ui.press("echo sec''ond\r");
+    ui.wait_for(&["first", "second"]);
     leave(&mut ui);
     ui
 }
@@ -234,7 +234,7 @@ fn panes_are_there_again_after_a_restart() {
     let mut ui = home.open_sized(&["--demo"], 160, 45);
     ui.wait_for(&["DEMO", "PAY-155"]);
     ui.command(":agents");
-    ui.wait_for(&["left", "right", "NAVIGATION", "│"]);
+    ui.wait_for(&["first", "second", "NAVIGATION", "│"]);
     ui.quit();
 }
 
