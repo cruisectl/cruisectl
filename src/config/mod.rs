@@ -106,6 +106,8 @@ pub struct RepoConfig {
     pub reviewer: Option<String>,
     pub branch: String,
     pub test: Option<String>,
+    /// Whether agents settle how the criteria of a story get checked before they build it.
+    pub plan_checks: bool,
     pub ask_before_push: bool,
     /// How thoroughly Copilot reviews what agents built by themselves, if it does.
     /// Each review costs money.

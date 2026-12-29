@@ -119,6 +119,7 @@ fn beside() -> Beside {
         words: None,
         are_words_lost: false,
         only_here: false,
+        skips_checks: false,
         known_secrets: Vec::new(),
         earlier: Vec::new(),
         prices: vec![
@@ -470,7 +471,10 @@ fn with_refused_notes() -> SavedWork {
 }
 
 fn is_about_checks(hold: &Hold) -> bool {
-    matches!(hold, Hold::Needs(Need::ChecksOpen(_) | Need::ChecksUnread))
+    matches!(
+        hold,
+        Hold::Needs(Need::ChecksOpen(_) | Need::ChecksUnread | Need::ChecksNotSettled { .. })
+    )
 }
 
 /// The questions about how the criteria will be checked.
@@ -995,7 +999,7 @@ const NO_NOTES: &str = "Could not read some notes about 1 work, such as what its
     cost. What is lost counts as unknown from now on.";
 
 /// All that is beside a work.
-const PARTS: [&str; 15] = [
+const PARTS: [&str; 16] = [
     "me",
     "earlier",
     "account",
@@ -1009,6 +1013,7 @@ const PARTS: [&str; 15] = [
     "kind",
     "words",
     "only_here",
+    "skips_checks",
     "known_secrets",
     "own_task",
 ];
@@ -1034,6 +1039,8 @@ fn lose(beside: &mut Beside, part: &str) {
         }
         // Nobody may break a promise that they can't read.
         "only_here" => beside.only_here = true,
+        // Then the checks are planned.
+        "skips_checks" => beside.skips_checks = none.skips_checks,
         // Then it asks once more.
         "known_secrets" => beside.known_secrets = none.known_secrets,
         _ => panic!("there is no {part}"),
@@ -1049,6 +1056,7 @@ fn a_damaged_part_beside_a_work_takes_no_other_with_it() {
     saved.beside.weakened = Some(weakened());
     saved.beside.earlier = vec!["b2".into()];
     saved.beside.kind = Some("Bug".into());
+    saved.beside.skips_checks = true;
     saved.beside.known_secrets = vec![".env.test".into()];
     saved.beside.words = Some(own_words());
     saved.beside.check = Some(checks()[0].clone());

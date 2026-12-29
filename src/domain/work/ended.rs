@@ -224,6 +224,11 @@ impl Turn<'_> {
 
     fn failed(self, work: Work, record: &StepRecord, need: Need, again: bool) -> Next {
         if !again {
+            let need = if record.step.settles_checks() {
+                without_check(record.step, need)
+            } else {
+                need
+            };
             self.ask(Work { step: None, ..work }, need)
         } else if record.step.looks_first() {
             // It may have arrived all the same, and GitHub may need a moment.

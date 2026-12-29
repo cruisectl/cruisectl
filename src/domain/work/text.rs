@@ -138,6 +138,7 @@ fn question(need: &Need) -> String {
         Need::NotReady(answer) => not_ready(answer),
         Need::NotChecked(why) => not_checked(why),
         Need::ChecksOpen(list) => agree::question(list),
+        Need::ChecksNotSettled { step, why } => agree::not_settled(*step, why),
         Need::ChecksUnread => agree::UNREAD.into(),
         Need::StepFailed { step, why } => failed(*step, &quoted(why)),
         Need::PriceUnknown {
@@ -347,7 +348,7 @@ fn not_ready(answer: &ReadyAnswer) -> String {
     )
 }
 
-const OTHER_REVIEWER: &str =
+pub(super) const OTHER_REVIEWER: &str =
     "You can also name another \"reviewer\" for this repo in your settings.";
 const ASKED_COPILOT: &str = "It's unclear whether Copilot was asked for a review. Look at the \
     pull request. You can go on to look again, have it asked once more, or go on without it.";

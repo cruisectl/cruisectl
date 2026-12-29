@@ -742,7 +742,11 @@ fn not_ready() -> Hold {
 #[test]
 fn a_story_can_be_checked_again_after_a_yes() {
     let not_checked = Hold::Needs(Need::NotChecked("the agent gave no answer".into()));
-    for hold in [not_ready(), not_checked] {
+    let not_settled = Hold::Needs(Need::ChecksNotSettled {
+        step: Step::Agree,
+        why: "it isn't installed".into(),
+    });
+    for hold in [not_ready(), not_checked, not_settled] {
         let mut ui = opened(asking(hold));
         assert!(hints(&ui).contains("x Drop"), "{}", hints(&ui));
         ui.right_click("feat/PAY-155");

@@ -245,6 +245,10 @@ pub fn holds() -> Vec<Hold> {
         },
         Need::NotesRefused(refused_notes().iter().map(RefusedNote::point).collect()),
         Need::WaitedTooLong(Why::Conflicts),
+        Need::ChecksNotSettled {
+            step: Step::Agree,
+            why: "it isn't installed".into(),
+        },
     ];
     let others = [
         Hold::Paused,

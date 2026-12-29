@@ -779,7 +779,7 @@ async fn nobody_reads_the_checks_once_the_user_forbids_agents() {
 
     let is_judge = |step: &Step| *step == Step::Agree;
     assert!(
-        matches!(&hold, Hold::Needs(Need::StepFailed { step, .. }) if is_judge(step)),
+        matches!(&hold, Hold::Needs(Need::ChecksNotSettled { step, .. }) if is_judge(step)),
         "{hold:?}"
     );
     assert_eq!(team.judge_jobs().len(), 0);
@@ -915,4 +915,93 @@ async fn after_a_crash_the_checks_are_read_again() {
         let build = jobs.last().expect("a build");
         assert_eq!(build.data["agreed"][1]["check"]["what"], "The receipt");
     }
+}
+
+fn breaks() -> Turn {
+    Turn::ends(StepEnd::Failed {
+        why: "It isn't installed".into(),
+        again: false,
+    })
+}
+
+async fn until_asked_about(stage: &Stage, id: WorkId, step: Step) {
+    let is_it =
+        |need: &Need| matches!(need, Need::ChecksNotSettled { step: its, .. } if *its == step);
+    let is_there = |state: &WorkState| matches!(&state.saved.work.hold, Some(Hold::Needs(need)) if is_it(need));
+    stage.until(id, "a question about the step", is_there).await;
+}
+
+async fn until_open(stage: &Stage, id: WorkId) {
+    let is_there = |state: &WorkState| {
+        matches!(
+            state.saved.work.hold,
+            Some(Hold::Needs(Need::ChecksOpen(_)))
+        )
+    };
+    stage
+        .until(id, "a question about the checks", is_there)
+        .await;
+}
+
+/// Otherwise nobody could go on whose second agent never works.
+#[tokio::test(start_paused = true)]
+async fn without_the_reader_the_user_decides_about_its_checks() {
+    let (stage, team, id) = office_with([breaks()], [plans(), Turn::builds("+form")]).await;
+    until_asked_about(&stage, id, Step::Agree).await;
+    let unread = |state: fn(Way) -> State| [state(way("The form")), state(way("The list"))];
+    let states = || list(&stage, id).into_iter().map(|(_, state)| state);
+    assert!(states().eq(unread(State::Proposed)));
+
+    stage.wish(id, Wish::Go).await;
+    until_open(&stage, id).await;
+    assert!(states().eq(unread(State::NotRead)));
+    assert_eq!(team.jobs().len(), 1, "nobody builds yet");
+
+    stage.wish(id, Wish::Go).await;
+    until_built(&stage, id).await;
+    assert!(states().eq(unread(State::ByUser)));
+    assert_eq!(team.judge_jobs().len(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_reader_can_try_once_more() {
+    let reads = judges(&[None, None]);
+    let turns = [plans(), Turn::builds("+form")];
+    let (stage, team, id) = office_with([breaks(), reads], turns).await;
+    until_asked_about(&stage, id, Step::Agree).await;
+
+    stage.wish(id, Wish::CheckAgain).await;
+    until_built(&stage, id).await;
+    assert_eq!(team.judge_jobs().len(), 2);
+    assert_eq!(list(&stage, id)[1].1, State::Settled(way("The list")));
+}
+
+#[tokio::test(start_paused = true)]
+async fn without_an_answer_to_an_objection_the_user_decides() {
+    let judge = judges(&[None, Some("Too short.")]);
+    let turns = [plans(), breaks(), Turn::builds("+form")];
+    let (stage, team, id) = office_with([judge], turns).await;
+    until_asked_about(&stage, id, Step::Reply).await;
+
+    stage.wish(id, Wish::Go).await;
+    until_open(&stage, id).await;
+    let open = State::Disputed {
+        way: way("The list"),
+        objection: said("Too short."),
+        reason: None,
+    };
+    assert_eq!(list(&stage, id)[1].1, open);
+    assert_eq!(team.jobs().len(), 2, "nobody builds yet");
+}
+
+/// Whoever answers in words has decided about no check yet.
+#[tokio::test(start_paused = true)]
+async fn only_going_on_leaves_the_checks_to_the_user() {
+    let again = Turn::plans_with(json!([]));
+    let turns = [plans(), again, Turn::builds("+form")];
+    let (stage, _, id) = office_with([breaks()], turns).await;
+    until_asked_about(&stage, id, Step::Agree).await;
+
+    stage.wish(id, Wish::SendBack("Only Visa".into())).await;
+    assert_eq!(list(&stage, id)[0].1, State::Proposed(way("The form")));
 }

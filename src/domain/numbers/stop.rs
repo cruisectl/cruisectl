@@ -60,7 +60,7 @@ impl StopKind {
             Hold::Needs(need) => match need {
                 Need::NotReady(_) => Self::StoryNotReady,
                 Need::NotChecked(_) => Self::StoryNotChecked,
-                Need::ChecksOpen(_) => Self::ChecksNotAgreed,
+                Need::ChecksOpen(_) | Need::ChecksNotSettled { .. } => Self::ChecksNotAgreed,
                 Need::StepFailed { .. } => Self::StepFailed,
                 Need::Stalled(_) => Self::Stalled,
                 Need::UsageLimit

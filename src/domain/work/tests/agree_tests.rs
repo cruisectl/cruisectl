@@ -288,3 +288,52 @@ fn the_question_says_if_an_agent_gave_no_answer() {
          Agent that builds, for it: no answer"
     );
 }
+
+/// The user can't always make this agent work, and the story doesn't depend on it.
+#[test]
+fn a_step_that_settles_nothing_is_a_question_of_its_own() {
+    let fails = |again| StepEnd::Failed {
+        why: "it isn't installed".into(),
+        again,
+    };
+    for work in [judging(), replying()] {
+        let step = work.step.clone().expect("a step").step;
+        for (end, why) in [
+            (fails(false), "it isn't installed"),
+            (StepEnd::GaveUp("No.".into()), "No."),
+            (
+                StepEnd::Limit(LimitKind::Turns),
+                "the agent reached its turn limit",
+            ),
+        ] {
+            let held = send(&work, &ends(&work, end)).work;
+            let why = why.into();
+            assert_eq!(need(&held), &Need::ChecksNotSettled { step, why });
+        }
+
+        let mut work = work;
+        for _ in 1..TRIES {
+            let next = send(&work, &ends(&work, fails(true)));
+            assert_eq!(phase(&next), Phase::Doing(step));
+            work = until(next.work, step);
+        }
+        let held = send(&work, &ends(&work, StepEnd::Stalled)).work;
+        let why = "the agent kept stalling".into();
+        assert_eq!(need(&held), &Need::ChecksNotSettled { step, why });
+    }
+}
+
+#[test]
+fn after_a_step_that_settled_nothing_the_user_goes_on_or_has_it_done_again() {
+    for work in [judging(), replying()] {
+        let step = work.step.clone().expect("a step").step;
+        let held = send(&work, &ends(&work, StepEnd::GaveUp("No.".into()))).work;
+
+        let next = wish(&held, Wish::CheckAgain);
+        assert_eq!(phase(&next), Phase::Doing(step));
+        let next = wish(&held, Wish::Go);
+        assert_eq!(phase(&next), Phase::Doing(Step::Build));
+    }
+    let other = asked(ChecksLeft::Unread);
+    assert_eq!(wish(&other, Wish::CheckAgain).work, other);
+}
