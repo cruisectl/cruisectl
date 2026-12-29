@@ -14710,7 +14710,17 @@
                           "point": {
                             "Finding": "f1"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": {
+                            "by": "opencode",
+                            "checked": [
+                              "Paid in yen"
+                            ],
+                            "output": "0 yen",
+                            "steps": [
+                              "Open /pay"
+                            ]
+                          }
                         },
                         {
                           "answers": {
@@ -14749,7 +14759,8 @@
                           "point": {
                             "Finding": "f2"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": null
                         },
                         {
                           "answers": {
@@ -14789,7 +14800,8 @@
                           "point": {
                             "Finding": "f3"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": null
                         },
                         {
                           "answers": {
@@ -14829,7 +14841,8 @@
                           "point": {
                             "Finding": "f4"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": null
                         },
                         {
                           "answers": {
@@ -14871,7 +14884,8 @@
                           "point": {
                             "Finding": "f5"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": null
                         },
                         {
                           "answers": {
@@ -14910,7 +14924,8 @@
                           "point": {
                             "Finding": "f6"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": null
                         },
                         {
                           "answers": {
@@ -14959,7 +14974,8 @@
                           "point": {
                             "Remark": "IC_1"
                           },
-                          "reason": null
+                          "reason": null,
+                          "trial": null
                         }
                       ]
                     }
@@ -15045,7 +15061,17 @@
                           "point": {
                             "Finding": "f1"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": {
+                            "by": "opencode",
+                            "checked": [
+                              "Paid in yen"
+                            ],
+                            "output": "0 yen",
+                            "steps": [
+                              "Open /pay"
+                            ]
+                          }
                         },
                         {
                           "answers": {
@@ -15084,7 +15110,8 @@
                           "point": {
                             "Finding": "f2"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": null
                         },
                         {
                           "answers": {
@@ -15124,7 +15151,8 @@
                           "point": {
                             "Finding": "f3"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": null
                         },
                         {
                           "answers": {
@@ -15164,7 +15192,8 @@
                           "point": {
                             "Finding": "f4"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": null
                         },
                         {
                           "answers": {
@@ -15206,7 +15235,8 @@
                           "point": {
                             "Finding": "f5"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": null
                         },
                         {
                           "answers": {
@@ -15245,7 +15275,8 @@
                           "point": {
                             "Finding": "f6"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": null
                         },
                         {
                           "answers": {
@@ -15294,7 +15325,8 @@
                           "point": {
                             "Remark": "IC_1"
                           },
-                          "reason": null
+                          "reason": null,
+                          "trial": null
                         }
                       ]
                     }
@@ -15380,7 +15412,17 @@
                           "point": {
                             "Finding": "f1"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": {
+                            "by": "opencode",
+                            "checked": [
+                              "Paid in yen"
+                            ],
+                            "output": "0 yen",
+                            "steps": [
+                              "Open /pay"
+                            ]
+                          }
                         },
                         {
                           "answers": {
@@ -15419,7 +15461,8 @@
                           "point": {
                             "Finding": "f2"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": null
                         },
                         {
                           "answers": {
@@ -15459,7 +15502,8 @@
                           "point": {
                             "Finding": "f3"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": null
                         },
                         {
                           "answers": {
@@ -15499,7 +15543,8 @@
                           "point": {
                             "Finding": "f4"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": null
                         },
                         {
                           "answers": {
@@ -15541,7 +15586,8 @@
                           "point": {
                             "Finding": "f5"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": null
                         },
                         {
                           "answers": {
@@ -15580,7 +15626,8 @@
                           "point": {
                             "Finding": "f6"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": null
                         },
                         {
                           "answers": {
@@ -15629,7 +15676,8 @@
                           "point": {
                             "Remark": "IC_1"
                           },
-                          "reason": null
+                          "reason": null,
+                          "trial": null
                         }
                       ]
                     }
@@ -15715,7 +15763,17 @@
                           "point": {
                             "Finding": "f1"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": {
+                            "by": "opencode",
+                            "checked": [
+                              "Paid in yen"
+                            ],
+                            "output": "0 yen",
+                            "steps": [
+                              "Open /pay"
+                            ]
+                          }
                         },
                         {
                           "answers": {
@@ -15754,7 +15812,8 @@
                           "point": {
                             "Finding": "f2"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": null
                         },
                         {
                           "answers": {
@@ -15794,7 +15853,8 @@
                           "point": {
                             "Finding": "f3"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": null
                         },
                         {
                           "answers": {
@@ -15834,7 +15894,8 @@
                           "point": {
                             "Finding": "f4"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": null
                         },
                         {
                           "answers": {
@@ -15876,7 +15937,8 @@
                           "point": {
                             "Finding": "f5"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": null
                         },
                         {
                           "answers": {
@@ -15915,7 +15977,8 @@
                           "point": {
                             "Finding": "f6"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": null
                         },
                         {
                           "answers": {
@@ -15964,7 +16027,8 @@
                           "point": {
                             "Remark": "IC_1"
                           },
-                          "reason": null
+                          "reason": null,
+                          "trial": null
                         }
                       ]
                     }
@@ -16050,7 +16114,17 @@
                           "point": {
                             "Finding": "f1"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": {
+                            "by": "opencode",
+                            "checked": [
+                              "Paid in yen"
+                            ],
+                            "output": "0 yen",
+                            "steps": [
+                              "Open /pay"
+                            ]
+                          }
                         },
                         {
                           "answers": {
@@ -16089,7 +16163,8 @@
                           "point": {
                             "Finding": "f2"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": null
                         },
                         {
                           "answers": {
@@ -16129,7 +16204,8 @@
                           "point": {
                             "Finding": "f3"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": null
                         },
                         {
                           "answers": {
@@ -16169,7 +16245,8 @@
                           "point": {
                             "Finding": "f4"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": null
                         },
                         {
                           "answers": {
@@ -16211,7 +16288,8 @@
                           "point": {
                             "Finding": "f5"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": null
                         },
                         {
                           "answers": {
@@ -16250,7 +16328,8 @@
                           "point": {
                             "Finding": "f6"
                           },
-                          "reason": "Nobody pays in yen"
+                          "reason": "Nobody pays in yen",
+                          "trial": null
                         },
                         {
                           "answers": {
@@ -16299,7 +16378,8 @@
                           "point": {
                             "Remark": "IC_1"
                           },
-                          "reason": null
+                          "reason": null,
+                          "trial": null
                         }
                       ]
                     }
