@@ -8,7 +8,6 @@ use super::{App, Effect, Engine, Leaving};
 use crate::domain::{BoardKind, Doubt, ItemRef, Snapshot, Unsaved};
 use crate::ui::command::{self, Cmd, ScreenId};
 use crate::ui::hits::Target;
-use crate::ui::key::display;
 use crate::ui::layout::Direction;
 use crate::ui::screens::detail::Detail;
 use crate::ui::screens::help::Help;
