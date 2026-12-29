@@ -237,7 +237,13 @@ fn new_hints_show_at_once() {
 
 #[test]
 fn the_hints_stand_above_the_files() {
-    let ui = with_hints(|_| {});
+    let known = knows(&hints());
+    let mut ui = tab_with(snapshot(), story(142), "4", move |content| {
+        known(content);
+        // A settled comment has the sign that a hint must never have.
+        threads(Vec::clear)(content);
+    });
+    ui.size = (120, 120);
 
     for text in [
         "Hints from Claude Code  2h ago, only you see this",
@@ -261,9 +267,7 @@ fn the_hints_stand_above_the_files() {
     }
     let place = |text| ui.place_of(text).1;
     assert!(place("Hints from") < place("3 files"), "{}", ui.text());
-    let above = ui.lines().into_iter().take(place("3 files").into());
-    let checked: Vec<_> = above.filter(|line| line.contains('✓')).collect();
-    assert!(checked.is_empty(), "nothing was checked\n{}", ui.text());
+    assert!(!ui.shows("✓"), "nothing was checked\n{}", ui.text());
 }
 
 #[test]

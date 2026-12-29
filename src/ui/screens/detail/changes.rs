@@ -11,7 +11,7 @@ use super::diff::{self, Below};
 use super::doc::{About, Doc, GAP, removed};
 use super::hints::{self, Hints, Missing};
 use super::said::{self, ByFile, Said};
-use super::shorten::{Long, fit_path};
+use super::shorten::{LEAST, Long, fit_path};
 use super::since::{Lost, Shown};
 use super::split;
 use super::words::{age, count};
@@ -251,8 +251,8 @@ fn draw_files(doc: &mut Doc, (changes, shown): (&Changes, &Shown), beside: &Besi
         doc.note("Nothing in its files is new.");
         return;
     }
+    let is_all_cut = matches!(shown, Shown::Only { all, .. } if all.is_cut);
     if beside.is_new && changes.is_cut {
-        let is_all_cut = matches!(shown, Shown::Only { all, .. } if all.is_cut);
         doc.prose_note(if is_all_cut {
             NOT_ALL_ANYWHERE
         } else {
@@ -294,6 +294,7 @@ fn draw_files(doc: &mut Doc, (changes, shown): (&Changes, &Shown), beside: &Besi
         doc.prose_note(&format!("{comments} {what}"));
     }
     let many = files.len();
+    let is_all = !changes.is_cut && !is_all_cut;
     for (at, (index, file)) in files.into_iter().enumerate() {
         doc.gap();
         doc.part(part(file));
@@ -303,7 +304,12 @@ fn draw_files(doc: &mut Doc, (changes, shown): (&Changes, &Shown), beside: &Besi
         let said = said.unwrap_or_default();
         let is_folded = is_folded(file, beside.folds);
         let hidden = is_folded.then(|| Inside::of(file, &said, beside));
-        let number = (many > 1).then(|| format!("file {} of {many}, ", at + 1));
+        let number = match (at + 1, is_all) {
+            // An only file needs no number.
+            (_, true) if many == 1 => None,
+            (number, true) => Some(format!("file {number} of {many}, ")),
+            (number, false) => Some(format!("file {number} of more than {many}, ")),
+        };
         draw_name(doc, file, number, hidden.as_ref());
         doc.about(About::File(index));
         draw_odd(doc, index, file);
@@ -388,13 +394,14 @@ fn draw_name(doc: &mut Doc, file: &FileChange, number: Option<String>, hidden: O
         ChangeKind::Modified | ChangeKind::Other => "",
     };
     let word = (!word.is_empty()).then(|| doc.dim(word));
-    let mut after: Vec<_> = word.into_iter().collect();
+    let mut quiet: Vec<_> = word.into_iter().collect();
+    let mut warnings = Vec::new();
     if let Some(inside) = hidden {
         let why = file.skipped().map(|why| match why {
             Skipped::Generated => "generated",
             Skipped::Large => "large",
         });
-        after.extend(why.map(|why| doc.dim(format!("{GAP}{why}"))));
+        quiet.extend(why.map(|why| doc.dim(format!("{GAP}{why}"))));
         let counts = [
             (inside.comments, "open comment", "open comments"),
             (inside.notes, "note", "notes"),
@@ -402,12 +409,15 @@ fn draw_name(doc: &mut Doc, file: &FileChange, number: Option<String>, hidden: O
         ];
         let counts = counts.into_iter().filter(|(many, ..)| *many > 0);
         let counts = counts.map(|(many, one, more)| format!("{GAP}{}", count(many, one, more)));
-        after.extend(counts.map(|text| Span::styled(text, doc.theme.warning())));
+        warnings.extend(counts.map(|text| Span::styled(text, doc.theme.warning())));
         let missing = inside.missing.map(Missing::short);
-        after.extend(missing.map(|text| doc.dim(format!("{GAP}{text}"))));
+        warnings.extend(missing.map(|text| doc.dim(format!("{GAP}{text}"))));
     }
     let columns = |spans: &[Span]| spans.iter().map(Span::width).sum::<usize>();
     let sizes = sizes(doc, file.added.into(), file.removed.into());
+    // A number that is cut would be another one, so everything else gives way before the sizes.
+    let fixed = mark.width() + width(&path).min(LEAST) + GAP.len() + columns(&sizes);
+    let mut after = fit_words(doc, quiet, warnings, doc.width.saturating_sub(fixed));
     let used = mark.width() + width(&path) + columns(&after) + columns(&sizes);
     let free = doc.width.saturating_sub(used);
     // It says less than the name, which would be cut.
@@ -418,6 +428,29 @@ fn draw_name(doc: &mut Doc, file: &FileChange, number: Option<String>, hidden: O
     after.extend(sizes);
     let path = Span::styled(path, doc.theme.title());
     doc.line_with(vec![mark], Long::path(path), after);
+}
+
+/// As many of them as fit, and a sign if some are missing. The quiet ones give way first.
+fn fit_words(
+    doc: &Doc,
+    mut quiet: Vec<Span<'static>>,
+    mut warnings: Vec<Span<'static>>,
+    limit: usize,
+) -> Vec<Span<'static>> {
+    let more = format!("{GAP}…");
+    let mut is_short = false;
+    loop {
+        let words: usize = quiet.iter().chain(&warnings).map(Span::width).sum();
+        let sign = if is_short { width(&more) } else { 0 };
+        if words + sign <= limit {
+            let more = is_short.then(|| doc.dim(more));
+            return quiet.into_iter().chain(warnings).chain(more).collect();
+        }
+        if quiet.pop().or_else(|| warnings.pop()).is_none() {
+            return Vec::new();
+        }
+        is_short = true;
+    }
 }
 
 /// What of the file isn't shown as it is, below its name. Never in the same row: whoever wants

@@ -4,6 +4,7 @@
 use cruisectl::domain::*;
 
 use super::detail_support::*;
+use super::hints::{hints, knows, line, place};
 use super::said_in_code::{INSIDE, asked, below, with_threads};
 use super::support::*;
 
@@ -87,6 +88,78 @@ fn in_a_narrow_row_the_number_gives_way_first() {
     assert!(row.ends_with("   +8 -1"), "{row}");
 }
 
+/// A size that is cut inside its number says another one.
+#[test]
+fn whatever_a_folded_file_tells_its_size_stays_whole() {
+    let path = "web/a/long/way/down/yarn.lock";
+    let row = Row {
+        kind: RowKind::Same,
+        old: Some(39),
+        new: Some(39),
+        text: "nothing".into(),
+        named: None,
+    };
+    let note = LineRemark::about(path, &[&row], "Why?").expect("a note");
+    let s = with(|s| {
+        let pr = pr_in(s, 88).clone();
+        s.reviews = vec![ReviewDraft {
+            given: Vec::new(),
+            pr: pr.id,
+            head: pr.head,
+            verdict: None,
+            body: String::new(),
+            lines: vec![note],
+            lost: Vec::new(),
+            at: now(),
+        }];
+    });
+    let mut known = hints();
+    known.said.places = vec![place(line(path, Side::New, 45), "Look here.")];
+    let known = knows(&known);
+    let mut comment = asked();
+    comment.place.as_mut().expect("a place").path = path.into();
+    let mut ui = tab_with(s, story(142), "4", move |content| {
+        files(|files| {
+            files[0].path = path.into();
+            files[0].kind = ChangeKind::Renamed;
+            (files[0].added, files[0].removed) = (1401, 220);
+        })(content);
+        threads(|all| *all = vec![comment.clone()])(content);
+        known(content);
+    });
+
+    let all = "   renamed   generated   1 open comment   1 note   1 AI hint   ";
+    ui.size.0 = 120;
+    let row = heading(&ui, "yarn.lock");
+    assert!(row.contains(all) && row.ends_with("+1401 -220"), "{row}");
+
+    // What warns stays longest, and a sign says that there is more.
+    ui.size.0 = 80;
+    let row = heading(&ui, "yarn.lock");
+    let end = "yarn.lock   1 open comment   1 note   1 AI hint   …   +1401 -220";
+    assert!(row.ends_with(end), "{row}");
+}
+
+/// Whoever is at the last one would think that they have seen everything.
+#[test]
+fn no_file_is_the_last_one_if_github_did_not_list_all() {
+    let cut = |content: &mut Content| {
+        if let Content::Changes(changes) = content {
+            changes.is_cut = true;
+        }
+    };
+    let ui = tab_with(snapshot(), story(142), "4", cut);
+    let row = heading(&ui, "config/shared.toml");
+    assert!(row.ends_with("   file 3 of more than 3, +2 -1"), "{row}");
+
+    let ui = tab_with(snapshot(), story(142), "4", move |content| {
+        cut(content);
+        files(|files| files.truncate(1))(content);
+    });
+    let row = heading(&ui, FIRST);
+    assert!(row.ends_with("   file 1 of more than 1, +8 -1"), "{row}");
+}
+
 #[test]
 fn a_part_begins_with_where_it_is() {
     let ui = tab(snapshot(), story(142), "4");
@@ -106,6 +179,44 @@ fn a_part_from_the_first_line_has_nothing_left_out_above() {
     let below = self::below(&ui, "▾ src/webhook/retry.rs");
     assert_eq!(below[0], "         …", "{}", ui.text());
     assert_eq!(below[1], "         8 + let paid = true;", "{}", ui.text());
+}
+
+#[test]
+fn what_is_left_out_stands_in_the_column_of_long_numbers_too() {
+    let ui = part_with("@@ -123456,0 +1234567 @@ fn pay()", 1_234_567);
+    let below = below(&ui, "▾ src/webhook/retry.rs");
+    assert_eq!(below[0], "               …   fn pay()", "{}", ui.text());
+    assert_eq!(
+        below[1],
+        "         1234567 + let paid = true;",
+        "{}",
+        ui.text()
+    );
+}
+
+#[test]
+fn a_removed_file_has_nothing_left_out_above_its_first_line() {
+    let ui = first_file(|file| {
+        let row = Row {
+            kind: RowKind::Removed,
+            old: Some(1),
+            new: None,
+            text: "let paid = true;".into(),
+            named: None,
+        };
+        file.kind = ChangeKind::Removed;
+        file.body = ChangeBody::Rows(vec![Hunk {
+            header: "@@ -1 +0,0 @@".into(),
+            named: None,
+            lines: vec![row],
+        }]);
+    });
+    let below = below(&ui, "▾ src/webhook/retry.rs");
+    assert!(
+        below[0].ends_with("1      - let paid = true;"),
+        "{}",
+        ui.text()
+    );
 }
 
 /// It could say anything, so it isn't left out.
@@ -129,4 +240,15 @@ fn the_state_of_a_settled_comment_stays_at_the_right_end() {
     assert!(row.starts_with(start), "{row}");
     assert!(row.ends_with("…   resolved"), "{row}");
     assert_eq!(row.chars().count(), 79, "{row}");
+}
+
+#[test]
+fn a_comment_that_is_answered_but_not_resolved_says_so() {
+    let mut settled = asked();
+    settled.remarks[0].open = false;
+    let ui = with_threads(vec![settled]);
+
+    let row = &below(&ui, INSIDE)[0];
+    assert!(row.starts_with("     ✓ │ Lena, 2h: "), "{row}");
+    assert!(row.ends_with("   answered"), "{row}");
 }

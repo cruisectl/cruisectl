@@ -397,6 +397,25 @@ fn a_file_from_elsewhere_is_only_counted() {
     assert!(ui.shows("1 file   +1 -1"), "{}", ui.text());
 }
 
+/// A merge brought the first one, which doesn't count.
+#[test]
+fn the_new_files_are_numbered_by_themselves() {
+    let Since::Added(mut new) = added() else {
+        panic!("no changes");
+    };
+    let mut second = new.files[1].clone();
+    second.path = "tests/webhook_retry.rs".into();
+    new.files.push(second);
+    let ui = only_new(&Ok(Since::Added(new.clone())));
+    assert!(ui.shows("file 1 of 2, +1 -1"), "{}", ui.text());
+    assert!(ui.shows("file 2 of 2, +1 -1"), "{}", ui.text());
+
+    // GitHub didn't list all that is new.
+    new.is_cut = true;
+    let ui = only_new(&Ok(Since::Added(new)));
+    assert!(ui.shows("file 2 of more than 2, +1 -1"), "{}", ui.text());
+}
+
 /// Then nobody knows which files the pull request changes.
 #[test]
 fn a_file_stays_if_the_list_of_all_files_is_cut() {
@@ -412,6 +431,7 @@ fn a_file_stays_if_the_list_of_all_files_is_cut() {
     ui.keys("d");
     read_with(&mut ui, &Ok(added()), cut);
     assert!(ui.shows("src/from_main.rs"), "{}", ui.text());
+    assert!(ui.shows("file 2 of more than 2"), "{}", ui.text());
 }
 
 /// Its number is that of the version before the whole pull request.
