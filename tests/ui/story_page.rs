@@ -252,6 +252,16 @@ fn only_the_pane_with_the_focus_shows_the_next_step() {
     let is_there = split.ui.shows("! Check what claude did");
     assert!(is_there, "{}", split.ui.text());
     assert!(!split.ui.shows(step), "{}", split.ui.text());
+
+    // Beside another story, that step isn't for this one.
+    split.window("h");
+    split.window("v");
+    split.keys("/PAY-151");
+    split.key(ENTER);
+    split.keys("gs1");
+    split.window("l");
+    assert!(split.ui.shows("Works on it"), "{}", split.ui.text());
+    assert_eq!(split.ui.places_of(step).len(), 1, "{}", split.ui.text());
 }
 
 #[test]

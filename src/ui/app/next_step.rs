@@ -1,7 +1,7 @@
 //! What the user most likely does next with what is chosen, in the order of the signs on
 //! the board: what waits for the user comes before what they could begin.
 
-use super::{App, Engine};
+use super::App;
 use crate::domain::work::{Hold, Need, Phase, WorkView};
 use crate::domain::{
     CheckState, Cleanliness, How, ItemRef, Limit, Pr, PrId, Readiness, Review, RunIndex, RunState,
@@ -119,9 +119,7 @@ impl App {
 
     /// The next step, and where to look before what can't be taken back.
     fn page_steps(&self) -> Vec<PageStep> {
-        let next = self
-            .next_step()
-            .filter(|_| self.engine == Engine::Connected);
+        let next = self.next_step();
         let changes = Suggestion {
             cmd: Cmd::Tab(4),
             what: "See the changes",
