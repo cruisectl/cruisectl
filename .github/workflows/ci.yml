@@ -358,24 +358,6 @@ jobs:
         with:
           name: coverage-lines
           path: target/coverage-lines
-      - name: Log in
-        id: login
-        continue-on-error: true
-        timeout-minutes: 3
-        uses: SonarSource/sonarqube-auth-action@b372e2c2930aadfcc4f4399446da1e12772709ad # v1.2.0
-        with:
-          export-env: false
-      - name: Scan
-        if: steps.login.outcome == 'success'
-        continue-on-error: true
-        timeout-minutes: 10
-        uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
-        env:
-          SONAR_TOKEN: ${{ steps.login.outputs.sonar-token }}
-        with:
-          args: >
-            -Dsonar.organization=${{ steps.login.outputs.organization }}
-            -Dsonar.projectKey=${{ steps.login.outputs.project-key }}
 
   quality-gate:
     name: Quality gate
