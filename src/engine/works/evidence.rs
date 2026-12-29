@@ -4,6 +4,7 @@
 //! with the work. Code of the repo ran where they were made. So a file is kept only if it is
 //! what its name says, and only the parts of it that make up the picture.
 
+mod png;
 #[cfg(test)]
 pub(super) mod tests;
 
@@ -16,6 +17,7 @@ use rustix::fs::{CWD, FileType, Mode, OFlags, fstat, openat};
 use serde_json::Value;
 use uuid::Uuid;
 
+use self::png::plain;
 use crate::domain::work::WorkId;
 use crate::engine::create::on_disk;
 use crate::files;
@@ -23,28 +25,20 @@ use crate::paths::create_private_dir;
 
 /// In the data folder.
 const TRIALS: &str = "trials";
-/// Of one trial.
+/// Of one trial. More are not even looked at, or a long answer could keep the disk busy.
 const MOST: usize = 20;
 /// In bytes, of each.
 const LARGEST: usize = 5 * 1024 * 1024;
-/// In pixels, of a side and of all. A small file can be a picture that fills the memory of
-/// whatever shows it.
-const LONGEST_SIDE: u32 = 32_767;
-const MOST_PIXELS: u64 = 50_000_000;
-
-const SIGN: &[u8] = b"\x89PNG\r\n\x1a\n";
-/// The parts of a picture that show something. Texts and dates in it are left out.
-const PARTS: [&[u8]; 7] = [
-    b"IHDR", b"PLTE", b"tRNS", b"gAMA", b"sRGB", b"IDAT", b"IEND",
-];
-
 /// Where they are kept.
+#[derive(Clone)]
 pub struct Pictures {
     root: PathBuf,
 }
 
 /// What became of the pictures of one trial.
-#[derive(Debug, Default, PartialEq, Eq)]
+///
+/// It has no `Debug`, because the names are words of the agent.
+#[derive(Default)]
 pub(super) struct Kept {
     /// By the names that the agent gave them.
     names: HashMap<String, String>,
@@ -117,31 +111,62 @@ impl Pictures {
         let kept = on_disk(move || {
             create_private_dir(&root)?;
             create_private_dir(&folder)?;
-            Ok::<_, io::Error>(keep_all(&from, &folder, step, names))
+            Ok::<_, io::Error>(keep_all(&from, folder, step, names))
         });
         let kept = kept
             .await
             .and_then(|kept| kept.map_err(|error| error.to_string()));
-        kept.unwrap_or_else(|why| {
-            tracing::warn!("the pictures of a trial could not be kept: {why}");
-            Kept::default()
-        })
+        match kept {
+            Ok(kept) => kept.taken(),
+            Err(why) => {
+                tracing::warn!("the pictures of a trial could not be kept: {why}");
+                Kept::default()
+            }
+        }
     }
 
     /// For an answer that doesn't count.
     pub(super) async fn discard(&self, work: WorkId, kept: Kept) {
         let folder = self.folder_of(work);
-        let dropped = on_disk(move || {
-            let mut all = kept.names.values();
-            all.try_for_each(|name| files::remove_if_there(&folder.join(name)))
-        });
-        warn(dropped.await);
+        warn(on_disk(move || kept.delete(&folder)).await);
     }
 
-    /// Before the work itself goes. Later, nobody would know whose they are.
-    pub(super) async fn forget(&self, work: WorkId) {
+    /// Before the work itself goes. If it fails, the work has to stay: later, nobody would know
+    /// whose they are.
+    pub(super) async fn forget(&self, work: WorkId) -> Result<(), String> {
         let folder = self.folder_of(work);
-        warn(on_disk(move || files::remove_folder_if_there(&folder)).await);
+        let gone = on_disk(move || files::remove_folder_if_there(&folder)).await?;
+        gone.map_err(|error| error.to_string())
+    }
+
+    /// To find out whether a file is one of them. It blocks.
+    pub fn of(&self, work: WorkId) -> io::Result<KnownPictures> {
+        let entries = match fs::read_dir(self.folder_of(work)) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                return Ok(KnownPictures::default());
+            }
+            entries => entries?,
+        };
+        let sized = |entry: io::Result<fs::DirEntry>| {
+            let entry = entry?;
+            Ok((entry.metadata()?.len(), entry.path()))
+        };
+        let all = entries.map(sized).collect::<io::Result<_>>()?;
+        Ok(KnownPictures(all))
+    }
+}
+
+/// The pictures of one work, by their size in bytes.
+#[derive(Clone, Default)]
+pub struct KnownPictures(Vec<(u64, PathBuf)>);
+
+impl KnownPictures {
+    /// Whether this is what one of them has, byte for byte. One that can't be read any more
+    /// counts as the same.
+    pub fn have(&self, file: &[u8]) -> bool {
+        let of_size = self.0.iter().filter(|(size, _)| *size == file.len() as u64);
+        let mut of_size = of_size.map(|(_, path)| path);
+        of_size.any(|path| fs::read(path).map_or(true, |picture| picture == file))
     }
 }
 
@@ -153,6 +178,11 @@ fn warn(deleted: Result<io::Result<()>, String>) {
 }
 
 impl Kept {
+    fn delete(&self, folder: &Path) -> io::Result<()> {
+        let mut all = self.names.values();
+        all.try_for_each(|name| files::remove_if_there(&folder.join(name)))
+    }
+
     /// The answer with the names that they have now, and how many are missing.
     pub fn put_into(&self, mut answer: Value) -> (Value, usize) {
         let mut missing = 0;
@@ -184,12 +214,28 @@ fn named(answer: &Value) -> Vec<String> {
     names
 }
 
-fn keep_all(from: &Path, folder: &Path, step: Uuid, names: Vec<String>) -> Kept {
+/// Those that nobody has taken yet. They are deleted if nobody does, such as after a disk was
+/// so slow that the answer went on without them.
+struct Untaken {
+    folder: PathBuf,
+    kept: Kept,
+}
+
+impl Untaken {
+    fn taken(mut self) -> Kept {
+        std::mem::take(&mut self.kept)
+    }
+}
+
+impl Drop for Untaken {
+    fn drop(&mut self) {
+        warn(Ok(self.kept.delete(&self.folder)));
+    }
+}
+
+fn keep_all(from: &Path, folder: PathBuf, step: Uuid, names: Vec<String>) -> Untaken {
     let mut kept = HashMap::new();
-    for name in names {
-        if kept.len() == MOST {
-            break;
-        }
+    for name in names.into_iter().take(MOST) {
         let Some(picture) = read(from, &name).as_deref().and_then(plain) else {
             continue;
         };
@@ -201,7 +247,10 @@ fn keep_all(from: &Path, folder: &Path, step: Uuid, names: Vec<String>) -> Kept 
             Err(error) => tracing::warn!("a picture of a trial could not be kept: {error}"),
         }
     }
-    Kept { names: kept }
+    Untaken {
+        folder,
+        kept: Kept { names: kept },
+    }
 }
 
 /// Only a file that lies directly in this folder. Neither may be a link: the app or the agent
@@ -222,47 +271,4 @@ fn read(folder: &Path, name: &str) -> Option<Vec<u8>> {
     let mut file = io::Read::take(fs::File::from(file), most + 1);
     io::Read::read_to_end(&mut file, &mut picture).ok()?;
     (picture.len() <= LARGEST).then_some(picture)
-}
-
-/// The same picture without anything else that its file has. `None` if it is no PNG.
-fn plain(file: &[u8]) -> Option<Vec<u8>> {
-    let mut rest = file.strip_prefix(SIGN)?;
-    let mut plain = SIGN.to_vec();
-    let mut has_pixels = false;
-    loop {
-        let (length, more) = rest.split_first_chunk::<4>()?;
-        let length = usize::try_from(u32::from_be_bytes(*length)).ok()?;
-        let (kind, _) = more.split_first_chunk::<4>()?;
-        // Each part ends with a sum of four bytes.
-        let (part, next) = rest.split_at_checked(length.checked_add(12)?)?;
-        let is_first = plain.len() == SIGN.len();
-        if is_first != (kind == b"IHDR") || is_first && !has_good_size(&part[8..]) {
-            return None;
-        }
-        if PARTS.contains(&kind.as_slice()) {
-            plain.extend_from_slice(part);
-        } else if kind[0].is_ascii_uppercase() {
-            // Whoever doesn't know such a part can't show the picture.
-            return None;
-        }
-        has_pixels |= kind == b"IDAT" && length > 0;
-        if kind == b"IEND" {
-            return has_pixels.then_some(plain);
-        }
-        rest = next;
-    }
-}
-
-fn has_good_size(header: &[u8]) -> bool {
-    let sides = header.split_first_chunk::<4>().and_then(|(width, rest)| {
-        let (height, _) = rest.split_first_chunk::<4>()?;
-        Some([*width, *height].map(u32::from_be_bytes))
-    });
-    // 13 bytes, and the sum.
-    header.len() == 17
-        && sides.is_some_and(|sides| {
-            let [width, height] = sides.map(u64::from);
-            sides.iter().all(|side| (1..=LONGEST_SIDE).contains(side))
-                && width * height <= MOST_PIXELS
-        })
 }
