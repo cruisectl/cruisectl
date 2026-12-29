@@ -24,6 +24,7 @@ const _: fn(WorkRequest, UserWish) = |request, wish| {
         UserWish::Pause
         | UserWish::Go
         | UserWish::CheckAgain
+        | UserWish::SetCheck { .. }
         | UserWish::GoAs(_)
         | UserWish::Forget { .. }
         | UserWish::TakeOver
@@ -460,6 +461,10 @@ pub fn work_requests() -> Vec<WorkRequest> {
         UserWish::DecideLoss {
             file: lost_file(),
             agreed: None,
+        },
+        UserWish::SetCheck {
+            criterion: CriterionId::of("Visa works"),
+            way: Way::test("Visa pays", Some("tests/pay.rs")).expect("a check"),
         },
     ];
     let wishes = wishes.map(|what| WorkRequest::Tell {

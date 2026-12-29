@@ -16,6 +16,8 @@ use std::fmt;
 
 use serde_json::{Value, json};
 
+use super::Works;
+use super::drive::{Mail, NOTHING_CHANGED, Said as Told, trouble};
 use super::outside::{Book, Failure, NoJob, Reading};
 use super::plan::{self, Checks};
 use super::words::{Briefing, Words, no_answer, unread};
@@ -39,6 +41,11 @@ const FEWEST: usize = 2;
 pub(super) const TRIES: u8 = 2;
 
 const UNREAD: &str = "cruisectl can't read which checks were planned before the build.";
+
+const NOT_CHANGED: &str = "This version can't read how the criteria will be checked, so nothing \
+    was changed. Update cruisectl first.";
+const NO_CRITERION: &str = "The story doesn't have this criterion any more, so nothing was \
+    changed. Look at the story again.";
 
 const CRITERIA: &str = "- `criteria`: the criteria of the story that need a check, each with its \
     `number`. If one has a `check_before`, the user has read that check, maybe with the `objection` \
@@ -323,6 +330,60 @@ pub(super) async fn answered(
     };
     let kept = Kept::of(&book.notes(NoteKind::Proof, before.id).await?);
     Ok(kept.known().map(|list| note(&list.with(&answers))))
+}
+
+/// The list with the check that the user wants, whatever is in it by now. `None` if the mail
+/// says nothing about one.
+pub(super) async fn with_check(
+    book: &dyn Book,
+    work: &Work,
+    mail: &Mail,
+) -> Result<Option<Note>, StoreError> {
+    let (Event::User(Wish::SetCheck { criterion, way }), Told::Criteria(criteria)) =
+        (&mail.event, &mail.said)
+    else {
+        return Ok(None);
+    };
+    // Nobody will read it any more.
+    if work.phase.is_over() {
+        return Ok(None);
+    }
+    let kept = Kept::of(&book.notes(NoteKind::Proof, work.id).await?);
+    let list = kept.list().map(|list| list.for_story(criteria));
+    let list = list.and_then(|list| list.decided(criterion, way.clone()));
+    Ok(list.as_ref().map(note))
+}
+
+impl Works {
+    /// Has a criterion checked in this way. That counts more than what any agent says about it.
+    /// An error is for the user.
+    pub async fn set_check(
+        &self,
+        id: WorkId,
+        criterion: CriterionId,
+        way: Way,
+    ) -> Result<(), String> {
+        self.check_loaded()?;
+        let saved = self.saved(id)?;
+        if saved.work.phase.is_over() {
+            return Err(NOTHING_CHANGED.into());
+        }
+        let outside = &self.hub.outside;
+        let criteria = outside.script.criteria(&saved).await?;
+        if !criteria
+            .iter()
+            .any(|text| CriterionId::of(text) == criterion)
+        {
+            return Err(NO_CRITERION.into());
+        }
+        let notes = outside.book.notes(NoteKind::Proof, id).await;
+        let notes = notes.map_err(|error| trouble(&error))?;
+        if matches!(Kept::of(&notes), Kept::Unread) {
+            return Err(NOT_CHANGED.into());
+        }
+        let wish = Wish::SetCheck { criterion, way };
+        self.send(id, wish, Told::Criteria(criteria)).await
+    }
 }
 
 /// The list after the user has gone on without this step. They decide about all that it leaves

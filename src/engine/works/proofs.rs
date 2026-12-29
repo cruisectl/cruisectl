@@ -339,7 +339,7 @@ impl Works {
             .ok_or_else(|| NO_PROOF.into())
     }
 
-    fn saved(&self, id: WorkId) -> Result<SavedWork, String> {
+    pub(super) fn saved(&self, id: WorkId) -> Result<SavedWork, String> {
         let mut states = self.states().into_iter();
         let state = states.find(|state| state.saved.work.id == id);
         Ok(state.ok_or(GONE)?.saved)

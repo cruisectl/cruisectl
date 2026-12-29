@@ -8,6 +8,7 @@ use super::{
     FindingId, LeftOver, LostFile, LostSeal, Noted, Open, Picked, PrState, Spent, StepEnd,
     StepRecord, Tree, WeakId, Why, Work, Yield,
 };
+use crate::domain::agreed::Way;
 use crate::domain::proof::CriterionId;
 use crate::domain::{Check, CopilotReview, Evidence, PrId};
 
@@ -152,6 +153,11 @@ pub enum Wish {
     },
     /// Look again whether the story is ready. An agent may have to do that.
     CheckAgain,
+    /// Check this criterion of the story in this way, whatever the agents say.
+    SetCheck {
+        criterion: CriterionId,
+        way: Way,
+    },
     TakeOver,
     /// The user is done in the folder, and nothing runs there any more.
     HandBack(GivenBack),

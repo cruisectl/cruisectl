@@ -10,7 +10,9 @@ use super::{
     CopilotView, Hold, LeftOver, LostFile, LostSeal, Need, Noted, Open, OwnWords, Phase, Picked,
     Spent, Step, Waiting, WeakId, WorkId,
 };
+use crate::domain::agreed::Way;
 use crate::domain::noticed::NoticedPutAway;
+use crate::domain::proof::CriterionId;
 use crate::domain::{JiraAccount, PrId, Preparing, Reviewer, SetupAnswer, StoryKey};
 
 /// A work as the engine shows it. Its texts come from stories, agents and GitHub.
@@ -279,6 +281,11 @@ pub enum UserWish {
     GoAs(String),
     /// Look again whether the story is ready.
     CheckAgain,
+    /// Check this criterion in this way, whatever the agents say. It counts at any time.
+    SetCheck {
+        criterion: CriterionId,
+        way: Way,
+    },
     TakeOver,
     /// The engine looks which files the folder has now.
     HandBack,
@@ -340,9 +347,12 @@ impl UserWish {
             | Self::SendBack(_)
             | Self::SendNotes { .. }
             | Self::Forget { .. } => true,
-            Self::Pause | Self::WithoutCopilot | Self::TakeOver | Self::HandBack | Self::Drop => {
-                false
-            }
+            Self::Pause
+            | Self::SetCheck { .. }
+            | Self::WithoutCopilot
+            | Self::TakeOver
+            | Self::HandBack
+            | Self::Drop => false,
         }
     }
 }

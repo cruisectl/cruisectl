@@ -297,6 +297,9 @@ impl Host {
             UserWish::Go => Wish::Go,
             UserWish::CheckAgain => Wish::CheckAgain,
             UserWish::GoAs(me) => Wish::GoAs { me, seen },
+            UserWish::SetCheck { criterion, way } => {
+                return self.works.set_check(work, criterion, way).await;
+            }
             UserWish::TakeOver => Wish::TakeOver,
             UserWish::HandBack => return self.works.hand_back(work).await,
             UserWish::Accept { checks, reason } => {

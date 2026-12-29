@@ -14,7 +14,7 @@ use tokio::time::timeout;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
-use super::agreed::{AboutChecks, answered, settled};
+use super::agreed::{AboutChecks, answered, settled, with_check};
 use super::carry_out::{Task, TextNow, carry_out};
 use super::entries::{
     accepted, agreed, learned, lines, with_login, with_secrets, with_text, with_word,
@@ -60,6 +60,8 @@ pub(super) enum Said {
     Reason(String),
     /// About a finding.
     Decision(Note),
+    /// The criteria that the story has, one of which gets a check.
+    Criteria(Vec<String>),
 }
 
 /// What came of an order.
@@ -318,8 +320,13 @@ impl Driver {
             },
             News::Restart => Vec::new(),
         };
-        let answered = answered(&*self.hub.outside.book, &before.work, event, &work).await?;
-        let lists = list.flatten().into_iter().chain(answered);
+        let book = &*self.hub.outside.book;
+        let answered = answered(book, &before.work, event, &work).await?;
+        let set = match news {
+            News::Mail(mail) => with_check(book, &before.work, mail).await?,
+            _ => None,
+        };
+        let lists = list.flatten().into_iter().chain(answered).chain(set);
         notes.extend(lists.map(|list| (NoteKind::Proof, list)));
         let saved = SavedWork { work, beside };
         let lines = lines(&before.work, event, &saved.work, now);
