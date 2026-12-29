@@ -32,7 +32,7 @@ const NAME: &str = "cruisectl-fix";
 static NUMBERS: Mutex<()> = Mutex::new(());
 /// A deletion can go on although nobody waits for it any more. The next one would stumble over the
 /// files that go away meanwhile.
-static DELETIONS: Mutex<()> = Mutex::new(());
+pub(super) static DELETIONS: Mutex<()> = Mutex::new(());
 
 #[derive(Clone)]
 pub(super) struct FixPlace {
@@ -101,19 +101,32 @@ impl FixPlace {
 
     /// Deletes all of it, and what is left of an earlier try. It is fine if nothing is there.
     pub fn drop(&self) -> Result<(), NotDropped> {
-        let _one = lock(&DELETIONS);
         let Some(fixes) = there(self.fixes.canonicalize())? else {
             return Ok(());
         };
-        let path = fixes.join(self.id.0.to_string());
-        if there(fs::symlink_metadata(&path))?.is_some() {
-            check(&path)?;
-            // Another name each time, so that a rest that can't be deleted is never in the way.
-            let mut time = Uuid::new_v4().simple().to_string();
-            time.truncate(8);
-            fs::rename(&path, fixes.join(format!("{}.{time}{DROPPED}", self.id.0)))?;
-        }
+        // Before it waits for other deletions. The engine doesn't wait for long, and this fix
+        // would seem to be kept, only to go away later.
+        self.rename(&fixes)?;
+        let _one = lock(&DELETIONS);
         delete_rests(&fixes, self.id)
+    }
+
+    /// From then on, it is a rest.
+    fn rename(&self, fixes: &Path) -> Result<(), NotDropped> {
+        let path = fixes.join(self.id.0.to_string());
+        let is_gone = || Ok::<_, io::Error>(there(fs::symlink_metadata(&path))?.is_none());
+        if is_gone()? {
+            return Ok(());
+        }
+        // Another name each time, so that a rest that can't be deleted is never in the way.
+        let mut time = Uuid::new_v4().simple().to_string();
+        time.truncate(8);
+        let rest = fixes.join(format!("{}.{time}{DROPPED}", self.id.0));
+        match check(&path).and_then(|()| Ok(fs::rename(&path, rest)?)) {
+            // Somebody else dropped it at the same time.
+            Err(_) if is_gone()? => Ok(()),
+            renamed => renamed,
+        }
     }
 }
 

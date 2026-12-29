@@ -10,7 +10,7 @@ use crate::agent::tests::noted;
 use crate::engine::captured::Captured;
 use crate::engine::fixes::FixFolders;
 use crate::engine::hosting::folders::Beside;
-use crate::engine::hosting::folders::fix_place::FixPlace;
+use crate::engine::hosting::folders::fix_place::{DELETIONS, FixPlace};
 use crate::git::stops::{run_until, watch};
 
 pub(super) const PR: &str = "feat/PAY-142-rounding";
@@ -594,6 +594,30 @@ async fn two_drops_at_once_do_not_get_in_each_others_way() {
     let both = tokio::join!(site.folders.drop_fix(&id), site.folders.drop_fix(&id));
 
     assert_eq!(both, (Ok(()), Ok(())));
+    assert_eq!(left(&site), [""; 0]);
+}
+
+/// The other one can take longer than the engine waits. A fix that seems to be kept then would go
+/// away while somebody uses it.
+#[tokio::test]
+async fn a_dropped_fix_is_gone_even_while_another_one_is_deleted() {
+    let (site, head) = site().await;
+    site.folders.begin_fix(&fix(1), &head).await.expect("begin");
+    let fixes = site.world.path("works/fixes");
+    let place = FixPlace::new(&site.world.path("works"), fix(1).id);
+
+    let is_there = std::thread::scope(|threads| {
+        let _another = DELETIONS.lock();
+        threads.spawn(|| place.drop().expect("drop"));
+        let end = std::time::Instant::now() + Duration::from_secs(10);
+        let path = fixes.join(name(&fix(1)));
+        while path.exists() && std::time::Instant::now() < end {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        path.exists()
+    });
+
+    assert!(!is_there);
     assert_eq!(left(&site), [""; 0]);
 }
 
