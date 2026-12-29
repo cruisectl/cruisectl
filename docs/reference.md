@@ -119,6 +119,7 @@ On a criterion in the Overview tab, `Enter` opens [its proof](#agents-that-work-
 | `:report save` | Save the open page of the report in a file. `:report save week.csv` names it |
 | `:report client` | Leave out agents, commit IDs and names of repos in the report |
 | `:report full` | Show everything in the report again |
+| `:report text` | Let an AI [turn the open page into sentences](guide.md#a-report-as-text), show them, or stop that |
 | `:demo` | Slides about what was finished in the sprint. `:demo 2026-12-01 2026-12-14` takes other days |
 | `:demo save` | Save the slides in a file. `:demo save demo.pptx` makes a PowerPoint file, `:demo save demo.md` a text |
 | `:connect` | Close cruisectl and open [the setup](setup.md) of Jira, repos, GitHub and agents; the engine keeps running |
@@ -395,7 +396,7 @@ cruisectl models
 - In the UI, `:models` shows the same list. Below it stands what is bad about the chosen model. `y` copies its line for the settings, and `R` looks at your computer again. To download one, use the command above.
 - After the download, cruisectl asks Ollama whether the model can use tools and how much it keeps in mind, and warns you if that is too little. Then you choose the repos on GitHub whose code agents with this model may see. This adds the model to `agents` of these repos in your settings.
 - A repo can have only one model for OpenCode. If it has another one, cruisectl leaves it alone and says what to change.
-- If a repo has another agent but names no `reviewer`, OpenCode with this model can become the one that reviews what the other agent built. cruisectl says so before you choose, and how to keep the reviewer.
+- If a repo has another agent but names no `reviewer`, OpenCode with this model can become the one that reviews what the other agent built. cruisectl says so before you choose, and how to choose the reviewer yourself.
 - If Ollama doesn't run, or outside of a terminal, nothing is downloaded, and below the list are the steps to do it by hand.
 - Integrated graphics count only if Ollama uses them by default, such as those of a Ryzen AI Max. With others, or if llmfit can't tell the memory of a card, only the computer's memory counts.
 - Install the newest [Ollama](https://ollama.com) before you download a model. New models need it.

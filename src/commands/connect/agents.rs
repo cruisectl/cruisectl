@@ -32,7 +32,8 @@ pub(in crate::commands) struct RepoToAllow {
     pub github: String,
     /// Also those that are missing right now.
     pub folders: Vec<FolderToAllow>,
-    /// The program that reviews what agents built, if the settings name one.
+    /// The program that reviews what agents built, if the settings name one. Copilot does it on
+    /// GitHub, beside this one.
     pub reviewer: Option<String>,
 }
 
@@ -70,7 +71,9 @@ pub(in crate::commands) fn repos_of(config: &Config, home: Option<&Path>) -> Vec
     let there = config.repos.into_iter();
     let there = there.filter_map(|repo| {
         let (path, agents) = (repo.path, repo.agents);
-        Some((repo.github?, FolderToAllow { path, agents }, repo.reviewer))
+        let mut reviewer = repo.reviewer;
+        reviewer.take_if(|agent| *agent == Program::Copilot.command());
+        Some((repo.github?, FolderToAllow { path, agents }, reviewer))
     });
     let missing = config.missing_repos.into_iter().map(|repo| {
         let path = expand_home(&repo.folder, home);

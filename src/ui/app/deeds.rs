@@ -291,7 +291,8 @@ impl App {
         if let Some(why) = &edited.why {
             self.messages.fail(why);
         }
-        if self.on_slide_text(edited.text.as_deref()) {
+        if self.on_slide_text(edited.text.as_deref()) || self.on_report_text(edited.text.as_deref())
+        {
             return;
         }
         if self.on_agent_text(edited.text.as_deref()) {
