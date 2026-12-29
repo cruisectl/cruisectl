@@ -59,6 +59,7 @@ futures-util = { version = "0.3", default-features = false }
 icu_normalizer = { version = "2", default-features = false, features = ["compiled_data"] }
 jiff.workspace = true
 keyring-core = "1.1"
+landlock = "0.4.8"
 pulldown-cmark = { version = "0.13.6", default-features = false }
 process-wrap = { version = "11.1", default-features = false, features = ["process-session", "tokio1"] }
 pty-process = { version = "0.5.4", features = ["async"] }

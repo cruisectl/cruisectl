@@ -58,7 +58,7 @@ impl Engine {
             Err(why) if why == LOGIN_CHANGED => return Err(why),
             Err(why) => unread(&why),
         };
-        let most = most.map_or(Most::Unread, |most| most.map_or(Most::Usual, Most::Set));
+        let most = most.map_or(Most::Unread, Most::of);
         let size = known.size.with_most(most);
         Ok(ToTeam {
             size,

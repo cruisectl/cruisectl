@@ -180,8 +180,7 @@ impl App {
     /// Asks for it again wherever it shows, also in stories that aren't in front.
     pub(super) fn read_in_all(&mut self, at: &Subject) {
         self.looks.read_again(at);
-        let others = self.panes.stories.values_mut();
-        let others = others.map(|shelved| &mut shelved.detail);
+        let others = self.panes.other_stories_mut();
         for detail in self.detail.iter_mut().chain(others) {
             detail.looks_mut().read_again(at);
         }

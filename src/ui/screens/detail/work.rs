@@ -17,7 +17,7 @@ use crate::domain::work::{
     CopilotPart, Hold, HowEnded, Need, PastStep, Phase, RunNotes, SeenPlan, SeenTests, Spent, Step,
     TestsEnd, Tried, WorkId, WorkPage, WorkView,
 };
-use crate::domain::{BAR, Subject};
+use crate::domain::{BAR, Subject, grouped};
 use crate::ui::screens::looks::Looks;
 use crate::ui::text::clean;
 
@@ -321,12 +321,17 @@ fn draw_facts(doc: &mut Doc, work: &WorkView, page: Option<&WorkPage>, context: 
     }
 }
 
-/// The time, the turns and the price, as far as they are known.
+/// The time, the turns and the price, as far as they are known. If the price isn't, the tokens
+/// say how much it was. A part that nobody counted can be missing there, so the text only
+/// speaks of those that somebody did.
 fn used(spent: &Spent) -> Vec<String> {
     let time = (spent.seconds > 0).then(|| time(spent));
     let turns = spent.turns.and_then(|turns| usize::try_from(turns).ok());
     let turns = turns.map(|turns| count(turns, "turn", "turns"));
-    [time, turns, price(spent)].into_iter().flatten().collect()
+    let tokens = spent.tokens.filter(|_| !spent.is_price_complete);
+    let tokens = tokens.map(|tokens| format!("{} tokens counted", grouped(tokens)));
+    let all = [time, turns, tokens, price(spent)];
+    all.into_iter().flatten().collect()
 }
 
 fn time(spent: &Spent) -> String {

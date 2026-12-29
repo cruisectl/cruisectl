@@ -5,12 +5,13 @@ use std::io::{self, Write};
 use tokio::runtime::Builder;
 
 use super::cannot_write;
-use crate::ai::local::{ENOUGH_TOKENS, grouped};
+use crate::ai::local::ENOUGH_TOKENS;
 use crate::ai::{
     CardMemory, Environment, LlmfitError, ModelPlace, SeenCard, SeenComputer, SuitedModel,
     SuitedModels, suited_models,
 };
 use crate::columns::width;
+use crate::domain::grouped;
 
 pub(super) fn run() -> Result<(), String> {
     let runtime = Builder::new_current_thread().enable_all().build();

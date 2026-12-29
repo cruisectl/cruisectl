@@ -323,6 +323,7 @@ fn the_details_show_what_only_an_issue_has() {
         labels: vec!["bug".into(), "good first issue".into()],
         milestone: Some("Spring".into()),
         also_assigned: vec![jonas],
+        is_closed: false,
     }));
     let mut ui = open(":backlog", data);
     ui.size = (100, 40);
@@ -344,6 +345,36 @@ fn the_details_show_what_only_an_issue_has() {
     for label in ["Labels", "Milestone", "Also assigned"] {
         assert!(!plain.shows(label), "{}", plain.text());
     }
+}
+
+/// The page is the only place for it in the column that is the backlog, which has no cards.
+#[test]
+fn the_details_say_that_an_issue_is_closed_in_any_column_but_the_last() {
+    let status_of = |name: &str, board, is_closed| {
+        let mut data = on_github(real_snapshot());
+        data.board = board;
+        for story in &mut data.stories {
+            story.on_github = Some(Box::new(IssueParts {
+                is_closed,
+                ..IssueParts::default()
+            }));
+        }
+        let mut ui = open(":backlog", data);
+        ui.size = (120, 40);
+        go_to(&mut ui, name);
+        ui.key(ENTER);
+        ui.keys("1");
+        let lines = ui.lines();
+        let mut rows = lines.iter().filter_map(|line| line.split_once("Status "));
+        let row = rows.next().map(|(_, rest)| rest.trim().to_string());
+        row.unwrap_or_else(|| panic!("no status: {}", ui.text()))
+    };
+    let (sprints, column) = (BoardKind::Sprints, BoardKind::BacklogColumn);
+    let first = "shop/pay#155";
+    assert_eq!(status_of(first, sprints, true), "To Do, closed on GitHub");
+    assert_eq!(status_of(first, column, true), "To Do, closed on GitHub");
+    assert_eq!(status_of(first, column, false), "To Do");
+    assert_eq!(status_of("shop/pay#130", sprints, true), "Released");
 }
 
 /// These keys do something else there, which works with issues too.

@@ -9,7 +9,8 @@ use super::*;
 use crate::domain::samples::account;
 use crate::domain::{BoardId, JiraAccount, LogEntry, Stage, StoryDetails};
 use crate::ports::{
-    AccountNow, Ask, Current, Fetched, Jira, Part, Ports, RankMove, Refusal, SprintMove, Unplanned,
+    AccountNow, Ask, Current, Fetched, Jira, Part, Ports, RankMove, Refusal, SprintMove,
+    StoryMoved, Unplanned,
 };
 use crate::store::wipe_tests::files_hold;
 use jiff::{SignedDuration, Timestamp};
@@ -65,7 +66,7 @@ impl Jira for Switch {
         panic!("{NOT_PINNED}")
     }
 
-    async fn move_story(&self, _: &StatusMove) -> Result<Status, PortError> {
+    async fn move_story(&self, _: &StatusMove) -> Result<StoryMoved, PortError> {
         panic!("{NOT_PINNED}")
     }
 

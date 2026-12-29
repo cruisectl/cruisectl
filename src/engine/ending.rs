@@ -5,7 +5,7 @@ use std::mem;
 use uuid::Uuid;
 
 use super::answer::follow;
-use super::board::{Step, Target, find};
+use super::board::{Step, TakenStep, Target, find};
 use super::call::Call;
 use super::change::{Change, Progress};
 use super::failure::Failure;
@@ -14,7 +14,7 @@ use super::sync::Round;
 use super::text::{self, Label};
 use super::undo::{Undo, places_to_leave, rank_place};
 use crate::domain::StoryKey;
-use crate::ports::PortError;
+use crate::ports::{IssueClosed, PortError};
 use crate::protocol::ActionOutcome;
 
 const MAX_UNDO: usize = 20;
@@ -92,14 +92,16 @@ impl State {
             && let Some(step) = change.steps.pop_front()
         {
             change.done.push(step.clone());
+            let is_closed = matches!(change.closed, Some(IssueClosed::Yes | IssueClosed::Perhaps));
             self.goes_on(id);
             if synced && !self.is_unread(&step) {
                 return;
             }
+            let taken = TakenStep { step, is_closed };
             // A sync may have brought newer data while Jira was answering.
-            step.apply_again(&mut self.board.stories);
-            if matches!(step, Step::Move { .. }) {
-                self.settled.push(step);
+            taken.apply_again(&mut self.board.stories);
+            if matches!(taken.step, Step::Move { .. }) {
+                self.settled.push(taken);
             }
             self.save_board();
         }
@@ -137,6 +139,7 @@ impl State {
         } else {
             self.fail(&change, &failure, checked)
         };
+        let outcome = self.with_closed(&change, outcome);
         // What was like this before has no way back, and an undo never has one.
         let is_same = change.back.is_none() && change.undoes.is_none();
         let result = if matches!(outcome, ActionOutcome::Done(_)) && (is_there || is_same) {
@@ -157,6 +160,33 @@ impl State {
         }
         self.start_waiting();
         outcome
+    }
+
+    /// Adds to the good news that the issue is closed if its column doesn't say so, so that
+    /// nobody takes it for open.
+    fn with_closed(&self, change: &Change, outcome: ActionOutcome) -> ActionOutcome {
+        let ActionOutcome::Done(mut text) = outcome else {
+            return outcome;
+        };
+        let shown = self.snapshot();
+        for step in change.done.iter().chain(&change.steps) {
+            let Step::Move { key, .. } = step else {
+                continue;
+            };
+            // The board has what the answer said, or what a sync has seen since the move. The
+            // snapshot can show the next move already.
+            let story = find(&self.board.stories, key);
+            if !story.is_some_and(|story| shown.hides_closed(story)) {
+                continue;
+            }
+            text = match change.closed {
+                // Only a sync has seen it.
+                None | Some(IssueClosed::Yes) => text::still_closed(&text, key),
+                // The sync can have looked before GitHub opened it, or after somebody closed it.
+                Some(IssueClosed::No | IssueClosed::Perhaps) => text::was_closed(&text, key),
+            };
+        }
+        ActionOutcome::Done(text)
     }
 
     /// Whether nobody could see what became of the next step.

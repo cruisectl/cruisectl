@@ -396,6 +396,10 @@ fn a_price_that_is_not_complete_says_so() {
     assert!(!whole.contains("at least"), "{whole}");
     assert!(used(Some(1_234_567), false).contains("at least $1.23"));
     assert!(used(None, false).contains("price unknown"));
+    // They are all that says how much it was then.
+    assert!(used(None, false).contains("90,000 tokens counted"));
+    assert!(used(Some(1_234_567), false).contains("90,000 tokens counted"));
+    assert!(!whole.contains("tokens"), "{whole}");
     // Less than a cent isn't nothing.
     assert!(used(Some(900), true).contains("less than $0.01"));
 }
