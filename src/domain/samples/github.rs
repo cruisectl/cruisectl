@@ -347,6 +347,10 @@ pub fn prs() -> Vec<Pr> {
             clean: Cleanliness::Unknown(vec![Gap::JustChanged]),
             ..short(pr)
         }),
+        numbered(24, |pr| Pr {
+            link: Link::Own,
+            ..short(pr)
+        }),
     ]
 }
 

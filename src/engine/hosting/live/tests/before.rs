@@ -16,6 +16,7 @@ use crate::domain::{
     AgentAnswer, AgentNote, AgentRepo, AgentRequest, AgentStart, Alone, BoardId, ByItself,
     JiraAccount, LocalNote, Price, Reviewer,
 };
+use crate::engine::hosting::branches::UntoldInBranch;
 use crate::engine::hosting::folders::NotOpen;
 use crate::ports::AccountNow;
 use crate::protocol::ActionOutcome;
@@ -28,7 +29,7 @@ fn failed(answer: AgentAnswer) -> String {
     }
 }
 
-fn other_account() -> JiraAccount {
+pub fn other_account() -> JiraAccount {
     JiraAccount {
         site: "other.example.com".into(),
         email: "somebody@example.com".into(),
@@ -272,7 +273,11 @@ async fn the_branch_for_an_issue_names_its_repo_only_in_another_one() {
     ];
     for (issue, expected) in cases {
         let (story, repo) = (story(issue), &config.repos[0]);
-        let branch = stage.engine.branch_for(None, None, &story, repo, false);
+        let told = UntoldInBranch {
+            title: false,
+            key: None,
+        };
+        let branch = stage.engine.branch_for(None, None, &story, repo, told);
         assert_eq!(branch.await.name.as_deref(), Ok(expected), "{issue}");
     }
 }

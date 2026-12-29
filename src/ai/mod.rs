@@ -34,7 +34,6 @@ mod split;
 mod status;
 mod story;
 mod suggest;
-mod suited;
 mod talk;
 mod tidy;
 mod user_settings;
@@ -54,12 +53,13 @@ use serde_json::Value;
 pub use environment::{Environment, Installed};
 pub use error::AiError;
 pub(crate) use events::objects_in;
+pub(crate) use hints::changed_lines;
 pub use hints::{BadHints, ToReviewWithHints, hints_job, read_hints};
 pub use improve::{ImproveAsk, Improved, LONGEST_TO_IMPROVE, improve_job, read_improved};
 pub use place::{Models, Ollama, Place};
 pub use programs::Programs;
 pub(crate) use prompt::{length, quote, start, with_texts};
-pub use report::{BadReport, MOST_TO_TELL, read_report, report_job};
+pub use report::{BadReport, MOST_TO_TELL, read_report, report_job, whole_texts_of_report};
 pub use rules::{RulesJob, read_rules, rules_job};
 pub(crate) use run::is_model;
 pub use run::run;
@@ -70,10 +70,6 @@ pub(crate) use status::version_question;
 pub use status::{Login, Status, status};
 pub use story::{BadStory, StoryAsk, WrittenStory, read_raw, read_story, story_job};
 pub use suggest::{Backlog, BadIdeas, Known, Whole, ideas_job, read_ideas};
-pub use suited::{
-    AgentModel, CardMemory, LlmfitError, ModelList, ModelPlace, SeenCard, SeenComputer,
-    SuitedModel, SuitedModels, suited_models,
-};
 #[cfg(test)]
 pub(crate) use tidy::tests::{LEADING_ASTRAY, assert_leads_nobody_astray};
 pub(crate) use tidy::tidy_line;

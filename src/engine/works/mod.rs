@@ -70,6 +70,7 @@ pub use self::outside::{
 pub use self::proofs::Around;
 use self::readiness::Anyway;
 pub use self::readiness::{Asked, FirstLook, Judge};
+pub(super) use self::review::compared;
 pub(super) use self::settle::make_safe;
 use self::shelf::Hub;
 pub use self::shelf::WorkState;
@@ -216,8 +217,8 @@ impl Works {
         if let Some(branch) = self.hub.lost_branch(&work.place(), &new.up_to_key) {
             return Err(format!(
                 "An earlier work on the branch {} of {} can't be read, so nobody knows how far \
-                 it came. Look at that branch. If you want to begin anew, put something new before \
-                 the key in \"branch\" for this repo in your settings.",
+                 it came. Look at that branch. If you want to begin anew, put something new at \
+                 the start of \"branch\" for this repo in your settings.",
                 clean(&branch),
                 clean(&work.repo)
             ));

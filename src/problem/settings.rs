@@ -4,9 +4,9 @@ use std::fs;
 
 use super::{Part, Sources, Words, known};
 use crate::config::{
-    AGENTS, AgentEntry, AiConfig, AiProject, AiStories, Config, ConfigProblem, DEFAULT_BRANCH,
-    GitHubConfig, IssuesConfig, JiraConfig, LoopConfig, Notifications, Prepare, RepoConfig, Sound,
-    Sounds, TokenFrom,
+    AGENTS, AgentEntry, AiConfig, AiProject, AiStories, CheckPlans, Config, ConfigProblem,
+    DEFAULT_BRANCH, GitHubConfig, IssuesConfig, JiraConfig, LoopConfig, Notifications, Prepare,
+    RepoConfig, Sound, Sounds, TokenFrom,
 };
 use crate::domain::Effort;
 use crate::domain::tidy_up::{TidyEvery, TidyTopics};
@@ -327,11 +327,13 @@ fn about_repo(repo: &RepoConfig) -> Words {
         reviewer,
         branch,
         test,
+        check_plans,
         ask_before_push,
         copilot_review,
         pr_title,
         pr_template,
         public_story,
+        story_key,
         review_column,
         most_lines,
         templates,
@@ -356,10 +358,12 @@ fn about_repo(repo: &RepoConfig) -> Words {
         (branch != DEFAULT_BRANCH, "own names for branches"),
         (test.is_some(), "a test"),
         (setup.is_some(), "a setup"),
+        (*check_plans == CheckPlans::Off, "no planned checks"),
         (*ask_before_push, "asks before a push"),
         (pr_title.is_some(), "own titles"),
         (pr_template.is_some(), "a template for descriptions"),
         (*public_story, "stories may be public"),
+        (!*story_key, "no keys of stories"),
         (review_column.is_some(), "a status or column for reviews"),
         (most_lines.is_some(), "a size that is too big"),
         (local_port.is_some(), "a port"),

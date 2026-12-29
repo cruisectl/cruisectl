@@ -43,6 +43,13 @@ fn reader() -> StepJob {
     }
 }
 
+fn trier() -> StepJob {
+    StepJob {
+        rights: Rights::Try,
+        ..reader()
+    }
+}
+
 fn going_on() -> StepJob {
     StepJob {
         conversation: Conversation {

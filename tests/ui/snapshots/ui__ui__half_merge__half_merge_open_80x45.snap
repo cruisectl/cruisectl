@@ -39,11 +39,11 @@ expression: ui.text()
    1 file isn't committed yet:
    - src/total.rs
 
-   After a yes, cruisectl forgets the merge and changes no file.
+   Then cruisectl forgets the merge and changes no file.
 
- ❯ No                                                                         n
-   Yes                                                                        y
+ ❯ Not now                                                                    n
+   Count as sorted out                                                        y
 
- Up Down Move   Enter Choose   Esc No
+ Up Down Move   Enter Choose   Esc Not now
 
                                                                 synced just now

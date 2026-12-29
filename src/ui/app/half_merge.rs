@@ -259,7 +259,7 @@ fn ask_to_forget(wish: &MergeWish, open: &OpenInMerge, is_again: bool) -> Vec<St
             "{files} named here, and may lack something of the main branch too."
         ));
     }
-    let after = "After a yes, cruisectl forgets the merge and changes no file.";
+    let after = "Then cruisectl forgets the merge and changes no file.";
     lines.extend([String::new(), after.into()]);
     lines
 }

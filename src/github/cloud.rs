@@ -128,6 +128,9 @@ impl GitHubCloud {
             Subject::HalfMerge(_) => Err(Failed::NotSent(
                 "GitHub doesn't know the merges in a work folder.".into(),
             )),
+            Subject::FolderChanges(_) => Err(Failed::NotSent(
+                "GitHub doesn't know the work folders.".into(),
+            )),
             Subject::Report(_) | Subject::Slides(_) => Err(Failed::NotSent(
                 "GitHub doesn't know the whole report.".into(),
             )),

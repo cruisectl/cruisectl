@@ -99,6 +99,64 @@ fn the_branch_of_the_story_is_found() {
     assert!(!ui.shows("Branch > PAY-133"), "{}", ui.text());
 }
 
+/// The branch says nothing about its commits, so the title comes from the story.
+#[test]
+fn a_key_that_is_left_out_is_not_proposed_as_a_part_of_the_title() {
+    let title_with = |hides_key: bool, title: &str| {
+        let mut s = with_run();
+        let its = s.stories.iter_mut().find(|its| its.key.0 == "PAY-151");
+        its.expect("the story").title = title.into();
+        let mut ui = form(s, story(151));
+        ui.key(ENTER);
+        gives(&mut ui, |plan| {
+            plan.title.clear();
+            plan.hides_key = hides_key;
+        });
+        match sent(&ui.ctrl('s')) {
+            Deed::Open { title, .. } => title,
+            other => panic!("{other:?}"),
+        }
+    };
+    let title = "PAY-151: Limit  the rate";
+    assert_eq!(title_with(true, title), "Limit the rate");
+    assert_eq!(title_with(true, "Limit the rate"), "Limit the rate");
+    assert_eq!(
+        title_with(false, "Limit the rate"),
+        "PAY-151 Limit the rate"
+    );
+    // Nothing is left, so the branch has to do.
+    assert_eq!(title_with(true, "PAY-151"), "rate-limit");
+}
+
+#[test]
+fn a_key_in_the_only_commit_is_left_out_too() {
+    for hides_key in [true, false] {
+        let mut ui = form(with_run(), story(151));
+        ui.key(ENTER);
+        gives(&mut ui, |plan| {
+            plan.title = "feat: limit the rate (PAY-151)".into();
+            plan.body = "As asked in PAY-151.\n\nLike PAY-23.".into();
+            plan.hides_key = hides_key;
+        });
+        let effects = ui.ctrl('s');
+        let Deed::Open { title, body, .. } = sent(&effects) else {
+            panic!("{effects:?}");
+        };
+        let expected = if hides_key {
+            (
+                "feat: limit the rate",
+                "As asked in the story.\n\nLike another story.",
+            )
+        } else {
+            (
+                "feat: limit the rate (PAY-151)",
+                "As asked in PAY-151.\n\nLike PAY-23.",
+            )
+        };
+        assert_eq!((title.as_str(), body.as_str()), expected);
+    }
+}
+
 #[test]
 fn everything_can_be_changed() {
     let mut ui = texts(|_| {});
@@ -228,5 +286,8 @@ fn leaving_asks_only_about_own_texts() {
     let mut ui = texts(|_| {});
     ui.keys("!");
     ui.key(ESC);
-    shows(&ui, &["Throw your text away? n keeps it for next time."]);
+    shows(
+        &ui,
+        &["Throw your text away? If you keep it, it is here again the next time."],
+    );
 }
