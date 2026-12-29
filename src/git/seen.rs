@@ -17,7 +17,7 @@ const MB: u64 = 1024 * 1024;
 const LARGEST: u64 = 100 * MB;
 const TOGETHER: u64 = 1024 * MB;
 /// Keys are short, and begin with a line that says so.
-const START: usize = 64 * 1024;
+pub(super) const START: usize = 64 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Seen {

@@ -404,6 +404,25 @@ fn an_undo_needs_a_yes() {
     assert_reads_again(&mut ui);
 }
 
+/// The question comes where the keys were, so the second click of whoever saw nothing happen
+/// lands on it.
+#[test]
+fn a_second_click_undoes_no_merge() {
+    let open = || page(MergeStage::InConflict);
+    let (left, row) = open().place_of("u Undo");
+    for column in left..left + 6 {
+        for after in [450, 700, 1500] {
+            let effects = open().click_again((column, row), after);
+            let is_end =
+                |effect: &Effect| matches!(effect, Effect::Send(ToEngine::EndMerge { .. }));
+            assert!(
+                !effects.iter().any(is_end),
+                "{column}, {after} ms: {effects:?}"
+            );
+        }
+    }
+}
+
 #[test]
 fn it_says_all_that_the_undo_has_done() {
     let undone = UndoneMerge {
