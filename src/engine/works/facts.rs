@@ -100,7 +100,7 @@ impl Words {
 
     /// `None` if nobody can tell them.
     pub(super) async fn criteria_of(&self, saved: &SavedWork) -> Option<Vec<CriterionId>> {
-        let criteria = self.sources.criteria(saved).await.ok()?;
+        let criteria = self.known_criteria(saved).await.ok()?;
         Some(CriterionId::of_all(&criteria))
     }
 

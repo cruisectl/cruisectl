@@ -27,6 +27,7 @@ mod old;
 mod open_points;
 mod outside;
 mod page;
+mod part_words;
 mod people;
 mod plan;
 mod proofs;
@@ -240,11 +241,26 @@ impl Works {
             // It belongs to no site, and nothing of it may get to Jira.
             beside.account = None;
         }
+        let notes = match work.part {
+            Some(part) => {
+                let notes = self
+                    .hub
+                    .outside
+                    .book
+                    .notes(NoteKind::Proof, part.split)
+                    .await;
+                let list = agreed::for_part(&notes.map_err(|error| trouble(&error))?);
+                list.map(|list| (NoteKind::Proof, list))
+                    .into_iter()
+                    .collect()
+            }
+            None => Vec::new(),
+        };
         let saved = SavedWork { work, beside };
         let page = Page {
             saved: saved.clone(),
             lines: Vec::new(),
-            notes: Vec::new(),
+            notes,
             record: None,
             noticed: StepNoticed::default(),
         };

@@ -323,6 +323,8 @@ impl Turn<'_> {
             (_, Yield::MergedMain(merged)) => self.merged(without_lost(work), merged),
             (Step::Push, _) if work.pr.is_none() => self.go_to(work, Step::Open),
             (Step::Folder, _) => self.go_to(work, Step::Prepare),
+            // The story was planned before the change was made that it is taken from.
+            (Step::Prepare, _) if work.part.is_some() => self.go_to(work, Step::Build),
             (Step::Prepare, _) | (_, Yield::Outdated) => self.go_to(work, Step::Readiness),
             (_, Yield::Judged(answer)) => match question(answer) {
                 Some(need) => self.ask(work, need),

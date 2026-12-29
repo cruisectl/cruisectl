@@ -137,6 +137,7 @@ fn beside() -> Beside {
         weakened: None,
         check: None,
         own_task: None,
+        part: None,
     }
 }
 
@@ -583,11 +584,33 @@ fn works_with_parts() -> Vec<SavedWork> {
         }),
         ..queued(170)
     };
+    let of_part = Beside {
+        part: Some(Box::new(part_task())),
+        ..Beside::default()
+    };
+    let part_with_task = SavedWork {
+        work: Work {
+            id: work_id(171),
+            branch: "feat/pay-171".into(),
+            ..part.clone()
+        },
+        beside: of_part,
+    };
     let works = split.chain([part]).map(|work| SavedWork {
         work,
         beside: Beside::default(),
     });
-    works.collect()
+    works.chain([part_with_task]).collect()
+}
+
+fn part_task() -> PartTask {
+    PartTask {
+        whole: sha(),
+        titles: vec!["Take cards".into(), "Pay in yen".into()],
+        words: "Adds the form.".into(),
+        criteria: vec!["Visa works".into()],
+        shared: vec!["src/pay.rs".into()],
+    }
 }
 
 fn is_about_notes(hold: &Hold) -> bool {

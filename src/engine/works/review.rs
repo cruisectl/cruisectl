@@ -19,6 +19,7 @@ use super::deeds::no_job;
 use super::findings::{Comment, Findings, review_note};
 use super::noticed;
 use super::outside::{Assignment, Failure, NoJob, Reading};
+use super::part_words::{self, Reader};
 use super::people::Below;
 use super::words::{Briefing, Words, also_called, limits_of, no_answer, unread};
 use super::{outside, test_run};
@@ -185,6 +186,7 @@ impl Words {
             .map_err(|error| no_job(&error))?;
         let texts = self.read_soon(saved, record, texts).await;
         let story = self.sources.story(saved).await?;
+        let criteria = part_words::criteria_of(saved, story.criteria.clone())?;
         let guide = self.folders.guide(&place).await?;
         let changed = self.folders.changed(&place, &commit).await?;
         // The story can take minutes, and what somebody has written meanwhile counts.
@@ -201,13 +203,13 @@ impl Words {
         let proof = self.book.notes(NoteKind::Proof, work.id).await;
         let proof = proof.map_err(|error| unread(&error))?;
         let tests = test_run::said_about(&proof, &changed.tree);
-        let planned = Planned::of(&proof, &story.criteria);
+        let planned = Planned::of(&proof, &criteria);
 
         let given = Given {
             by: means.choice.program.command(),
             fixed_before: known.only_fixed_before(&commit),
             earlier: known.earlier(work, &commit, comments),
-            criteria: story.criteria.clone(),
+            criteria,
             changes: changed.files,
             commit,
             texts: of_comments,
@@ -218,6 +220,7 @@ impl Words {
         let criteria = briefing.safe(&given.criteria);
         let criteria = numbered(&criteria, |text| json!({ "text": text }));
         briefing.add("criteria", &criteria);
+        briefing.add_part(saved, &given.criteria, Reader::Reviewer)?;
         planned.tell_reviewer(&mut briefing, &given.criteria);
         briefing.add_guide(guide);
         let texts = shown_texts(&texts, &self.hidden, &mut briefing);

@@ -107,6 +107,24 @@ pub struct Beside {
     /// What it is about, if that is no story. The key of the work says whether there has to be one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub own_task: Option<Box<OwnTask>>,
+    /// What it is about if it is only a part of a change that was split.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub part: Option<Box<PartTask>>,
+}
+
+/// What one part of a change is about, as the user agreed to it when the change was split.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PartTask {
+    /// The commit with the whole change.
+    pub whole: Sha,
+    /// Of all parts, in their order. The last one is what is left in the work that was split.
+    pub titles: Vec<String>,
+    /// What this part does.
+    pub words: String,
+    /// The criteria of the story that it has to meet, as they were then.
+    pub criteria: Vec<String>,
+    /// Its files that other parts have too.
+    pub shared: Vec<String>,
 }
 
 /// What was checked before the plan, and what the user said to that.
