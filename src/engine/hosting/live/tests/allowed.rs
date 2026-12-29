@@ -202,7 +202,7 @@ async fn a_yes_to_an_older_question_is_asked_again() {
         // Another folder of the repo would get the agent too.
         [&*first, &entry("api", NONE)].concat(),
         // Somebody has decided.
-        entry("billing", "agents = [\"opencode: ollama/qwen3:8b\"]"),
+        entry("billing", "agents = [\"opencode: openai/gpt-5\"]"),
         // The folder has another repo by now.
         entry("billing", NONE).replace(REPO, "bank/secret"),
         // Another program would lose the stories.
@@ -355,6 +355,8 @@ async fn a_program_with_many_services_is_only_offered_with_a_model_of_the_settin
     assert!(why.contains("needs a model"), "{why}");
     assert!(why.contains(line), "{why}");
 
+    let gone = Err(LocalError::Missing("qwen3:8b".into()));
+    stage.fake.now().models.insert("qwen3:8b".into(), gone);
     // All models of a service aren't one, and nobody chose a model for another program.
     let programs = "[ai]\nprograms = [\"opencode: ollama/*\", \"claude: opus\", \
                     \"opencode: ollama/qwen3:8b\", \"opencode: openai/gpt-5\", \
