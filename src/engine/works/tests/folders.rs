@@ -147,7 +147,7 @@ impl World {
         let settings = AppSettings {
             start: "just serve".into(),
             ready: None,
-            limit: Duration::from_mins(20),
+            limit: Duration::from_secs(20 * 60),
         };
         Ok(Cut::Done(match app {
             AppPlan::Starts => AppPlace::Ready(Box::new(ReadyApp {
@@ -156,7 +156,7 @@ impl World {
                     ..self.review_place(work, commit).await?
                 },
                 app: settings,
-                left: Duration::from_mins(15),
+                left: Duration::from_secs(15 * 60),
                 given,
                 files: FileStamps::new(),
             })),

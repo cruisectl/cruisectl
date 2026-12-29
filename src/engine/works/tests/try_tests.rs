@@ -335,7 +335,7 @@ async fn nothing_runs_after_the_limit() {
         panic!("one trial");
     };
     // What the setup and the start of the app have left of it.
-    assert_eq!(job.limits.time, Duration::from_mins(15));
+    assert_eq!(job.limits.time, Duration::from_secs(15 * 60));
     assert_eq!(job.data["app"]["minutes"], 15);
     assert_eq!(stage.world.truth().places, 0);
 }
