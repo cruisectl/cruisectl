@@ -12,9 +12,10 @@ use super::turn::{Turn, tried};
 use super::waiting::forget;
 use super::{
     Answer, Counts, Found, Hold, Merged, Need, Next, Open, Phase, Settled, Spent, Standstill, Step,
-    StepEnd, StepRecord, Why, Work, Yield,
+    StepEnd, StepRecord, TakeLess, Tidying, Why, Work, Yield,
 };
 
+const TOO_MUCH: &str = "the change is too large";
 /// Short enough to be read as a whole in the question.
 const WRONG_WORDS: &str = "the title or the description is wrong. Correct it on GitHub, or leave \
     the finding for a reason";
@@ -118,6 +119,7 @@ impl Turn<'_> {
         let work = count(work, id, spent, is_done);
         let work = match found {
             Found::Unclear | Found::Failed { .. } => with_program(work, id, false),
+            Found::ForeignCommit => without_doubt(work).with_foreign_commit(),
             _ => without_doubt(work),
         };
         let step = record.step;
@@ -300,6 +302,15 @@ impl Turn<'_> {
             (_, Yield::Commit(new)) => self.committed(without_lost(work), new.is_some()),
             (_, Yield::CommitWithout { .. }) => self.committed(without_lost(work), true),
             (_, Yield::Lacks { files, main }) => self.lacks(work, files, main),
+            (_, Yield::TooMuchTidied) if work.takes_less() => {
+                let tidying = Tidying {
+                    less: TakeLess::Due,
+                    ..work.tidying
+                };
+                self.go_to(Work { tidying, ..work }, Step::Build)
+            }
+            (_, Yield::TooMuchTidied) => self.ask(work, Need::NoTidyUp(TOO_MUCH.into())),
+            (_, Yield::NoTidyUp(why)) => self.ask(work, Need::NoTidyUp(why.clone())),
             (_, Yield::Inspected(ids)) if !ids.is_empty() => {
                 let work = self.enter(work, Phase::Doing(Step::Push));
                 self.hold(work, Hold::Weakened(ids.clone()))
@@ -313,6 +324,10 @@ impl Turn<'_> {
                 None => self.go_to(work, Step::Plan),
             },
             (_, Yield::NotJudged(why)) => self.ask(work, Need::NotChecked(why.clone())),
+            // The user has said something meanwhile that the agent didn't know.
+            (_, Yield::NothingToTidy(_)) if !later.is_empty() => self.go_to(work, Step::Plan),
+            (_, Yield::NothingToTidy(_)) if work.asks_nobody() => self.finish(work, Phase::Dropped),
+            (_, Yield::NothingToTidy(why)) => self.ask(work, Need::GaveUp(why.clone())),
             (_, Yield::PlanWithChecks(_)) => self.go_to(work, Step::Agree),
             (Step::Plan, _) => self.go_to(work, Step::Build),
             (Step::Inspect, _) => self.go_to(work, Step::Push),

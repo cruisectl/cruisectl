@@ -2,10 +2,19 @@
 
 use super::world::*;
 use super::*;
-use crate::agent::PriceOf;
 use crate::agent::samples::{done, ended};
+use crate::agent::{News, PriceOf};
 use crate::ai::Program;
+use crate::domain::work::{Act, AgentNow, Deed};
 use crate::engine::works::outside::{Built, NoJob};
+
+/// What each agent tells of its work, right after its start.
+pub const AT_WORK: AgentNow = AgentNow {
+    act: Some(Act::Does(Deed::Run)),
+    turns: Some(2),
+    tokens: None,
+    micro_dollars: None,
+};
 
 #[async_trait]
 impl StepRunner for World {
@@ -20,6 +29,7 @@ impl StepRunner for World {
         place: &AgentPlace,
         job: StepJob,
         stop: CancellationToken,
+        tell: Tell<'_>,
     ) -> AgentEnd {
         self.point().await;
         let step = job.instructions.clone();
@@ -40,8 +50,20 @@ impl StepRunner for World {
             let why = "there is no such model".into();
             return AgentEnd::only(StepEnd::Failed { why, again: false });
         }
-        let is_endless = self.truth().plan.is_endless;
+        tell(AT_WORK, News::Line);
+        let (is_endless, is_chatty) = {
+            let plan = &self.truth().plan;
+            (plan.is_endless, plan.is_chatty)
+        };
+        let chatting = async {
+            for turns in 3..=u64::MAX {
+                sleep(Duration::from_millis(100)).await;
+                let turns = Some(turns);
+                tell(AgentNow { turns, ..AT_WORK }, News::Line);
+            }
+        };
         tokio::select! {
+            () = chatting, if is_chatty => {}
             () = sleep(LONG), if !is_endless => {}
             () = stop.cancelled() => {
                 // It takes a moment to end.

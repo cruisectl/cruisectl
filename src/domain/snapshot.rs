@@ -7,11 +7,11 @@ use uuid::Uuid;
 
 use super::review_column::is_about_review;
 use super::sprint_name::called;
-use super::work::WorkView;
+use super::work::{Running, WorkId, WorkView};
 use super::{
-    Cancelled, ChecksUnderWay, Doubt, Ended, ItemRef, JiraAccount, KeptText, LastLook, Person, Pr,
-    Repo, Review, ReviewDraft, Run, Session, Shell, StatusId, Story, StoryKey, StoryService,
-    Unsaved, UnsavedEdit, UnsentPost, Verdict,
+    BoardId, Cancelled, ChecksUnderWay, Doubt, Ended, ItemRef, JiraAccount, KeptText, LastLook,
+    Person, Pr, Repo, Review, ReviewDraft, Run, Session, Shell, StatusId, Story, StoryKey,
+    StoryService, Unsaved, UnsavedEdit, UnsentPost, Verdict,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -268,6 +268,13 @@ impl Snapshot {
         }
     }
 
+    /// What runs now for the works. The steps of all others have ended.
+    pub fn take_running(&mut self, running: &[(WorkId, Running)]) {
+        for work in self.works.iter_mut().flatten() {
+            work.take_running(running);
+        }
+    }
+
     /// Whether an ordinary cancel didn't work, so that the user may force it.
     pub fn may_force(&self, repo: &str, run: u64, attempt: u32, now: Timestamp) -> bool {
         let is_it = |known: &&Run| known.repo == repo && known.id == run;
@@ -359,6 +366,13 @@ impl Snapshot {
         let mut denied = self.denied.iter();
         let denied = denied.find(|denied| denied.right == Right::Sprints)?;
         Some(&denied.project)
+    }
+
+    /// Whether the stories have an order and can be in sprints. Issues get both from a
+    /// Project.
+    pub fn can_plan(&self) -> bool {
+        let board = self.account.as_ref().map(|account| &account.board);
+        !matches!(board, Some(BoardId::Issues(board)) if board.project.is_none())
     }
 
     /// Whether there are sprints to create, to start and to complete here.

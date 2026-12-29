@@ -31,7 +31,7 @@ use crate::domain::{
 };
 use crate::engine::Engine;
 use crate::engine::hosting::folders::{
-    AgreedSetup, LiveFolders, Look, NotOpen, NotReady, Opening, tools_of,
+    AgreedSetup, LiveFolders, LiveStart, Look, NotOpen, NotReady, Opening, tools_of,
 };
 use crate::engine::hosting::live::{Live, NewSetup, SaveSetup};
 use crate::engine::hosting::{AgentLogins, Host};
@@ -78,6 +78,7 @@ pub struct Now {
     pub script: String,
     /// The branch of the folder that an agent had before.
     pub before: Result<Option<String>, Failure>,
+    pub since_main: Result<Option<String>, Failure>,
     pub notes: Vec<String>,
     pub opens: Result<(), NotOpen>,
     /// What the agent gets there: servers with packages, and folders with programs.
@@ -136,6 +137,7 @@ impl Fake {
         let now = Now {
             script: WAITS.into(),
             before: Ok(None),
+            since_main: Ok(None),
             notes: Vec::new(),
             opens: Ok(()),
             servers: Vec::new(),
@@ -220,8 +222,16 @@ impl LiveFolders for Fake {
         self.now().before.clone()
     }
 
-    async fn open(&self, work: &WorkPlace, fresh: Option<&str>) -> Result<Opening, NotOpen> {
-        let how = fresh.map_or_else(String::new, |why| format!(" afresh: {why}"));
+    async fn since_main(&self, _: &str, _: &str) -> Result<Option<String>, Failure> {
+        self.now().since_main.clone()
+    }
+
+    async fn open(&self, work: &WorkPlace, start: &LiveStart) -> Result<Opening, NotOpen> {
+        let how = match start {
+            LiveStart::New { fresh: None } => String::new(),
+            LiveStart::New { fresh: Some(why) } => format!(" afresh: {why}"),
+            LiveStart::GoesOn => " again".into(),
+        };
         self.note(format!("open {}{how}", on(work)));
         let is_slow = self.now().opens_slowly;
         if is_slow {

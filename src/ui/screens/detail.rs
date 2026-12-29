@@ -11,7 +11,7 @@ mod checks;
 mod diff;
 pub(super) mod doc;
 mod facts;
-mod flow;
+pub(super) mod flow;
 pub(super) mod frame;
 mod hints;
 mod look;
