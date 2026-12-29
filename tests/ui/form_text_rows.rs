@@ -316,6 +316,21 @@ fn with_notes_the_keys_go_from_the_text_to_the_last_row_and_to_the_notes() {
     assert_eq!(chosen(&ui), send);
     ui.key(KeyCode::BackTab);
     assert_eq!(chosen(&ui), text);
+
+    // Whoever typed there and came back later may send it.
+    let beside_and_back = [TAB, KeyCode::BackTab];
+    for way in [[TAB; 3].as_slice(), &beside_and_back] {
+        let mut ui = sending_notes::form(Some(sending_notes::notes_of(2)));
+        ui.keys("Go");
+        ui.key(TAB);
+        ui.keys("x");
+        assert_eq!(ui.key(ENTER), [], "{}", ui.text());
+        for key in way {
+            ui.key(*key);
+        }
+        assert_eq!(chosen(&ui), send, "{way:?}");
+        assert_ne!(ui.key(ENTER), [], "{way:?}\n{}", ui.text());
+    }
 }
 
 #[test]

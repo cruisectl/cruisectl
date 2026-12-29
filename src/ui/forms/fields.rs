@@ -297,8 +297,7 @@ impl Fields {
     /// that the user knows where the keys go.
     fn is_typing_beside(&self, key: KeyEvent) -> bool {
         let is_typed = match key.code {
-            KeyCode::Char(_) => !key.modifiers.contains(KeyModifiers::CONTROL),
-            KeyCode::Backspace | KeyCode::Delete => true,
+            KeyCode::Char(_) | KeyCode::Backspace | KeyCode::Delete => true,
             KeyCode::Enter => self.is_typed_beside,
             _ => false,
         };
