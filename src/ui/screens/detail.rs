@@ -57,8 +57,8 @@ use super::{View, words};
 use crate::domain::folder_changes::FolderOwner;
 use crate::domain::work::WorkView;
 use crate::domain::{
-    self, Closed, ItemRef, NotesOf, Pr, PrId, ReviewDraft, Session, Snapshot, StoryDetails,
-    StoryKey, Unread,
+    self, Closed, ItemRef, NotedBranch, NotesOf, Pr, PrId, ReviewDraft, Session, Snapshot,
+    StoryDetails, StoryKey, Unread,
 };
 use crate::ui::Cmd;
 use crate::ui::app::Effect;
@@ -498,6 +498,11 @@ impl Detail {
                 !session.state.is_over() && (has_pr() || has_folder_notes(s, session))
             })
         };
+        let gets_notes = |work: &WorkView| {
+            let of = NotesOf::Folder(NotedBranch::new(&work.repo, &work.branch));
+            let may = work.can_be_told() && !work.phase.is_before_build();
+            may && s.reviews.iter().any(|draft| draft.of == of)
+        };
         [
             (Cmd::Back, true),
             (Cmd::Approve, on_work(Cmd::Approve)),
@@ -525,6 +530,7 @@ impl Detail {
             (Cmd::Rerun, checks_again),
             (Cmd::Comment, in_code(Cmd::Comment)),
             (Cmd::Answer, self.tab == Tab::Changes && gives_notes()),
+            (Cmd::Answer, self.work_of_folder(s).is_some_and(gets_notes)),
             (Cmd::Approve, in_code(Cmd::Approve) || in_talk(Cmd::Approve)),
             (Cmd::Stop, in_code(Cmd::Stop) || in_talk(Cmd::Stop)),
             (Cmd::Comment, in_talk(Cmd::Comment)),
@@ -615,6 +621,14 @@ impl Detail {
         let part = self.row(s).map(|row| row.part).unwrap_or_default();
         let is_at = |session: &&&Session| part == format!("session {}", session.id);
         sessions.iter().find(is_at).or(sessions.last()).copied()
+    }
+
+    /// The work whose folder is in front, with what its agent has changed there so far.
+    pub(in crate::ui) fn work_of_folder<'a>(&self, s: &'a Snapshot) -> Option<&'a WorkView> {
+        let FolderOwner::Work(id) = self.folder_in_front()? else {
+            return None;
+        };
+        s.works.iter().flatten().find(|work| work.id == id)
     }
 
     /// The agent in a terminal that gets the user's notes here: also the one whose work folder

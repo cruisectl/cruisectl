@@ -76,7 +76,7 @@ It never merges and never approves anything, asks no colleague for a review and 
 More than one agent sees the code: one plans, builds and repairs, and another one reviews. The form names both before you start. Besides what the table above says, they get:
 
 - **To check whether the issue is ready:** the comments of the issue.
-- **To plan, build and repair:** what you wrote to the agent, the command for the tests and what a failed run has printed. If something on the pull request has to be repaired, also the comments of AIs there with the answers of people, the comments of colleagues that you hand to the agent, your notes, what the reviewer has found, and parts of the logs of failed checks.
+- **To plan, build and repair:** what you wrote to the agent, your notes on lines that you give it, the command for the tests and what a failed run has printed. If something on the pull request has to be repaired, also the comments of AIs there with the answers of people, the comments of colleagues that you hand to the agent, what the reviewer has found, and parts of the logs of failed checks.
 - **To review the plan:** if the issue has several criteria and you haven't set `plan_checks = false` for the repo, the reviewer gets the issue, the plan and the planned checks before anything is built.
 - **To review the pull request:** the title, the text and the changes of the pull request, the result of the tests, what earlier reviews and AIs have found, and why the agent or you rejected some of it. If checks were planned for the criteria, it gets these too, with what it had against an earlier one. Such a check can have words of yours in it, if an agent made it of your answer.
 

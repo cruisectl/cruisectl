@@ -31,8 +31,7 @@ const START: usize = 24;
 
 #[derive(Debug, Default)]
 pub struct NoteList {
-    /// `None` if the work has no pull request yet, and so no notes. Of a work folder also until
-    /// that has told its branch.
+    /// `None` if there can't be any yet, and until a work folder has told its branch.
     of: Option<NotesOf>,
     /// Its newest commit, or what the files of the work folder are now, as far as is known.
     head: Option<Sha>,
@@ -74,6 +73,14 @@ impl NoteList {
             } else {
                 State::Here(None)
             },
+            ..Self::default()
+        }
+    }
+
+    /// For an agent that works by itself and has no pull request yet. Its branch is known.
+    pub fn in_folder(branch: NotedBranch) -> Self {
+        Self {
+            of: Some(NotesOf::Folder(branch)),
             ..Self::default()
         }
     }
