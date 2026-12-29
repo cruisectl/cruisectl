@@ -296,7 +296,8 @@ impl App {
     /// `None` if the command is about nothing that only one list has.
     fn run_on_list(&mut self, cmd: Cmd) -> Option<Vec<Effect>> {
         let effects = self.run_on_noticed(cmd);
-        effects.or_else(|| self.run_on_put_aside(cmd))
+        let effects = effects.or_else(|| self.run_on_put_aside(cmd));
+        effects.or_else(|| self.run_on_repos(cmd))
     }
 
     /// What an AI says about a story or a pull request, or has said. `None` if the command is for

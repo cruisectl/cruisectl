@@ -96,10 +96,18 @@ impl App {
             return Vec::new();
         }
         let story = self.ask_for_story(now);
-        let look = match self.ask_for_form(now) {
-            None if !self.has_form() => self.ask_for_look(now),
-            look => look,
-        };
+        // The form for an agent lies in front of every other one.
+        let look = self.ask_for_gaps(now).or_else(|| {
+            let looks = self.looks_at_gaps();
+            if looks.is_some_and(|looks| looks.awaited().is_some()) {
+                // Another question would take the place of this one.
+                return None;
+            }
+            match self.ask_for_form(now) {
+                None if !self.has_form() => self.ask_for_look(now),
+                look => look,
+            }
+        });
         story.into_iter().chain(look).collect()
     }
 
@@ -198,6 +206,9 @@ impl App {
         let all = stories.map(Detail::looks_mut).chain([&mut self.looks]);
         for looks in all.filter(|looks| !looks.waits_for(ask)) {
             looks.forget_question();
+        }
+        for form in self.all_forms().filter(|form| !form.looks.waits_for(ask)) {
+            form.looks.forget_question();
         }
     }
 

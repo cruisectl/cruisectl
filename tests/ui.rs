@@ -109,6 +109,8 @@ mod ui {
     mod refreshing;
     mod report;
     mod report_hours;
+    mod repos;
+    mod repos_runs;
     mod reviewing;
     mod reviewing_team;
     mod rows;
@@ -142,6 +144,7 @@ mod ui {
     mod sprints;
     mod starting;
     mod starting_care;
+    mod starting_gaps;
     mod starting_setup;
     mod starting_suggested;
     mod sub_tasks;
