@@ -84,6 +84,7 @@ pub fn red_page() -> WorkPage {
         earlier: 0,
         words: None,
         to_settle: None,
+        review: None,
         plan: Some(SeenPlan {
             text: "1. Add the amount.\n2. Test it.".into(),
             at: ago(47),
@@ -116,6 +117,7 @@ pub fn notes(change: impl FnOnce(&mut RunNotes)) -> RunNotes {
         left_out: Vec::new(),
         about_login: None,
         is_memory_open: false,
+        out_of_memory: None,
     };
     change(&mut notes);
     notes

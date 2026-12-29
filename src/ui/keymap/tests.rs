@@ -72,6 +72,7 @@ const DEFAULTS: &[(&str, &str, Cmd)] = &[
     ("half_up", "pgup", Cmd::HalfUp),
     ("open", "enter", Cmd::Open),
     ("back", "esc", Cmd::Back),
+    ("close", "q", Cmd::Close),
     ("menu", "space", Cmd::Menu),
     ("command", ":", Cmd::CommandPrompt),
     ("filter", "/", Cmd::Filter),
@@ -84,7 +85,13 @@ const DEFAULTS: &[(&str, &str, Cmd)] = &[
     ("tab_5", "5", Cmd::Tab(5)),
     ("tab_6", "6", Cmd::Tab(6)),
     ("next_tab", "tab", Cmd::NextTab),
+    ("next_tab", "g t", Cmd::NextTab),
     ("previous_tab", "shift+tab", Cmd::PreviousTab),
+    ("previous_tab", "g T", Cmd::PreviousTab),
+    ("way_back", "ctrl+o", Cmd::WayBack),
+    ("way_back", "alt+left", Cmd::WayBack),
+    ("way_forward", "alt+right", Cmd::WayForward),
+    ("way_forward", "ctrl+i", Cmd::WayForward),
     ("next_need", "g n", Cmd::NextNeed),
     ("go_to_work", "g w", Cmd::Show(ScreenId::Work)),
     ("go_to_board", "g b", Cmd::Show(ScreenId::Board)),
@@ -343,14 +350,26 @@ fn two_actions_on_one_key_names_both() {
 }
 
 #[test]
+fn a_meaning_of_your_own_for_q_wins_over_closing() {
+    for keys in ["q", "q q"] {
+        let map = KeyMap::with(&overrides(&[("undo", &[keys])])).expect("valid");
+        assert_eq!(type_keys(&map, keys), Press::Run(Cmd::Undo), "{keys}");
+    }
+    assert_eq!(
+        problems(&[("close", &["q"]), ("undo", &["q"])]),
+        [r#""q" is used for both close and undo."#]
+    );
+}
+
+#[test]
 fn a_key_that_starts_another_sequence_is_refused() {
     assert_eq!(
         problems(&[("comment", &["g"])]),
         [
             r#""g" (comment) is also the start of "gg" (top)."#,
-            r#""g" (comment) is also the start of "gn" (next_need)."#,
-            r#""g" (comment) is also the start of "gw" (go_to_work)."#,
-            r#""g" (comment) is also the start of 8 other keys."#,
+            r#""g" (comment) is also the start of "gt" (next_tab)."#,
+            r#""g" (comment) is also the start of "gT" (previous_tab)."#,
+            r#""g" (comment) is also the start of 10 other keys."#,
         ]
     );
     assert_eq!(

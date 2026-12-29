@@ -65,6 +65,9 @@ pub struct LocalNote {
     pub model: String,
     /// Whether it really runs here. If nobody knows, it doesn't.
     pub is_here: bool,
+    /// Whether Ollama says that it runs in another place, as the warning tells. No agent can
+    /// start with it then.
+    pub is_elsewhere: bool,
     /// Why it isn't good enough for an agent, or can't work at all.
     pub warning: Option<String>,
     /// What helps, if the warning doesn't say it. Several models can have the same.
@@ -81,10 +84,14 @@ pub struct ByItself {
 /// A repo of the settings in which the agent could work.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AgentRepo {
-    /// With its owner, such as `shop/pay`.
+    /// With its owner, such as `shop/pay`. If the folder is missing and the settings don't name
+    /// the repo, it is that folder, such as `~/pay`.
     pub name: String,
     /// The branch for the story, or why there can't be one.
     pub branch: Result<String, String>,
+    /// The name and address that the commits will carry, or why nobody knows them. It isn't
+    /// cleaned.
+    pub commits_as: Result<String, String>,
     /// What becomes of a branch from earlier if the main branch has moved on since, or that
     /// nobody can tell whether it has.
     pub since_main: Option<String>,
@@ -251,6 +258,11 @@ pub struct AgentToAllow {
     pub why_not: Option<String>,
     /// As soon as a repo names an agent, no other AI program gets the stories of its projects.
     pub loses: Vec<LostStories>,
+    /// The projects for whose stories no program is left then.
+    pub leaves_none: Vec<String>,
+    /// The projects whose stories another repo keeps on this computer. This agent would get its
+    /// story all the same, and its model runs elsewhere.
+    pub takes_out: Vec<String>,
 }
 
 /// An AI program that writes and checks stories today, and couldn't after the yes.

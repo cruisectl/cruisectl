@@ -62,9 +62,10 @@ fn test_run(is_fine: bool, plan: &Plan) -> TestRun {
         time: 0,
         end: proof::TestEnd::Passed,
     };
+    let full = plan.tests_out_of_memory;
     let end = TestEnd {
-        how: TestStop::Ended,
-        code: Some(code),
+        how: full.map_or(TestStop::Ended, TestStop::OutOfMemory),
+        code: full.is_none().then_some(code),
         output: output.into(),
         tests: names.map(passed).collect(),
         is_whole: true,
@@ -117,6 +118,7 @@ fn place_of_copy(truth: &mut Truth, work: &WorkPlace, files: String) -> AgentPla
         temp: "temp".into(),
         network: Network::default(),
         variables: Vec::new(),
+        most_memory: None,
         is_copy: true,
     }
 }
@@ -150,6 +152,7 @@ impl FolderHands for World {
             temp: "temp".into(),
             network: Network::default(),
             variables: Vec::new(),
+            most_memory: None,
             is_copy: false,
         })
     }
@@ -215,7 +218,8 @@ impl FolderHands for World {
         work: &WorkPlace,
         stop: CancellationToken,
     ) -> Result<Cut<Tested>, Failure> {
-        let tested = self.in_folder(work, |truth| {
+        let takes = self.truth().plan.test_run_takes;
+        let end = self.in_folder(work, |truth| {
             let files = truth.folder(work).files.clone();
             let wants = truth.plan.tests_want.as_ref();
             let is_fine = !files.contains("conflict") && wants.is_none_or(|x| files.contains(x));
@@ -224,6 +228,10 @@ impl FolderHands for World {
                 tree: Tree(files),
             }
         });
+        let tested = async {
+            sleep(takes.unwrap_or_default()).await;
+            end.await
+        };
         tokio::select! {
             tested = tested => Ok(Cut::Done(tested)),
             () = stop.cancelled() => Ok(Cut::Stopped),

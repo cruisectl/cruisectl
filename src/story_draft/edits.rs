@@ -4,29 +4,27 @@
 //! nobody could tell what somebody else changed since.
 
 use std::collections::HashSet;
-use std::fs::{self, OpenOptions};
 use std::io;
-use std::os::unix::fs::OpenOptionsExt;
-use std::path::{Path, PathBuf};
+#[cfg(test)]
+use std::path::Path;
 
 use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::order::{Order, Place};
-use super::record::{version_for, write_through};
+use super::json_folder::{FileRecord, JsonFolder};
+use super::record::version_for;
 use crate::domain::{JiraAccount, Notice, OpenStory, StoryChange, StoryInput};
-use crate::files::{remove_folder_if_there, remove_if_there};
-use crate::paths::{Paths, create_private_dir};
+use crate::paths::Paths;
 
-/// Raise it whenever [`StoryEdit`] or a type in it changes.
-const VERSION: u64 = 3;
-/// Never raise this one. The next `VERSION` is 4, for every file, and this constant goes
-/// away: 3 already stands for a file for GitHub, so a file for Jira with that number would
-/// be opened by a cruisectl that doesn't know what is new in it.
+/// Raise it whenever [`StoryEdit`] or a type in it changes. A file for Jira has the other
+/// number as long as it has nothing that an older cruisectl can't read or would lose. The
+/// form of an issue does: its labels are names with commas between them.
+const VERSION: u64 = 4;
+/// Never raise this one. Once something new is in the files for Jira too, all files get the
+/// next `VERSION`, and this constant goes away: the numbers in between stand for files for
+/// GitHub, so a cruisectl that knows them would open one for Jira without knowing what is new.
 const VERSION_FOR_JIRA: u64 = 2;
-/// Of a file that isn't complete yet.
-const PARTIAL: &str = "partial";
 /// How long a story that was only opened is remembered. A window can still have
 /// it open, also over weeks: a closed one forgets it by itself.
 const UNTOUCHED: SignedDuration = SignedDuration::from_hours(24 * 60);
@@ -98,130 +96,81 @@ struct Record {
     edit: StoryEdit,
 }
 
-#[derive(Deserialize)]
-struct Version {
-    version: u64,
+impl FileRecord for Record {
+    const NEWEST: u64 = VERSION;
+    const THIS: &str = "the change";
+    const ONE: &str = "a change of a story";
+    const ALL: &str = "your unsaved changes of stories";
+    /// An older one replaces nothing by itself: it is compared with the story before it
+    /// is sent.
+    const MUST_LAST: bool = false;
+
+    fn id(&self) -> Uuid {
+        self.edit.id
+    }
 }
 
 /// The edits of one profile. All functions block.
 #[derive(Clone, Debug)]
 pub struct EditStore {
-    folder: PathBuf,
-    order: Order,
+    files: JsonFolder,
 }
 
 impl EditStore {
     pub fn new(paths: &Paths) -> Self {
         Self {
-            folder: paths.data_dir.join("edits"),
-            order: Order::default(),
+            files: JsonFolder::new(paths.data_dir.join("edits")),
         }
     }
 
     #[cfg(test)]
     pub(crate) fn folder(&self) -> &Path {
-        &self.folder
+        &self.files.path
     }
 
     /// The disk hangs until this is dropped.
     #[cfg(test)]
     pub(crate) fn hang(&self) -> std::sync::mpsc::Sender<()> {
-        self.order.hang()
+        self.files.order.hang()
     }
 
     /// Ends once one more than now waits for the disk, for longer than anyone waits
     /// for it.
     #[cfg(test)]
-    pub(crate) fn until_too_late(&self) -> impl Future<Output = ()> {
-        let order = self.order.clone();
-        // At once, not when somebody polls it: the next one can be there by then.
-        let count = order.count();
-        async move {
-            while order.count() == count {
-                tokio::task::yield_now().await;
-            }
-            tokio::time::advance(std::time::Duration::from_secs(16)).await;
-        }
+    pub(crate) fn until_too_late(&self) -> impl Future<Output = ()> + use<> {
+        self.files.until_too_late()
     }
 
     /// Removes everything, for the demo.
     pub fn clear(&self) -> io::Result<()> {
-        remove_folder_if_there(&self.folder)
+        self.files.clear()
     }
 
-    /// Writes a new file and gives it the name of the old one, so a crash leaves
-    /// one of the two.
     pub fn save(&self, edit: &StoryEdit) -> Result<(), String> {
-        let record = Record {
+        self.files.save(&Record {
             version: version_for(edit.account.as_ref(), VERSION, VERSION_FOR_JIRA),
             edit: edit.clone(),
-        };
-        let bytes = serde_json::to_vec_pretty(&record).map_err(|error| error.to_string())?;
-        self.order.next(edit.id, || {
-            self.write(edit.id, &bytes)
-                .map_err(|error| format!("Could not save the change on this computer: {error}."))
         })
     }
 
-    fn write(&self, id: Uuid, bytes: &[u8]) -> io::Result<()> {
-        create_private_dir(&self.folder)?;
-        let (path, partial) = (self.path(id), self.folder.join(format!("{id}.{PARTIAL}")));
-        remove_if_there(&partial)?;
-        let mut options = OpenOptions::new();
-        options.write(true).create_new(true).mode(0o600);
-        let mut file = options.open(&partial)?;
-        let written = write_through(&mut file, bytes).and_then(|()| fs::rename(&partial, &path));
-        if written.is_err() {
-            // The first error is the one that the user needs.
-            let _ = fs::remove_file(&partial);
-            return written;
-        }
-        // Without this, a power failure can bring back the old one.
-        if let Err(error) = fs::File::open(&self.folder).and_then(|folder| folder.sync_all()) {
-            tracing::warn!("could not make sure that an edit lasts: {}", error.kind());
-        }
-        Ok(())
-    }
-
     pub fn remove(&self, id: Uuid) -> Result<(), String> {
-        self.remove_at(self.order.place(), id)
+        self.files.remove::<Record>(id)
     }
 
     /// Also those that it goes on with. They go first: they are still there if it was
     /// never saved, and without it, they would come back at the next start.
     pub fn remove_with_older(&self, edit: &StoryEdit) -> Result<(), String> {
-        let place = self.order.place();
-        let mut older = edit.was.iter();
-        older.try_for_each(|old| self.remove_at(place, *old))?;
-        self.remove_at(place, edit.id)
-    }
-
-    fn remove_at(&self, place: Place, id: Uuid) -> Result<(), String> {
-        self.order.at(place, id, || {
-            remove_if_there(&self.path(id)).map_err(|error| {
-                format!("Could not remove the change from this computer: {error}.")
-            })
-        })
+        let place = self.files.order.place();
+        let mut all = edit.was.iter().chain([&edit.id]);
+        all.try_for_each(|id| self.files.remove_at::<Record>(place, *id))
     }
 
     /// All edits, the oldest first, and why others can't be read. Forgets stories
     /// that were opened long ago and never changed, and edits that another one goes
     /// on with: a crash came before those were removed.
     pub fn all(&self) -> (Vec<StoryEdit>, Vec<String>) {
-        let (mut edits, mut problems) = (Vec::new(), Vec::new());
-        for entry in fs::read_dir(&self.folder).into_iter().flatten().flatten() {
-            let path = entry.path();
-            if path.extension() != Some("json".as_ref()) {
-                continue;
-            }
-            match read(&path) {
-                Ok(edit) => edits.push(edit),
-                Err(why) => problems.push(format!(
-                    "cruisectl can't read a change of a story. {why} It's in {}.",
-                    path.display()
-                )),
-            }
-        }
+        let (records, problems) = self.files.all::<Record>();
+        let edits: Vec<_> = records.into_iter().map(|record| record.edit).collect();
         let went_on: HashSet<Uuid> = edits.iter().flat_map(|edit| edit.was.clone()).collect();
         let is_old = |edit: &StoryEdit| {
             let age = Timestamp::now().duration_since(edit.since);
@@ -236,21 +185,6 @@ impl EditStore {
         edits.sort_by_key(|edit| edit.since);
         (edits, problems)
     }
-
-    fn path(&self, id: Uuid) -> PathBuf {
-        self.folder.join(format!("{id}.json"))
-    }
-}
-
-fn read(path: &Path) -> Result<StoryEdit, String> {
-    let bytes = fs::read(path).map_err(|error| format!("{error}."))?;
-    let damaged = |error: serde_json::Error| format!("It is damaged: {error}.");
-    let version: Version = serde_json::from_slice(&bytes).map_err(damaged)?;
-    if version.version > VERSION {
-        return Err("It was made by a newer cruisectl. Please update.".into());
-    }
-    let record: Record = serde_json::from_slice(&bytes).map_err(damaged)?;
-    Ok(record.edit)
 }
 
 #[cfg(test)]

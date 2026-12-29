@@ -19,6 +19,7 @@ use crate::files::replace;
 
 /// Where the branches of the user are named while the store is built.
 const KNOWN: &str = "refs/known/";
+const HEAD: &str = "ref: refs/heads/";
 
 /// Has the branches and tags that the remote had at the last fetch, with all
 /// their commits. Its branches are only those of the remote. It needs nothing
@@ -122,6 +123,40 @@ impl Store {
 
     pub fn repo(&self) -> &Repo {
         &self.repo
+    }
+
+    /// Notes the default branch of the repo, for [`Store::with_noted_branch`]. Git keeps that of
+    /// a clone in the same place.
+    pub async fn note_branch(&self) -> Result<(), GitError> {
+        let (file, name) = (self.path.join("HEAD"), &self.repo.default_branch);
+        let line = format!("{HEAD}{name}\n");
+        on_disk(move || {
+            if fs::read(&file).is_ok_and(|known| known == line.as_bytes()) {
+                return Ok(());
+            }
+            replace(&file, line).map_err(|error| GitError::file(&file, &error))
+        })
+        .await
+    }
+
+    /// The same store with the default branch that was noted last. So nobody has to ask the
+    /// remote for it.
+    pub async fn with_noted_branch(self) -> Result<Self, GitError> {
+        let file = self.path.join("HEAD");
+        let known = on_disk(move || {
+            let known = fs::read_to_string(&file);
+            known.map_err(|error| GitError::file(&file, &error))
+        });
+        let known = known.await?;
+        let name = known.strip_prefix(HEAD).map(str::trim_end);
+        let repo = Repo {
+            default_branch: name.ok_or(GitError::NoDefaultBranch)?.to_string(),
+            ..Repo::clone(&self.repo)
+        };
+        Ok(Self {
+            repo: Arc::new(repo),
+            ..self
+        })
     }
 
     /// The same store, used with this Git.

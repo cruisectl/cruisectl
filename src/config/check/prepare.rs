@@ -17,6 +17,11 @@ impl Checker<'_> {
         }
     }
 
+    pub(super) fn memory_gb(&mut self, repo: &DeTable<'_>) -> Option<u32> {
+        repo.get("memory_gb")?;
+        Some(self.limit(repo, "memory_gb", 1..=1024, 1))
+    }
+
     fn setup(&mut self, repo: &DeTable<'_>) -> Option<String> {
         let (setup, at) = self.text(repo, "setup")?;
         if setup.trim().is_empty() {

@@ -225,7 +225,7 @@ fn older_versions_leave_new_drafts_alone_and_theirs_are_still_read() {
         let path = store.folder.join(format!("{}.json", of_note.id));
         let file = fs::read(&path).expect("read");
         let mut file: Value = serde_json::from_slice(&file).expect("JSON");
-        assert_eq!(file["version"], 5);
+        assert_eq!(file["version"], 6);
         assert_eq!(all(&store)[0].noticed, Some(part.clone()));
 
         for older in [3, 4] {

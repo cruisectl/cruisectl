@@ -114,8 +114,8 @@ enum What {
 /// What the user said yes to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum PostYes {
-    /// Send it. This is the number of the question.
-    Send(Uuid),
+    /// Send it. This is the number of the question, and what it is about.
+    Send(Uuid, PostKind),
     ThrowAway,
     /// Throw it away, with all that the question named.
     Drop(Box<PostRequest>),
@@ -487,7 +487,7 @@ impl App {
     pub(super) fn on_post_yes(&mut self, yes: PostYes) -> Vec<Effect> {
         self.dialogs.pop_front();
         match yes {
-            PostYes::Send(number) => self.send_post(Some(number)),
+            PostYes::Send(number, _) => self.send_post(Some(number)),
             PostYes::ThrowAway => self.throw_post_away(),
             PostYes::TakeOut(id) => self.take_hours_out(id),
             PostYes::Drop(request) => self.drop_known_post(*request),
@@ -518,7 +518,7 @@ fn where_it_is(rest: Rest, service: StoryService) -> String {
 
 impl Question {
     /// About the comment that is open.
-    fn post(text: &str, yes: PostYes) -> Self {
+    pub(super) fn post(text: &str, yes: PostYes) -> Self {
         let paragraphs = text.lines().map(clean).collect();
         Self::new(paragraphs, Answer::Post(yes))
     }

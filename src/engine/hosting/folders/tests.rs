@@ -25,18 +25,21 @@ use crate::domain::work::{
 };
 use crate::engine::works::{Cut, FolderHands, Folders, Guide, LoopCommit};
 use crate::git::tests::world::{World, environment, has_sandbox};
-use crate::git::{Address, Missing, Repo, Store, WorkFolders};
+use crate::git::{Address, AgentGit, LeftBehind, Missing, Repo, Store, WorkFolders};
 use crate::pty::Network;
 use crate::pty::tests::fake::{script, wait_until};
 
 mod at_commit;
+mod changes;
 mod crashes;
 mod failures;
+mod fix;
 mod half_merge;
 mod leftovers;
 mod live;
 mod logins;
 mod main_tests;
+mod make_fix;
 mod part;
 mod prepare;
 mod put_aside;
@@ -1049,6 +1052,39 @@ async fn what_is_taken_out_while_the_copy_is_made_is_not_given_to_the_tests() {
     assert_eq!(tested.run.expect("a run").end.output, "none\n");
 }
 
+/// Without it, an agent and the tests share the computer as they always did.
+#[tokio::test]
+async fn the_limit_for_the_memory_comes_from_the_settings() {
+    let site = Site::new().await;
+    if !has_sandbox(&site.world.git) {
+        return;
+    }
+    site.make().await;
+    for (more, most) in [("memory_gb = 3", Some(3 * 1024 * 1024 * 1024)), ("", None)] {
+        let text = settings(&site.world, more);
+        let folders = folders_with(&site.world, move || text.clone());
+        let agent = folders.agent_place(&place()).await.expect("a place");
+        assert_eq!(agent.most_memory, most);
+        let reader = folders.reading_place(&place()).await.expect("a copy");
+        assert_eq!(reader.most_memory, most);
+
+        let (_, repo) = folders
+            .linked
+            .settings_of(&place())
+            .await
+            .expect("settings");
+        let git = AgentGit {
+            folder: agent.folder,
+            git: agent.git,
+            submodules: Vec::new(),
+            reads: Vec::new(),
+            left_behind: LeftBehind::default(),
+        };
+        let tests = super::prepare::place(&repo, Vec::new(), Vec::new(), &git, &agent.temp);
+        assert_eq!(tests.most_memory, most);
+    }
+}
+
 /// The copy can take minutes.
 #[tokio::test]
 async fn a_missing_folder_with_programs_is_said_before_the_copy() {
@@ -1204,6 +1240,7 @@ async fn the_sandbox_of_a_step_is_noticed() {
         temp,
         network: Network::default(),
         variables: Vec::new(),
+        most_memory: None,
         is_copy: false,
     };
     let (stop, limit) = (CancellationToken::new(), Duration::from_secs(60));

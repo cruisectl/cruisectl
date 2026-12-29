@@ -42,14 +42,14 @@ fn a_generated_file_shows_its_name_and_why() {
     let mut ui = named("web/yarn.lock");
 
     assert!(!ui.shows(INSIDE), "{}", ui.text());
-    let name = "▸ web/yarn.lock   +8 -1   generated";
+    let name = "▸ web/yarn.lock   generated  ";
     assert!(ui.shows(name), "{}", ui.text());
     assert!(ui.shows("async fn a_failed_webhook"), "the others stay");
 
     ui.click(name);
     ui.key(ENTER);
     assert!(ui.shows(INSIDE), "{}", ui.text());
-    assert_eq!(cursor(&ui), "❯▾ web/yarn.lock");
+    assert!(cursor(&ui).starts_with("❯▾ web/yarn.lock  "));
     ui.key(ENTER);
     assert!(!ui.shows(INSIDE), "{}", ui.text());
 }
@@ -59,7 +59,7 @@ fn a_large_file_shows_its_name_and_why() {
     let mut ui = large();
 
     assert!(!ui.shows("let x1 = 1;"), "{}", ui.text());
-    let name = format!("▸ {FIRST}   +401 -0   large");
+    let name = format!("▸ {FIRST}   large  ");
     assert!(ui.shows(&name), "{}", ui.text());
 
     ui.double_click(&name);
@@ -103,7 +103,8 @@ fn a_folded_file_says_that_it_has_notes_of_the_user() {
         let note = LineRemark::about("web/yarn.lock", &[&row], "Why?").expect("a note");
         s.reviews = vec![ReviewDraft {
             given: Vec::new(),
-            pr: pr.id,
+            folder: None,
+            of: pr.id.into(),
             head: pr.head,
             verdict: None,
             body: String::new(),
@@ -116,6 +117,6 @@ fn a_folded_file_says_that_it_has_notes_of_the_user() {
     let mut ui = tab_with(s, story(142), "4", change);
     ui.size.0 = 100;
 
-    let name = "▸ web/yarn.lock   +8 -1   generated   1 note";
+    let name = "▸ web/yarn.lock   generated   1 note  ";
     assert!(ui.shows(name), "{}", ui.text());
 }

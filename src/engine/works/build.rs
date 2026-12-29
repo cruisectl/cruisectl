@@ -193,6 +193,7 @@ mod tests {
             is_stopped: false,
             is_counted: false,
             is_gone: false,
+            is_lost: false,
             why: None,
         };
         StepLine {

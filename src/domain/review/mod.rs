@@ -30,8 +30,10 @@ use super::weakened::FilePair;
 use super::work::FindingId;
 use crate::clean::clean;
 use crate::domain::pr_text::{code_without_secrets, cut_before_hidden};
+pub(super) use carry::{Now, Word, seen_again};
 pub(super) use findings::object;
 pub use findings::{NoReview, read_review, shape};
+pub(super) use places::hash;
 
 /// More new findings than this are only counted. Those that matter come first.
 pub const MOST_FINDINGS: usize = 50;
@@ -271,7 +273,7 @@ impl Said {
 
     /// All of the text in one line. The end of a private key is only found as long as each of
     /// its lines stands alone, so that is hidden before.
-    fn whole(text: &str) -> String {
+    pub(in crate::domain) fn whole(text: &str) -> String {
         let in_line = |text: &str| {
             let text = clean(text);
             text.split_whitespace().collect::<Vec<_>>().join(" ")
@@ -305,7 +307,7 @@ impl AiFinding {
     }
 
     /// Whether it still speaks against the change.
-    fn stands(&self) -> bool {
+    pub fn stands(&self) -> bool {
         match (&self.decision, &self.state) {
             (Some(Decision::Rejects(_)), _) | (_, FindingState::Gone { .. }) => false,
             (None, FindingState::Rejected { reply, .. }) => *reply != Reply::Agrees,

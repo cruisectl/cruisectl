@@ -26,7 +26,7 @@ use crate::domain::review::{
 };
 use crate::domain::work::{
     Answer, AskedPoint, Dispute, Echo, FindingId, FixAnswers, Hold, Need, Open, PersonsAnswers,
-    Rejection, Settled, Work, settle_findings,
+    Rejection, SeenFinding, SeenReview, Settled, Work, settle_findings,
 };
 use crate::domain::{Answered, RemarkId, SeenRemark, Sha};
 use crate::store::{Loaded, Note};
@@ -693,6 +693,39 @@ impl Findings {
     pub fn own(&self) -> impl Iterator<Item = &AiFinding> {
         let own = self.known();
         own.filter_map(|(point, finding)| matches!(point, Open::Finding(_)).then_some(finding))
+    }
+
+    /// The newest review of our own reviewer for somebody who opens the work. `None` if there
+    /// is none. Its texts can still be damaged.
+    pub fn seen_review(&self, work: &Work) -> Option<SeenReview> {
+        let is_ours = |id: &&FindingId| matches!(point_of(id), Open::Finding(_));
+        let has_lost_parts = !self.is_complete || self.lost.iter().any(|id| is_ours(&id));
+        let Some(review) = &self.review else {
+            return has_lost_parts.then(|| SeenReview {
+                has_lost_parts,
+                ..SeenReview::default()
+            });
+        };
+        let pushed = work.pushed.as_ref();
+        let findings = self
+            .with_claims(pushed.unwrap_or(&review.commit))
+            .into_iter();
+        let findings = findings.filter(|one| is_ours(&&one.id)).map(|finding| {
+            let criterion = finding.criterion.as_ref();
+            SeenFinding {
+                criterion: criterion.and_then(|id| self.words.get(id)).cloned(),
+                finding,
+            }
+        });
+        Some(SeenReview {
+            by: self.by.clone(),
+            commit: Some(review.commit.short()),
+            is_old: pushed.is_some_and(|pushed| *pushed != review.commit),
+            findings: findings.collect(),
+            description: review.description,
+            left_out: review.left_out,
+            has_lost_parts,
+        })
     }
 
     /// `None` if they can't be read.
@@ -1383,6 +1416,71 @@ mod tests {
                 settled()
             );
         }
+    }
+
+    fn seen(notes: Vec<Note>, work: &Work) -> Option<SeenReview> {
+        Findings::of(&loaded(notes), work).seen_review(work)
+    }
+
+    fn pushed(head: &str) -> Work {
+        Work {
+            pushed: Some(Sha(head.into())),
+            ..work(&[])
+        }
+    }
+
+    /// Until the next review, nobody has looked whether that is true.
+    #[test]
+    fn the_seen_review_tells_what_the_writer_calls_fixed() {
+        let claim = fixed(vec![two()], "a1", &["f1", "f2"], &["f1"]).expect("a claim");
+        let states = |head: &str| {
+            let seen = seen(vec![two(), claim.clone()], &pushed(head)).expect("a review");
+            let states = seen.findings.into_iter().map(|one| one.finding.state);
+            (seen.is_old, states.collect::<Vec<_>>())
+        };
+        let open = FindingState::Open;
+        assert_eq!(states("a1"), (false, vec![open.clone(); 2]));
+        let fixed = FindingState::Fixed(Sha("b2".into()));
+        assert_eq!(states("b2"), (true, vec![fixed, open]));
+    }
+
+    /// They stand among the comments, and GitHub says how they stand.
+    #[test]
+    fn the_seen_review_has_no_comments_of_others() {
+        let id = id_of(&comment("r1")).expect("an ID");
+        let theirs = finding(&id.0, rejected(WHY, Reply::No));
+        let notes = vec![review(vec![theirs, finding("f1", FindingState::Open)])];
+        let seen = seen(notes, &work(&[(comment("r1"), WHY)])).expect("a review");
+        let ids: Vec<_> = seen.findings.iter().map(|one| &one.finding.id.0).collect();
+        assert_eq!(ids, ["f1"]);
+    }
+
+    /// Otherwise it would look as if nobody had found anything.
+    #[test]
+    fn the_seen_review_says_that_parts_of_it_are_lost() {
+        assert_eq!(seen(Vec::new(), &work(&[])), None);
+        let whole = seen(vec![two()], &work(&[])).expect("a review");
+        assert!(!whole.has_lost_parts);
+
+        let broken = Note {
+            json: json!({ "commit": "a1" }),
+            ..review(Vec::new())
+        };
+        let lost = SeenReview {
+            has_lost_parts: true,
+            ..SeenReview::default()
+        };
+        assert_eq!(seen(vec![broken], &work(&[])), Some(lost));
+
+        let odd = Note {
+            version: 2,
+            ..decision_note(&FindingId("f1".into()), &Decision::Wants)
+        };
+        let seen_with = |notes, work: &Work| seen(notes, work).expect("a review");
+        assert!(seen_with(vec![two(), odd], &work(&[])).has_lost_parts);
+        // The review doesn't have what the writer has rejected.
+        let rejected = work(&[(ours("f9"), WHY)]);
+        assert!(seen_with(vec![two()], &rejected).has_lost_parts);
     }
 
     #[test]

@@ -106,7 +106,7 @@ fn a_russian_layout_has_the_same_ways_out() {
 fn ctrl_and_a_bracket_is_esc_in_our_own_screens() {
     let mut ui = Ui::real();
     ui.keys("?");
-    assert!(ui.shows("Show all keys"), "{}", ui.text());
+    assert!(ui.shows("Half a page down"), "{}", ui.text());
     let help = ui.text();
     ui.ctrl('[');
     assert_ne!(ui.text(), help);

@@ -3,10 +3,12 @@
 use ratatui::style::Style;
 use ratatui::text::Span;
 
-use super::doc::{About, Doc, code, removed};
+use super::doc::{About, Doc, GAP, code, removed};
 use super::hints::Hints;
 use super::said::{self, Said};
-use crate::domain::{ChangeBody, ChangeKind, FileChange, LineRemark, Row, RowKind, with_names};
+use crate::domain::{
+    ChangeBody, ChangeKind, FileChange, Hunk, LineRemark, Row, RowKind, with_names,
+};
 use crate::ui::text::width;
 
 /// The least columns of a line number, so that most files look alike.
@@ -14,8 +16,16 @@ const NUMBER: usize = 4;
 const INDENT: &str = "    ";
 const YOURS: &str = "Your note: ";
 
+/// Where the user finds what isn't shown here.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum ReadFrom {
+    GitHub,
+    Folder,
+}
+
 /// What stands below the lines that it is about.
 pub struct Below<'a> {
+    pub from: ReadFrom,
     /// The user's own.
     pub notes: &'a [LineRemark],
     pub hints: Option<Hints<'a>>,
@@ -29,11 +39,12 @@ pub struct Below<'a> {
 pub fn draw(doc: &mut Doc, index: usize, file: &FileChange, below: &Below) {
     let hunks = match &file.body {
         ChangeBody::Rows(hunks) if !hunks.is_empty() => hunks,
+        body if below.from == ReadFrom::Folder => return doc.prose_note(why_no_lines_there(body)),
         body => return doc.prose_note(why_no_lines(file.kind, body)),
     };
     let columns = number_columns(hunks.iter().flat_map(|hunk| &hunk.lines));
     for (at, hunk) in hunks.iter().enumerate() {
-        doc.note(&code(hunk.named.as_ref().unwrap_or(&hunk.header)));
+        draw_start(doc, hunk, columns);
         let mut was_change = false;
         for (line, row) in hunk.lines.iter().enumerate() {
             draw_row(doc, row, columns);
@@ -62,6 +73,24 @@ pub fn draw(doc: &mut Doc, index: usize, file: &FileChange, below: &Below) {
             was_change = is_change;
         }
     }
+}
+
+/// That lines are left out above this part, and in what it is. The numbers of its lines say
+/// where it is.
+fn draw_start(doc: &mut Doc, hunk: &Hunk, columns: usize) {
+    let whole = hunk.named.as_ref().unwrap_or(&hunk.header);
+    let place = whole.strip_prefix("@@ ");
+    let Some((_, inside)) = place.and_then(|place| place.split_once(" @@")) else {
+        return doc.note(&code(whole));
+    };
+    let inside = code(inside.trim());
+    let first = hunk.lines.first().and_then(|row| row.new.or(row.old));
+    if inside.is_empty() && first == Some(1) {
+        return;
+    }
+    let left_out = format!("{:>1$}", "…", 2 * columns + 1);
+    let gap = if inside.is_empty() { "" } else { GAP };
+    doc.note(&format!("{left_out}{gap}{inside}"));
 }
 
 /// What the user wrote, with a lead before its first line.
@@ -107,6 +136,24 @@ fn why_no_lines(kind: ChangeKind, body: &ChangeBody) -> &'static str {
         ChangeBody::Unreadable => {
             "No preview. The answer of GitHub can't be read. \
              Open the pull request in the browser to see it."
+        }
+    }
+}
+
+/// The same for a file of a work folder.
+fn why_no_lines_there(body: &ChangeBody) -> &'static str {
+    match body {
+        ChangeBody::Rows(_) => "The file is empty.",
+        ChangeBody::OnlyRenamed => "The name changed, but no line of text.",
+        ChangeBody::TooLarge => {
+            "No preview. The change is too large. Look at it in the work folder."
+        }
+        ChangeBody::Binary => "No preview. The file is binary. Look at it in the work folder.",
+        ChangeBody::NoPatch => {
+            "No line of text is different. Something else is, such as the rights of the file."
+        }
+        ChangeBody::Unreadable => {
+            "No preview. The change can't be read. Look at it in the work folder."
         }
     }
 }

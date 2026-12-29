@@ -97,6 +97,9 @@ impl App {
         if let Some(why) = &edited.why {
             self.messages.fail(why);
         }
+        if edited.why.is_none() {
+            self.say_how_settings_are(file);
+        }
         if let Some(copy) = &file.copy {
             self.messages.inform(copy);
         }

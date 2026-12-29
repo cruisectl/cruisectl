@@ -762,8 +762,11 @@ fn a_long_output_opens_at_its_end() {
     };
     let mut ui = why(data(false), story(151));
     ui.key(ENTER);
-    assert!(cursor(&ui).contains("claude asks"), "{}", ui.text());
+    assert!(ui.shows("claude asks"), "{}", ui.text());
     assert!(ui.shows("line 59"), "{}", ui.text());
+    // On what to do about it.
+    let cursor_row = cursor(&ui);
+    assert!(cursor_row.contains("Go to the terminals"), "{cursor_row}");
     // Below what works by itself, it begins with its name.
     let mut ui = why(data(true), story(151));
     ui.click("claude asks you");
@@ -821,7 +824,7 @@ fn an_agent_of_another_site_has_no_list_here() {
     go_to(&mut ui, "PAY-142");
     ui.keys("W");
     assert!(!is_listed(&ui), "{}", ui.text());
-    assert!(ui.shows("at another Jira site"), "{}", ui.text());
+    assert!(ui.shows("at another site"), "{}", ui.text());
 }
 
 /// It belongs to no Jira site, so none is another one, and no story is missing.
@@ -1216,7 +1219,7 @@ fn a_work_of_another_site_says_so() {
     let mut ui = open(":queue", data);
     ui.keys("W");
     assert!(!is_listed(&ui), "{}", ui.text());
-    assert!(ui.shows("at another Jira site"), "{}", ui.text());
+    assert!(ui.shows("at another site"), "{}", ui.text());
     ui.keys(" stuck");
     assert!(ui.shows("its story is at another site"), "{}", ui.text());
 }

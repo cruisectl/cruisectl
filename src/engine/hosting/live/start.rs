@@ -288,7 +288,7 @@ impl Engine {
         let (config, _) = host.settings.read(false).await?;
         // How it works by itself doesn't matter in a terminal, and can depend on the story.
         let is_same = |now: AgentKind| now.model == agent.model && now.why_not == agent.why_not;
-        if !agent_now(&config, &work.repo, &agent.id).is_some_and(is_same) {
+        if !agent_now(&config, &work.repo, &work.story, &agent.id).is_some_and(is_same) {
             return Err(changed.into());
         }
         let entry = AgentEntry {
