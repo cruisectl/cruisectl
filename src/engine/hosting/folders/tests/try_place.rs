@@ -1,11 +1,13 @@
 //! The copy in which an agent tries the app, with an app that really starts.
 
-use super::super::try_place::{Begun, address_in_settings, changed_since};
+use super::super::try_place::{Begun, address_in_settings, asks_about, broken_app, changed_since};
 use super::*;
-use crate::agent::AgentPlace;
+use crate::agent::{AgentPlace, AppLog};
 use crate::engine::works::{
     AppFault, AppPlace, BrokenApp, ChangedFiles, FileStamps, ReadyApp, TrialRequest,
 };
+use crate::git::GivenFile;
+use crate::secrets::{Hidden, Secret};
 
 const HOUR: Duration = Duration::from_secs(60 * 60);
 const ENV: &str = ".env.test";
@@ -35,7 +37,7 @@ async fn site(script: &str, settings: &str) -> Option<(Site, Sha)> {
 fn request(commit: &Sha, known: &[&str]) -> TrialRequest {
     TrialRequest {
         commit: commit.clone(),
-        by: "Codex",
+        by: "Codex".into(),
         known_secrets: known.iter().map(ToString::to_string).collect(),
         most: HOUR,
     }
@@ -384,4 +386,48 @@ async fn an_address_with_the_port_of_the_story_keeps_the_variable() {
         let app = settings.expect("settings").1.app.expect("an app");
         assert_eq!(address_in_settings(&app), address);
     }
+}
+
+#[test]
+fn nothing_about_a_broken_app_says_what_the_files_say() {
+    let given = Hidden::default();
+    given.add(vec![Secret::new(WORD)]);
+    let told = format!("it is {WORD}");
+    let log = AppLog {
+        output: told.clone(),
+        blocked: vec![format!("{WORD}.example.com isn't on the list")],
+    };
+    let fault = AppFault::NotReady {
+        address: "http://localhost:4173/".into(),
+        seconds: 5,
+        why: told,
+    };
+    let app = broken_app("sh app.sh".into(), (fault, log), &given);
+    assert_eq!(app.output, "it is ***");
+    assert_eq!(app.blocked, ["***.example.com isn't on the list"]);
+    let AppFault::NotReady { why, .. } = app.fault else {
+        panic!("another fault");
+    };
+    assert_eq!(why, "it is ***");
+}
+
+/// The names come from the settings of the user, but a pattern there can stand for any file.
+#[test]
+fn a_question_about_secrets_shows_their_names_safely() {
+    let file = GivenFile {
+        path: "keys/\u{1b}[2Ja.pem".into(),
+        may_be_secret: true,
+        is_other: false,
+    };
+    let request = TrialRequest {
+        by: "OpenCode (openrouter)".into(),
+        ..request(&Sha("0".repeat(40)), &[])
+    };
+    let Some(AppPlace::AsksFirst { why, new_secrets }) = asks_about(&[file], &request) else {
+        panic!("it should ask");
+    };
+    assert!(why.starts_with("OpenCode (openrouter) would try"), "{why}");
+    assert!(why.contains("a.pem") && !why.contains('\u{1b}'), "{why}");
+    // The yes is about the file itself.
+    assert_eq!(new_secrets, ["keys/\u{1b}[2Ja.pem"]);
 }

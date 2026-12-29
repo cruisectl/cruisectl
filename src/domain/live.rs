@@ -192,6 +192,15 @@ pub struct Reviewer {
     pub model: Option<String>,
 }
 
+/// The name of an agent with the provider of its model, such as `OpenCode (openrouter)`. The same
+/// program can send all that it reads to one or to another.
+pub fn with_provider(name: &str, model: Option<&str>) -> String {
+    match model.and_then(|model| model.split_once('/')) {
+        Some((provider, _)) => format!("{name} ({provider})"),
+        None => name.into(),
+    }
+}
+
 /// What the user has agreed to. If anything of it isn't so any more, nothing starts.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AgentStart {

@@ -14,8 +14,8 @@ use crate::secrets::Hidden;
 #[derive(Clone, Debug)]
 pub struct TrialRequest {
     pub commit: Sha,
-    /// The program that tries, as the user knows it.
-    pub by: &'static str,
+    /// The program that tries and the provider of its model, as the user knows them.
+    pub by: String,
     /// The files that may hold secrets and that it may read, as the user has heard.
     pub known_secrets: Vec<String>,
     /// What the story has left for this step. The settings can allow less for a trial.
