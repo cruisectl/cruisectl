@@ -71,7 +71,6 @@ fn given(note: LineRemark, commit: Option<Sha>) -> GivenNote {
     }
 }
 
-/// The tab of agents of the story.
 /// Only one that the agent has already got.
 pub fn given_one() -> ReviewDraft {
     ReviewDraft {
@@ -80,6 +79,7 @@ pub fn given_one() -> ReviewDraft {
     }
 }
 
+/// The tab of agents of the story.
 fn page(s: Snapshot) -> Ui {
     let mut ui = Ui::showing(s);
     ui.size = SIZE;
