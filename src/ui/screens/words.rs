@@ -405,7 +405,7 @@ pub const TO_THE_NEXT_TAB: &str = "Use {next_tab} for the next tab.";
 pub fn notice(cmd: Cmd, is_filtered: bool) -> Option<String> {
     let text = match cmd {
         Cmd::MoveLeft | Cmd::MoveRight | Cmd::CardLeft | Cmd::CardRight => "Use this in :board.",
-        Cmd::Status => "Use this in :board or in an open story.",
+        Cmd::Status => "Use this on a story, such as in :board.",
         Cmd::RankDown | Cmd::RankUp | Cmd::ToggleSprint | Cmd::ToSprint | Cmd::Select => {
             "Use this in :backlog."
         }

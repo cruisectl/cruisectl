@@ -17,11 +17,11 @@ expression: "ui.text().replace(&all, \" of all\")"
 
  ❯   Edit a story or code                                                     e
      Comment on the story                                                     c
+     Move to a column                                                         m
      Complete a sprint                                            :sprint close
      Connect your accounts                                             :connect
      Type a command                                                           :
 
- Not possible now
 
  Up Down Move   Enter Do it   Esc Close
 

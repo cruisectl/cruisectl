@@ -45,6 +45,10 @@ fn keys_of_another_screen_name_it() {
                     // These have something of their own to the side.
                     continue;
                 }
+                if "HL".contains(key) && [":backlog", DETAILS].contains(&screen) {
+                    // Another key moves the story there.
+                    continue;
+                }
                 let mut ui = open_any(screen, snapshot());
                 assert_eq!(ui.keys(&key.to_string()), []);
                 let text = format!(" Use this in {home}.");
@@ -54,14 +58,34 @@ fn keys_of_another_screen_name_it() {
     }
 }
 
-/// It moves a story also where one reads it, and in My work.
 #[test]
-fn the_key_for_another_column_names_both_places() {
-    for screen in SCREENS.into_iter().filter(|screen| *screen != ":board") {
+fn the_key_for_another_column_says_what_it_is_for() {
+    for screen in [":pipelines", ":agents", ":log"] {
         let mut ui = open_any(screen, snapshot());
         assert_eq!(ui.keys("m"), []);
-        let text = " Use this in :board or in an open story.";
+        let text = " Use this on a story, such as in :board.";
         assert_eq!(ui.bottom(), text, "{screen}");
+    }
+    // The first one is a run.
+    let mut ui = open_any(":work", snapshot());
+    assert_eq!(ui.keys("m"), []);
+    let text = " This belongs to no story, so there is nothing to move.";
+    assert_eq!(ui.bottom(), text);
+}
+
+/// Only the board has a column beside this one, but the story can move here too.
+#[test]
+fn the_keys_for_the_column_beside_name_the_one_that_works() {
+    for key in ["H", "L"] {
+        for screen in [":backlog", DETAILS] {
+            let mut ui = open_any(screen, snapshot());
+            assert_eq!(ui.keys(key), []);
+            assert_eq!(ui.bottom(), " Use m to move the story.", "{screen} {key}");
+        }
+        let mut ui = open(":work", snapshot());
+        go_to(&mut ui, "PAY-142");
+        assert_eq!(ui.keys(key), []);
+        assert_eq!(ui.bottom(), " Use m to move the story.", "{key}");
     }
 }
 

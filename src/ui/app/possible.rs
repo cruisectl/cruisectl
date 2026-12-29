@@ -580,9 +580,11 @@ impl App {
     }
 
     fn no_other_column(&self) -> &'static str {
-        if self.is_on(ScreenId::Board) || self.story_to_move(Cmd::Status).is_some() {
+        if self.is_for_several() {
+            ONLY_ONE
+        } else if self.is_on(ScreenId::Board) || self.story_to_move(Cmd::Status).is_some() {
             NOT_THIS
-        } else if self.detail.is_some() || self.is_on(ScreenId::Work) {
+        } else if self.has_stories() {
             NO_STORY
         } else {
             "open a story first"
@@ -593,7 +595,7 @@ impl App {
         self.story_to_comment().is_some()
     }
 
-    fn is_for_several(&self) -> bool {
+    pub(super) fn is_for_several(&self) -> bool {
         self.detail.is_none() && self.subject().is_several()
     }
 

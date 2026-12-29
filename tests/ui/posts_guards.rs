@@ -460,7 +460,8 @@ fn every_list_offers_a_comment_and_time_for_its_story() {
             };
             assert_eq!((&*key.0, kind), ("PAY-142", expected), "{screen}");
             ui.key(ESC);
-            assert!(ui.shows("c Comment   T Log time"), "{screen}");
+            assert!(ui.shows("c Comment   "), "{screen}");
+            assert!(ui.shows("T Log time"), "{screen}");
         }
     }
 }

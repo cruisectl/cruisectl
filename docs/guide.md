@@ -71,7 +71,7 @@ In the backlog, `M` lists the sprints and the backlog, to move the story or all 
 
 ## Columns
 
-`H` and `L` move a card to the column beside it. `m` lists the other columns that a card can go to. So it can also go past one, such as when the workflow in Jira leads from To Do straight to Done. `m` works in an open story and in My work too.
+`H` and `L` move a card to the column beside it. `m` lists the other columns that a card can go to. So it can also go past one, such as when the workflow in Jira leads from To Do straight to Done. `m` works in an open story, in My work and in the backlog too.
 
 ## What was done on each day
 

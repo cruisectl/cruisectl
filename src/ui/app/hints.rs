@@ -350,6 +350,7 @@ impl App {
                 cmds
             }
         };
+        self.offer_move(&mut available);
         if self.has_failed_look() && !available.contains(&Cmd::Reload) {
             // A narrow window leaves out the last ones first.
             let at = available.iter().position(|cmd| *cmd == Cmd::LogTime);
@@ -462,6 +463,7 @@ impl App {
                 Cmd::ToggleSprint if !self.board().has_sprints() => BOARD_OR_BACKLOG,
                 Cmd::OnlyNew => "Only what is new",
                 Cmd::Why => "Why stuck",
+                Cmd::Status => "Move",
                 Cmd::Open => "Open",
                 // In the help and in the menu, these say what they are for.
                 Cmd::Back => "Back",
