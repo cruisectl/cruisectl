@@ -4,9 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use super::action::other_owner;
 use super::quote::without_quotes;
-use super::{
-    Action, BoardKind, JiraAccount, Person, Pr, Snapshot, Status, StoryKey, StoryService, in_quotes,
-};
+use super::{Action, JiraAccount, Person, Pr, Snapshot, Status, StoryKey, StoryService, in_quotes};
 
 const BY_ITSELF: &str = " GitHub may still move it by itself.";
 
@@ -108,9 +106,8 @@ pub fn by_itself(key: &StoryKey, s: &Snapshot) -> &'static str {
 /// to the issue is ready, but not on a Project with columns of its own.
 fn may_go_by_itself(key: &StoryKey, s: &Snapshot) -> bool {
     let mut shown = s.columns.iter().flat_map(|column| &column.statuses);
-    let has_statuses = s.service == StoryService::GitHub
-        && s.board != BoardKind::Columns
-        && !shown.any(super::StatusId::is_on_project);
+    let has_statuses =
+        s.service == StoryService::GitHub && !shown.any(super::StatusId::is_on_project);
     let is_linked = |pr: &Pr| pr.story.as_ref() == Some(key) || pr.also.contains(key);
     let is_ready_soon = |pr: &Pr| pr.is_open() && pr.draft && is_linked(pr);
     has_statuses && s.prs.iter().any(is_ready_soon)

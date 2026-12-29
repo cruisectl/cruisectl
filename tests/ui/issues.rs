@@ -549,6 +549,16 @@ fn no_word_promises_what_github_may_change() {
     ui.keys("p");
     says(&ui, "GitHub may still move it by itself.");
 
+    // GitHub has done it by then, if it does it at all.
+    let mut ready = data.clone();
+    let number = draft_of_issue(&ready).id.number;
+    ready.prs.retain(|pr| pr.id.number == number);
+    ready.prs[0].draft = false;
+    let mut ui = detail(ready, pr(number));
+    ui.keys("p");
+    ui.click("Leave it");
+    says(&ui, &format!("{key} stays where it is."));
+
     let data = with_columns_of_project(data);
     let mut ui = to_the_team(data.clone(), &[], goes);
     ui.click("Leave it");
