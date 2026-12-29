@@ -22,7 +22,7 @@ use crate::ui::screens::detail::Tab;
 use crate::ui::screens::{GITHUB, is_about_connection, misses};
 use crate::ui::screens::{Page, View};
 use crate::ui::text::{clean, fit, width, wrap};
-use crate::ui::{Cmd, ScreenId, below};
+use crate::ui::{Cmd, ScreenId};
 
 const MIN_WIDTH: u16 = 80;
 const MIN_HEIGHT: u16 = 24;
@@ -31,6 +31,7 @@ const QUIT: &str = ":q";
 /// Between a message and what it offers.
 const GAP: &str = "   ";
 const TOO_SMALL: &str = "Please make the window at least 80x24.";
+const WAITS_BEHIND: &str = "Something needs your answer. It comes once you close this.";
 
 /// What the message line says.
 struct Message {
@@ -226,22 +227,15 @@ impl App {
         self.draw_bottom(frame, bottom, words);
         if let Some(dialog) = self.dialog().filter(|_| self.prompt.is_none()) {
             let behind = self.dialogs.iter().skip(1);
+            behind.clone().for_each(Dialog::step_back);
             let waiting = behind.filter(|dialog| dialog.is_question()).count();
             // Only its own keys work, so nothing else can be clicked either.
             self.hits.add(window, Target::Nothing);
             self.hide_cursor(frame);
-            let body = match dialog {
-                Dialog::All(_) | Dialog::Why(_) => {
-                    let area = below::area(window, body, bottom);
-                    let area = match dialog {
-                        Dialog::Why(why) => below::lowest(area, why.height(area.width)),
-                        _ => area,
-                    };
-                    self.make_room(frame, body, area);
-                    area
-                }
-                _ => body,
-            };
+            let body = dialog.area(window, body, bottom).map_or(body, |area| {
+                self.make_room(frame, body, area);
+                area
+            });
             self.hits.forget_chosen();
             match (dialog, view.as_ref()) {
                 (Dialog::Form(form), Some(view)) => form.draw(frame, body, view),
@@ -426,7 +420,7 @@ impl App {
         let is_shown = |(index, page): &(usize, &Page)| match page.id {
             _ if *index == self.open => true,
             ScreenId::Queue => has_works,
-            ScreenId::Report | ScreenId::Slides | ScreenId::Noticed => false,
+            ScreenId::Report | ScreenId::Slides | ScreenId::Noticed | ScreenId::PutAside => false,
             _ => true,
         };
         let pages = || self.pages.iter().enumerate().filter(is_shown);
@@ -659,6 +653,9 @@ impl App {
             let offer = self.offer_restart();
             return Some(Message { offer, ..message });
         }
+        if self.has_question_behind() {
+            return Some(Message::new(WAITS_BEHIND.into(), self.theme.warning()));
+        }
         let problems = self.problems();
         let first = Message::new(clean(problems.first()?), self.theme.warning());
         Some(Message {
@@ -667,6 +664,14 @@ impl App {
             may_grow: !self.has_panes_in_view(),
             ..first
         })
+    }
+
+    /// Whether a question waits until something else is closed. A question in front says so
+    /// itself. How to send a form matters more, because nothing else tells that.
+    fn has_question_behind(&self) -> bool {
+        let front = self.dialog().filter(|dialog| !dialog.is_question());
+        let has_advice = self.how_to_send.is_some() && front.is_some_and(Dialog::is_form);
+        front.is_some() && !has_advice && self.dialogs.iter().any(Dialog::is_question)
     }
 
     fn has_panes_in_view(&self) -> bool {

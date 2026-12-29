@@ -54,6 +54,7 @@ impl Writing {
             now,
             edited: self.carried.iter().map(|one| one.text).collect(),
             edits: self.edits.clone(),
+            noticed: self.noticed.clone(),
         }
     }
 
@@ -168,13 +169,16 @@ impl App {
     pub(super) fn edit(&mut self, field: Option<String>) -> Vec<Effect> {
         let saved = self.keep_now();
         let typed = self.typed();
-        let edits = self.writing().and_then(|writing| writing.edits.clone());
+        let about = self.writing();
+        let about = about.map(|writing| (writing.edits.clone(), writing.noticed.clone()));
+        let (edits, noticed) = about.unwrap_or_default();
         let edit = typed.map(|(account, draft, input)| {
             Effect::Edit(Box::new(EditedText {
                 draft,
                 account,
                 edits,
                 field,
+                noticed,
                 input,
             }))
         });
@@ -238,7 +242,7 @@ impl App {
     fn ask_about_offer(&mut self, text: &str) {
         let mut question = Question::story(text, Yes::UseText);
         question.after_no = Some(WAITS);
-        self.dialogs.push_front(question.into());
+        self.ask_about_form(question);
     }
 
     pub(super) fn use_offer(&mut self) {

@@ -54,7 +54,7 @@ To read:
 
 To change something. Without these, cruisectl can only show what is in Jira:
 
-- `write:jira-work` for stories, comments and logged time
+- `write:jira-work` for stories, links between them, comments and logged time
 - `write:issue:jira-software` for the order of stories and their estimates
 - `write:sprint:jira-software` and `write:board-scope:jira-software` for sprints and the backlog
 

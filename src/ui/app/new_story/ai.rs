@@ -81,6 +81,7 @@ impl Request {
                 | AiRequest::Improve { .. }
                 | AiRequest::Hints { .. }
                 | AiRequest::Replies { .. }
+                | AiRequest::Split { .. }
         )
     }
 }
@@ -455,7 +456,10 @@ impl App {
             1 => NOTE_IS_THERE,
             _ => NOTES_ARE_THERE,
         });
-        self.dialogs.push_front(question.into());
+        // The picks that weren't saved are in the box, which waited for this.
+        self.ask_before(question, |dialog| {
+            kept_picks && matches!(dialog, Dialog::Ideas(_))
+        });
     }
 
     /// All notes of this request are drafts, except for `unsaved`. Returns whether
@@ -631,13 +635,26 @@ fn with_consent(request: AiRequest, target: AiTarget) -> AiRequest {
             pr,
             agreed: Some(target),
         },
+        AiRequest::Split { id, pr, head, .. } => AiRequest::Split {
+            id,
+            pr,
+            head,
+            agreed: Some(target),
+        },
         AiRequest::Hints { id, pr, head, .. } => AiRequest::Hints {
             id,
             pr,
             head,
             agreed: Some(target),
         },
-        other => other,
+        none @ (AiRequest::CountChecks { .. }
+        | AiRequest::CheckMany { .. }
+        | AiRequest::StopChecks
+        | AiRequest::PutAway(_)
+        | AiRequest::Reject { .. }
+        | AiRequest::Restore { .. }
+        | AiRequest::Stop { .. }
+        | AiRequest::TakeBack { .. }) => none,
     }
 }
 
@@ -648,3 +665,6 @@ pub(super) fn writes(story: &Unsaved) -> Option<String> {
         _ => None,
     }
 }
+
+#[cfg(test)]
+mod tests;

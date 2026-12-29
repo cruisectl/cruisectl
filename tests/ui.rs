@@ -8,6 +8,7 @@ mod ui {
     mod all_actions;
     mod areas;
     mod backlog;
+    mod below;
     mod browser;
     mod busy;
     mod changes;
@@ -62,6 +63,7 @@ mod ui {
     mod issues;
     mod kanban;
     mod keeping;
+    mod late_questions;
     mod links;
     mod lists;
     mod log;
@@ -96,6 +98,7 @@ mod ui {
     mod prompt;
     mod proofs;
     mod pull_requests;
+    mod put_aside;
     mod questions;
     mod read_after_change;
     mod reading;
@@ -104,6 +107,7 @@ mod ui {
     mod ready_many;
     mod refreshing;
     mod report;
+    mod report_hours;
     mod reviewing;
     mod reviewing_team;
     mod rows;
@@ -138,6 +142,7 @@ mod ui {
     mod starting;
     mod starting_care;
     mod starting_setup;
+    mod starting_suggested;
     mod sub_tasks;
     mod support;
     mod telling_sessions;

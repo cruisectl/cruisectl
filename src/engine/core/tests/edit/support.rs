@@ -103,6 +103,7 @@ impl Editor {
             account: None,
             edits: page.edit.as_ref().map(|edit| edit.key.clone()),
             field: None,
+            noticed: None,
             input: page.input.clone(),
         };
         let store = drafts(&self.t.dir);
@@ -164,6 +165,7 @@ pub fn typing(page: &StoryPage) -> Typing {
         now: page.version,
         edited: Vec::new(),
         edits: page.edit.as_ref().map(|edit| edit.key.clone()),
+        noticed: None,
     }
 }
 

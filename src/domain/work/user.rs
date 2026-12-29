@@ -9,8 +9,8 @@ use super::readiness;
 use super::rules::LOST_TRIES;
 use super::turn::Turn;
 use super::{
-    Copilot, Counts, Hold, Need, Next, Open, Order, OrderId, Phase, Rejection, Standstill, Step,
-    StepRecord, Tree, WeakId, Why, Wish, Work,
+    Copilot, Counts, GivenBack, Hold, Need, Next, Open, Order, OrderId, Phase, Rejection,
+    Standstill, Step, StepRecord, WeakId, Why, Wish, Work,
 };
 use crate::clean::clean;
 
@@ -26,7 +26,7 @@ impl Turn<'_> {
                 self.go_to(start_afresh(work), Step::Readiness)
             }
             Wish::TakeOver => self.take_over(work),
-            Wish::HandBack(tree) => self.take_back(work, tree),
+            Wish::HandBack(back) => self.take_back(work, back),
             Wish::Accept(ids) => self.accept(work, ids),
             Wish::Undo => self.undo(work),
             Wish::Decide {
@@ -83,7 +83,7 @@ impl Turn<'_> {
 
     /// Everything is looked at again, whatever was there before: the user may
     /// have changed anything. A step that hasn't ended yet comes first.
-    fn take_back(self, work: Work, tree: &Tree) -> Next {
+    fn take_back(self, work: Work, back: &GivenBack) -> Next {
         if work.hold != Some(Hold::TakenOver) {
             return Next::rest(work);
         }
@@ -95,7 +95,7 @@ impl Turn<'_> {
             Phase::Doing(Step::Folder) if work.base.is_some() => Step::Prepare,
             _ => Step::Test,
         };
-        let (work, doubt) = see_theirs(start_afresh(work), tree);
+        let (work, doubt) = see_theirs(start_afresh(work), back);
         let counts = Counts {
             is_merged: false,
             ..work.counts

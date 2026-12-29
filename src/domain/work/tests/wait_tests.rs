@@ -1,9 +1,11 @@
 //! Waits, and a clock that jumps.
 
-use jiff::Timestamp;
+use jiff::{SignedDuration, Timestamp};
 
+use super::judge_tests::until_clean;
 use super::support::*;
 use crate::domain::checks::tests::check;
+use crate::domain::fixtures::at;
 use crate::domain::work::*;
 use crate::domain::{CheckState, Gap};
 
@@ -221,6 +223,101 @@ fn time_asks_for_a_new_look_when_one_is_due() {
         assert_eq!(due.order, Some(Order::ReadFacts));
         assert_eq!(due.work, work);
     }
+}
+
+/// GitHub changed the pull request a moment ago, so more checks can still appear.
+fn early(work: &Work) -> Event {
+    let mut early = facts(work);
+    early.evidence.gaps = vec![Gap::NotReadYet];
+    Event::Facts(Box::new(early))
+}
+
+fn without_conflicts(work: &Work) -> Event {
+    let mut unknown = facts(work);
+    unknown.evidence.conflict = None;
+    Event::Facts(Box::new(unknown))
+}
+
+fn passed(work: &Work) -> Event {
+    Event::Facts(Box::new(facts(work)))
+}
+
+#[test]
+fn what_is_over_in_a_moment_is_looked_at_again_every_minute() {
+    let time_after = |event: fn(&Work) -> Event, seconds| {
+        let work = looks_on(checking(queued()), event, 0, 0);
+        send_at(&work, &Event::Time, at(NOW + seconds)).order
+    };
+    for event in [early, without_conflicts] {
+        assert_eq!(time_after(event, 10), None);
+        // The look itself took some seconds of this minute.
+        assert_eq!(time_after(event, 45), Some(Order::ReadFacts));
+    }
+    for event in [unread, down, running] {
+        assert_eq!(time_after(event, 240), None);
+    }
+}
+
+/// Each look takes several requests, and what lasts so long isn't over in a moment.
+#[test]
+fn the_quick_looks_end_after_ten_minutes() {
+    for event in [early, without_conflicts] {
+        let work = looks_on(checking(queued()), event, 0, 9);
+        let soon = send_at(&work, &Event::Time, at(NOW + 9 * 60 + 45));
+        assert_eq!(soon.order, Some(Order::ReadFacts));
+
+        let work = looks_on(work, event, 10, 10);
+        assert_eq!(send_at(&work, &Event::Time, minutes(14)).order, None);
+        let due = send_at(&work, &Event::Time, minutes(15));
+        assert_eq!(due.order, Some(Order::ReadFacts));
+    }
+}
+
+/// Some services report only after all others have ended.
+#[test]
+fn a_draft_that_just_got_ready_is_looked_at_again_every_minute() {
+    let clean = until_clean(&checking(queued()));
+    let since = clean.since;
+    let after = |work: &Work, minutes| {
+        let now = since + SignedDuration::from_mins(minutes);
+        work.time_between_facts(now)
+    };
+    assert!(after(&clean, 1) < SignedDuration::from_mins(1));
+    assert!(after(&clean, 9) < SignedDuration::from_mins(1));
+    assert_eq!(after(&clean, 10), FACTS_EVERY);
+    // Nobody knows how long it was so if the clock was set back.
+    assert_eq!(after(&clean, -1), FACTS_EVERY);
+    // Others have their own time, or wait for people.
+    for phase in [Phase::Checking, Phase::WithTeam] {
+        let other = Work {
+            phase,
+            ..clean.clone()
+        };
+        assert_eq!(after(&other, 1), FACTS_EVERY);
+    }
+}
+
+/// The text of the pull request is changed on the way, and GitHub counts that as a change after
+/// which checks can start.
+#[test]
+fn a_draft_whose_checks_have_passed_is_ready_after_two_minutes() {
+    let look = |work: &Work, minute, event: fn(&Work) -> Event| {
+        let next = send_at(work, &Event::Time, minutes(minute));
+        assert_eq!(next.order, Some(Order::ReadFacts), "minute {minute}");
+        send_at(&next.work, &event(&next.work), minutes(minute))
+    };
+    let new = looks_on(checking(queued()), early, 0, 0);
+    let next = look(&new, 1, passed);
+    assert_eq!(next.work.phase, Phase::Doing(Step::Describe));
+    let described = send_at(&next.work, &well(&next.work), minutes(1));
+    let described = send_at(&described.work, &well(&described.work), minutes(1)).work;
+    assert_eq!(described.phase, Phase::Checking);
+
+    // A check that starts because of the new text still counts.
+    let next = look(&described, 2, early);
+    assert_eq!(next.work.phase, Phase::Checking);
+    let next = look(&described, 2, passed);
+    assert_eq!(next.work.phase, Phase::Clean);
 }
 
 #[test]

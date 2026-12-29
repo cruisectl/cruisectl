@@ -84,7 +84,7 @@ pub fn clean_start(text: &str, chars: usize) -> String {
     let mut out = String::new();
     let mut count = 0;
     let mut is_return = false;
-    each_until(text, |part, fate| {
+    each_until(text, None, |part, fate| {
         // Both together are one line break.
         let is_second = is_return && part == "\n";
         is_return = part == "\r";
@@ -165,15 +165,54 @@ pub fn clean_draft(text: &str) -> String {
 /// so that a user can judge it. Tabs and line breaks stay.
 pub fn show_hidden(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
-    each(text, |part, fate| {
+    each_until(text, NAMED, |part, fate| {
         if fate == Fate::Stay || matches!(part, "\t" | "\n" | "\r") {
             out.push_str(part);
         } else {
-            let name = |c| format!("<U+{:04X}>", u32::from(c));
-            out.extend(part.chars().map(name));
+            push_names(&mut out, part);
         }
+        ControlFlow::Continue(())
     });
     out
+}
+
+/// The same for one line of code, where a carriage return is hidden too, and where each blank
+/// has a name that only looks like a space: a command can mean something else with it. `None`
+/// if nothing in the whole line has one. It ends early, but not before it has `chars`
+/// characters.
+pub fn name_hidden(line: &str, chars: usize) -> Option<String> {
+    let mut out = String::new();
+    let (mut count, mut has_hidden) = (0, false);
+    each_until(line, NAMED, |part, fate| {
+        let stays = (fate == Fate::Stay && !part.contains(is_odd_space)) || part == "\t";
+        has_hidden |= !stays;
+        if count < chars {
+            let start = out.len();
+            if stays {
+                out.push_str(part);
+            } else {
+                push_names(&mut out, part);
+            }
+            count += out[start..].chars().count();
+        } else if has_hidden {
+            return ControlFlow::Break(());
+        }
+        ControlFlow::Continue(())
+    });
+    has_hidden.then_some(out)
+}
+
+/// Whether it looks like a space and is none. Also between the words of French and Japanese
+/// texts, since a change from a usual space to it would read as no change.
+pub fn is_odd_space(c: char) -> bool {
+    /// Braille without any dots.
+    const NO_DOTS: char = '\u{2800}';
+    c != ' ' && (c.is_whitespace() || c == NO_DOTS)
+}
+
+fn push_names(out: &mut String, part: &str) {
+    let name = |c| format!("<U+{:04X}>", u32::from(c));
+    out.extend(part.chars().map(name));
 }
 
 /// The text of a file as it is, for a user who judges it. All that [`clean`] would hide has
@@ -204,14 +243,22 @@ pub fn can_stay(c: char) -> bool {
 }
 
 fn each(text: &str, mut take: impl FnMut(&str, Fate)) {
-    each_until(text, |part, fate| {
+    each_until(text, None, |part, fate| {
         take(part, fate);
         ControlFlow::Continue(())
     });
 }
 
-/// Ends early if `take` breaks.
-fn each_until(text: &str, mut take: impl FnMut(&str, Fate) -> ControlFlow<()>) {
+/// The end of a name, which stands there instead of what goes.
+const NAMED: Option<char> = Some('>');
+
+/// Ends early if `take` breaks. `instead` is the last character of what `take` puts where
+/// something goes, since the next one depends on it.
+fn each_until(
+    text: &str,
+    instead: Option<char>,
+    mut take: impl FnMut(&str, Fate) -> ControlFlow<()>,
+) {
     let mut rest = text;
     let mut before = None;
     while let Some(c) = rest.chars().next() {
@@ -224,9 +271,10 @@ fn each_until(text: &str, mut take: impl FnMut(&str, Fate) -> ControlFlow<()>) {
         if take(part, fate).is_break() {
             return;
         }
-        if fate != Fate::Go {
-            before = Some(c);
-        }
+        before = match fate {
+            Fate::Go => instead.or(before),
+            Fate::Stay | Fate::Space => Some(c),
+        };
         rest = after;
     }
 }

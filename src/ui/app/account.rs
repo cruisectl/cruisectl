@@ -26,6 +26,7 @@ impl App {
         self.dialogs.retain(|dialog| !dialog.is_about_story());
         self.forget_reports();
         self.forget_slides();
+        self.forget_hours();
         self.offers.retain(|offer| !offer.is_about_story());
         self.way.forget_stories();
         if let Some(detail) = &mut self.detail {

@@ -3,13 +3,15 @@ use serde_json::json;
 
 use super::*;
 use crate::domain::noticed::StepNoticed;
+use crate::domain::own_task::tests::own_task;
 use crate::domain::samples::*;
 use crate::domain::weakened::{
     Agreed, ChangedLine, ControlFile, Controls, LinePart, WeakChange, WeakKind, Weakened,
 };
 use crate::domain::work::*;
 use crate::domain::{
-    AskedInJira, Fingerprint as StoryPrint, Readiness, ReadyAnswer, Sha, StoryDetails, StoryKey,
+    AskedInJira, Fingerprint as StoryPrint, OwnTaskKind, Readiness, ReadyAnswer, Sha, StoryDetails,
+    StoryKey,
 };
 use crate::store::Copies;
 use crate::store::tests::{entry, temp_store};
@@ -132,6 +134,7 @@ fn beside() -> Beside {
         told: None,
         weakened: None,
         check: None,
+        own_task: None,
     }
 }
 
@@ -241,6 +244,31 @@ fn from_the_form() -> SavedWork {
             kind: Some("Bug".into()),
             words: Some(own_words()),
             ..beside()
+        },
+    }
+}
+
+fn with_weak_changes() -> SavedWork {
+    SavedWork {
+        work: queued(100),
+        beside: Beside {
+            weakened: Some(weakened()),
+            ..Beside::default()
+        },
+    }
+}
+
+fn without_story() -> SavedWork {
+    let story = OwnTaskKind::TidyUp.key(Uuid::nil());
+    SavedWork {
+        work: Work {
+            story,
+            ..queued(500)
+        },
+        beside: Beside {
+            account: None,
+            own_task: Some(Box::new(own_task())),
+            ..Beside::default()
         },
     }
 }
@@ -393,6 +421,36 @@ fn is_about_lost(hold: &Hold) -> bool {
     matches!(hold, Hold::Needs(Need::LinesLost { .. }))
 }
 
+fn is_about_conflicts(hold: &Hold) -> bool {
+    matches!(hold, Hold::Needs(Need::WaitedTooLong(Why::Conflicts)))
+}
+
+/// Each of these questions belongs to a work of its own, after those of earlier versions.
+fn has_own_work(hold: &Hold) -> bool {
+    let kinds = [
+        is_about_price,
+        is_elsewhere,
+        is_about_checks,
+        is_about_notes,
+        is_about_lost,
+        is_about_conflicts,
+        is_about_story,
+    ];
+    kinds.iter().any(|is_one| is_one(hold))
+}
+
+/// GitHub never said whether there are conflicts.
+fn without_word_on_conflicts() -> SavedWork {
+    SavedWork {
+        work: Work {
+            phase: Phase::Checking,
+            hold: holds().into_iter().find(is_about_conflicts),
+            ..queued(131)
+        },
+        beside: Beside::default(),
+    }
+}
+
 fn is_about_notes(hold: &Hold) -> bool {
     matches!(hold, Hold::Needs(Need::NotesRefused(_)))
 }
@@ -538,12 +596,7 @@ pub fn saved_works() -> Vec<SavedWork> {
         )
     };
     let about_copilot = Hold::Needs(Need::WaitedTooLong(Why::CopilotReview));
-    let is_later = |hold: &Hold| {
-        let is_alone = is_about_price(hold) || is_elsewhere(hold);
-        let is_alone = is_alone || is_about_checks(hold) || is_about_notes(hold);
-        let is_alone = is_alone || is_about_lost(hold);
-        is_about_story(hold) || is_alone || *hold == about_copilot
-    };
+    let is_later = |hold: &Hold| has_own_work(hold) || *hold == about_copilot;
     let others = holds().into_iter().filter(|hold| !is_later(hold));
     let (new, old): (Vec<Hold>, Vec<Hold>) = others.partition(is_new);
     let held = old.into_iter().map(|hold| (Phase::Checking, Some(hold)));
@@ -557,13 +610,6 @@ pub fn saved_works() -> Vec<SavedWork> {
         work,
         beside: Beside::default(),
     });
-    let with_checks = SavedWork {
-        work: queued(100),
-        beside: Beside {
-            weakened: Some(weakened()),
-            ..Beside::default()
-        },
-    };
     let read = SavedWork {
         work: Work {
             counts: Counts {
@@ -586,7 +632,7 @@ pub fn saved_works() -> Vec<SavedWork> {
         beside: Beside::default(),
     });
     let works = std::iter::once(first).chain(rest);
-    let works = works.chain([with_checks, read]).chain(new);
+    let works = works.chain([with_weak_changes(), read]).chain(new);
     // Those of an earlier version keep their place.
     let works = works.chain(works_with_title());
     let works = works.chain(works_with_check());
@@ -611,7 +657,13 @@ pub fn saved_works() -> Vec<SavedWork> {
         },
         ..saved
     });
-    works.chain([never_taken(), with_agreed_loss()]).collect()
+    let later = [
+        never_taken(),
+        with_agreed_loss(),
+        without_word_on_conflicts(),
+        without_story(),
+    ];
+    works.chain(later).collect()
 }
 
 /// How a check can end, and a plan that needs another one.
@@ -943,7 +995,7 @@ const NO_NOTES: &str = "Could not read some notes about 1 work, such as what its
     cost. What is lost counts as unknown from now on.";
 
 /// All that is beside a work.
-const PARTS: [&str; 14] = [
+const PARTS: [&str; 15] = [
     "me",
     "earlier",
     "account",
@@ -958,6 +1010,7 @@ const PARTS: [&str; 14] = [
     "words",
     "only_here",
     "known_secrets",
+    "own_task",
 ];
 
 fn lose(beside: &mut Beside, part: &str) {
@@ -974,6 +1027,7 @@ fn lose(beside: &mut Beside, part: &str) {
         "weakened" => beside.weakened = none.weakened,
         "check" => beside.check = none.check,
         "kind" => beside.kind = none.kind,
+        "own_task" => beside.own_task = none.own_task,
         "words" => {
             beside.words = none.words;
             beside.are_words_lost = true;
@@ -998,6 +1052,7 @@ fn a_damaged_part_beside_a_work_takes_no_other_with_it() {
     saved.beside.known_secrets = vec![".env.test".into()];
     saved.beside.words = Some(own_words());
     saved.beside.check = Some(checks()[0].clone());
+    saved.beside.own_task = Some(Box::new(own_task()));
     for part in PARTS {
         let mut expected = saved.beside.clone();
         lose(&mut expected, part);

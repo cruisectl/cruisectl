@@ -11,8 +11,8 @@ use super::{AboutRepo, LoginProblem, NotConnected, PortError};
 use crate::domain::repo_check::BranchRules;
 use crate::domain::report::{Facts, Unread};
 use crate::domain::{
-    Content, Deed, Evidence, ItemRef, Made, Person, Pr, PrId, PrIssues, Repo, Run, Sha, StoryKey,
-    Subject,
+    Content, Deed, Evidence, ItemRef, Made, Person, Pr, PrId, PrIssues, Repo, RepoRoot, Run, Sha,
+    StoryKey, Subject,
 };
 
 /// A run by its name, so that it can be asked for without a list.
@@ -188,6 +188,11 @@ pub trait GitHub: Send + Sync {
 
     /// What a new pull request in this repo has to know about it.
     async fn about_repo(&self, _repo: &str) -> Result<AboutRepo, PortError> {
+        Err(PortError::Refused("This is not available here.".into()))
+    }
+
+    /// What the root of this repo has on its default branch.
+    async fn repo_root(&self, _repo: &str) -> Result<RepoRoot, PortError> {
         Err(PortError::Refused("This is not available here.".into()))
     }
 

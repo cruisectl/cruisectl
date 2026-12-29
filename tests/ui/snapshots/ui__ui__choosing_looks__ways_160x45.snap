@@ -20,15 +20,6 @@ expression: ui.text()
                                        │     copilot works                      │     Token refresh                     │
                                        │                                        │     Lena · your review, 2h            │
                                        │                                        │     not proven: checks missing        │
-                                       │          ┌ Choose a way ────────────────────────────────────────────┐          │
-                                       │          │ Which way should PAY-129 go to Done?                     │          │
-                                       │          │                                                          │          │
-                                       │          │  1  Approve                                              │          │
-                                       │          │ ❯2  Approve without a second review                      │          │
-                                       │          │  3  Skip                                                 │          │
-                                       │          │                                                          │          │
-                                       │          │ Enter Choose   j Down   k Up   Esc Cancel                │          │
-                                       │          └──────────────────────────────────────────────────────────┘          │
                                        │                                        │                                       │
                                        │                                        │                                       │
                                        │                                        │                                       │
@@ -45,5 +36,14 @@ expression: ui.text()
                                        │                                        │                                       │
                                        │                                        │                                       │
                                        │                                        │                                       │
+                                       │                                        │                                       │
+━ Choose a way ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ? Which way should PAY-129 go to Done?
+
+   1  Approve
+ ❯ 2  Approve without a second review
+   3  Skip
+
+ Enter Choose   Up Down Move   Esc Cancel
 
                                                                                                                                                 synced just now

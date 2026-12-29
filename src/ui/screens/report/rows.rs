@@ -29,6 +29,12 @@ pub(super) struct Row {
     who: String,
     is_gap: bool,
     pub story: Option<StoryKey>,
+    pub day: Option<Date>,
+    /// If it is about time of work.
+    pub hours: Option<Hours>,
+    /// How many rows before this one have the same hours. A client reads the same in others
+    /// too.
+    pub nth_hours: usize,
     title: String,
     pub pr: Option<PrId>,
     pub link: Option<String>,
@@ -78,6 +84,9 @@ impl Row {
             who: String::new(),
             is_gap: false,
             story: None,
+            day: None,
+            hours: None,
+            nth_hours: 0,
             title: String::new(),
             pr: None,
             link: None,
@@ -119,6 +128,7 @@ pub(super) fn groups(page: &Page, detail: Detail, zone: &TimeZone, room: usize) 
 /// The same thing can be there twice, and the cursor has to know which one it is on.
 fn number(groups: &mut [Group<Row>]) {
     let mut seen: HashMap<(String, String), usize> = HashMap::new();
+    let mut before: Vec<Hours> = Vec::new();
     for row in groups.iter_mut().flat_map(|group| &mut group.entries) {
         let part = row
             .story
@@ -132,6 +142,10 @@ fn number(groups: &mut [Group<Row>]) {
             text,
         };
         *count += 1;
+        if let Some(hours) = &row.hours {
+            row.nth_hours = before.iter().filter(|other| *other == hours).count();
+            before.push(hours.clone());
+        }
     }
 }
 
@@ -195,6 +209,7 @@ impl Writer<'_> {
             who,
             pr: pr_of(&item.done),
             link,
+            day: item.day(self.zone),
             ..Row::new(self.when(item.at), text)
         }
     }
@@ -205,18 +220,26 @@ impl Writer<'_> {
             (_, Detail::ForClient) => format!("{time} of work"),
             (HoursSource::Jira, Detail::All) => format!("Logged {time}"),
             (HoursSource::Typed, Detail::All) => format!("{time} of work, not logged in Jira"),
+            (HoursSource::Unclear, Detail::All) => {
+                format!("{time} of work, unclear whether Jira has it")
+            }
         };
         let when = match hours.day {
             Day::At(at) => self.when(Some(at)),
             Day::On(day) if self.is_for_all() => short(day),
             Day::On(_) => String::new(),
         };
-        Row::new(when, text)
+        Row {
+            day: Some(hours.day.date(self.zone)),
+            hours: Some(hours.clone()),
+            ..Row::new(when, text)
+        }
     }
 
     fn ran(&self, time: &AgentTime) -> Row {
         Row {
             who: clean(&time.agent),
+            day: Some(self.zone.to_datetime(time.at).date()),
             ..Row::new(self.when(Some(time.at)), time.text())
         }
     }
