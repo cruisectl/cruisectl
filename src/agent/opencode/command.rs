@@ -44,6 +44,7 @@ const LEAVE_NOTHING: &str = " Before you finish, end every program that you have
 pub(super) fn tools(rights: Rights) -> &'static [&'static str] {
     match rights {
         Rights::Read => &["read", "glob", "grep"],
+        Rights::Try => &["read", "glob", "grep", "shell"],
         // Which of `edit`, `write` and `patch` there are depends on the model.
         Rights::Write => &["read", "glob", "grep", "edit", "write", "patch", "shell"],
     }
@@ -110,7 +111,7 @@ pub(super) fn settings(program: &OpenCode, source: &Source, home: &Path) -> Valu
     let rule = |action, resource: &str, effect| json!({ "action": action, "resource": resource, "effect": effect });
     let leave_nothing = match program.rights {
         Rights::Read => "",
-        Rights::Write => LEAVE_NOTHING,
+        Rights::Try | Rights::Write => LEAVE_NOTHING,
     };
     let say_what = match program.shape {
         Some(_) => "",
@@ -156,8 +157,10 @@ fn permissions(rights: Rights, home: &Path) -> Vec<Value> {
     let mut rules = vec![rule("*", "*", "deny")];
     let allowed: &[_] = match rights {
         Rights::Read => &["read", "glob", "grep"],
-        // `edit` is also the right for `write` and `patch`. A command can read all that the
-        // sandbox shows, so it would help nobody to refuse other folders.
+        // A command can read all that the sandbox shows, so it would help nobody to refuse
+        // other folders.
+        Rights::Try => &["read", "glob", "grep", "shell", "external_directory"],
+        // `edit` is also the right for `write` and `patch`.
         Rights::Write => &[
             "read",
             "glob",

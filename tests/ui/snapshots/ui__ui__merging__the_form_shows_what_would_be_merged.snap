@@ -2,7 +2,7 @@
 source: tests/ui/merging.rs
 expression: ui.text()
 ---
-[My work 6] Board                                 DEMO   Sprint 42, 4 days left
+ My work / PAY-133  Audit log endpoint            In Review   DEMO   6 need you
 ────────────────────────────────────────────────────────────────────────────────
  Merge shop/billing-api#83 "Add audit log endpoint"
  Commit 5d1c0a7 into "main".
