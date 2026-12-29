@@ -342,6 +342,8 @@ async fn what_it_said(
                 _ => failed(unknown("trial")),
             }
         }
+        // Many programs fail when somebody ends them, such as the engine that closes.
+        StepEnd::Failed { .. } if task.stop.is_cancelled() => StepEnd::Stopped,
         other => other.clone(),
     };
     (end, Vec::new())

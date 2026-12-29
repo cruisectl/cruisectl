@@ -91,6 +91,28 @@ fn a_secret_in_an_address_is_found() {
     }
 }
 
+#[test]
+fn a_secret_behind_an_address_is_found() {
+    for (text, value) in [
+        (
+            "jdbc:sqlserver://db:1433;user=sa;password=Horse-battery-7",
+            "Horse-battery-7",
+        ),
+        (
+            "Endpoint=sb://shop.example.com/;SharedAccessKeyName=Root;SharedAccessKey=Xy7Secret9Key=",
+            "Xy7Secret9Key=",
+        ),
+    ] {
+        for line in [
+            format!("BUS=\"{text}\""),
+            format!("BUS={text}"),
+            text.into(),
+        ] {
+            assert_eq!(found(&line), [value], "{line}");
+        }
+    }
+}
+
 /// Without these, no step could say what it is about.
 #[test]
 fn what_everybody_may_read_stays() {
