@@ -279,7 +279,7 @@ impl App {
 
     /// Gives a key or a click to the form. If that leads to another question, the user has to
     /// see it first.
-    fn on_sheet<T>(&mut self, act: impl FnOnce(&mut AgentSheet) -> T) -> Option<T> {
+    fn on_agent_sheet<T>(&mut self, act: impl FnOnce(&mut AgentSheet) -> T) -> Option<T> {
         let sheet = self.agent_sheet()?;
         let before = sheet.asks_about();
         let done = act(sheet);
@@ -329,7 +329,7 @@ impl App {
     }
 
     pub(super) fn on_agent_key(&mut self, event: KeyEvent, now: Timestamp) -> Vec<Effect> {
-        let wish = match self.on_sheet(|sheet| sheet.on_key(event)) {
+        let wish = match self.on_agent_sheet(|sheet| sheet.on_key(event)) {
             Some(wish) => wish,
             None if event.code == crossterm::event::KeyCode::Esc => AgentWish::Close,
             None => AgentWish::Nothing,
@@ -544,7 +544,7 @@ impl App {
     }
 
     pub(super) fn on_agent_choice(&mut self, id: &str) {
-        self.on_sheet(|sheet| sheet.on_choice(id));
+        self.on_agent_sheet(|sheet| sheet.on_choice(id));
     }
 
     pub(super) fn on_agent_click(&mut self, row: usize, column: usize) {
