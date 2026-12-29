@@ -29,8 +29,8 @@ fn commenting() -> Ui {
 }
 
 /// All with a last row that sends them, filled in so that they can go out.
-fn all_forms() -> [(&'static str, Ui); 5] {
-    [
+fn all_forms() -> Vec<(&'static str, Ui)> {
+    vec![
         ("merge", merging(|_| {})),
         ("open", pull_requests::texts(|_| {})),
         ("review", commenting()),
