@@ -216,9 +216,13 @@ fn your_own_keys_are_shown() {
     ui.keys("z");
     assert!(is_on(&ui, "[Log"), "{}", ui.text());
 
-    ui.size = (120, 80);
+    ui.size = (120, 90);
     ui.keys("?");
-    assert!(ui.shows("gz         Go to the board"), "{}", ui.text());
+    assert!(
+        ui.shows("gz                      Go to the board"),
+        "{}",
+        ui.text()
+    );
 }
 
 #[test]

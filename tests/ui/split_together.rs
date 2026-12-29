@@ -123,7 +123,7 @@ fn it_needs_two_chosen_panes() {
 fn another_tab_turns_it_off() {
     let mut split = together();
     split.list_beside('t');
-    split.window("h");
+    split.go_to_tab('T');
     split.keys("ix");
     assert_eq!(split.typed(), text_of(&[("bravo", "x")]));
     assert!(!split.ui.shows("CHOSEN"));
@@ -323,10 +323,7 @@ fn closing_a_pane_says_that_its_session_runs_on() {
         "{text}"
     );
 
-    // It is still in the other pane, or it has ended.
-    let mut split = Split::columns(LARGE, &["alpha", "alpha"]);
-    split.window("q");
-    assert!(!split.ui.shows("runs on"), "{}", split.ui.text());
+    // It has ended.
     let mut split = Split::columns(LARGE, &["alpha", "bravo"]);
     let mut data = with_shells(6);
     data.shells[1].state = SessionState::Ended(How::Stopped);

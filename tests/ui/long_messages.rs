@@ -295,7 +295,7 @@ fn a_click_on_a_long_message_does_not_reach_the_pane_behind_it() {
 #[test]
 fn a_click_on_a_long_message_opens_nothing_that_lies_behind_it() {
     let mut split = Split::of(waiting_with(with_shells(6), SMALL));
-    split.window("v");
+    split.window("vh");
     // It says that there is room for only one of them.
     split.ui.app.on_message(failed(2, "No."));
     split.mouse(LEFT, (30, 21));

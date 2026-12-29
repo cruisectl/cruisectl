@@ -228,7 +228,8 @@ impl Split {
 
     /// Clicks on the row of a shell in the list.
     pub fn choose(&mut self, name: &str) {
-        let place = self.ui.place_of(&format!("/work/{name}"));
+        // Beside others, the list has no room for the whole folder.
+        let place = self.ui.place_of(&format!("/work/{}", &name[..1]));
         self.mouse(LEFT, place);
         self.mouse(UP, place);
     }
@@ -267,12 +268,16 @@ impl Split {
         assert!(self.ui.shows("What opens"), "{}", self.ui.text());
         let effects = self.ui.click(entry);
         self.take(effects);
-        self.key(ENTER);
+        self.tick();
     }
 
     /// How many panes show the list.
     pub fn lists(&self) -> usize {
-        self.ui.places_of("Needs you  ").len()
+        let titles = self.ui.places_of("─ Sessions ─").len();
+        // A pane that is alone has no title.
+        let headings = [" Needs you  ", " Running  ", " Ended  "];
+        let is_there = headings.iter().any(|heading| self.ui.shows(heading));
+        titles.max(usize::from(is_there))
     }
 
     pub fn mouse(&mut self, kind: MouseEventKind, place: (u16, u16)) {

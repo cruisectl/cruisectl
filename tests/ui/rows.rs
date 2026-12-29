@@ -410,7 +410,12 @@ fn behind_a_form_or_a_question_no_row_has_an_arrow() {
 #[test]
 fn only_the_pane_with_the_focus_has_an_arrow() {
     let mut split = Split::new((160, 30));
-    split.window("v");
+    split.choose("alpha");
+    split.window("vh");
+    split.keys("/PAY-142");
+    split.key(ENTER);
+    split.key(ESC);
+    split.window("l");
     let rows = |split: &Split| {
         let lines = split.ui.lines().into_iter();
         let halves = lines.map(|line| {
@@ -424,6 +429,7 @@ fn only_the_pane_with_the_focus_has_an_arrow() {
     split.window("l");
     let second = rows(&split);
     assert_eq!((first, second), ([1, 0], [0, 1]), "{}", split.ui.text());
+    split.choose("bravo");
     split.keys("x");
     assert_eq!(rows(&split), [0, 0], "{}", split.ui.text());
 }

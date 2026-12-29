@@ -32,10 +32,10 @@ fn selecting_text_ends_typing_for_all() {
 
 #[test]
 fn a_refused_session_takes_no_keys_for_commands() {
-    let mut split = Split::new(LARGE);
+    let mut split = Split::columns(LARGE, &["alpha"]);
+    split.list_beside('v');
     split.keys("/coral");
     split.key(ENTER);
-    split.window("v");
     split.ui.keys("i");
     let why = "This shell can not be opened.".to_string();
     let session = id("coral");
@@ -44,7 +44,7 @@ fn a_refused_session_takes_no_keys_for_commands() {
     let text = split.ui.text();
     assert!(text.contains("ENDED"), "{text}");
     assert!(!text.contains("Waiting for the program"), "{text}");
-    // This would open the list and close the pane otherwise.
+    // This would close the pane otherwise.
     split.ctrl('w');
     split.keys("q");
     assert!(split.ui.shows("ENDED"), "{}", split.ui.text());

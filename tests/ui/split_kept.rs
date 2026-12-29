@@ -150,12 +150,7 @@ fn sessions_and_stories_that_are_gone_leave_the_list() {
     ui.command(":board");
     let mut split = Split::of(ui);
     assert_eq!(split.titles(), ["alpha"], "{}", split.ui.text());
-    assert_eq!(
-        split.ui.places_of(" Sessions ").len(),
-        2,
-        "{}",
-        split.ui.text()
-    );
+    assert_eq!(split.lists(), 0, "{}", split.ui.text());
     split.keys("ix");
     assert_eq!(split.typed(), text_of(&[("alpha", "x")]));
 }

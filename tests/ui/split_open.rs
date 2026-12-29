@@ -65,7 +65,7 @@ fn a_chosen_session_opens_in_a_new_tab() {
 fn from_the_list_the_next_one_opens_at_the_far_end() {
     let mut split = list_and(&["alpha", "bravo"]);
     assert_eq!(split.titles(), ["alpha", "bravo"], "{}", split.ui.text());
-    assert!(split.ui.place_of("/work/coral").0 < split.title("alpha").0);
+    assert!(split.ui.place_of("/work/c").0 < split.title("alpha").0);
     has_keys(&mut split, "bravo");
 
     // From a session, right beside it.
@@ -297,14 +297,14 @@ fn both_keys_of_vim_close_a_pane() {
 #[test]
 fn a_session_that_is_open_moves_to_where_it_is_dropped() {
     let mut split = list_and(&["alpha", "bravo"]);
-    let from = split.ui.place_of("/work/alpha");
+    let from = split.ui.place_of("/work/a");
     split.drag(from, (158, 20));
     assert_eq!(split.titles(), ["bravo", "alpha"], "{}", split.ui.text());
 
     // On its own pane, nothing happens.
     let before = split.ui.text();
     let (x, y) = split.title("bravo");
-    split.drag(split.ui.place_of("/work/bravo"), (x + 5, y + 10));
+    split.drag(split.ui.place_of("/work/b"), (x + 5, y + 10));
     assert_eq!(
         split.titles(),
         ["bravo", "alpha"],

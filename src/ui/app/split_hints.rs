@@ -10,7 +10,15 @@ use crate::ui::layout::{Arrangement, Direction, Flow};
 use crate::ui::pane::Pane;
 use crate::ui::{Cmd, PaneCmd};
 
-const GO: [Cmd; 4] = [Cmd::PaneLeft, Cmd::PaneDown, Cmd::PaneUp, Cmd::PaneRight];
+const GO: [Cmd; 7] = [
+    Cmd::PaneLeft,
+    Cmd::PaneDown,
+    Cmd::PaneUp,
+    Cmd::PaneRight,
+    Cmd::Pane(PaneCmd::Next),
+    Cmd::Pane(PaneCmd::Previous),
+    Cmd::Pane(PaneCmd::Last),
+];
 const MOVES: [PaneCmd; 4] = [
     PaneCmd::Move(Direction::Left),
     PaneCmd::Move(Direction::Down),
@@ -45,7 +53,9 @@ impl App {
             return Vec::new();
         }
         let hints = self.panes.pane_commands().into_iter();
-        let hints = hints.filter(|(cmds, ..)| cmds.len() == 1);
+        // This one asks, and the others do so too if nothing is chosen.
+        let new = Cmd::Pane(PaneCmd::New);
+        let hints = hints.filter(|(cmds, ..)| cmds.len() == 1 && cmds[0] != new);
         let hints = hints.filter_map(|(cmds, what)| {
             let cmd = cmds[0];
             Some(Hint::new(self.keys_for(cmd)?, what, Target::Cmd(cmd)))
@@ -124,7 +134,6 @@ impl Panes {
     /// commands are for `following_hints` only.
     pub(super) fn pane_commands(&self) -> Vec<(Vec<Cmd>, &'static str)> {
         let has_others = self.count() > 1;
-        let has_last = self.tabs.current().last_focused().is_some();
         let has_tabs = self.tabs.list().len() > 1;
         let has_program = self.open().is_some_and(|x| !x.has_ended());
         let is_chosen = self.open().and_then(Pane::session);
@@ -158,9 +167,6 @@ impl Panes {
             ),
             (one(PaneCmd::Swap), "Swap", has_others),
             (one(PaneCmd::Only), "Close the others", has_others),
-            (one(PaneCmd::Next), "Next", has_others),
-            (one(PaneCmd::Previous), "Previous", has_others),
-            (one(PaneCmd::Last), "Last", has_last),
             (one(PaneCmd::New), "New", true),
         ];
         let works = all.into_iter().filter(|(.., works)| *works);

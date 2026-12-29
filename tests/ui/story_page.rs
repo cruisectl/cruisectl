@@ -193,7 +193,13 @@ fn a_narrow_pane_shows_the_whole_way_on_several_rows() {
     let first = "✓ Plan  ● Build  ○ Test  ○ Checks  ○ Your check";
     let at = usize::from(split.ui.place_of(first).1);
     let rows = split.ui.lines();
-    let ours = |row: &str| row.split('│').next().unwrap_or_default().trim().to_string();
+    let ours = |row: &str| {
+        row.split('│')
+            .next_back()
+            .unwrap_or_default()
+            .trim()
+            .to_string()
+    };
     assert_eq!(ours(&rows[at]), first);
     assert_eq!(ours(&rows[at + 1]), "○ Team  ○ Merge");
 }

@@ -86,6 +86,7 @@ fn sessions_with_the_same_name_get_numbers_that_stay() {
         assert!(is_named, "{}", split.ui.text());
         split.keys("n");
         split.keys("i");
+        // With a list beside it, so that it has to be named.
         split.ui.app.on_paste("one\ntwo\n");
         let is_named = split.ui.shows("Paste 2 lines into shell in api 2?");
         assert!(is_named, "{}", split.ui.text());
@@ -99,7 +100,8 @@ fn sessions_with_the_same_name_get_numbers_that_stay() {
     data.shells.remove(0);
     let snapshot = ToUi::Snapshot(Box::new(data.clone()));
     split.ui.app.on_message(snapshot);
-    split.tick();
+    split.list_beside('v');
+    split.window("h");
     second(&mut split);
     data.shells.remove(1);
     split.ui.app.on_message(ToUi::Snapshot(Box::new(data)));
