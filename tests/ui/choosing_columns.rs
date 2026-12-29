@@ -429,11 +429,14 @@ fn in_my_work_the_story_of_the_item_moves() {
         assert_shows(&ui, &[&format!("Move {key} to")]);
         let sent = ui.click("Done");
         assert_eq!(sent, [move_to(1, key, "Done")]);
-        // The other button lists it too.
-        ui.right_click(key);
-        ui.click("Move to a column (m)");
-        assert_shows(&ui, &[&format!("Move {key} to")]);
     }
+
+    // Also with the mouse.
+    let mut ui = open(":work", snapshot());
+    ui.size = (160, 45);
+    ui.right_click("PAY-142");
+    ui.click("Move to a column (m)");
+    assert_eq!(ui.click("Done"), [move_to(1, "PAY-142", "Done")]);
 }
 
 /// The board doesn't show it, but its page does.
