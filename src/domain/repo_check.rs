@@ -15,7 +15,7 @@ use std::fmt;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
-pub use self::guide_story::{GuideStory, names_repo};
+pub use self::guide_story::GuideStory;
 pub use self::page::{LastRun, RanPart, RepoPage, RepoRequest, RepoRuns, RunsNow};
 
 use self::guide::{Says, says};

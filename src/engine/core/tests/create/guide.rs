@@ -90,6 +90,71 @@ async fn a_draft_of_another_account_stays_out_of_it() {
     assert_ne!(page.id, window.page.id);
 }
 
+/// The settings name this template, and `story.md` says how each title starts.
+async fn writer_with_template(template: &str) -> Writer {
+    writer_with(|folder| {
+        let head = "---\ntitle: \"[Web] \"\n---\nHow it is now.\n";
+        std::fs::write(folder.join("story.md"), head).expect("write");
+        let settings = format!(
+            "[[repos]]\npath = \"{}\"\njira_projects = [\"PAY\"]\n\
+             templates = {{ story = \"{template}\" }}\n",
+            folder.display()
+        );
+        let file = folder.join("settings.toml");
+        std::fs::write(&file, settings).expect("write");
+        Some(file)
+    })
+    .await
+}
+
+/// The team wants it there, also in the title of this one.
+#[tokio::test(start_paused = true)]
+async fn the_start_of_the_title_comes_from_the_template_and_the_draft_is_found_with_it() {
+    let w = writer_with_template("story.md").await;
+    let page = w.guide_of("shop/web").await;
+    assert_eq!(page.input.title, format!("[Web] {NAMED}"));
+    assert!(!page.input.text.contains("How it is now"));
+    assert_eq!(page.notes, [""; 0]);
+
+    let mut window = Window::of(&page);
+    window.page.input.title.push(' ');
+    let kept = w.ask(window.keep()).await;
+    window.hear(&kept);
+
+    assert_eq!(w.guide_of("shop/web").await.id, window.page.id);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_mistake_in_the_template_is_told() {
+    let w = writer_with_template("gone.md").await;
+    let page = w.guide_of("shop/web").await;
+    assert_eq!(page.input.title, NAMED);
+    let [note] = &page.notes[..] else {
+        panic!("one note: {:?}", page.notes);
+    };
+    assert!(note.contains("gone.md"), "{note}");
+}
+
+/// Else another account could send it, or its own user would never find it.
+#[tokio::test(start_paused = true)]
+async fn a_draft_belongs_to_the_account_that_made_it() {
+    let w = writer().await;
+    let account = Some(other_account());
+    w.t.engine.lock().whose.account.clone_from(&account);
+
+    let answer =
+        w.t.engine
+            .new_story(account.clone(), for_guide("shop/web"))
+            .await;
+
+    assert!(matches!(answer, StoryAnswer::Page(_)), "{answer:?}");
+    let state = w.t.engine.lock();
+    let draft = &state.new_stories.open[0].draft;
+    assert_eq!(draft.account, account);
+    // For a work type that lacks one of them.
+    assert!(!draft.names.is_empty());
+}
+
 /// The text is no template that another one could replace.
 #[tokio::test(start_paused = true)]
 async fn another_work_type_leaves_the_text_of_the_guide() {

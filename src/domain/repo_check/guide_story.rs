@@ -8,7 +8,7 @@ const TITLE: &str = "Write a short guide for agents in";
 /// sees it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GuideStory {
-    /// With the full name of the repo, which [`names_repo`] finds again.
+    /// With the full name of the repo, which [`GuideStory::is_title_for`] finds again.
     pub title: String,
     /// Markdown.
     pub text: String,
@@ -20,8 +20,9 @@ impl GuideStory {
         Self {
             title: format!("{TITLE} {repo}"),
             text: format!(
-                "Coding agents read `AGENTS.md` before they work in a repo. `{repo}` has none that \
-                 says how to work there, so each agent has to guess.\n\
+                "Coding agents read a guide such as `AGENTS.md` before they work in a repo. \
+                 `{repo}` has no `AGENTS.md` or `CLAUDE.md` in its top folder that says how to \
+                 work there.\n\
                  \n\
                  ## What belongs in it\n\
                  \n\
@@ -36,20 +37,26 @@ impl GuideStory {
                  or couldn't be tried, and the guide doesn't call them tested.\n\
                  - [ ] Each rule in it follows from a file of the repo. No rule is made up, and \
                  open questions are in the pull request.\n\
-                 - [ ] What an `AGENTS.md`, `CLAUDE.md` or `GEMINI.md` of the repo already says \
-                 is kept.\n\
+                 - [ ] What an `AGENTS.md` or `CLAUDE.md` of the repo already says is kept.\n\
+                 - [ ] Rules for agents under other names were looked for, such as `GEMINI.md`, \
+                 `.github/copilot-instructions.md` or those of an editor. The guide has what \
+                 still holds of them.\n\
                  - [ ] No other file has changed.\n"
             ),
         }
     }
-}
 
-/// Whether one word of this title is the full name of the repo, such as `shop/web`.
-pub fn names_repo(title: &str, repo: &str) -> bool {
-    let is_around = |c: char| !c.is_alphanumeric() && !matches!(c, '-' | '_');
-    let mut words = title.split_whitespace();
-    // A name can begin with a dot, but none ends with one.
-    words.any(|word| {
-        word.eq_ignore_ascii_case(repo) || word.trim_matches(is_around).eq_ignore_ascii_case(repo)
-    })
+    /// Whether this is the title of the story for this repo, maybe with the start from a
+    /// template. One that only mentions the repo says nothing about where the work is.
+    pub fn is_title_for(title: &str, repo: &str) -> bool {
+        let (title, wanted) = (title.trim_end(), Self::of(repo).title);
+        let Some((before, end)) = title
+            .len()
+            .checked_sub(wanted.len())
+            .and_then(|at| title.split_at_checked(at))
+        else {
+            return false;
+        };
+        end.eq_ignore_ascii_case(&wanted) && !before.ends_with(char::is_alphanumeric)
+    }
 }

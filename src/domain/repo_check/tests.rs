@@ -803,41 +803,46 @@ fn texts_from_outside_stay_short_and_in_quotes() {
 fn the_story_names_the_repo_and_the_criteria() {
     let story = GuideStory::of("shop/\u{1b}web");
     assert_eq!(story.title, "Write a short guide for agents in shop/web");
-    assert!(names_repo(&story.title, "Shop/Web"));
-    let (_, criteria) = story
+    let (before, criteria) = story
         .text
         .split_once("## Acceptance criteria")
         .expect("criteria");
+    // Nobody has looked for a guide under another name.
+    let known = "`shop/web` has no `AGENTS.md` or `CLAUDE.md` in its top folder that says";
+    assert!(before.contains(known), "{before}");
     for word in [
         "fewer than 60 lines",
         "Each command in it was run.",
         "No rule is made up",
-        "`GEMINI.md` of the repo already says is kept",
+        "`CLAUDE.md` of the repo already says is kept",
+        "`GEMINI.md`, `.github/copilot-instructions.md` or those of an editor",
     ] {
         assert!(criteria.contains(word), "{word} in {criteria}");
     }
-    assert!(story.text.contains("`shop/web` has none"), "{}", story.text);
 }
 
 #[test]
-fn a_title_names_a_repo_only_with_its_full_name() {
+fn only_the_title_of_its_guide_is_about_a_repo() {
+    let is_for = |title: &str| GuideStory::is_title_for(title, "shop/web");
     for title in [
-        "Fix shop/web",
-        "(shop/web) is slow",
-        "shop/web: slow",
-        "Look at SHOP/web.",
+        "Write a short guide for agents in shop/web",
+        "[Web] Write a short guide for agents in shop/web",
+        "docs:Write a short guide for agents in Shop/Web ",
     ] {
-        assert!(names_repo(title, "shop/web"), "{title}");
+        assert!(is_for(title), "{title}");
     }
     for title in [
-        "Fix shop/web-api",
-        "Fix my-shop/web",
-        "Fix web",
         "",
-        "Fix shop/web/src",
-        "Fix shop/web-",
+        "shop/web",
+        "Fix shop/web",
+        "Move it from shop/api to shop/web",
+        "Write a short guide for agents in shop/web-api",
+        "Write a short guide for agents in my-shop/web",
+        "Write a short guide for agents in shop/api and shop/web",
+        "Rewrite a short guide for agents in shop/web",
+        "Write a short guide for agents in shop/web: the commands",
+        "\u{e9}\u{e9}\u{e9}rite a short guide for agents in shop/web",
     ] {
-        assert!(!names_repo(title, "shop/web"), "{title}");
+        assert!(!is_for(title), "{title}");
     }
-    assert!(names_repo("Fix shop/.github", "shop/.github"));
 }

@@ -105,6 +105,7 @@ pub(super) mod tests {
             branch: Ok("feat/pay".into()),
             agents: vec![agent],
             passed_over: None,
+            why_first: None,
             has_tests: true,
             asks_copilot: false,
             prepare: crate::domain::Preparing::default(),
