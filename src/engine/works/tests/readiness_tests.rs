@@ -1174,6 +1174,8 @@ async fn whoever_plans_a_story_hears_where_its_code_is() {
 
     assert_eq!(stage.until_held(id).await, planned());
 
+    // An answer with this part is as good as one without it.
+    assert_eq!(asked(&stage), (1, 1));
     let check = &team(&stage).check_jobs()[0];
     assert!(check.instructions.contains("`places`"));
     // What it has read in comments stays with it.
@@ -1204,4 +1206,25 @@ async fn without_a_place_that_is_there_nobody_hears_of_places() {
                 .contains("another agent has found for this")
         );
     }
+}
+
+/// They were found for another text. Nor does anybody hear of a list that has nothing in it.
+#[tokio::test(start_paused = true)]
+async fn places_of_a_changed_story_are_not_handed_on() {
+    let places = json!([place("src/pay.rs", 1, 1, "x")]);
+    let ready = Turn::judges("ready", "", &[]).finding(places);
+    let (stage, id) = office([ready], 2).await;
+    stage.until_held(id).await;
+    team(&stage).change_story(|story| story.description = text("Somebody pays."));
+
+    stage.wish(id, Wish::SendBack("Only Visa".into())).await;
+    assert_eq!(stage.until_held(id).await, planned());
+
+    let jobs = team(&stage).jobs();
+    assert_eq!(jobs.len(), 2);
+    assert!(jobs[0].data.get("places").is_some());
+    assert!(jobs[1].data.get("places").is_none(), "{}", jobs[1].data);
+    let words = "another agent has found for this";
+    assert!(jobs[0].instructions.contains(words));
+    assert!(!jobs[1].instructions.contains(words));
 }
