@@ -42,7 +42,7 @@ fn note(body: &str) -> LineRemark {
 
 fn draft(lines: Vec<LineRemark>) -> ReviewDraft {
     ReviewDraft {
-        pr: pr_id(88),
+        of: pr_id(88).into(),
         head: head(),
         verdict: None,
         body: String::new(),
@@ -57,7 +57,7 @@ fn draft(lines: Vec<LineRemark>) -> ReviewDraft {
 fn form(ui: &mut Ui, notes: Option<ReviewDraft>) {
     let effects = ui.keys("c");
     let (ask, request) = asks(&effects);
-    assert_eq!(request, DraftRequest::Read(pr_id(88)));
+    assert_eq!(request, DraftRequest::Read(pr_id(88).into()));
     answers(ui, ask, notes);
 }
 
@@ -66,12 +66,12 @@ fn saved(effects: &[Effect]) -> (Option<LineRemark>, Option<LineRemark>) {
     assert_eq!(effects.len(), 1, "{effects:?}");
     match asks(effects).1 {
         DraftRequest::Note {
-            pr,
+            of,
             head: at,
             was,
             now,
         } => {
-            assert_eq!((pr, at), (pr_id(88), head()));
+            assert_eq!((of, at), (pr_id(88).into(), head()));
             (was.map(|note| *note), now.map(|note| *note))
         }
         other => panic!("a note, not {other:?}"),
@@ -584,7 +584,7 @@ fn a_right_click_makes_a_note_and_puts_away() {
     let mut ui = theirs(|_| {});
     ui.right_click(AT);
     let effects = ui.click("Note (c)");
-    assert_eq!(asks(&effects).1, DraftRequest::Read(pr_id(88)));
+    assert_eq!(asks(&effects).1, DraftRequest::Read(pr_id(88).into()));
     shows(&ui, &["Note on"]);
 }
 
@@ -595,7 +595,7 @@ fn only_a_hint_goes_away() {
     ui.click(ALERT);
     assert!(!ui.hints().contains("Put away"), "{}", ui.text());
     let effects = ui.keys("x");
-    assert_eq!(asks(&effects).1, DraftRequest::Read(pr_id(88)));
+    assert_eq!(asks(&effects).1, DraftRequest::Read(pr_id(88).into()));
     shows(&ui, &["Verdict"]);
 }
 

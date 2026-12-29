@@ -116,7 +116,7 @@ pub use deed::{
     question, question_about, told_to,
 };
 pub use details::{Attachment, Linked, RichComment, StoryDetails, Unread};
-pub use draft::{LineRemark, Near, ReviewDraft, ReviewKind, SentNote, Side};
+pub use draft::{LineRemark, Near, NotedBranch, NotesOf, ReviewDraft, ReviewKind, SentNote, Side};
 pub use edit::{
     Base, Changed, Conflict, ESTIMATE, EditPart, EditStage, HistoryMark, Landed, OpenStory,
     Replaced, SavedChange, StoryChange, StoryValues, TEXT, TITLE, UnsavedEdit, estimate_value,

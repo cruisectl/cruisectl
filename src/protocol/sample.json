@@ -3254,6 +3254,17 @@
         "Draft": {
           "ask": 1,
           "request": {
+            "Read": {
+              "branch": "PAY-158-retry",
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Draft": {
+          "ask": 1,
+          "request": {
             "Note": {
               "head": "a1b2c3",
               "now": {
@@ -3267,7 +3278,7 @@
                 "side": "Old",
                 "written_at": null
               },
-              "pr": {
+              "of": {
                 "number": 12,
                 "repo": "shop/pay"
               },
@@ -3283,7 +3294,7 @@
             "Note": {
               "head": "a1b2c3",
               "now": null,
-              "pr": {
+              "of": {
                 "number": 12,
                 "repo": "shop/pay"
               },
@@ -3489,7 +3500,7 @@
                   }
                 }
               ],
-              "pr": {
+              "of": {
                 "number": 12,
                 "repo": "shop/pay"
               },
@@ -3504,7 +3515,7 @@
           "request": {
             "Forget": {
               "note": "00000000-0000-0000-0000-000000000000",
-              "pr": {
+              "of": {
                 "number": 12,
                 "repo": "shop/pay"
               }
@@ -7950,6 +7961,57 @@
               "repo": "shop/pay"
             },
             "verdict": "RequestChanges"
+          },
+          {
+            "at": "1970-01-01T00:00:06Z",
+            "body": "",
+            "head": "a1b2c3",
+            "lines": [
+              {
+                "body": "Why twice?",
+                "code": "pay();",
+                "from": null,
+                "id": "00000000-0000-0000-0000-000000000001",
+                "line": 3,
+                "near": null,
+                "path": "src/card.rs",
+                "side": "Old",
+                "written_at": null
+              },
+              {
+                "body": "Why twice?",
+                "code": "pay();",
+                "from": 1,
+                "id": "00000000-0000-0000-0000-000000000002",
+                "line": 3,
+                "near": {
+                  "after": null,
+                  "before": "if open {",
+                  "is_alone": true
+                },
+                "path": "src/card.rs",
+                "side": "New",
+                "written_at": 2
+              }
+            ],
+            "lost": [
+              {
+                "body": "Why twice?",
+                "code": "pay();",
+                "from": null,
+                "id": "00000000-0000-0000-0000-000000000001",
+                "line": 3,
+                "near": null,
+                "path": "src/card.rs",
+                "side": "New",
+                "written_at": null
+              }
+            ],
+            "pr": {
+              "branch": "PAY-158-retry",
+              "repo": "shop/pay"
+            },
+            "verdict": null
           }
         ],
         "revision": 3,

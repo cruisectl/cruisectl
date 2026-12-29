@@ -1,6 +1,7 @@
 use super::*;
-use crate::domain::ChangeKind;
-use crate::domain::samples::{at, pr_id};
+use crate::domain::given::MOST_GIVEN;
+use crate::domain::samples::{at, folder_notes, given_draft, pr, pr_id, review_draft};
+use crate::domain::{ChangeKind, PrState};
 
 const PATH: &str = "src/pay.rs";
 
@@ -77,7 +78,7 @@ fn after(note: LineRemark, hunks: &[Vec<Row>]) -> Option<LineRemark> {
 
 fn draft(note: LineRemark) -> ReviewDraft {
     ReviewDraft {
-        pr: pr_id(),
+        of: pr_id().into(),
         head: Sha("a1".into()),
         verdict: None,
         body: String::new(),
@@ -321,4 +322,116 @@ fn a_note_at_one_of_two_same_places_is_lost() {
     let note = note_in(&[same(10), same(50)], OK);
     assert_eq!(note.near, None);
     assert_eq!(after(note, &[same(10)]), None);
+}
+
+fn branch() -> NotedBranch {
+    NotedBranch {
+        repo: pr().id.repo,
+        branch: pr().branch,
+    }
+}
+
+fn numbered(number: u32, state: PrState) -> Pr {
+    let id = PrId { number, ..pr().id };
+    Pr { id, state, ..pr() }
+}
+
+#[test]
+fn only_a_pull_request_of_this_branch_shows_its_folder() {
+    let open = numbered(12, PrState::Open);
+    let found = |pr: Pr| branch().open_pr(&[pr]).is_some();
+    assert!(found(open.clone()));
+    // GitHub doesn't tell capital letters in the name of a repo apart.
+    let mut same = open.clone();
+    same.id.repo = same.id.repo.to_uppercase();
+    assert!(found(same));
+
+    let mut fork = open.clone();
+    fork.branch = format!("someone:{}", fork.branch);
+    let mut other = open.clone();
+    other.id.repo = "shop/web".into();
+    for wrong in [fork, other, numbered(12, PrState::Closed(at(5)))] {
+        assert!(!found(wrong.clone()), "{wrong:?}");
+    }
+}
+
+#[test]
+fn an_open_pull_request_comes_first_and_then_the_newest_one() {
+    let since = PrState::Merged(at(9));
+    for (prs, expected) in [
+        (vec![(12, PrState::Open), (14, PrState::Open)], Some(14)),
+        (vec![(12, PrState::Open), (14, since)], Some(12)),
+        (vec![(14, since), (12, since)], Some(14)),
+        (vec![(14, PrState::Merged(at(3)))], None),
+        (vec![(14, PrState::Closed(at(9)))], None),
+    ] {
+        let all = prs.iter().map(|(number, state)| numbered(*number, *state));
+        let all: Vec<Pr> = all.collect();
+        let found = branch().pr_for_notes(&all, at(5));
+        assert_eq!(found.map(|id| id.number), expected, "{prs:?}");
+    }
+}
+
+#[test]
+fn notes_that_move_keep_all_that_is_there() {
+    let on_folder = || {
+        let given = given_draft();
+        ReviewDraft {
+            lost: review_draft().lost,
+            given: given.given,
+            at: at(8),
+            ..folder_notes()
+        }
+    };
+    let new = on_folder().moved_onto(pr_id(), None);
+    let expected = ReviewDraft {
+        of: pr_id().into(),
+        ..on_folder()
+    };
+    assert_eq!(new, expected);
+
+    let count = |draft: &ReviewDraft| (draft.lines.len(), draft.lost.len(), draft.given.len());
+    // About the same files, their lines are the same as well.
+    let given_at = |time, count| {
+        let given = given_draft().given.into_iter().cycle().take(count);
+        given.map(move |given| GivenNote {
+            at: at(time),
+            ..given
+        })
+    };
+    let there = || ReviewDraft {
+        given: given_at(5, 2).collect(),
+        ..review_draft()
+    };
+    let same = on_folder().moved_onto(pr_id(), Some(there()));
+    assert_eq!(count(&same), (4, 2, 4));
+    assert!(same.given.is_sorted_by_key(|given| given.at));
+    assert_eq!((same.body, same.verdict), (there().body, there().verdict));
+    assert_eq!(same.at, at(8));
+
+    let newer = || ReviewDraft {
+        head: Sha("b2".into()),
+        ..there()
+    };
+    let other = on_folder().moved_onto(pr_id(), Some(newer()));
+    assert_eq!((count(&other), other.head), ((2, 4, 4), newer().head));
+
+    // What an agent got knows its own commit, so nothing speaks against the places.
+    let only_given = ReviewDraft {
+        lines: Vec::new(),
+        lost: Vec::new(),
+        body: String::new(),
+        ..newer()
+    };
+    let moved = on_folder().moved_onto(pr_id(), Some(only_given));
+    assert_eq!((count(&moved), moved.head), ((2, 1, 4), on_folder().head));
+
+    // The oldest go first.
+    let many = ReviewDraft {
+        given: given_at(5, MOST_GIVEN).collect(),
+        ..there()
+    };
+    let moved = on_folder().moved_onto(pr_id(), Some(many));
+    assert_eq!(moved.given.len(), MOST_GIVEN);
+    assert_eq!(moved.given.last(), on_folder().given.last());
 }

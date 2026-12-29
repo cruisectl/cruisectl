@@ -10,7 +10,8 @@ use uuid::Uuid;
 use super::unchanged;
 use crate::domain::work::Noted;
 use crate::domain::{
-    Answered, Deed, DeedId, Errand, LineRemark, OwnAnswer, PrId, RemarkId, ReviewDraft, Sha,
+    Answered, Deed, DeedId, Errand, LineRemark, NotesOf, OwnAnswer, PrId, RemarkId, ReviewDraft,
+    Sha,
 };
 use crate::engine::Engine;
 use crate::engine::action_log::NOTE_LIMIT;
@@ -21,7 +22,7 @@ use crate::engine::text::STOPPING;
 use crate::engine::trouble::Source;
 use crate::engine::works::AnswerChange;
 use crate::protocol::{ActionOutcome, DraftRequest};
-use crate::store::{DeedState, Store};
+use crate::store::{DeedState, DraftChange, Store};
 
 const OF_PERSON: &str = "Nothing was changed. A person wrote this. Answer it, or \
     mark it as seen.";
@@ -43,12 +44,12 @@ const NOTES_NOT_SAVED: &str = "Your notes are kept for now, but they aren't save
 /// The answer to a [`DraftRequest`]: the notes as they are now.
 type Notes = Result<Option<Box<ReviewDraft>>, String>;
 
-/// Reviews that the user has not sent yet.
+/// Reviews that the user has not sent yet, and notes on work folders.
 #[derive(Default)]
 pub struct Reviews {
     drafts: Vec<ReviewDraft>,
     /// What the disk may lack, `None` for those that have to go.
-    unsaved: Vec<(PrId, Option<ReviewDraft>)>,
+    unsaved: Vec<DraftChange>,
 }
 
 impl Reviews {
@@ -56,8 +57,12 @@ impl Reviews {
         &self.drafts
     }
 
-    fn of(&self, pr: &PrId) -> Option<&ReviewDraft> {
-        self.drafts.iter().find(|draft| draft.pr == *pr)
+    fn of(&self, of: &NotesOf) -> Option<&ReviewDraft> {
+        self.drafts.iter().find(|draft| draft.of == *of)
+    }
+
+    fn of_pr(&self, pr: &PrId) -> Option<&ReviewDraft> {
+        self.drafts.iter().find(|draft| draft.pr() == Some(pr))
     }
 }
 
@@ -189,39 +194,45 @@ impl Engine {
             }
             request => request,
         };
-        let (pr, disk) = {
+        let (of, disk) = {
             let mut state = self.lock();
             if state.stop.is_on {
                 return Err(STOPPING.into());
             }
-            let pr = match request {
-                DraftRequest::Read(pr) => return Ok(state.reviews.of(&pr).cloned().map(Box::new)),
-                DraftRequest::Note { pr, head, was, now } => {
+            let of = match request {
+                DraftRequest::Read(of) => {
+                    let of = state.where_now(of);
+                    return Ok(state.reviews.of(&of).cloned().map(Box::new));
+                }
+                DraftRequest::Note { of, head, was, now } => {
+                    let of = state.where_now(of);
                     let now = now.map(|now| *now);
-                    state.change_note(&pr, &head, was.as_deref(), now)?;
-                    pr
+                    state.change_note(&of, &head, was.as_deref(), now)?;
+                    of
                 }
                 DraftRequest::Move { was, now } => {
                     state.move_notes(&was, *now);
-                    was.pr
+                    state.where_now(was.of)
                 }
-                DraftRequest::Give { pr, session, notes } => {
-                    state.give_notes(&pr, session, &notes)?;
-                    pr
+                DraftRequest::Give { of, session, notes } => {
+                    let of = state.where_now(of);
+                    state.give_notes(&of, session, &notes)?;
+                    of
                 }
-                DraftRequest::Forget { pr, note } => {
-                    state.forget_given(&pr, note);
-                    pr
+                DraftRequest::Forget { of, note } => {
+                    let of = state.where_now(of);
+                    state.forget_given(&of, note);
+                    of
                 }
                 DraftRequest::KeepText { .. } | DraftRequest::DropText(_) => return Ok(None),
             };
             self.publish(&mut state);
-            (pr, state.store.clone())
+            (of, state.store.clone())
         };
         if !is_saved(&disk, Source::SavedReviews).await {
             return Err(NOTES_NOT_SAVED.into());
         }
-        Ok(self.lock().reviews.of(&pr).cloned().map(Box::new))
+        Ok(self.lock().reviews.of(&of).cloned().map(Box::new))
     }
 }
 
@@ -237,28 +248,54 @@ impl State {
             for note in notes.filter(|note| note.id.is_nil()) {
                 note.id = Uuid::new_v4();
             }
-            self.change_review(&draft.pr.clone(), Some(draft));
+            self.change_reviews([(draft.of.clone(), Some(draft))]);
         }
         let made = self.known.all().filter(|saved| !saved.notes.is_empty());
         let made = made.filter(|saved| saved.state == DeedState::Made);
         for id in made.map(|saved| saved.id.clone()).collect::<Vec<_>>() {
             self.notes_were_sent(&id);
         }
+        self.move_folder_notes();
     }
 
-    fn change_review(&mut self, pr: &PrId, draft: Option<ReviewDraft>) {
-        self.reviews.drafts.retain(|known| known.pr != *pr);
-        self.reviews.drafts.extend(draft.clone());
-        self.reviews.unsaved.retain(|(known, _)| known != pr);
-        self.reviews.unsaved.push((pr.clone(), draft));
+    /// Notes on a work folder go on to the pull request that shows its changes now.
+    pub fn move_folder_notes(&mut self) {
+        let prs = &self.github.data.prs;
+        let found = self.reviews.all().iter().filter_map(|draft| {
+            let NotesOf::Folder(branch) = &draft.of else {
+                return None;
+            };
+            let pr = branch.pr_for_notes(prs, draft.at)?;
+            Some((draft.clone(), pr.clone()))
+        });
+        for (draft, pr) in found.collect::<Vec<_>>() {
+            let was = draft.of.clone();
+            let there = self.reviews.of_pr(&pr).cloned();
+            let moved = draft.moved_onto(pr, there);
+            // Both in one go, or a crash could lose the notes or double them.
+            self.change_reviews([(was, None), (moved.of.clone(), Some(moved))]);
+        }
+    }
+
+    /// Where notes about this are kept. A window can still show the work folder.
+    fn where_now(&self, of: NotesOf) -> NotesOf {
+        let pr = match &of {
+            NotesOf::Folder(branch) => branch.open_pr(&self.github.data.prs),
+            NotesOf::Pr(_) => None,
+        };
+        pr.cloned().map_or(of, NotesOf::Pr)
+    }
+
+    fn change_reviews<const N: usize>(&mut self, changes: [DraftChange; N]) {
+        for (of, draft) in changes {
+            self.reviews.drafts.retain(|known| known.of != of);
+            self.reviews.drafts.extend(draft.clone());
+            self.reviews.unsaved.retain(|(known, _)| *known != of);
+            self.reviews.unsaved.push((of, draft));
+        }
         // A new save replaces one that still waits, so it needs all that is unsaved.
         let all = self.reviews.unsaved.clone();
-        let save = move |store: &mut Store| {
-            all.iter().try_for_each(|(pr, draft)| match draft {
-                Some(draft) => store.save_draft(draft),
-                None => store.delete_draft(pr),
-            })
-        };
+        let save = move |store: &mut Store| store.save_drafts(&all);
         self.store
             .save(Source::SavedReviews, "the notes of your review", save);
     }
@@ -269,14 +306,14 @@ impl State {
 
     fn change_note(
         &mut self,
-        pr: &PrId,
+        of: &NotesOf,
         head: &Sha,
         was: Option<&LineRemark>,
         now: Option<LineRemark>,
     ) -> Result<(), &'static str> {
-        let known = self.reviews.of(pr).cloned();
+        let known = self.reviews.of(of).cloned();
         let mut draft = known.unwrap_or_else(|| ReviewDraft {
-            pr: pr.clone(),
+            of: of.clone(),
             head: head.clone(),
             verdict: None,
             body: String::new(),
@@ -348,20 +385,18 @@ impl State {
                 && known.lost == was.lost
                 && known.given == was.given
         };
-        if self.reviews.of(&was.pr).is_some_and(is_same) {
+        if self.reviews.of(&was.of).is_some_and(is_same) {
             self.keep_review(now);
         }
     }
 
     /// Without anything in it, it goes.
     fn keep_review(&mut self, draft: ReviewDraft) {
-        let has_notes =
-            !(draft.lines.is_empty() && draft.lost.is_empty() && draft.given.is_empty());
-        let is_empty = !has_notes && draft.body.is_empty();
-        let pr = draft.pr.clone();
+        let is_empty = !draft.has_notes() && draft.body.is_empty();
+        let of = draft.of.clone();
         let at = Timestamp::now();
         let draft = (!is_empty).then_some(ReviewDraft { at, ..draft });
-        self.change_review(&pr, draft);
+        self.change_reviews([(of, draft)]);
     }
 
     /// The words of these are in a text now that is on disk.
@@ -379,11 +414,11 @@ impl State {
     /// An agent has these in its terminal now. They leave the review, but not the computer.
     fn give_notes(
         &mut self,
-        pr: &PrId,
+        of: &NotesOf,
         session: Uuid,
         notes: &[Noted],
     ) -> Result<(), &'static str> {
-        let draft = self.reviews.of(pr).cloned();
+        let draft = self.reviews.of(of).cloned();
         let has = |draft: &ReviewDraft, note: &LineRemark| {
             let given = draft.given.iter().map(|given| &given.note);
             let mut all = draft.lines.iter().chain(&draft.lost).chain(given);
@@ -395,15 +430,15 @@ impl State {
         if is_whole { Ok(()) } else { Err(GIVEN_OTHERS) }
     }
 
-    fn forget_given(&mut self, pr: &PrId, note: Uuid) {
-        if let Some(mut draft) = self.reviews.of(pr).cloned() {
+    fn forget_given(&mut self, of: &NotesOf, note: Uuid) {
+        if let Some(mut draft) = self.reviews.of(of).cloned() {
             draft.given.retain(|given| given.note.id != note);
             self.keep_review(draft);
         }
     }
 
     fn take_notes(&mut self, pr: &PrId, take: impl FnOnce(&mut ReviewDraft)) {
-        let Some(mut draft) = self.reviews.of(pr).cloned() else {
+        let Some(mut draft) = self.reviews.of_pr(pr).cloned() else {
             return;
         };
         let count = |draft: &ReviewDraft| draft.lines.len() + draft.lost.len();
@@ -416,7 +451,7 @@ impl State {
 
     /// Whether the user still has each of these with the same text, wherever it stands by now.
     pub fn has_notes(&self, pr: &PrId, notes: &[LineRemark]) -> bool {
-        let known = self.reviews.of(pr).into_iter();
+        let known = self.reviews.of_pr(pr).into_iter();
         let known: Vec<_> = known
             .flat_map(|draft| draft.lines.iter().chain(&draft.lost))
             .collect();
@@ -449,7 +484,7 @@ impl State {
         else {
             return None;
         };
-        let draft = self.reviews.of(pr);
+        let draft = self.reviews.of_pr(pr);
         let here = draft.filter(|draft| draft.head == *head);
         let has = |note: &LineRemark| here.is_some_and(|draft| draft.lines.contains(note));
         // Those in a text that is kept have left the draft with that.
