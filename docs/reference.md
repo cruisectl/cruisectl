@@ -109,6 +109,7 @@ The Overview tab begins with what needs you, the next step with its key, and wha
 | `:ai` | Let an AI write a story from the words behind it, or suggest the next ones |
 | `:improve` | Let an AI rewrite the story, with the words behind it as your note, or stop that. You see the change before Jira gets it |
 | `:hints` | Let an AI look at the changes of the open pull request and say where to look closely, or stop that. Only you see [its hints](guide.md#hints-for-a-review) |
+| `:split` | Let an AI say how the open pull request could become several smaller ones, or stop that. Only you see [what it says](guide.md#a-pull-request-that-is-too-big) |
 | `:answers` | Let an AI prepare answers to the comments in your own pull request, or stop that. Only you see [them](guide.md#answers-prepared-by-an-ai), and GitHub gets nothing before you send it |
 | `:ready` | Let an AI check whether the story is ready to start, or stop that. With a selection, it checks all of these stories, `:ready sprint` checks the stories of a sprint, and `:ready stop` ends all checks. `:ready yes` and `:ready no` are your own word, and `:ready ask` puts the open questions into a comment |
 | `:sprint` | Create, start or complete a sprint |
@@ -453,7 +454,7 @@ A `setup` has to work a second time too. The first line that fails ends it. In t
 
 While a setup runs, nobody else can start an agent for that story or on its branch. Closing the form doesn't stop it. For a story that you handed over, you end it when you pause, take over or drop the story. For an agent in a terminal, only `cruisectl stop` ends it before `setup_minutes` are over. That doesn't ask because of a setup, and it ends everything else that runs too.
 
-If you drop a story and hand it over again, its old work folder goes to the trash, where it stays for at least two weeks. [`:saved`](#saved-work) lists it. If there are changes or files that Git ignores in it, cruisectl asks you first. Folders that only the setup has made, such as `node_modules`, and copies that nobody has changed don't count. So keep nothing of your own in such a folder.
+If you drop a story and hand it over again, its old work folder goes to the trash, where it stays for at least two weeks. [`:saved`](#saved-work) lists it. If there are changes or files that Git ignores in it, cruisectl asks you first. Folders that only the setup has made, such as `node_modules`, and copies that nobody has changed don't count. So keep nothing of your own in such a folder. If a setup had undone changes in the old work folder and cruisectl couldn't tell you yet, it does so in the new one.
 
 An agent in a terminal whose branch begins again because the main branch has moved on gets a new folder too, and the old one goes to the trash in the same way. cruisectl doesn't ask there: if there are changes or files that Git ignores, the old folder just stays.
 

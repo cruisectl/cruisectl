@@ -157,7 +157,7 @@ async fn an_earlier_folder_with_only_a_setup_makes_room_for_a_part() {
     let whole = finished(&site).await;
     site.folders.make(&part()).await.expect("a folder");
     let stop = CancellationToken::new();
-    let readied = Folders::prepare(&site.folders, &part(), &known(), stop).await;
+    let readied = FolderHands::prepare(&site.folders, &part(), &known(), stop).await;
     let how = readied.expect("a folder").how;
     assert!(matches!(how, Ok(Cut::Done(_))), "{how:?}");
     let folder = site.folder_of(&part().branch).await;
@@ -167,4 +167,25 @@ async fn an_earlier_folder_with_only_a_setup_makes_room_for_a_part() {
 
     assert_eq!(read(&site, "tax.rs").await.as_deref(), Some("tax\n"));
     assert!(!folder.join("deps").exists() && !folder.join(ENV).exists());
+}
+
+/// The user has dropped the part before they could read what a setup had undone there.
+#[tokio::test]
+async fn a_part_that_begins_again_still_tells_of_lost_changes() {
+    let site = Site::new().await;
+    let whole = finished(&site).await;
+    site.folders.make(&part()).await.expect("a folder");
+    let (folders, folder) = site.folders.open(&part()).await.expect("open");
+    let note = r#"{"version":1,"done":null,"begun":null,"changed":{},"lost":["total.rs"]}"#;
+    let file = folder.path().join(".git/cruisectl-setup.json");
+    fs::write(file, note).expect("a note");
+    let lost = folders.lost_by_setup(&folder).await;
+    assert_eq!(lost, Ok(vec![PathBuf::from("total.rs")]));
+    let main = site.main_moves("other.rs", "other\n");
+
+    let again = make(&site, &whole, &["tax.rs"]).await.expect("a new one");
+
+    assert_eq!(again.start.base, main);
+    let (folders, folder) = site.folders.open(&part()).await.expect("open");
+    assert_eq!(folders.lost_by_setup(&folder).await, lost);
 }

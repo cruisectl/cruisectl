@@ -316,7 +316,12 @@ impl Snapshot {
 
     /// `None` if the board leaves the status of the story out.
     pub fn column_of(&self, story: &Story) -> Option<usize> {
-        let has_it = |column: &Column| column.statuses.contains(&story.status.id);
+        self.column_with(&story.status.id)
+    }
+
+    /// `None` if the board leaves the status out.
+    pub fn column_with(&self, status: &StatusId) -> Option<usize> {
+        let has_it = |column: &Column| column.statuses.contains(status);
         self.columns.iter().position(has_it)
     }
 

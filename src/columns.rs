@@ -7,7 +7,16 @@ const CUT: &str = "…";
 
 /// How many columns the text takes.
 pub fn width(text: &str) -> usize {
+    if is_printable_ascii(text) {
+        return text.len();
+    }
     text.graphemes(true).map(UnicodeWidthStr::width).sum()
+}
+
+/// Most texts are. Each of these characters takes one column and depends on none around it,
+/// so nobody has to look at them one by one, which is slow.
+pub(crate) fn is_printable_ascii(text: &str) -> bool {
+    text.bytes().all(|byte| matches!(byte, b' '..=b'~'))
 }
 
 /// The text in at most `limit` columns, ending with `…` if it was cut.
