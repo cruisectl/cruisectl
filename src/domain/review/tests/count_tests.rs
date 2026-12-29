@@ -252,6 +252,6 @@ fn a_secret_that_is_still_found_in_one_line_stays_until_later() {
     ] {
         let text = format!("Take\n{secret}\nout.");
         let words = Said::of(&text).expect("words");
-        assert!(words.as_str() == text.replace('\n', " "));
+        assert_eq!(words.as_str(), text.replace('\n', " "));
     }
 }
