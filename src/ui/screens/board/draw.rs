@@ -12,7 +12,7 @@ use ratatui::text::{Line, Span};
 use super::card;
 use super::columns::{Board, Column};
 use super::cursor::Cursor;
-use super::dragging::Rules;
+use super::dragging::{Shown, ShownColumn};
 use super::facts::Facts;
 use super::window::window;
 use crate::domain::{BoardKind, ItemRef, StoryKey};
@@ -63,6 +63,12 @@ impl Scroll {
         self.is_turned.set(self.is_turned.get() || has_cursor);
     }
 
+    /// Brings another column into view with the next frame, unless the cursor needs its own.
+    pub fn turn_columns(&self, step: isize) {
+        let first = self.first_column.get().saturating_add_signed(step);
+        self.first_column.set(first);
+    }
+
     pub fn take_dragged(&self) -> Option<usize> {
         self.dragged.take()
     }
@@ -96,8 +102,11 @@ pub(super) struct Painter<'a> {
     pub filter: &'a str,
     pub scroll: &'a Scroll,
     pub facts: Facts<'a>,
+    /// Whether the mouse holds a card. Then there is no cursor, and nothing has to come into
+    /// view for it.
+    pub is_holding: bool,
     /// Filled by drawing.
-    pub rules: Rules,
+    pub shown: RefCell<Shown>,
 }
 
 impl Painter<'_> {
@@ -124,6 +133,7 @@ impl Painter<'_> {
         let fitting = (area.width + COLUMN_GAP) / (LEAST_COLUMN_WIDTH + COLUMN_GAP);
         let visible = self.visible_columns(|_| 1, 0, usize::from(fitting));
         self.hidden_columns(frame, &mut area, &visible);
+        self.note_sides(area, &visible);
         let places = Layout::horizontal(vec![Constraint::Fill(1); visible.len()])
             .spacing(COLUMN_GAP)
             .split(area);
@@ -160,7 +170,8 @@ impl Painter<'_> {
     ) -> Range<usize> {
         let first = self.scroll.first_column.get();
         let count = self.board.columns.len();
-        let visible = window(count, size, gap, room, first, Some(self.cursor.column));
+        let cursor = (!self.is_holding).then_some(self.cursor.column);
+        let visible = window(count, size, gap, room, first, cursor);
         self.scroll.first_column.set(visible.start);
         visible
     }
@@ -179,6 +190,7 @@ impl Painter<'_> {
         let sizes: Vec<usize> = labels.iter().map(size).collect();
         let visible = self.visible_columns(|index| sizes[index], NAME_GAP, room);
         self.hidden_columns(frame, area, &visible);
+        self.note_sides(Rect { height: 2, ..*area }, &visible);
 
         let mut names = Vec::new();
         let parts = visible.clone().flat_map(|index| {
@@ -231,7 +243,13 @@ impl Painter<'_> {
     }
 
     fn add_rule(&self, index: usize, rule: Rect) {
-        self.rules.borrow_mut().push((index, rule));
+        self.shown.borrow_mut().rules.push((index, rule));
+    }
+
+    /// Where the columns or their names are, and whether there are more at each side.
+    fn note_sides(&self, area: Rect, visible: &Range<usize>) {
+        let is_cut = (visible.start > 0, visible.end < self.board.columns.len());
+        self.shown.borrow_mut().sides = (area, is_cut);
     }
 
     /// Such as `3`, `3/4` with a limit, or `! 5/4` beyond it.
@@ -316,7 +334,8 @@ impl Painter<'_> {
             let text = styled(" No cards", self.view.theme.dim());
             frame.render_widget(text, area);
         }
-        let mut row = (index == self.cursor.column).then_some(self.cursor.row);
+        let has_cursor = index == self.cursor.column && !self.is_holding;
+        let mut row = has_cursor.then_some(self.cursor.row);
         let is_turned = row.is_some() && self.scroll.is_turned.take();
         let room = usize::from(area.width.saturating_sub(CURSOR_WIDTH));
         let count = column.cards.len();
@@ -364,6 +383,13 @@ impl Painter<'_> {
             height: area.height.saturating_sub(u16::from(has_count)),
             ..area
         };
+        let mut shown = ShownColumn {
+            index,
+            area,
+            count,
+            visible: visible.clone(),
+            cards: Vec::new(),
+        };
         let mut y = area.y;
         for index in visible {
             let lines = card(index);
@@ -374,8 +400,10 @@ impl Painter<'_> {
                 self.view.hits.choose(place);
             }
             self.card(frame, place, lines, row == Some(index));
+            shown.cards.push(place);
             y += height + cells(CARD_GAP);
         }
+        self.shown.borrow_mut().columns.push(shown);
     }
 
     fn card(&self, frame: &mut Frame, area: Rect, lines: &[Line], has_cursor: bool) {

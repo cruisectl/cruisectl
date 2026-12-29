@@ -63,7 +63,8 @@ fn asked_about(only: OnlyAside) -> Ui {
 /// The text of the question, without the breaks of its lines.
 fn question(ui: &Ui) -> String {
     let rows = ui.below().into_iter().skip(1);
-    let rows = rows.take_while(|row| !row.trim_start_matches([' ', '❯']).starts_with("No "));
+    let is_answer = |row: &String| ["❯ Not now", "❯ Keep it"].iter().any(|no| row.contains(no));
+    let rows = rows.take_while(|row| !is_answer(row));
     let rows: Vec<_> = rows.map(|row| row.trim().to_owned()).collect();
     rows.join(" ")
 }
@@ -295,7 +296,7 @@ fn a_long_list_is_cut_and_says_how_to_see_the_rest() {
     assert_asks(&ui, "- src/part_5.rs");
     assert_asks(&ui, "- and 2 more");
     assert!(!ui.shows("part_6"), "{}", ui.text());
-    assert_asks(&ui, "say no and open it in the list");
+    assert_asks(&ui, "keep it and open it in the list");
 
     for only in [
         OnlyAside {
@@ -307,7 +308,7 @@ fn a_long_list_is_cut_and_says_how_to_see_the_rest() {
             ..nothing()
         },
     ] {
-        assert_asks(&asked_about(only), "say no and open it in the list");
+        assert_asks(&asked_about(only), "keep it and open it in the list");
     }
 
     let ui = asked_about(OnlyAside {
@@ -446,7 +447,7 @@ fn both_work_with_the_mouse() {
     let mut ui = showing(three());
     ui.click("Put back");
     assert_asks(&ui, "Put back feat/PAY-142-card-form");
-    ui.click("❯ No");
+    ui.click("❯ Not now");
     let (_, what, _) = delete(&ui.click("Delete"));
     assert_eq!(what, id());
 }

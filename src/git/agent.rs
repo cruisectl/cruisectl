@@ -13,6 +13,7 @@ use std::sync::Arc;
 use jiff::Timestamp;
 
 use super::call::{Call, Settings};
+use super::create_commit::Author;
 use super::deadline::Deadline;
 use super::error::GitError;
 use super::files::{is_missing, on_disk, private_folder, read_small, rename};
@@ -324,7 +325,7 @@ impl WorkFolders {
     ) -> Result<(), GitError> {
         let refs = format!("{tip} refs/heads/{}\n", folder.branch);
         let layout = Layout {
-            config: core(false, self.store.format) + &self.who_commits(folder).await?,
+            config: core(false, self.store.format) + &self.names_for_agent(folder).await?,
             head: &folder.branch,
             borrows_from: Some(&self.objects()),
             refs: refs.as_bytes(),
@@ -362,17 +363,26 @@ impl WorkFolders {
         rename(&to, &target).await
     }
 
-    /// The name and address for commits, as the user has set them for this
-    /// work folder or in general.
-    async fn who_commits(&self, folder: &WorkFolder) -> Result<String, GitError> {
+    /// The settings for an agent that commits by itself. They come from the same places as those
+    /// for our own commits.
+    async fn names_for_agent(&self, folder: &WorkFolder) -> Result<String, GitError> {
         let here = RepoSettings::read(&self.store.git, &folder.data()).await?;
-        let general = self.store.user_settings().await?;
-        let mut text = "[user]\n".to_string();
-        for name in ["name", "email"] {
-            let key = format!("user.{name}");
-            if let Some(value) = here.get(&key).or_else(|| general.get(&key)) {
-                let value = value.replace(['\n', '\0'], " ");
-                let _ = writeln!(text, "\t{name} = {}", quoted(&value));
+        let there = self.store.settings_in_repo().await?;
+        // Else Git makes up an address with the name of the computer if there is none.
+        let mut text = "[user]\n\tuseConfigOnly = true\n".to_string();
+        let value_of = |name: &str| here.get(name).or_else(|| there.who(name));
+        if Author::with(value_of).is_err() {
+            // With only a part of them it would commit with an empty address.
+            return Ok(text);
+        }
+        for role in ["user", "author", "committer"] {
+            let _ = writeln!(text, "[{role}]");
+            for name in ["name", "email"] {
+                let key = format!("{role}.{name}");
+                if let Some(value) = value_of(&key) {
+                    let value = value.replace(['\n', '\0'], " ");
+                    let _ = writeln!(text, "\t{name} = {}", quoted(&value));
+                }
             }
         }
         Ok(text)

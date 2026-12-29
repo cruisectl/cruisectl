@@ -37,13 +37,13 @@ expression: ui.text()
    12 new files or folders:
    - src/card.rs
    - and 11 more
-   To see more names, say no and open it in the list.
+   To see more names, keep it and open it in the list.
 
    Nothing can bring it back.
 
- ❯ No                                                                         n
-   Yes                                                                        y
+ ❯ Keep it                                                                    n
+   Delete                                                                     y
 
- Up Down Move   Enter Choose   Esc No
+ Up Down Move   Enter Choose   Esc Keep it
 
                                                                 synced just now

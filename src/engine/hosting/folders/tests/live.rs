@@ -93,6 +93,91 @@ fn git_of(place: &AgentPlace) -> AgentGit {
 }
 
 #[tokio::test]
+async fn the_user_can_see_beforehand_which_address_the_commits_will_carry() {
+    let site = Site::new().await;
+    let who = async || site.folders.who_commits("shop/pay", BRANCH).await;
+    assert_eq!(who().await, Ok("Robin <robin@example.com>".into()));
+    let work = ["config", "user.email", "robin@work.example"];
+    site.world.git_in("repo", &work);
+    assert_eq!(who().await, Ok("Robin <robin@work.example>".into()));
+
+    // The user can have set another one just for this story.
+    site.folders.make(&place()).await.expect("a folder");
+    assert_eq!(who().await, Ok("Robin <robin@work.example>".into()));
+    let story = ["config", "user.email", "robin@story.example"];
+    site.world.git_in(site.folder().await, &story);
+    assert_eq!(who().await, Ok("Robin <robin@story.example>".into()));
+    let other = site.folders.who_commits("shop/pay", "feat/other").await;
+    assert_eq!(other, Ok("Robin <robin@work.example>".into()));
+
+    site.world.git_in("repo", &["config", "user.name", ""]);
+    let why = who().await.expect_err("nobody").why;
+    assert!(why.starts_with("Git doesn't know who you are."), "{why}");
+}
+
+/// The last folder could be in there, with an address of its own.
+#[tokio::test]
+async fn nobody_is_named_if_the_trash_can_not_be_read() {
+    let site = Site::new().await;
+    let trash = site.world.path("works/trash/shop/pay");
+    fs::create_dir_all(trash.parent().expect("parent")).expect("create");
+    let who = async || site.folders.who_commits("shop/pay", BRANCH).await;
+    let before = who().await;
+    assert!(before.is_ok(), "{before:?}");
+
+    fs::write(&trash, "no folder").expect("write");
+
+    let failure = who().await.expect_err("an unreadable trash");
+    assert!(failure.why.contains("trash/shop/pay"), "{}", failure.why);
+}
+
+/// What is in the form has to be what everybody will see, whoever makes the folder anew.
+#[tokio::test]
+async fn an_address_for_one_story_is_still_the_one_after_the_start() {
+    for (way, is_live, main_moves) in [
+        ("in a terminal", true, true),
+        ("by itself", false, true),
+        ("by itself, with the same main", false, false),
+    ] {
+        let site = Site::new().await;
+        site.make().await;
+        let story = ["config", "user.email", "robin@story.example"];
+        site.world.git_in(site.folder().await, &story);
+        if main_moves {
+            site.main_moves("other.rs", "other\n");
+        }
+        let who = async || site.folders.who_commits("shop/pay", BRANCH).await;
+        let expected = Ok("Robin <robin@story.example>".into());
+        assert_eq!(who().await, expected, "{way}");
+        let made = async || {
+            if is_live {
+                // Without a sandbox it fails later, once the folder is there.
+                let _ = LiveFolders::open(&site.folders, &place(), &anew()).await;
+            } else {
+                site.folders.make(&place()).await.expect(way);
+            }
+        };
+
+        made().await;
+
+        assert_eq!(site.in_trash().len(), 1, "{way}");
+        assert_eq!(who().await, expected, "{way}");
+
+        if is_live {
+            continue;
+        }
+        // As after a crash before the new folder is there.
+        let folders = site.folders.linked.folders("shop/pay").await.expect(way);
+        let folder = folders.find(BRANCH).await.expect(way).expect(way);
+        let room = site.folders.make_room(&folders, &folder, &place()).await;
+        assert!(room.is_ok(), "{way}");
+        assert_eq!(who().await, expected, "{way}, without a folder");
+        made().await;
+        assert_eq!(who().await, expected, "{way}, again");
+    }
+}
+
+#[tokio::test]
 async fn a_story_without_a_folder_gets_one_with_the_newest_main() {
     let site = Site::with("package_servers = [\"registry.npmjs.org\"]").await;
     if !has_sandbox(&site.world.git) {

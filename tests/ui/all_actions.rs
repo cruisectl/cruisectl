@@ -20,7 +20,7 @@ use uuid::Uuid;
 
 use super::accounts;
 use super::clicks::{offers, split};
-use super::detail_support::{detail, pr, show, story, tab, two_prs, with};
+use super::detail_support::{detail, open_tab, pr, show, story, tab, two_prs, with};
 use super::lists::{cursor_row, go_to, log_entry, open, with_log, without_cursor};
 use super::new_story_support::{answer, asked};
 use super::posts_support::{at as click_on, story_with, talk, unsent};
@@ -31,8 +31,9 @@ use super::terminal_support::{ID as SHELL, Running, with_shell};
 use super::works_support::{id, one, open_work, queue, red_page, works_in};
 
 const SPACE: KeyCode = KeyCode::Char(' ');
-/// Room for every entry at once.
-const HIGH: (u16, u16) = (80, 250);
+/// Room for every entry at once, and for those that others will add. The menu only takes three
+/// fifths of the window.
+const HIGH: (u16, u16) = (80, 320);
 const CHANGED: &str = "This has changed, so nothing was done.";
 const NOT_NOW: &str = "Not possible now";
 
@@ -307,6 +308,13 @@ fn on_agent(state: SessionState, can_resume: bool) -> Ui {
     at(":agents", data)
 }
 
+/// On "Send to the team", which `Enter` does there.
+fn on_a_step() -> Ui {
+    let mut ui = detail(data(), story(142));
+    ui.keys("jj");
+    ui
+}
+
 fn on_running_agent() -> Ui {
     on_agent(SessionState::Running { quiet_since: None }, false)
 }
@@ -358,6 +366,7 @@ const PLACES: &[Place] = &[
         let data = super::lists::without_data(data());
         at(":board", data)
     }),
+    ("a step of a story", on_a_step),
     ("a story that an AI made", with_a_made_story),
     ("another version", with_another_version),
     ("an engine that starts", starting),
@@ -371,7 +380,7 @@ const PLACES: &[Place] = &[
 ];
 
 /// The hidden parts of the window don't matter for what is possible.
-fn everywhere(check: impl Fn(&str, &dyn Fn() -> Ui)) {
+pub(super) fn everywhere(mut check: impl FnMut(&str, &dyn Fn() -> Ui)) {
     for (name, make) in PLACES {
         check(name, make);
     }
@@ -708,7 +717,36 @@ fn each_impossible_entry_says_why_for_works() {
         || at(":noticed", data()),
         &[("x", Some("there is nothing to put away"))],
     );
-    check_reasons(&[none, doing, queued, clean, over, paused, taken, noticed]);
+    let numbers: Reasons = (
+        "numbers without any work",
+        || at(":numbers", data()),
+        &[
+            ("h", Some("no month has numbers yet")),
+            ("l", Some("no month has numbers yet")),
+        ],
+    );
+    let months: Reasons = (
+        "the numbers of all the time",
+        || super::numbers::showing(&super::numbers::team()),
+        &[
+            ("h", None),
+            ("l", Some("there is nothing later")),
+            ("Tab", None),
+            ("Shift+Tab", None),
+        ],
+    );
+    let story: Reasons = (
+        "a story on top of the numbers",
+        || {
+            let mut ui = super::numbers::showing(&super::numbers::team());
+            ui.keys("gn");
+            ui
+        },
+        &[("h", Some("only on the board"))],
+    );
+    check_reasons(&[
+        none, doing, queued, clean, over, paused, taken, noticed, numbers, months, story,
+    ]);
 }
 
 #[test]
@@ -1170,6 +1208,74 @@ fn it_finds_an_entry_by_other_words() {
     }
 }
 
+/// How other programs and people call it, where no word of ours means the same.
+#[test]
+fn it_finds_what_people_call_differently() {
+    let mut ui = open(":board", real_snapshot());
+    ui.size = HIGH;
+    let mut wrong = Vec::new();
+    for (typed, keys) in [
+        ("sign in", ":connect"),
+        ("transition", "m"),
+        ("assign", "e"),
+        ("label", "e"),
+        ("points", "e"),
+        ("priority", "e"),
+        ("preferences", ":settings"),
+        ("config", ":settings"),
+        ("token", ":connect"),
+        ("home", "gw"),
+        ("inbox", "gw"),
+        ("kanban", "gb"),
+        ("history", "go"),
+        ("deployments", "gp"),
+        ("deploy", ":run"),
+        ("resume", "r"),
+        ("continue", "r"),
+        ("review", "a"),
+        ("request changes", "x"),
+        ("diff", "4"),
+        ("push", ":pr"),
+        ("url", "o"),
+        ("status", "m"),
+        ("reorder", "J"),
+        ("blocked", "W"),
+        ("silence", "Q"),
+        ("clipboard", "y"),
+        ("yank", "y"),
+        ("visual", "v"),
+        ("revert", "u"),
+        ("trash", ":saved"),
+        ("stash", ":saved"),
+        ("standup", ":report"),
+        ("presentation", ":demo"),
+        ("export", ":report save"),
+        ("suggest", ":ai"),
+        ("vsplit", "Ctrl+w v"),
+        ("hsplit", "Ctrl+w s"),
+        ("resize", "Ctrl+w >"),
+        ("manual", "?"),
+        ("keybindings", "?"),
+        ("track time", "T"),
+        ("kill", "x"),
+        ("maximize", "Ctrl+w z"),
+        ("bash", "S"),
+        ("repository", ":repos"),
+    ] {
+        ui.key(SPACE);
+        ui.keys(typed);
+        let all = entries(&ui);
+        let row = chosen(&ui);
+        let meant = all.iter().find(|entry| entry.keys == keys);
+        let is_chosen = meant.is_some_and(|entry| Some(&entry.text) == row.as_ref());
+        if !is_chosen {
+            wrong.push(format!("{typed}: {row:?} of {:?}", texts(&all)));
+        }
+        ui.key(ESC);
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
 #[test]
 fn both_parts_stay_while_searching() {
     let mut ui = of_mine();
@@ -1193,16 +1299,73 @@ fn it_says_that_nothing_fits() {
 }
 
 #[test]
-fn a_stray_enter_runs_nothing() {
-    let mut ui = open(":board", real_snapshot());
+fn a_row_is_chosen_at_once() {
+    let mut ui = open(":work", real_snapshot());
     ui.key(SPACE);
-    assert_eq!(chosen(&ui), None);
-    assert_eq!(ui.key(ENTER), []);
-    assert!(is_open(&ui), "{}", ui.text());
+    let all = entries(&ui);
+    assert_eq!(chosen(&ui).as_ref(), Some(&all[0].text));
     // An empty search is none.
     ui.keys("w");
     ui.key(BACKSPACE);
-    assert_eq!(chosen(&ui), None, "{}", ui.text());
+    assert_eq!(chosen(&ui).as_ref(), Some(&all[0].text));
+    ui.key(KeyCode::Down);
+    assert_eq!(chosen(&ui).as_ref(), Some(&all[1].text));
+}
+
+/// Nobody has read the first row when `Enter` slips out.
+#[test]
+fn a_stray_enter_changes_nothing() {
+    everywhere(|name, make| {
+        let mut ui = make();
+        ui.key(SPACE);
+        let row = chosen(&ui);
+        for effect in ui.key(ENTER) {
+            assert!(is_harmless(&effect), "{name}: {row:?}\n{effect:?}");
+        }
+    });
+}
+
+/// `Enter` would do the step, so another row is chosen.
+#[test]
+fn a_step_is_named_and_never_chosen_by_itself() {
+    let mut ui = on_a_step();
+    ui.key(SPACE);
+    let first = &entries(&ui)[0];
+    assert_eq!((&*first.text, &*first.keys), ("Send to the team", "Enter"));
+    let row = chosen(&ui).expect("a row");
+    assert_ne!(row, first.text);
+    ui.key(ENTER);
+    assert!(!ui.shows("Reviewers > "), "{row}\n{}", ui.text());
+
+    // It is still there for those who want it.
+    let mut ui = on_a_step();
+    ui.key(SPACE);
+    ui.keys("enter");
+    assert_eq!(chosen(&ui).as_deref(), Some("Send to the team"));
+    ui.key(ENTER);
+    assert!(ui.shows("Reviewers > "), "{}", ui.text());
+}
+
+#[test]
+fn the_tabs_of_a_story_are_found_by_their_names() {
+    let names = ["Overview", "Story", "Agent", "Changes", "Review", "Checks"];
+    for (typed, name) in names
+        .map(|name| (name, name))
+        .into_iter()
+        .chain([("diff", "Changes")])
+    {
+        let mut ui = detail(data(), story(142));
+        ui.key(SPACE);
+        ui.keys(&typed.to_lowercase());
+        assert_eq!(chosen(&ui), Some(format!("{name} tab")), "{typed}");
+        assert_eq!(ui.key(ENTER), [], "{typed}");
+        assert!(open_tab(&ui).ends_with(name), "{typed}: {}", ui.text());
+    }
+    // Where there is no tab, the word means something else.
+    let mut ui = open(":board", real_snapshot());
+    ui.key(SPACE);
+    ui.keys("agent");
+    assert_ne!(chosen(&ui).as_deref(), Some("Agent tab"));
 }
 
 /// The first moment can still belong to what the user did before.
@@ -1459,7 +1622,9 @@ fn a_page_behind_it_has_no_second_cursor() {
     ui.keys("G");
     assert!(ui.shows("❯"), "{}", ui.text());
     ui.key(SPACE);
-    assert!(!ui.shows("❯"), "{}", ui.text());
+    let marks: String = ui.lines()[..top(&ui)].concat();
+    assert!(!marks.contains('❯'), "{}", ui.text());
+    assert!(chosen(&ui).is_some(), "{}", ui.text());
 }
 
 /// The programs in the other panes would move with it.
@@ -1730,7 +1895,7 @@ fn it_scrolls_as_far_as_needed() {
         let all = listed(open(":board", real_snapshot()));
         all.iter().filter(|entry| entry.why.is_none()).count()
     };
-    for _ in 0..last_possible + 20 {
+    for _ in 0..last_possible + 19 {
         ui.key(KeyCode::Down);
     }
     assert!(!ui.shows(NOT_NOW), "{}", ui.text());
@@ -2100,7 +2265,7 @@ fn what_is_for_no_item_works_whatever_changes() {
             "open the log",
             (|ui: &Ui| ui.shows("Log")) as fn(&Ui) -> bool,
         ),
-        ("show all keys", |ui| ui.shows("Commands")),
+        ("show all keys", |ui| ui.shows("Half a page down")),
         ("write a new story", |ui| ui.shows("┌ New story")),
     ] {
         for has_data in [true, false] {
@@ -2230,7 +2395,9 @@ fn what_is_chosen_stays_chosen_when_the_data_comes() {
     ui.app.on_message(same_version());
     ui.key(SPACE);
     show(&mut ui, data());
-    assert_eq!(chosen(&ui), None);
+    let mut later = at(":work", data());
+    later.key(SPACE);
+    assert_eq!(chosen(&ui), chosen(&later));
 }
 
 /// Without a connection, no menu stays open. It can be opened again before the engine is there.

@@ -5,6 +5,7 @@ use std::ops::RangeInclusive;
 
 use super::answers::{self, Answers};
 use super::doc::{About, Doc, Link};
+use super::folder::ChangesOf;
 use super::hints::Hints;
 use super::pager::Pager;
 use super::review::{self, Folds};
@@ -22,6 +23,7 @@ use crate::ui::forms::review::{Seen, Wish};
 use crate::ui::forms::text::{Said, name};
 use crate::ui::forms::{self, Wanted};
 
+const DO_IT: &str = "Do it";
 const NO_CODE: &str = "Go to a line of code first.";
 const ONLY_IN_NEW: &str = "This line can't have a note here. Press {only_new} to see all changes, \
     and write it there.";
@@ -35,7 +37,7 @@ const TOO_FAR: &str = "Select lines of one part of a file. A note can't be about
 /// What the user picked in the changes.
 #[derive(Default)]
 pub(super) struct Picked {
-    files: BTreeMap<PrId, changes::Folds>,
+    files: BTreeMap<ChangesOf, changes::Folds>,
     folds: BTreeMap<PrId, Folds>,
     /// The other end of the selection than the cursor. It ends with the lines
     /// that the user saw, so it never means others.
@@ -43,8 +45,8 @@ pub(super) struct Picked {
 }
 
 impl Picked {
-    pub fn files(&self, pr: &PrId) -> Option<&changes::Folds> {
-        self.files.get(pr)
+    pub fn files(&self, of: &ChangesOf) -> Option<&changes::Folds> {
+        self.files.get(of)
     }
 
     pub fn folds(&self, pr: &PrId) -> Option<&Folds> {
@@ -91,10 +93,21 @@ impl Detail {
     pub fn name_of_open(&self, s: &Snapshot) -> Option<&'static str> {
         let name = self.name_of_logs(s).or_else(|| self.name_of_file(s));
         name.or_else(|| match &self.links(s)?.first()?.1 {
-            Link::Step(_) => Some("Do it"),
+            Link::Step(_) => Some(DO_IT),
             Link::Part(_) => Some("See why"),
             Link::Web(_) | Link::Story(_) => None,
         })
+    }
+
+    /// What `Enter` does on a step of the page, with its words there.
+    pub(in crate::ui) fn step_at_cursor(&self, s: &Snapshot) -> Option<(Cmd, &'static str)> {
+        let links = self.links(s)?;
+        let [(_, Link::Step(cmd))] = &links[..] else {
+            return None;
+        };
+        let steps = self.steps.borrow();
+        let step = steps.iter().find(|step| step.cmd == *cmd);
+        Some((*cmd, step.map_or(DO_IT, |step| step.what)))
     }
 
     /// The screen with the logs of the run under the cursor, or with the proof there, if it
@@ -177,9 +190,9 @@ impl Detail {
         let (path, part) = (file.path.clone(), changes::part(file));
         let is_listed = matches!(self.about_cursor(subject), Some(About::Listed(_)));
         let is_folded = self.is_folded(file);
-        if !is_listed && let Some(pr) = self.pr.clone() {
+        if !is_listed && let Some(of) = self.changes_of() {
             self.picked.end_selection();
-            let folds = self.picked.files.entry(pr).or_default();
+            let folds = self.picked.files.entry(of).or_default();
             folds.insert(path, !is_folded);
             self.prepared = Prepared::default();
         }
@@ -190,7 +203,7 @@ impl Detail {
     }
 
     fn place_of_hint(&self, index: usize) -> Option<(&str, Option<HintLine>)> {
-        Hints::of(&self.looks, self.pr.as_ref()?)?.place(index)
+        Hints::of(&self.looks, self.pr()?)?.place(index)
     }
 
     /// Goes to the line that a hint is about, or else to its file, and says so if that isn't
@@ -225,8 +238,8 @@ impl Detail {
         let (path, part) = (file.path.clone(), changes::part(file));
         let is_hidden = found.is_some() && self.is_folded(file);
         self.picked.end_selection();
-        if is_hidden && let Some(pr) = self.pr.clone() {
-            let folds = self.picked.files.entry(pr).or_default();
+        if is_hidden && let Some(of) = self.changes_of() {
+            let folds = self.picked.files.entry(of).or_default();
             folds.insert(path, false);
             self.prepared = Prepared::default();
         }
@@ -250,7 +263,7 @@ impl Detail {
             let is_folded = self.has_folded(subject, thread);
             (thread.id.clone(), review::part_of(thread), is_folded)
         });
-        let Some(((id, part, is_folded), pr)) = found.zip(self.pr.clone()) else {
+        let Some(((id, part, is_folded), pr)) = found.zip(self.pr().cloned()) else {
             return;
         };
         let folds = self.picked.folds.entry(pr).or_default();
@@ -281,7 +294,7 @@ impl Detail {
     }
 
     fn talk(&self) -> Option<&Talk> {
-        let pr = self.pr.as_ref().filter(|_| self.tab == Tab::Review)?;
+        let pr = self.pr().filter(|_| self.tab == Tab::Review)?;
         self.looks.talk(pr)
     }
 
@@ -306,7 +319,7 @@ impl Detail {
             .or_else(|| remarks.find(|remark| remark.open))
             .or(thread.remarks.first())?;
         let me = s.github_me.as_ref();
-        let posted = self.looks.posted(self.pr.as_ref()?, me)?;
+        let posted = self.looks.posted(self.pr()?, me)?;
         let draft = answer.and_then(|(answers, proposal)| match &proposal.what {
             Proposed::Reply(words) if !proposal.is_away => {
                 let is_older = answers.is_older(proposal, thread);
@@ -345,7 +358,7 @@ impl Detail {
     pub(in crate::ui) fn answer_to_turn(&self, s: &Snapshot) -> Option<PutReplyAway> {
         let (_, proposal) = self.answer_at_cursor(&Subject::find(&self.item, s)?)?;
         Some(PutReplyAway {
-            pr: self.pr.clone()?,
+            pr: self.pr().cloned()?,
             thread: proposal.thread().clone(),
             what: proposal.what.clone(),
             is_away: !proposal.is_away,
@@ -355,7 +368,7 @@ impl Detail {
     /// The remark that these keys are about if a person has written it, and its pull request.
     pub(in crate::ui) fn comment_to_give(&self, s: &Snapshot) -> Option<(PrId, Said)> {
         let said = self.said_at_cursor(s)?;
-        let pr = self.pr.clone()?;
+        let pr = self.pr().cloned()?;
         (!said.remark.from_ai).then_some((pr, said))
     }
 
@@ -391,10 +404,7 @@ impl Detail {
 
     /// A search has to see everything.
     pub(super) fn unfold_all(&mut self) {
-        let Some(pr) = self.pr.clone() else {
-            return;
-        };
-        if let Some(talk) = self.talk() {
+        if let (Some(talk), Some(pr)) = (self.talk(), self.pr().cloned()) {
             let folds = talk.threads.iter().map(|thread| (thread.id.clone(), false));
             let folds: Folds = folds.collect();
             if self.picked.folds.insert(pr, folds.clone()) != Some(folds) {
@@ -402,13 +412,13 @@ impl Detail {
             }
             return;
         }
-        if self.tab != Tab::Changes {
+        let Some(of) = self.changes_of().filter(|_| self.tab == Tab::Changes) else {
             return;
-        }
+        };
         let folded = self.files().into_iter().filter(|file| self.is_folded(file));
         let open: changes::Folds = folded.map(|file| (file.path.clone(), false)).collect();
         if !open.is_empty() {
-            self.picked.files.entry(pr).or_default().extend(open);
+            self.picked.files.entry(of).or_default().extend(open);
             self.prepared = Prepared::default();
         }
     }
@@ -465,7 +475,7 @@ impl Detail {
     }
 
     fn hints_here(&self) -> Option<Hints<'_>> {
-        Hints::of(&self.looks, self.pr.as_ref()?)
+        Hints::of(&self.looks, self.pr()?)
     }
 
     /// In the list above the files or between the code. Selected lines count more.
@@ -487,7 +497,7 @@ impl Detail {
         let index = self.hint_at_cursor(&Subject::find(&self.item, s)?)?;
         let (head, place) = self.hints_here()?.risky(index)?;
         Some(PutAway {
-            pr: self.pr.clone()?,
+            pr: self.pr().cloned()?,
             head: head.clone(),
             place: place.clone(),
             is_away: !place.is_away,
@@ -569,7 +579,8 @@ impl Detail {
     }
 
     fn is_folded(&self, file: &FileChange) -> bool {
-        let folds = self.pr.as_ref().and_then(|pr| self.picked.files(pr));
+        let of = self.changes_of();
+        let folds = of.and_then(|of| self.picked.files(&of));
         changes::is_folded(file, folds)
     }
 
@@ -591,7 +602,7 @@ impl Detail {
 
     /// Shows all of it in the Review tab, where it can be answered.
     fn go_to_thread(&mut self, id: ThreadId, subject: &Subject) {
-        let Some(pr) = self.pr.clone() else {
+        let Some(pr) = self.pr().cloned() else {
             return;
         };
         let mut threads = self.looks.talk(&pr).into_iter().flat_map(|x| &x.threads);
@@ -609,7 +620,7 @@ impl Detail {
     }
 
     pub(super) fn changes(&self) -> Option<&Changes> {
-        self.looks.changes(self.pr.as_ref()?)
+        self.looks.changes(self.pr()?)
     }
 }
 

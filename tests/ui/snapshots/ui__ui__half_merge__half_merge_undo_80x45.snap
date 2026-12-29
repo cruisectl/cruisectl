@@ -11,27 +11,27 @@ expression: ui.text()
 
  Story         Refund a part
  Step          dropped
- Branch        feat/PAY-155
- Work folder   /home/alex/work/feat-PAY-155
 
- Last tests  27m ago
- Command       just test
- Result        ✗ failed with exit code 101
+ Steps
+ ! testing              3m 2s   $0.20   30m ago
+   │ the tests failed
+ ✓ building the story   3m 2s   $0.20   40m ago
+ ✓ planning             3m 2s   $0.20   50m ago
+
+ Last tests  27m ago   just test
+ ✗ failed with exit code 101
  ! It wanted to reach db.example.com
 
  │ test refund ... FAILED
  │ error: no route to host
 
- Steps  the newest first
- ! testing   30m ago   3m 2s   $0.20
-   │ the tests failed
- ✓ building the story   40m ago   3m 2s   $0.20
- ✓ planning   50m ago   3m 2s   $0.20
+ Where it works
+ Branch        feat/PAY-155
+ Work folder   /home/alex/work/feat-PAY-155
 
  Plan  47m ago
  │ 1. Add the amount.
  │ 2. Test it.
-
 ━ Please confirm ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ? Undo the merge in feat/PAY-155 in shop/billing-api?
 
@@ -41,9 +41,9 @@ expression: ui.text()
    What would be gone is kept first, and the Agent tab shows it afterwards.
    Files that Git ignores, or that look like a key, stay as they are.
 
- ❯ No                                                                         n
-   Yes                                                                        y
+ ❯ Not now                                                                    n
+   Undo the merge                                                             y
 
- Up Down Move   Enter Choose   Esc No
+ Up Down Move   Enter Choose   Esc Not now
 
                                                                 synced just now

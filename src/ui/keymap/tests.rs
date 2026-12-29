@@ -81,6 +81,7 @@ const DEFAULTS: &[(&str, &str, Cmd)] = &[
     ("half_up", "pgup", Cmd::HalfUp),
     ("open", "enter", Cmd::Open),
     ("back", "esc", Cmd::Back),
+    ("close", "q", Cmd::Close),
     ("menu", "space", Cmd::Menu),
     ("command", ":", Cmd::CommandPrompt),
     ("filter", "/", Cmd::Filter),
@@ -389,6 +390,18 @@ fn a_default_key_that_starts_your_own_one_gives_way() {
     let map = KeyMap::with(&overrides(&[("undo", &["c u"])])).expect("valid");
     assert_eq!(type_keys(&map, "c u"), Press::Run(Cmd::Undo));
     assert!(keys_of(&map, "comment").is_empty());
+}
+
+#[test]
+fn a_meaning_of_your_own_for_q_wins_over_closing() {
+    for keys in ["q", "q q"] {
+        let map = KeyMap::with(&overrides(&[("undo", &[keys])])).expect("valid");
+        assert_eq!(type_keys(&map, keys), Press::Run(Cmd::Undo), "{keys}");
+    }
+    assert_eq!(
+        problems(&[("close", &["q"]), ("undo", &["q"])]),
+        [r#""q" is used for both close and undo."#]
+    );
 }
 
 #[test]
