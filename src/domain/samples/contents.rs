@@ -6,8 +6,8 @@ use super::{
     place, pr_id, repo_page, report, settling, sha, spent, to_review, to_team,
 };
 use crate::domain::half_merge::{
-    ForgottenMerge, LateInMerge, MergeAt, MergeEnd, MergeEnded, MergeMark, MergeStage, OpenInMerge,
-    UndoneMerge, WaitingMerge,
+    ForgottenMerge, KeptWork, LateInMerge, MergeAt, MergeEnd, MergeEnded, MergeFolder, MergeMark,
+    MergeStage, OpenInMerge, UndoneMerge, WaitingMerge,
 };
 use crate::domain::proof::{
     CheckBy, CiJob, CriterionId, Fit, Opens, ProofFile, ProofPage, ProofState, RunBy, Seen,
@@ -23,6 +23,7 @@ use crate::domain::work::{
     ToSettle, Tried, WorkId, WorkPage,
 };
 use crate::domain::*;
+use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use uuid::Uuid;
 
@@ -265,7 +266,7 @@ pub fn contents() -> Vec<Content> {
     .chain([Content::Noticed(Box::new(noticed_page()))])
     .chain([Content::PutAside(aside_list())])
     .chain([true, false].map(|has_files| Content::OnlyAside(Box::new(only_aside(has_files)))))
-    .chain(waiting_merges())
+    .chain(merge_folders())
     .collect()
 }
 
@@ -276,8 +277,8 @@ pub fn merge_at() -> MergeAt {
     }
 }
 
-/// One of each stage, and none.
-fn waiting_merges() -> impl Iterator<Item = Content> {
+/// One of each stage, one without a merge where nobody could read what was kept, and none.
+fn merge_folders() -> impl Iterator<Item = Content> {
     let stages = [
         MergeStage::InConflict,
         MergeStage::CutOff,
@@ -285,14 +286,31 @@ fn waiting_merges() -> impl Iterator<Item = Content> {
     ];
     let waiting = stages.map(|stage| {
         Some(WaitingMerge {
-            path: "/data/works/shop/pay/feat~card".into(),
             stage,
             files: one_name("src/tax.rs"),
             commits: 2,
             in_the_way: (stage == MergeStage::InConflict).then(|| "Another Git works.".into()),
         })
     });
-    waiting.into_iter().chain([None]).map(Content::HalfMerge)
+    let kept = FirstOf {
+        first: vec![KeptWork {
+            id: sha(),
+            title: "Open changes in feat/card".into(),
+            date: Some(Timestamp::UNIX_EPOCH),
+            others: 3,
+            is_on_branch: false,
+        }],
+        total: 1,
+    };
+    let folders = waiting.into_iter().chain([None]).map(move |waiting| {
+        let unread = || "A name in it leads to no commit.".to_string();
+        Some(Box::new(MergeFolder {
+            path: "/data/works/shop/pay/feat~card".into(),
+            kept: waiting.as_ref().map(|_| kept.clone()).ok_or_else(unread),
+            waiting,
+        }))
+    });
+    folders.chain([None]).map(Content::HalfMerge)
 }
 
 /// One of each kind.
