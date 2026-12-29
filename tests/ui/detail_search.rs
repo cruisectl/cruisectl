@@ -10,7 +10,7 @@ use super::support::*;
 /// What is drawn as a match, cell by cell.
 fn marked(ui: &Ui) -> String {
     let buffer = ui.buffer();
-    let body = 6..buffer.area.height - 1;
+    let body = 3..buffer.area.height - 1;
     let cells = body.flat_map(|y| (0..buffer.area.width).map(move |x| (x, y)));
     let marked = cells.filter(|at| {
         let modifier = buffer[*at].modifier;

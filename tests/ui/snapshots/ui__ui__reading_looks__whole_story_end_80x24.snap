@@ -2,11 +2,11 @@
 source: tests/ui/reading_looks.rs
 expression: ui.text()
 ---
-[My work 6] Board                                 DEMO   Sprint 42, 4 days left
+ My work / PAY-142  Retry failed webhooks  In Progress   DEMO   5 more need you
+ 1 Overview  [2 Story]  3 Agent   4 Changes   5 Review   6 Checks
 ────────────────────────────────────────────────────────────────────────────────
- PAY-142  Retry failed webhooks                                     In Progress
- 1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
-
+ 2  Wait longer after each failure
+ 3  Alert when all retries fail
 
  Subtasks  2
  PAY-143  Store failed webhooks   Done
@@ -23,6 +23,6 @@ expression: ui.text()
  Comments  1
  Priya   1d
 ❯  Please use the existing alert channel.
-                                                                    50-65 of 65
+                                                                    48-65 of 65
 
  p Send to the team   Esc Back   e Edit   c Comment   Space Menu   ? Keys
