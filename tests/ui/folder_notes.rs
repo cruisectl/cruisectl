@@ -185,7 +185,11 @@ fn notes_stand_below_the_lines_of_the_folder() {
 
 #[test]
 fn a_note_stays_at_its_line_while_the_agent_goes_on() {
-    let mine = older(vec![known("Why public?")]);
+    let before = LineRemark {
+        line: 1,
+        ..known("Why public?")
+    };
+    let mine = older(vec![before]);
     let ui = changes(with(|s| s.reviews.push(mine)));
     let all = ui.text();
     let row = |text: &str| all.lines().position(|line| line.contains(text));
@@ -264,10 +268,7 @@ fn a_new_note_goes_along_with_its_line_if_the_agent_goes_on() {
 fn a_look_in_between_changes_nothing_that_is_on_its_way() {
     let later = |seconds| now() + SignedDuration::from_secs(seconds);
     let look = |ui: &mut Ui, seconds| ui.looks_for(later(seconds)).expect("a look").0;
-    let was = older(vec![LineRemark {
-        path: "src/gone.rs".into(),
-        ..known("Older.")
-    }]);
+    let was = older(vec![known("Older.")]);
     let (mut ui, effects) = form(Some(was.clone()));
     ui.keys("Newer.");
     tell(&mut ui, looks(&effects), Some(with_lines_above(3)));
@@ -284,11 +285,18 @@ fn a_look_in_between_changes_nothing_that_is_on_its_way() {
 
     let other = look(&mut ui, 120);
     tell(&mut ui, other, Some(with_lines_above(7)));
-    let (_, request) = saved(&answers(&mut ui, ask, Some(moved)));
-    let DraftRequest::Note { head, now: new, .. } = request else {
+    let (_, request) = saved(&answers(&mut ui, ask, Some(moved.clone())));
+    let DraftRequest::Note {
+        head,
+        was,
+        now: new,
+        ..
+    } = request
+    else {
         panic!("{request:?}");
     };
     assert_eq!(head, now.head);
+    assert_eq!(was.as_deref(), Some(&moved.lines[0]));
     assert_eq!(new.expect("a note").line, note("").line + 5);
 }
 
