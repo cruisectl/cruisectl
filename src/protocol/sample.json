@@ -802,6 +802,31 @@
           "ask": 1,
           "request": {
             "Ai": {
+              "PutReplyAway": {
+                "is_away": true,
+                "pr": {
+                  "number": 12,
+                  "repo": "shop/pay"
+                },
+                "thread": "PRRT_1",
+                "what": {
+                  "Reply": "One call can fail."
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "NewStory": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "ask": 1,
+          "request": {
+            "Ai": {
               "Reject": {
                 "title": "Pay by card"
               }
@@ -1767,6 +1792,10 @@
           "errand": {
             "deed": {
               "Describe": {
+                "around": {
+                  "text": "## Tests",
+                  "was": "7c6b"
+                },
                 "part": "How to test it",
                 "pr": {
                   "number": 12,
@@ -12190,6 +12219,7 @@
                         "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
+                        "named": "Why<U+202E> twice?",
                         "open": true,
                         "text": "Why twice?"
                       },
@@ -12211,6 +12241,7 @@
                         "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
+                        "named": "Why<U+202E> twice?",
                         "open": true,
                         "text": "Why twice?"
                       },
@@ -12237,6 +12268,7 @@
                         "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
+                        "named": "Why<U+202E> twice?",
                         "open": true,
                         "text": "Why twice?"
                       },
@@ -12260,6 +12292,7 @@
                         "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
+                        "named": "Why<U+202E> twice?",
                         "open": true,
                         "text": "Why twice?"
                       },
@@ -12281,6 +12314,7 @@
                         "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
+                        "named": "Why<U+202E> twice?",
                         "open": true,
                         "text": "Why twice?"
                       }
@@ -12357,6 +12391,7 @@
                         "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
+                        "named": "Why<U+202E> twice?",
                         "open": true,
                         "text": "Why twice?"
                       },
@@ -12378,6 +12413,7 @@
                         "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
+                        "named": "Why<U+202E> twice?",
                         "open": true,
                         "text": "Why twice?"
                       },
@@ -12404,6 +12440,7 @@
                         "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
+                        "named": "Why<U+202E> twice?",
                         "open": true,
                         "text": "Why twice?"
                       },
@@ -12427,6 +12464,7 @@
                         "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
+                        "named": "Why<U+202E> twice?",
                         "open": true,
                         "text": "Why twice?"
                       },
@@ -12448,6 +12486,7 @@
                         "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
+                        "named": "Why<U+202E> twice?",
                         "open": true,
                         "text": "Why twice?"
                       }
@@ -12524,6 +12563,7 @@
                         "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
+                        "named": "Why<U+202E> twice?",
                         "open": true,
                         "text": "Why twice?"
                       },
@@ -12545,6 +12585,7 @@
                         "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
+                        "named": "Why<U+202E> twice?",
                         "open": true,
                         "text": "Why twice?"
                       },
@@ -12571,6 +12612,7 @@
                         "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
+                        "named": "Why<U+202E> twice?",
                         "open": true,
                         "text": "Why twice?"
                       },
@@ -12594,6 +12636,7 @@
                         "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
+                        "named": "Why<U+202E> twice?",
                         "open": true,
                         "text": "Why twice?"
                       },
@@ -12615,6 +12658,7 @@
                         "is_bot": true,
                         "is_cut": true,
                         "kind": "Thread",
+                        "named": "Why<U+202E> twice?",
                         "open": true,
                         "text": "Why twice?"
                       }
@@ -13760,6 +13804,64 @@
                                     ]
                                   }
                                 ],
+                                "old_path": ".github/workflows/test.yml",
+                                "path": ".github/workflows/ci.yml",
+                                "words": [
+                                  "This file is new."
+                                ]
+                              },
+                              {
+                                "hidden_new": 2,
+                                "hidden_old": 1,
+                                "lines": [
+                                  {
+                                    "below": [
+                                      {
+                                        "skipped": 0,
+                                        "text": "run: just test"
+                                      }
+                                    ],
+                                    "is_new": true,
+                                    "number": 7,
+                                    "parts": [
+                                      {
+                                        "skipped": 2,
+                                        "text": "run: just test"
+                                      }
+                                    ]
+                                  }
+                                ],
+                                "named_by": {
+                                  "File": ".github/style.py"
+                                },
+                                "old_path": ".github/workflows/test.yml",
+                                "path": ".github/workflows/ci.yml",
+                                "words": [
+                                  "This file is new."
+                                ]
+                              },
+                              {
+                                "hidden_new": 2,
+                                "hidden_old": 1,
+                                "lines": [
+                                  {
+                                    "below": [
+                                      {
+                                        "skipped": 0,
+                                        "text": "run: just test"
+                                      }
+                                    ],
+                                    "is_new": true,
+                                    "number": 7,
+                                    "parts": [
+                                      {
+                                        "skipped": 2,
+                                        "text": "run: just test"
+                                      }
+                                    ]
+                                  }
+                                ],
+                                "named_by": "TestCommand",
                                 "old_path": ".github/workflows/test.yml",
                                 "path": ".github/workflows/ci.yml",
                                 "words": [
@@ -16700,6 +16802,7 @@
                           }
                         ]
                       },
+                      "is_away": true,
                       "what": {
                         "Reply": "One call can fail."
                       }
@@ -16746,6 +16849,7 @@
                           }
                         ]
                       },
+                      "is_away": false,
                       "what": {
                         "Change": "Call it once."
                       }
@@ -16792,6 +16896,7 @@
                           }
                         ]
                       },
+                      "is_away": false,
                       "what": {
                         "Decide": "Only you know the plan."
                       }
@@ -16838,6 +16943,7 @@
                           }
                         ]
                       },
+                      "is_away": false,
                       "what": "Nothing"
                     }
                   ]
@@ -17942,16 +18048,32 @@
           "answer": {
             "Ok": {
               "HalfMerge": {
-                "commits": 2,
-                "files": {
-                  "first": [
-                    "src/tax.rs"
-                  ],
-                  "total": 1
+                "kept": {
+                  "Ok": {
+                    "first": [
+                      {
+                        "date": "1970-01-01T00:00:00Z",
+                        "id": "a1b2c3",
+                        "is_on_branch": false,
+                        "others": 3,
+                        "title": "Open changes in feat/card"
+                      }
+                    ],
+                    "total": 1
+                  }
                 },
-                "in_the_way": "Another Git works.",
                 "path": "/data/works/shop/pay/feat~card",
-                "stage": "InConflict"
+                "waiting": {
+                  "commits": 2,
+                  "files": {
+                    "first": [
+                      "src/tax.rs"
+                    ],
+                    "total": 1
+                  },
+                  "in_the_way": "Another Git works.",
+                  "stage": "InConflict"
+                }
               }
             }
           },
@@ -17969,16 +18091,32 @@
           "answer": {
             "Ok": {
               "HalfMerge": {
-                "commits": 2,
-                "files": {
-                  "first": [
-                    "src/tax.rs"
-                  ],
-                  "total": 1
+                "kept": {
+                  "Ok": {
+                    "first": [
+                      {
+                        "date": "1970-01-01T00:00:00Z",
+                        "id": "a1b2c3",
+                        "is_on_branch": false,
+                        "others": 3,
+                        "title": "Open changes in feat/card"
+                      }
+                    ],
+                    "total": 1
+                  }
                 },
-                "in_the_way": null,
                 "path": "/data/works/shop/pay/feat~card",
-                "stage": "CutOff"
+                "waiting": {
+                  "commits": 2,
+                  "files": {
+                    "first": [
+                      "src/tax.rs"
+                    ],
+                    "total": 1
+                  },
+                  "in_the_way": null,
+                  "stage": "CutOff"
+                }
               }
             }
           },
@@ -17996,16 +18134,54 @@
           "answer": {
             "Ok": {
               "HalfMerge": {
-                "commits": 2,
-                "files": {
-                  "first": [
-                    "src/tax.rs"
-                  ],
-                  "total": 1
+                "kept": {
+                  "Ok": {
+                    "first": [
+                      {
+                        "date": "1970-01-01T00:00:00Z",
+                        "id": "a1b2c3",
+                        "is_on_branch": false,
+                        "others": 3,
+                        "title": "Open changes in feat/card"
+                      }
+                    ],
+                    "total": 1
+                  }
                 },
-                "in_the_way": null,
                 "path": "/data/works/shop/pay/feat~card",
-                "stage": "Unchecked"
+                "waiting": {
+                  "commits": 2,
+                  "files": {
+                    "first": [
+                      "src/tax.rs"
+                    ],
+                    "total": 1
+                  },
+                  "in_the_way": null,
+                  "stage": "Unchecked"
+                }
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "HalfMerge": {
+                "kept": {
+                  "Err": "A name in it leads to no commit."
+                },
+                "path": "/data/works/shop/pay/feat~card",
+                "waiting": null
               }
             }
           },
@@ -19642,21 +19818,24 @@
                   "goes_on": true,
                   "model": "opus",
                   "needs": "It needs a key.",
-                  "price": "Told"
+                  "price": "Told",
+                  "receiver": "Anthropic"
                 },
                 {
                   "agent": "claude",
                   "goes_on": true,
                   "model": "opus",
                   "needs": "It needs a key.",
-                  "price": "TellsSome"
+                  "price": "TellsSome",
+                  "receiver": "Anthropic"
                 },
                 {
                   "agent": "claude",
                   "goes_on": true,
                   "model": "opus",
                   "needs": "It needs a key.",
-                  "price": "Untold"
+                  "price": "Untold",
+                  "receiver": "Anthropic"
                 }
               ],
               "repos": [
@@ -19798,21 +19977,24 @@
                   "goes_on": true,
                   "model": "opus",
                   "needs": "It needs a key.",
-                  "price": "Told"
+                  "price": "Told",
+                  "receiver": "Anthropic"
                 },
                 {
                   "agent": "claude",
                   "goes_on": true,
                   "model": "opus",
                   "needs": "It needs a key.",
-                  "price": "TellsSome"
+                  "price": "TellsSome",
+                  "receiver": "Anthropic"
                 },
                 {
                   "agent": "claude",
                   "goes_on": true,
                   "model": "opus",
                   "needs": "It needs a key.",
-                  "price": "Untold"
+                  "price": "Untold",
+                  "receiver": "Anthropic"
                 }
               ],
               "repos": [

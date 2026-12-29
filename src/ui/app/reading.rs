@@ -73,13 +73,10 @@ impl App {
         if self.engine != Engine::Connected || self.too_small.get() {
             return;
         }
-        let visible = self.panes.visible();
         let Some(snapshot) = &self.snapshot else {
             return;
         };
-        let others = self.panes.stories.iter_mut();
-        let others = others.filter(|(pane, _)| visible.contains(pane));
-        let others = others.map(|(_, shelved)| &mut shelved.detail);
+        let others = self.panes.other_stories_in_view_mut();
         let stories = self.detail.iter_mut().chain(others);
         let seen = stories.filter_map(|detail| detail.sees(snapshot, now));
         self.seen_commits.extend(seen);
@@ -128,7 +125,7 @@ impl App {
         let key = reading.key().clone();
         let known_comments = reading.ask(ask, now);
         self.last_ask = ask;
-        self.lose_hidden_question();
+        self.panes.lose_hidden_questions();
         Some(Effect::Send(ToEngine::Details {
             ask,
             key,
@@ -136,23 +133,9 @@ impl App {
         }))
     }
 
-    /// Nobody will answer a story out of view any more, so it asks again once it shows.
-    fn lose_hidden_question(&mut self) {
-        let visible = self.panes.visible();
-        let stories = self.panes.stories.iter_mut();
-        let hidden = stories.filter(|(pane, _)| !visible.contains(pane));
-        let readings = hidden.filter_map(|(_, shelved)| shelved.detail.reading_mut());
-        for reading in readings.filter(|reading| reading.is_waiting()) {
-            reading.forget_question();
-        }
-    }
-
     /// The open one first.
     fn stories_in_view(&mut self) -> Vec<&mut Detail> {
-        let visible = self.panes.visible();
-        let others = self.panes.stories.iter_mut();
-        let others = others.filter(|(pane, _)| visible.contains(pane));
-        let others = others.map(|(_, shelved)| &mut shelved.detail);
+        let others = self.panes.other_stories_in_view_mut();
         self.detail.iter_mut().chain(others).collect()
     }
 
@@ -162,11 +145,8 @@ impl App {
     /// ever being read.
     fn ask_for_look(&mut self, now: Timestamp) -> Option<Effect> {
         let ask = self.last_ask + 1;
-        let visible = self.panes.visible();
         let snapshot = self.snapshot.as_ref()?;
-        let others = self.panes.stories.iter_mut();
-        let others = others.filter(|(pane, _)| visible.contains(pane));
-        let others = others.map(|(_, shelved)| &mut shelved.detail);
+        let others = self.panes.other_stories_in_view_mut();
         let stories = self.detail.iter_mut().chain(others).map(|detail| {
             let wanted = detail.looks_at(snapshot);
             (detail.looks_mut(), wanted)
@@ -200,8 +180,7 @@ impl App {
     /// The engine answers only the last question, which has this number. Whatever else was
     /// asked for is asked for again once it shows.
     pub(super) fn lose_other_looks(&mut self, ask: u64) {
-        let others = self.panes.stories.values_mut();
-        let others = others.map(|shelved| &mut shelved.detail);
+        let others = self.panes.other_stories_mut();
         let stories = self.detail.iter_mut().chain(others);
         let all = stories.map(Detail::looks_mut).chain([&mut self.looks]);
         for looks in all.filter(|looks| !looks.waits_for(ask)) {
@@ -217,10 +196,10 @@ impl App {
         let Some(answer) = self.take_form_look(ask, answer) else {
             return;
         };
-        let others = self.panes.stories.values_mut();
-        let others = others.map(|shelved| &mut shelved.detail);
-        let mut stories = self.detail.iter_mut().chain(others);
-        let is_new = match stories.find(|detail| detail.looks().waits_for(ask)) {
+        let others = self.panes.other_stories_mut();
+        let asks = |detail: &&mut Detail| detail.looks().waits_for(ask);
+        let asker = self.detail.iter_mut().chain(others).find(asks);
+        let is_new = match asker {
             Some(detail) => detail.take_look(ask, answer),
             None => self.looks.answer(ask, answer),
         };
@@ -236,10 +215,7 @@ impl App {
             return false;
         };
         let has_failed = |detail: &Detail| detail.looks().has_failed(&detail.looks_at(snapshot));
-        let visible = self.panes.visible();
-        let others = self.panes.stories.iter();
-        let others = others.filter(|(pane, _)| visible.contains(pane));
-        let others = others.map(|(_, shelved)| &shelved.detail);
+        let others = self.panes.other_stories_in_view();
         let mut stories = self.detail.iter().chain(others).peekable();
         if stories.peek().is_some() {
             return stories.any(has_failed);
@@ -263,8 +239,7 @@ impl App {
     /// again at once.
     pub(super) fn sync(&mut self) -> Vec<Effect> {
         self.looks.retry();
-        let others = self.panes.stories.values_mut();
-        let others = others.map(|shelved| &mut shelved.detail);
+        let others = self.panes.other_stories_mut();
         for detail in self.detail.iter_mut().chain(others) {
             detail.looks_mut().retry();
         }
@@ -278,8 +253,7 @@ impl App {
         key: &StoryKey,
         answer: Result<Box<StoryDetails>, Unread>,
     ) {
-        let others = self.panes.stories.values_mut();
-        let others = others.map(|shelved| &mut shelved.detail);
+        let others = self.panes.other_stories_mut();
         let mut stories = self.detail.iter_mut().chain(others);
         let waits = |x: &&mut Detail| x.reading().is_some_and(|x| x.waits_for(ask));
         if stories
@@ -310,8 +284,7 @@ impl App {
     /// Jira may have something else by now, so the next tick asks for it, in whatever pane.
     /// Without a key nobody can tell which story it is, and all of them are asked for.
     pub(super) fn read_changed(&mut self, key: Option<&StoryKey>) {
-        let others = self.panes.stories.values_mut();
-        let others = others.flat_map(|shelved| shelved.way.iter_mut().chain([&mut shelved.detail]));
+        let others = self.panes.other_stories_and_ways_mut();
         let stories = self.way.stories_mut().chain(&mut self.detail).chain(others);
         let readings = stories.filter_map(|detail| detail.reading_mut());
         for reading in readings.filter(|reading| key.is_none_or(|key| reading.is_of(key))) {

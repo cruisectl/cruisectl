@@ -47,6 +47,7 @@ mod pasting;
 mod pauses;
 mod possible;
 mod posts;
+mod prepared_answers;
 mod put_aside;
 mod questions;
 mod reading;
@@ -69,6 +70,7 @@ mod stopping;
 mod subject;
 mod telling;
 mod terminals;
+mod tip;
 mod together;
 mod typed;
 mod undoing;
@@ -82,6 +84,7 @@ pub(super) use choices::list::List;
 pub(super) use hints::{Hint, place};
 pub use panes::Outer;
 pub(super) use posts::{unsent_heading, unsent_stage};
+pub use tip::FirstSetup;
 
 pub use super::saving::{FileAbout, NewFile, SavedFile, SavedGaps, SlidesFormat, SlidesInFile};
 
@@ -281,6 +284,8 @@ pub struct App {
     offer: RestartOffer,
     /// What the engine hasn't answered about works of agents.
     works_asked: Vec<works::Asked>,
+    /// What it hasn't answered about work that was put aside.
+    saved_work: put_aside::AsideWishes,
     /// What the engine hasn't answered about new stories.
     asked: Vec<new_story::Asked>,
     /// What it hasn't answered about sprints.
@@ -375,6 +380,7 @@ impl App {
             works_news: WorksNews::Known,
             offer: RestartOffer::Nothing,
             works_asked: Vec::new(),
+            saved_work: put_aside::AsideWishes::default(),
             asked: Vec::new(),
             sprints_asked: Vec::new(),
             agents: start_agent::Agents::default(),
@@ -550,6 +556,8 @@ impl App {
             ToUi::Draft { ask, answer } => self.on_draft(ask, &answer),
             ToUi::Look { ask, answer, .. } => self.on_look(ask, answer),
             ToUi::File { ask, answer } => self.on_file(ask, answer),
+            ToUi::PutBack { ask, answer } => self.on_put_back(ask, answer),
+            ToUi::DeleteAside { ask, answer } => self.on_aside_deletion(ask, answer),
             ToUi::News {
                 text,
                 account,

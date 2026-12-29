@@ -62,8 +62,8 @@ impl Engine {
                 return Ok(Box::new(Content::OnlyAside(Box::new(only))));
             }
             Subject::HalfMerge(at) => {
-                let merge = self.waiting_merge(at).await?;
-                return Ok(Box::new(Content::HalfMerge(merge)));
+                let folder = self.merge_folder(at).await?;
+                return Ok(Box::new(Content::HalfMerge(folder.map(Box::new))));
             }
             _ => {}
         }

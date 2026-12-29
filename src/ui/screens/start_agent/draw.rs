@@ -298,8 +298,8 @@ impl AgentSheet {
         about
     }
 
-    /// What the user agrees to besides the rows above: how an agent works by itself, who sees
-    /// the code if its model runs on this computer, and what happens in the folder before.
+    /// What the user agrees to besides the rows above: how an agent works by itself, who gets
+    /// the code, and what happens in the folder before.
     fn about(&self, columns: usize, how: How, detail: Detail) -> Vec<String> {
         let columns = columns.saturating_sub(1);
         let wrapped = |texts: Vec<String>| -> Vec<String> {
@@ -307,7 +307,8 @@ impl AgentSheet {
         };
         let of_agent = self.about_agent(detail);
         let Some(limits) = self.offer.by_itself.filter(|_| self.is_alone) else {
-            let mut rows = wrapped([of_agent, self.about_local()].concat());
+            let who = self.who_gets_code().into_iter().collect();
+            let mut rows = wrapped([of_agent, who, self.about_models()].concat());
             // They have agreed to the setup already, and now what it wrote needs the room.
             if !self.is_alone && !self.has_written() {
                 rows.extend(before(&self.preparing(), columns));
@@ -350,10 +351,12 @@ impl AgentSheet {
             ));
         }
         texts.extend(of_agent);
-        texts.extend(self.about_local());
-        if let Some(me) = &self.me {
-            texts.push(format!("On GitHub, it acts as {}.", clean(me)));
-        }
+        // In one text, since a small window can have only one row for both.
+        let me = self.me.as_ref();
+        let me = me.map(|me| format!("On GitHub, it acts as {}.", clean(me)));
+        let both: Vec<_> = self.who_gets_code().into_iter().chain(me).collect();
+        texts.push(both.join(" "));
+        texts.extend(self.about_models());
         if self.repo().is_some_and(|repo| !repo.has_tests) {
             texts.push(NO_TESTS.into());
         }
