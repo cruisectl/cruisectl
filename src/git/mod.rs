@@ -200,6 +200,6 @@ pub use state::{Head, WorkState};
 pub use store::Store;
 pub use trash::{TrashList, Trashed, UnreadTrash};
 pub use tree::Tree;
-pub use undo::{KeptChanges, Undone};
+pub use undo::Undone;
 pub(crate) use walk::delete as delete_folder;
 pub use work_folder::{WorkFolder, WorkFolders};

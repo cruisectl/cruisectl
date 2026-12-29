@@ -310,7 +310,7 @@ async fn a_long_branch_gets_a_short_folder() {
     world.push(&folder).await.expect("push");
     let trashed = world.remove(&folder).await.expect("remove");
     assert_eq!(trashed.branch, one);
-    let trash = world.folders.trash().await.expect("trash").entries;
+    let trash = world.folders.all_in("trash").await.expect("trash").entries;
     assert_eq!(world.folders.restore(&trash[0]).await, Ok(folder));
     assert!(check_branch(&"x".repeat(241)).is_err());
 }
