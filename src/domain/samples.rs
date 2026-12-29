@@ -10,6 +10,7 @@ use crate::store::{Program, SavedSession};
 mod contents;
 mod deeds;
 mod every_variant;
+mod fixes;
 mod github;
 mod hints;
 mod replies;
@@ -21,6 +22,7 @@ mod works;
 
 pub use contents::*;
 pub use deeds::*;
+pub use fixes::*;
 pub use github::*;
 pub use hints::*;
 pub use replies::*;

@@ -6,6 +6,7 @@
 mod cache;
 mod deeds;
 mod drafts;
+mod fixes;
 mod go_back;
 mod last_looks;
 mod links;
@@ -275,6 +276,13 @@ const MIGRATIONS: &[&str] = &[
         number INTEGER NOT NULL,
         json TEXT NOT NULL,
         PRIMARY KEY (repo, number)
+    );
+",
+    // Fixes for comments, which an agent made and the user paid for. They are the user's own.
+    "
+    CREATE TABLE fixes (
+        id TEXT PRIMARY KEY,
+        json TEXT NOT NULL
     );
 ",
 ];
