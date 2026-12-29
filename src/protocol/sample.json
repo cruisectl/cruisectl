@@ -17781,14 +17781,18 @@
             "Ok": {
               "HalfMerge": {
                 "kept": {
-                  "first": [
-                    {
-                      "date": "1970-01-01T00:00:00Z",
-                      "id": "a1b2c3",
-                      "title": "Open changes in feat/card"
-                    }
-                  ],
-                  "total": 1
+                  "Ok": {
+                    "first": [
+                      {
+                        "date": "1970-01-01T00:00:00Z",
+                        "id": "a1b2c3",
+                        "is_on_branch": false,
+                        "others": 3,
+                        "title": "Open changes in feat/card"
+                      }
+                    ],
+                    "total": 1
+                  }
                 },
                 "path": "/data/works/shop/pay/feat~card",
                 "waiting": {
@@ -17820,14 +17824,18 @@
             "Ok": {
               "HalfMerge": {
                 "kept": {
-                  "first": [
-                    {
-                      "date": "1970-01-01T00:00:00Z",
-                      "id": "a1b2c3",
-                      "title": "Open changes in feat/card"
-                    }
-                  ],
-                  "total": 1
+                  "Ok": {
+                    "first": [
+                      {
+                        "date": "1970-01-01T00:00:00Z",
+                        "id": "a1b2c3",
+                        "is_on_branch": false,
+                        "others": 3,
+                        "title": "Open changes in feat/card"
+                      }
+                    ],
+                    "total": 1
+                  }
                 },
                 "path": "/data/works/shop/pay/feat~card",
                 "waiting": {
@@ -17859,14 +17867,18 @@
             "Ok": {
               "HalfMerge": {
                 "kept": {
-                  "first": [
-                    {
-                      "date": "1970-01-01T00:00:00Z",
-                      "id": "a1b2c3",
-                      "title": "Open changes in feat/card"
-                    }
-                  ],
-                  "total": 1
+                  "Ok": {
+                    "first": [
+                      {
+                        "date": "1970-01-01T00:00:00Z",
+                        "id": "a1b2c3",
+                        "is_on_branch": false,
+                        "others": 3,
+                        "title": "Open changes in feat/card"
+                      }
+                    ],
+                    "total": 1
+                  }
                 },
                 "path": "/data/works/shop/pay/feat~card",
                 "waiting": {
@@ -17898,14 +17910,7 @@
             "Ok": {
               "HalfMerge": {
                 "kept": {
-                  "first": [
-                    {
-                      "date": "1970-01-01T00:00:00Z",
-                      "id": "a1b2c3",
-                      "title": "Open changes in feat/card"
-                    }
-                  ],
-                  "total": 1
+                  "Err": "A name in it leads to no commit."
                 },
                 "path": "/data/works/shop/pay/feat~card",
                 "waiting": null
