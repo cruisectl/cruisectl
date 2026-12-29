@@ -145,18 +145,25 @@ impl fmt::Debug for NoFix {
     }
 }
 
+/// The one who runs the agent only knows works.
 impl From<StepEnd> for NoFix {
     fn from(end: StepEnd) -> Self {
-        Self::Ended(end)
+        Self::Ended(match end {
+            StepEnd::Failed { why, again } => {
+                let Failure { why, again } = Failure { why, again }.without_work();
+                StepEnd::Failed { why, again }
+            }
+            end => end,
+        })
     }
 }
 
 /// The reason can have words of Git or a repo in it, and the user sees it.
 impl From<Failure> for NoFix {
     fn from(failure: Failure) -> Self {
-        let Failure { why, again } = failure.without_work();
+        let Failure { why, again } = failure;
         let why = clean(&why);
-        Self::Ended(StepEnd::Failed { why, again })
+        StepEnd::Failed { why, again }.into()
     }
 }
 

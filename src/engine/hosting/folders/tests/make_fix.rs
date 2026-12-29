@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use super::fix::{PR, fix, folder, left, name, pr_moves_with, site_with, with_login};
 use super::*;
 use crate::agent::samples::{done, ended, job};
-use crate::agent::{AgentEnd, AgentPlace, Rights, StepJob, StepRunner, Tell};
+use crate::agent::{AgentEnd, AgentPlace, OR_DROP_IT, Rights, StepJob, StepRunner, Tell};
 use crate::domain::ThreadId;
 use crate::domain::work::{LimitKind, Spent, StepEnd};
 use crate::engine::fixes::{
@@ -585,6 +585,31 @@ async fn nobody_is_told_to_drop_a_work_that_is_not_there() {
 
     assert_eq!(tested.expect_err("no repo").why, expected);
     assert_eq!(why(stage.make().await), expected);
+}
+
+#[tokio::test]
+async fn an_agent_that_ends_with_words_about_a_work_says_none_of_them() {
+    let end = AgentEnd {
+        end: StepEnd::Failed {
+            why: format!("The list can't be read{OR_DROP_IT}"),
+            again: false,
+        },
+        ..says(OK)
+    };
+    let stage = Stage::new(end, rounds_up).await;
+    assert_eq!(why(stage.make().await), "The list can't be read");
+}
+
+/// The next fix gets the same file from the branch again.
+#[tokio::test]
+async fn a_file_of_the_branch_in_the_place_of_a_copy_is_named_as_that() {
+    let more = "copy_files = [\"round.rs\"]";
+    let stage = Stage::with(more, says(OK), rounds_up).await;
+    stage.site.world.write("repo/round.rs", "of the user\n");
+    let made = stage.make().await;
+    let note =
+        "Not copied, because the branch has another file there: round.rs. The agent had that one.";
+    assert_eq!(made.to_know, [note]);
 }
 
 #[tokio::test]
