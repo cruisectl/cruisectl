@@ -98,6 +98,8 @@ pub(super) enum Answer {
     Aside(Box<AsideWish>),
     /// End a merge that waits in a work folder.
     EndMerge(Box<MergeWish>),
+    /// Ask an AI anew how to split the pull request in front.
+    SplitAnew,
     /// This is on GitHub. A no says that it isn't.
     Seen(Box<Doubt>),
     /// Nothing more. The text is only to be read, but no other key may take it away.

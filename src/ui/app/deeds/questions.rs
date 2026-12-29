@@ -33,8 +33,8 @@ impl Question {
     }
 
     /// Only the open form has this one.
-    pub fn drop_answer() -> Self {
-        Self::new(vec!["Throw your answer away?".into()], Answer::DropWords)
+    pub fn drop_answer(text: &str) -> Self {
+        Self::new(vec![text.into()], Answer::DropWords)
     }
 
     /// What the user saw on GitHub.

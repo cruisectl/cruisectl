@@ -19,7 +19,7 @@ fn file(path: &str, lines: u32) -> SplitFile {
     }
 }
 
-fn part(title: &str, files: &[usize], criteria: &[usize]) -> ProposedPart {
+pub fn part(title: &str, files: &[usize], criteria: &[usize]) -> ProposedPart {
     ProposedPart {
         title: title.into(),
         words: format!("Why {title} stands here."),
@@ -28,7 +28,7 @@ fn part(title: &str, files: &[usize], criteria: &[usize]) -> ProposedPart {
     }
 }
 
-fn proposal() -> KnownSplit {
+pub fn proposal() -> KnownSplit {
     KnownSplit {
         pr: pr_id(88),
         head: head(),
@@ -36,6 +36,7 @@ fn proposal() -> KnownSplit {
         at: ago(120),
         said: ProposedSplit {
             why: "The loop can go before its settings.".into(),
+            by_ai: None,
             parts: vec![
                 part("Send failed webhooks again", &[0, 1], &[0]),
                 part("Read the waiting time", &[1, 2], &[]),
@@ -61,7 +62,7 @@ fn proposal() -> KnownSplit {
     }
 }
 
-fn knows(known: &KnownSplit) -> impl Fn(&mut Content) {
+pub fn knows(known: &KnownSplit) -> impl Fn(&mut Content) {
     move |content| {
         if let Content::Split(split) = content {
             *split = Some(Box::new(known.clone()));
@@ -70,7 +71,7 @@ fn knows(known: &KnownSplit) -> impl Fn(&mut Content) {
 }
 
 /// The changes of #88, for which an AI has said this.
-fn with_split(change: impl FnOnce(&mut KnownSplit)) -> Ui {
+pub fn with_split(change: impl FnOnce(&mut KnownSplit)) -> Ui {
     let mut known = proposal();
     change(&mut known);
     let mut ui = tab_with(snapshot(), story(142), "4", knows(&known));
@@ -79,7 +80,7 @@ fn with_split(change: impl FnOnce(&mut KnownSplit)) -> Ui {
 }
 
 /// The changes of #88. Nobody has asked an AI.
-fn changes() -> Ui {
+pub fn changes() -> Ui {
     let mut ui = tab(snapshot(), story(142), "4");
     ui.size = (120, 90);
     ui

@@ -226,6 +226,10 @@ impl App {
             }
             return Vec::new();
         }
+        if form.split_ask.is_some() && event.code == KeyCode::Esc {
+            self.close_form();
+            return Vec::new();
+        }
         if event == TRY_AGAIN && form.has_failed() {
             form.looks.retry();
             return self.sync();
@@ -268,6 +272,7 @@ impl App {
             FormStep::Tell(request) => return self.tell_from_form(*request),
             FormStep::Give(giving) => return self.ask_to_give(*giving),
             FormStep::Send(errand) => return self.send_from_form(*errand),
+            FormStep::KeepSplit(change) => return self.keep_split(*change),
             FormStep::Move(trip) => return self.move_from_form(&trip),
             FormStep::EndMerge(wish) => return self.want_end_of_merge(*wish),
         }

@@ -17,6 +17,7 @@ use super::new_story::{NOT_HERE, Writing, Yes};
 use super::pasted::Texts;
 use super::posts::Posting;
 use super::questions::{Answer, Question, ToShow};
+use super::review_hints::Advice;
 use super::sprints::SprintBox;
 use super::start_agent::Starting;
 use super::typed::TypedWord;
@@ -621,6 +622,10 @@ impl App {
             Answer::DropText => {
                 self.dialogs.pop_front();
                 self.drop_text()
+            }
+            Answer::SplitAnew => {
+                self.dialogs.pop_front();
+                self.run_advice(Advice::Split)
             }
             Answer::DropWords => {
                 self.dialogs.pop_front();

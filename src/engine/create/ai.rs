@@ -135,6 +135,7 @@ impl Engine {
             }
             AiRequest::PutAway(wish) => self.put_away(&wish),
             AiRequest::PutReplyAway(wish) => self.put_reply_away(&wish),
+            AiRequest::ChangeSplit(change) => self.change_split(*change),
             // It becomes a change, and those know which window it belongs to.
             AiRequest::Improve { .. } => Err(REPORT.into()),
             AiRequest::Reject { title } => self.reject(account, &title, true).await,

@@ -34,6 +34,7 @@ impl App {
             // Also after a failure: another window can have changed it.
             self.read_in_all(at);
         }
+        self.settle_split(ask, &answer);
         match (answer, asked.what.clone()) {
             (StoryAnswer::Page(page), _) if is_awaited => self.show_page(*page),
             (StoryAnswer::Partly { page, replaced }, _) => {

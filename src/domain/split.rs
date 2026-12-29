@@ -1,7 +1,11 @@
 //! How a change that is too big could become several pull requests. An AI proposes it, and
 //! the user decides.
 
+mod change;
+
 use serde::{Deserialize, Serialize};
+
+pub use self::change::{FEWEST_PARTS, NotKept, SplitChange, TITLE_OF_PART, Toward};
 
 use super::HintGap;
 
@@ -24,6 +28,9 @@ pub struct ProposedSplit {
     pub made_up: usize,
     /// What the AI didn't get.
     pub gaps: Vec<HintGap>,
+    /// The parts as the AI has proposed them, once the user has changed them.
+    #[serde(default)]
+    pub by_ai: Option<Vec<ProposedPart>>,
 }
 
 /// One pull request.
@@ -149,6 +156,7 @@ mod tests {
             criteria: vec!["Visa works".into(), "Cash works".into()],
             made_up: 0,
             gaps: Vec::new(),
+            by_ai: None,
         }
     }
 

@@ -107,6 +107,7 @@ impl App {
             | Cmd::Ready(_)
             | Cmd::Hints
             | Cmd::ProposeSplit
+            | Cmd::ChangeSplit
             | Cmd::PrepareAnswers
                 if self.shows_no_item() =>
             {
@@ -315,7 +316,8 @@ impl App {
         match cmd {
             Cmd::Ready(cmd) => Some(self.run_ready(cmd)),
             Cmd::Hints => Some(self.run_advice(Advice::Hints)),
-            Cmd::ProposeSplit => Some(self.run_advice(Advice::Split)),
+            Cmd::ProposeSplit => Some(self.propose_split()),
+            Cmd::ChangeSplit => Some(self.change_split()),
             Cmd::PrepareAnswers => Some(self.run_answers()),
             _ => self.turn_hint(cmd).or_else(|| self.turn_answer(cmd)),
         }
