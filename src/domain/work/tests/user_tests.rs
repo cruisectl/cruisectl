@@ -13,7 +13,8 @@ fn a_pause_stops_the_step_and_goes_on_later() {
 
     let stopped = send(&paused.work, &ends(&paused.work, StepEnd::Stopped)).work;
     // The user knows why, so there is no doubt to tell them about.
-    assert_eq!((stopped.hold, stopped.wait), (Some(Hold::Paused), None));
+    assert_eq!(stopped.hold, Some(Hold::Paused));
+    assert_eq!(stopped.wait, None);
     let next = wish(&stopped, Wish::Go);
     assert_eq!(looks(&next), Step::Build);
     let next = looked(send(&next.work, &finds(&next.work, Found::NotDone)));
