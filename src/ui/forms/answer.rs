@@ -11,8 +11,9 @@ use super::fields::{EDIT, Fields};
 use super::noted::NoteList;
 use super::start::page::{LEAST_INSIDE, Page, hint};
 use super::{Form, FormStep};
+use crate::domain::folder_changes::FolderOwner;
 use crate::domain::work::{Noted, UserWish, WorkId, WorkRequest, WorkView};
-use crate::domain::{BAR, Content, ReviewDraft, Snapshot, quoted};
+use crate::domain::{BAR, Content, NotedBranch, NotesOf, ReviewDraft, Snapshot, Subject, quoted};
 use crate::protocol::DraftRequest;
 use crate::ui::app::hints::Hint;
 use crate::ui::screens::View;
@@ -41,6 +42,8 @@ const TOO_LONG: &str = "An answer has at most 10,000 characters. Make it shorter
 #[derive(Debug)]
 struct AnswerForm {
     work: WorkId,
+    /// Its work folder, if the notes are about that.
+    folder: Option<Subject>,
     /// Since when the work was as the user has seen it.
     seen: Timestamp,
     /// Its name, which is safe to show.
@@ -73,12 +76,25 @@ struct SentBefore {
     news: Option<&'static str>,
 }
 
+/// Under which branch the user has notes on its files that it can get, as long as it has no pull
+/// request. Without any, nobody has to wait for a look at the folder.
+pub fn noted_folder(work: &WorkView, s: &Snapshot) -> Option<NotedBranch> {
+    let branch = NotedBranch::new(&work.repo, &work.branch);
+    let of = NotesOf::Folder(branch.clone());
+    let has_notes = || s.reviews.iter().any(|draft| draft.of == of);
+    let has_built = work.pr.is_none() && !work.phase.is_before_build();
+    (has_built && has_notes()).then_some(branch)
+}
+
 pub fn open(work: &WorkView, s: &Snapshot) -> Box<dyn Form> {
     let story = clean(&s.story_of_work(work));
     let pr = s.prs.iter().find(|pr| Some(&pr.id) == work.pr.as_ref());
     let head = pr.map(|pr| &pr.head);
+    let branch = noted_folder(work, s);
+    let owner = Subject::FolderChanges(FolderOwner::Work(work.id));
     Box::new(AnswerForm {
         work: work.id,
+        folder: branch.as_ref().map(|_| owner),
         seen: work.since,
         title: title(work, &story),
         story,
@@ -86,7 +102,10 @@ pub fn open(work: &WorkView, s: &Snapshot) -> Box<dyn Form> {
         top: Cell::default(),
         last_top: Cell::default(),
         room: Cell::new(1),
-        notes: NoteList::new(work.pr.as_ref(), head),
+        notes: match branch {
+            Some(branch) => NoteList::in_folder(branch),
+            None => NoteList::new(work.pr.as_ref(), head),
+        },
         sent_before: None,
         text: Fields::default()
             .long_or(TEXT, "", "Say what the agent should do.")
@@ -344,9 +363,22 @@ impl Form for AnswerForm {
     }
 
     fn on_look(&mut self, content: &Content) {
-        if let Content::Changes(changes) = content {
-            self.notes.look(changes);
+        match content {
+            Content::Changes(changes) => self.notes.look(changes),
+            // On another branch, the lines say nothing about these notes.
+            Content::FolderChanges(Some(found)) => {
+                let of = NotesOf::Folder(found.noted_branch());
+                if self.notes.of() == Some(&of) {
+                    self.notes.look(&found.changes);
+                }
+            }
+            _ => {}
         }
+    }
+
+    /// Only the files tell where the lines of the notes are by now.
+    fn first_look(&self) -> Option<Subject> {
+        self.folder.clone()
     }
 
     fn on_point(&mut self, text: &str, limit: usize, column: usize) {

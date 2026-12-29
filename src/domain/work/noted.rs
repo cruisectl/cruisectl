@@ -45,7 +45,7 @@ impl RefusedNote {
 /// Why an agent can't get these notes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NotNoted {
-    /// Something runs, the work is over, the user has its folder, or it has no pull request.
+    /// Something runs, the work is over, the user has its folder, or nothing is built yet.
     NotNow,
     TooMany,
     TooLong,
@@ -101,9 +101,11 @@ impl Work {
     }
 
     /// Whether the note is about another commit than the one on GitHub, although the user saw
-    /// no doubt: their page can be behind.
+    /// no doubt: their page can be behind. Before the first push it is about the files as they
+    /// are, and nothing changes them while the work waits.
     pub fn is_ahead_of(&self, one: &Noted) -> bool {
-        !one.may_not_fit && one.commit != self.pushed
+        let commit = one.commit.as_ref().and_then(Sha::commit);
+        !one.may_not_fit && commit != self.pushed.as_ref()
     }
 
     /// The work after an agent came to its end that was told of these points. A note that it
@@ -163,7 +165,7 @@ impl Work {
     pub fn why_not_noted(&self, notes: &[Noted]) -> Option<NotNoted> {
         let all = || notes_in(&self.open).chain(notes);
         let letters = |one: &Noted| one.note.body.chars().count();
-        if self.pr.is_none() || self.pushed.is_none() || !self.takes_orders() {
+        if !self.takes_orders() || self.phase.is_before_build() {
             Some(NotNoted::NotNow)
         } else if all().count() > MOST_NOTED {
             Some(NotNoted::TooMany)
