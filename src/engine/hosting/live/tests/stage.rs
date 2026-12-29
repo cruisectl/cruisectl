@@ -83,6 +83,7 @@ pub struct Now {
     pub script: String,
     /// The branch of the folder that an agent had before.
     pub before: Result<Option<String>, Failure>,
+    pub who_commits: Result<String, Failure>,
     pub since_main: Result<Option<String>, Failure>,
     pub notes: Vec<String>,
     pub opens: Result<(), NotOpen>,
@@ -144,6 +145,7 @@ impl Fake {
         let now = Now {
             script: WAITS.into(),
             before: Ok(None),
+            who_commits: Ok("<alex@example.com>".into()),
             since_main: Ok(None),
             notes: Vec::new(),
             opens: Ok(()),
@@ -230,6 +232,12 @@ impl LiveFolders for Fake {
         self.note(format!("branch of {repo}"));
         assert_eq!(path, self.folder);
         self.now().before.clone()
+    }
+
+    async fn who_commits(&self, repo: &str, branch: &str) -> Result<String, Failure> {
+        let now = self.now();
+        let who = now.who_commits.clone();
+        who.map(|address| format!("{repo} {branch} {address}"))
     }
 
     async fn since_main(&self, _: &str, _: &str) -> Result<Option<String>, Failure> {

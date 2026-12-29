@@ -86,6 +86,9 @@ pub struct AgentRepo {
     pub name: String,
     /// The branch for the story, or why there can't be one.
     pub branch: Result<String, String>,
+    /// The name and address that the commits will carry, or why nobody knows them. It isn't
+    /// cleaned.
+    pub commits_as: Result<String, String>,
     /// What becomes of a branch from earlier if the main branch has moved on since, or that
     /// nobody can tell whether it has.
     pub since_main: Option<String>,

@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use super::{
     FindingId, LeftOver, LostFile, LostSeal, Noted, Open, Picked, PrState, Spent, StepEnd,
-    StepRecord, Tree, WeakId, Why, Work, Yield,
+    StepRecord, Tree, TrialFacts, WeakId, Why, Work, Yield,
 };
 use crate::domain::proof::CriterionId;
 use crate::domain::{Check, CopilotReview, Evidence, PrId};
@@ -84,6 +84,9 @@ pub struct Facts {
     /// Our review of this commit isn't enough: the agent has rejected something since that
     /// no reviewer has seen, or it found more than we keep.
     pub wants_review: bool,
+    /// What trying the app has shown. `None` if the settings don't say how to start it, so
+    /// that nobody tries it.
+    pub trial: Option<TrialFacts>,
     /// What became of the newest review by Copilot.
     pub copilot: CopilotReview,
     /// The weakened checks that nobody has accepted.

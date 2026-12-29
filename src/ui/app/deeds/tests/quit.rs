@@ -27,7 +27,7 @@ fn quitting_asks_while_a_text_is_on_its_way() {
     assert_eq!(ui.key(KeyCode::Char('n')), []);
 
     assert_eq!(quit(&mut ui), []);
-    assert_eq!(ui.click("Yes"), [Effect::Quit]);
+    assert_eq!(ui.click("Quit  "), [Effect::Quit]);
 }
 
 /// The setup closes the UI as well.
@@ -43,7 +43,7 @@ fn connecting_asks_while_a_text_is_on_its_way() {
     assert_eq!(ui.key(KeyCode::Char('n')), []);
 
     assert_eq!(connect(&mut ui), []);
-    assert_eq!(ui.click("Yes"), [Effect::SetUp]);
+    assert_eq!(ui.click("Open the setup  "), [Effect::SetUp]);
 }
 
 #[test]
@@ -70,7 +70,7 @@ fn quitting_asks_nothing_about_a_deed_without_a_text() {
     };
     ui.app.send_new(Some(alex().id), cancel.into());
     ui.answer(ActionOutcome::NeedsConfirmation("Cancel this run?".into()));
-    assert_eq!(ui.click("Yes").len(), 1);
+    assert_eq!(ui.click("Cancel the run").len(), 1);
 
     assert_eq!(quit(&mut ui), [Effect::Quit]);
 }

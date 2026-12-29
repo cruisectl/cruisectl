@@ -83,12 +83,21 @@ impl Engine {
             };
             let untold = host.untold(&config, name, hide.contains(name));
             let branch = self.branch_for(Some(live), account, &story, repo, untold);
-            let offered = offer_of_repo(&config, repo, name, branch.await);
+            let branch = branch.await;
+            let commits_as = match &branch.name {
+                Ok(branch) => {
+                    let who = live.folders.who_commits(name, branch).await;
+                    who.map_err(|failure| format!("{}.", failure.why))
+                }
+                Err(why) => Err(why.clone()),
+            };
+            let offered = offer_of_repo(&config, repo, name, branch);
             let offered = AgentRepo {
                 since_main: since_main(live, name, &offered.branch).await,
                 ..offered
             };
             repos.push(AgentRepo {
+                commits_as,
                 prepare: preparing(Some(live), repo).await,
                 ..offered
             });
@@ -282,7 +291,8 @@ fn offer_of_unnamed(missing: &MissingFolder) -> AgentRepo {
 fn without_folder(name: &str, why: String) -> AgentRepo {
     AgentRepo {
         name: name.into(),
-        branch: Err(why),
+        branch: Err(why.clone()),
+        commits_as: Err(why),
         since_main: None,
         agents: Vec::new(),
         passed_over: None,
@@ -310,6 +320,7 @@ fn offer_of_repo(config: &Config, repo: &RepoConfig, name: &str, branch: Branch)
     };
     AgentRepo {
         name: name.into(),
+        commits_as: branch.name.clone(),
         branch: branch.name,
         since_main: None,
         passed_over,

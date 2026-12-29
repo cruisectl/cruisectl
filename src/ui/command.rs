@@ -21,6 +21,8 @@ pub enum ScreenId {
     Slides,
     /// What agents noticed outside of their stories.
     Noticed,
+    /// How well agents get on by themselves.
+    Numbers,
     /// Work folders and commits of agents that were put aside.
     PutAside,
     /// What each repo lacks before agents work in it.
@@ -96,6 +98,8 @@ pub enum SlidesCmd {
     Open,
     /// Offers a name for the file.
     Save,
+    /// Lets an AI write what is on them, or stops it.
+    Text,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -308,6 +312,7 @@ pub(super) const COMMANDS: &[Command] = &[
     command(Cmd::Show(ScreenId::Agents), &["agents"], "Open the agents and shells"),
     command(Cmd::Show(ScreenId::Queue), &["queue"], "Open the works of agents"),
     command(Cmd::Show(ScreenId::Noticed), &["noticed"], "Open what agents noticed"),
+    command(Cmd::Show(ScreenId::Numbers), &["numbers"], "See how well agents get on"),
     command(Cmd::Show(ScreenId::PutAside), &["saved"], "Open the saved work"),
     command(Cmd::Why, &["why"], "See what holds a story up"),
     command(Cmd::Show(ScreenId::Repos), &["repos"], "What repos lack for agents"),
@@ -324,6 +329,7 @@ pub(super) const COMMANDS: &[Command] = &[
     command(Cmd::Report(ReportCmd::Text), &["report text"], "Report as sentences"),
     command(Cmd::Slides(SlidesCmd::Open), &["demo"], "Slides for a demo"),
     command(Cmd::Slides(SlidesCmd::Save), &["demo save"], "Save the slides in a file"),
+    command(Cmd::Slides(SlidesCmd::Text), &["demo text"], "Let an AI write the slides"),
     command(Cmd::NewStory, &["new"], "Write a new story"),
     command(Cmd::LogTime, &["log-time"], "Log time on the story"),
     command(Cmd::Unsent, &["unsent"], "Show what isn't in Jira yet"),
@@ -494,6 +500,7 @@ mod tests {
             (":agents", Cmd::Show(ScreenId::Agents)),
             (":queue", Cmd::Show(ScreenId::Queue)),
             (":noticed", Cmd::Show(ScreenId::Noticed)),
+            (":numbers", Cmd::Show(ScreenId::Numbers)),
             (":saved", Cmd::Show(ScreenId::PutAside)),
             (":log", Cmd::Show(ScreenId::Log)),
             (":repos", Cmd::Show(ScreenId::Repos)),
@@ -525,6 +532,7 @@ mod tests {
             (":report text", Cmd::Report(ReportCmd::Text)),
             (":demo", Cmd::Slides(SlidesCmd::Open)),
             (":demo save", Cmd::Slides(SlidesCmd::Save)),
+            (":demo text", Cmd::Slides(SlidesCmd::Text)),
             (":q", Cmd::Quit),
             (":quit", Cmd::Quit),
             (":shell", Cmd::Shell),
@@ -708,6 +716,7 @@ mod tests {
                 "mute",
                 "new",
                 "noticed",
+                "numbers",
                 "pipelines",
                 "pr",
                 "q",
