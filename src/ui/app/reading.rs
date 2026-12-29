@@ -217,10 +217,6 @@ impl App {
         let Some(answer) = self.take_form_look(ask, answer) else {
             return;
         };
-        if let Some(looks) = self.looks_at_gaps().filter(|looks| looks.waits_for(ask)) {
-            looks.answer(ask, answer);
-            return;
-        }
         let others = self.panes.stories.values_mut();
         let others = others.map(|shelved| &mut shelved.detail);
         let mut stories = self.detail.iter_mut().chain(others);
