@@ -153,6 +153,14 @@ pub(super) fn shown_texts(texts: &PrTexts, hidden: &Hidden, briefing: &mut Brief
     json!({ "title": hidden.redact(&texts.title), "description": body })
 }
 
+/// The reviewer has to name a test exactly as the run does, and the files have the names too.
+fn add_tests(briefing: &mut Briefing, mut tests: Value) {
+    let names = tests["names"].take();
+    let mut told = briefing.without_secrets(&tests);
+    told["names"] = names;
+    briefing.explain_as_it_is("tests", told, TESTS);
+}
+
 impl Words {
     pub(super) async fn review_job(
         &self,
@@ -222,13 +230,7 @@ impl Words {
         briefing.add_as_it_is("changes", changes.shown.into());
         briefing.left_out.extend(changes.left_out);
         match tests {
-            Some(mut tests) => {
-                // The reviewer has to name a test exactly like this, and the files have it too.
-                let names = tests["names"].take();
-                let mut told = briefing.without_secrets(&tests);
-                told["names"] = names;
-                briefing.explain_as_it_is("tests", told, TESTS);
-            }
+            Some(tests) => add_tests(&mut briefing, tests),
             None => {
                 let what = "what the tests said about these files, since nobody knows it";
                 briefing.left_out.push(what.into());
