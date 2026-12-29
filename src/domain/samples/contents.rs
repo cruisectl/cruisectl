@@ -381,7 +381,7 @@ pub fn aside_id(kind: AsideKind) -> AsideId {
     }
 }
 
-fn aside_list() -> AsideList {
+pub fn aside_list() -> AsideList {
     let entry = |kind, story| AsideEntry {
         id: aside_id(kind),
         branch: "feat/card".into(),

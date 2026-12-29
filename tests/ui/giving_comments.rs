@@ -89,7 +89,7 @@ fn a_comment_can_be_given_with_the_mouse_alone() {
     let mut ui = review(with_work(|_| {}), |_| {});
     ui.click("Give to agent");
     assert!(ui.shows("Give this comment to the agent?"), "{}", ui.text());
-    let effects = ui.click("Yes");
+    let effects = ui.click("Give to the agent");
     assert_eq!(asked_for(&effects).len(), 1);
 }
 
