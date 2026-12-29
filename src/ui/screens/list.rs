@@ -302,6 +302,7 @@ impl<Id: Clone + PartialEq> ListState<Id> {
         let row = row.min(drawn.items.len().saturating_sub(1));
         // For the next page, if that is turned before anything is drawn.
         drawn.extra = 0;
+        self.most_inside.set(0);
         if let Some(item) = self.place.get_mut().shown.get(row).cloned() {
             self.go_to(&item);
         }
