@@ -8,7 +8,7 @@ use super::doc::{Doc, GAP};
 use super::shorten::Long;
 use super::words::{count, duration, price};
 use super::work::ago;
-use crate::domain::work::{HowEnded, PastStep, Tried, WorkPage, WorkView};
+use crate::domain::work::{Hold, HowEnded, PastStep, Tried, WorkPage, WorkView};
 use crate::ui::signs;
 use crate::ui::text::{pad, width};
 use crate::ui::theme::Theme;
@@ -24,10 +24,18 @@ pub fn draw_steps(doc: &mut Doc, page: &WorkPage, work: &WorkView, context: &Con
         doc.note("No step has begun yet.");
     }
     let newest = page.steps.last().map(|step| step.id);
-    // Nobody knows about another one without an end whether it still runs.
-    let runs = |step: &PastStep| Some(step.id) == newest && work.step == Some(step.step);
+    let state = |step: &PastStep| {
+        // Nobody knows about another one without an end whether it still runs.
+        let is_newest = Some(step.id) == newest;
+        match work.hold {
+            _ if is_newest && work.step == Some(step.step) => OpenStep::Runs,
+            Some(Hold::Paused) if is_newest && work.was_stopped => OpenStep::Paused,
+            Some(Hold::TakenOver) if is_newest && work.was_stopped => OpenStep::TakenOver,
+            _ => OpenStep::Lost,
+        }
+    };
     let steps = page.steps.iter().rev();
-    let rows = steps.map(|step| Row::new(step, runs(step), context));
+    let rows = steps.map(|step| Row::new(step, state(step), context));
     draw_rows(doc, &rows.collect::<Vec<_>>());
     if page.earlier > 0 {
         doc.note(&count(page.earlier, "earlier step", "earlier steps"));
@@ -44,7 +52,7 @@ pub fn draw_tries(doc: &mut Doc, page: &WorkPage, context: &Context) {
     doc.gap();
     doc.heading("What was tried", "the newest first");
     let rows = tries.iter().take(MOST_TRIES);
-    let rows = rows.map(|step| Row::new(step, false, context));
+    let rows = rows.map(|step| Row::new(step, OpenStep::Lost, context));
     draw_rows(doc, &rows.collect::<Vec<_>>());
     if tries.len() > MOST_TRIES {
         let earlier = tries.len() - MOST_TRIES;
@@ -52,16 +60,27 @@ pub fn draw_tries(doc: &mut Doc, page: &WorkPage, context: &Context) {
     }
 }
 
+/// Why nobody has told yet how a step ended.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum OpenStep {
+    Runs,
+    /// The user has stopped it with a pause.
+    Paused,
+    /// The user has stopped it to work there.
+    TakenOver,
+    Lost,
+}
+
 struct Row<'a> {
     past: &'a PastStep,
-    runs: bool,
+    state: OpenStep,
     name: String,
     /// How long it took, its price and when it began, as far as that is known.
     facts: [String; 3],
 }
 
 impl<'a> Row<'a> {
-    fn new(past: &'a PastStep, runs: bool, context: &Context) -> Self {
+    fn new(past: &'a PastStep, state: OpenStep, context: &Context) -> Self {
         let took = past.end.as_ref().map(|end| {
             let seconds = end.at.duration_since(past.began).as_secs().max(0);
             duration(u32::try_from(seconds).unwrap_or(u32::MAX))
@@ -69,7 +88,7 @@ impl<'a> Row<'a> {
         let price = past.end.as_ref().and_then(|end| price(end.spent.as_ref()?));
         Self {
             past,
-            runs,
+            state,
             name: past.step.to_string(),
             facts: [
                 took.unwrap_or_default(),
@@ -99,7 +118,7 @@ fn draw_rows(doc: &mut Doc, rows: &[Row]) {
             facts,
         );
         if let Some(tried) = &row.past.tried {
-            draw_tried(doc, tried, row.runs);
+            draw_tried(doc, tried, row.state == OpenStep::Runs);
         }
         if let Some(text) = text {
             doc.quoted(INDENT, text);
@@ -110,11 +129,18 @@ fn draw_rows(doc: &mut Doc, rows: &[Row]) {
 /// How a step ended, and what is to say about that.
 fn how<'a>(row: &Row<'a>, theme: Theme) -> (&'static str, Style, Option<&'a str>) {
     match row.past.end.as_ref().map(|end| &end.how) {
-        None if row.runs => (signs::AT_WORK, theme.active(), None),
-        None => {
-            let text = "Nobody has seen how it ended.";
-            (signs::UNSURE, theme.dim(), Some(text))
-        }
+        None => match row.state {
+            OpenStep::Runs => (signs::AT_WORK, theme.active(), None),
+            OpenStep::Paused => (signs::PAUSED, theme.dim(), Some("You paused it.")),
+            OpenStep::TakenOver => {
+                let text = "It was stopped when you took over.";
+                (signs::PAUSED, theme.dim(), Some(text))
+            }
+            OpenStep::Lost => {
+                let text = "Nobody has seen how it ended.";
+                (signs::UNSURE, theme.dim(), Some(text))
+            }
+        },
         Some(HowEnded::Unknown) => {
             let text = "It isn't known how it ended.";
             (signs::UNSURE, theme.dim(), Some(text))
@@ -191,7 +217,7 @@ mod tests {
             }),
         };
         let mut doc = Doc::new(context.width, context.theme);
-        draw_rows(&mut doc, &[Row::new(&step, false, &context)]);
+        draw_rows(&mut doc, &[Row::new(&step, OpenStep::Lost, &context)]);
 
         let row = doc.rows[0].line.to_string();
         assert!(row.starts_with("✓ building"), "{row}");
