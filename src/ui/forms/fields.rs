@@ -10,12 +10,13 @@ use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 
 use crate::ui::app::hints::Hint;
-use crate::ui::hits::Target;
+use crate::ui::hits::{Hits, Target};
 use crate::ui::screens::View;
 use crate::ui::screens::post::Area;
 use crate::ui::screens::prompt::input::Input;
 use crate::ui::signs;
 use crate::ui::text::{clean, fit, pad, width};
+use crate::ui::theme::Theme;
 
 /// Before the number of a row of a long text, in what a click names. No line of text can
 /// look like that. The name of a short text stands between two of them.
@@ -394,7 +395,7 @@ impl Fields {
                     let Some((row, sign)) = rows.next() else {
                         return;
                     };
-                    draw_sign(frame, sign, has_focus, view);
+                    draw_sign(frame, sign, has_focus, view.theme, view.hits);
                     draw_line(frame, row, (field.name, name), input, has_focus, view);
                 }
                 Value::Choice(options, at) => {
@@ -402,7 +403,7 @@ impl Fields {
                         return;
                     };
                     draw_choice(frame, row, name, (field.name, options, *at), view);
-                    draw_sign(frame, sign, has_focus, view);
+                    draw_sign(frame, sign, has_focus, view.theme, view.hits);
                 }
                 Value::Text(text, empty) => {
                     // A blank row stands above it if there is anything else.
@@ -415,7 +416,13 @@ impl Fields {
                     };
                     let row = draw_long(frame, below(area), (text, empty), has_focus, view);
                     let sign = below(margin).rows().nth(row.unwrap_or(0));
-                    draw_sign(frame, sign.unwrap_or_default(), row.is_some(), view);
+                    draw_sign(
+                        frame,
+                        sign.unwrap_or_default(),
+                        row.is_some(),
+                        view.theme,
+                        view.hits,
+                    );
                     return;
                 }
             }
@@ -432,19 +439,18 @@ pub struct SendRow {
 }
 
 impl SendRow {
-    pub fn draw(self, frame: &mut Frame, row: Rect, view: &View) {
+    pub fn draw(self, frame: &mut Frame, row: Rect, theme: Theme, hits: &Hits) {
         let [sign, row] = beside_margin(row);
-        draw_sign(frame, sign, self.has_focus, view);
+        draw_sign(frame, sign, self.has_focus, theme, hits);
         let style = if self.has_focus {
-            view.theme.here()
+            theme.here()
         } else {
             Style::new()
         };
         let what = Span::styled(self.what, style);
-        let keys = Span::styled(format!("{GAP}{SEND_KEYS}"), view.theme.dim());
+        let keys = Span::styled(format!("{GAP}{SEND_KEYS}"), theme.dim());
         let line = Line::from(vec![what, keys]);
-        view.hits
-            .add_row(row, [(line.width(), Some(Target::Key(SEND)))]);
+        hits.add_row(row, [(line.width(), Some(Target::Key(SEND)))]);
         frame.render_widget(line, row);
     }
 }
@@ -454,11 +460,12 @@ pub fn beside_margin(area: Rect) -> [Rect; 2] {
     Layout::horizontal([Constraint::Length(MARGIN), Constraint::Fill(1)]).areas(area)
 }
 
-fn draw_sign(frame: &mut Frame, area: Rect, has_focus: bool, view: &View) {
+/// The sign of the cursor, in the first row of its column.
+pub fn draw_sign(frame: &mut Frame, area: Rect, has_focus: bool, theme: Theme, hits: &Hits) {
     if has_focus && !area.is_empty() {
         let row = Rect { height: 1, ..area };
-        frame.render_widget(Span::styled(signs::CURSOR, view.theme.here()), row);
-        view.hits.choose(row);
+        frame.render_widget(Span::styled(signs::CURSOR, theme.here()), row);
+        hits.choose(row);
     }
 }
 

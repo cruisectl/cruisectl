@@ -5,7 +5,7 @@
 
 pub mod answer;
 pub mod deploy;
-mod fields;
+pub mod fields;
 pub mod link;
 pub mod merge;
 mod noted;

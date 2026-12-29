@@ -63,6 +63,8 @@ enum Row {
     Told,
     /// What it gets besides. It can only be read.
     Task,
+    /// Starts it, for terminals that keep `Ctrl+s` for themselves.
+    Send,
 }
 
 /// Where the story can go once its agent has started.
@@ -90,6 +92,8 @@ pub(in crate::ui) struct AgentSheet {
     is_moved: bool,
     /// Its column, if somebody else has moved it while the form was open.
     moved_to: Option<String>,
+    /// Why it stays in the backlog, if it is there.
+    rests: Option<&'static str>,
     told: Told,
     task: Reader,
     focus: Row,
@@ -136,6 +140,17 @@ impl WayToWork {
     }
 }
 
+/// Why a story of the backlog stays there: nobody works on it before the team has planned it.
+/// `None` if it isn't there.
+pub(in crate::ui) fn why_it_rests(story: &Story, s: &Snapshot) -> Option<&'static str> {
+    let why = if s.board.has_sprints() {
+        "because it is in no sprint"
+    } else {
+        "until you move it to the board"
+    };
+    s.is_in_backlog(story).then_some(why)
+}
+
 impl AgentSheet {
     /// `told` is what the user wrote before, if they did.
     pub fn new(offer: AgentOffer, way: Option<WayToWork>, told: Option<Told>) -> Self {
@@ -150,6 +165,7 @@ impl AgentSheet {
             me: None,
             is_moved: way.is_some(),
             moved_to: None,
+            rests: None,
             way,
             told,
             task: Reader::new(offer.task.clone()),
@@ -170,6 +186,12 @@ impl AgentSheet {
         Self { me, ..self }
     }
 
+    /// This is why the story stays in the backlog.
+    #[must_use]
+    pub fn resting(self, rests: Option<&'static str>) -> Self {
+        Self { rests, ..self }
+    }
+
     /// Something isn't as the user saw it. What they wrote and chose stays as far as it is
     /// still there.
     pub fn changed(&mut self, offer: AgentOffer) {
@@ -184,7 +206,12 @@ impl AgentSheet {
             let found = |id: &String| repo.agents.iter().position(|other| other.id == *id);
             agent.as_ref().and_then(found).unwrap_or(0)
         });
+        let is_new = offer.task != self.offer.task;
         self.task = Reader::new(offer.task.clone());
+        if is_new {
+            // Nobody should have to look for what they are told to look at.
+            self.task.toggle();
+        }
         self.is_alone &= offer.by_itself.is_some();
         self.offer = offer;
         // It can be another command by now.
@@ -333,18 +360,25 @@ impl AgentSheet {
     }
 
     /// The story may have been moved since the form was opened. Then this is its `way` now,
-    /// and its column.
-    pub fn follow(&mut self, way: Option<WayToWork>, column: Option<&str>) {
+    /// its column, and why it `rests` in the backlog.
+    pub fn follow(
+        &mut self,
+        way: Option<WayToWork>,
+        column: Option<&str>,
+        rests: Option<&'static str>,
+    ) {
+        let has_left = self.rests.is_some() && rests.is_none();
+        self.rests = rests;
         if self.way.is_some() {
             self.way = way;
-        } else if self.moved_to.is_none() {
+        } else if self.moved_to.is_none() && !has_left {
             return;
         }
         self.moved_to = column.filter(|_| self.way.is_none()).map(Into::into);
         self.keep_focus();
     }
 
-    /// The row with the keys may be gone.
+    /// The row with the keys may be gone. Those for a start go to what the user can still write.
     fn keep_focus(&mut self) {
         if !self.rows().contains(&self.focus) {
             self.focus = Row::Told;
@@ -354,6 +388,7 @@ impl AgentSheet {
     /// This is the name of the login on GitHub now, and whether it is somebody else than before.
     pub fn follow_login(&mut self, me: Option<String>, is_other: bool) {
         self.me = me;
+        self.keep_focus();
         if !self.is_alone {
             return;
         }
@@ -456,6 +491,11 @@ impl AgentSheet {
         }
     }
 
+    /// Whether the user can start it at all.
+    fn can_start(&self) -> bool {
+        self.why_not().is_none()
+    }
+
     /// The rows that the keys can go to.
     fn rows(&self) -> Vec<Row> {
         let has_way = self.way.is_some();
@@ -467,6 +507,7 @@ impl AgentSheet {
             (has_way, Row::Move),
             (true, Row::Told),
             (!self.is_alone, Row::Task),
+            (self.can_start(), Row::Send),
         ];
         let all = all.into_iter().filter(|(is_there, _)| *is_there);
         all.map(|(_, row)| row).collect()
@@ -508,6 +549,12 @@ impl AgentSheet {
                 self.go_up();
             }
             (KeyCode::Up, Row::Task) if self.reader().is_at_top() => self.go(false),
+            (KeyCode::Down, Row::Task) if !self.reader().is_open() => self.go(true),
+            (KeyCode::Enter, Row::Send) if event.modifiers.is_empty() && !self.is_cut.get() => {
+                return AgentWish::Start;
+            }
+            (KeyCode::Up, Row::Send) => self.go(false),
+            (_, Row::Send) => {}
             (_, Row::Told) => {
                 let before = self.told().len();
                 self.told.area_mut(self.is_alone).on_key(event);
@@ -550,7 +597,9 @@ impl AgentSheet {
             }
             Row::Setup => self.setup = self.setup.next(forward),
             Row::Move => self.is_moved = !self.is_moved,
-            Row::Told | Row::Task => return,
+            // Whoever only looks has settled nothing.
+            Row::Task => return self.reader_mut().toggle(),
+            Row::Told | Row::Send => return,
         }
         self.settle();
     }

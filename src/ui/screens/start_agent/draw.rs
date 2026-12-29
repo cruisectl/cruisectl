@@ -1,25 +1,28 @@
 //! How the form before the start of an agent looks.
 
-use crate::ui::signs::CURSOR;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Position, Rect};
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
-use ratatui::widgets::Paragraph;
+use ratatui::widgets::{Clear, Paragraph};
 
 use super::notes::Detail;
 use super::{AgentSheet, Problem, Row};
 use crate::clean::{clean_code, in_one_line};
 use crate::domain::{AgentKind, CopiedFile, Preparing, Reviewer};
 use crate::ui::app::{Hint, place};
+use crate::ui::forms::fields::{SEND, SendRow, beside_margin, draw_sign};
 use crate::ui::hits::{Hits, Pane, Target};
-use crate::ui::screens::new_story::draw_frame;
 use crate::ui::text::{chop, clean, cut_rows, fit, pad, width, wrap};
 use crate::ui::theme::Theme;
 
-/// Columns for the names of the rows, with the cursor.
-const LABELS: usize = 10;
+/// Columns for the names of the rows.
+const LABELS: usize = 9;
+/// What the last row says.
+const START: &str = "Start the agent";
+/// So many rows can stay empty before one of them stands below the title.
+const FOR_GAP: usize = 4;
 /// Rows of the reason why something isn't possible.
 const MOST_REASONS: usize = 6;
 /// The least rows of a text: its name and one of its own.
@@ -38,12 +41,13 @@ const ALL_CHANGES: &str = "All changes in its work folder go into the pull reque
 const COPILOT: &str = " Copilot does too, and each of its reviews can cost money.";
 const BACK: &str = "back";
 const NEXT: &str = "next";
-const ROWS: [(Row, &str); 5] = [
+const ROWS: [(Row, &str); 6] = [
     (Row::Repo, "repo"),
     (Row::Agent, "agent"),
     (Row::How, "how"),
     (Row::Setup, "setup"),
     (Row::Move, "move"),
+    (Row::Task, "task"),
 ];
 
 /// What a click on an arrow or a name means: the row, and whether it goes forward.
@@ -92,15 +96,15 @@ impl AgentSheet {
         hits: &Hits,
         (doing, gaps): (Option<&str>, Option<&str>),
     ) {
-        let inside = draw_frame(frame, body, theme, &title(&self.offer.story.0));
-        hits.add(inside, Target::Pane(Pane::Dialog));
-        let columns = usize::from(inside.width);
+        let inside = below_title(frame, body, (theme, hits), &self.offer.story.0);
+        let [_, inner] = beside_margin(inside);
+        let columns = usize::from(inner.width);
         let values = self.values(columns);
         let values_height = values.iter().map(|value| value.rows.len()).sum();
         let reasons = self.reasons(columns);
-        let fixed = 1 + values_height + self.branch(columns).len();
-        let texts = if self.is_alone { 1 } else { 2 };
-        let fixed = fixed + texts * LEAST_OF_TEXT;
+        let last = 1 + usize::from(self.can_start());
+        let texts = LEAST_OF_TEXT + self.least_of_task();
+        let fixed = last + values_height + self.branch(columns).len() + texts;
         let height = usize::from(inside.height);
         let about = self.about_in(columns, height.saturating_sub(fixed), reasons.len());
         let used = fixed + about.len();
@@ -118,37 +122,37 @@ impl AgentSheet {
             cut_rows(reasons, room, columns)
         };
         // A reason needs the row more.
-        let gap = usize::from(reasons.len() < room);
+        let spare = room - reasons.len();
+        let gap = usize::from(spare > 0);
         let height = |lines: usize| Constraint::Length(u16::try_from(lines).unwrap_or(0));
         // The one that has the keys gets more room.
         let share = |row| Constraint::Fill(if self.focus == row { 2 } else { 1 });
-        let of_task = if self.is_alone {
-            [height(0), height(0)]
-        } else {
-            [height(1), share(Row::Task)]
-        };
-        let [name_of_task, room_of_task] = of_task;
+        let is_open = !self.is_alone && self.reader().is_open();
         let [
+            _,
             top,
             branch,
             between,
             above,
-            told_name,
             told,
-            task_name,
             task,
             below,
+            send,
             keys,
         ] = Layout::vertical([
+            height(usize::from(spare > FOR_GAP)),
             height(values_height),
             height(self.branch(columns).len()),
             height(gap),
             height(about.len()),
-            height(1),
             share(Row::Told),
-            name_of_task,
-            room_of_task,
+            if is_open {
+                share(Row::Task)
+            } else {
+                height(self.least_of_task())
+            },
             height(reasons.len()),
+            height(last - 1),
             height(1),
         ])
         .areas(inside);
@@ -160,22 +164,34 @@ impl AgentSheet {
         // It comes later than the rest, so it takes a row that is empty without it. Otherwise
         // a click could meet something else.
         if let Some(gaps) = gaps {
-            let name = Span::styled(format!(" {}", pad("Check", LABELS - 1)), theme.dim());
+            let name = Span::styled(pad("Check", LABELS), theme.dim());
             let text = fit(gaps, columns.saturating_sub(LABELS));
+            let [_, between] = beside_margin(between);
             frame.render_widget(Line::from(vec![name, Span::raw(text)]), between);
         }
         let about: Vec<Line> = about.into_iter().map(Line::raw).collect();
-        frame.render_widget(Paragraph::new(about), indented(above));
-        let title = self.draw_told(frame, told, hits);
-        self.draw_name(frame, told_name, Row::Told, &title, theme);
-        if !self.is_alone {
-            self.draw_task(frame, task_name, task, theme, hits);
-        }
+        frame.render_widget(Paragraph::new(about), beside_margin(above)[1]);
+        self.draw_told(frame, told, theme, hits);
+        self.draw_task(frame, task, theme, hits);
         let reasons: Vec<Line> = reasons
             .into_iter()
             .map(|row| Line::styled(row, theme.danger()))
             .collect();
-        frame.render_widget(Paragraph::new(reasons), below);
+        frame.render_widget(Paragraph::new(reasons), beside_margin(below)[1]);
+        if doing.is_none() && self.can_start() {
+            self.send_row().draw(frame, send, theme, hits);
+        }
+        self.draw_keys(frame, (inside, keys), doing, theme, hits);
+    }
+
+    fn draw_keys(
+        &self,
+        frame: &mut Frame,
+        (inside, keys): (Rect, Rect),
+        doing: Option<&str>,
+        theme: Theme,
+        hits: &Hits,
+    ) {
         let hints = self.hints(doing.is_some());
         let mut line = Line::default();
         let mut used = 0;
@@ -183,7 +199,7 @@ impl AgentSheet {
             // Until there is an answer, a click on the form does nothing.
             hits.add(inside, Target::Nothing);
             let close: usize = hints.iter().map(|hint| hint.width() + 3).sum();
-            let text = fit(doing, columns.saturating_sub(close)) + "   ";
+            let text = fit(doing, usize::from(keys.width).saturating_sub(close)) + "   ";
             used = width(&text);
             line.push_span(Span::styled(text, Style::new()));
         }
@@ -196,6 +212,22 @@ impl AgentSheet {
             ..keys
         };
         place(hits, keys, &hints);
+    }
+
+    fn send_row(&self) -> SendRow {
+        SendRow {
+            what: START,
+            has_focus: self.focus == Row::Send,
+        }
+    }
+
+    /// The rows that the rules and the story need, with their name.
+    fn least_of_task(&self) -> usize {
+        match (self.is_alone, self.reader().is_open()) {
+            (true, _) => 0,
+            (false, false) => 1,
+            (false, true) => LEAST_OF_TEXT,
+        }
     }
 
     fn values(&self, columns: usize) -> Vec<Value> {
@@ -270,6 +302,13 @@ impl AgentSheet {
                 rows: rows(&format!("is in {} now, so it stays there", clean(column))),
                 is_choice: false,
             });
+        } else if let Some(why) = self.rests {
+            values.push(Value {
+                row: Row::Move,
+                name: "Story",
+                rows: rows(&format!("stays in the backlog, {why}")),
+                is_choice: false,
+            });
         }
         values
     }
@@ -301,7 +340,6 @@ impl AgentSheet {
     /// What the user agrees to besides the rows above: how an agent works by itself, who gets
     /// the code, and what happens in the folder before.
     fn about(&self, columns: usize, how: How, detail: Detail) -> Vec<String> {
-        let columns = columns.saturating_sub(1);
         let wrapped = |texts: Vec<String>| -> Vec<String> {
             texts.iter().flat_map(|text| wrap(text, columns)).collect()
         };
@@ -374,14 +412,14 @@ impl AgentSheet {
     ) {
         let last = value.rows.len().saturating_sub(1);
         for ((at, text), row) in value.rows.iter().enumerate().zip(rows) {
-            if at == 0 && self.focus == value.row {
-                hits.choose(row);
-            }
-            let label = if at == 0 {
+            let [margin, row] = beside_margin(row);
+            let has_focus = at == 0 && self.focus == value.row;
+            draw_sign(frame, margin, has_focus, theme, hits);
+            let label = [if at == 0 {
                 self.label(value.row, value.name, theme)
             } else {
-                [Span::raw(pad("", LABELS)), Span::raw("")]
-            };
+                Span::raw(pad("", LABELS))
+            }];
             let sign = |sign: &'static str, is_there: bool| {
                 let sign = if is_there { sign } else { "  " };
                 Span::styled(sign, theme.key())
@@ -407,25 +445,18 @@ impl AgentSheet {
         }
     }
 
-    fn label(&self, row: Row, name: &str, theme: Theme) -> [Span<'static>; 2] {
+    fn label(&self, row: Row, name: &str, theme: Theme) -> Span<'static> {
         let has_focus = self.focus == row;
-        let sign = if has_focus { CURSOR } else { " " };
         let style = if has_focus { theme.here() } else { theme.dim() };
-        [
-            Span::styled(sign, theme.here()),
-            Span::styled(pad(name, LABELS - 1), style),
-        ]
+        Span::styled(pad(name, LABELS), style)
     }
 
-    fn draw_branch(&self, frame: &mut Frame, row: Rect, theme: Theme) {
-        for (at, (part, row)) in self
-            .branch(row.width.into())
-            .into_iter()
-            .zip(row.rows())
-            .enumerate()
-        {
+    fn draw_branch(&self, frame: &mut Frame, area: Rect, theme: Theme) {
+        let [_, area] = beside_margin(area);
+        let parts = self.branch(area.width.into()).into_iter();
+        for (at, (part, row)) in parts.zip(area.rows()).enumerate() {
             let name = if at == 0 { "Branch" } else { "" };
-            let name = Span::styled(format!(" {}", pad(name, LABELS - 1)), theme.dim());
+            let name = Span::styled(pad(name, LABELS), theme.dim());
             frame.render_widget(Line::from(vec![name, Span::raw(part)]), row);
         }
     }
@@ -441,17 +472,13 @@ impl AgentSheet {
     fn draw_name(&self, frame: &mut Frame, area: Rect, row: Row, name: &str, theme: Theme) {
         let has_focus = self.focus == row;
         let style = if has_focus { theme.here() } else { theme.dim() };
-        let sign = if has_focus { CURSOR } else { " " };
-        let line = Line::from(vec![
-            Span::styled(sign, theme.here()),
-            Span::styled(fit(name, usize::from(area.width).saturating_sub(1)), style),
-        ]);
-        frame.render_widget(line, area);
+        frame.render_widget(Line::styled(fit(name, area.width.into()), style), area);
     }
 
-    /// Returns the title, which says whether there is more than what is visible.
-    fn draw_told(&self, frame: &mut Frame, area: Rect, hits: &Hits) -> String {
-        let area = indented(area);
+    /// Its name says whether there is more than what is visible.
+    fn draw_told(&self, frame: &mut Frame, area: Rect, theme: Theme, hits: &Hits) {
+        let [margin, area] = beside_margin(area);
+        let [name, area] = below_name(area);
         // The cursor behind the last letter needs a column too.
         let columns = usize::from(area.width).saturating_sub(1);
         let text = self.told.area(self.is_alone);
@@ -471,40 +498,61 @@ impl AgentSheet {
             let y = area.y + small(place.row.saturating_sub(visible.start));
             let x = (area.x + small(place.column)).min(area.right().saturating_sub(1));
             frame.set_cursor_position(Position::new(x, y));
+            let beside = Rect {
+                y,
+                height: 1,
+                ..margin
+            };
+            draw_sign(frame, beside, true, theme, hits);
         }
         let place = [visible.start + 1, visible.end, rows.len()];
         let is_optional = self.is_alone && text.text().trim().is_empty();
-        let name = if is_optional {
+        let title = if is_optional {
             "You can tell the agent more"
         } else {
             "You tell the agent"
         };
-        titled(name, visible.len(), place)
+        let title = titled(title, visible.len(), place);
+        self.draw_name(frame, name, Row::Told, &title, theme);
     }
 
-    fn draw_task(&self, frame: &mut Frame, name: Rect, area: Rect, theme: Theme, hits: &Hits) {
-        let area = indented(area);
-        let columns = usize::from(area.width);
-        let (rows, place) = self.reader().view(columns, usize::from(area.height));
-        let name_of_text = if self.has_written() {
-            "The setup wrote this"
-        } else {
-            "It also gets this"
-        };
-        let title = titled(name_of_text, rows.len(), place);
-        self.draw_name(frame, name, Row::Task, &title, theme);
-        if self.focus == Row::Task {
-            hits.choose(name);
+    /// What the agent gets besides, or what the setup wrote. It is one row until somebody
+    /// opens it.
+    fn draw_task(&self, frame: &mut Frame, area: Rect, theme: Theme, hits: &Hits) {
+        if area.is_empty() {
+            return;
         }
-        let rows: Vec<Line> = rows.into_iter().map(Line::raw).collect();
-        frame.render_widget(Paragraph::new(rows).style(theme.dim()), area);
-        hits.add(
-            area,
-            Target::Field {
-                row: TASK,
-                limit: columns,
-            },
-        );
+        let [margin, area] = beside_margin(area);
+        let [name, area] = below_name(area);
+        let columns = usize::from(area.width);
+        let reader = self.reader();
+        let title = if reader.is_open() {
+            let (rows, place) = reader.view(columns, usize::from(area.height));
+            let title = if self.has_written() {
+                "The setup wrote this"
+            } else {
+                "It also gets this"
+            };
+            let title = titled(title, rows.len(), place);
+            let rows: Vec<Line> = rows.into_iter().map(Line::raw).collect();
+            frame.render_widget(Paragraph::new(rows).style(theme.dim()), area);
+            let (row, limit) = (TASK, columns);
+            hits.add(area, Target::Field { row, limit });
+            title
+        } else {
+            let title = if self.has_written() {
+                "The setup wrote something"
+            } else {
+                "It also gets the rules and the story"
+            };
+            match reader.count(columns) {
+                1 => format!("{title} (1 row)"),
+                count => format!("{title} ({count} rows)"),
+            }
+        };
+        self.draw_name(frame, name, Row::Task, &title, theme);
+        hits.add_row(name, [(width(&title), choice(Row::Task, NEXT))]);
+        draw_sign(frame, margin, self.focus == Row::Task, theme, hits);
     }
 
     /// Whether the user decides about a fresh Git folder.
@@ -563,7 +611,16 @@ impl AgentSheet {
             self.focus,
             Row::Repo | Row::Agent | Row::How | Row::Setup | Row::Move
         );
-        let start = self.why_not().is_none().then(|| with_ctrl('s', "Start"));
+        let start = self.can_start().then(|| {
+            let is_there = self.focus == Row::Send;
+            let key = if is_there { "Enter" } else { "Ctrl+s" };
+            Hint::new(key, "Start", Target::Key(SEND))
+        });
+        let fold = match (self.focus, self.reader().is_open()) {
+            (Row::Task, true) => Some(key("\u{2190}", "Fold", KeyCode::Left)),
+            (Row::Task, false) => Some(key("\u{2192}", "Unfold", KeyCode::Right)),
+            _ => None,
+        };
         let problem = self.problem.as_ref();
         let has_command = problem.is_some_and(|problem| problem.command.is_some());
         let is_asked = self.is_asked();
@@ -573,6 +630,7 @@ impl AgentSheet {
             Some(key("Tab", "Next", KeyCode::Tab)),
             // Together they would be too wide for a small window.
             (is_choice && !is_asked).then(|| key("\u{2192}", "Change", KeyCode::Right)),
+            fold.filter(|_| !is_asked),
             Some(with_ctrl('e', "Editor")),
             Some(key("Esc", "Cancel", KeyCode::Esc)),
         ];
@@ -649,8 +707,20 @@ pub(super) fn named(agent: &str, model: Option<&str>) -> String {
     }
 }
 
-fn title(story: &str) -> String {
-    format!("Start an agent for {}", clean(story))
+/// Clears the place of the form and writes its title. Returns the rest.
+fn below_title(frame: &mut Frame, body: Rect, (theme, hits): (Theme, &Hits), story: &str) -> Rect {
+    frame.render_widget(Clear, body);
+    hits.add(body, Target::Pane(Pane::Dialog));
+    let [title, rest] = below_name(body);
+    let text = format!("Start an agent for {}", clean(story));
+    let text = fit(&text, title.width.into());
+    frame.render_widget(Line::styled(text, theme.title()), title);
+    rest
+}
+
+/// The first row, and the rest.
+fn below_name(area: Rect) -> [Rect; 2] {
+    Layout::vertical([Constraint::Length(1), Constraint::Fill(1)]).areas(area)
 }
 
 /// Before anything is known about the story.
@@ -661,8 +731,7 @@ pub(in crate::ui) fn draw_waiting(
     hits: &Hits,
     (story, text): (&str, &str),
 ) {
-    let inside = draw_frame(frame, body, theme, &title(story));
-    hits.add(inside, Target::Pane(Pane::Dialog));
+    let inside = below_title(frame, body, (theme, hits), story);
     draw_alone(frame, inside, hits, (text, Style::new()), theme);
 }
 
@@ -680,14 +749,6 @@ fn draw_alone(
         let line: Line = close.iter().flat_map(|hint| hint.draw(theme)).collect();
         frame.render_widget(line, row);
         place(hits, row, &close);
-    }
-}
-
-fn indented(area: Rect) -> Rect {
-    Rect {
-        x: area.x + 1,
-        width: area.width.saturating_sub(1),
-        ..area
     }
 }
 

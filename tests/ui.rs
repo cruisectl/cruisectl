@@ -152,6 +152,7 @@ mod ui {
     mod split_tabs;
     mod split_together;
     mod sprints;
+    mod start_form;
     mod starting;
     mod starting_care;
     mod starting_gaps;
