@@ -27,7 +27,7 @@ use crate::github::answer::{GitHubAnswer, Missing};
 use crate::github::cloud::of_change;
 use crate::github::error::{Failed, unreadable};
 use crate::github::issues::list::{RepoName, SHOWN_AFTER_CLOSE, key};
-use crate::github::issues::moves::{NOT_SAID, gone, is_still, unreadable_project};
+use crate::github::issues::moves::{Aim, gone, is_still, unreadable_project};
 use crate::github::issues::refused;
 use crate::github::issues::talk::{FRESH, READ};
 use crate::github::prs::PageInfo;
@@ -479,7 +479,7 @@ fn not_sent(failed: Failed) -> PortError {
 impl Order {
     async fn read(project: &Project<'_>, ends: Instant) -> Result<Self, Failed> {
         let read = Self::read_all(project, ends).await;
-        read.map_err(|error| unreadable_project(project.name, in_our_words(error)))
+        read.map_err(|error| unreadable_project(project.name, in_our_words(error), Aim::Move))
     }
 
     async fn read_all(of: &Project<'_>, ends: Instant) -> Result<Self, Failed> {
@@ -650,12 +650,12 @@ impl Order {
         let found = self.issues().find(|(_, issue)| issue.id == id.0);
         let (at, issue) = found.ok_or_else(|| {
             if self.has_gaps {
-                Failed::NoAnswer(NOT_SAID.into())
+                Aim::Move.not_said()
             } else {
-                gone(key)
+                gone(key, Aim::Move)
             }
         })?;
-        is_still(key, &issue.key)?;
+        is_still(key, &issue.key, Aim::Move)?;
         Ok((at, issue))
     }
 
