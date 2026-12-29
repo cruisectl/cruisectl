@@ -83,6 +83,36 @@ fn skips_only_what_the_queue_tests(workflow: &str) -> bool {
         ))
 }
 
+/// Whether only a green gate of the queue for this very commit counts as tested. Without
+/// an answer, the step ends without a word and without a red job, and all tests run.
+fn looks_for_this_commit(workflow: &str) -> bool {
+    let (_, jobs) = workflow.split_once("\njobs:\n").expect("a list of jobs");
+    let (_, job) = jobs
+        .split_once(&format!("  {LOOK}:\n"))
+        .expect("the job that looks");
+    let (job, _) = job.split_once("\n\n").expect("the next job");
+    let lines: Vec<_> = job.lines().map(str::trim).collect();
+    [
+        "passed: ${{ steps.look.outputs.passed }}",
+        "id: look",
+        "timeout-minutes: 1",
+        "continue-on-error: true",
+        "ACTIONS: repos/${{ github.repository }}/actions",
+        "passed=false",
+        "of_queue=\"$ACTIONS/workflows/ci.yml/runs?event=merge_group&head_sha=$GITHUB_SHA\"",
+        "runs=$(gh api \"$of_queue\" --jq '.workflow_runs[].id') || runs=",
+        "gate='.jobs[] | select(.name == \"Quality gate\") | .conclusion'",
+        "result=$(gh api \"$ACTIONS/runs/$run/jobs?per_page=100\" --jq \"$gate\") || result=",
+        "if [ \"$result\" = success ]; then passed=true; fi",
+        "echo \"passed=$passed\" >> \"$GITHUB_OUTPUT\"",
+    ]
+    .iter()
+    .all(|line| lines.contains(line))
+        // Nothing else says that it has passed.
+        && job.matches("passed=").count() == 3
+        && workflow.contains("\n    name: Quality gate\n")
+}
+
 /// Whether the tests are dealt out once, as parts 1, 2, 3 and so on. If a part
 /// is there twice, another one is missing, and its tests never run.
 fn runs_every_part_once(workflow: &str) -> bool {
@@ -136,6 +166,42 @@ fn a_forgotten_job_is_noticed() {
 #[test]
 fn a_job_is_skipped_only_if_the_queue_tests_the_same() {
     assert!(skips_only_what_the_queue_tests(WORKFLOW));
+}
+
+#[test]
+fn only_a_green_run_of_the_queue_for_this_commit_counts() {
+    assert!(looks_for_this_commit(WORKFLOW));
+}
+
+#[test]
+fn a_look_at_something_else_is_noticed() {
+    for (from, to) in [
+        ("&head_sha=$GITHUB_SHA", ""),
+        ("event=merge_group&", ""),
+        ("workflows/ci.yml/runs", "runs"),
+        ("passed=false", "passed=true"),
+        ("\" = success ]", "\" != failure ]"),
+        (
+            "select(.name == \"Quality gate\")",
+            "select(.name == \"Format\")",
+        ),
+        ("passed: ${{ steps.look.outputs.passed }}", "passed: 'true'"),
+        (
+            "          for run in",
+            "          passed=true\n          for run in",
+        ),
+        ("    name: Quality gate\n", "    name: Gate\n"),
+        // Without an answer, main would be red though all tests ran.
+        (" || runs=\n", "\n"),
+        (" || result=\n", "\n"),
+        ("        timeout-minutes: 1\n", ""),
+        ("        continue-on-error: true\n", ""),
+    ] {
+        let workflow = WORKFLOW.replacen(from, to, 1);
+
+        assert_ne!(workflow, WORKFLOW, "{from}");
+        assert!(!looks_for_this_commit(&workflow), "{from}");
+    }
 }
 
 #[test]

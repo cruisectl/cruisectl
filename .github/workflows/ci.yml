@@ -55,9 +55,11 @@ jobs:
       passed: ${{ steps.look.outputs.passed }}
     steps:
       # The queue moves main to the very commit that it has tested. If there is no
-      # answer, or no green gate, all tests run.
+      # answer, not even an error, or no green gate, all tests run.
       - name: Look for a green run of the merge queue for this commit
         id: look
+        timeout-minutes: 1
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
           ACTIONS: repos/${{ github.repository }}/actions
