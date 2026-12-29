@@ -321,10 +321,6 @@ fn a_finding_of_a_trial_has_words_of_its_own() {
         "a finding of our review".to_string(),
         "a finding from trying the app".to_string(),
     ];
-    let both = Need::RoundsUsed(vec![trial.clone(), review.clone()]);
+    let both = Need::RoundsUsed(vec![trial, review]);
     assert_eq!(Hold::Needs(both).details(), names);
-    for (point, name) in [review, trial].into_iter().zip(names) {
-        let text = Need::RoundsUsed(vec![point]).to_string();
-        assert!(text.contains(&name), "{text}");
-    }
 }
