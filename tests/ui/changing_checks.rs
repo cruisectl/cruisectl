@@ -1,0 +1,127 @@
+//! The user says how a criterion of a story gets checked, from the tab Overview.
+
+use cruisectl::domain::agreed::Way;
+use cruisectl::domain::proof::{CheckBy, CriterionId, SeenCheck, SeenProof};
+use cruisectl::domain::work::{Phase, UserWish, WorkRequest};
+use cruisectl::domain::{Snapshot, Subject};
+use cruisectl::protocol::{ActionOutcome, ToUi};
+use cruisectl::ui::app::Effect;
+
+use super::proofs::{a_run, a_test, overview_of, page, planned, proof};
+use super::support::*;
+use super::works_support::{asked_for, asked_once, id, one};
+
+const CRITERION: &str = "Refunds work";
+const OTHER: &str = "The customer gets a mail";
+
+/// The cursor is on the first criterion, which has this check.
+fn at_criterion(s: Snapshot, check: Option<SeenCheck>) -> Ui {
+    let with = |x: &mut SeenProof| (x.check, x.opens) = (check, None);
+    let criteria = vec![proof(CRITERION, with), proof(OTHER, |_| {})];
+    let mut ui = overview_of(s, Ok(page(criteria)));
+    ui.click(CRITERION);
+    ui
+}
+
+/// The check that these effects set, for the first criterion.
+fn set(effects: &[Effect]) -> (u64, Way) {
+    let (ask, request) = asked_once(effects);
+    let WorkRequest::Tell { work, seen, what } = request else {
+        panic!("{request:?}");
+    };
+    let UserWish::SetCheck { criterion, way } = what else {
+        panic!("{what:?}");
+    };
+    let expected = (id(1), now(), CriterionId::of(CRITERION));
+    assert_eq!((work, seen, criterion), expected);
+    (ask, way)
+}
+
+#[test]
+fn a_criterion_without_a_check_gets_one_of_the_user() {
+    let mut ui = at_criterion(one(|_| {}), Some(SeenCheck::Open));
+    assert!(ui.hints().contains("E Change check"), "{}", ui.text());
+
+    ui.keys("E");
+    assert!(ui.shows("Change how this criterion gets checked"));
+    assert!(ui.shows(CRITERION), "{}", ui.text());
+    // Without a word there is nothing to go by.
+    assert_eq!(asked_for(&ui.ctrl('s')), []);
+    assert!(ui.shows("Say first how to check it."), "{}", ui.text());
+    ui.keys("Half of it goes back");
+
+    let (_, way) = set(&ui.ctrl('s'));
+    assert_eq!(
+        way,
+        Way::test("Half of it goes back", None).expect("a check")
+    );
+}
+
+#[test]
+fn the_form_begins_with_the_check_that_is_there() {
+    let check = planned(a_test(Some("src/refund.rs")), CheckBy::Agents, None);
+    let mut ui = at_criterion(one(|_| {}), Some(check));
+    ui.keys("E");
+    for text in ["Half of a payment goes back", "src/refund.rs"] {
+        assert!(ui.shows(text), "{}", ui.text());
+    }
+
+    // The words stay for another kind, and only a test has a file.
+    ui.click("a run");
+    assert!(!ui.shows("src/refund.rs"), "{}", ui.text());
+    let (_, way) = set(&ui.ctrl('s'));
+    assert_eq!(
+        way,
+        Way::run("Half of a payment goes back").expect("a check")
+    );
+}
+
+/// What the open view asks now, one after the other. Nobody knows an answer.
+fn questions(ui: &mut Ui) -> Vec<Subject> {
+    let mut asked = Vec::new();
+    while asked.len() < 5
+        && let Some((ask, at)) = ui.looks_for(now())
+    {
+        asked.push(at.clone());
+        let answer = Err("Nobody knows.".into());
+        ui.app.on_message(ToUi::Look { ask, at, answer });
+    }
+    asked
+}
+
+#[test]
+fn the_new_check_is_read_as_soon_as_it_is_kept() {
+    let check = planned(a_run(), CheckBy::Agents, None);
+    let mut ui = at_criterion(one(|_| {}), Some(check));
+    let proofs = Subject::Proofs(id(1));
+    assert!(
+        !questions(&mut ui).contains(&proofs),
+        "it has just been read"
+    );
+    ui.keys("E");
+    ui.keys("x");
+    let (ask, _) = set(&ui.ctrl('s'));
+    ui.app
+        .on_message(outcome(ask, ActionOutcome::Done("Kept.".into())));
+
+    assert!(!ui.shows("Change how this criterion"), "{}", ui.text());
+    assert!(questions(&mut ui).contains(&proofs));
+}
+
+#[test]
+fn nobody_changes_the_checks_of_a_work_that_has_ended() {
+    let mut ui = at_criterion(one(|work| work.phase = Phase::Merged), None);
+    assert!(!ui.hints().contains("Change check"), "{}", ui.text());
+
+    assert_eq!(ui.keys("E"), []);
+    assert!(!ui.shows("Change how this criterion"), "{}", ui.text());
+    assert!(ui.shows("has ended"), "{}", ui.text());
+}
+
+#[test]
+fn the_details_of_a_criterion_lead_to_its_check_too() {
+    let mut ui = at_criterion(one(|_| {}), Some(SeenCheck::Missing));
+    ui.click("This criterion has no agreed check.");
+    ui.keys("E");
+    assert!(ui.shows("Change how this criterion"), "{}", ui.text());
+}

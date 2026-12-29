@@ -20,7 +20,7 @@ use super::works_support::*;
 const JOB_PAGE: &str = "https://github.com/shop/billing-api/actions/runs/7/job/9";
 
 /// A criterion that the test `refunds_a_part` shows.
-fn proof(text: &str, change: impl FnOnce(&mut SeenProof)) -> SeenProof {
+pub fn proof(text: &str, change: impl FnOnce(&mut SeenProof)) -> SeenProof {
     let mut proof = SeenProof {
         criterion: CriterionId::of(text),
         text: text.into(),
@@ -86,7 +86,7 @@ fn dispute(is_settled: bool, how: &str) -> SeenDispute {
     }
 }
 
-fn page(criteria: Vec<SeenProof>) -> ProofPage {
+pub fn page(criteria: Vec<SeenProof>) -> ProofPage {
     ProofPage {
         criteria: Some(criteria),
         commit: Some(Sha("1a2b3c4d5e6f".into())),
@@ -117,7 +117,7 @@ fn overview(page: Result<ProofPage, &str>) -> Ui {
     overview_of(one(|_| {}), page)
 }
 
-fn overview_of(s: Snapshot, page: Result<ProofPage, &str>) -> Ui {
+pub fn overview_of(s: Snapshot, page: Result<ProofPage, &str>) -> Ui {
     let mut ui = detail(s, story(155));
     ui.size = (80, 60);
     ui.keys("1");
@@ -724,24 +724,24 @@ fn the_cursor_stays_on_its_criterion() {
     assert!(matches!(at, Subject::Log { .. }), "{at:?}");
 }
 
-fn planned(way: SeenWay, by: CheckBy, fit: Option<Fit>) -> SeenCheck {
+pub fn planned(way: SeenWay, by: CheckBy, fit: Option<Fit>) -> SeenCheck {
     SeenCheck::Planned { way, by, fit }
 }
 
-fn a_test(path: Option<&str>) -> SeenWay {
+pub fn a_test(path: Option<&str>) -> SeenWay {
     SeenWay::Test {
         shows: "Half of a payment goes back".into(),
         path: path.map(Into::into),
     }
 }
 
-fn a_run() -> SeenWay {
+pub fn a_run() -> SeenWay {
     SeenWay::Run {
         name: "End to end".into(),
     }
 }
 
-fn a_look() -> SeenWay {
+pub fn a_look() -> SeenWay {
     SeenWay::Look {
         at: "The mail in the inbox".into(),
     }
@@ -787,7 +787,7 @@ fn a_proof_as_planned_stands_beside_the_check() {
 
     assert_shows(&ui, &["✓ Refunds work", "│ Half of a payment goes back"]);
     let words = words(&ui);
-    let check = "You went on with this check. A test has to show this: │ Half of a payment goes \
+    let check = "You chose this check. A test has to show this: │ Half of a payment goes \
                  back In this file: │ src/refund.rs";
     assert!(words.contains(&check.replace("│ ", "")), "{}", ui.text());
     assert!(!words.contains("Not as"), "{}", ui.text());
@@ -822,7 +822,7 @@ fn each_check_says_whose_it_is_and_what_is_wrong() {
             planned(a_test(None), CheckBy::User, Some(Fit::NotCompared)),
             "! Refunds work",
             "The reviewing agent named this proof without knowing this check, so look yourself \
-             whether it fits. You went on with this check. A test has to show this:",
+             whether it fits. You chose this check. A test has to show this:",
         ),
         (
             SeenCheck::Missing,

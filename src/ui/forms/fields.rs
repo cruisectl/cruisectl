@@ -16,7 +16,7 @@ use crate::ui::text::{clean, fit, pad, width};
 /// look like that. The name of a short text stands between two of them.
 const ROW: char = '\n';
 const GAP: &str = " > ";
-/// Stands in an empty text.
+/// Stands in an empty text, unless the form has something better.
 const MARKDOWN: &str = "Markdown.";
 
 pub const SEND: KeyEvent = KeyEvent::new(KeyCode::Char('s'), KeyModifiers::CONTROL);
@@ -41,6 +41,7 @@ struct Field {
 pub struct Fields {
     all: Vec<Field>,
     focus: usize,
+    empty: Option<&'static str>,
 }
 
 impl Fields {
@@ -59,6 +60,15 @@ impl Fields {
     #[must_use]
     pub fn long(self, name: &'static str, text: &str) -> Self {
         self.with(name, Value::Text(Area::new(text.into())))
+    }
+
+    /// Stands in the long text as long as it is empty.
+    #[must_use]
+    pub fn empty(self, text: &'static str) -> Self {
+        Self {
+            empty: Some(text),
+            ..self
+        }
     }
 
     fn with(mut self, name: &'static str, value: Value) -> Self {
@@ -269,7 +279,8 @@ impl Fields {
                         height: area.height.saturating_sub(used),
                         ..area
                     };
-                    draw_text(frame, left, text, has_focus, view);
+                    let empty = self.empty.unwrap_or(MARKDOWN);
+                    draw_text(frame, left, (text, empty), has_focus, view);
                     return;
                 }
             }
@@ -343,7 +354,13 @@ fn draw_choice(
     view.hits.add_row(row, parts);
 }
 
-fn draw_text(frame: &mut Frame, area: Rect, text: &Area, has_focus: bool, view: &View) {
+fn draw_text(
+    frame: &mut Frame,
+    area: Rect,
+    (text, empty): (&Area, &str),
+    has_focus: bool,
+    view: &View,
+) {
     if area.is_empty() {
         return;
     }
@@ -357,7 +374,7 @@ fn draw_text(frame: &mut Frame, area: Rect, text: &Area, has_focus: bool, view: 
     };
     view.hits.add(area, row_at(rows.len().saturating_sub(1)));
     if text.text().is_empty() {
-        let line = Line::styled(fit(MARKDOWN, columns), view.theme.dim());
+        let line = Line::styled(fit(empty, columns), view.theme.dim());
         frame.render_widget(line, area);
     }
     for (at, row) in visible.clone().zip(area.rows()) {

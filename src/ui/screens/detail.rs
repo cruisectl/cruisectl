@@ -476,6 +476,9 @@ impl Detail {
         };
         let comment = self.comment(s);
         let is_mine = comment.is_some_and(|comment| comment.author.id == s.me.id);
+        let may_comment = may(|closed| &closed.comments);
+        let may_edit = is_mine && may_comment;
+        let sets_check = self.may_set_check(s);
         let has_changes = || self.doc(&subject).rows.iter().any(|row| row.starts_change);
         let in_code = |cmd| self.name_in_code(cmd, s).is_some();
         let work = self.work(s);
@@ -529,6 +532,7 @@ impl Detail {
             ),
             (Cmd::Open, self.has_link(&subject)),
             (Cmd::Open, self.name_of_logs(s).is_some()),
+            (Cmd::EditComment, sets_check == Some(true)),
             (Cmd::Reload, self.reading().is_some_and(Reading::lacks_text)),
             (
                 Cmd::Edit,
@@ -539,7 +543,7 @@ impl Detail {
             ),
             (
                 Cmd::Comment,
-                !matches!(self.tab, Tab::Changes | Tab::Review) && may(|closed| &closed.comments),
+                !matches!(self.tab, Tab::Changes | Tab::Review) && may_comment,
             ),
             (
                 Cmd::Browser,
@@ -556,11 +560,8 @@ impl Detail {
             (Cmd::SelectLines, self.picks(Cmd::SelectLines, &subject)),
             (Cmd::Copy, self.picks(Cmd::Copy, &subject)),
             (Cmd::NextTab, subject.tabs().len() > 1),
-            (
-                Cmd::Answer,
-                may(|closed| &closed.comments) && comment.is_some(),
-            ),
-            (Cmd::EditComment, may(|closed| &closed.comments) && is_mine),
+            (Cmd::Answer, may_comment && comment.is_some()),
+            (Cmd::EditComment, sets_check.is_none() && may_edit),
             (Cmd::LogTime, may(|closed| &closed.time)),
         ]
         .into_iter()

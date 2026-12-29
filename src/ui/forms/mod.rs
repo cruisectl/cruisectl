@@ -4,6 +4,7 @@
 //! them a command is for, and [`open`] is the only way to them.
 
 pub mod answer;
+pub mod check;
 pub mod deploy;
 mod fields;
 pub mod link;
@@ -230,8 +231,8 @@ pub struct Place {
     pub seen: Option<Box<review::Seen>>,
     /// The remark under the cursor.
     pub said: Option<Box<text::Said>>,
-    /// The proof under the cursor, if it opens.
-    pub proof: Option<Box<Proven>>,
+    /// The criterion under the cursor.
+    pub criterion: Option<Box<Proven>>,
     /// The merge that waits in the work folder of the work under the cursor, or what is left
     /// of one.
     pub merge: Option<Box<SeenMerge>>,
@@ -255,6 +256,8 @@ pub enum Wanted {
     Failure(u64),
     /// What shows that a criterion is met.
     Proof(Box<Proven>),
+    /// How this criterion gets checked.
+    Check(Box<Proven>),
     HalfMerge(Box<SeenMerge>),
     /// It isn't clear what the command is for. The text says what to do.
     Nothing(&'static str),
@@ -268,8 +271,12 @@ pub fn wanted(cmd: Cmd, place: &Place, s: &Snapshot) -> Option<Wanted> {
     if let Cmd::StartRun = cmd {
         return Some(Wanted::Start(start::Wish::New(place.pr.clone())));
     }
-    if let (Cmd::Open, Some(proof)) = (cmd, &place.proof) {
-        return Some(Wanted::Proof(proof.clone()));
+    match (cmd, &place.criterion) {
+        (Cmd::Open, Some(proven)) if proven.proof.opens.is_some() => {
+            return Some(Wanted::Proof(proven.clone()));
+        }
+        (Cmd::EditComment, Some(proven)) => return Some(Wanted::Check(proven.clone())),
+        _ => {}
     }
     if let (Cmd::Open, Some(merge)) = (cmd, &place.merge) {
         return Some(Wanted::HalfMerge(merge.clone()));
@@ -389,6 +396,7 @@ pub fn open(wanted: &Wanted, s: &Snapshot) -> Result<Opened, String> {
         Wanted::Deploy(run, approve) => deploy::open(*run, *approve, s),
         Wanted::Failure(run) => failure::open(*run, s),
         Wanted::Proof(proven) => proof::open(proven),
+        Wanted::Check(proven) => check::open(proven, s),
         Wanted::HalfMerge(seen) => Ok(half_merge::open(seen)),
         Wanted::Nothing(why) => Err((*why).into()),
     }

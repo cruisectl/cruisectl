@@ -12,6 +12,7 @@ mod ui {
     mod browser;
     mod busy;
     mod changes;
+    mod changing_checks;
     mod choosing;
     mod choosing_columns;
     mod choosing_looks;

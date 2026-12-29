@@ -431,6 +431,7 @@ impl App {
             .or_else(|| match cmd {
                 Cmd::StartAgent if self.can_give_comment() => Some("Give to agent"),
                 Cmd::Answer if self.is_at_session() => Some("Give notes"),
+                Cmd::EditComment if self.may_set_check().is_some() => Some("Change check"),
                 Cmd::Rerun if self.has_list_of_sessions() => Some("Go on"),
                 Cmd::Approve if self.doubt().is_some() => Some("Settled"),
                 Cmd::OnlyNew => self.name_of_new(),
