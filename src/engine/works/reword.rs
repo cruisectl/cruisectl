@@ -138,7 +138,7 @@ fn was_tried(
         let is_try = match result {
             StepResult::Said(StepEnd::Done(Yield::Reworded { .. })) => true,
             StepResult::Said(StepEnd::Done(Yield::OnlyWords { .. })) => {
-                *spent != Some(Spent::NO_AGENT)
+                spent.as_deref() != Some(&Spent::NO_AGENT)
             }
             _ => false,
         };
