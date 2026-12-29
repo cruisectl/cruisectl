@@ -37,15 +37,15 @@ fn waiting(stage: MergeStage) -> MergeFolder {
             commits: 2,
             in_the_way: None,
         }),
-        kept: kept_work([]),
+        kept: Ok(kept_work([])),
     }
 }
 
-fn kept_work<const N: usize>(kept: [KeptWork; N]) -> Result<FirstOf<KeptWork>, String> {
-    Ok(FirstOf {
+fn kept_work<const N: usize>(kept: [KeptWork; N]) -> FirstOf<KeptWork> {
+    FirstOf {
         first: kept.into(),
         total: N,
-    })
+    }
 }
 
 fn kept_commit() -> KeptWork {
@@ -70,7 +70,7 @@ fn taken_over() -> KeptWork {
 fn kept() -> MergeFolder {
     MergeFolder {
         waiting: None,
-        kept: kept_work([kept_commit()]),
+        kept: Ok(kept_work([kept_commit()])),
         ..waiting(MergeStage::InConflict)
     }
 }
@@ -218,8 +218,8 @@ fn without_a_merge_the_tab_says_nothing() {
         kept,
         ..waiting(MergeStage::InConflict)
     };
-    let nothing = with(kept_work([]));
-    let on_a_branch = with(kept_work([taken_over()]));
+    let nothing = with(Ok(kept_work([])));
+    let on_a_branch = with(Ok(kept_work([taken_over()])));
     for folder in [None, Some(nothing), Some(on_a_branch)] {
         let mut ui = tab(one(over), Ok(folder));
         assert!(!ui.shows("merge of the main branch"), "{}", ui.text());
@@ -233,7 +233,7 @@ fn without_a_merge_the_tab_says_nothing() {
 #[test]
 fn the_tab_only_counts_what_no_branch_has() {
     let folder = MergeFolder {
-        kept: kept_work([taken_over(), kept_commit()]),
+        kept: Ok(kept_work([taken_over(), kept_commit()])),
         ..kept()
     };
     let ui = tab(one(over), Ok(Some(folder)));
@@ -342,7 +342,7 @@ fn the_page_shows_all_that_is_known() {
         others: 3,
         ..kept_commit()
     };
-    folder.kept = kept_work([with_others, taken_over()]);
+    folder.kept = Ok(kept_work([with_others, taken_over()]));
     let ui = page_of(one(over), &folder);
     insta::assert_snapshot!("half_merge_page_80x45", ui.text());
 }
