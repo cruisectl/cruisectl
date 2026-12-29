@@ -258,7 +258,8 @@ impl World {
                 shop.place(asked, question).after(shop.takes)
             })
             .answers_text("WhereOnProject", move |asked, question| {
-                all.2.lock().expect("lock").place(asked, question)
+                let shop = all.2.lock().expect("lock");
+                shop.place(asked, question).after(shop.takes)
             });
         let changes: [(&str, Change); 6] = [
             ("SetStatus", Shop::set_status),
@@ -942,6 +943,25 @@ async fn a_project_that_says_nothing_about_its_issue_is_asked() {
     let world = World::on_project(Some(("O1", "Todo")), silent()).await;
     let closed = closed_after(&world, "project:O1", "project:O2").await;
     assert_eq!(closed, IssueClosed::No);
+}
+
+/// The move is made, and with a look the engine would stop waiting for it.
+#[tokio::test(start_paused = true)]
+async fn after_a_slow_move_there_is_no_time_to_look() {
+    let item = json!({"id": "PVTI_PVT_7", "content": {"state": "CLOSED"}});
+    let made = Reply::json(200, &json!({"data": {"made": {"projectV2Item": item}}}));
+    let world = done_on_project(Shop {
+        takes: Duration::from_secs(7),
+        lost: Some(made.after(Duration::from_millis(12_300))),
+        ..Shop::default()
+    })
+    .await;
+    let start = Instant::now();
+
+    let closed = closed_after(&world, "project:O3", "project:O2").await;
+
+    assert_eq!(closed, IssueClosed::Perhaps);
+    assert!(start.elapsed() < CHANGE_LIMIT, "{:?}", start.elapsed());
 }
 
 /// Only a closed one can be opened a moment later.
