@@ -109,7 +109,7 @@ fn enter_is_held_back_on_the_last_row_until_it_was_seen() {
     }
 }
 
-const TYPED_BESIDE: &str = "Shift+Tab goes back, Ctrl+s or F2 sends it.";
+const TYPED_BESIDE: &str = "Shift+Tab goes back, Ctrl+s or F2 does it.";
 
 /// Whoever indents with `Tab` types on without a look, and their `Enter` is a new row.
 #[test]

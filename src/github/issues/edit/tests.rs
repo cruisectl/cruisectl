@@ -8,8 +8,8 @@ use serde_json::{Value, json};
 
 use super::TELLS;
 use crate::domain::{
-    Changed, Conflict, ESTIMATE, FormKind, IssueId, OpenStory, SavedChange, StoryChange, StoryKey,
-    StoryValues, TEXT, TITLE,
+    Changed, Conflict, ESTIMATE, FormKind, IssueId, Landed, OpenStory, SavedChange, StoryChange,
+    StoryKey, StoryValues, TEXT, TITLE,
 };
 use crate::github::fake::{Data, Fake, Reply, Seen};
 use crate::github::issues::Issues;
@@ -1081,15 +1081,31 @@ async fn a_lost_answer_is_looked_up_wherever_the_issue_is_now() {
     w.edit(|shop| shop.is_on_project = false);
     without_estimate().await;
 
+    // From here on, no look can tell any more.
     w.edit(|shop| shop.id = "I_99");
-    let error = w
-        .issues
-        .find_change(&change)
-        .await
-        .expect_err("another one");
-    let why = error.to_string();
-    assert!(why.contains("another issue"), "{why}");
-    assert!(!why.contains("sent"), "{why}");
+    let landed = w.issues.find_change(&change).await.expect("a look");
+    let other = "shop/pay#12 is another issue on GitHub now, so nobody can tell what became of \
+                 the change.";
+    let gone = |why: &str| Landed {
+        gone: Some(why.into()),
+        ..Landed::default()
+    };
+    assert_eq!(landed, gone(other));
+
+    let reply = Reply::graph(
+        &json!({"repository": {"isArchived": false, "issue": null}}),
+        &[("NOT_FOUND", "repository.issue")],
+    );
+    w.edit(|shop| drop(shop.broken.insert("IssueToEdit", reply)));
+    let landed = w.issues.find_change(&change).await.expect("a look");
+    let deleted = "shop/pay#12 isn't on GitHub any more, or your login may not see it, so nobody \
+                   can tell what became of the change.";
+    assert_eq!(landed, gone(deleted));
+
+    // This says nothing about the issue.
+    let reply = Reply::says(502, "Bad gateway");
+    w.edit(|shop| drop(shop.broken.insert("IssueToEdit", reply)));
+    w.issues.find_change(&change).await.expect_err("no answer");
 }
 
 /// Our own change is there, whatever else the issue has.

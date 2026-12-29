@@ -109,6 +109,8 @@ impl Engine {
                 harmless: Harmless::AsCopied,
             },
             answer: None,
+            // It has read them long ago.
+            beside: Vec::new(),
         };
         self.launch(host, live, account, ready, screen).await
     }
@@ -134,13 +136,13 @@ impl Engine {
 }
 
 /// An agent of a session, and where it works.
-struct Found {
-    agent: String,
-    place: WorkPlace,
+pub(super) struct Found {
+    pub agent: String,
+    pub place: WorkPlace,
 }
 
 /// `None` if its folder is gone.
-async fn find(live: &Live, saved: SavedSession) -> Result<Option<Found>, String> {
+pub(super) async fn find(live: &Live, saved: SavedSession) -> Result<Option<Found>, String> {
     let Runs::Agent { agent, story, repo } = saved.program else {
         return Err(NOT_THIS.into());
     };

@@ -5,7 +5,9 @@ use serde_json::json;
 use super::fix_tests::*;
 use super::review_tests::*;
 use super::*;
+use crate::domain::Sha;
 use crate::domain::samples::{noted, sha};
+use crate::secrets::Secret;
 
 const WHY_NOT: &str = "The name is used elsewhere.";
 
@@ -147,6 +149,184 @@ async fn a_note_that_the_user_still_wants_is_done_in_the_next_round() {
     );
 }
 
+fn note_on_files(number: u128, body: &str) -> Noted {
+    Noted {
+        commit: Some(Sha::of_files("9f8e")),
+        ..note(number, body)
+    }
+}
+
+/// The user pauses the work in this step, before anything is on GitHub, and gives it these notes.
+async fn with_notes_in(step: Step, turns: Vec<Turn>, notes: Vec<Noted>) -> (Stage, WorkId) {
+    let (stage, id) = office(turns).await;
+    stage.until_step(id, step).await;
+    stage.wish(id, Wish::Pause).await;
+    stage.until(id, "quiet", |state| !state.is_busy).await;
+    assert_eq!(stage.work(id).pr, None);
+    let text = String::new();
+    assert_eq!(stage.works.send_notes(id, text, notes).await, Ok(()));
+    (stage, id)
+}
+
+async fn with_notes_on_files(turns: Vec<Turn>, notes: Vec<Noted>) -> (Stage, WorkId) {
+    with_notes_in(Step::Test, turns, notes).await
+}
+
+/// This is when the user reads along: the agent is still at its first build.
+#[tokio::test(start_paused = true)]
+async fn a_build_that_was_paused_goes_on_with_the_notes() {
+    let turns = vec![
+        Turn::builds("+form"),
+        says_of_note("+name", "fixed", "Named it."),
+        finds_nothing(),
+    ];
+    let notes = vec![note_on_files(1, "Rename it.")];
+    let (stage, id) = with_notes_in(Step::Build, turns, notes).await;
+    stage.until_step(id, Step::Push).await;
+    let told = jobs(&stage);
+    let last = told.last().expect("a job");
+    assert_eq!(last.data["line_comments"][0]["text"], "Rename it.");
+    assert!(matches!(
+        &seen(&stage, id).await[0].1,
+        NoteEnd::Changed { .. }
+    ));
+}
+
+/// The agent that has just built hears them, before anything is on GitHub.
+#[tokio::test(start_paused = true)]
+async fn notes_on_the_files_are_built_before_the_first_push() {
+    let answers = json!([
+        { "number": 1, "how": "fixed", "reason": "Named it." },
+        { "number": 2, "how": "rejected", "reason": WHY_NOT },
+    ]);
+    let builds = Turn {
+        adds: "+name",
+        ..Turn::answers(json!({ "cannot": null, "answers": answers }))
+    };
+    let notes = vec![note_on_files(1, "Rename it."), note_on_files(2, "Why?")];
+    let (stage, id) = with_notes_on_files(vec![builds, finds_nothing()], notes).await;
+    stage.until_held(id).await;
+
+    let told = jobs(&stage);
+    assert_eq!(told[1].data.get("line_comments"), None);
+    assert!(!told[1].instructions.contains("line_comments"));
+    let job = &told[2];
+    assert_eq!(job.conversation.id, told[1].conversation.id);
+    assert_eq!(job.data["line_comments"][0]["text"], "Rename it.");
+    assert_eq!(job.data["line_comments"][0].get("commit"), None);
+    assert!(job.instructions.contains("Each of the `line_comments`"));
+    let shape = job.shape.as_ref().expect("a form");
+    assert!(shape["properties"]["answers"].is_object());
+    assert!(!job.instructions.contains("Rename it"));
+
+    // Nobody but the user reads them.
+    let ends = seen(&stage, id).await;
+    assert!(
+        matches!(&ends[0].1, NoteEnd::Changed { words: Some(words), .. } if words == "Named it.")
+    );
+    assert_eq!(ends[1].1, NoteEnd::Refused(Some(WHY_NOT.into())));
+    assert_eq!(asks(&stage.work(id)).len(), 1);
+}
+
+/// Whenever it comes, the first push has it.
+#[tokio::test(start_paused = true)]
+async fn a_note_goes_into_the_first_push_whatever_step_was_paused() {
+    for step in [Step::Build, Step::Test, Step::Commit, Step::Inspect] {
+        let turns = vec![says_of_note("+name", "fixed", "Named it."), finds_nothing()];
+        let notes = vec![note_on_files(1, "Rename it.")];
+        let turns = match step {
+            // Its first build comes again, or has ended already.
+            Step::Build => [vec![Turn::builds("+form")], turns].concat(),
+            _ => turns,
+        };
+        let (stage, id) = with_notes_in(step, turns, notes).await;
+        let is_out = |stage: &Stage| {
+            let deeds = stage.world.truth().deeds.clone();
+            deeds.iter().any(|deed| deed.starts_with("push"))
+        };
+        assert!(!is_out(&stage), "{step:?}");
+        stage.until_phase(id, Phase::Doing(Step::Open)).await;
+        assert!(is_out(&stage), "{step:?}");
+        let ends = seen(&stage, id).await;
+        assert!(
+            matches!(&ends[0].1, NoteEnd::Changed { .. }),
+            "{step:?}: {ends:?}"
+        );
+    }
+}
+
+/// Such as a token that the user has copied from the files into their note.
+#[tokio::test(start_paused = true)]
+async fn a_build_hears_no_login_from_a_note() {
+    let (stage, id) = office([Turn::builds("+name"), finds_nothing()]).await;
+    let team = stage.team.as_ref().expect("a team");
+    team.hidden.add(vec![Secret::new(TOKEN)]);
+    stage.until_step(id, Step::Test).await;
+    stage.wish(id, Wish::Pause).await;
+    stage.until(id, "quiet", |state| !state.is_busy).await;
+    let mut note = note_on_files(1, &format!("Not {TOKEN} here."));
+    note.note.code = format!("pay({TOKEN});");
+    let sent = stage.works.send_notes(id, String::new(), vec![note]).await;
+    assert_eq!(sent, Ok(()));
+    stage.until_step(id, Step::Build).await;
+    stage.until(id, "told", |_| jobs(&stage).len() > 2).await;
+    let told = jobs(&stage).pop().expect("a job");
+    let note = &told.data["line_comments"][0];
+    assert_eq!(note["text"], "Not *** here.");
+    assert!(!format!("{:?}{}", told.data, told.instructions).contains(TOKEN));
+}
+
+/// Without a word about a note, nobody knows whether it was done.
+#[tokio::test(start_paused = true)]
+async fn an_answer_that_leaves_the_notes_out_counts_for_nothing() {
+    let turns = vec![
+        Turn::builds("+name"),
+        says_of_note("+more", "fixed", "Named it."),
+        finds_nothing(),
+    ];
+    let notes = vec![note_on_files(1, "Rename it.")];
+    let (stage, id) = with_notes_on_files(turns, notes).await;
+    stage.until_phase(id, Phase::Clean).await;
+    let ends = seen(&stage, id).await;
+    assert!(
+        matches!(&ends[0].1, NoteEnd::Changed { words: Some(words), .. } if words == "Named it.")
+    );
+    assert_eq!(jobs(&stage).len(), 5);
+}
+
+/// Only an agent that came to a good end has done something with them.
+#[tokio::test(start_paused = true)]
+async fn notes_on_the_files_outlive_a_build_that_fails() {
+    let fails = Turn::ends(StepEnd::Failed {
+        why: "The agent has crashed".into(),
+        again: false,
+    });
+    let turns = vec![
+        fails,
+        says_of_note("+name", "fixed", "Named it."),
+        finds_nothing(),
+    ];
+    let notes = vec![note_on_files(1, "Rename it.")];
+    let (stage, id) = with_notes_on_files(turns, notes).await;
+    let hold = stage.until_held(id).await;
+    assert!(matches!(hold, Hold::Needs(Need::StepFailed { .. })));
+    assert_eq!(
+        seen(&stage, id).await,
+        [("Rename it.".into(), NoteEnd::Open)]
+    );
+
+    stage.wish(id, Wish::Go).await;
+    stage.until_phase(id, Phase::Clean).await;
+    let told = jobs(&stage);
+    for job in &told[2..4] {
+        assert_eq!(job.data["line_comments"][0]["text"], "Rename it.");
+    }
+    assert!(matches!(
+        &seen(&stage, id).await[0].1,
+        NoteEnd::Changed { .. }
+    ));
+}
+
 /// The agent says that it did something, but the files are the same.
 #[tokio::test(start_paused = true)]
 async fn a_note_without_a_change_is_never_called_done() {
@@ -209,6 +389,8 @@ async fn notes_reach_the_agent_as_data_beside_the_text() {
         "may_not_fit": true,
     }]);
     assert_eq!(fix.data["line_comments"], expected);
+    let explains = fix.instructions.matches("- `line_comments`: ");
+    assert_eq!(explains.count(), 1, "{}", fix.instructions);
     assert_eq!(fix.data["orders"], json!(["Also for Visa"]));
     assert!(!fix.instructions.contains("Rename it"));
     // It was carried out and pushed, and nobody gets it again.

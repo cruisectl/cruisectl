@@ -97,11 +97,12 @@ fn assert_whole(stage: &Stage, id: WorkId) {
     assert_eq!(ids(began), ids(ended));
 }
 
+/// A run is so large that Clippy would object to whoever waits for this.
 async fn assert_same_after_each_crash(plan: Plan) -> Rest {
-    let (expected, points) = run(plan.clone(), &[]).await;
+    let (expected, points) = Box::pin(run(plan.clone(), &[])).await;
     assert!(points > 60, "only {points} points");
     for point in 1..=points {
-        let (rest, _) = run(plan.clone(), &[point]).await;
+        let (rest, _) = Box::pin(run(plan.clone(), &[point])).await;
         assert_eq!(rest, expected, "after a crash at point {point}");
     }
     expected

@@ -29,6 +29,9 @@ pub struct AgentNow {
     /// Only what this step has used up. `None` if the program doesn't tell it before the end.
     pub turns: Option<u64>,
     pub tokens: Option<u64>,
+    /// How many of these came from a cache.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cached: Option<u64>,
     pub micro_dollars: Option<u64>,
 }
 

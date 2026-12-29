@@ -138,8 +138,14 @@ fn shown(edit: &StoryEdit) -> Agreed {
 fn question(edit: &StoryEdit, notes: &[String]) -> String {
     let key = &edit.story.key;
     let who = edit.ai.as_deref().unwrap_or("An AI");
-    let first = format!("{who} has rewritten {key}. This would change in Jira:");
+    let service = key.service();
+    let what = service.says("This would change in Jira:");
+    let first = format!("{who} has rewritten {key}. {what}");
     let notes = notes.iter().map(|note| format!("{note}\n"));
     let notes: String = notes.collect();
-    format!("{notes}{first}\n\n{}\n\n{SAVE_IT}", changes(edit))
+    format!(
+        "{notes}{first}\n\n{}\n\n{}",
+        changes(edit),
+        service.says(SAVE_IT)
+    )
 }

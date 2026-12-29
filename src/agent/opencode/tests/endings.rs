@@ -13,6 +13,7 @@ fn a_clean_result_is_done() {
         seconds: 95,
         turns: Some(3),
         tokens: Some(2000),
+        cached: Some(400),
         micro_dollars: Some(25_000),
         is_price_complete: true,
     };

@@ -16,6 +16,7 @@ use crate::domain::review::{FindingState, Said};
 use crate::domain::samples::{key_edge, token};
 use crate::domain::trial::{TrialAnswer, TrialOutcome};
 use crate::domain::work::{FindingId, OutOfMemory, Unsettled};
+use crate::domain::{Linked, StoryKey};
 use crate::store::TrialSecrets;
 
 /// The agent has tried the only criterion, and says this.
@@ -149,6 +150,33 @@ async fn the_agent_gets_no_words_of_the_writer() {
     let mut names: Vec<&String> = job.data.as_object().expect("data").keys().collect();
     names.sort();
     assert_eq!(names, ["app", "commit", "criteria", "story"]);
+}
+
+/// The settings can take the title back until the agent begins, so its project is named.
+#[tokio::test(start_paused = true)]
+async fn the_agent_hears_of_a_linked_story_like_any_other() {
+    let first = [Turn::plans(), Turn::builds("+form")];
+    let turns = [finds_nothing(), all_works()];
+    let team = Team::new(first.into_iter().chain(turns));
+    *team.has_app.lock().expect("settings") = Ok(true);
+    team.change_story(|story| {
+        story.links = vec![Linked {
+            relation: "blocks".into(),
+            key: StoryKey("OPS-7".into()),
+            title: "Rotate the keys".into(),
+            status: "Done".into(),
+        }];
+    });
+    let stage = Stage::with_team(with_app(AppPlan::Starts), settings(), Some(team));
+    stage.start().await;
+    let id = stage.works.add(new_work(1)).await.expect("add");
+    stage.until_phase(id, Phase::Clean).await;
+
+    let [job] = &trials(&stage)[..] else {
+        panic!("one trial");
+    };
+    assert!(job.data["story"].to_string().contains("Rotate the keys"));
+    assert_eq!(job.beside, ["OPS"]);
 }
 
 /// The step after it says who is right, and the writer hears what the app has shown.

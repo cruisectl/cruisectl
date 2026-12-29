@@ -20,8 +20,9 @@ impl Writing {
     pub(super) fn while_loading(&self) -> (String, String) {
         match &self.edits {
             Some(key) => {
+                let from = key.service().says("from Jira...");
                 let key = clean(&key.0);
-                (format!("Edit {key}"), format!("Reading {key} from Jira..."))
+                (format!("Edit {key}"), format!("Reading {key} {from}"))
             }
             None => {
                 let service = StoryService::of(self.account.as_ref());
@@ -68,19 +69,33 @@ impl App {
         Some(clean(&key.0))
     }
 
+    /// Where the stories are, to go on with a sentence.
+    fn there(&self) -> String {
+        self.says("in Jira")
+    }
+
     /// What to say when the form closes and the text stays.
     pub(super) fn kept_text(&mut self) -> String {
         match self.edited_key() {
             Some(key) if self.is_unclear() => {
-                format!("Kept. It's unclear whether {key} was changed in Jira.")
+                format!(
+                    "Kept. It's unclear whether {key} was changed {}.",
+                    self.there()
+                )
             }
             Some(key) if self.can_older_arrive() => {
                 format!("Kept. An older change of {key} can still arrive, or has by now.")
             }
             Some(key) if self.has_replaced() => {
-                format!("Kept. Edit {key} again to see what was replaced in Jira.")
+                format!(
+                    "Kept. Edit {key} again to see what was replaced {}.",
+                    self.there()
+                )
             }
-            Some(key) => format!("Kept, but {key} isn't changed in Jira yet. Edit it to go on."),
+            Some(key) => format!(
+                "Kept, but {key} isn't changed {} yet. Edit it to go on.",
+                self.there()
+            ),
             None => self.kept_draft().into(),
         }
     }
@@ -120,9 +135,15 @@ impl App {
     pub(super) fn drop_question(&mut self) -> String {
         match self.edited_key() {
             Some(key) if self.can_older_arrive() => {
-                format!("Throw your change away? An older one of {key} can still arrive in Jira.")
+                format!(
+                    "Throw your change away? An older one of {key} can still arrive {}.",
+                    self.there()
+                )
             }
-            Some(key) => format!("Throw your change away? {key} stays as it is in Jira."),
+            Some(key) => format!(
+                "Throw your change away? {key} stays as it is {}.",
+                self.there()
+            ),
             None => "Throw this story away?".into(),
         }
     }
@@ -147,8 +168,9 @@ impl App {
 
 /// The snapshot doesn't say whose change of the story it is. The words of the form
 /// can be in another one, which stays.
-pub(super) fn on_its_way(key: &str) -> String {
-    format!("A change of {key} is on its way to Jira. Edit it again to see what is left.")
+pub(super) fn on_its_way(service: StoryService, key: &str) -> String {
+    let service = service.name();
+    format!("A change of {key} is on its way to {service}. Edit it again to see what is left.")
 }
 
 /// Jira has it, the user took it back, or another window threw it away.

@@ -4,6 +4,7 @@ use std::cell::Cell;
 use std::collections::HashMap;
 
 use crossterm::event::{KeyCode, KeyEvent};
+use jiff::Timestamp;
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::text::{Line, Span};
@@ -12,7 +13,9 @@ use uuid::Uuid;
 use super::FormStep;
 use super::fields::one_row;
 use crate::domain::work::Noted;
-use crate::domain::{Changes, GivenNote, LinesSince, PrId, ReviewDraft, Sha, Subject};
+use crate::domain::{
+    Changes, GivenNote, LinesSince, NotedBranch, NotesOf, PrId, ReviewDraft, Sha, Subject,
+};
 use crate::protocol::DraftRequest;
 use crate::ui::hits::Target;
 use crate::ui::screens::View;
@@ -28,11 +31,14 @@ const START: usize = 24;
 
 #[derive(Debug, Default)]
 pub struct NoteList {
-    /// `None` if the work has no pull request yet, and so no notes.
-    pr: Option<PrId>,
-    /// Its newest commit, as far as is known.
+    /// `None` if there can't be any yet, and until a work folder has told its branch.
+    of: Option<NotesOf>,
+    /// Its newest commit, or what the files of the work folder are now, as far as is known.
     head: Option<Sha>,
     state: State,
+    /// The same at the lines where they are now. A line can come back, so each look starts from
+    /// where the engine has them.
+    placed: Option<Box<ReviewDraft>>,
     /// The newest that is known of them, to find the lines again.
     changes: Option<Box<Changes>>,
     /// What the user has said about some of them. The others go along if they fit.
@@ -60,13 +66,21 @@ enum State {
 impl NoteList {
     pub fn new(pr: Option<&PrId>, head: Option<&Sha>) -> Self {
         Self {
-            pr: pr.cloned(),
+            of: pr.cloned().map(Into::into),
             head: head.cloned(),
             state: if pr.is_some() {
                 State::Asked
             } else {
                 State::Here(None)
             },
+            ..Self::default()
+        }
+    }
+
+    /// For an agent that works by itself and has no pull request yet. Its branch is known.
+    pub fn in_folder(branch: NotedBranch) -> Self {
+        Self {
+            of: Some(NotesOf::Folder(branch)),
             ..Self::default()
         }
     }
@@ -79,9 +93,31 @@ impl NoteList {
         }
     }
 
+    /// The same for a work folder. [`Self::is_new_folder`] says when to ask for them.
+    pub fn for_terminal_in_folder(session: Uuid) -> Self {
+        Self {
+            terminal: Some(session),
+            ..Self::default()
+        }
+    }
+
+    /// Whether the notes have to be read because the folder is at this branch now.
+    pub fn is_new_folder(&mut self, branch: NotedBranch) -> bool {
+        let of = Some(NotesOf::Folder(branch));
+        if self.of == of {
+            return false;
+        }
+        self.of = of;
+        self.state = State::Asked;
+        true
+    }
+
+    pub fn of(&self) -> Option<&NotesOf> {
+        self.of.as_ref()
+    }
+
     pub fn request(&self) -> Option<DraftRequest> {
-        let pr = self.pr.clone()?;
-        Some(DraftRequest::Read(pr.into()))
+        self.of.clone().map(DraftRequest::Read)
     }
 
     /// Asks for them once more. Returns nothing if there can't be any.
@@ -105,10 +141,10 @@ impl NoteList {
         self.find_places();
         self.cursor = self.cursor.min(self.all().len().saturating_sub(1));
         let must_look = !self.is_placed() || self.has_older_given();
-        let pr = self.draft().and_then(ReviewDraft::pr);
-        match pr.filter(|_| must_look) {
-            Some(pr) => FormStep::Look(Subject::Changes(pr.clone())),
-            None => FormStep::Stay,
+        match &self.of {
+            Some(NotesOf::Pr(pr)) if must_look => FormStep::Look(Subject::Changes(pr.clone())),
+            // The form looks at a work folder all the time.
+            _ => FormStep::Stay,
         }
     }
 
@@ -119,14 +155,17 @@ impl NoteList {
     }
 
     fn find_places(&mut self) {
-        if let (State::Here(Some(draft)), Some(changes)) = (&mut self.state, &self.changes) {
-            **draft = (**draft).clone().moved_to(changes);
-        }
+        self.placed = match (&self.state, &self.changes) {
+            (State::Here(Some(draft)), Some(changes)) => {
+                Some(Box::new((**draft).clone().moved_to(changes)))
+            }
+            _ => None,
+        };
     }
 
     fn draft(&self) -> Option<&ReviewDraft> {
         match &self.state {
-            State::Here(draft) => draft.as_deref(),
+            State::Here(draft) => self.placed.as_deref().or(draft.as_deref()),
             State::Asked | State::Unread => None,
         }
     }
@@ -238,11 +277,19 @@ impl NoteList {
         entry.map(|entry| entry.one.note.id)
     }
 
+    /// When an agent got those that it has.
+    pub fn given_at(&self) -> HashMap<Uuid, Timestamp> {
+        let given = self.draft().map_or(&[][..], |draft| &draft.given);
+        given.iter().map(|one| (one.note.id, one.at)).collect()
+    }
+
     pub fn on_key(&mut self, key: KeyEvent) {
         let all = self.all();
         match key.code {
-            KeyCode::Up => self.cursor = self.cursor.saturating_sub(1),
-            KeyCode::Down => self.cursor = (self.cursor + 1).min(all.len().saturating_sub(1)),
+            KeyCode::Up | KeyCode::Char('k') => self.cursor = self.cursor.saturating_sub(1),
+            KeyCode::Down | KeyCode::Char('j') => {
+                self.cursor = (self.cursor + 1).min(all.len().saturating_sub(1));
+            }
             KeyCode::Char(' ') | KeyCode::Enter => {
                 if let Some(one) = all.get(self.cursor) {
                     self.toggle(one);

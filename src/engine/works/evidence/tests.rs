@@ -497,6 +497,27 @@ async fn a_picture_is_known_again() {
     assert!(known.have(&other));
 }
 
+#[tokio::test]
+async fn the_pictures_of_all_works_are_known_too() {
+    let trial = Trial::new();
+    let known = || trial.pictures.of_all().expect("a look");
+    assert!(!known().have(&png()));
+    trial.write("total.png", &png());
+    trial.keep(&["total.png"]).await;
+    let other = trial.pictures.folder_of(WorkId(STEP));
+    fs::create_dir(&other).expect("a folder");
+    fs::write(other.join("1.png"), "of another work").expect("write");
+    assert!(known().have(&png()));
+    assert!(known().have(b"of another work"));
+    assert!(!known().have(b"of nobody at all"));
+
+    // Whoever can't look into one of them must not say that nothing is in there.
+    let stray = trial.pictures.folder_of(WorkId(Uuid::nil()));
+    fs::write(&stray, "").expect("write");
+    let place = trial.pictures.of_all().err().map(|(place, _)| place);
+    assert_eq!(place, Some(stray));
+}
+
 /// What the engine tells is opened by a program of the user, outside of the sandbox.
 #[tokio::test]
 async fn a_picture_opens_only_from_our_folder() {

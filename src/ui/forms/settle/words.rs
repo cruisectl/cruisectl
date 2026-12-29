@@ -94,11 +94,11 @@ fn within(name: &str) -> String {
     name.replacen("The", "the", 1)
 }
 
-pub(super) fn ours(text: impl Into<String>) -> Text {
+pub fn ours(text: impl Into<String>) -> Text {
     Text::Ours(text.into())
 }
 
-pub(super) fn quoted(text: &str) -> Vec<Text> {
+pub fn quoted(text: &str) -> Vec<Text> {
     let lines = text.lines().skip_while(|line| line.trim().is_empty());
     lines.map(|line| Text::Quoted(clean(line))).collect()
 }

@@ -39,7 +39,7 @@ use crate::domain::work::{
     Conversation, Event, LimitKind, Step, StepEnd, StepRecord, WorkPlace, Yield,
 };
 use crate::domain::{Sha, with_provider};
-use crate::engine::create::on_disk;
+use crate::engine::create::{on_disk, projects_beside};
 use crate::files;
 use crate::pty::is_of_system;
 use crate::secrets::Hidden;
@@ -214,6 +214,7 @@ impl Words {
                 data,
                 shape: Some(shape()),
                 limits,
+                beside: projects_beside(&saved.work.story, &story),
             },
             // The writer still has to hear if the story has changed.
             story: also_called(saved, &story.title),

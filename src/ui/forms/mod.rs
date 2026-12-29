@@ -5,12 +5,14 @@
 
 pub mod answer;
 pub mod deploy;
-mod fields;
+pub(in crate::ui) mod fields;
 pub mod link;
 pub mod merge;
 mod noted;
 pub mod open;
 pub mod posting;
+pub mod push;
+mod reader;
 pub mod review;
 pub mod settle;
 pub mod start;
@@ -32,8 +34,8 @@ use super::screens::top_page::TopPage;
 use super::screens::{View, failure, half_merge, proof};
 use crate::domain::work::{WorkRequest, WorkView};
 use crate::domain::{
-    Check, CheckState, Content, Deed, Errand, ItemRef, LineRemark, PrId, ReviewDraft, ReviewTrip,
-    Run, RunIndex, RunState, Sha, Snapshot, StoryKey, Subject, newest,
+    AgentRequest, Check, CheckState, Content, Deed, Errand, ItemRef, LineRemark, PrId, ReviewDraft,
+    ReviewTrip, Run, RunIndex, RunState, Sha, Snapshot, StoryKey, Subject, ToPush, newest,
 };
 use crate::protocol::DraftRequest;
 
@@ -66,6 +68,8 @@ pub enum FormStep {
     Draft(DraftRequest),
     /// Tell this to a work of an agent. The form closes once the engine has it.
     Tell(Box<WorkRequest>),
+    /// Ask this about an agent in a terminal. The form waits for the answer.
+    AskAgent(Box<AgentRequest>),
     /// Show the user these notes as one message for a terminal, and ask before it goes there.
     Give(Box<tell_session::Giving>),
     /// All that was written is among those notes now, so it closes without a question.
@@ -95,12 +99,19 @@ pub trait Form: Debug {
     /// `area` is at least 78 columns wide. Add everything that can be clicked to
     /// `view.hits`: a [`Target::Key`](super::hits::Target::Key) is the same as the
     /// key, and the wheel sends `Up` and `Down` over a
-    /// [`Pane::Dialog`](super::hits::Pane::Dialog). `view.looks` has only what this
+    /// [`Pane::Dialog`](super::hits::Pane::Dialog), unless there are
+    /// [`fields`](Self::fields). `view.looks` has only what this
     /// form asked for. The app says below the form that it is on its way, or why it
     /// couldn't be read, with a key to try again.
     fn draw(&self, frame: &mut Frame, area: Rect, view: &View);
 
     fn on_key(&mut self, key: KeyEvent) -> FormStep;
+
+    /// The fields, if the keys go to them now. The wheel only scrolls in them, and never moves
+    /// the keys.
+    fn fields(&mut self) -> Option<&mut fields::Fields> {
+        None
+    }
 
     /// A click on a [`Target::Choice`](super::hits::Target::Choice).
     fn on_choice(&mut self, _id: &str, _is_double: bool) -> FormStep {
@@ -118,6 +129,11 @@ pub trait Form: Debug {
 
     /// What was read for [`FormStep::Look`].
     fn on_look(&mut self, _content: &Content) {}
+
+    /// What to ask about notes now that it has that. See [`FormStep::Draft`].
+    fn draft_after_look(&mut self) -> Option<DraftRequest> {
+        None
+    }
 
     /// What to read as soon as it opens. See [`FormStep::Look`].
     fn first_look(&self) -> Option<Subject> {
@@ -184,6 +200,9 @@ pub trait Form: Debug {
     fn on_works(&mut self, _works: &[WorkView]) -> bool {
         false
     }
+
+    /// What a push would send by now, which the user has to see before their next key.
+    fn on_to_push(&mut self, _facts: &ToPush) {}
 
     /// Who has what it has sent.
     fn waits_for(&self) -> &'static str {

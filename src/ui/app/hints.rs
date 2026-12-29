@@ -317,11 +317,11 @@ impl App {
         }
         let optional = match self.engine {
             Engine::Stopped | Engine::BrokeOff | Engine::OtherVersion => {
-                let key = self.restart_key();
+                let key = self.restart_key().unwrap_or_default();
                 vec![Hint::new(key, "Restart the engine", Target::Restart)]
             }
             Engine::Late => {
-                let key = self.restart_key();
+                let key = self.restart_key().unwrap_or_default();
                 vec![Hint::new(key, "Try again", Target::Restart)]
             }
             Engine::Connected if self.panes.open().is_some() => {
@@ -471,6 +471,7 @@ impl App {
                 Cmd::StartAgent if self.can_give_comment() => Some("Give to agent"),
                 Cmd::Answer if self.is_at_session() => Some("Give notes"),
                 Cmd::Rerun if self.has_list_of_sessions() => Some("Go on"),
+                Cmd::SendToTeam if self.has_list_of_sessions() => Some("Push"),
                 Cmd::Approve if self.doubt().is_some() => Some("Settled"),
                 Cmd::OnlyNew => self.name_of_new(),
                 Cmd::Back => self.name_of_back(),

@@ -4137,6 +4137,49 @@
           },
           "ask": 1,
           "request": {
+            "LookAtPush": "00000000-0000-0000-0000-000000000000"
+          },
+          "size": {
+            "columns": 80,
+            "rows": 24
+          }
+        }
+      },
+      {
+        "Agent": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "ask": 1,
+          "request": {
+            "Push": {
+              "commit": "a1b2c3",
+              "is_again": true,
+              "reason": "The test was wrong.",
+              "session": "00000000-0000-0000-0000-000000000000",
+              "weakened": [
+                "w1",
+                "w2"
+              ]
+            }
+          },
+          "size": {
+            "columns": 80,
+            "rows": 24
+          }
+        }
+      },
+      {
+        "Agent": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "ask": 1,
+          "request": {
             "Allow": {
               "agent": "opencode",
               "model": "ollama/qwen3:8b",
@@ -9512,6 +9555,7 @@
                 "act": {
                   "Does": "Read"
                 },
+                "cached": 1000,
                 "micro_dollars": 25000,
                 "tokens": 1200,
                 "turns": 3
@@ -9523,6 +9567,7 @@
             },
             "since": "1970-01-01T00:00:01Z",
             "spent": {
+              "cached": 2,
               "is_price_complete": false,
               "micro_dollars": 4,
               "seconds": 9,
@@ -12109,6 +12154,7 @@
               "act": {
                 "Does": "Read"
               },
+              "cached": 1000,
               "micro_dollars": 25000,
               "tokens": 1200,
               "turns": 3
@@ -12126,6 +12172,7 @@
               "act": {
                 "Did": "Read"
               },
+              "cached": 1000,
               "micro_dollars": 25000,
               "tokens": 1200,
               "turns": 3
@@ -12143,6 +12190,7 @@
               "act": {
                 "Does": "Search"
               },
+              "cached": 1000,
               "micro_dollars": 25000,
               "tokens": 1200,
               "turns": 3
@@ -12160,6 +12208,7 @@
               "act": {
                 "Did": "Search"
               },
+              "cached": 1000,
               "micro_dollars": 25000,
               "tokens": 1200,
               "turns": 3
@@ -12177,6 +12226,7 @@
               "act": {
                 "Does": "Change"
               },
+              "cached": 1000,
               "micro_dollars": 25000,
               "tokens": 1200,
               "turns": 3
@@ -12194,6 +12244,7 @@
               "act": {
                 "Did": "Change"
               },
+              "cached": 1000,
               "micro_dollars": 25000,
               "tokens": 1200,
               "turns": 3
@@ -12211,6 +12262,7 @@
               "act": {
                 "Does": "Run"
               },
+              "cached": 1000,
               "micro_dollars": 25000,
               "tokens": 1200,
               "turns": 3
@@ -12228,6 +12280,7 @@
               "act": {
                 "Did": "Run"
               },
+              "cached": 1000,
               "micro_dollars": 25000,
               "tokens": 1200,
               "turns": 3
@@ -12245,6 +12298,7 @@
               "act": {
                 "Does": "Other"
               },
+              "cached": 1000,
               "micro_dollars": 25000,
               "tokens": 1200,
               "turns": 3
@@ -12262,6 +12316,7 @@
               "act": {
                 "Did": "Other"
               },
+              "cached": 1000,
               "micro_dollars": 25000,
               "tokens": 1200,
               "turns": 3
@@ -12277,6 +12332,7 @@
           {
             "agent": {
               "act": "Thinks",
+              "cached": 1000,
               "micro_dollars": 25000,
               "tokens": 1200,
               "turns": 3
@@ -12292,6 +12348,7 @@
           {
             "agent": {
               "act": "ThinksOrDoes",
+              "cached": 1000,
               "micro_dollars": 25000,
               "tokens": 1200,
               "turns": 3
@@ -12307,6 +12364,7 @@
           {
             "agent": {
               "act": "Waits",
+              "cached": 1000,
               "micro_dollars": 25000,
               "tokens": 1200,
               "turns": 3
@@ -14977,6 +15035,7 @@
                     "example.com"
                   ],
                   "command": "just test",
+                  "failed_at": 0,
                   "how": "Passed",
                   "is_memory_open": true,
                   "is_setup": true,
@@ -15003,6 +15062,7 @@
                       "at": "1970-01-01T00:00:02Z",
                       "how": "Done",
                       "spent": {
+                        "cached": 2,
                         "is_price_complete": false,
                         "micro_dollars": 4,
                         "seconds": 9,
@@ -15022,6 +15082,7 @@
                         "Found": "the tests failed"
                       },
                       "spent": {
+                        "cached": 2,
                         "is_price_complete": false,
                         "micro_dollars": 4,
                         "seconds": 9,
@@ -15041,6 +15102,7 @@
                         "Failed": "The disk is full"
                       },
                       "spent": {
+                        "cached": 2,
                         "is_price_complete": false,
                         "micro_dollars": 4,
                         "seconds": 9,
@@ -15058,6 +15120,7 @@
                       "at": "1970-01-01T00:00:02Z",
                       "how": "Unknown",
                       "spent": {
+                        "cached": 2,
                         "is_price_complete": false,
                         "micro_dollars": 4,
                         "seconds": 9,
@@ -15077,6 +15140,7 @@
                     "example.com"
                   ],
                   "command": "just test",
+                  "failed_at": 0,
                   "how": {
                     "Code": 1
                   },
@@ -15211,6 +15275,7 @@
                     "example.com"
                   ],
                   "command": "just test",
+                  "failed_at": 0,
                   "how": "NotRun",
                   "is_memory_open": true,
                   "is_setup": true,
@@ -15254,6 +15319,7 @@
                     "example.com"
                   ],
                   "command": "just test",
+                  "failed_at": 0,
                   "how": "Passed",
                   "is_memory_open": true,
                   "is_setup": true,
@@ -15297,6 +15363,7 @@
                     "example.com"
                   ],
                   "command": "just test",
+                  "failed_at": 0,
                   "how": "Signal",
                   "is_memory_open": true,
                   "is_setup": true,
@@ -15340,6 +15407,7 @@
                     "example.com"
                   ],
                   "command": "just test",
+                  "failed_at": 0,
                   "how": "TimeUp",
                   "is_memory_open": true,
                   "is_setup": true,
@@ -15383,6 +15451,7 @@
                     "example.com"
                   ],
                   "command": "just test",
+                  "failed_at": 0,
                   "how": {
                     "OutOfMemory": {
                       "Own": {
@@ -15433,6 +15502,7 @@
                     "example.com"
                   ],
                   "command": "just test",
+                  "failed_at": 0,
                   "how": {
                     "OutOfMemory": "Shared"
                   },
@@ -19591,6 +19661,7 @@
                           "example.com"
                         ],
                         "command": "npm ci",
+                        "failed_at": 0,
                         "how": "Passed",
                         "is_memory_open": false,
                         "is_setup": true,
@@ -19605,6 +19676,7 @@
                           "example.com"
                         ],
                         "command": "npm test",
+                        "failed_at": 0,
                         "how": {
                           "Code": 1
                         },
@@ -22891,6 +22963,143 @@
       {
         "Agent": {
           "answer": {
+            "ToPush": {
+              "branch": "feat/PAY-1-pay-by-card",
+              "commit": "a1b2c3",
+              "commits": 21,
+              "files": 2,
+              "folder": "/works/pay",
+              "is_again": true,
+              "repo": "shop/pay",
+              "titles": [
+                "feat: pay by card"
+              ],
+              "weakened": [
+                {
+                  "Check": {
+                    "id": "w1",
+                    "is_old_line": false,
+                    "kind": "TestGone",
+                    "line": 3,
+                    "now": "fn pays()",
+                    "path": "tests/pay.rs",
+                    "was": "fn it_pays()",
+                    "words": "The test \"it_pays\" is gone."
+                  }
+                },
+                {
+                  "Controls": {
+                    "files": [
+                      {
+                        "hidden_new": 2,
+                        "hidden_old": 1,
+                        "lines": [
+                          {
+                            "below": [
+                              {
+                                "skipped": 0,
+                                "text": "run: just test"
+                              }
+                            ],
+                            "is_new": true,
+                            "number": 7,
+                            "parts": [
+                              {
+                                "skipped": 2,
+                                "text": "run: just test"
+                              }
+                            ]
+                          }
+                        ],
+                        "old_path": ".github/workflows/test.yml",
+                        "path": ".github/workflows/ci.yml",
+                        "words": [
+                          "This file is new."
+                        ]
+                      },
+                      {
+                        "hidden_new": 2,
+                        "hidden_old": 1,
+                        "lines": [
+                          {
+                            "below": [
+                              {
+                                "skipped": 0,
+                                "text": "run: just test"
+                              }
+                            ],
+                            "is_new": true,
+                            "number": 7,
+                            "parts": [
+                              {
+                                "skipped": 2,
+                                "text": "run: just test"
+                              }
+                            ]
+                          }
+                        ],
+                        "named_by": {
+                          "File": ".github/style.py"
+                        },
+                        "old_path": ".github/workflows/test.yml",
+                        "path": ".github/workflows/ci.yml",
+                        "words": [
+                          "This file is new."
+                        ]
+                      },
+                      {
+                        "hidden_new": 2,
+                        "hidden_old": 1,
+                        "lines": [
+                          {
+                            "below": [
+                              {
+                                "skipped": 0,
+                                "text": "run: just test"
+                              }
+                            ],
+                            "is_new": true,
+                            "number": 7,
+                            "parts": [
+                              {
+                                "skipped": 2,
+                                "text": "run: just test"
+                              }
+                            ]
+                          }
+                        ],
+                        "named_by": "TestCommand",
+                        "old_path": ".github/workflows/test.yml",
+                        "path": ".github/workflows/ci.yml",
+                        "words": [
+                          "This file is new."
+                        ]
+                      }
+                    ],
+                    "id": "w2",
+                    "more": 1
+                  }
+                }
+              ]
+            }
+          },
+          "ask": 1
+        }
+      },
+      {
+        "Agent": {
+          "answer": {
+            "Pushed": {
+              "branch": "feat/PAY-1-pay-by-card",
+              "commits": 21
+            }
+          },
+          "ask": 1
+        }
+      },
+      {
+        "Agent": {
+          "answer": {
             "NeedsLogin": {
               "command": "claude auth login",
               "notes": [
@@ -22927,6 +23136,7 @@
                   "example.com"
                 ],
                 "command": "npm ci",
+                "failed_at": 0,
                 "how": {
                   "Code": 1
                 },
