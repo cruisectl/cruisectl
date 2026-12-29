@@ -21,7 +21,11 @@ const TOO_LONG: &str = "That would be too long.";
 const NOTHING_CUT: &str = "Nothing is deleted or copied yet.";
 const NOTHING_TO_UNDO: &str = "There is nothing to undo.";
 const NOTHING_TO_REDO: &str = "There is nothing to redo.";
+const NO_REPLACING: &str = "R does nothing here. Press Esc to go on.";
 const NO_SELECTING: &str = "There is no selecting here. d, c and y take a move, such as dw.";
+
+/// In Vim, all letters behind it replace others, until `Esc`.
+const REPLACING: &str = "R";
 
 /// They do nothing here, but in Vim a move follows them. Its keys must not do anything by
 /// themselves either.
@@ -322,6 +326,9 @@ impl Area {
             }
             _ => {}
         }
+        if self.vim.keys == REPLACING {
+            return VimWish::Say(NO_REPLACING);
+        }
         if let Some(rows) = self.rows_of_page(event) {
             self.vim.keys.clear();
             self.go_rows(rows, column);
@@ -414,10 +421,15 @@ impl Area {
         match key {
             "j" | "gj" => self.go_rows(rows, column),
             "k" | "gk" => self.go_rows(-rows, column),
-            "i" => self.begin_typing(),
+            "i" | "gi" => self.begin_typing(),
             "a" => self.type_at(moves::right(&self.text, self.cursor)),
             "I" => self.type_at(moves::first_letter(&self.text, line.start)),
+            "gI" => self.type_at(line.start),
             "A" => self.type_at(line.end),
+            REPLACING => {
+                self.vim.keys = REPLACING.into();
+                return VimWish::Say(NO_REPLACING);
+            }
             "o" => self.open_line(line.end, line.end + 1),
             "O" => self.open_line(line.start, line.start),
             "x" => return self.on_part(Deed::Delete, times, "l"),

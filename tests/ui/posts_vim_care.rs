@@ -5,6 +5,7 @@ use cruisectl::domain::*;
 use cruisectl::ui::app::Effect;
 use cruisectl::ui::editor::Edited;
 
+use super::detail_support;
 use super::posts_support::*;
 use super::posts_vim::*;
 use super::support::*;
@@ -199,6 +200,26 @@ fn keys_that_dont_work_here_take_their_letter_along() {
     let says = "There is no selecting here. d, c and y take a move, such as dw.";
     assert!(ui.shows(says), "{}", ui.text());
     assert!(ui.shows("NAVIGATION v"), "{}", ui.text());
+}
+
+/// In Vim it replaces letter after letter, until `Esc`.
+#[test]
+fn all_letters_behind_a_big_r_do_nothing() {
+    let mut ui = with_text("One two\nthree");
+    press(&mut ui, "\u{1b}gg0Rhello:wq\nZZ dd");
+    ui.ctrl('d');
+    ui.key(KeyCode::Down);
+    let says = "R does nothing here. Press Esc to go on.";
+    assert!(ui.shows(says), "{}", ui.text());
+    assert!(ui.shows("NAVIGATION R  "), "{}", ui.text());
+    press(&mut ui, "\u{1b}i|");
+    assert_eq!(text_of(&mut ui), "|One two\nthree");
+}
+
+#[test]
+fn gi_types_and_g_with_a_big_i_does_so_in_the_first_column() {
+    assert_eq!(place_after("  One two", "2wgix\u{1b}"), "  One |xtwo");
+    assert_eq!(place_after("  One two", "wgIx\u{1b}"), "|x  One two");
 }
 
 #[test]
@@ -438,6 +459,41 @@ fn w_tries_again_after_it_failed() {
     let (ask, _) = asked(&ui.key(ENTER));
     let why = "The disk is full.".to_string();
     answer(&mut ui, ask, PostAnswer::NotSent { id: ID, why });
+    press(&mut ui, ":w");
+    let (_, request) = asked(&ui.key(ENTER));
+    assert!(matches!(request, PostRequest::Keep(_)), "{request:?}");
+}
+
+/// Nothing can be saved or thrown away then.
+#[test]
+fn an_emptied_text_stays_open_without_the_engine() {
+    let mut ui = with_text("One");
+    press(&mut ui, "\u{1b}dd");
+    ui.app.on_disconnect();
+    ui.key(ESC);
+    assert!(is_open(&ui) && !ui.shows(EMPTIED), "{}", ui.text());
+    assert!(ui.shows("the last words aren't saved"), "{}", ui.text());
+}
+
+/// There is nothing to end while a comment is on its way.
+#[test]
+fn ctrl_c_says_how_to_quit_while_a_comment_is_sent() {
+    let mut ui = with_text("One");
+    ui.ctrl('s');
+    ui.ctrl('c');
+    assert!(ui.bottom().contains("to quit"), "{}", ui.bottom());
+}
+
+/// The disk was full, and the engine has the text only as long as it runs.
+#[test]
+fn w_saves_again_what_isnt_on_the_disk() {
+    let mut ui = form();
+    press(&mut ui, "It works offline.\u{1b}:w");
+    let (ask, _) = asked(&ui.key(ENTER));
+    kept(&mut ui, ask);
+    let mut data = unsent(PostStage::Writing);
+    data.posts[0].is_on_disk = false;
+    detail_support::show(&mut ui, data);
     press(&mut ui, ":w");
     let (_, request) = asked(&ui.key(ENTER));
     assert!(matches!(request, PostRequest::Keep(_)), "{request:?}");
