@@ -17,6 +17,7 @@ mod disk;
 mod edit;
 mod ending;
 mod failure;
+pub mod fixes;
 pub(crate) mod github_account;
 mod hosting;
 pub(crate) mod hub;

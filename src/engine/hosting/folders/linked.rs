@@ -30,6 +30,15 @@ pub(super) struct Linked {
     git: Mutex<Option<Git>>,
     /// By the name that the work has for its repo.
     repos: Mutex<HashMap<String, WorkFolders>>,
+    /// Where all work folders are instead, for something that has a place of its own.
+    apart: Option<Apart>,
+}
+
+#[derive(Clone)]
+struct Apart {
+    data: PathBuf,
+    /// See [`WorkFolders::apart`].
+    name: &'static str,
 }
 
 impl Linked {
@@ -39,6 +48,25 @@ impl Linked {
             settings: Reader::new(settings),
             git: Mutex::default(),
             repos: Mutex::default(),
+            apart: None,
+        }
+    }
+
+    /// The same repos, but all of their work folders are below `data`.
+    pub fn apart(&self, data: PathBuf, name: &'static str) -> Self {
+        Self {
+            data_dir: self.data_dir.clone(),
+            settings: self.settings.clone(),
+            git: Mutex::new(lock(&self.git).clone()),
+            repos: Mutex::new(lock(&self.repos).clone()),
+            apart: Some(Apart { data, name }),
+        }
+    }
+
+    fn placed(&self, folders: WorkFolders) -> WorkFolders {
+        match &self.apart {
+            Some(apart) => folders.apart(&apart.data, apart.name),
+            None => folders,
         }
     }
 
@@ -89,10 +117,11 @@ impl Linked {
             let known = folders.store().repo();
             known.path == path && Some(&known.address) == address.as_ref()
         });
-        match known {
-            Some(folders) => Ok(folders),
-            None => self.link(&git, repo, path).await,
-        }
+        let folders = match known {
+            Some(folders) => folders,
+            None => self.link(&git, repo, path).await?,
+        };
+        Ok(self.placed(folders))
     }
 
     /// The same, with all that the remote has now.
@@ -100,7 +129,7 @@ impl Linked {
         let (git, path) = self.place(repo).await?;
         let folders = self.link(&git, repo, path).await?;
         folders.store().fetch().await.map_err(failed)?;
-        Ok(folders)
+        Ok(self.placed(folders))
     }
 
     /// The first folder of the repo, for each of its stories: all copies have the same
@@ -192,7 +221,10 @@ impl Linked {
                 lock(&self.repos).remove(name);
                 Ok(None)
             }
-            store => Ok(Some(WorkFolders::new(store.map_err(failed)?))),
+            store => {
+                let folders = WorkFolders::new(store.map_err(failed)?);
+                Ok(Some(self.placed(folders)))
+            }
         }
     }
 
