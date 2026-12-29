@@ -69,6 +69,14 @@ impl Desk {
     }
 }
 
+/// What is typed before the question is there doesn't count.
+fn wait_for_question_after(ui: &Ui, text: &str) {
+    ui.wait_until(&format!("question after {text:?}"), |screen| {
+        let after = screen.split_once(text);
+        after.is_some_and(|(_, after)| after.contains(QUESTION))
+    });
+}
+
 /// The fields have the names of the form, or GitHub would leave them out without a word.
 #[test]
 fn in_a_terminal_the_form_on_github_opens_with_the_report() {
@@ -81,7 +89,7 @@ fn in_a_terminal_the_form_on_github_opens_with_the_report() {
     ui.wait_for(&["only when you submit it there"]);
     assert!(!page.exists(), "nothing leaves before a yes");
     ui.press("y\r");
-    ui.wait_for(&["Your browser should show the form now"]);
+    wait_for_question_after(&ui, "Your browser should show the form now");
     ui.press("q\r");
     assert_eq!(ui.ended(), 0);
 
@@ -111,7 +119,7 @@ fn a_browser_that_does_not_open_is_said() {
     ui.press("o\r");
     ui.wait_for(&["only when you submit it there"]);
     ui.press("y\r");
-    ui.wait_for(&["No browser could be opened"]);
+    wait_for_question_after(&ui, "No browser could be opened");
     ui.press("q\r");
     assert_eq!(ui.ended(), 0);
 }
@@ -227,7 +235,7 @@ fn the_terminal_works_after_an_editor_that_crashed() {
     ui.wait_for(&[QUESTION]);
 
     ui.press("e\r");
-    ui.wait_for(&["editor ended with an error"]);
+    wait_for_question_after(&ui, "editor ended with an error");
     assert!(!desk.home.stored().contains("zqx"), "its copy is gone");
     ui.press("q\r");
     assert_eq!(ui.ended(), 0);

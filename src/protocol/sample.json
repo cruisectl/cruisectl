@@ -3296,6 +3296,17 @@
         "Draft": {
           "ask": 1,
           "request": {
+            "Read": {
+              "branch": "PAY-158-retry",
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Draft": {
+          "ask": 1,
+          "request": {
             "Note": {
               "head": "a1b2c3",
               "now": {
@@ -3309,7 +3320,7 @@
                 "side": "Old",
                 "written_at": null
               },
-              "pr": {
+              "of": {
                 "number": 12,
                 "repo": "shop/pay"
               },
@@ -3325,7 +3336,7 @@
             "Note": {
               "head": "a1b2c3",
               "now": null,
-              "pr": {
+              "of": {
                 "number": 12,
                 "repo": "shop/pay"
               },
@@ -3531,7 +3542,7 @@
                   }
                 }
               ],
-              "pr": {
+              "of": {
                 "number": 12,
                 "repo": "shop/pay"
               },
@@ -3546,7 +3557,7 @@
           "request": {
             "Forget": {
               "note": "00000000-0000-0000-0000-000000000000",
-              "pr": {
+              "of": {
                 "number": 12,
                 "repo": "shop/pay"
               }
@@ -8026,6 +8037,112 @@
               "repo": "shop/pay"
             },
             "verdict": "RequestChanges"
+          },
+          {
+            "at": "1970-01-01T00:00:06Z",
+            "body": "",
+            "head": "a1b2c3",
+            "lines": [
+              {
+                "body": "Why twice?",
+                "code": "pay();",
+                "from": null,
+                "id": "00000000-0000-0000-0000-000000000001",
+                "line": 3,
+                "near": null,
+                "path": "src/card.rs",
+                "side": "Old",
+                "written_at": null
+              },
+              {
+                "body": "Why twice?",
+                "code": "pay();",
+                "from": 1,
+                "id": "00000000-0000-0000-0000-000000000002",
+                "line": 3,
+                "near": {
+                  "after": null,
+                  "before": "if open {",
+                  "is_alone": true
+                },
+                "path": "src/card.rs",
+                "side": "New",
+                "written_at": 2
+              }
+            ],
+            "lost": [
+              {
+                "body": "Why twice?",
+                "code": "pay();",
+                "from": null,
+                "id": "00000000-0000-0000-0000-000000000001",
+                "line": 3,
+                "near": null,
+                "path": "src/card.rs",
+                "side": "New",
+                "written_at": null
+              }
+            ],
+            "pr": {
+              "branch": "PAY-158-retry",
+              "repo": "shop/pay"
+            },
+            "verdict": null
+          },
+          {
+            "at": "1970-01-01T00:00:06Z",
+            "body": "",
+            "folder": {
+              "branch": "PAY-158-retry",
+              "repo": "shop/pay"
+            },
+            "head": "a1b2c3",
+            "lines": [
+              {
+                "body": "Why twice?",
+                "code": "pay();",
+                "from": null,
+                "id": "00000000-0000-0000-0000-000000000001",
+                "line": 3,
+                "near": null,
+                "path": "src/card.rs",
+                "side": "Old",
+                "written_at": null
+              },
+              {
+                "body": "Why twice?",
+                "code": "pay();",
+                "from": 1,
+                "id": "00000000-0000-0000-0000-000000000002",
+                "line": 3,
+                "near": {
+                  "after": null,
+                  "before": "if open {",
+                  "is_alone": true
+                },
+                "path": "src/card.rs",
+                "side": "New",
+                "written_at": 2
+              }
+            ],
+            "lost": [
+              {
+                "body": "Why twice?",
+                "code": "pay();",
+                "from": null,
+                "id": "00000000-0000-0000-0000-000000000001",
+                "line": 3,
+                "near": null,
+                "path": "src/card.rs",
+                "side": "New",
+                "written_at": null
+              }
+            ],
+            "pr": {
+              "number": 12,
+              "repo": "shop/pay"
+            },
+            "verdict": null
           }
         ],
         "revision": 3,
@@ -12538,6 +12655,7 @@
                   "size": 2048
                 }
               ],
+              "author": null,
               "closed": {
                 "comments": "Customers would see it.",
                 "time": "Off."
@@ -12724,6 +12842,238 @@
             "Err": {
               "is_final": false,
               "why": "You're offline."
+            }
+          },
+          "ask": 1,
+          "key": "PAY-1"
+        }
+      },
+      {
+        "Details": {
+          "answer": {
+            "Ok": {
+              "attachments": [],
+              "author": {
+                "changed_by": [
+                  {
+                    "id": "a1",
+                    "name": "Alex"
+                  }
+                ],
+                "person": {
+                  "id": "a1",
+                  "name": "Alex"
+                },
+                "standing": "You"
+              },
+              "closed": {
+                "comments": null,
+                "time": null
+              },
+              "comment_total": 0,
+              "comments": [],
+              "comments_problem": null,
+              "criteria": [],
+              "description": [],
+              "key": "shop/pay#12",
+              "links": [],
+              "older_comments": 0,
+              "subtasks": [],
+              "title": "Pay by card",
+              "updated": "1970-01-01T00:00:08Z",
+              "url": "https://github.com/shop/pay/issues/12"
+            }
+          },
+          "ask": 1,
+          "key": "PAY-1"
+        }
+      },
+      {
+        "Details": {
+          "answer": {
+            "Ok": {
+              "attachments": [],
+              "author": {
+                "changed_by": [
+                  {
+                    "id": "a1",
+                    "name": "Alex"
+                  }
+                ],
+                "person": {
+                  "id": "a1",
+                  "name": "Alex"
+                },
+                "standing": "OfRepo"
+              },
+              "closed": {
+                "comments": null,
+                "time": null
+              },
+              "comment_total": 0,
+              "comments": [],
+              "comments_problem": null,
+              "criteria": [],
+              "description": [],
+              "key": "shop/pay#12",
+              "links": [],
+              "older_comments": 0,
+              "subtasks": [],
+              "title": "Pay by card",
+              "updated": "1970-01-01T00:00:08Z",
+              "url": "https://github.com/shop/pay/issues/12"
+            }
+          },
+          "ask": 1,
+          "key": "PAY-1"
+        }
+      },
+      {
+        "Details": {
+          "answer": {
+            "Ok": {
+              "attachments": [],
+              "author": {
+                "changed_by": [
+                  {
+                    "id": "a1",
+                    "name": "Alex"
+                  }
+                ],
+                "person": {
+                  "id": "a1",
+                  "name": "Alex"
+                },
+                "standing": "Outside"
+              },
+              "closed": {
+                "comments": null,
+                "time": null
+              },
+              "comment_total": 0,
+              "comments": [],
+              "comments_problem": null,
+              "criteria": [],
+              "description": [],
+              "key": "shop/pay#12",
+              "links": [],
+              "older_comments": 0,
+              "subtasks": [],
+              "title": "Pay by card",
+              "updated": "1970-01-01T00:00:08Z",
+              "url": "https://github.com/shop/pay/issues/12"
+            }
+          },
+          "ask": 1,
+          "key": "PAY-1"
+        }
+      },
+      {
+        "Details": {
+          "answer": {
+            "Ok": {
+              "attachments": [],
+              "author": {
+                "changed_by": [
+                  {
+                    "id": "a1",
+                    "name": "Alex"
+                  }
+                ],
+                "person": {
+                  "id": "a1",
+                  "name": "Alex"
+                },
+                "standing": "App"
+              },
+              "closed": {
+                "comments": null,
+                "time": null
+              },
+              "comment_total": 0,
+              "comments": [],
+              "comments_problem": null,
+              "criteria": [],
+              "description": [],
+              "key": "shop/pay#12",
+              "links": [],
+              "older_comments": 0,
+              "subtasks": [],
+              "title": "Pay by card",
+              "updated": "1970-01-01T00:00:08Z",
+              "url": "https://github.com/shop/pay/issues/12"
+            }
+          },
+          "ask": 1,
+          "key": "PAY-1"
+        }
+      },
+      {
+        "Details": {
+          "answer": {
+            "Ok": {
+              "attachments": [],
+              "author": {
+                "changed_by": [
+                  {
+                    "id": "a1",
+                    "name": "Alex"
+                  }
+                ],
+                "person": null,
+                "standing": "Gone"
+              },
+              "closed": {
+                "comments": null,
+                "time": null
+              },
+              "comment_total": 0,
+              "comments": [],
+              "comments_problem": null,
+              "criteria": [],
+              "description": [],
+              "key": "shop/pay#12",
+              "links": [],
+              "older_comments": 0,
+              "subtasks": [],
+              "title": "Pay by card",
+              "updated": "1970-01-01T00:00:08Z",
+              "url": "https://github.com/shop/pay/issues/12"
+            }
+          },
+          "ask": 1,
+          "key": "PAY-1"
+        }
+      },
+      {
+        "Details": {
+          "answer": {
+            "Ok": {
+              "attachments": [],
+              "author": {
+                "changed_by": null,
+                "person": {
+                  "id": "a1",
+                  "name": "Alex"
+                },
+                "standing": "Unclear"
+              },
+              "closed": {
+                "comments": null,
+                "time": null
+              },
+              "comment_total": 0,
+              "comments": [],
+              "comments_problem": null,
+              "criteria": [],
+              "description": [],
+              "key": "shop/pay#12",
+              "links": [],
+              "older_comments": 0,
+              "subtasks": [],
+              "title": "Pay by card",
+              "updated": "1970-01-01T00:00:08Z",
+              "url": "https://github.com/shop/pay/issues/12"
             }
           },
           "ask": 1,

@@ -87,6 +87,7 @@ github = "secret/gone"
     has("Warnings: 1");
     has("Repos: 2");
     has("Repos of GitHub without their folder: 1");
+    has("Other folders that are missing: 0");
     has("AI for texts: claude, 0 variables");
     has("Repo 1: claude, a name on GitHub, a chosen agent, a test, 1 project in Jira");
     has("Repo 2: no agent");
@@ -227,6 +228,7 @@ failed = false
             "Warnings: 2",
             "Repos: 2",
             "Repos of GitHub without their folder: 0",
+            "Other folders that are missing: 1",
             "Repo 1: claude, opencode with a model, a name on GitHub, a chosen agent, \
              a chosen reviewer, own names for branches, a test, a setup, an app to start, no planned checks, asks before a push, \
              own titles, a template for descriptions, stories may be public, \

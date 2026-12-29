@@ -62,6 +62,7 @@ impl Area {
             KeyCode::Down => self.move_rows(1),
             KeyCode::Home => self.cursor = self.row().start,
             KeyCode::End => self.cursor = self.end_of(&self.row()),
+            KeyCode::Char('a') if is_ctrl => self.cursor = self.row().start,
             KeyCode::Char('w') if is_ctrl => self.delete(self.start_of_word()),
             KeyCode::Char('u') if is_ctrl => {
                 let line = self.before_cursor().rfind('\n').map_or(0, |at| at + 1);
@@ -249,6 +250,14 @@ mod tests {
 
     fn shown(area: &Area) -> Vec<String> {
         area.rows().iter().map(|row| area.shown(row)).collect()
+    }
+
+    #[test]
+    fn ctrl_a_goes_to_the_start_of_the_row() {
+        let mut area = area("One\nTwo", 8);
+        let ctrl_a = KeyEvent::new(KeyCode::Char('a'), KeyModifiers::CONTROL);
+        assert!(area.on_key(ctrl_a));
+        assert_eq!(area.place(), Place { row: 1, column: 0 });
     }
 
     #[test]

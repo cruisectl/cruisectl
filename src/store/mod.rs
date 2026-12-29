@@ -49,6 +49,7 @@ use crate::files::remove_if_there;
 
 pub use cache::{Cached, Loaded, Meta};
 pub use deeds::{DeedState, SavedDeed};
+pub use drafts::DraftChange;
 pub use go_back::WayBack;
 pub use links::PrLink;
 pub use main_runs::SavedMainRun;
@@ -277,6 +278,15 @@ const MIGRATIONS: &[&str] = &[
         number INTEGER NOT NULL,
         json TEXT NOT NULL,
         PRIMARY KEY (repo, number)
+    );
+",
+    // Notes on lines of a work folder that has no pull request yet. They are the user's own.
+    "
+    CREATE TABLE folder_notes (
+        repo TEXT NOT NULL,
+        branch TEXT NOT NULL,
+        json TEXT NOT NULL,
+        PRIMARY KEY (repo, branch)
     );
 ",
 ];
