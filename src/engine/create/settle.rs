@@ -266,6 +266,7 @@ impl Engine {
         }
         // The sprint may have started since.
         if !confirmed {
+            self.lock().forget_told(id, account);
             let public = self.lock().public_question(&draft);
             let made = self.same_note(&draft);
             let made = made.map(|made| format!("{made}\nCreate this one too?"));

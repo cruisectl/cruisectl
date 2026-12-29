@@ -142,7 +142,8 @@ pub struct Entry {
     /// it any more.
     pub ai: Option<AiRun>,
     pub search: Search,
-    /// What can be this story on the other side, as the user was asked about it last.
+    /// What can be this story on the other side, if the user was just asked about it. Only the
+    /// yes that comes next is about that.
     pub told: Option<String>,
     /// The next step has to wait for this one.
     pub late: Option<Late>,

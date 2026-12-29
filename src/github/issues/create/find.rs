@@ -20,6 +20,7 @@ use crate::ports::{LostStory, LostStoryFate};
 /// Of 100 issues each.
 const MOST_PAGES: usize = 20;
 const NOT_ALL: &str = "GitHub didn't give all your issues since then, so look there first.";
+const NOT_ALL_BESIDES: &str = "There can be more, since GitHub didn't give all your issues.";
 /// Nobody looks at more of them.
 const MOST_NAMES: usize = 3;
 
@@ -146,7 +147,13 @@ pub(in crate::github::issues) async fn find(
         };
         after = Some(next);
     }
+    let is_whole = is_whole && gap.is_none();
     let unsure = |why: String| Ok(LostStoryFate::Unsure(why));
+    // Otherwise the user would take these for all there are.
+    let besides = |why: String| {
+        let more = if is_whole { "" } else { NOT_ALL_BESIDES };
+        unsure(format!("{why} {more}").trim_end().into())
+    };
     match (&same[..], &alike[..]) {
         ([one], _) => {
             let mut left_out = one.lacks(lost);
@@ -170,20 +177,20 @@ pub(in crate::github::issues) async fn find(
             }
             Ok(LostStoryFate::There(mark, created))
         }
-        ([], []) if is_whole && gap.is_none() => Ok(LostStoryFate::NotThere),
+        ([], []) if is_whole => Ok(LostStoryFate::NotThere),
         ([], []) => {
             let why = gap.unwrap_or_default();
             unsure(format!("{NOT_ALL} {why}").trim_end().into())
         }
-        ([], [one]) => unsure(format!(
+        ([], [one]) => besides(format!(
             "{} looks like it, but something is different, so look at it on GitHub first.",
             one.named.key()
         )),
-        ([], several) => unsure(format!(
+        ([], several) => besides(format!(
             "{} look like it, but something is different, so look at them on GitHub first.",
             all_of(several)
         )),
-        (several, _) => unsure(format!(
+        (several, _) => besides(format!(
             "{} have the same title and text, so look at them on GitHub first.",
             all_of(several)
         )),
@@ -191,9 +198,13 @@ pub(in crate::github::issues) async fn find(
 }
 
 fn all_of(issues: &[Own]) -> String {
-    let names = issues.iter().take(MOST_NAMES);
-    let names: Vec<_> = names.map(|one| one.named.key().0).collect();
-    names.join(" and ")
+    let names = issues.iter().map(|one| one.named.key().0);
+    let mut names: Vec<_> = names.take(MOST_NAMES).collect();
+    let last = match issues.len() - names.len() {
+        0 => names.pop().unwrap_or_default(),
+        more => format!("{more} more"),
+    };
+    format!("{} and {last}", names.join(", "))
 }
 
 /// How much an issue has of what was sent.

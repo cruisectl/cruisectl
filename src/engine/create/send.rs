@@ -100,6 +100,7 @@ impl Engine {
             return StoryAnswer::NeedsAgreement(doubts);
         }
         if !asked.confirmed {
+            self.lock().forget_told(id, account);
             let public = self.lock().public_question(&draft);
             let tried = draft.may_be_a_story().then(|| TRIED.to_string());
             let questions: Vec<String> = tried.into_iter().chain(public).collect();
@@ -134,7 +135,7 @@ impl Engine {
     async fn search_and_create(&self, account: &Account, draft: Draft) -> StoryAnswer {
         let id = draft.id;
         match self.find_story(account, &draft).await {
-            // The user may have agreed before this was known.
+            // The yes, if there was one, may have been about something else.
             Ok(LostStoryFate::Unsure(why)) if !self.lock().has_told(id, account, &why) => {
                 return StoryAnswer::NeedsConfirmation(format!("{why} Create this one too?"));
             }
@@ -265,6 +266,14 @@ fn is_fresh(sent_at: Option<Timestamp>, now: Option<Timestamp>) -> bool {
 }
 
 impl State {
+    /// A new request without a yes. The user may have said no to the last question, and a later
+    /// yes may be about another one.
+    pub(super) fn forget_told(&mut self, id: Uuid, account: &Account) {
+        if let Some(entry) = self.new_stories.find(id, account.as_ref()) {
+            entry.told = None;
+        }
+    }
+
     /// Whether the user was asked about this doubt right before. If not, they are now.
     fn has_told(&mut self, id: Uuid, account: &Account, why: &str) -> bool {
         let Some(entry) = self.new_stories.find(id, account.as_ref()) else {

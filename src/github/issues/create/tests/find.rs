@@ -278,9 +278,44 @@ async fn several_issues_that_fit_are_named() {
     assert_eq!(world.find(&lost()).await, LostStoryFate::Unsure(why.into()));
 
     let similar = |number| with(there(number, 0), &json!({"body": "Another text"}));
-    let world = World::new(having((5..10).map(similar).collect())).await;
-    let keys = "shop/pay#9 and shop/pay#8 and shop/pay#7";
-    assert_eq!(world.find(&lost()).await, looks_like(keys));
+    for (count, keys) in [
+        (2, "shop/pay#6 and shop/pay#5"),
+        (3, "shop/pay#7, shop/pay#6 and shop/pay#5"),
+        (5, "shop/pay#9, shop/pay#8, shop/pay#7 and 2 more"),
+    ] {
+        let world = World::new(having((5..5 + count).map(similar).collect())).await;
+        assert_eq!(world.find(&lost()).await, looks_like(keys));
+    }
+}
+
+/// The user would look at the named ones only, and create it a second time.
+#[tokio::test(start_paused = true)]
+async fn a_list_with_gaps_is_also_mentioned_beside_an_issue_that_fits() {
+    let similar = with(there(5, 0), &json!({"body": "Another text"}));
+    let several = "shop/pay#6 and shop/pay#5 have the same title and text, so look at them on \
+                   GitHub first.";
+    let LostStoryFate::Unsure(one) = looks_like("shop/pay#5") else {
+        unreachable!()
+    };
+    let hidden = |mut issues: Vec<Value>| {
+        issues.push(Value::Null);
+        issues
+    };
+    let too_many = (0..50).map(|number| other(number, 0));
+    let too_many = too_many.chain([similar.clone()]).collect();
+    for (issues, why) in [
+        (hidden(vec![similar]), &*one),
+        (hidden(vec![there(5, 0), there(6, 0)]), several),
+        (too_many, "shop/pay#5"),
+    ] {
+        let world = World::new(having(issues)).await;
+        let LostStoryFate::Unsure(text) = world.find(&lost()).await else {
+            panic!("should be unsure")
+        };
+        assert!(text.starts_with(why), "{text}");
+        let more = " There can be more, since GitHub didn't give all your issues.";
+        assert!(text.ends_with(more), "{text}");
+    }
 }
 
 /// A new issue moves the others onto the next page while they are read.
