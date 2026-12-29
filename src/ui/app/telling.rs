@@ -11,14 +11,10 @@ use crate::domain::{Session, SessionState, Wants, notes_in_words};
 use crate::protocol::{DraftRequest, MAX_INPUT};
 use crate::terminal::shown_paste;
 use crate::ui::forms::tell_session::{self, Giving};
-use crate::ui::screens::detail::NotTold;
 use crate::ui::text::clean;
 
 const ENDED: &str = "This agent has ended. Go on with it in :agents first.";
 const ASKS: &str = "It waits for an answer in its terminal. Give that first, then try again.";
-const NO_PR: &str = "Your notes belong to a pull request, and this story has no open one.";
-const OTHER_REPO: &str = "This agent works in another repo than the open pull requests of this \
-    story, so it gets no notes on them.";
 /// Its program never says so, or it has been quiet for so long that it may have missed it.
 const MAY_ASK: &str = "cruisectl can't see whether it is asking you something now. If it is, \
     say no and answer first.";
@@ -83,11 +79,9 @@ impl App {
         });
         let form = match found {
             None => return Vec::new(),
-            Some((session, pr)) => match (why_not(session), pr) {
-                (Some(why), _) => Err(why),
-                (None, Err(NotTold::NoPr)) => Err(NO_PR),
-                (None, Err(NotTold::OtherRepo)) => Err(OTHER_REPO),
-                (None, Ok(pr)) => Ok(tell_session::open(session, pr, &clean(&session.story.0))),
+            Some((session, pr)) => match why_not(session) {
+                Some(why) => Err(why),
+                None => Ok(tell_session::open(session, pr, &clean(&session.story.0))),
             },
         };
         match form {
@@ -178,7 +172,7 @@ impl App {
         });
         self.panes.follow_typing();
         let request = DraftRequest::Give {
-            of: giving.pr.clone().into(),
+            of: giving.of.clone(),
             session: id,
             notes: giving.notes.clone(),
         };

@@ -22,7 +22,7 @@ fn at() -> Subject {
     Subject::FolderChanges(FolderOwner::Session(Uuid::from_u128(151)))
 }
 
-fn found() -> FolderChanges {
+pub fn found() -> FolderChanges {
     match look_in_demo(&at()) {
         Ok(Content::FolderChanges(Some(found))) => *found,
         other => panic!("{other:?}"),
@@ -40,7 +40,7 @@ fn file() -> FileChange {
 }
 
 /// On the line that the tests click on, as the form makes it.
-fn note(body: &str) -> LineRemark {
+pub fn note(body: &str) -> LineRemark {
     let file = file();
     let ChangeBody::Rows(hunks) = &file.body else {
         panic!("no lines");
@@ -52,14 +52,14 @@ fn note(body: &str) -> LineRemark {
 }
 
 /// As the engine keeps it.
-fn known(body: &str) -> LineRemark {
+pub fn known(body: &str) -> LineRemark {
     LineRemark {
         id: Uuid::from_u128(7),
         ..note(body)
     }
 }
 
-fn draft(lines: Vec<LineRemark>) -> ReviewDraft {
+pub fn draft(lines: Vec<LineRemark>) -> ReviewDraft {
     ReviewDraft {
         of: branch(),
         head: found().changes.head,
@@ -73,7 +73,7 @@ fn draft(lines: Vec<LineRemark>) -> ReviewDraft {
 }
 
 /// Written before the agent changed its files again.
-fn older(lines: Vec<LineRemark>) -> ReviewDraft {
+pub fn older(lines: Vec<LineRemark>) -> ReviewDraft {
     ReviewDraft {
         head: Sha::of_files("0d1e"),
         ..draft(lines)

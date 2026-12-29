@@ -340,6 +340,9 @@ impl App {
         let is_wanted = awaited.is_some_and(|at| form.wanted.contains(at));
         if let Some(content) = answer.as_ref().ok().filter(|_| is_wanted) {
             form.form.on_look(content);
+            if form.next.is_none() {
+                form.next = form.form.draft_after_look().map(FormStep::Draft);
+            }
             form.follow_question();
         }
         form.looks.answer(ask, answer);

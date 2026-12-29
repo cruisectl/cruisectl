@@ -159,6 +159,7 @@ mod ui {
     mod story_page;
     mod sub_tasks;
     mod support;
+    mod telling_about_folders;
     mod telling_sessions;
     mod terminal_keys;
     mod terminal_looks;

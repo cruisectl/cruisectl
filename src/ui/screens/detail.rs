@@ -57,7 +57,8 @@ use super::{View, words};
 use crate::domain::folder_changes::FolderOwner;
 use crate::domain::work::WorkView;
 use crate::domain::{
-    self, Closed, ItemRef, Pr, PrId, Session, Snapshot, StoryDetails, StoryKey, Unread,
+    self, Closed, ItemRef, NotesOf, Pr, PrId, ReviewDraft, Session, Snapshot, StoryDetails,
+    StoryKey, Unread,
 };
 use crate::ui::Cmd;
 use crate::ui::app::Effect;
@@ -79,15 +80,6 @@ use tab::first_place;
 
 pub use doc::Link;
 pub use tab::Tab;
-
-/// Why an agent in a terminal can't get notes on lines.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(in crate::ui) enum NotTold {
-    /// The story has no open pull request.
-    NoPr,
-    /// It has some, but the agent works in another repo.
-    OtherRepo,
-}
 
 /// What the texts of the tabs depend on besides the item.
 #[derive(Clone, Copy)]
@@ -513,7 +505,8 @@ impl Detail {
             (
                 Cmd::Answer,
                 self.session(s).is_some_and(|session| {
-                    !session.state.is_over() && self.pr_to_tell(s, session).is_ok()
+                    let has_pr = || self.pr_to_tell(s, session).is_some();
+                    !session.state.is_over() && (has_pr() || has_folder_notes(s, session))
                 }),
             ),
             (
@@ -624,29 +617,23 @@ impl Detail {
     }
 
     /// The pull request whose notes the agent in this terminal can get: one of its repo that has
-    /// any, at best the one that was shown last.
+    /// any, at best the one that was shown last. `None` if it only gets those on its work folder.
     pub(in crate::ui) fn pr_to_tell<'a>(
         &self,
         s: &'a Snapshot,
         session: &Session,
-    ) -> Result<&'a Pr, NotTold> {
+    ) -> Option<&'a Pr> {
         let prs = Subject::find(&self.item, s).map_or_else(Vec::new, |subject| subject.prs);
         let mut open: Vec<&Pr> = prs.into_iter().filter(|pr| pr.is_open()).collect();
-        if open.is_empty() {
-            return Err(NotTold::NoPr);
-        }
         open.retain(|pr| pr.id.repo.eq_ignore_ascii_case(&session.repo));
         let has_notes = |pr: &&&Pr| {
             let mut drafts = s.reviews.iter().filter(|draft| draft.pr() == Some(&pr.id));
-            drafts.any(|draft| {
-                !(draft.lines.is_empty() && draft.lost.is_empty() && draft.given.is_empty())
-            })
+            drafts.any(ReviewDraft::has_notes)
         };
         let shown = open.iter().find(|pr| Some(&pr.id) == self.pr.as_ref());
         let noted = shown.filter(has_notes);
         let noted = noted.or_else(|| open.iter().find(has_notes));
-        let found = noted.or(shown).or(open.first()).copied();
-        found.ok_or(NotTold::OtherRepo)
+        noted.or(shown).or(open.first()).copied()
     }
 
     /// The pull request whose page the browser opens here. In front of the texts
@@ -824,4 +811,13 @@ impl Detail {
         doc.trim_end();
         doc
     }
+}
+
+/// Whether there are notes on a work folder of its repo. Only a look into its own says which
+/// branch that is at.
+fn has_folder_notes(s: &Snapshot, session: &Session) -> bool {
+    s.reviews.iter().any(|draft| match &draft.of {
+        NotesOf::Folder(at) => at.repo.eq_ignore_ascii_case(&session.repo) && draft.has_notes(),
+        NotesOf::Pr(_) => false,
+    })
 }

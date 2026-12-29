@@ -21,8 +21,8 @@ pub const NO_CODE: &str = "Go to a line of code in Changes first.";
 const TEXT: &str = "Text";
 const EMPTY: &str = "Write something first.";
 const STAYS_HERE: &str = "It stays on this computer until you send your review.";
-const STAYS_WITH_FOLDER: &str = "It stays on this computer. Once there is a pull request, it waits \
-    there for your review.";
+const STAYS_WITH_FOLDER: &str = "It stays on this computer until you give it to the agent, or send your \
+    review once there is a pull request.";
 const LINES_GONE: &str =
     "These lines have changed since you looked. Copy your text, close this and look at them first.";
 const NO_FOLDER: &str = "The work folder is gone or on another branch now. Copy your text if you \

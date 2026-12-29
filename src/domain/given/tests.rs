@@ -330,5 +330,8 @@ fn a_message_calls_no_files_a_commit() {
     let id = "8c2f5b7e01d94a63";
     assert!(in_words(Sha(id.into())).contains("8c2f5b7"));
     let words = in_words(Sha::of_files(id));
-    assert!(!words.contains("8c2f5b7") && !words.contains(", in"), "{words}");
+    assert!(
+        !words.contains("8c2f5b7") && !words.contains(", in"),
+        "{words}"
+    );
 }

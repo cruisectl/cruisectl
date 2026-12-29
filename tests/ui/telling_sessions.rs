@@ -2,6 +2,7 @@
 //! message, and stay on the computer.
 
 use crossterm::event::KeyCode;
+use cruisectl::domain::folder_changes::FolderOwner;
 use cruisectl::domain::*;
 use cruisectl::protocol::{DraftRequest, Input, ToEngine, ToUi};
 use cruisectl::terminal::{Modes, Paste, Screen, View, encode_paste};
@@ -14,7 +15,7 @@ use super::works_support::{self, draft_ask, has_notes, question};
 
 const NUMBER: u32 = 85;
 const SIZE: (u16, u16) = (80, 30);
-const MARKS: &str = "\x1b[?2004h> ";
+pub const MARKS: &str = "\x1b[?2004h> ";
 
 /// An agent in a terminal works on PAY-151, which has a pull request.
 fn world(state: SessionState) -> Snapshot {
@@ -27,7 +28,7 @@ fn world(state: SessionState) -> Snapshot {
     })
 }
 
-fn working() -> Snapshot {
+pub fn working() -> Snapshot {
     world(SessionState::Working)
 }
 
@@ -72,7 +73,7 @@ fn given(note: LineRemark, commit: Option<Sha>) -> GivenNote {
 }
 
 /// The tab of agents of the story.
-fn page(s: Snapshot) -> Ui {
+pub fn page(s: Snapshot) -> Ui {
     let mut ui = Ui::showing(s);
     ui.size = SIZE;
     ui.command(":agents");
@@ -90,7 +91,7 @@ fn form(notes: ReviewDraft) -> Ui {
 }
 
 /// The engine shows what the program has written.
-fn terminal_shows(ui: &mut Ui, output: &str) {
+pub fn terminal_shows(ui: &mut Ui, output: &str) {
     ui.buffer();
     ui.app.on_tick(now());
     let mut screen = Screen::new(room(SIZE), 100);
@@ -410,15 +411,6 @@ fn a_work_without_a_terminal_is_not_the_agent_in_one() {
     assert!(!ui.shows("Give claude your notes"), "{}", ui.text());
 }
 
-#[test]
-fn a_story_without_an_open_pull_request_has_no_notes() {
-    let mut s = working();
-    pr_in(&mut s, NUMBER).story = None;
-    let mut ui = page(s);
-    assert_eq!(ui.keys("C"), []);
-    shows(&ui, &["this story has no open one"]);
-}
-
 /// The notes are about files that this agent doesn't have.
 #[test]
 fn an_agent_in_another_repo_is_not_offered_these_notes() {
@@ -427,8 +419,11 @@ fn an_agent_in_another_repo_is_not_offered_these_notes() {
     s.reviews = vec![draft(vec![note(1, "Rename it")])];
     let mut ui = page(s.clone());
     assert!(!hints(&ui).contains("Give notes"), "{}", ui.text());
-    assert_eq!(ui.keys("C"), []);
-    shows(&ui, &["This agent works in another repo"]);
+    // Only those on its own files.
+    ui.keys("C");
+    let (_, at) = ui.looks_for(now()).expect("a look");
+    assert_eq!(at, Subject::FolderChanges(FolderOwner::Session(ID)));
+    assert!(!ui.shows("Rename it"), "{}", ui.text());
 
     // It gets those of its own one, even if only the other has any.
     pr_in(&mut s, 88).story = Some(StoryKey("PAY-151".into()));
