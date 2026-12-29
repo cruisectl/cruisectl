@@ -53,7 +53,7 @@ An agent can read its own login, because it needs it to work. cruisectl keeps it
 
 Agents in a terminal ask before they change files or run commands, with [some exceptions](guide.md#an-agent-for-a-story). Don't rely on these questions to protect your data: they help you to follow along. What limits an agent is the sandbox.
 
-No agent gets your logins for Git. The commits of an agent in a terminal stay on your computer until you push them, with your own Git or with `p` in `:agents`. `p` fetches the branch and pushes it after your yes. Before that, it looks whether a login that any of your agents had is in there, and stops if it finds one or can't tell.
+No agent gets your logins for Git. The commits of an agent in a terminal stay on your computer until you push them, with your own Git or with `p` in `:agents`. `p` fetches the branch and pushes it after your yes. Before that, it looks whether a login that any of your agents had or a picture of a [trial of the app](reference.md#let-an-agent-try-the-app) is in there, and stops if it finds one or can't tell.
 
 The programs that write and check issues don't run in the sandbox, so cruisectl can't limit what else they contact. They start in an empty folder and don't get your code. All but Codex start without tools. The same programs look at pull requests, suggest how to split them and prepare answers to comments. Only for these three do they get code. For `:hints` and `:split`, it's the changed lines with those around them, and the names of the files. For `:answers`, it's the lines that the comments are about, with those around them, and the names of their files.
 

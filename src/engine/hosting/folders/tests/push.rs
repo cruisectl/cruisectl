@@ -272,6 +272,55 @@ async fn nothing_is_pushed_if_nobody_knows_the_logins() {
     assert_eq!(site.on_github(BRANCH), None);
 }
 
+/// An agent that tried the app for another work has made it. Whoever works on this branch can
+/// have got a copy.
+#[tokio::test]
+async fn no_picture_of_any_trial_is_pushed() {
+    let site = Site::new().await;
+    site.make().await;
+    site.write("docs/shop.png", "a picture").await;
+    let guilty = site.commit_by_hand("docs: show it").await;
+    site.write("docs/shop.png", "another picture").await;
+    let head = site.commit_by_hand("docs: show less").await;
+    let trials = site.world.path("works/trials");
+    let own = place().id.0.to_string();
+    for (work, picture) in [(own.as_str(), "b picture"), (EARLIER, "a picture")] {
+        fs::create_dir_all(trials.join(work)).expect("folder");
+        fs::write(trials.join(work).join("1.png"), picture).expect("write");
+    }
+
+    for why in [
+        why(site.look_at_push().await),
+        why_not(site.folders.push_seen(&place(), &head, &[]).await),
+    ] {
+        let expected = format!(
+            "A picture that only this computer may have, from a trial of the app, is in the commit \
+             {}, so cruisectl doesn't push the branch. Take it out of all its commits first",
+            &guilty.0[..8]
+        );
+        assert_eq!(why, expected);
+    }
+    assert_eq!(site.on_github(BRANCH), None);
+}
+
+/// Nobody may take silence for a no.
+#[tokio::test]
+async fn nothing_is_pushed_if_nobody_can_look_at_the_pictures() {
+    let site = Site::new().await;
+    site.make().await;
+    site.write("new.rs", "harmless").await;
+    let head = site.commit_by_hand("feat: add it").await;
+    site.world.write("works/trials", "no folder");
+
+    for why in [
+        why(site.look_at_push().await),
+        why_not(site.folders.push_seen(&place(), &head, &[]).await),
+    ] {
+        assert!(why.contains("a picture of a trial"), "{why}");
+    }
+    assert_eq!(site.on_github(BRANCH), None);
+}
+
 #[tokio::test]
 async fn copied_files_are_not_pushed() {
     let site = Site::with("copy_files = [\"values.log\"]").await;
