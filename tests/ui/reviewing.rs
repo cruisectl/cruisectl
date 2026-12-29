@@ -19,7 +19,7 @@ fn head() -> Sha {
 }
 
 /// Her changes, with the cursor on the first added line.
-fn changes(s: Snapshot) -> Ui {
+pub fn changes(s: Snapshot) -> Ui {
     let mut ui = tab(s, pr(HERS), "4");
     ui.size = (100, 40);
     ui.keys("]c");
@@ -50,7 +50,7 @@ fn first_change() -> Vec<Row> {
 }
 
 /// As the form makes it.
-fn note(body: &str) -> LineRemark {
+pub fn note(body: &str) -> LineRemark {
     let rows = first_change();
     let note = LineRemark::about(PATH, &[&rows[0]], body).expect("a line");
     note.within(&file())
@@ -64,7 +64,7 @@ fn known(id: u128, body: &str) -> LineRemark {
     }
 }
 
-fn draft(lines: Vec<LineRemark>) -> ReviewDraft {
+pub fn draft(lines: Vec<LineRemark>) -> ReviewDraft {
     ReviewDraft {
         given: Vec::new(),
         folder: None,
@@ -97,7 +97,7 @@ pub fn answers(ui: &mut Ui, ask: u64, draft: Option<ReviewDraft>) -> Vec<Effect>
 }
 
 /// The form after this key, with these notes on the computer.
-fn form(ui: &mut Ui, key: &str, notes: Option<ReviewDraft>) -> Vec<Effect> {
+pub fn form(ui: &mut Ui, key: &str, notes: Option<ReviewDraft>) -> Vec<Effect> {
     let effects = ui.keys(key);
     let (ask, request) = asks(&effects);
     assert_eq!(request, DraftRequest::Read(pr_id(HERS).into()));
@@ -162,7 +162,7 @@ fn shows(ui: &Ui, texts: &[&str]) {
 
 /// The form with notes about an older commit. It has to read the changes to know where
 /// they belong, and GitHub has these.
-fn form_with_old(ui: &mut Ui, key: &str, notes: ReviewDraft, change: impl Fn(&mut Changes)) {
+pub fn form_with_old(ui: &mut Ui, key: &str, notes: ReviewDraft, change: impl Fn(&mut Changes)) {
     let effects = form(ui, key, Some(notes));
     let mut looks = effects.into_iter().filter_map(|effect| match effect {
         Effect::Send(ToEngine::Look { ask, at }) => Some((ask, at)),
@@ -659,7 +659,7 @@ fn on_the_checks_no_key_is_about_the_code() {
             let effects = ui.keys(key);
             let is_draft = |effect: &Effect| matches!(effect, Effect::Send(ToEngine::Draft { .. }));
             assert!(!effects.iter().any(is_draft), "{effects:?}");
-            assert!(!ui.shows("Verdict >"), "{}", ui.text());
+            assert!(!ui.shows("Verdict   ["), "{}", ui.text());
         }
     }
 }
@@ -684,6 +684,6 @@ fn the_list_of_a_right_click_has_all_of_it() {
     );
     let effects = ui.click("Approve the code");
     assert_eq!(asks(&effects).1, DraftRequest::Read(pr_id(HERS).into()));
-    shows(&ui, &["Verdict >"]);
+    shows(&ui, &["Verdict   ["]);
     ui.key(KeyCode::Esc);
 }

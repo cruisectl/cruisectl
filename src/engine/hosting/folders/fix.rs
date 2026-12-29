@@ -14,7 +14,7 @@ use crate::clean::clean;
 use crate::domain::Sha;
 use crate::domain::work::{WorkId, WorkPlace};
 use crate::engine::create::on_disk;
-use crate::engine::fixes::FixFolders;
+use crate::engine::fixes::{FixFolders, Taken};
 use crate::engine::works::{Failure, FolderHands, Folders, Start};
 
 const HAS_BEGUN: &str = "Somebody has changed files in the folder of this fix already. Drop the fix, \
@@ -86,6 +86,10 @@ impl FixFolders for GitFolders {
         start.ok_or_else(|| question(HAS_BEGUN))
     }
 
+    async fn take_fix(&self, fix: &WorkPlace, head: &Sha, message: &str) -> Result<Taken, Failure> {
+        self.at_fix(&fix.id).take(fix, head, message).await
+    }
+
     async fn drop_fix(&self, id: &WorkId) -> Result<(), Failure> {
         let place = FixPlace::new(self.linked.data_dir(), *id);
         let dropped = on_disk(move || place.drop()).await;
@@ -143,6 +147,12 @@ impl FixFolders for Beside<GitFolders> {
     async fn begin_fix(&self, fix: &WorkPlace, head: &Sha) -> Result<Start, Failure> {
         let (fix, head) = (fix.clone(), head.clone());
         self.run(|inner| async move { inner.begin_fix(&fix, &head).await })
+            .await
+    }
+
+    async fn take_fix(&self, fix: &WorkPlace, head: &Sha, message: &str) -> Result<Taken, Failure> {
+        let (fix, head, message) = (fix.clone(), head.clone(), message.to_owned());
+        self.run(|inner| async move { inner.take_fix(&fix, &head, &message).await })
             .await
     }
 

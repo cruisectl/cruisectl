@@ -131,7 +131,7 @@ impl GitFolders {
         let Some(command) = setup_of(repo) else {
             let left = folders.left_by_setup(folder).await.map_err(failed)?;
             return match left {
-                Some(files) => Err(has_changed(&files, folder)),
+                Some(files) => Err(self.has_changed(&files, folder)),
                 None => Ok(Cut::Done(Prepared::Nothing)),
             };
         };
@@ -148,7 +148,7 @@ impl GitFolders {
                     .await
             }
             Ok(Setup::Already) => Ok(Cut::Done(Prepared::Already)),
-            Ok(Setup::LeftOver(files)) => Err(has_changed(&files, folder)),
+            Ok(Setup::LeftOver(files)) => Err(self.has_changed(&files, folder)),
             Err(failure) => Err(failure),
         };
         self.temps.delete_all(&temps).await;
@@ -174,7 +174,7 @@ impl GitFolders {
         };
         let left = match changed {
             Ok(None) => None,
-            Ok(Some(files)) if !files.changed.is_empty() => Some(has_changed(&files, folder)),
+            Ok(Some(files)) if !files.changed.is_empty() => Some(self.has_changed(&files, folder)),
             // What is lost is said besides.
             Ok(Some(_)) if !run.has_passed() => None,
             Ok(Some(_)) => Some(question(HAS_UNDONE)),
@@ -188,6 +188,17 @@ impl GitFolders {
             Some(failure) => Err(failure),
             None => Ok(Cut::Done(Prepared::Now(run))),
         }
+    }
+
+    fn has_changed(&self, files: &SetupFiles, folder: &WorkFolder) -> Failure {
+        if self.linked.is_of_fix() {
+            // Its folder goes, and the next one is new.
+            return question(format!("{files}. Then try again"));
+        }
+        let folder = folder.path().display();
+        question(format!(
+            "{files}. Then undo these changes in {folder} and try again"
+        ))
     }
 
     /// The same in a copy for one run of the tests. The files come from the user again, since
@@ -246,11 +257,17 @@ pub(super) fn place(
     temp: &Path,
 ) -> AgentPlace {
     AgentPlace {
+        most_memory: most_memory(repo),
         network: repo.network.clone(),
         tools,
         variables,
         ..AgentPlace::new(git, temp.to_path_buf())
     }
+}
+
+/// In bytes.
+pub(super) fn most_memory(repo: &RepoConfig) -> Option<u64> {
+    Some(u64::from(repo.memory_gb?) * 1024 * 1024 * 1024)
 }
 
 /// The name and the port of the story, which are the same in a terminal of the user.
@@ -273,7 +290,8 @@ pub(super) fn ended(command: &str, end: TestEnd, what: &str) -> Result<Cut<TestR
             again: true,
         }),
         // An agent can have written a loop without an end, and can repair it.
-        TestStop::TimeUp | TestStop::Ended => Ok(Cut::Done(TestRun {
+        // Whoever asks the user shows what it wrote until then.
+        TestStop::TimeUp | TestStop::Ended | TestStop::OutOfMemory(_) => Ok(Cut::Done(TestRun {
             command: command.into(),
             is_setup: false,
             end,
@@ -298,13 +316,6 @@ fn asks_about(files: &[PathBuf]) -> Readied {
         notes: Vec::new(),
         new_secrets,
     }
-}
-
-fn has_changed(files: &SetupFiles, folder: &WorkFolder) -> Failure {
-    let folder = folder.path().display();
-    question(format!(
-        "{files}. Then undo these changes in {folder} and try again"
-    ))
 }
 
 /// The files that the settings name, for the work folder.
