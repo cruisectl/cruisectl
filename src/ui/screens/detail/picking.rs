@@ -26,6 +26,7 @@ use crate::ui::forms::review::{OwnNote, Seen, Wish};
 use crate::ui::forms::text::{Said, name};
 use crate::ui::forms::{self, Wanted};
 
+const DO_IT: &str = "Do it";
 const NO_CODE: &str = "Go to a line of code first.";
 const ONLY_IN_NEW: &str = "This line can't have a note here. Press {only_new} to see all changes, \
     and write it there.";
@@ -95,10 +96,21 @@ impl Detail {
     pub fn name_of_open(&self, s: &Snapshot) -> Option<&'static str> {
         let name = self.name_of_logs(s).or_else(|| self.name_of_file(s));
         name.or_else(|| match &self.links(s)?.first()?.1 {
-            Link::Step(_) => Some("Do it"),
+            Link::Step(_) => Some(DO_IT),
             Link::Part(_) => Some("See why"),
             Link::Web(_) | Link::Story(_) => None,
         })
+    }
+
+    /// What `Enter` does on a step of the page, with its words there.
+    pub(in crate::ui) fn step_at_cursor(&self, s: &Snapshot) -> Option<(Cmd, &'static str)> {
+        let links = self.links(s)?;
+        let [(_, Link::Step(cmd))] = &links[..] else {
+            return None;
+        };
+        let steps = self.steps.borrow();
+        let step = steps.iter().find(|step| step.cmd == *cmd);
+        Some((*cmd, step.map_or(DO_IT, |step| step.what)))
     }
 
     /// The screen with the logs of the run under the cursor, or with the proof there, if it

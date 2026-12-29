@@ -243,7 +243,7 @@ fn asked_about(state: SessionState) -> (String, bool) {
 #[test]
 fn the_question_names_what_cruisectl_can_not_see_in_the_terminal() {
     let may_ask = "can't see whether it is asking you something";
-    let menu = "If its terminal shows a menu, say no and close that first.";
+    let menu = "If its terminal shows a menu, close that before you paste this.";
     let states = [
         (SessionState::Running { quiet_since: None }, Some(may_ask)),
         (SessionState::Stalled, Some(may_ask)),

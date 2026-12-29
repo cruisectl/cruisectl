@@ -270,7 +270,7 @@ fn quitting_with_an_open_answer_asks_first() {
     ui.keys("Use the mock");
     ui.ctrl('s');
     ui.key(ESC);
-    let effects = ui.command(":q");
+    let effects = ui.command(":qa");
     assert!(
         !effects.contains(&cruisectl::ui::app::Effect::Quit),
         "{effects:?}"

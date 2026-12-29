@@ -573,8 +573,9 @@ fn a_hint_behind_the_help_stays() {
     ui.keys("?");
     assert!(!ui.shows(WORDS), "{}", ui.text());
     assert_eq!(ui.keys("x"), []);
-    ui.right_click("Show what was done");
-    assert!(!ui.shows("Put the hint away"), "{}", ui.text());
+    let before = ui.text();
+    ui.right_click("Half a page down");
+    assert_eq!(ui.text(), before);
 }
 
 #[test]
