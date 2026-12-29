@@ -372,8 +372,9 @@ impl App {
         };
         self.offer_move(&mut available);
         if self.has_failed_look() && !available.contains(&Cmd::Reload) {
-            // A narrow window leaves out the last ones first.
-            let at = available.iter().position(|cmd| *cmd == Cmd::LogTime);
+            // A narrow window leaves out the last ones first, and this one gets the text back.
+            let less = [Cmd::Status, Cmd::LogTime];
+            let at = available.iter().position(|cmd| less.contains(cmd));
             available.insert(at.unwrap_or(available.len()), Cmd::Reload);
         }
         if self.can_give_comment() {
