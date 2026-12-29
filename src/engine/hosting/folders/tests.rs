@@ -30,6 +30,7 @@ use crate::pty::Network;
 use crate::pty::tests::fake::{script, wait_until};
 
 mod at_commit;
+mod changes;
 mod crashes;
 mod failures;
 mod half_merge;
@@ -1204,6 +1205,7 @@ async fn the_sandbox_of_a_step_is_noticed() {
         temp,
         network: Network::default(),
         variables: Vec::new(),
+        is_copy: false,
     };
     let (stop, limit) = (CancellationToken::new(), Duration::from_secs(60));
     let runner = &site.folders.runner;

@@ -84,12 +84,7 @@ impl Linked {
     pub async fn folders(&self, repo: &str) -> Result<WorkFolders, Failure> {
         let (git, path) = self.place(repo).await?;
         let address = address(&git, &path).await?;
-        let known = self.known(repo, &git);
-        let known = known.filter(|folders| {
-            let known = folders.store().repo();
-            known.path == path && Some(&known.address) == address.as_ref()
-        });
-        match known {
+        match self.known_at(repo, &git, &path, address.as_ref()) {
             Some(folders) => Ok(folders),
             None => self.link(&git, repo, path).await,
         }
@@ -163,6 +158,21 @@ impl Linked {
         self.opened(git, repo, path).await
     }
 
+    /// The same for somebody who also needs the main branch. That is the one that the remote
+    /// had when the repo was last linked.
+    pub async fn existing_with_main(&self, repo: &str) -> Result<Option<WorkFolders>, Failure> {
+        let (git, path) = self.place(repo).await?;
+        let address = address(&git, &path).await?;
+        if let Some(known) = self.known_at(repo, &git, &path, address.as_ref()) {
+            return Ok(Some(known));
+        }
+        let Some(folders) = self.opened(git, repo, path).await? else {
+            return Ok(None);
+        };
+        let store = folders.store().clone().with_noted_branch().await;
+        Ok(Some(WorkFolders::new(store.map_err(failed)?)))
+    }
+
     /// Whether we have Git data of the repo, also if that is from another address.
     pub async fn has_store(&self, repo: &RepoName) -> Result<bool, Failure> {
         let store = self.data_dir.join(STORES).join(repo.as_str());
@@ -217,9 +227,25 @@ impl Linked {
             Err(GitError::NotLinked(_)) => Store::link(git.clone(), &self.data_dir, &repo).await,
             store => store,
         };
-        let folders = WorkFolders::new(store.map_err(failed)?);
+        let store = store.map_err(failed)?;
+        store.note_branch().await.map_err(failed)?;
+        let folders = WorkFolders::new(store);
         lock(&self.repos).insert(name.into(), folders.clone());
         Ok(folders)
+    }
+
+    /// Only if the repo is still in the same place and has the same address.
+    fn known_at(
+        &self,
+        repo: &str,
+        git: &Git,
+        path: &Path,
+        address: Option<&Address>,
+    ) -> Option<WorkFolders> {
+        self.known(repo, git).filter(|folders| {
+            let known = folders.store().repo();
+            known.path == path && Some(&known.address) == address
+        })
     }
 
     /// With a sandbox if there is one by now.
