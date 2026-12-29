@@ -438,25 +438,28 @@ fn a_story_in_the_last_pane_closes_with_it() {
 /// What it showed is the recorded output, and that is a part of the story.
 #[test]
 fn a_session_without_a_terminal_opens_no_second_story() {
-    let mut split = Split::columns(LARGE, &["alpha"]);
-    split.window("v");
-    split.pick("claude on PAY-151");
-    split.window("h");
-    split.key(ESC);
-    split.keys("/PAY-151");
-    split.key(ENTER);
-    split.keys("gs");
-    split.window("s");
-    split.pick("shell in bravo");
+    // Without an engine that answers.
+    let mut ui = Ui::showing(with_shells(6));
+    ui.size = LARGE;
+    ui.command(":agents");
+    ui.keys("/PAY-151");
+    ui.key(ENTER);
+    ui.keys("gs");
+    for (key, name) in [("v", "claude on PAY-151"), ("s", "shell in bravo")] {
+        ui.ctrl('w');
+        ui.keys(key);
+        ui.click(name);
+    }
     let mut data = with_shells(6);
     let session = session_in(&mut data, 151).id;
     let why = "This agent has no terminal.".into();
-    split.ui.app.on_message(ToUi::Refused { session, why });
-    split.tick();
-    let text = split.ui.text();
+    ui.app.on_message(ToUi::Refused { session, why });
+    let text = ui.text();
     assert_eq!(text.matches("1 Overview").count(), 1, "{text}");
-    assert!(!text.contains("claude on PAY-151 ─"), "{text}");
-    has_keys(&mut split, "bravo");
+    assert!(!text.contains("claude on PAY-151"), "{text}");
+    ui.keys("i");
+    let text = ui.text();
+    assert!(text.contains("TYPING ─ shell in bravo"), "{text}");
 }
 
 /// Snapshots come all the time.

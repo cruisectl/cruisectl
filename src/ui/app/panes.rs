@@ -333,7 +333,7 @@ impl Panes {
             _ => {
                 self.starting.remove(&pane);
                 // Without the shell, it shows the list, which may be open already.
-                if self.pane_with(&LIST).is_some_and(|list| list != pane) {
+                if self.is_list_elsewhere(pane) {
                     self.leave(pane);
                 }
             }
@@ -363,6 +363,13 @@ impl Panes {
         let mut panes = self.tabs.panes();
         let is_there = |pane: &PaneId| !self.starting.contains_key(pane);
         panes.find(|pane| self.tabs.shows(*pane) == Some(what) && is_there(pane))
+    }
+
+    fn is_list_elsewhere(&self, pane: PaneId) -> bool {
+        let mut others = self.tabs.panes().filter(|other| *other != pane);
+        others.any(|other| {
+            self.tabs.shows(other) == Some(&LIST) && !self.starting.contains_key(&other)
+        })
     }
 
     /// Closes a pane whose contents are gone. The last one shows the list instead. The
