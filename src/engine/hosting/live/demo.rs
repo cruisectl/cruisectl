@@ -69,6 +69,7 @@ impl Engine {
             passed_over: None,
             has_tests: false,
             asks_copilot: false,
+            plans_checks: true,
             prepare: Preparing::default(),
             has_servers: false,
             idea: None,

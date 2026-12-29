@@ -157,6 +157,7 @@ fn a_story_is_handed_over_as_the_user_has_seen_and_chosen_it() {
         reviewer: alone(None).reviewer,
         words: None,
         asks_copilot: true,
+        plans_checks: true,
         only_here: false,
         prepare: prepare.clone(),
         setup: None,
@@ -219,6 +220,45 @@ fn the_user_sees_that_copilot_is_asked_before_they_hand_a_story_over() {
     ui.click(LIVE);
     says(&ui, text);
     assert!(hands_over(&mut ui).1.asks_copilot);
+}
+
+const CHECKS: &str = "two agents agree on them before one builds";
+const NO_CHECKS: &str = "nobody agrees on them first, for small stories";
+
+/// For a small story, that takes longer than it helps.
+#[test]
+fn the_user_chooses_whether_agents_agree_on_the_checks_first() {
+    let mut ui = with_form(both());
+    assert!(!words(&ui).contains("Checks"), "the user watches it there");
+    ui.click(LIVE);
+    says(&ui, CHECKS);
+
+    ui.click(CHECKS);
+    says(&ui, NO_CHECKS);
+    ui.key(KeyCode::Char(' '));
+    says(&ui, CHECKS);
+    ui.key(KeyCode::Left);
+    says(&ui, NO_CHECKS);
+
+    assert!(!hands_over(&mut ui).1.plans_checks);
+}
+
+#[test]
+fn the_choice_about_the_checks_begins_with_the_settings_of_the_repo() {
+    let mut offer = both();
+    offer.repos[0].plans_checks = false;
+    let mut ui = by_itself(offer.clone());
+    says(&ui, NO_CHECKS);
+    ui.click(NO_CHECKS);
+    says(&ui, CHECKS);
+
+    ui.click("shop/billing-api");
+    says(&ui, CHECKS);
+    ui.click("shop/web-shop");
+    says(&ui, NO_CHECKS);
+
+    ui.click(NO_CHECKS);
+    assert!(hands_over(&mut ui).1.plans_checks);
 }
 
 #[test]

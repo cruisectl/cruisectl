@@ -33,16 +33,19 @@ const CUT: &str = "Make the window larger to see what else you can do.";
 const TASK: usize = usize::MAX;
 const LIVE: &str = "in a terminal, with you";
 const BY_ITSELF: &str = "by itself, and asks you when it needs you";
+const CHECKS: &str = "two agents agree on them before one builds";
+const NO_CHECKS: &str = "nobody agrees on them first, for small stories";
 const NO_TESTS: &str = "Without a test command in your settings, nobody tests what it builds.";
 const ALL_CHANGES: &str = "All changes in its work folder go into the pull request, also your own.";
 const COPILOT: &str = " Copilot does too, and each of its reviews can cost money.";
 const BACK: &str = "back";
 const NEXT: &str = "next";
-const ROWS: [(Row, &str); 5] = [
+const ROWS: [(Row, &str); 6] = [
     (Row::Repo, "repo"),
     (Row::Agent, "agent"),
     (Row::How, "how"),
     (Row::Setup, "setup"),
+    (Row::Checks, "checks"),
     (Row::Move, "move"),
 ];
 
@@ -249,6 +252,19 @@ impl AgentSheet {
                 name: "Setup",
                 rows: rows(&text),
                 is_choice: self.suggested().is_some(),
+            });
+        }
+        if self.is_alone {
+            let text = if self.plans_checks() {
+                CHECKS
+            } else {
+                NO_CHECKS
+            };
+            values.push(Value {
+                row: Row::Checks,
+                name: "Checks",
+                rows: rows(text),
+                is_choice: true,
             });
         }
         if let Some(way) = &self.way {

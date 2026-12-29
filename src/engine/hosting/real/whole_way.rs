@@ -295,6 +295,7 @@ async fn a_story_goes_from_the_form_to_a_draft_whose_findings_are_fixed() {
         reviewer: alone.reviewer,
         words: OwnWords::of("Use sixty seconds.").expect("not too long"),
         asks_copilot: repo.asks_copilot,
+        plans_checks: repo.plans_checks,
         only_here: false,
         prepare: repo.prepare.clone(),
         setup: None,

@@ -63,6 +63,7 @@ fn offer() -> AgentOffer {
         passed_over: Some("Codex can't start there.".into()),
         has_tests: true,
         asks_copilot: true,
+        plans_checks: true,
         prepare: preparing(),
         has_servers: true,
         idea: Some(idea),

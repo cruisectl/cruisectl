@@ -107,6 +107,7 @@ pub(super) mod tests {
             passed_over: None,
             has_tests: true,
             asks_copilot: false,
+            plans_checks: true,
             prepare: crate::domain::Preparing::default(),
             has_servers: true,
             idea: None,

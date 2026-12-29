@@ -58,6 +58,8 @@ enum Row {
     How,
     /// The setup that the repo suggests.
     Setup,
+    /// Whether agents agree first on how to check each criterion.
+    Checks,
     Move,
     /// What the user tells the agent.
     Told,
@@ -84,6 +86,9 @@ pub(in crate::ui) struct AgentSheet {
     is_alone: bool,
     /// What they want with the setup that this repo suggests.
     setup: SetupChoice,
+    /// Whether agents agree first on how to check this story, if the user has chosen that. Else
+    /// it is as the settings say.
+    checks: Option<bool>,
     /// The name of the login on GitHub.
     me: Option<String>,
     way: Option<WayToWork>,
@@ -147,6 +152,7 @@ impl AgentSheet {
             agent: 0,
             is_alone: false,
             setup: SetupChoice::default(),
+            checks: None,
             me: None,
             is_moved: way.is_some(),
             moved_to: None,
@@ -415,6 +421,7 @@ impl AgentSheet {
             reviewer: alone.reviewer,
             words,
             asks_copilot: repo.asks_copilot,
+            plans_checks: self.plans_checks(),
             only_here: self.is_only_here(),
             prepare: self.preparing(),
             setup: self.setup_answer(),
@@ -435,6 +442,12 @@ impl AgentSheet {
 
     fn agent(&self) -> Option<&AgentKind> {
         self.repo()?.agents.get(self.agent)
+    }
+
+    /// Whether agents agree on how to check each criterion before one builds.
+    fn plans_checks(&self) -> bool {
+        let as_set = || self.repo().is_none_or(|repo| repo.plans_checks);
+        self.checks.unwrap_or_else(as_set)
     }
 
     /// Why the chosen agent can't start in the chosen repo.
@@ -464,6 +477,7 @@ impl AgentSheet {
             (self.agents() > 1, Row::Agent),
             (self.offer.by_itself.is_some(), Row::How),
             (self.suggested().is_some(), Row::Setup),
+            (self.is_alone, Row::Checks),
             (has_way, Row::Move),
             (true, Row::Told),
             (!self.is_alone, Row::Task),
@@ -542,6 +556,7 @@ impl AgentSheet {
                 self.repo = next(self.repo, self.repos());
                 self.agent = 0;
                 self.setup = SetupChoice::default();
+                self.checks = None;
             }
             Row::Agent => self.agent = next(self.agent, self.agents()),
             Row::How => {
@@ -549,6 +564,7 @@ impl AgentSheet {
                 self.told.go_to(self.is_alone);
             }
             Row::Setup => self.setup = self.setup.next(forward),
+            Row::Checks => self.checks = Some(!self.plans_checks()),
             Row::Move => self.is_moved = !self.is_moved,
             Row::Told | Row::Task => return,
         }

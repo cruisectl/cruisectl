@@ -159,7 +159,6 @@ impl Engine {
         }
         let files = order.prepare.files.into_iter();
         let known_secrets = files.filter(|file| file.may_be_secret);
-        let skips_checks = !plans_checks(&config, &name);
         let new = NewWork {
             story: story.key,
             repo: name,
@@ -172,7 +171,7 @@ impl Engine {
                 kind: Some(story.kind),
                 words,
                 only_here: order.only_here,
-                skips_checks,
+                skips_checks: !order.plans_checks,
                 known_secrets: known_secrets.map(|file| file.path).collect(),
                 ..Beside::default()
             },

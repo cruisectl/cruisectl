@@ -92,6 +92,9 @@ pub struct AgentRepo {
     pub has_tests: bool,
     /// Whether they let Copilot review what an agent builds by itself. That can cost money.
     pub asks_copilot: bool,
+    /// Whether they have agents agree before the build on how to check each criterion. The user
+    /// can choose otherwise for one story.
+    pub plans_checks: bool,
     pub prepare: Preparing,
     /// Whether the settings name servers that a setup may load packages from.
     pub has_servers: bool,

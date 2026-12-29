@@ -109,18 +109,26 @@ async fn a_work_remembers_that_its_code_stays_on_this_computer() {
     }
 }
 
-/// The settings can change later, and the story goes on as it began.
+/// The settings say only where the form begins.
 #[tokio::test(start_paused = true)]
 async fn a_work_remembers_whether_its_checks_are_planned() {
-    for (setting, skips_checks) in [("", false), ("plan_checks = false", true)] {
+    for (setting, plans_checks) in [("plan_checks = false", true), ("", false)] {
         let office = Office::open(Plan::default()).await;
         office.set(Ok(setting));
+        let order = HandOver {
+            plans_checks,
+            ..office.handing_over()
+        };
 
-        office.begin().await;
+        office
+            .t
+            .engine
+            .work(WorkRequest::Start(Box::new(order)))
+            .await;
 
         let book: StoreBook = office.t.engine.book();
         let works = book.works().await.expect("works").items;
-        assert_eq!(works[0].beside.skips_checks, skips_checks, "{setting}");
+        assert_eq!(works[0].beside.skips_checks, !plans_checks, "{setting}");
     }
 }
 
