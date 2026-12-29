@@ -30,7 +30,7 @@ use crate::domain::work::{
     ToSettle, Unsettled, UserWish, WeakId, WorkId, WorkPage, WorkRequest, WorkView,
 };
 use crate::domain::{Content, Subject};
-use crate::ui::app::hints::Hint;
+use crate::ui::app::hints::{Hint, end_of};
 use crate::ui::hits::Target;
 use crate::ui::screens::View;
 use crate::ui::screens::post::Area;
@@ -42,7 +42,7 @@ const ROWS_OF_REASON: u16 = 4;
 const FIXED_ROWS: u16 = 4;
 const PUBLIC: &str = "Others can read your reason in the pull request.";
 
-const NOT_ALL: &str = "Not all of it is shown here. Your yes counts for the rest too.";
+const NOT_ALL: &str = "Not all of it is shown here. What you decide counts for the rest too.";
 
 const NOT_HERE: &str = "Wait until all of it is here.";
 const NOT_READ: &str = "Read it to the end first.";
@@ -693,10 +693,14 @@ impl SettleForm {
                 Some(ctrl("Ctrl+e", "Editor", 'e')),
                 Some(hint("Esc", "Back", KeyCode::Esc)),
             ],
-            Stage::Sure(way) => vec![
-                Some(letter("y", sure(way), 'y')),
-                Some(letter("n", "Not now", 'n')),
-            ],
+            Stage::Sure(way) => {
+                let no = letter("n", "Not now", 'n');
+                let before = [letter("a", accept, 'a'), letter("x", refuse, 'x')];
+                let yes = letter("y", sure(way), 'y');
+                // A second click on one of those keys must not be a yes.
+                let free = Hint::free_up_to(end_of(&before), &no);
+                vec![Some(no), free, Some(yes)]
+            }
         };
         hints.into_iter().flatten().collect()
     }

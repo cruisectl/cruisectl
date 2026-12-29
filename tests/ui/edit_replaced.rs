@@ -130,7 +130,7 @@ fn a_no_waits_for_the_end_of_the_text() {
     let (mut ui, ask) = sent();
     answer(&mut ui, ask, replaced(&long()));
     assert!(ui.shows("Line 0") && !ui.shows("Line 59"), "{}", ui.text());
-    assert!(!ui.shows("❯ Not now"), "{}", ui.text());
+    assert!(!ui.shows("❯ Close"), "{}", ui.text());
     for no in [KeyCode::Char('n'), KeyCode::Esc] {
         assert!(ui.shows("Read to the end, then you can answer."));
         assert_eq!(ui.key_after(2000, no), []);
@@ -139,7 +139,7 @@ fn a_no_waits_for_the_end_of_the_text() {
         ui.keys("j");
     }
     assert!(ui.shows("Line 59"), "{}", ui.text());
-    assert!(is_shown(&ui.click("Not now")));
+    assert!(is_shown(&ui.click("❯ Close")));
 }
 
 /// Before the text was on the screen, too: another no would still not count.
@@ -332,4 +332,30 @@ fn a_late_change_is_told_in_a_small_window() {
     assert!(ui.shows("Throw your change away?"), "{}", ui.text());
     assert!(!ui.shows("stays as it is"), "{}", ui.text());
     assert!(ui.shows("An older one of PAY-142 can"), "{}", ui.text());
+}
+
+/// The engine forgets the text with any answer, so "Not now" would promise too much.
+#[test]
+fn a_text_that_is_shown_only_once_is_closed_and_not_put_off() {
+    let (mut ui, ask) = sent();
+    ui.key(KeyCode::Esc);
+    answer(&mut ui, ask, replaced("Theirs"));
+    assert!(ui.shows("❯ Close"), "{}", ui.text());
+    assert!(ui.shows("Esc Close"), "{}", ui.text());
+    assert!(!ui.shows("Not now"), "{}", ui.text());
+}
+
+/// Both answers would do the same.
+#[test]
+fn a_text_beside_the_form_has_only_the_way_back_to_the_form() {
+    let (mut ui, ask) = sent();
+    answer(&mut ui, ask, partly("Theirs"));
+    assert!(ui.shows("What isn't saved yet is still in the form."));
+    assert!(ui.shows("❯ Back to the form"), "{}", ui.text());
+    assert!(!ui.shows("Not now") && !ui.shows("Go on"), "{}", ui.text());
+    assert_eq!(ui.keys("y"), []);
+    assert!(ui.shows("│ Theirs"), "{}", ui.text());
+    assert!(is_shown(&ui.key(KeyCode::Enter)));
+    assert!(!ui.shows("│ Theirs"), "{}", ui.text());
+    assert!(ui.shows("Not saved: “Estimate”"), "{}", ui.text());
 }

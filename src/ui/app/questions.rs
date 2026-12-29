@@ -446,13 +446,17 @@ impl Question {
     }
 
     pub fn takes_yes(&self, now: Timestamp) -> bool {
+        !self.yes.only_closes() && self.can_end(now)
+    }
+
+    fn can_end(&self, now: Timestamp) -> bool {
         self.was_read() && self.takes_answers(now)
     }
 
     /// After any answer to a question with a notice, the engine forgets that text
     /// for good. So a no has to wait there like a yes.
     pub fn takes_no(&self, now: Timestamp) -> bool {
-        self.notice.is_none() || self.takes_yes(now)
+        self.notice.is_none() || self.can_end(now)
     }
 
     /// The number of the undo that it is about.
@@ -737,7 +741,7 @@ impl Question {
     /// All answers, with whether they count already. The first one changes nothing.
     fn all_replies(&self) -> impl Iterator<Item = (bool, Reply)> {
         let is_seen = matches!(self.yes, Answer::Seen(_));
-        let (yes, no) = (self.yes.yes(), self.yes.no());
+        let (yes, no) = (self.yes.yes(), self.no());
         let can_say_no = self.notice.is_none() || self.was_read();
         let first = match self.yes {
             Answer::Seen(_) => Some(Reply {
@@ -752,10 +756,14 @@ impl Question {
         let first = first.map(|reply| (true, reply));
         let yes = (self.was_read(), Reply::letter('y', yes));
         let no = (can_say_no, Reply::letter('n', no));
-        let both = if is_seen { [yes, no] } else { [no, yes] };
+        let both = match is_seen {
+            _ if self.yes.only_closes() => [Some(no), None],
+            true => [Some(yes), Some(no)],
+            false => [Some(no), Some(yes)],
+        };
         first
             .into_iter()
-            .chain(both)
+            .chain(both.into_iter().flatten())
             .chain(skip.map(|reply| (true, reply)))
     }
 
@@ -787,7 +795,7 @@ impl Question {
         if !replies.is_empty() {
             hints.push(key("Enter", "Choose", KeyCode::Enter));
             let is_seen = matches!(self.yes, Answer::Seen(_));
-            let no = if is_seen { NOT_NOW } else { self.yes.no() };
+            let no = if is_seen { NOT_NOW } else { self.no() };
             hints.push(key("Esc", no, KeyCode::Esc));
         }
         hints

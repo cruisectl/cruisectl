@@ -39,6 +39,22 @@ enum AsideDeed {
     Delete(Option<AsideMark>),
 }
 
+#[cfg(test)]
+impl AsideWish {
+    pub(super) fn sample(deletes: bool) -> Self {
+        let entries = crate::domain::samples::aside_list().entries;
+        let what = if deletes {
+            AsideDeed::Delete(None)
+        } else {
+            AsideDeed::PutBack
+        };
+        Self {
+            entry: entries[0].clone(),
+            what,
+        }
+    }
+}
+
 impl AsideWish {
     pub(super) fn deletes(&self) -> bool {
         matches!(self.what, AsideDeed::Delete(_))

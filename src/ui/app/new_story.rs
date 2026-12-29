@@ -126,7 +126,7 @@ pub(super) enum Yes {
     UseText,
     /// Edit this story once more.
     EditAgain(StoryKey),
-    /// Go on with the form that is open.
+    /// Go on with the form that is open. There is no other answer.
     GoOn,
     /// The texts of this request may go to the AI program.
     LetAi(u64),

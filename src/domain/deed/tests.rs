@@ -7,7 +7,7 @@ use crate::domain::{
 };
 
 /// The snapshot knows the pull request and the run of all the sample deeds.
-pub(super) fn known(change: impl FnOnce(Pr) -> Pr) -> Snapshot {
+pub(crate) fn known(change: impl FnOnce(Pr) -> Pr) -> Snapshot {
     let deed_pr = crate::domain::samples::pr();
     let deed_run = crate::domain::samples::run();
     Snapshot {

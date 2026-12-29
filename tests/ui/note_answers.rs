@@ -12,6 +12,7 @@ use cruisectl::domain::{LineRemark, Sha, Side, Snapshot};
 use cruisectl::protocol::{ActionOutcome, ToUi};
 
 use super::detail_support::*;
+use super::settling::no_second_click_is_a_yes;
 use super::support::*;
 use super::works_support::*;
 
@@ -326,4 +327,18 @@ fn a_note_without_its_page_cannot_be_decided() {
         assert_eq!(asked_for(&ui.keys(key)), []);
         assert!(ui.shows("Wait until all of it is here."), "{}", ui.text());
     }
+}
+
+#[test]
+fn a_second_click_never_decides_about_a_note() {
+    no_second_click_is_a_yes(|| deciding(&two()), &["a Leave it", "x Do it"]);
+}
+
+/// They stand apart from the keys before, so somebody could miss them.
+#[test]
+fn the_yes_about_a_note_can_be_clicked() {
+    let mut ui = deciding(&two());
+    ui.click("a Leave it");
+    let (_, request) = asked_once(&ui.click("y Leave it"));
+    assert_eq!(request, decides(&two()[0], Some("")));
 }

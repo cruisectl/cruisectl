@@ -4,12 +4,14 @@
 use super::super::new_story::Yes;
 use super::super::posts::PostYes;
 use super::super::{Leaving, sprints};
-use super::Answer;
+use super::{Answer, Question};
 use crate::domain::work::{UserWish, WorkRequest};
-use crate::domain::{Action, Deed, ReviewKind, StoryRequest};
+use crate::domain::{Action, Deed, PostKind, ReviewKind, StoryRequest};
 
 /// Nothing happens now, and it can be done later.
 pub(super) const NOT_NOW: &str = "Not now";
+/// Nothing brings back what the question shows.
+const CLOSE: &str = "Close";
 /// For what would be gone.
 const KEEP: &str = "Keep it";
 
@@ -24,7 +26,9 @@ impl Answer {
             Self::Restart | Self::Replace => "Restart",
             Self::Story(yes) => of_story(yes),
             Self::Post(yes) => match yes {
-                PostYes::Send(_) => "Send",
+                PostYes::Send(_, PostKind::Comment | PostKind::Reply(_)) => "Send",
+                PostYes::Send(_, PostKind::Edit(_)) => "Change the comment",
+                PostYes::Send(_, PostKind::Time) => "Log the time",
                 PostYes::ThrowAway | PostYes::Drop(_) => "Throw away",
                 PostYes::TakeOut(_) => "Take out",
                 PostYes::UseText => "Use it",
@@ -52,7 +56,12 @@ impl Answer {
         }
     }
 
-    pub(super) fn no(&self) -> &'static str {
+    /// Whether there is nothing to decide, so that all answers would do the same.
+    pub(super) fn only_closes(&self) -> bool {
+        matches!(self, Self::Story(Yes::GoOn))
+    }
+
+    fn no(&self) -> &'static str {
         match self {
             Self::Seen(_) => "It isn't there",
             // It is never asked again.
@@ -70,6 +79,18 @@ impl Answer {
             Self::Aside(wish) if wish.deletes() => KEEP,
             Self::Tell(request) if loses_something(request) => KEEP,
             _ => NOT_NOW,
+        }
+    }
+}
+
+impl Question {
+    /// What a no is called.
+    pub(super) fn no(&self) -> &'static str {
+        match self.notice {
+            _ if self.yes.only_closes() => "Back to the form",
+            // The engine forgets that text with any answer, so nobody can put it off.
+            Some(_) => CLOSE,
+            None => self.yes.no(),
         }
     }
 }
@@ -125,7 +146,9 @@ fn of_deed(deed: &Deed) -> &'static str {
 fn of_story(yes: &Yes) -> &'static str {
     match yes {
         Yes::Agree | Yes::Confirm { edits: false } | Yes::CreateAnyway(_) => "Create the story",
-        Yes::Confirm { edits: true } | Yes::SaveImproved(..) => "Save",
+        // Of somebody else's text, or of a part that this one lacks.
+        Yes::Confirm { edits: true } => "Save mine",
+        Yes::SaveImproved(..) => "Save",
         Yes::ThrowAway => "Throw away",
         Yes::Send(request) => match **request {
             StoryRequest::SayReady { .. } => "Call it ready",
@@ -135,7 +158,8 @@ fn of_story(yes: &Yes) -> &'static str {
         Yes::UseText => "Use it",
         Yes::EditAgain(_) => "Edit the story",
         Yes::GoOn => "Go on",
-        Yes::LetAi(_) => "Send to the AI",
+        // Often for all later texts too.
+        Yes::LetAi(_) => "Allow it",
         Yes::TakeBack(_) => "Delete the story",
     }
 }
@@ -177,6 +201,8 @@ fn loses_something(request: &WorkRequest) -> bool {
     }
 }
 
+#[cfg(test)]
+mod table;
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -255,7 +281,7 @@ mod tests {
         let confirm = |edits| of_story(&Yes::Confirm { edits });
         assert_eq!(
             [confirm(false), confirm(true)],
-            ["Create the story", "Save"]
+            ["Create the story", "Save mine"]
         );
         let leave = |leaving| Answer::Leave(leaving).yes();
         assert_eq!(leave(Leaving::ForGood), "Quit");
