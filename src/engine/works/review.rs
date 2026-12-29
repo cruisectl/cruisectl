@@ -22,11 +22,9 @@ use super::outside::{Assignment, Failure, NoJob, Reading};
 use super::people::Below;
 use super::words::{Briefing, Words, also_called, limits_of, no_answer, unread};
 use super::{outside, test_run};
-use crate::agent::live::story_data;
 use crate::agent::{Rights, StepJob, start_of};
 use crate::ai::{length, quote};
 use crate::clean::clean;
-use crate::domain::pr_text::code_without_secrets;
 use crate::domain::proof::CriterionId;
 use crate::domain::review::{
     AiFinding, AskedReview, Decision, FindingPlace, FindingState, PlaceFound, Reply, Said,
@@ -208,7 +206,7 @@ impl Words {
         };
         let mut briefing = Briefing::new(FACTS);
         briefing.add("commit", &given.commit.0.clone().into());
-        briefing.add("story", &story_data(&story));
+        briefing.add_story(&story);
         let criteria = briefing.safe(&given.criteria);
         let criteria = numbered(&criteria, |text| json!({ "text": text }));
         briefing.add("criteria", &criteria);
@@ -224,7 +222,13 @@ impl Words {
         briefing.add_as_it_is("changes", changes.shown.into());
         briefing.left_out.extend(changes.left_out);
         match tests {
-            Some(tests) => briefing.explain("tests", &tests, TESTS),
+            Some(mut tests) => {
+                // The reviewer has to name a test exactly like this, and the files have it too.
+                let names = tests["names"].take();
+                let mut told = briefing.without_secrets(&tests);
+                told["names"] = names;
+                briefing.explain_as_it_is("tests", told, TESTS);
+            }
             None => {
                 let what = "what the tests said about these files, since nobody knows it";
                 briefing.left_out.push(what.into());
@@ -311,9 +315,8 @@ impl Words {
             let mut remarks = thread.remarks.iter();
             remarks.find(|one| one.id == id).map(|one| (thread, one))
         });
-        // A cut must not leave half of a secret.
-        let safe = |one: &Remark| code_without_secrets(&self.hidden.redact(&one.text));
-        let words = |one: &Remark| Said::of_comment(&safe(one), one.is_cut);
+        // A cut must not leave half of a login. It leaves none of what only looks like one.
+        let words = |one: &Remark| Said::of_comment(&self.hidden.redact(&one.text), one.is_cut);
         Comment {
             id,
             place: found.and_then(|(thread, _)| place_of(thread, &self.hidden)),

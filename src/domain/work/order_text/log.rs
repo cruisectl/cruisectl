@@ -5,8 +5,9 @@ use std::collections::BTreeMap;
 use serde_json::{Value, json};
 
 use super::Texts;
+use crate::clean::clean;
 use crate::domain::Log;
-use crate::domain::pr_text::lines_without_keys;
+use crate::domain::pr_text::{Gaps, is_changed, lines_without_keys};
 
 /// How many of the last lines, if there is room.
 const LAST: usize = 200;
@@ -35,7 +36,9 @@ pub(super) fn parts(log: &Log, error: Option<usize>, room: usize, texts: &Texts)
     // Beside each other, since a key has many lines, and most of them say nothing about it.
     let lines = log.lines.iter().map(|line| line.text.as_str());
     let (lines, lacks_words) = lines_without_keys(lines);
-    let last = lines.iter().rposition(|line| !texts.line(line).is_empty());
+    let last = lines
+        .iter()
+        .rposition(|line| !clean(line).trim().is_empty());
     let mut parts = Parts {
         lines: BTreeMap::new(),
         size: 0,
@@ -52,6 +55,11 @@ pub(super) fn parts(log: &Log, error: Option<usize>, room: usize, texts: &Texts)
         if parts.size + size > room {
             break;
         }
+        texts.hiding.add(Gaps {
+            has_hidden: is_changed(&lines[index], &log.lines[index].text),
+            // The part about this job says so.
+            lacks_words: false,
+        });
         parts.size += size;
         parts.lines.insert(index, line);
     }

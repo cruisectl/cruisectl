@@ -16,7 +16,7 @@ use super::carry_out::{Task, failed, other_agent, run_notes};
 use super::drive::Outcome;
 use super::outside::{Book, Failure, Guide, NoJob};
 use super::shelf::Hub;
-use super::words::{LOOK, Means, Words, in_dollars, limits_of, unread};
+use super::words::{Briefing, LOOK, Means, Words, in_dollars, limits_of, unread};
 use crate::agent::live::telling_sentences;
 use crate::agent::{AgentEnd, Rights, StepJob, StepLimits};
 use crate::clean::clean;
@@ -451,23 +451,23 @@ pub(super) fn doubts<'a>(saved: &'a SavedWork, record: &StepRecord) -> Option<Do
 
 impl Doubts<'_> {
     /// The answer stays as the user has written it.
-    pub fn data(&self) -> Value {
+    pub fn data(&self, briefing: &mut Briefing) -> Value {
         json!({
             "found": self.found,
-            "reason": code_without_secrets(self.reason),
-            "questions": all_code_without_secrets(self.questions).0,
+            "reason": briefing.safe(&[self.reason.into()]).concat(),
+            "questions": briefing.safe(self.questions),
             "answer": self.answer,
         })
     }
 
     /// The sentences that the check may have from the comments, which no other agent reads.
-    /// They are as private as the story itself.
-    pub fn texts(&self) -> impl Iterator<Item = &str> {
-        let questions = self.questions.iter().map(String::as_str);
-        [self.reason]
-            .into_iter()
-            .chain(questions)
-            .flat_map(telling_sentences)
+    /// They are as private as the story itself, also with the marks that the agent reads.
+    pub fn texts(&self) -> Vec<String> {
+        let reason = [self.reason.into(), code_without_secrets(self.reason)];
+        let marked = all_code_without_secrets(self.questions).0;
+        let all = reason.iter().chain(self.questions).chain(&marked);
+        let sentences = all.flat_map(|text| telling_sentences(text));
+        sentences.map(String::from).collect()
     }
 }
 

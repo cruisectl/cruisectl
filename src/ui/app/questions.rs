@@ -37,6 +37,11 @@ const QUIT: char = 'q';
 const NOT_NOW: &str = "Not now";
 const AS_IT_IS: &str = "Send it to the agent anyway? A password, a token or a key seems to stand in \
     what you wrote. The text goes out as it is.";
+/// Behind the one before.
+const NOTES_TOO: &str =
+    "One is also in your notes on lines. The agent gets (hidden) in its place there.";
+const HIDDEN_IN_NOTES: &str = "Send your notes anyway? A password, a token or a key seems to stand in \
+    them. The agent gets (hidden) in its place.";
 const NOT_SENT: &str = "Nothing was sent. Your text is still here.";
 const NO_TEXT: &str = "This needs your OK. Go ahead?";
 /// Columns for the sign before the text and the cursor before an answer.
@@ -46,6 +51,16 @@ const FIXED: usize = 3;
 /// A key that is held down on the last row of the text comes again within this time. Some
 /// keyboards wait much longer before the first repeat than between the others.
 const FIRST_REPEAT: SignedDuration = SignedDuration::from_secs(1);
+
+/// Where a secret seems to be in the words of the user for an agent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum SecretsIn {
+    /// It goes out as it is.
+    Text,
+    /// Only the mark goes out for it.
+    Notes,
+    Both,
+}
 
 /// What a yes leads to.
 #[derive(Debug, Clone)]
@@ -278,8 +293,13 @@ impl Question {
     }
 
     /// About words of the user for an agent, in which a secret seems to be.
-    pub fn as_it_is(yes: Answer) -> Self {
-        Self::new(vec![AS_IT_IS.into()], yes).after_no(NOT_SENT)
+    pub fn with_secrets(place: SecretsIn, yes: Answer) -> Self {
+        let texts = match place {
+            SecretsIn::Text => vec![AS_IT_IS.into()],
+            SecretsIn::Notes => vec![HIDDEN_IN_NOTES.into()],
+            SecretsIn::Both => vec![AS_IT_IS.into(), NOTES_TOO.into()],
+        };
+        Self::new(texts, yes).after_no(NOT_SENT)
     }
 
     pub fn leave(why: &str, leaving: Leaving) -> Self {

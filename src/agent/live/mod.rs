@@ -26,8 +26,7 @@ use std::io;
 use std::path::{Component, Path, PathBuf};
 
 pub use brief::{
-    Brief, HIDDEN_BESIDE, HIDDEN_WORDS, INSTRUCTIONS, has_hidden, story_data, story_texts,
-    telling_sentences,
+    Brief, HIDDEN_BESIDE, HIDDEN_WORDS, INSTRUCTIONS, story_data, story_texts, telling_sentences,
 };
 pub use error::LiveError;
 pub use limit::{LimitNews, heard};

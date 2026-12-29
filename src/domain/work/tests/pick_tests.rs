@@ -1,8 +1,9 @@
 //! A comment of a person that the user gives to the agent.
 
 use super::support::*;
+use crate::domain::pr_text::code_without_secrets;
 use crate::domain::work::*;
-use crate::domain::{FilePlace, RemarkId};
+use crate::domain::{FilePlace, RemarkId, samples};
 
 fn comment(name: &str) -> Picked {
     Picked {
@@ -211,6 +212,44 @@ fn an_agent_gets_what_the_user_could_read() {
     assert!(!path.is_some_and(|path| path.contains('\u{1b}')));
     assert_eq!(tidy.clone().tidy(), tidy);
     assert_eq!(comment("a").tidy(), comment("a"));
+}
+
+/// Half of a secret is found by nobody later.
+#[test]
+fn a_comment_is_cut_before_a_secret_and_not_within_it() {
+    let password = "postgres://shop:pa55word@db.example/pay";
+    let end = samples::key_edge("END");
+    let key = format!("{}{end}", format!("{}\n", "a1B2".repeat(16)).repeat(3));
+    let escaped = samples::token().replace('_', "\\_");
+    for secret in [samples::token(), password.into(), escaped, key] {
+        for before in [3_960, 3_980, 3_990] {
+            let start = format!("{}words", "word ".repeat(before / 5 - 1));
+            let raw = Picked {
+                text: format!("{start}\n{secret} is there"),
+                ..comment("a")
+            };
+            let tidy = raw.tidy();
+            assert!(tidy.text.starts_with(&start), "{}", tidy.text);
+            let safe = code_without_secrets(&tidy.text);
+            for part in ["a1B2", "pa5"] {
+                assert!(!safe.contains(part), "{before} {part}: {}", &safe[3_950..]);
+            }
+            assert!(tidy.is_cut && tidy.text.ends_with('…'));
+            assert_eq!(tidy.clone().tidy(), tidy);
+        }
+    }
+}
+
+/// The agent then hears that the rest was hidden with it.
+#[test]
+fn a_comment_can_be_cut_within_a_key_that_has_begun() {
+    let begin = samples::key_edge("BEGIN");
+    let text = format!("{begin}\n{}", "a1B2\n".repeat(1_000));
+    let raw = Picked {
+        text,
+        ..comment("a")
+    };
+    assert!(raw.tidy().text.starts_with(&format!("{begin}\na1B2")));
 }
 
 /// Or an agent takes a comment for whole that goes on.

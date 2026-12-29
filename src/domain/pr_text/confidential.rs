@@ -4,6 +4,7 @@
 //! secret past this can. The logins that cruisectl itself has are known, so the engine can
 //! look for exactly those.
 
+use std::cell::Cell;
 use std::ops::Range;
 
 use crate::clean::{clean_but_tabs, hidden_behind_colors, without_colors};
@@ -50,17 +51,110 @@ const BEARER: &str = "Bearer";
 /// Where the folders of the users are.
 const HOMES: [&str; 4] = ["/home/", "/var/home/", "/Users/", "/mnt/c/Users/"];
 
+/// What an agent has to hear about the texts that it gets without their secrets.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Gaps {
+    /// The mark stands for something in them. Somebody can also have written it.
+    pub has_hidden: bool,
+    /// Other words were hidden with a key.
+    pub lacks_words: bool,
+}
+
+/// Hides the secrets in the texts for one agent, and remembers what it has to hear about them.
+/// The path of a home stays in them.
+#[derive(Default)]
+pub(crate) struct Hiding(Cell<Gaps>);
+
+impl Hiding {
+    pub fn safe(&self, text: &str) -> String {
+        self.all(&[text.into()]).concat()
+    }
+
+    /// The same for texts that stood below each other: a key can go through several of them.
+    pub fn all(&self, texts: &[String]) -> Vec<String> {
+        let (safe, lacks_words) = all_code_without_secrets(texts);
+        let mut both = safe.iter().zip(texts);
+        self.add(Gaps {
+            has_hidden: both.any(|(safe, text)| is_changed(safe, text)),
+            lacks_words,
+        });
+        safe
+    }
+
+    /// One of such texts, if nobody gets the others.
+    pub fn one_of(&self, texts: &[String], place: usize) -> String {
+        let (mut safe, lacks_words) = all_code_without_secrets(texts);
+        let safe = safe.swap_remove(place);
+        let has_hidden = is_changed(&safe, &texts[place]);
+        self.add(Gaps {
+            has_hidden,
+            lacks_words: lacks_words && has_hidden,
+        });
+        safe
+    }
+
+    pub fn add(&self, more: Gaps) {
+        let known = self.gaps();
+        self.0.set(Gaps {
+            has_hidden: known.has_hidden || more.has_hidden,
+            lacks_words: known.lacks_words || more.lacks_words,
+        });
+    }
+
+    pub fn gaps(&self) -> Gaps {
+        self.0.get()
+    }
+}
+
+/// Whether something in the text was hidden. It is cleaned in any case.
+pub(crate) fn is_changed(safe: &str, text: &str) -> bool {
+    safe != clean_but_tabs(text)
+}
+
 /// For a text as somebody wrote it. A sign that nobody sees could stand in a secret and be
 /// taken out later, so they go first.
 pub(crate) fn without_secrets(text: &str) -> String {
     without_homes(&code_without_secrets(text))
 }
 
-/// The same for code: a path stays as it is, since another one would be another program.
+/// The same, but only as the text stands, with every backslash. Whoever uses it looks once more
+/// at what a reader of the Markdown sees, and then tells nothing of it.
+pub(super) fn without_shown_secrets(text: &str) -> String {
+    let safe = hidden_behind_colors(&clean_but_tabs(text), |text| {
+        filled(text, 0, &shown_secrets_in(text), HIDDEN)
+    });
+    without_homes(&safe)
+}
+
+/// As [`without_secrets`], but for code: a path stays as it is, since another one would be another program.
 pub(crate) fn code_without_secrets(code: &str) -> String {
     hidden_behind_colors(&clean_but_tabs(code), |text| {
-        without_tokens(&without_keys(text))
+        filled(text, 0, &secrets_in(text), HIDDEN)
     })
+}
+
+/// The first `most` characters of a cleaned text with `…` behind them, or all of it if it isn't
+/// longer. It ends before a secret that it would cut: a half of one is found by nobody later.
+/// One that is still found without its end can be cut, such as a key with its first line.
+pub(crate) fn cut_beside_secrets(text: &str, most: usize) -> String {
+    let Some((end, _)) = text.char_indices().nth(most) else {
+        return text.into();
+    };
+    // Those behind the rest of a code for a color are only found without it.
+    let plain = without_colors(text);
+    if plain != text && !secrets_in(&plain).is_empty() {
+        return cut_beside_secrets(&plain, most);
+    }
+    let secrets = secrets_in(text);
+    let mut cut = secrets
+        .iter()
+        .filter(|one| one.start < end && end < one.end);
+    let end = cut.next().map_or(end, |cut| {
+        let left = secrets_in(&text[..end]);
+        let is_found = left.last().is_some_and(|last| *last == (cut.start..end));
+        if is_found { end } else { cut.start }
+    });
+    format!("{}…", &text[..end])
 }
 
 /// The same for texts that stood below each other, such as the entries of a list: a key can
@@ -96,29 +190,67 @@ pub(crate) fn lines_without_keys<'a>(texts: impl Iterator<Item = &'a str>) -> (V
 }
 
 /// For a text that goes out as it is, or not at all. The path of a home is no secret here.
-/// In Markdown, signs can have a backslash that no reader sees.
 pub(crate) fn shows_secret(text: &str) -> bool {
-    let shows = |text: &str| code_without_secrets(text) != clean_but_tabs(text);
-    shows(text) || (text.contains('\\') && shows(&without_backslashes(text)))
+    is_changed(&code_without_secrets(text), text)
 }
 
-/// Without those that make Markdown take the next sign as it is.
-fn without_backslashes(markdown: &str) -> String {
-    let mut text = String::with_capacity(markdown.len());
-    let mut signs = markdown.chars().peekable();
-    while let Some(sign) = signs.next() {
-        let escaped = signs.next_if(|next| sign == '\\' && next.is_ascii_punctuation());
-        text.push(escaped.unwrap_or(sign));
+/// The places of all that looks like a secret, in their order. In Markdown, signs can have a
+/// backslash that no reader sees. Only those in a secret are hidden with it: without another
+/// one, a name could call somebody.
+fn secrets_in(text: &str) -> Vec<Range<usize>> {
+    let mut places = shown_secrets_in(text);
+    if text.contains('\\') {
+        let (plain, starts) = without_backslashes(text);
+        let more = shown_secrets_in(&plain).into_iter();
+        places.extend(more.map(|place| starts[place.start]..starts[place.end]));
     }
-    text
+    joined(places)
+}
+
+fn shown_secrets_in(text: &str) -> Vec<Range<usize>> {
+    let mut places = Keys::of(text).places;
+    places.extend(tokens_in(text));
+    joined(places)
+}
+
+/// In their order, and as one if two of them overlap.
+fn joined(mut places: Vec<Range<usize>>) -> Vec<Range<usize>> {
+    places.sort_by_key(|place| place.start);
+    let mut all: Vec<Range<usize>> = Vec::with_capacity(places.len());
+    for place in places {
+        match all.last_mut() {
+            Some(last) if place.start < last.end => last.end = last.end.max(place.end),
+            _ => all.push(place),
+        }
+    }
+    all
+}
+
+/// Without those that make Markdown take the next sign as it is. Also where each byte of the
+/// new text, and its end, was before. A sign began at its backslash.
+fn without_backslashes(markdown: &str) -> (String, Vec<usize>) {
+    let mut text = String::with_capacity(markdown.len());
+    let mut starts = Vec::with_capacity(markdown.len() + 1);
+    let mut signs = markdown.char_indices().peekable();
+    while let Some((at, sign)) = signs.next() {
+        let escaped = signs.next_if(|(_, next)| sign == '\\' && next.is_ascii_punctuation());
+        text.push(escaped.map_or(sign, |(_, next)| next));
+        starts.resize(text.len(), at);
+    }
+    starts.push(markdown.len());
+    (text, starts)
 }
 
 /// Also for a text of ours that has foreign parts: it takes nothing but the tokens and
 /// passwords themselves.
 pub(super) fn without_tokens(text: &str) -> String {
+    filled(text, 0, &tokens_in(text), HIDDEN)
+}
+
+fn tokens_in(text: &str) -> Vec<Range<usize>> {
     let mut token_run = Run::default();
     let mut address = Run::default();
-    replaced(text, HIDDEN, |at| {
+    places(text, |at| {
         token(text, at, &mut token_run)
             .or_else(|| password(text, at, &mut address))
             .or_else(|| basic_login(text, at))
@@ -153,20 +285,20 @@ fn starts_path(before: &str) -> bool {
 }
 
 /// `found` says how much is replaced from a place on.
-fn replaced(text: &str, with: &str, mut found: impl FnMut(usize) -> Option<usize>) -> String {
-    let mut safe = String::with_capacity(text.len());
-    let mut done = 0;
+fn replaced(text: &str, with: &str, found: impl FnMut(usize) -> Option<usize>) -> String {
+    filled(text, 0, &places(text, found), with)
+}
+
+/// `found` says how much of the text belongs to such a place from its start on.
+fn places(text: &str, mut found: impl FnMut(usize) -> Option<usize>) -> Vec<Range<usize>> {
+    let mut places: Vec<Range<usize>> = Vec::new();
     for (at, _) in text.char_indices() {
-        if at < done {
+        if places.last().is_some_and(|last| at < last.end) {
             continue;
         }
-        if let Some(size) = found(at) {
-            safe += &text[done..at];
-            safe += with;
-            done = at + size;
-        }
+        places.extend(found(at).map(|size| at..at + size));
     }
-    safe + &text[done..]
+    places
 }
 
 /// Signs that belong together. It is kept, because a long word would otherwise be read again
@@ -319,11 +451,8 @@ fn folder_of_user(text: &str) -> Option<(usize, char)> {
     folder.or_else(|| Some((named(&format!(r"{}:\Users\", drive?))?, '\\')))
 }
 
-fn without_keys(text: &str) -> String {
-    hide(text, 0, &Keys::of(text).places)
-}
-
-/// The same for texts that stand below each other, and whether other words were hidden too.
+/// Texts that stand below each other without the keys in them, and whether other words were
+/// hidden too.
 fn without_shared_keys(texts: Vec<String>) -> (Vec<String>, bool) {
     let whole = texts.join("\n");
     let keys = Keys::of(&whole);
@@ -332,7 +461,7 @@ fn without_shared_keys(texts: Vec<String>) -> (Vec<String>, bool) {
     }
     let mut start = 0;
     let safe = texts.iter().map(|text| {
-        let safe = hide(text, start, &keys.places);
+        let safe = filled(text, start, &keys.places, HIDDEN);
         start += text.len() + 1;
         safe
     });
@@ -378,9 +507,9 @@ impl Keys {
     }
 }
 
-/// This text with a mark for each of these places. They are places in a longer text, in which
-/// this one begins at `start`.
-fn hide(text: &str, start: usize, places: &[Range<usize>]) -> String {
+/// This text `with` something else at each of these places. They are places in a longer text, in
+/// which this one begins at `start`.
+fn filled(text: &str, start: usize, places: &[Range<usize>], with: &str) -> String {
     let mut safe = String::with_capacity(text.len());
     let mut done = 0;
     for place in places {
@@ -388,7 +517,7 @@ fn hide(text: &str, start: usize, places: &[Range<usize>]) -> String {
         let to = place.end.saturating_sub(start).min(text.len());
         if from < to {
             safe += &text[done..from];
-            safe += HIDDEN;
+            safe += with;
             done = to;
         }
     }
@@ -403,6 +532,29 @@ mod tests {
     /// No scanner for secrets should find one in this file.
     fn made_up(start: &str) -> String {
         format!("{start}{}", "a1B2".repeat(10))
+    }
+
+    /// Many editors write a sign like this, and nobody sees it on the page.
+    #[test]
+    fn a_token_with_backslashes_of_markdown_is_hidden() {
+        let token = made_up("ghp_");
+        let escaped = token.replace('_', r"\_");
+        for (text, safe) in [
+            (format!("a {escaped}, b"), "a (hidden), b"),
+            // No other backslash goes, or somebody would be called.
+            (format!(r"\@log \*{escaped}\*"), r"\@log \*(hidden)\*"),
+            (format!("{token} and {escaped}"), "(hidden) and (hidden)"),
+            (
+                r"postgres\://shop\:pa55@db".into(),
+                r"postgres\://(hidden)@db",
+            ),
+        ] {
+            assert_eq!(code_without_secrets(&text), safe, "{text}");
+            assert!(shows_secret(&text));
+        }
+        for text in [r"C:\_new\table \@log", r"\\_", r"a\"] {
+            assert_eq!(code_without_secrets(text), text);
+        }
     }
 
     #[test]

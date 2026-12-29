@@ -3,7 +3,7 @@
 use serde_json::{Value, json};
 
 use super::*;
-use crate::agent::live::HIDDEN_WORDS;
+use crate::agent::live::{HIDDEN_BESIDE, HIDDEN_WORDS};
 use crate::ai::{Choice, Program};
 use crate::domain::samples;
 use crate::domain::weakened::{ControlFile, Controls};
@@ -1238,6 +1238,50 @@ pub(super) fn failed_check() -> (SavedWork, StepRecord) {
     };
     let beside = new.beside;
     (SavedWork { work, beside }, record)
+}
+
+/// Nobody can tell where a key without its last line ends.
+#[tokio::test(start_paused = true)]
+async fn whoever_builds_hears_that_the_plan_lacks_words() {
+    let begin = samples::key_edge("BEGIN");
+    let mut plans = Turn::plans();
+    plans.answer.as_mut().expect("a plan")["steps"] =
+        json!([format!("Refuse a file without {begin}"), "Refund yen"]);
+    let (stage, id) = office(plan(), [plans, Turn::builds("+form")]).await;
+    until_pushed(&stage, id).await;
+
+    let job = &jobs(&stage)[1];
+
+    let plan = job.data["plan"].as_str().expect("a plan");
+    assert!(plan.contains("without (hidden)") && !plan.contains("Refund yen"));
+    assert_eq!(job.data["left_out"], json!([HIDDEN_BESIDE]));
+}
+
+/// An agent would never write it into a file then.
+#[tokio::test(start_paused = true)]
+async fn a_mark_that_somebody_wrote_stands_for_no_secret() {
+    let guide = Guide {
+        files: vec![(
+            "AGENTS.md".into(),
+            "Write `(hidden)` for a blank field.".into(),
+        )],
+        left_out: Vec::new(),
+    };
+    let plan = Plan {
+        guide,
+        message: Some("PAY-1 Show (hidden) in the form".into()),
+        ..plan()
+    };
+    let team = Team::new([Turn::plans(), Turn::builds("+form")]);
+    team.change_story(|story| story.title = "Show (hidden) in the form".into());
+    let stage = Stage::with_team(plan, settings(), Some(team));
+    stage.start().await;
+    let id = stage.works.add(new_work(1)).await.expect("add");
+    until_pushed(&stage, id).await;
+
+    for job in jobs(&stage) {
+        assert!(!job.instructions.contains(HIDDEN_WORDS));
+    }
 }
 
 /// The user has been asked before, and an agent can need it.

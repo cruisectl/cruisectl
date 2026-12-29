@@ -27,7 +27,7 @@ fn plans() -> Turn {
     Turn::plans_with(json!([look(1, "The form"), look(2, "The list")]))
 }
 
-fn judges(objections: &[Option<&str>]) -> Turn {
+pub fn judges(objections: &[Option<&str>]) -> Turn {
     let checks = (1..).zip(objections);
     let checks: Vec<Value> = checks
         .map(|(number, objection)| json!({ "number": number, "objection": objection }))
@@ -35,21 +35,21 @@ fn judges(objections: &[Option<&str>]) -> Turn {
     Turn::answers(json!({ "checks": checks }))
 }
 
-fn replies(checks: &Value) -> Turn {
+pub fn replies(checks: &Value) -> Turn {
     Turn::answers(json!({ "checks": checks }))
 }
 
-fn keeps(number: u64, reason: &str) -> Value {
+pub fn keeps(number: u64, reason: &str) -> Value {
     json!({ "number": number, "check": null, "reason": reason })
 }
 
-fn changes(number: u64, what: &str) -> Value {
+pub fn changes(number: u64, what: &str) -> Value {
     let check = json!({ "kind": "look", "what": what, "path": null });
     json!({ "number": number, "check": check, "reason": null })
 }
 
 /// The one who reviews does these turns, and the one who writes the others.
-async fn office_with(
+pub async fn office_with(
     judges: impl IntoIterator<Item = Turn>,
     turns: impl IntoIterator<Item = Turn>,
 ) -> (Stage, Arc<Team>, WorkId) {

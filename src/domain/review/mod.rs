@@ -28,7 +28,8 @@ use super::Sha;
 use super::proof::{CriterionId, Proposal};
 use super::weakened::FilePair;
 use super::work::FindingId;
-use crate::clean::{clean, cut_after};
+use crate::clean::clean;
+use crate::domain::pr_text::cut_beside_secrets;
 pub(super) use findings::object;
 pub use findings::{NoReview, read_review, shape};
 
@@ -265,7 +266,7 @@ impl Said {
         if !line.contains(char::is_alphanumeric) {
             return None;
         }
-        Some(Self(cut_after(&line, most)))
+        Some(Self(cut_beside_secrets(&line, most)))
     }
 
     /// All of the text in one line.

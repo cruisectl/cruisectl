@@ -10,7 +10,7 @@ use ratatui::layout::Rect;
 use uuid::Uuid;
 
 use super::dialogs::Dialog;
-use super::questions::{Answer, Question};
+use super::questions::{Answer, Question, SecretsIn};
 use super::shown::Shown;
 use super::way::not_here_yet;
 use super::{App, Effect, Engine, Note};
@@ -360,7 +360,10 @@ impl App {
         if !shows_secret(words) {
             return false;
         }
-        let question = Dialog::Question(Question::as_it_is(Answer::StartAsItIs(fresh)));
+        let question = Dialog::Question(Question::with_secrets(
+            SecretsIn::Text,
+            Answer::StartAsItIs(fresh),
+        ));
         self.dialogs.push_front(question);
         true
     }

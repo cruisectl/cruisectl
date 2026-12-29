@@ -3,6 +3,7 @@
 //! Only our own words are instructions. The story, the guide of the repo, the output of
 //! tests and also the orders of the user are data beside them.
 
+use std::mem;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -21,18 +22,17 @@ use super::readiness::{doubts, share_of};
 use super::saying::Saying;
 use super::texts::{PrMeans, ReasonTurn};
 use super::{agree, agreed, fix, plan, review, test_run, tidy_up};
-use crate::agent::live::{
-    HIDDEN_BESIDE, HIDDEN_WORDS, has_hidden, story_data, story_texts, telling_sentences,
-};
+use crate::agent::live::{HIDDEN_BESIDE, HIDDEN_WORDS, story_data, story_texts, telling_sentences};
 use crate::agent::{AgentEnd, Rights, StepJob, StepLimits, quiet_here, start_of};
 use crate::ai::{Choice, with_texts};
-use crate::clean::{clean_lines, cut_after};
+use crate::clean::{clean_but_tabs, clean_lines, cut_after};
 use crate::domain::Effort;
 use crate::domain::noticed::Claims;
-use crate::domain::pr_text::{all_code_without_secrets, code_without_secrets};
+use crate::domain::pr_text::{Gaps, Hiding, code_without_secrets};
 use crate::domain::weakened::SeenChange;
 use crate::domain::work::{
-    Conversation, Facts, FixOrder, LoopRules, Open, OwnWords, Step, StepRecord, TakeLess, WorkId,
+    Conversation, Facts, FixOrder, LOST_PART, LoopRules, Open, OwnWords, Step, StepRecord,
+    TakeLess, WorkId,
 };
 use crate::domain::{Fingerprint, RerunWhat, StoryDetails};
 use crate::ports::{GitHub, LoopDeed};
@@ -192,8 +192,11 @@ struct Wanted {
 }
 
 impl Wanted {
-    fn in_own_words(&self) -> Vec<String> {
-        [&self.orders[..], &self.notes].concat()
+    /// The agent gets the notes with marks, and it can repeat them like that.
+    fn in_own_words(&self, hidden: &Hidden) -> Vec<String> {
+        let marked = |note: &String| code_without_secrets(&hidden.redact(&clean_but_tabs(note)));
+        let marked: Vec<String> = self.notes.iter().map(marked).collect();
+        [&self.orders[..], &self.notes, &marked].concat()
     }
 
     fn of(told: &[Open], seen: Option<&[SeenChange]>, step: Step) -> Result<Self, Failure> {
@@ -235,6 +238,7 @@ pub(super) struct Briefing {
     data: Map<String, Value>,
     words: String,
     pub left_out: Vec<String>,
+    hiding: Hiding,
 }
 
 impl Briefing {
@@ -243,13 +247,31 @@ impl Briefing {
             data: Map::new(),
             words: facts.into(),
             left_out: Vec::new(),
+            hiding: Hiding::default(),
         }
     }
 
     /// Without what looks like a secret. Whatever is cut before has to be without it earlier,
     /// or half of one is left.
     pub(super) fn add(&mut self, name: &str, value: &Value) {
-        self.add_as_it_is(name, with_texts(value, code_without_secrets));
+        let value = self.without_secrets(value);
+        self.add_as_it_is(name, value);
+    }
+
+    /// See [`add`](Self::add).
+    pub(super) fn without_secrets(&mut self, value: &Value) -> Value {
+        let hiding = &self.hiding;
+        let safe = with_texts(value, |text| hiding.safe(text));
+        self.tell_gaps();
+        safe
+    }
+
+    /// Nobody has to guess that other words went with a key.
+    fn tell_gaps(&mut self) {
+        let is_told = self.left_out.iter().any(|what| what == HIDDEN_BESIDE);
+        if self.hiding.gaps().lacks_words && !is_told {
+            self.left_out.push(HIDDEN_BESIDE.into());
+        }
     }
 
     /// Only for the user's own words, about which they were asked, and for what the agent finds
@@ -271,15 +293,31 @@ impl Briefing {
     /// The same for texts that stand below each other, such as criteria: a key can go through
     /// several of them.
     pub(super) fn safe(&mut self, texts: &[String]) -> Vec<String> {
-        let (safe, lacks_words) = all_code_without_secrets(texts);
-        if lacks_words && !self.left_out.iter().any(|what| what == HIDDEN_BESIDE) {
-            self.left_out.push(HIDDEN_BESIDE.into());
-        }
+        let safe = self.hiding.all(texts);
+        self.tell_gaps();
         safe
     }
 
+    pub(super) fn add_story(&mut self, story: &StoryDetails) {
+        let (data, has_hidden) = story_data(story);
+        self.hiding.add(Gaps {
+            has_hidden,
+            // The story says so itself.
+            lacks_words: false,
+        });
+        self.add("story", &data);
+    }
+
     pub(super) fn add_order(&mut self, order: &FixOrder) {
-        self.data.extend(order.data.clone());
+        self.hiding.add(order.gaps);
+        for (name, value) in &order.data {
+            if name == LOST_PART {
+                self.add_as_it_is(name, value.clone());
+            } else {
+                self.add(name, value);
+            }
+        }
+        self.tell_gaps();
         self.words.push_str(&order.explains);
     }
 
@@ -310,11 +348,15 @@ impl Briefing {
 
     /// The instructions and the data.
     pub(super) fn end(mut self, task: &str) -> (String, Value) {
+        // Names of files are in it.
+        let left_out = mem::take(&mut self.left_out);
+        self.left_out = left_out.iter().map(|one| self.hiding.safe(one)).collect();
+        self.tell_gaps();
         if !self.left_out.is_empty() {
             let left_out = json!(self.left_out);
-            self.explain("left_out", &left_out, LEFT_OUT);
+            self.explain_as_it_is("left_out", left_out, LEFT_OUT);
         }
-        if self.data.values().any(has_hidden) {
+        if self.hiding.gaps().has_hidden {
             self.words.push_str(HIDDEN_WORDS);
             self.words.push('\n');
         }
@@ -366,7 +408,8 @@ impl Words {
             briefing.explain_as_it_is("orders", orders.into(), ORDERS);
         }
         if let Some(doubts) = doubts(saved, record) {
-            briefing.explain_as_it_is("check", doubts.data(), CHECK);
+            let data = doubts.data(briefing);
+            briefing.explain_as_it_is("check", data, CHECK);
         }
         if undo.is_wanted {
             if !undo.checks.is_empty() {
@@ -543,9 +586,9 @@ impl Words {
         // The user can have changed the settings meanwhile too.
         let means = self.sources.means(saved, step).await?;
         let limits = limits_of(&means, saved)?;
-        let (mut told, has_changed) = self.told(saved, &story, &wanted.in_own_words());
+        let (mut told, has_changed) = self.told(saved, &story, &wanted.in_own_words(&self.hidden));
         if let Some(doubts) = doubts(saved, record) {
-            add_new(&mut told.texts, doubts.texts());
+            add_new(&mut told.texts, doubts.texts().iter().map(String::as_str));
         }
         let check = saved.beside.check.as_ref();
         if step == Step::Plan && check.is_some_and(|check| check.is_outdated(&told.print)) {
@@ -553,7 +596,7 @@ impl Words {
         }
 
         let mut briefing = Briefing::new(FACTS);
-        briefing.add("story", &story_data(&story));
+        briefing.add_story(&story);
         briefing.add_guide(guide);
         let words = if means.test.is_some() {
             HAS_TESTS

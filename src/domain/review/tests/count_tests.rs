@@ -1,6 +1,7 @@
 //! Doubled, very many and very long parts, and what counts.
 
 use super::*;
+use crate::domain::samples::token;
 
 #[test]
 fn low_findings_start_no_round() {
@@ -188,6 +189,17 @@ fn long_words_are_cut_and_say_so() {
     let words = review.findings[0].words.as_str();
     assert_eq!(words.chars().count(), LONGEST_WORDS + 1);
     assert!(words.ends_with('…'));
+}
+
+/// Half of a secret is found by nobody later.
+#[test]
+fn words_are_cut_before_a_secret_and_not_within_it() {
+    let start = "word ".repeat(LONGEST_WORDS / 5 - 2);
+    let words = Said::of(&format!("{start}{} is there", token())).expect("words");
+    assert_eq!(words.as_str(), format!("{start}…"));
+    let start = "word ".repeat(LONGEST_COMMENT / 5 - 2);
+    let words = Said::of_comment(&format!("{start}{}", token()), false).expect("words");
+    assert_eq!(words.as_str(), format!("{start}…"));
 }
 
 /// What differs only behind the cut is still another finding.

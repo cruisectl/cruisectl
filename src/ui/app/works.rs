@@ -1,7 +1,7 @@
 //! What the user tells the works of agents that build stories by themselves.
 
 use super::dialogs::Dialog;
-use super::questions::{Answer, Question};
+use super::questions::{Answer, Question, SecretsIn};
 use super::shown::Shown;
 use super::start_agent::unclear_work;
 use super::{App, Effect, Engine, Note};
@@ -100,15 +100,22 @@ pub(super) struct Asked {
     leaves_team: Option<WorkId>,
 }
 
-/// What the user has written for the agent, which it gets as it is. In their notes, secrets are
-/// hidden.
-fn words_in(request: &WorkRequest) -> Option<&str> {
-    match request {
-        WorkRequest::Tell {
-            what: UserWish::SendBack(text) | UserWish::SendNotes { text, .. },
-            ..
-        } => Some(text),
-        _ => None,
+/// Where a secret seems to be in what the user has written for the agent. `None` if it is nowhere.
+fn secrets_in(request: &WorkRequest) -> Option<SecretsIn> {
+    let WorkRequest::Tell { what, .. } = request else {
+        return None;
+    };
+    let (text, notes) = match what {
+        UserWish::SendBack(text) => (text, &[][..]),
+        UserWish::SendNotes { text, notes } => (text, &notes[..]),
+        _ => return None,
+    };
+    let in_notes = notes.iter().any(|one| shows_secret(&one.note.body));
+    match (shows_secret(text), in_notes) {
+        (true, true) => Some(SecretsIn::Both),
+        (true, false) => Some(SecretsIn::Text),
+        (false, true) => Some(SecretsIn::Notes),
+        (false, false) => None,
     }
 }
 
@@ -442,9 +449,9 @@ impl App {
     /// The form waits until the engine has its text. `is_agreed` says that the user has said yes
     /// to a secret that it seems to show.
     pub(super) fn tell_from_form(&mut self, request: WorkRequest, is_agreed: bool) -> Vec<Effect> {
-        if !is_agreed && words_in(&request).is_some_and(shows_secret) {
+        if let Some(place) = secrets_in(&request).filter(|_| !is_agreed) {
             let yes = Answer::TellAsItIs(Box::new(request));
-            let question = Dialog::Question(Question::as_it_is(yes));
+            let question = Dialog::Question(Question::with_secrets(place, yes));
             self.dialogs.push_front(question);
             return Vec::new();
         }

@@ -12,7 +12,6 @@ use super::plan::{FORM_OF_CHECK, newest};
 use super::words::{
     Briefing, FACTS, HAS_CHANGED, Words, also_called, limits_of, no_answer, unread,
 };
-use crate::agent::live::story_data;
 use crate::agent::{Rights, StepJob};
 use crate::domain::agreed::{
     Agreed, Left, State, objections_shape, read_objections, read_replies, replies_shape,
@@ -85,7 +84,7 @@ impl Words {
         let guide = self.folders.guide(&saved.work.place()).await?;
 
         let mut briefing = Briefing::new(JUDGE_FACTS);
-        briefing.add("story", &story_data(&story));
+        briefing.add_story(&story);
         briefing.add_guide(guide);
         let steps = self.book.steps(saved.work.id).await;
         let steps = steps.map_err(|error| unread(&error))?;
@@ -147,7 +146,7 @@ impl Words {
         let orders: Vec<String> = orders.collect();
         let (told, has_changed) = self.told(saved, &story, &orders);
         let mut briefing = Briefing::new(FACTS);
-        briefing.add("story", &story_data(&story));
+        briefing.add_story(&story);
         briefing.add_guide(guide);
         briefing.add_first_orders(saved);
         let undo = Undo::of(&[], None);

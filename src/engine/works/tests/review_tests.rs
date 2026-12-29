@@ -7,7 +7,7 @@ use std::sync::atomic::AtomicUsize;
 
 use super::folders::COPY;
 use super::*;
-use crate::agent::live::HIDDEN_BESIDE;
+use crate::agent::live::{HIDDEN_BESIDE, HIDDEN_WORDS};
 use crate::ai::Program;
 use crate::domain::review::{AiFinding, Decision, FindingState, Reply, ReviewAnswer};
 use crate::domain::{RemarkId, samples};
@@ -250,6 +250,24 @@ async fn the_reviewer_gets_what_is_in_the_folder_as_it_is() {
     );
     let lines = data["changes"][0]["lines"].as_str().expect("lines");
     assert!(lines.contains(&*adds), "{lines}");
+}
+
+/// It has to name a test exactly as the run does, or nobody finds the proof.
+#[tokio::test(start_paused = true)]
+async fn the_reviewer_gets_the_names_of_the_tests_as_they_are() {
+    let name = "reads postgres://shop:pa55@db.example";
+    let plan = Plan {
+        test_name: Some(name.into()),
+        ..plan()
+    };
+    let (stage, id) = office_in(plan, [finds_nothing()]).await;
+    stage.until_phase(id, Phase::Clean).await;
+
+    let job = &jobs(&stage)[2];
+
+    assert_eq!(job.data["tests"]["names"], json!(["pays", "refunds", name]));
+    assert_eq!(job.data["tests"]["passed"], true);
+    assert!(!job.instructions.contains(HIDDEN_WORDS));
 }
 
 /// Nobody can tell where a key without its last line ends.

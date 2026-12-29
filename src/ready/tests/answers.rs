@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::ai::{LEADING_ASTRAY, assert_leads_nobody_astray};
+use crate::domain::samples::token;
 
 #[test]
 fn a_clear_answer_is_ready() {
@@ -143,6 +144,20 @@ fn an_answer_is_cut_to_a_sensible_length() {
 }
 
 /// What the AI is asked for has to be what we can read.
+/// Half of a secret is found by nobody later.
+#[test]
+fn an_answer_is_cut_before_a_secret_and_not_within_it() {
+    let with = |count: usize| format!("{}{} is there", "word ".repeat(count), token());
+    let mut value = answer("unclear", &[], &[&with(57)]);
+    value["reason"] = json!(with(97));
+
+    let found = read(&value);
+
+    let [reason, question] = [why(&found.readiness), &found.questions[0]];
+    assert!(reason.ends_with("word …"), "{reason}");
+    assert!(question.ends_with("word …"), "{question}");
+}
+
 #[test]
 fn every_answer_of_the_shape_can_be_read() {
     let schema = ready_job(&details(), None).shape.schema();

@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 
 use super::*;
 use crate::domain::fixtures::{alex, at};
+use crate::domain::pr_text::Gaps;
 use crate::domain::proof::CriterionId;
 use crate::domain::review::{
     About, Decision, FindingPlace, FindingState, LeftOut, PlaceFound, Reply, Said, Weight,
@@ -515,6 +516,49 @@ fn what_looks_like_a_login_is_hidden_wherever_it_is() {
     assert_eq!(count(&data, &token), 2, "{data}");
     let place = &data["lost_in_merge"]["files"][0]["places"][0];
     assert_eq!(count(place, &token), 2, "{data}");
+}
+
+/// Many editors write a sign like this, and nobody sees it on the page.
+#[test]
+fn a_backslash_of_markdown_hides_no_login() {
+    let text = format!("Never \\@log {}.", token().replace('_', "\\_"));
+    let data = Case::with_thread(thread(vec![remark("r", &text)])).data();
+    assert_eq!(data["comments"][0]["text"], "Never \\@log (hidden).");
+}
+
+/// Nobody can tell where a key without its last line ends.
+#[test]
+fn an_order_says_that_words_were_hidden_with_a_key() {
+    let key = format!(
+        "The check for {} is wrong.\nIt also forgets yen.",
+        key_edge("BEGIN")
+    );
+    for (text, lacks_words) in [(key, true), (token(), false)] {
+        let of_comment = Case::with_thread(thread(vec![remark("r", &text)]));
+        let of_criterion = Case {
+            criteria: vec![text.clone()],
+            ..Case::with_findings(vec![AiFinding {
+                criterion: Some(CriterionId::of(&text)),
+                ..finding("f", "Logs it")
+            }])
+        };
+        let of_log = Case::with_job(job(9, log_of(vec![text.clone(), ERROR.into()])));
+        // The part about a job says itself what its log lacks.
+        for (case, lacks_words) in [
+            (of_comment, lacks_words),
+            (of_criterion, lacks_words),
+            (of_log, false),
+        ] {
+            let order = case.order();
+            let gaps = Gaps {
+                has_hidden: true,
+                lacks_words,
+            };
+            assert_eq!(order.gaps, gaps, "{:?}", order.data);
+        }
+    }
+    let order = with_everywhere("a (hidden), b").order();
+    assert_eq!(order.gaps, Gaps::default(), "somebody wrote it");
 }
 
 /// The finding names only one of the criteria, which says nothing about a key by itself.
