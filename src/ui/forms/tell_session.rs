@@ -30,6 +30,9 @@ const HOW: &str = "They go into its terminal as one message. You see it first, a
 const NOT_GIVEN: &str = "To delete this note, go to it in the Changes tab, and press c there.";
 const NO_FOLDER: &str = "Its work folder isn't there any more, so it gets no notes on it.";
 const NONE: &str = "You have no notes here. Write some on lines in the Changes tab first.";
+/// The page can show notes of another branch, which aren't about the files there now.
+const NONE_ON_BRANCH: &str = "You have no notes on the branch that this agent is on now. Write \
+    some on lines in the Changes tab first.";
 
 /// What goes into a terminal once the user has seen it.
 #[derive(Debug, Clone, PartialEq)]
@@ -146,7 +149,8 @@ impl Form for SessionForm {
         let is_empty = self.notes.is_empty() && self.notes.height() == 0;
         let mut about = self.about.clone();
         if is_empty && !self.notes.is_awaited() {
-            about = vec![NONE.into()];
+            let none = self.folder.as_ref().map_or(NONE, |_| NONE_ON_BRANCH);
+            about = vec![none.into()];
         }
         let page = Page {
             title: &self.title,
