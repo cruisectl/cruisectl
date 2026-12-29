@@ -13,8 +13,9 @@ use cruisectl::ui::keymap::KeyMap;
 use super::detail_support::*;
 use super::failing::{FAILED, RUNNING, log_with, numbered, why};
 use super::lists::{assert_shows, cursor_row};
+use super::split_support::Split;
 use super::support::*;
-use super::{half_merge, proofs, put_aside_page};
+use super::{half_merge, news, proofs, put_aside_page};
 
 const SPACE: KeyCode = KeyCode::Char(' ');
 
@@ -384,7 +385,7 @@ fn what_could_not_be_read_can_be_read_again() {
     assert!(!ui.hints().contains("R Reload"), "{}", ui.hints());
 }
 
-/// Its keys and those of the list behind it are not mixed.
+/// Its keys and those of the list behind it aren't mixed.
 #[test]
 fn closing_it_brings_back_the_keys_from_before() {
     let (_, open) = SAVED;
@@ -407,4 +408,229 @@ fn without_an_engine_it_can_still_be_read() {
         ui.key(ESC);
         assert!(!ui.shows(text), "{text}\n{}", ui.text());
     }
+}
+
+/// What stood there before is out of sight.
+#[test]
+fn a_click_beside_the_text_does_nothing() {
+    for (text, mut ui) in all() {
+        let before = ui.text();
+        for y in 1..38 {
+            for x in [2, 40, 78] {
+                let row = ui.lines()[usize::from(y)].clone();
+                if row.trim().is_empty() || y == 1 {
+                    assert_eq!(ui.mouse(LEFT, (x, y)), [], "{text}: {x}, {y}");
+                    assert_eq!(ui.text(), before, "{text}: {x}, {y}");
+                }
+            }
+        }
+    }
+}
+
+/// The page has changed since the user last saw it, so the click was for something else.
+#[test]
+fn a_click_on_what_is_gone_does_nothing() {
+    let mut ui = why(FAILED);
+    let whole_log = ui.place_of("Enter Whole log");
+    ui.keys("G");
+    ui.buffer();
+    ui.blind_key(KeyCode::Char('k'));
+    ui.blind_mouse(LEFT, whole_log, 1000);
+    assert_shows(&ui, &["Why it failed"]);
+
+    // The same key leads elsewhere now.
+    let mut ui = detail(snapshot(), FAILED);
+    ui.size = (80, 40);
+    let back = ui.place_of("Esc Back");
+    ui.blind_key(ENTER);
+    ui.blind_mouse(LEFT, back, 1000);
+    ui.read();
+    assert_shows(&ui, &["Why it failed"]);
+
+    let mut ui = long_log();
+    ui.keys("gg");
+    let row = ui.place_of("log line 6");
+    ui.blind_key(ESC);
+    ui.blind_mouse(LEFT, row, 1000);
+    assert!(!cursor(&ui).contains("running"), "{}", ui.text());
+    assert_shows(&ui, &["❯✗ unit tests"]);
+}
+
+#[test]
+fn two_clicks_open_only_what_can_be_opened() {
+    let mut ui = long_log();
+    ui.keys("gg");
+    ui.double_click("log line 6");
+    assert!(cursor(&ui).contains("log line 6"), "{}", ui.text());
+    assert!(!ui.shows("nothing to open"), "{}", ui.text());
+}
+
+#[test]
+fn a_right_click_offers_the_same_as_the_last_line() {
+    let (_, open) = SAVED;
+    let mut ui = open();
+    ui.right_click("To get a file back");
+    assert_shows(&ui, &["What to do", "Close (Esc)", "Search (/)"]);
+    let (_, open) = PROOF;
+    let mut ui = open();
+    ui.right_click(PROOF.0);
+    assert_shows(&ui, &["What to do", "Close (Esc)", "Search (/)"]);
+    assert!(!ui.shows("pull request ("), "{}", ui.text());
+}
+
+/// Nothing of what is behind has a name there.
+#[test]
+fn the_menu_is_about_the_page() {
+    for (text, mut ui) in all() {
+        ui.size = (80, 250);
+        ui.key(SPACE);
+        assert!(ui.shows("━ Menu ━"), "{text}\n{}", ui.text());
+        assert!(!entry(&ui, "Reload").contains("story"), "{text}");
+        let check = entry(&ui, "Check a sprint's stories");
+        assert!(check.contains("close this page first"), "{check}");
+    }
+}
+
+#[test]
+fn a_search_goes_on_if_what_is_behind_goes_away() {
+    let mut ui = long_log();
+    ui.keys("gg/nee");
+    let gone = with(|s| {
+        s.runs.clear();
+        s.prs.clear();
+        s.stories.clear();
+    });
+    ui.app.on_message(ToUi::Snapshot(Box::new(gone)));
+    ui.keys("dle");
+    assert!(ui.bottom().trim().starts_with("/needle"), "{}", ui.text());
+    ui.key(ENTER);
+    assert_shows(&ui, &["1 of 2"]);
+
+    ui.size = (80, 250);
+    ui.key(SPACE);
+    let down = entry(&ui, "Move down");
+    assert!(!down.contains("not") && !down.contains("first"), "{down}");
+}
+
+#[test]
+fn the_line_for_a_search_says_what_its_keys_do() {
+    for (text, mut ui) in all() {
+        ui.keys("/");
+        assert!(
+            ui.hints().contains("Enter Keep the search"),
+            "{text}\n{}",
+            ui.text()
+        );
+    }
+}
+
+/// A search that was kept doesn't say where the next one begins.
+#[test]
+fn a_search_begins_at_the_cursor() {
+    let mut ui = long_log();
+    ui.keys("gg/needle");
+    ui.key(ENTER);
+    ui.keys("180G/needle");
+    assert!(cursor(&ui).contains("another needle"), "{}", ui.text());
+    ui.key(ESC);
+    assert!(cursor(&ui).contains("log line 180"), "{}", ui.text());
+}
+
+#[test]
+fn it_says_that_it_reads_the_page_again() {
+    let mut ui = why(FAILED);
+    ui.keys("R");
+    assert!(ui.shows("Reading this page again."), "{}", ui.text());
+}
+
+/// Else it would wait for an answer that never comes.
+#[test]
+fn an_engine_that_comes_back_is_asked_again() {
+    let mut ui = detail(snapshot(), FAILED);
+    ui.key(ENTER);
+    let (_, first) = ui.looks_for(now()).expect("a question");
+    ui.app.on_disconnect();
+    ui.buffer();
+    ui.app.on_message(same_version());
+    ui.app.on_message(ToUi::Snapshot(Box::new(snapshot())));
+    let (_, again) = ui.looks_for(now()).expect("the same question");
+    assert_eq!(again, first);
+}
+
+/// A terminal may keep something of the text from before.
+#[test]
+fn opening_and_closing_draw_the_window_anew() {
+    let mut ui = detail(snapshot(), FAILED);
+    let before = ui.app.scene();
+    ui.key(ENTER);
+    assert_ne!(ui.app.scene(), before);
+    ui.key(ESC);
+    assert_eq!(ui.app.scene(), before);
+}
+
+/// Its key would take back something that nobody sees.
+#[test]
+fn no_change_is_offered_to_be_undone() {
+    let mut ui = why(FAILED);
+    ui.app.on_message(can_undo(7, "Moved PAY-148"));
+    assert!(!ui.shows("Undo"), "{}", ui.text());
+    assert_eq!(ui.keys("u"), []);
+    assert_shows(&ui, &["Close this page first, then press u."]);
+}
+
+#[test]
+fn news_about_what_is_behind_are_told() {
+    let mut ui = Ui::showing(news::failing());
+    news::tell(&mut ui, news::RED_PR);
+    ui.keys("gm");
+    news::tell(&mut ui, news::RED_PR);
+    news::is_silent(&ui);
+
+    ui.key(ENTER);
+    ui.read();
+    assert_shows(&ui, &["Esc Close"]);
+    news::tell(&mut ui, news::RED_PR);
+    news::says(&ui, news::RED_PR);
+}
+
+#[test]
+fn the_question_moves_what_the_cursor_is_on_up() {
+    let (_, open) = MERGE;
+    let mut ui = open();
+    ui.size = (80, 30);
+    ui.keys("G");
+    let last = cursor(&ui);
+    ui.keys("u");
+    insta::assert_snapshot!("question_over_a_page_80x30", ui.text());
+    assert!(ui.shows(last.trim_start_matches(['❯', ' '])), "{last}");
+}
+
+/// The last line has the keys of the page then too.
+#[test]
+fn without_an_engine_the_last_line_has_its_keys() {
+    let mut ui = why(FAILED);
+    ui.app.on_disconnect();
+    for hint in ["Restart the engine", "Esc Close", "Enter Whole log"] {
+        assert!(ui.hints().contains(hint), "{hint}\n{}", ui.text());
+    }
+}
+
+#[test]
+fn it_opens_from_a_story_beside_others_too() {
+    let mut split = Split::columns((160, 45), &["alpha"]);
+    split.window("v");
+    split.keys("/PAY-148");
+    split.key(ENTER);
+    split.keys("gs6");
+    assert!(split.ui.shows("unit tests"), "{}", split.ui.text());
+    split.key(ENTER);
+    split.ui.read();
+    assert_shows(&split.ui, &["Why it failed", "Esc Close"]);
+    split.window("l");
+    assert_shows(&split.ui, &["Close this page first", "Why it failed"]);
+    split.keys("?");
+    split.key(ESC);
+    split.key(ESC);
+    assert!(!split.ui.shows("Why it failed  "), "{}", split.ui.text());
+    assert!(!split.ui.shows("Esc Close"), "{}", split.ui.text());
 }

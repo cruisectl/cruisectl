@@ -59,6 +59,7 @@ impl OnTop {
             Cmd::Back if self.page.has_step_back() => Some("Back"),
             Cmd::Back => Some("Close"),
             Cmd::Filter => Some("Search"),
+            Cmd::Reload => Some("Reload"),
             Cmd::NextMatch => Some("Next"),
             Cmd::PreviousMatch => Some("Previous"),
             _ => None,
@@ -108,9 +109,7 @@ impl OnTop {
 
     /// Whether the question was its own.
     fn take_look(&mut self, ask: u64, answer: Result<Box<Content>, String>) {
-        // It can be about what the page showed before the last key.
-        let is_wanted = self.looks.awaited() == Some(&self.looks_at());
-        if let Some(content) = answer.as_ref().ok().filter(|_| is_wanted) {
+        if let Ok(content) = &answer {
             self.page.on_look(content);
         }
         self.looks.answer(ask, answer);
@@ -119,7 +118,6 @@ impl OnTop {
     /// `whole` is all that it covers. The page has the part of it that is `inside`.
     pub fn draw(&self, frame: &mut Frame, [whole, inside]: [Rect; 2], view: &View) {
         frame.render_widget(Clear, whole);
-        view.hits.forget_chosen();
         view.hits.add(whole, Target::Pane(Pane::Text));
         let view = View {
             looks: &self.looks,
@@ -147,7 +145,7 @@ fn moves(cmd: Cmd) -> bool {
 
 /// Whether it means the same as without the page.
 pub(super) fn goes_past(cmd: Cmd) -> bool {
-    let is_its = matches!(cmd, Cmd::Back | Cmd::Filter);
+    let is_its = matches!(cmd, Cmd::Back | Cmd::Filter | Cmd::Ready(_));
     !is_its && (is_general(cmd) || matches!(cmd, Cmd::Menu | Cmd::LeaveTyping))
 }
 
@@ -172,10 +170,6 @@ impl App {
     }
 
     /// The page, if the keys are for it.
-    pub(super) fn page_on_top(&self) -> Option<&OnTop> {
-        self.on_top.as_ref().filter(|_| self.help.is_none())
-    }
-
     pub(super) fn page_on_top_mut(&mut self) -> Option<&mut OnTop> {
         self.on_top.as_mut().filter(|_| self.help.is_none())
     }

@@ -273,8 +273,7 @@ impl App {
             }
             Some(prompt) => {
                 self.set_filter(prompt.text());
-                let is_behind = self.on_top.is_none();
-                if let Some(pane) = self.panes.open_mut().filter(|_| is_behind) {
+                if let Some(pane) = self.panes.open_mut() {
                     pane.keep_search();
                 }
                 Vec::new()

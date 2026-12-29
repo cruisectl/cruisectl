@@ -284,6 +284,7 @@ impl App {
         frame.render_widget(Clear, wide);
         self.draw_line(frame, rule);
         if let Some(top) = &self.on_top {
+            self.hits.add(wide, Target::Nothing);
             top.draw(frame, [across(body), body], view);
         }
     }

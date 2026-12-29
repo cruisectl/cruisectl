@@ -73,12 +73,6 @@ impl App {
             let target = hint.target.filter(|target| subject.is_meant_by(target));
             Some((label, target?))
         };
-        if self.on_top.is_some() {
-            let entries = optional.into_iter().chain(fixed).filter_map(entry);
-            let menu = Menu::new("What to do", entries.collect(), subject.clone());
-            self.dialogs.extend(menu.map(Dialog::Menu));
-            return;
-        }
         let entries = optional.into_iter().filter_map(entry);
         let entries = entries.chain(self.undo_entry());
         let entries = entries.chain(self.column_entry());

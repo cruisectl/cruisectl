@@ -201,7 +201,6 @@ impl Reader {
     /// The cursor stays where it is.
     pub fn end_search(&mut self) {
         self.search.clear();
-        self.from = None;
     }
 
     /// To the next match or the one before. After the last one comes the first.

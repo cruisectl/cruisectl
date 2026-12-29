@@ -257,10 +257,9 @@ impl App {
 
     /// `None` if the engine is what needs the user first.
     fn next_hint(&self) -> Option<Hint> {
-        let is_behind = self.on_top.is_some();
         let step = self
             .next_step()
-            .filter(|_| self.engine == Engine::Connected && !is_behind)?;
+            .filter(|_| self.engine == Engine::Connected)?;
         let keys = self.keys_or_command(step.cmd)?;
         Some(Hint::new(keys, step.what, self.offer(step.cmd)))
     }
@@ -295,8 +294,7 @@ impl App {
             _ => "Keep the filter",
         };
         let mut hints = vec![key("Enter", keep, Enter), key("Esc", "Clear it", Esc)];
-        let is_list = self.detail.is_none() && self.on_top.is_none();
-        let page = self.pages.get(self.open).filter(|_| is_list);
+        let page = self.pages.get(self.open).filter(|_| self.detail.is_none());
         if page.is_some_and(|page| KNOWS_PEOPLE.contains(&page.id)) {
             hints.extend([
                 Hint::new("@name", "One person", Target::Text("@")),
@@ -326,7 +324,7 @@ impl App {
                 let key = self.restart_key();
                 vec![Hint::new(key, "Try again", Target::Restart)]
             }
-            Engine::Connected if self.panes.open().is_some() && self.on_top.is_none() => {
+            Engine::Connected if self.panes.open().is_some() => {
                 let pane = self.panes.open().into_iter();
                 pane.flat_map(|pane| self.pane_hints(pane)).collect()
             }

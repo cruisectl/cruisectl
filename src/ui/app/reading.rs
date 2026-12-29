@@ -5,7 +5,6 @@ use jiff::Timestamp;
 use super::address::Address;
 use super::dialogs::Dialog;
 use super::menu::Menu;
-use super::on_top::OnTop;
 use super::{App, Effect, Engine, Note};
 use crate::domain::{Content, StoryDetails, StoryKey, Unread, no_connection};
 use crate::protocol::ToEngine;
@@ -192,10 +191,6 @@ impl App {
         }
         for form in self.all_forms().filter(|form| !form.looks.waits_for(ask)) {
             form.looks.forget_question();
-        }
-        let on_top = self.on_top.as_mut().map(OnTop::looks_mut);
-        if let Some(looks) = on_top.filter(|looks| !looks.waits_for(ask)) {
-            looks.forget_question();
         }
     }
 

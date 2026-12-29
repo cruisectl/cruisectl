@@ -483,7 +483,7 @@ impl App {
         if !self.select_row(row) || !opens {
             return Vec::new();
         }
-        if let Some(top) = self.page_on_top() {
+        if let Some(top) = &self.on_top {
             let can_open = top.available().contains(&Cmd::Open);
             return if can_open {
                 self.run(Cmd::Open)
