@@ -45,6 +45,7 @@ fn proposal() -> KnownSplit {
                 file("tests/webhook_retry.rs", 7),
                 file("config/shared.toml", 1),
                 file("docs/webhooks.md", 30),
+                file("assets/logo.png", 0),
             ],
             generated: vec!["Cargo.lock".into()],
             criteria: vec![
@@ -53,8 +54,8 @@ fn proposal() -> KnownSplit {
             ],
             made_up: 1,
             gaps: vec![HintGap::File {
-                path: "config/shared.toml".into(),
-                why: NoLines::Private,
+                path: "assets/logo.png".into(),
+                why: NoLines::Binary,
             }],
         },
     }
@@ -100,7 +101,12 @@ fn it_asks_about_the_commit_on_the_screen_and_can_be_stopped() {
         panic!("a question for a split, not {request:?}");
     };
     assert_eq!((pr, at, agreed), (pr_id(88), head(), None));
-    assert!(ui.shows(WAITS), "{}", ui.text());
+    let last = ui.text().lines().last().map(str::to_owned);
+    assert!(
+        last.is_some_and(|last| last.contains(WAITS)),
+        "{}",
+        ui.text()
+    );
     assert!(ui.shows("Only you see what it says."), "{}", ui.text());
     let (_, request) = asked(&ui.command(":split"));
     assert_eq!(request, StoryRequest::Ai(AiRequest::Stop { id }));
@@ -223,7 +229,10 @@ fn a_new_proposal_shows_at_once() {
 
     let bottom = ui.bottom();
     assert!(bottom.contains(done), "{bottom}");
-    assert!(bottom.contains("It stands above the files."), "{bottom}");
+    assert!(
+        bottom.contains("Its proposal stands above the files."),
+        "{bottom}"
+    );
     ui.read_changed(knows(&proposal()));
     assert!(
         ui.shows("How Claude Code would split this"),
@@ -249,13 +258,14 @@ fn the_parts_stand_above_the_files_with_all_that_they_leave_out() {
         "2. │ Read the waiting time",
         "1 to 8 changed lines in 2 files",
         "config/shared.toml (1 line)",
-        "In none of the parts: 1 file",
+        "In none of the parts: 2 files",
         "docs/webhooks.md (30 lines)",
+        "assets/logo.png (nobody counted its lines)",
         "None of the parts says that it meets:",
         "│ An alert names the shop",
         "1 more file was written by a program. It follows from the others.",
         "It also named 1 file that isn't in this pull request.",
-        "config/shared.toml (looks like a key or a login)",
+        "assets/logo.png (not a text)",
     ] {
         assert!(ui.shows(text), "{text}\n{}", ui.text());
     }
@@ -290,6 +300,48 @@ fn a_part_without_a_known_file_has_no_size() {
     assert!(ui.shows(text), "{}", ui.text());
     assert!(!ui.shows("0 changed lines"), "{}", ui.text());
     assert!(!ui.shows("splits nothing"), "{}", ui.text());
+    // It does say what it would meet.
+    let text = "Criterion: Failed webhooks are sent again";
+    assert!(ui.shows(text), "{}", ui.text());
+    let text = "No part with a known file says that it meets:";
+    assert!(ui.shows(text), "{}", ui.text());
+    assert!(!ui.shows("None of the parts"), "{}", ui.text());
+}
+
+/// Only its name has changed, and that was read.
+#[test]
+fn a_file_that_was_only_moved_has_no_lines() {
+    let ui = with_split(|known| known.said.files[3] = file("src/moved.rs", 0));
+
+    assert!(ui.shows("src/moved.rs (0 lines)"), "{}", ui.text());
+}
+
+/// GitHub counts the lines of a file that the AI must not see.
+#[test]
+fn a_file_that_the_ai_did_not_get_can_have_lines() {
+    let ui = with_split(|known| {
+        known.said.gaps = vec![HintGap::File {
+            path: "docs/webhooks.md".into(),
+            why: NoLines::Private,
+        }];
+    });
+
+    assert!(ui.shows("docs/webhooks.md (30 lines)"), "{}", ui.text());
+}
+
+#[test]
+fn several_files_that_nobody_wrote_or_that_are_not_there_are_counted() {
+    let ui = with_split(|known| {
+        known.said.generated.push("package-lock.json".into());
+        known.said.made_up = 3;
+    });
+
+    for text in [
+        "2 more files were written by a program. They follow from the others.",
+        "It also named 3 files that aren't in this pull request.",
+    ] {
+        assert!(ui.shows(text), "{text}\n{}", ui.text());
+    }
 }
 
 #[test]
@@ -309,6 +361,7 @@ fn many_files_do_not_push_the_changes_away() {
     });
 
     assert!(ui.shows("600 changed lines in 300 files"), "{}", ui.text());
+    assert!(!ui.shows("600 to 600"), "{}", ui.text());
     assert!(ui.shows("and 290 more"), "{}", ui.text());
     assert!(ui.shows("In none of the parts: 200 files"), "{}", ui.text());
     assert!(ui.shows("and 190 more"), "{}", ui.text());
@@ -383,15 +436,33 @@ fn it_grows_older_on_the_screen() {
 fn it_moves_neither_the_cursor_nor_the_selection() {
     let mut ui = changes();
     ui.click("for attempt in");
-    ui.keys("V");
+    // Without a selection, only the line under the cursor would be copied.
+    ui.keys("Vjj");
+    let below = cursor(&ui);
 
     let (ask, _) = asked(&ui.command(":split"));
     answer(&mut ui, ask, StoryAnswer::Done("Done.".into()));
     ui.read_changed(knows(&proposal()));
 
-    assert!(cursor(&ui).contains("for attempt in"), "{}", ui.text());
+    assert_eq!(cursor(&ui), below, "{}", ui.text());
     let copied = format!("{:?}", ui.keys("y"));
     assert!(copied.contains("for attempt in"), "{copied}");
+}
+
+#[test]
+fn hints_that_come_above_it_do_not_move_the_cursor_in_it() {
+    let mut ui = with_split(|_| {});
+    ui.click("2. │ Read the waiting time");
+    let (ask, _) = asked(&ui.command(":hints"));
+    answer(&mut ui, ask, StoryAnswer::Done("Done.".into()));
+    ui.read_changed(|content| {
+        knows_hints(&hints())(content);
+        knows(&proposal())(content);
+    });
+
+    assert!(ui.shows("Hints from"), "{}", ui.text());
+    let cursor = cursor(&ui);
+    assert!(cursor.contains("2. │ Read the waiting time"), "{cursor}");
 }
 
 #[test]

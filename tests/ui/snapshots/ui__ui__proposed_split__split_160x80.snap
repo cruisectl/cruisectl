@@ -55,15 +55,16 @@ expression: ui.text()
       tests/webhook_retry.rs (7 lines, also in another part)
       config/shared.toml (1 line)
 
- In none of the parts: 1 file
+ In none of the parts: 2 files
    docs/webhooks.md (30 lines)
+   assets/logo.png (nobody counted its lines)
  None of the parts says that it meets:
    │ An alert names the shop
  1 more file was written by a program. It follows from the others.
  It also named 1 file that isn't in this pull request.
 
  It didn't get these, so look at them yourself:
-   config/shared.toml (looks like a key or a login)
+   assets/logo.png (not a text)
 
  3 files   +17 -2
    src/webhook/retry.rs     +8 -1
@@ -78,7 +79,6 @@ expression: ui.text()
         39 +         for attempt in 0..self.max_retries {
      Copilot (AI)   resolved   Use a retry library. Rejected by the agent: the repo already has backoff(), and a new dependency needs approval.
         40 +             if self.send(&hook).await.is_ok() {
-        41 +                 return Ok(());
-                                                                                                                                                     1-70 of 99
+                                                                                                                                                    1-70 of 100
 
  p Send to the team   Esc Back   a Review   o Browser   ) Next change   / Search   Tab Next tab   T Log time   s Start an agent   Space Menu   ? Keys

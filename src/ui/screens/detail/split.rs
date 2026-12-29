@@ -1,6 +1,8 @@
 //! How an AI would split a pull request, above its files. Nobody has checked whether it would
 //! work, and it changes nothing.
 
+use std::collections::HashSet;
+
 use ratatui::text::Span;
 
 use super::Context;
@@ -9,7 +11,7 @@ use super::doc::Doc;
 use super::hints::{FILES, draw_gaps, one_line};
 use super::shorten::Long;
 use super::words::count;
-use crate::domain::{PrId, ProposedPart, ProposedSplit, SplitFile};
+use crate::domain::{HintGap, PrId, ProposedPart, ProposedSplit, SplitFile};
 use crate::ui::screens::looks::Looks;
 use crate::ui::text::clean;
 
@@ -21,6 +23,7 @@ const LIMITS: &str = "It got only the changed lines and those around them. Nobod
                       that each part works without the later ones.";
 const OLDER: &str = "This is about an older commit. :split asks again.";
 const ONE_WHOLE: &str = "It would leave this as one pull request.";
+const NO_LINES: &str = "nobody counted its lines";
 const NO_FILE: &str = "No known file, so nobody knows how big this part is.";
 
 /// Nothing if nobody has asked, or as long as the changes aren't here.
@@ -85,9 +88,26 @@ fn draw_part(
     }
     let files = part.files.iter().filter_map(|place| {
         let is_shared = uses.get(*place).is_some_and(|uses| *uses > 1);
-        Some((split.files.get(*place)?, is_shared))
+        let shared = if is_shared {
+            ", also in another part"
+        } else {
+            ""
+        };
+        let file = split.files.get(*place)?;
+        Some((file, format!("{}{shared}", lines_of_file(file))))
     });
     draw_files(doc, DEEPER, &files.collect::<Vec<_>>());
+}
+
+fn path_of_unread(gap: &HintGap) -> Option<&str> {
+    match gap {
+        HintGap::File { path, .. } => Some(path),
+        _ => None,
+    }
+}
+
+fn lines_of_file(file: &SplitFile) -> String {
+    lines_in_words(file.lines, "line", "lines")
 }
 
 /// Nobody knows which lines of a shared file belong to which part.
@@ -115,12 +135,27 @@ fn draw_rest(doc: &mut Doc, split: &ProposedSplit) {
             count(left.len(), "file", "files")
         );
         doc.wrapped(Span::raw(""), &text, doc.theme.warning());
-        let left: Vec<_> = left.into_iter().map(|file| (file, false)).collect();
-        draw_files(doc, INDENT.len(), &left);
+        let unread: HashSet<&str> = split.gaps.iter().filter_map(path_of_unread).collect();
+        let left = left.into_iter().map(|file| {
+            // Such as an image, which has 0 lines although something is in it.
+            let is_unread = file.lines == 0 && unread.contains(file.path.as_str());
+            let lines = if is_unread {
+                NO_LINES.into()
+            } else {
+                lines_of_file(file)
+            };
+            (file, lines)
+        });
+        draw_files(doc, INDENT.len(), &left.collect::<Vec<_>>());
     }
     let left = split.criteria_left();
     if !left.is_empty() {
-        let text = "None of the parts says that it meets:";
+        // A part without one still says what it would meet.
+        let text = if split.parts.iter().any(|part| part.files.is_empty()) {
+            "No part with a known file says that it meets:"
+        } else {
+            "None of the parts says that it meets:"
+        };
         doc.wrapped(Span::raw(""), text, doc.theme.warning());
         for criterion in left {
             doc.quoted(INDENT.len(), &one_line(criterion));
@@ -146,16 +181,12 @@ fn draw_rest(doc: &mut Doc, split: &ProposedSplit) {
     }
 }
 
-fn draw_files(doc: &mut Doc, indent: usize, files: &[(&SplitFile, bool)]) {
+/// With what is known about the size of each.
+fn draw_files(doc: &mut Doc, indent: usize, files: &[(&SplitFile, String)]) {
     let (named, more) = files.split_at(files.len().min(FILES));
-    for (file, is_shared) in named {
-        let shared = if *is_shared {
-            ", also in another part"
-        } else {
-            ""
-        };
-        let after = format!(" ({}{shared})", lines_in_words(file.lines, "line", "lines"));
-        let (before, after) = (Span::raw(" ".repeat(indent)), doc.dim(after));
+    for (file, about) in named {
+        let after = doc.dim(format!(" ({about})"));
+        let before = Span::raw(" ".repeat(indent));
         let path = Long::path(Span::raw(clean(&file.path)));
         doc.line_with(vec![before], path, vec![after]);
     }

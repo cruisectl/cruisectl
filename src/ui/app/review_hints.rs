@@ -185,7 +185,7 @@ impl App {
     pub(super) fn on_advice(&mut self, at: &Subject, text: &str) {
         self.read_in_all(at);
         let what = match at {
-            Subject::Split(_) => "It stands above the files.",
+            Subject::Split(_) => "Its proposal stands above the files.",
             _ => "Its hints stand above the files.",
         };
         self.messages.inform(&format!("{text} {what}"));

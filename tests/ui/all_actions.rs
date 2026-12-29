@@ -981,6 +981,8 @@ fn each_impossible_entry_says_why_in_panes() {
             ("Ctrl+w q", None),
             (":ready sprint", Some("close the terminal first")),
             (":ready stop", Some("close the terminal first")),
+            (":hints", Some("close the terminal first")),
+            (":split", Some("close the terminal first")),
         ],
     );
     let panes: Reasons = (
