@@ -92,7 +92,7 @@ impl App {
 
     /// Shows the new session where the old one was, unless the user is elsewhere by now.
     pub(super) fn on_gone_on(&mut self, old: Uuid, new: Uuid, asked: &Asked) {
-        let is_free = self.help.is_none() && self.prompt.is_none() && self.dialogs.is_empty();
+        let is_free = !self.is_covered() && self.prompt.is_none() && self.dialogs.is_empty();
         if is_free && self.current_session() == Some(old) {
             // What the user still types was meant for something else.
             self.open_pane(new, false);

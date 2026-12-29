@@ -83,7 +83,7 @@ impl App {
 
     /// Call this only to draw it, because it counts as seen.
     pub(super) fn first_tip(&self) -> Option<Tip> {
-        let is_free = self.dialogs.is_empty() && self.help.is_none() && !self.is_typing();
+        let is_free = self.dialogs.is_empty() && !self.is_covered() && !self.is_typing();
         let tip = self.messages.tip.after.filter(|_| is_free);
         let tip = tip.and_then(|after| self.find_tip(after));
         let Some((tip, cmd)) = tip else {

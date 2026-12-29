@@ -22,7 +22,7 @@ expression: ui.text()
      thread panicked at src/date.rs:41:5
      refund::never_exceeds_the_payment ... ok
      webhook::is_sent_again_after_a_timeout ... ok
-                                                                     1-16 of 18
- / Search   Esc Back
+     test result: FAILED. 47 passed; 1 failed; 0 ignored
+     Error: Process completed with exit code 101.
 
-                                                                synced just now
+ Esc Back   / Search   Space Menu   ? Keys                      synced just now

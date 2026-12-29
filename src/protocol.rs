@@ -121,6 +121,8 @@ pub enum DraftRequest {
         head: Sha,
         was: Option<Box<LineRemark>>,
         now: Option<Box<LineRemark>>,
+        /// That commit doesn't have the lines of the note any more, so they are from before.
+        is_lost: bool,
     },
     /// New commits have moved the notes. If they aren't as in `was` any more, nothing
     /// changes, and the answer has them as they are.

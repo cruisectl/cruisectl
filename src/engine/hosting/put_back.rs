@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use super::live::Claim;
+use super::live::{Claim, HeldBy};
 use super::shown::whole;
 use super::{AsideFolders, Host};
 use crate::clean::clean;
@@ -43,7 +43,9 @@ impl Engine {
         let aside = self.aside()?;
         let host = self.host().ok_or(NO_WORKS)?;
         let branch = aside.branch_aside(id).await.map_err(|why| whole(&why))?;
-        let claim = self.claim_alone(&host, &id.repo, &branch).await?;
+        let claim = self
+            .claim_alone(&host, &id.repo, &branch, HeldBy::User)
+            .await?;
         Ok(Alone {
             aside,
             _claim: claim,
@@ -57,8 +59,9 @@ impl Engine {
         host: &Host,
         repo: &str,
         branch: &str,
+        by: HeldBy,
     ) -> Result<Option<Claim>, String> {
-        let claim = host.claim_branch(repo, branch)?;
+        let claim = host.claim_branch(repo, branch, by)?;
         // With the claim, no work can begin there while this looks.
         let has_work = self.has_work(host, |work| {
             let is_there = work.branch == branch && work.repo.eq_ignore_ascii_case(repo);

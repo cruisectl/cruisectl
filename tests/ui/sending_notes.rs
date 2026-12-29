@@ -40,6 +40,7 @@ fn note(id: u128, body: &str) -> LineRemark {
             after: None,
             is_alone: true,
         }),
+        file: None,
         written_at: None,
         body: body.into(),
     }
@@ -317,6 +318,7 @@ fn notes_on_an_older_commit_find_their_lines_first() {
         written_at: Some(11),
         ..note(1, "Rename it")
     };
+    let moved = moved.within(&new_changes().files[0]);
     let effects = ui.ctrl('s');
     let expected = || wish("", vec![as_sent(moved.clone(), Some(head()), false)]);
     assert_eq!(sent(&effects), expected());

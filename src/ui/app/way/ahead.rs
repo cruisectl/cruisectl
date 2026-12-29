@@ -80,7 +80,7 @@ impl App {
     /// Unlike `Esc`, it doesn't end a filter, a selection or a search first. They are there
     /// again after a step forward.
     fn go_one_back(&mut self) -> bool {
-        if self.help.take().is_some() {
+        if self.help.take().is_some() || self.close_on_top() {
             return true;
         }
         if self.panes.awaits_story() {
@@ -99,7 +99,7 @@ impl App {
 
     /// Whether anything is there to go back to.
     pub(in crate::ui::app) fn leads_back(&self) -> bool {
-        self.help.is_some()
+        self.is_covered()
             || self.panes.awaits_story()
             || self.detail.is_some()
             || self.panes.open().is_some()

@@ -123,6 +123,9 @@ pub struct Preparing {
     pub minutes: u32,
     /// Files that Git ignores, from the user's own folder.
     pub files: Vec<CopiedFile>,
+    /// If the agent works by itself, the second one tries the app in the end. Then it can read
+    /// the files too.
+    pub tries_app: bool,
 }
 
 impl Preparing {
@@ -136,6 +139,7 @@ impl Preparing {
             && (self.setup.is_none() || self.minutes == now.minutes)
             && self.files.len() == now.files.len()
             && self.files.iter().zip(&now.files).all(knows)
+            && (self.tries_app || !now.tries_app)
     }
 
     /// What will happen once the settings have what the user said yes to. `None` if they have
@@ -193,6 +197,15 @@ pub struct Reviewer {
     /// For the user.
     pub name: String,
     pub model: Option<String>,
+}
+
+/// The name of an agent with the provider of its model, such as `OpenCode (openrouter)`. The same
+/// program can send all that it reads to one or to another.
+pub fn with_provider(name: &str, model: Option<&str>) -> String {
+    match model.and_then(|model| model.split_once('/')) {
+        Some((provider, _)) => format!("{name} ({provider})"),
+        None => name.into(),
+    }
 }
 
 /// What the user has agreed to. If anything of it isn't so any more, nothing starts.
