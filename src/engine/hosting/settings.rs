@@ -23,6 +23,7 @@ type Found = Result<(Config, Settings), String>;
 
 /// Reads the settings again and again. That goes to the folders of the repos, and one of
 /// them can be on a disk that is gone.
+#[derive(Clone)]
 pub(in crate::engine) struct Reader {
     settings: ReadSettings,
     calls: Arc<Repeated<Found>>,

@@ -15,7 +15,7 @@ use super::{fix, review};
 use crate::agent::{AgentEnd, AgentPlace, LoginValues, StepJob, StepRunner, TestEnd, TestStop};
 use crate::domain::agreed;
 use crate::domain::noticed::{Claims, StepNoticed};
-use crate::domain::numbers::WorkRecord;
+use crate::domain::numbers::{Corrected, WorkRecord};
 use crate::domain::pr_text::Places;
 use crate::domain::proof::{CriterionId, HeadTests, Proposal};
 use crate::domain::tidy_up::TidyChange;
@@ -646,6 +646,9 @@ pub trait Book: Send + Sync {
     async fn save_ready(&self, ready: SavedReady) -> Result<(), StoreError>;
 
     async fn save(&self, page: Page) -> Result<(), StoreError>;
+
+    /// Saves only what people have corrected, for a look that changes nothing of the work.
+    async fn save_corrected(&self, work: WorkId, corrected: Corrected) -> Result<(), StoreError>;
 
     /// Saves a note while a step runs, before something happens that it is about.
     async fn keep(&self, work: WorkId, kind: NoteKind, note: Note) -> Result<(), StoreError>;
