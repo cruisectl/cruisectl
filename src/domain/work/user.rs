@@ -61,6 +61,7 @@ impl Turn<'_> {
             Wish::NotSent if work.is_sending => self.not_sent(work),
             Wish::MaybeSent if work.is_sending => self.maybe_sent(work),
             Wish::GoAs { .. } | Wish::NotSent | Wish::MaybeSent => Next::rest(work),
+            Wish::Split(of) => self.split(work, *of),
             Wish::Drop => self.finish(work, Phase::Dropped),
         }
     }

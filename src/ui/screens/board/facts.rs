@@ -308,7 +308,14 @@ impl<'a> Facts<'a> {
 
     /// What an agent does by itself or waits for, in the words of My work, and in one word.
     fn work_under_way(&self, key: &StoryKey, theme: Theme) -> Option<(String, &'static str)> {
-        let work = self.works(key).find(|work| !work.phase.is_over())?;
+        // Of a change that was split, the rest only waits for the part that an agent has.
+        let is_open = |work: &&WorkView| !work.phase.is_over();
+        let has_open_part = |work: &WorkView| {
+            let mut others = self.works(key).filter(is_open);
+            others.any(|other| work.waits_for(other))
+        };
+        let mut open = self.works(key).filter(is_open);
+        let work = open.find(|work| !has_open_part(work))?;
         let groups = [&self.work.agents_working, &self.work.waiting];
         let mut items = groups.into_iter().flatten();
         let item = items.find(|item| self.is_about(key, &item.item) && item.since == work.since)?;

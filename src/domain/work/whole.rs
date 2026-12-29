@@ -123,6 +123,8 @@ fn texts(need: &Need) -> Vec<String> {
         | Need::ConflictUnclear
         | Need::Unproven(_)
         | Need::WaitedTooLong(_)
+        | Need::PartDropped { .. }
+        | Need::PartGone { .. }
         // The page has them with what the agent says.
         | Need::NotesRefused(_) => Vec::new(),
     }

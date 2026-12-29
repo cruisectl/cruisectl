@@ -21,6 +21,8 @@ pub fn next(work: &Work, event: &Event, rules: &LoopRules, now: Timestamp) -> Ne
     let turn = Turn { rules, now };
     let next = if work.is_sending {
         turn.while_sending(work.clone(), event)
+    } else if work.is_split() {
+        turn.while_split(work.clone(), event)
     } else {
         after(work.clone(), event, turn)
     };
@@ -86,6 +88,8 @@ pub(super) fn after(work: Work, event: &Event, turn: Turn<'_>) -> Next {
         Event::Start => turn.start(work),
         Event::Facts(facts) => turn.facts(work, facts),
         Event::User(wish) => turn.user(work, wish),
+        // A work that waits for its parts never comes here.
+        Event::PartBegan { .. } | Event::PartEnded { .. } => Next::rest(work),
         Event::Time => turn.time(work),
     }
 }

@@ -90,6 +90,11 @@ impl Turn<'_> {
         if work.hold.is_some() {
             return work;
         }
+        self.with_wait(work, why)
+    }
+
+    /// The same, held or not.
+    pub(super) fn with_wait(self, work: Work, why: Why) -> Work {
         let same = work.wait.filter(|old| old.why == why);
         let since = same.map_or(self.now, |old| old.since.min(self.now));
         let until = None;
