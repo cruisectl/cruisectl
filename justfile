@@ -72,18 +72,21 @@ sandbox: (need "bwrap" "the package bubblewrap")
 coverage: (need "cargo-llvm-cov" "cargo install --locked cargo-llvm-cov") (need "cargo-nextest" "cargo install --locked cargo-nextest")
     cargo llvm-cov nextest --locked --no-tests=fail --failure-mode all {{ coverage_rules }}
 
-# CI measures the coverage in parts and joins them. Each test leaves about 5 MB,
-# so a part hands over only their sum. The report reads the measured programs
-# too. They are the same in every part, so the first one hands them over, in an
-# archive, because GitHub's artifacts forget that a file is a program. Each part
-# starts afresh and deletes the others, so on one computer use `just coverage`.
+# CI measures the coverage in parts and joins them. With `%1m`, all processes of a
+# program add their numbers to one file, in turn: a file of 7 MB for each test takes
+# minutes to add up. A process that is killed while it makes the file can spoil it.
+# That never raises the coverage, but tests that compare stderr then fail with an
+# "LLVM Profile Error" in it. The report reads the measured programs too. They are
+# the same in every part, so the first one hands them over, in an archive, because
+# GitHub's artifacts forget that a file is a program. Each part starts afresh and
+# deletes the others, so on one computer use `just coverage`.
 
 # Measure one part of the coverage, such as `just coverage-part 2/3`
 coverage-part part: (need "cargo-llvm-cov" "cargo install --locked cargo-llvm-cov") (need "cargo-nextest" "cargo install --locked cargo-nextest") (need "zstd" "the package zstd")
     rm -rf {{ coverage_parts }}
     mkdir -p {{ coverage_parts }}
     cargo llvm-cov clean --workspace
-    cargo llvm-cov nextest --locked --no-tests=fail --no-report --partition slice:{{ part }}
+    LLVM_PROFILE_FILE_NAME='cruisectl-%1m.profraw' cargo llvm-cov nextest --locked --no-tests=fail --no-report --partition slice:{{ part }}
     find {{ coverage_target }} -name '*.profraw' > {{ coverage_target }}/profiles.txt
     "$(rustc --print target-libdir)/../bin/llvm-profdata" merge --sparse --failure-mode=all \
         --input-files={{ coverage_target }}/profiles.txt --output={{ coverage_parts }}/part-{{ replace(part, "/", "-of-") }}.profraw
