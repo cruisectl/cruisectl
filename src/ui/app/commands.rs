@@ -216,7 +216,8 @@ impl App {
             cmd,
             Cmd::Comment | Cmd::Answer | Cmd::EditComment | Cmd::LogTime
         );
-        if is_post && !is_for_pr {
+        let is_for_check = cmd == Cmd::EditComment && self.may_set_check().is_some();
+        if is_post && !is_for_pr && !is_for_check {
             return self.write_post(cmd);
         }
         if cmd == Cmd::StartAgent {

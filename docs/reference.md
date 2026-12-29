@@ -35,7 +35,7 @@ The most important keys. Press `?` in cruisectl for all of them.
 | `e` | Edit a story or code |
 | `c` | Comment on the story |
 | `C` | Answer a comment |
-| `E` | Edit your comment |
+| `E` | Edit a comment or a check |
 | `T` | Log time |
 | `B` | Start or end a sprint |
 | `S` | Open a shell |
@@ -280,7 +280,7 @@ The Overview tab of such a story shows in one row how far it is, from the plan t
 
 The pull request says the same for colleagues, as its text is written when nothing is left to do for the agent: for each criterion what shows it and where that was seen, those without a proof first. It says what cruisectl saw at that moment, so a check that runs again later changes nothing there. If the criteria of the story change after that, cruisectl writes this anew, but doesn't start another review. If Jira doesn't answer, the text is about the criteria that the second agent had, and cruisectl writes it anew once Jira answers. Once the pull request is ready for review, it leaves the text alone. Tests, files and checks have the names that everybody can see on GitHub, also in a public repo. If such a name has something private in it, such as a secret, only the kind and the place are there.
 
-If checks were planned before the build, each criterion in the Overview tab also shows its check and who agreed to it. A proof of another kind, or a run with another name, still counts, but it stands there as `Not as agreed` with a `!`, so that you look at it. A test in another file is only mentioned. If the check is to look at something in the app, no agent can prove it: cruisectl asks you to look, whatever the second agent names. A check that an agent named after your answer or after an objection was read by nobody else before the build, so cruisectl calls it planned, not agreed. The pull request doesn't mention the planned checks. To review the change, the second agent gets these checks too, also those that an agent made of your answer. It is told to name the planned proof if it is there and shows enough, and otherwise to say what is wrong with it.
+If checks were planned before the build, each criterion in the Overview tab also shows its check and who agreed to it. A proof of another kind, or a run with another name, still counts, but it stands there as `Not as agreed` with a `!`, so that you look at it. A test in another file is only mentioned. If the check is to look at something in the app, no agent can prove it: cruisectl asks you to look, whatever the second agent names. A check that an agent named after your answer or after an objection was read by nobody else before the build, so cruisectl calls it planned, not agreed. Press `E` on a criterion, in the list or below, to say yourself how to check it. The pull request doesn't mention the planned checks. To review the change, the second agent gets these checks too, also those that an agent made of your answer. It is told to name the planned proof if it is there and shows enough, and otherwise to say what is wrong with it.
 
 A proof only says that this test passed. Whether it tests the right thing, you have to judge.
 

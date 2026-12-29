@@ -558,7 +558,13 @@ impl Detail {
                 Cmd::Answer,
                 may(|closed| &closed.comments) && comment.is_some(),
             ),
-            (Cmd::EditComment, may(|closed| &closed.comments) && is_mine),
+            (
+                Cmd::EditComment,
+                match self.may_set_check(s) {
+                    Some(may_set) => may_set,
+                    None => may(|closed| &closed.comments) && is_mine,
+                },
+            ),
             (Cmd::LogTime, may(|closed| &closed.time)),
         ]
         .into_iter()

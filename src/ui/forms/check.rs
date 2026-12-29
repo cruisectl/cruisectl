@@ -9,13 +9,15 @@ use ratatui::layout::Rect;
 use super::answer::marked;
 use super::fields::{EDIT, Fields, SEND};
 use super::start::page::{Page, hint};
-use super::{Form, FormStep};
+use super::{Form, FormStep, Opened};
+use crate::domain::Snapshot;
 use crate::domain::agreed::{NoWay, Way};
-use crate::domain::proof::{CriterionId, SeenCheck, SeenProof, SeenWay};
+use crate::domain::proof::{CriterionId, SeenCheck, SeenWay};
 use crate::domain::work::{UserWish, WorkId, WorkRequest, WorkView};
 use crate::ui::app::hints::Hint;
 use crate::ui::hits::Target;
 use crate::ui::screens::View;
+use crate::ui::screens::proof::Proven;
 
 const KIND: &str = "Check it with";
 const FILE: &str = "In the file";
@@ -24,6 +26,8 @@ const WHAT: &str = "What";
 const KINDS: [&str; 3] = ["a test", "a run", "a look"];
 const COUNTS: &str = "Your check counts more than what the agents say. Whoever builds, repairs or \
     reviews the story from now on gets it.";
+/// Then nobody would read it.
+const OVER: &str = "The work on this story has ended, so its checks stay as they are.";
 const NO_TEXT: &str = "Say first how to check it.";
 const TOO_LONG: &str = "A check has at most 2,000 characters. Make it shorter.";
 
@@ -62,8 +66,16 @@ struct CheckForm {
     problem: Option<&'static str>,
 }
 
-/// It begins with the check that the criterion has.
-pub fn open(work: &WorkView, proof: &SeenProof) -> Box<dyn Form> {
+/// The work that this criterion belongs to, as long as somebody still goes by its checks.
+pub fn work_of<'a>(proven: &Proven, s: &'a Snapshot) -> Option<&'a WorkView> {
+    let mut works = s.works.iter();
+    works.find(|work| work.id == proven.work && !work.phase.is_over())
+}
+
+/// It begins with the check that the criterion has. An error is for the user.
+pub fn open(proven: &Proven, s: &Snapshot) -> Result<Opened, String> {
+    let work = work_of(proven, s).ok_or(OVER)?;
+    let proof = &proven.proof;
     let way = match &proof.check {
         Some(SeenCheck::Planned { way, .. }) => Some(way),
         _ => None,
@@ -76,7 +88,7 @@ pub fn open(work: &WorkView, proof: &SeenProof) -> Box<dyn Form> {
         Some(SeenWay::Look { at }) => (Kind::Look, &**at, ""),
         None => (Kind::Test, "", ""),
     };
-    Box::new(CheckForm {
+    Ok(Opened::Form(Box::new(CheckForm {
         work: work.id,
         seen: work.since,
         criterion: proof.criterion.clone(),
@@ -86,7 +98,7 @@ pub fn open(work: &WorkView, proof: &SeenProof) -> Box<dyn Form> {
         file: file.into(),
         before: [what.into(), file.into()],
         problem: None,
-    })
+    })))
 }
 
 /// Only a test has a file.
