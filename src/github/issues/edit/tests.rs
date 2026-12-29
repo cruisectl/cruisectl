@@ -1063,13 +1063,23 @@ async fn a_lost_answer_is_looked_up_wherever_the_issue_is_now() {
     assert_eq!(landed.there, [ESTIMATE, TITLE]);
 
     // Nobody can say any more what the estimate was, but the title is there.
-    w.edit(|shop| shop.is_on_project = false);
-    let landed = w.issues.find_change(&change).await.expect("a look");
-    assert_eq!(
-        (landed.there, landed.missing),
-        (vec![TITLE.into()], vec![ESTIMATE.into()])
+    let without_estimate = async || {
+        let landed = w.issues.find_change(&change).await.expect("a look");
+        assert_eq!(
+            (landed.there, landed.missing),
+            (vec![TITLE.into()], vec![ESTIMATE.into()])
+        );
+        assert_eq!(landed.now.get(ESTIMATE), None);
+    };
+    let closed = Reply::graph(
+        &json!({"repositoryOwner": {"planningStatuses": null, "projectV2": null}}),
+        &[("FORBIDDEN", "repositoryOwner.projectV2")],
     );
-    assert_eq!(landed.now.get(ESTIMATE), None);
+    w.edit(|shop| drop(shop.broken.insert("ProjectFields", closed)));
+    without_estimate().await;
+    w.edit(|shop| shop.broken.clear());
+    w.edit(|shop| shop.is_on_project = false);
+    without_estimate().await;
 
     w.edit(|shop| shop.id = "I_99");
     let error = w
