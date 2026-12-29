@@ -9,7 +9,7 @@ use jiff::{SignedDuration, Timestamp};
 use ratatui::layout::Position;
 
 use super::dialogs::Dialog;
-use super::possible::cmd_of;
+use super::possible::{cmd_of, is_general, is_move};
 use super::shown::was_before;
 use super::{App, Effect};
 use crate::ui::Cmd;
@@ -44,6 +44,12 @@ impl Click {
     fn can_move(&self) -> bool {
         matches!(self.target, Target::Spot(_) | Target::Row(..))
     }
+}
+
+/// Whether it does nothing while the help covers the page.
+fn is_for_page(cmd: Cmd) -> bool {
+    let works_above = is_general(cmd) || is_move(cmd) || matches!(cmd, Cmd::Menu | Cmd::Why);
+    !(cmd.only_looks() && works_above)
 }
 
 impl App {
@@ -366,7 +372,7 @@ impl App {
     /// Does what the target says, if it is still there.
     pub(super) fn act(&mut self, target: Target, is_double: bool) -> Vec<Effect> {
         match target {
-            Target::Cmd(cmd) if self.help.is_some() && !cmd.only_looks() => {
+            Target::Cmd(cmd) if self.help.is_some() && is_for_page(cmd) => {
                 self.say_what_help_is_for(cmd);
                 Vec::new()
             }

@@ -61,7 +61,7 @@ fn help_lies_on_top_of_the_view() {
     let mut ui = detail(snapshot(), story(142));
     let before = ui.text();
     ui.keys("?");
-    assert!(ui.shows("Open My work"));
+    assert!(ui.shows("Half a page down"));
     ui.key(ESC);
 
     assert_eq!(ui.text(), before);

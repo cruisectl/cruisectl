@@ -24,11 +24,11 @@ struct Group {
     rows: Vec<Row>,
 }
 
-struct Row {
+pub struct Row {
     /// Keys or commands.
-    keys: String,
-    what: String,
-    target: Target,
+    pub keys: String,
+    pub what: String,
+    pub target: Target,
 }
 
 impl Group {
@@ -46,10 +46,11 @@ pub struct Help {
 }
 
 impl Help {
-    /// Leaves out what the board doesn't have.
-    pub fn new(keymap: &KeyMap, board: BoardKind, service: StoryService) -> Self {
+    /// Leaves out what the board doesn't have. `here` is what the user can do on the page
+    /// below.
+    pub fn new(keymap: &KeyMap, board: BoardKind, service: StoryService, here: Vec<Row>) -> Self {
         Self {
-            groups: groups(keymap, board, service),
+            groups: groups(keymap, board, service, here),
             offset: 0,
             size: Cell::default(),
         }
@@ -127,16 +128,11 @@ fn draw_position(
     frame.render_widget(line, last_row);
 }
 
-/// The commands, because `:q` is what people look for first, and then the
-/// groups in the order in which they are first used.
-fn groups(keymap: &KeyMap, board: BoardKind, service: StoryService) -> Vec<Group> {
+/// How to move, what is possible here, and then the groups in the order in which they are
+/// first used. The commands come last, because they are the longest group.
+fn groups(keymap: &KeyMap, board: BoardKind, service: StoryService, here: Vec<Row>) -> Vec<Group> {
     let known = entries(board);
-    let mut groups = vec![Group {
-        name: "Commands",
-        rows: (known.iter())
-            .filter_map(|entry| command_row(entry, service))
-            .collect(),
-    }];
+    let mut groups: Vec<Group> = Vec::new();
     for binding in keymap.bindings() {
         let cmd = binding.action.cmd;
         let entry = known.iter().find(|entry| entry.cmd == cmd);
@@ -153,6 +149,19 @@ fn groups(keymap: &KeyMap, board: BoardKind, service: StoryService) -> Vec<Group
             }),
         }
     }
+    if !here.is_empty() {
+        // Moving is the first group of the keys.
+        let place = groups.len().min(1);
+        let name = "Possible here";
+        groups.insert(place, Group { name, rows: here });
+    }
+    let commands = known.iter();
+    groups.push(Group {
+        name: "Commands",
+        rows: commands
+            .filter_map(|entry| command_row(entry, service))
+            .collect(),
+    });
     groups
 }
 
@@ -251,11 +260,15 @@ mod tests {
     use super::*;
     use crate::ui::command::COMMANDS;
 
+    fn all_groups(board: BoardKind, service: StoryService) -> Vec<Group> {
+        groups(&KeyMap::default(), board, service, Vec::new())
+    }
+
     #[test]
     fn every_usable_command_is_explained() {
-        let groups = groups(&KeyMap::default(), BoardKind::Sprints, StoryService::Jira);
+        let groups = all_groups(BoardKind::Sprints, StoryService::Jira);
 
-        let commands = groups.first().expect("a group");
+        let commands = groups.last().expect("a group");
         let mut explained: Vec<_> = commands
             .rows
             .iter()
@@ -271,7 +284,7 @@ mod tests {
     /// Its name takes the place of Jira's, also where both were in the text.
     #[test]
     fn no_text_names_github_twice() {
-        let groups = groups(&KeyMap::default(), BoardKind::Columns, StoryService::GitHub);
+        let groups = all_groups(BoardKind::Columns, StoryService::GitHub);
         for row in groups.iter().flat_map(|group| &group.rows) {
             assert!(row.what.matches("GitHub").count() < 2, "{}", row.what);
         }
@@ -279,7 +292,7 @@ mod tests {
 
     #[test]
     fn more_room_gives_more_columns() {
-        let groups = groups(&KeyMap::default(), BoardKind::Sprints, StoryService::Jira);
+        let groups = all_groups(BoardKind::Sprints, StoryService::Jira);
 
         for (width, columns) in [(40, 1), (78, 2), (118, 3)] {
             assert_eq!(arrange(&groups, width).len(), columns, "{width}");

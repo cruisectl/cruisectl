@@ -1170,6 +1170,64 @@ fn it_finds_an_entry_by_other_words() {
     }
 }
 
+/// How other programs and people call it, where no word of ours means the same.
+#[test]
+fn it_finds_what_people_call_differently() {
+    let mut ui = open(":board", real_snapshot());
+    ui.size = HIGH;
+    for (typed, keys) in [
+        ("preferences", ":connect"),
+        ("config", ":connect"),
+        ("token", ":connect"),
+        ("home", "gw"),
+        ("inbox", "gw"),
+        ("kanban", "gb"),
+        ("history", "go"),
+        ("deployments", "gp"),
+        ("deploy", ":run"),
+        ("resume", "r"),
+        ("continue", "r"),
+        ("review", "a"),
+        ("request changes", "x"),
+        ("diff", "4"),
+        ("push", ":pr"),
+        ("url", "o"),
+        ("status", "m"),
+        ("priority", "K"),
+        ("reorder", "J"),
+        ("blocked", "W"),
+        ("silence", "Q"),
+        ("clipboard", "y"),
+        ("yank", "y"),
+        ("visual", "v"),
+        ("revert", "u"),
+        ("trash", ":saved"),
+        ("stash", ":saved"),
+        ("standup", ":report"),
+        ("presentation", ":demo"),
+        ("export", ":report save"),
+        ("suggest", ":ai"),
+        ("vsplit", "Ctrl+w v"),
+        ("hsplit", "Ctrl+w s"),
+        ("resize", "Ctrl+w >"),
+        ("manual", "?"),
+        ("keybindings", "?"),
+        ("track time", "T"),
+        ("kill", "x"),
+        ("maximize", "Ctrl+w z"),
+        ("bash", "S"),
+        ("repository", ":repos"),
+    ] {
+        ui.key(SPACE);
+        ui.keys(typed);
+        let all = entries(&ui);
+        let is_there = all.iter().any(|entry| entry.keys == keys);
+        assert!(is_there, "{typed}: {:?}", texts(&all));
+        assert!(chosen(&ui).is_some(), "{typed}\n{}", ui.text());
+        ui.key(ESC);
+    }
+}
+
 #[test]
 fn both_parts_stay_while_searching() {
     let mut ui = of_mine();
@@ -1193,16 +1251,31 @@ fn it_says_that_nothing_fits() {
 }
 
 #[test]
-fn a_stray_enter_runs_nothing() {
-    let mut ui = open(":board", real_snapshot());
+fn a_row_is_chosen_at_once() {
+    let mut ui = open(":work", real_snapshot());
     ui.key(SPACE);
-    assert_eq!(chosen(&ui), None);
-    assert_eq!(ui.key(ENTER), []);
-    assert!(is_open(&ui), "{}", ui.text());
+    let all = entries(&ui);
+    assert_eq!(chosen(&ui).as_ref(), Some(&all[0].text));
     // An empty search is none.
     ui.keys("w");
     ui.key(BACKSPACE);
-    assert_eq!(chosen(&ui), None, "{}", ui.text());
+    assert_eq!(chosen(&ui).as_ref(), Some(&all[0].text));
+    ui.key(KeyCode::Down);
+    assert_eq!(chosen(&ui).as_ref(), Some(&all[1].text));
+}
+
+/// Nobody has read the first row when `Enter` slips out.
+#[test]
+fn a_stray_enter_changes_nothing() {
+    everywhere(|name, make| {
+        let mut ui = make();
+        ui.key(SPACE);
+        let row = chosen(&ui);
+        for effect in ui.key(ENTER) {
+            assert!(is_harmless(&effect), "{name}: {row:?}\n{effect:?}");
+        }
+        println!("{name}: {row:?}");
+    });
 }
 
 /// The first moment can still belong to what the user did before.
@@ -1459,7 +1532,9 @@ fn a_page_behind_it_has_no_second_cursor() {
     ui.keys("G");
     assert!(ui.shows("❯"), "{}", ui.text());
     ui.key(SPACE);
-    assert!(!ui.shows("❯"), "{}", ui.text());
+    let marks: String = ui.lines()[..top(&ui)].concat();
+    assert!(!marks.contains('❯'), "{}", ui.text());
+    assert!(chosen(&ui).is_some(), "{}", ui.text());
 }
 
 /// The programs in the other panes would move with it.
@@ -1730,7 +1805,7 @@ fn it_scrolls_as_far_as_needed() {
         let all = listed(open(":board", real_snapshot()));
         all.iter().filter(|entry| entry.why.is_none()).count()
     };
-    for _ in 0..last_possible + 20 {
+    for _ in 0..last_possible + 19 {
         ui.key(KeyCode::Down);
     }
     assert!(!ui.shows(NOT_NOW), "{}", ui.text());
@@ -2100,7 +2175,7 @@ fn what_is_for_no_item_works_whatever_changes() {
             "open the log",
             (|ui: &Ui| ui.shows("Log")) as fn(&Ui) -> bool,
         ),
-        ("show all keys", |ui| ui.shows("Commands")),
+        ("show all keys", |ui| ui.shows("Half a page down")),
         ("write a new story", |ui| ui.shows("┌ New story")),
     ] {
         for has_data in [true, false] {
@@ -2230,7 +2305,9 @@ fn what_is_chosen_stays_chosen_when_the_data_comes() {
     ui.app.on_message(same_version());
     ui.key(SPACE);
     show(&mut ui, data());
-    assert_eq!(chosen(&ui), None);
+    let mut later = at(":work", data());
+    later.key(SPACE);
+    assert_eq!(chosen(&ui), chosen(&later));
 }
 
 /// Without a connection, no menu stays open. It can be opened again before the engine is there.

@@ -1,5 +1,6 @@
 //! The help: what it lists, and how it opens and closes.
 
+use super::lists::open;
 use super::support::*;
 use cruisectl::ui::command;
 use cruisectl::ui::key::display;
@@ -108,7 +109,7 @@ fn help_closes_and_the_screen_is_as_before() {
     let before = ui.text();
 
     ui.keys("?");
-    assert!(ui.shows("Open My work"));
+    assert!(ui.shows("Half a page down"));
     ui.keys("j");
     ui.key(ESC);
     assert_eq!(ui.text(), before);
@@ -131,19 +132,66 @@ fn typing_help_never_closes_the_help() {
     let mut ui = Ui::demo();
     for _ in 0..2 {
         ui.command(":help");
-        assert!(ui.shows("Open My work"));
+        assert!(ui.shows("Half a page down"));
     }
     ui.keys("?");
-    assert!(!ui.shows("Open My work"));
+    assert!(!ui.shows("Half a page down"));
 }
 
 #[test]
-fn the_help_starts_with_the_commands() {
-    let mut ui = Ui::demo();
+fn the_help_begins_with_moving_and_what_is_possible_here() {
+    let mut ui = open(":board", snapshot());
+    ui.size = (160, 90);
     ui.keys("?");
     let lines = ui.lines();
-    assert!(lines[2].starts_with(" Commands"), "{}", ui.text());
-    assert!(ui.shows(":q, :quit"));
+    let begins = |heading: &str| lines.iter().position(|line| line.starts_with(heading));
+    let headings = [" Move ", " Possible here ", " General "];
+    let places = headings.map(|heading| begins(heading).expect(heading));
+    assert_eq!(places[0], 2, "{}", ui.text());
+    assert!(places.is_sorted(), "{places:?}\n{}", ui.text());
+}
+
+/// The rows below "Possible here", which is in the first column.
+fn possible_here(command: &str) -> String {
+    let mut ui = open(command, snapshot());
+    ui.size = (160, 90);
+    ui.keys("?");
+    let lines = ui.lines().into_iter();
+    let below = lines.skip_while(|line| !line.starts_with(" Possible here"));
+    let rows = below.take_while(|line| !line.is_empty() && !line.starts_with("  "));
+    let rows: Vec<String> = rows.map(|line| line.chars().take(40).collect()).collect();
+    rows.join("\n")
+}
+
+#[test]
+fn the_help_says_what_is_possible_on_each_page() {
+    let board = possible_here(":board");
+    assert!(board.contains("Card right"), "{board}");
+    assert!(!board.contains("Rank down"), "{board}");
+    let backlog = possible_here(":backlog");
+    assert!(backlog.contains("Rank down"), "{backlog}");
+    assert!(!backlog.contains("Card right"), "{backlog}");
+}
+
+/// What has no key is only typed, and that says why it can't be done from here.
+#[test]
+fn a_click_on_what_is_possible_here_never_does_nothing() {
+    let mut ui = open(":board", snapshot());
+    ui.size = (160, 90);
+    ui.keys("?");
+    for text in ["Card right", "Edit a story", "Check if it's ready"] {
+        assert_eq!(ui.click(text), [], "{text}");
+        assert!(ui.bottom().contains("lose th"), "{text}: {}", ui.bottom());
+    }
+}
+
+/// Without data there is nothing to do yet, so there is no heading without rows.
+#[test]
+fn the_help_has_no_empty_group() {
+    let mut ui = Ui::fresh();
+    ui.keys("?");
+    assert!(!ui.shows("Possible here"), "{}", ui.text());
+    assert!(ui.shows("Move down"), "{}", ui.text());
 }
 
 #[test]
