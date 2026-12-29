@@ -44,6 +44,7 @@ pub(crate) use confidential::{
     all_without_secrets, code_without_secrets, shows_secret, without_names_of_homes,
     without_secrets,
 };
+pub use keyless::{names_key, title_without_keys};
 pub use left_out::left_out;
 pub use naming::{Naming, name};
 pub(in crate::domain) use ours::is_harmless;
@@ -58,7 +59,7 @@ pub(crate) use private::{safe_words, without_home};
 pub use proven::{Criteria, Proven, proven};
 pub use reason::reason;
 pub use reviewed::{Reviewed, Shown, reviewed};
-pub use stricter::stricter;
+pub use stricter::{stricter, stricter_without_keys};
 pub use summary::{Count, SecondReview, SummaryFacts, TestsRun, summary};
 pub use template::{
     Filled, Filling, Section, Template, TemplateAt, choose_template, fill, find_template, headings,

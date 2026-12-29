@@ -26,7 +26,7 @@ use crate::domain::pr_text::{
     Criteria, Filled, Filling, Naming, PartFacts, Places, Private, SecondReview, Shown, StoryNames,
     SummaryFacts, Template, TemplateAt, TextBeside, TitleStory, UntoldKey, accepted, add_part,
     choose_template, describe_anew, fill, headings, name, our_part, own_part, proven, reason,
-    reviewed, safe_words, stricter, summary,
+    reviewed, safe_words, stricter, stricter_without_keys, summary,
 };
 use crate::domain::proof::{CriterionId, Proof, Proposal};
 use crate::domain::review::ReviewAnswer;
@@ -435,7 +435,12 @@ impl Words {
         };
         let key = facts.key().filter(|_| facts.tells_story());
         let kind = self.kind_soon(saved).await;
-        let title = stricter(&was, key, &kind.map_err(without(Why::Jira))?);
+        let kind = kind.map_err(without(Why::Jira))?;
+        let title = if facts.means.hides_key {
+            stricter_without_keys(&was, &saved.work.story.0, &kind)
+        } else {
+            stricter(&was, key, &kind)
+        };
         // The repo can have been a private one when the first title was written.
         let is_fine = |title: &String| {
             facts.with_private(|private| {

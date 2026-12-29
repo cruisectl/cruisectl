@@ -15,7 +15,7 @@ use icu_normalizer::ComposingNormalizerBorrowed;
 use pulldown_cmark::{Event, Options, Parser, Tag};
 
 use super::confidential::without_secrets;
-use super::keyless::{count_key, text_without_key};
+use super::keyless::{count_keys, text_without_keys};
 use super::parts::{Which, is_phrase, parts};
 use crate::clean::clean_lines;
 use crate::domain::key_edges;
@@ -184,7 +184,7 @@ impl Private<'_> {
     pub fn taken_out(&self, text: &str) -> String {
         let text = self.taken_out_but_key(text);
         self.key
-            .map_or(text.clone(), |key| text_without_key(&text, key.key))
+            .map_or(text.clone(), |key| text_without_keys(&text, key.key))
     }
 
     /// For a title, which can lose the key together with the signs around it.
@@ -269,7 +269,7 @@ impl Private<'_> {
             (self.without_logins)(text),
         ];
         let mut count = is_changed.iter().filter(|other| *other != text).count();
-        count += self.key.map_or(0, |key| count_key(text, key.key));
+        count += self.key.map_or(0, |key| count_keys(text, key.key));
         let words = words(text);
         let all: String = words.iter().map(|word| &*word.letters).collect();
         count += rows.count_in(&all);

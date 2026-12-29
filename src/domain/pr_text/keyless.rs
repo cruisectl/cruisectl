@@ -4,6 +4,7 @@ const KEY: &str = "{key}";
 const TITLE: &str = "{title}";
 /// Stands for the key inside of a sentence.
 const THE_STORY: &str = "the story";
+const ANOTHER_STORY: &str = "another story";
 const OPENING: [char; 4] = ['(', '[', '<', '{'];
 const CLOSING: [char; 4] = [')', ']', '>', '}'];
 const QUOTES: [char; 3] = ['"', '\'', '`'];
@@ -12,7 +13,7 @@ const QUOTES: [char; 3] = ['"', '\'', '`'];
 /// as of `{title} (see {key})`.
 pub(super) fn pattern_without_key(pattern: &str) -> Option<String> {
     let mut rest = pattern.to_string();
-    while let Some(place) = Place::find(&rest, KEY) {
+    while let Some(place) = Place::find(&rest, Keys::One(KEY)) {
         let has_open_end = place.start.ends_with(['(', '[', '<'])
             || place.end.starts_with([')', ']', '>'])
             || place.start.ends_with(QUOTES)
@@ -51,16 +52,26 @@ fn one_of<'a>(left: &'a str, right: &'a str) -> Option<&'a str> {
 /// A title that somebody wrote, without the key. Inside of a sentence, other words stand for
 /// it.
 pub(super) fn title_without_key(title: &str, key: &str) -> String {
+    title_without(title, Keys::One(key))
+}
+
+/// The same without the other keys of the project.
+pub fn title_without_keys(title: &str, key: &str) -> String {
+    title_without(title, Keys::Project(key))
+}
+
+fn title_without(title: &str, keys: Keys<'_>) -> String {
     let mut text = title.to_string();
-    while let Some(place) = Place::find(&text, key) {
+    while let Some(place) = Place::find(&text, keys) {
         let Place {
             start,
             left,
             right,
             end,
             is_in_brackets,
+            instead,
         } = place;
-        let is_first = start.is_empty() || left.trim() == ":";
+        let is_first = start.is_empty() || matches!(left.trim(), ":" | "!:");
         let is_alone = !right.is_empty() || end.is_empty();
         text = if start.is_empty() && (is_in_brackets || is_alone) {
             end.into()
@@ -71,31 +82,31 @@ pub(super) fn title_without_key(title: &str, key: &str) -> String {
         } else if end.is_empty() && !left.trim().is_empty() {
             start.into()
         } else {
-            format!("{start}{left}{THE_STORY}{right}{end}")
+            format!("{start}{left}{instead}{right}{end}")
         };
     }
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// The same for a text with several lines, which stay as they are.
-pub(super) fn text_without_key(text: &str, key: &str) -> String {
+pub(super) fn text_without_keys(text: &str, key: &str) -> String {
     let mut safe = String::with_capacity(text.len());
     let mut rest = text;
-    while let Some(at) = find(rest, key) {
-        safe += &rest[..at];
-        safe += THE_STORY;
-        rest = &rest[at + key.len()..];
+    while let Some(found) = find(rest, Keys::Project(key)) {
+        safe += &rest[..found.at];
+        safe += found.in_a_sentence();
+        rest = &rest[found.end()..];
     }
     safe + rest
 }
 
-/// How often this key is there.
-pub(super) fn count_key(text: &str, key: &str) -> usize {
+/// How often this key or another one of its project is there.
+pub(super) fn count_keys(text: &str, key: &str) -> usize {
     let mut rest = text;
     let mut count = 0;
-    while let Some(at) = find(rest, key) {
+    while let Some(found) = find(rest, Keys::Project(key)) {
         count += 1;
-        rest = &rest[at + key.len()..];
+        rest = &rest[found.end()..];
     }
     count
 }
@@ -109,12 +120,14 @@ struct Place<'a> {
     end: &'a str,
     /// They have nothing else in them, and go with the key.
     is_in_brackets: bool,
+    /// What a sentence has there without the key.
+    instead: &'static str,
 }
 
 impl<'a> Place<'a> {
-    fn find(text: &'a str, key: &str) -> Option<Self> {
-        let at = find(text, key)?;
-        let (mut before, mut after) = (&text[..at], &text[at + key.len()..]);
+    fn find(text: &'a str, keys: Keys<'_>) -> Option<Self> {
+        let found = find(text, keys)?;
+        let (mut before, mut after) = (&text[..found.at], &text[found.end()..]);
         let mut pairs = OPENING.into_iter().zip(CLOSING);
         let inside = pairs.find_map(|(opening, closing)| {
             Some((before.strip_suffix(opening)?, after.strip_prefix(closing)?))
@@ -134,23 +147,100 @@ impl<'a> Place<'a> {
             right: &after[..after.len() - end.len()],
             end,
             is_in_brackets: inside.is_some(),
+            instead: found.in_a_sentence(),
         })
     }
 }
 
+/// Which keys are looked for.
+#[derive(Clone, Copy)]
+enum Keys<'a> {
+    One(&'a str),
+    /// This one and all others of its project, since an agent also reads about the stories
+    /// beside its own.
+    Project(&'a str),
+}
+
+#[derive(Clone, Copy)]
+struct Found {
+    at: usize,
+    long: usize,
+    /// Whether it is the key itself, not another one of the project.
+    is_own: bool,
+}
+
+impl Found {
+    fn end(self) -> usize {
+        self.at + self.long
+    }
+
+    fn in_a_sentence(self) -> &'static str {
+        if self.is_own {
+            THE_STORY
+        } else {
+            ANOTHER_STORY
+        }
+    }
+}
+
+/// Whether the key of this story or of another one in its project can be read there.
+pub fn names_key(text: &str, key: &str) -> bool {
+    find(text, Keys::Project(key)).is_some()
+}
+
 /// Not a part of a longer key, such as `PAY-1` in `PAY-12`.
-fn find(text: &str, key: &str) -> Option<usize> {
+fn find(text: &str, keys: Keys<'_>) -> Option<Found> {
+    let (Keys::One(key) | Keys::Project(key)) = keys;
+    let project = match keys {
+        Keys::One(_) => None,
+        Keys::Project(key) => project(key),
+    };
     if key.is_empty() {
         return None;
     }
-    let small = text.to_ascii_lowercase();
-    let key = key.to_ascii_lowercase();
     let is_part = |c: char| c.is_ascii_alphanumeric();
-    let mut found = small.match_indices(&key);
-    let found = found.find(|(at, key)| {
-        let goes_on = key.ends_with(is_part) && small[at + key.len()..].starts_with(is_part);
-        let has_begun = key.starts_with(is_part) && small[..*at].ends_with(is_part);
-        !(goes_on || has_begun)
-    });
-    found.map(|(at, _)| at)
+    let mut before = None;
+    text.char_indices().find_map(|(at, sign)| {
+        let last = before.replace(sign);
+        if last.is_some_and(is_part) && key.starts_with(is_part) {
+            return None;
+        }
+        let rest = &text[at..];
+        let ends = |long: &usize| !key.ends_with(is_part) || !rest[*long..].starts_with(is_part);
+        let own = start_like(rest, key).filter(ends);
+        let other = || {
+            let start = start_like(rest, project?)?;
+            let digits = rest[start..].bytes().take_while(u8::is_ascii_digit).count();
+            Some(start + digits).filter(|long| digits > 0 && ends(long))
+        };
+        let is_own = own.is_some();
+        let long = own.or_else(other)?;
+        Some(Found { at, long, is_own })
+    })
+}
+
+/// `PAY-` of `PAY-1`. The key of an issue on GitHub has none.
+fn project(key: &str) -> Option<&str> {
+    let (name, number) = key.split_at(key.rfind('-')? + 1);
+    let is_number = !number.is_empty() && number.bytes().all(|c| c.is_ascii_digit());
+    let is_name = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '-';
+    (is_number && name.len() > 1 && name.chars().all(is_name)).then_some(name)
+}
+
+/// How long the start of the text is that a reader takes for these words.
+fn start_like(text: &str, words: &str) -> Option<usize> {
+    let mut signs = text.chars();
+    words.chars().try_fold(0, |long, wanted| {
+        let sign = signs.next()?;
+        let is_same = sign.eq_ignore_ascii_case(&wanted) || wanted == '-' && is_hyphen(sign);
+        is_same.then(|| long + sign.len_utf8())
+    })
+}
+
+/// Some models write such ones by themselves.
+fn is_hyphen(sign: char) -> bool {
+    matches!(
+        sign,
+        '\u{2010}'..='\u{2015}' | '\u{2212}' | '\u{fe58}' | '\u{fe63}' | '\u{ff0d}'
+    )
 }

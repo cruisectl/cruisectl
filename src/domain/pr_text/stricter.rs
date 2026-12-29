@@ -4,6 +4,7 @@
 //! Conventional Commit, and the key of the story in it.
 
 use super::keyless::title_without_key;
+use super::naming::words_without_keys;
 use super::title::{TitleStory, title as written};
 
 const WITHOUT_KEY: &str = "{type}: {title}";
@@ -30,6 +31,14 @@ pub fn stricter(title: &str, key: Option<&str>, kind: &str) -> Option<String> {
     let second = (!key.is_empty()).then_some(WITH_KEY);
     let mut others = first.into_iter().chain(second).map(with);
     others.find(|other| other != title)
+}
+
+/// The same where nobody may read the keys of the project, although the title can have one: it
+/// can be from before the user has said so.
+pub fn stricter_without_keys(title: &str, key: &str, kind: &str) -> Option<String> {
+    let bare = words_without_keys(title, key)?;
+    let new = stricter(&bare, None, kind);
+    new.or_else(|| Some(bare).filter(|bare| bare != title))
 }
 
 #[cfg(test)]
@@ -93,6 +102,19 @@ mod tests {
         );
         assert!(new.chars().count() <= 100, "{new}");
         assert_eq!(stricter(&new, KEY, "Story"), None);
+    }
+
+    #[test]
+    fn a_key_that_is_left_out_goes_from_an_older_title() {
+        for (title, expected) in [
+            ("PAY-1 Pay by card", Some("feat: pay by card")),
+            ("feat: pay by card (PAY-1)", Some("feat: pay by card")),
+            ("feat: pay by card", None),
+            ("feat: PAY-1", None),
+        ] {
+            let new = stricter_without_keys(title, "PAY-1", "Story");
+            assert_eq!(new.as_deref(), expected, "{title}");
+        }
     }
 
     #[test]

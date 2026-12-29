@@ -346,7 +346,9 @@ fn a_key_that_nobody_may_read_is_taken_out() {
             "Does PAY-1 and\n\npay-1.",
             "Does the story and\n\nthe story.",
         ),
-        ("Like PAY-12 and XPAY-1", "Like PAY-12 and XPAY-1"),
+        ("Like XPAY-1 and PAY-1b", "Like XPAY-1 and PAY-1b"),
+        ("After PAY-12", "After another story"),
+        ("PAY\u{2011}1 or PAY\u{2212}2", "the story or another story"),
         (
             "See https://shop.atlassian.net/browse/PAY-1.",
             "See (hidden)",
@@ -367,11 +369,13 @@ fn a_key_is_found_in_all_ways_to_read_it() {
         "PAY\\-1",
         "PAY&#45;1",
         "PAY%2D1",
+        "PAY\u{2011}1",
+        "PAY-12",
     ] {
         assert!(without_key().count_in(words) > 0, "{words}");
         assert_eq!(nothing_private().count_in(words), 0, "{words}");
     }
-    for words in ["PAY-12", "We pay 1 dollar", "PAY"] {
+    for words in ["XPAY-12", "We pay 1 dollar", "PAY", "PAY-"] {
         assert_eq!(without_key().count_in(words), 0, "{words}");
     }
 }

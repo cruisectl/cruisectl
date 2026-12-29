@@ -1,8 +1,8 @@
 //! What a change is called, in the title of its pull request and in its commits.
 
-use super::keyless::{pattern_without_key, title_without_key};
+use super::keyless::{pattern_without_key, title_without_keys};
 use super::private::Private;
-use super::title::{TitleStory, title};
+use super::title::{TitleStory, is_only_type, title};
 
 /// If the agent gives no name of its own.
 const NAMELESS: &str = "Change by an agent";
@@ -46,17 +46,23 @@ pub fn name(naming: &Naming<'_>) -> String {
     };
     let nameless = called(NAMELESS);
     if private.story.is_none() {
-        let own = title_without_key(&private.taken_out_but_key(story.title), story.key);
-        let has_words = own.contains(char::is_alphanumeric);
-        return if has_words { called(&own) } else { nameless };
+        let own = words_without_keys(&private.taken_out_but_key(story.title), story.key);
+        return own.map_or(nameless, |own| called(&own));
     }
     let own = naming.said.filter(|said| !private.is_title_of_story(said));
-    let own = own.map(|said| title_without_key(&private.taken_out_but_key(said), story.key));
-    let own = own.filter(|said| said.contains(char::is_alphanumeric) && !said.ends_with(':'));
+    let own = own.and_then(|said| words_without_keys(&private.taken_out_but_key(said), story.key));
     let own = own.map(|said| called(&said));
     // The setting can have such words too, and the user wants those.
     let own = own.filter(|own| private.tells_the_same(own, &nameless));
     own.unwrap_or(nameless)
+}
+
+/// `None` if a title has nothing to say but keys and the type of the change.
+pub(super) fn words_without_keys(title: &str, key: &str) -> Option<String> {
+    let words = title_without_keys(title, key);
+    let bare = words.trim_end_matches([':', ' ']);
+    let is_type = bare.len() < words.len() && is_only_type(bare);
+    (!is_type && bare.contains(char::is_alphanumeric)).then(|| bare.into())
 }
 
 #[cfg(test)]
@@ -134,6 +140,25 @@ mod tests {
             ),
             ("", None, vec![], "Change by an agent"),
             ("PAY-1", None, vec![], "Change by an agent"),
+            (
+                "feat: PAY-1",
+                None,
+                conventional(),
+                "feat: change by an agent",
+            ),
+            ("fix(api)!: PAY-1", None, vec![], "Change by an agent"),
+            ("Refund: PAY-1", None, vec![], "Refund"),
+            ("fix!: PAY-1 Repair", None, vec![], "fix!: Repair"),
+            ("PAY\u{2011}1: Pay by card", None, vec![], "Pay by card"),
+            ("Pay by card (PAY\u{2013}1)", None, vec![], "Pay by card"),
+            // It tells as much about the project.
+            ("PAY-1, PAY-23: Pay by card", None, vec![], "Pay by card"),
+            (
+                "Pay like in PAY-23 now",
+                None,
+                vec![],
+                "Pay like in another story now",
+            ),
         ] {
             let name = name(&Naming {
                 story: story_with(title),
@@ -164,7 +189,7 @@ mod tests {
         for (said, expected) in [
             ("[PAY-1] Add a form", "Add a form"),
             ("pay-1: Add a form", "Add a form"),
-            ("Add PAY-12 (PAY-1)", "Add PAY-12"),
+            ("Add PAY-12 (PAY-1)", "Add another story"),
             ("Add a form (PAY-1), again", "Add a form, again"),
             ("Add a form - PAY-1", "Add a form"),
             ("feat: PAY-1 add a form", "feat: add a form"),
