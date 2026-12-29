@@ -118,6 +118,7 @@ On a criterion in the Overview tab, `Enter` opens [its proof](#agents-that-work-
 | `:report save` | Save the open page of the report in a file. `:report save week.csv` names it |
 | `:report client` | Leave out agents, commit IDs and names of repos in the report |
 | `:report full` | Show everything in the report again |
+| `:report text` | Let an AI [turn the open page into sentences](guide.md#a-report-as-text), show them, or stop that |
 | `:demo` | Slides about what was finished in the sprint. `:demo 2026-12-01 2026-12-14` takes other days |
 | `:demo save` | Save the slides in a file. `:demo save demo.pptx` makes a PowerPoint file, `:demo save demo.md` a text |
 | `:connect` | Close cruisectl and open [the setup](setup.md) of Jira, repos, GitHub and agents; the engine keeps running |
@@ -366,6 +367,7 @@ With `agents = ["opencode: ollama/qwen3.5:9b"]`, the agent works with this model
 - You need Ollama 0.18 or newer, at its usual port 11434, and a model that can use tools. The one in this example needs Ollama 0.30.
 - An agent needs a model that keeps about 64,000 tokens in mind. Ollama often gives a model far fewer, and then it forgets its task without a word. The model itself has a limit too: its page on [ollama.com](https://ollama.com/library) names it as "Context". So choose a model that can keep enough, and start Ollama with `OLLAMA_CONTEXT_LENGTH=64000`. If the model sets `num_ctx` itself, raise it there. The form before the start warns you if a model keeps too little in mind, or if Ollama can't say how much. Before version 0.40.20, Ollama only says it for a model that sets `num_ctx`. For others the warning stays, although you have set `OLLAMA_CONTEXT_LENGTH`.
 - The model in this example has been tried on one very small story. The code and the tests were right, but it took about 20 minutes, needed help twice and committed a file that didn't belong there. So give it only small stories, and stay nearby. It took up to 9.4 GB on a graphics card with 10 GB, and about 10 GB of the computer's memory beside that.
+- Agents with a small model, below 20 billion parameters, often need your help. The form says so if nothing else is wrong with the model.
 - Ollama also has models that run on the internet. Before each start, cruisectl asks Ollama where the model runs, and refuses one that runs elsewhere. It has to rely on what Ollama says.
 - The agent can only ask this one model, and nothing else of Ollama. It gets no pictures.
 - If your computer is slow, one answer can take long. An agent with a service counts as stalled after 10 minutes in which nothing moves, one with a model on your computer after 45.
@@ -443,6 +445,8 @@ A `setup` has to work a second time too. The first line that fails ends it. In t
 While a setup runs, nobody else can start an agent for that story or on its branch. Closing the form doesn't stop it. For a story that you handed over, you end it when you pause, take over or drop the story. For an agent in a terminal, only `cruisectl stop` ends it before `setup_minutes` are over. That doesn't ask because of a setup, and it ends everything else that runs too.
 
 If you drop a story and hand it over again, its old work folder goes to the trash, where it stays for at least two weeks. [`:saved`](#saved-work) lists it. If there are changes or files that Git ignores in it, cruisectl asks you first. Folders that only the setup has made, such as `node_modules`, and copies that nobody has changed don't count. So keep nothing of your own in such a folder.
+
+An agent in a terminal whose branch begins again because the main branch has moved on gets a new folder too, and the old one goes to the trash in the same way. cruisectl doesn't ask there: if there are changes or files that Git ignores, the old folder just stays.
 
 `copy_files` are files of your repo folder that Git ignores, such as the settings for tests. Name each one with its path in the repo. They are copied before the setup, as they are in your folder at that moment. cruisectl copies only what you name, and refuses:
 

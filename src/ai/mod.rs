@@ -25,6 +25,7 @@ mod place;
 mod process;
 mod programs;
 mod prompt;
+mod report;
 mod rules;
 mod run;
 mod services;
@@ -58,6 +59,7 @@ pub use improve::{ImproveAsk, Improved, LONGEST_TO_IMPROVE, improve_job, read_im
 pub use place::{Models, Ollama, Place};
 pub use programs::Programs;
 pub(crate) use prompt::{length, quote, start, with_texts};
+pub use report::{BadReport, MOST_TO_TELL, read_report, report_job};
 pub use rules::{RulesJob, read_rules, rules_job};
 pub(crate) use run::is_model;
 pub use run::run;
