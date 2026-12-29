@@ -1,6 +1,9 @@
 //! A page of the report as sentences. The window has the report, so it sends the page along,
 //! and nothing of it stays here.
 
+use std::collections::HashSet;
+use std::hash::Hash;
+
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
@@ -188,12 +191,10 @@ impl About {
 }
 
 /// Everything only once.
-pub(super) fn add<T: PartialEq>(all: &mut Vec<T>, more: impl IntoIterator<Item = T>) {
-    for one in more {
-        if !all.contains(&one) {
-            all.push(one);
-        }
-    }
+pub(super) fn add<T: Clone + Eq + Hash>(all: &mut Vec<T>, more: impl IntoIterator<Item = T>) {
+    // Long texts can name thousands.
+    let mut known: HashSet<T> = all.iter().cloned().collect();
+    all.extend(more.into_iter().filter(|one| known.insert(one.clone())));
 }
 
 fn too_much(count: usize) -> String {

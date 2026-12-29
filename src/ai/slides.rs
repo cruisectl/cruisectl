@@ -1,10 +1,11 @@
 //! Lets an AI say in plain words what the finished stories of a demo have made better.
 
+use pulldown_cmark::{Event, Parser};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::report::{has_address, has_only_claims_of};
-use super::tidy::tidy_line;
+use super::tidy::{one_line, tidy_line};
 use super::{Field, Job, Shape, start};
 use crate::clean::cut_with;
 use crate::domain::StoryKey;
@@ -20,9 +21,11 @@ is Markdown and can have the criteria that it had to meet.
 
 Write the slide of each story, in the order of the stories:
 `number`: the number of the story.
-`better`: what is better now than before, in one sentence of at most 15 words. Say what somebody \
-can do now, or what no longer bothers them. Never say how it was built.
-`for_whom`: who has something of it, in a few words. Leave it empty if the story doesn't say it.
+`better`: what is better now than before, as one short sentence of at most 45 characters, because \
+it is the title of the slide. Say what somebody can do now, or what no longer bothers them. Never \
+say how it was built.
+`for_whom`: only the name of the group that has something of it, in a few words and without a \
+\"for\" before it. Leave it empty if the story doesn't say it.
 `show`: what to show live, as one to five short steps in their order, each at most 15 words. Take \
 them from the criteria if there are some. Leave out what nobody can see.
 
@@ -46,15 +49,23 @@ const TEXT: usize = 6000;
 /// More than that is no plan for a demo.
 const STEPS: usize = 8;
 const CUT: &str = " [cut here]";
+/// What stands in the data for something that nobody may read. It is no word for a slide.
+const STAND_INS: [&str; 3] = ["(hidden)", "[somebody]", "[cut here]"];
+/// The usual ones that only change the look of words.
+const LOOKS: [&str; 10] = [
+    "b", "strong", "i", "em", "u", "s", "code", "mark", "span", "br",
+];
 
 /// In the languages that slides are likely to have, and the names of those that cruisectl
 /// starts.
-const AGENTS: [&str; 17] = [
+const AGENTS: [&str; 19] = [
     "ai",
     "ais",
     "agent",
     "agents",
     "agenten",
+    "bot",
+    "bots",
     "ki",
     "ia",
     "llm",
@@ -190,11 +201,13 @@ pub fn read_slides(
 fn text_of(said: &SaidSlide, story: &StoryForSlide, sent: &str) -> Option<SlideText> {
     let better = plain_line(&said.better);
     let for_whom = plain_line(&said.for_whom);
-    let show = said.show.iter().map(|step| plain_line(step));
+    let for_whom = without_for(&for_whom).to_string();
+    let show = said.show.iter().map(|step| plain_step(step));
     let show: Vec<String> = show.filter(|step| !step.is_empty()).take(STEPS).collect();
     let is_fine = |line: &String| {
         line.chars().count() <= LINE
             && !has_address(line)
+            && !STAND_INS.iter().any(|sign| line.contains(sign))
             && has_only_claims_of(line, sent)
             && (!names_agent(line) || names_agent(sent))
     };
@@ -210,26 +223,79 @@ fn text_of(said: &SaidSlide, story: &StoryForSlide, sent: &str) -> Option<SlideT
     })
 }
 
+const SIGNS: [char; 6] = ['#', '-', '*', '+', '•', ' '];
+
 /// Without the signs of a heading or a list, which an AI writes out of habit. In the user's
 /// editor, a heading would begin another part of the slide.
 fn plain_line(text: &str) -> String {
-    let text = tidy_line(&without_secrets(text));
-    let text = text.trim_start_matches(['#', '-', '*', '+', '•', ' ']);
-    let digits = text.trim_start_matches(|c: char| c.is_ascii_digit());
-    let is_numbered = digits.len() < text.len();
-    let rest = digits.strip_prefix(['.', ')']).filter(|_| is_numbered);
-    let rest = rest.and_then(|rest| rest.strip_prefix(' '));
-    // What is left can be such a sign or the start of code again.
-    match rest {
-        Some(rest) => plain_line(rest),
-        None => text.into(),
-    }
+    // Signs inside a secret can hide it, and its own signs can look like Markdown.
+    let text = without_looks(&without_secrets(text));
+    let text = tidy_line(&without_secrets(&text));
+    text.trim_start_matches(SIGNS).into()
 }
 
+/// The same without the number of a step. In front of other texts a number can be a word:
+/// "1. Mahnung" is German for a first reminder.
+fn plain_step(text: &str) -> String {
+    let line = plain_line(text);
+    let mut text = &*line;
+    while let Some(rest) = after_number(text) {
+        text = rest.trim_start_matches(SIGNS);
+    }
+    text.into()
+}
+
+fn after_number(text: &str) -> Option<&str> {
+    let digits = text.trim_start_matches(|c: char| c.is_ascii_digit());
+    let is_numbered = digits.len() < text.len();
+    let rest = digits.strip_prefix(['.', ')']).filter(|_| is_numbered)?;
+    rest.strip_prefix(' ')
+}
+
+/// The words of a line of Markdown, without the signs for bold words, links and the like.
+fn without_looks(text: &str) -> String {
+    // With a word before it, no sign at the start of the line has a meaning.
+    const WORD: char = 'a';
+    let line = format!("{WORD} {}", one_line(text));
+    let mut words = String::new();
+    for event in Parser::new(&line) {
+        match event {
+            Event::Text(text) | Event::Code(text) => words.push_str(&text),
+            // Another one can be a word, such as `<amount>`.
+            Event::InlineHtml(tag) if !is_look(&tag) => words.push_str(&tag),
+            _ => {}
+        }
+    }
+    let words = words.strip_prefix(WORD).unwrap_or(&words);
+    words.trim().into()
+}
+
+fn is_look(tag: &str) -> bool {
+    let name = tag.trim_matches(|c: char| "</> ".contains(c));
+    let name = name.split(' ').next().unwrap_or_default();
+    LOOKS.iter().any(|look| look.eq_ignore_ascii_case(name))
+}
+
+/// The slide says "For" itself.
+fn without_for(text: &str) -> &str {
+    let rest = text.split_once(' ').filter(|(first, _)| {
+        let first = first.to_lowercase();
+        ["for", "für"].contains(&&*first)
+    });
+    rest.map_or(text, |(_, rest)| rest)
+}
+
+/// As far as the usual words for it say so.
 fn names_agent(text: &str) -> bool {
     let text = text.to_lowercase();
-    let mut words = text.split(|c: char| !c.is_alphanumeric());
-    words.any(|word| AGENTS.contains(&word))
+    let words: Vec<_> = text.split(|c: char| !c.is_alphanumeric()).collect();
+    // Both words change their ends, and their order isn't the same everywhere.
+    let has = |starts: [&str; 2]| {
+        let mut words = words.iter();
+        words.any(|word| starts.iter().any(|start| word.starts_with(start)))
+    };
+    let is_artificial = has(["artifi", "künstlich"]) && has(["intelligen", "inteligen"]);
+    is_artificial || words.iter().any(|word| AGENTS.contains(word))
 }
 
 /// Secrets go first, since the part that is left of one can't be found any more.

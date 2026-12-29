@@ -19,7 +19,7 @@ use crate::ai::{Answer, BadSlides, MOST_SLIDES, StoryForSlide, read_slides, slid
 use crate::domain::slides::SlidesByAi;
 use crate::domain::{AiTarget, StoryAnswer, StoryDetails, StoryKey, plain_without_names};
 use crate::engine::text::Label;
-use crate::github::{issues_in_title, mentions};
+use crate::github::{every_issue_in, mentions};
 use crate::ports::Jira;
 
 const NO_AI: &str = "No AI can write here. Each slide can be written by hand.";
@@ -83,7 +83,11 @@ impl Engine {
             let is_same = self.lock().whose.account == *account;
             is_same.then_some(()).ok_or(OTHER_LOGIN)
         };
-        let choose = async |about: About| {
+        // They can have moved to another project, and their texts can name others. So which
+        // program may write is only known once they were read.
+        let look = async || {
+            let read = self.read_for_slides(account, &keys).await?;
+            let about = About::new(&keys, &read, goal.as_deref());
             let mut rules = desk.rules_for_slides(about.places).await?;
             if rules.stays_here.is_none() {
                 rules.stays_here = self.promise(account, &[], &about.keys).await?;
@@ -91,26 +95,35 @@ impl Engine {
             if rules.stays_here.is_none() {
                 rules.stays_here = self.promise_by_old_key(account, &about.keys).await?;
             }
+            // The yes was for a program that may not read all of them any more. Another one
+            // may, after a yes of its own.
+            let agreed = agreed.filter(|agreed| {
+                let mut programs = rules.programs.iter();
+                programs.any(|(program, _)| program.command() == agreed.program)
+            });
             let what = ("these slides", Purpose::Slides);
             let chosen = ai.choose(account, what, &rules, agreed, &none).await?;
             // It can take some seconds until the program has said who gets the texts.
             is_same_login()?;
-            Ok::<_, String>(chosen)
+            Ok::<_, String>((read, chosen))
         };
         // Whoever has to say yes first doesn't wait for the questions before this one.
-        let first = choose(About::new(&keys, &[], None));
-        if let Chosen::Ask(first) = unless_stopped(cancel, first).await? {
+        let mut seen = unless_stopped(cancel, look()).await?;
+        if let (_, Chosen::Ask(first)) = seen {
             return Ok(needs_yes(first));
         }
-        let turn = async { Ok::<_, String>(ai.turn.lock().await) };
-        let _turn = unless_stopped(cancel, turn).await?;
-        let read = unless_stopped(cancel, self.read_for_slides(account, &keys)).await?;
-        // They can have moved to another project, and their texts can name others. The settings
-        // may be others by now too.
-        let about = About::new(&keys, &read, goal.as_deref());
-        let choice = match unless_stopped(cancel, choose(about)).await? {
-            Chosen::Go { choice, .. } => choice,
-            Chosen::Ask(first) => return Ok(needs_yes(first)),
+        let _turn = if let Ok(turn) = ai.turn.try_lock() {
+            turn
+        } else {
+            let turn = async { Ok::<_, String>(ai.turn.lock().await) };
+            let turn = unless_stopped(cancel, turn).await?;
+            // It can have waited for long, and all of it may be different by now.
+            seen = unless_stopped(cancel, look()).await?;
+            turn
+        };
+        let (read, choice) = match seen {
+            (read, Chosen::Go { choice, .. }) => (read, choice),
+            (_, Chosen::Ask(first)) => return Ok(needs_yes(first)),
         };
         let program = choice.program.name();
         let stories: Vec<_> = keys.into_iter().zip(&read).map(for_slide).collect();
@@ -202,7 +215,6 @@ struct About {
 }
 
 impl About {
-    /// As long as nothing was `read`, only the keys are known.
     fn new(keys: &[StoryKey], read: &[StoryDetails], goal: Option<&str>) -> Self {
         let mut keys = keys.to_vec();
         add(&mut keys, read.iter().map(|details| details.key.clone()));
@@ -218,7 +230,7 @@ impl About {
         for (repo, text) in texts.chain(goal) {
             let mentions = mentions("", &text, "").into_iter();
             named.extend(mentions.map(|mention| mention.key));
-            named.extend(issues_in_title(&text, repo));
+            named.extend(every_issue_in(&text, repo));
         }
         add(&mut places.mentioned, named.iter().filter_map(project_of));
         add(&mut keys, named);

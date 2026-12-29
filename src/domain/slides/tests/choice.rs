@@ -208,7 +208,7 @@ fn an_ai_writes_only_what_is_better_for_whom_and_what_to_show() {
     let before = choice.slides(&now);
 
     let sent = choice.send(before.clone(), &now);
-    let placed = choice.place_texts(&sent, vec![from_ai("PAY-2", "The logs are quiet")]);
+    let placed = choice.place_texts(&sent, vec![from_ai("PAY-2", "The logs are quiet")], &now);
 
     assert_eq!(placed, [key("PAY-2")]);
     let expected = Slide {
@@ -232,7 +232,7 @@ fn a_text_that_changed_meanwhile_is_not_replaced() {
     choice.edit(with_words(&now, "PAY-1", "Money comes back"), &now);
 
     let texts = vec![from_ai("PAY-1", "Refunds work"), from_ai("PAY-3", "Hooks")];
-    let placed = choice.place_texts(&sent, texts);
+    let placed = choice.place_texts(&sent, texts, &now);
 
     assert_eq!(placed, [key("PAY-3")]);
     assert_eq!(choice.slides(&now)[0].better, "Money comes back");
@@ -246,7 +246,7 @@ fn a_text_for_a_story_that_was_not_sent_is_left_out() {
     let before = choice.slides(&now);
     let sent = choice.send(before[..1].to_vec(), &now);
 
-    let placed = choice.place_texts(&sent, vec![from_ai("PAY-2", "Quiet logs")]);
+    let placed = choice.place_texts(&sent, vec![from_ai("PAY-2", "Quiet logs")], &now);
 
     assert_eq!(placed, []);
     assert_eq!(choice.slides(&now), before);
@@ -259,7 +259,7 @@ fn a_text_of_an_ai_is_unsaved_but_not_the_users() {
     let now = sprint();
     let mut choice = suggested(&now);
     let sent = choice.send(choice.slides(&now), &now);
-    choice.place_texts(&sent, vec![from_ai("PAY-1", "Refunds work")]);
+    choice.place_texts(&sent, vec![from_ai("PAY-1", "Refunds work")], &now);
     assert_eq!(choice.unsaved(), ["PAY-1"]);
     assert_eq!(choice.of_user(), []);
 
@@ -286,7 +286,7 @@ fn texts_of_an_ai_keep_the_stories_that_they_are_for() {
     let now = sprint();
     let mut choice = suggested(&now);
     let sent = choice.send(choice.slides(&now), &now);
-    choice.place_texts(&sent, vec![from_ai("PAY-1", "Refunds work")]);
+    choice.place_texts(&sent, vec![from_ai("PAY-1", "Refunds work")], &now);
 
     let mut newer = sprint();
     newer.stories.reverse();
@@ -300,7 +300,7 @@ fn an_answer_without_a_text_leaves_the_suggestion_as_it_is() {
     let now = sprint();
     let mut choice = suggested(&now);
     let sent = choice.send(choice.slides(&now), &now);
-    choice.place_texts(&sent, Vec::new());
+    choice.place_texts(&sent, Vec::new(), &now);
 
     let mut newer = sprint();
     newer.stories.reverse();
@@ -315,10 +315,10 @@ fn only_the_last_text_of_an_ai_is_not_the_users() {
     let now = sprint();
     let mut choice = suggested(&now);
     let sent = choice.send(choice.slides(&now), &now);
-    choice.place_texts(&sent, vec![from_ai("PAY-1", "Refunds work")]);
+    choice.place_texts(&sent, vec![from_ai("PAY-1", "Refunds work")], &now);
     let first = choice.slides(&now)[0].clone();
     let sent = choice.send(choice.slides(&now), &now);
-    choice.place_texts(&sent, vec![from_ai("PAY-1", "Money comes back")]);
+    choice.place_texts(&sent, vec![from_ai("PAY-1", "Money comes back")], &now);
     assert_eq!(choice.of_user(), []);
 
     choice.edit(first, &now);
@@ -339,7 +339,7 @@ fn a_text_finds_its_sprint_again() {
     let other = material(vec![done("PAY-9", "Search")]);
     choice.turn_to(&of(43));
     choice.follow(&other);
-    let placed = choice.place_texts(&sent, vec![from_ai("PAY-1", "Refunds work")]);
+    let placed = choice.place_texts(&sent, vec![from_ai("PAY-1", "Refunds work")], &other);
     assert_eq!(placed, [key("PAY-1")]);
     // The suggestion for this one is as open as before.
     assert!(!choice.is_own_for(&of(43)));
@@ -362,7 +362,7 @@ fn a_new_title_in_jira_does_not_throw_a_text_away() {
     newer.stories[0].story.title = Some("Faster refunds".into());
     choice.follow(&newer);
 
-    let placed = choice.place_texts(&sent, vec![from_ai("PAY-1", "Refunds work")]);
+    let placed = choice.place_texts(&sent, vec![from_ai("PAY-1", "Refunds work")], &newer);
 
     assert_eq!(placed, [key("PAY-1")]);
     assert_eq!(choice.slides(&newer)[0].better, "Refunds work");
@@ -377,7 +377,142 @@ fn a_text_that_was_taken_back_meanwhile_is_not_replaced() {
     let sent = choice.send(choice.slides(&now), &now);
     choice.edit(with_words(&now, "PAY-1", "Refunds"), &now);
 
-    let placed = choice.place_texts(&sent, vec![from_ai("PAY-1", "Refunds work")]);
+    let placed = choice.place_texts(&sent, vec![from_ai("PAY-1", "Refunds work")], &now);
 
     assert_eq!(placed, []);
+}
+
+#[test]
+fn a_sentence_that_is_no_title_is_whole_below_the_usual_one() {
+    let now = sprint();
+    for sentence in [
+        "Customers can now see every refund in their account without calling support or writing a \
+         mail.",
+        "Kundinnen und Kunden sehen jede Erstattung sofort in ihrem Konto und müssen nicht mehr \
+         anrufen.",
+    ] {
+        let mut choice = suggested(&now);
+        let sent = choice.send(choice.slides(&now), &now);
+        choice.place_texts(&sent, vec![from_ai("PAY-1", sentence)], &now);
+
+        let slides = choice.slides(&now);
+        assert_eq!(slides[0].title(), "Refunds");
+        let text = deck(&now, slides).markdown(AgentsOnSlides::LeftOut);
+        assert!(
+            text.contains(&format!("# Refunds\n\n{sentence}\n")),
+            "{text}"
+        );
+        assert!(!text.contains("Not whole"), "{text}");
+    }
+    let mut choice = suggested(&now);
+    let sent = choice.send(choice.slides(&now), &now);
+    choice.place_texts(&sent, vec![from_ai("PAY-1", "Money comes back")], &now);
+    assert_eq!(choice.slides(&now)[0].better, "Money comes back");
+}
+
+fn with_criterion(text: &str) -> DemoMaterial {
+    let mut material = sprint();
+    material.stories[0].criteria = vec![text.into()];
+    material
+}
+
+/// Only a title, as if the AI had nothing to say about the rest.
+fn title_from_ai(better: &str) -> SlideText {
+    SlideText {
+        for_whom: String::new(),
+        show: String::new(),
+        ..from_ai("PAY-1", better)
+    }
+}
+
+#[test]
+fn what_an_ai_leaves_empty_stays_on_the_slide() {
+    let now = with_criterion("A mail says it");
+    let mut choice = suggested(&now);
+    let own = Slide {
+        for_whom: "Support".into(),
+        ..choice.slides(&now)[0].clone()
+    };
+    choice.edit(own, &now);
+    let sent = choice.send(choice.slides(&now), &now);
+
+    choice.place_texts(&sent, vec![title_from_ai("Money comes back")], &now);
+
+    let slide = &choice.slides(&now)[0];
+    let texts = (&*slide.better, &*slide.for_whom, &*slide.show);
+    assert_eq!(texts, ("Money comes back", "Support", "A mail says it"));
+}
+
+/// Neither the AI nor the user has written them.
+#[test]
+fn details_beside_a_text_of_an_ai_follow_jira() {
+    let old = with_criterion("Old");
+    let new = with_criterion("New");
+    // They can change while the AI writes, or later.
+    for at_answer in [&old, &new] {
+        let mut choice = suggested(&old);
+        let sent = choice.send(choice.slides(&old), &old);
+        choice.follow(at_answer);
+        choice.place_texts(&sent, vec![title_from_ai("Money comes back")], at_answer);
+        choice.saved(&choice.slides(at_answer));
+        choice.follow(&new);
+
+        let slide = &choice.slides(&new)[0];
+        assert_eq!(
+            (&*slide.details, &*slide.show),
+            (&["New".into()][..], "New")
+        );
+        assert_eq!(slide.better, "Money comes back");
+        assert_eq!(choice.of_user(), []);
+        assert_eq!(choice.unsaved(), [""; 0]);
+        // An editor that was closed without a change says nothing about them.
+        choice.edit(slide.clone(), &new);
+        assert_eq!(choice.of_user(), []);
+    }
+}
+
+#[test]
+fn details_of_the_user_stay_beside_a_text_of_an_ai() {
+    let old = with_criterion("Old");
+    let new = with_criterion("New");
+    let mine = |slide: &Slide| Slide {
+        details: vec!["Mine".into()],
+        ..slide.clone()
+    };
+    let mut choice = suggested(&old);
+    choice.edit(mine(&choice.slides(&old)[0]), &old);
+    let sent = choice.send(choice.slides(&old), &old);
+    choice.place_texts(&sent, vec![from_ai("PAY-1", "Money comes back")], &old);
+    choice.follow(&new);
+    assert_eq!(choice.slides(&new)[0].details, ["Mine"]);
+
+    // And if they were written after it.
+    let mut choice = suggested(&old);
+    let sent = choice.send(choice.slides(&old), &old);
+    choice.place_texts(&sent, vec![from_ai("PAY-1", "Money comes back")], &old);
+    choice.edit(mine(&choice.slides(&old)[0]), &old);
+    choice.follow(&new);
+    assert_eq!(choice.slides(&new)[0].details, ["Mine"]);
+    assert_eq!(choice.of_user(), [key("PAY-1")]);
+}
+
+/// The user asked for a second one, and Jira changed before it came.
+#[test]
+fn newer_details_are_no_change_of_the_user() {
+    let old = with_criterion("Old");
+    let new = with_criterion("New");
+    let mut choice = suggested(&old);
+    let sent = choice.send(choice.slides(&old), &old);
+    choice.place_texts(&sent, vec![from_ai("PAY-1", "Money comes back")], &old);
+    let sent = choice.send(choice.slides(&old), &old);
+    choice.follow(&new);
+
+    let placed = choice.place_texts(&sent, vec![from_ai("PAY-1", "Refunds work")], &new);
+
+    assert_eq!(placed, [key("PAY-1")]);
+    let slide = &choice.slides(&new)[0];
+    assert_eq!(
+        (&*slide.better, &*slide.details),
+        ("Refunds work", &["New".into()][..])
+    );
 }

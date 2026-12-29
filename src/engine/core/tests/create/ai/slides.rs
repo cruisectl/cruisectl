@@ -1,5 +1,7 @@
 //! Texts for the slides of a demo: only by a program that may read all of these stories.
 
+use std::time::Duration;
+
 use serde_json::json;
 
 use super::consent::consent;
@@ -8,7 +10,7 @@ use super::*;
 use crate::ai::MOST_SLIDES;
 use crate::domain::samples::account_on_github;
 use crate::domain::slides::{SlideText, SlidesByAi};
-use crate::domain::{Block, Span, StoryKey};
+use crate::domain::{AiTarget, Block, Span, SpanKind, StoryDetails, StoryKey};
 use crate::store::SavedWork;
 
 const RUN: Uuid = Uuid::from_u128(17);
@@ -32,6 +34,15 @@ fn asking(stories: &[&str]) -> AiRequest {
 
 fn both() -> AiRequest {
     asking(&["PAY-142", "PAY-130"])
+}
+
+/// The same question, after the user said yes to this program.
+fn after_yes(target: AiTarget) -> AiRequest {
+    let mut request = both();
+    if let AiRequest::Slides { agreed, .. } = &mut request {
+        *agreed = Some(target);
+    }
+    request
 }
 
 fn said(numbers: &[u64]) -> Answer {
@@ -148,19 +159,8 @@ async fn nothing_is_sent_before_the_yes() {
     assert!(a.sent().is_empty());
 
     a.ai.say(Ok(said(&[1])));
-    let AiRequest::Slides {
-        id, goal, stories, ..
-    } = both()
-    else {
-        panic!("slides")
-    };
-    let request = AiRequest::Slides {
-        id,
-        goal,
-        stories,
-        agreed: Some(agreed),
-    };
-    assert_eq!(written(a.ask(request).await).left_out, [key("PAY-130")]);
+    let written_now = written(a.ask(after_yes(agreed)).await);
+    assert_eq!(written_now.left_out, [key("PAY-130")]);
     // From now on it counts.
     a.ai.say(Ok(said(&[1])));
     written(a.ask(both()).await);
@@ -275,6 +275,100 @@ async fn a_story_that_another_one_names_counts_too() {
     }
 }
 
+fn says(text: &str) -> Vec<Block> {
+    vec![Block::Paragraph(vec![Span {
+        text: text.into(),
+        ..Span::default()
+    }])]
+}
+
+/// Wherever it stands, and however many others stand before it.
+#[tokio::test(start_paused = true)]
+async fn an_issue_counts_in_each_part_of_a_story() {
+    let names: [fn(&mut StoryDetails); 5] = [
+        |story| story.title = "See https://acme.ghe.com/shop/ops/issues/4".into(),
+        |story| story.description = says("As in shop/ops#4"),
+        |story| {
+            story.description = vec![Block::Paragraph(vec![Span {
+                text: "there".into(),
+                link: Some("https://acme.ghe.com/shop/ops/issues/4".into()),
+                ..Span::default()
+            }])];
+        },
+        |story| story.criteria = vec!["Works as in shop/ops#4".into()],
+        |story| {
+            let many: String = (1..=300).map(|n| format!("shop/web#{n} ")).collect();
+            story.description = says(&format!("{many}shop/ops#4"));
+        },
+    ];
+    for (at, name) in names.into_iter().enumerate() {
+        let a = writer_with(&settings(&[("shop/ops", LOCAL)])).await;
+        *a.w.t.fake.reworded.lock().expect("lock") = name;
+        runs_at(&a, elsewhere());
+
+        let why = failed(a.ask(both()).await);
+
+        assert!(why.contains("only models on this computer"), "{at}: {why}");
+        assert!(a.sent().is_empty());
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn nobody_who_is_mentioned_has_a_name() {
+    let a = writer_with("").await;
+    *a.w.t.fake.reworded.lock().expect("lock") = |story| {
+        story.description = vec![Block::Paragraph(vec![Span {
+            text: "@Robin Example".into(),
+            kind: SpanKind::Mention,
+            ..Span::default()
+        }])];
+    };
+
+    written(a.ask(both()).await);
+
+    let sent = a.sent()[0].to_string();
+    assert!(sent.contains("[somebody]"), "{sent}");
+    assert!(!sent.contains("Robin"), "{sent}");
+}
+
+/// The user would say yes to a program that can't get these stories.
+#[tokio::test(start_paused = true)]
+async fn the_question_is_about_a_program_that_may_read_what_the_stories_name() {
+    let a = author_with(&settings(&[("OPS", LOCAL)])).await;
+    *a.w.t.fake.reworded.lock().expect("lock") = |story| story.title = "Pay, see OPS-1".into();
+    runs_at(&a, here());
+
+    let (question, agreed) = consent(a.ask(both()).await);
+
+    assert!(
+        question.contains("May OpenCode write the slides"),
+        "{question}"
+    );
+    a.ai.say(Ok(said(&[1, 2])));
+    assert_eq!(written(a.ask(after_yes(agreed)).await).by, "OpenCode");
+    // And the next time it needs no question.
+    a.ai.say(Ok(said(&[1, 2])));
+    assert_eq!(written(a.ask(both()).await).by, "OpenCode");
+}
+
+/// Somebody names the other story between the question and the yes.
+#[tokio::test(start_paused = true)]
+async fn a_yes_for_a_program_that_may_not_read_them_any_more_leads_to_a_new_question() {
+    let a = author_with(&settings(&[("OPS", LOCAL)])).await;
+    runs_at(&a, here());
+    let (question, agreed) = consent(a.ask(both()).await);
+    assert!(question.contains("May Claude Code write"), "{question}");
+    *a.w.t.fake.reworded.lock().expect("lock") = |story| story.title = "Pay, see OPS-1".into();
+
+    let (question, _) = consent(a.ask(after_yes(agreed)).await);
+
+    assert!(
+        question.contains("May OpenCode write the slides"),
+        "{question}"
+    );
+    assert!(a.sent().is_empty());
+}
+
 /// Some teams have a field of their own for them.
 #[tokio::test(start_paused = true)]
 async fn criteria_go_along_once_wherever_they_stand() {
@@ -325,6 +419,19 @@ async fn a_promise_from_handing_over_holds_for_slides_too() {
         assert!(why.contains(&says), "{why}");
         assert!(a.sent().is_empty());
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_promise_for_a_story_that_another_one_names_holds_too() {
+    let a = writer_with(&settings(&[])).await;
+    runs_at(&a, elsewhere());
+    a.hands_over("OPS-1", promised);
+    *a.w.t.fake.reworded.lock().expect("lock") = |story| story.title = "Pay, see OPS-1".into();
+
+    let why = failed(a.ask(both()).await);
+
+    assert!(why.contains("When you handed over OPS-1"), "{why}");
+    assert!(a.sent().is_empty());
 }
 
 /// The slides know the same old key, so nobody has to be asked first.
@@ -401,6 +508,43 @@ async fn more_stories_than_are_read_at_once_keep_their_order() {
     }
     let keys: Vec<_> = written.texts.iter().map(|text| &*text.key.0).collect();
     assert_eq!(keys, ["PAY-142", "PAY-151"]);
+}
+
+/// The numbers would be those of other stories.
+#[tokio::test(start_paused = true)]
+async fn a_slow_answer_of_jira_mixes_up_no_stories() {
+    let a = writer_with("").await;
+    let first = a.w.t.fake.world.jira.details(&key("PAY-142"), None).await;
+    let slow = (key("PAY-142"), Duration::from_secs(1));
+    *a.w.t.fake.slow.lock().expect("lock") = Some(slow);
+
+    written(a.ask(both()).await);
+
+    let title = first.expect("a story").title;
+    assert_eq!(a.sent()[0]["stories"][0]["title"], *title);
+}
+
+/// Two at once would be too much for a model on this computer. What waited is read anew.
+#[tokio::test(start_paused = true)]
+async fn one_ai_writes_at_a_time() {
+    let a = writer_with("").await;
+    a.ai.say(Ok(said(&[1])));
+    a.ai.take(30);
+    let first = a.start(both()).await;
+    let mut other = both();
+    if let AiRequest::Slides { id, stories, .. } = &mut other {
+        *id = Uuid::from_u128(18);
+        stories.truncate(1);
+    }
+    let second = a.begin(other);
+    wait_ms(10_000).await;
+    assert_eq!(a.sent().len(), 1);
+    *a.w.t.fake.reworded.lock().expect("lock") = |story| story.title = "Pay later".into();
+
+    written(first.await.expect("an answer"));
+    written(second.await.expect("an answer"));
+
+    assert_eq!(a.sent()[1]["stories"][0]["title"], "Pay later");
 }
 
 #[tokio::test(start_paused = true)]

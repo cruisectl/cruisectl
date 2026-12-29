@@ -329,7 +329,9 @@ impl SlidesScreen {
     pub fn on_texts(&mut self, texts: Vec<SlideText>) -> Option<(Vec<StoryKey>, Vec<StoryKey>)> {
         let sent = self.at_ai.take()?;
         let mut kept: Vec<StoryKey> = texts.iter().map(|text| text.key.clone()).collect();
-        let placed = self.choice.get_mut().place_texts(&sent, texts);
+        let seen = self.seen.borrow();
+        let now = seen.as_ref().map_or(&sent.material, |seen| &seen.now);
+        let placed = self.choice.get_mut().place_texts(&sent, texts, now);
         kept.retain(|key| !placed.contains(key));
         Some((placed, kept))
     }

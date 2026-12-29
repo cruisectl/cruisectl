@@ -20,10 +20,73 @@ pub struct SlideChoice {
     others: Vec<(ReportOf, Vec<StoryLine>)>,
     /// With texts of the user, also those of stories without a slide.
     changed: Vec<Slide>,
-    /// The last ones that an AI has written, as it wrote them.
-    by_ai: Vec<Slide>,
+    /// The last ones that an AI has written.
+    by_ai: Vec<SlideOfAi>,
     /// As they are in a file.
     saved: Vec<Slide>,
+}
+
+/// A text of an AI, and what the slide had before. Whatever neither the AI nor the user has
+/// written still comes from the newest material.
+#[derive(Debug)]
+struct SlideOfAi {
+    text: SlideText,
+    before: Slide,
+    /// The slide without any text of the user, when the AI was asked.
+    usual: Slide,
+    /// The last one that was put together.
+    slide: Slide,
+}
+
+impl SlideOfAi {
+    fn new(text: SlideText, before: &Slide, usual: Slide) -> Self {
+        let mut of_ai = Self {
+            text,
+            before: before.clone(),
+            slide: usual.clone(),
+            usual,
+        };
+        of_ai.slide = of_ai.on(&of_ai.usual);
+        of_ai
+    }
+
+    /// `now` is the slide without any text of the user.
+    fn on(&self, now: &Slide) -> Slide {
+        let Self {
+            text,
+            before,
+            usual,
+            ..
+        } = self;
+        let kept = |of: fn(&Slide) -> &String| {
+            let is_ours = of(before) == of(usual);
+            of(if is_ours { now } else { before }).clone()
+        };
+        let or_kept = |written: &str, of: fn(&Slide) -> &String| {
+            if written.is_empty() {
+                kept(of)
+            } else {
+                written.into()
+            }
+        };
+        let details = if before.details == usual.details {
+            &now.details
+        } else {
+            &before.details
+        };
+        Slide {
+            better: text.better_below(&now.better),
+            for_whom: or_kept(&text.for_whom, |slide| &slide.for_whom),
+            show: or_kept(&text.show, |slide| &slide.show),
+            details: details.clone(),
+            ..before.clone()
+        }
+    }
+
+    /// Whether the user has left it as it is.
+    fn is(&self, slide: &Slide) -> bool {
+        self.text.key == slide.story.key && self.slide.has_same_text(slide)
+    }
 }
 
 /// Slides whose texts an AI writes now.
@@ -33,7 +96,7 @@ pub struct SentSlides {
     of: Option<ReportOf>,
     chosen: Vec<StoryLine>,
     pub slides: Vec<Slide>,
-    material: DemoMaterial,
+    pub material: DemoMaterial,
 }
 
 impl SentSlides {
@@ -78,6 +141,7 @@ impl SlideChoice {
 
     /// There is newer material.
     pub fn follow(&mut self, material: &DemoMaterial) {
+        self.renew_texts_of_ai(material);
         if self.is_own {
             return;
         }
@@ -88,6 +152,29 @@ impl SlideChoice {
             Some(candidate.story.clone())
         });
         self.chosen = lines.collect();
+    }
+
+    /// As long as the user has changed nothing on them.
+    fn renew_texts_of_ai(&mut self, material: &DemoMaterial) {
+        for of_ai in &mut self.by_ai {
+            let key = &of_ai.text.key;
+            let mut stories = material.stories.iter();
+            let Some(candidate) = stories.find(|candidate| candidate.story.key == *key) else {
+                continue;
+            };
+            let newer = of_ai.on(&Slide::of(candidate));
+            let is_it =
+                |slide: &&mut Slide| slide.story.key == *key && slide.has_same_text(&of_ai.slide);
+            let Some(now) = self.changed.iter_mut().find(is_it) else {
+                continue;
+            };
+            now.clone_from(&newer);
+            // A file has the words of the AI, and the rest isn't only here.
+            if let Some(saved) = self.saved.iter_mut().find(is_it) {
+                saved.clone_from(&newer);
+            }
+            of_ai.slide = newer;
+        }
     }
 
     fn place(&self, key: &StoryKey) -> Option<usize> {
@@ -164,10 +251,8 @@ impl SlideChoice {
     /// The stories whose text the user has written or changed. One of an AI isn't theirs, as
     /// long as it is as it was.
     pub fn of_user(&self) -> Vec<StoryKey> {
-        let own = self.changed.iter().filter(|slide| {
-            let mut by_ai = self.by_ai.iter();
-            !by_ai.any(|ai| ai.story.key == slide.story.key && ai.has_same_text(slide))
-        });
+        let is_of_ai = |slide: &Slide| self.by_ai.iter().any(|of_ai| of_ai.is(slide));
+        let own = self.changed.iter().filter(|slide| !is_of_ai(slide));
         own.map(|slide| slide.story.key.clone()).collect()
     }
 
@@ -182,8 +267,14 @@ impl SlideChoice {
     }
 
     /// An AI has written these for the slides that were sent. Returns the stories that have
-    /// the new text now: what the user has changed meanwhile stays.
-    pub fn place_texts(&mut self, sent: &SentSlides, texts: Vec<SlideText>) -> Vec<StoryKey> {
+    /// the new text now: what the user has changed meanwhile stays. `now` is the newest
+    /// material, which can be about other days.
+    pub fn place_texts(
+        &mut self,
+        sent: &SentSlides,
+        texts: Vec<SlideText>,
+        now: &DemoMaterial,
+    ) -> Vec<StoryKey> {
         let mut placed = Vec::new();
         for text in texts {
             let mut slides = sent.slides.iter();
@@ -193,19 +284,15 @@ impl SlideChoice {
             if !self.is_as_sent(before, &sent.material) {
                 continue;
             }
-            let slide = Slide {
-                better: text.better,
-                for_whom: text.for_whom,
-                show: text.show,
-                ..before.clone()
-            };
-            self.by_ai.retain(|old| old.story.key != text.key);
-            self.by_ai.push(slide.clone());
-            self.put(slide, &sent.material);
-            placed.push(text.key);
+            placed.push(text.key.clone());
+            let of_ai = SlideOfAi::new(text, before, usual(&before.story, &sent.material));
+            self.put(of_ai.slide.clone(), &sent.material);
+            self.by_ai.retain(|old| old.text.key != of_ai.text.key);
+            self.by_ai.push(of_ai);
         }
         if !placed.is_empty() {
             self.keep_choice(sent);
+            self.renew_texts_of_ai(now);
         }
         placed
     }
@@ -215,7 +302,13 @@ impl SlideChoice {
     fn is_as_sent(&self, before: &Slide, material: &DemoMaterial) -> bool {
         let mut changed = self.changed.iter();
         match changed.find(|slide| slide.story.key == before.story.key) {
-            Some(now) => now.has_same_text(before),
+            // An earlier text of an AI can have got newer details meanwhile.
+            Some(now) => {
+                let then = usual(&before.story, material);
+                let was_so =
+                    |of_ai: &SlideOfAi| of_ai.is(now) && of_ai.on(&then).has_same_text(before);
+                now.has_same_text(before) || self.by_ai.iter().any(was_so)
+            }
             None => before.has_same_text(&usual(&before.story, material)),
         }
     }

@@ -145,6 +145,10 @@ fn whether_agents_built_it_is_not_said_unasked() {
         "Copilot wrote it.",
         "Eine KI hat das gebaut.",
         "Shops take cards (AI-generated).",
+        "An artificial intelligence wrote this.",
+        "Von einer künstlichen Intelligenz gebaut.",
+        "Escrito por inteligencia artificial.",
+        "A bot built it.",
     ] {
         assert_eq!(better(made_up), None, "{made_up}");
     }
@@ -246,6 +250,80 @@ fn a_slide_leads_nobody_astray() {
     }
 }
 
+/// They stand for what nobody may read, so the sentence lacks something.
+#[test]
+fn a_text_with_a_stand_in_is_left_out() {
+    for text in [
+        "Use (hidden) to log in",
+        "[somebody] can pay",
+        "Pay now [cut here]",
+    ] {
+        assert_eq!(better(text), None, "{text}");
+        let slide = json!({
+            "number": 1, "better": "Shops take cards.", "for_whom": "", "show": [text],
+        });
+        assert_eq!(read_all(&[slide]).texts, [], "{text}");
+    }
+}
+
+#[test]
+fn signs_that_only_change_the_look_are_gone() {
+    for (text, expected) in [
+        (
+            "Shops pay **faster** with <b>cards</b>",
+            "Shops pay faster with cards",
+        ),
+        ("**Shops** pay _faster_", "Shops pay faster"),
+        ("Shops use `Pay now`<br/>", "Shops use Pay now"),
+        (
+            "Shops find [help](https://pay.example.com/help)",
+            "Shops find help",
+        ),
+        // These are no such signs.
+        (
+            "Shops see <amount> and 3 * 10",
+            "Shops see <amount> and 3 * 10",
+        ),
+        (
+            "Exports have the column order_id",
+            "Exports have the column order_id",
+        ),
+    ] {
+        assert_eq!(better(text).as_deref(), Some(expected), "{text}");
+    }
+}
+
+/// It is no list, and the number belongs to the words.
+#[test]
+fn a_number_before_a_title_stays() {
+    let about = [story(
+        "PAY-1",
+        "Mahnungen",
+        "Die 1. Mahnung geht automatisch raus.",
+    )];
+    let title = "1. Mahnung geht automatisch raus";
+    let answer = json!({"slides": [said(1, title)]});
+    let read = read_slides(&answer, None, &about).expect("slides");
+    assert_eq!(read.texts[0].better, title);
+}
+
+#[test]
+fn a_slide_does_not_say_for_twice() {
+    for (text, expected) in [
+        ("For customers", "customers"),
+        ("for **shops** in Bern", "shops in Bern"),
+        ("Für Kunden", "Kunden"),
+        ("Forwarders", "Forwarders"),
+        ("Shops for books", "Shops for books"),
+        ("", ""),
+    ] {
+        let slide = json!({
+            "number": 1, "better": "Shops take cards.", "for_whom": text, "show": [],
+        });
+        assert_eq!(read_all(&[slide]).texts[0].for_whom, expected, "{text}");
+    }
+}
+
 #[test]
 fn a_text_without_words_or_that_is_too_long_is_left_out() {
     for text in ["", " .", "...", &"long ".repeat(LINE)] {
@@ -256,8 +334,12 @@ fn a_text_without_words_or_that_is_too_long_is_left_out() {
 #[test]
 fn nothing_confidential_of_the_answer_is_shown() {
     let token = format!("ghp_{}", "a1B2".repeat(10));
-    let hidden = better(&format!("Use {token}"));
-    assert_eq!(hidden.as_deref(), Some("Use (hidden)"));
+    assert_eq!(better(&format!("Use {token}")), None);
+    // Also if signs part it.
+    assert_eq!(
+        better(&format!("Use {}**{}**", &token[..9], &token[9..])),
+        None
+    );
     let better = better("Open /home/alex/cards").expect("a text");
     assert!(!better.contains("alex"), "{better}");
 }
