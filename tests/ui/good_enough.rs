@@ -27,7 +27,7 @@ fn left_page(all: Vec<AskedPoint>) -> WorkPage {
     page(9, Unsettled::Left(dispute(all)))
 }
 
-/// A work whose reviews are used up, with the page open where the user leaves the rest.
+/// A work whose rounds are used up, with the page open where the user leaves the rest.
 fn leaving(all: Vec<AskedPoint>) -> Ui {
     let ids: Vec<_> = all.iter().map(|one| one.point.clone()).collect();
     let page = left_page(all);
@@ -122,6 +122,17 @@ fn only_what_is_left_after_all_rounds_can_be_good_enough() {
     assert_eq!(asked_for(&ui.keys("O")), []);
     assert!(!ui.shows("Good enough as it is?"), "{}", ui.text());
     assert!(ui.shows("call good enough"), "{}", ui.text());
+}
+
+/// Findings about the title or the description have a page of their own.
+#[test]
+fn the_words_of_the_pull_request_are_settled_first() {
+    let mut s = asking(used_up(&["f1"]));
+    works_in(&mut s)[0].wrong_words = vec![finding("f2")];
+    let mut ui = open_work(s, red_page());
+    assert_eq!(asked_for(&ui.keys("O")), []);
+    let why = "Decide first about the title and the description.";
+    assert!(ui.shows(why), "{}", ui.text());
 }
 
 /// Who doesn't know the key finds it among the answers.

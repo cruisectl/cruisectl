@@ -180,9 +180,14 @@ fn question(need: &Need) -> String {
         }
         Need::NoTidyUp(why) => no_tidy_up(why),
         Need::RoundsUsed(open) => {
+            let last = if open.iter().any(is_finding) {
+                "take over, or call the findings good enough"
+            } else {
+                "or take over"
+            };
             let open = points(open);
             format!(
-                "{ROUNDS} rounds are used up and {open}. Go on for {ROUNDS} more, tell the agent what to try, or take over."
+                "{ROUNDS} rounds are used up and {open}. Go on for {ROUNDS} more, tell the agent what to try, {last}."
             )
         }
         Need::NoProgress { sign, open } => standstill(*sign, open),
@@ -475,6 +480,10 @@ fn not_readable(parts: &[String]) -> String {
 const IS_PUSHED: &str =
     "What has changed in the folder goes into the pull request, unless you undo it first.";
 
+fn is_finding(open: &Open) -> bool {
+    matches!(open, Open::Finding(_))
+}
+
 fn standstill(sign: Standstill, open: &[Open]) -> String {
     // The files show that this was done.
     let is_undone = |open: &Open| sign == Standstill::Undone && matches!(open, Open::Undo { .. });
@@ -496,6 +505,11 @@ fn standstill(sign: Standstill, open: &[Open]) -> String {
         format!(", and {}", points(&open))
     };
     let then = match sign {
+        // Going on settles all of it, so this answer is only there if all are findings.
+        Standstill::NothingChanged if !open.is_empty() && open.iter().all(is_finding) => format!(
+            "Go on to check again, tell the agent what to try, or call the findings good enough. \
+             {IS_PUSHED}"
+        ),
         Standstill::NothingChanged => {
             format!("Go on to check again, or tell the agent what to try. {IS_PUSHED}")
         }

@@ -64,8 +64,9 @@ const NOTHING_TO_TAKE: &str = "Nothing is here that you could pause or take over
 const NOTHING_HERE: &str = "Nothing is here that you could answer.";
 const AT_WORK: &str = "The agent is at work. You can answer once it asks something.";
 const NOT_BEGUN: &str = "The agent hasn't begun yet. You can answer once it asks something.";
+const WORDS_FIRST: &str = "Decide first about the title and the description.";
 const NOTHING_LEFT: &str = "Nothing is here that you could call good enough. You can once the \
-    reviews are used up and something is still open.";
+    rounds are used up and the reviewer still finds something important.";
 /// The list has no room for all that an answer is about.
 const OPEN_FIRST: &str = "Open it with Enter first. There is all that you answer to.";
 /// The same for what a work has left behind.
@@ -808,6 +809,7 @@ fn why_not_left(work: &WorkView) -> Option<String> {
     let why = match &work.hold {
         _ if work.phase.is_over() => OVER,
         Some(Hold::TakenOver) => WITH_USER,
+        Some(hold) if !hold.findings_to_leave().is_empty() => WORDS_FIRST,
         _ => NOTHING_LEFT,
     };
     Some(or_trouble(work, why))

@@ -542,7 +542,7 @@ impl App {
         };
         match cmd {
             Cmd::Pause | Cmd::TakeOver if work.phase.is_over() => "this work is over",
-            Cmd::LeaveRest => "its reviews aren't used up",
+            Cmd::LeaveRest => "its rounds aren't used up",
             Cmd::Pause if work.hold.is_some() => "it waits already",
             Cmd::Pause => "nothing runs that could wait",
             Cmd::TakeOver => "no work folder is there yet",
