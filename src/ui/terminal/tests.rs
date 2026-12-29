@@ -1,6 +1,7 @@
 use std::cell::RefCell;
 use std::io::Write;
 use std::panic;
+use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
 use std::sync::mpsc;
@@ -616,7 +617,14 @@ mod crashes {
 fn crash(test: &str) -> String {
     let test = format!("ui::terminal::tests::crashes::{test}");
     let program = std::env::current_exe().expect("this program");
-    let mut crashes = Command::new(program)
+    let mut crashes = Command::new(program);
+    // While the coverage is measured, all processes may add their numbers to one file. That
+    // takes memory, which some of these don't have, and it would say so between their words.
+    if let Some(shared) = std::env::var_os("LLVM_PROFILE_FILE") {
+        let own = Path::new(&shared).with_file_name("cruisectl-crash-%p.profraw");
+        crashes.env("LLVM_PROFILE_FILE", own);
+    }
+    let mut crashes = crashes
         .args(["--exact", &test, "--ignored", "--nocapture"])
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
