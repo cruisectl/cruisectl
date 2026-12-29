@@ -472,6 +472,7 @@ fn has_own_work(hold: &Hold) -> bool {
         is_about_lost,
         is_about_conflicts,
         is_about_story,
+        is_not_settled,
     ];
     kinds.iter().any(|is_one| is_one(hold))
 }
@@ -485,6 +486,33 @@ fn without_word_on_conflicts() -> SavedWork {
             ..queued(131)
         },
         beside: Beside::default(),
+    }
+}
+
+fn is_not_settled(hold: &Hold) -> bool {
+    matches!(hold, Hold::Needs(Need::ChecksNotSettled { .. }))
+}
+
+/// An agent failed at the planned checks.
+fn without_settled_checks() -> SavedWork {
+    SavedWork {
+        work: Work {
+            phase: Phase::Doing(Step::Agree),
+            hold: holds().into_iter().find(is_not_settled),
+            ..queued(134)
+        },
+        beside: Beside::default(),
+    }
+}
+
+/// Its checks were never planned.
+fn without_checks() -> SavedWork {
+    SavedWork {
+        work: queued(135),
+        beside: Beside {
+            skips_checks: true,
+            ..Beside::default()
+        },
     }
 }
 
@@ -509,7 +537,7 @@ fn with_refused_notes() -> SavedWork {
 fn is_about_checks(hold: &Hold) -> bool {
     matches!(
         hold,
-        Hold::Needs(Need::ChecksOpen(_) | Need::ChecksUnread | Need::ChecksNotSettled { .. })
+        Hold::Needs(Need::ChecksOpen(_) | Need::ChecksUnread)
     )
 }
 
@@ -700,13 +728,15 @@ pub fn saved_works() -> Vec<SavedWork> {
     works.chain(newest_works()).collect()
 }
 
-fn newest_works() -> [SavedWork; 5] {
+fn newest_works() -> [SavedWork; 7] {
     [
         never_taken(),
         with_agreed_loss(),
         without_word_on_conflicts(),
         without_story(),
         with_named_files(),
+        without_settled_checks(),
+        without_checks(),
     ]
 }
 
