@@ -16408,7 +16408,18 @@
                     "words": "The form takes one"
                   },
                   {
-                    "check": null,
+                    "check": {
+                      "Planned": {
+                        "by": "User",
+                        "fit": "NotCompared",
+                        "way": {
+                          "Test": {
+                            "path": null,
+                            "shows": "The form takes a Visa card"
+                          }
+                        }
+                      }
+                    },
                     "criterion": "158adf5f5a6c1b334cb14183b40badee3d038f69c792948029e370e9631b13b6",
                     "disputes": [
                       {

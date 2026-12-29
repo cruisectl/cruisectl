@@ -5,10 +5,10 @@ use serde_json::json;
 use super::agreed_tests::{
     AMEX, VISA, YEN, by_user, list, look, note, office, save, texts, until_built,
 };
-use super::proof_tests::{around, page};
+use super::proof_tests::{around, page, with_test};
 use super::*;
 use crate::domain::agreed::{State, Way};
-use crate::domain::proof::{CheckBy, CriterionId, SeenCheck};
+use crate::domain::proof::{CheckBy, CriterionId, Fit, SeenCheck};
 
 async fn set(stage: &Stage, id: WorkId, criterion: &str, what: &str) -> Result<(), String> {
     let way = Way::look(what).expect("a check");
@@ -108,6 +108,105 @@ fn by(check: Option<&SeenCheck>) -> Option<CheckBy> {
         Some(SeenCheck::Planned { by, .. }) => Some(*by),
         _ => None,
     }
+}
+
+/// How the proof of each criterion compares with its check now.
+async fn fits(stage: &Stage, id: WorkId) -> Vec<Option<Fit>> {
+    let page = page(stage, id, around(stage, id, Vec::new())).await;
+    let criteria = page.criteria.expect("criteria").into_iter();
+    let fits = criteria.map(|proof| {
+        assert!(proof.holds(), "it is a proof all the same: {proof:?}");
+        match proof.check {
+            Some(SeenCheck::Planned { fit, .. }) => fit,
+            other => panic!("{other:?}"),
+        }
+    });
+    fits.collect()
+}
+
+/// Two criteria whose planned test the reviewer names, in the file that was planned.
+async fn with_reviewer() -> (Stage, Arc<Team>, WorkId) {
+    let check = |number: u8| {
+        let check = json!({ "kind": "test", "what": "Visa is taken", "path": "src/pay.rs" });
+        json!({ "number": number, "check": check })
+    };
+    let answer = |number: u8| {
+        let proof = json!({ "kind": "test", "path": "src/pay.rs", "line": null, "name": "pays" });
+        json!({ "number": number, "answer": "met", "words": "It takes one", "proof": proof })
+    };
+    let review = Turn::answers(json!({
+        "criteria": [answer(1), answer(2)],
+        "description": "fits",
+        "findings": [],
+        "earlier": [],
+        "checked": ["The form"],
+    }));
+    let plan = Turn::plans_with(json!([check(1), check(2)]));
+    let team = Team::new([plan, Turn::builds("+form"), review]);
+    team.change_story(|story| story.criteria = texts(&[VISA, AMEX]));
+    let stage = Stage::with_team(with_test(), settings(), Some(team.clone()));
+    stage.start().await;
+    let id = stage.works.add(new_work(1)).await.expect("add");
+    (stage, team, id)
+}
+
+/// The words are stricter now, and nobody has read the test for them.
+async fn set_stricter(stage: &Stage, id: WorkId) {
+    let way = Way::test("A blocked card is refused", Some("src/pay.rs"));
+    let criterion = CriterionId::of(AMEX);
+    let set = stage.works.set_check(id, criterion, way.expect("a check"));
+    set.await.expect("set");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_proof_from_before_a_check_is_not_compared_with_it() {
+    let (stage, _, id) = with_reviewer().await;
+    stage.until_phase(id, Phase::Clean).await;
+    assert_eq!(fits(&stage, id).await, [Some(Fit::Fits); 2]);
+
+    set_stricter(&stage, id).await;
+
+    let expected = [Some(Fit::Fits), Some(Fit::NotCompared)];
+    assert_eq!(fits(&stage, id).await, expected);
+}
+
+/// The reviewer has the old check by then, and ends after the new one.
+#[tokio::test(start_paused = true)]
+async fn a_check_from_the_time_of_a_review_is_not_compared_either() {
+    let (stage, team, id) = with_reviewer().await;
+    stage.until_soon(id, |_| team.jobs().len() == 3).await;
+    assert_eq!(
+        team.jobs()[2].data["planned"].as_array().map(Vec::len),
+        Some(2)
+    );
+    set_stricter(&stage, id).await;
+    assert_ne!(stage.work(id).phase, Phase::Clean, "the review still runs");
+    stage.until_phase(id, Phase::Clean).await;
+
+    let expected = [Some(Fit::Fits), Some(Fit::NotCompared)];
+    assert_eq!(fits(&stage, id).await, expected);
+}
+
+/// The user was needed once, however many checks they set.
+#[tokio::test(start_paused = true)]
+async fn each_check_that_the_user_sets_is_part_of_the_same_stop() {
+    let (stage, _, id) = asked([Turn::builds("+form")]).await;
+    for (criterion, what) in [(VISA, "Mine"), (VISA, "Better"), (AMEX, "Mine too")] {
+        set(&stage, id, criterion, what).await.expect("set");
+        let stops = stage.record(id).expect("a record").stops;
+        let kinds: Vec<StopKind> = stops.iter().map(|stop| stop.kind).collect();
+        assert_eq!(kinds, [StopKind::ChecksNotAgreed], "{criterion} {what}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_criterion_that_is_gone_from_jira_is_no_longer_asked_about() {
+    let (stage, team, id) = asked([Turn::builds("+form")]).await;
+    team.change_story(|story| story.criteria = texts(&[VISA]));
+    set(&stage, id, VISA, "Mine").await.expect("set");
+    until_built(&stage, id).await;
+
+    assert_eq!(list(&stage, id), [(VISA.into(), by_user("Mine"))]);
 }
 
 /// Nobody was asked for the others, so they aren't missing.

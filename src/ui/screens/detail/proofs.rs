@@ -28,6 +28,8 @@ const INDENT: &str = "  ";
 const MARK: usize = 2;
 const NOTHING_TO_OPEN: &str = "Nothing to open.";
 const LOOK_YOURSELF: &str = "Only you can say whether this is met, so look at it yourself.";
+const NOT_COMPARED: &str = "The reviewing agent named this proof without knowing this check, so \
+    look yourself whether it fits.";
 
 /// The works whose proofs count: of each repo the one that comes first. Nothing of a dropped
 /// one gets into the product.
@@ -263,6 +265,7 @@ fn draw_check(doc: &mut Doc, check: &SeenCheck) {
         (SeenWay::Look { .. }, _) => said(doc, LOOK_YOURSELF, warning),
         (_, Some(Fit::OtherKind)) => said(doc, &other("kind of proof"), warning),
         (_, Some(Fit::OtherRun)) => said(doc, &other("run"), warning),
+        (_, Some(Fit::NotCompared)) => said(doc, NOT_COMPARED, warning),
         (_, Some(Fit::OtherFile)) => {
             let text = format!("The test is in another file than {agreed}.");
             said(doc, &text, Style::new());

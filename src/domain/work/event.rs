@@ -157,6 +157,8 @@ pub enum Wish {
     SetCheck {
         criterion: CriterionId,
         way: Way,
+        /// Those that the story has now.
+        criteria: Vec<String>,
     },
     TakeOver,
     /// The user is done in the folder, and nothing runs there any more.
