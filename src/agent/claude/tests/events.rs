@@ -2,7 +2,9 @@ use jiff::SignedDuration;
 
 use super::*;
 use crate::agent::claude::command::SWITCHED_OFF;
+use crate::agent::claude::command::tools;
 use crate::agent::claude::events::{KNOWN_PLUGINS, unknown_plugins};
+use crate::domain::work::{Act, AgentNow, Deed};
 use crate::http::fake::log_of;
 
 #[test]
@@ -285,5 +287,59 @@ fn a_wait_that_is_too_long_has_no_time() {
             .expect("an object")
             .extend(part.as_object().expect("an object").clone());
         assert_eq!(signs(&event.to_string()), [Sign::Retry { at: None }]);
+    }
+}
+
+/// An answer of the model, in which it uses these tools.
+fn using(message: &str, tools: &[(&str, &str)]) -> Value {
+    let content = tools.iter().map(|(id, name)| {
+        json!({"type": "tool_use", "id": id, "name": name, "input": {"command": "cargo test"}})
+    });
+    let content: Vec<_> = content.collect();
+    json!({"type": "assistant", "message": {"id": message, "content": content}})
+}
+
+fn ended(tool: &str) -> Value {
+    let content = json!([{"type": "tool_result", "tool_use_id": tool, "content": "fine"}]);
+    json!({"type": "user", "message": {"content": content}})
+}
+
+#[test]
+fn it_tells_what_it_does_while_it_runs() {
+    let mut claude = Claude::new(&job());
+    assert_eq!(claude.now(), AgentNow::default());
+    let begin = BUILD.lines().next().expect("a start");
+    let mut after = |event: &str| {
+        claude.read(event.as_bytes());
+        let now = claude.now();
+        assert_eq!((now.tokens, now.micro_dollars), (None, None));
+        (now.act, now.turns)
+    };
+    let does = |deed| Some(Act::Does(deed));
+    let thinks = Some(Act::Thinks);
+
+    assert_eq!(after(begin), (thinks, None));
+    let two = using("msg_1", &[("a", "Read"), ("b", "Bash")]).to_string();
+    assert_eq!(after(&two), (does(Deed::Run), Some(1)));
+    // The same answer comes in several lines.
+    let more = using("msg_1", &[("c", "Grep")]).to_string();
+    assert_eq!(after(&more), (does(Deed::Search), Some(1)));
+    // The command still runs.
+    assert_eq!(after(&ended("c").to_string()), (does(Deed::Run), Some(1)));
+    assert_eq!(after(&ended("a").to_string()), (does(Deed::Run), Some(1)));
+    assert_eq!(after(&ended("b").to_string()), (thinks, Some(1)));
+    let other = using("msg_2", &[("d", "Edit")]).to_string();
+    assert_eq!(after(&other), (does(Deed::Change), Some(2)));
+    // It could be the end of that, or the begin of something else.
+    assert_eq!(after("half a line"), (None, Some(2)));
+    let other = using("msg_3", &[("e", "Read")]).to_string();
+    assert_eq!(after(&other), (does(Deed::Read), Some(3)));
+}
+
+/// Else the user would only read that it uses a tool.
+#[test]
+fn every_tool_has_words_for_the_user() {
+    for tool in tools(Rights::Write) {
+        assert_ne!(Deed::of_tool(tool), Deed::Other, "{tool}");
     }
 }

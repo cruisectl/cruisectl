@@ -7,7 +7,7 @@ use tokio::time::sleep;
 
 use super::*;
 use crate::ai::Program;
-use crate::domain::work::LimitKind;
+use crate::domain::work::{Act, AgentNow, Deed, LimitKind};
 use crate::pty::network_tests::{HOST, ask, echo};
 use crate::pty::tests::fake::{SECRET, wait_until};
 use crate::pty::{Internet, start_piped_with};
@@ -190,7 +190,9 @@ async fn a_stop_ends_everything() {
     stage.play_only("(setsid sleep 1000 &); echo half >made; exec sleep 1000");
     let stop = CancellationToken::new();
     let place = stage.place();
-    let running = stage.runner.run(&WORK, &place, job(), stop.clone());
+    let running = stage
+        .runner
+        .run(&WORK, &place, job(), stop.clone(), &|_, _| {});
     let stopping = async {
         wait_until(|| stage.fake.folder.join("made").exists()).await;
         stop.cancel();
@@ -201,7 +203,10 @@ async fn a_stop_ends_everything() {
 
     // It doesn't even start.
     fs::remove_file(stage.fake.folder.join("made")).expect("remove");
-    let end = stage.runner.run(&WORK, &place, job(), stop).await;
+    let end = stage
+        .runner
+        .run(&WORK, &place, job(), stop, &|_, _| {})
+        .await;
     assert_eq!(end.end, StepEnd::Stopped);
     assert!(!stage.fake.folder.join("made").exists());
 }
@@ -371,7 +376,7 @@ async fn giving_up_ends_the_agent() {
     let place = stage.place();
     let running = stage
         .runner
-        .run(&WORK, &place, job(), CancellationToken::new());
+        .run(&WORK, &place, job(), CancellationToken::new(), &|_, _| {});
     tokio::select! {
         _ = running => panic!("it should go on"),
         () = wait_until(|| stage.fake.folder.join("made").exists()) => {}
@@ -427,4 +432,29 @@ async fn an_agent_reaches_its_service_and_not_much_else() {
     let answers = stage.note("answers");
     assert_eq!(answers.matches("welcome").count(), 4, "{answers}");
     assert_eq!(end.blocked.len(), 1);
+}
+
+#[tokio::test]
+async fn it_tells_what_the_agent_does_before_the_end() {
+    if !has_sandbox() {
+        return;
+    }
+    let stage = Stage::new();
+    let using = r#"{"type":"assistant","message":{"id":"msg_1","content":[{"type":"tool_use","id":"a","name":"Bash","input":{}}]}}"#;
+    let retry = r#"{"type":"system","subtype":"api_retry","retry_delay_ms":4000}"#;
+    stage.play(&format!(
+        "echo '{using}'; sleep 0.3; echo '{retry}'; sleep 0.3"
+    ));
+    let told = std::sync::Mutex::new(Vec::new());
+    let tell = |now: AgentNow, _| told.lock().expect("no panic").push(now.act);
+    let place = stage.place();
+    let stop = CancellationToken::new();
+
+    let end = stage.runner.run(&WORK, &place, job(), stop, &tell).await;
+
+    assert!(is_done(&end), "{:?}: {}", end.end, end.words);
+    let told = told.into_inner().expect("no panic");
+    let first = [Some(Act::Does(Deed::Run)), Some(Act::Waits)];
+    assert_eq!(told[..2], first, "{told:?}");
+    assert!(told.len() > 2 && told[2..].iter().all(|act| *act != Some(Act::Waits)));
 }

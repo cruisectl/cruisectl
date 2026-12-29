@@ -86,6 +86,7 @@ pub(super) fn failed(Failure { why, again }: Failure) -> StepEnd {
 }
 
 pub(super) async fn carry_out(mut task: Task) -> Outcome {
+    let _runs = task.hub.runs(task.saved.work.id, task.record.step);
     // This clock stands still while the computer sleeps.
     let began = Instant::now();
     if task.record.step.needs_agent() {
@@ -676,7 +677,10 @@ impl Task {
             Ok(job) => {
                 let model = job.choice.model.clone();
                 let model = model.map_or(Model::ByProgram, Model::Named);
-                let run = outside.runner.run(&work.id, place, job, self.stop.clone());
+                self.hub.agent_begins(work.id, job.limits.time.as_secs());
+                let tell = |now, news| self.hub.agent_told(work.id, now, news);
+                let stop = self.stop.clone();
+                let run = outside.runner.run(&work.id, place, job, stop, &tell);
                 Ok((run.await, model))
             }
             Err(failure) => Err(failure),

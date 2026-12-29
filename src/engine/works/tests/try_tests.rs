@@ -253,7 +253,7 @@ async fn a_setup_that_fails_asks_the_user() {
         panic!("{hold:?}");
     };
     assert_eq!(step, Step::Try);
-    assert!(why.contains("just setup"), "{why}");
+    assert!(why.contains("your setup failed"), "{why}");
     assert!(trials(&stage).is_empty());
 }
 

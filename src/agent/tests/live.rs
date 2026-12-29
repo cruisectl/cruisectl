@@ -347,3 +347,14 @@ async fn the_end_of_a_live_agent_also_tells_about_the_logins_of_others() {
 
     assert_eq!(about.as_deref(), Some(text));
 }
+
+/// A look whether an agent could be allowed gives none of them anything to do.
+#[test]
+fn no_program_is_started_to_look() {
+    let stage = Stage::new();
+    let started = stage.fake.root.join("started");
+    stage.play_only(&format!("touch '{}'", started.display()));
+    write(&stage.fake.root.join("bin/codex"), "only a text");
+    assert_eq!(stage.runner.installed(), [Program::Claude]);
+    assert!(!started.exists());
+}

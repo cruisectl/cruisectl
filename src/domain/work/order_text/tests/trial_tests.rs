@@ -85,7 +85,7 @@ fn what_the_agent_has_rejected_waits_for_the_next_trial() {
 
 #[test]
 fn a_small_one_goes_along_but_begins_nothing() {
-    let mut one = tried("The button is grey", "");
+    let mut one = tried("The button is grey", "grey");
     one.finding.weight = Weight::Low;
     one.output = None;
     let mut case = case(one);
