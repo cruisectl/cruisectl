@@ -126,6 +126,32 @@ pub struct StatusMove {
     pub fields: Vec<FieldAnswer>,
 }
 
+/// What a move made of a story.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoryMoved {
+    pub status: Status,
+    pub closed: IssueClosed,
+}
+
+/// Whether a moved story is an issue that GitHub has closed, whatever its status says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IssueClosed {
+    No,
+    Yes,
+    /// It was right before the move, and the look after it didn't work.
+    Perhaps,
+}
+
+impl StoryMoved {
+    /// For a service where only the status says whether a story is done.
+    pub fn to(status: Status) -> Self {
+        Self {
+            status,
+            closed: IssueClosed::No,
+        }
+    }
+}
+
 /// Where a story is and where it could be, as Jira has it now. A status without a
 /// name in Jira has none here either.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -262,7 +288,7 @@ pub trait Jira: Send + Sync {
     /// [`PortError::Changed`], even if it is a target status: then someone else
     /// moved the story, and an undo of ours must not take that back. A story
     /// that is expected in one of the target statuses stays there.
-    async fn move_story(&self, change: &StatusMove) -> Result<Status, PortError>;
+    async fn move_story(&self, change: &StatusMove) -> Result<StoryMoved, PortError>;
 
     /// Reads where the story could go, without moving it.
     async fn story_ways(&self, _: &StoryKey) -> Result<StoryWays, PortError> {

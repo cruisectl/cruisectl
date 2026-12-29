@@ -588,6 +588,22 @@ async fn the_status_of_the_project_counts() {
     assert_eq!(status_of(&fetched, 1), ("project:no-status", "No status"));
 }
 
+/// The column doesn't tell, so the story has to.
+#[tokio::test(start_paused = true)]
+async fn an_issue_can_be_closed_in_any_column() {
+    let in_first = |issue| item(issue, &json!({"Status": chosen("O1", "Todo")}));
+    let fetched = read(of(vec![in_first(issue(1)), in_first(closed(2, 5))])).await;
+
+    let stories = data(&fetched).stories.iter();
+    let seen: Vec<_> = stories
+        .map(|it| {
+            let issue = it.on_github.as_ref().expect("an issue");
+            (&*it.status.name, issue.is_closed)
+        })
+        .collect();
+    assert_eq!(seen, [("Todo", false), ("Todo", true)]);
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_status_that_belongs_to_the_issue_is_read_too() {
     let value = json!({"issueFieldValue": chosen("O2", "In progress")});

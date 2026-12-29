@@ -28,10 +28,10 @@ use super::client::Client;
 use super::error::Failed;
 use super::reader::{Hands, Reader};
 use crate::domain::report::Facts;
-use crate::domain::{IssueGap, PostKind, Status, StoryDetails, StoryKey};
+use crate::domain::{IssueGap, PostKind, StoryDetails, StoryKey};
 use crate::ports::{
     Ask, Fetched, Jira, LostPost, NewPost, NotPosted, OpenPost, PortError, Posted, RankMove,
-    Refusal, SprintMove, StatusMove, Unplanned,
+    Refusal, SprintMove, StatusMove, StoryMoved, Unplanned,
 };
 
 const NO_ACTIVITY: &str = "cruisectl can't read yet what you did in your issues. Look at them on \
@@ -172,7 +172,7 @@ impl Jira for Issues {
         Err(PortError::Refused(NO_ACTIVITY.into()))
     }
 
-    async fn move_story(&self, change: &StatusMove) -> Result<Status, PortError> {
+    async fn move_story(&self, change: &StatusMove) -> Result<StoryMoved, PortError> {
         let hands = Hands::new(&self.client, &self.client.me().id);
         moves::make(&hands, &self.preview, self.project.as_deref(), change).await
     }
