@@ -2,6 +2,7 @@
 //! questions give code to an AI, so the repo has to allow it. The answer is kept, and
 //! nobody pays twice for the same.
 
+use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
 use jiff::Timestamp;
@@ -19,10 +20,11 @@ use super::{Account, AiDesk, Engine, in_background};
 use crate::ai::{Answer, Choice, Job};
 use crate::domain::{AboutPr, AiTarget, PrId, Sha, StoryAnswer, StoryKey};
 use crate::engine::linking::NamedByPr;
+use crate::engine::report::MOST_KEYS;
 use crate::engine::said::KeptSaid;
 use crate::engine::state::State;
 use crate::engine::text::Label;
-use crate::store::{SavedSaid, SavedWork, Store};
+use crate::store::{LostWork, SavedSaid, SavedWork, Store};
 
 const NO_AI: &str = "No AI can look at pull requests here. Look at it yourself.";
 const LOGIN_CHANGED: &str = "The login changed meanwhile, so what the AI said is gone. Once \
@@ -34,6 +36,27 @@ const NO_PERSON: &str = "GitHub hasn't said yet who you are, so nothing was sent
 /// The list also keeps those that were closed in the last days.
 pub(super) fn not_open(pr: &PrId) -> String {
     format!("{pr} isn't among the open pull requests. Look at it on GitHub.")
+}
+
+fn kept_promise(story: &StoryKey) -> String {
+    format!(
+        "When you handed over {story}, cruisectl said that its code goes to no AI service, so \
+         nothing was sent."
+    )
+}
+
+fn lost_promise(story: &StoryKey) -> String {
+    format!(
+        "What you agreed to when you handed over {story} can't be read any more, so its code goes \
+         to no AI service."
+    )
+}
+
+/// Another site can have a story with the same key.
+fn is_on_site_of(saved: &SavedWork, account: &Account) -> bool {
+    let whose = saved.beside.account.as_ref();
+    let ours = account.as_ref();
+    whose.is_none_or(|whose| ours.is_some_and(|ours| ours.has_same_site(whose)))
 }
 
 /// Something to ask about a pull request.
@@ -155,7 +178,7 @@ impl Engine {
             let projects = NamedProjects::of(named);
             let mut rules = desk.rules_for_code(&pr.repo, projects).await?;
             if rules.stays_here.is_none() {
-                rules.stays_here = self.promise(account, pr, &named.keys).await?;
+                rules.stays_here = self.promise(account, &[pr], &named.keys).await?;
             }
             ai.choose(account, (&pr.repo, W::PURPOSE), &rules, agreed, &none)
                 .await
@@ -234,60 +257,94 @@ impl Engine {
         Ok(known.map_or_else(|| First::Ask(Box::new(question)), First::Known))
     }
 
-    /// Why the code of this pull request goes to no AI service, if the user was told so when
-    /// they handed over its story, or another one that it names. That stays true, whatever
+    /// Why nothing of these pull requests goes to an AI service, if the user was told so when
+    /// they handed over their story, or another one that they name. That stays true, whatever
     /// the settings say later, for as long as cruisectl knows the work.
-    async fn promise(
+    pub(super) async fn promise(
         &self,
         account: &Account,
-        pr: &PrId,
+        prs: &[&PrId],
         keys: &[StoryKey],
     ) -> Result<Option<String>, String> {
-        let branch = {
+        let places: Vec<(String, String)> = {
             let state = self.lock();
-            let mut prs = state.github.data.prs.iter();
-            prs.find(|known| known.id == *pr)
-                .map(|pr| pr.branch.clone())
+            let known = state.github.data.prs.iter();
+            let known = known.filter(|known| prs.contains(&&known.id));
+            known
+                .map(|pr| (pr.id.repo.clone(), pr.branch.clone()))
+                .collect()
         };
         let is_its_place = |repo: &str, of: &str| {
-            repo.eq_ignore_ascii_case(&pr.repo) && branch.as_deref() == Some(of)
+            let mut places = places.iter();
+            places.any(|(known, branch)| repo.eq_ignore_ascii_case(known) && branch == of)
         };
-        let read = |store: &mut Store| Ok((store.works()?.items, store.lost_works()?));
-        let (works, lost) = self.book().call(read).await.map_err(|error| {
-            format!(
-                "The stories that you handed over couldn't be read, so nothing was sent to an \
-                 AI: {error}"
-            )
-        })?;
+        let (works, lost) = self.handed_over().await?;
         if let Some(lost) = lost
             .iter()
             .find(|lost| keys.contains(&lost.story) || is_its_place(&lost.repo, &lost.branch))
         {
-            return Ok(Some(format!(
-                "What you agreed to when you handed over {} can't be read any more, so its code \
-                 goes to no AI service.",
-                lost.story
-            )));
+            return Ok(Some(lost_promise(&lost.story)));
         }
         let is_about_it = |saved: &&SavedWork| {
-            let (work, whose) = (&saved.work, &saved.beside.account);
-            // Another site can have a story with the same key.
-            let is_same_site = whose.as_ref().is_none_or(|whose| {
-                let ours = account.as_ref();
-                ours.is_some_and(|ours| ours.has_same_site(whose))
-            });
-            work.pr.as_ref() == Some(pr)
+            let work = &saved.work;
+            let is_same_site = is_on_site_of(saved, account);
+            work.pr.as_ref().is_some_and(|pr| prs.contains(&pr))
                 || is_its_place(&work.repo, &work.branch)
                 || is_same_site && keys.contains(&work.story)
         };
         let mut promised = works.iter().filter(|saved| saved.beside.only_here);
-        Ok(promised.find(is_about_it).map(|saved| {
+        let found = promised.find(is_about_it);
+        Ok(found.map(|saved| kept_promise(&saved.work.story)))
+    }
+
+    /// The same for stories that have another key now. The work keeps the one from the day when
+    /// it was handed over, so Jira is asked what has become of it. A task of our own is no story
+    /// there and never gets another key.
+    pub(super) async fn promise_by_old_key(
+        &self,
+        account: &Account,
+        keys: &[StoryKey],
+    ) -> Result<Option<String>, String> {
+        let (works, lost) = self.handed_over().await?;
+        let promised = works.into_iter();
+        let promised = promised.filter(|saved| saved.beside.only_here);
+        let promised = promised.filter(|saved| is_on_site_of(saved, account));
+        let stories = promised.map(|saved| saved.work.story);
+        let stories: BTreeSet<StoryKey> = stories
+            .chain(lost.iter().map(|lost| lost.story.clone()))
+            .filter(|key| key.own_task().is_none())
+            .collect();
+        let stories: Vec<StoryKey> = stories.into_iter().collect();
+        for some in stories.chunks(MOST_KEYS) {
+            let (jira, login, _) = self.jira_of_now();
+            let old = some.iter().cloned().collect();
+            let (now, unknown) = self.keys_of_now(&jira, login, old).await;
+            if let Some((old, _)) = now.iter().find(|(_, now)| keys.contains(now)) {
+                let is_lost = lost.iter().any(|lost| lost.story == *old);
+                return Ok(Some(if is_lost {
+                    lost_promise(old)
+                } else {
+                    kept_promise(old)
+                }));
+            }
+            if let Some(story) = unknown.first() {
+                return Ok(Some(format!(
+                    "{story} was handed over, and its code may go to no AI service. Nobody could \
+                     look up now whether this is about it, so nothing was sent. Try again."
+                )));
+            }
+        }
+        Ok(None)
+    }
+
+    async fn handed_over(&self) -> Result<(Vec<SavedWork>, Vec<LostWork>), String> {
+        let read = |store: &mut Store| Ok((store.works()?.items, store.lost_works()?));
+        self.book().call(read).await.map_err(|error| {
             format!(
-                "When you handed over {}, cruisectl said that its code goes to no AI service, \
-                 so nothing was sent.",
-                saved.work.story
+                "The stories that you handed over couldn't be read, so nothing was sent to an \
+                 AI: {error}"
             )
-        }))
+        })
     }
 
     /// What an AI has said to the same question. A new commit can leave all as it was, for

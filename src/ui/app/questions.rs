@@ -83,6 +83,8 @@ pub(super) enum Answer {
     Leave(Leaving),
     /// Write this file in the place of the one that is there.
     ReplaceFile(Box<NewFile>),
+    /// Let an AI write the text with this ID anew, though the user has changed it.
+    WriteAnew,
     /// Go on with this login on GitHub, and send this.
     OtherLogin(Box<(Person, Errand)>),
     /// Forget the text of the open form for GitHub, and close it.

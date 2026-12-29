@@ -73,6 +73,7 @@ pub use login::{
 };
 pub use logs::LogPart;
 pub use mentions::{Mention, Place, mentions};
+pub use named_issues::issues_in_title;
 pub use patch::{BadPatch, patch};
 pub use reader::{Hands, Reader};
 pub use repos::Watched;
