@@ -7,11 +7,9 @@ expression: ui.text()
  Review shop/billing-api#91 "Token refresh"
  Commit e80d47b.
 
- Verdict > [Approve]    Request changes     Comment
+   Verdict   [Approve]    Request changes     Comment
 
- Markdown.
-
-
+ ❯ Markdown.
 
 
 
@@ -39,6 +37,8 @@ expression: ui.text()
 
 
 
+
+   Send   Ctrl+s or F2
  Ctrl+s Send   Tab Next   Ctrl+e Editor   Esc Cancel
 
                                                                                     synced just now

@@ -7,7 +7,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::{Spent, Step, ToSettle};
+use super::{OutOfMemory, Spent, Step, ToSettle};
 
 /// All of its texts are safe to show.
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -196,6 +196,8 @@ pub enum TestsEnd {
     Code(i32),
     Signal,
     TimeUp,
+    /// It says nothing about the code.
+    OutOfMemory(OutOfMemory),
 }
 
 #[cfg(test)]

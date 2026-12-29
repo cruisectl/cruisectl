@@ -1,8 +1,8 @@
 //! What an agent does with a story by itself, in the tab Agent.
 
 use cruisectl::domain::work::{
-    Act, AgentNow, Change, Deed, Hold, HowEnded, LeftOver, Need, Open, OrderId, PastStep, Phase,
-    Running, Standstill, Step, TestsEnd, Tried, Waiting, Why, WorkPage, WorkView,
+    Act, AgentNow, Change, Deed, Hold, HowEnded, LeftOver, Need, Open, OrderId, OutOfMemory,
+    PastStep, Phase, Running, Standstill, Step, TestsEnd, Tried, Waiting, Why, WorkPage, WorkView,
 };
 use cruisectl::domain::{BoardId, JiraAccount, PrId, Snapshot, StoryKey, Subject};
 use cruisectl::protocol::ToUi;
@@ -208,6 +208,10 @@ fn every_end_of_the_tests_has_words() {
         (TestsEnd::Signal, "✗ were ended from outside"),
         (TestsEnd::TimeUp, "✗ took too long"),
         (TestsEnd::NotRun, "! didn't start"),
+        (
+            TestsEnd::OutOfMemory(OutOfMemory::Shared),
+            "! ran out of memory",
+        ),
     ];
     for (how, text) in cases {
         let mut page = red_page();
@@ -415,6 +419,10 @@ fn it_says_what_the_agent_wanted_and_was_not_allowed_to() {
             notes.left_out = vec!["HTTPS_PROXY".into()];
             notes.about_login = Some("Log in for agents again.".into());
             notes.is_memory_open = true;
+            notes.out_of_memory = Some(OutOfMemory::Own {
+                most_mb: 16 * 1024,
+                can_grow: true,
+            });
         }));
     });
     let ui = open_work(s, WorkPage::default());
@@ -426,9 +434,25 @@ fn it_says_what_the_agent_wanted_and_was_not_allowed_to() {
         "HTTPS_PROXY",
         "Log in for agents again.",
         "Nothing limited its memory",
+        "! The memory ran out while it worked. The agent with all that it starts may take 16 GB",
     ] {
         assert!(words(&ui).contains(text), "{text}\n{}", ui.text());
     }
+}
+
+/// Also if the agent said nothing about its last run.
+#[test]
+fn it_says_that_the_memory_of_the_agent_ran_out() {
+    let s = one(|x| {
+        x.last_run = Some(notes(|notes| {
+            notes.words = String::new();
+            notes.out_of_memory = Some(OutOfMemory::Shared);
+        }));
+    });
+    let ui = open_work(s, WorkPage::default());
+
+    let text = "The memory ran out while it worked. Too much ran at the same time";
+    assert!(words(&ui).contains(text), "{}", ui.text());
 }
 
 #[test]

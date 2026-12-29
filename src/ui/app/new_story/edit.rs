@@ -1,7 +1,7 @@
 //! Editing a story that Jira has, in the same form as a new one.
 
 use super::{App, Effect, Form, LOADING, Writing, Yes};
-use crate::domain::{EditStage, ItemRef, Notice, StoryKey, StoryRequest};
+use crate::domain::{EditStage, ItemRef, Notice, StoryKey, StoryRequest, StoryService};
 use crate::ui::app::questions::{Question, ToShow};
 use crate::ui::text::clean;
 use crate::ui::unsaved::{is_unsaved, off_the_board};
@@ -23,7 +23,10 @@ impl Writing {
                 let key = clean(&key.0);
                 (format!("Edit {key}"), format!("Reading {key} from Jira..."))
             }
-            None => ("New story".into(), LOADING.into()),
+            None => {
+                let service = StoryService::of(self.account.as_ref());
+                ("New story".into(), service.says(LOADING))
+            }
         }
     }
 }
@@ -107,8 +110,9 @@ impl App {
     /// Whether the user has changed nothing in the form, so that nothing would be lost.
     pub(super) fn is_untouched(&mut self) -> bool {
         let is_changed = |writing: &mut Writing| {
-            let kind = writing.form.as_ref().map(|form| form.input().kind);
-            writing.is_typed || kind != writing.first_kind
+            let input = writing.form.as_ref().map(Form::input);
+            let place = input.map(|input| (input.project, input.kind));
+            writing.is_typed || place != writing.first_place
         };
         !self.writing().is_some_and(is_changed) && !self.can_older_arrive()
     }

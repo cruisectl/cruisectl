@@ -17,6 +17,7 @@ mod folders;
 mod form_tests;
 mod github;
 mod hand_back_tests;
+mod hidden_tests;
 mod judged_tests;
 mod kept_tests;
 mod left_tests;

@@ -339,6 +339,23 @@ async fn the_next_start_finds_a_story_whose_answer_got_lost() {
     assert_eq!(story.expect("the story").sprint, Some(43));
 }
 
+/// Only a repo can be public, so nobody asks about a project of Jira.
+#[tokio::test(start_paused = true)]
+async fn after_a_restart_a_story_for_the_backlog_goes_without_a_question() {
+    let w = writer().await;
+    let page = w.written(None).await;
+    w.ask(keep(&page)).await;
+    let w = w.restarted().await;
+    let request = StoryRequest::Send {
+        id: page.id,
+        typing: typing(&page),
+        input: page.input.clone(),
+        agreed: false,
+        confirmed: false,
+    };
+    assert_eq!(w.ask(request).await, done("Created PAY-201."));
+}
+
 /// GitHub keeps no marks, so only what was sent can tell whether an issue is ours.
 #[tokio::test(start_paused = true)]
 async fn the_search_knows_what_was_sent() {

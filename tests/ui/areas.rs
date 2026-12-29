@@ -82,6 +82,7 @@ pub fn draw(page: &Page, data: &Snapshot, (width, height): (u16, u16)) -> (Buffe
         now: now(),
         time_zone: &TimeZone::UTC,
         theme: Theme::default(),
+        is_on_its_way: false,
         hits: &hits,
     };
     let mut terminal = Terminal::new(TestBackend::new(width, height)).expect("a terminal");

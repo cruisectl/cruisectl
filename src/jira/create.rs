@@ -51,6 +51,9 @@ impl Writer<'_> {
         };
         let (shown, cannot) = fields.to_fill_in(&people);
         Ok(StoryForm {
+            projects: Vec::new(),
+            is_public: false,
+            notes: Vec::new(),
             project,
             kind: kind.name.clone(),
             fields: shown,
