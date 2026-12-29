@@ -171,6 +171,8 @@ A pull request belongs to the issue that it closes, as GitHub says. Otherwise a 
 
 The Changes tab lists the files and shows their lines. `)` and `(` go to the next and to the previous change, and so do `]c` and `[c`. Files with more than 400 changed lines and generated ones, such as lock files, begin folded. `Enter` on the name of a file folds or unfolds it, and a search looks into all of them.
 
+A line can have characters that nobody sees, and some of them make it look different from what it is. They are shown with a name where they stand, such as `<U+202E>` for one that turns the direction of the text. So are blanks that only look like a space, such as `<U+00A0>`, also where French and Japanese texts have them. The end of a line has the name `<U+000D>` if only some of the lines there end like in files from Windows. Below the name of the file you see how many of its lines have some, also while it is folded. If its own name has hidden characters, or its old name after a move, it says so there too, but not where. A copy of the line is without hidden characters, and cruisectl says so. The blanks stay in it. That a file became executable isn't shown, because GitHub's list of files doesn't tell it.
+
 Comments stand below the line that they are about. A resolved conversation takes one row, and a long one shows its first and its last comments. `Enter` on a comment goes to its conversation in the Review tab, where you can answer it. Comments on code that has changed since are only counted at the file.
 
 If commits came since you last looked, the tab says so, and `d` shows only what they changed. `d` again shows everything. What you have seen is kept on this computer, for each pull request up to its newest commit. A commit counts as seen once you press a key or use the mouse while its changes are in front of you, so what comes while you are away is still new when you are back. If somebody has rewritten the branch, or GitHub no longer has the old commit, you see all changes and why. After a merge from another branch, files that the pull request itself doesn't change are left out and counted.
@@ -281,7 +283,7 @@ To look at every story before it is created, set `ai_stories = "draft"` for a re
 
 ```toml
 [ai]
-programs = ["claude", "opencode: ollama/qwen3:8b"] # the first one is asked
+programs = ["claude", "opencode: ollama/qwen3.5:9b"] # the first one is asked
 
 [[repos]]
 path = "~/work/web"
@@ -367,7 +369,7 @@ OpenCode needs version 2, the name of a model, and an API key or Ollama with a m
 
 An agent finds Codex if it was installed with OpenAI's own installer or with npm, and Gemini CLI if it was installed with npm. If one of them or Node.js is in another place in your home folder, such as `~/.nvm/versions/node/v22.12.0`, name that folder [in `tools`](reference.md#agents-that-work-by-themselves).
 
-To keep the code of a repo away from AI services, allow only a model on this computer, such as `agents = ["opencode: ollama/qwen3:8b"]`, and don't set `copilot_review`. The form before the start says who gets the code, and warns you if the model is too weak. If it says that no AI service gets the code, that holds for the whole story, also if you change your settings later: Copilot isn't asked, and cruisectl asks you before an agent with a service would get the code. The agent can still reach the servers in `package_servers`, and pull requests go to GitHub as always.
+To keep the code of a repo away from AI services, allow only a model on this computer, such as `agents = ["opencode: ollama/qwen3.5:9b"]`, and don't set `copilot_review`. The form before the start says who gets the code, and warns you if the model is too weak. If it says that no AI service gets the code, that holds for the whole story, also if you change your settings later: Copilot isn't asked, and cruisectl asks you before an agent with a service would get the code. The agent can still reach the servers in `package_servers`, and pull requests go to GitHub as always.
 
 In the form you can also let the agent work by itself: it then plans, builds and tests the story, opens a draft pull request and asks you when it needs you. This is new, so read [how it works](reference.md#agents-that-work-by-themselves) first. The rest of this section is about an agent in a terminal.
 
@@ -382,6 +384,8 @@ The agent works in a sandbox, in a folder and on a branch of its own. A new bran
 The first time, the agent needs a login of its own, unless its model runs on this computer. cruisectl then shows you the command for that, and `Ctrl+y` copies it.
 
 In a terminal, Claude Code asks at each start whether you trust the folder, also when it goes on with an earlier conversation. cruisectl doesn't answer that for you: after a yes, commands in the settings of the repo run without a question, and the agent before can have changed those settings. The other questions of its first start don't come.
+
+Claude Code usually signs commits and pull requests with a line about itself. Here it doesn't, unless the settings of the repo ask for it.
 
 An agent keeps its commits in a Git folder of its own, and the next agent for the story goes on with it. If that folder has something that isn't on the branch, for example commits that you took out with `git reset`, no agent starts. The form names these commits. `Ctrl+f` starts the agent with a fresh Git folder and without them. Two cases can't be told from new work of the agent, so there the commits come back: if you delete the branch and make it again, and once Git has forgotten that they were on the branch, after 30 days at the earliest.
 

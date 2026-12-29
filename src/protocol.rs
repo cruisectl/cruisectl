@@ -18,6 +18,7 @@ pub use terminal::{HISTORY_PAGE, Input, MAX_INPUT, Signal};
 use crate::cli::Service;
 use crate::domain::half_merge::{MergeAt, MergeEnd, MergeEnded};
 use crate::domain::put_aside::{AsideDeletion, AsideId, AsideMark, PutBack};
+use crate::domain::repo_check::RepoRequest;
 use crate::domain::work::{Noted, WorkRequest};
 use crate::domain::{
     Action, AgentAnswer, AgentRequest, Ages, Cause, Choice, Consent, Content, Deed, DeedId, Errand,
@@ -225,6 +226,11 @@ pub enum ToEngine {
     Work {
         id: u64,
         request: Box<WorkRequest>,
+    },
+    /// Something about a repo of the settings. Its answer is an [`ToUi::Outcome`] too.
+    Repo {
+        id: u64,
+        request: RepoRequest,
     },
     /// The user has looked on GitHub for a deed of which nobody knew what became.
     Settle {

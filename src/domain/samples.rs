@@ -13,6 +13,7 @@ mod every_variant;
 mod github;
 mod hints;
 mod replies;
+mod repo_check;
 mod report;
 mod settling;
 mod works;
@@ -22,6 +23,7 @@ pub use deeds::*;
 pub use github::*;
 pub use hints::*;
 pub use replies::*;
+pub use repo_check::*;
 pub use report::*;
 pub use works::*;
 

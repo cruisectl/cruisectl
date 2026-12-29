@@ -3,7 +3,7 @@
 use super::settling::lost_change;
 use super::{
     alex, at, demo_material, hints_with_lines, key, known_replies, noticed_page, place, pr_id,
-    report, settling, sha, spent, to_review, to_team,
+    repo_page, report, settling, sha, spent, to_review, to_team,
 };
 use crate::domain::half_merge::{
     ForgottenMerge, KeptWork, LateInMerge, MergeAt, MergeEnd, MergeEnded, MergeFolder, MergeMark,
@@ -46,6 +46,7 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Subject::Hints(_)
         | Subject::Replies(_)
         | Subject::ToReview { .. }
+        | Subject::Repo(_)
         | Subject::Report(ReportOf::Sprint(..) | ReportOf::Days(_))
         | Subject::Noticed
         | Subject::Slides(_)
@@ -75,6 +76,7 @@ const _: fn(Subject, Content, ChangeBody, ChangeKind) = |subject, content, body,
         | Content::Replies(_)
         | Content::ToReview(_)
         | Content::Report(_)
+        | Content::Repo(_)
         | Content::Noticed(_)
         | Content::Slides(_)
         | Content::ToTeam(_)
@@ -196,6 +198,7 @@ pub fn subjects() -> Vec<Subject> {
         Subject::Report(ReportOf::Days(report().period)),
         Subject::Slides(ReportOf::Days(report().period)),
         Subject::ToTeam(pr_id()),
+        Subject::Repo(REPO.into()),
         Subject::Noticed,
         Subject::PutAside,
         Subject::OnlyAside(aside_id(AsideKind::WorkFolder)),
@@ -255,6 +258,7 @@ pub fn contents() -> Vec<Content> {
     .chain([Content::Report(Box::new(report()))])
     .chain([Content::Slides(Box::new(demo_material()))])
     .chain([Content::ToTeam(Box::new(to_team()))])
+    .chain([Content::Repo(Box::new(repo_page()))])
     .chain([Content::Noticed(Box::new(noticed_page()))])
     .chain([Content::PutAside(aside_list())])
     .chain([true, false].map(|has_files| Content::OnlyAside(Box::new(only_aside(has_files)))))
@@ -677,12 +681,14 @@ fn rows() -> Vec<Row> {
         old: Some(2),
         new: Some(3),
         text: "let card = 1;".into(),
+        named: (kind == RowKind::Added).then(|| "let card<U+200B> = 1;".into()),
     };
     kinds.map(row).into()
 }
 
 fn changes() -> Changes {
     let hunk = Hunk {
+        named: None,
         header: "@@ -2,3 +3,3 @@".into(),
         lines: rows(),
     };
@@ -697,6 +703,7 @@ fn changes() -> Changes {
     let file = |(kind, body)| FileChange {
         path: "src/card.rs".into(),
         has_odd_path: false,
+        has_odd_old_path: false,
         old_path: Some("src/form.rs".into()),
         kind,
         added: 1,

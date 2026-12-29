@@ -19,17 +19,10 @@ expression: ui.text()
  Sprint 43  2 stories, 5 points
      PAY-163    Export to CSV                     unclear        3 pts
      PAY-164    Remove old login page             ready          2 pts
-                                                  ┌ The AI suggests ─────────────────────────────────────────┐
- Backlog  2 stories, 11 points                    │  [x] Pay by invoice                                      │
-     PAY-160    Refund webhook event              │ ❯[ ] Refund in parts                                     │
-     PAY-161    Invoice PDF is slow               │  [ ] Show the fee                                        │
-                                                  │                                                          │
-                                                  │ │ Similar: PAY-133 Refund a part                         │
-                                                  │ Companies can buy without a card.                        │
-                                                  │ All ways to pay are for people with a card or a wallet.  │
-                                                  │                                                          │
-                                                  │ Enter Create   v Pick   x Never   Esc Close              │
-                                                  └──────────────────────────────────────────────────────────┘
+
+ Backlog  2 stories, 11 points
+     PAY-160    Refund webhook event              ready          3 pts
+     PAY-161    Invoice PDF is slow               too big        8 pts
 
 
 
@@ -40,10 +33,17 @@ expression: ui.text()
 
 
 
+━ The AI suggests ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+   [x] Pay by invoice
+ ❯ [ ] Refund in parts
+   [ ] Show the fee
+
+ │ Similar: PAY-133 Refund a part
+ Companies can buy without a card.
+ All ways to pay are for people with a card or a wallet.
 
 
 
-
-
+ Up Down Move   Enter Create   v Pick   x Never   Esc Close
 
                                                                                                                                                 synced just now

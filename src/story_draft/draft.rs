@@ -15,6 +15,7 @@ use super::sections::{Section, empty, missing};
 use super::stage::{DraftStage, SEARCH_DELAY, Try};
 use super::template::Template;
 use crate::domain::JiraAccount;
+use crate::domain::noticed::{NoticedPart, NoticedStory};
 
 /// Holds what the user typed, letter by letter: clean it before showing.
 ///
@@ -56,6 +57,12 @@ pub struct Draft {
     /// `None` if the user writes it alone.
     #[serde(default)]
     pub ai: Option<AiPart>,
+    /// `None` if it isn't made of what agents noticed.
+    #[serde(default)]
+    pub noticed: Option<NoticedPart>,
+    /// `None` until there is a story that only its links are left for.
+    #[serde(default)]
+    pub only_links: Option<OnlyLinks>,
     /// Goes to Jira with the story, to find it again if the answer gets lost.
     /// Search for [`Draft::marks`], which has the earlier ones too.
     pub mark: Uuid,
@@ -70,6 +77,15 @@ pub struct Draft {
     /// `None` before the first save.
     #[serde(skip)]
     pub(super) last: Option<LastSave>,
+}
+
+/// A story in Jira for which only its links are left to do. The rest isn't done again,
+/// because somebody may have changed it since.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct OnlyLinks {
+    pub mark: Uuid,
+    /// What didn't work before the links, as told to the user.
+    pub lacks: Vec<String>,
 }
 
 /// What this window saved or loaded last.
@@ -130,12 +146,25 @@ impl Draft {
             account: None,
             doubt: None,
             ai: None,
+            noticed: None,
+            only_links: None,
             mark: Uuid::new_v4(),
             stage: DraftStage::Writing,
             sections: template.sections.clone(),
             tries: Vec::new(),
             confirmed: None,
             last: None,
+        }
+    }
+
+    /// A draft with what agents noticed. [`Draft::placed`] puts the template below it.
+    pub fn of_noticed(story: &NoticedStory, account: Option<&JiraAccount>) -> Self {
+        Self {
+            title: story.title.clone(),
+            text: story.text.clone(),
+            account: account.cloned(),
+            noticed: Some(story.part.clone()),
+            ..Self::new("", "", &Template::default())
         }
     }
 

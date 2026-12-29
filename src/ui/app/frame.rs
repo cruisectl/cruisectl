@@ -22,7 +22,7 @@ use crate::ui::screens::detail::Tab;
 use crate::ui::screens::{GITHUB, is_about_connection, misses};
 use crate::ui::screens::{Page, View};
 use crate::ui::text::{clean, fit, width, wrap};
-use crate::ui::{Cmd, ScreenId, below};
+use crate::ui::{Cmd, ScreenId};
 
 const MIN_WIDTH: u16 = 80;
 const MIN_HEIGHT: u16 = 24;
@@ -227,22 +227,15 @@ impl App {
         self.draw_bottom(frame, bottom, words);
         if let Some(dialog) = self.dialog().filter(|_| self.prompt.is_none()) {
             let behind = self.dialogs.iter().skip(1);
+            behind.clone().for_each(Dialog::step_back);
             let waiting = behind.filter(|dialog| dialog.is_question()).count();
             // Only its own keys work, so nothing else can be clicked either.
             self.hits.add(window, Target::Nothing);
             self.hide_cursor(frame);
-            let body = match dialog {
-                Dialog::All(_) | Dialog::Why(_) => {
-                    let area = below::area(window, body, bottom);
-                    let area = match dialog {
-                        Dialog::Why(why) => below::lowest(area, why.height(area.width)),
-                        _ => area,
-                    };
-                    self.make_room(frame, body, area);
-                    area
-                }
-                _ => body,
-            };
+            let body = dialog.area(window, body, bottom).map_or(body, |area| {
+                self.make_room(frame, body, area);
+                area
+            });
             self.hits.forget_chosen();
             match (dialog, view.as_ref()) {
                 (Dialog::Form(form), Some(view)) => form.draw(frame, body, view),

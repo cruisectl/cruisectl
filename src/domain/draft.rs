@@ -237,6 +237,16 @@ impl LineRemark {
         self.path == path && self.side.number(row) == Some(self.line)
     }
 
+    /// The first row that it is about, if these are the changes for which it was written.
+    pub fn first_row<'a>(&self, changes: &'a Changes) -> Option<&'a Row> {
+        let first = self.from.unwrap_or(self.line);
+        let ChangeBody::Rows(hunks) = &self.file_in(changes)?.body else {
+            return None;
+        };
+        let mut rows = hunks.iter().flat_map(|hunk| &hunk.lines);
+        rows.find(|row| self.side.number(row) == Some(first))
+    }
+
     /// The same lines in these changes, as if the note were written there now. `None` if it
     /// isn't sure which they are.
     pub fn now_in(&self, changes: &Changes) -> Option<Self> {

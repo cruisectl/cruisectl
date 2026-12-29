@@ -133,7 +133,7 @@ pub enum AiError {
         advice: &'static str,
     },
     #[error(
-        "{} needs the name of a model in your settings, such as ollama/qwen3:8b. Otherwise your \
+        "{} needs the name of a model in your settings, such as ollama/qwen3.5:9b. Otherwise your \
          text could go to a service you didn't choose.",
         .0.name()
     )]

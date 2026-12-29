@@ -23,11 +23,13 @@ fn large() -> Ui {
         old: None,
         new: Some(number),
         text: format!("let x{number} = {number};"),
+        named: None,
     };
     let change = files(move |files| {
         files[0].added = 401;
         files[0].removed = 0;
         files[0].body = ChangeBody::Rows(vec![Hunk {
+            named: None,
             header: "@@ -0,0 +1,401 @@".into(),
             lines: (1..=401).map(line).collect(),
         }]);
@@ -96,6 +98,7 @@ fn a_folded_file_says_that_it_has_notes_of_the_user() {
             old: Some(39),
             new: Some(39),
             text: "nothing".into(),
+            named: None,
         };
         let note = LineRemark::about("web/yarn.lock", &[&row], "Why?").expect("a note");
         s.reviews = vec![ReviewDraft {

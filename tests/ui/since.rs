@@ -41,6 +41,7 @@ fn row(kind: RowKind, old: Option<u32>, new: Option<u32>, text: &str) -> Row {
         old,
         new,
         text: text.into(),
+        named: None,
     }
 }
 
@@ -66,11 +67,13 @@ pub fn added() -> Since {
     let file = |path: &str| FileChange {
         path: path.into(),
         has_odd_path: false,
+        has_odd_old_path: false,
         old_path: None,
         kind: ChangeKind::Modified,
         added: 1,
         removed: 1,
         body: ChangeBody::Rows(vec![Hunk {
+            named: None,
             header: "@@ -44,2 +45,2 @@".into(),
             lines: lines.clone(),
         }]),
@@ -644,7 +647,11 @@ fn a_note_over_two_parts_of_the_whole_pull_request_is_refused() {
         let end = lines.iter().position(|row| row.new == Some(46));
         let lines = lines.split_off(end.expect("the line"));
         let header = "@@ -40 +46,2 @@".into();
-        hunks.push(Hunk { header, lines });
+        hunks.push(Hunk {
+            named: None,
+            header,
+            lines,
+        });
     };
     let mut ui = detail(known(), story(142));
     ui.size = (100, 90);
