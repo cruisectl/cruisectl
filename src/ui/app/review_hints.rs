@@ -59,7 +59,7 @@ impl Advice {
 
 /// Why there is nothing that an AI could look at.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum NoAdvice {
+pub(super) enum NoAdvice {
     NoPr,
     OtherTab,
     Closed,
@@ -67,7 +67,7 @@ enum NoAdvice {
 }
 
 impl NoAdvice {
-    fn message(self) -> &'static str {
+    pub(super) fn message(self) -> &'static str {
         match self {
             Self::NoPr | Self::OtherTab => "Open the Changes tab of a pull request first.",
             Self::Closed => "This pull request isn't open any more.",
@@ -75,7 +75,7 @@ impl NoAdvice {
         }
     }
 
-    fn short(self) -> &'static str {
+    pub(super) fn short(self) -> &'static str {
         match self {
             Self::NoPr => "open a pull request first",
             Self::OtherTab => "only in the Changes tab",
@@ -138,7 +138,7 @@ impl App {
 
     /// The pull request whose changes are in front, and their commit. What the AI says has to
     /// be about what the user sees.
-    fn pr_for_advice(&self) -> Result<(PrId, Sha), NoAdvice> {
+    pub(super) fn pr_for_advice(&self) -> Result<(PrId, Sha), NoAdvice> {
         let (detail, pr) = self.pr_in_changes()?;
         if !pr.is_open() {
             return Err(NoAdvice::Closed);
@@ -159,7 +159,7 @@ impl App {
     }
 
     /// For the pull request in front.
-    fn advice_under_way(&self, advice: Advice) -> Option<Uuid> {
+    pub(super) fn advice_under_way(&self, advice: Advice) -> Option<Uuid> {
         let (_, of) = self.pr_in_changes().ok()?;
         self.request_under_way(|wanted| match (advice, wanted) {
             (Advice::Hints, AiRequest::Hints { id, pr, .. })

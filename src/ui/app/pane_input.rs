@@ -119,6 +119,7 @@ impl App {
             | Answer::OtherLogin(_)
             | Answer::DropText
             | Answer::DropWords
+            | Answer::SplitAnew
             | Answer::Tell(_)
             | Answer::Aside(_)
             | Answer::Seen(_) => Vec::new(),

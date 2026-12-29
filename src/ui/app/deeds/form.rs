@@ -40,6 +40,8 @@ pub struct OpenForm {
     pub draft_ask: Option<u64>,
     /// What it wants after the answer to that.
     pub next: Option<FormStep>,
+    /// The number of the change of a split that has no answer yet.
+    pub split_ask: Option<u64>,
     /// Set once GitHub has taken its deed.
     pub taken: Option<Taken>,
     /// That deed.
@@ -62,6 +64,7 @@ impl OpenForm {
             text: Uuid::new_v4().into(),
             named: None,
             draft_ask: None,
+            split_ask: None,
             next: None,
             taken: None,
             sent: None,
@@ -139,7 +142,7 @@ impl OpenForm {
 
     /// Only while nothing is on its way, because that would no longer fit.
     pub fn step(&mut self, step: impl FnOnce(&mut dyn Form) -> FormStep) -> FormStep {
-        if self.waits_for.is_some() {
+        if self.waits_for.is_some() || self.split_ask.is_some() {
             return FormStep::Stay;
         }
         step(self.form.as_mut())

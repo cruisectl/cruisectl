@@ -93,6 +93,8 @@ pub(super) enum Answer {
     Tell(Box<WorkRequest>),
     /// Do this with work that was put aside.
     Aside(Box<AsideWish>),
+    /// Ask an AI anew how to split the pull request in front.
+    SplitAnew,
     /// This is on GitHub. A no says that it isn't.
     Seen(Box<Doubt>),
 }

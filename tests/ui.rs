@@ -11,6 +11,7 @@ mod ui {
     mod below;
     mod browser;
     mod busy;
+    mod changed_split;
     mod changes;
     mod choosing;
     mod choosing_columns;

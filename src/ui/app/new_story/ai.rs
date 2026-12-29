@@ -682,6 +682,7 @@ fn with_consent(request: AiRequest, target: AiTarget) -> AiRequest {
         | AiRequest::StopChecks
         | AiRequest::PutAway(_)
         | AiRequest::PutReplyAway(_)
+        | AiRequest::ChangeSplit(_)
         | AiRequest::Reject { .. }
         | AiRequest::Restore { .. }
         | AiRequest::Stop { .. }

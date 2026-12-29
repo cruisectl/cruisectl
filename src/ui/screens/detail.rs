@@ -31,7 +31,7 @@ mod said;
 pub(super) mod search;
 pub(in crate::ui) mod shorten;
 mod since;
-mod split;
+pub(in crate::ui) mod split;
 mod story;
 mod subject;
 mod tab;

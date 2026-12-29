@@ -75,6 +75,7 @@ fn yes_in(request: &mut AiRequest) -> Option<&mut Option<AiTarget>> {
         AiRequest::CountChecks { .. }
         | AiRequest::CheckMany { .. }
         | AiRequest::StopChecks
+        | AiRequest::ChangeSplit(_)
         | AiRequest::PutAway(_)
         | AiRequest::PutReplyAway(_)
         | AiRequest::Reject { .. }

@@ -13,6 +13,7 @@ pub mod open;
 pub mod posting;
 pub mod review;
 pub mod settle;
+pub mod split;
 pub mod start;
 pub mod tell_session;
 pub mod text;
@@ -31,7 +32,7 @@ use super::screens::{View, failure, proof};
 use crate::domain::work::{WorkRequest, WorkView};
 use crate::domain::{
     Check, CheckState, Content, Deed, Errand, ItemRef, LineRemark, PrId, ReviewDraft, ReviewTrip,
-    Run, RunIndex, RunState, Sha, Snapshot, StoryKey, Subject, newest,
+    Run, RunIndex, RunState, Sha, Snapshot, SplitChange, StoryKey, Subject, newest,
 };
 use crate::protocol::DraftRequest;
 
@@ -66,6 +67,8 @@ pub enum FormStep {
     Give(Box<tell_session::Giving>),
     /// All that was written is among those notes now, so it closes without a question.
     Done,
+    /// Keep these parts of a pull request on this computer. The form closes once they are.
+    KeepSplit(Box<SplitChange>),
     /// GitHub has nothing to do, so only the story moves, like on the board.
     Move(Box<ReviewTrip>),
 }
@@ -159,6 +162,11 @@ pub trait Form: Debug {
     /// The app asks before that.
     fn has_unkept_text(&self) -> bool {
         false
+    }
+
+    /// The question before that.
+    fn asks_to_leave(&self) -> &'static str {
+        "Throw your answer away?"
     }
 
     /// The engine did not take what it has sent. It can be about something else by now.

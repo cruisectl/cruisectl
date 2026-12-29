@@ -164,7 +164,10 @@ pub use snapshot::{
     Actor, Ages, BoardKind, Column, Denied, Limits, LogEntry, Mute, ON_BOARD, Pause, Right,
     Snapshot, Sprint, Stage, list_name, no_connection,
 };
-pub use split::{PartLines, ProposedPart, ProposedSplit, SplitFile};
+pub use split::{
+    FEWEST_PARTS, NotKept, PartLines, ProposedPart, ProposedSplit, SplitChange, SplitFile,
+    TITLE_OF_PART, Toward,
+};
 pub use spot::{Spot, ranked};
 pub use sprints::{
     SprintAnswer, SprintContents, SprintFacts, SprintFinish, SprintItem, SprintReport,

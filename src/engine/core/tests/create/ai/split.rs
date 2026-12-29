@@ -11,8 +11,8 @@ use super::hints::{
 use super::*;
 use crate::cli::Service;
 use crate::domain::{
-    ChangeBody, Changes, Content, FileChange, HintGap, KnownSplit, PrId, PrState, ProposedSplit,
-    Sha, StoryKey, Subject,
+    ChangeBody, Changes, Content, FileChange, HintGap, KnownSplit, PrId, PrState, ProposedPart,
+    ProposedSplit, Sha, SplitChange, StoryKey, Subject,
 };
 use crate::engine::core::tests::github::{of_demo, tell};
 use crate::ports::PortError;
@@ -482,4 +482,83 @@ async fn with_issues_the_question_names_github() {
     let gets = "the description and the criteria of its story from GitHub, without the comments.";
     assert!(question.contains(gets), "{question}");
     assert!(!question.contains("Jira"), "{question}");
+}
+
+/// The two parts the other way round.
+fn turned(known: &KnownSplit) -> SplitChange {
+    let seen = known.said.parts.clone();
+    SplitChange {
+        pr: pr(),
+        head: known.head.clone(),
+        parts: seen.iter().rev().cloned().collect(),
+        seen,
+    }
+}
+
+fn change(change: SplitChange) -> AiRequest {
+    AiRequest::ChangeSplit(Box::new(change))
+}
+
+fn titles(parts: &[ProposedPart]) -> Vec<&str> {
+    parts.iter().map(|part| &part.title[..]).collect()
+}
+
+/// No AI is asked for that, and asking for the same again brings nothing back.
+#[tokio::test(start_paused = true)]
+async fn the_parts_of_the_user_stay_beside_those_of_the_ai() {
+    let a = splitter().await;
+    a.splits().await;
+    let before = a.proposed().await.expect("a split");
+
+    let kept = a.ask(change(turned(&before))).await;
+
+    assert_eq!(kept, done("Your parts are kept. Only you see them."));
+    assert_eq!(a.splits().await, done(KNOWN));
+    let a = a.restarted().await;
+    let now = a.proposed().await.expect("a split");
+    assert_eq!(titles(&now.said.parts), ["Use the token", "Keep the token"]);
+    assert_eq!(now.said.by_ai, Some(before.said.parts.clone()));
+    assert_eq!((now.at, now.head.clone()), (before.at, before.head.clone()));
+    assert_eq!(a.sent().len(), 1);
+
+    assert_eq!(a.ask(change(turned(&now))).await, kept);
+    assert_eq!(a.proposed().await, Some(before));
+}
+
+#[tokio::test(start_paused = true)]
+async fn parts_that_the_user_has_not_seen_are_not_replaced() {
+    let a = splitter().await;
+    a.splits().await;
+    let before = a.proposed().await.expect("a split");
+    let good = turned(&before);
+    let of_older = SplitChange {
+        head: Sha("0ld".into()),
+        ..good.clone()
+    };
+    let mut of_another = good.clone();
+    of_another.pr.number = 1;
+    let of_other_parts = SplitChange {
+        seen: good.parts.clone(),
+        ..good.clone()
+    };
+
+    for wish in [of_older, of_another, of_other_parts] {
+        let why = failed(a.ask(change(wish)).await);
+        assert_eq!(
+            why,
+            "These parts have changed meanwhile, so nothing was kept. Close this and look at \
+             them again."
+        );
+    }
+
+    let one = SplitChange {
+        parts: good.parts[..1].to_vec(),
+        ..good
+    };
+    let why = failed(a.ask(change(one)).await);
+    assert_eq!(
+        why,
+        "This pull request can't be split like that. Nothing was kept."
+    );
+    assert_eq!(a.proposed().await, Some(before));
 }
