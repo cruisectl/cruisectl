@@ -46,9 +46,9 @@ impl AgentSheet {
         self.question()?.agents.get(place)
     }
 
-    /// Which question stands there: the place of the repo and the one of the agent.
-    pub fn asks_about(&self) -> Option<(usize, usize)> {
-        self.is_asking().then_some((self.repo, self.to_allow))
+    /// Which question stands there, by the place of the agent. In another repo, none is chosen.
+    pub fn asks_about(&self) -> Option<usize> {
+        self.is_asking().then_some(self.to_allow)
     }
 
     /// Why a yes to this agent would help nothing. The engine doesn't ask Ollama for that.

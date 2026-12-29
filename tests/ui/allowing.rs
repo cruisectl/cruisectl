@@ -282,8 +282,11 @@ fn a_yes_only_counts_for_a_question_that_was_on_the_screen() {
         let later = now() + Duration::from_secs(10);
         assert_eq!(ui.app.on_key(ctrl_s(), later), [], "{at}: not seen");
         ui.buffer_at(later);
-        let soon = later + Duration::from_millis(300);
-        assert_eq!(ui.app.on_key(ctrl_s(), soon), [], "{at}: not read");
+        // Each one that comes too early puts it off.
+        for soon in [300, 600] {
+            let soon = later + Duration::from_millis(soon);
+            assert_eq!(ui.app.on_key(ctrl_s(), soon), [], "{at}: not read");
+        }
         allows(&ui.app.on_key(ctrl_s(), later + Duration::from_secs(1)));
     }
 }
