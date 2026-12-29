@@ -1,5 +1,8 @@
 //! An agent makes a fix, with real Git and a made-up agent.
 
+use std::cell::Cell;
+use std::rc::Rc;
+
 use async_trait::async_trait;
 use serde_json::{Value, json};
 
@@ -12,12 +15,14 @@ use crate::domain::work::{LimitKind, Spent, StepEnd};
 use crate::engine::fixes::{
     Comment, Fix, FixFolders, FixMaker, FixMeans, FixRules, How, Made, NoFix, ToMake,
 };
+use crate::git::stops::watch;
 use crate::git::tests::world::git_in;
 use crate::replies::NoQuestion;
 use crate::replies::tests::{ANNA, ME, asked, person, talk};
 
 const OK: &str = "{\"cannot\": null}";
 const CHANGE: &str = "Round up.";
+const LOGIN: &str = "made-up-value-0123456789";
 
 type Act = Box<dyn Fn(&AgentPlace) + Send + Sync>;
 
@@ -108,6 +113,7 @@ struct Stage {
     agent: Arc<Fake>,
     maker: FixMaker,
     comment: Comment,
+    message: &'static str,
     known_secrets: Vec<String>,
 }
 
@@ -139,6 +145,7 @@ impl Stage {
             agent,
             maker,
             comment: comment(),
+            message: "Round up",
             known_secrets: Vec::new(),
         }
     }
@@ -148,7 +155,7 @@ impl Stage {
             place: &fix(1),
             head: &self.head,
             comment: Arc::new(self.comment.clone()),
-            message: "Round up",
+            message: self.message,
             known_secrets: &self.known_secrets,
         };
         self.maker.make(&wanted, stop, &|_, _| {}).await
@@ -536,7 +543,6 @@ async fn the_user_hears_of_files_that_no_commit_takes() {
 /// The folder is gone by then, and there is no work that could be dropped.
 #[tokio::test]
 async fn no_reason_sends_the_user_to_the_folder_of_the_fix() {
-    const LOGIN: &str = "made-up-value-0123456789";
     let marks = "<<<<<<< HEAD\na\n=======\nb\n>>>>>>> main\n";
     let large = "x".repeat(6 * 1024 * 1024);
     for (text, expected) in [
@@ -563,6 +569,48 @@ async fn no_reason_sends_the_user_to_the_folder_of_the_fix() {
         assert!(!why.contains(LOGIN), "{why}");
         stage.assert_nothing_is_left();
     }
+}
+
+#[tokio::test]
+async fn a_login_in_the_message_of_the_commit_makes_no_fix() {
+    let mut stage = Stage::new(says(OK), rounds_up).await;
+    with_login(&stage.site, &fix(1), LOGIN);
+    stage.message = "Round up made-up-value-0123456789";
+    let why = why(stage.make().await);
+    let expected = "Your login for agents is in the message of the commit, so there is no fix";
+    assert!(why.contains(expected), "{why}");
+    stage.assert_nothing_is_left();
+}
+
+/// The agent can have left a program that still writes.
+#[tokio::test]
+async fn a_login_that_comes_late_never_gets_into_a_fix() {
+    let (site, head) = site_with("").await;
+    let steps = Rc::new(Cell::new(0));
+    let mut at = 0;
+    while at <= steps.get() {
+        let fix = fix(at + 1);
+        site.folders.begin_fix(&fix, &head).await.expect("begin");
+        with_login(&site, &fix, LOGIN);
+        let folder = folder(&site.folders, &fix).await;
+        fs::write(folder.join("round.rs"), "round_up();\n").expect("write");
+        steps.set(0);
+        let (step, late) = (steps.clone(), folder.join("late.rs"));
+        let each = move || {
+            if step.get() == at {
+                fs::write(&late, LOGIN).expect("write");
+            }
+            step.set(step.get() + 1);
+        };
+        let take = site.folders.take_fix(&fix, &head, "Round up");
+        if let Ok(taken) = watch(each, take).await {
+            let commit = taken.commit.expect("a commit").0;
+            let words = ["show", "--format=", "--name-only", &commit];
+            assert_eq!(site.world.git_in(folder, &words), "round.rs", "step {at}");
+        }
+        at += 1;
+    }
+    assert!(at > 1);
 }
 
 #[tokio::test]
