@@ -242,7 +242,7 @@ fn noh_ends_a_filter() {
 #[test]
 fn no_usual_word_of_vim_is_unknown() {
     let words = "w wq x q qa q! qa! wa xa e edit h help vs vsp vsplit sp split new close clo bd \
-                 bdelete only on ls buffers b bn bp bnext bprevious tabnew tabe tabn tabp \
+                 bdelete only on ls buffers b bn bp bnext bprevious tabnew tabedit tabn tabp \
                  tabnext tabprevious noh nohlsearch set colorscheme map u undo red redo term \
                  terminal s/a/b %s/a/b/g !ls 12 $ r";
     for word in words.split_whitespace() {

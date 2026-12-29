@@ -31,9 +31,11 @@ pub(super) fn command(input: &str) -> Option<Cmd> {
         "u" | "undo" => Cmd::Undo,
         "term" | "terminal" => Cmd::Shell,
         "vsp" => Cmd::Pane(PaneCmd::Split(super::Flow::Row)),
-        "tabnew" | "tabe" | "tabedit" => Cmd::Pane(PaneCmd::NewTab),
+        "tabnew" => Cmd::Pane(PaneCmd::NewTab),
         "tabn" | "tabnext" => Cmd::Pane(PaneCmd::NextTab),
         "tabp" | "tabprevious" => Cmd::Pane(PaneCmd::PreviousTab),
+        // Vim takes the start of it too.
+        start if start.len() > 3 && "tabedit".starts_with(start) => Cmd::Pane(PaneCmd::NewTab),
         _ => return None,
     };
     Some(cmd)
@@ -125,6 +127,15 @@ mod tests {
         for typed in [":sy", ":sprint", ":shell", ":stop"] {
             assert_eq!(read(typed), None, "{typed}");
         }
+    }
+
+    #[test]
+    fn the_start_of_a_long_word_is_enough_for_a_new_tab() {
+        let tab = Some(Cmd::Pane(PaneCmd::NewTab));
+        for length in 4..="tabedit".len() {
+            assert_eq!(command(&"tabedit"[..length]), tab, "{length}");
+        }
+        assert_eq!(command("tab"), None);
     }
 
     /// `:edit PAY-1` must not change the story that happens to be chosen.
