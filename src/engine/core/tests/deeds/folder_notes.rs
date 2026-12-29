@@ -440,6 +440,33 @@ async fn notes_go_back_if_their_pull_request_is_gone() {
     assert_eq!(everywhere(&w), [at(0, "One")]);
 }
 
+/// After a logout, no repo is known any more. That says nothing about the pull requests.
+#[tokio::test(start_paused = true)]
+async fn notes_stay_if_nobody_has_read_the_pull_requests_of_the_repo() {
+    let w = World::new().await;
+    write(&w, 5, "One").await;
+    let id = open_pr(&w, PrState::Open).await;
+    w.t.engine.sync().await;
+
+    let on_folder = folder(&w);
+    let mut state = w.t.engine.lock();
+    state.github.data.prs.retain(|pr| pr.id != id);
+    let read = state.github.data.repos.clone();
+    let mut unread = read.clone();
+    for repo in &mut unread {
+        repo.knows_prs = false;
+    }
+    for (repos, of) in [
+        (unread, NotesOf::Pr(id.clone())),
+        (Vec::new(), NotesOf::Pr(id)),
+        (read, on_folder),
+    ] {
+        state.github.data.repos = repos;
+        state.move_folder_notes();
+        assert_eq!(state.reviews.all()[0].of, of);
+    }
+}
+
 /// A note went from the folder to a pull request, and stands on its newest commit there.
 async fn on_a_pull_request(change: impl Fn(&mut ReviewDraft)) -> (World, Deed, LineRemark) {
     let w = world().await;
