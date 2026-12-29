@@ -32,7 +32,7 @@ async fn site(script: &str, settings: &str) -> Option<(Site, Sha)> {
 async fn start(site: &Site, commit: &Sha, known: &[&str]) -> Result<Cut<AppPlace>, Failure> {
     let known: Vec<String> = known.iter().map(ToString::to_string).collect();
     let stop = CancellationToken::new();
-    let folders: &dyn Folders = &site.folders;
+    let folders: &dyn FolderHands = &site.folders;
     folders.app_place(&place(), commit, &known, stop).await
 }
 
@@ -158,7 +158,7 @@ async fn a_stop_ends_the_start_of_an_app() {
     let stop = CancellationToken::new();
     let known = [ENV.to_owned()];
     let place = place();
-    let folders: &dyn Folders = &site.folders;
+    let folders: &dyn FolderHands = &site.folders;
     let starting = folders.app_place(&place, &commit, &known, stop.clone());
     let stopping = async {
         sleep(Duration::from_millis(500)).await;

@@ -461,3 +461,17 @@ async fn no_app_starts_for_a_program_that_the_settings_forbid() {
     stage.until_held(id).await;
     assert_eq!(stage.world.truth().app_starts, 0);
 }
+
+/// The setup and the app come first, and none of their time is the agent's.
+#[tokio::test(start_paused = true)]
+async fn an_agent_that_tries_the_app_is_seen() {
+    let (stage, id) = office(with_app(AppPlan::Starts), [finds_nothing(), all_works()]).await;
+    let is_tried = |_: &WorkState| !trials(&stage).is_empty();
+    stage.until_soon(id, is_tried).await;
+    let running = stage.works.running().borrow().clone();
+    let [(_, now)] = &running[..] else {
+        panic!("{running:?}");
+    };
+    assert_eq!(now.step, Step::Try);
+    assert_eq!(now.limit, Some(15 * 60));
+}

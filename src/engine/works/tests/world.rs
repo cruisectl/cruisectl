@@ -1,6 +1,8 @@
 //! Git, GitHub, agents and tests, made up. The world keeps the truth and goes on
 //! when an engine dies, and it panics at once about what must never happen.
 
+use tempfile::TempDir;
+
 use super::*;
 use crate::ai::Program;
 use crate::domain::Remark;

@@ -24,7 +24,7 @@ use super::carry_out::{Task, failed, other_agent, run_notes, stopped, unknown};
 use super::drive::Outcome;
 use super::findings::trial_note;
 use super::outside::{self, Assignment, Cut, Failure, NoJob, Reading, TestRun};
-use super::review::{earlier, in_background, numbered};
+use super::review::{earlier, numbered};
 use super::test_run::why_not_set_up;
 use super::words::{Briefing, Words, also_called, limits_of, no_answer};
 use crate::agent::live::story_data;
@@ -37,6 +37,7 @@ use crate::domain::trial::{AskedTrial, TrialAnswer, TrialFinding, read_trial, sh
 use crate::domain::work::{
     Conversation, Event, LimitKind, Step, StepEnd, StepRecord, WorkPlace, Yield,
 };
+use crate::engine::create::on_disk;
 use crate::secrets::Hidden;
 use crate::store::{Note, NoteKind, SavedWork};
 
@@ -352,15 +353,17 @@ async fn in_app(
     let run = async {
         let script = app_script(&settings);
         let (temp, tools) = (place.temp.clone(), place.tools.clone());
-        let browser = in_background(move || {
+        let browser = on_disk(move || {
             fs::write(temp.join(SCRIPT), script)?;
             fs::create_dir_all(temp.join(FILES))?;
             Ok::<_, io::Error>(browser_in(&tools))
         });
-        let browser = browser.await?.map_err(|error| Failure {
-            why: format!("The place for the app can't be used: {error}"),
+        let unusable = |why: String| Failure {
+            why: format!("The place for the app can't be used: {why}"),
             again: true,
-        })?;
+        };
+        let browser = browser.await.map_err(unusable)?;
+        let browser = browser.map_err(|error| unusable(error.to_string()))?;
         given.seen.has_browser = browser.is_some();
         let port = place
             .variables
@@ -400,10 +403,11 @@ impl Task {
             job.limits.quiet = job.limits.quiet.min(left);
         }
         let program = job.choice.program;
-        let run = outside
-            .runner
-            .run(&self.saved.work.id, place, job, self.stop.clone());
-        let mut ended = run.await;
+        let id = self.saved.work.id;
+        self.hub.agent_begins(id, job.limits.time.as_secs());
+        let tell = |now, news| self.hub.agent_told(id, now, news);
+        let stop = self.stop.clone();
+        let mut ended = outside.runner.run(&id, place, job, stop, &tell).await;
         // The user has handed the story to another program, maybe, and it isn't that one.
         if let StepEnd::Failed { why, .. } = &mut ended.end {
             *why = format!("{}: {why}", program.name());
