@@ -86,6 +86,7 @@ mod standing;
 mod state;
 mod step;
 mod strangers;
+mod telling;
 #[cfg(test)]
 mod tests;
 mod text;
@@ -152,6 +153,7 @@ pub use step::{
 };
 
 pub use strangers::Strangers;
+pub use telling::{Telling, other_home};
 pub use tidying::{TakeLess, Tidying};
 pub use title::refusing_title;
 pub use view::{HandOver, RunNotes, UserWish, WorkRequest, WorkView};

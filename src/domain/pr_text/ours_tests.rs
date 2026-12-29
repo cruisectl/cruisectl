@@ -13,6 +13,7 @@ fn with<'a>(change: impl FnOnce(&mut PartFacts<'a>)) -> String {
     let mut facts = PartFacts {
         key: Some("PAY-12"),
         address: Some(PAGE),
+        is_issue: false,
         agent: "Claude Code",
         model: Some("opus"),
         user: "alex",
@@ -44,6 +45,20 @@ Written by `Claude Code` with `opus`, started by `alex` in cruisectl.
     assert_eq!(with(|_| {}), expected);
     let short = with(|facts| facts.summary = "");
     assert!(short.ends_with(" in cruisectl.\n"), "{short:?}");
+}
+
+#[test]
+fn an_issue_is_closed_once_the_change_is_merged() {
+    let part = with(|facts| {
+        facts.key = Some("#12");
+        facts.is_issue = true;
+        facts.summary = "Fixes #13";
+    });
+    assert!(
+        part.starts_with("---\n\nCloses #12\n\nWritten by "),
+        "{part}"
+    );
+    assert!(part.ends_with("Fixes # 13\n"), "{part}");
 }
 
 /// Its address has the key in it too.
@@ -88,6 +103,7 @@ fn only_a_harmless_address_becomes_a_link() {
     let facts = PartFacts {
         key: Some("PAY-1](x) @anna"),
         address: Some(PAGE),
+        is_issue: false,
         agent: "",
         model: None,
         user: "@lena",

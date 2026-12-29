@@ -459,19 +459,44 @@ impl Words {
         });
         other_titles.retain(|title| *title != story.title);
         let mut texts = before.map_or_else(Vec::new, |before| before.texts.clone());
+        let mut beside = before.map_or_else(Vec::new, |before| before.beside.clone());
         let words = saved.beside.words.iter().map(OwnWords::as_str);
         let words = words.chain(wanted.iter().map(String::as_str));
-        add_new(&mut texts, story_texts(story).iter().map(String::as_str));
-        add_new(&mut texts, words.flat_map(telling_sentences));
+        let words: Vec<&str> = words.flat_map(telling_sentences).collect();
+        let of_story = story_texts(story);
+        if let Some((home, _)) = story.key.issue() {
+            let own = story_texts(&only_of(home, story));
+            let others = of_story
+                .iter()
+                .map(String::as_str)
+                .chain(words.iter().copied());
+            let others = others.filter(|text| !own.iter().any(|own| own == text));
+            add_new(&mut beside, others);
+        }
+        add_new(&mut texts, of_story.iter().map(String::as_str));
+        add_new(&mut texts, words.into_iter());
         let told = ToldStory {
             title: story.title.clone(),
             print,
             changed,
             other_titles,
             texts,
+            beside,
         };
         (told, has_changed)
     }
+}
+
+/// The issue with nothing beside it but other ones of its own repo.
+fn only_of(home: &str, story: &StoryDetails) -> StoryDetails {
+    let mut story = story.clone();
+    let is_here = |other: &StoryRef| {
+        let of = other.key.issue();
+        of.is_some_and(|(repo, _)| repo.eq_ignore_ascii_case(home))
+    };
+    story.subtasks.retain(is_here);
+    story.links.retain(is_here);
+    story
 }
 
 fn add_new<'a>(texts: &mut Vec<String>, new: impl Iterator<Item = &'a str>) {
@@ -642,7 +667,7 @@ impl Words {
         }
         let how = How {
             undo: &wanted.undo,
-            hides_key: means.hides_key,
+            hides_key: means.hides_key || self.hides_home(saved).await,
         };
         let (mut task, shape) = order_of(saved, step, checks, fix.as_ref(), how);
         // That task says it already.

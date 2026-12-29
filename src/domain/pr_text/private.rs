@@ -121,6 +121,9 @@ fn is_path(text: &str) -> bool {
 /// What a public repository must not get to know.
 #[derive(Clone, Copy, Debug)]
 pub struct StoryNames<'a> {
+    /// Whether everybody can read the story itself, such as an issue of a public repository.
+    /// Then only what stands beside it is here.
+    pub is_open: bool,
     /// All that the story had since the agent knows it.
     pub titles: &'a [String],
     /// The other texts that an agent has read of it: its criteria, the lines of its
@@ -174,6 +177,11 @@ const LONG: usize = 12;
 const SIGNS: [char; 5] = ['\\', '~', '*', '_', '`'];
 
 impl Private<'_> {
+    /// Whether the title of the story may be told.
+    pub(super) fn tells_title(&self) -> bool {
+        self.story.is_none_or(|story| story.is_open)
+    }
+
     /// Only without the names of folders. Unlike the rest, a path can lose its start before
     /// Markdown is read.
     pub(super) fn without_folders(&self, text: &str) -> String {

@@ -31,7 +31,7 @@ use crate::domain::pr_text::{
 use crate::domain::proof::{CriterionId, Proof, Proposal};
 use crate::domain::review::ReviewAnswer;
 use crate::domain::weakened::SeenChange;
-use crate::domain::work::{StepRecord, Why};
+use crate::domain::work::{StepRecord, Telling, Why, other_home};
 use crate::domain::{Effort, PartHash, Sha};
 use crate::ports::{AboutRepo, LoopDeed, PrTexts};
 use crate::secrets::Hidden;
@@ -93,6 +93,7 @@ struct Facts<'a> {
     /// `None` if GitHub didn't tell.
     about: Option<AboutRepo>,
     means: PrMeans,
+    telling: Telling,
     places: Places,
     /// Those that the agents of this work had.
     logins: LoginValues,
@@ -106,7 +107,7 @@ struct KeptPrivate {
     titles: Vec<String>,
     texts: Vec<String>,
     site: Option<String>,
-    tells_story: bool,
+    telling: Telling,
     /// If nobody may read it.
     key: Option<String>,
     hidden: Hidden,
@@ -121,13 +122,14 @@ impl KeptPrivate {
 
     fn with<T>(&self, write: impl FnOnce(&Private<'_>) -> T) -> T {
         let story = StoryNames {
+            is_open: self.telling == Telling::Issue,
             titles: &self.titles,
             texts: &self.texts,
             site: self.site.as_deref(),
         };
         write(&Private {
             places: &self.places,
-            story: (!self.tells_story).then_some(story),
+            story: (self.telling != Telling::All).then_some(story),
             key: self.key.as_deref().map(|key| UntoldKey {
                 key,
                 site: self.site.as_deref(),
@@ -169,22 +171,85 @@ struct Review {
 }
 
 impl Words {
+    /// `can_wait` if a later try may know more about the repo of the issue. Otherwise the texts
+    /// tell nothing that isn't surely public.
     async fn facts_for<'a>(
         &'a self,
         saved: &'a SavedWork,
         about: Option<AboutRepo>,
+        can_wait: bool,
     ) -> Result<Facts<'a>, Failure> {
         let proof = self.book.notes(NoteKind::Proof, saved.work.id).await;
+        let means = self.sources.pr(saved).await?;
+        let telling = if can_wait {
+            self.telling(saved, &means, about.as_ref()).await?
+        } else {
+            self.telling_soon(saved, &means, about.as_ref()).await
+        };
         Ok(Facts {
             words: self,
             saved,
             about,
-            means: self.sources.pr(saved).await?,
+            means,
+            telling,
             places: self.folders.places(&saved.work.place()).await?,
             logins: self.folders.logins_of(&saved.work.place()).await?,
             proof: proof.map_err(|error| unread(&error))?,
             review: None,
         })
+    }
+
+    async fn telling(
+        &self,
+        saved: &SavedWork,
+        means: &PrMeans,
+        about: Option<&AboutRepo>,
+    ) -> Result<Telling, Failure> {
+        let (story, repo) = (&saved.work.story, &saved.work.repo);
+        let is_private = about.and_then(|about| about.is_public) == Some(false);
+        let may_tell = is_private || means.public_story;
+        let is_home_public = match other_home(story, repo).filter(|_| !may_tell) {
+            Some(home) => match self.github.about_repo(home).await {
+                Ok(about) => about.is_public == Some(true),
+                Err(error) => match github_failed(&error) {
+                    failure if failure.again => return Err(failure),
+                    _ => false,
+                },
+            },
+            None => false,
+        };
+        Ok(Telling::of(story, repo, may_tell, is_home_public))
+    }
+
+    /// Nothing waits long for this. If GitHub is silent, the work tells less.
+    async fn telling_soon(
+        &self,
+        saved: &SavedWork,
+        means: &PrMeans,
+        about: Option<&AboutRepo>,
+    ) -> Telling {
+        let telling = timeout(LOOK, self.telling(saved, means, about)).await;
+        telling.ok().and_then(Result::ok).unwrap_or_else(|| {
+            Telling::of(
+                &saved.work.story,
+                &saved.work.repo,
+                means.public_story,
+                false,
+            )
+        })
+    }
+
+    /// Whether the key of the story must not get into the repo because of where its issue is.
+    pub(super) async fn hides_home(&self, saved: &SavedWork) -> bool {
+        if other_home(&saved.work.story, &saved.work.repo).is_none() {
+            return false;
+        }
+        let Ok(means) = self.sources.pr(saved).await else {
+            return true;
+        };
+        let about = self.about_soon(saved).await;
+        let telling = self.telling_soon(saved, &means, about.as_ref()).await;
+        !telling.has_key()
     }
 
     /// `None` if nobody has reviewed the commit, or if the review can't be read whole.
@@ -286,7 +351,7 @@ impl Words {
 
     pub(super) async fn commit_message(&self, saved: &SavedWork) -> Result<String, Failure> {
         let about = self.about_soon(saved).await;
-        let facts = self.facts_for(saved, about).await?;
+        let facts = self.facts_for(saved, about, false).await?;
         facts.last_look(facts.name(&self.sources.kind(saved).await?))
     }
 
@@ -299,7 +364,7 @@ impl Words {
         let about = self.about(saved).await?;
         let kind = self.kind_soon(saved).await?;
         let base = about.base.clone();
-        let facts = self.facts_for(saved, Some(about)).await?;
+        let facts = self.facts_for(saved, Some(about), true).await?;
         let template = self
             .template(saved, &facts.means, facts.about.as_ref())
             .await?;
@@ -329,7 +394,7 @@ impl Words {
         let pr = saved.work.pr.clone();
         let pr = pr.ok_or_else(|| last(NO_PR))?;
         let about = self.about(saved).await?;
-        let mut facts = self.facts_for(saved, Some(about)).await?;
+        let mut facts = self.facts_for(saved, Some(about), true).await?;
         if let Some(head) = &record.before.head {
             facts.review = self.review_for(&facts, head).await?;
         }
@@ -407,7 +472,7 @@ impl Words {
     pub(super) async fn changes_outside(&self, saved: &SavedWork, saying: &Saying) -> Option<bool> {
         let now = self.github.pr_texts(saved.work.pr.as_ref()?).await.ok()?;
         let about = self.about_soon(saved).await?;
-        let facts = self.facts_for(saved, Some(about)).await.ok()?;
+        let facts = self.facts_for(saved, Some(about), false).await.ok()?;
         let template = self.template(saved, &facts.means, facts.about.as_ref());
         let template = template.await.ok()?;
         let Some(text) = facts.outside(&template, saying) else {
@@ -426,20 +491,20 @@ impl Words {
     pub(super) async fn retitled(&self, saved: &SavedWork) -> Result<Option<Retitled>, NoTitle> {
         let about = self.about(saved).await;
         let about = about.map_err(without(Why::Unreachable))?;
-        let facts = self.facts_for(saved, Some(about)).await;
+        let facts = self.facts_for(saved, Some(about), true).await;
         let facts = facts.map_err(without(Why::OwnData))?;
         // Whoever sets a pattern wants exactly that.
         let was = Kept::of(&facts.proof).title();
         let Some(was) = was.filter(|_| facts.means.pattern.is_none()) else {
             return Ok(None);
         };
-        let key = facts.key().filter(|_| facts.tells_story());
+        let key = facts.named().filter(|_| facts.telling.has_title());
         let kind = self.kind_soon(saved).await;
         let kind = kind.map_err(without(Why::Jira))?;
-        let title = if facts.means.hides_key {
+        let title = if facts.key().is_none() {
             stricter_without_keys(&was, &saved.work.story.0, &kind)
         } else {
-            stricter(&was, key, &kind)
+            stricter(&was, key.as_deref(), &kind)
         };
         // The repo can have been a private one when the first title was written.
         let is_fine = |title: &String| {
@@ -466,11 +531,11 @@ impl Words {
     ) -> Vec<Option<String>> {
         let none = vec![None; reasons.len()];
         let about = self.about_soon(saved).await;
-        let Ok(facts) = self.facts_for(saved, about).await else {
+        let Ok(facts) = self.facts_for(saved, about, false).await else {
             return none;
         };
         // Then nobody can tell what is from the story.
-        if !facts.tells_story() && saved.beside.told.is_none() {
+        if facts.telling != Telling::All && saved.beside.told.is_none() {
             return none;
         }
         let (private, reasons) = (facts.private(), reasons.to_vec());
@@ -522,14 +587,16 @@ fn of_owner(about: &AboutRepo) -> RepoTemplate {
 }
 
 impl Facts<'_> {
-    fn tells_story(&self) -> bool {
-        let is_public = self.about.as_ref().and_then(|about| about.is_public);
-        is_public == Some(false) || self.means.public_story
-    }
-
     /// `None` if nobody may read it.
     fn key(&self) -> Option<&str> {
-        (!self.means.hides_key).then_some(&*self.saved.work.story.0)
+        let is_hidden = self.means.hides_key || !self.telling.has_key();
+        (!is_hidden).then_some(&*self.saved.work.story.0)
+    }
+
+    /// The key as people write it in this repo.
+    fn named(&self) -> Option<String> {
+        let work = &self.saved.work;
+        self.key().map(|_| work.story.named_in(&work.repo))
     }
 
     fn site(&self) -> Option<&str> {
@@ -557,19 +624,39 @@ impl Facts<'_> {
         Ok(text)
     }
 
+    /// What an address of the story has in it.
+    fn address(&self) -> Option<String> {
+        let site = self.site()?;
+        Some(match self.saved.work.story.issue() {
+            None => site.into(),
+            Some((home, _)) if !self.telling.has_key() => format!("{site}/{home}"),
+            Some((home, number)) => format!("{site}/{home}/issues/{number}"),
+        })
+    }
+
     /// What the texts must not tell.
     fn private(&self) -> KeptPrivate {
         let told = self.saved.beside.told.as_ref();
-        let titles = told.iter();
+        let is_open = self.telling == Telling::Issue;
+        let titles = told.iter().filter(|_| !is_open);
         let titles = titles.flat_map(|told| told.other_titles.iter().chain([&told.title]));
         // The agent knows them with marks, and it can repeat them like that.
         let titles = titles.flat_map(|title| [title.clone(), code_without_secrets(title)]);
+        let mut texts = match told {
+            Some(told) if is_open => told.beside.clone(),
+            Some(told) => told.texts.clone(),
+            None => Vec::new(),
+        };
+        if !self.telling.has_key() {
+            let home = self.saved.work.story.issue();
+            texts.extend(home.map(|(home, _)| home.to_owned()));
+        }
         KeptPrivate {
             places: self.places.clone(),
             titles: titles.collect(),
-            texts: told.map_or_else(Vec::new, |told| told.texts.clone()),
-            site: self.site().map(str::to_owned),
-            tells_story: self.tells_story(),
+            texts,
+            site: self.address().filter(|_| !is_open || self.key().is_none()),
+            telling: self.telling,
             key: match self.key() {
                 Some(_) => None,
                 None => Some(self.saved.work.story.0.clone()),
@@ -601,8 +688,10 @@ impl Facts<'_> {
     fn name(&self, kind: &str) -> String {
         let said = Saying::of(&self.proof).title;
         let habit = self.about.as_ref().map(|about| about.titles.as_slice());
+        let named = self.named();
         let story = TitleStory {
-            key: &self.saved.work.story.0,
+            // Where nobody may read it, it is taken out of the words of others.
+            key: named.as_deref().unwrap_or(&self.saved.work.story.0),
             title: self.story_title(),
             kind,
         };
@@ -671,7 +760,7 @@ impl Facts<'_> {
         let summary = self.with_private(|private| {
             let review = self.review.as_ref();
             let told = |text: &str| private.taken_out(text);
-            let shown = if self.tells_story() {
+            let shown = if self.telling.has_title() {
                 Shown::Words
             } else {
                 Shown::Places
@@ -697,7 +786,7 @@ impl Facts<'_> {
                 review: state,
                 proven: proven.as_ref(),
                 // In public, it has no words of anybody.
-                reviewed: words.filter(|_| saying.is_some() || !self.tells_story()),
+                reviewed: words.filter(|_| saying.is_some() || !self.telling.has_title()),
                 lacks_copilot: work.copilot.is_missing(head),
                 is_clean: work.described.as_ref() == Some(head),
                 said: saying.and_then(|saying| saying.summary.as_deref()),
@@ -708,13 +797,16 @@ impl Facts<'_> {
         let seen = self.saved.beside.weakened.as_ref();
         let seen: Option<Vec<SeenChange>> =
             seen.map(|seen| seen.iter().map(|one| self.agreed(one)).collect());
-        let key = self.key();
-        let address = self.site().filter(|_| self.tells_story()).zip(key);
+        let key = self.named();
+        let is_issue = work.story.issue().is_some();
+        let has_address = self.telling.has_title() && !is_issue;
+        let address = self.site().filter(|_| has_address).zip(key.as_deref());
         let address = address.map(|(site, key)| format!("https://{site}/browse/{key}"));
         let user = self.about.as_ref().map(|about| about.me.name.as_str());
         let part = our_part(&PartFacts {
-            key,
+            key: key.as_deref(),
             address: address.as_deref(),
+            is_issue,
             agent: self.saved.beside.agent.as_deref().unwrap_or_default(),
             model: self.means.model.as_deref(),
             user: user.unwrap_or_default(),

@@ -194,6 +194,8 @@ pub struct Plan {
     pub template: Option<String>,
     /// Everybody can read the repo.
     pub is_public: bool,
+    /// Everybody can read these too, beside the one of the work.
+    pub public_repos: Vec<&'static str>,
     /// GitHub doesn't say anything about the repo.
     pub hides_repo: bool,
     /// How each look at the repo ends, while the rest arrives.

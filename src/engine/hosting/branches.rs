@@ -5,8 +5,9 @@ use std::hash::{BuildHasher, RandomState};
 use crate::clean::clean;
 use crate::config::DEFAULT_BRANCH;
 use crate::domain::pr_text::{names_key, title_without_keys};
-use crate::domain::{Story, StoryKey, StoryService};
-use crate::engine::linking::{LinkStories, story_of_branch};
+use crate::domain::work::other_home;
+use crate::domain::{Story, StoryKey};
+use crate::engine::linking::{LinkStories, service_of, story_of_branch};
 use crate::git::{NameError, branch_name, up_to_key};
 
 const TITLE: &str = "{title}";
@@ -49,8 +50,17 @@ impl UntoldInBranch<'_> {
         story: &StoryKey,
         new: &Result<String, String>,
     ) -> Option<String> {
-        let its = LinkStories::of(StoryService::Jira, [story.clone()]);
-        if self.key.is_some() && story_of_branch(kept, repo, &its).is_some() {
+        let its = LinkStories::of(service_of(story), [story.clone()]);
+        let has_key = self.key.is_some() && story_of_branch(kept, repo, &its).is_some();
+        if has_key && self.title && other_home(story, repo).is_some() {
+            return Some(format!(
+                "The last agent worked on the branch {}, which has the repo of the issue in its \
+                 name, and everybody may be able to see this repo. Go on in a terminal, or set \
+                 public_story = true in all folders of the repo.",
+                clean(kept)
+            ));
+        }
+        if has_key {
             return Some(format!(
                 "The last agent worked on the branch {}, which has the key of the story in its \
                  name. Go on in a terminal, or set story_key = true in all folders of the repo.",
@@ -177,6 +187,22 @@ pub(super) fn branch_of(
 mod tests {
     use super::*;
     use crate::domain::fixtures::story;
+
+    #[test]
+    fn an_agent_does_not_go_on_on_a_branch_with_the_name_of_a_private_repo() {
+        let codes = BranchCodes::default();
+        let untold = UntoldInBranch {
+            title: true,
+            key: Some(&codes),
+        };
+        let story = story("shop/web#12");
+        let new = branch_of("shop/pay", DEFAULT_BRANCH, &story, untold);
+        let why = |kept| untold.why_not(kept, "shop/pay", &story.key, &new);
+
+        let named = why("feat/shop.web_12-cards").expect("a reason");
+        assert!(named.contains("has the repo of the issue"), "{named}");
+        assert_eq!(why(new.as_deref().expect("a branch")), None);
+    }
 
     /// What a lost work has left on a branch belongs to nobody else.
     #[test]

@@ -21,6 +21,8 @@ pub struct PartFacts<'a> {
     pub key: Option<&'a str>,
     /// The page of the story.
     pub address: Option<&'a str>,
+    /// Whether the story is an issue on GitHub, which is done once this change is merged.
+    pub is_issue: bool,
     /// The program that wrote the change.
     pub agent: &'a str,
     /// `None` if the settings name none, or if nobody can tell which one it was.
@@ -51,11 +53,15 @@ pub enum TextBeside<'a> {
 /// Our part without its marks. The same facts always give the same text, or a look couldn't
 /// tell later whether it has arrived.
 pub fn our_part(facts: &PartFacts<'_>) -> String {
+    let issue = facts.key.filter(|_| facts.is_issue);
+    // Of all that stands here, only this may close an issue.
+    let start = match issue {
+        Some(issue) => format!("---\n\nCloses {issue}\n\n"),
+        None => "---\n\n".into(),
+    };
+    let key = facts.key.filter(|_| !facts.is_issue);
     let blocks = [
-        Some("---".into()),
-        facts
-            .key
-            .map(|key| format!("Story: {}", story(key, facts.address))),
+        key.map(|key| format!("Story: {}", story(key, facts.address))),
         Some(written_by(facts)),
         match facts.beside {
             TextBeside::First(template) => about_template(template),
@@ -71,7 +77,7 @@ pub fn our_part(facts: &PartFacts<'_>) -> String {
         .flatten()
         .filter(|block: &String| !block.is_empty());
     let text = blocks.collect::<Vec<_>>().join("\n\n");
-    quiet(&without_tokens(&text)) + "\n"
+    start + &quiet(&without_tokens(&text)) + "\n"
 }
 
 /// A link if nothing in it can end it early.

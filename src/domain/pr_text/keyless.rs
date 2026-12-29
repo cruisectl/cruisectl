@@ -1,5 +1,7 @@
 //! Titles without the key of their story, and without the signs that stood around it.
 
+use crate::domain::is_github_repo;
+
 const KEY: &str = "{key}";
 const TITLE: &str = "{title}";
 /// Stands for the key inside of a sentence.
@@ -219,8 +221,12 @@ fn find(text: &str, keys: Keys<'_>) -> Option<Found> {
     })
 }
 
-/// `PAY-` of `PAY-1`. The key of an issue on GitHub has none.
+/// `PAY-` of `PAY-1`, and `shop/web#` of an issue on GitHub.
 fn project(key: &str) -> Option<&str> {
+    if let Some((repo, number)) = key.split_once('#') {
+        let is_number = !number.is_empty() && number.bytes().all(|c| c.is_ascii_digit());
+        return (is_number && is_github_repo(repo)).then(|| &key[..=repo.len()]);
+    }
     let (name, number) = key.split_at(key.rfind('-')? + 1);
     let is_number = !number.is_empty() && number.bytes().all(|c| c.is_ascii_digit());
     let is_name = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '-';
@@ -243,4 +249,18 @@ fn is_hyphen(sign: char) -> bool {
         sign,
         '\u{2010}'..='\u{2015}' | '\u{2212}' | '\u{fe58}' | '\u{fe63}' | '\u{ff0d}'
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn all_issues_of_the_repo_go_from_a_text() {
+        let text = "For Shop/Web#12, after shop/web#7. Like shop/web-app#12 and #12.";
+        assert_eq!(
+            text_without_keys(text, "shop/web#12"),
+            "For the story, after another story. Like shop/web-app#12 and #12."
+        );
+    }
 }

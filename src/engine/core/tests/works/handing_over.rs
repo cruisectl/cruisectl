@@ -4,7 +4,7 @@ use serde_json::json;
 
 use super::*;
 use crate::domain::samples::account_on_github;
-use crate::domain::work::OwnWords;
+use crate::domain::work::{OwnWords, Telling};
 use crate::engine::works::Book;
 use crate::ports::AccountNow;
 
@@ -113,6 +113,7 @@ async fn a_work_remembers_that_its_code_stays_on_this_computer() {
 /// only this model on this computer there, and these agents for the issue.
 async fn hand_over_issue(of_issue: &str, asks_copilot: bool) -> (Office, ActionOutcome) {
     let office = Office::open(Plan::default()).await;
+    *office.t.fake.is_public.lock().expect("lock") = Some(false);
     let here = "ollama/qwen3:8b";
     let agents = format!("[\"opencode: {here}\"]");
     let of_code = of_repo("copilot_review = \"lite\"").replace("[\"claude\"]", &agents);
@@ -261,6 +262,50 @@ async fn a_public_branch_does_not_tell_the_title_of_the_story() {
         } else {
             assert_eq!(branch, "feat/PAY-155", "{settings}");
         }
+    }
+}
+
+/// The name of a private repo can be a secret too.
+#[tokio::test(start_paused = true)]
+async fn a_branch_tells_of_an_issue_only_what_everybody_can_read_anyway() {
+    let web = ["shop/web".to_string()];
+    for (settings, is_public, open, issue, telling) in [
+        (
+            "",
+            Some(true),
+            &[][..],
+            "shop/billing-api#12",
+            Telling::Issue,
+        ),
+        ("", None, &[], "shop/billing-api#12", Telling::Issue),
+        ("", Some(true), &web, "shop/web#12", Telling::Issue),
+        ("", None, &web, "shop/web#12", Telling::Issue),
+        ("", None, &[], "shop/web#12", Telling::Nothing),
+        ("", Some(false), &[], "shop/web#12", Telling::All),
+        (
+            "public_story = true",
+            None,
+            &[],
+            "shop/web#12",
+            Telling::All,
+        ),
+        ("", None, &[], STORY, Telling::Key),
+    ] {
+        let office = Office::open(Plan::default()).await;
+        *office.t.fake.is_public.lock().expect("lock") = is_public;
+        *office.t.fake.public_repos.lock().expect("lock") = open.to_vec();
+        let config = Config::parse(&of_repo(settings), Some(office.home.path())).expect("settings");
+
+        let found = office
+            .t
+            .engine
+            .telling_in(&config, &key(issue), &[REPO])
+            .await;
+
+        assert_eq!(
+            found[REPO], telling,
+            "{settings} {is_public:?} {open:?} {issue}"
+        );
     }
 }
 

@@ -159,6 +159,10 @@ pub struct ToldStory {
     /// into a public repo.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub texts: Vec<String>,
+    /// If the story is an issue, those that don't stand in the issue itself. They stay out of a
+    /// public repo even if everybody can read the issue.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub beside: Vec<String>,
 }
 
 /// Without the titles and the texts, which are confidential.

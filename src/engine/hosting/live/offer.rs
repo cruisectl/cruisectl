@@ -8,7 +8,7 @@ use crate::agent::{check_model, check_program};
 use crate::ai::Program;
 use crate::clean::clean;
 use crate::config::{Config, RepoConfig};
-use crate::domain::work::WorkView;
+use crate::domain::work::{Telling, WorkView};
 use crate::domain::{
     AgentKind, AgentOffer, AgentRepo, Alone, ByItself, JiraAccount, Preparing, Story, StoryDetails,
     StoryKey,
@@ -62,14 +62,15 @@ impl Engine {
             return Err(NO_REPOS.into());
         }
         let names: Vec<&str> = found.repos.iter().map(|(name, _)| *name).collect();
-        let hide = self.hide_stories(&config, &names).await;
+        let telling = self.telling_in(&config, key, &names).await;
         let mut repos = Vec::new();
         for (name, repo) in found.repos {
             let Some(repo) = repo else {
                 repos.extend(offer_of_missing(&config, name, key));
                 continue;
             };
-            let untold = host.untold(&config, name, hide.contains(name));
+            let telling = telling.get(name).copied().unwrap_or(Telling::Nothing);
+            let untold = host.untold(&config, name, telling);
             let branch = self.branch_for(Some(live), account, &story, repo, untold);
             let branch = branch.await;
             let commits_as = match &branch.name {

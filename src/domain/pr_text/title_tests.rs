@@ -28,6 +28,23 @@ fn habit(conventional: usize, subject: &str) -> Vec<String> {
         .collect()
 }
 
+/// The description has its number, and Git can take a line that begins with `#` for a comment.
+#[test]
+fn an_issue_has_its_number_in_a_title_only_if_the_setting_says_so() {
+    let issue = TitleStory {
+        key: "#12",
+        title: "Pay by card",
+        kind: "Bug",
+    };
+    assert_eq!(super::title(issue, None, NONE), "Pay by card");
+    assert_eq!(
+        super::title(issue, None, &habit(8, "x")),
+        "fix: pay by card"
+    );
+    let pattern = Some("{type}: {title} ({key})");
+    assert_eq!(super::title(issue, pattern, NONE), "fix: pay by card (#12)");
+}
+
 #[test]
 fn the_setting_decides() {
     assert_eq!(

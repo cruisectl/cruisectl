@@ -54,6 +54,15 @@ impl StoryKey {
         (is_key && host.is_none()).then(|| format!("https://{site}/browse/{self}"))
     }
 
+    /// How a text in this repo names the story. For an issue of the repo itself, the number is
+    /// enough.
+    pub fn named_in(&self, repo: &str) -> String {
+        match self.issue() {
+            Some((home, number)) if home.eq_ignore_ascii_case(repo) => format!("#{number}"),
+            _ => self.0.clone(),
+        }
+    }
+
     /// What names the story in a branch of this repo: the key of Jira, only the number for
     /// an issue of the repo itself, and `owner.repo_12` for one of another repo. No two
     /// stories have the same, and that of an issue doesn't look like a key of Jira.

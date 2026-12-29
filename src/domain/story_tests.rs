@@ -65,6 +65,17 @@ fn a_page_is_only_made_of_a_plain_key() {
 }
 
 #[test]
+fn an_issue_of_the_same_repo_needs_only_its_number() {
+    for (story, repo, expected) in [
+        ("shop/pay#12", "Shop/Pay", "#12"),
+        ("shop/pay#12", "shop/web", "shop/pay#12"),
+        ("PAY-12", "shop/pay", "PAY-12"),
+    ] {
+        assert_eq!(key(story).named_in(repo), expected);
+    }
+}
+
+#[test]
 fn only_a_repo_with_a_number_is_an_issue() {
     assert_eq!(
         key("shop/my-pay.js#12").issue(),

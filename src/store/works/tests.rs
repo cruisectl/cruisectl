@@ -185,6 +185,7 @@ fn told() -> ToldStory {
         changed: Some(at(6)),
         other_titles: Vec::new(),
         texts: Vec::new(),
+        beside: Vec::new(),
     }
 }
 

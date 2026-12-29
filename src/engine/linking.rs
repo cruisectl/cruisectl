@@ -126,7 +126,7 @@ fn reason(place: Place) -> Link {
     }
 }
 
-fn service_of(key: &StoryKey) -> StoryService {
+pub(super) fn service_of(key: &StoryKey) -> StoryService {
     match key.issue() {
         Some(_) => StoryService::GitHub,
         None => StoryService::Jira,

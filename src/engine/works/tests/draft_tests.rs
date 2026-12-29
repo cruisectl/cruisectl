@@ -42,6 +42,16 @@ pub(super) fn usual() -> Value {
 
 /// The pull request that a work opens after this turn of its agent.
 pub(super) async fn opened(plan: Plan, turn: Turn, change: impl FnOnce(&Team)) -> FakePr {
+    opened_for(plan, turn, change, |_| {}).await
+}
+
+/// The same for another story, or with more words of the user.
+pub(super) async fn opened_for(
+    plan: Plan,
+    turn: Turn,
+    change: impl FnOnce(&Team),
+    order: impl FnOnce(&mut NewWork),
+) -> FakePr {
     let team = Team::new([]);
     change(&team);
     let story = team.story.lock().expect("a story").clone();
@@ -57,6 +67,7 @@ pub(super) async fn opened(plan: Plan, turn: Turn, change: impl FnOnce(&Team)) -
         email: "alex@example.com".into(),
         board: BoardId::Jira(1),
     });
+    order(&mut new);
     let id = stage.works.add(new).await.expect("add");
     stage.until_phase(id, Phase::Doing(Step::AskCopilot)).await;
     let truth = stage.world.truth();
@@ -266,6 +277,7 @@ async fn part_of(change: impl FnOnce(&mut SavedWork)) -> String {
         changed: None,
         other_titles: Vec::new(),
         texts: Vec::new(),
+        beside: Vec::new(),
     });
     change(&mut saved);
     match stage.words().deed(&saved, &record).await {

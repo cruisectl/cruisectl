@@ -185,6 +185,8 @@ pub struct Fake {
     pub ways: Mutex<fn(StoryWays) -> Result<StoryWays, PortError>>,
     /// Whether everybody can see the repos, if GitHub tells.
     pub is_public: Mutex<Option<bool>>,
+    /// Everybody can read these, whatever it says about the others.
+    pub public_repos: Mutex<Vec<String>>,
     /// How long it takes to say something about a repo.
     pub about_takes: Mutex<Duration>,
     agents: Mutex<Reply>,
@@ -292,6 +294,7 @@ impl Fake {
             meanwhile: Mutex::default(),
             ways: Mutex::new(Ok),
             is_public: Mutex::default(),
+            public_repos: Mutex::default(),
             about_takes: Mutex::default(),
             agents: Mutex::default(),
             creations: Mutex::default(),
@@ -1192,10 +1195,18 @@ impl GitHub for Fake {
         merged
     }
 
-    async fn about_repo(&self, _: &str) -> Result<AboutRepo, PortError> {
+    async fn about_repo(&self, repo: &str) -> Result<AboutRepo, PortError> {
         let takes = *self.about_takes.lock().expect("lock");
         sleep(takes).await;
-        let is_public = *self.is_public.lock().expect("lock");
+        let is_open = {
+            let open = self.public_repos.lock().expect("lock");
+            open.iter().any(|open| open == repo)
+        };
+        let is_public = if is_open {
+            Some(true)
+        } else {
+            *self.is_public.lock().expect("lock")
+        };
         Ok(AboutRepo {
             me: Person {
                 id: "101".into(),

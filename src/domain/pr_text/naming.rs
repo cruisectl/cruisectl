@@ -27,8 +27,13 @@ pub struct Naming<'a> {
 /// would find it afterwards.
 pub fn name(naming: &Naming<'_>) -> String {
     let (story, private) = (naming.story, naming.private);
-    if private.story.is_none() && private.key.is_none() {
-        let own = private.taken_out(story.title);
+    if private.tells_title() && private.key.is_none() {
+        // Everybody can read it anyway, also if somebody has said the same elsewhere.
+        let open = Private {
+            story: None,
+            ..*private
+        };
+        let own = open.taken_out(story.title);
         let story = TitleStory {
             title: &own,
             ..story
@@ -45,7 +50,7 @@ pub fn name(naming: &Naming<'_>) -> String {
         title(own, pattern.as_deref(), naming.habit)
     };
     let nameless = called(NAMELESS);
-    if private.story.is_none() {
+    if private.tells_title() {
         let own = words_without_keys(&private.taken_out_but_key(story.title), story.key);
         return own.map_or(nameless, |own| called(&own));
     }

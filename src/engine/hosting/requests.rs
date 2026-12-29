@@ -1,6 +1,6 @@
 //! What the user wants from the works.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use jiff::Timestamp;
@@ -19,7 +19,8 @@ use crate::clean::clean;
 use crate::config::{AgentEntry, Config, MissingRepo, RepoConfig};
 use crate::domain::review::{Decision, Said};
 use crate::domain::work::{
-    HandOver, Hold, LostFile, Need, Noted, Open, OwnWords, UserWish, Wish, WorkId, WorkRequest,
+    HandOver, Hold, LostFile, Need, Noted, Open, OwnWords, Telling, UserWish, Wish, WorkId,
+    WorkRequest, other_home,
 };
 use crate::domain::{IssueGap, LineRemark, Story, StoryKey, StoryService};
 use crate::engine::Engine;
@@ -135,7 +136,9 @@ impl Engine {
         // It comes only after the push, which is too late to hear that it can't work.
         let reviewer = review_after(&config, repo, &order.story, &agent)?;
         let name = name_of(&config, &order.repo).to_owned();
-        let untold = host.untold(&config, &name, self.hides_story(&config, &name).await);
+        let telling = self.telling_in(&config, &order.story, &[&name]).await;
+        let telling = telling.get(&name).copied().unwrap_or(Telling::Nothing);
+        let untold = host.untold(&config, &name, telling);
         let words = order.words.as_ref().map_or("", OwnWords::as_str);
         let words = OwnWords::of(words)?;
         let story = self.story_for(&order)?;
@@ -192,24 +195,37 @@ impl Engine {
         Ok(text)
     }
 
-    /// Whether strangers could read the names of branches, and the user hasn't allowed them to
-    /// read about stories. If GitHub doesn't tell, they could.
-    async fn hides_story(&self, config: &Config, repo: &str) -> bool {
-        self.hide_stories(config, &[repo]).await.contains(repo)
-    }
-
-    /// Those of these repos where that is so. It asks about all of them at the same time.
-    pub(super) async fn hide_stories(&self, config: &Config, repos: &[&str]) -> HashSet<String> {
+    /// What the names of branches in each of these repos may tell about the story. Strangers
+    /// could read them, unless GitHub surely says that they can't. It asks about all repos at the
+    /// same time.
+    pub(in crate::engine) async fn telling_in(
+        &self,
+        config: &Config,
+        story: &StoryKey,
+        repos: &[&str],
+    ) -> HashMap<String, Telling> {
+        let is_open = |repo: &str| tells_everybody(config, repo);
+        let closed = || repos.iter().copied().filter(|repo| !is_open(repo));
+        let home = closed().find_map(|repo| other_home(story, repo));
+        let asked: HashSet<&str> = closed().chain(home).collect();
         let mut looks = JoinSet::new();
-        for repo in repos.iter().filter(|repo| !tells_everybody(config, repo)) {
-            let (github, repo) = (self.ports().github.clone(), String::from(*repo));
+        for repo in asked {
+            let (github, repo) = (self.ports().github.clone(), String::from(repo));
             looks.spawn(async move {
                 let about = timeout(ABOUT_LIMIT, github.about_repo(&repo)).await;
                 let is_public = about.ok().and_then(Result::ok).and_then(|it| it.is_public);
-                (is_public != Some(false)).then_some(repo)
+                (repo, is_public)
             });
         }
-        looks.join_all().await.into_iter().flatten().collect()
+        let known: HashMap<String, Option<bool>> = looks.join_all().await.into_iter().collect();
+        let is = |repo: &str, public: bool| known.get(repo) == Some(&Some(public));
+        let is_home_public = home.is_some_and(|home| is(home, true));
+        let telling = |repo: &&str| {
+            let may_tell = is_open(repo) || is(repo, false);
+            let telling = Telling::of(story, repo, may_tell, is_home_public);
+            ((*repo).to_owned(), telling)
+        };
+        repos.iter().map(telling).collect()
     }
 
     /// Whether agents can work on the stories at all, also those in a terminal.
@@ -235,11 +251,16 @@ impl Engine {
 }
 
 impl Host {
-    /// `title` says whether others must not read that one.
-    pub(super) fn untold(&self, config: &Config, repo: &str, title: bool) -> UntoldInBranch<'_> {
+    pub(super) fn untold(
+        &self,
+        config: &Config,
+        repo: &str,
+        telling: Telling,
+    ) -> UntoldInBranch<'_> {
+        let hides_key = hides_key(config, repo) || !telling.has_key();
         UntoldInBranch {
-            title,
-            key: hides_key(config, repo).then_some(&self.codes),
+            title: !telling.has_title(),
+            key: hides_key.then_some(&self.codes),
         }
     }
 

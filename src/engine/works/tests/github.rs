@@ -35,7 +35,7 @@ impl GitHub for World {
         }))
     }
 
-    async fn about_repo(&self, _: &str) -> Result<AboutRepo, PortError> {
+    async fn about_repo(&self, repo: &str) -> Result<AboutRepo, PortError> {
         self.connected().await?;
         if self.truth().plan.is_silent_about_repo {
             std::future::pending::<()>().await;
@@ -54,7 +54,11 @@ impl GitHub for World {
                 id: if plan.has_other_login { "other" } else { me }.into(),
                 name: "alex".into(),
             },
-            is_public: Some(plan.is_public),
+            is_public: Some(if repo == "shop/pay" {
+                plan.is_public
+            } else {
+                plan.public_repos.contains(&repo)
+            }),
             base: "main".into(),
             titles: plan.titles.clone(),
             templates: plan.owner_templates.clone(),

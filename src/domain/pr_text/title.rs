@@ -17,6 +17,9 @@ const NEWEST: usize = 10;
 const HABIT: usize = 8;
 const BY_TYPE: &str = "{type}: {title}";
 const BY_KEY: &str = "{key} {title}";
+/// For an issue on GitHub, since the description has its number. A commit whose message begins
+/// with `#` could lose that line in an editor.
+const BY_TITLE: &str = "{title}";
 const TYPES: [&str; 11] = [
     "feat", "fix", "chore", "docs", "refactor", "test", "ci", "build", "perf", "style", "revert",
 ];
@@ -52,6 +55,8 @@ pub fn title(story: TitleStory<'_>, pattern: Option<&str>, habit: &[String]) -> 
         .collect();
     let usual = if newest.len() >= HABIT {
         BY_TYPE
+    } else if story.key.contains('#') {
+        BY_TITLE
     } else {
         BY_KEY
     };
