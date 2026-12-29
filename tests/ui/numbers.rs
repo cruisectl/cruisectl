@@ -1063,7 +1063,7 @@ fn with_figures(all: &[(u32, u64, bool)]) -> Vec<WorkRecord> {
                 spent: Some(cost(Some(price), true)),
                 ..merged(number, "2026-02-10")
             };
-            [Some(first).filter(|_| !is_all), Some(second)]
+            [(!is_all).then_some(first), Some(second)]
         });
     tries.flatten().collect()
 }
