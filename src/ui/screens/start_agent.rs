@@ -554,7 +554,7 @@ impl AgentSheet {
         match (event.code, self.focus) {
             (KeyCode::Esc, _) => return AgentWish::Close,
             (KeyCode::Tab, _) => self.go(true),
-            (KeyCode::BackTab, _) => self.go(false),
+            (KeyCode::BackTab, _) | (KeyCode::Up, Row::Send) => self.go(false),
             (KeyCode::Up, Row::Told) if self.told.area(self.is_alone).place().row == 0 => {
                 self.go_up();
             }
@@ -568,7 +568,6 @@ impl AgentSheet {
                     AgentWish::Nothing
                 };
             }
-            (KeyCode::Up, Row::Send) => self.go(false),
             (_, Row::Send) => {}
             (_, Row::Told) => {
                 let before = self.told().len();

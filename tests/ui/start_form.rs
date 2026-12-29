@@ -218,7 +218,7 @@ fn a_story_of_the_backlog_says_that_it_stays_there_and_why() {
 
     // Somebody takes it into the sprint. Nobody has seen yet that it could move.
     let mut data = snapshot();
-    let sprint = data.stories.iter().find_map(|story| story.sprint.clone());
+    let sprint = data.stories.iter().find_map(|story| story.sprint);
     let mut stories = data.stories.iter_mut();
     let key = StoryKey("PAY-160".into());
     let story = stories.find(|story| story.key == key).expect("a story");
