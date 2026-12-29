@@ -4,9 +4,10 @@ use jiff::{SignedDuration, Timestamp};
 use uuid::Uuid;
 
 use super::notes::{note, read, texts};
+use super::texts::{kept, restarted, world};
 use super::*;
 use crate::domain::work::Noted;
-use crate::domain::{LineRemark, NotedBranch, NotesOf, ReviewDraft};
+use crate::domain::{LineRemark, NotedBranch, NotesOf, ReviewDraft, ReviewKind, TextRef};
 use crate::protocol::DraftRequest;
 
 const BRANCH: &str = "PAY-151-limit";
@@ -357,19 +358,22 @@ async fn a_closed_pull_request_keeps_its_own_review() {
 /// The answer would say otherwise that there is none.
 #[tokio::test(start_paused = true)]
 async fn a_note_that_moves_while_it_is_saved_is_in_the_answer() {
-    let w = World::new().await;
-    open_pr(&w, PrState::Open).await;
-    let mut moved = 0;
-    for line in 20..28 {
-        let one = note(line, &format!("Line {line}"));
-        let ask = change(&w, None, Some(&one));
-        let (answer, ()) = tokio::join!(ask, w.t.engine.sync());
-        let draft = answer.expect("saves").expect("a draft");
-        moved += usize::from(draft.pr().is_some());
-        let mut all = draft.lines.iter().chain(&draft.lost);
-        assert!(all.any(|note| note.body == one.body), "{draft:?}");
+    let since = Timestamp::now() + SignedDuration::from_hours(1);
+    for state in [PrState::Open, PrState::Merged(since)] {
+        let w = World::new().await;
+        open_pr(&w, state).await;
+        let mut moved = 0;
+        for line in 20..28 {
+            let one = note(line, &format!("Line {line}"));
+            let ask = change(&w, None, Some(&one));
+            let (answer, ()) = tokio::join!(ask, w.t.engine.sync());
+            let draft = answer.expect("saves").expect("a draft");
+            moved += usize::from(draft.pr().is_some());
+            let mut all = draft.lines.iter().chain(&draft.lost);
+            assert!(all.any(|note| note.body == one.body), "{draft:?}");
+        }
+        assert!(moved > 0, "{state:?}");
     }
-    assert!(moved > 0);
 }
 
 /// Such as after a change of the settings.
@@ -443,4 +447,122 @@ async fn a_known_note_can_be_changed_whatever_became_of_its_files() {
         let why = refused.expect_err("other files");
         assert!(why.starts_with("The files have changed"), "{why}");
     }
+}
+
+/// The branch can be gone by then, so nobody would see it on the folder.
+#[tokio::test(start_paused = true)]
+async fn a_merged_pull_request_keeps_its_notes() {
+    let w = World::new().await;
+    let one = write(&w, 5, "One").await;
+    open_pr(&w, PrState::Merged(Timestamp::now())).await;
+    w.t.engine.sync().await;
+    // From now on, the note is newer than the merge.
+    let newer = change(&w, Some(&one), Some(&note(5, "Newer"))).await;
+    newer.expect("saves").expect("a draft");
+    w.t.engine.sync().await;
+    assert_eq!(everywhere(&w), [at(900, "Newer")]);
+}
+
+/// Those that were closed long ago aren't read any more.
+#[tokio::test(start_paused = true)]
+async fn notes_go_back_if_their_pull_request_is_gone() {
+    let w = World::new().await;
+    write(&w, 5, "One").await;
+    let id = open_pr(&w, PrState::Open).await;
+    w.t.engine.sync().await;
+    assert_eq!(everywhere(&w), [at(900, "One")]);
+
+    let long_ago = Timestamp::now() - SignedDuration::from_hours(30 * 24);
+    pr_is(&w, 900, PrState::Closed(long_ago)).await;
+    w.t.engine.sync().await;
+    assert!(w.t.now().prs.iter().all(|pr| pr.id != id));
+    assert_eq!(everywhere(&w), [at(0, "One")]);
+}
+
+/// A note went from the folder to a pull request, and stands on its newest commit there.
+async fn on_a_pull_request(change: impl Fn(&mut ReviewDraft)) -> (World, Deed, LineRemark) {
+    let w = world().await;
+    write(&w, 5, "One").await;
+    let id = open_pr(&w, PrState::Open).await;
+    w.t.engine.sync().await;
+    let was = read_pr(&w, &id).await.expect("a draft");
+    let mut now = was.clone();
+    now.head = Sha("abc".into());
+    change(&mut now);
+    let one = now.lines.iter().chain(&now.lost).next().expect("a note");
+    let one = one.clone();
+    let deed = Deed::Review {
+        pr: id,
+        head: now.head.clone(),
+        verdict: ReviewKind::Comment,
+        body: "Text".into(),
+        lines: now.lines.clone(),
+    };
+    let moves = DraftRequest::Move {
+        was: Box::new(was),
+        now: Box::new(now),
+    };
+    ask(&w, moves).await.expect("saves");
+    (w, deed, one)
+}
+
+async fn close_pr(w: &World) {
+    pr_is(w, 900, PrState::Closed(Timestamp::now())).await;
+    w.t.engine.sync().await;
+    assert_eq!(everywhere(w), [at(0, "One")]);
+}
+
+/// The answer to the review got lost, and the pull request was closed before anybody knew.
+#[tokio::test(start_paused = true)]
+async fn a_note_that_github_has_leaves_the_folder_too() {
+    let (w, deed, _) = on_a_pull_request(|_| {}).await;
+    w.hands.answer(Err(lost()));
+    let errand = Errand {
+        text: Some(Uuid::from_u128(7).into()),
+        ..deed.into()
+    };
+    w.agree_to(1, &errand).await;
+    close_pr(&w).await;
+
+    let doubt = w.t.now().doubts[0].clone();
+    w.t.engine.settle(&doubt.id, doubt.at, true).await;
+
+    assert_eq!(everywhere(&w), []);
+    w.t.engine.saved().await;
+    assert_eq!(everywhere(&restarted(w).await), []);
+}
+
+/// Also if the engine ends before the note has left the folder.
+#[tokio::test(start_paused = true)]
+async fn a_note_in_a_kept_text_leaves_the_folder_too() {
+    let (w, deed, one) = on_a_pull_request(|draft| draft.lost.append(&mut draft.lines)).await;
+    close_pr(&w).await;
+    w.t.engine.saved().await;
+    run_sql(&w.t, "CREATE TABLE before AS SELECT * FROM folder_notes");
+
+    let keep = DraftRequest::KeepText {
+        text: TextRef {
+            notes: vec![one],
+            ..Uuid::from_u128(7).into()
+        },
+        me: Some(w.login()),
+        deed: Box::new(deed),
+    };
+    ask(&w, keep).await.expect("kept");
+    assert_eq!(everywhere(&w), []);
+
+    w.t.engine.saved().await;
+    run_sql(&w.t, "INSERT INTO folder_notes SELECT * FROM before");
+    let w = restarted(w).await;
+    assert_eq!(kept(&w).len(), 1);
+    assert_eq!(everywhere(&w), []);
+}
+
+/// The pull request was closed while the agent got it.
+#[tokio::test(start_paused = true)]
+async fn a_note_that_an_agent_has_leaves_the_folder_too() {
+    let (w, _, one) = on_a_pull_request(|_| {}).await;
+    close_pr(&w).await;
+    assert!(w.t.engine.drop_notes(&[one]).await);
+    assert_eq!(everywhere(&w), []);
 }

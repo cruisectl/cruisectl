@@ -130,10 +130,10 @@ impl Engine {
     }
 
     /// Somebody else has these notes now. Returns whether that is saved.
-    pub(in crate::engine) async fn drop_notes(&self, pr: &PrId, notes: &[LineRemark]) -> bool {
+    pub(in crate::engine) async fn drop_notes(&self, notes: &[LineRemark]) -> bool {
         let disk = {
             let mut state = self.lock();
-            state.drop_notes(pr, notes);
+            state.drop_notes(notes);
             self.publish(&mut state);
             state.store.clone()
         };
@@ -267,8 +267,8 @@ impl State {
     }
 
     /// Notes on a work folder go on to the pull request that shows its changes now. If that is
-    /// closed, they go back first: the folder has its changes to itself again, until the next
-    /// one opens.
+    /// closed or gone, they go back first: the folder has its changes to itself again, until
+    /// the next one opens.
     pub fn move_folder_notes(&mut self) {
         self.take_notes_back();
         let prs = &self.github.data.prs;
@@ -285,10 +285,13 @@ impl State {
     }
 
     fn take_notes_back(&mut self) {
-        let prs = &self.github.data.prs;
-        let is_closed = |id: &PrId| {
-            let mut found = prs.iter().filter(|pr| pr.id == *id);
-            found.any(|pr| matches!(pr.state, PrState::Closed(_)))
+        let data = &self.github.data;
+        let is_closed = |id: &PrId| match data.prs.iter().find(|pr| pr.id == *id) {
+            Some(pr) => matches!(pr.state, PrState::Closed(_)),
+            None => {
+                let mut repos = data.repos.iter();
+                repos.any(|repo| repo.id == id.repo && repo.knows_prs)
+            }
         };
         let found = self.reviews.all().iter().filter_map(|draft| {
             let folder = draft.folder.clone()?;
@@ -472,12 +475,12 @@ impl State {
     }
 
     /// The words of these are in a text now that is on disk.
-    pub fn drop_lost_notes(&mut self, pr: &PrId, notes: &[LineRemark]) {
-        self.take_notes(pr, |draft| retain_others(&mut draft.lost, notes));
+    pub fn drop_lost_notes(&mut self, notes: &[LineRemark]) {
+        self.take_notes(|draft| retain_others(&mut draft.lost, notes));
     }
 
-    fn drop_notes(&mut self, pr: &PrId, notes: &[LineRemark]) {
-        self.take_notes(pr, |draft| {
+    fn drop_notes(&mut self, notes: &[LineRemark]) {
+        self.take_notes(|draft| {
             retain_others(&mut draft.lines, notes);
             retain_others(&mut draft.lost, notes);
         });
@@ -509,15 +512,16 @@ impl State {
         }
     }
 
-    fn take_notes(&mut self, pr: &PrId, take: impl FnOnce(&mut ReviewDraft)) {
-        let Some(mut draft) = self.reviews.of_pr(pr).cloned() else {
-            return;
-        };
+    /// They can have gone back to their work folder since, or on to the next pull request, so
+    /// this looks at all drafts.
+    fn take_notes(&mut self, take: impl Fn(&mut ReviewDraft)) {
         let count = |draft: &ReviewDraft| draft.lines.len() + draft.lost.len();
-        let before = count(&draft);
-        take(&mut draft);
-        if count(&draft) < before {
-            self.keep_review(draft);
+        for mut draft in self.reviews.all().to_vec() {
+            let before = count(&draft);
+            take(&mut draft);
+            if count(&draft) < before {
+                self.keep_review(draft);
+            }
         }
     }
 
@@ -537,11 +541,9 @@ impl State {
         let Some(saved) = self.known.get(id) else {
             return;
         };
-        let (Deed::Review { pr, .. }, notes) = (saved.deed.clone(), saved.notes.clone()) else {
-            return;
-        };
+        let notes = saved.notes.clone();
         let was_sent = |note: &LineRemark| !note.id.is_nil() && notes.contains(&note.as_sent());
-        self.take_notes(&pr, |draft| {
+        self.take_notes(|draft| {
             draft.lines.retain(|note| !was_sent(note));
             draft.lost.retain(|note| !was_sent(note));
         });
