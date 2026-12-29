@@ -52,6 +52,9 @@ use self::slides::WantedSlides;
 use self::split::ForSplit;
 pub(super) use self::suggest::Look;
 
+// Which AI may read the issues of a repo.
+pub(in crate::engine) use self::rules::{issues_stay_here, unknown_issues_stay_here, why_no_issue};
+
 pub(super) const STILL_WRITES: &str = "The AI is still writing this story. Stop it first.";
 const NO_AI: &str = "No AI can write stories here.";
 const TOO_LATE: &str = "The AI is done with this story already, so it can't be stopped.";

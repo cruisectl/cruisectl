@@ -305,6 +305,159 @@ async fn copilot_reviews_only_what_all_folders_of_the_repo_allow() {
     }
 }
 
+/// Settings of the repo with the code, and of the one that the issue belongs to.
+fn with_issues_of(agents: &str, code: &str) -> String {
+    let issues = of_repo("").replace("~/billing", "~/billing-2");
+    let issues = issues.replace(REPO, "shop/web");
+    let issues = issues.replace("[\"claude\"]", agents);
+    let of_code = of_repo("").replace("[\"claude\"]", code);
+    assert!(issues.contains(agents) && of_code.contains(code));
+    format!("{of_code}{issues}")
+}
+
+fn saved_issue(agent: &str) -> SavedWork {
+    let mut saved = saved(None);
+    saved.work.story = key("shop/web#12");
+    saved.beside.agent = Some(agent.into());
+    saved
+}
+
+const HERE: &str = "opencode: ollama/qwen3:8b";
+
+/// Its text goes to the agent too, and the code can be in a repo that allows more.
+#[tokio::test(start_paused = true)]
+async fn an_issue_goes_only_to_agents_that_its_own_repo_allows_too() {
+    let not_there = |agent: &str| {
+        format!(
+            "This story is an issue of shop/web, and your settings don't allow {agent} there. \
+             Add it to \"agents\" of that repo too"
+        )
+    };
+    let cloud = "opencode: ollama/qwen3:480b-cloud";
+    for (of_issue, of_code, agent, refused) in [
+        (r#"["claude"]"#, r#"["claude"]"#, "claude", None),
+        (r#"["codex", "claude"]"#, r#"["claude"]"#, "claude", None),
+        ("[]", r#"["claude"]"#, "claude", None),
+        (r#"["codex"]"#, r#"["claude"]"#, "claude", Some("claude")),
+        (
+            r#"["claude: haiku"]"#,
+            r#"["claude"]"#,
+            "claude",
+            Some("claude"),
+        ),
+        (
+            r#"["claude: haiku"]"#,
+            r#"["claude: opus"]"#,
+            "claude",
+            Some("claude: opus"),
+        ),
+        (
+            &format!("[\"{HERE}\"]"),
+            r#"["claude"]"#,
+            "claude",
+            Some("claude"),
+        ),
+        (
+            &format!("[\"{HERE}\"]"),
+            &format!("[\"{HERE}\"]"),
+            "opencode",
+            None,
+        ),
+        // The star stands for every model, but the others there are all on this computer.
+        (
+            r#"["opencode: ollama/*"]"#,
+            &format!("[\"{cloud}\"]"),
+            "opencode",
+            Some(cloud),
+        ),
+    ] {
+        let settings = with_issues_of(of_issue, of_code);
+        let means = means(&settings, true, &saved_issue(agent)).await;
+        match refused {
+            None => assert!(means.is_ok(), "{settings}: {means:?}"),
+            Some(shown) => assert_eq!(means, failure(&not_there(shown), false), "{settings}"),
+        }
+    }
+}
+
+/// Its entry can be gone, or have another name by now, and with it the limit.
+#[tokio::test(start_paused = true)]
+async fn an_issue_of_an_unknown_repo_goes_only_to_agents_that_every_repo_allows() {
+    let mut work = saved_issue("claude");
+    work.work.story = key("shop/old-web#12");
+    let same = with_issues_of(r#"["claude", "codex"]"#, r#"["claude"]"#);
+    assert!(means(&same, true, &work).await.is_ok());
+
+    let other = with_issues_of(r#"["codex"]"#, r#"["claude"]"#);
+    let why = means(&other, true, &work)
+        .await
+        .expect_err("a question")
+        .why;
+    let expected = "Your settings don't say which repo is shop/old-web, so its issues may only go \
+        to an agent that every repo allows. claude isn't one. Add shop/old-web under [[repos]], or \
+        write github = \"shop/old-web\" in its entry";
+    assert_eq!(why, expected);
+}
+
+/// Whoever changes another one would wonder why nothing gets better.
+#[tokio::test(start_paused = true)]
+async fn the_folder_that_does_not_allow_an_agent_for_an_issue_is_named() {
+    let both = r#"["claude", "codex"]"#;
+    let here = format!("[\"{HERE}\"]");
+    for (first, second) in [(both, r#"["codex"]"#), ("[]", &*here)] {
+        let settings = with_issues_of(first, both);
+        let second =
+            format!("[[repos]]\npath = \"~/gone\"\ngithub = \"Shop/Web\"\nagents = {second}\n");
+        let means = means(
+            &format!("{settings}\n{second}"),
+            true,
+            &saved_issue("claude"),
+        )
+        .await;
+        let why = means.expect_err("a question").why;
+        let start = "This story is an issue of shop/web, and your settings don't allow claude in \
+            its folder ";
+        assert!(why.starts_with(start), "{why}");
+        let end = "gone. Add it to \"agents\" there too";
+        assert!(why.ends_with(end), "{why}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_review_of_an_issue_is_by_somebody_that_its_own_repo_allows() {
+    let both = r#"["claude", "codex"]"#;
+    for (of_issue, reviewer) in [(both, Program::Codex), (r#"["claude"]"#, Program::Claude)] {
+        let settings = with_issues_of(of_issue, both);
+        let means = means_for(Step::Review, &settings, true, &saved_issue("claude")).await;
+        assert_eq!(means.expect("means").choice.program, reviewer, "{of_issue}");
+    }
+
+    let named = with_issues_of(r#"["claude"]"#, both);
+    let named = named.replacen("[[repos]]\n", "[[repos]]\nreviewer = \"codex\"\n", 1);
+    let why = means_for(Step::Review, &named, true, &saved_issue("claude")).await;
+    let why = why.expect_err("a question").why;
+    assert!(why.contains("don't allow codex there"), "{why}");
+    assert!(
+        why.ends_with("Your settings name codex as the \"reviewer\""),
+        "{why}"
+    );
+}
+
+/// Copilot reads the pull request, which tells about the issue.
+#[tokio::test(start_paused = true)]
+async fn copilot_reviews_nothing_for_an_issue_that_stays_on_this_computer() {
+    for (of_issue, asks) in [("[]", true), (&*format!("[\"{HERE}\"]"), false)] {
+        let settings = with_issues_of(of_issue, &format!("[\"{HERE}\"]"));
+        let review = "[[repos]]\ncopilot_review = \"lite\"\n";
+        let settings = settings.replacen("[[repos]]\n", review, 1);
+        let work = saved_issue("opencode");
+        let pr = in_settings(&settings, true, async |now| now.pr(&work).await).await;
+        assert_eq!(pr.expect("means").copilot.is_some(), asks, "{of_issue}");
+        let means = means(&settings, true, &work).await.expect("means");
+        assert_eq!(means.rules.copilot, asks, "{of_issue}");
+    }
+}
+
 #[tokio::test(start_paused = true)]
 async fn the_settings_of_now_say_what_a_pull_request_looks_like() {
     let work = saved(None);
