@@ -131,10 +131,13 @@ impl App {
                 self.messages.inform(NOT_HERE);
             }
             Cmd::Help => {
-                let board = self.board();
                 self.help = match self.help {
                     Some(_) => None,
-                    None => Some(Help::new(&self.keymap, board, self.service())),
+                    None => {
+                        let here = self.possible_here();
+                        let board = self.board();
+                        Some(Help::new(&self.keymap, board, self.service(), here))
+                    }
                 }
             }
             Cmd::Back if self.help.is_some() => self.help = None,

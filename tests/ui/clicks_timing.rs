@@ -256,7 +256,7 @@ type Act<'a> = &'a dyn Fn(&mut Ui) -> Vec<Effect>;
 fn a_click_that_fills_in_shutdown_makes_it_ask() {
     let stop = [Effect::Send(ToEngine::Shutdown)];
     let from_help = |ui: &mut Ui| {
-        ui.size = (160, 60);
+        ui.size = (160, 90);
         ui.keys("?");
         ui.click(":shutdown");
         ui.key(ENTER)
@@ -287,7 +287,7 @@ fn a_click_that_fills_in_shutdown_makes_it_ask() {
 #[test]
 fn undo_in_the_help_says_what_to_do() {
     let mut ui = Ui::demo();
-    ui.size = (160, 60);
+    ui.size = (160, 90);
     ui.keys("?");
     assert_eq!(ui.click("Undo"), []);
     assert_eq!(ui.bottom(), " Press u to undo the latest change.");

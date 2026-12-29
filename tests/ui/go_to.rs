@@ -218,10 +218,10 @@ fn your_own_keys_are_shown() {
 
     ui.size = (120, 80);
     ui.keys("?");
-    let lines = ui.lines();
-    let line = lines.iter().find(|line| line.contains(" Go to the board"));
+    let words = ui.text();
+    let words: Vec<_> = words.split_whitespace().collect();
     assert!(
-        line.is_some_and(|line| line.contains(" gz ")),
+        words.join(" ").contains("gz Go to the board"),
         "{}",
         ui.text()
     );

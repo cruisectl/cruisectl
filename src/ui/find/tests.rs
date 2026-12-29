@@ -263,8 +263,20 @@ fn the_setup_is_found_by_every_name_for_it() {
     for typed in ["setup", "set up", "login", "log in", "account"] {
         assert_eq!(found(typed)[0], Cmd::Connect, "{typed}");
     }
-    // The settings are a file, and the setup writes some of them.
-    assert_eq!(found("settings")[..2], [Cmd::Settings, Cmd::Connect]);
+}
+
+/// They are a file, and the setup only writes some of them.
+#[test]
+fn the_settings_are_found_by_every_name_for_them() {
+    for typed in [
+        "settings",
+        "preferences",
+        "options",
+        "config",
+        "configuration",
+    ] {
+        assert_eq!(found(typed), [Cmd::Settings], "{typed}");
+    }
 }
 
 /// They are what there is to connect, and not another word for the setup.

@@ -70,10 +70,10 @@ fn q_closes_the_help_first() {
     for close in [":q", "q"] {
         let mut ui = in_a_story();
         ui.keys("?");
-        assert!(ui.shows("Commands"));
+        assert!(ui.shows("Possible here"));
         assert_eq!(ui.keys(close), []);
         ui.key(ENTER);
-        assert!(!ui.shows("Commands"), "{}", ui.text());
+        assert!(!ui.shows("Possible here"), "{}", ui.text());
         assert!(is_in_a_story(&ui), "{}", ui.text());
     }
 }
