@@ -1031,6 +1031,12 @@ fn id_of(point: &Open) -> Option<FindingId> {
     }
 }
 
+/// The same note with the story that the reviewer has read.
+pub(super) fn with_story(mut review: Note, story: &Fingerprint) -> Note {
+    review.json[STORY] = json!(story);
+    review
+}
+
 /// `by` is the program that reviewed, and `criteria` are those that it was given.
 /// `texts` are those of the comments that it was given, and `fixed_before` those among them
 /// that nobody has called fixed since the review before.
@@ -1073,12 +1079,6 @@ pub(super) fn trial_note(trial: &TrialAnswer, by: &str, criteria: &[String], see
     json[WORDS] = words_for(trial.findings.iter().map(|one| &one.finding), criteria);
     json[SEEN] = json!(seen);
     note(TRIAL, json)
-}
-
-/// The same note with the story that the reviewer has read.
-pub(super) fn with_story(mut review: Note, story: &Fingerprint) -> Note {
-    review.json[STORY] = json!(story);
-    review
 }
 
 pub(super) fn questions_note(questions: &Questions) -> Note {
@@ -1315,6 +1315,29 @@ mod tests {
         assert_eq!(known.words_of_criterion(&id), Some(words));
     }
 
+    #[test]
+    fn a_rejection_since_the_review_has_to_be_reviewed() {
+        let work = work(&[(ours("f1"), WHY)]);
+        let unseen = Standing {
+            unjudged: vec![ours("f1")],
+            wants_review: true,
+            ..settled()
+        };
+        for (state, expected) in [
+            (FindingState::Open, &unseen),
+            (FindingState::Fixed(sha()), &unseen),
+            // The writer has found another reason.
+            (rejected("It is slow", Reply::No), &unseen),
+            (rejected("It is slow", Reply::Agrees), &unseen),
+            (rejected(WHY, Reply::No), &disputed(ours("f1"))),
+            (rejected(WHY, Reply::Agrees), &settled()),
+            (FindingState::Gone { fixed: None }, &settled()),
+        ] {
+            let notes = vec![review(vec![finding("f1", state.clone())])];
+            assert_eq!(standing(notes, &work), *expected, "{state:?}");
+        }
+    }
+
     /// Otherwise something that nobody has read, or that got lost, would never be looked at.
     #[test]
     fn only_a_whole_review_of_the_same_story_makes_the_next_one_smaller() {
@@ -1359,29 +1382,6 @@ mod tests {
         // The writer objects to a finding that isn't there any more.
         let known = Findings::of(&loaded(vec![whole()]), &work(&[(ours("f1"), WHY)]));
         assert_eq!(known.reviewed_for(&story("yen")), None);
-    }
-
-    #[test]
-    fn a_rejection_since_the_review_has_to_be_reviewed() {
-        let work = work(&[(ours("f1"), WHY)]);
-        let unseen = Standing {
-            unjudged: vec![ours("f1")],
-            wants_review: true,
-            ..settled()
-        };
-        for (state, expected) in [
-            (FindingState::Open, &unseen),
-            (FindingState::Fixed(sha()), &unseen),
-            // The writer has found another reason.
-            (rejected("It is slow", Reply::No), &unseen),
-            (rejected("It is slow", Reply::Agrees), &unseen),
-            (rejected(WHY, Reply::No), &disputed(ours("f1"))),
-            (rejected(WHY, Reply::Agrees), &settled()),
-            (FindingState::Gone { fixed: None }, &settled()),
-        ] {
-            let notes = vec![review(vec![finding("f1", state.clone())])];
-            assert_eq!(standing(notes, &work), *expected, "{state:?}");
-        }
     }
 
     #[test]

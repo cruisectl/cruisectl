@@ -3376,6 +3376,7 @@
           "request": {
             "Note": {
               "head": "a1b2c3",
+              "is_lost": false,
               "now": {
                 "body": "Why twice?",
                 "code": "pay();",
@@ -3402,6 +3403,7 @@
           "request": {
             "Note": {
               "head": "a1b2c3",
+              "is_lost": false,
               "now": null,
               "of": {
                 "number": 12,
@@ -8213,6 +8215,31 @@
             ],
             "pr": {
               "number": 12,
+              "repo": "shop/pay"
+            },
+            "verdict": null
+          },
+          {
+            "at": "1970-01-01T00:00:06Z",
+            "body": "",
+            "head": "a1b2c3",
+            "lines": [
+              {
+                "body": "Why twice?",
+                "code": "pay();",
+                "file": "9f86d081884c7d659f86d081884c7d659f86d081884c7d659f86d081884c7d65",
+                "from": null,
+                "id": "00000000-0000-0000-0000-000000000001",
+                "line": 3,
+                "near": null,
+                "path": "src/card.rs",
+                "side": "Old",
+                "written_at": null
+              }
+            ],
+            "lost": [],
+            "pr": {
+              "branch": "PAY-160-limit",
               "repo": "shop/pay"
             },
             "verdict": null
@@ -14957,6 +14984,7 @@
                     "example.com"
                   ],
                   "command": "just test",
+                  "failed_at": 0,
                   "how": "Passed",
                   "is_memory_open": true,
                   "is_setup": true,
@@ -15057,6 +15085,7 @@
                     "example.com"
                   ],
                   "command": "just test",
+                  "failed_at": 0,
                   "how": {
                     "Code": 1
                   },
@@ -15103,6 +15132,7 @@
                     "example.com"
                   ],
                   "command": "just test",
+                  "failed_at": 0,
                   "how": "NotRun",
                   "is_memory_open": true,
                   "is_setup": true,
@@ -15145,6 +15175,7 @@
                     "example.com"
                   ],
                   "command": "just test",
+                  "failed_at": 0,
                   "how": "Passed",
                   "is_memory_open": true,
                   "is_setup": true,
@@ -15187,6 +15218,7 @@
                     "example.com"
                   ],
                   "command": "just test",
+                  "failed_at": 0,
                   "how": "Signal",
                   "is_memory_open": true,
                   "is_setup": true,
@@ -15229,6 +15261,7 @@
                     "example.com"
                   ],
                   "command": "just test",
+                  "failed_at": 0,
                   "how": "TimeUp",
                   "is_memory_open": true,
                   "is_setup": true,
@@ -15271,6 +15304,7 @@
                     "example.com"
                   ],
                   "command": "just test",
+                  "failed_at": 0,
                   "how": {
                     "OutOfMemory": {
                       "Own": {
@@ -15320,6 +15354,7 @@
                     "example.com"
                   ],
                   "command": "just test",
+                  "failed_at": 0,
                   "how": {
                     "OutOfMemory": "Shared"
                   },
@@ -19674,6 +19709,7 @@
                           "example.com"
                         ],
                         "command": "npm ci",
+                        "failed_at": 0,
                         "how": "Passed",
                         "is_memory_open": false,
                         "is_setup": true,
@@ -19688,6 +19724,7 @@
                           "example.com"
                         ],
                         "command": "npm test",
+                        "failed_at": 0,
                         "how": {
                           "Code": 1
                         },
@@ -22992,6 +23029,7 @@
                   "example.com"
                 ],
                 "command": "npm ci",
+                "failed_at": 0,
                 "how": {
                   "Code": 1
                 },

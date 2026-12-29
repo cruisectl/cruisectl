@@ -76,6 +76,10 @@ fn opened(only: Result<OnlyAside, &str>) -> Ui {
     ui
 }
 
+pub fn opened_full() -> Ui {
+    opened(Ok(full()))
+}
+
 #[test]
 fn enter_shows_every_commit_and_file_by_name() {
     let ui = opened(Ok(full()));
@@ -247,7 +251,7 @@ fn it_says_that_it_reads_and_why_it_could_not() {
     answer(&mut ui, &at, Err("The folder isn't there any more."));
     assert_says(&ui, "The folder isn't there any more.");
     assert!(!below(&ui).contains(LOST), "{}", ui.text());
-    assert_shows(&ui, &["Ctrl+r Try again"]);
+    assert_shows(&ui, &["R Reload"]);
 }
 
 #[test]
@@ -438,7 +442,7 @@ fn a_long_reason_is_whole() {
     answer(&mut ui, &at, Err(LONG_REASON));
     assert_says(&ui, LONG_REASON);
     assert_eq!(below(&ui).matches("Your settings have").count(), 1);
-    assert_shows(&ui, &["Ctrl+r Try again", "Esc Close"]);
+    assert_shows(&ui, &["R Reload", "Esc Close"]);
 
     let mut ui = opened(Ok(full()));
     let (ask, at) = ui.looks_for(ago(-1)).expect("a question");
@@ -500,7 +504,8 @@ fn the_search_takes_clicks_and_pasted_text() {
     let (x, y) = ui.place_of("/rc/card");
     ui.mouse(LEFT, (x + 1, y));
     ui.keys("s");
-    assert_says(&ui, "/src/card 1 of 1");
+    assert_says(&ui, "/src/card");
+    assert_says(&ui, "Search: src/card 1 of 1");
 }
 
 /// The user reads them to find the right one.

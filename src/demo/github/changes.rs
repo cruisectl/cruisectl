@@ -76,7 +76,7 @@ pub(super) fn of_folder(owner: FolderOwner) -> Option<FolderChanges> {
         from: head(MAIN),
         changes: Changes {
             // Made up, as the files are.
-            head: Sha("8c2f5b7e01d94a63b8e7c5f2a1d06e93b47c8f15".into()),
+            head: Sha::of_files("8c2f5b7e01d94a63b8e7c5f2a1d06e93b47c8f15"),
             files: vec![new, file("src/http/mod.rs", diffs::WITH_RATE_LIMIT)],
             is_cut: false,
         },

@@ -145,6 +145,33 @@ impl App {
         Some(effect)
     }
 
+    /// Saves the draft for a user who asks for it, and says so once the engine has it.
+    pub(super) fn save_post(&mut self) -> Vec<Effect> {
+        if self.engine != Engine::Connected {
+            self.say_post_alone();
+            return Vec::new();
+        }
+        let rest = self.rest_of_open_post();
+        if let Some(posting) = self.posting()
+            && posting.is_typed
+            && posting.saves.last().is_none()
+            && rest.needs_save()
+        {
+            posting.is_dirty = true;
+        }
+        let saved = self.keep_post_now();
+        if let Some(posting) = self.posting()
+            && let Some(sheet) = &mut posting.sheet
+        {
+            match posting.saves.last() {
+                Some(_) => sheet.say_saving(),
+                None if posting.is_typed => sheet.say_kept(),
+                None => sheet.say_nothing_new(),
+            }
+        }
+        saved.into_iter().collect()
+    }
+
     /// Lends the text to the user's editor. The rest is saved before.
     pub(super) fn edit_post(&mut self) -> Vec<Effect> {
         let saved = self.keep_post_now();

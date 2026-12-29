@@ -18459,6 +18459,46 @@
           }
         }
       }
+    },
+    {
+      "repo": "shop/api",
+      "settings": "{\"test\":\"npm test\"}",
+      "run": {
+        "at": "1970-01-01T00:00:09Z",
+        "commit": "a1b2c3",
+        "setup": {
+          "seconds": 95,
+          "seen": {
+            "at": "1970-01-01T00:00:09Z",
+            "blocked": [
+              "example.com"
+            ],
+            "command": "npm ci",
+            "failed_at": 0,
+            "how": "Passed",
+            "is_memory_open": false,
+            "is_setup": true,
+            "output": "1 failed"
+          }
+        },
+        "tests": {
+          "seconds": 95,
+          "seen": {
+            "at": "1970-01-01T00:00:09Z",
+            "blocked": [
+              "example.com"
+            ],
+            "command": "npm test",
+            "failed_at": 0,
+            "how": {
+              "Code": 1
+            },
+            "is_memory_open": false,
+            "is_setup": false,
+            "output": "1 failed"
+          }
+        }
+      }
     }
   ],
   "folder_notes": [
@@ -18509,6 +18549,31 @@
       ],
       "pr": {
         "branch": "PAY-158-retry",
+        "repo": "shop/pay"
+      },
+      "verdict": null
+    },
+    {
+      "at": "1970-01-01T00:00:06Z",
+      "body": "",
+      "head": "a1b2c3",
+      "lines": [
+        {
+          "body": "Why twice?",
+          "code": "pay();",
+          "file": "9f86d081884c7d659f86d081884c7d659f86d081884c7d659f86d081884c7d65",
+          "from": null,
+          "id": "00000000-0000-0000-0000-000000000001",
+          "line": 3,
+          "near": null,
+          "path": "src/card.rs",
+          "side": "Old",
+          "written_at": null
+        }
+      ],
+      "lost": [],
+      "pr": {
+        "branch": "PAY-160-limit",
         "repo": "shop/pay"
       },
       "verdict": null
