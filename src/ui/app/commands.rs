@@ -6,6 +6,7 @@ use super::review_hints::Advice;
 use super::way::not_here_yet;
 use super::{App, Effect, Engine, Leaving};
 use crate::domain::{BoardKind, Doubt, ItemRef, Snapshot, Unsaved};
+use crate::ui::command::vim::{self, VimWord};
 use crate::ui::command::{self, Cmd, ScreenId};
 use crate::ui::hits::Target;
 use crate::ui::key::display;
@@ -16,6 +17,7 @@ use crate::ui::screens::prompt::{Kind, Prompt};
 use crate::ui::unsaved::{behind, off_the_board};
 
 const NOT_HERE: &str = "Close this first.";
+const FOR_PANES: &str = "Use :sp for panes. :split is about a pull request that you open first.";
 
 impl App {
     pub(super) fn run_typed(&mut self, text: &str) -> Vec<Effect> {
@@ -34,8 +36,22 @@ impl App {
         }
         match command::parse(text) {
             Ok(Cmd::Help) if self.help.is_some() => Vec::new(),
+            Ok(Cmd::Close) => self.close_or_quit(),
+            // They are for what lies behind the help.
+            Ok(
+                Cmd::Pane(_) | Cmd::Edit | Cmd::Undo | Cmd::NewStory | Cmd::LogTime | Cmd::Sprints,
+            ) if self.help.is_some() => {
+                self.messages.inform(NOT_HERE);
+                Vec::new()
+            }
+            Ok(Cmd::ProposeSplit) if self.is_among_panes() => {
+                self.run_vim_word(VimWord::Hint(FOR_PANES))
+            }
             Ok(cmd) => self.run(cmd),
             Err(problem) => {
+                if let Some(word) = vim::read(text) {
+                    return self.run_vim_word(word);
+                }
                 let help = Target::Typed(":help");
                 let offer = command::meant(text).map_or(help, Target::Suggested);
                 self.messages.fail_with(&problem, Some(offer));
@@ -86,7 +102,9 @@ impl App {
             }
             Cmd::Report(cmd) => return self.run_report(cmd),
             Cmd::Slides(cmd) => return self.run_slides(cmd),
+            Cmd::Close => self.close(),
             Cmd::Quit => return self.ask_to_quit(),
+            Cmd::Settings => return self.open_settings(),
             Cmd::Connect => return self.ask_to_leave(Leaving::ForSetup),
             Cmd::Pane(cmd) if self.help.is_none() => return self.run_on_panes(cmd, None),
             Cmd::Shutdown => return self.shut_down(false),
@@ -113,10 +131,13 @@ impl App {
                 self.messages.inform(NOT_HERE);
             }
             Cmd::Help => {
-                let board = self.board();
                 self.help = match self.help {
                     Some(_) => None,
-                    None => Some(Help::new(&self.keymap, board, self.service())),
+                    None => {
+                        let here = self.possible_here();
+                        let board = self.board();
+                        Some(Help::new(&self.keymap, board, self.service(), here))
+                    }
                 }
             }
             Cmd::Back if self.help.is_some() => self.help = None,
@@ -362,7 +383,7 @@ impl App {
     }
 
     /// What a notice tells the user to use: the action that it names as
-    /// `{action}`, or a command that opens a screen.
+    /// `{action}`, or a command that opens something.
     pub(super) fn offer_in(&self, notice: &str) -> Option<Target> {
         let mut bindings = self.keymap.bindings().iter();
         let action = bindings.find(|b| notice.contains(&format!("{{{}}}", b.action.name)));
@@ -370,7 +391,7 @@ impl App {
         let screen = words.find_map(|word| {
             let name = word.strip_prefix(':')?.trim_end_matches('.');
             let cmd = command::parse(name).ok()?;
-            matches!(cmd, Cmd::Show(_)).then_some(cmd)
+            matches!(cmd, Cmd::Show(_) | Cmd::Settings | Cmd::Shell).then_some(cmd)
         });
         let action = action.map(|binding| binding.action.cmd);
         action.or(screen).map(Target::Cmd)

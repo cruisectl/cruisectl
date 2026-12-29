@@ -101,8 +101,8 @@ impl Purpose {
                      around them, and the names of its files from GitHub, and the title, the \
                      description and the criteria of its story {from}, without the comments. \
                      cruisectl leaves out tokens and files that look like a key or a login, but \
-                     it doesn't recognize every password. A yes counts for all repos that let \
-                     {name} see their code.{cost}"
+                     it doesn't recognize every password. If you allow it, that counts for \
+                     all repos that let {name} see their code.{cost}"
                 )
             }
             Self::Replies => {
@@ -113,8 +113,8 @@ impl Purpose {
                      title, its text, its comments, the lines that they are about with those \
                      around them, and the names of their files. cruisectl leaves out tokens and \
                      lines of files that look like a key or a login, but it doesn't recognize \
-                     every password, and names can stay in the texts. Only you see the answers. A \
-                     yes counts for all repos that let {name} see their code.{cost}"
+                     every password, and names can stay in the texts. Only you see the answers. If \
+                     you allow it, that counts for all repos that let {name} see their code.{cost}"
                 )
             }
             Self::Split => {
@@ -125,8 +125,8 @@ impl Purpose {
                      around them, and the names of its files from GitHub, and the title, the \
                      description and the criteria of its story {from}, without the comments. \
                      cruisectl leaves out tokens and files that look like a key or a login, but \
-                     it doesn't recognize every password. Only you see the proposal. A yes \
-                     counts for all repos that let {name} see their code.{cost}"
+                     it doesn't recognize every password. Only you see the proposal. If \
+                     you allow it, that counts for all repos that let {name} see their code.{cost}"
                 )
             }
             Self::Slides => {

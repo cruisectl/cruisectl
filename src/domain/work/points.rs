@@ -1,6 +1,6 @@
 //! What is left to do at a pull request.
 
-use super::{Facts, Open, Work, title};
+use super::{Facts, Open, Work, title, trying};
 use crate::clean::clean;
 use crate::domain::checks::Outcome;
 use crate::domain::{Check, CheckState, Cleanliness, Evidence, Flaw, cleanliness, newest};
@@ -17,7 +17,7 @@ pub(super) fn fixable_points(work: &Work, facts: &Facts) -> Vec<Open> {
             Flaw::OpenAiRemark(id) => Some(Open::Remark(id)),
             _ => None,
         });
-    let findings = facts.findings.iter().flatten().cloned().map(Open::Finding);
+    let findings = trying::open_findings(facts).map(Open::Finding);
     let points = checks.iter().map(as_point).chain(remarks).chain(findings);
     each_once(points)
 }

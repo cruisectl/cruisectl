@@ -47,7 +47,7 @@ fn a_dialog_covers_what_is_behind_it() {
                 assert_eq!(ui.text(), shown, "{place:?} {kind:?}");
             }
         }
-        ui.click("❯ No");
+        ui.click("❯ Not now");
         assert!(!ui.shows("Question 1?"));
         assert_eq!(cursor_row(&ui), before);
     }
@@ -94,7 +94,7 @@ fn a_click_asks_like_the_key() {
     assert_eq!(clicked.text(), pressed.text());
 
     let yes = [act(1, action.clone(), true)];
-    assert_eq!(clicked.click("Yes"), yes);
+    assert_eq!(clicked.click("Move the story"), yes);
     assert_eq!(pressed.keys("y"), yes);
     assert_eq!(clicked.text(), pressed.text());
 }
@@ -104,7 +104,7 @@ fn a_click_asks_like_the_key() {
 fn a_click_within_400_ms_is_no_answer() {
     for soon in [0, 1, 399] {
         let mut ui = asking();
-        let place = ui.place_of("Yes");
+        let place = ui.place_of("Move the story");
         assert_eq!(ui.blind_mouse(LEFT, place, soon), [], "{soon}");
         assert!(ui.shows("Question 1?"), "{soon}");
         assert_eq!(
@@ -115,10 +115,10 @@ fn a_click_within_400_ms_is_no_answer() {
     // The next question is new again, though it is at the same place.
     let mut ui = asking();
     ui.app.on_message(asks(2));
-    let place = ui.place_of("Yes");
+    let place = ui.place_of("Move the story");
     assert_eq!(ui.blind_mouse(LEFT, place, 400).len(), 1);
     assert_eq!(ui.blind_mouse(LEFT, place, 9000), [], "nobody saw it");
-    let place = ui.place_of("Yes");
+    let place = ui.place_of("Undo  ");
     assert_eq!(ui.blind_mouse(LEFT, place, 399), []);
     assert_eq!(ui.blind_mouse(LEFT, place, 799), [act(2, undo(), true)]);
 }
@@ -131,11 +131,11 @@ fn a_long_question_has_to_be_read_before_a_yes() {
         1,
         cruisectl::protocol::ActionOutcome::NeedsConfirmation(text),
     ));
-    assert!(!ui.shows("Yes"), "{}", ui.text());
+    assert!(!ui.shows("Move the story  "), "{}", ui.text());
     while ui.shows("Down Read on") {
         ui.click("Down Read on");
     }
-    assert_eq!(ui.click("Yes").len(), 1);
+    assert_eq!(ui.click("Move the story").len(), 1);
 }
 
 #[test]
@@ -243,7 +243,7 @@ fn a_yes_is_only_for_the_agents_that_were_named() {
     for clicks in [false, true] {
         let yes = |ui: &mut Ui| {
             if clicks {
-                ui.click("Yes")
+                ui.click("Stop the engine  ")
             } else {
                 ui.keys("y")
             }

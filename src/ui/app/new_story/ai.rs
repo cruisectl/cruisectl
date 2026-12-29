@@ -495,6 +495,10 @@ impl App {
         self.messages.forget_news();
         let kept_picks = self.settle_request(&asked, unsaved);
         asked.wanted = without(asked.wanted, unsaved);
+        let yes = match asked.wanted {
+            AiRequest::CheckMany { .. } => Yes::CheckStories(ask),
+            _ => Yes::LetAi(ask),
+        };
         let ids = notes_of(&asked.wanted);
         if kept_picks {
             self.messages.fail(KEPT_PICKS);
@@ -503,7 +507,7 @@ impl App {
             wanted: with_consent(asked.wanted, target),
             ..asked
         });
-        let mut question = Question::story(question, Yes::LetAi(ask));
+        let mut question = Question::story(question, yes);
         question.after_no = Some(match ids.len() {
             0 => NOTHING_WENT,
             1 => NOTE_IS_THERE,

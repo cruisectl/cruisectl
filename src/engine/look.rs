@@ -46,6 +46,10 @@ impl Engine {
                 let page = self.noticed_page().await?;
                 return Ok(Box::new(Content::Noticed(Box::new(page))));
             }
+            Subject::Numbers(filter) => {
+                let page = self.numbers_page(filter.clone()).await?;
+                return Ok(Box::new(Content::Numbers(Box::new(page))));
+            }
             // The demo makes up both.
             Subject::Repo(repo) if !self.has_made_up_repos() => {
                 let page = self.repo_page(repo).await?;
@@ -75,6 +79,10 @@ impl Engine {
             let material = self.demo_material(of).await?;
             return Ok(Box::new(Content::Slides(Box::new(material))));
         }
+        self.look_on_github(at).await
+    }
+
+    async fn look_on_github(&self, at: Subject) -> Result<Box<Content>, String> {
         let github = self.ports().github.clone();
         let login = *self.github_logins().borrow();
         let asked = at.clone();
