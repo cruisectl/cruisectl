@@ -74,6 +74,7 @@ pub fn read_replies(answer: &Value, asked: &Asked) -> Result<Replies, BadReplies
         .iter()
         .zip(found)
         .map(|(thread, what)| Proposal {
+            is_away: false,
             what: what.unwrap_or_else(|| Proposed::Decide(NO_ANSWER.into())),
             asked: thread.clone(),
         });

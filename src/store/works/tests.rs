@@ -6,7 +6,8 @@ use crate::domain::noticed::StepNoticed;
 use crate::domain::own_task::tests::own_task;
 use crate::domain::samples::*;
 use crate::domain::weakened::{
-    Agreed, ChangedLine, ControlFile, Controls, LinePart, WeakChange, WeakKind, Weakened,
+    Agreed, ChangedLine, ControlFile, ControlFileNamer, Controls, LinePart, WeakChange, WeakKind,
+    Weakened,
 };
 use crate::domain::work::*;
 use crate::domain::{
@@ -206,6 +207,7 @@ fn weakened() -> Vec<SeenChange> {
     let workflow = ControlFile {
         path: ".github/workflows/ci.yml".into(),
         old_path: Some(".github/workflows/old.yml".into()),
+        named_by: None,
         words: vec!["This file is in another place, or has another name.".into()],
         lines: vec![ChangedLine {
             is_new: true,
@@ -235,6 +237,40 @@ fn weakened() -> Vec<SeenChange> {
             agreed: None,
         },
     ]
+}
+
+/// Something names the files that have changed, so nobody can say that they decide what is
+/// checked.
+fn with_named_files() -> SavedWork {
+    let file = |path: &str, namer| ControlFile {
+        path: path.into(),
+        old_path: None,
+        named_by: Some(namer),
+        words: vec!["This file is new.".into()],
+        lines: Vec::new(),
+        hidden_old: 0,
+        hidden_new: 1,
+    };
+    let script = ControlFileNamer::File("ci/style.py".into());
+    let controls = Controls {
+        id: WeakId("w3".into()),
+        files: vec![
+            file("calc.py", script),
+            file("test.sh", ControlFileNamer::TestCommand),
+        ],
+        more: 0,
+    };
+    let change = WeakChange::Controls(controls);
+    SavedWork {
+        work: queued(142),
+        beside: Beside {
+            weakened: Some(vec![SeenChange {
+                change,
+                agreed: None,
+            }]),
+            ..Beside::default()
+        },
+    }
 }
 
 /// With all that is known since the handover.
@@ -436,6 +472,7 @@ fn has_own_work(hold: &Hold) -> bool {
         is_about_lost,
         is_about_conflicts,
         is_about_story,
+        is_not_settled,
     ];
     kinds.iter().any(|is_one| is_one(hold))
 }
@@ -449,6 +486,33 @@ fn without_word_on_conflicts() -> SavedWork {
             ..queued(131)
         },
         beside: Beside::default(),
+    }
+}
+
+fn is_not_settled(hold: &Hold) -> bool {
+    matches!(hold, Hold::Needs(Need::ChecksNotSettled { .. }))
+}
+
+/// An agent failed at the planned checks.
+fn without_settled_checks() -> SavedWork {
+    SavedWork {
+        work: Work {
+            phase: Phase::Doing(Step::Agree),
+            hold: holds().into_iter().find(is_not_settled),
+            ..queued(134)
+        },
+        beside: Beside::default(),
+    }
+}
+
+/// Its checks were never planned.
+fn without_checks() -> SavedWork {
+    SavedWork {
+        work: queued(135),
+        beside: Beside {
+            skips_checks: true,
+            ..Beside::default()
+        },
     }
 }
 
@@ -473,7 +537,7 @@ fn with_refused_notes() -> SavedWork {
 fn is_about_checks(hold: &Hold) -> bool {
     matches!(
         hold,
-        Hold::Needs(Need::ChecksOpen(_) | Need::ChecksUnread | Need::ChecksNotSettled { .. })
+        Hold::Needs(Need::ChecksOpen(_) | Need::ChecksUnread)
     )
 }
 
@@ -661,13 +725,19 @@ pub fn saved_works() -> Vec<SavedWork> {
         },
         ..saved
     });
-    let later = [
+    works.chain(newest_works()).collect()
+}
+
+fn newest_works() -> [SavedWork; 7] {
+    [
         never_taken(),
         with_agreed_loss(),
         without_word_on_conflicts(),
         without_story(),
-    ];
-    works.chain(later).collect()
+        with_named_files(),
+        without_settled_checks(),
+        without_checks(),
+    ]
 }
 
 /// How a check can end, and a plan that needs another one.

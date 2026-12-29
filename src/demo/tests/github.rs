@@ -1,6 +1,7 @@
 //! What GitHub has in the demo.
 
 use super::*;
+use crate::domain::repo_check::RepoPointState;
 use crate::domain::{
     ChangeBody, Cleanliness, Content, Flaw, Gap, MergeBlock, MergeState, Pr, PrId, RowKind,
     RunState, Subject, is_mergeable,
@@ -235,4 +236,36 @@ async fn what_the_demo_does_not_have_is_refused() {
         let answer = github.look(&at).await;
         assert!(matches!(answer, Err(PortError::Refused(_))), "{answer:?}");
     }
+}
+
+#[tokio::test]
+async fn the_demo_has_a_repo_with_a_failed_run_and_one_that_nobody_has_prepared() {
+    let ports = ports(now());
+    let Content::Repos(names) = look(&ports, &Subject::Repos).await else {
+        panic!("other content");
+    };
+    let known: Vec<String> = github(&ports)
+        .await
+        .repos
+        .into_iter()
+        .map(|x| x.id)
+        .collect();
+    assert_eq!(names, known);
+    let mut pages = Vec::new();
+    for name in names {
+        let Content::Repo(page) = look(&ports, &Subject::Repo(name.clone())).await else {
+            panic!("other content");
+        };
+        assert_eq!(page.repo, name);
+        pages.push(page);
+    }
+    let last = pages[0].runs.last.as_ref().expect("a run");
+    let tests = last.tests.as_ref().expect("they ran");
+    assert!(tests.seen.output.contains("FAILED"));
+    let has = |state: fn(&RepoPointState) -> bool| {
+        pages[1].points.iter().any(|point| state(&point.state))
+    };
+    assert!(has(|state| *state == RepoPointState::Gap));
+    assert!(has(|state| *state == RepoPointState::NotRun));
+    assert!(has(|state| matches!(state, RepoPointState::NotRead(_))));
 }

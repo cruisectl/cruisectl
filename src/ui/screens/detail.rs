@@ -4,6 +4,7 @@
 //! its ID, so new data changes neither the tab nor the place in the text.
 
 pub(super) mod agent;
+mod answers;
 mod cause;
 mod changes;
 mod checks;
@@ -65,7 +66,6 @@ use pager::Pager;
 use picking::Picked;
 use prepared::{Basis, Prepared};
 pub(in crate::ui) use reading::Reading;
-use review::Reader;
 use since::New;
 use subject::Subject;
 pub(in crate::ui) use subject::{home, pr_of_run};
@@ -617,6 +617,12 @@ impl Detail {
         Some((pr, self.tab == Tab::Changes))
     }
 
+    /// The pull request whose comments are in front.
+    pub(in crate::ui) fn pr_in_review<'a>(&self, s: &'a Snapshot) -> Option<&'a Pr> {
+        let pr = self.shown_page(&Subject::find(&self.item, s)?)?;
+        (self.tab == Tab::Review).then_some(pr)
+    }
+
     /// The pull request to the left or right on the tabs that show just one.
     fn neighbor(&self, cmd: Cmd, subject: &Subject) -> Option<PrId> {
         let (index, _) = self.shown_pr(subject).filter(|_| self.tab.is_for_pr())?;
@@ -727,10 +733,7 @@ impl Detail {
                 changes::draw(&mut doc, (pr, &state), &self.looks, &reader, context);
             }
             (Tab::Review, Some(pr)) => {
-                let reader = Reader {
-                    me: subject.snapshot.github_me.as_ref(),
-                    folds: self.picked.folds(&pr.id),
-                };
+                let reader = self.reader(subject, pr);
                 review::draw(&mut doc, pr, &self.looks, &reader, context);
             }
             (Tab::Checks, Some(pr)) => {
