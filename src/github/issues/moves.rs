@@ -20,7 +20,7 @@ use crate::github::answer::Missing;
 use crate::github::cloud::of_change;
 use crate::github::error::{Failed, unreadable};
 use crate::github::reader::{Hands, Reader};
-use crate::ports::{PortError, StatusMove};
+use crate::ports::{PortError, StatusMove, StoryMoved};
 
 const NOT_SAID: &str = "GitHub didn't say where this issue is now, so it wasn't moved.";
 const NO_FIELD: &str = "The Project has no field \"Status\" for its columns any more.";
@@ -180,6 +180,7 @@ struct Changed {
 /// Where the issue is, and how it gets to where it should go.
 struct Plan {
     now: Status,
+    is_closed: bool,
     way: Result<Way, PortError>,
 }
 
@@ -204,13 +205,14 @@ enum Way {
     },
 }
 
-/// Moves the issue if it is still where the user saw it, and says where it is then.
+/// Moves the issue if it is still where the user saw it, and says where it is then and
+/// whether it is closed.
 pub(super) async fn make(
     hands: &Hands<'_>,
     preview: &Preview,
     project: Option<&str>,
     change: &StatusMove,
-) -> Result<Status, PortError> {
+) -> Result<StoryMoved, PortError> {
     let on = hands.reader().until(Instant::now() + READ);
     let not_sent = |failed: Failed| of_change(failed.before_change());
     let field = if status::is_on_project(&change.expected) {
@@ -221,20 +223,27 @@ pub(super) async fn make(
     };
     let plan = plan(&on, preview, field.as_ref(), change).await;
     let latest = Instant::now() + FRESH;
-    let Plan { now, way } = plan.map_err(not_sent)?;
+    let Plan {
+        now,
+        is_closed,
+        way,
+    } = plan.map_err(not_sent)?;
     if !status::is_same(&now.id, &change.expected) {
         return Err(PortError::Changed { now: now.name });
     }
     if change.to.iter().any(|id| status::is_same(id, &now.id)) {
-        return Ok(now);
+        return Ok(StoryMoved {
+            status: now,
+            is_closed,
+        });
     }
     let way = way?;
     let (mutation, variables) = way.request(&change.id.0);
     let sent = hands.change_until(latest, mutation, variables).await;
     let sent = sent.map_err(|error| of_change(project::to_change(error)))?;
     let (mut data, missing) = sent.split();
-    let status = way.end(data["made"].take(), missing.as_ref());
-    status.map_err(of_change)
+    let moved = way.end(data["made"].take(), missing.as_ref(), is_closed);
+    moved.map_err(of_change)
 }
 
 /// The field that makes the columns of the Project. The board can still show a Project that
@@ -345,7 +354,11 @@ impl Now {
                 } else {
                     PortError::Never(UNKNOWN_CHOICE.into())
                 });
-                return Ok(Plan { now, way });
+                return Ok(Plan {
+                    now,
+                    is_closed,
+                    way,
+                });
             }
         };
         let way = Way::Choice {
@@ -355,7 +368,11 @@ impl Now {
             choice,
             to,
         };
-        Ok(Plan { now, way: Ok(way) })
+        Ok(Plan {
+            now,
+            is_closed,
+            way: Ok(way),
+        })
     }
 
     fn by_itself(self, missing: Option<&Missing>, to: &[StatusId]) -> Result<Plan, Failed> {
@@ -371,7 +388,12 @@ impl Now {
         let statuses: Vec<_> = statuses.collect();
         let way = self.way(&statuses, without, to);
         let way = way.map_err(PortError::Never);
-        Ok(Plan { now, way })
+        let is_closed = self.is_closed();
+        Ok(Plan {
+            now,
+            is_closed,
+            way,
+        })
     }
 
     fn reason(&self) -> Option<&str> {
@@ -445,12 +467,22 @@ impl Way {
     }
 
     /// Where the issue is by the answer of GitHub. One that says nothing about it leaves
-    /// open whether the change was made.
-    fn end(self, mut made: Value, missing: Option<&Missing>) -> Result<Status, Failed> {
+    /// open whether the change was made. A choice in a Project leaves the issue itself as
+    /// it was read, which `was_closed` tells.
+    fn end(
+        self,
+        mut made: Value,
+        missing: Option<&Missing>,
+        was_closed: bool,
+    ) -> Result<StoryMoved, Failed> {
         let without = match &self {
             Self::Choice { to, .. } => {
                 let is_made = made["projectV2Item"]["id"].is_string();
-                return is_made.then(|| to.clone()).ok_or_else(unreadable);
+                let moved = is_made.then(|| StoryMoved {
+                    status: to.clone(),
+                    is_closed: was_closed,
+                });
+                return moved.ok_or_else(unreadable);
             }
             Self::Status(_) => Without::Status,
             Self::Close { without, .. } | Self::Reopen { without } => *without,
@@ -463,12 +495,11 @@ impl Way {
             return Err(unreadable());
         }
         let reason = issue.state_reason.as_deref();
-        Ok(status::of(
-            issue.status.as_ref(),
-            without,
-            &issue.state,
-            reason,
-        ))
+        let status = status::of(issue.status.as_ref(), without, &issue.state, reason);
+        Ok(StoryMoved {
+            status,
+            is_closed: issue.state == "CLOSED",
+        })
     }
 }
 

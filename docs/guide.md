@@ -165,6 +165,8 @@ What a move changes depends on where your columns come from:
 - **The statuses that GitHub has for issues in some repos:** the status. "Done" closes the issue, and another column opens it again. GitHub can't take a status away again, so nothing goes back to having none, also not with `u`. The same goes for an issue that was closed as a duplicate: you can open it here, but only GitHub's page can close it like that again.
 - **Neither of them:** "Closed" closes the issue as completed, and "Open" opens it again.
 
+An issue can be closed and still stand in an open column, for example in one of a Project. Its card then says `closed on GitHub`, and so does the message after you move it there, also with `u`. Reopen it on GitHub.
+
 A pull request belongs to the issue that it closes, as GitHub says. Otherwise a branch such as `issue-12-refunds` or `gh-12-refunds` names its issue, or a title with `#12` or `shop/web#12`. A number alone, as in the branch `12-refunds`, and an issue that is only in the text are guesses, marked with `~`. `:link` works as above.
 
 ## The changes of a pull request

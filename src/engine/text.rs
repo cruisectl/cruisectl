@@ -288,6 +288,12 @@ pub fn moved_on(done: &str, place: &str) -> String {
     one_line(&format!("{done}, but it is now in {place}."))
 }
 
+pub fn still_closed(done: &str, key: &StoryKey) -> String {
+    one_line(&format!(
+        "{done} {key} is still closed on GitHub. Reopen it there."
+    ))
+}
+
 pub fn unchanged(why: &str) -> String {
     format!("{why} Nothing was changed.")
 }

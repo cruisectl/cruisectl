@@ -74,11 +74,18 @@ impl State {
         };
         match reply {
             Reply::Ranked => {}
-            Reply::Moved(picked) => {
+            Reply::Moved(moved) => {
                 if let Some(Step::Move { key, to, .. }) = change.steps.front() {
-                    follow(&mut self.wishes, key, &to.shown, &picked);
+                    follow(&mut self.wishes, key, &to.shown, &moved.status);
+                    if moved.is_closed {
+                        change.closed.push(key.clone());
+                    }
+                    let story = self.board.stories.iter_mut().find(|x| x.key == *key);
+                    if let Some(issue) = story.and_then(|story| story.on_github.as_mut()) {
+                        issue.is_closed = moved.is_closed;
+                    }
                 }
-                change.pick(&picked);
+                change.pick(&moved.status);
             }
             Reply::Planned(refused) => {
                 if !change.leave_out(refused) {

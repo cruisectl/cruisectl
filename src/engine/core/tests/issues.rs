@@ -1,6 +1,7 @@
 //! A board of issues, which comes with the login of GitHub.
 
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use async_trait::async_trait;
 use jiff::{SignedDuration, Timestamp};
@@ -14,8 +15,8 @@ use super::*;
 use crate::domain::report::Detail;
 use crate::domain::samples::account_on_github;
 use crate::domain::{
-    AiRequest, BoardId, Content, IssueGap, LogEntry, PostAnswer, PostKind, PostRequest, StatusId,
-    StoryAnswer, StoryDetails, StoryRequest, StoryService, Subject,
+    AiRequest, BoardId, Content, IssueGap, IssueParts, LogEntry, PostAnswer, PostKind, PostRequest,
+    StatusId, StoryAnswer, StoryDetails, StoryRequest, StoryService, Subject,
 };
 use crate::engine::Desk;
 use crate::engine::github_account::issues::tests::{Both, ISSUES, JIRA, list, of};
@@ -24,7 +25,8 @@ use crate::engine::report::tests::{days, later, line};
 use crate::github::fake::Reply;
 use crate::jira::refused;
 use crate::ports::{
-    AccountNow, Ask, Fetched, Jira, LoginProblem, Ports, RankMove, Refusal, SprintMove, Unplanned,
+    AccountNow, Ask, Fetched, Jira, LoginProblem, Ports, RankMove, Refusal, SprintMove, StoryMoved,
+    Unplanned,
 };
 use crate::secrets::SecretStore;
 use crate::store::mark_github;
@@ -922,4 +924,146 @@ async fn without_a_login_github_has_not_said_whose_issues_these_are() {
 
     let why = "GitHub hasn't said yet whose stories these are. Try again later.";
     assert_eq!(answer, StoryAnswer::Failed(why.into()));
+}
+
+/// The demo, but its stories are issues that GitHub has closed or not, whatever column
+/// they are in.
+struct Issuelike {
+    fake: Arc<Fake>,
+    is_closed: AtomicBool,
+}
+
+impl Issuelike {
+    fn is_closed(&self) -> bool {
+        self.is_closed.load(Ordering::Relaxed)
+    }
+}
+
+#[async_trait]
+impl Jira for Issuelike {
+    async fn fetch(&self, ask: &Ask) -> Result<Fetched, PortError> {
+        let mut fetched = self.fake.fetch(ask).await?;
+        for story in fetched.data.iter_mut().flat_map(|data| &mut data.stories) {
+            story.on_github = Some(Box::new(IssueParts {
+                is_closed: self.is_closed(),
+                ..IssueParts::default()
+            }));
+        }
+        Ok(fetched)
+    }
+
+    async fn details(&self, key: &StoryKey, known: Option<u64>) -> Result<StoryDetails, PortError> {
+        self.fake.details(key, known).await
+    }
+
+    async fn move_story(&self, change: &StatusMove) -> Result<Status, PortError> {
+        self.fake.move_story(change).await
+    }
+
+    async fn move_and_look(&self, change: &StatusMove) -> Result<StoryMoved, PortError> {
+        Ok(StoryMoved {
+            status: self.move_story(change).await?,
+            is_closed: self.is_closed(),
+        })
+    }
+
+    async fn rank(&self, change: &RankMove) -> Result<(), PortError> {
+        self.fake.rank(change).await
+    }
+
+    async fn set_sprint(&self, change: &SprintMove) -> Result<Vec<Refusal>, Unplanned> {
+        self.fake.set_sprint(change).await
+    }
+}
+
+async fn issuelike(is_closed: bool) -> (Setup, Arc<Issuelike>) {
+    let t = new_engine();
+    let issues = Arc::new(Issuelike {
+        fake: t.fake.clone(),
+        is_closed: AtomicBool::new(is_closed),
+    });
+    let ports = Ports {
+        jira: issues.clone(),
+        ..t.fake.ports()
+    };
+    let engine = Engine::with_pause(ports, open_store(&t.dir), true, Duration::ZERO);
+    let t = Setup { engine, ..t };
+    t.engine.sync().await;
+    t.engine.saved().await;
+    (t, issues)
+}
+
+fn is_shown_closed(t: &Setup, name: &str) -> bool {
+    t.story(name).on_github.expect("an issue").is_closed
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_undo_says_that_the_issue_is_still_closed() {
+    let (t, issues) = issuelike(false).await;
+    issues.is_closed.store(true, Ordering::Relaxed);
+    let moved = t.act(move_to("PAY-142", "Done")).await;
+    assert_eq!(moved, done("Moved PAY-142 to Done."), "that is expected");
+
+    let undone = t.undo().await;
+
+    let text = "Undone: moved PAY-142 to In Progress. PAY-142 is still closed on GitHub. \
+        Reopen it there.";
+    assert_eq!(undone, done(text));
+    assert!(is_shown_closed(&t, "PAY-142"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_move_back_to_an_open_column_says_that_the_issue_is_still_closed() {
+    let (t, _) = issuelike(true).await;
+
+    let moved = t.act(move_to("PAY-130", "To Do")).await;
+
+    let text = "Moved PAY-130 to To Do. PAY-130 is still closed on GitHub. Reopen it there.";
+    assert_eq!(moved, done(text));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_move_that_opens_the_issue_again_says_nothing_about_it() {
+    let (t, issues) = issuelike(true).await;
+    issues.is_closed.store(false, Ordering::Relaxed);
+
+    let moved = t.act(move_to("PAY-130", "To Do")).await;
+
+    assert_eq!(moved, done("Moved PAY-130 to To Do."));
+    assert!(!is_shown_closed(&t, "PAY-130"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_open_issue_is_moved_and_put_back_as_before() {
+    let (t, _) = issuelike(false).await;
+
+    let moved = t.act(move_to("PAY-142", "Done")).await;
+    let undone = t.undo().await;
+
+    assert_eq!(moved, done("Moved PAY-142 to Done."));
+    assert_eq!(undone, done("Undone: moved PAY-142 to In Progress."));
+    assert!(!is_shown_closed(&t, "PAY-142"));
+}
+
+/// The engine reaches GitHub through the accounts, which have to pass the answer on.
+#[tokio::test]
+async fn the_accounts_pass_on_that_an_issue_is_closed() {
+    let profile = Profile::new(ISSUES);
+    that_moves(&profile);
+    let (_, jira) = profile.both.accounts();
+    jira.prepare().await;
+    let fetched = jira.fetch(&Ask::everything()).await.expect("issues");
+    let story = fetched.data.expect("data").stories.remove(0);
+
+    let change = StatusMove {
+        id: story.id,
+        key: story.key,
+        expected: story.status.id,
+        to: vec![StatusId("closed".into())],
+        via: None,
+        fields: Vec::new(),
+    };
+    let moved = jira.move_and_look(&change).await.expect("moved");
+
+    assert!(moved.is_closed);
 }

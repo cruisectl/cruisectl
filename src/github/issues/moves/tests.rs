@@ -825,3 +825,42 @@ async fn a_move_that_waited_for_long_is_not_sent() {
         assert!(matches!(result, Err(PortError::NotSent(_))), "{result:?}");
     }
 }
+
+/// Whether GitHub has the issue closed after it moved from one of these to the other.
+async fn is_closed_after(world: &World, from: &str, to: &str) -> bool {
+    let change = StatusMove {
+        id: IssueId("I_12".into()),
+        key: StoryKey("shop/pay#12".into()),
+        expected: StatusId(from.into()),
+        to: vec![StatusId(to.into())],
+        via: None,
+        fields: Vec::new(),
+    };
+    let moved = world.issues.move_and_look(&change).await;
+    moved.expect("moved").is_closed
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_move_on_a_project_leaves_a_closed_issue_closed() {
+    let shop = Shop {
+        is_open: false,
+        reason: Some("COMPLETED"),
+        ..Shop::default()
+    };
+    let world = World::on_project(Some(("O3", "Done")), shop).await;
+
+    assert!(is_closed_after(&world, "project:O3", "project:O2").await);
+    assert!(is_closed_after(&world, "project:O2", "project:O2").await);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_move_says_whether_it_closed_or_opened_the_issue() {
+    let world = World::new(Shop {
+        statuses: None,
+        ..Shop::default()
+    })
+    .await;
+
+    assert!(is_closed_after(&world, "open", "closed").await);
+    assert!(!is_closed_after(&world, "closed", "open").await);
+}

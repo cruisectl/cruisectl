@@ -20,6 +20,7 @@ use crate::ui::unsaved::{behind, edit_mark, edit_needs_you, is_unsaved};
 
 const CHECKS_FAILED: &str = "checks failed";
 const PUTTING_BACK: &str = "being put back";
+const CLOSED_ISSUE: &str = "closed on GitHub";
 
 /// A short text on a card.
 #[derive(Clone)]
@@ -187,6 +188,8 @@ impl<'a> Facts<'a> {
                 true,
             )
         });
+        let closed = self.is_closed_in_open_column(story);
+        let closed = closed.then(|| fact(CLOSED_ISSUE.into(), Style::new(), true));
         let half_undone = self.snapshot.putting_back.contains(key);
         let half_undone = half_undone.then(|| fact(PUTTING_BACK.into(), Style::new(), true));
         let edit = edit_mark(story, self.snapshot);
@@ -218,6 +221,7 @@ impl<'a> Facts<'a> {
         });
         let mut about: Vec<Fact> = status
             .into_iter()
+            .chain(closed)
             .chain(edit)
             .chain(half_undone)
             .chain(reasons)
@@ -242,6 +246,12 @@ impl<'a> Facts<'a> {
             about.extend(next.map(|item| fact(item.reason.clone(), theme.dim(), false)));
         }
         about
+    }
+
+    /// Whether the column looks like work that is left, but GitHub has closed the issue.
+    fn is_closed_in_open_column(&self, story: &Story) -> bool {
+        let is_closed = story.on_github.as_ref().is_some_and(|x| x.is_closed);
+        is_closed && self.snapshot.column_of(story) != self.snapshot.done_column()
     }
 
     /// The name of the status, if the column does not already say it.

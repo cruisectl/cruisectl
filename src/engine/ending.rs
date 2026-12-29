@@ -13,7 +13,7 @@ use super::state::State;
 use super::sync::Round;
 use super::text::{self, Label};
 use super::undo::{Undo, places_to_leave, rank_place};
-use crate::domain::StoryKey;
+use crate::domain::{Column, StoryKey};
 use crate::ports::PortError;
 use crate::protocol::ActionOutcome;
 
@@ -137,6 +137,7 @@ impl State {
         } else {
             self.fail(&change, &failure, checked)
         };
+        let outcome = self.with_closed(&change, outcome);
         // What was like this before has no way back, and an undo never has one.
         let is_same = change.back.is_none() && change.undoes.is_none();
         let result = if matches!(outcome, ActionOutcome::Done(_)) && (is_there || is_same) {
@@ -157,6 +158,33 @@ impl State {
         }
         self.start_waiting();
         outcome
+    }
+
+    /// Adds to the good news that an issue which now stands in an open column is closed
+    /// all the same, so that nobody takes it for open.
+    fn with_closed(&self, change: &Change, outcome: ActionOutcome) -> ActionOutcome {
+        let ActionOutcome::Done(mut text) = outcome else {
+            return outcome;
+        };
+        let shown = self.snapshot();
+        for step in change.done.iter().chain(&change.steps) {
+            let Step::Move { key, to, .. } = step else {
+                continue;
+            };
+            let has_it = |column: &Column| column.statuses.contains(&to.shown.id);
+            if shown.columns.iter().position(has_it) == shown.done_column() {
+                continue;
+            }
+            // A step without an answer was found by a sync, so the board knows.
+            let is_found = change.steps.contains(step)
+                && find(&self.board.stories, key)
+                    .and_then(|story| story.on_github.as_ref())
+                    .is_some_and(|issue| issue.is_closed);
+            if is_found || change.closed.contains(key) {
+                text = text::still_closed(&text, key);
+            }
+        }
+        ActionOutcome::Done(text)
     }
 
     /// Whether nobody could see what became of the next step.

@@ -323,6 +323,7 @@ fn the_details_show_what_only_an_issue_has() {
         labels: vec!["bug".into(), "good first issue".into()],
         milestone: Some("Spring".into()),
         also_assigned: vec![jonas],
+        is_closed: false,
     }));
     let mut ui = open(":backlog", data);
     ui.size = (100, 40);

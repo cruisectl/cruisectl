@@ -24,8 +24,8 @@ use crate::engine::settings_file::Look;
 use crate::github::Issues;
 use crate::ports::{
     AccountNow, Ask, Current, Fetched, Jira, LostPost, NewPost, NewSprint, NotPosted, OpenPost,
-    PortError, Posted, RankMove, Refusal, SprintMove, SprintStart, StatusMove, StoryWays,
-    Unplanned,
+    PortError, Posted, RankMove, Refusal, SprintMove, SprintStart, StatusMove, StoryMoved,
+    StoryWays, Unplanned,
 };
 
 /// The issues of one connection. They stay until the settings name others, since they know
@@ -140,6 +140,11 @@ impl Jira for GitHubStories {
 
     async fn move_story(&self, change: &StatusMove) -> Result<Status, PortError> {
         self.call(async |issues| issues.move_story(change).await)
+            .await
+    }
+
+    async fn move_and_look(&self, change: &StatusMove) -> Result<StoryMoved, PortError> {
+        self.call(async |issues| issues.move_and_look(change).await)
             .await
     }
 
