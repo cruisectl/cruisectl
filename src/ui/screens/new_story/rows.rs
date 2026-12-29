@@ -15,6 +15,8 @@ const WRONG_ESTIMATE: &str = "The estimate has to be a number, such as 3.";
 
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum Slot {
+    /// The repo of an issue.
+    Project,
     Kind,
     Title,
     Text,
@@ -62,6 +64,7 @@ impl Row {
 
     pub fn label(&self) -> String {
         match &self.slot {
+            Slot::Project => "Repo".into(),
             Slot::Kind => "Type".into(),
             Slot::Title => "Title".into(),
             Slot::Text => "Description".into(),
@@ -96,7 +99,7 @@ impl Row {
             Entry::Long(text) => text,
         };
         Ok(match &self.slot {
-            Slot::Kind => input,
+            Slot::Project | Slot::Kind => input,
             Slot::Title => StoryInput {
                 title: typed.into(),
                 ..input
@@ -128,7 +131,7 @@ impl Row {
     /// The ID by which an edit knows its field.
     fn field_id(&self) -> Option<&str> {
         match &self.slot {
-            Slot::Kind | Slot::Sprint => None,
+            Slot::Project | Slot::Kind | Slot::Sprint => None,
             Slot::Title => Some(TITLE),
             Slot::Text => Some(TEXT),
             Slot::Estimate => Some(ESTIMATE),
@@ -164,7 +167,7 @@ fn estimate(typed: &str) -> Result<Option<f32>, String> {
 /// changed here.
 pub(super) fn rows_to_edit(form: &StoryForm, input: &StoryInput, edit: &EditPart) -> Vec<Row> {
     let all = rows(form, input, &[]).into_iter();
-    let shown = all.filter(|row| row.slot != Slot::Kind);
+    let shown = all.filter(|row| !matches!(row.slot, Slot::Project | Slot::Kind));
     let with_lock = shown.map(|row| {
         let id = row.field_id().unwrap_or_default();
         Row {
@@ -184,11 +187,21 @@ pub(super) fn rows(form: &StoryForm, input: &StoryInput, sprints: &[Sprint]) -> 
         picked: input.kind.clone(),
         other: clean(&input.kind),
     };
-    let mut rows = vec![
+    let mut rows = Vec::new();
+    if !form.projects.is_empty() {
+        let projects = form.projects.iter().map(|repo| option(repo, &clean(repo)));
+        let project = Entry::Pick {
+            options: projects.collect(),
+            picked: form.project.clone(),
+            other: clean(&form.project),
+        };
+        rows.push(Row::new(Slot::Project, project));
+    }
+    rows.extend([
         Row::new(Slot::Kind, kind),
         Row::new(Slot::Title, line(&input.title)),
         Row::new(Slot::Text, Entry::Long(input.text.clone())),
-    ];
+    ]);
     if form.has_estimate {
         let estimate = input.estimate.map(|points| points.to_string());
         rows.push(Row::new(

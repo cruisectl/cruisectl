@@ -159,3 +159,10 @@ impl<'a> Board<'a> {
         self.columns[index].target.is_some()
     }
 }
+
+/// Which column of the board has the status of this story, whether it is there or not.
+pub fn column_of(story: &Story, s: &Snapshot) -> Option<usize> {
+    let known = s.column_of(story)?;
+    let mut shown = (0..s.columns.len()).filter(|index| Some(*index) != s.backlog_column());
+    shown.position(|index| index == known)
+}

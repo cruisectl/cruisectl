@@ -24,6 +24,8 @@ pub struct Sources<'a> {
     pub file: Option<&'a TemplateFile>,
     /// Jira's default description of the work type, as Markdown.
     pub jira: Option<&'a str>,
+    /// Whether a label can have spaces, as on GitHub.
+    pub has_wide_labels: bool,
 }
 
 impl Template {
@@ -45,7 +47,7 @@ impl Template {
         let path = file.full_path();
         match file.read() {
             Ok(text) => {
-                let (template, mistakes) = Self::from_file(&text);
+                let (template, mistakes) = Self::from_file(&text, sources.has_wide_labels);
                 let problems = mistakes.into_iter().map(|mistake| TemplateProblem {
                     path: path.clone(),
                     line: Some(mistake.line),
@@ -79,8 +81,8 @@ impl Template {
         }
     }
 
-    fn from_file(text: &str) -> (Self, Vec<TextProblem>) {
-        let head = split(text);
+    fn from_file(text: &str, has_wide_labels: bool) -> (Self, Vec<TextProblem>) {
+        let head = split(text, has_wide_labels);
         let in_text = plain(head.text).problems.into_iter();
         let in_text = in_text.map(|problem| TextProblem {
             line: head.first_line - 1 + problem.line,

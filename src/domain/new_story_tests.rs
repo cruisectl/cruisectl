@@ -143,6 +143,9 @@ fn only_required_fields_are_missing() {
         ..field(FormKind::Labels)
     };
     let form = StoryForm {
+        projects: Vec::new(),
+        is_public: false,
+        notes: Vec::new(),
         project: "PAY".into(),
         kinds: vec!["Story".into()],
         kind: "Story".into(),
@@ -156,4 +159,15 @@ fn only_required_fields_are_missing() {
     let filled = BTreeMap::from([("x".to_string(), json!("a"))]);
     assert_eq!(form.missing(&filled), [] as [&str; 0]);
     assert_eq!(form.refusal(), None);
+}
+
+/// Labels of GitHub can have spaces, but no commas.
+#[test]
+fn names_have_a_comma_between_them() {
+    let names = field(FormKind::Names);
+    let value = names.value(" bug, good first issue ,,", None);
+    let value = value.expect("good").expect("a value");
+    assert_eq!(value, json!(["bug", "good first issue"]));
+    assert_eq!(names.shown(&value), "bug, good first issue");
+    assert_eq!(names.value(" , ", None), Ok(None));
 }

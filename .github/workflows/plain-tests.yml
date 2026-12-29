@@ -1,10 +1,10 @@
 name: Plain tests
 
-# Pull requests run every test once, while measuring the coverage: see ci.yml.
+# The merge queue runs every test once, while measuring the coverage: see ci.yml.
 # Here they run as users build the program, without the measuring. So a red run
-# can be a fault that no pull request shows. Look at it before the next merge: it
-# can also be a failed download, a test that fails by chance, or a weekly crash
-# run that was cut off.
+# can be a fault that the queue doesn't show. Look at it before the next merge:
+# it can also be a failed download, a test that fails by chance, or a weekly
+# crash run that was cut off.
 on:
   push:
     branches: [main]
