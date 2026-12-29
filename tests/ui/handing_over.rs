@@ -43,6 +43,13 @@ pub fn by_itself(offer: AgentOffer) -> Ui {
     ui
 }
 
+/// From an agent that works by itself, past the one that plans no checks.
+fn back_to_terminal(ui: &mut Ui) {
+    ui.click(BY_ITSELF);
+    ui.click(NO_CHECKS);
+    assert!(ui.shows(LIVE), "{}", ui.text());
+}
+
 #[track_caller]
 fn hands_over(ui: &mut Ui) -> (u64, HandOver) {
     match asked_once(&ui.ctrl('s')) {
@@ -222,43 +229,59 @@ fn the_user_sees_that_copilot_is_asked_before_they_hand_a_story_over() {
     assert!(hands_over(&mut ui).1.asks_copilot);
 }
 
-const CHECKS: &str = "two agents agree on them before one builds";
-const NO_CHECKS: &str = "nobody agrees on them first, for small stories";
+const NO_CHECKS: &str = "by itself, and plans no checks, for small stories";
+const WITH_CHECKS: &str = "by itself, and plans the checks first";
 
-/// For a small story, that takes longer than it helps.
+/// For a small story, planning them takes longer than it helps.
 #[test]
-fn the_user_chooses_whether_agents_agree_on_the_checks_first() {
-    let mut ui = with_form(both());
-    assert!(!words(&ui).contains("Checks"), "the user watches it there");
-    ui.click(LIVE);
-    says(&ui, CHECKS);
-
-    ui.click(CHECKS);
+fn the_user_can_hand_a_story_over_without_planned_checks() {
+    let mut ui = by_itself(both());
+    ui.click(BY_ITSELF);
     says(&ui, NO_CHECKS);
-    ui.key(KeyCode::Char(' '));
-    says(&ui, CHECKS);
-    ui.key(KeyCode::Left);
-    says(&ui, NO_CHECKS);
-
     assert!(!hands_over(&mut ui).1.plans_checks);
+
+    let mut ui = by_itself(both());
+    assert!(hands_over(&mut ui).1.plans_checks);
 }
 
 #[test]
-fn the_choice_about_the_checks_begins_with_the_settings_of_the_repo() {
+fn the_keys_go_through_all_ways_to_work_in_both_directions() {
+    let mut ui = with_form(both());
+    ui.key(KeyCode::Down);
+    for way in [BY_ITSELF, NO_CHECKS, LIVE] {
+        ui.key(KeyCode::Right);
+        says(&ui, way);
+    }
+    for way in [NO_CHECKS, BY_ITSELF, LIVE] {
+        ui.key(KeyCode::Left);
+        says(&ui, way);
+    }
+}
+
+/// So the settings only decide what comes first.
+#[test]
+fn a_repo_without_planned_checks_still_offers_them_for_one_story() {
     let mut offer = both();
     offer.repos[0].plans_checks = false;
-    let mut ui = by_itself(offer.clone());
+    let mut ui = with_form(offer.clone());
+    ui.click(LIVE);
     says(&ui, NO_CHECKS);
-    ui.click(NO_CHECKS);
-    says(&ui, CHECKS);
+    assert!(!hands_over(&mut ui).1.plans_checks);
 
+    let mut ui = with_form(offer.clone());
+    ui.click(LIVE);
+    ui.click(NO_CHECKS);
+    says(&ui, WITH_CHECKS);
+    assert!(hands_over(&mut ui).1.plans_checks);
+
+    // What was chosen for one repo says nothing about the next one.
+    let mut ui = with_form(offer);
+    ui.click(LIVE);
+    ui.click(NO_CHECKS);
     ui.click("shop/billing-api");
-    says(&ui, CHECKS);
+    says(&ui, BY_ITSELF);
     ui.click("shop/web-shop");
     says(&ui, NO_CHECKS);
-
-    ui.click(NO_CHECKS);
-    assert!(hands_over(&mut ui).1.plans_checks);
 }
 
 #[test]
@@ -392,7 +415,7 @@ fn own_words_come_along_when_the_agent_works_another_way() {
     assert!(!ui.shows("Don't push."), "{}", ui.text());
 
     writes(&mut ui, "Only Visa.\nNo form.");
-    ui.click(BY_ITSELF);
+    back_to_terminal(&mut ui);
     // They wrote there too, so it stays as it was.
     assert!(ui.shows("Don't push."), "{}", ui.text());
     assert!(ui.shows("Only Visa."), "{}", ui.text());
@@ -402,7 +425,7 @@ fn own_words_come_along_when_the_agent_works_another_way() {
 
     let mut ui = by_itself(both());
     writes(&mut ui, "Only Visa.");
-    ui.click(BY_ITSELF);
+    back_to_terminal(&mut ui);
     let start = starts(&ui.ctrl('s')).1;
     assert_eq!(
         start.instructions,
@@ -502,7 +525,7 @@ fn the_user_reads_that_all_changes_of_the_folder_are_pushed() {
         says(&ui, "You can tell the agent more:");
     }
     // An agent in a terminal pushes nothing.
-    ui.click(BY_ITSELF);
+    back_to_terminal(&mut ui);
     assert!(!words(&ui).contains(text), "{}", ui.text());
 }
 
@@ -636,7 +659,7 @@ fn an_agent_that_cant_work_that_way_says_why() {
     let mut ui = by_itself(offer.clone());
     says(&ui, "It has no single model.");
     assert_eq!(ui.ctrl('s'), []);
-    ui.click(BY_ITSELF);
+    back_to_terminal(&mut ui);
     assert!(!ui.shows("It has no single model."), "{}", ui.text());
 
     offer.repos[0].agents[0].why_not = Some("Not in a terminal.".into());
@@ -721,7 +744,7 @@ fn a_name_from_github_reaches_the_terminal_only_cleaned() {
 fn an_older_version_of_sent_words_does_not_come_back() {
     let mut ui = by_itself(both());
     writes(&mut ui, "Only Visa.");
-    ui.click(BY_ITSELF);
+    back_to_terminal(&mut ui);
     ui.click(LIVE);
     writes(&mut ui, "Only Visa and Mastercard.");
     let (id, _) = hands_over(&mut ui);
@@ -1483,7 +1506,7 @@ fn who_reviews_is_named_also_if_ollama_has_not_answered() {
         "For the review, your code goes to Anthropic and to Copilot.",
     );
     // In a terminal, nobody reviews.
-    ui.click(BY_ITSELF);
+    back_to_terminal(&mut ui);
     says_nothing_of_services(&ui);
 }
 

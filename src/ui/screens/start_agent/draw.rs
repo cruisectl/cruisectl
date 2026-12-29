@@ -33,19 +33,18 @@ const CUT: &str = "Make the window larger to see what else you can do.";
 const TASK: usize = usize::MAX;
 const LIVE: &str = "in a terminal, with you";
 const BY_ITSELF: &str = "by itself, and asks you when it needs you";
-const CHECKS: &str = "two agents agree on them before one builds";
-const NO_CHECKS: &str = "nobody agrees on them first, for small stories";
+const NO_CHECKS: &str = "by itself, and plans no checks, for small stories";
+const WITH_CHECKS: &str = "by itself, and plans the checks first";
 const NO_TESTS: &str = "Without a test command in your settings, nobody tests what it builds.";
 const ALL_CHANGES: &str = "All changes in its work folder go into the pull request, also your own.";
 const COPILOT: &str = " Copilot does too, and each of its reviews can cost money.";
 const BACK: &str = "back";
 const NEXT: &str = "next";
-const ROWS: [(Row, &str); 6] = [
+const ROWS: [(Row, &str); 5] = [
     (Row::Repo, "repo"),
     (Row::Agent, "agent"),
     (Row::How, "how"),
     (Row::Setup, "setup"),
-    (Row::Checks, "checks"),
     (Row::Move, "move"),
 ];
 
@@ -242,7 +241,7 @@ impl AgentSheet {
             values.push(Value {
                 row: Row::How,
                 name: "Works",
-                rows: rows(if self.is_alone { BY_ITSELF } else { LIVE }),
+                rows: rows(self.about_how()),
                 is_choice: true,
             });
         }
@@ -252,19 +251,6 @@ impl AgentSheet {
                 name: "Setup",
                 rows: rows(&text),
                 is_choice: self.suggested().is_some(),
-            });
-        }
-        if self.is_alone {
-            let text = if self.plans_checks() {
-                CHECKS
-            } else {
-                NO_CHECKS
-            };
-            values.push(Value {
-                row: Row::Checks,
-                name: "Checks",
-                rows: rows(text),
-                is_choice: true,
             });
         }
         if let Some(way) = &self.way {
@@ -288,6 +274,15 @@ impl AgentSheet {
             });
         }
         values
+    }
+
+    fn about_how(&self) -> &'static str {
+        match (self.how(), self.plans_checks()) {
+            (0, _) => LIVE,
+            (_, false) => NO_CHECKS,
+            (1, true) => BY_ITSELF,
+            (_, true) => WITH_CHECKS,
+        }
     }
 
     /// The longest text that has room in so many rows, with so many rows of reasons below it.

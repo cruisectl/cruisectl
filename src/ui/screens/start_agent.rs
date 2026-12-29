@@ -54,12 +54,10 @@ pub(in crate::ui) enum AgentWish {
 enum Row {
     Repo,
     Agent,
-    /// Whether it works in a terminal or by itself.
+    /// Whether it works in a terminal or by itself, and then whether checks are planned.
     How,
     /// The setup that the repo suggests.
     Setup,
-    /// Whether agents agree first on how to check each criterion.
-    Checks,
     Move,
     /// What the user tells the agent.
     Told,
@@ -446,8 +444,28 @@ impl AgentSheet {
 
     /// Whether agents agree on how to check each criterion before one builds.
     fn plans_checks(&self) -> bool {
-        let as_set = || self.repo().is_none_or(|repo| repo.plans_checks);
-        self.checks.unwrap_or_else(as_set)
+        self.checks.unwrap_or_else(|| self.plans_as_set())
+    }
+
+    fn plans_as_set(&self) -> bool {
+        self.repo().is_none_or(|repo| repo.plans_checks)
+    }
+
+    /// The place of the way in which it works: in a terminal, by itself as the settings say,
+    /// and by itself with the other choice about the checks. That has no row of its own, since
+    /// a small window needs each one for what the user agrees to.
+    fn how(&self) -> usize {
+        match (self.is_alone, self.plans_checks() == self.plans_as_set()) {
+            (false, _) => 0,
+            (true, true) => 1,
+            (true, false) => 2,
+        }
+    }
+
+    fn choose_how(&mut self, place: usize) {
+        self.is_alone = place > 0;
+        self.checks = (place == 2).then(|| !self.plans_as_set());
+        self.told.go_to(self.is_alone);
     }
 
     /// Why the chosen agent can't start in the chosen repo.
@@ -477,7 +495,6 @@ impl AgentSheet {
             (self.agents() > 1, Row::Agent),
             (self.offer.by_itself.is_some(), Row::How),
             (self.suggested().is_some(), Row::Setup),
-            (self.is_alone, Row::Checks),
             (has_way, Row::Move),
             (true, Row::Told),
             (!self.is_alone, Row::Task),
@@ -559,12 +576,8 @@ impl AgentSheet {
                 self.checks = None;
             }
             Row::Agent => self.agent = next(self.agent, self.agents()),
-            Row::How => {
-                self.is_alone = !self.is_alone;
-                self.told.go_to(self.is_alone);
-            }
+            Row::How => self.choose_how(next(self.how(), 3)),
             Row::Setup => self.setup = self.setup.next(forward),
-            Row::Checks => self.checks = Some(!self.plans_checks()),
             Row::Move => self.is_moved = !self.is_moved,
             Row::Told | Row::Task => return,
         }

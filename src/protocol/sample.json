@@ -2514,6 +2514,7 @@
               "me": "a1",
               "model": "opus",
               "only_here": true,
+              "plans_checks": true,
               "prepare": {
                 "files": [
                   {
@@ -2557,6 +2558,7 @@
               "me": null,
               "model": null,
               "only_here": false,
+              "plans_checks": false,
               "prepare": {
                 "files": [],
                 "minutes": 0,
@@ -19940,6 +19942,7 @@
                   },
                   "name": "shop/pay",
                   "passed_over": "Codex can't start there.",
+                  "plans_checks": true,
                   "prepare": {
                     "files": [
                       {
@@ -19974,6 +19977,7 @@
                   },
                   "name": "shop/pay",
                   "passed_over": "Codex can't start there.",
+                  "plans_checks": true,
                   "prepare": {
                     "files": [
                       {
@@ -20001,6 +20005,7 @@
                   },
                   "name": "shop/pay",
                   "passed_over": "Codex can't start there.",
+                  "plans_checks": true,
                   "prepare": {
                     "files": [
                       {
@@ -20099,6 +20104,7 @@
                   },
                   "name": "shop/pay",
                   "passed_over": "Codex can't start there.",
+                  "plans_checks": true,
                   "prepare": {
                     "files": [
                       {
@@ -20133,6 +20139,7 @@
                   },
                   "name": "shop/pay",
                   "passed_over": "Codex can't start there.",
+                  "plans_checks": true,
                   "prepare": {
                     "files": [
                       {
@@ -20160,6 +20167,7 @@
                   },
                   "name": "shop/pay",
                   "passed_over": "Codex can't start there.",
+                  "plans_checks": true,
                   "prepare": {
                     "files": [
                       {
