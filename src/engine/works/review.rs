@@ -238,13 +238,10 @@ impl Words {
         let planned = Planned::of(&proof, &story.criteria);
 
         let print = Fingerprint::of_details(&story);
-        let repairs = match known.reviewed_for(&print) {
-            Some(before) => {
-                self.repairs(&place, before, &commit, &changed.files)
-                    .await?
-            }
-            None => None,
-        };
+        let before = known.reviewed_for(&print);
+        let repairs = self
+            .repairs(&place, before, &commit, &changed.files)
+            .await?;
 
         let given = Given {
             by: means.choice.program.command(),
@@ -267,18 +264,8 @@ impl Words {
         briefing.add_guide(guide);
         let texts = shown_texts(&texts, &self.hidden, &mut briefing);
         briefing.add("pull_request", &texts);
-        let room = MOST_OF_ALL - repairs.as_ref().map_or(0, |repairs| repairs.size);
-        let (given, changes) = in_background(move || {
-            let changes = changes_in(&given.changes, room);
-            (given, changes)
-        })
-        .await?;
-        briefing.add_as_it_is("changes", changes.shown.into());
         let has_repairs = repairs.is_some();
-        if let Some(repairs) = repairs {
-            briefing.explain_as_it_is("repairs", repairs.shown.into(), REPAIRS);
-        }
-        briefing.left_out.extend(changes.left_out);
+        let given = add_changes(&mut briefing, given, repairs).await?;
         match tests {
             Some(tests) => add_tests(&mut briefing, tests),
             None => {
@@ -320,15 +307,18 @@ impl Words {
         })
     }
 
-    /// What has changed since `before` was reviewed. `None` if nobody can tell all of it. Then
-    /// the reviewer has to read everything.
+    /// What has changed since `before` was reviewed. `None` if nothing was, or if nobody can
+    /// tell all of it. Then the reviewer has to read everything.
     async fn repairs(
         &self,
         place: &WorkPlace,
-        before: &Sha,
+        before: Option<&Sha>,
         commit: &Sha,
         now: &[FilePair],
     ) -> Result<Option<Changes>, Failure> {
+        let Some(before) = before else {
+            return Ok(None);
+        };
         if before == commit {
             return Ok(Some(Changes::default()));
         }
@@ -504,6 +494,26 @@ pub(super) struct Changes {
     /// In bytes, of all that is shown.
     pub size: usize,
     pub left_out: Vec<String>,
+}
+
+/// Both together have as much room as one alone.
+async fn add_changes(
+    briefing: &mut Briefing,
+    given: Given,
+    repairs: Option<Changes>,
+) -> Result<Given, Failure> {
+    let room = MOST_OF_ALL - repairs.as_ref().map_or(0, |repairs| repairs.size);
+    let (given, changes) = in_background(move || {
+        let changes = changes_in(&given.changes, room);
+        (given, changes)
+    })
+    .await?;
+    briefing.add_as_it_is("changes", changes.shown.into());
+    if let Some(repairs) = repairs {
+        briefing.explain_as_it_is("repairs", repairs.shown.into(), REPAIRS);
+    }
+    briefing.left_out.extend(changes.left_out);
+    Ok(given)
 }
 
 pub(super) fn changes_of(files: &[FilePair]) -> Changes {

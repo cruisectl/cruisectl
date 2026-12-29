@@ -226,17 +226,9 @@ pub fn read_review(answer: &Value, asked: &AskedReview) -> Result<ReviewAnswer, 
         new.iter().any(|(it, _)| is_it(it)) || explained.iter().any(|it| is_it(it))
     };
     let told = raw.description.filter(|_| asked.has_description);
-    // What nobody asked for is easily forgotten in the description too.
-    let explains = |it: &AiFinding| it.is_about_description() || it.about == About::NotNeeded;
-    let told = match told {
-        Some(Described::Differs) if is_told(&explains) => told,
-        // Without a word about anything, it is no review.
-        Some(Described::Differs) if !is_told(&|_| true) => return Err(NoReview::NoWords),
-        // Its other findings count all the same. Nobody knows what to correct, but nobody can
-        // say that it fits either.
-        Some(Described::Differs) => Some(Described::Unsure),
-        _ => told,
-    };
+    let told = told
+        .map(|told| explained_word(told, &is_told))
+        .transpose()?;
     let mut unexplained = Vec::new();
     for one in criteria.iter().filter(|it| it.is(Answer::NotMet)) {
         if !is_told(&|it| one.is_against(it)) {
@@ -285,6 +277,25 @@ pub fn read_review(answer: &Value, asked: &AskedReview) -> Result<ReviewAnswer, 
         checked: checked.into_iter().take(MOST_CHECKED).collect(),
         left_out,
     })
+}
+
+/// What the review says about the description, as far as its findings explain it.
+fn explained_word(
+    told: Described,
+    is_told: &dyn Fn(&dyn Fn(&AiFinding) -> bool) -> bool,
+) -> Result<Described, NoReview> {
+    // What nobody asked for is easily forgotten in the description too.
+    let explains = |it: &AiFinding| it.is_about_description() || it.about == About::NotNeeded;
+    if told != Described::Differs || is_told(&explains) {
+        return Ok(told);
+    }
+    // Without a word about anything, it is no review.
+    if !is_told(&|_| true) {
+        return Err(NoReview::NoWords);
+    }
+    // Its other findings count all the same. Nobody knows what to correct, but nobody can say
+    // that it fits either.
+    Ok(Described::Unsure)
 }
 
 /// Whether there is an object wherever one belongs. A list would be read as its
