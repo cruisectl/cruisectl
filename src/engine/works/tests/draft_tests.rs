@@ -279,7 +279,7 @@ async fn a_repo_can_hear_of_a_story_without_its_key() {
     let words = format!("Done for PAY-1, see {PAGE}.");
     let turn = says(&json!({
         "title": "PAY-1 Add a form",
-        "summary": format!("In short: {words}"),
+        "summary": words,
         "sections": [{ "heading": "Why", "text": words }],
     }));
     for is_public in [false, true] {
@@ -334,7 +334,7 @@ async fn nothing_of_this_computer_gets_into_the_texts() {
         -I/home/alex/include, and at /home/alex/temp/12ab34cd~56ef78ab/src/lib.rs with hunter22.";
     let leaks = json!({
         "title": "Read /home/alex/works/feat/pay-1/src/pay.rs with hunter22",
-        "summary": words,
+        "summary": format!("In short: {words}"),
         "sections": [{ "heading": "Risks", "text": words }],
     });
     // Without a heading for it, the summary stands in our part.
