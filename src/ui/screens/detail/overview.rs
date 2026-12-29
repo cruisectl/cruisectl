@@ -5,22 +5,41 @@ use jiff::Timestamp;
 use ratatui::style::Style;
 use ratatui::text::Span;
 
-use super::doc::{Doc, GAP, LABEL};
+use super::doc::{Doc, GAP, LABEL, Link as RowLink};
 use super::shorten::{Long, name};
 use super::subject::{NoChecks, Subject};
 use super::waiting::{Wait, waits};
 use super::words::{age, link_text, open_threads, pr_state, run_mark, verdict_mark};
-use super::{Context, agent, proofs, readiness, work};
+use super::{Context, PageStep, agent, proofs, readiness, work};
 use crate::domain::sprint_name::called_in_a_row;
-use crate::domain::{Cleanliness, IssueParts, Link, MergeState, Pr, RunState, Story};
+use crate::domain::work::{StageFacts, StageState, TestsEnd, WorkStage};
+use crate::domain::{Cleanliness, IssueParts, Link, MergeState, Pr, RunState, Story, is_mergeable};
 use crate::ui::screens::looks::Looks;
 use crate::ui::text::{clean, pad, width};
 use crate::ui::theme::{Theme, Tone};
 
-pub fn draw(doc: &mut Doc, subject: &Subject, looks: &Looks, context: &Context) {
-    draw_waits(doc, subject, context);
+/// The columns of a sign with its space.
+const SIGN: usize = 2;
+const BETWEEN_STAGES: &str = "  ";
+
+pub fn draw(
+    doc: &mut Doc,
+    subject: &Subject,
+    looks: &Looks,
+    steps: &[PageStep],
+    context: &Context,
+) {
+    draw_waits(doc, subject, steps, context);
+    draw_ways(doc, subject, looks);
+    proofs::draw_list(doc, subject, looks, context);
+    for pr in &subject.prs {
+        doc.gap();
+        doc.part(format!("pr {}", pr.id));
+        draw_pr(doc, subject, pr);
+    }
     doc.gap();
     doc.part("state");
+    doc.heading("Facts", "");
     if let Some(story) = subject.story {
         draw_story(doc, subject, story);
     }
@@ -49,27 +68,46 @@ pub fn draw(doc: &mut Doc, subject: &Subject, looks: &Looks, context: &Context) 
         };
         doc.field("Pull request", vec![Span::raw(nothing)]);
     }
-    for pr in &subject.prs {
-        doc.gap();
-        doc.part(format!("pr {}", pr.id));
-        draw_pr(doc, subject, pr);
-    }
-    proofs::draw(doc, subject, looks, context);
+    proofs::draw(doc, subject, looks);
 }
 
-fn draw_waits(doc: &mut Doc, subject: &Subject, context: &Context) {
+/// First what the user has to do and how to begin, then what others do.
+fn draw_waits(doc: &mut Doc, subject: &Subject, steps: &[PageStep], context: &Context) {
     doc.part("waiting");
-    doc.heading("Waiting for", "");
     let waits = waits(subject);
+    let (mine, others): (Vec<&Wait>, Vec<&Wait>) = waits.iter().partition(|wait| wait.is_mine());
     if waits.is_empty() {
+        doc.heading("Waiting for", "");
         let text = if subject.is_done() {
             "Nobody. This story is done."
         } else {
             "Nobody."
         };
         doc.line(vec![Span::raw(text)]);
+        draw_page_steps(doc, steps);
         return;
     }
+    if !mine.is_empty() {
+        doc.heading("Needs you", "");
+        draw_wait_rows(doc, &mine, 0, context);
+        draw_page_steps(doc, steps);
+        doc.gap();
+    }
+    if !others.is_empty() {
+        doc.part("others");
+        let names = others.iter().map(|wait| width(&wait.who) + 2);
+        let names = names.max().unwrap_or(0).max(LABEL);
+        doc.heading("Waiting for others", "");
+        draw_wait_rows(doc, &others, names, context);
+    }
+    if mine.is_empty() {
+        draw_page_steps(doc, steps);
+    }
+}
+
+/// `names` are the columns for whoever has to act.
+fn draw_wait_rows(doc: &mut Doc, waits: &[&Wait], names: usize, context: &Context) {
+    let theme = context.theme;
     let is_late = |wait: &Wait| {
         let is_long_ago = |since| since < context.too_long_ago;
         wait.is_asked && wait.since.is_some_and(is_long_ago)
@@ -81,27 +119,123 @@ fn draw_waits(doc: &mut Doc, subject: &Subject, context: &Context) {
     });
     let ages: Vec<String> = ages.collect();
     let widest = |widths: &mut dyn Iterator<Item = usize>| widths.max().unwrap_or(0);
-    let names = widest(&mut waits.iter().map(|wait| width(&wait.who) + 2)).max(LABEL);
     let texts = widest(&mut waits.iter().map(|wait| width(&wait.what)));
-    let fixed = names + GAP.len() + widest(&mut ages.iter().map(|age| width(age)));
+    let fixed = SIGN + names + GAP.len() + widest(&mut ages.iter().map(|age| width(age)));
     let texts = texts.min(doc.width.saturating_sub(fixed));
     for (wait, since) in waits.iter().zip(ages) {
-        let style = if wait.is_mine() {
-            context.theme.warning().bold()
-        } else {
-            Style::new()
+        let (sign, tone) = match wait {
+            wait if wait.is_mine() => (signs::LOOK, Tone::Ask),
+            wait if wait.is_at_work => (signs::AT_WORK, Tone::Busy),
+            _ => (signs::WAITS, Tone::Quiet),
         };
         let since = format!("{GAP}{since}");
         let since = if is_late(wait) {
-            Span::styled(since, context.theme.warning())
+            Span::styled(since, theme.warning())
         } else {
             doc.dim(since)
         };
+        let who = if names > 0 {
+            pad(&wait.who, names)
+        } else {
+            String::new()
+        };
         doc.line(vec![
-            Span::styled(pad(&wait.who, names), style),
+            Span::styled(format!("{sign} "), theme.sign(tone)),
+            Span::raw(who),
             Span::raw(pad(&wait.what, texts)),
             since,
         ]);
+    }
+}
+
+/// Each in a row of its own, to press or to click.
+fn draw_page_steps(doc: &mut Doc, steps: &[PageStep]) {
+    let keys = steps.iter().map(|step| width(&step.key)).max();
+    let keys = keys.unwrap_or(0);
+    for (number, step) in steps.iter().enumerate() {
+        doc.part(format!("step {number}"));
+        let key = format!("{}{}  ", " ".repeat(SIGN), pad(&step.key, keys));
+        let end = width(&key) + width(step.what);
+        doc.line(vec![
+            Span::styled(key, doc.theme.key()),
+            Span::raw(step.what),
+        ]);
+        doc.link(vec![(SIGN..end, RowLink::Step(step.cmd))]);
+    }
+}
+
+/// How far each work is, where that is known.
+fn draw_ways(doc: &mut Doc, subject: &Subject, looks: &Looks) {
+    let works = proofs::works(subject);
+    for work in &works {
+        let tests = looks.work(work.id).and_then(|page| page.tests.as_ref());
+        let pr = subject
+            .prs
+            .iter()
+            .find(|pr| Some(&pr.id) == work.pr.as_ref());
+        let facts = StageFacts {
+            tests_passed: tests.is_some_and(|tests| {
+                tests.command.is_some() && !tests.is_setup && tests.how == TestsEnd::Passed
+            }),
+            is_clean: pr.is_some_and(|pr| matches!(pr.clean, Cleanliness::Clean(_))),
+            can_merge: pr.is_some_and(|pr| is_mergeable(pr)),
+        };
+        let Some(way) = work.way(facts) else {
+            continue;
+        };
+        doc.gap();
+        doc.part(format!("way {}", work.id.0));
+        if works.len() > 1 {
+            doc.note(&clean(&work.repo));
+        }
+        draw_way(doc, &way);
+    }
+}
+
+/// On as many rows as it needs.
+fn draw_way(doc: &mut Doc, way: &[(WorkStage, StageState)]) {
+    let theme = doc.theme;
+    let mut row: Vec<Span<'static>> = Vec::new();
+    let mut used = 0;
+    for (stage, state) in way {
+        let (sign, tone) = match state {
+            StageState::Done => (signs::DONE, Tone::Good),
+            StageState::Unsure => (signs::UNSURE, Tone::Quiet),
+            StageState::AtWork => (signs::AT_WORK, Tone::Busy),
+            StageState::NeedsYou => (signs::LOOK, Tone::Ask),
+            StageState::Waits | StageState::NotYet => (signs::WAITS, Tone::Quiet),
+        };
+        let name = name_of_stage(*stage);
+        let columns = SIGN + width(name);
+        if !row.is_empty() && used + BETWEEN_STAGES.len() + columns > doc.width {
+            doc.line(std::mem::take(&mut row));
+            used = 0;
+        }
+        if !row.is_empty() {
+            row.push(Span::raw(BETWEEN_STAGES));
+            used += BETWEEN_STAGES.len();
+        }
+        let style = match state {
+            state if state.is_here() => Style::new().bold(),
+            StageState::NotYet => theme.dim(),
+            _ => Style::new(),
+        };
+        row.push(Span::styled(format!("{sign} "), theme.sign(tone)));
+        row.push(Span::styled(name, style));
+        used += columns;
+    }
+    doc.line(row);
+}
+
+fn name_of_stage(stage: WorkStage) -> &'static str {
+    match stage {
+        WorkStage::Plan => "Plan",
+        WorkStage::Build => "Build",
+        WorkStage::Test => "Test",
+        WorkStage::Checks => "Checks",
+        WorkStage::You => "Your check",
+        WorkStage::Team => "Team",
+        WorkStage::Merge => "Merge",
     }
 }
 

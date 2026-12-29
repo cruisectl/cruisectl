@@ -29,8 +29,11 @@ impl Detail {
         let pr = self.shown_pr(&subject).map(|(_, pr)| pr);
         match (self.tab, pr) {
             (Tab::Overview, _) => {
-                let works = proofs::works(&subject).into_iter();
-                works.map(|work| domain::Subject::Proofs(work.id)).collect()
+                let works = proofs::works(&subject);
+                let proofs = works.iter().map(|work| domain::Subject::Proofs(work.id));
+                // Whether the tests of a work have passed.
+                let pages = works.iter().map(|work| domain::Subject::Work(work.id));
+                proofs.chain(pages).collect()
             }
             (Tab::Changes, Some(pr)) => {
                 let all = domain::Subject::Changes(pr.id.clone());

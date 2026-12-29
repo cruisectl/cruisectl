@@ -245,7 +245,7 @@ impl App {
     }
 
     /// What starts it without the menu.
-    fn keys_or_command(&self, cmd: Cmd) -> Option<String> {
+    pub(super) fn keys_or_command(&self, cmd: Cmd) -> Option<String> {
         self.keys_for(cmd).or_else(|| {
             let command = COMMANDS.iter().find(|command| command.cmd == cmd)?;
             Some(format!(":{}", command.names.first()?))

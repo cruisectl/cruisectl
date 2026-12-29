@@ -9,6 +9,7 @@ use unicode_segmentation::UnicodeSegmentation;
 
 use super::shorten::{Long, fit_line, fit_with};
 use crate::domain::{BAR, StoryKey, ThreadId, quoted};
+use crate::ui::Cmd;
 use crate::ui::hits::RowId;
 use crate::ui::text::{clean, pad, width, wrap, wrap_quoted};
 use crate::ui::theme::{Theme, Tone};
@@ -39,6 +40,10 @@ pub enum Link {
     /// An address from outside.
     Web(String),
     Story(StoryKey),
+    /// Does the same as the key of this command.
+    Step(Cmd),
+    /// Another part of the same text.
+    Part(String),
 }
 
 /// The columns of a row that are a link.

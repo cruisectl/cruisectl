@@ -143,6 +143,7 @@ mod ui {
     mod starting_care;
     mod starting_setup;
     mod starting_suggested;
+    mod story_page;
     mod sub_tasks;
     mod support;
     mod telling_sessions;

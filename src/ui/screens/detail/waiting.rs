@@ -22,6 +22,8 @@ pub struct Wait {
     pub since: Option<Timestamp>,
     /// Whether somebody was asked for this and can be too late.
     pub is_asked: bool,
+    /// Whether something is seen to go on.
+    pub is_at_work: bool,
 }
 
 impl Wait {
@@ -31,6 +33,7 @@ impl Wait {
             what: what.into(),
             since,
             is_asked: false,
+            is_at_work: false,
         }
     }
 
@@ -39,6 +42,10 @@ impl Wait {
             is_asked: true,
             ..self
         }
+    }
+
+    fn at_work(self, is_at_work: bool) -> Self {
+        Self { is_at_work, ..self }
     }
 
     pub fn is_mine(&self) -> bool {
@@ -82,7 +89,10 @@ fn wait_for_work(work: &WorkView) -> Option<Wait> {
         (Phase::Doing(_), None) if work.wait.is_some() => (agent, "Waits".into()),
         (Phase::Doing(step), None) => (agent, step.to_string()),
     };
-    Some(Wait::new(who, what, Some(work.since)))
+    let goes_on = matches!(work.phase, Phase::Doing(_)) && work.wait.is_none();
+    let wait = Wait::new(who, what, Some(work.since));
+    let is_mine = wait.is_mine();
+    Some(wait.at_work(goes_on && !is_mine))
 }
 
 fn wait_for_agent(session: &Session) -> Wait {
@@ -101,7 +111,8 @@ fn wait_for_agent(session: &Session) -> Wait {
         SessionState::Finished => (YOU.into(), format!("Check what {agent} did")),
         SessionState::Ended(_) => (YOU.into(), format!("Check on {agent}, it ended")),
     };
-    Wait::new(who, what, Some(session.since))
+    let is_working = matches!(session.state, SessionState::Working);
+    Wait::new(who, what, Some(session.since)).at_work(is_working)
 }
 
 fn wish(wants: Wants, agent: &str) -> String {
@@ -244,7 +255,8 @@ fn waits_for_runs(subject: &Subject, pr: &Pr) -> Vec<Wait> {
             }
             _ => return None,
         };
-        Some(Wait::new(who, what, run.at))
+        let is_running = run.state == RunState::Running;
+        Some(Wait::new(who, what, run.at).at_work(is_running))
     };
     let runs = all_runs(subject, pr).into_iter();
     runs.filter_map(wait).collect()

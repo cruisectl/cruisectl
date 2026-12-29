@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::ops::RangeInclusive;
 
-use super::doc::{About, Doc};
+use super::doc::{About, Doc, Link};
 use super::hints::Hints;
 use super::pager::Pager;
 use super::review::{self, Folds};
@@ -87,7 +87,12 @@ impl Detail {
 
     /// What `Enter` does in the changes and on a run, for a hint.
     pub fn name_of_open(&self, s: &Snapshot) -> Option<&'static str> {
-        self.name_of_logs(s).or_else(|| self.name_of_file(s))
+        let name = self.name_of_logs(s).or_else(|| self.name_of_file(s));
+        name.or_else(|| match &self.links(s)?.first()?.1 {
+            Link::Step(_) => Some("Do it"),
+            Link::Part(_) => Some("See why"),
+            Link::Web(_) | Link::Story(_) => None,
+        })
     }
 
     /// The screen with the logs of the run under the cursor, or with the proof there, if it

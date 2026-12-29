@@ -1,7 +1,7 @@
 //! What the user most likely does next with what is chosen, in the order of the signs on
 //! the board: what waits for the user comes before what they could begin.
 
-use super::App;
+use super::{App, Engine};
 use crate::domain::work::{Hold, Need, Phase, WorkView};
 use crate::domain::{
     CheckState, Cleanliness, How, ItemRef, Limit, Pr, PrId, Readiness, Review, RunIndex, RunState,
@@ -9,7 +9,7 @@ use crate::domain::{
     is_done, is_mergeable, is_unstarted, newest_sessions,
 };
 use crate::ui::command::ReadyCmd;
-use crate::ui::screens::detail::Tab;
+use crate::ui::screens::detail::{PageKeys, PageStep, Tab};
 use crate::ui::unsaved::{behind, edit_needs_you};
 use crate::ui::{Cmd, ScreenId};
 
@@ -106,6 +106,37 @@ impl App {
             };
             self.first_possible(&[(cmd, matter.look?)])
         })
+    }
+
+    /// The keys in the text of an open item. Only the one with the focus has a next step.
+    pub(super) fn page_keys(&self, has_focus: bool) -> PageKeys {
+        let shows_steps = has_focus && self.form_place().tab == Some(Tab::Overview);
+        PageKeys {
+            switch: self.switch_keys(),
+            steps: shows_steps.then(|| self.page_steps()).unwrap_or_default(),
+        }
+    }
+
+    /// The next step, and where to look before what can't be taken back.
+    fn page_steps(&self) -> Vec<PageStep> {
+        let next = self
+            .next_step()
+            .filter(|_| self.engine == Engine::Connected);
+        let changes = Suggestion {
+            cmd: Cmd::Tab(4),
+            what: "See the changes",
+        };
+        let is_final = next.is_some_and(|next| matches!(next.cmd, Cmd::SendToTeam | Cmd::Merge));
+        let steps = next.into_iter().chain(is_final.then_some(changes));
+        let step = |step: Suggestion| {
+            let key = self.keys_or_command(step.cmd)?;
+            Some(PageStep {
+                key,
+                cmd: step.cmd,
+                what: step.what,
+            })
+        };
+        steps.filter_map(step).collect()
     }
 
     fn first_possible(&self, steps: &[(Cmd, &'static str)]) -> Option<Suggestion> {
