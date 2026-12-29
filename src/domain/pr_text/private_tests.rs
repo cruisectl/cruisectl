@@ -224,6 +224,7 @@ fn logins_and_folders_are_private_everywhere() {
     let private = Private {
         places: &places,
         story: None,
+        key: None,
         without_logins: &|text| text.replace("hunter22", "***"),
     };
     assert_eq!(
@@ -325,4 +326,56 @@ fn a_path_or_an_address_is_no_row_of_words() {
     let line = "The old check is in src/pay/form/card/visa/check.rs for now";
     let text = "See src/pay/form/card/visa/check.rs for it";
     assert_eq!(beside(&[line], |private| private.count_in(text)), 0);
+}
+
+/// Where the story may be told, but not its key.
+fn without_key() -> Private<'static> {
+    Private {
+        key: Some(UntoldKey {
+            key: "PAY-1",
+            site: SITE,
+        }),
+        ..nothing_private()
+    }
+}
+
+#[test]
+fn a_key_that_nobody_may_read_is_taken_out() {
+    for (words, expected) in [
+        (
+            "Does PAY-1 and\n\npay-1.",
+            "Does the story and\n\nthe story.",
+        ),
+        ("Like XPAY-1 and PAY-1b", "Like XPAY-1 and PAY-1b"),
+        ("After PAY-12", "After another story"),
+        ("PAY\u{2011}1 or PAY\u{2212}2", "the story or another story"),
+        (
+            "See https://shop.atlassian.net/browse/PAY-1.",
+            "See (hidden)",
+        ),
+        ("Pay by card", "Pay by card"),
+    ] {
+        assert_eq!(without_key().taken_out(words), expected);
+        assert_eq!(nothing_private().taken_out(words), words);
+    }
+}
+
+#[test]
+fn a_key_is_found_in_all_ways_to_read_it() {
+    for words in [
+        "PAY-1",
+        "pay-1",
+        "P**AY**-1",
+        "PAY\\-1",
+        "PAY&#45;1",
+        "PAY%2D1",
+        "PAY\u{2011}1",
+        "PAY-12",
+    ] {
+        assert!(without_key().count_in(words) > 0, "{words}");
+        assert_eq!(nothing_private().count_in(words), 0, "{words}");
+    }
+    for words in ["XPAY-12", "We pay 1 dollar", "PAY", "PAY-"] {
+        assert_eq!(without_key().count_in(words), 0, "{words}");
+    }
 }
