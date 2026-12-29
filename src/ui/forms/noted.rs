@@ -80,7 +80,8 @@ impl NoteList {
     }
 
     pub fn request(&self) -> Option<DraftRequest> {
-        self.pr.clone().map(DraftRequest::Read)
+        let pr = self.pr.clone()?;
+        Some(DraftRequest::Read(pr.into()))
     }
 
     /// Asks for them once more. Returns nothing if there can't be any.
@@ -103,11 +104,11 @@ impl NoteList {
         };
         self.find_places();
         self.cursor = self.cursor.min(self.all().len().saturating_sub(1));
-        match self.draft() {
-            Some(draft) if !self.is_placed() || self.has_older_given() => {
-                FormStep::Look(Subject::Changes(draft.pr.clone()))
-            }
-            _ => FormStep::Stay,
+        let must_look = !self.is_placed() || self.has_older_given();
+        let pr = self.draft().and_then(ReviewDraft::pr);
+        match pr.filter(|_| must_look) {
+            Some(pr) => FormStep::Look(Subject::Changes(pr.clone())),
+            None => FormStep::Stay,
         }
     }
 

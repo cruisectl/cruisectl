@@ -103,6 +103,13 @@ pub struct Cut {
     pub hidden: Range<usize>,
 }
 
+/// Between a part and one of the steps below it that the user can take.
+const STEP: &str = " step: ";
+
+pub fn part_of_step(above: &str, step: &str) -> String {
+    format!("{above}{STEP}{step}")
+}
+
 /// Rows in named parts. The names help to find a place again in newer data.
 #[derive(Debug)]
 pub struct Doc {
@@ -368,6 +375,15 @@ impl Doc {
         let start = self.starts.get(part).copied();
         // The end can be gone, see `trim_end`.
         start.filter(|start| *start < self.rows.len())
+    }
+
+    /// Where the cursor goes if its part is gone, and `index` is the row where it was. From a
+    /// step, it mustn't get to another one that nobody chose.
+    pub fn without(&self, part: &str, index: usize) -> usize {
+        match part.split_once(STEP) {
+            Some((above, _)) => self.start(above).unwrap_or(0),
+            None => index.min(self.rows.len().saturating_sub(1)),
+        }
     }
 
     /// Describes the row so that a click finds the same one in newer data.

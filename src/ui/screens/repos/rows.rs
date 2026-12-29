@@ -169,6 +169,7 @@ fn tests_of(page: &RepoPage) -> (Standing, Option<Timestamp>) {
         TestsEnd::Code(_) => Standing::new(FAILED, "failed", Tone::Bad),
         TestsEnd::TimeUp => Standing::new(FAILED, "took too long", Tone::Bad),
         TestsEnd::NotRun => Standing::new(FAILED, "didn't start", Tone::Bad),
+        TestsEnd::OutOfMemory(_) => Standing::new(LOOK, "lacked memory", Tone::Ask),
         TestsEnd::Signal => Standing::new(UNSURE, "ended early", Tone::Quiet),
     };
     let words = format!("{what} {}", ended.words);

@@ -5,6 +5,9 @@ use crate::domain::agreed::Agreed;
 use crate::domain::noticed::{
     Claims, InCommit, Noticed, NoticedGap, NoticedPage, NoticedPutAway, Origin,
 };
+use crate::domain::numbers::{
+    Corrected, End, Ending, Filter, Model, NumbersPage, Ran, Stop, StopKind, WorkRecord,
+};
 use crate::domain::work::*;
 use crate::domain::{
     CopiedFile, FilePlace, Gap, Preparing, Readiness, ReadyAnswer, RemarkId, Reviewer, SetupAnswer,
@@ -77,6 +80,45 @@ pub fn noticed_page() -> NoticedPage {
     };
     let page = NoticedPage::new(noticed(), &[gap], vec!["One is damaged.".into()]);
     NoticedPage { older: 1, ..page }
+}
+
+/// With every kind of model, and of each figure one that is known.
+pub fn numbers_page() -> NumbersPage {
+    let models = [
+        Model::Named("opus".into()),
+        Model::ByProgram,
+        Model::Several,
+        Model::Unknown,
+    ];
+    let record = |(number, model)| WorkRecord {
+        work: WorkId(Uuid::from_u128(number)),
+        site: Some("example.atlassian.net".into()),
+        story: key(),
+        repo: "shop/pay".into(),
+        ran: Ran {
+            agent: Some("claude".into()),
+            model,
+        },
+        began: Some(at(1)),
+        end: Some(End {
+            how: Ending::Merged,
+            at: Some(at(9)),
+        }),
+        stops: vec![Stop {
+            kind: StopKind::TestsRed,
+            at: at(3),
+        }],
+        has_all_stops: true,
+        rounds: Some(2),
+        spent: Some(Spent {
+            seconds: 60,
+            micro_dollars: Some(5),
+            ..Spent::default()
+        }),
+        corrected: Corrected::NeverClean,
+    };
+    let records: Vec<WorkRecord> = (1..).zip(models).map(record).collect();
+    NumbersPage::new(&records, &Filter::default(), vec!["One is damaged.".into()])
 }
 
 pub fn conversation() -> Conversation {
@@ -250,6 +292,7 @@ pub fn holds() -> Vec<Hold> {
             step: Step::Agree,
             why: "it isn't installed".into(),
         },
+        Need::TrialsUsed,
     ];
     let others = [
         Hold::Paused,
@@ -270,6 +313,14 @@ pub fn run_notes() -> RunNotes {
         left_out: vec!["HTTPS_PROXY".into()],
         about_login: Some("Log in again".into()),
         is_memory_open: true,
+        out_of_memory: None,
+    }
+}
+
+pub fn own_memory_full() -> OutOfMemory {
+    OutOfMemory::Own {
+        most_mb: 16_000,
+        can_grow: true,
     }
 }
 
@@ -398,7 +449,23 @@ pub fn work_views() -> Vec<WorkView> {
         ..first.clone()
     });
     let rest: Vec<_> = rest.collect();
-    std::iter::once(first).chain(rest).collect()
+    let without_memory = views_without_memory(&rest[0]);
+    std::iter::once(first)
+        .chain(rest)
+        .chain(without_memory)
+        .collect()
+}
+
+/// Each way how the memory can run out for an agent.
+fn views_without_memory(like: &WorkView) -> [WorkView; 2] {
+    [(100, own_memory_full()), (101, OutOfMemory::Shared)].map(|(number, full)| WorkView {
+        id: WorkId(Uuid::from_u128(number)),
+        last_run: Some(RunNotes {
+            out_of_memory: Some(full),
+            ..run_notes()
+        }),
+        ..like.clone()
+    })
 }
 
 pub fn own_words() -> OwnWords {

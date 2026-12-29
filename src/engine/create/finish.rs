@@ -11,7 +11,7 @@ use super::desk::{LAG, on_disk};
 use super::known::unsaved;
 use super::{Account, Engine};
 use crate::domain::noticed::named;
-use crate::domain::{Created, IssueId, StoryAnswer, StoryKey};
+use crate::domain::{Created, IssueId, StoryAnswer, StoryKey, StoryService};
 use crate::ports::{Moving, PortError, SprintMove};
 use crate::story_draft::{Draft, Finished, OnlyLinks, Removal};
 
@@ -91,11 +91,7 @@ impl Engine {
         } = created;
         let mut lacks = Vec::new();
         if !left_out.is_empty() {
-            let names = names_of(draft, left_out);
-            lacks.push(format!(
-                "{} has no {names}, so that stayed behind.",
-                draft.kind
-            ));
+            lacks.extend(left_behind(account, draft, left_out));
         }
         // Only for a found story, somebody may know better by now.
         let there = if is_found && self.check_jira().await == Round::Worked {
@@ -273,13 +269,62 @@ where
     }
 }
 
-/// What stayed behind, by the names that Jira showed for it.
+/// What to say about the fields that the story didn't get.
+fn left_behind(account: &Account, draft: &Draft, ids: &[String]) -> Vec<String> {
+    if StoryService::of(account.as_ref()) == StoryService::Jira {
+        let names = names_of(draft, ids);
+        return vec![format!(
+            "{} has no {names}, so that stayed behind.",
+            draft.kind
+        )];
+    }
+    let (project, fields): (Vec<_>, Vec<_>) = ids.iter().cloned().partition(|id| id == "project");
+    let project = (!project.is_empty()).then(|| {
+        "It isn't on your Project: your login can't change that, or GitHub didn't do it. Add it \
+         on GitHub."
+            .to_string()
+    });
+    let fields = (!fields.is_empty()).then(|| {
+        let names = names_of(draft, &fields);
+        format!("GitHub didn't take this: {names}. Your login may not be allowed to set it.")
+    });
+    fields.into_iter().chain(project).collect()
+}
+
+/// What stayed behind, by the names that the form showed for it.
 fn names_of(draft: &Draft, ids: &[String]) -> String {
     let name = |id: &String| match (draft.names.get(id), id.as_str()) {
         (Some(name), _) => name.clone(),
         (None, "labels") => "labels".into(),
         (None, "parent") => "epic".into(),
+        (None, "type") => "type".into(),
         (None, _) => "field for one of the values".into(),
     };
     ids.iter().map(name).collect::<Vec<_>>().join(", ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::samples::account_on_github;
+    use crate::story_draft::Template;
+
+    #[test]
+    fn an_issue_that_is_not_on_its_project_says_so() {
+        let draft = Draft::new("shop/pay", "Bug", &Template::default());
+        let ids = ["project", "type"].map(String::from);
+        let account = Some(account_on_github());
+
+        let said = left_behind(&account, &draft, &ids);
+
+        let [fields, project] = &said[..] else {
+            panic!("{said:?}");
+        };
+        assert!(
+            fields.starts_with("GitHub didn't take this: type."),
+            "{fields}"
+        );
+        assert!(project.starts_with("It isn't on your Project"), "{project}");
+        assert_eq!(left_behind(&account, &draft, &ids[..1]).len(), 1);
+    }
 }

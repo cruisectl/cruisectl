@@ -73,7 +73,7 @@ impl Words {
         let places = found.for_now(&Fingerprint::of_details(story), commit);
         if !places.is_empty() {
             let places = places.iter().map(FoundPlace::told).collect();
-            briefing.explain(PART, places, FOUND);
+            briefing.explain(PART, &places, FOUND);
         }
     }
 

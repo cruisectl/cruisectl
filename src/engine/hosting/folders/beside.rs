@@ -24,15 +24,23 @@ use crate::engine::works::{
 
 pub struct Beside<F> {
     inner: Arc<F>,
-    /// Started by the first call, and ends with this.
-    thread: Mutex<Option<OwnThread>>,
+    /// Started by the first call, and ends with the last one that has it.
+    thread: Arc<Mutex<Option<OwnThread>>>,
 }
 
 impl<F: Folders + 'static> Beside<F> {
     pub fn new(inner: F) -> Self {
         Self {
             inner: Arc::new(inner),
-            thread: Mutex::default(),
+            thread: Arc::default(),
+        }
+    }
+
+    /// Something that belongs to it, on the same thread.
+    pub(super) fn with(&self, part: impl FnOnce(&F) -> F) -> Self {
+        Self {
+            inner: Arc::new(part(&self.inner)),
+            thread: Arc::clone(&self.thread),
         }
     }
 

@@ -1,0 +1,69 @@
+//! That the memory ran out while something of a work ran. It says nothing about the code.
+
+use serde::{Deserialize, Serialize};
+
+/// Why the system ended a program of an agent, of a setup or of tests.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum OutOfMemory {
+    /// It took all that it may have.
+    Own {
+        most_mb: u64,
+        /// Whether the settings can give it more on this computer.
+        can_grow: bool,
+    },
+    /// Too much ran at the same time.
+    Shared,
+}
+
+impl OutOfMemory {
+    /// What the limit was and what helps, in whole sentences but without the last full stop.
+    /// `whose` is what may take so much.
+    #[must_use]
+    pub fn advice(self, whose: &str) -> String {
+        match self {
+            Self::Own {
+                most_mb,
+                can_grow: true,
+            } => format!(
+                "{whose} may take {} of memory. If your computer has more to give, raise \
+                 \"memory_gb\" for this repo in your settings",
+                in_gb(most_mb)
+            ),
+            Self::Own {
+                most_mb,
+                can_grow: false,
+            } => format!(
+                "{whose} may take {} of memory, and cruisectl never gives more on this computer. \
+                 Doing less at the same time can help",
+                in_gb(most_mb)
+            ),
+            Self::Shared => "Too much ran at the same time on this computer. Try again when less \
+                             is running"
+                .into(),
+        }
+    }
+}
+
+fn in_gb(mb: u64) -> String {
+    match (mb / 1024, mb % 1024 * 10 / 1024) {
+        (whole, 0) => format!("{whole} GB"),
+        (whole, tenths) => format!("{whole}.{tenths} GB"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_advice_fits_to_what_the_settings_can_change() {
+        let own = |most_mb, can_grow| OutOfMemory::Own { most_mb, can_grow }.advice("It");
+        assert!(own(15_974, true).starts_with("It may take 15.5 GB of memory. "));
+        assert!(own(16_384, true).starts_with("It may take 16 GB of memory. "));
+        assert!(own(16_384, true).contains("\"memory_gb\""));
+        for advice in [own(24_576, false), OutOfMemory::Shared.advice("It")] {
+            assert!(!advice.contains("memory_gb"), "{advice}");
+        }
+        assert!(own(24_576, false).contains("24 GB"));
+    }
+}

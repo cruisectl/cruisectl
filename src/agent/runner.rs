@@ -1,6 +1,7 @@
 //! Where an agent works, and who lets it.
 
 use std::env::{join_paths, split_paths};
+use std::num::NonZeroU64;
 use std::path::PathBuf;
 
 use async_trait::async_trait;
@@ -36,6 +37,8 @@ pub struct AgentPlace {
     /// What this story has for itself, such as a port, see
     /// [`crate::git::WorkFolders::own_variables`].
     pub variables: Vec<(String, String)>,
+    /// How much memory may be taken, in bytes, if the user has set it for the repo.
+    pub most_memory: Option<u64>,
     /// Nobody works there, and all of it is deleted after the step.
     pub is_copy: bool,
 }
@@ -52,6 +55,7 @@ impl AgentPlace {
             temp,
             network: Network::default(),
             variables: Vec::new(),
+            most_memory: None,
             is_copy: false,
         }
     }
@@ -95,6 +99,7 @@ impl AgentPlace {
             home: home.map(Box::new),
             temp: self.temp.clone(),
             network,
+            most_memory: self.most_memory.and_then(NonZeroU64::new),
         }
     }
 }

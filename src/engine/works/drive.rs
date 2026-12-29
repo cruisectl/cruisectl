@@ -21,8 +21,8 @@ use super::entries::{
     without_request,
 };
 use super::look_up::look_up;
-use super::outside::Page;
-use super::record::Change;
+use super::outside::{Book, Page};
+use super::record::{Change, with_clean_point};
 use super::shelf::Hub;
 use crate::domain::Fingerprint;
 use crate::domain::found_places::FoundPlaces;
@@ -294,6 +294,7 @@ impl Driver {
         let beside = with_secrets(beside, outcome, &work);
         let beside = without_request(beside, &before.work, event, &work);
         let beside = with_login(beside, &before.work, event);
+        let beside = with_clean_point(beside, self.record.as_ref(), &work, now);
         let mut beside = with_word(beside, &before.work, event, &work, now);
         let mut price = self.price;
         if let Some(Order::Do(record)) = &order {
@@ -307,20 +308,7 @@ impl Driver {
                 price = prepare(&self.hub, &mut beside, record, work.spent).await;
             }
         }
-        let mut notes = match news {
-            News::Outcome(outcome) => outcome.notes.clone(),
-            News::Mail(mail) => match &mail.said {
-                // Nobody will read it any more.
-                Said::Decision(_) if before.work.phase.is_over() => Vec::new(),
-                Said::Decision(note) => vec![(NoteKind::Finding, note.clone())],
-                _ => agreed(&before.work, mail, now).map_or_else(Vec::new, |yes| {
-                    let (checks, agreed) = yes;
-                    beside.agree(&checks, &agreed);
-                    accepted(&checks, &agreed)
-                }),
-            },
-            News::Restart => Vec::new(),
-        };
+        let mut notes = notes_of(news, &before.work, &mut beside, now);
         let answered = answered(&*self.hub.outside.book, &before.work, event, &work).await?;
         let lists = list.flatten().into_iter().chain(answered);
         notes.extend(lists.map(|list| (NoteKind::Proof, list)));
@@ -346,9 +334,16 @@ impl Driver {
             };
             self.hub.outside.book.save(page).await?;
             self.saved = saved;
+        } else {
+            save_corrected(
+                &*self.hub.outside.book,
+                self.record.as_ref(),
+                record.as_ref(),
+            )
+            .await?;
         }
-        // A new record alone waits for the next change. To save it now would also replace what
-        // can't be read of the work, and the user hasn't said yet that this is fine.
+        // The rest of a new record waits for the next change. To save it now would also replace
+        // what can't be read of the work, and the user hasn't said yet that this is fine.
         self.record = record;
         self.price = price;
         told_of_lost(&self.hub, news, &self.saved.work.place()).await;
@@ -595,6 +590,42 @@ fn answer(mail: Mail, result: Result<(), String>) {
 
 pub(super) fn trouble(error: &StoreError) -> String {
     format!("This could not be saved, so nothing more is done for now. {error}")
+}
+
+/// What to keep of the news. The checks that the user accepts with it are agreed on from now on.
+fn notes_of(
+    news: &News,
+    before: &Work,
+    beside: &mut Beside,
+    now: Timestamp,
+) -> Vec<(NoteKind, Note)> {
+    match news {
+        News::Outcome(outcome) => outcome.notes.clone(),
+        News::Mail(mail) => match &mail.said {
+            // Nobody will read it any more.
+            Said::Decision(_) if before.phase.is_over() => Vec::new(),
+            Said::Decision(note) => vec![(NoteKind::Finding, note.clone())],
+            _ => agreed(before, mail, now).map_or_else(Vec::new, |(checks, agreed)| {
+                beside.agree(&checks, &agreed);
+                accepted(&checks, &agreed)
+            }),
+        },
+        News::Restart => Vec::new(),
+    }
+}
+
+/// What people have corrected can be gone at the next look, and the engine can end before that.
+async fn save_corrected(
+    book: &dyn Book,
+    known: Option<&WorkRecord>,
+    new: Option<&WorkRecord>,
+) -> Result<(), StoreError> {
+    match (known, new) {
+        (Some(known), Some(new)) if known.corrected != new.corrected => {
+            book.save_corrected(new.work, new.corrected).await
+        }
+        _ => Ok(()),
+    }
 }
 
 fn stopped(record: StepRecord) -> StepRecord {
