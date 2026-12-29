@@ -50,4 +50,6 @@ pub struct NewPr {
     pub body: String,
     /// The open pull request that the branch already has.
     pub existing: Option<PrId>,
+    /// Whether the user leaves out the keys of stories in this repo.
+    pub hides_key: bool,
 }
