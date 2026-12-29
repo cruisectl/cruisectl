@@ -1,3 +1,4 @@
+use std::fs;
 use std::os::unix::fs::PermissionsExt;
 
 use tempfile::TempDir;
@@ -67,7 +68,7 @@ fn only_a_comment_on_github_needs_the_newest_version() {
             ..post(1, "One")
         };
         store.save(&one).expect("saved");
-        let file = fs::read(store.path(one.id)).expect("read");
+        let file = fs::read(store.files.file(one.id)).expect("read");
         let file: serde_json::Value = serde_json::from_slice(&file).expect("JSON");
         assert_eq!(file["version"], version);
         assert_eq!(store.all(), (vec![one], Vec::new()));
@@ -102,7 +103,7 @@ fn nobody_else_can_read_a_comment() {
         let data = fs::metadata(path).expect("there");
         data.permissions().mode() & 0o777
     };
-    let file = store.path(Uuid::from_u128(1));
+    let file = store.files.file(Uuid::from_u128(1));
     assert_eq!((mode(store.folder()), mode(&file)), (0o700, 0o600));
 }
 
@@ -126,13 +127,13 @@ fn a_file_that_cannot_be_read_stays_and_is_named() {
     let (_dir, store) = store();
     store.save(&post(1, "One")).expect("saved");
     let write = |id: u128, text: &str| {
-        let path = store.path(Uuid::from_u128(id));
+        let path = store.files.file(Uuid::from_u128(id));
         fs::write(&path, text).expect("written");
         path
     };
     let damaged = write(2, "{\"version\": 1, \"post\": \"private words\"}");
     let newer = write(3, "{\"version\": 99}");
-    let copy = fs::read_to_string(store.path(Uuid::from_u128(1))).expect("text");
+    let copy = fs::read_to_string(store.files.file(Uuid::from_u128(1))).expect("text");
     let renamed = write(4, &copy);
 
     let (posts, problems) = store.all();
@@ -180,13 +181,13 @@ fn a_late_save_never_undoes_a_newer_one() {
     let (_dir, store) = store();
     for round in 0..40 {
         let old = post(1, "Old words");
-        let hold = store.order.hold();
-        let count = store.order.count();
+        let hold = store.files.order.hold();
+        let count = store.files.order.count();
         let late = [(); 3].map(|()| {
             let (store, old) = (store.clone(), old.clone());
             std::thread::spawn(move || store.save(&old).expect("saved"))
         });
-        while store.order.count() < count + 3 {
+        while store.files.order.count() < count + 3 {
             std::thread::yield_now();
         }
         drop(hold);
