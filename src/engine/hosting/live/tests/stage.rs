@@ -40,7 +40,7 @@ use crate::engine::works::tests::stage::outside;
 use crate::engine::works::tests::world::{Plan, World};
 use crate::engine::works::{Cut, Failure, Prepared, Readied};
 use crate::git::Had;
-use crate::ports::{GitHub, GitHubAsk, GitHubFetched, PortError, Ports, PrTexts};
+use crate::ports::{AboutRepo, GitHub, GitHubAsk, GitHubFetched, PortError, Ports, PrTexts};
 use crate::protocol::ActionOutcome;
 use crate::pty::{self, Launch, Limits, Network};
 use crate::store::{SavedSession, Store};
@@ -71,6 +71,8 @@ pub struct Fake {
     pub program_looks: AtomicUsize,
     /// The branches whose rules it was asked for.
     pub asked_rules: Mutex<Vec<String>>,
+    /// The repos about which it was asked whether everybody can see them.
+    pub asked_about: Mutex<Vec<String>>,
     /// Lets one work that is being put away go on, if it has to wait.
     pub go_on: Notify,
     /// The login isn't good any more.
@@ -81,6 +83,7 @@ pub struct Now {
     pub script: String,
     /// The branch of the folder that an agent had before.
     pub before: Result<Option<String>, Failure>,
+    pub who_commits: Result<String, Failure>,
     pub since_main: Result<Option<String>, Failure>,
     pub notes: Vec<String>,
     pub opens: Result<(), NotOpen>,
@@ -142,6 +145,7 @@ impl Fake {
         let now = Now {
             script: WAITS.into(),
             before: Ok(None),
+            who_commits: Ok("<alex@example.com>".into()),
             since_main: Ok(None),
             notes: Vec::new(),
             opens: Ok(()),
@@ -180,6 +184,7 @@ impl Fake {
             jobs: Mutex::default(),
             asked: Mutex::default(),
             asked_rules: Mutex::default(),
+            asked_about: Mutex::default(),
             program_looks: AtomicUsize::default(),
             go_on: Notify::new(),
             bad_login: Notify::new(),
@@ -229,6 +234,12 @@ impl LiveFolders for Fake {
         self.now().before.clone()
     }
 
+    async fn who_commits(&self, repo: &str, branch: &str) -> Result<String, Failure> {
+        let now = self.now();
+        let who = now.who_commits.clone();
+        who.map(|address| format!("{repo} {branch} {address}"))
+    }
+
     async fn since_main(&self, _: &str, _: &str) -> Result<Option<String>, Failure> {
         self.now().since_main.clone()
     }
@@ -255,6 +266,7 @@ impl LiveFolders for Fake {
                 tools: now.tools.clone(),
                 temp: "/temp".into(),
                 variables: Vec::new(),
+                most_memory: None,
                 is_copy: false,
                 network: Network {
                     hosts: now.servers.clone(),
@@ -385,7 +397,8 @@ impl LiveAgents for Arc<Fake> {
         self.program_looks.fetch_add(1, Ordering::Relaxed);
         let installed = self.now().installed.clone();
         installed.unwrap_or_else(|| {
-            std::thread::sleep(Duration::from_secs(2));
+            // Far longer than anybody waits for it.
+            std::thread::sleep(Duration::from_secs(10));
             Vec::new()
         })
     }
@@ -444,6 +457,12 @@ impl GitHub for WithFiles {
 
     async fn pr_texts(&self, pr: &PrId) -> Result<PrTexts, PortError> {
         self.demo.pr_texts(pr).await
+    }
+
+    async fn about_repo(&self, repo: &str) -> Result<AboutRepo, PortError> {
+        let asked = &self.fake.asked_about;
+        asked.lock().expect("no panic").push(repo.into());
+        self.demo.about_repo(repo).await
     }
 
     async fn repo_root(&self, repo: &str) -> Result<RepoRoot, PortError> {
@@ -632,12 +651,16 @@ impl Stage {
 
     /// The next engine is there, on the same database.
     pub async fn next_engine(&mut self) {
+        self.next_without_agents().await;
+        self.begin();
+    }
+
+    pub async fn next_without_agents(&mut self) {
         if let Some(works) = self.works.take() {
             works.abort();
         }
         self.engine = engine(&self.dir, &self.fake);
         self.engine.sync().await;
-        self.begin();
     }
 
     /// As the last engine left them, which is closed.

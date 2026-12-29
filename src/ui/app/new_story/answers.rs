@@ -3,10 +3,7 @@
 use uuid::Uuid;
 
 use super::ai::Request;
-use super::{
-    App, Asked, Dialog, Engine, Form, NOT_HERE, Rest, UNKNOWN, What, Writing, Yes, edit,
-    where_it_is,
-};
+use super::{App, Asked, Dialog, Engine, Form, NOT_HERE, Rest, UNKNOWN, What, Writing, Yes, edit};
 use crate::domain::{Notice, StoryAnswer, StoryKey, StoryPage};
 use crate::ui::app::dialogs::NOT_FOR_THIS_ACCOUNT;
 use crate::ui::app::questions::{Question, ToShow};
@@ -48,7 +45,8 @@ impl App {
                 self.ask_about_form(Question::story(&text, Yes::Agree));
             }
             (StoryAnswer::NeedsConfirmation(text), _) if is_awaited => {
-                self.ask_about_form(Question::story(&text, Yes::Confirm));
+                let edits = asked.edits.is_some();
+                self.ask_about_form(Question::story(&text, Yes::Confirm { edits }));
             }
             (StoryAnswer::NeedsConfirmation(text), What::Anyway(id)) => {
                 self.ask_later(Question::story(&text, Yes::CreateAnyway(id)));
@@ -71,6 +69,7 @@ impl App {
                 | StoryAnswer::Improved { .. }
                 | StoryAnswer::Ideas(_)
                 | StoryAnswer::Told(_)
+                | StoryAnswer::Slides(_)
                 | StoryAnswer::AiEnded(_)),
                 _,
             ) => self.on_ai_answer(ai, answer),
@@ -88,8 +87,9 @@ impl App {
             }
             (StoryAnswer::NeedsConfirmation(_), What::Send) if asked.edits.is_some() => {
                 let text = format!(
-                    "{} isn't saved: Jira has a question. Edit it again.",
-                    asked.name
+                    "{} isn't saved: {} has a question. Edit it again.",
+                    asked.name,
+                    self.service().name()
                 );
                 self.messages.fail(&text);
             }
@@ -158,7 +158,10 @@ impl App {
             if replaced.is_some() && self.is_foreign(asked) {
                 self.messages.fail(NOT_HERE);
             } else if let Some(notice) = replaced {
-                let text = format!("{}\nGo on with what isn't saved yet?", notice.text);
+                let text = format!(
+                    "{}\nWhat isn't saved yet is still in the form.",
+                    notice.text
+                );
                 let question =
                     Question::story(&text, Yes::GoOn).with_notice(ToShow::Replaced(notice.id));
                 self.ask_about_form(question);
@@ -216,7 +219,8 @@ impl App {
                     form.with_page(page, snapshot.as_ref())
                 }
                 None => {
-                    writing.first_kind = Some(page.input.kind.clone());
+                    let input = &page.input;
+                    writing.first_place = Some((input.project.clone(), input.kind.clone()));
                     Form::new(page, snapshot.as_ref())
                 }
             });
@@ -252,7 +256,7 @@ impl App {
             let rest = self.rest_of_draft(asked.account.as_ref(), edits, id);
             let key = edits.map(|key| clean(&key.0));
             let kept = asked.kept.as_deref();
-            let kept = kept.map(|kept| where_it_is(rest, key.as_deref(), kept));
+            let kept = kept.map(|kept| self.where_it_is(rest, key.as_deref(), kept));
             self.say_kept(kept.as_deref(), moved.as_deref(), is_foreign);
             return;
         };
@@ -295,7 +299,7 @@ impl App {
                 Some(next) => format!("Not saved. {next} to try again: {why}"),
                 None => format!("Not saved: {why}{name}"),
             },
-            _ if asked.edits.is_some() => format!("Not in Jira: {why}{name}"),
+            _ if asked.edits.is_some() => format!("{}: {why}{name}", self.says("Not in Jira")),
             // An earlier try may have worked, so it says only what is known.
             What::Anyway(_) => why.into(),
             _ => format!("Not created: {why}{name}"),
@@ -371,6 +375,7 @@ fn asks_about_story(answer: &StoryAnswer, ai: Option<&Request>) -> bool {
         | StoryAnswer::HasChanged { .. }
         | StoryAnswer::NeedsChecks { .. }
         | StoryAnswer::Told(_)
+        | StoryAnswer::Slides(_)
         | StoryAnswer::Improved { .. } => true,
         StoryAnswer::NeedsAiConsent { .. } => ai.is_some_and(Request::is_about_story),
         _ => false,

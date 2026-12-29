@@ -169,6 +169,9 @@ fn escape_closes_the_list_of_names_before_the_form() {
     ui.key(ESC);
     assert!(!ui.shows("Lena Brandt"));
     assert!(ui.shows("Who sees it"));
+    // Then it ends typing.
+    ui.key(ESC);
+    assert!(ui.shows("Who sees it"));
     ui.key(ESC);
     assert!(!ui.shows("Who sees it"));
 }

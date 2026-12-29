@@ -118,6 +118,7 @@ impl Reader {
             head: self.field("head").flatten(),
             pushed: self.field("pushed").flatten(),
             reviewed: self.or("reviewed", None),
+            tried: self.or("tried", None),
             pr: self.field("pr").flatten(),
             // Until the next facts, no push happens without a word.
             is_ready: self.or("is_ready", true),
@@ -136,6 +137,7 @@ impl Reader {
             reruns: self.list_or_none("reruns"),
             refused: self.list_or_none("refused"),
             title_checks: self.list_or_none("title_checks"),
+            unchecked: self.or("unchecked", None),
             spent: self.or("spent", unknown_costs()),
             since: self.or("since", Timestamp::UNIX_EPOCH),
             files: self.or("files", Files::unknown()),

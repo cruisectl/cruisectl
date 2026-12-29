@@ -26,8 +26,9 @@ use ratatui::layout::Rect;
 pub(super) use self::fields::SEND;
 use super::Cmd;
 use super::screens::detail::Tab;
-use super::screens::half_merge::{MergeWish, SeenMerge};
+use super::screens::half_merge::SeenMerge;
 use super::screens::proof::Proven;
+use super::screens::top_page::TopPage;
 use super::screens::{View, failure, half_merge, proof};
 use crate::domain::work::{WorkRequest, WorkView};
 use crate::domain::{
@@ -71,8 +72,6 @@ pub enum FormStep {
     Done,
     /// GitHub has nothing to do, so only the story moves, like on the board.
     Move(Box<ReviewTrip>),
-    /// End the merge that waits in a work folder. The form stays, and shows what is there then.
-    EndMerge(Box<MergeWish>),
 }
 
 /// What the app offers once a deed was done. The user can still say no.
@@ -128,12 +127,6 @@ pub trait Form: Debug {
     /// What to read as soon as it opens. See [`FormStep::Look`].
     fn first_look(&self) -> Option<Subject> {
         None
-    }
-
-    /// Whether it says itself why something that it wanted to read isn't there or is old. The
-    /// last line has no room for a long reason.
-    fn says_problem(&self) -> bool {
-        false
     }
 
     /// What to read beside that, for as long as it's open.
@@ -218,6 +211,8 @@ pub trait Form: Debug {
 #[derive(Debug)]
 pub enum Opened {
     Form(Box<dyn Form>),
+    /// It is only read, and the keys of the program go on.
+    Page(Box<dyn TopPage>),
     /// Nothing has to be filled in. The engine still asks before it's done.
     Deed(Box<Errand>),
 }
@@ -307,7 +302,13 @@ pub fn wanted(cmd: Cmd, place: &Place, s: &Snapshot) -> Option<Wanted> {
         (Cmd::Approve, Some(Tab::Review)) => text(text::Wish::Agree),
         (Cmd::Stop, Some(Tab::Review)) => text(text::Wish::Reject),
         (Cmd::Comment, Some(Tab::Review)) => text(text::Wish::Reply),
-        (Cmd::Comment, Some(Tab::Changes)) => review(review::Wish::Note),
+        // Whoever wants to say something can say it. Else what they type next runs as keys.
+        (Cmd::Comment, Some(Tab::Changes)) => {
+            match review::no_note(&pr, place.seen.as_deref(), s) {
+                Some(why) => Some(Wanted::Text(pr, text::Wish::Whole(why), None)),
+                None => review(review::Wish::Note),
+            }
+        }
         // Who looks at a run doesn't mean the code.
         (Cmd::Approve | Cmd::Stop, Some(Tab::Checks)) => Some(Wanted::Nothing(NO_DEPLOYMENT)),
         (Cmd::Approve, _) => review(review::Wish::Approve),

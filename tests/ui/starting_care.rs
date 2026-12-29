@@ -8,6 +8,7 @@ use insta::assert_snapshot;
 
 use super::starting::*;
 use super::support::*;
+use super::works_support::token;
 
 const OWN: &str = "Read only the tests.";
 
@@ -188,6 +189,32 @@ fn a_question_that_has_just_changed_can_not_be_answered_at_once() {
     assert!(start.fresh.is_some());
 }
 
+/// Whoever holds the key down has agreed to the reason before, not to this one.
+#[test]
+fn one_long_press_agrees_to_one_reason_only() {
+    let (mut ui, ask) = sent();
+    answer(&mut ui, ask, needs_fresh(LEFT));
+    let (ask, _) = starts(&ui.ctrl('f'));
+    answer(
+        &mut ui,
+        ask,
+        needs_fresh("The branch lacks 2 commits by now."),
+    );
+    let later = now() + std::time::Duration::from_secs(10);
+    ui.buffer_at(later);
+    let event = KeyEvent::new(KeyCode::Char('f'), KeyModifiers::CONTROL);
+    for at in (500..3_000).step_by(33) {
+        let at = later + std::time::Duration::from_millis(at);
+        assert_eq!(ui.app.on_key(event, at), [], "{at}");
+        ui.buffer_at(at);
+    }
+    let (_, start) = starts(
+        &ui.app
+            .on_key(event, later + std::time::Duration::from_secs(4)),
+    );
+    assert!(start.fresh.is_some());
+}
+
 /// The other repo has another folder.
 #[test]
 fn a_yes_to_a_fresh_git_folder_is_only_for_what_was_asked() {
@@ -354,6 +381,29 @@ fn another_account_closes_the_form_and_moves_nothing() {
     assert!(!ui.shows("You tell the agent"), "{}", ui.text());
     answer(&mut ui, ask, AgentAnswer::Started(SESSION));
     assert!(!ui.app.on_tick(now()).iter().any(is_act));
+}
+
+/// It would stay without the form that it is about.
+#[test]
+fn another_account_closes_the_question_about_a_login_too() {
+    let mut ui = form();
+    ui.click("Work on the story.");
+    ui.key(KeyCode::End);
+    ui.keys(&format!(" Use {}", token()));
+    ui.ctrl('s');
+    assert!(ui.shows("Send it to the agent anyway?"), "{}", ui.text());
+    let account = JiraAccount {
+        site: "other.example.com".into(),
+        email: "somebody@example.com".into(),
+        board: BoardId::Jira(1),
+    };
+    let other = Snapshot {
+        account: Some(account),
+        ..snapshot()
+    };
+    ui.app.on_message(ToUi::Snapshot(Box::new(other)));
+    assert!(!ui.shows("Please confirm"), "{}", ui.text());
+    assert_eq!(ui.keys("y"), []);
 }
 
 #[test]

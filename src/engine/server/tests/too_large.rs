@@ -100,7 +100,9 @@ async fn of_a_work_only_the_words_of_its_agent_are_left_out() {
 
     let seen = seen(&setup).await;
 
-    works[0].last_run = None;
+    for work in &mut works {
+        work.last_run = None;
+    }
     assert!(seen.works == Some(works), "all else is there");
     assert_eq!(seen.problems, [NOTE]);
 }

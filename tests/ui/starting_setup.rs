@@ -2,7 +2,7 @@
 //! also why it failed.
 
 use crossterm::event::KeyCode;
-use cruisectl::domain::work::{CLOSED_SOCKETS, SeenTests, TestsEnd};
+use cruisectl::domain::work::{CLOSED_SOCKETS, OutOfMemory, SeenTests, TestsEnd};
 use cruisectl::domain::{AgentAnswer, AgentOffer, CopiedFile, Preparing};
 use insta::assert_snapshot;
 
@@ -21,6 +21,7 @@ fn preparing() -> Preparing {
         setup: Some("npm ci".into()),
         minutes: 15,
         files: vec![file("config/local.toml", false), file(".env.test", true)],
+        tries_app: false,
     }
 }
 
@@ -37,6 +38,7 @@ fn failed(how: TestsEnd, blocked: &[&str], output: &str) -> AgentAnswer {
             is_setup: true,
             how,
             output: output.into(),
+            failed_at: None,
             blocked: blocked.iter().map(ToString::to_string).collect(),
             is_memory_open: false,
             at: now(),
@@ -100,6 +102,7 @@ fn a_text_of_the_settings_can_not_change_the_screen() {
         setup: Some("npm\u{1b}[2J ci".into()),
         minutes: 1,
         files: vec![file("a\u{202e}b.env", true)],
+        ..preparing()
     };
     let ui = with_form(with_setup(strange));
     let text = ui.text();
@@ -292,6 +295,12 @@ fn the_reason_says_which_setting_helps() {
             "was ended from outside, so no agent has started. It could not reach everything: a is \
              out, b is out, c is out, 2 more. If it needs a server, add it to \"package_servers\" in \
              your settings. The",
+        ),
+        (
+            TestsEnd::OutOfMemory(OutOfMemory::Shared),
+            &[],
+            "ran out of memory, so no agent has started. Too much ran at the same time on this \
+             computer. Try again when less is running. The",
         ),
         (
             TestsEnd::Code(2),

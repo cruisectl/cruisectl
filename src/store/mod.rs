@@ -53,6 +53,8 @@ pub use drafts::DraftChange;
 pub use go_back::WayBack;
 pub use links::PrLink;
 pub use main_runs::SavedMainRun;
+#[cfg(test)]
+pub(crate) use numbers::tests::work_records;
 pub use remarks::RemarkAnswer;
 pub use rules::CommentsOfPr;
 pub use said::{Said, SavedSaid};
@@ -63,7 +65,7 @@ pub use wipe::{Copies, OldGitHub, is_github_marked, is_marked, mark, mark_github
 pub(crate) use works::tests::saved_works;
 pub use works::{
     Beside, LostWork, Note, NoteKind, SavedReady, SavedWork, SentDeed, StepLine, StepPart,
-    StepResult, StoryCheck, ToldStory,
+    StepResult, StoryCheck, ToldStory, TrialSecrets,
 };
 
 /// One entry per database version, oldest first. Never change a released one.

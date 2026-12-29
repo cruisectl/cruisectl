@@ -12,8 +12,10 @@ use super::{Choice, IssueId, StoryKey};
 /// What to fill in for a story of one work type.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct StoryForm {
-    /// The key of the project, such as `PAY`.
+    /// The key of the project, such as `PAY`, or a repo such as `shop/pay`.
     pub project: String,
+    /// Where else the story can go, with this one. Empty if there is no choice.
+    pub projects: Vec<String>,
     /// The names of all work types, in Jira's order.
     pub kinds: Vec<String>,
     /// The one that this form is for.
@@ -26,6 +28,10 @@ pub struct StoryForm {
     pub text: Option<String>,
     /// Whether the board has estimates in points.
     pub has_estimate: bool,
+    /// Whether everybody can read the story, also without a login.
+    pub is_public: bool,
+    /// What to know about the form, such as that a list is short.
+    pub notes: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -50,6 +56,8 @@ pub enum FormKind {
     Person(Vec<Choice>),
     /// Words with spaces between them.
     Labels,
+    /// Names with commas between them, such as `bug, good first issue`.
+    Names,
     /// The key of the epic.
     Parent,
 }
@@ -157,6 +165,13 @@ impl FormField {
             FormKind::Many(options) => json!([{ "id": picked(options)? }]),
             FormKind::Person(options) => json!({ "accountId": picked(options)? }),
             FormKind::Labels => json!(labels(text, before)),
+            FormKind::Names => {
+                let names = names(text, before);
+                if names.is_empty() {
+                    return Ok(None);
+                }
+                json!(names)
+            }
             FormKind::Parent => {
                 let key = text.to_uppercase();
                 let number = key.rsplit_once('-').map(|(_, number)| number);
@@ -185,11 +200,19 @@ impl FormField {
                     .collect::<Vec<_>>()
                     .join(", ")
             }
-            FormKind::Person(_) => label(&value["accountId"]),
+            FormKind::Person(_) => {
+                let others = value["others"].as_array().into_iter().flatten();
+                let all = [&value["accountId"]].into_iter().chain(others);
+                all.map(label).collect::<Vec<_>>().join(", ")
+            }
             FormKind::Parent => plain(&value["key"]),
             FormKind::Labels => {
                 let all = value.as_array().into_iter().flatten();
                 all.map(plain).collect::<Vec<_>>().join(" ")
+            }
+            FormKind::Names => {
+                let all = value.as_array().into_iter().flatten();
+                all.map(plain).collect::<Vec<_>>().join(", ")
             }
             _ => plain(value),
         }
@@ -199,8 +222,7 @@ impl FormField {
 /// Between labels is a space or a comma. But Jira takes a comma in a label too, and one
 /// that is there already stays as it is.
 fn labels<'a>(text: &'a str, before: Option<&Value>) -> Vec<&'a str> {
-    let there = before.and_then(Value::as_array).into_iter().flatten();
-    let there: Vec<_> = there.filter_map(Value::as_str).collect();
+    let there = words_of(before);
     let mut labels = Vec::new();
     for mut rest in text.split_whitespace() {
         while !rest.is_empty() {
@@ -219,6 +241,35 @@ fn labels<'a>(text: &'a str, before: Option<&Value>) -> Vec<&'a str> {
         }
     }
     labels
+}
+
+/// Between names is a comma. But a name on GitHub can have one too, and one that is there
+/// already stays as it is.
+fn names<'a>(text: &'a str, before: Option<&Value>) -> Vec<&'a str> {
+    let there = words_of(before);
+    let mut names = Vec::new();
+    let mut rest = text.trim();
+    while !rest.is_empty() {
+        let is_next = |old: &&str| {
+            let after = rest.strip_prefix(old).map(str::trim_start);
+            after.is_some_and(|after| after.is_empty() || after.starts_with(','))
+        };
+        let old = there.iter().filter(|old| is_next(old));
+        let end = old.map(|old| old.len()).max();
+        let end = end.or_else(|| rest.find(',')).unwrap_or(rest.len());
+        let (name, after) = rest.split_at(end);
+        if !name.is_empty() {
+            names.push(name.trim_end());
+        }
+        let after = after.trim_start();
+        rest = after.strip_prefix(',').unwrap_or(after).trim_start();
+    }
+    names
+}
+
+fn words_of(value: Option<&Value>) -> Vec<&str> {
+    let all = value.and_then(Value::as_array).into_iter().flatten();
+    all.filter_map(Value::as_str).collect()
 }
 
 fn plain(value: &Value) -> String {

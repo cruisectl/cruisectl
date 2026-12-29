@@ -82,7 +82,7 @@ impl App {
     fn others_that_follow(&self, known: &[(Vec<Cmd>, &'static str)]) -> Vec<Hint> {
         let is_known = |cmd: Cmd| known.iter().any(|(cmds, _)| cmds.contains(&cmd));
         // What is chosen behind the help is out of sight.
-        let is_meant = |cmd: Cmd| self.help.is_none() || is_for_no_item(cmd);
+        let is_meant = |cmd: Cmd| !self.is_covered() || is_for_no_item(cmd);
         let offers = self.offers();
         let cmds = self.keymap.bindings().iter().map(|x| x.action.cmd);
         let cmds = cmds.filter(|cmd| !is_known(*cmd) && is_meant(*cmd));
@@ -98,15 +98,21 @@ impl App {
     fn places_to_go(&self) -> Vec<(Vec<Cmd>, &'static str)> {
         let screens = self.pages.iter();
         let screens = screens.map(|page| (vec![Cmd::Show(page.id)], page.name));
-        let has_story = self.help.is_none() && self.available_here().contains(&Cmd::Story);
+        let has_story = !self.is_covered() && self.available_here().contains(&Cmd::Story);
         let story = has_story.then(|| (vec![Cmd::Story], "Story"));
         let news = self.has_news_to_open();
         let news = news.then(|| (vec![Cmd::OpenNews], "News"));
+        let has_tabs = !self.has_keys_for_page();
+        let tabs = has_tabs.then(|| (vec![Cmd::NextTab, Cmd::PreviousTab], "Tabs"));
         let top = (vec![Cmd::Top], "Top");
         // All screens have to fit into 80 columns.
         let need = (vec![Cmd::NextNeed], "Next");
         let all = [need].into_iter().chain(screens);
-        all.chain(story).chain(news).chain([top]).collect()
+        all.chain(story)
+            .chain(news)
+            .chain(tabs)
+            .chain([top])
+            .collect()
     }
 
     /// The keys that are left of a sequence that has begun.

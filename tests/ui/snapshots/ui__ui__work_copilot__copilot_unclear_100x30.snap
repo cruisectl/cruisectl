@@ -10,25 +10,25 @@ expression: ui.text()
  It's unclear whether Copilot was asked for a review. Look at the pull request. You can go on to
  look again, have it asked once more, or go on without it.
 
+   r  Ask Copilot
+   a  Go on
+   A  Go on without Copilot
+   C  Answer it
+   t  Take over by hand
+   x  Drop it
+
  Story         Refund a part
  Step          asking Copilot for a review
- Branch        feat/PAY-155
- Work folder   /home/alex/work/feat-PAY-155
  Copilot       asked to review each pushed commit, which can cost money
 
- Last tests  27m ago
- Command       just test
- Result        ✗ failed with exit code 101
- ! It wanted to reach db.example.com
-
- │ test refund ... FAILED
- │ error: no route to host
-
- Steps  the newest first
- ! testing   30m ago   3m 2s   $0.20
+ Steps
+ ! testing              3m 2s   $0.20   30m ago
    │ the tests failed
- ✓ building the story   40m ago   3m 2s   $0.20
- ✓ planning   50m ago   3m 2s   $0.20
-                                                                                         1-24 of 28
+ ✓ building the story   3m 2s   $0.20   40m ago
+ ✓ planning             3m 2s   $0.20   50m ago
+
+ Last tests  27m ago   just test
+ ✗ failed with exit code 101
+                                                                                         1-24 of 36
 
  r Ask Copilot   Esc Back   a Go on   A Skip Copilot   C Answer   x Drop   Space Menu   ? Keys

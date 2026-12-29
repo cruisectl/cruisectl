@@ -120,7 +120,8 @@ impl Prompt {
         let matches = self.matches();
         let index = match &self.completion {
             Some(completion) => completion.index + 1,
-            None => 0,
+            // The first one can be there already.
+            None => usize::from(matches.first() == Some(&self.text())),
         };
         let index = if index < matches.len() { index } else { 0 };
         let Some(name) = matches.get(index) else {
@@ -156,10 +157,10 @@ impl Prompt {
     /// The matching commands, unless the only one is already there.
     fn other_matches(&self) -> Vec<&'static str> {
         let mut matches = self.matches();
-        // The whole list is long, so it has only the short form of "quit" and not
-        // the help, whose key is always in the last line.
+        // The whole list is long, so it has only one way to quit, and neither the
+        // help, whose key is always in the last line, nor what Vim users know anyway.
         let hidden: &[&str] = if self.text().is_empty() {
-            &["help", "quit"]
+            &["help", "qa", "vs", "vsplit", "sp"]
         } else {
             &["q"]
         };

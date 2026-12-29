@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use super::filter::{self, UnixSockets};
 use super::go_ahead::{GoAhead, WITH_FILTER, WITH_LIMIT};
 use super::network::WayOut;
-use super::places::Places;
+use super::places::{Places, SHORT_TEMP};
 use super::{AgentHome, helper, own_sockets};
 
 /// Where `bwrap` may be. A `PATH` could lead to another program.
@@ -69,6 +69,11 @@ pub(crate) fn find() -> Option<PathBuf> {
     let is_linux = cfg!(target_os = "linux");
     let mut paths = BWRAP.iter().map(PathBuf::from).filter(|_| is_linux);
     paths.find(|path| path.is_file())
+}
+
+/// Whether every sandbox shows this path, which has to be one without links.
+pub fn is_of_system(path: &Path) -> bool {
+    SYSTEM.iter().any(|folder| path.starts_with(folder))
 }
 
 /// Why there is no sandbox if `find` finds none.
@@ -173,6 +178,7 @@ impl Sandbox {
         }
         if let Some(temp) = &places.temp {
             self.show("--bind", temp, temp);
+            self.bind("--bind", temp, Path::new(SHORT_TEMP));
         }
     }
 
@@ -209,8 +215,9 @@ impl Sandbox {
             sandbox.add_setting(path);
         }
         sandbox.add(["--proc", "/proc", "--dev", "/dev"]);
-        sandbox.memory(Path::new("/tmp"));
-        sandbox.memory(Path::new("/dev/shm"));
+        for path in ["/tmp", "/var/tmp", "/dev/shm"] {
+            sandbox.memory(Path::new(path));
+        }
         sandbox
     }
 

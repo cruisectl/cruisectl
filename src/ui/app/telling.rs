@@ -17,10 +17,10 @@ const ENDED: &str = "This agent has ended. Go on with it in :agents first.";
 const ASKS: &str = "It waits for an answer in its terminal. Give that first, then try again.";
 /// Its program never says so, or it has been quiet for so long that it may have missed it.
 const MAY_ASK: &str = "cruisectl can't see whether it is asking you something now. If it is, \
-    say no and answer first.";
+    answer that before you paste this.";
 /// Claude Code has one, and the terminal doesn't tell when it is gone.
-const MAY_HAVE_MENU: &str = "It has reached a usage limit. If its terminal shows a menu, say no \
-    and close that first.";
+const MAY_HAVE_MENU: &str = "It has reached a usage limit. If its terminal shows a menu, close \
+    that before you paste this.";
 const GONE: &str = "This agent isn't there any more. Your notes are still on the list.";
 const TOO_LONG: &str = "These notes are too long for one message. Leave some out.";
 const NOT_SEEN: &str =

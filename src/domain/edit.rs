@@ -32,6 +32,9 @@ pub struct OpenStory {
     pub fields: Vec<FormField>,
     /// Why some fields can't be changed, by their IDs.
     pub locked: BTreeMap<String, String>,
+    /// What to know about the form, such as that a list is short. Edits on disk may lack it.
+    #[serde(default)]
+    pub notes: Vec<String>,
 }
 
 /// A change of some fields of a story.
@@ -122,6 +125,9 @@ pub struct Conflict {
 /// What Jira has of a change whose answer got lost.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Landed {
+    /// Why nobody can find out any more: the story isn't there, or another one has its key.
+    /// Then all else is empty.
+    pub gone: Option<String>,
     /// Of the changed fields, as they are now.
     pub now: StoryValues,
     /// The IDs of the fields that have the change.

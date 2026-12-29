@@ -6,7 +6,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use super::StoryMark;
-use super::account::{github_host, is_github_repo};
+use super::account::{StoryService, github_host, is_github_repo};
 
 #[cfg(test)]
 #[path = "story_tests.rs"]
@@ -40,6 +40,13 @@ impl StoryKey {
         let is_number = number.chars().all(|c| c.is_ascii_digit());
         let is_issue = is_number && is_github_repo(repo);
         Some((repo, number.parse().ok().filter(|_| is_issue)?))
+    }
+
+    pub fn service(&self) -> StoryService {
+        match self.issue() {
+            Some(_) => StoryService::GitHub,
+            None => StoryService::Jira,
+        }
     }
 
     /// The address of its page, for as long as its site has not said so itself. `None` if a

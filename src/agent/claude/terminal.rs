@@ -1,7 +1,7 @@
 //! Claude Code in a terminal.
 
 use crate::agent::home::LOGIN;
-use crate::agent::live::{Adapter, Ask, Command, LiveError, TASK, limit};
+use crate::agent::live::{Adapter, Ask, Command, LiveError, limit, task_place};
 use crate::ai::Version;
 
 /// Where it finds its service, and where it renews its login.
@@ -39,10 +39,7 @@ impl Adapter for Terminal {
         if ask.words.is_some() {
             // It lies outside of the work folder, so there would be a question.
             // In a rule, a second slash begins a full path.
-            add(
-                "--allowedTools",
-                format!("Read(/{}/{TASK})", ask.places.temp),
-            );
+            add("--allowedTools", format!("Read(/{})", task_place()));
         }
         // The options for tools take any number of values, so the first words may
         // not follow them.

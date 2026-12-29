@@ -1,10 +1,11 @@
 //! What the user tells the works of agents that build stories by themselves.
 
 use super::dialogs::Dialog;
-use super::questions::{Answer, Question};
+use super::questions::{Answer, Question, SecretsIn};
 use super::shown::Shown;
 use super::start_agent::unclear_work;
 use super::{App, Effect, Engine, Note};
+use crate::domain::pr_text::shows_secret;
 use crate::domain::work::{
     CopilotView, HandOver, Hold, Need, Phase, Step, UserWish, WorkId, WorkPage, WorkRequest,
     WorkView,
@@ -78,6 +79,10 @@ const NOBODY_SAW: &str = "Nobody could look for its work folder.";
 const NOBODY_LOOKED: &str = "Nobody could look for its work folder. If there is one, it stays.";
 const LOOK_THERE: &str = "Its page says where the work folder is.";
 const HAS_NO_FOLDER: &str = "It has no work folder.";
+const NO_FOLDER_ANY_MORE: &str =
+    "It has no work folder any more. If it was cleaned up after the merge, :saved has it.";
+const GOES_SOME_DAY: &str = "A week after its pull request was merged, a work folder goes to the \
+    trash by itself, unless anything is only there.";
 const SOMEWHERE: &str = "If it has a work folder, that stays. Its page says where.";
 const UNKNOWN_RESULT: &str =
     "The engine stopped before it answered about a work. Look at the work again.";
@@ -102,6 +107,25 @@ pub(super) struct Asked {
     way: Option<WayToWork>,
     /// This work goes back to its agent, and people can read it or the team had it.
     leaves_team: Option<WorkId>,
+}
+
+/// Where a secret seems to be in what the user has written for the agent. `None` if it is nowhere.
+fn secrets_in(request: &WorkRequest) -> Option<SecretsIn> {
+    let WorkRequest::Tell { what, .. } = request else {
+        return None;
+    };
+    let (text, notes) = match what {
+        UserWish::SendBack(text) => (text, &[][..]),
+        UserWish::SendNotes { text, notes } => (text, &notes[..]),
+        _ => return None,
+    };
+    let in_notes = notes.iter().any(|one| shows_secret(&one.note.body));
+    match (shows_secret(text), in_notes) {
+        (true, true) => Some(SecretsIn::Both),
+        (true, false) => Some(SecretsIn::Text),
+        (false, true) => Some(SecretsIn::Notes),
+        (false, false) => None,
+    }
 }
 
 impl App {
@@ -194,10 +218,9 @@ impl App {
             return None;
         }
         let is_list = self.detail.is_none();
-        let is_in_changes = self.work_at_cursor().is_none();
         let (work, snapshot) = self.work_for(cmd)?;
         let refused = match cmd {
-            Cmd::Answer if is_in_changes => why_no_notes(work),
+            Cmd::Answer if self.work_at_cursor().is_none() => why_no_notes(work),
             Cmd::Approve if work.hold == Some(Hold::Paused) => why_not_go(work),
             Cmd::Approve if work.asks_to_settle() => is_list.then(|| OPEN_FIRST.into()),
             Cmd::Approve => why_not_go(work).or(is_list.then(|| OPEN_FIRST.into())),
@@ -299,7 +322,7 @@ impl App {
             Place::Page(page) => match &page.folder {
                 Some(folder) => Ok(folder.into()),
                 None if page.is_folder_unread => Err(NOBODY_SAW),
-                None => Err(HAS_NO_FOLDER),
+                None => Err(no_folder(work)),
             },
             Place::Unread => Err(NOBODY_SAW),
             Place::List | Place::Loading => Err(STILL_READS),
@@ -444,8 +467,15 @@ impl App {
         (is_ready || its.phase == Phase::WithTeam).then_some(its.id)
     }
 
-    /// The form waits until the engine has its text.
-    pub(super) fn tell_from_form(&mut self, request: WorkRequest) -> Vec<Effect> {
+    /// The form waits until the engine has its text. `is_agreed` says that the user has said yes
+    /// to a secret that it seems to show.
+    pub(super) fn tell_from_form(&mut self, request: WorkRequest, is_agreed: bool) -> Vec<Effect> {
+        if let Some(place) = secrets_in(&request).filter(|_| !is_agreed) {
+            let yes = Answer::TellAsItIs(Box::new(request));
+            let question = Dialog::Question(Question::with_secrets(place, yes));
+            self.dialogs.push_front(question);
+            return Vec::new();
+        }
         let effects = self.ask_works(request);
         let id = (!effects.is_empty()).then_some(self.last_id);
         if let Some(form) = self.form() {
@@ -693,7 +723,7 @@ fn what_stays(work: &WorkView, place: &Place<'_>) -> Vec<String> {
         .filter(|step| step.changes_files() || *step == Step::Push);
     lines.extend(step.map(|step| what_becomes_of(step).into()));
     lines.extend(what_is_left(work));
-    lines.push(where_it_was(place));
+    lines.extend(where_it_was(work, place));
     lines
 }
 
@@ -717,8 +747,8 @@ fn what_is_forgotten(work: &WorkView, story: &str, place: &Place<'_>) -> Vec<Str
         lines.extend([
             "Its branch and what is on GitHub stay.".into(),
             format!("The branch is {}.", clean(&work.branch)),
-            where_it_was(place),
         ]);
+        lines.extend(where_it_was(work, place));
     } else {
         lines.extend([
             "cruisectl takes it off its lists.".into(),
@@ -749,15 +779,25 @@ fn what_is_left(work: &WorkView) -> Vec<String> {
         .collect()
 }
 
-fn where_it_was(place: &Place<'_>) -> String {
-    match place {
+fn where_it_was(work: &WorkView, place: &Place<'_>) -> Vec<String> {
+    let where_now = match place {
         Place::Page(page) => match &page.folder {
             Some(folder) => format!("The work folder stays: {}", clean(folder)),
             None if page.is_folder_unread => NOBODY_LOOKED.into(),
-            None => HAS_NO_FOLDER.into(),
+            None => return vec![no_folder(work).into()],
         },
         Place::Unread => NOBODY_LOOKED.into(),
         Place::List | Place::Loading => SOMEWHERE.into(),
+    };
+    let some_day = work.pr.is_some().then(|| GOES_SOME_DAY.into());
+    std::iter::once(where_now).chain(some_day).collect()
+}
+
+fn no_folder(work: &WorkView) -> &'static str {
+    if work.phase == Phase::Merged {
+        NO_FOLDER_ANY_MORE
+    } else {
+        HAS_NO_FOLDER
     }
 }
 

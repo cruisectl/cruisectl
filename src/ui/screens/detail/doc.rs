@@ -12,7 +12,7 @@ use super::shorten::{Long, fit_line, fit_with};
 use crate::domain::{BAR, StoryKey, ThreadId, quoted};
 use crate::ui::Cmd;
 use crate::ui::hits::RowId;
-use crate::ui::text::{clean, pad, width, wrap, wrap_quoted};
+use crate::ui::text::{clean, pad, width, wrap, wrap_quoted, wrap_quoted_list};
 use crate::ui::theme::{Theme, Tone};
 
 /// Longer lines of prose are hard to read.
@@ -104,6 +104,13 @@ pub struct Row {
 pub struct Cut {
     pub text: String,
     pub hidden: Range<usize>,
+}
+
+/// Between a part and one of the steps below it that the user can take.
+const STEP: &str = " step: ";
+
+pub fn part_of_step(above: &str, step: &str) -> String {
+    format!("{above}{STEP}{step}")
 }
 
 /// Rows in named parts. The names help to find a place again in newer data.
@@ -253,8 +260,22 @@ impl Doc {
         self.quoted_behind(Span::raw(" ".repeat(indent)), text);
     }
 
+    /// The same for a text that can be a list, whose rows keep how far in they begin.
+    pub fn quoted_list(&mut self, indent: usize, text: &str) {
+        self.quoted_rows(Span::raw(" ".repeat(indent)), text, wrap_quoted_list);
+    }
+
     /// The same with this before the bar of the first row.
     pub fn quoted_behind(&mut self, lead: Span<'static>, text: &str) {
+        self.quoted_rows(lead, text, wrap_quoted);
+    }
+
+    fn quoted_rows(
+        &mut self,
+        lead: Span<'static>,
+        text: &str,
+        wrap: fn(&str, usize) -> Vec<String>,
+    ) {
         if text.trim().is_empty() {
             return;
         }
@@ -262,7 +283,7 @@ impl Doc {
         let mut lead = Some(lead);
         let limit = self.width.min(MAX_PROSE).saturating_sub(indent);
         for line in quoted(text).lines() {
-            let rows = wrap_quoted(&clean(line), limit.max(1 + width(BAR)));
+            let rows = wrap(&clean(line), limit.max(1 + width(BAR)));
             for (index, row) in rows.iter().enumerate() {
                 let text = row.strip_prefix(BAR).unwrap_or_default().to_owned();
                 let lead = lead.take().unwrap_or_else(|| Span::raw(" ".repeat(indent)));
@@ -372,6 +393,15 @@ impl Doc {
         let start = self.starts.get(part).copied();
         // The end can be gone, see `trim_end`.
         start.filter(|start| *start < self.rows.len())
+    }
+
+    /// Where the cursor goes if its part is gone, and `index` is the row where it was. From a
+    /// step, it mustn't get to another one that nobody chose.
+    pub fn without(&self, part: &str, index: usize) -> usize {
+        match part.split_once(STEP) {
+            Some((above, _)) => self.start(above).unwrap_or(0),
+            None => index.min(self.rows.len().saturating_sub(1)),
+        }
     }
 
     /// Describes the row so that a click finds the same one in newer data.

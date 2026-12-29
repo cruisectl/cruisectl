@@ -3,8 +3,13 @@
 use super::world::*;
 use super::*;
 use crate::agent::LoginValues;
+use crate::config::AppSettings;
 use crate::domain::proof::{self, Form, Written};
 use crate::domain::tidy_up::TidyChange;
+use crate::engine::works::{
+    AppFault, AppPlace, BrokenApp, ChangedFiles, FileStamps, ReadyApp, TrialRequest,
+};
+use crate::secrets::{Hidden, Secret};
 use std::path::PathBuf;
 
 /// Before the branch in the name of a copy.
@@ -46,29 +51,34 @@ fn main_branch() -> Sha {
     Sha("main".into())
 }
 
-fn test_run(is_fine: bool, blocked: &str) -> TestRun {
+fn test_run(is_fine: bool, plan: &Plan) -> TestRun {
+    let blocked = plan.blocked.as_deref().unwrap_or("example.com");
+    let another = plan.test_name.as_deref();
+    let command = plan.test_command.as_deref();
     let (code, output, names) = if is_fine {
         (0, "2 passed", vec!["pays", "refunds"])
     } else {
         (101, "the form is missing", vec!["refunds"])
     };
+    let names = names.into_iter().chain(another);
     let passed = |name: &str| Written {
         form: Form::Cargo,
         name: name.into(),
         time: 0,
         end: proof::TestEnd::Passed,
     };
+    let full = plan.tests_out_of_memory;
     let end = TestEnd {
-        how: TestStop::Ended,
-        code: Some(code),
+        how: full.map_or(TestStop::Ended, TestStop::OutOfMemory),
+        code: full.is_none().then_some(code),
         output: output.into(),
-        tests: names.into_iter().map(passed).collect(),
+        tests: names.map(passed).collect(),
         is_whole: true,
         is_memory_open: false,
         blocked: vec![format!("It wanted to reach {blocked}")],
     };
     TestRun {
-        command: "just test".into(),
+        command: command.unwrap_or("just test").into(),
         is_setup: false,
         end,
     }
@@ -113,7 +123,83 @@ fn place_of_copy(truth: &mut Truth, work: &WorkPlace, files: String) -> AgentPla
         temp: "temp".into(),
         network: Network::default(),
         variables: Vec::new(),
+        most_memory: None,
         is_copy: true,
+    }
+}
+
+impl World {
+    fn folder_of_app(&self) -> PathBuf {
+        let folder = tempfile::tempdir().expect("a folder");
+        let path = folder.path().to_owned();
+        self.truth().app_folders.push(folder);
+        path
+    }
+
+    async fn start_app(
+        &self,
+        work: &WorkPlace,
+        request: &TrialRequest,
+        stop: CancellationToken,
+    ) -> Result<Cut<AppPlace>, Failure> {
+        let Some(app) = self.truth().plan.app else {
+            return Ok(Cut::Done(AppPlace::NoCommand));
+        };
+        let takes = {
+            let mut truth = self.truth();
+            truth.app_starts += 1;
+            truth.trials.push(request.clone());
+            truth.plan.app_takes
+        };
+        sleep(takes).await;
+        if stop.is_cancelled() {
+            return Ok(Cut::Stopped);
+        }
+        let given = Hidden::default();
+        given.add(vec![Secret::new(APP_WORD)]);
+        let settings = AppSettings {
+            start: "just serve".into(),
+            ready: None,
+            limit: Duration::from_secs(20 * 60),
+        };
+        let is_known = !request.known_secrets.is_empty();
+        Ok(Cut::Done(match app {
+            AppPlan::HasSecret if !is_known => AppPlace::AsksFirst {
+                why: "This may hold secrets by now: .env.test".into(),
+                new_secrets: vec![".env.test".into()],
+            },
+            AppPlan::Starts | AppPlan::HasSecret => AppPlace::Ready(Box::new(ReadyApp {
+                place: AgentPlace {
+                    temp: self.folder_of_app(),
+                    ..self.review_place(work, &request.commit).await?
+                },
+                app: settings,
+                left: Duration::from_secs(15 * 60),
+                given,
+                files: FileStamps::new(),
+            })),
+            AppPlan::Ends => AppPlace::DoesNotStart(BrokenApp {
+                command: settings.start,
+                fault: AppFault::Ended(Some(7)),
+                output: "no database".into(),
+                blocked: vec!["It wanted to reach db.example.com".into()],
+            }),
+            AppPlan::Hangs => AppPlace::DoesNotStart(BrokenApp {
+                command: settings.start,
+                fault: AppFault::NotReady {
+                    address: "http://localhost:3000/health".into(),
+                    seconds: 300,
+                    why: "it answers with 404".into(),
+                },
+                output: "listening".into(),
+                blocked: Vec::new(),
+            }),
+            AppPlan::LacksSetup => AppPlace::NotSetUp(TestRun {
+                command: "just setup".into(),
+                is_setup: true,
+                ..test_run(false, &Plan::default())
+            }),
+        }))
     }
 }
 
@@ -146,6 +232,7 @@ impl FolderHands for World {
             temp: "temp".into(),
             network: Network::default(),
             variables: Vec::new(),
+            most_memory: None,
             is_copy: false,
         })
     }
@@ -166,6 +253,26 @@ impl FolderHands for World {
             Ok(place_of_copy(truth, work, its.files))
         };
         self.in_folder(work, copy).await
+    }
+
+    async fn app_place(
+        &self,
+        work: &WorkPlace,
+        request: &TrialRequest,
+        stop: CancellationToken,
+    ) -> Result<Cut<AppPlace>, Failure> {
+        self.start_app(work, request, stop).await
+    }
+
+    async fn changed_in_app(
+        &self,
+        _: &AgentPlace,
+        _: &FileStamps,
+    ) -> Result<ChangedFiles, Failure> {
+        Ok(ChangedFiles {
+            names: self.truth().plan.changed_in_app.clone(),
+            more: 3,
+        })
     }
 
     async fn leave_place(&self, place: &AgentPlace) {
@@ -211,16 +318,20 @@ impl FolderHands for World {
         work: &WorkPlace,
         stop: CancellationToken,
     ) -> Result<Cut<Tested>, Failure> {
-        let tested = self.in_folder(work, |truth| {
+        let takes = self.truth().plan.test_run_takes;
+        let end = self.in_folder(work, |truth| {
             let files = truth.folder(work).files.clone();
             let wants = truth.plan.tests_want.as_ref();
             let is_fine = !files.contains("conflict") && wants.is_none_or(|x| files.contains(x));
-            let blocked = truth.plan.blocked.as_deref().unwrap_or("example.com");
             Tested {
-                run: (!truth.plan.has_no_tests).then(|| test_run(is_fine, blocked)),
+                run: (!truth.plan.has_no_tests).then(|| test_run(is_fine, &truth.plan)),
                 tree: Tree(files),
             }
         });
+        let tested = async {
+            sleep(takes.unwrap_or_default()).await;
+            end.await
+        };
         tokio::select! {
             tested = tested => Ok(Cut::Done(tested)),
             () = stop.cancelled() => Ok(Cut::Stopped),
@@ -244,7 +355,11 @@ impl FolderHands for World {
             });
         }
         let expected = self.truth().plan.message.clone();
-        assert_eq!(message, expected.as_deref().unwrap_or("Pay by card"));
+        let expected = expected.unwrap_or_else(|| "Pay by card".into());
+        // The plan has the message for the first story.
+        let key = work.branch.trim_start_matches("feat/pay-");
+        let expected = expected.replace("PAY-1", &format!("PAY-{key}"));
+        assert_eq!(message, expected);
         let commit_all = |truth: &mut Truth| {
             let folder = truth.folder(work);
             assert_eq!(folder.files, files.0, "other files than were tested");

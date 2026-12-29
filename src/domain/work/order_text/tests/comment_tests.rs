@@ -805,6 +805,27 @@ fn notes_have_an_order_of_their_own_before_a_push() {
     assert!(none.data.is_empty() && none.asked.is_empty());
 }
 
+/// Nobody can tell where a key without its last line ends.
+#[test]
+fn notes_on_the_files_say_what_was_hidden_in_them() {
+    let key = format!("{}\nIt also forgets yen.", key_edge("BEGIN"));
+    for (secret, lacks_words) in [(token(), false), (key, true)] {
+        let gaps = Gaps {
+            has_hidden: true,
+            lacks_words,
+        };
+        let in_text = noted(1, |one| one.note.body.clone_from(&secret));
+        let in_code = noted(1, |one| one.note.code.clone_from(&secret));
+        for (note, part) in [(in_text, "text"), (in_code, "code")] {
+            let order = notes_order(&[note], &str::to_owned);
+            assert_eq!(order.data["line_comments"][0][part], "(hidden)");
+            assert_eq!(order.gaps, gaps, "{part}");
+        }
+    }
+    let harmless = notes_order(&[noted(1, |_| {})], &str::to_owned);
+    assert_eq!(harmless.gaps, Gaps::default());
+}
+
 /// The agent has the files, so it needs only enough of the code to find it.
 #[test]
 fn long_code_of_a_note_is_cut() {

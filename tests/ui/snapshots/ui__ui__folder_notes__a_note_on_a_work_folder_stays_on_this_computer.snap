@@ -9,7 +9,7 @@ expression: ui.text()
  It stays on this computer until you give it to the agent, or send your review once there is a pull
  request.
 
- Markdown.
+ ❯ Markdown.
 
 
 
@@ -42,8 +42,8 @@ expression: ui.text()
 
 
 
-
- Ctrl+s Save   Ctrl+e Editor   Esc Cancel
+   Save   Ctrl+s or F2
+ Ctrl+s Save   Tab Next   Ctrl+e Editor   Esc Cancel
  Loading...
 
                                                                                     synced just now

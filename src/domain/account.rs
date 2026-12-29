@@ -52,6 +52,14 @@ impl StoryService {
         }
     }
 
+    /// The most characters that it takes for a title.
+    pub fn longest_title(self) -> usize {
+        match self {
+            Self::Jira => 255,
+            Self::GitHub => 256,
+        }
+    }
+
     /// One of our own texts about Jira, with the name of this service in its place. Nothing
     /// that somebody else wrote may go through this, since it would change their words.
     pub fn says(self, text: &'static str) -> String {

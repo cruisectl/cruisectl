@@ -15,8 +15,7 @@ expression: ui.text()
    src/http/limit.rs   +14 -0
    src/http/mod.rs     +1 -0
 
- ▾ src/http/limit.rs   new
- @@ -0,0 +1,14 @@
+ ▾ src/http/limit.rs   new                                  file 1 of 2, +14 -0
          1 + //! Refuses clients that ask too often.
          2 +
          3 + pub struct RateLimit {
@@ -32,8 +31,7 @@ expression: ui.text()
         13 +     }
         14 + }
 
- ▾ src/http/mod.rs
- @@ -1,3 +1,4 @@
+ ▾ src/http/mod.rs                                           file 2 of 2, +1 -0
     1    1   mod auth;
          2 + mod limit;
     2    3   mod router;
@@ -46,4 +44,6 @@ expression: ui.text()
 
 
 
- Esc Back   o Browser   ) Next change   / Search   Space Menu   ? Keys
+
+
+ Esc Back   o Browser   ) Next change   m Move   Space Menu   ? Keys

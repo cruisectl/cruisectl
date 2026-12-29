@@ -8,6 +8,7 @@ use crate::domain::Sha;
 use crate::domain::agreed::{Agreed, read_checks};
 use crate::domain::review::{AskedReview, read_review};
 use crate::domain::samples::{noted, wish};
+use crate::domain::trial::{self, AskedTrial, read_trial};
 use crate::domain::work::{Answer, FindingId, Open, OrderId, Settled, read_answers};
 use crate::engine::works::outside::Reading;
 use crate::engine::works::plan::Checks;
@@ -221,6 +222,46 @@ fn a_review_of_opencode_is_read() {
         with("findings", json!([{ "words": "It forgets yen" }])),
         with("more", json!(1)),
         json!({ "findings": [] }),
+    ] {
+        assert_eq!(find(&bad, &shape), None, "{bad}");
+    }
+}
+
+/// An outcome or a weight that we don't know would be guessed at otherwise.
+#[test]
+fn what_opencode_says_about_a_trial_is_read() {
+    let shape = trial::shape();
+    let answer = |outcome: &str, weight: &str| {
+        let finding = json!({
+            "criterion": 1, "words": "Nothing happens.", "steps": ["Press Pay"],
+            "output": null, "picture": null, "weight": weight,
+        });
+        json!({
+            "criteria": [{ "number": 1, "outcome": outcome, "words": "I pressed Pay." }],
+            "findings": [finding], "earlier": [], "checked": ["The button"],
+        })
+    };
+    let good = answer("fails", "high");
+    assert_eq!(find(&good, &shape).as_ref(), Some(&good));
+    let asked = AskedTrial {
+        commit: &Sha("c0".into()),
+        criteria: &["Pay".into()],
+        earlier: &[],
+    };
+    assert!(read_trial(&good, &asked).is_ok());
+
+    let without = |name: &str| {
+        let mut answer = good.clone();
+        answer.as_object_mut().expect("an answer").remove(name);
+        answer
+    };
+    for bad in [
+        answer("perhaps", "high"),
+        answer("fails", "medium"),
+        without("criteria"),
+        without("findings"),
+        without("earlier"),
+        without("checked"),
     ] {
         assert_eq!(find(&bad, &shape), None, "{bad}");
     }

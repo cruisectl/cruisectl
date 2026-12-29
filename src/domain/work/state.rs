@@ -8,7 +8,7 @@ use super::rules::LOST_TRIES;
 use super::{
     AgreedLoss, Conversation, Copilot, Files, Fingerprint, Hold, LeftOut, LimitKind, LoopRules,
     MERGES, Open, OrderId, RED_TESTS, RERUNS, REVIEWS, RefusedNote, Rejection, Spent, Step,
-    StepRecord, TRIES, Tidying, Tree, Waited, Waiting, Why, WorkId,
+    StepRecord, TRIALS, TRIES, Tidying, Tree, Waited, Waiting, Why, WorkId,
 };
 use crate::domain::proof::CriterionId;
 use crate::domain::{PrId, Sha, StoryKey};
@@ -42,6 +42,9 @@ pub struct Work {
     pub pushed: Option<Sha>,
     /// The commit that our own reviewer has read last.
     pub reviewed: Option<Sha>,
+    /// The commit whose app an agent has tried last.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tried: Option<Sha>,
     pub pr: Option<PrId>,
     /// Whether the pull request was marked as ready for review when we looked
     /// last.
@@ -83,6 +86,10 @@ pub struct Work {
     pub refused: Vec<Attempt>,
     /// The checks that have refused a title. Not all of them say it by their name.
     pub title_checks: Vec<KnownCheck>,
+    /// The first commit that got no check at all, although there was time for it. As long as
+    /// none has got one since, nobody has to wait for the checks of the next one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unchecked: Option<Sha>,
     pub spent: Spent,
     /// Since when the phase or the hold is as it is.
     pub since: Timestamp,
@@ -222,6 +229,10 @@ pub struct Counts {
     pub lost: u8,
     /// Reviews since the user had a say.
     pub reviews: u8,
+    /// Trials of the app since the user had a say. Versions that didn't save this have never
+    /// tried one.
+    #[serde(default, skip_serializing_if = "is_none_yet")]
+    pub trials: u8,
     /// Whether the main branch was merged and the tests weren't green since.
     pub is_merged: bool,
     /// Whether we have tried to repair the title of the pull request. There is one try for
@@ -245,6 +256,11 @@ fn is_zero(number: &u32) -> bool {
     *number == 0
 }
 
+#[expect(clippy::trivially_copy_pass_by_ref, reason = "serde wants it so")]
+fn is_none_yet(number: &u8) -> bool {
+    *number == 0
+}
+
 impl Counts {
     /// What is safe if nobody knows better.
     pub(super) fn used_up() -> Self {
@@ -257,6 +273,7 @@ impl Counts {
             merges: MERGES,
             lost: LOST_TRIES,
             reviews: REVIEWS,
+            trials: TRIALS,
             is_merged: true,
             is_retitled: true,
             more: 0,
@@ -283,6 +300,7 @@ impl Work {
             head: None,
             pushed: None,
             reviewed: None,
+            tried: None,
             pr: None,
             is_ready: false,
             is_finishing: false,
@@ -300,6 +318,7 @@ impl Work {
             reruns: Vec::new(),
             refused: Vec::new(),
             title_checks: Vec::new(),
+            unchecked: None,
             spent: Spent::default(),
             since: now,
             files: Files::default(),
@@ -365,6 +384,25 @@ impl Work {
             is_there && !record.is_gone
         };
         self.hold == Some(Hold::TakenOver) && self.step.as_ref().is_some_and(may_be)
+    }
+
+    /// Whether the user has stopped the step that is still open while its program ran.
+    pub fn was_stopped(&self) -> bool {
+        self.is_held_by_user() && self.step.as_ref().is_some_and(|record| !record.is_lost)
+    }
+
+    /// Whether the user has stopped all that ran for it.
+    pub(super) fn is_held_by_user(&self) -> bool {
+        matches!(self.hold, Some(Hold::Paused | Hold::TakenOver))
+    }
+
+    /// Nobody hears any more how the step that is still open went. Only a look can tell.
+    pub(super) fn with_lost_end(self) -> Self {
+        let step = self.step.map(|record| StepRecord {
+            is_lost: true,
+            ..record
+        });
+        Self { step, ..self }
     }
 
     /// The files with the marks of a conflict that the user has to solve while they have the

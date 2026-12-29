@@ -77,7 +77,7 @@ impl App {
         let opening = self.opening.take_if(|opening| opening.found.is_some())?;
         let is_busy = !self.dialogs.is_empty()
             || self.prompt.is_some()
-            || self.help.is_some()
+            || self.is_covered()
             || self.is_typing();
         let detail = self.detail.as_ref();
         let is_in_front = detail.is_some_and(|detail| detail.shows_changes_of(&opening.wish.pr));
@@ -96,6 +96,9 @@ impl App {
         self.redraws += 1;
         if let Some(why) = &edited.why {
             self.messages.fail(why);
+        }
+        if edited.why.is_none() {
+            self.say_how_settings_are(file);
         }
         if let Some(copy) = &file.copy {
             self.messages.inform(copy);
