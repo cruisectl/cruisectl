@@ -78,10 +78,6 @@ its changes
 
 two panes
   x        Stop the shell
-  Ctrl+w h Left pane
-  Ctrl+w j Pane below
-  Ctrl+w k Pane above
-  Ctrl+w l Right pane
 
 no engine
   r        Restart the engine
