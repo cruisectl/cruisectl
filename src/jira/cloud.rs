@@ -27,9 +27,9 @@ use crate::domain::{
     StoryKey,
 };
 use crate::ports::{
-    Ask, Fetched, Jira, JiraData, LostPost, NewPost, NewSprint, NotPosted, OpenPost, Part,
-    PortError, Posted, RankMove, Refusal, SprintMove, SprintStart, StatusMove, StoryMoved,
-    StoryWays, Unplanned,
+    Ask, Fetched, Jira, JiraData, LostPost, LostStory, LostStoryFate, NewPost, NewSprint,
+    NotPosted, OpenPost, Part, PortError, Posted, RankMove, Refusal, SprintMove, SprintStart,
+    StatusMove, StoryMoved, StoryWays, Unplanned,
 };
 
 /// While someone looks, the engine asks more often than this, otherwise less.
@@ -176,13 +176,12 @@ impl Jira for JiraCloud {
         self.writer(Limit::start()).relate(id, to).await
     }
 
-    async fn find_created(
-        &self,
-        project: &str,
-        marks: &[Uuid],
-        since: Timestamp,
-    ) -> Result<Option<(Uuid, Created)>, PortError> {
-        create::find(&self.client, project, marks, since).await
+    async fn find_created(&self, lost: &LostStory) -> Result<LostStoryFate, PortError> {
+        let Some(since) = lost.since() else {
+            return Ok(LostStoryFate::NotThere);
+        };
+        let found = create::find(&self.client, &lost.project, &lost.marks(), since).await?;
+        Ok(found.into())
     }
 
     async fn open_story(&self, key: &StoryKey) -> Result<OpenStory, PortError> {

@@ -218,6 +218,9 @@ pub enum StoryRequest {
     /// The same with what agents noticed outside of their stories, all of it in one story.
     /// If there is a draft of one of them already, that one opens.
     FromNoticed { noticed: Vec<NoticedId> },
+    /// The same for the guide that this repo lacks. If there is a draft of it already, that one
+    /// opens.
+    ForGuide { repo: String },
     /// The same draft with another work type.
     Kind {
         id: Uuid,

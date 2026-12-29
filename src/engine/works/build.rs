@@ -138,15 +138,16 @@ pub(super) fn has_begun(steps: &[StepLine], now: Uuid) -> bool {
     since_push.any(|step| matches!(step, Step::Build | Step::Fix))
 }
 
-pub(super) fn task(undo: &Undo) -> String {
-    task_of(TASK, undo)
+pub(super) fn task(undo: &Undo, hides_key: bool) -> String {
+    task_of(TASK, undo, hides_key)
 }
 
 /// With something else to do than to build the story.
-pub(super) fn task_of(what: &str, undo: &Undo) -> String {
+pub(super) fn task_of(what: &str, undo: &Undo, hides_key: bool) -> String {
     let undo = undo.words();
+    let keyless = saying::keyless(hides_key);
     format!(
-        "{what} {RULES}\n\n{PARTS}\n\n{}{}\n\n{CANNOT}{undo}",
+        "{what} {RULES}{keyless}\n\n{PARTS}\n\n{}{}\n\n{CANNOT}{undo}",
         saying::TASK,
         noticed::task()
     )
