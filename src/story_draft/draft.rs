@@ -200,6 +200,11 @@ impl Draft {
         }
     }
 
+    /// The same for a story that was sent already, whose problems the user knows.
+    pub fn sent_text(&self) -> String {
+        plain(&self.text).text
+    }
+
     /// What the user should know about the text before it is sent, such as a hint
     /// that hides all that follows. A serious one keeps the draft from being sent
     /// until the text is changed or, unless [`TextProblem::must_change`] is set,
@@ -248,6 +253,11 @@ impl Draft {
     /// of them before each new try. Empty if it was never sent.
     pub fn marks(&self) -> Vec<Uuid> {
         self.tries.iter().map(|one| one.mark).collect()
+    }
+
+    /// The same marks, each with the time of its try.
+    pub fn times_sent(&self) -> impl Iterator<Item = (Uuid, Timestamp)> {
+        self.tries.iter().map(|one| (one.mark, one.at))
     }
 
     /// When it was sent last.

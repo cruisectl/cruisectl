@@ -14,8 +14,8 @@ use super::{Field, Job, Shape};
 use crate::clean::cut_to;
 use crate::domain::pr_text::shows_secret;
 use crate::domain::{
-    Changes, CriterionHint, HintPlace, IsThere, LineRemark, ReviewHints, RiskyPlace, StoryDetails,
-    StoryKey,
+    Changes, CriterionHint, HintGap, HintPlace, IsThere, LineRemark, ReviewHints, RiskyPlace,
+    StoryDetails, StoryKey,
 };
 
 /// All that we say to the AI, with [`WHAT_IS_WHAT`] in between. Nothing from the user, Jira or
@@ -122,6 +122,24 @@ struct SaidPlace {
     path: String,
     line: String,
     words: String,
+}
+
+/// Changed files as an AI gets them, for a question about something else than a pull request.
+pub(crate) struct ChangedLines {
+    pub files: Vec<Value>,
+    /// What is missing, for the AI.
+    pub left_out: Vec<String>,
+    /// The same for the user.
+    pub gaps: Vec<HintGap>,
+}
+
+pub(crate) fn changed_lines(changes: &Changes) -> ChangedLines {
+    let (files, gaps) = material::files(changes);
+    ChangedLines {
+        files: files.iter().map(Shown::data).collect(),
+        left_out: material::left_out(&gaps),
+        gaps,
+    }
 }
 
 /// `None` if there is no line that an AI may get, so that nobody pays for nothing.
