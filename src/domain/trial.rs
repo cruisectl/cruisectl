@@ -21,8 +21,8 @@ use serde_json::{Value, json};
 use super::Sha;
 use super::proof::CriterionId;
 use super::review::{
-    About, AiFinding, Decision, FindingState, MOST_CHECKED, MOST_FINDINGS, Now, Said, Weight, Word,
-    hash, object, seen_again,
+    About, AiFinding, FindingState, MOST_CHECKED, MOST_FINDINGS, Now, Said, Weight, Word, hash,
+    object, seen_again,
 };
 use super::work::FindingId;
 
@@ -262,7 +262,6 @@ pub fn read_trial(answer: &Value, asked: &AskedTrial) -> Result<TrialAnswer, NoT
     // What the user has said is about that finding alone, so the agent has to see it again.
     let left = earlier.iter().zip(&now);
     let left = left.filter(|(old, now)| **now == Now::StillThere || !unseen(old));
-    let left = left.filter(|(old, _)| matches!(old.decision, Some(Decision::Rejects(_))));
     let left: Vec<CriterionId> = left.filter_map(|(old, _)| old.criterion.clone()).collect();
 
     let (known, mut new) = seen_again(&earlier, words, new, asked.commit);
