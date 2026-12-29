@@ -39,10 +39,10 @@ expression: ui.text()
      See what holds a story up                                                                                                                                W
      Start a workflow                                                                                                                                      :run
      Show all keys                                                                                                                                            ?
-     Close, engine keeps running                                                                                                                             :q
+     Close what is on top                                                                                                                                     q
+     Quit, engine keeps running                                                                                                                             :qa
      Open My work                                                                                                                                            gw
      Open the board                                                                                                                                          gb
-     Open the backlog                                                                                                                                        gl
 
  Up Down Move   Enter Do it   Esc Close
 

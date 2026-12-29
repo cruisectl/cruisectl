@@ -58,6 +58,7 @@ pub(super) fn is_general(cmd: Cmd) -> bool {
     let is_wide = matches!(
         cmd,
         Cmd::Back
+            | Cmd::Close
             | Cmd::AskAi
             | Cmd::Shell
             | Cmd::Mute
@@ -73,6 +74,7 @@ pub(super) fn is_for_no_item(cmd: Cmd) -> bool {
         Cmd::Show(_)
             | Cmd::Help
             | Cmd::Connect
+            | Cmd::Settings
             | Cmd::Quit
             | Cmd::CommandPrompt
             | Cmd::Filter
@@ -289,6 +291,8 @@ impl App {
             Cmd::Show(_)
             | Cmd::Help
             | Cmd::Connect
+            | Cmd::Settings
+            | Cmd::Close
             | Cmd::Quit
             | Cmd::CommandPrompt
             | Cmd::Filter
@@ -444,7 +448,6 @@ impl App {
             {
                 ONLY_ONE
             }
-            Cmd::Comment if self.is_in_code() => "go to a line of code first",
             Cmd::Hints | Cmd::ProposeSplit => self.no_advice().unwrap_or(NOT_THIS),
             Cmd::PrepareAnswers => self.no_answers().unwrap_or(NOT_THIS),
             Cmd::Ready(ReadyCmd::Ask) => "no open question is known",

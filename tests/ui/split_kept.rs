@@ -88,7 +88,7 @@ fn nothing_is_kept_twice() {
 
 #[test]
 fn the_last_change_is_kept_before_the_end() {
-    for (command, end) in [(":q", Effect::Quit), (":connect", Effect::SetUp)] {
+    for (command, end) in [(":qa", Effect::Quit), (":connect", Effect::SetUp)] {
         let mut split = start(None);
         split.tick();
         split.others.clear();
