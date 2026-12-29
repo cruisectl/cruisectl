@@ -10,7 +10,7 @@ use tokio::time::timeout;
 use super::Host;
 use super::live::{SAVED, preparing};
 use super::reviewer::review_after;
-use super::settings::{copilot_effort, plans_checks};
+use super::settings::copilot_effort;
 use super::sources::tells_everybody;
 use crate::agent::agent_programs;
 use crate::ai::Program;

@@ -1,6 +1,6 @@
 //! What the user can start for a story, and all that the agent would be told.
 
-use super::super::settings::copilot_effort;
+use super::super::settings::{copilot_effort, plans_checks};
 use super::Live;
 use super::prepare::preparing;
 use crate::agent::live::{Brief, INSTRUCTIONS, LiveError};

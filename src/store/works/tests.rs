@@ -535,10 +535,7 @@ fn with_refused_notes() -> SavedWork {
 }
 
 fn is_about_checks(hold: &Hold) -> bool {
-    matches!(
-        hold,
-        Hold::Needs(Need::ChecksOpen(_) | Need::ChecksUnread)
-    )
+    matches!(hold, Hold::Needs(Need::ChecksOpen(_) | Need::ChecksUnread))
 }
 
 /// The questions about how the criteria will be checked.

@@ -210,7 +210,7 @@ path = "~/work/web"
 agents = ["claude", "codex"] # who may see the code; with several folders of a repo, all have to allow it
 agent = "claude" # the one of them that is chosen first when you start an agent; without it, or if it can't start, that is the first one that can
 branch = "{type}/{key}-{title}" # the names of new branches, also for agents in a terminal; this is the usual one
-plan_checks = true # settle how each acceptance criterion gets checked before the story is built; see below
+plan_checks = true # settle how each acceptance criterion gets checked before a story is built, unless you choose otherwise for one; see below
 ask_before_push = true # look at the commits before anything is pushed
 setup = "npm ci" # what has to be installed before the tests can run
 setup_minutes = 15 # how long that may take, up to 120
@@ -236,7 +236,7 @@ After that, an agent reads the code and writes a plan, then it builds the story.
 
 If the story has two or more acceptance criteria, the plan also says how each of them can be checked: with a test, with a run of a pipeline, or by somebody who looks at it in the app. Before anything is built, the second agent reads that once, with the story, the plan and the code. It can only read, and it says why a check isn't enough. The agent that plans then answers once: it takes another check, which nobody reads again, or keeps its own and says why. If the plan has no check for a criterion, the others still count. If something is still open, cruisectl asks you once and shows what each of the two says. Go on to take the checks of the agent that builds, or say what you want instead: it makes a check of your words, and nobody discusses it again. It has to keep the checks that you don't mention. Whoever builds or repairs the story gets the list. If criteria are added or changed in Jira before an agent begins to build, the story is planned once more and they get a check too. The others keep theirs. After that, a new criterion gets none by itself. This reading counts for the time and money of the story. If one of the two agents fails at this, cruisectl asks you: have it done again, or go on and decide about the checks yourself.
 
-For a repo with small stories, `plan_checks = false` turns this off: the plan names no checks, and the second agent reads the story only once it is built. That counts for stories that you hand over from then on.
+For a small story, this can take longer than it helps. When you hand one over, `Checks` in the form turns it off: then the plan names no checks, and the second agent reads the story only once it is built. If a repo has mostly small stories, set `plan_checks = false`, and the form begins without it there. You can still turn it on for one story.
 
 After that, cruisectl runs your `test` command in a copy of the files. The copy has only what a commit would have, so files that Git ignores aren't there, such as installed packages or the output of a build. [Prepare a repo](#prepare-a-repo) says how the tests get what they need. Submodules are empty. The copy has a Git folder of its own, in which all files are staged. What tests commit there is never pushed.
 
