@@ -22,6 +22,8 @@ pub struct Script {
     pub then: Option<(&'static str, Instead)>,
     /// A step by how it starts, and a file that somebody deletes meanwhile.
     pub delete: Option<(&'static str, PathBuf)>,
+    /// Whether the stories are issues of GitHub.
+    pub wants_issues: bool,
     /// Stays without a tick, although it has one at first.
     pub unticked: Option<&'static str>,
     /// Every question, and everything that was waited for.
@@ -73,6 +75,8 @@ impl Talk for Script {
             ("Key of your Jira project", "PAY"),
             ("Folder to search", "~/work"),
             ("Jira projects for", "PAY"),
+            ("Repos whose issues", "shop/pay"),
+            ("Your Project on GitHub", "shop/7"),
         ];
         let known = answers
             .iter()
@@ -92,8 +96,13 @@ impl Talk for Script {
 
     fn choose(&mut self, what: &str, options: &[String]) -> Result<usize, SetupError> {
         self.step(format!("{what}: {}", options.join(", ")))?;
-        let jira = options.iter().position(|option| option == "Connect Jira");
-        Ok(jira.unwrap_or(options.len() - 1))
+        let wanted = if self.wants_issues {
+            ["Show issues of GitHub", "In issues on GitHub"]
+        } else {
+            ["Connect Jira", "In Jira"]
+        };
+        let known = options.iter().position(|it| wanted.contains(&&**it));
+        Ok(known.unwrap_or(options.len() - 1))
     }
 
     fn tick(

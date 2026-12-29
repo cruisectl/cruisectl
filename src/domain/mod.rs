@@ -25,6 +25,8 @@ mod draft;
 mod edit;
 mod entries;
 mod given;
+mod grouped;
+pub mod half_merge;
 mod hint;
 mod issue_gap;
 mod last_look;
@@ -34,6 +36,7 @@ mod merging;
 mod new_story;
 pub mod noticed;
 pub mod numbers;
+pub(crate) mod own_task;
 mod plain;
 mod post;
 mod pr;
@@ -119,6 +122,7 @@ pub use edit::{
 };
 pub use entries::{Entries, valid_line, valid_row};
 pub use given::{GivenNote, LinesSince, MOST_GIVEN, notes_in_words};
+pub use grouped::grouped;
 pub use hint::{
     CriterionHint, HintGap, HintLine, HintPlace, IsThere, NoLines, PutAway, ReviewHints, RiskyPlace,
 };
@@ -133,6 +137,7 @@ pub use merging::{
     MergeBlock, MergeFacts, MergeQueue, MergeState, MergeStatus, ReviewDecision, Rule, merge_state,
 };
 pub use new_story::{Created, FormField, FormKind, NewStory, StoryForm, cannot_fill_in, is_empty};
+pub use own_task::{OwnTask, OwnTaskKind};
 pub use plain::{line as plain_line, plain, plain_without_names, row as plain_row};
 pub use post::{
     Audience, AudienceKind, Closed, PostAnswer, PostForm, PostInput, PostKind, PostNotice,

@@ -53,6 +53,10 @@ impl Engine {
                 let only = self.only_aside(id).await?;
                 return Ok(Box::new(Content::OnlyAside(Box::new(only))));
             }
+            Subject::HalfMerge(at) => {
+                let merge = self.waiting_merge(at).await?;
+                return Ok(Box::new(Content::HalfMerge(merge)));
+            }
             _ => {}
         }
         if let Subject::ToReview { story, repo } = at {

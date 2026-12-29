@@ -15,6 +15,7 @@ expression: ui.text()
  │  Codex needs an API key of OpenAI. An account of ChatGPT doesn't work yet. │
  │  Start it, and cruisectl shows the command for that.                       │
  │  Once it has ended, its conversation can't go on.                          │
+ │  Your code goes to OpenAI.                                                 │
  │  You tell the agent:                                                       │
  │  Work on the story.                                                        │
  │  Don't push.                                                               │

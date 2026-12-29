@@ -123,6 +123,9 @@ impl GitHubCloud {
             Subject::PutAside | Subject::OnlyAside(_) => Err(Failed::NotSent(
                 "GitHub doesn't know what was put aside.".into(),
             )),
+            Subject::HalfMerge(_) => Err(Failed::NotSent(
+                "GitHub doesn't know the merges in a work folder.".into(),
+            )),
             Subject::Report(_) | Subject::Slides(_) => Err(Failed::NotSent(
                 "GitHub doesn't know the whole report.".into(),
             )),

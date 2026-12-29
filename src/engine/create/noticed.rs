@@ -200,11 +200,12 @@ impl State {
 }
 
 /// Why this account can't have a story of the note: there, its key is another story or none.
+/// A work without a story belongs to no Jira, so nothing speaks against its notes.
 fn of_other_site(note: &Noticed, account: &Account) -> Option<String> {
     let here = account
         .as_ref()
         .map(|account| account.site.to_ascii_lowercase());
-    if note.from.site == here {
+    if note.from.site == here || note.from.story.own_task().is_some() {
         return None;
     }
     let there = note.from.site.as_deref().unwrap_or("another Jira");
@@ -242,8 +243,12 @@ pub(super) fn notice(draft: &Draft) -> Option<String> {
     } else {
         "the notes go"
     };
+    let linked = if stories.is_empty() {
+        String::new()
+    } else {
+        format!(" it is linked to {}, and", named(stories))
+    };
     Some(format!(
-        "Once Jira has this story, it is linked to {}, and {notes} from :noticed.",
-        named(stories)
+        "Once Jira has this story,{linked} {notes} from :noticed."
     ))
 }

@@ -8,10 +8,22 @@ use super::late::cut_off_without;
 use super::story::{Story, files_of, has_marks, names_of};
 use super::unchecked::{throw_away, works_again};
 use super::world::has_sandbox;
-use crate::git::{Commit, GitError, MainMerged, Refused};
+use crate::git::tree::sorted;
+use crate::git::{Commit, GitError, MainMerged, Refused, StillOpen, Unsettled};
 
 fn paths(files: &[&str]) -> Vec<PathBuf> {
     files.iter().map(PathBuf::from).collect()
+}
+
+/// In the work folder or on the branch.
+fn marks_in(open: &StillOpen) -> Vec<PathBuf> {
+    let marks = [&open.files, &open.branch].map(|place| names_of(&place.marks));
+    sorted(marks.concat())
+}
+
+fn lacks(open: &StillOpen) -> Vec<PathBuf> {
+    let files = [&open.files, &open.branch].map(|place| files_of(&place.lacking));
+    sorted(files.concat())
 }
 
 /// Everything works again after that, and nothing has to be deleted by hand.
@@ -38,8 +50,8 @@ async fn a_merge_that_the_user_threw_away_can_be_forgotten() {
 
         let open = story.still_open().await;
 
-        assert_eq!((open.marks.len(), &open.tip), (0, &head));
-        assert_eq!(files_of(&open.lacking), paths(&ALL_OF_MAIN));
+        assert_eq!((marks_in(&open), &open.tip), (paths(&[]), &head));
+        assert_eq!(lacks(&open), paths(&ALL_OF_MAIN));
         let forgotten = story.forget(Some(&open)).await.expect("forget");
         assert!(forgotten.is_some());
         assert_eq!((story.head(), story.status()), (head, status));
@@ -51,20 +63,27 @@ async fn a_merge_that_the_user_threw_away_can_be_forgotten() {
 async fn it_asks_again_if_a_file_has_changed_since() {
     let (story, ours, _) = in_conflict().await;
     let open = story.still_open().await;
-    assert_eq!(names_of(&open.marks), paths(&["total.rs"]));
-    assert_eq!(files_of(&open.lacking), paths(&ALL_OF_MAIN));
-    let text = Refused::StillOpen(open.clone()).to_string();
+    assert_eq!(names_of(&open.files.marks), paths(&["total.rs"]));
+    assert_eq!(files_of(&open.files.lacking), paths(&["total.rs"]));
+    assert_eq!(files_of(&open.branch.lacking), paths(&ALL_OF_MAIN));
+    let text = Refused::StillOpen(Box::new(open.clone())).to_string();
     assert!(text.contains("marks of a conflict in total.rs."), "{text}");
-    assert!(text.contains("in added.rs, deploy.key, kept.log and 3 more."));
+    assert!(
+        text.contains("may lack what main has changed in total.rs."),
+        "{text}"
+    );
+    let rest = "Not committed yet: added.rs, deploy.key, kept.log and 2 more.";
+    assert!(text.ends_with(rest), "{text}");
     story.write("total.rs", "ours\ntheirs\n");
 
     let again = story.forget(Some(&open)).await;
 
     let now = story.still_open().await;
-    assert_eq!(names_of(&now.marks), paths(&[]));
+    assert_eq!(now.files, Unsettled::default(), "only not committed yet");
+    assert_eq!(files_of(&now.branch.lacking), paths(&ALL_OF_MAIN));
     assert_eq!(
         again,
-        Err(GitError::Refused(Refused::StillOpen(now.clone())))
+        Err(GitError::Refused(Refused::StillOpen(Box::new(now.clone()))))
     );
     let status = story.status();
     story.forget(Some(&now)).await.expect("forget");
@@ -80,9 +99,9 @@ async fn marks_on_the_branch_are_named_and_still_not_pushed() {
     story.git(&["commit", "--quiet", "--all", "-m", "all"]);
     story.write("total.rs", "solved\n");
     let open = story.still_open().await;
-    assert_eq!(names_of(&open.marks), paths(&["total.rs"]));
+    assert_eq!(names_of(&open.branch.marks), paths(&["total.rs"]));
     assert_eq!(
-        files_of(&open.lacking),
+        lacks(&open),
         paths(&["added.rs", "deploy.key", "kept.log", "total.rs"])
     );
     story.forget(Some(&open)).await.expect("forget");
@@ -106,7 +125,7 @@ async fn a_merge_that_the_user_has_made_well_is_forgotten_at_once() {
 
     let forgotten = story.forget(None).await.expect("forget");
 
-    assert!(forgotten.expect("one was open").taken_back.is_some());
+    assert_eq!(forgotten.expect("one was open").taken_back.len(), 1);
     assert_eq!(story.world.push(&story.folder).await, Ok(head));
 }
 
@@ -120,7 +139,7 @@ async fn a_commit_that_was_taken_back_is_kept() {
         let forgotten = story.forget(Some(&open)).await.expect("forget");
 
         let forgotten = forgotten.expect("one was open");
-        assert_eq!(forgotten.taken_back, Some(ours.clone()), "{how}");
+        assert_eq!(forgotten.taken_back, std::slice::from_ref(&ours), "{how}");
         let contains = format!("--contains={ours}");
         let names = story.git(&["for-each-ref", "--format=%(refname)", &contains]);
         assert_eq!(names, format!("refs/agent/kept/{ours}"));
@@ -180,7 +199,7 @@ async fn commits_of_the_agent_are_looked_at_too() {
     let open = story.still_open().await;
 
     assert_eq!((open.tip, story.head()), (theirs.clone(), theirs));
-    assert_eq!(names_of(&open.marks), paths(&["total.rs"]));
+    assert_eq!(names_of(&open.branch.marks), paths(&["total.rs"]));
 }
 
 /// Main came in without a conflict, but the program was stopped right before it
