@@ -10,6 +10,8 @@
 //! The AI gets only what is on GitHub already, so a draft can't tell anything else.
 
 mod answer;
+mod fix;
+mod fixed;
 mod job;
 mod material;
 
@@ -21,6 +23,10 @@ use crate::domain::replies::{AskedThread, Replies, ReplyGap};
 use crate::domain::{Person, Talk};
 
 pub use answer::{BadReplies, read_replies};
+pub use fix::{BadFix, FixOrder, FixSaid, ToFix, fix_order, read_fix};
+pub use fixed::{
+    AskedFixed, FixedQuestion, FixedReply, NoFixedQuestion, fixed_question, read_fixed,
+};
 pub use job::replies_question;
 
 /// What an AI gets to answer the comments.
