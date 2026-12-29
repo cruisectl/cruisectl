@@ -73,6 +73,12 @@ pub enum Need {
     /// The agents don't agree how to check the criteria of the story, or couldn't say it. This
     /// is the list as the user has to see it.
     ChecksOpen(Agreed),
+    /// One of the steps that settle how to check them came to nothing, for this reason. If the
+    /// user goes on, they get the list with what is open.
+    ChecksNotSettled {
+        step: Step,
+        why: String,
+    },
     /// This version can't read how they will be checked.
     ChecksUnread,
     StepFailed {
@@ -101,6 +107,8 @@ pub enum Need {
     ReviewerLogin(String),
     /// What the agent says.
     GaveUp(String),
+    /// The change is more than tidying up, and why. The user has had a say in it, so they decide.
+    NoTidyUp(String),
     /// The step gave something that doesn't belong to it.
     StepUnclear(Step),
     /// Our own tests failed too often in a row.

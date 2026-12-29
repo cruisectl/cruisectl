@@ -1,10 +1,11 @@
 //! What an agent does with a story by itself, in the tab Agent.
 
 use cruisectl::domain::work::{
-    Change, Hold, HowEnded, LeftOver, Need, Open, OrderId, PastStep, Phase, Standstill, Step,
-    TestsEnd, Tried, Waiting, Why, WorkPage,
+    Act, AgentNow, Change, Deed, Hold, HowEnded, LeftOver, Need, Open, OrderId, OutOfMemory,
+    PastStep, Phase, Running, Standstill, Step, TestsEnd, Tried, Waiting, Why, WorkPage,
 };
 use cruisectl::domain::{BoardId, JiraAccount, PrId, Snapshot, StoryKey, Subject};
+use cruisectl::protocol::ToUi;
 use jiff::SignedDuration;
 
 use super::detail_support::*;
@@ -207,6 +208,10 @@ fn every_end_of_the_tests_has_words() {
         (TestsEnd::Signal, "✗ were ended from outside"),
         (TestsEnd::TimeUp, "✗ took too long"),
         (TestsEnd::NotRun, "! didn't start"),
+        (
+            TestsEnd::OutOfMemory(OutOfMemory::Shared),
+            "! ran out of memory",
+        ),
     ];
     for (how, text) in cases {
         let mut page = red_page();
@@ -414,6 +419,10 @@ fn it_says_what_the_agent_wanted_and_was_not_allowed_to() {
             notes.left_out = vec!["HTTPS_PROXY".into()];
             notes.about_login = Some("Log in for agents again.".into());
             notes.is_memory_open = true;
+            notes.out_of_memory = Some(OutOfMemory::Own {
+                most_mb: 16 * 1024,
+                can_grow: true,
+            });
         }));
     });
     let ui = open_work(s, WorkPage::default());
@@ -425,9 +434,25 @@ fn it_says_what_the_agent_wanted_and_was_not_allowed_to() {
         "HTTPS_PROXY",
         "Log in for agents again.",
         "Nothing limited its memory",
+        "! The memory ran out while it worked. The agent with all that it starts may take 16 GB",
     ] {
         assert!(words(&ui).contains(text), "{text}\n{}", ui.text());
     }
+}
+
+/// Also if the agent said nothing about its last run.
+#[test]
+fn it_says_that_the_memory_of_the_agent_ran_out() {
+    let s = one(|x| {
+        x.last_run = Some(notes(|notes| {
+            notes.words = String::new();
+            notes.out_of_memory = Some(OutOfMemory::Shared);
+        }));
+    });
+    let ui = open_work(s, WorkPage::default());
+
+    let text = "The memory ran out while it worked. Too much ran at the same time";
+    assert!(words(&ui).contains(text), "{}", ui.text());
 }
 
 #[test]
@@ -560,8 +585,7 @@ fn the_overview_says_whose_turn_it_is() {
     assert!(lines.contains("building the story"), "{lines}");
 
     let ui = tab(one(|x| x.hold = Some(asks_about_tests())), story(155), "1");
-    let you = body(&ui).into_iter().find(|line| line.contains("You"));
-    let you = you.unwrap_or_else(|| panic!("{}", ui.text()));
+    let you = turn(&ui, "You");
     assert!(you.contains("Answer claude"), "{you}");
 }
 
@@ -838,4 +862,166 @@ fn as_long_as_nobody_knows_the_works_it_says_so() {
     );
     let ui = tab(s, story(155), "1");
     assert!(ui.shows("Not known yet"), "{}", ui.text());
+}
+
+/// An agent that has built for 52 minutes, and was heard of 3 minutes ago.
+fn building(change: impl FnOnce(&mut Running)) -> Snapshot {
+    let mut running = Running {
+        step: Step::Build,
+        began: ago(52),
+        limit: Some(2 * 60 * 60),
+        heard: Some(ago(3)),
+        agent: AgentNow {
+            act: Some(Act::Does(Deed::Run)),
+            turns: Some(12),
+            tokens: None,
+            micro_dollars: None,
+        },
+    };
+    change(&mut running);
+    one(|x| {
+        x.step = Some(Step::Build);
+        x.spent = spent(Some(1_230_000), true);
+        x.running = Some(running);
+    })
+}
+
+#[test]
+fn a_step_that_runs_says_how_long_and_what_its_agent_does() {
+    let ui = open_work(building(|_| {}), red_page());
+
+    let words = words(&ui);
+    for text in [
+        "Step building the story",
+        "Runs for 52m, at most 2h",
+        "Agent runs a command, last sign 3m ago",
+        "So far 12 turns more is known when the step ends",
+        "Used before 22m 5s 41 turns $1.23",
+    ] {
+        assert!(words.contains(text), "{text}: {}", ui.text());
+    }
+    insta::assert_snapshot!("work_runs_80x90", ui.text());
+}
+
+#[test]
+fn what_a_program_counts_meanwhile_is_shown() {
+    let s = building(|running| {
+        running.agent.act = Some(Act::Did(Deed::Read));
+        running.agent.tokens = Some(90_000);
+        running.agent.micro_dollars = Some(120_000);
+    });
+    let words = words(&open_work(s, red_page()));
+
+    assert!(
+        words.contains("Agent has read a file, last sign 3m ago"),
+        "{words}"
+    );
+    assert!(
+        words.contains("So far 12 turns 90,000 tokens $0.12"),
+        "{words}"
+    );
+    assert!(!words.contains("is known"), "{words}");
+}
+
+/// Nobody knows it after the end either.
+#[test]
+fn a_price_that_no_program_knows_is_not_promised() {
+    let s = building(|running| running.agent.tokens = Some(90_000));
+    let words = words(&open_work(s, red_page()));
+
+    let expected = "So far 12 turns 90,000 tokens price unknown Branch";
+    assert!(words.contains(expected), "{words}");
+}
+
+#[test]
+fn a_short_limit_is_not_called_less_than_a_minute() {
+    let s = building(|running| (running.began, running.limit) = (now(), Some(30)));
+    let words = words(&open_work(s, red_page()));
+
+    let expected = "Runs for less than a minute, at most 1m";
+    assert!(words.contains(expected), "{words}");
+}
+
+#[test]
+fn an_agent_that_has_told_nothing_yet_says_so() {
+    let s = building(|running| {
+        (running.began, running.heard) = (now(), None);
+        running.agent = AgentNow::default();
+    });
+    let words = words(&open_work(s, red_page()));
+
+    assert!(
+        words.contains("Runs for less than a minute, at most 2h"),
+        "{words}"
+    );
+    assert!(words.contains("Agent hasn't told anything yet"), "{words}");
+    assert!(words.contains("So far known when the step ends"), "{words}");
+}
+
+/// Such as the tests of the repo.
+#[test]
+fn a_step_without_an_agent_only_says_how_long_it_runs() {
+    let s = building(|running| {
+        (running.step, running.limit, running.heard) = (Step::Test, None, None);
+        running.agent = AgentNow::default();
+    });
+    let mut s = s;
+    let work = &mut works_in(&mut s)[0];
+    (work.phase, work.step) = (Phase::Doing(Step::Test), Some(Step::Test));
+    let ui = open_work(s, red_page());
+
+    let words = words(&ui);
+    assert!(words.contains("Runs for 52m "), "{words}");
+    assert!(
+        !words.contains("at most") && !words.contains("So far"),
+        "{words}"
+    );
+    assert!(!words.contains("told anything"), "{words}");
+}
+
+/// The message about it can come before the page knows the step, or after its end.
+#[test]
+fn how_far_another_step_was_is_not_shown() {
+    for step in [None, Some(Step::Test)] {
+        let mut s = building(|_| {});
+        let work = &mut works_in(&mut s)[0];
+        work.step = step;
+        let running = (work.id, work.running.take().expect("it runs"));
+        let mut ui = open_work(s, red_page());
+
+        ui.app.on_message(ToUi::Running(vec![running]));
+
+        let words = words(&ui);
+        assert!(!words.contains("Runs for"), "{words}");
+        assert!(words.contains("Used 22m 5s"), "{words}");
+    }
+}
+
+#[test]
+fn the_page_follows_a_step_that_runs() {
+    let mut s = building(|_| {});
+    let id = works_in(&mut s)[0].id;
+    let running = works_in(&mut s)[0].running.expect("it runs");
+    let mut ui = open_work(s, red_page());
+
+    let heard = Some(now());
+    let agent = AgentNow {
+        act: Some(Act::Thinks),
+        turns: Some(13),
+        ..running.agent
+    };
+    let running = Running {
+        heard,
+        agent,
+        ..running
+    };
+    ui.app.on_message(ToUi::Running(vec![(id, running)]));
+
+    let page = words(&ui);
+    assert!(page.contains("Agent thinks, last sign just now"), "{page}");
+    assert!(page.contains("So far 13 turns"), "{page}");
+
+    ui.app.on_message(ToUi::Running(Vec::new()));
+    let page = words(&ui);
+    assert!(!page.contains("Runs for"), "{page}");
 }

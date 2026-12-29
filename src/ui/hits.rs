@@ -61,8 +61,13 @@ pub enum Target {
     Row(RowId, Option<usize>),
     /// Opens this link, wherever it stands by now.
     Link(Link),
+    /// Opens the page of something that was done.
+    Deed(String),
     /// Opens this, wherever the user is.
     Item(ItemRef),
+    /// Leads back from the open story to this one before it, or else to the screen, whatever
+    /// is searched or selected.
+    BackTo(Option<ItemRef>),
     /// Opens what a message of the engine is about, or the first list if it's about more
     /// than one.
     News(Option<Cause>),

@@ -129,7 +129,8 @@ fn a_big_change_says_where_most_of_it_is() {
         lines(&size, Most::Set(300)),
         [
             "It is a big change: 1240 lines in 31 files. Not counted: 3 generated files with \
-             7800 lines. In your settings, most_lines is 300 for this repo. The largest files:",
+             7800 lines. In your settings, most_lines is 300 for this repo. In the Changes tab, \
+             :split asks an AI how to split it. The largest files:",
             "- \"src/a ' - b\": 700 lines",
             "- \"src/c.rs\": 1 line",
         ]
@@ -171,7 +172,10 @@ fn what_can_not_be_read_is_said() {
     );
     let big = known(401, Most::Unread);
     assert!(big.is_too_big());
-    let first = format!("It is a big change: 401 lines in 2 files. {unread} The largest files:");
+    let first = format!(
+        "It is a big change: 401 lines in 2 files. {unread} In the Changes tab, :split asks an \
+         AI how to split it. The largest files:"
+    );
     assert_eq!(big.lines(), [&*first, "- \"src/pay.rs\": 401 lines"]);
 
     let size = ChangeSize {

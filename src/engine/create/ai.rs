@@ -17,6 +17,7 @@ mod older;
 mod outcome;
 mod rejected;
 mod replies;
+mod report;
 mod rules;
 mod same_note;
 mod secrets;
@@ -45,6 +46,7 @@ use crate::story_draft::Draft;
 use self::hints::ForReviewer;
 pub(in crate::engine) use self::improve::Wanted;
 use self::replies::ForAuthor;
+pub(in crate::engine) use self::rules::are_all_local;
 use self::split::ForSplit;
 pub(super) use self::suggest::Look;
 
@@ -128,6 +130,9 @@ impl Engine {
             AiRequest::Replies { id, pr, agreed } => {
                 let wanted = ForAuthor { pr };
                 Box::pin(self.ask_about_pr(account, id, &wanted, agreed.as_ref())).await
+            }
+            AiRequest::Report { id, page, agreed } => {
+                Box::pin(self.tell_report(account, id, &page, agreed.as_ref())).await
             }
             AiRequest::PutAway(wish) => self.put_away(&wish),
             AiRequest::PutReplyAway(wish) => self.put_reply_away(&wish),

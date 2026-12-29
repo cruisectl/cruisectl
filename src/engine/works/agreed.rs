@@ -20,7 +20,7 @@ use super::outside::{Book, Failure, NoJob, Reading};
 use super::plan::{self, Checks};
 use super::words::{Briefing, Words, no_answer, unread};
 use crate::domain::agreed::{
-    Agreed, Answers, Left, Point, State, Way, accepted, read_checks, told,
+    Agreed, Answers, Left, Point, State, Way, accepted, read_checks, told, unanswered,
 };
 use crate::domain::proof::{CriterionId, SeenCheck, Target};
 use crate::domain::review::Said;
@@ -215,12 +215,17 @@ impl Planned {
             });
         let planned: Vec<Value> = planned.collect();
         if !planned.is_empty() {
-            briefing.explain("planned", planned.into(), PLANNED);
+            briefing.explain("planned", &planned.into(), PLANNED);
         }
     }
 
-    /// The check of this criterion. The targets are those of [`Point::beside`].
-    pub(super) fn beside(&self, criterion: &CriterionId, targets: &[&Target]) -> Option<SeenCheck> {
+    /// The check of this criterion of a work. The targets are those of [`Point::beside`].
+    pub(super) fn beside(
+        &self,
+        work: &Work,
+        criterion: &CriterionId,
+        targets: &[&Target],
+    ) -> Option<SeenCheck> {
         let Self::List(list) = self else {
             return None;
         };
@@ -228,13 +233,19 @@ impl Planned {
         let point = points.find(|point| point.id() == *criterion)?;
         let check = point.beside(targets);
         let is_left = matches!(check, SeenCheck::Missing | SeenCheck::Open);
-        (!is_left || !is_small(list)).then_some(check)
+        (!is_left || !is_small(work, list)).then_some(check)
     }
 }
 
-/// Whether nobody settles anything about this story.
-pub(super) fn is_small(list: &Agreed) -> bool {
-    list.points().len() < FEWEST
+/// Whether nobody settles anything about this work. The criteria of a tidy-up are ours, and no
+/// check can show each of them.
+pub(super) fn is_small(work: &Work, list: &Agreed) -> bool {
+    work.is_tidy_up() || list.points().len() < FEWEST
+}
+
+/// The same, or the user doesn't want it for this one.
+fn is_left_out(saved: &SavedWork, list: &Agreed) -> bool {
+    saved.beside.skips_checks || is_small(&saved.work, list)
 }
 
 /// The end of a step that is about the checks, with what is left to do about them, and the
@@ -270,7 +281,7 @@ pub(super) async fn settled(
                 Some(about) => about.put_into(list),
                 None => list,
             };
-            if is_small(&list) {
+            if is_small(work, &list) {
                 (ChecksLeft::Nothing, (!is_new).then_some(list))
             } else {
                 (ChecksLeft::of(&list), Some(list))
@@ -298,17 +309,52 @@ pub(super) async fn answered(
     event: Option<&Event>,
     after: &Work,
 ) -> Result<Option<Note>, StoreError> {
-    let Some(Hold::Needs(Need::ChecksOpen(seen))) = &before.hold else {
+    if after.hold == before.hold {
         return Ok(None);
+    }
+    let seen = match (&before.hold, event) {
+        (Some(Hold::Needs(Need::ChecksOpen(seen))), _) => seen,
+        (Some(Hold::Needs(Need::ChecksNotSettled { step, .. })), Some(Event::User(Wish::Go))) => {
+            return gone_on(book, before.id, *step).await;
+        }
+        _ => return Ok(None),
     };
     let answers = match event {
-        _ if after.hold == before.hold => return Ok(None),
         Some(Event::User(Wish::Go)) => accepted(seen),
         Some(Event::User(Wish::SendBack(_))) => told(seen),
         _ => return Ok(None),
     };
     let kept = Kept::of(&book.notes(NoteKind::Proof, before.id).await?);
     Ok(kept.known().map(|list| note(&list.with(&answers))))
+}
+
+/// What counts instead if the user goes on without the step that settles the checks, and nobody
+/// can read those that are there. Then they have to hear that first, as before every build. The
+/// step finds it out before an agent begins.
+pub(super) async fn instead_of_going_on(
+    book: &dyn Book,
+    work: &Work,
+) -> Result<Option<Event>, StoreError> {
+    if !matches!(work.hold, Some(Hold::Needs(Need::ChecksNotSettled { .. }))) {
+        return Ok(None);
+    }
+    let kept = Kept::of(&book.notes(NoteKind::Proof, work.id).await?);
+    Ok(matches!(kept, Kept::Unread).then_some(Event::User(Wish::CheckAgain)))
+}
+
+/// The list after the user has gone on without this step. They decide about all that it leaves
+/// open, and get that as a question before anybody builds.
+async fn gone_on(book: &dyn Book, work: WorkId, step: Step) -> Result<Option<Note>, StoreError> {
+    let left = if step == Step::Agree {
+        Left::Reading
+    } else {
+        Left::Reply
+    };
+    let kept = Kept::of(&book.notes(NoteKind::Proof, work).await?);
+    Ok(kept.known().map(|list| {
+        let answers = unanswered(&list, left);
+        note(&list.with(&answers))
+    }))
 }
 
 /// A check for an agent, in the form in which agents name them.
@@ -321,9 +367,27 @@ pub(super) fn told_way(way: &Way) -> Value {
     json!({ "kind": kind, "what": what.as_str(), "path": path.map(Said::as_str) })
 }
 
+/// The criteria of a list as an agent gets them. A key can go through several of them.
+pub(super) struct SafeCriteria(Vec<String>);
+
+impl SafeCriteria {
+    pub fn in_list(list: &Agreed, briefing: &mut Briefing) -> Self {
+        let points = list.points().iter();
+        let texts: Vec<String> = points.map(|point| point.criterion().into()).collect();
+        Self(briefing.safe(&texts))
+    }
+
+    /// `number` counts from 1.
+    pub fn of(&self, number: u64) -> Option<&str> {
+        let mut numbered = (1..).zip(&self.0);
+        let found = numbered.find(|(its, _)| *its == number);
+        found.map(|(_, text)| text.as_str())
+    }
+}
+
 /// What the agent that plans has to know about a criterion without a check.
-fn without_check((number, point): (u64, &Point)) -> Value {
-    let mut told = json!({ "number": number, "text": point.criterion() });
+fn without_check((number, point): (u64, &Point), criteria: &SafeCriteria) -> Value {
+    let mut told = json!({ "number": number, "text": criteria.of(number) });
     if let State::Told { way, objection } = point.state() {
         told["check_before"] = way.as_ref().map(told_way).into();
         told["objection"] = objection.as_ref().map(Said::as_str).into();
@@ -338,25 +402,26 @@ impl Words {
     async fn add_agreed(
         &self,
         briefing: &mut Briefing,
-        work: WorkId,
+        saved: &SavedWork,
         criteria: &[String],
         is_first: bool,
     ) -> Result<(), NoJob> {
-        let Some(list) = self.kept_checks(work).await?.list() else {
+        let Some(list) = self.kept_checks(saved.work.id).await?.list() else {
             let what = "how the criteria will be checked, which can't be read any more";
             briefing.left_out.push(what.into());
             return Ok(());
         };
         let list = list.for_story(criteria);
-        if is_first && !is_small(&list) && list.left() != Left::Nothing {
+        if is_first && !is_left_out(saved, &list) && list.left() != Left::Nothing {
             return Err(NoJob::Checks(AboutChecks::nothing(&list)));
         }
         let settled = |point: &Point| point.settled().map(told_way);
         if list.points().iter().any(|point| settled(point).is_some()) {
-            let points = list.points().iter();
-            let points = points
-                .map(|point| json!({ "criterion": point.criterion(), "check": settled(point) }));
-            briefing.explain("agreed", points.collect(), AGREED);
+            let safe = SafeCriteria::in_list(&list, briefing);
+            let points = list.points().iter().zip(&safe.0);
+            let points =
+                points.map(|(point, text)| json!({ "criterion": text, "check": settled(point) }));
+            briefing.explain("agreed", &points.collect(), AGREED);
         }
         Ok(())
     }
@@ -375,15 +440,14 @@ impl Words {
         let nothing = (Checks::NotAsked, None);
         if record.step != Step::Plan {
             let is_first = record.step == Step::Build && !(has_begun && is_built(saved, record));
-            self.add_agreed(briefing, saved.work.id, criteria, is_first)
-                .await?;
+            self.add_agreed(briefing, saved, criteria, is_first).await?;
             return Ok(nothing);
         }
         let Some(list) = self.kept_checks(saved.work.id).await?.list() else {
             return Ok(nothing);
         };
         let list = list.for_story(criteria);
-        if is_small(&list) || list.left() != Left::Check {
+        if is_left_out(saved, &list) || list.left() != Left::Check {
             return Ok(nothing);
         }
         let checks = match record.attempt.cmp(&TRIES) {
@@ -394,7 +458,9 @@ impl Words {
             Ordering::Greater => return Ok((Checks::NotAsked, Some(list))),
         };
         let open = list.waiting_for(Left::Check).into_iter();
-        briefing.explain("criteria", open.map(without_check).collect(), CRITERIA);
+        let safe = SafeCriteria::in_list(&list, briefing);
+        let open = open.map(|point| without_check(point, &safe));
+        briefing.explain("criteria", &open.collect(), CRITERIA);
         Ok((checks, Some(list)))
     }
 

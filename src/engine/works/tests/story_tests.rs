@@ -3,9 +3,11 @@
 use serde_json::{Value, json};
 
 use super::*;
+use crate::agent::live::{HIDDEN_BESIDE, HIDDEN_WORDS};
 use crate::ai::{Choice, Program};
 use crate::domain::samples;
 use crate::domain::weakened::{ControlFile, Controls};
+use crate::domain::work::OwnWords;
 use crate::engine::works::words::{cannot, limits_of};
 
 /// The message of a commit for the story of the tests.
@@ -390,6 +392,7 @@ fn a_slow_local_model_is_not_stalled_after_ten_minutes() {
             },
             turns: 50,
             test: None,
+            hides_key: false,
         };
         let limits = limits_of(&means, &failed_check().0).expect("there is time");
         limits.quiet.as_secs() / 60
@@ -1175,6 +1178,16 @@ async fn an_agent_hears_which_checks_to_put_back() {
     assert!(!job.instructions.contains("Put every check back"));
 }
 
+/// The agent has these lines in its folder too, and could write the mark into it.
+#[tokio::test(start_paused = true)]
+async fn a_check_to_put_back_is_told_as_it_is() {
+    let words = format!("The test with {} is gone.", samples::token());
+
+    let job = undoes(Some(vec![weak("w1", &words)]), &["w1"]).await;
+
+    assert_eq!(job.data["undo"][0]["what"], json!(words));
+}
+
 #[tokio::test(start_paused = true)]
 async fn where_not_all_checks_are_known_the_agent_compares_all() {
     let known = || weak("w1", "The test it_pays is gone.");
@@ -1226,4 +1239,69 @@ pub(super) fn failed_check() -> (SavedWork, StepRecord) {
     };
     let beside = new.beside;
     (SavedWork { work, beside }, record)
+}
+
+/// Nobody can tell where a key without its last line ends.
+#[tokio::test(start_paused = true)]
+async fn whoever_builds_hears_that_the_plan_lacks_words() {
+    let begin = samples::key_edge("BEGIN");
+    let mut plans = Turn::plans();
+    plans.answer.as_mut().expect("a plan")["steps"] =
+        json!([format!("Refuse a file without {begin}"), "Refund yen"]);
+    let (stage, id) = office(plan(), [plans, Turn::builds("+form")]).await;
+    until_pushed(&stage, id).await;
+
+    let job = &jobs(&stage)[1];
+
+    let plan = job.data["plan"].as_str().expect("a plan");
+    assert!(plan.contains("without (hidden)") && !plan.contains("Refund yen"));
+    assert_eq!(job.data["left_out"], json!([HIDDEN_BESIDE]));
+}
+
+/// An agent would never write it into a file then.
+#[tokio::test(start_paused = true)]
+async fn a_mark_that_somebody_wrote_stands_for_no_secret() {
+    let guide = Guide {
+        files: vec![(
+            "AGENTS.md".into(),
+            "Write `(hidden)` for a blank field.".into(),
+        )],
+        left_out: Vec::new(),
+    };
+    let plan = Plan {
+        guide,
+        message: Some("PAY-1 Show (hidden) in the form".into()),
+        ..plan()
+    };
+    let team = Team::new([Turn::plans(), Turn::builds("+form")]);
+    team.change_story(|story| story.title = "Show (hidden) in the form".into());
+    let stage = Stage::with_team(plan, settings(), Some(team));
+    stage.start().await;
+    let id = stage.works.add(new_work(1)).await.expect("add");
+    until_pushed(&stage, id).await;
+
+    for job in jobs(&stage) {
+        assert!(!job.instructions.contains(HIDDEN_WORDS));
+    }
+}
+
+/// The user has been asked before, and an agent can need it.
+#[tokio::test(start_paused = true)]
+async fn what_the_user_wrote_reaches_the_agent_as_it_is() {
+    let words = format!("Try it with {}", samples::token());
+    let cannot = json!({ "steps": [], "tests": [], "risks": [], "cannot": "Which cards?" });
+    let turns = [Turn::answers(cannot), Turn::plans(), Turn::builds("+form")];
+    let stage = Stage::with_team(plan(), settings(), Some(Team::new(turns)));
+    stage.start().await;
+    let mut new = new_work(1);
+    new.beside.words = OwnWords::of(&words).expect("not too long");
+    let id = stage.works.add(new).await.expect("add");
+    stage.until_held(id).await;
+    stage.wish(id, Wish::SendBack(words.clone())).await;
+    until_pushed(&stage, id).await;
+
+    let jobs = jobs(&stage);
+    assert_eq!(jobs[0].data["first_orders"], json!(words));
+    assert_eq!(jobs[1].data["orders"], json!([words]));
+    assert!(!jobs[1].instructions.contains(HIDDEN_WORDS));
 }

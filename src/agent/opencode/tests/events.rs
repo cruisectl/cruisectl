@@ -1,5 +1,7 @@
 use super::*;
 use crate::agent::lines::MOST_LINE;
+use crate::agent::opencode::command::tools;
+use crate::domain::work::{Act, AgentNow, Deed};
 
 /// All that isn't only a sign of life.
 fn shown(signs: Vec<Sign>) -> Vec<Sign> {
@@ -100,6 +102,19 @@ fn an_unknown_tool_ends_it() {
         Some(0),
     );
     assert!(!failure(&end).0);
+    // The recorded step also changes a file.
+    let trying = |tool: &str| {
+        let output = used(tool, "completed").replace("\"tool\":\"edit\"", "\"tool\":\"read\"");
+        let job = StepJob {
+            shape: None,
+            ..trier()
+        };
+        read(&job, output.as_bytes(), Some(0)).1
+    };
+    assert!(matches!(trying("shell").end, StepEnd::Done(_)));
+    for tool in ["write", "patch"] {
+        assert!(!failure(&trying(tool)).0, "{tool}");
+    }
 }
 
 #[test]
@@ -139,5 +154,65 @@ fn a_command_under_another_name_is_one_of_the_shell() {
         let is_strange = |sign: &Sign| *sign == Sign::Tool(tool.into());
         let at = signs.iter().position(is_strange).expect("the tool");
         assert!(matches!(signs[at + 1], Sign::Strange(_)), "{tool}");
+    }
+}
+
+/// It tells of a tool only when that has ended.
+#[test]
+fn it_tells_what_it_has_done_while_it_runs() {
+    let mut program = program(&writer());
+    assert_eq!(program.now(), AgentNow::default());
+    let now = BUILD.lines().take(6).map(|line| {
+        program.read(line.as_bytes());
+        let now = program.now();
+        assert_eq!(now.tokens.is_some(), now.micro_dollars.is_some());
+        (now.act.expect("it has begun"), now.turns, now.micro_dollars)
+    });
+    let now: Vec<_> = now.collect();
+
+    let expected = [
+        (Act::ThinksOrDoes, Some(1), None),
+        (Act::ThinksOrDoes, Some(1), None),
+        (Act::Did(Deed::Read), Some(1), None),
+        (Act::Did(Deed::Read), Some(1), Some(12_500)),
+        (Act::ThinksOrDoes, Some(2), Some(12_500)),
+        (Act::Did(Deed::Change), Some(2), Some(12_500)),
+    ];
+    assert_eq!(now, expected);
+}
+
+#[test]
+fn it_says_when_it_waits_for_a_tool_and_when_nobody_can_know() {
+    let mut program = program(&writer());
+    let mut after = |line: &[u8]| {
+        program.read(line);
+        program.now().act
+    };
+    let waits = br#"{"type":"background_wait","jobs":[{"title":"tests"}]}"#;
+    assert_eq!(after(waits), Some(Act::Does(Deed::Other)));
+    assert_eq!(after(b"half a line"), None);
+    let next = BUILD.lines().next().expect("a start");
+    assert_eq!(after(next.as_bytes()), Some(Act::ThinksOrDoes));
+}
+
+/// Else it would look as if that was all.
+#[test]
+fn a_price_with_a_gap_is_not_told() {
+    let mut program = program(&writer());
+    for line in BUILD.replace("\"cost\":0.0125", "\"cost\":0").lines() {
+        program.read(line.as_bytes());
+    }
+
+    let now = program.now();
+
+    assert!(now.tokens.is_some());
+    assert_eq!(now.micro_dollars, None);
+}
+
+/// Else the user would only read that it uses a tool.
+#[test]
+fn every_tool_has_words_for_the_user() {
+    for tool in tools(Rights::Write) {
+        assert_ne!(Deed::of_tool(tool), Deed::Other, "{tool}");
     }
 }

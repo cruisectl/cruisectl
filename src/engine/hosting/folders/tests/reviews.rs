@@ -29,6 +29,10 @@ async fn a_reviewer_reads_exactly_the_commit() {
     assert_eq!(read("new.rs").as_deref(), Some(NEW));
     assert_eq!(read("later.rs"), None);
     assert_ne!(copy.folder, site.folder().await);
+    assert!(copy.is_copy);
+    let own = site.folders.agent_place(&place()).await.expect("a place");
+    assert!(!own.is_copy);
+    site.folders.leave_place(&own).await;
 
     // What is written there reaches nobody, and is gone after the step.
     fs::write(copy.folder.join("new.rs"), "changed\n").expect("write");
@@ -51,7 +55,7 @@ async fn the_second_agent_gets_all_changes_but_no_copy_of_an_ignored_file() {
     site.make().await;
     let folder = site.folder().await;
     let stop = CancellationToken::new();
-    let prepared = Folders::prepare(&site.folders, &place(), &[".env.test".into()], stop).await;
+    let prepared = FolderHands::prepare(&site.folders, &place(), &[".env.test".into()], stop).await;
     assert!(matches!(prepared.expect("ready").how, Ok(Cut::Done(_))));
     assert_eq!(site.read(".env.test").await, "of the user\n");
     site.write("new.rs", "in no commit\n").await;

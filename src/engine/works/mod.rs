@@ -45,6 +45,7 @@ mod test_run;
 #[cfg(test)]
 pub(super) mod tests;
 mod texts;
+mod tidy_up;
 mod wake;
 mod words;
 
@@ -62,9 +63,9 @@ use self::drive::{Driver, MISTAKE, Mail, NOTHING_CHANGED, Said, trouble};
 pub use self::farewell::{Farewell, farewell};
 use self::findings::Findings;
 pub use self::outside::{
-    AnswerChange, Answers, Assignment, Book, Changed, Clock, Cut, Failure, Folders, Given, Guide,
-    LoopCommit, Newest, Outside, Page, PartStart, Prepared, Readied, Reading, RealClock,
-    RepoTemplate, Reviewer, Script, Settings, Start, TestRun, Tested,
+    AnswerChange, Answers, Assignment, Book, Changed, Clock, Cut, Failure, FolderHands, Folders,
+    Given, Guide, LoopCommit, Newest, Outside, Page, PartStart, Prepared, Readied, Reading,
+    RealClock, RepoTemplate, Reviewer, Script, Settings, Start, TestRun, Tested,
 };
 pub use self::proofs::Around;
 use self::readiness::Anyway;
@@ -75,13 +76,14 @@ pub use self::shelf::WorkState;
 pub use self::test_run::seen_now;
 pub(super) use self::texts::NO_KIND;
 pub use self::texts::{PrMeans, ReasonTurn};
+pub use self::tidy_up::tidy_up_task;
 pub use self::words::{Means, Sources, Words};
 use crate::clean::clean;
 use crate::domain::noticed::StepNoticed;
 use crate::domain::review::Decision;
 use crate::domain::work::{
     Event, Hold, LeftOver, LoopRules, MOST_PICKED, NotNoted, NotPicked, Noted, Open, PartOf,
-    Picked, WeakId, Wish, Work, WorkId,
+    Picked, Running, WeakId, Wish, Work, WorkId,
 };
 use crate::domain::{Actor, JiraAccount, StoryKey, push_first};
 use crate::store::{Beside, Loaded, NoteKind, SavedWork, StoreError};
@@ -224,8 +226,8 @@ impl Works {
         if let Some(branch) = self.hub.lost_branch(&work.place(), &new.up_to_key) {
             return Err(format!(
                 "An earlier work on the branch {} of {} can't be read, so nobody knows how far \
-                 it came. Look at that branch. If you want to begin anew, put something new before \
-                 the key in \"branch\" for this repo in your settings.",
+                 it came. Look at that branch. If you want to begin anew, put something new at \
+                 the start of \"branch\" for this repo in your settings.",
                 clean(&branch),
                 clean(&work.repo)
             ));
@@ -526,6 +528,16 @@ impl Works {
     /// Gives a sign whenever something about a work is new.
     pub fn changed(&self) -> watch::Receiver<u64> {
         self.hub.changed.subscribe()
+    }
+
+    /// The steps that run now. Gives a sign whenever an agent tells something.
+    pub fn running(&self) -> watch::Receiver<Vec<(WorkId, Running)>> {
+        self.hub.running.subscribe()
+    }
+
+    /// Has to be done now and then, since nobody tells when the clock jumps.
+    pub fn follow_clock(&self) {
+        self.hub.follow_clock();
     }
 
     /// What counts for this work now.

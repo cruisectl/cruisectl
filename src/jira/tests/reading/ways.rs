@@ -34,6 +34,7 @@ async fn a_story_tells_its_statuses_and_its_ways() {
             status("4", "Done"),
         ]),
         ways: Some(vec![status("2", "In Progress"), status("4", "Done")]),
+        stuck: None,
     };
     assert_eq!(ways, Ok(expected));
     let seen = reader.fake.seen();

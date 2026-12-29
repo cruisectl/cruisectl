@@ -75,6 +75,11 @@ impl Step {
         matches!(self, Self::Agree | Self::Review)
     }
 
+    /// Whether agents only settle in it how the criteria will be checked.
+    pub(super) fn settles_checks(self) -> bool {
+        matches!(self, Self::Agree | Self::Reply)
+    }
+
     /// Whether files can be others afterwards. The agents of the other steps may
     /// only read.
     pub fn changes_files(self) -> bool {
@@ -175,6 +180,12 @@ pub enum Yield {
     PlanWithChecks(String),
     /// What is left to do about these checks.
     Checks(ChecksLeft),
+    /// Nothing in the repo is worth tidying up, and why the agent thinks so.
+    NothingToTidy(String),
+    /// The commit is larger than tidying up may be.
+    TooMuchTidied,
+    /// The commit does what tidying up never may, and what that is.
+    NoTidyUp(String),
     /// Nobody began to plan, because the story isn't the one any more that was checked.
     Outdated,
     /// The files after an agent has come to its end, and what it says about the

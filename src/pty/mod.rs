@@ -68,6 +68,7 @@ pub(crate) mod tests;
 
 use std::ffi::OsString;
 use std::io;
+use std::num::NonZeroU64;
 use std::path::PathBuf;
 
 pub use child::{Running, WriteError, stop_all};
@@ -75,6 +76,7 @@ pub(crate) use filter::socket_filter;
 pub(crate) use helper::watch_exit;
 pub use home::{AgentHome, HomeLock};
 pub use leftovers::clear_leftovers;
+pub use memory::kills::MemoryFull;
 pub use network::{FIRST_LOCAL_PORT, LocalModel, Network, PROXY_PORT, is_host, open_network};
 #[cfg(test)]
 pub(crate) use network::{Internet, tests as network_tests};
@@ -88,7 +90,7 @@ pub(crate) use piped::start_piped_with;
 pub use piped::{Piped, start_piped};
 pub use quiet::{Question, QuestionError, Reply, ask};
 pub(crate) use sandbox::find as find_bwrap;
-pub use sandbox::sandbox_works;
+pub use sandbox::{Access, sandbox_works};
 pub(crate) use tail::Tail;
 
 /// What to start. It has no `Debug`, since variables can hold secrets.
@@ -135,9 +137,9 @@ pub enum Limits {
         /// The agent's own Git folder, which is shown in place of that one. The
         /// agent can change all of it, so never use it outside of a sandbox.
         git: PathBuf,
-        /// Whether it may change these two. If not, it can only write into its
-        /// temp folder and its home.
-        may_write: bool,
+        /// Whether it may change these two. It can always write into its temp folder
+        /// and its home.
+        access: Access,
         /// Folders in the work folder that are shown empty and can't be changed,
         /// such as those of submodules. One that is missing is made. The agent
         /// can't rename or delete a folder above them either, and to move
@@ -152,6 +154,9 @@ pub enum Limits {
         temp: PathBuf,
         /// All of the network that is there for it.
         network: Network,
+        /// How much memory it may take with all its children, in bytes. Without it, that is
+        /// half of the computer's. Only [`start_piped`] limits it.
+        most_memory: Option<NonZeroU64>,
     },
 }
 

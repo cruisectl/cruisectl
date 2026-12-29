@@ -7,14 +7,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use super::answers::Here;
 use super::checks::RepoChecks;
 use super::folders::{Beside, GitFolders};
-use super::live::{Live, NewSetup, SaveSetup};
+use super::live::{Live, NewSetup, SaveSetup, SaveYes, Yes};
 use super::sources::Now;
 use super::{Host, ReadSettings};
 use crate::agent::Runner;
-use crate::config::edit::save_setup;
+use crate::config::edit::{allow_agent, save_setup};
 use crate::config::{Config, explain};
 use crate::engine::Engine;
-use crate::engine::works::{Clock, Folders, Outside, RealClock, ReasonTurn, Words};
+use crate::engine::works::{Clock, FolderHands, Outside, RealClock, ReasonTurn, Words};
 use crate::paths::Paths;
 use crate::ports::FewHands;
 use crate::secrets::Hidden;
@@ -35,7 +35,8 @@ impl Host {
             clock: Arc::new(RealClock),
         };
         let host = Self::put_together(engine, &paths.data_dir, parts);
-        host.saving_setups(saver_of(paths.config_file.clone()))
+        let host = host.saving_setups(saver_of(paths.config_file.clone()));
+        host.saving_yes(yes_saver_of(paths.config_file.clone()))
     }
 
     /// Everything that the works use, one part connected to the other.
@@ -51,7 +52,7 @@ impl Host {
         let live = Live::new(folders.clone(), runner.clone(), data_dir);
         let checks = RepoChecks::new(folders.clone());
         let (aside, merges) = (folders.clone(), folders.clone());
-        let folders: Arc<dyn Folders> = folders;
+        let folders: Arc<dyn FolderHands> = folders;
         let book = Arc::new(engine.book());
         let ports = engine.ports();
         let script = Words {
@@ -95,6 +96,15 @@ fn saver_of(file: PathBuf) -> SaveSetup {
         let seen = new.instead_of.as_deref();
         let saved = save_setup(&file, home.as_deref(), &new.folder, seen, &new.command);
         saved.map_err(|error| error.to_string())
+    })
+}
+
+fn yes_saver_of(file: PathBuf) -> SaveYes {
+    Arc::new(move |yes: &Yes, is_still: &dyn Fn(&Config) -> bool| {
+        let home = std::env::home_dir();
+        let folders = yes.folders_from(home.as_deref());
+        let allowed = allow_agent(&file, home.as_deref(), &folders, &yes.agent, is_still);
+        allowed.map_err(|error| error.to_string())
     })
 }
 

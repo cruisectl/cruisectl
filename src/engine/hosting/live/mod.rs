@@ -3,12 +3,14 @@
 //! The user sees everything that an agent is told before it starts. Meanwhile, the
 //! engine watches its login and its folder, and in the end it takes over the commits.
 
+mod allow;
 mod demo;
 mod follow;
 mod left;
 mod local;
 mod notes;
 mod offer;
+mod order;
 mod prepare;
 mod resume;
 mod start;
@@ -21,6 +23,7 @@ use std::time::{Duration, Instant};
 
 use tokio_util::task::TaskTracker;
 
+pub(super) use self::allow::{SaveYes, Yes};
 use self::notes::add_notes;
 use self::offer::Offer;
 pub(super) use self::prepare::preparing;
@@ -28,10 +31,12 @@ pub(super) use self::suggest::{NewSetup, SAVED, SaveSetup};
 use super::Host;
 use super::folders::LiveFolders;
 use crate::agent::live::LiveAgents;
+use crate::ai::Program;
 use crate::blocking::Repeated;
 use crate::clean::clean;
 use crate::domain::{AgentAnswer, AgentOffer, AgentRequest, JiraAccount, StoryKey};
 use crate::engine::Engine;
+use crate::engine::create::DISK_LIMIT;
 use crate::terminal::{Colors, Size};
 
 /// How long the user waits for the form until nobody can say whether a file holds secrets.
@@ -52,12 +57,16 @@ pub(super) struct Live {
     /// Those that start, run or are looked after.
     tasks: TaskTracker,
     pause: Duration,
-    /// For a look into `files`.
+    /// For a look into `files`, and for `programs`.
     patience: Duration,
+    /// For a yes that goes into the settings.
+    saving: Duration,
     /// Where all work folders are.
     root: PathBuf,
     /// Looks into the files that agents get from the user, on whatever disk they are.
     files: Arc<Repeated<Vec<bool>>>,
+    /// Looks which AI programs are installed.
+    programs: Arc<Repeated<Vec<Program>>>,
 }
 
 impl Live {
@@ -71,8 +80,10 @@ impl Live {
             tasks: TaskTracker::new(),
             pause: PAUSE,
             patience: PATIENCE,
+            saving: DISK_LIMIT,
             root: data.join(WORK),
             files: Arc::default(),
+            programs: Arc::default(),
         }
     }
 }
@@ -210,14 +221,8 @@ impl Engine {
         let answer = match host.as_deref().map(|host| (host, &host.live)) {
             Some((host, Some(live))) => match request {
                 AgentRequest::Look(story) => {
-                    let offer = self.offer(host, live, account.as_ref(), &story).await;
-                    match offer {
-                        Ok(Offer { mut shown, .. }) => {
-                            self.add_notes(host, live, &mut shown).await;
-                            Ok(AgentAnswer::Offer(Box::new(shown)))
-                        }
-                        Err(why) => Err(why),
-                    }
+                    let offer = self.offer_with_notes(host, live, account.as_ref(), &story);
+                    offer.await.map(AgentAnswer::Offer)
                 }
                 AgentRequest::Start(start) => {
                     let _at_work = self.begin_work();
@@ -241,6 +246,10 @@ impl Engine {
                     let open = self.open_work_of(live, session).await;
                     open.map(AgentAnswer::OpenWork)
                 }
+                AgentRequest::Allow(yes) => {
+                    let _at_work = self.begin_work();
+                    self.allow(host, live, account.as_ref(), *yes).await
+                }
             },
             _ if self.lock().demo => {
                 let made_up = self.agent_of_demo(account.as_ref(), request, screen);
@@ -249,6 +258,19 @@ impl Engine {
             _ => Err(NO_AGENTS.into()),
         };
         answer.unwrap_or_else(AgentAnswer::Failed)
+    }
+
+    /// All that the form shows before the user has decided anything.
+    async fn offer_with_notes(
+        &self,
+        host: &Host,
+        live: &Live,
+        account: Option<&JiraAccount>,
+        story: &StoryKey,
+    ) -> Result<Box<AgentOffer>, String> {
+        let Offer { mut shown, .. } = self.offer(host, live, account, story).await?;
+        self.add_notes(host, live, &mut shown).await;
+        Ok(Box::new(shown))
     }
 
     /// What others know about it: Ollama and GitHub. Neither waits for the other.

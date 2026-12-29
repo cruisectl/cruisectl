@@ -1,12 +1,14 @@
 //! What the user tells the works of agents that build stories by themselves.
 
 use super::dialogs::Dialog;
-use super::questions::{Answer, Question};
+use super::questions::{Answer, Question, SecretsIn};
 use super::shown::Shown;
 use super::start_agent::unclear_work;
 use super::{App, Effect, Engine, Note};
+use crate::domain::pr_text::shows_secret;
 use crate::domain::work::{
-    CopilotView, HandOver, Hold, Phase, Step, UserWish, WorkId, WorkPage, WorkRequest, WorkView,
+    CopilotView, HandOver, Hold, Need, Phase, Step, UserWish, WorkId, WorkPage, WorkRequest,
+    WorkView,
 };
 use crate::domain::{Person, PrId, Snapshot, Subject};
 use crate::protocol::{ActionOutcome, ToEngine};
@@ -62,6 +64,7 @@ const WITH_TEAM: &str = "The team has it already.";
 const NO_QUESTION: &str = "The agent asks nothing here.";
 const CHECK_AGAIN: &str = "Check the story again? If it has changed or nobody could check it, an \
     agent reads it, which costs something.";
+const SETTLE_AGAIN: &str = "Have the agent try once more, which costs something?";
 const NOTHING_TO_TAKE: &str = "Nothing is here that you could pause or take over.";
 const NOTHING_HERE: &str = "Nothing is here that you could answer.";
 const AT_WORK: &str = "The agent is at work. You can answer once it asks something.";
@@ -102,6 +105,25 @@ pub(super) struct Asked {
     way: Option<WayToWork>,
     /// This work goes back to its agent, and people can read it or the team had it.
     leaves_team: Option<WorkId>,
+}
+
+/// Where a secret seems to be in what the user has written for the agent. `None` if it is nowhere.
+fn secrets_in(request: &WorkRequest) -> Option<SecretsIn> {
+    let WorkRequest::Tell { what, .. } = request else {
+        return None;
+    };
+    let (text, notes) = match what {
+        UserWish::SendBack(text) => (text, &[][..]),
+        UserWish::SendNotes { text, notes } => (text, &notes[..]),
+        _ => return None,
+    };
+    let in_notes = notes.iter().any(|one| shows_secret(&one.note.body));
+    match (shows_secret(text), in_notes) {
+        (true, true) => Some(SecretsIn::Both),
+        (true, false) => Some(SecretsIn::Text),
+        (false, true) => Some(SecretsIn::Notes),
+        (false, false) => None,
+    }
 }
 
 impl App {
@@ -243,10 +265,8 @@ impl App {
                 Question::new(lines, Answer::Tell(Box::new(tell(wish))))
             }
             Cmd::Rerun if work.can_check_again() => {
-                let mut lines = answer::question(work);
-                lines.extend([String::new(), CHECK_AGAIN.into()]);
                 let wish = tell(UserWish::CheckAgain);
-                Question::new(lines, Answer::Tell(Box::new(wish)))
+                Question::new(ask_to_check_again(work), Answer::Tell(Box::new(wish)))
             }
             Cmd::Rerun => {
                 let request = tell(UserWish::AskCopilot);
@@ -431,8 +451,15 @@ impl App {
         (is_ready || its.phase == Phase::WithTeam).then_some(its.id)
     }
 
-    /// The form waits until the engine has its text.
-    pub(super) fn tell_from_form(&mut self, request: WorkRequest) -> Vec<Effect> {
+    /// The form waits until the engine has its text. `is_agreed` says that the user has said yes
+    /// to a secret that it seems to show.
+    pub(super) fn tell_from_form(&mut self, request: WorkRequest, is_agreed: bool) -> Vec<Effect> {
+        if let Some(place) = secrets_in(&request).filter(|_| !is_agreed) {
+            let yes = Answer::TellAsItIs(Box::new(request));
+            let question = Dialog::Question(Question::with_secrets(place, yes));
+            self.dialogs.push_front(question);
+            return Vec::new();
+        }
         let effects = self.ask_works(request);
         let id = (!effects.is_empty()).then_some(self.last_id);
         if let Some(form) = self.form() {
@@ -595,6 +622,16 @@ fn about_copilot(work: &WorkView) -> Vec<String> {
     if !lines.is_empty() {
         lines.push(String::new());
     }
+    lines
+}
+
+fn ask_to_check_again(work: &WorkView) -> Vec<String> {
+    let asks = match work.hold {
+        Some(Hold::Needs(Need::ChecksNotSettled { .. })) => SETTLE_AGAIN,
+        _ => CHECK_AGAIN,
+    };
+    let mut lines = answer::question(work);
+    lines.extend([String::new(), asks.into()]);
     lines
 }
 

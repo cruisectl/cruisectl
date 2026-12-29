@@ -13,6 +13,9 @@ pub const LOOK_AT_STORY: &str = "Look at the story in Jira.";
 /// What to do if somebody else moved a story: the user wanted to move it from elsewhere.
 pub const LOOK_FIRST: &str = "Look at it before you move it again.";
 
+/// In each text about a right that the login lacks at GitHub. Another try ends the same way.
+pub const NOT_ALLOWED: &str = "doesn't let your login do this";
+
 /// For a change, only [`PortError::NoAnswer`] and [`PortError::Other`] leave open
 /// whether it was made. All others are certain: nothing was changed.
 #[derive(Clone, Debug, PartialEq, Eq)]

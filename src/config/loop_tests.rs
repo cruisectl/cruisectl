@@ -169,6 +169,37 @@ fn a_public_repo_tells_a_story_only_if_the_user_wants_that() {
 }
 
 #[test]
+fn a_repo_can_leave_out_the_keys_of_stories() {
+    let tells = |line: &str| {
+        let config = parse(&repo(line)).expect("should load");
+        config.repos[0].story_key
+    };
+    assert!(tells(""));
+    assert!(tells("story_key = true"));
+    assert!(!tells("story_key = false"));
+    assert!(!tells("story_key = false\nbranch = \"agent/{title}\""));
+}
+
+/// One of the two is a mistake, and the wrong guess would be public.
+#[test]
+fn a_key_that_is_left_out_can_not_be_in_a_pattern() {
+    for (setting, pattern) in [
+        ("branch", "{type}/{key}-{title}"),
+        ("branch", "{type}/{key:lower}"),
+        ("pr_title", "{title} ({key})"),
+    ] {
+        let lines = format!("story_key = false\n{setting} = \"{pattern}\"");
+        let message = format!(
+            "\"{setting}\" has the key of the story in it, but \"story_key\" leaves it out. \
+             Change one of the two."
+        );
+        assert_eq!(problems(&repo(&lines)), one(4, &message), "{pattern}");
+        let both = lines.replace("false", "true");
+        assert!(parse(&repo(&both)).is_ok(), "{pattern}");
+    }
+}
+
+#[test]
 fn a_repo_says_from_which_size_a_change_is_too_big() {
     let most = |line: &str| {
         let config = parse(&repo(line)).expect("should load");

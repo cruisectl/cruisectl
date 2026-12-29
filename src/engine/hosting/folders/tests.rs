@@ -17,13 +17,15 @@ use crate::agent::Runner;
 use crate::config::{Config, explain};
 use crate::domain::Sha;
 use crate::domain::fixtures::key;
+use crate::domain::tidy_up::TidyChange;
 use crate::domain::weakened::{WeakChange, WeakKind};
 use crate::domain::work::{
-    AgreedLoss, LeftOut, LostChange, LostFile, LostWhat, Merged, WorkId, WorkPlace,
+    AgreedLoss, GivenBack, LeftOut, LostChange, LostFile, LostInMerge, LostWhat, Merged, WorkId,
+    WorkPlace,
 };
-use crate::engine::works::{Cut, Folders, LoopCommit};
+use crate::engine::works::{Cut, FolderHands, Folders, Guide, LoopCommit};
 use crate::git::tests::world::{World, environment, has_sandbox};
-use crate::git::{Address, Repo, Store, WorkFolders};
+use crate::git::{Address, AgentGit, LeftBehind, Missing, Repo, Store, WorkFolders};
 use crate::pty::Network;
 use crate::pty::tests::fake::{script, wait_until};
 
@@ -164,6 +166,11 @@ impl Site {
     async fn inspect(&self) -> Result<Vec<WeakChange>, Failure> {
         let newest = self.folders.newest(&place()).await.expect("a commit");
         self.folders.inspect(&place(), &newest.commit).await
+    }
+
+    async fn judge_tidy_up(&self) -> Result<TidyChange, Failure> {
+        let newest = self.folders.newest(&place()).await.expect("a commit");
+        self.folders.judge_tidy_up(&place(), &newest.commit).await
     }
 
     /// Somebody changes main on GitHub.
@@ -1042,6 +1049,39 @@ async fn what_is_taken_out_while_the_copy_is_made_is_not_given_to_the_tests() {
     assert_eq!(tested.run.expect("a run").end.output, "none\n");
 }
 
+/// Without it, an agent and the tests share the computer as they always did.
+#[tokio::test]
+async fn the_limit_for_the_memory_comes_from_the_settings() {
+    let site = Site::new().await;
+    if !has_sandbox(&site.world.git) {
+        return;
+    }
+    site.make().await;
+    for (more, most) in [("memory_gb = 3", Some(3 * 1024 * 1024 * 1024)), ("", None)] {
+        let text = settings(&site.world, more);
+        let folders = folders_with(&site.world, move || text.clone());
+        let agent = folders.agent_place(&place()).await.expect("a place");
+        assert_eq!(agent.most_memory, most);
+        let reader = folders.reading_place(&place()).await.expect("a copy");
+        assert_eq!(reader.most_memory, most);
+
+        let (_, repo) = folders
+            .linked
+            .settings_of(&place())
+            .await
+            .expect("settings");
+        let git = AgentGit {
+            folder: agent.folder,
+            git: agent.git,
+            submodules: Vec::new(),
+            reads: Vec::new(),
+            left_behind: LeftBehind::default(),
+        };
+        let tests = super::prepare::place(&repo, Vec::new(), Vec::new(), &git, &agent.temp);
+        assert_eq!(tests.most_memory, most);
+    }
+}
+
 /// The copy can take minutes.
 #[tokio::test]
 async fn a_missing_folder_with_programs_is_said_before_the_copy() {
@@ -1197,6 +1237,8 @@ async fn the_sandbox_of_a_step_is_noticed() {
         temp,
         network: Network::default(),
         variables: Vec::new(),
+        most_memory: None,
+        is_copy: false,
     };
     let (stop, limit) = (CancellationToken::new(), Duration::from_secs(60));
     let runner = &site.folders.runner;
@@ -1247,6 +1289,35 @@ async fn a_test_that_is_gone_is_a_weakened_check() {
     site.commit(&head).await;
     let more = site.inspect().await.expect("a look");
     assert_eq!((more.len(), &more[..1]), (2, &weak[..]));
+}
+
+/// All commits of the branch count together, and what others did on main doesn't.
+#[tokio::test]
+async fn a_tidy_up_is_judged_by_all_that_the_branch_has_changed() {
+    let site = Site::new().await;
+    site.main_moves("tests/total.rs", TESTS);
+    let base = site.make().await;
+    let lines = |many: usize| "// a sum\n".repeat(many);
+    site.write("sums.rs", &lines(150)).await;
+    let head = site.commit(&base).await;
+    site.main_moves("other.rs", &lines(900));
+    assert_eq!(site.judge_tidy_up().await, Ok(TidyChange::Small));
+
+    site.write("more.rs", &lines(51)).await;
+    let head = site.commit(&head).await;
+    assert_eq!(site.judge_tidy_up().await, Ok(TidyChange::TooLarge));
+
+    let one = TESTS.split_inclusive("}\n").next().expect("a test");
+    site.write("tests/total.rs", one).await;
+    site.commit(&head).await;
+    let judged = site.judge_tidy_up().await.expect("a look");
+    let TidyChange::Refused(refused) = judged else {
+        panic!("a test is gone: {judged:?}");
+    };
+    assert_eq!(refused.path, "tests/total.rs");
+
+    let refused = site.folders.judge_tidy_up(&place(), &base).await;
+    assert!(!refused.expect_err("an old commit").again);
 }
 
 /// An agent can have worked for hours since the folder was made.
@@ -1457,7 +1528,8 @@ async fn no_agent_gets_a_folder_with_logins_as_programs() {
     let why = LiveFolders::tools(&site.folders, &repo).await;
     let why = why.expect_err("logins").why;
     assert!(why.contains(".aws can hold logins"), "{why}");
-    let opened = LiveFolders::open(&site.folders, &place(), None).await;
+    let start = LiveStart::New { fresh: None };
+    let opened = LiveFolders::open(&site.folders, &place(), &start).await;
     let Err(NotOpen::Failed(failure)) = opened else {
         panic!("it opens");
     };

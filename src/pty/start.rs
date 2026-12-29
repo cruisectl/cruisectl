@@ -18,11 +18,11 @@ use super::environment::{CAREFUL_GIT, Variables, get, keep_path_out_of, passed, 
 use super::go_ahead::{GoAhead, NO_LOGIN};
 use super::helper::id_of;
 use super::leftovers::{self, VARIABLE};
-use super::memory::Group;
+use super::memory::{Group, kills::Counted};
 use super::network::{Internet, Network, Open, Outside, WayOut};
 use super::places::{Places, Wanted};
 use super::program::{check_interpreter, find};
-use super::sandbox::{self, Access as Change, MOST_TIME, Sandbox};
+use super::sandbox::{self, MOST_TIME, Sandbox};
 use super::starter::on_lasting_thread;
 use super::stop::Session;
 use super::{AgentHome, Launch, Limits, Size, StartError};
@@ -173,12 +173,13 @@ fn for_agent(
     let Limits::Agent {
         folder: work_folder,
         git,
-        may_write,
+        access,
         covered,
         reads,
         home: agent_home,
         temp,
         network,
+        most_memory: _,
     } = limits
     else {
         return Err(StartError::Unsafe("there are none.".into()));
@@ -213,23 +214,19 @@ fn for_agent(
         variables.retain(|(other, _)| *other != name);
         variables.push((name, value));
     }
-    let access = if *may_write {
-        Change::Write
-    } else {
-        Change::Read
-    };
-    let mut sandbox = Sandbox::for_agent(bwrap, &places, access);
+    let mut sandbox = Sandbox::for_agent(bwrap, &places, *access);
     sandbox.go_to(&folder);
     Ok(sandbox)
 }
 
 impl Plan {
-    /// Puts the group with its limit around all of it.
-    pub fn enter_group(&mut self, mut group: Group) {
+    /// Puts the group with its limit around all of it, and says how to follow that.
+    pub fn enter_group(&mut self, mut group: Group) -> Counted {
         group.arguments.push(self.program.clone().into());
         group.arguments.append(&mut self.arguments);
         (self.program, self.arguments) = (group.program, group.arguments);
         self.variables.extend(group.variables);
+        group.counted
     }
 
     /// Puts the sandbox around the program, and tries it out until the deadline.
