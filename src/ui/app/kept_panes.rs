@@ -75,7 +75,6 @@ impl App {
         for pane in over {
             self.panes.leave(pane);
         }
-        self.take_story_out();
     }
 
     /// The arrangement could not be written; `why` is for the user.

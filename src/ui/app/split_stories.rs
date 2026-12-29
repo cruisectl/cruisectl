@@ -135,7 +135,7 @@ impl App {
             self.panes.leave(pane);
             self.messages.inform(&text);
         }
-        // The pane with the focus may be gone.
+        // The pane with the focus may be gone, and the next one can have a story.
         self.take_story_out();
     }
 }

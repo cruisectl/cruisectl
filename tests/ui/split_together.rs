@@ -307,6 +307,12 @@ fn closing_a_pane_says_that_its_session_runs_on() {
     assert!(text.contains(off), "{text}");
     assert!(text.contains("The session runs on."), "{text}");
 
+    // It says no more than this if the others close.
+    let mut split = together();
+    split.window("o");
+    let text = split.ui.text();
+    assert!(text.contains("Typing together is off"), "{text}");
+
     // The list has taken its place.
     let mut split = together();
     split.key(ESC);

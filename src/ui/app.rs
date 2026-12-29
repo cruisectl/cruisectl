@@ -567,7 +567,7 @@ impl App {
             self.leave_ended_panes();
         }
         self.panes.leave_missing_panes(&mut self.messages);
-        // The pane with the focus may be gone.
+        // As in `follow_stories`.
         self.take_story_out();
         self.panes.follow_notes(self.snapshot.as_ref());
         self.follow_story_held();

@@ -4,6 +4,7 @@ use crossterm::event::KeyCode;
 use cruisectl::domain::*;
 use cruisectl::protocol::{ToEngine, ToUi};
 
+use super::detail_support::session_in;
 use super::split_support::*;
 use super::support::*;
 
@@ -165,15 +166,8 @@ fn the_question_names_first_who_needs_the_user_and_nobody_who_is_done() {
 #[test]
 fn a_new_shell_opens_beside_a_session() {
     let mut split = Split::columns(LARGE, &["alpha"]);
-    split.told();
     split.window("v");
-    split.pick("New shell in your home folder");
-    let told = split.told();
-    let ask = told.iter().find_map(|message| match message {
-        ToEngine::StartShell { ask, .. } => Some(*ask),
-        _ => None,
-    });
-    let ask = ask.unwrap_or_else(|| panic!("no new shell in {told:?}"));
+    let ask = new_shell(&mut split);
     assert_eq!(split.titles(), ["alpha"], "{}", split.ui.text());
     assert!(split.ui.shows("new shell"), "{}", split.ui.text());
     assert!(split.is_open("alpha"));
@@ -195,6 +189,8 @@ fn without_the_engine_no_pane_opens_for_a_new_shell() {
     let starts = |x: &ToEngine| matches!(x, ToEngine::StartShell { .. });
     assert!(!told.iter().any(starts), "{told:?}");
     assert_eq!(split.size_of("alpha").0, 160, "{}", split.ui.text());
+    assert!(!split.ui.shows("─ new shell"), "{}", split.ui.text());
+    assert!(split.ui.shows("engine"), "{}", split.ui.text());
 }
 
 /// As in Vim, where it is a new window.
@@ -235,16 +231,6 @@ fn the_keys_go_round_and_back() {
 }
 
 #[test]
-fn before_a_second_pane_was_used_there_is_no_way_back() {
-    let mut split = Split::columns(LARGE, &["alpha", "bravo"]);
-    split.window("T");
-    split.beside('v', "coral");
-    split.window("q");
-    split.window("p");
-    assert!(split.ui.shows("There is only one pane here."));
-}
-
-#[test]
 fn arrows_go_to_the_pane_beside() {
     let mut split = Split::columns(LARGE, &["alpha", "bravo"]);
     split.ctrl('w');
@@ -278,6 +264,8 @@ fn the_others_close_and_their_programs_go_on() {
     split.window("o");
     assert_eq!(split.titles(), ["coral"]);
     assert_eq!(split.size_of("coral").0, 160);
+    let text = "The other panes are closed. What ran there runs on.";
+    assert!(split.ui.shows(text), "{}", split.ui.text());
     let told = split.told();
     let stops = |x: &ToEngine| matches!(x, ToEngine::StopSession { .. });
     assert!(!told.iter().any(stops), "{told:?}");
@@ -311,6 +299,7 @@ fn a_session_that_is_open_moves_to_where_it_is_dropped() {
         "{before}\n{}",
         split.ui.text()
     );
+    assert!(!split.ui.shows("too many panes"), "{}", split.ui.text());
 }
 
 /// A story that is open beside the list.
@@ -354,4 +343,134 @@ fn a_story_stays_when_the_session_with_the_focus_is_gone() {
     split.tick();
     assert!(split.ui.shows("1 Overview"), "{}", split.ui.text());
     assert_eq!((split.titles(), split.lists()), (vec![], 0));
+}
+
+/// The number of the question about a new shell.
+fn new_shell(split: &mut Split) -> u64 {
+    split.told();
+    split.pick("New shell in your home folder");
+    let told = split.told();
+    let ask = told.iter().find_map(|message| match message {
+        ToEngine::StartShell { ask, .. } => Some(*ask),
+        _ => None,
+    });
+    ask.unwrap_or_else(|| panic!("no new shell in {told:?}"))
+}
+
+/// Until it has started, it is no second list.
+#[test]
+fn a_shell_that_is_starting_is_not_taken_for_the_list() {
+    let mut split = Split::columns(LARGE, &["alpha"]);
+    split.window("v");
+    new_shell(&mut split);
+    split.ctrl('q');
+    split.window("h");
+    split.window("v");
+    let text = split.ui.text();
+    assert!(text.contains("The list of sessions"), "{text}");
+}
+
+#[test]
+fn a_new_shell_opens_beside_the_list_too() {
+    let mut split = list_and(&["alpha"]);
+    split.window("v");
+    let ask = new_shell(&mut split);
+    let session = Ok(id("bravo"));
+    split.ui.app.on_message(ToUi::Started { ask, session });
+    split.tick();
+    assert_eq!((split.lists(), split.titles()), (1, vec!["alpha", "bravo"]));
+}
+
+/// Its pane would be a second list. The next one with the focus has a story.
+#[test]
+fn a_shell_that_does_not_start_leaves_no_second_list() {
+    for is_engine_gone in [false, true] {
+        let mut split = story_beside_the_list();
+        split.window("l");
+        split.window("v");
+        let ask = new_shell(&mut split);
+        split.ctrl('q');
+        if is_engine_gone {
+            split.ui.app.on_disconnect();
+        } else {
+            let session = Err("There is no shell.".into());
+            split.ui.app.on_message(ToUi::Started { ask, session });
+        }
+        split.tick();
+        let text = split.ui.text();
+        assert_eq!(split.lists(), 1, "{text}");
+        assert!(text.contains("1 Overview"), "{text}");
+        assert!(!text.contains("new shell"), "{text}");
+        split.keys("2");
+        assert!(split.ui.shows("Description"), "{}", split.ui.text());
+    }
+}
+
+#[test]
+fn esc_closes_the_pane_of_a_program_that_has_ended() {
+    let mut split = list_and(&["alpha", "bravo"]);
+    let session = id("bravo");
+    split.ui.app.on_message(ToUi::SessionEnded { session });
+    split.tick();
+    split.key(ESC);
+    assert_eq!((split.lists(), split.titles()), (1, vec!["alpha"]));
+
+    // Without a list, the pane becomes one.
+    let mut split = Split::columns(LARGE, &["alpha", "bravo"]);
+    split.ui.app.on_message(ToUi::SessionEnded { session });
+    split.tick();
+    split.key(ESC);
+    assert_eq!((split.lists(), split.titles()), (1, vec!["alpha"]));
+}
+
+#[test]
+fn a_story_in_the_last_pane_closes_with_it() {
+    let mut split = Split::new(LARGE);
+    split.keys("/PAY-151");
+    split.key(ENTER);
+    split.keys("gs");
+    split.window("q");
+    split.tick();
+    assert!(!split.ui.shows("1 Overview"), "{}", split.ui.text());
+    assert_eq!(split.lists(), 1);
+}
+
+/// What it showed is the recorded output, and that is a part of the story.
+#[test]
+fn a_session_without_a_terminal_opens_no_second_story() {
+    let mut split = Split::columns(LARGE, &["alpha"]);
+    split.window("v");
+    split.pick("claude on PAY-151");
+    split.window("h");
+    split.key(ESC);
+    split.keys("/PAY-151");
+    split.key(ENTER);
+    split.keys("gs");
+    split.window("s");
+    split.pick("shell in bravo");
+    let mut data = with_shells(6);
+    let session = session_in(&mut data, 151).id;
+    let why = "This agent has no terminal.".into();
+    split.ui.app.on_message(ToUi::Refused { session, why });
+    split.tick();
+    let text = split.ui.text();
+    assert_eq!(text.matches("1 Overview").count(), 1, "{text}");
+    assert!(!text.contains("claude on PAY-151 ─"), "{text}");
+    has_keys(&mut split, "bravo");
+}
+
+/// Snapshots come all the time.
+#[test]
+fn the_question_stays_the_same_when_something_changes() {
+    let mut split = Split::columns(LARGE, &["alpha"]);
+    split.window("v");
+    let mut data = with_shells(6);
+    data.shells[0].state = SessionState::Waiting(Why {
+        wants: Wants::Permission,
+        text: "Delete it?".into(),
+    });
+    split.ui.app.on_message(ToUi::Snapshot(Box::new(data)));
+    split.tick();
+    split.pick("shell in bravo");
+    assert_eq!(split.titles(), ["alpha", "bravo"], "{}", split.ui.text());
 }

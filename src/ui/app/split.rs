@@ -18,7 +18,6 @@ const NOT_THERE: &str = "There is no pane there.";
 const ONLY_PANE: &str = "There is only one pane here.";
 const ONLY_TAB: &str = "There is only one tab.";
 const LAST_PANE: &str = "This is the last pane.";
-const NONE_BEFORE: &str = "You were in no other pane yet.";
 pub(super) const TOO_MANY: &str = "There are too many panes. Close one first.";
 const NO_ROOM: &str = "There is no room for that.";
 const ONE_AT_A_TIME: &str = "This window has room for one pane at a time.";
@@ -79,7 +78,6 @@ impl App {
             _ if self.panes.count() < 2 => Err(ONLY_PANE),
             PaneCmd::Next => Ok(tabs.change(Tab::focus_next)),
             PaneCmd::Previous => Ok(tabs.change(Tab::focus_previous)),
-            PaneCmd::Last if tabs.current().last_focused().is_none() => Err(NONE_BEFORE),
             PaneCmd::Last => Ok(tabs.change(Tab::focus_last)),
             PaneCmd::Only => Ok(tabs.change(Tab::only)),
             PaneCmd::Move(to) => Ok(tabs.change(|tab| tab.move_to(to))),

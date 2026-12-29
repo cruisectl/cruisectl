@@ -5,7 +5,7 @@ use cruisectl::protocol::{ActionOutcome, ToEngine, ToUi};
 use cruisectl::ui::app::{App, Effect};
 use cruisectl::ui::keymap::KeyMap;
 
-use super::detail_support::{REPO, body, pr, story};
+use super::detail_support::{REPO, body, pr, session_in, story};
 use super::split_support::*;
 use super::support::*;
 
@@ -379,6 +379,34 @@ fn programs_that_are_over_do_not_come_back() {
     let split = Split::of(ui);
     assert_eq!(split.titles(), ["coral"], "{}", split.ui.text());
     assert_eq!(split.lists(), 0, "{}", split.ui.text());
+}
+
+/// The list of the agents of others may only be read later.
+#[test]
+fn an_agent_comes_back_unless_it_has_ended() {
+    let mut split = start(None);
+    split.open("alpha");
+    split.beside('v', "bravo");
+    split.window("v");
+    split.pick("claude on PAY-151");
+    let text = kept(&mut split).expect("something to keep");
+    let number = |snapshot: &Snapshot, change: fn(&mut Snapshot)| {
+        let mut data = snapshot.clone();
+        change(&mut data);
+        let mut ui = Ui::with(App::new(KeyMap::default()).with_kept_panes(Some(&text)));
+        ui.size = LARGE;
+        ui.app.on_message(same_version());
+        ui.app.on_message(ToUi::Snapshot(Box::new(data)));
+        let split = Split::of(ui);
+        split.ui.lines()[10].matches('│').count() + 1
+    };
+    let data = with_shells(6);
+    assert_eq!(number(&data, |_| {}), 3);
+    assert_eq!(number(&data, |data| data.sessions.clear()), 3);
+    let end = |data: &mut Snapshot| {
+        session_in(data, 151).state = SessionState::Ended(How::Stopped);
+    };
+    assert_eq!(number(&data, end), 2);
 }
 
 #[test]
