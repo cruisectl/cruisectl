@@ -1,4 +1,5 @@
 use super::*;
+use crate::clean::{clean, clean_lines};
 use crate::domain::{FilePlace, Source};
 use crate::github::log_lines;
 
@@ -54,6 +55,23 @@ fn what_failed_is_found_in_plain_output_too() {
     for unclear in [steps.as_str(), ""] {
         assert_eq!(failing(unclear), None);
     }
+}
+
+#[test]
+fn colors_hide_nothing_of_what_failed() {
+    let error = "\u{1b}[1m\u{1b}[31merror[E0308]\u{1b}[0m\u{1b}[1m: mismatched types\u{1b}[0m";
+    let end = "\u{1b}[1m\u{1b}[31merror\u{1b}[0m: could not compile `shop` (lib) due to 1 \
+        previous error";
+    let steps = "\u{1b}[1m\u{1b}[92m   Compiling\u{1b}[0m serde v1.0.0\n".repeat(50);
+    let output = clean_lines(&format!("{steps}\n{error}\n --> src/pay.rs:4:5\n\n{end}\n"));
+    assert_eq!(failing(&output), Some(clean(error).as_str()));
+}
+
+#[test]
+fn rows_that_lead_to_what_failed_count_too() {
+    let output = "   Compiling serde v1.0.0\n\n   Compiling shop v0.1.0\n\
+        error[E0308]: mismatched types\n";
+    assert_eq!(failing(output), Some("   Compiling shop v0.1.0"));
 }
 
 fn message(text: &str) -> Option<String> {

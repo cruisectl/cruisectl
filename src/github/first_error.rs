@@ -7,6 +7,7 @@
 //! stands near it in the log. These are govulncheck, Phoenix, Biome, setup-java
 //! and the heading of Gradle's report.
 
+use crate::clean::without_colors;
 use crate::domain::{Finding, LineKind, LogLine, Source};
 
 mod choice;
@@ -72,7 +73,8 @@ pub fn first_error(notes: &[Annotation], log: Option<&[LogLine]>) -> Option<Find
     from_step.or_else(|| Some(notes::outside(&notes, log)?.finding(false)))
 }
 
-/// The row of what a failed program wrote where it begins to say why, from 0. A few rows that
+/// The row of what a failed program wrote where it begins to say why, from 0. The text has to be
+/// safe to show already. A few rows that
 /// lead there count too. `None` if nothing in it is clear.
 pub fn failing_row(output: &str) -> Option<usize> {
     let line = |kind, text: &str| LogLine {
@@ -80,7 +82,9 @@ pub fn failing_row(output: &str) -> Option<usize> {
         kind,
         text: text.into(),
     };
-    let rows = output.lines().map(|text| line(LineKind::Plain, text));
+    // The words of a message count, whatever color each of them has.
+    let rows = output.lines().map(without_colors);
+    let rows = rows.map(|text| line(LineKind::Plain, &text));
     // GitHub ends the log of such a program with these words.
     let end = line(LineKind::Error, "Process completed with exit code 1.");
     let log: Vec<LogLine> = rows.chain([end]).collect();
