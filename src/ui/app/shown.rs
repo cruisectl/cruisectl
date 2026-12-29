@@ -53,9 +53,11 @@ impl Shown {
         }
     }
 
-    /// The user pressed the key again before it counts. A key that is held down never counts
-    /// that way.
+    /// The user pressed a key before it counts. One that is held down never counts that way.
     pub fn on_early_key(&self, now: Timestamp) {
+        if self.takes_answers(now) {
+            return;
+        }
         if self.is_resting(now) {
             let until = self.rests_until.get().max(Some(now + TOO_SOON));
             self.rests_until.set(until);
