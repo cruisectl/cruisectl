@@ -11,7 +11,8 @@ use super::watch::Limit;
 use super::words::readable;
 use super::{AgentPlace, Runner};
 use crate::domain::proof::Written;
-use crate::pty::{CLOSED_SOCKETS, Tail};
+use crate::domain::work::CLOSED_SOCKETS;
+use crate::pty::Tail;
 
 /// How much of the end of the output is kept, in bytes.
 const MOST_OUTPUT: usize = 64 * 1024;

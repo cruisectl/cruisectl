@@ -2,7 +2,7 @@
 //! also why it failed.
 
 use crossterm::event::KeyCode;
-use cruisectl::domain::work::{SeenTests, TestsEnd};
+use cruisectl::domain::work::{CLOSED_SOCKETS, SeenTests, TestsEnd};
 use cruisectl::domain::{AgentAnswer, AgentOffer, CopiedFile, Preparing};
 use insta::assert_snapshot;
 
@@ -150,6 +150,37 @@ fn a_failed_setup_with_several_lines_does_not_look_like_one() {
     let text = words(&ui);
     assert!(
         text.contains("The setup \"cd web <U+000A> # then <U+000A> make\" failed"),
+        "{text}"
+    );
+}
+
+#[test]
+fn a_socket_that_may_have_been_missing_has_a_sentence_of_its_own() {
+    let (mut ui, ask) = sent();
+    let hosts = ["one is out", "two is out", "three is out"].map(|x| format!("example.{x}"));
+    let mut blocked: Vec<&str> = hosts.iter().map(String::as_str).collect();
+    blocked.push(CLOSED_SOCKETS);
+    answer(&mut ui, ask, failed(TestsEnd::Code(1), &blocked, "x"));
+    let text = words(&ui);
+    assert!(
+        text.contains(
+            "It could not reach everything: example.one is out, example.two is out, \
+             example.three is out. If it needs a server, add it to \"package_servers\" in your \
+             settings. If it was about a Unix socket: the sandbox has none here, see \"Unix \
+             sockets\" in the docs of cruisectl."
+        ),
+        "{text}"
+    );
+
+    let (mut ui, ask) = sent();
+    answer(
+        &mut ui,
+        ask,
+        failed(TestsEnd::Code(1), &[CLOSED_SOCKETS], "x"),
+    );
+    let text = words(&ui);
+    assert!(
+        text.contains("so no agent has started. If it was about a Unix socket:"),
         "{text}"
     );
 }

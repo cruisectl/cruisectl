@@ -25,11 +25,6 @@ use landlock::{
     RulesetCreatedAttr, RulesetError, RulesetStatus, Scope,
 };
 
-/// What to say if a program may have missed one, as a short sentence without a full stop.
-/// Nobody knows for sure: without IPv6, a server at `::1` fails with the same words.
-pub const CLOSED_SOCKETS: &str =
-    "If it was about a Unix socket: the sandbox has none here, see \"Unix sockets\" in the docs";
-
 /// The command with which this program becomes another one, see [`with_own_sockets`].
 pub(crate) const COMMAND: [&str; 2] = ["own-sockets", "--"];
 /// How the sandbox starts this program. It is open there as file 7.

@@ -4,9 +4,10 @@ use std::time::Instant;
 
 use super::*;
 use crate::agent::names_of_passed;
+use crate::domain::work::CLOSED_SOCKETS;
 use crate::pty::network_tests::{HOST, ask, echo};
+use crate::pty::own_sockets_are_possible;
 use crate::pty::tests::fake::SECRET;
-use crate::pty::{CLOSED_SOCKETS, own_sockets_are_possible};
 
 const LONG: Duration = Duration::from_secs(3600);
 

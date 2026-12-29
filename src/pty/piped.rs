@@ -141,7 +141,7 @@ impl Piped {
     }
 
     /// Whether it can have Unix sockets of its own. Without them, some tests fail, so
-    /// show [`CLOSED_SOCKETS`](super::CLOSED_SOCKETS) then.
+    /// say it then.
     pub fn has_sockets(&self) -> bool {
         self.has_sockets
     }
