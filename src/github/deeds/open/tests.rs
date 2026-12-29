@@ -202,6 +202,7 @@ async fn a_new_pull_request_starts_with_the_template_and_the_commit() {
         title: "Retry failed webhooks".into(),
         body: "## Why\n".into(),
         existing: None,
+        hides_key: false,
     };
     assert_eq!(plan, Ok(expected));
 }

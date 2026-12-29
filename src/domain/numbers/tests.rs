@@ -449,6 +449,7 @@ fn a_question_is_saved_under_the_name_of_its_kind() {
             Need::NotReady(_) => "StoryNotReady",
             Need::NotChecked(_) => "StoryNotChecked",
             Need::ChecksOpen(_) => "ChecksNotAgreed",
+            Need::ChecksNotSettled { .. } => "ChecksNotSettled",
             Need::StepFailed { .. } | Need::NoTidyUp(_) => "StepFailed",
             Need::Stalled(_) => "Stalled",
             Need::PriceUnknown {
@@ -514,7 +515,7 @@ fn a_question_is_saved_under_the_name_of_its_kind() {
         names.insert(name(&hold));
     }
     // All but the one that no question has.
-    assert_eq!(names.len(), 27, "{names:?}");
+    assert_eq!(names.len(), 28, "{names:?}");
     let other = serde_json::to_string(&StopKind::Other).expect("JSON");
     assert_eq!(other, r#""Other""#);
 }

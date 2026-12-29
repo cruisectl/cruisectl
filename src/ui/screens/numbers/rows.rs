@@ -437,6 +437,7 @@ fn why(kind: StopKind) -> &'static str {
         StopKind::StoryNotReady => "Story not ready",
         StopKind::StoryNotChecked => "Story not checked",
         StopKind::ChecksNotAgreed => "Checks not agreed",
+        StopKind::ChecksNotSettled => "Checks not settled",
         StopKind::GaveUp => "Agent gave up",
         StopKind::NothingBuilt => "Agent changed nothing",
         StopKind::NoProgress => "No progress",

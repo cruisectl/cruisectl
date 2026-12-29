@@ -1087,6 +1087,24 @@ async fn the_size_that_is_too_big_is_read_anew() {
     assert!(most("shop/pay").is_err(), "another repo with the same name");
 }
 
+#[tokio::test]
+async fn whether_the_key_is_left_out_is_read_anew() {
+    let world = World::new();
+    world.write("", &["shop/web", "shop/pay"]);
+    world.add("story_key = false");
+    let account = world.account();
+    let hides = |repo: &str| account.hides_key(repo);
+
+    assert_eq!(hides("Shop/Pay"), Ok(true));
+    assert_eq!(hides("shop/web"), Ok(false));
+
+    world.write("", &["shop/pay"]);
+    assert_eq!(hides("shop/pay"), Ok(false), "removed");
+
+    world.add("story_key = \"no\"");
+    assert!(hides("shop/pay").is_err(), "settings that can't be read");
+}
+
 /// Also if one of the folders is on a disk that isn't plugged in.
 #[test]
 fn of_two_folders_of_a_repo_the_smaller_size_counts() {

@@ -674,6 +674,7 @@ fn every_reason_has_its_own_words_that_fit() {
         StoryNotReady,
         StoryNotChecked,
         ChecksNotAgreed,
+        ChecksNotSettled,
         GaveUp,
         NothingBuilt,
         NoProgress,

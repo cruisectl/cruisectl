@@ -2,11 +2,9 @@
 source: tests/ui/detail_looks.rs
 expression: ui.text()
 ---
-[My work 6] Board                                 DEMO   Sprint 42, 4 days left
+ My work / PAY-133  Audit log endpoint            In Review   DEMO   6 need you
+ 1 Overview   2 Story   3 Agent  [4 Changes]  5 Review   6 Checks
 ────────────────────────────────────────────────────────────────────────────────
- PAY-133  Audit log endpoint                                          In Review
- 1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
-
  #83 Add audit log endpoint   open
 
 ❯3 files   +2622 -12
@@ -23,6 +21,8 @@ expression: ui.text()
         16 +
         17 + async fn audit_log(Path(id): Path<InvoiceId>, admin: Admin) -> Re…
         18 +     Ok(Json(admin.store.audit_entries(id).await?))
-                                                                     1-14 of 23
+        19 + }
+
+                                                                     1-16 of 23
 
  Esc Back   a Review   o Browser   ) Next change   Space Menu   ? Keys
