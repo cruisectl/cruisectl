@@ -58,8 +58,8 @@ pub(super) enum Said {
     Nothing,
     /// Why weakened checks are fine.
     Reason(String),
-    /// About a finding.
-    Decision(Note),
+    /// About findings, one for each.
+    Decisions(Vec<Note>),
 }
 
 /// What came of an order.
@@ -308,8 +308,8 @@ impl Driver {
             News::Outcome(outcome) => outcome.notes.clone(),
             News::Mail(mail) => match &mail.said {
                 // Nobody will read it any more.
-                Said::Decision(_) if before.work.phase.is_over() => Vec::new(),
-                Said::Decision(note) => vec![(NoteKind::Finding, note.clone())],
+                Said::Decisions(_) if before.work.phase.is_over() => Vec::new(),
+                Said::Decisions(notes) => of_kind(NoteKind::Finding, notes),
                 _ => agreed(&before.work, mail, now).map_or_else(Vec::new, |yes| {
                     let (checks, agreed) = yes;
                     beside.agree(&checks, &agreed);
@@ -355,7 +355,7 @@ impl Driver {
             self.looked_at_github = Some(now);
         }
         let is_decision =
-            matches!(news, News::Mail(mail) if matches!(mail.said, Said::Decision(_)));
+            matches!(news, News::Mail(mail) if matches!(mail.said, Said::Decisions(_)));
         let is_sent = matches!(event, Some(Event::User(Wish::Sent(_) | Wish::MaybeSent)));
         if (is_decision || is_sent)
             && self
@@ -583,6 +583,10 @@ async fn read_facts(hub: Arc<Hub>, saved: SavedWork) -> Outcome {
     let outside = &hub.outside;
     let facts = outside.script.facts(&*outside.github, &saved).await;
     Event::Facts(Box::new(facts)).into()
+}
+
+fn of_kind(kind: NoteKind, notes: &[Note]) -> Vec<(NoteKind, Note)> {
+    notes.iter().map(|note| (kind, note.clone())).collect()
 }
 
 fn answer(mail: Mail, result: Result<(), String>) {

@@ -1,0 +1,132 @@
+//! What the reviewer still finds after all rounds, and the user leaves as it is.
+
+use crossterm::event::KeyCode;
+use cruisectl::domain::review::FindingState;
+use cruisectl::domain::work::{AskedPoint, Hold, Need, Unsettled, UserWish, WorkPage};
+
+use super::detail_support::{ago, show};
+use super::settling::*;
+use super::support::*;
+use super::works_support::*;
+
+fn used_up(ids: &[&str]) -> Hold {
+    Hold::Needs(Need::RoundsUsed(ids.iter().map(|id| finding(id)).collect()))
+}
+
+/// Without what a writer has said about it, since nobody has settled it.
+fn left(id: &str, words: &str) -> AskedPoint {
+    let mut left = point(id, words);
+    left.reason = None;
+    if let Some(finding) = &mut left.finding {
+        finding.state = FindingState::Open;
+    }
+    left
+}
+
+fn left_page(all: Vec<AskedPoint>) -> WorkPage {
+    page(9, Unsettled::Left(dispute(all)))
+}
+
+/// A work whose reviews are used up, with the page open where the user leaves the rest.
+fn leaving(all: Vec<AskedPoint>) -> Ui {
+    let ids: Vec<_> = all.iter().map(|one| one.point.clone()).collect();
+    let page = left_page(all);
+    let hold = Hold::Needs(Need::RoundsUsed(ids));
+    let mut ui = open_work(asking(hold), page.clone());
+    ui.size = (80, 24);
+    assert_eq!(asked_for(&ui.keys("O")), []);
+    tell_page(&mut ui, Ok(page));
+    ui
+}
+
+/// One answer is enough, and it says what it is about.
+#[test]
+fn all_that_is_left_can_be_called_good_enough_at_once() {
+    let mut ui = leaving(vec![left("f1", "It rounds down"), left("f2", "A typo")]);
+    ui.size = (80, 60);
+    for text in [
+        "Good enough as it is? PAY-155",
+        "│ It rounds down",
+        "│ A typo",
+        "Others can read your reason in the pull request.",
+        "Good enough for now",
+    ] {
+        assert!(ui.shows(text), "{text}\n{}", ui.text());
+    }
+
+    let (_, request) = asked_once(&ui.ctrl('s'));
+
+    let reason = "Good enough for now".into();
+    assert_eq!(request, told(9, UserWish::LeaveRest(reason)));
+}
+
+#[test]
+fn the_reason_can_be_another_one() {
+    let mut ui = leaving(vec![left("f1", "It rounds down")]);
+    ui.size = (80, 60);
+    ui.text();
+    ui.keys(", we fix it in May");
+    let (_, request) = asked_once(&ui.ctrl('s'));
+    let reason = "Good enough for now, we fix it in May".into();
+    assert_eq!(request, told(9, UserWish::LeaveRest(reason)));
+}
+
+#[test]
+fn nobody_leaves_what_they_have_not_read_to_the_end() {
+    let long = "It rounds down for amounts above one hundred. ".repeat(40);
+    let mut ui = leaving(vec![left("f1", &long), left("f2", "The last one")]);
+    ui.text();
+    assert_eq!(asked_for(&ui.ctrl('s')), []);
+    assert!(ui.shows("Read it to the end first."), "{}", ui.text());
+    for _ in 0..8 {
+        ui.key(KeyCode::PageDown);
+        ui.text();
+    }
+    assert!(ui.shows("The last one"), "{}", ui.text());
+    assert_eq!(asked_for(&ui.ctrl('s')).len(), 1);
+}
+
+/// A yes to the old findings must not count for new ones.
+#[test]
+fn another_question_has_to_be_read_before_anything_is_sent() {
+    let mut ui = leaving(vec![left("f1", "It rounds down")]);
+    ui.size = (80, 60);
+    ui.text();
+    let mut s = asking(used_up(&["f2"]));
+    works_in(&mut s)[0].since = ago(3);
+    show(&mut ui, s);
+    assert!(!ui.shows("It rounds down"), "{}", ui.text());
+    assert!(
+        ui.shows("The question is another one now."),
+        "{}",
+        ui.text()
+    );
+    assert_eq!(asked_for(&ui.ctrl('s')), []);
+    assert!(ui.shows("Wait until all of it is here."), "{}", ui.text());
+}
+
+#[test]
+fn what_nobody_asks_any_more_can_not_be_left() {
+    let mut ui = leaving(vec![left("f1", "It rounds down")]);
+    ui.size = (80, 60);
+    ui.text();
+    show(&mut ui, one(|x| x.since = ago(3)));
+    assert!(ui.shows("This isn't asked any more"), "{}", ui.text());
+    assert_eq!(asked_for(&ui.ctrl('s')), []);
+}
+
+/// Before that, the reviewer and the agent have not done what they can.
+#[test]
+fn only_what_is_left_after_all_rounds_can_be_good_enough() {
+    let mut ui = open_work(asking(asks_about_tests()), red_page());
+    assert_eq!(asked_for(&ui.keys("O")), []);
+    assert!(!ui.shows("Good enough as it is?"), "{}", ui.text());
+    assert!(ui.shows("call good enough"), "{}", ui.text());
+}
+
+/// Who doesn't know the key finds it among the answers.
+#[test]
+fn the_question_names_good_enough_as_an_answer() {
+    let ui = open_work(asking(used_up(&["f1"])), left_page(vec![left("f1", "It")]));
+    assert!(ui.shows("Call it good enough"), "{}", ui.text());
+}

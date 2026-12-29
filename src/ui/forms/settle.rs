@@ -5,7 +5,7 @@
 //! the other.
 
 mod losses;
-mod words;
+pub(super) mod words;
 
 use std::cell::Cell;
 

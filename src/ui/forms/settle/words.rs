@@ -405,6 +405,31 @@ pub fn of_wrong_words(asked: &AskedPoint, dispute: &Dispute, agents: &Agents) ->
     texts
 }
 
+/// All that the reviewer has found, for a user who leaves all of it.
+pub fn of_left(dispute: &Dispute, agents: &Agents) -> Vec<Text> {
+    let all = dispute.points.len();
+    let mut texts = vec![ours(
+        "Send this if all of it can stay as it is. No agent works on it then, and what else is \
+         open is asked after that.",
+    )];
+    for (number, asked) in (1..).zip(&dispute.points) {
+        texts.push(Text::Gap);
+        if all > 1 {
+            texts.push(ours(format!("{number} of {all}")));
+        }
+        match &asked.finding {
+            Some(finding) => {
+                texts.extend(of_finding(asked, finding, agents));
+                texts.extend(of_reply(finding, agents));
+            }
+            None => texts.push(ours("What the reviewer has found can't be read any more.")),
+        }
+        texts.extend(of_answer(asked));
+    }
+    texts.extend(of_review(dispute, agents));
+    texts
+}
+
 fn of_finding(asked: &AskedPoint, finding: &AiFinding, agents: &Agents) -> Vec<Text> {
     let reviewer = agents.reviewer();
     let start = match (&asked.point, finding.weight) {

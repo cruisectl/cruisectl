@@ -308,6 +308,7 @@ A proof only says that this test passed. Whether it tests the right thing, you h
 | `a` | Go on after a question, on the Agent tab. It shows the whole question first. After a pause it also works in `:queue`. If you have logged in to GitHub as somebody else since the story was handed over, it asks whether the work goes on as that login. If the agent has weakened a check, two agents can't agree, the agent did nothing about a note of yours, or the title or the description of the pull request is wrong, it opens the page where you decide |
 | `r` | Check the story again while cruisectl asks whether it is ready, or have an agent try again that failed at the planned checks, on the Agent tab. Otherwise, have Copilot asked again. Both after a question |
 | `A` | Go on without Copilot in this story, after a question |
+| `O` | Call it good enough. Once the reviews are used up and the second agent still finds something, you see all of it and can leave it as it is. You can change the reason, which others can read in the pull request |
 | `p` | Send the pull request to the team, also from `:queue` |
 | `C` | Tell the agent what to do, on the Agent tab, when it asks something or has finished. Your notes on lines go along. `PgDn` and `PgUp` move a long question. An agent in a terminal [gets only your notes](guide.md#an-agent-for-a-story) |
 | `P` | Pause the work, also before it has begun. A step that runs is cut short, and `a` lets the work go on |
@@ -333,6 +334,8 @@ With `copilot_review`, cruisectl also asks Copilot on GitHub for a review of eve
 The first review reads the whole change. Each later one looks at the earlier findings and at what has changed since, so that the reviews come to an end. It reads the whole change again if the title, the description or the criteria of the story have changed, or if cruisectl can't tell what has changed since.
 
 A finding is important if a criterion isn't met, if a user or a colleague would notice it, if somebody can lose data or money or can see or do what they may not, if a test only pretends, or if the title or the description of the pull request is wrong or leaves out something important. The reviewer decides that by this rule.
+
+If something is still open once the rounds are used up, cruisectl asks you. You can let the agent go on, tell it what to do, or press `O` on the Agent tab to call it good enough. Then no agent works on these findings any more, and the pull request names them with your reason.
 
 The first agent has to fix the important findings, or say why one is wrong. Then the reviewer looks at that reason. If it doesn't agree, you decide. On the Agent tab, `a` opens the same page, which shows what each of the two says: `x` has the finding fixed, and `a` leaves it for a reason of at most 300 characters, which others can read in the pull request. The work goes on once you have decided all of them. Your decision counts more than what any agent says about it. An agent can't settle a finding by itself.
 

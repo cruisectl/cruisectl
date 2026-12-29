@@ -53,6 +53,7 @@ mod ui {
     mod giving_comments;
     mod go_to;
     mod going_on;
+    mod good_enough;
     mod guide;
     mod guide_support;
     mod half_merge;

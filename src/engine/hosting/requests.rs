@@ -328,6 +328,10 @@ impl Host {
                 };
                 return self.works.decide(work, *point, decision).await;
             }
+            UserWish::LeaveRest(reason) => {
+                let reason = Said::of(&reason).ok_or(NO_REASON)?;
+                return self.works.leave_rest(work, reason).await;
+            }
             UserWish::DecideLoss { file, .. } if !self.asks_about(work, &file) => {
                 return Err(DECIDED.into());
             }

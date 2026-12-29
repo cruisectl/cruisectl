@@ -61,6 +61,25 @@ impl Hold {
         let is_point = |open: &&Open| open.order().is_none();
         open.iter().filter(is_point).cloned().collect()
     }
+
+    /// What our reviewer has found, if the user can say that all of it is good enough. That is
+    /// once more rounds only came to more findings, or to nothing.
+    pub fn findings_to_leave(&self) -> Vec<Open> {
+        let is_finding = |open: &&Open| matches!(open, Open::Finding(_));
+        match self {
+            // What else is open is asked again after that.
+            Self::Needs(Need::RoundsUsed(open)) => {
+                open.iter().filter(is_finding).cloned().collect()
+            }
+            // Going on settles all of it, so nothing else may be named there.
+            Self::Needs(Need::NoProgress { open, .. })
+                if open.iter().all(|open| is_finding(&open)) =>
+            {
+                open.clone()
+            }
+            _ => Vec::new(),
+        }
+    }
 }
 
 /// A question to the user. The words for it are in `text.rs`.

@@ -130,9 +130,16 @@ impl Life {
                 self.new_rounds(true);
             }
             // A fix that was cut short goes on in the same round.
-            (Wish::Go, Some(Hold::Needs(Need::NoProgress { sign, .. })))
+            (Wish::Go | Wish::LeaveRest(_), Some(Hold::Needs(Need::NoProgress { sign, .. })))
                 if *sign != Standstill::SameFailure
                     && self.work.phase != Phase::Doing(Step::Test) => {}
+            (Wish::LeaveRest(points), Some(hold @ Hold::Needs(Need::NoProgress { sign, .. })))
+                if *sign != Standstill::SameFailure
+                    && !points.is_empty()
+                    && hold.findings_to_leave() == *points =>
+            {
+                self.new_rounds(true);
+            }
             (Wish::Go, Some(Hold::Needs(Need::RoundsUsed(_) | Need::NoProgress { .. }))) => {
                 self.new_rounds(true);
             }

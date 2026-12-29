@@ -164,6 +164,101 @@ fn a_conflict_that_git_does_not_see_is_a_question() {
     assert_eq!(work.phase, Phase::Checking);
 }
 
+fn found(id: &str) -> Open {
+    Open::Finding(FindingId(id.into()))
+}
+
+/// All rounds are used up, and our reviewer still has these.
+fn with_findings(facts: Facts, ids: &[&str]) -> Facts {
+    let ids = ids.iter().map(|id| FindingId((*id).into()));
+    let findings = Some(ids.collect());
+    Facts { findings, ..facts }
+}
+
+/// Without this answer, the user could only pay for more rounds or do the rest by hand.
+#[test]
+fn what_is_left_after_all_rounds_can_be_good_enough() {
+    let work = after_rounds(3);
+    let asked = told(&work, with_findings(facts(&work), &["f", "g"])).work;
+    let all = vec![found("f"), found("g")];
+    assert_eq!(need(&asked), &Need::RoundsUsed(all.clone()));
+    let hold = asked.hold.as_ref().expect("a hold");
+    assert_eq!(hold.findings_to_leave(), all);
+
+    let next = wish(&asked, Wish::LeaveRest(all));
+
+    assert_eq!((next.order, next.work.open.len()), (None, 0));
+    let work = next.work;
+    assert_eq!((work.phase, work.round), (Phase::Checking, 3));
+    let clean = told(&work, with_findings(facts(&work), &[])).work;
+    // Nothing is in the way, so the pull request gets its last words.
+    assert_eq!(
+        (clean.phase, clean.hold),
+        (Phase::Doing(Step::Describe), None)
+    );
+}
+
+#[test]
+fn what_else_is_open_is_asked_again_and_gets_no_round() {
+    let work = after_rounds(3);
+    let facts = |work: &Work| failing(work, "lint", "bad");
+    let asked = told(&work, with_findings(facts(&work), &["f"])).work;
+    let Need::RoundsUsed(open) = need(&asked) else {
+        panic!("{:?}", asked.hold);
+    };
+    assert_eq!(open.len(), 2);
+    let hold = asked.hold.as_ref().expect("a hold");
+    assert_eq!(hold.findings_to_leave(), [found("f")]);
+
+    let work = wish(&asked, Wish::LeaveRest(vec![found("f")])).work;
+    let next = told(&work, with_findings(facts(&work), &[]));
+
+    assert_eq!(next.order, None);
+    let left = vec![open_check("lint")];
+    assert_eq!(need(&next.work), &Need::RoundsUsed(left));
+}
+
+/// The user has seen exactly what the question names, and nothing else can be good enough.
+#[test]
+fn only_what_the_question_names_can_be_left() {
+    let work = after_rounds(3);
+    let asked = told(&work, with_findings(facts(&work), &["f", "g"])).work;
+    let without = told(&work, failing(&work, "lint", "bad")).work;
+    let running = checking(queued());
+    for (work, points) in [
+        (&asked, vec![found("f")]),
+        (&asked, vec![found("other")]),
+        (&without, vec![open_check("lint")]),
+        (&without, Vec::new()),
+        (&running, vec![found("f")]),
+    ] {
+        let next = wish(work, Wish::LeaveRest(points.clone()));
+        assert_eq!((&next.work, next.order), (work, None), "{points:?}");
+    }
+}
+
+#[test]
+fn a_finding_that_the_agent_does_nothing_about_can_be_good_enough() {
+    let sign = Standstill::NothingChanged;
+    let asked = |open: Vec<Open>| {
+        let hold = Some(Hold::Needs(Need::NoProgress {
+            sign,
+            open: open.clone(),
+        }));
+        let work = checking(queued());
+        Work { hold, open, ..work }
+    };
+    let one = asked(vec![found("f")]);
+    let work = wish(&one, Wish::LeaveRest(vec![found("f")])).work;
+    assert_eq!((work.phase, work.hold), (Phase::Checking, None));
+    assert_eq!(work.open, []);
+
+    // Whoever goes on there settles the check too, and this answer doesn't say so.
+    let both = asked(vec![found("f"), open_check("lint")]);
+    let hold = both.hold.as_ref().expect("a hold");
+    assert_eq!(hold.findings_to_leave(), []);
+}
+
 #[test]
 fn an_outage_is_no_round() {
     let work = after_rounds(3);

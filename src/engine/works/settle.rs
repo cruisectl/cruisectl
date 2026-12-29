@@ -42,7 +42,11 @@ pub(super) fn to_settle(
             Unsettled::Notes(work.refused_notes.iter().map(safe_note).collect())
         }
         _ if !wrong_words.is_empty() => Unsettled::WrongWords(dispute(&wrong_words)),
-        _ => return None,
+        Some(hold) => match hold.findings_to_leave() {
+            left if left.is_empty() => return None,
+            left => Unsettled::Left(dispute(&left)),
+        },
+        None => return None,
     };
     Some(ToSettle {
         since: work.since,

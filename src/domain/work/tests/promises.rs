@@ -50,6 +50,7 @@ pub fn assert_promises(before: &Work, event: &Event, next: &Next) {
                 | Wish::SendNotes { .. }
                 | Wish::Pick(_)
                 | Wish::Decide { .. }
+                | Wish::LeaveRest(_)
         )
     );
     assert!(after.round >= before.round || is_allowed, "{}", context());

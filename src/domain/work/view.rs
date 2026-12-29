@@ -133,6 +133,14 @@ impl WorkView {
         is_asking && !self.phase.is_over()
     }
 
+    /// Whether the user can say that all that the reviewer has found is good enough as it is.
+    /// Findings about the title or the description have a page of their own.
+    pub fn can_leave_rest(&self) -> bool {
+        let has_some = |hold: &Hold| !hold.findings_to_leave().is_empty();
+        let is_asking = self.hold.as_ref().is_some_and(has_some);
+        is_asking && self.wrong_words.is_empty() && !self.phase.is_over()
+    }
+
     /// Whether the agent has something to do once the user has decided about all notes that it
     /// has refused.
     pub fn has_orders_after_notes(&self) -> bool {
@@ -315,6 +323,9 @@ pub enum UserWish {
         /// Why it stays as it is, or `None` to have it fixed.
         leave: Option<String>,
     },
+    /// All that our reviewer has found, and that the question names, stays as it is for this
+    /// reason.
+    LeaveRest(String),
     /// About a file that lacks something of the main branch.
     DecideLoss {
         file: LostFile,
@@ -355,6 +366,7 @@ impl UserWish {
             | Self::GoAs(_)
             | Self::Accept { .. }
             | Self::Decide { .. }
+            | Self::LeaveRest(_)
             | Self::DecideLoss { .. }
             | Self::Undo
             | Self::AskCopilot

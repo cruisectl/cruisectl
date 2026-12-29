@@ -23,6 +23,7 @@ pub fn to_settle() -> Vec<Unsettled> {
             Unsettled::Weakened(_)
             | Unsettled::Disputed(_)
             | Unsettled::WrongWords(_)
+            | Unsettled::Left(_)
             | Unsettled::Lost(_)
             | Unsettled::Notes(_) => {}
         }
@@ -100,7 +101,8 @@ pub fn to_settle() -> Vec<Unsettled> {
     let disputes = descriptions.map(|description| Unsettled::Disputed(dispute(description)));
     let all = [weakened].into_iter().chain(disputes);
     let asked = [Unsettled::Notes(refused_notes()), Unsettled::Lost(losses())];
-    all.chain([words]).chain(asked).collect()
+    let left = Unsettled::Left(dispute(None));
+    all.chain([words]).chain(asked).chain([left]).collect()
 }
 
 pub fn lost_change(what: LostWhat) -> LostChange {
