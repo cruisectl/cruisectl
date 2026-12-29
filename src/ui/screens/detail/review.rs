@@ -11,6 +11,7 @@ use super::answers::{self, Answers};
 use super::diff::{draw_row, number_columns};
 use super::doc::{Doc, GAP};
 use super::hints;
+use super::own_review::OwnReviews;
 use super::shorten::{Long, fit_path, name};
 use super::words::{age, count, verdict_mark};
 use crate::domain::{
@@ -44,6 +45,7 @@ pub struct Reader<'a> {
     pub folds: Option<&'a Folds>,
     /// What an AI prepared for them.
     pub answers: Option<Answers<'a>>,
+    pub own: OwnReviews<'a>,
 }
 
 pub fn draw(doc: &mut Doc, pr: &Pr, looks: &Looks, reader: &Reader, context: &Context) {
@@ -66,6 +68,11 @@ pub fn draw(doc: &mut Doc, pr: &Pr, looks: &Looks, reader: &Reader, context: &Co
         ]);
     }
     doc.gap();
+    if !reader.own.is_empty() {
+        reader.own.draw(doc, looks, context);
+        doc.part("comments");
+        doc.heading("Comments on GitHub", "");
+    }
     let at = Subject::Talk(pr.id.clone());
     if let Some((state, style)) = looks.state(&at, context.now, context.theme) {
         doc.wrapped(Span::raw(""), &state, style);

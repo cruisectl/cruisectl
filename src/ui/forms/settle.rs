@@ -5,7 +5,7 @@
 //! the other.
 
 mod losses;
-mod words;
+pub(in crate::ui) mod words;
 
 use std::cell::Cell;
 

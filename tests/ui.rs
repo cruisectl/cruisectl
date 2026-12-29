@@ -94,6 +94,7 @@ mod ui {
     mod on_screen;
     mod opening;
     mod other_keys;
+    mod own_review;
     mod page_head;
     mod pauses;
     mod pipelines;
