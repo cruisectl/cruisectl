@@ -47,6 +47,7 @@ impl Turn<'_> {
             Wish::GoAs { .. } | Wish::CheckAgain | Wish::NotSent | Wish::MaybeSent => {
                 Next::rest(work)
             }
+            Wish::Split(of) => self.split(work, *of),
             Wish::Drop => self.finish(work, Phase::Dropped),
         }
     }

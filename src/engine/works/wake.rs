@@ -9,7 +9,7 @@ use tokio::time::{MissedTickBehavior, interval};
 
 use super::drive::{Mail, Said};
 use super::shelf::Hub;
-use crate::domain::work::{Event, Work, WorkId, may_start};
+use crate::domain::work::{Event, PartEnd, PartOf, Phase, Work, WorkId, may_start};
 
 const MINUTE: Duration = Duration::from_secs(60);
 
@@ -30,7 +30,28 @@ pub(super) async fn wake(hub: Arc<Hub>) {
             },
         }
         changed.borrow_and_update();
+        tell_of_parts(&hub);
         give_agents(&hub).await;
+    }
+}
+
+/// Tells works that were split which of their parts are over. Each look finds that anew, so it
+/// gets there also if the engine or a save has failed in between.
+fn tell_of_parts(hub: &Hub) {
+    let states = hub.states();
+    let works = || states.iter().map(|state| &state.saved.work);
+    for part in works() {
+        let end = match part.phase {
+            Phase::Merged => PartEnd::Merged,
+            Phase::Dropped => PartEnd::Dropped,
+            _ => continue,
+        };
+        let Some(PartOf { split, number, .. }) = part.part else {
+            continue;
+        };
+        if works().any(|work| work.id == split && work.waits_for_part(number)) {
+            send(hub, split, Event::PartEnded { number, end }, None);
+        }
     }
 }
 

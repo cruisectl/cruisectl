@@ -1,0 +1,127 @@
+//! Several works on one story, since one of them was split.
+
+use super::*;
+
+/// A work of this story that is clean, and that was split into so many.
+async fn split(of: u8) -> (Stage, WorkId) {
+    let (stage, ids) = Stage::with(Plan::default(), settings(), 1).await;
+    stage.until_phase(ids[0], Phase::Clean).await;
+    stage.wish(ids[0], Wish::Split(of)).await;
+    (stage, ids[0])
+}
+
+fn part(split: WorkId, number: u8) -> NewWork {
+    NewWork {
+        branch: format!("feat/pay-1-part-{number}"),
+        part: Some(PartOf {
+            split,
+            number,
+            of: 3,
+        }),
+        ..new_work(1)
+    }
+}
+
+fn why(state: &WorkState) -> Option<Why> {
+    state.saved.work.wait.map(|wait| wait.why)
+}
+
+async fn until_waits_for(stage: &Stage, id: WorkId, number: u8) {
+    let expected = Some(Why::Part { number, of: 3 });
+    stage
+        .until(id, "at the next part", |state| why(state) == expected)
+        .await;
+}
+
+fn merge(stage: &Stage, id: WorkId) {
+    let pr = stage.work(id).pr.expect("a pull request");
+    let mut truth = stage.world.truth();
+    let its = truth.prs.iter_mut().find(|its| its.id == pr);
+    its.expect("it is on GitHub").state = State::Merged(fixtures::at(1));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_story_has_a_second_work_only_as_a_part() {
+    let (stage, first) = split(3).await;
+    let elsewhere = |new: NewWork| NewWork {
+        branch: "feat/other".into(),
+        ..new
+    };
+    let taken = "PAY-1 is with an agent already. Finish or drop that first.";
+    let second = stage.works.add(elsewhere(new_work(1))).await;
+    assert_eq!(second, Err(taken.into()));
+
+    let not_wanted = "Nobody waits for this part of PAY-1. Look at the work that was split.";
+    let nobody = WorkId(Uuid::nil());
+    let of_other_repo = NewWork {
+        repo: "shop/checkout".into(),
+        ..part(first, 1)
+    };
+    let of_other_story = NewWork {
+        story: fixtures::key("PAY-2"),
+        ..part(first, 1)
+    };
+    let of_nobody = stage.works.add(part(nobody, 1)).await;
+    assert_eq!(of_nobody, Err(taken.into()));
+    for new in [part(first, 3), of_other_repo] {
+        assert_eq!(stage.works.add(new).await, Err(not_wanted.into()));
+    }
+    let not_wanted = not_wanted.replace("PAY-1", "PAY-2");
+    assert_eq!(stage.works.add(of_other_story).await, Err(not_wanted));
+
+    let id = stage.works.add(part(first, 1)).await.expect("a part");
+    assert_eq!(stage.work(id).part, part(first, 1).part);
+    let twice = stage.works.add(elsewhere(part(first, 1))).await;
+    assert_eq!(twice, Err(taken.into()));
+    let next = stage.works.add(part(first, 2)).await;
+    assert_eq!(next, Err(taken.into()), "one after the other");
+    let third = stage.works.add(elsewhere(new_work(1))).await;
+    assert_eq!(third, Err(taken.into()));
+}
+
+/// The whole way of each part is the usual one.
+#[tokio::test(start_paused = true)]
+async fn the_split_work_hears_of_each_part_and_goes_on_after_the_last() {
+    let (stage, first) = split(3).await;
+    for number in [1, 2] {
+        until_waits_for(&stage, first, number).await;
+        let id = stage.works.add(part(first, number)).await.expect("a part");
+        stage.until_phase(id, Phase::Clean).await;
+        merge(&stage, id);
+        stage.until_phase(id, Phase::Merged).await;
+    }
+    stage.until_phase(first, Phase::Clean).await;
+    let states = stage.work(first).parts.into_iter().map(|part| part.state);
+    assert_eq!(states.collect::<Vec<_>>(), [PartState::Merged; 2]);
+}
+
+/// The engine can end between the two, and nothing tells the end of a part twice.
+#[tokio::test(start_paused = true)]
+async fn an_end_that_nobody_heard_is_told_after_a_restart() {
+    let (mut stage, first) = split(3).await;
+    let id = stage.works.add(part(first, 1)).await.expect("a part");
+    stage.wish(id, Wish::Drop).await;
+    let saved = "UPDATE works SET work = json_set(work, '$.parts[0].state', 'Open', \
+        '$.hold', NULL) WHERE json_extract(work, '$.parts') IS NOT NULL";
+    stage.until_held(first).await;
+    stage.works.close().await;
+    stage.damage(saved);
+
+    stage.restart().await;
+
+    let asked = Hold::Needs(Need::PartDropped { number: 1, of: 3 });
+    assert_eq!(stage.until_held(first).await, asked);
+    stage.wish(first, Wish::Go).await;
+    until_waits_for(&stage, first, 2).await;
+    sleep(Duration::from_secs(60 * 60)).await;
+    assert_eq!(stage.work(first).hold, None);
+}
+
+/// The user has said yes to the parts, and people would read all of it at once.
+#[tokio::test(start_paused = true)]
+async fn a_split_work_does_not_go_to_the_team() {
+    let (stage, first) = split(2).await;
+    let error = stage.works.stand_still(first).await;
+    let expected = "This work was split, so its parts go to the team first. Nothing was sent.";
+    assert_eq!(error, Err(expected.into()));
+}

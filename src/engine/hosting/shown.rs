@@ -200,6 +200,8 @@ pub(in crate::engine) fn view(state: WorkState, queue: &[WorkId], asks_copilot: 
         puts_back,
         left,
         conflict,
+        part: work.part,
+        parts: work.parts,
     }
 }
 

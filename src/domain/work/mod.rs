@@ -71,6 +71,7 @@ mod noted;
 mod order_text;
 mod own_words;
 mod page;
+mod part;
 mod pick;
 mod points;
 mod progress;
@@ -124,6 +125,7 @@ pub use page::{
     CLOSED_SOCKETS, HowEnded, NoteEnd, PastEnd, PastStep, SeenNote, SeenPlan, SeenTests, TestsEnd,
     Tried, WorkPage,
 };
+pub use part::{Part, PartEnd, PartOf, PartState};
 pub use pick::{MOST_PICKED, NotPicked, Picked};
 pub(super) use points::each_once;
 pub use points::{failed_checks, page_of};

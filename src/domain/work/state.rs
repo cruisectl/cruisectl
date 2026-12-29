@@ -7,8 +7,8 @@ use uuid::Uuid;
 use super::rules::LOST_TRIES;
 use super::{
     AgreedLoss, Conversation, Copilot, Files, Fingerprint, Hold, LeftOut, LimitKind, LoopRules,
-    MERGES, Open, OrderId, RED_TESTS, RERUNS, REVIEWS, RefusedNote, Rejection, Spent, Step,
-    StepRecord, TRIES, Tree, Waited, Waiting, Why, WorkId,
+    MERGES, Open, OrderId, Part, PartOf, RED_TESTS, RERUNS, REVIEWS, RefusedNote, Rejection, Spent,
+    Step, StepRecord, TRIES, Tree, Waited, Waiting, Why, WorkId,
 };
 use crate::domain::proof::CriterionId;
 use crate::domain::{PrId, Sha, StoryKey};
@@ -108,6 +108,12 @@ pub struct Work {
     /// The user has had the work folder, so not all of the change has to be from an agent.
     /// It is also saved if not, since an older version said nothing about it.
     pub was_taken: bool,
+    /// If it is a part of a work that was split.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub part: Option<PartOf>,
+    /// If it was split, all parts but itself.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub parts: Vec<Part>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -293,6 +299,8 @@ impl Work {
             copilot: Copilot::default(),
             has_lost: false,
             was_taken: false,
+            part: None,
+            parts: Vec::new(),
         }
     }
 

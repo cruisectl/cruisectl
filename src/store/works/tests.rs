@@ -471,6 +471,7 @@ fn has_own_work(hold: &Hold) -> bool {
         is_about_lost,
         is_about_conflicts,
         is_about_story,
+        is_about_part,
     ];
     kinds.iter().any(|is_one| is_one(hold))
 }
@@ -485,6 +486,39 @@ fn without_word_on_conflicts() -> SavedWork {
         },
         beside: Beside::default(),
     }
+}
+
+/// A question about a part, or a part that takes long.
+fn is_about_part(hold: &Hold) -> bool {
+    use Need::{PartDropped, WaitedTooLong};
+    matches!(
+        hold,
+        Hold::Needs(PartDropped { .. } | WaitedTooLong(Why::Part { .. }))
+    )
+}
+
+/// Works that were split, with each question about their parts, and the part of one.
+fn works_with_parts() -> Vec<SavedWork> {
+    let holds = holds().into_iter().filter(is_about_part);
+    let split = holds.zip(160..).map(|(hold, number)| Work {
+        phase: Phase::Checking,
+        hold: Some(hold),
+        parts: parts(),
+        ..queued(number)
+    });
+    let part = Work {
+        part: Some(PartOf {
+            split: work_id(160),
+            number: 4,
+            of: 5,
+        }),
+        ..queued(170)
+    };
+    let works = split.chain([part]).map(|work| SavedWork {
+        work,
+        beside: Beside::default(),
+    });
+    works.collect()
 }
 
 fn is_about_notes(hold: &Hold) -> bool {
@@ -693,7 +727,8 @@ pub fn saved_works() -> Vec<SavedWork> {
         },
         ..saved
     });
-    works.chain(newest_works()).collect()
+    let works = works.chain(newest_works());
+    works.chain(works_with_parts()).collect()
 }
 
 fn newest_works() -> [SavedWork; 5] {

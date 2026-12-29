@@ -28,7 +28,7 @@ impl Turn<'_> {
                 | Wish::NotSent
                 | Wish::MaybeSent,
             ) => after(work, event, self),
-            Event::User(_) | Event::Start => Next::rest(work),
+            Event::User(_) | Event::Start | Event::PartEnded { .. } => Next::rest(work),
             _ if work.hold.is_some() => after(work, event, self),
             _ => {
                 let hold = Some(Hold::Paused);

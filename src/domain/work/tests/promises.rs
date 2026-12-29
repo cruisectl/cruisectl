@@ -26,6 +26,7 @@ pub fn assert_promises(before: &Work, event: &Event, next: &Next) {
     assert_facts_are_heeded(before, event, next);
     assert_ready_waits(next);
     assert_stands_still(before, next);
+    assert_waits_for_parts(before, event, next);
     assert_time_is_quiet(before, event, after);
     if let Some(Order::Do(record) | Order::LookUp(record)) = &next.order {
         assert_eq!(after.step.as_ref(), Some(record), "{}", context());
@@ -85,6 +86,22 @@ fn assert_stands_still(before: &Work, next: &Next) {
     assert!(begins_nothing, "it stands still: {next:?}");
     assert!(after.pr.is_some() && !after.phase.is_over(), "{after:?}");
     assert!(before.is_sending || !after.is_pushing(), "{after:?}");
+}
+
+/// What the parts are taken from stays as it is.
+fn assert_waits_for_parts(before: &Work, event: &Event, next: &Next) {
+    let after = &next.work;
+    if after.is_split() {
+        assert_eq!(next.order, None, "{event:?} of {before:?}");
+        assert!(!after.is_sending && after.step.is_none(), "{after:?}");
+        assert_eq!(after.pushed, before.pushed);
+    }
+    let is_end = matches!(
+        event,
+        Event::PartEnded { .. } | Event::User(Wish::Go | Wish::Drop)
+    );
+    let is_over = after.phase.is_over();
+    assert!(!before.is_split() || after.is_split() || is_end || is_over);
 }
 
 fn assert_time_is_quiet(before: &Work, event: &Event, after: &Work) {

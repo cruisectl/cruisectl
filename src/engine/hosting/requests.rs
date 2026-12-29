@@ -164,6 +164,7 @@ impl Engine {
             repo: name,
             branch,
             up_to_key,
+            part: None,
             beside: Beside {
                 account: order.account,
                 agent: Some(agent.clone()),

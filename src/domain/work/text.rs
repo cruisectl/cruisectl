@@ -44,6 +44,9 @@ impl fmt::Display for Step {
 impl fmt::Display for Why {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
+            Self::Part { number, of } => {
+                return write!(f, "Waits until part {number} of {of} is merged");
+            }
             Self::Slot => "Waits for a free agent",
             Self::UsageLimit => "Waits for the end of a usage limit",
             Self::ChecksRunning => "The checks are running",
@@ -193,13 +196,7 @@ fn question(need: &Need) -> String {
             "The change was reviewed {REVIEWS} times without an end. \
              Go on for more reviews, tell the agent what to try, or take over."
         ),
-        Need::Disputed(open) => {
-            let points = count(open.len(), "point", "points");
-            format!(
-                "Only you can settle {points}. Decide each one: have it \
-                 fixed, or leave it for a reason. You can also drop the work."
-            )
-        }
+        Need::Disputed(open) => disputed(open.len()),
         Need::NotesRefused(open) => refused_notes(open.len()),
         Need::NotFinished { left, points } => {
             let rest = rest(left, points);
@@ -227,6 +224,7 @@ fn question(need: &Need) -> String {
             "{why}, for too long now. Check your connection and your login to Jira, then go on."
         ),
         Need::WaitedTooLong(why) => format!("{why}, for too long now. Look into it, then go on."),
+        Need::PartDropped { number, of } => part_dropped(*number, *of),
         Need::NotReadable(parts) => not_readable(parts),
         Need::UsageLimit => USAGE_LIMIT.into(),
         Need::NoChange => NO_CHANGE.into(),
@@ -234,6 +232,21 @@ fn question(need: &Need) -> String {
         Need::LinesLost { files, .. } => lines_lost(files),
         Need::ForeignCommit => FOREIGN_COMMIT.into(),
     }
+}
+
+fn disputed(points: usize) -> String {
+    let points = count(points, "point", "points");
+    format!(
+        "Only you can settle {points}. Decide each one: have it fixed, or leave it for a reason. \
+         You can also drop the work."
+    )
+}
+
+fn part_dropped(number: u8, of: u8) -> String {
+    format!(
+        "Part {number} of {of} is over without a merge. Go on to keep its files in this pull \
+         request, or drop the work."
+    )
 }
 
 /// Git only compares lines, so nobody says here that something is lost for sure.

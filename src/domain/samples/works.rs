@@ -167,6 +167,14 @@ pub fn spent() -> Spent {
     }
 }
 
+/// One in each state.
+pub fn parts() -> Vec<Part> {
+    use PartState::{Dropped, Kept, Merged, Open};
+    let states = (1..).zip([Merged, Kept, Dropped, Open]);
+    let parts = states.map(|(number, state)| Part { number, state });
+    parts.collect()
+}
+
 fn left_over() -> LeftOver {
     LeftOver {
         orders: points(),
@@ -245,6 +253,8 @@ pub fn holds() -> Vec<Hold> {
         },
         Need::NotesRefused(refused_notes().iter().map(RefusedNote::point).collect()),
         Need::WaitedTooLong(Why::Conflicts),
+        Need::PartDropped { number: 1, of: 3 },
+        Need::WaitedTooLong(Why::Part { number: 1, of: 3 }),
     ];
     let others = [
         Hold::Paused,
@@ -304,6 +314,8 @@ pub fn work_views() -> Vec<WorkView> {
         puts_back: true,
         left: Some(left_over()),
         conflict: vec!["src/pay.rs".into()],
+        part: None,
+        parts: Vec::new(),
     };
     let phases = [
         Phase::Queued,
@@ -356,8 +368,15 @@ pub fn work_views() -> Vec<WorkView> {
         conflict: Vec::new(),
         ..first.clone()
     });
-    let rest: Vec<_> = rest.collect();
-    std::iter::once(first).chain(rest).collect()
+    let mut views: Vec<_> = std::iter::once(first.clone()).chain(rest).collect();
+    // The second is split, and the third is a part of it.
+    views[1].parts = parts();
+    views[2].part = Some(PartOf {
+        split: views[1].id,
+        number: 1,
+        of: 4,
+    });
+    views
 }
 
 pub fn own_words() -> OwnWords {

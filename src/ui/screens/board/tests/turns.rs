@@ -2,10 +2,11 @@
 
 use jiff::SignedDuration;
 use ratatui::style::{Color, Modifier, Style};
+use uuid::Uuid;
 
 use super::support::*;
 use crate::domain::fixtures::work;
-use crate::domain::work::{Hold, Phase, Step, Waiting, Why, WorkView};
+use crate::domain::work::{Hold, Phase, Step, Waiting, Why, WorkId, WorkView};
 use crate::domain::{
     Cleanliness, EditStage, Flaw, Pr, Review, Session, SessionState, Sha, Snapshot, Story,
     UnsavedEdit, Verdict, samples,
@@ -290,6 +291,34 @@ fn a_long_reason_of_an_agent_becomes_a_word() {
     };
     let card = alone(with_work(waiting), "PAY-155", 100);
     assert!(card.ends_with("lookup / waits"), "{card}");
+}
+
+/// The rest of a change that was split only waits.
+#[test]
+fn of_two_works_the_card_tells_what_the_one_at_work_does() {
+    let waits = WorkView {
+        wait: Some(Waiting {
+            why: Why::Part { number: 1, of: 2 },
+            since: now(),
+            until: None,
+        }),
+        ..work("PAY-155", Phase::Checking, 0)
+    };
+    let part = WorkView {
+        id: WorkId(Uuid::from_u128(2)),
+        ..work("PAY-155", Phase::Doing(Step::Build), 1)
+    };
+    for works in [
+        vec![waits.clone(), part.clone()],
+        vec![part.clone(), waits.clone()],
+    ] {
+        let snapshot = Snapshot {
+            works: Some(works),
+            ..with_work(part.clone())
+        };
+        let card = alone(snapshot, "PAY-155", 160);
+        assert!(card.ends_with("lookup / building the story"), "{card}");
+    }
 }
 
 #[test]

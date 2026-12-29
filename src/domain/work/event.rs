@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::{
-    FindingId, LeftOver, LostFile, LostSeal, Noted, Open, Picked, PrState, Spent, StepEnd,
+    FindingId, LeftOver, LostFile, LostSeal, Noted, Open, PartEnd, Picked, PrState, Spent, StepEnd,
     StepRecord, Tree, WeakId, Why, Work, Yield,
 };
 use crate::domain::proof::CriterionId;
@@ -33,6 +33,11 @@ pub enum Event {
     /// What GitHub and our reviewer say now.
     Facts(Box<Facts>),
     User(Wish),
+    /// A part of this work, which was split, is over.
+    PartEnded {
+        number: u8,
+        end: PartEnd,
+    },
     /// Some time has passed. Once a minute is enough. It leads to a new look and never to a
     /// question, unless the engine ended between two steps and the next one asks it.
     Time,
@@ -195,6 +200,9 @@ pub enum Wish {
     NotSent,
     /// GitHub gave no answer, or none that is clear.
     MaybeSent,
+    /// It becomes so many pull requests, itself the last of them. Until the others are over,
+    /// it waits.
+    Split(u8),
     Drop,
 }
 

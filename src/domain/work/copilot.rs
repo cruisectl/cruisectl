@@ -345,7 +345,7 @@ impl Work {
             return None;
         }
         let is_with_others = self.phase == Phase::WithTeam || self.hold == Some(Hold::TakenOver);
-        let may = !self.phase.is_over() && !is_with_others;
+        let may = !self.phase.is_over() && !is_with_others && !self.is_split();
         let part = self.copilot.part();
         let is_on = matches!(part, CopilotPart::Asks | CopilotPart::AsksAgain(_));
         Some(CopilotView {

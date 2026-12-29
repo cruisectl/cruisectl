@@ -470,7 +470,7 @@ fn a_question_is_saved_under_the_name_of_its_kind() {
             Need::Disputed(_) | Need::LinesLost { .. } => "Disputed",
             Need::NotesRefused(_) => "NotesRefused",
             Need::NotFinished { .. } | Need::NotCleanWithTeam(_) => "OpenWithTeam",
-            Need::ForeignCommit | Need::PrClosed(_) => "ChangedOutside",
+            Need::ForeignCommit | Need::PrClosed(_) | Need::PartDropped { .. } => "ChangedOutside",
             Need::NotReadable(_) | Need::ChecksUnread => "NotReadable",
         },
     };
@@ -490,6 +490,7 @@ fn a_question_is_saved_under_the_name_of_its_kind() {
         Why::OwnData,
         Why::OtherHead,
         Why::StepUnclear,
+        Why::Part { number: 1, of: 3 },
     ];
     let waits = waits.map(|why| Hold::Needs(Need::WaitedTooLong(why)));
     let price = Hold::Needs(Need::PriceUnknown {

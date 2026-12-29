@@ -174,6 +174,7 @@ pub fn new_work(number: usize) -> NewWork {
         repo: "shop/pay".into(),
         branch: format!("feat/pay-{number}"),
         up_to_key: format!("feat/pay-{number}"),
+        part: None,
         beside: Beside {
             me: Some(ME.into()),
             ..Beside::default()
