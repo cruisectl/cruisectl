@@ -1020,12 +1020,12 @@ fn tokens_from_a_cache_are_told_apart() {
         words(&open_work(one(|x| x.spent = spent), WorkPage::default()))
     };
     let known = used(Some(80_000));
-    let expected = "10,000 new tokens counted 80,000 more from a cache price unknown";
+    let expected = "10,000 new tokens counted, 80,000 more from a cache, price unknown";
     assert!(known.contains(expected), "{known}");
     for cached in [None, Some(0), Some(90_001)] {
         let whole = used(cached);
         assert!(
-            whole.contains("90,000 tokens counted price unknown"),
+            whole.contains("90,000 tokens counted, price unknown"),
             "{whole}"
         );
     }
