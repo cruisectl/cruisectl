@@ -137,6 +137,7 @@ impl App {
     /// Shows something else in the pane with the focus. What was there goes on.
     pub(super) fn show_in_pane(&mut self, what: Shows) {
         self.leave_stories();
+        self.way.end_way_forward();
         let focused = self.panes.focused();
         self.panes.forget_start(focused);
         self.arrange(self.panes.tabs.show(focused, what));

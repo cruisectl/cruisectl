@@ -2,7 +2,7 @@
 
 ## Keys
 
-The most important keys. Press `?` in cruisectl for all of them.
+The most important keys. Press `?` in cruisectl for all of them. It begins with how to move and with what is possible on the page you are on.
 
 | Key | What it does |
 |---|---|
@@ -12,6 +12,10 @@ The most important keys. Press `?` in cruisectl for all of them.
 | `l` or `Right` | Move right |
 | `gg` or `Home` | Go to the top |
 | `G` or `End` | Go to the bottom |
+| `Tab` or `gt` | Next tab or screen |
+| `Shift+Tab` or `gT` | Previous tab or screen |
+| `Ctrl+o` or `Alt+Left` | Back to where you were |
+| `Alt+Right` or `Ctrl+i` | Forward again |
 | `gn` | Go to what needs you |
 | `gw` | Go to My work |
 | `gb` | Go to the board |
@@ -22,6 +26,7 @@ The most important keys. Press `?` in cruisectl for all of them.
 | `go` | Go to the log |
 | `Enter` | Open what is chosen |
 | `Esc` | Go back |
+| `q` | Close what is on top |
 | `/` | Filter or search |
 | `H` | Card left |
 | `L` | Card right |
@@ -52,15 +57,21 @@ The most important keys. Press `?` in cruisectl for all of them.
 | `:` | Type a command |
 | `?` | Show all keys |
 
-`Space` opens a menu of everything you can do. Type a word, such as `comment` or `browser`, and `Enter` does what is chosen. Each entry names its key or command, and what isn't possible now says why. In a form, in a field and in a terminal, the space stays a space.
+`Space` opens a menu of everything you can do. Type a word, such as `comment` or `browser`, and `Enter` does what is chosen. It also finds words that other programs use, such as `inbox` or `diff`. Each entry names its key or command, and what isn't possible now says why. In a form, in a field and in a terminal, the space stays a space.
 
 After `g`, the last line shows where the next key leads, and you can click it. `Esc` leads back to the screen from before, and to the story that was open there. If a filter or a selection is on, `Esc` ends that first.
+
+`Tab` and `Shift+Tab` go along the names in the first lines and start again at the other end: the screens above a list, the tabs above an open story. `gt` and `gT` do the same, and a number names the place: `3gt` opens the third one. In a story, `h` and `l` go to the tab beside too, and the digit alone is enough. In the Changes, Review and Checks tabs of a story with several pull requests, `h` and `l` go from one pull request to the other instead, and in the Changes tab through the work folders of its agents too.
+
+`Ctrl+o` goes one step back, as `Esc` does, but leaves a filter, a selection or a search on. `Alt+Right` goes forward again, step by step, to the stories, screens and terminals that you came back from, and a story opens where you were reading. The help and pages such as a log don't open again. A number says how many steps. Once you open something else, there is nothing to go forward to.
+
+Many terminals send the same for `Ctrl+i` and `Tab`. There, `Alt+Right` goes forward. If you press `Ctrl+i` or `Tab` right after `Ctrl+o`, the last line tells you so, and nothing else happens until you press it again. In forms, `Ctrl+i` is always `Tab`.
 
 A question lies below what it is about, and each answer says what it does, such as **Merge** or **Not now**. `Up` and `Down` go to an answer and `Enter` gives it. The key at the right gives it at once: `y` does what the question asks about, and `n` doesn't. The cursor never starts on `y`, and `Esc` never means it. If the text is longer than the window, `Down` reads on first, and `y` counts only after the end.
 
 `gn` opens the first story, pull request or run under **Needs you** in My work and says why it is there. Press it again for the next one. `Esc` leads back to where you began. In a pane with a program, the program goes on without its pane, and `Esc` leads to the list of agents.
 
-A number before a key repeats a move: `7j` goes down 7 times, and `7G` goes to line 7.
+A number before a key repeats a move: `7j` goes down 7 times, and `7G` or `:7` goes to line 7.
 
 On the board, `/@lena` shows the cards of one person and `/@me` your own. More words after the name search in these cards.
 
@@ -98,6 +109,7 @@ The Overview tab begins with what needs you, the next step with its key, and wha
 | `:agents` | Coding agents and shells |
 | `:queue` | Stories that agents build by themselves |
 | `:noticed` | [What agents noticed](#agents-that-work-by-themselves) outside of their stories |
+| `:numbers` | [How well agents get on](#agents-that-work-by-themselves) with stories by themselves |
 | `:saved` | [Work that was put aside](#saved-work), so that it isn't lost |
 | `:why` | [What holds up](guide.md#why-a-story-is-stuck) the story or the pull request, like `W` |
 | `:repos` | What your repos lack before agents work in them |
@@ -124,11 +136,20 @@ The Overview tab begins with what needs you, the next step with its key, and wha
 | `:report text` | Let an AI [turn the open page into sentences](guide.md#a-report-as-text), show them, or stop that |
 | `:demo` | Slides about what was finished in the sprint. `:demo 2026-12-01 2026-12-14` takes other days |
 | `:demo save` | Save the slides in a file. `:demo save demo.pptx` makes a PowerPoint file, `:demo save demo.md` a text |
+| `:demo text` | Let an AI [write what is on the slides](guide.md#slides-for-a-demo), or stop that |
 | `:connect` | Close cruisectl and open [the setup](setup.md) of Jira, repos, GitHub and agents; the engine keeps running |
 | `:sync` | Get new data now |
 | `:mute` | Get no notifications and sounds until you type it again |
-| `:q` | Close cruisectl; the engine keeps running |
+| `:settings` | Open your settings file in your editor |
+| `:vs` | Split the pane side by side |
+| `:sp` | Split the pane above and below |
+| `:q` or `:quit` | Close what is on top: the help, a page such as a log, the pane or the story. If nothing is open, close cruisectl |
+| `:qa` | Close cruisectl, whatever is open; the engine keeps running |
 | `:shutdown` | Stop the engine |
+
+Other words that Vim users know work as well: `:w` saves the report or the slides on the screen, `:wq` and `:x` are `:q` where nothing has to be saved first, `:close` closes without ever ending cruisectl, `:noh` ends a filter, `:u` undoes, `:e` edits, `:term` opens a shell and `:tabnew` a tab of panes.
+
+While you type a line, `Home` or `Ctrl+a` goes to its start and `End` or `Ctrl+e` to its end. In a form that opens your editor with `Ctrl+e`, only `End` does. `Ctrl+w` deletes a word and `Ctrl+u` everything before the cursor.
 
 ## Your own keys
 
@@ -138,7 +159,7 @@ Add the keys to your settings file, `~/.config/cruisectl/default.toml`:
 [keys]
 half_down = ["ctrl+d", "z"]
 undo = ["U"]
-next_tab = ["g t"]
+go_to_log = ["g h"]
 ```
 
 A key that you set replaces the default keys of that action. For a sequence, put a space between the keys. [This list](../src/ui/actions.rs) has the names of all actions, such as `half_down`, with their default keys. The demo always uses the default keys.
@@ -149,7 +170,7 @@ What you run cruisectl in can keep keys for itself, so they never arrive. These 
 
 | Where | Takes | Use instead |
 |---|---|---|
-| Zellij | `Ctrl+q`, `Ctrl+s`, `Ctrl+n`, `Ctrl+t` | `F12` leaves a terminal, `F2` sends a form. `Ctrl+g` locks Zellij until you press it again, and then every key arrives. |
+| Zellij | `Ctrl+q`, `Ctrl+s`, `Ctrl+n`, `Ctrl+t`, `Ctrl+o`, `Alt+Left`, `Alt+Right` | `F12` leaves a terminal, `F2` sends a form, `Esc` goes back. The menu has **Forward again**. `Ctrl+g` locks Zellij until you press it again, and then every key arrives. |
 | A terminal that drops down, such as Guake or Yakuake | `F12` | In Zellij, set another key with `leave_terminal`, such as `f9` |
 | tmux | Nothing | |
 | A terminal in a browser | `Ctrl+w`, `Ctrl+t`, `Ctrl+n`, and in Firefox on Linux `Ctrl+q` | Set other keys for the panes, and `leave_terminal`. In a review, click `Ctrl+t` at the top |
@@ -220,6 +241,7 @@ setup = "npm ci" # what has to be installed before the tests can run
 setup_minutes = 15 # how long that may take, up to 120
 copy_files = [".env.test"] # files that Git ignores and the tests need; see "Prepare a repo"
 test = "npm test" # what has to pass before anything is committed
+memory_gb = 8 # how much memory an agent, the setup or the tests may take; without it, half of your computer's
 copilot_review = "lite" # or "balanced"; Copilot reviews too, and each review can cost money, so it is off unless you set it
 pr_title = "{type}: {title} ({key})" # without it, titles look like the ones that the repo has
 pr_template = "docs/pr.md" # only if the repo has several templates or keeps it in an unusual place
@@ -233,7 +255,7 @@ For `{type}` in `branch`, bugs get `fix`, and most others `feat`. If the repo on
 
 `most_lines` counts the added and the removed lines. Files whose names say that a program has written them don't count: lock files such as `Cargo.lock`, everything that ends with `.min.js`, `.min.css` or `.snap`, and what is in a folder `__snapshots__`. Without `most_lines`, or if your settings can't be read, more than 400 lines are too many. If you have the repo in several folders, the smallest number that you set counts, and `0` only if no folder has another one.
 
-If you have a repo in several folders, `branch`, `setup`, `setup_minutes`, `copy_files`, `test`, `tools`, `package_servers`, `local_port`, `pr_title` and `pr_template` count from the folder with the project of the story in `jira_projects`, or else from the first one. If the folder with that project is missing, for example because its disk isn't connected, nothing goes on with the settings of another one: cruisectl says which folder is missing. For that, give each of these folders `github`: without it, one that is missing doesn't count. Agents, a review by Copilot and `public_story` count only if all of these folders allow them, and one `ask_before_push` or `story_key = false` is enough. Checks are planned unless all of them have `plan_checks = false`. An `agent` counts for all of them. If they name different ones, none is preferred, and cruisectl says so before you start an agent. The branches and work folders of all its stories belong to the first one.
+If you have a repo in several folders, `branch`, `setup`, `setup_minutes`, `copy_files`, `test`, `memory_gb`, `tools`, `package_servers`, `local_port`, `pr_title` and `pr_template` count from the folder with the project of the story in `jira_projects`, or else from the first one. If the folder with that project is missing, for example because its disk isn't connected, nothing goes on with the settings of another one: cruisectl says which folder is missing. For that, give each of these folders `github`: without it, one that is missing doesn't count. Agents, a review by Copilot and `public_story` count only if all of these folders allow them, and one `ask_before_push` or `story_key = false` is enough. Checks are planned unless all of them have `plan_checks = false`. An `agent` counts for all of them. If they name different ones, none is preferred, and cruisectl says so before you start an agent. The branches and work folders of all its stories belong to the first one.
 
 Before anything is planned, cruisectl checks whether the story is ready: clear enough, with criteria that can be tested, and small enough for one pull request. What it can tell by itself, such as missing criteria, costs nothing. Otherwise an agent reads the story with its comments, sees the names of its files and its linked stories, and looks at the code. It can't change anything, and it doesn't get what you told the agent. If the story isn't ready, or if nobody can tell, cruisectl asks you and shows the reason and the open questions. Answer the agent, change the story and check again, or go on anyway. Whoever plans the story then hears the questions together with your answer. The result is kept until something about the story changes, also a comment, a file or a linked story. Until then, handing the story over to the same repo again costs nothing. If an agent couldn't finish the check, you can also check again, which costs something each time. If the text of a story that was ready changes before it's planned, it's checked again. If you went on although the story wasn't ready, only a change of the story itself brings the question back. The check counts for the time and money of the story and gets a quarter of both at most. If that isn't enough, cruisectl asks you.
 
@@ -257,6 +279,10 @@ They can read these folders and run what is in there, but change nothing. If one
 
 If the tests fail, the agent gets their output and tries to repair the code. If the reason isn't in the code, such as a program that is missing or a server that isn't allowed, the agent is told to change nothing and to say what is missing, and cruisectl asks you. It also asks after the third failed run in a row. Once you have installed or allowed what is missing, go on: the tests run again before another agent gets to work. Nothing is committed before the tests pass, and then with a message of cruisectl. All changes in the work folder are committed, also your own, except for files that Git ignores. If the agent commits by itself, only its files count, not its commits. If it leaves something in a Git stash, cruisectl asks you once. Go on without it, or get it first: in the work folder of the story, run `git fetch <folder> refs/stash` and then `git stash apply FETCH_HEAD`, where `<folder>` is the newest one for this story in `git/old` of your data folder. Run no other Git command there: the agent could write the settings of that folder, and Git starts programs that they name. Without a `test` command, nobody tests the files, and the story goes on without it.
 
+Where systemd runs for your user, an agent that works by itself, a setup and a run of the tests may each take half of the memory of your computer, and none of them can use swap. All of them together never take more than three quarters, so that you can still work, whatever you write as `memory_gb` for a repo. On a few computers systemd can only limit each of them, but not all together. There, `memory_gb` can only lower the half, and two at once can take all of the memory. If the limit is reached, Linux ends one of their programs. That often looks like code that doesn't compile. So cruisectl looks for it: if it happened during failed tests or a setup, no agent tries to repair anything, and cruisectl asks you and names the limit. Go on to run it again. If it happened while an agent worked, the agent goes on, and the Agent tab says so. If Linux ended the agent itself, its step has failed, and the question about it names the memory. Without systemd nothing limits the memory, and the Agent tab says that too.
+
+Large Rust repos often need more than half, because Cargo compiles and links as many programs at once as your processor has cores. If you can't give more, let it do fewer at a time, for example with `test = "CARGO_BUILD_JOBS=2 cargo test"`. The agent builds too: for that, put `jobs = 2` under `[build]` in `.cargo/config.toml` of the repo.
+
 Then cruisectl pushes the branch and opens a pull request, always as a draft and without asking anybody for a review:
 
 - It never pushes to the main branch, never with force and never over a commit of somebody else. It also stops if you are logged in to GitHub as somebody else than when the story began. Git has a login of its own, which cruisectl can't compare. Without the right `workflow`, Git can't push changes of workflows, and cruisectl shows the command that adds it.
@@ -270,9 +296,18 @@ If everybody can see the repo, or GitHub doesn't say, the story stays private: i
 
 If others shouldn't see the keys of your stories, for example because your Jira is private, set `story_key = false`. cruisectl then leaves the key out of the branch, the commits, and the title and text of the pull request, also in a private repo. `branch` and `pr_title` can't have `{key}` in them then, and without `branch`, a branch is called `{type}/{title}`. A short code always comes after the title, as in `feat/pay-by-card-3f2a`, because two stories can have the same one. If the title of the story has to stay private too, or if a branch can't have its letters, only a longer code is there, as in `feat/change-1a2b3c4d`. The keys of other stories in the same project go too. An agent that works by itself is told to write no key into the code, but cruisectl doesn't look for one there, so look at the change. Branches and commits that are there already keep their names, so set this before you hand over the story. cruisectl still knows which story the pull request belongs to, as long as the story is in `:queue`. After that, and in the cruisectl of a colleague, nothing connects the two, so choose the story with `:link`. An agent in a terminal isn't told, and writes its commits by itself, so look at those before you push them. `:pr` then proposes a title and a text without the key.
 
+Commits carry the name and email address that the settings of Git say for your own folder of the repo, also if you set them only there or with `includeIf`. Variables such as `GIT_AUTHOR_EMAIL` don't count, for agents neither. The form before the start shows the names, and everybody who can see the repo can read them. If cruisectl can't read the settings of that folder, it commits nothing.
+
+- To use another address for one story, run `git config user.email` in its work folder. If cruisectl makes that folder anew within two weeks, the new one keeps the address. If it can't read what it has put aside, it makes no new folder and says so.
+- If you commit in a work folder yourself, Git looks only at the settings of that folder and at your general ones. So set the address there too if the repo has one of its own.
+- If a repo has several folders in your settings, the first one counts for every story.
+- cruisectl looks the names up again for each of its commits. So a change of your settings counts at once, and with `includeIf "onbranch:…"` it matters which branch you have checked out in your own folder at that moment.
+- An agent that commits itself keeps the names from its start. If you correct them, start it again. Without a name or an address, its Git refuses to commit.
+- With `commit.gpgSign`, cruisectl signs with the key and the program from your general settings. If the repo or the work folder names another key, format or program, the commits have no signature.
+
 Agents in a terminal get branches with the same names. If the last one worked on a branch with another name, which can have the title in it, the next one goes on there in a terminal, but no agent does by itself: it would push that name.
 
-`:queue` lists the stories that agents build by themselves: which one needs you, which ones are at work, and which ones wait to begin, in their order. `J` and `K` change that order. `Enter` opens a story on its Agent tab. While a step runs, you see how long it has run and how long it may take, what the agent does, and when it last gave a sign. OpenCode only tells of a tool once that has ended, so until then you read "thinks or uses a tool". Not every program says during a step how much it has used. Then you see that when the step ends. You also see what the agent asks, the last run of the tests with what they couldn't reach, the steps with their time and price and what you should know about them, such as a description that somebody else has changed, what you told the agent, the plan and where its work folder is. A bar stands before each line that an agent or another program wrote. If an agent had to settle something in a step, the step says what it was about, and how many of the comments and findings the agent says it has fixed or rejected. When its rounds are used up or don't help any more, the last five of these tries stand right below the question. A story that has ended says what it has left behind, such as changes that nobody has committed.
+`:queue` lists the stories that agents build by themselves: which one needs you, which ones are at work, and which ones wait to begin, in their order. `J` and `K` change that order. `Enter` opens a story on its Agent tab. If the agent asks you something, your answers stand below the question with their keys, the likeliest first. `Enter` or a double click gives the one under the cursor. If more than one agent has worked on the story, only the last line of the window has them. While a step runs, you see how long it has run and how long it may take, what the agent does, and when it last gave a sign. OpenCode only tells of a tool once that has ended, so until then you read "thinks or uses a tool". Not every program says during a step how much it has used. Then you see that when the step ends. You also see what the agent asks, the last run of the tests with what they couldn't reach, the steps with their time and price and what you should know about them, such as a description that somebody else has changed, what you told the agent, the plan and where its work folder is. A bar stands before each line that an agent or another program wrote. If an agent had to settle something in a step, the step says what it was about, and how many of the comments and findings the agent says it has fixed or rejected. When its rounds are used up or don't help any more, the last five of these tries stand right below the question. A story that has ended says what it has left behind, such as changes that nobody has committed.
 
 The Overview tab of such a story shows in one row how far it is, from the plan to the merge. A `✗` there means that something failed and the story went on all the same, and a `~` that cruisectl doesn't know whether that step is done, for example because no command for the tests is set. Below it, each acceptance criterion has one row with what shows it. The tab ends with the whole proof for each one: a test, a line of the change or a check. Those without one come first, with the reason, and then those that the second agent still disputes. The second agent only names the proofs. cruisectl compares them with the reviewed commit, with its own run of the tests on exactly these files and with what CI says:
 
@@ -303,7 +338,7 @@ A proof only says that this test passed. Whether it tests the right thing, you h
 
 After you have taken over, the agent does nothing more, and you can change, commit and test what you like in its work folder. Add commits if you like, but don't amend, rebase or remove those that are there: cruisectl doesn't take a rewritten branch back. The Agent tab shows where that is, and says so if the last step is still ending, or if cruisectl was merging the main branch and has left marks of a conflict. Before you hand the work back, save and close what you have open there. cruisectl then tests all that is in the folder, commits what isn't committed yet, and goes on from there: it looks for weakened checks, also in what you have changed, pushes and has the change reviewed. The agent doesn't go on with its plan, so finish what is missing first, or tell the agent with `C` once it has nothing left to do. If you took over before an agent had begun there, the setup runs first, and then an agent plans and builds the story with what is in the folder. Files that look like a key or a login are left out of the commit, and the tests don't see them either. A new file over 5 MB is never committed by itself. In the middle of a rebase, a merge or something else that Git has begun, or while a terminal is still open in the folder, cruisectl doesn't take the work back. Finish that first.
 
-Before a push, cruisectl looks whether the agent has weakened a check: a test that is gone or skipped, a lint rule that is off, or a change to a file that decides what is checked, such as a workflow. A file also counts if a workflow, a script of the checks or your command for the tests names it, its folder, or a file with the same name. It can be a part of the check, or just what is checked, so the page says where that name is. If cruisectl finds one of these changes, nothing is pushed, and it asks you. It can't find everything. On the Agent tab, `a` opens a page that shows each of these changes, with the texts before and after. `→` and `←` go from one to the next, and `PgDn` and `PgUp` move a long one. Hidden characters are shown with a name, such as `<U+200B>`. If a change is too large to show all of it, the page says so, because your yes counts for the rest too. `a` accepts it, and then the next one comes. You have to read it to its end and write why, in at most 300 characters, and others can read that in the pull request. `x` has all of them undone. An accepted change isn't asked about again, but another one at the same place is.
+Before a push, cruisectl looks whether the agent has weakened a check: a test that is gone or skipped, a lint rule that is off, or a change to a file that decides what is checked, such as a workflow, or a `build.rs`, which Cargo runs before the tests. A file also counts if a workflow, a script of the checks or your command for the tests names it, its folder, or a file with the same name. It can be a part of the check, or just what is checked, so the page says where that name is. If cruisectl finds one of these changes, nothing is pushed, and it asks you. It can't find everything. On the Agent tab, `a` opens a page that shows each of these changes, with the texts before and after. `→` and `←` go from one to the next, and `PgDn` and `PgUp` move a long one. Hidden characters are shown with a name, such as `<U+200B>`. If a change is too large to show all of it, the page says so, because your yes counts for the rest too. `a` accepts it, and then the next one comes. You have to read it to its end and write why, in at most 300 characters, and others can read that in the pull request. `x` has all of them undone. An accepted change isn't asked about again, but another one at the same place is.
 
 Other pull requests that change a file below `.github` are `not proven`, because that change can weaken the checks and nobody has judged it. For the commit that the agent has pushed, this look and your answers count instead. It is `not proven` again while the agent has a newer commit that isn't pushed yet, if somebody else pushes, or if the pull request goes to another branch than the main one. The look says nothing about changes that it takes for harmless: ordinary comments, the same content written in another way, a newer version of an action, a higher limit for coverage, new or newer packages in a manifest such as `package.json`, and templates for issues and pull requests.
 
@@ -345,9 +380,18 @@ Your notes on lines of the pull request go along with that text, or without one.
 
 The agent has to answer each note, and the Agent tab shows what became of the newest 30: in which commit it changed something and what it says about that, or why it did nothing. That it changed something is only what it says. Its answers are only for you, and none of them gets to GitHub. If it did nothing about a note, or gave no clear answer about it, cruisectl asks you once the rest is pushed: on the Agent tab, `a` opens a page with these notes, one after the other. `x` has a note done all the same, and `a` leaves it, without a reason. Both ask for a `y` first, because the agent never comes back to a note that you leave. The work goes on once you have decided all of them, and until then it doesn't wait for the checks on GitHub.
 
-Once a pull request is merged, or you drop a story, cruisectl forgets the agent's work on it after 30 days. The story in Jira, the branch, the pull request and the work folder stay as they are. The steps that the agent took, with its plan and its words, stay in cruisectl's database. So does a short record of how it went, without any text of the story or the agent: when it began and ended, the agent and its model, the time and the price as far as they are known, how many rounds of fixes it took and why it stopped. Nothing shows these records yet. If there was a pull request, what cruisectl's own reviewer found in its code stays for [about a year](data-and-access.md#what-is-stored-and-where). Agents can also say what they noticed outside of their stories, such as a bug in other code. They change nothing for it. cruisectl keeps up to five such notes of each step and doesn't delete them after the 30 days. The action log keeps which agent it was, the story, the repo, the branch, the pull request and the day on which the work ended. The work stays on the list if something was only on your computer when it ended, such as files that nobody had committed, if you asked for something that no agent has done, or if cruisectl can't read all that it has saved about it. Once you don't need it any more, `x` takes it off the list. What you change in the folder by hand after the end doesn't count.
+Once a pull request is merged, or you drop a story, cruisectl forgets the agent's work on it after 30 days. The story in Jira, the branch, the pull request and the work folder stay as they are. The steps that the agent took, with its plan and its words, stay in cruisectl's database. So does a short record of how it went, without any text of the story or the agent: when it began and ended, the agent and its model, the time and the price as far as they are known, how many rounds of fixes it took, why it stopped, and how much people still corrected in its pull request. `:numbers` counts these records. If there was a pull request, what cruisectl's own reviewer found in its code stays for [about a year](data-and-access.md#what-is-stored-and-where). Agents can also say what they noticed outside of their stories, such as a bug in other code. They change nothing for it. cruisectl keeps up to five such notes of each step and doesn't delete them after the 30 days. The action log keeps which agent it was, the story, the repo, the branch, the pull request and the day on which the work ended. The work stays on the list if something was only on your computer when it ended, such as files that nobody had committed, if you asked for something that no agent has done, or if cruisectl can't read all that it has saved about it. Once you don't need it any more, `x` takes it off the list. What you change in the folder by hand after the end doesn't count.
 
 `:noticed` lists what agents noticed outside of their stories, the newest 300 notes. Notes about the same file, or that say nearly the same, are one row, and `Enter` shows all of them. Below the list you see why it matters, the file, and the story that the agent worked on. On a single note, `Enter` opens this story. `w` or `:new` makes a new story of the note, or of all notes of the row, but at most ten. The form has their words above your template, and nothing goes to Jira before you create the story. If you have a draft about one of the notes already, that one opens. Once Jira has the story, cruisectl links it to the stories that the agents worked on, and the notes leave the list. `x` deletes the note, or all notes of the row, after a question. The list also says if notes are missing, because an agent had more than five or cruisectl couldn't read them.
+
+`:numbers` shows how well that works: how many stories were merged, how many of them needed you, the rounds of fixes, the time and the cost of a story, why works stopped, and the agents, models and repos side by side. It begins with all the time. `h` goes to this month and then to earlier ones, `l` to later ones, and `d` turns between this month and all the time. `Enter` on a repo or an agent shows only its numbers, and `Esc` goes back.
+
+- Everything is counted on your computer from what cruisectl has noted itself, and nothing of it is sent anywhere.
+- The time, the cost and the rounds are those of the story in the middle, so a single bad one doesn't change much. If two are in the middle, you see both.
+- What nobody noted is `unknown`, never zero. If only some of it is known, the row says of how many stories, and what lacks a part is `at least` that much.
+- With fewer than five finished stories, an agent or a repo is `too few to compare`.
+- A story counts in the month in which it was merged. If you dropped it before and handed it over again, the numbers of each story are about all tries together. `Cost of all` is what the tries cost that ended in this month, so a single story can have cost more.
+- `Corrected by the team` counts stories whose pull request needed people again after cruisectl had called it clean for the first time: a commit, also one of yours, a comment on a line, a review that asks for changes, or something that you gave the agent to change: with `C`, with `s` on a comment, or by saying that a point has to be fixed after all. Merges, empty commits, bots and AIs don't count. Neither do general comments that you don't give to the agent, because they can also be praise, nor what somebody writes after the merge. If cruisectl found nothing but couldn't read all of it, that is `unknown`. So it is if somebody has dismissed a review, because GitHub doesn't say what it had asked for, and if nobody can tell whether you or the agent has changed something.
 
 Claude Code, OpenCode, Codex and Gemini CLI can work by themselves. If you name a model, as in `"claude: opus"`, all folders of the repo have to allow the same one. For OpenCode:
 
@@ -390,7 +434,7 @@ With `agents = ["opencode: ollama/<model>"]`, the agent works with a model of Ol
 
 Changes count within a minute. If the settings have a mistake or the file is gone, the last good ones stay, and after a start no work goes on before you have fixed it.
 
-When the engine stops, the steps that run are ended, and the work goes on after the next start. Stories that wait to begin still do so then. cruisectl names all of them both times.
+When the engine stops, the steps that run are ended, and the work goes on after the next start. Stories that wait to begin still do so then. cruisectl names all of them both times. Before a stop it also says which stories only wait, for example for checks on GitHub. A stop cuts nothing of theirs short.
 
 ## Choose a model for your computer
 
@@ -436,7 +480,7 @@ If the repo also allows another agent and names no `reviewer`, OpenCode with thi
 
 `setup` is a command that installs what the tests need, such as packages. It runs in the same sandbox as the tests and with the same programs and servers, so allow the servers that it needs as the next section says. It runs:
 
-- In the copy for each run of the tests. If it fails or takes longer than `setup_minutes`, the tests don't run, and that counts like a failed test.
+- In the copy for each run of the tests. If it fails or takes longer than `setup_minutes`, the tests don't run, and that counts like a failed test, unless the memory ran out.
 - In the work folder, before an agent that you start with `s` in a terminal. The form names the command and the files first, and nothing else runs or is copied, also if you change the settings meanwhile. If the setup fails, no agent starts and you see what it wrote. There it runs only once, until you change the command or one of the files.
 - In the same way before an agent goes on with `r`, if the setup has to run again. If the command or a file is new for that folder, or a file that looked harmless may hold a secret by now, the agent doesn't go on, and you start one with `s` to see them first.
 - In the work folder of a story that you hand over, before an agent works there, also if you take the story over before that and hand it back. The form names the command and the files too, and if one of them has changed since you opened it, nothing begins. After that, the story can wait for others, and your settings and files at the time of the setup count. If a file may hold a secret by then and the form didn't say so, nothing is copied and cruisectl asks you. `a` goes on with it. If the setup fails, cruisectl asks you too. The Agent tab shows what it wrote, and `a` runs it again.
@@ -500,7 +544,7 @@ The port is one that no other story of this profile has, but cruisectl doesn't l
 A repo is "Ready" only if the tests have passed on the newest commit of the main branch, with your settings of now. After a new commit or a changed setting, the last result is marked as "Old", and you can run the tests again. Without an answer from GitHub, it is "Maybe old".
 
 - `r` runs the setup and the tests once, in the sandbox and in a new copy of the main branch. That works as it does for a story, also with your `copy_files`. No agent takes part. It goes on after you close cruisectl, only one repo is tested at a time, and `x` stops it.
-- `w` or `:new` on a missing guide opens the form for a new story that asks for one, already filled in. Nothing is created before you save it. Then give the story to an agent as usual with `s`: [the form begins with the repo in its title](guide.md#an-agent-for-a-story). You read the guide in its pull request before you merge it.
+- `w` or `:new` on a missing guide opens the form for a new story that asks for one, already filled in. Nothing is created before you save it. If your stories are issues on GitHub, it goes into that repo, as long as `[issues]` names it. Then give the story to an agent as usual with `s`: [the form begins with the repo in its title](guide.md#an-agent-for-a-story). You read the guide in its pull request before you merge it.
 - `y` copies the line for your settings that a point suggests, or the end of what the last run wrote.
 - `o` opens the repo on GitHub, or the page with its rules if the cursor is on one of these points. Changing them takes admin rights.
 - `R` asks GitHub again. Otherwise an answer counts for five minutes.
@@ -510,6 +554,8 @@ Without a working sandbox, no agent starts. No other gap keeps one from starting
 ## What agents and tests can reach
 
 An agent, and the tests that it runs, get a network of their own. Your other programs, your local network and the rest of the internet are not in it. An agent reaches only the service of its AI, or its model on this computer, and tests reach only the servers that they start themselves. If those listen at a Unix socket, that needs Linux 7.1 or newer, see [Unix sockets](#unix-sockets). If something else was needed, cruisectl names it. With Codex, that is always `raw.githubusercontent.com`: it looks for news there at each start, and works without them.
+
+They also have temporary folders of their own. `TMPDIR` is `/tmp/own`. On your disk, that is a folder of its own in `~/.local/share/cruisectl/<profile>/agent-temp/`, and it is deleted once the agent or the tests have ended. So if an agent says that it has put a file for you into `/tmp/own`, ask it to put that into the work folder. The rest of `/tmp`, and `/var/tmp`, are empty at first and in memory, with at most 2 GiB each.
 
 You can allow more for each repo:
 
@@ -594,7 +640,7 @@ Stop the engine before you update cruisectl, with `cruisectl stop`. The new vers
 
 If you forget it, the engine of the version before goes on. The new version offers to restart it as soon as nothing runs in it: no session, no shell, no agent, no AI and no change on its way. If it can't see that, it says how to stop the engine yourself. If the two versions can't talk to each other, it can't see what agents do there, so it asks at once: `Enter` keeps the engine and quits, `y` restarts it. Agents that work by themselves go on after the restart, sessions and shells end.
 
-If a new version changes the database, it first makes a copy of it in the same folder, such as `cruisectl.db.before-v17`. The number is the version of the new database. If the disk is full or the change fails, your data stays as it was, and the version from before still opens it.
+If a new version changes the database, it first makes a copy of it in the same folder, such as `cruisectl.db.before-v18`. The number is the version of the new database. If the disk is full or the change fails, your data stays as it was, and the version from before still opens it.
 
 An older cruisectl doesn't open a newer database. It says so and, if there is a copy that it can open, shows the command that puts the copy in place. By hand, it goes like this:
 
@@ -607,7 +653,7 @@ An older cruisectl doesn't open a newer database. It says so and, if there is a 
    mv -i cruisectl.db-wal cruisectl.db.newer-wal
    mv -i cruisectl.db-shm cruisectl.db.newer-shm
    mv -i cruisectl.db cruisectl.db.newer
-   mv -i cruisectl.db.before-v17 cruisectl.db
+   mv -i cruisectl.db.before-v18 cruisectl.db
    ```
 
    The files with `-wal` and `-shm` belong to the newer database and must not stay beside the copy. If they aren't there, leave out their lines. With `--profile`, the folder has the name of your profile instead of `default`.

@@ -9,22 +9,23 @@ use super::shown::was_before;
 use super::split_mouse::Pull;
 use super::{App, Effect};
 use crate::domain::{ItemRef, StoryKey};
-use crate::ui::hits::{Pane, Spot, Target};
-use crate::ui::screens::dragging::{Drags, Held, Landing};
+use crate::ui::hits::{Spot, Target};
+use crate::ui::screens::dragging::{Drags, Drift, Held, Landing};
 use crate::ui::text::clean;
 
 /// How long the pointer rests at the edge of a list before it scrolls, and then
-/// after each row.
+/// after each row and after each column. A column changes most of the screen.
 const FIRST_ROW: SignedDuration = SignedDuration::from_millis(300);
 const NEXT_ROW: SignedDuration = SignedDuration::from_millis(100);
+const NEXT_COLUMN: SignedDuration = SignedDuration::from_millis(500);
 
 /// A story under the pointer since the button went down on it.
 #[derive(Debug)]
 pub(super) struct Carry {
     key: StoryKey,
     pull: Pull,
-    /// When the list scrolls next.
-    next_row: Option<Timestamp>,
+    /// When the screen scrolls next.
+    next_step: Option<Timestamp>,
     /// Whether the rows may have moved under the pointer.
     has_scrolled: bool,
 }
@@ -53,7 +54,7 @@ impl App {
             self.carry = Some(Carry {
                 key,
                 pull: Pull::new(place),
-                next_row: None,
+                next_step: None,
                 has_scrolled: false,
             });
         }
@@ -99,9 +100,7 @@ impl App {
                 return None;
             }
             MouseEventKind::Down(_) | MouseEventKind::Moved => {
-                let was_dragging = self.is_dragging_story();
-                self.put_story_back();
-                return was_dragging.then(Vec::new);
+                return self.give_story_up().then(Vec::new);
             }
             _ => {}
         }
@@ -122,9 +121,11 @@ impl App {
     }
 
     fn drop_story(&mut self, place: Position, now: Timestamp) -> Vec<Effect> {
-        if let Some(carry) = &mut self.carry {
-            carry.pull = carry.pull.to(place);
-        }
+        let Some(carry) = &mut self.carry else {
+            return Vec::new();
+        };
+        carry.pull = carry.pull.to(place);
+        let key = carry.key.clone();
         let landing = self.story_landing();
         // What the user saw when they let go counts.
         let is_early = was_before(now, self.drawn_at.get());
@@ -145,7 +146,8 @@ impl App {
                 return self.dispatch(vec![Effect::act(action)]);
             }
             Some(Landing::Refused(why)) => self.messages.inform(&why),
-            Some(Landing::Nothing(_)) | None => {}
+            Some(Landing::Nothing(_)) => self.say_stays(&key),
+            None => {}
         }
         Vec::new()
     }
@@ -163,7 +165,7 @@ impl App {
     }
 
     pub(super) fn is_dragging_story(&self) -> bool {
-        self.carry.as_ref().and_then(Carry::held).is_some() && self.drags().is_some()
+        self.story_in_hand().is_some()
     }
 
     /// The end of a drag, whatever it led to. The cursor may have been left behind
@@ -181,6 +183,27 @@ impl App {
             let spot = Spot::Item(ItemRef::Story(carry.key));
             page.screen.select(&spot, snapshot);
         }
+    }
+
+    /// The user has changed their mind. Returns whether they held a story.
+    pub(super) fn give_story_up(&mut self) -> bool {
+        let held = self.story_in_hand();
+        self.put_story_back();
+        if let Some(key) = &held {
+            self.say_stays(key);
+        }
+        held.is_some()
+    }
+
+    /// The story that is dragged now.
+    pub(super) fn story_in_hand(&self) -> Option<StoryKey> {
+        let held = self.carry.as_ref()?.held()?;
+        self.drags().map(|_| held.key)
+    }
+
+    pub(super) fn say_stays(&mut self, key: &StoryKey) {
+        let text = format!("{} stays where it was.", clean(&key.0));
+        self.messages.inform(&text);
     }
 
     /// Cancels the drag if something covers the screen or the story is gone. Call
@@ -204,41 +227,53 @@ impl App {
         }
     }
 
-    /// Whether the list goes on scrolling although the pointer rests.
+    /// Whether the screen goes on scrolling although the pointer rests.
     pub fn is_scrolling(&self) -> bool {
-        self.rows_to_scroll() != 0
+        self.drift().is_some()
     }
 
-    fn rows_to_scroll(&self) -> isize {
-        let held = self.carry.as_ref().and_then(Carry::held);
-        let both = self.drags().zip(held);
-        both.map_or(0, |(drags, held)| drags.pull(&held))
+    fn drift(&self) -> Option<Drift> {
+        let held = self.carry.as_ref()?.held()?;
+        self.drags()?.pull(&held, self.snapshot.as_ref()?)
     }
 
-    /// Scrolls by a row whenever it is time for one.
+    /// Scrolls by a row or a column whenever it is time for one.
     pub(super) fn scroll_at_edge(&mut self, now: Timestamp) {
         self.follow_story_held();
-        let rows = self.rows_to_scroll();
+        let drift = self.drift();
         let Some(carry) = &mut self.carry else {
             return;
         };
-        if rows == 0 {
-            carry.next_row = None;
+        let Some(drift) = drift else {
+            carry.next_step = None;
             return;
-        }
+        };
         // The clock may have gone back.
-        let next = carry.next_row.filter(|next| *next <= now + FIRST_ROW);
+        let next = carry.next_step.filter(|next| *next <= now + NEXT_COLUMN);
         let Some(next) = next else {
-            carry.next_row = Some(now + FIRST_ROW);
+            carry.next_step = Some(now + FIRST_ROW);
             return;
         };
         if next > now {
             return;
         }
-        carry.next_row = Some(now + NEXT_ROW);
+        let pause = match drift {
+            Drift::Rows(..) => NEXT_ROW,
+            Drift::Columns(_) => NEXT_COLUMN,
+        };
+        carry.next_step = Some(now + pause);
         carry.has_scrolled = true;
-        if let (Some(page), Some(snapshot)) = (self.pages.get_mut(self.open), &self.snapshot) {
-            page.screen.wheel(&Pane::List, rows, snapshot);
+        let Some((page, snapshot)) = self.pages.get_mut(self.open).zip(self.snapshot.as_ref())
+        else {
+            return;
+        };
+        match drift {
+            Drift::Rows(pane, rows) => page.screen.wheel(&pane, rows, snapshot),
+            Drift::Columns(step) => {
+                if let Some(drags) = page.screen.drags() {
+                    drags.turn_columns(step);
+                }
+            }
         }
     }
 }

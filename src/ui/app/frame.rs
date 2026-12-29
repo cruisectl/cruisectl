@@ -28,7 +28,7 @@ use crate::ui::{Cmd, ScreenId};
 const MIN_WIDTH: u16 = 80;
 const MIN_HEIGHT: u16 = 24;
 /// The command that closes the UI.
-const QUIT: &str = ":q";
+const QUIT: &str = ":qa";
 /// Between a message and what it offers.
 const GAP: &str = "   ";
 const TOO_SMALL: &str = "Please make the window at least 80x24.";
@@ -184,6 +184,7 @@ impl App {
             now,
             time_zone: &self.time_zone,
             theme: self.theme,
+            is_on_its_way: false,
             hits: &self.hits,
         });
         let page = self.detail.as_ref().zip(view.as_ref());
@@ -509,22 +510,8 @@ impl App {
                 Span::styled(after, style),
             ]
         };
-        let works = self.snapshot.as_ref().and_then(|s| s.works.as_ref());
-        let has_works = works.is_some_and(|works| !works.is_empty());
-        // Most of the time, nobody has to know that these exist.
-        let is_shown = |(index, page): &(usize, &Page)| match page.id {
-            _ if *index == self.open => true,
-            ScreenId::Queue => has_works,
-            ScreenId::Report
-            | ScreenId::Slides
-            | ScreenId::Noticed
-            | ScreenId::PutAside
-            | ScreenId::Repos => false,
-            _ => true,
-        };
-        let pages = || self.pages.iter().enumerate().filter(is_shown);
-        let names: Vec<Vec<Span>> = pages().map(tab).collect();
-        let shows = pages().map(|(_, page)| Cmd::Show(page.id));
+        let names: Vec<Vec<Span>> = self.screens_at_top().map(tab).collect();
+        let shows = self.screens_at_top().map(|(_, page)| Cmd::Show(page.id));
         let widths = names.iter().map(|name| taken(name));
         let parts = widths.zip(shows.map(|cmd| Some(Target::Cmd(cmd))));
         self.hits.add_row(area, parts);

@@ -94,6 +94,7 @@ impl OpenForm {
         let [area, last] = Layout::vertical(rows).areas(body);
         let view = View {
             looks: &self.looks,
+            is_on_its_way: self.waits_for.is_some(),
             ..*view
         };
         let (text, style, key) = if self.waits_for.is_some() {

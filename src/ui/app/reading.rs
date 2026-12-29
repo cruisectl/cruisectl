@@ -236,6 +236,7 @@ impl App {
             // Both are on this computer.
             _ if self.on_top.is_some() => "Reading this page again.",
             Some(_) => "Reading the notes again.",
+            None if self.is_on(ScreenId::Numbers) => "Reading the numbers again.",
             None if self.is_on(ScreenId::PutAside) => "Reading the saved work again.",
             None => "Reading GitHub again.",
         };

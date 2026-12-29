@@ -10,10 +10,10 @@ expression: ui.text()
  The tests failed 3 times in a row. Go on to run them again, and for more tries
  if they still fail, tell the agent what to try, or take over.
 
- Last tests  27m ago
- Command       just test
- Result        ✗ failed with exit code 101
- ! It wanted to reach db.example.com
+   a  Go on
+   C  Answer it
+   t  Take over by hand
+   x  Drop it
 ━ Please confirm ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ? The tests failed 3 times in a row. Go on to run them again, and for more
    tries if they still fail, tell the agent what to try, or take over.

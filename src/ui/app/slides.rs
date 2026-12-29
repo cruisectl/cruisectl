@@ -1,5 +1,7 @@
 //! The commands for the slides of a demo.
 
+mod text;
+
 use std::path::{Path, PathBuf};
 
 use super::reports::end_of;
@@ -41,12 +43,14 @@ impl App {
         self.pages.get(self.open)?.screen.slides()
     }
 
-    pub(super) fn run_slides(&mut self, cmd: SlidesCmd) {
+    pub(super) fn run_slides(&mut self, cmd: SlidesCmd) -> Vec<Effect> {
         self.uncover();
         match cmd {
             SlidesCmd::Open => self.open_usual_slides(),
             SlidesCmd::Save => self.offer_slides(),
+            SlidesCmd::Text => return self.write_slide_texts(),
         }
+        Vec::new()
     }
 
     pub(super) fn run_typed_slides(&mut self, command: Result<DaysCommand, String>) -> Vec<Effect> {

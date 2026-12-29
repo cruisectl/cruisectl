@@ -15,6 +15,7 @@ use super::failing::{FAILED, RUNNING, log_with, numbered, why};
 use super::lists::{assert_shows, cursor_row};
 use super::split_support::Split;
 use super::support::*;
+use super::way_forward::alt;
 use super::{half_merge, news, proofs, put_aside_page};
 
 const SPACE: KeyCode = KeyCode::Char(' ');
@@ -197,6 +198,116 @@ fn a_number_before_a_key_counts() {
     assert!(cursor(&ui).contains("log line 120"), "{}", ui.text());
     ui.keys("20k");
     assert!(cursor(&ui).contains("log line 100"), "{}", ui.text());
+}
+
+/// As in Vim: the page goes and not what is behind it, and never the program.
+#[test]
+fn each_way_out_closes_the_page_alone() {
+    type Out<'a> = &'a dyn Fn(&mut Ui) -> Vec<Effect>;
+    let ways: [(&str, Out<'_>); 5] = [
+        ("q", &|ui| ui.keys("q")),
+        (":q", &|ui| ui.command(":q")),
+        (":close", &|ui| ui.command(":close")),
+        ("Ctrl+o", &|ui| ui.ctrl('o')),
+        ("Alt+Left", &|ui| alt(ui, KeyCode::Left)),
+    ];
+    for (name, out) in ways {
+        for (text, mut ui) in all() {
+            let closed = ui_after_esc(text);
+            assert_eq!(out(&mut ui), [], "{name}: {text}");
+            assert_eq!(ui.text(), closed.text(), "{name}: {text}");
+        }
+    }
+}
+
+/// This page after `Esc`, which leads from a log to why the run failed.
+fn ui_after_esc(text: &str) -> Ui {
+    let (_, mut ui) = all().find(|(at, _)| *at == text).expect("a page");
+    ui.key(ESC);
+    ui
+}
+
+#[test]
+fn ctrl_o_goes_on_from_the_page_to_what_was_before() {
+    let mut ui = why(FAILED);
+    ui.ctrl('o');
+    assert!(ui.shows("[6 Checks]"), "{}", ui.text());
+    ui.ctrl('o');
+    assert!(!ui.shows("[6 Checks]"), "{}", ui.text());
+}
+
+/// Else something would open behind the page, where nobody sees it.
+#[test]
+fn a_page_ends_the_way_forward() {
+    let mut ui = detail(snapshot(), FAILED);
+    ui.keys("gb");
+    ui.ctrl('o');
+    ui.key(ENTER);
+    ui.read();
+    assert_shows(&ui, &["Why it failed"]);
+    let before = ui.lines();
+    alt(&mut ui, KeyCode::Right);
+    assert_shows(&ui, &["There is nothing to go forward to."]);
+    let after = ui.lines();
+    // Above the last line, the message has one of its own.
+    assert_eq!(after[..after.len() - 2], before[..before.len() - 2]);
+}
+
+#[test]
+fn the_words_of_vim_move_and_search_on_it() {
+    let mut ui = long_log();
+    ui.command(":42");
+    assert!(cursor(&ui).contains("log line 42"), "{}", ui.text());
+    ui.command(":+3");
+    assert!(cursor(&ui).contains("log line 45"), "{}", ui.text());
+    ui.command(":$");
+    assert!(cursor(&ui).contains("log line 300"), "{}", ui.text());
+    ui.keys("/needle");
+    ui.key(ENTER);
+    assert!(ui.hints().contains("n Next"), "{}", ui.hints());
+    ui.command(":noh");
+    assert!(!ui.hints().contains("n Next"), "{}", ui.hints());
+    assert_shows(&ui, &["Log of Run tests"]);
+}
+
+/// The row of names that these go along is out of sight.
+#[test]
+fn tabs_and_panes_wait_until_it_is_closed() {
+    for (text, mut ui) in all() {
+        let closed = ui_after_esc(text).text();
+        for keys in ["gt", "gT", "2gt"] {
+            ui.keys(keys);
+            assert_shows(&ui, &["Close this page first", text]);
+        }
+        for code in [KeyCode::Tab, KeyCode::BackTab] {
+            ui.key(code);
+            assert_shows(&ui, &["Close this page first", text]);
+        }
+        ui.size = (160, 40);
+        ui.keys("g");
+        assert!(ui.hints().contains("Top"), "{text}\n{}", ui.hints());
+        assert!(!ui.hints().contains("Tabs"), "{text}\n{}", ui.hints());
+        ui.key(ESC);
+        ui.size = (80, 40);
+        for command in [":split", ":vs"] {
+            ui.command(command);
+            assert_shows(&ui, &["Close this page first", text]);
+        }
+        ui.key(ESC);
+        assert_eq!(ui.text(), closed, "{text}");
+    }
+}
+
+/// As from the help over a list.
+#[test]
+fn tab_leads_from_the_help_over_it_to_another_screen() {
+    for (text, mut ui) in all() {
+        ui.keys("?");
+        ui.key(KeyCode::Tab);
+        assert!(!ui.shows(text), "{text}\n{}", ui.text());
+        assert!(!ui.shows("Close this page first"), "{text}\n{}", ui.text());
+        assert!(ui.lines()[0].contains('['), "{text}\n{}", ui.text());
+    }
 }
 
 /// It would be about the story behind, which nobody sees.
@@ -690,6 +801,8 @@ fn it_opens_from_a_story_beside_others_too() {
     split.ui.read();
     assert_shows(&split.ui, &["Why it failed", "Esc Close"]);
     split.window("l");
+    assert_shows(&split.ui, &["Close this page first", "Why it failed"]);
+    split.ui.command(":split");
     assert_shows(&split.ui, &["Close this page first", "Why it failed"]);
     split.keys("?");
     split.key(ESC);

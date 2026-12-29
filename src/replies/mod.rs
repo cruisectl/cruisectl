@@ -25,7 +25,7 @@ mod job;
 mod material;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 use crate::ai::Job;
 use crate::domain::replies::{AskedThread, Replies, ReplyGap};

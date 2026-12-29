@@ -2,13 +2,13 @@
 
 use super::super::settings::copilot_effort;
 use super::Live;
-use super::order::RepoOrder;
+use super::order::{Listed, RepoOrder};
 use super::prepare::preparing;
 use crate::agent::live::{Brief, INSTRUCTIONS, LiveError};
 use crate::agent::{check_model, check_program};
 use crate::ai::Program;
 use crate::clean::clean;
-use crate::config::{Config, RepoConfig};
+use crate::config::{Config, MissingFolder, RepoConfig};
 use crate::domain::work::WorkView;
 use crate::domain::{
     AgentKind, AgentOffer, AgentRepo, Alone, ByItself, JiraAccount, Preparing, Story, StoryDetails,
@@ -61,22 +61,43 @@ impl Engine {
         if found.repos.is_empty() {
             return Err(NO_REPOS.into());
         }
-        let names: Vec<&str> = found.repos.iter().map(|(name, _)| *name).collect();
+        // Nothing starts in a repo whose folder is missing, so nobody asks GitHub about it.
+        let there = found.repos.iter().filter_map(|one| match one {
+            Listed::There(name, _) => Some(*name),
+            Listed::Missing(_) | Listed::Unnamed(_) => None,
+        });
+        let names: Vec<&str> = there.collect();
         let hide = self.hide_stories(&config, &names).await;
         let mut repos = Vec::new();
-        for (name, repo) in found.repos {
-            let Some(repo) = repo else {
-                repos.extend(offer_of_missing(&config, name, key));
-                continue;
+        for one in found.repos {
+            let (name, repo) = match one {
+                Listed::There(name, repo) => (name, repo),
+                Listed::Missing(name) => {
+                    repos.extend(offer_of_missing(&config, name, key));
+                    continue;
+                }
+                Listed::Unnamed(missing) => {
+                    repos.push(offer_of_unnamed(missing));
+                    continue;
+                }
             };
             let untold = host.untold(&config, name, hide.contains(name));
             let branch = self.branch_for(Some(live), account, &story, repo, untold);
-            let offered = offer_of_repo(&config, repo, name, branch.await);
+            let branch = branch.await;
+            let commits_as = match &branch.name {
+                Ok(branch) => {
+                    let who = live.folders.who_commits(name, branch).await;
+                    who.map_err(|failure| format!("{}.", failure.why))
+                }
+                Err(why) => Err(why.clone()),
+            };
+            let offered = offer_of_repo(&config, repo, name, branch);
             let offered = AgentRepo {
                 since_main: since_main(live, name, &offered.branch).await,
                 ..offered
             };
             repos.push(AgentRepo {
+                commits_as,
                 prepare: preparing(Some(live), repo).await,
                 ..offered
             });
@@ -252,18 +273,36 @@ fn offer_of_missing(config: &Config, name: &str, story: &StoryKey) -> Option<Age
         agent.by_itself = Err(why.clone());
     }
     Some(AgentRepo {
-        name: name.into(),
-        branch: Err(why),
-        since_main: None,
         agents,
+        asks_copilot: copilot_effort(config, name).is_some(),
+        ..without_folder(name, why)
+    })
+}
+
+fn offer_of_unnamed(missing: &MissingFolder) -> AgentRepo {
+    let why = format!(
+        "The folder {} is missing, so nobody can tell which repo it has. Connect its disk, or \
+         correct the path in your settings.",
+        clean(&missing.folder)
+    );
+    without_folder(&missing.folder, why)
+}
+
+fn without_folder(name: &str, why: String) -> AgentRepo {
+    AgentRepo {
+        name: name.into(),
+        branch: Err(why.clone()),
+        commits_as: Err(why),
+        since_main: None,
+        agents: Vec::new(),
         passed_over: None,
         why_first: None,
         has_tests: true,
-        asks_copilot: copilot_effort(config, name).is_some(),
+        asks_copilot: false,
         prepare: Preparing::default(),
         has_servers: true,
         idea: None,
-    })
+    }
 }
 
 fn offer_of_repo(config: &Config, repo: &RepoConfig, name: &str, branch: Branch) -> AgentRepo {
@@ -281,6 +320,7 @@ fn offer_of_repo(config: &Config, repo: &RepoConfig, name: &str, branch: Branch)
     };
     AgentRepo {
         name: name.into(),
+        commits_as: branch.name.clone(),
         branch: branch.name,
         since_main: None,
         passed_over,

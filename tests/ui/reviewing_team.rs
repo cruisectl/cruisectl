@@ -11,15 +11,15 @@ use super::detail_support::*;
 use super::support::*;
 
 /// A draft, and one that isn't.
-const DRAFT: u32 = 88;
-const READY: u32 = 83;
+pub const DRAFT: u32 = 88;
+pub const READY: u32 = 83;
 
 fn head(number: u32) -> Sha {
     pr_in(&mut snapshot(), number).head.clone()
 }
 
 /// Jira has said that the story is there already.
-fn form(number: u32) -> Ui {
+pub fn form(number: u32) -> Ui {
     form_of(snapshot(), number, |trip| ToReview::There {
         key: trip.key,
         status: "In Review".into(),
@@ -27,13 +27,23 @@ fn form(number: u32) -> Ui {
 }
 
 /// The form with what Jira says about a story that could move, and nobody to ask yet.
-fn form_of(data: Snapshot, number: u32, say: impl Fn(ReviewTrip) -> ToReview) -> Ui {
+pub fn form_of(data: Snapshot, number: u32, say: impl Fn(ReviewTrip) -> ToReview) -> Ui {
+    form_of_team(data, number, say, ToTeam::default())
+}
+
+/// The same, and who else gets a message if it is a draft.
+pub fn form_of_team(
+    data: Snapshot,
+    number: u32,
+    say: impl Fn(ReviewTrip) -> ToReview,
+    team: ToTeam,
+) -> Ui {
     let trip = trip(&data, number);
     let mut ui = detail(data, pr(number));
     assert_eq!(ui.keys("p"), []);
     tell(&mut ui, now(), say(trip));
     if number == DRAFT {
-        tell_team(&mut ui, now(), ToTeam::default());
+        tell_team(&mut ui, now(), team);
     }
     empty(&mut ui);
     ui
@@ -47,7 +57,7 @@ fn empty(ui: &mut Ui) {
 }
 
 /// The engine says who else gets a message.
-fn tell_team(ui: &mut Ui, at: Timestamp, team: ToTeam) {
+pub fn tell_team(ui: &mut Ui, at: Timestamp, team: ToTeam) {
     let (ask, asked) = ui.looks_for(at).expect("a question");
     assert_eq!(asked, Subject::ToTeam(pr_id(DRAFT)));
     let answer = Ok(Box::new(Content::ToTeam(Box::new(team))));
@@ -68,7 +78,7 @@ fn owned_by(names: &[&str]) -> ToTeam {
     }
 }
 
-fn goes(trip: ReviewTrip) -> ToReview {
+pub fn goes(trip: ReviewTrip) -> ToReview {
     ToReview::Goes(Box::new(trip))
 }
 
@@ -173,10 +183,10 @@ fn what_is_ready_needs_somebody_to_ask() {
 fn a_click_on_a_known_name_adds_it_and_another_takes_it_out() {
     let mut ui = form(DRAFT);
     ui.click("Lena");
-    assert!(ui.shows("Reviewers > Lena"), "{}", ui.text());
+    assert!(ui.shows("Reviewers   Lena"), "{}", ui.text());
     let (column, row) = ui.places_of("Lena").pop().expect("a name");
     ui.mouse(LEFT, (column, row));
-    assert!(!ui.shows("Reviewers > Lena"), "{}", ui.text());
+    assert!(!ui.shows("Reviewers   Lena"), "{}", ui.text());
 }
 
 #[test]
@@ -408,7 +418,7 @@ fn a_key_for_a_choice_that_went_away_chooses_nothing_else() {
 
     assert!(ui.shows("[No]"), "{}", ui.text());
     ui.keys("mia");
-    assert!(ui.shows("Reviewers > mia"), "{}", ui.text());
+    assert!(ui.shows("Reviewers   mia"), "{}", ui.text());
 }
 
 #[test]
@@ -421,6 +431,25 @@ fn the_other_fields_keep_the_keys_if_the_choice_goes_away() {
     ui.key(KeyCode::Right);
 
     assert!(ui.shows("[Lite]"), "{}", ui.text());
+}
+
+#[test]
+fn the_last_row_keeps_the_keys_if_the_choice_goes_away_or_comes_back() {
+    let mut ui = form_of(snapshot(), DRAFT, goes);
+    ui.key(KeyCode::BackTab);
+    let row = "❯ Send   Ctrl+s or F2";
+    assert!(ui.shows(row), "{}", ui.text());
+
+    let trip = trip(&snapshot(), DRAFT);
+    let later = |seconds| now() + SignedDuration::from_secs(seconds);
+    tell(&mut ui, later(21), stays(trip.clone()));
+    assert!(!ui.shows("[Move to review]"), "{}", ui.text());
+    assert!(ui.shows(row), "{}", ui.text());
+
+    tell_team(&mut ui, later(42), ToTeam::default());
+    tell(&mut ui, later(42), goes(trip));
+    assert!(ui.shows("[Move to review]"), "{}", ui.text());
+    assert!(ui.shows(row), "{}", ui.text());
 }
 
 /// Otherwise the pull request would go alone, and nobody would hear of it.
@@ -536,7 +565,7 @@ fn a_draft_starts_with_the_reviewers_of_the_last_pull_request() {
     let trip = trip(&data, DRAFT);
     tell(&mut ui, now(), goes(trip));
     tell_team(&mut ui, now(), ToTeam::default());
-    assert!(ui.shows("Reviewers > mia, shop/payments,"), "{}", ui.text());
+    assert!(ui.shows("Reviewers   mia, shop/payments,"), "{}", ui.text());
     assert!(ui.shows("The reviewers are those of #85."), "{}", ui.text());
     let errand = sent(&ui.ctrl('s')).1;
     assert_eq!(errand.then, Some(ask(DRAFT, &["mia", "shop/payments"])));
@@ -544,7 +573,7 @@ fn a_draft_starts_with_the_reviewers_of_the_last_pull_request() {
     // What the user writes comes after them.
     let mut ui = open(data.clone(), DRAFT);
     ui.keys("lena");
-    assert!(ui.shows("> mia, shop/payments, lena"), "{}", ui.text());
+    assert!(ui.shows("   mia, shop/payments, lena"), "{}", ui.text());
     assert!(!ui.shows("The reviewers are those"), "{}", ui.text());
 
     // Somebody is asked already, it was no draft any more, or it isn't theirs.
@@ -585,7 +614,7 @@ fn only_the_last_own_pull_request_of_the_repo_counts() {
     });
     let mut ui = detail(data, pr(DRAFT));
     ui.keys("p");
-    assert!(ui.shows("Reviewers > mia"), "{}", ui.text());
+    assert!(ui.shows("Reviewers   mia"), "{}", ui.text());
 }
 
 /// The loop asks Copilot before the work is clean, and users answer comments themselves.
@@ -608,7 +637,7 @@ fn whoever_was_not_asked_by_the_user_leaves_the_reviewers_of_the_last_one() {
     });
     let mut ui = detail(data, pr(DRAFT));
     ui.keys("p");
-    assert!(ui.shows("Reviewers > mia"), "{}", ui.text());
+    assert!(ui.shows("Reviewers   mia"), "{}", ui.text());
 }
 
 #[test]
@@ -632,7 +661,7 @@ fn what_is_with_the_team_already_can_move_its_story_alone() {
     let effects = ui.ctrl('s');
 
     assert_eq!(effects, [act(1, trip.action(), false)]);
-    assert!(!ui.shows("Reviewers >"), "{}", ui.text());
+    assert!(!ui.shows("Reviewers   "), "{}", ui.text());
     let options = vec![Choice {
         via: "31".into(),
         label: "Review".into(),

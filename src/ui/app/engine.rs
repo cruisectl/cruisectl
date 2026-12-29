@@ -306,7 +306,7 @@ impl App {
 
     pub(super) fn other_version(&self) -> String {
         let key = self.restart_key();
-        format!("The engine is another version. Restart it with {key}, or quit with :q.")
+        format!("The engine is another version. Restart it with {key}, or quit with :qa.")
     }
 
     /// What becomes of agents that work by themselves. `running` is what the user reads

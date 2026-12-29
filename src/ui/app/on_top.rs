@@ -171,6 +171,8 @@ pub(super) fn goes_past(cmd: Cmd) -> bool {
 impl App {
     pub(in crate::ui) fn show_on_top(&mut self, page: Box<dyn TopPage>) {
         self.help = None;
+        // Else a step forward would open something behind the page.
+        self.way.end_way_forward();
         self.on_top = Some(OnTop {
             page,
             looks: Looks::default(),
@@ -183,9 +185,23 @@ impl App {
         self.on_top = None;
     }
 
+    /// Leads from a log to the page before it, and else away from the page. `false` without one.
+    pub(super) fn close_on_top(&mut self) -> bool {
+        match &mut self.on_top {
+            Some(top) if top.page.has_step_back() => top.page.step_back(),
+            Some(_) => self.on_top = None,
+            None => return false,
+        }
+        true
+    }
+
     /// Whether the open screen or story is out of sight.
     pub(super) fn is_covered(&self) -> bool {
         self.help.is_some() || self.on_top.is_some()
+    }
+
+    pub(super) fn has_keys_for_page(&self) -> bool {
+        self.on_top.is_some() && self.help.is_none()
     }
 
     /// The page, if the keys are for it.
@@ -203,12 +219,12 @@ impl App {
             self.messages.inform(refusal.says);
             return Some(Vec::new());
         }
-        let has_step_back = top.page.has_step_back();
         let reader = top.page.reader_mut();
         match cmd {
             Cmd::Back if reader.is_searching() => reader.end_search(),
-            Cmd::Back if has_step_back => top.page.step_back(),
-            Cmd::Back => self.on_top = None,
+            Cmd::Back => {
+                self.close_on_top();
+            }
             Cmd::Filter if reader.has_rows() => {
                 reader.begin_search();
                 self.prompt = Some(Prompt::new(Kind::Filter, &self.typed_filters));

@@ -376,9 +376,11 @@ impl App {
                 cmds
             }
         };
+        self.offer_move(&mut available);
         if self.has_failed_look() && !available.contains(&Cmd::Reload) {
-            // A narrow window leaves out the last ones first.
-            let at = available.iter().position(|cmd| *cmd == Cmd::LogTime);
+            // A narrow window leaves out the last ones first, and this one gets the text back.
+            let less = [Cmd::Status, Cmd::LogTime];
+            let at = available.iter().position(|cmd| less.contains(cmd));
             available.insert(at.unwrap_or(available.len()), Cmd::Reload);
         }
         if self.can_give_comment() {
@@ -402,6 +404,13 @@ impl App {
 
     fn name_of_open(&self) -> Option<&'static str> {
         self.detail.as_ref()?.name_of_open(self.snapshot.as_ref()?)
+    }
+
+    /// The step of the page that `Enter` does here, with its words there.
+    pub(super) fn step_at_cursor(&self) -> Option<(Cmd, &'static str)> {
+        self.detail
+            .as_ref()?
+            .step_at_cursor(self.snapshot.as_ref()?)
     }
 
     /// What it clears before it leads back.
@@ -451,6 +460,7 @@ impl App {
             return Some(name);
         }
         let in_list = self.name_in_noticed(cmd);
+        let in_list = in_list.or_else(|| self.name_in_numbers(cmd));
         if let Some(name) = in_list.or_else(|| self.name_in_put_aside(cmd)) {
             return Some(name);
         }
@@ -491,9 +501,11 @@ impl App {
                 Cmd::ToggleSprint if !self.board().has_sprints() => BOARD_OR_BACKLOG,
                 Cmd::OnlyNew => "Only what is new",
                 Cmd::Why => "Why stuck",
+                Cmd::Status => "Move",
                 Cmd::Open => "Open",
                 // In the help and in the menu, these say what they are for.
                 Cmd::Back => "Back",
+                Cmd::NextTab => "Next tab",
                 Cmd::Edit => "Edit",
                 Cmd::Comment => "Comment",
                 Cmd::Copy => "Copy",

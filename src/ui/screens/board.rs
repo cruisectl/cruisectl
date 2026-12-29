@@ -24,10 +24,14 @@ use crate::ui::Cmd;
 use crate::ui::app::Effect;
 use crate::ui::hits::{Pane, Spot};
 use crate::ui::text::{clean, fit};
-use columns::Board;
+use columns::{Board, column_of};
 use cursor::Cursor;
+use dragging::Shown;
 use draw::{Painter, Scroll};
 use facts::Facts;
+
+const NO_WAY: &str = "No card can go to another column.";
+const NO_OTHER: &str = "There is no other column.";
 
 pub(super) fn screen() -> Box<dyn Screen> {
     Box::new(BoardScreen::default())
@@ -43,6 +47,7 @@ struct BoardScreen {
     scroll: Scroll,
     /// The card that the mouse holds.
     held: RefCell<Option<Held>>,
+    shown: RefCell<Shown>,
     notice: Option<String>,
 }
 
@@ -61,10 +66,12 @@ impl Screen for BoardScreen {
             filter: &self.filter,
             scroll: &self.scroll,
             facts: Facts::new(view),
-            rules: RefCell::default(),
+            is_holding: self.held.borrow().is_some(),
+            shown: RefCell::default(),
         };
         painter.draw(frame, area);
-        self.mark_target(frame, view, &board, painter.rules);
+        self.shown.replace(painter.shown.into_inner());
+        self.mark_target(frame, area, view, &board);
         let cursor = match self.scroll.take_dragged() {
             Some(row) => cursor.in_row(&board, row),
             None => cursor,
@@ -166,8 +173,9 @@ impl Screen for BoardScreen {
         if let Pane::Column(id) = pane
             && let Some(index) = board.find(id)
         {
-            self.scroll
-                .turn_wheel(index, lines.signum(), index == cursor.column);
+            // The cursor is in the hand of the user as long as they hold a card.
+            let has_cursor = index == cursor.column && self.held.borrow().is_none();
+            self.scroll.turn_wheel(index, lines.signum(), has_cursor);
         }
     }
 
@@ -197,16 +205,7 @@ impl Screen for BoardScreen {
         if refused(snapshot, &cursor).is_some() {
             return Vec::new();
         }
-        let way = |to: usize| {
-            let label = board.label(to);
-            Some(Way {
-                name: label.clone(),
-                label,
-                action: move_card(&board, cursor.story.as_ref(), Some(to))?,
-            })
-        };
-        let others = (0..board.columns.len()).filter(|index| *index != cursor.column);
-        others.filter_map(way).collect()
+        ways_from(&board, Some(cursor.column), cursor.story.as_ref())
     }
 
     fn drags(&self) -> Option<&dyn Drags> {
@@ -276,12 +275,43 @@ fn refused(s: &Snapshot, cursor: &Cursor) -> Option<String> {
     denied(s, Right::Move, cursor.story.as_slice())
 }
 
+/// The other columns that a story can go to.
+fn ways_from(board: &Board, own: Option<usize>, story: Option<&StoryKey>) -> Vec<Way> {
+    let way = |to: usize| {
+        let label = board.label(to);
+        Some(Way {
+            name: label.clone(),
+            label,
+            action: move_card(board, story, Some(to))?,
+        })
+    };
+    let others = (0..board.columns.len()).filter(|index| Some(*index) != own);
+    others.filter_map(way).collect()
+}
+
+/// The same for any story, whether the board shows it or not. The error says why it can go
+/// nowhere.
+pub fn ways_of(key: &StoryKey, s: &Snapshot) -> Result<Vec<Way>, String> {
+    if let Some(why) = denied(s, Right::Move, std::slice::from_ref(key)) {
+        return Err(why);
+    }
+    let board = Board::new(s, "");
+    let story = s.stories.iter().find(|story| story.key == *key);
+    let own = story.and_then(|story| column_of(story, s));
+    let ways = ways_from(&board, own, Some(key));
+    if !ways.is_empty() {
+        return Ok(ways);
+    }
+    let has_others = board.columns.len() > 1;
+    Err(if has_others { NO_WAY } else { NO_OTHER }.into())
+}
+
 /// Why the card does not move.
 fn stuck(cmd: Cmd, cursor: &Cursor, board: &Board) -> &'static str {
     match cmd {
         _ if cursor.story.is_none() => "There is no card here.",
-        Cmd::Status if board.columns.len() > 1 => "No card can go to another column.",
-        Cmd::Status => "There is no other column.",
+        Cmd::Status if board.columns.len() > 1 => NO_WAY,
+        Cmd::Status => NO_OTHER,
         Cmd::CardLeft => "There is no column to the left.",
         _ => "There is no column to the right.",
     }

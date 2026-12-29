@@ -1,10 +1,12 @@
 //! What an agent can do and see.
 
 use std::ffi::OsStr;
+use std::fs;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::symlink;
 use std::path::Path;
 
+use super::super::own_sockets::are_possible;
 use super::super::sandbox::SYSTEM;
 use super::super::*;
 use super::fake::{Fake, SECRET, Shell, finish, has_sandbox, script, write};
@@ -34,6 +36,87 @@ async fn it_can_work_and_commit() {
     assert_eq!(fake.git(&fake.folder, &["status", "--short"]), " M file\n");
     assert!(fake.temp.join("x").exists());
     assert!(!fake.home.join("x").exists());
+}
+
+/// The path of a Unix socket may have about 100 characters, and the data folder of a user can
+/// lie deep.
+#[tokio::test]
+async fn its_temporary_folder_has_a_short_path() {
+    if !has_sandbox() {
+        return;
+    }
+    let mut fake = Fake::new();
+    fake.temp = fake.root.join("deep".repeat(30)).join("temp");
+    fs::create_dir_all(&fake.temp).expect("create");
+    write(&fake.temp.join("task"), "Build it.");
+    let long = fake.temp.display();
+
+    let script = format!(
+        "echo \"at $TMPDIR\"; cat \"$TMPDIR/task\" '{long}/task'; echo; echo hi >\"$TMPDIR/x\"; \
+         perl -e 'use Socket; socket(S, PF_UNIX, SOCK_STREAM, 0) or print(qq(no sockets\n)), exit; \
+         bind(S, sockaddr_un(qq($ENV{{TMPDIR}}/a-name-for-a-socket))) and print qq(bound\n)'"
+    );
+    let (text, _) = fake.as_agent(&script).await;
+
+    assert!(text.contains("at /tmp/own\r\n"), "{text}");
+    assert!(text.contains("Build it.Build it."), "{text}");
+    assert!(fake.temp.join("x").exists(), "{text}");
+    let expected = if are_possible() {
+        "bound"
+    } else {
+        "no sockets"
+    };
+    assert!(text.contains(expected), "{text}");
+}
+
+/// Some programs insist on the second one.
+#[tokio::test]
+async fn both_folders_for_temporary_files_are_empty_and_its_own() {
+    if !has_sandbox() {
+        return;
+    }
+    let fake = Fake::new();
+    let name = "made-up-by-a-sandbox-test";
+    let look = format!(
+        "echo two >file && echo hi >/var/tmp/{name} && echo hi >/tmp/{name} && echo written; \
+         ls -A /tmp /var/tmp"
+    );
+    let (text, _) = fake.as_agent(&look).await;
+
+    assert!(text.contains("written"), "{text}");
+    let allowed = ["written", name, "own", "/tmp:", "/var/tmp:"];
+    for name in text.split_whitespace() {
+        assert!(allowed.contains(&name), "{name}: {text}");
+    }
+    for folder in ["/tmp", "/var/tmp"] {
+        assert!(!Path::new(folder).join(name).exists());
+    }
+}
+
+/// They would win over the names in its settings, which the user has seen before the start.
+#[tokio::test]
+async fn it_does_not_get_the_names_that_the_user_has_in_the_environment() {
+    if !has_sandbox() {
+        return;
+    }
+    let fake = Fake::new();
+    let names = [
+        "AUTHOR_NAME",
+        "AUTHOR_EMAIL",
+        "COMMITTER_NAME",
+        "COMMITTER_EMAIL",
+    ];
+    let mut launch = fake.launch("env; git commit --allow-empty -qm two", fake.agent());
+    let more = names.map(|name| (format!("GIT_{name}"), "outer@example.com".to_string()));
+    launch.env.extend(more);
+
+    let (text, ended) = finish(&start(launch).expect("should start")).await;
+
+    assert!(text.contains("PATH="), "{text}");
+    assert!(!text.contains("outer"), "{text}");
+    assert_eq!(ended, Ended::Code(0), "{text}");
+    let log = fake.git(&fake.git, &["log", "-1", "--format=%ae %ce"]);
+    assert_eq!(log, "sam@example.com sam@example.com\n");
 }
 
 #[tokio::test]
@@ -134,7 +217,7 @@ async fn it_can_not_fill_the_computer() {
     // Not each `sh` has `ulimit -u`, but the sandbox needs `bash` anyway. All
     // in one, so that a higher limit would count for the last command.
     let script = "limits() { grep '^Max processes' /proc/self/limits; }; limits; \
-         stat -f -c '%S %b' /tmp /dev/shm ~; echo x >/dev/null && echo works; \
+         stat -f -c '%S %b' /tmp /var/tmp /dev/shm ~; echo x >/dev/null && echo works; \
          ulimit -Hu unlimited && echo raised; ulimit -Hu 4097 && echo raised; \
          ulimit -Su 4097 && echo raised; limits; \
          perl -e 'my $n = 0; while ($n < 5000) { my $p = fork; last if !defined $p; \
@@ -154,7 +237,7 @@ async fn it_can_not_fill_the_computer() {
     let expected = ["Max", "processes", "4096", "4096", "processes"];
     assert_eq!(limits, [expected, expected], "{text}");
     let lines: Vec<_> = text.lines().skip(1).collect();
-    for line in &lines[1..4] {
+    for line in &lines[1..5] {
         let numbers = line.split(' ').map(str::parse::<u64>);
         let size: u64 = numbers.map(|number| number.expect("a number")).product();
         assert_eq!(size, 2 * 1024 * 1024 * 1024);
@@ -191,7 +274,7 @@ async fn it_sees_nothing_else_of_the_computer() {
         first.as_os_str().to_str().expect("text").to_string()
     };
     let system = SYSTEM.map(|folder| top(Path::new(folder)));
-    let known = ["dev", "etc", "proc", "tmp"].map(String::from);
+    let known = ["dev", "etc", "proc", "tmp", "var"].map(String::from);
     let known = [&system[..], &known, &[top(&fake.root)]].concat();
     for root in roots.split_whitespace() {
         assert!(known.contains(&root.to_string()), "{root}");

@@ -5,6 +5,8 @@
 use std::env::{join_paths, split_paths};
 use std::path::{Path, PathBuf};
 
+use super::places::SHORT_TEMP;
+
 /// Where things are, the language, and the way to the network.
 const COMMON: [&str; 27] = [
     "HOME",
@@ -52,13 +54,6 @@ const LANGUAGE: [&str; 13] = [
     "LC_TELEPHONE",
     "LC_TIME",
 ];
-/// Who commits.
-const NAMES: [&str; 4] = [
-    "GIT_AUTHOR_NAME",
-    "GIT_AUTHOR_EMAIL",
-    "GIT_COMMITTER_NAME",
-    "GIT_COMMITTER_EMAIL",
-];
 /// The way to the desktop, to keys and to logins. Only for the user's own shell.
 const SHELL: [&str; 22] = [
     "TMPDIR",
@@ -105,9 +100,10 @@ pub(super) const CAREFUL_GIT: [(&str, &str); 5] = [
 
 pub(super) type Variables = Vec<(String, String)>;
 
-/// What of these a program gets.
+/// What of these a program gets. An agent doesn't get those that say who commits, such as
+/// `GIT_AUTHOR_EMAIL`: they would win over the names in its settings, which the user has seen.
 pub(super) fn passed(all: Variables, is_agent: bool) -> Variables {
-    let more: &[&str] = if is_agent { &NAMES } else { &SHELL };
+    let more: &[&str] = if is_agent { &[] } else { &SHELL };
     let may_pass =
         |name: &str| LANGUAGE.contains(&name) || COMMON.contains(&name) || more.contains(&name);
     let passed = all.into_iter().filter(|(name, _)| may_pass(name));
@@ -126,7 +122,8 @@ pub(super) fn keep_path_out_of(written: &[&Path], variables: &mut Variables) {
             folder.starts_with(written)
                 || place.as_ref().is_some_and(|one| one.starts_with(written))
         };
-        folder.is_absolute() && !written.iter().any(is_inside)
+        let is_temporary = folder.starts_with(SHORT_TEMP);
+        folder.is_absolute() && !is_temporary && !written.iter().any(is_inside)
     };
     for (_, value) in variables.iter_mut().filter(|(name, _)| name == "PATH") {
         let safe = join_paths(split_paths(value.as_str()).filter(is_safe));

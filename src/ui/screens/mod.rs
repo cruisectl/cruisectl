@@ -17,6 +17,7 @@ pub mod looks;
 pub(super) mod new_story;
 pub(super) mod new_there;
 mod noticed;
+mod numbers;
 mod pipelines;
 pub(super) mod post;
 pub(super) mod prompt;
@@ -33,6 +34,7 @@ pub(in crate::ui) mod words;
 mod work;
 
 pub(super) use agents::story_of_session;
+pub(super) use board::ways_of;
 pub(super) use words::{
     GITHUB, NO_SPRINTS, is_about_connection, may_not, misses, needs_user, not_connected,
     not_loaded, notice, session_mark,
@@ -69,6 +71,8 @@ pub struct View<'a> {
     /// For dates and times of day.
     pub time_zone: &'a TimeZone,
     pub theme: Theme,
+    /// Whether the open form waits for an answer, so that no key changes it.
+    pub is_on_its_way: bool,
     /// Add here what can be clicked.
     pub hits: &'a Hits,
 }
@@ -281,6 +285,7 @@ pub fn all() -> Vec<Page> {
         Page::new(ScreenId::Report, "Report", report::screen()),
         Page::new(ScreenId::Slides, "Slides", slides::screen()),
         Page::new(ScreenId::Noticed, "Noticed", noticed::screen()),
+        Page::new(ScreenId::Numbers, "Numbers", numbers::screen()),
         Page::new(ScreenId::PutAside, "Saved work", put_aside::screen()),
         Page::new(ScreenId::Repos, "Repos", repos::screen()),
     ]
