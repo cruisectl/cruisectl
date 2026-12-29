@@ -251,6 +251,11 @@ pub struct AgentToAllow {
     pub why_not: Option<String>,
     /// As soon as a repo names an agent, no other AI program gets the stories of its projects.
     pub loses: Vec<LostStories>,
+    /// The projects for whose stories no program is left then.
+    pub leaves_none: Vec<String>,
+    /// The projects whose stories another repo keeps on this computer. This agent would get its
+    /// story all the same, and its model runs elsewhere.
+    pub takes_out: Vec<String>,
 }
 
 /// An AI program that writes and checks stories today, and couldn't after the yes.

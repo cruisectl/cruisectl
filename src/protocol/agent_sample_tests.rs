@@ -52,6 +52,8 @@ fn to_allow() -> RepoToAllow {
                 program: "Claude Code".into(),
                 projects: vec!["PAY".into()],
             }],
+            leaves_none: vec!["PAY".into()],
+            takes_out: vec!["OPS".into()],
         }],
     }
 }
