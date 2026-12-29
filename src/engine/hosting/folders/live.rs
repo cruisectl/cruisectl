@@ -11,7 +11,7 @@ use tokio_util::sync::CancellationToken;
 use super::beside::Beside;
 use super::failure::without_work;
 use super::prepare::variables;
-use super::push::SayPushStep;
+use super::push::{NotPushed, SayPushStep};
 use super::{GitFolders, failed, is_folder_quiet, main_of, question, sha, without_stop};
 use crate::agent::AgentPlace;
 use crate::clean::{clean, cut_after};
@@ -172,7 +172,10 @@ pub trait LiveFolders: Send + Sync {
     async fn to_push(&self, work: &WorkPlace, say: SayPushStep) -> Result<ToPush, Failure>;
 
     /// Pushes the branch if this is still its newest commit, and never with force.
-    async fn push_seen(&self, work: &WorkPlace, commit: &Sha) -> Result<(), Failure>;
+    async fn push_seen(&self, work: &WorkPlace, commit: &Sha) -> Result<(), NotPushed>;
+
+    /// Whether GitHub had this commit on the branch when cruisectl last heard from it.
+    async fn has_got(&self, work: &WorkPlace, commit: &Sha) -> Result<bool, Failure>;
 
     /// Deletes the temporary folder of an agent that has ended or didn't start.
     async fn leave(&self, place: &AgentPlace);
@@ -297,8 +300,12 @@ impl LiveFolders for GitFolders {
         self.look_at_push(work, &say).await
     }
 
-    async fn push_seen(&self, work: &WorkPlace, commit: &Sha) -> Result<(), Failure> {
+    async fn push_seen(&self, work: &WorkPlace, commit: &Sha) -> Result<(), NotPushed> {
         self.push_branch(work, commit).await
+    }
+
+    async fn has_got(&self, work: &WorkPlace, commit: &Sha) -> Result<bool, Failure> {
+        self.has_got(work, commit).await
     }
 
     async fn leave(&self, place: &AgentPlace) {
@@ -688,9 +695,17 @@ impl LiveFolders for Beside<GitFolders> {
             .map_err(without_work)
     }
 
-    async fn push_seen(&self, work: &WorkPlace, commit: &Sha) -> Result<(), Failure> {
+    async fn push_seen(&self, work: &WorkPlace, commit: &Sha) -> Result<(), NotPushed> {
         let (work, commit) = (work.clone(), commit.clone());
-        self.run(|inner| async move { inner.push_branch(&work, &commit).await })
+        let push =
+            |inner: Arc<GitFolders>| async move { Ok(inner.push_branch(&work, &commit).await) };
+        // Nobody knows how far it came.
+        self.run(push).await.map_err(NotPushed::Unclear)?
+    }
+
+    async fn has_got(&self, work: &WorkPlace, commit: &Sha) -> Result<bool, Failure> {
+        let (work, commit) = (work.clone(), commit.clone());
+        self.run(|inner| async move { inner.has_got(&work, &commit).await })
             .await
             .map_err(without_work)
     }

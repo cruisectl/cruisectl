@@ -266,6 +266,7 @@ pub fn saved_sessions() -> Vec<SavedSession> {
         state: session.state,
         since: at(5),
         notes: vec!["It got no login.".into()],
+        open_push: None,
     };
     let rows = sessions().into_iter().enumerate();
     let rows = rows.map(|(index, session)| (program(index, &session), session));

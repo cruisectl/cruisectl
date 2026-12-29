@@ -21,8 +21,8 @@ pub struct ToSend {
 }
 
 impl WorkFolders {
-    /// Compares with what the remote had at the last fetch, so fetch first. It changes nothing,
-    /// and fails if a push can't be.
+    /// Compares with what the remote had at the last fetch, so fetch first. It changes nothing.
+    /// Whether a push may send them, [`WorkFolders::check_before_push`] says.
     pub async fn to_send(&self, folder: &WorkFolder) -> Result<ToSend, GitError> {
         let branch = &folder.branch;
         if is_shared(self.store.repo(), branch) {

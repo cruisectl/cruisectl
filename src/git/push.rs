@@ -80,6 +80,39 @@ impl WorkFolders {
         self.settle(&own, folder, (commit, is_new), sent).await
     }
 
+    /// Fails if [`WorkFolders::push`] would refuse to send this commit, for all that is known
+    /// since the last fetch. So nobody has to say yes to it first.
+    pub async fn check_before_push(
+        &self,
+        folder: &WorkFolder,
+        commit: &Commit,
+    ) -> Result<(), GitError> {
+        let deadline = Deadline::new(folder, self.store.git.times.story);
+        let own = deadline.limit(self.check_tip(folder, commit)).await?;
+        let checked = self.check_history(&own, folder, commit, &[], &[]);
+        deadline.limit(checked).await
+    }
+
+    /// Whether the remote had this commit on the branch of the story at the last fetch.
+    pub async fn has_got(&self, folder: &WorkFolder, commit: &Commit) -> Result<bool, GitError> {
+        let Some(tip) = self.store.tip(&folder.branch).await? else {
+            return Ok(false);
+        };
+        let own = StandIn::of_folder(&self.store, &folder.path).await?;
+        leads_to(&own, commit, &tip).await
+    }
+
+    /// After a push that failed: whether the remote may have the commit all the same, since
+    /// nobody could ask it any more.
+    pub async fn may_have_got(
+        &self,
+        folder: &WorkFolder,
+        commit: &Commit,
+    ) -> Result<bool, GitError> {
+        let own = StandIn::of_folder(&self.store, &folder.path).await?;
+        Ok(own.sent().await?.contains(commit))
+    }
+
     /// Fails unless this is the newest commit of the story, and no merge waits.
     pub(super) async fn check_tip(
         &self,

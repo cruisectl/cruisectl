@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use crossterm::event::KeyCode;
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use cruisectl::domain::weakened::WeakChange;
 use cruisectl::domain::{
     AgentAnswer, AgentRequest, How, PushOrder, Session, SessionState, Sha, Shell, Snapshot, ToPush,
@@ -471,4 +471,84 @@ fn a_terminal_that_has_ended_offers_the_push() {
     assert!(ui.hints().contains("p Push"), "{}", ui.text());
     let (_, request) = asked(&ui.keys("p"));
     assert_eq!(request, AgentRequest::LookAtPush(ID));
+}
+
+/// Everything that moves on other pages.
+#[test]
+fn the_keys_for_moving_work_as_everywhere() {
+    let checks = (0..9).map(|number| check(&format!("c{number}"), &format!("test_{number}")));
+    let mut ui = page(&facts(checks.collect()));
+    let is_at_end = |ui: &mut Ui| ui.shows("test: pay by card");
+    let is_at_start = |ui: &mut Ui| ui.shows("The branch weakens 9 checks");
+    assert!(is_at_start(&mut ui) && !is_at_end(&mut ui), "{}", ui.text());
+    let ctrl = |c| KeyEvent::new(KeyCode::Char(c), KeyModifiers::CONTROL);
+    let shift = KeyEvent::new(KeyCode::Char('G'), KeyModifiers::SHIFT);
+    for (to_end, to_start) in [
+        (KeyCode::Char('G').into(), KeyCode::Char('g').into()),
+        (shift, KeyCode::Home.into()),
+        (KeyCode::End.into(), KeyCode::Home.into()),
+    ] {
+        ui.app.on_key(to_end, now());
+        assert!(is_at_end(&mut ui), "{to_end:?}: {}", ui.text());
+        ui.app.on_key(to_start, now());
+        assert!(is_at_start(&mut ui), "{to_start:?}: {}", ui.text());
+    }
+
+    ui.app.on_key(ctrl('d'), now());
+    assert!(!is_at_start(&mut ui), "{}", ui.text());
+    assert!(!is_at_end(&mut ui), "{}", ui.text());
+    ui.app.on_key(ctrl('u'), now());
+    assert!(is_at_start(&mut ui), "{}", ui.text());
+    ui.app.on_key(ctrl('g'), now());
+    ui.app.on_key(KeyCode::End.into(), now());
+    ui.app.on_key(ctrl('g'), now());
+    assert!(is_at_end(&mut ui), "only half a page has a key with Ctrl");
+}
+
+/// Whoever is used to other questions presses `Enter` or `y`.
+#[test]
+fn a_key_that_does_nothing_here_names_the_right_one() {
+    for (facts, keys, says) in [
+        (facts(Vec::new()), "\na", "Press y to push."),
+        (
+            facts(vec![check("c1", "pays_in_yen")]),
+            "\ny",
+            "Press a to accept it. Then write why.",
+        ),
+    ] {
+        for key in keys.chars() {
+            let mut ui = page(&facts);
+            read(&mut ui);
+            assert!(!ui.shows(says));
+            let code = if key == '\n' {
+                KeyCode::Enter
+            } else {
+                KeyCode::Char(key)
+            };
+            assert_eq!(to_agents(&ui.key(code)), 0, "{key:?}");
+            assert!(ui.shows(says), "{key:?}: {}", ui.text());
+            ui.keys("k");
+            assert!(!ui.shows(says), "{key:?}: {}", ui.text());
+        }
+    }
+}
+
+/// A later push of something harmless asks about them again.
+#[test]
+fn the_branch_weakens_the_checks_and_not_this_push() {
+    let two = vec![check("c1", "one"), workflow(3)];
+    for (weakened, says) in [
+        (
+            two.clone(),
+            "The branch weakens 2 checks, compared with the main branch.",
+        ),
+        (
+            two[..1].to_vec(),
+            "The branch weakens a check, compared with the main branch.",
+        ),
+    ] {
+        let ui = page(&facts(weakened));
+        assert!(ui.shows(says), "{}", ui.text());
+        assert!(!ui.shows("This push"), "{}", ui.text());
+    }
 }

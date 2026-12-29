@@ -6,8 +6,10 @@
 use std::sync::Arc;
 
 use jiff::ZonedDateTime;
+use tokio::time::timeout;
 use uuid::Uuid;
 
+use super::follow::is_not_taken;
 use super::resume::find;
 use super::{Claim, Live};
 use crate::clean::{clean, cut_after};
@@ -15,8 +17,11 @@ use crate::domain::weakened::WeakChange;
 use crate::domain::work::WorkPlace;
 use crate::domain::{AgentAnswer, PushOrder, ToPush};
 use crate::engine::Engine;
+use crate::engine::action_log::NOTE_LIMIT;
 use crate::engine::hosting::Host;
-use crate::engine::hosting::folders::{PushStep, SayPushStep};
+use crate::engine::hosting::folders::{NotPushed, PushStep, SayPushStep};
+use crate::engine::trouble::Source;
+use crate::store::OpenPush;
 
 const STILL_WORKS: &str = "The agent still works. Stop it first, then push.";
 const NOT_THERE: &str = "This session isn't there any more.";
@@ -24,6 +29,11 @@ const NO_FOLDER: &str = "Its work folder is gone, so there is nothing to push.";
 const NOTHING_PUSHED: &str = "Nothing was pushed.";
 const NO_REASON: &str = "Write why the weakened checks are fine.";
 const LONG_REASON: &str = "Your reason is longer than 300 characters. Make it shorter.";
+const NOT_SAVED: &str = "cruisectl can't save your yes on this computer. Look whether the disk is full, \
+     then push again.";
+/// Then come the commits.
+const NOT_CLEAR: &str = "Nobody knows yet whether GitHub got";
+const FIND_OUT: &str = "GitHub may have the commits all the same. Push again to find out.";
 const PUSHES: &str = "sends the commits to GitHub";
 
 /// Files in a note.
@@ -62,25 +72,54 @@ impl Engine {
             return Ok(AgentAnswer::ToPush(Box::new(now)));
         }
 
+        self.save_push(session, open_push(&now, reason.as_deref()))
+            .await?;
         self.say_push(session, PUSHES);
-        if let Err(failure) = live.folders.push_seen(&place, &now.commit).await {
-            let why = format!("{}.", failure.why);
-            // The window can be closed by now.
-            let note = format!("The push failed: {why}");
-            self.change(|state| {
-                state.remark(session, vec![note]);
-            });
-            return Err(why);
+        match live.folders.push_seen(&place, &now.commit).await {
+            Ok(()) => self.change(|state| state.end_push(session, true)),
+            Err(NotPushed::Refused(failure)) => {
+                let why = format!("{}.", failure.why);
+                // The window can be closed by now.
+                let note = format!("The push failed: {why}");
+                self.change(|state| {
+                    state.end_push(session, false);
+                    state.remark(session, vec![note]);
+                });
+                return Err(why);
+            }
+            Err(NotPushed::Unclear(failure)) => {
+                let result = format!("{NOT_CLEAR} {}.", count(now.commits));
+                self.change(|state| {
+                    state.remark(session, Vec::new());
+                    state.log_push(session, &result);
+                });
+                return Err(format!("{}. {FIND_OUT}", failure.why));
+            }
         }
-        self.change(|state| {
-            state.note(session, vec![pushed(&now, reason.as_deref())]);
-            // Without the reason, which only belongs to the session.
-            state.log_push(session, &in_short(&now));
-        });
         Ok(AgentAnswer::Pushed {
             branch: now.branch,
             commits: now.commits,
         })
+    }
+
+    /// Returns once it is on disk what is pushed and why. Otherwise nothing may be: after a
+    /// crash, nobody would know of it.
+    async fn save_push(&self, session: Uuid, push: OpenPush) -> Result<(), String> {
+        let commit = push.commit.clone();
+        self.change(|state| state.begin_push(session, push));
+        // The engine takes no more changes while it ends.
+        let (disk, is_noted) = {
+            let state = self.lock();
+            let open = state.own.open_pushes(session);
+            (state.store.clone(), open.contains(&(session, commit)))
+        };
+        // What the disk still lacks then says enough.
+        let _ = timeout(NOTE_LIMIT, disk.until_idle()).await;
+        if !is_noted || disk.lacks(Source::OwnSessions) {
+            self.change(|state| state.end_push(session, false));
+            return Err(format!("{NOTHING_PUSHED} {NOT_SAVED}"));
+        }
+        Ok(())
     }
 
     /// Nobody else gets the branch as long as the claim is there.
@@ -112,8 +151,28 @@ impl Engine {
         let engine = self.clone();
         let say: SayPushStep = Arc::new(move |step| engine.say_push(session, in_words(step)));
         let looked = live.folders.to_push(place, say).await;
-        self.change_if(|state| state.remark(session, Vec::new()));
+        self.settle_pushes(live, place, session).await;
+        self.change_if(|state| {
+            // Only a look that has worked has all of them.
+            let is_old = looked.is_ok() && state.unnote(session, is_not_taken);
+            state.remark(session, Vec::new()) || is_old
+        });
         looked.map_err(|failure| format!("{}.", failure.why))
+    }
+
+    /// The answer to an earlier push may have been lost. The look has asked GitHub, also if
+    /// there is nothing to push any more.
+    async fn settle_pushes(&self, live: &Live, place: &WorkPlace, session: Uuid) {
+        let open = self.lock().own.open_pushes(session);
+        for (session, commit) in open {
+            match live.folders.has_got(place, &commit).await {
+                Ok(true) => self.change(|state| state.end_push(session, true)),
+                Ok(false) => {}
+                Err(failure) => {
+                    tracing::warn!("a push stays unclear: {}", failure.why);
+                }
+            }
+        }
     }
 
     /// Each step can take minutes, so the session says which one runs.
@@ -164,27 +223,23 @@ fn count(commits: usize) -> String {
     }
 }
 
-/// For the log.
-fn in_short(sent: &ToPush) -> String {
-    let commits = count(sent.commits);
-    match sent.weakened.len() {
-        0 => format!("Pushed {commits}."),
-        1 => format!("Pushed {commits}, with 1 weakened check."),
-        weak => format!("Pushed {commits}, with {weak} weakened checks."),
-    }
-}
-
-/// The note that stays at the session.
-fn pushed(sent: &ToPush, reason: Option<&str>) -> String {
+fn open_push(sent: &ToPush, reason: Option<&str>) -> OpenPush {
     let now = ZonedDateTime::now().strftime("%-d %b, %H:%M");
-    let commits = count(sent.commits);
-    let done = format!("Pushed {commits} to {} on {now}.", clean(&sent.branch));
-    match reason {
-        None => done,
-        Some(reason) => format!(
-            "{done} It weakens checks in {}. Your reason: {reason}",
-            files(&sent.weakened)
-        ),
+    let (commits, branch) = (count(sent.commits), clean(&sent.branch));
+    let why = reason.map_or_else(String::new, |reason| {
+        let files = files(&sent.weakened);
+        format!(" The branch weakens checks in {files}. Your reason: {reason}")
+    });
+    let weakens = match sent.weakened.len() {
+        0 => String::new(),
+        1 => " The branch weakens 1 check.".into(),
+        weak => format!(" The branch weakens {weak} checks."),
+    };
+    OpenPush {
+        commit: sent.commit.clone(),
+        note: format!("{NOT_CLEAR} {commits} for {branch} on {now}. Push again to find out.{why}"),
+        note_after: format!("Pushed {commits} to {branch} on {now}.{why}"),
+        result: format!("Pushed {commits}.{weakens}"),
     }
 }
 

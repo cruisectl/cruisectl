@@ -515,6 +515,7 @@ impl Stage {
             state,
             since: jiff::Timestamp::now(),
             notes: Vec::new(),
+            open_push: None,
         }
     }
 }

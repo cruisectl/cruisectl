@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use super::failure::{failed, question};
+use super::failure::{failed, question, without_work};
 use super::live::{Next, given_in, not_on_branch};
 use super::{GitFolders, commit_of, folder_of, is_folder_quiet, sha, without_stop};
 use crate::clean::{clean, cut_after};
@@ -25,12 +25,25 @@ pub enum PushStep {
 
 pub type SayPushStep = Arc<dyn Fn(PushStep) + Send + Sync>;
 
+/// Why a push failed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NotPushed {
+    /// GitHub doesn't have the commits.
+    Refused(Failure),
+    /// Nobody knows whether it has them.
+    Unclear(Failure),
+}
+
 impl GitFolders {
     pub(super) async fn look_at_push(
         &self,
         work: &WorkPlace,
         say: &SayPushStep,
     ) -> Result<ToPush, Failure> {
+        self.what_to_push(work, say).await.map_err(without_work)
+    }
+
+    async fn what_to_push(&self, work: &WorkPlace, say: &SayPushStep) -> Result<ToPush, Failure> {
         say(PushStep::TakesOver);
         let (folders, folder) = self.open(work).await?;
         if !is_folder_quiet(&folder).await? {
@@ -63,6 +76,9 @@ impl GitFolders {
             )));
         }
 
+        let checked = folders.check_before_push(&folder, &found.commit).await;
+        checked.map_err(|error| refused(error, &work.branch))?;
+
         say(PushStep::SearchesLogins);
         self.check_all_logins(&folders, &folder, &found.commit)
             .await?;
@@ -85,13 +101,46 @@ impl GitFolders {
         })
     }
 
-    pub(super) async fn push_branch(&self, work: &WorkPlace, commit: &Sha) -> Result<(), Failure> {
-        let (folders, folder) = self.open(work).await?;
-        let commit = commit_of(commit)?;
+    pub(super) async fn push_branch(
+        &self,
+        work: &WorkPlace,
+        commit: &Sha,
+    ) -> Result<(), NotPushed> {
+        let sure = |failure| NotPushed::Refused(without_work(failure));
+        let (folders, folder) = self.open(work).await.map_err(sure)?;
+        let commit = commit_of(commit).map_err(sure)?;
         // An agent somewhere else can have got a new login since the look.
-        self.check_all_logins(&folders, &folder, &commit).await?;
-        let pushed = folders.push(&folder, &commit, &[], &[]).await;
-        pushed.map_err(|error| refused(error, &work.branch))
+        let checked = self.check_all_logins(&folders, &folder, &commit).await;
+        checked.map_err(sure)?;
+        let Err(error) = folders.push(&folder, &commit, &[], &[]).await else {
+            return Ok(());
+        };
+        // If nobody can tell, that is no sure no.
+        let may_have_got = folders.may_have_got(&folder, &commit).await.unwrap_or(true);
+        let is_unclear = may_have_arrived(&error, may_have_got);
+        let failure = without_work(refused(error, &work.branch));
+        Err(if is_unclear {
+            NotPushed::Unclear(failure)
+        } else {
+            NotPushed::Refused(failure)
+        })
+    }
+
+    /// As of the last fetch.
+    pub(super) async fn has_got(&self, work: &WorkPlace, commit: &Sha) -> Result<bool, Failure> {
+        let (folders, folder) = self.open(work).await?;
+        let got = folders.has_got(&folder, &commit_of(commit)?).await;
+        got.map_err(failed)
+    }
+}
+
+/// `may_have_got` is what Git knows after it has asked the remote.
+pub(super) fn may_have_arrived(error: &GitError, may_have_got: bool) -> bool {
+    match error {
+        GitError::Rejected(_) => false,
+        // It can still arrive after that.
+        GitError::PushCut(_) => true,
+        _ => may_have_got,
     }
 }
 
@@ -102,6 +151,9 @@ pub(super) fn refused(error: GitError, branch: &str) -> Failure {
             "GitHub has commits on the branch {branch} that yours lacks. Merge them into yours \
              first, then push again"
         ));
+    }
+    if matches!(error, GitError::PushCut(_)) {
+        return question("Sending the commits took more than 10 minutes, so it was stopped");
     }
     let mut failure = failed(error);
     if let Some(why) = failure.why.strip_suffix(", then go on") {

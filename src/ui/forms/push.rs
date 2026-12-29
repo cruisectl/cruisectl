@@ -7,7 +7,7 @@ use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::text::Line;
 use uuid::Uuid;
 
-use super::reader::Reader;
+use super::reader::{Reader, is_plain};
 use super::settle::words::{Text, of_change, ours, quoted};
 use super::start::page::{Page, hint};
 use super::text::draw_text;
@@ -31,6 +31,8 @@ const PUSHING: &str = "Pushing. It is looked at once more before.";
 const STEP: &str = "Push: ";
 const ONLY_HERE: &str = "Your reason stays on this computer, with the agent in :agents.";
 
+const SAY_YES: &str = "Press y to push.";
+const ACCEPT_FIRST: &str = "Press a to accept it. Then write why.";
 const NOT_READ: &str = "Read it to the end first.";
 const EMPTY: &str = "Write why this is fine.";
 const TOO_LONG: &str = "A reason has at most 300 characters. Make it shorter.";
@@ -73,8 +75,10 @@ fn texts_about(facts: &ToPush) -> Vec<Text> {
     let all = facts.weakened.len();
     if all > 0 {
         texts.push(ours(match all {
-            1 => "This push weakens a check. You decide whether that is fine.".into(),
-            _ => format!("This push weakens {all} checks. You decide whether that is fine."),
+            1 => "The branch weakens a check, compared with the main branch. Is that fine?".into(),
+            _ => format!(
+                "The branch weakens {all} checks, compared with the main branch. Is that fine?"
+            ),
         }));
     }
     for (at, change) in (1..).zip(&facts.weakened) {
@@ -178,7 +182,7 @@ impl PushForm {
             KeyCode::Char('s') if has_ctrl => return self.push(),
             KeyCode::Char('e') if has_ctrl => return FormStep::Edit(self.reason.text().into()),
             KeyCode::Esc => self.is_writing = false,
-            KeyCode::PageDown | KeyCode::PageUp => self.reader.scroll(key.code),
+            KeyCode::PageDown | KeyCode::PageUp => self.reader.scroll(key),
             _ => {
                 self.reason.on_key(key);
             }
@@ -244,7 +248,8 @@ impl Form for PushForm {
         if self.is_writing {
             return self.on_reason_key(key);
         }
-        if !key.modifiers.is_empty() {
+        if !is_plain(key) {
+            self.reader.scroll(key);
             return FormStep::Stay;
         }
         match key.code {
@@ -256,7 +261,14 @@ impl Form for PushForm {
                 self.is_writing = true;
                 self.problem = (!self.reader.is_read()).then_some(NOT_READ);
             }
-            code => self.reader.scroll(code),
+            KeyCode::Enter | KeyCode::Char('y' | 'a') if self.facts.is_some() => {
+                self.problem = Some(if self.needs_reason() {
+                    ACCEPT_FIRST
+                } else {
+                    SAY_YES
+                });
+            }
+            _ => self.reader.scroll(key),
         }
         FormStep::Stay
     }

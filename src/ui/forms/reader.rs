@@ -2,7 +2,7 @@
 
 use std::cell::Cell;
 
-use crossterm::event::KeyCode;
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::Rect;
 
 use super::settle::words::Text;
@@ -56,11 +56,19 @@ impl Reader {
         rows.into_iter().skip(self.top.get()).take(room).collect()
     }
 
-    pub fn scroll(&self, code: KeyCode) {
+    /// The keys that move everywhere else too.
+    pub fn scroll(&self, key: KeyEvent) {
+        let top = self.top.get();
         // A row stays, so that nobody loses the place.
         let page = self.room.get().saturating_sub(1).max(1);
-        let top = self.top.get();
-        let top = match code {
+        let half = (self.room.get() / 2).max(1);
+        let has_ctrl = key.modifiers == KeyModifiers::CONTROL;
+        let top = match key.code {
+            KeyCode::Char('d') if has_ctrl => top + half,
+            KeyCode::Char('u') if has_ctrl => top.saturating_sub(half),
+            _ if has_ctrl => top,
+            KeyCode::Home | KeyCode::Char('g') => 0,
+            KeyCode::End | KeyCode::Char('G') => self.last_top.get(),
             KeyCode::PageDown => top + page,
             KeyCode::PageUp => top.saturating_sub(page),
             KeyCode::Down | KeyCode::Char('j') => top + 1,
@@ -77,4 +85,9 @@ impl Reader {
         let above = (top > 0).then(|| hint("PgUp", "Up", KeyCode::PageUp));
         [below, above]
     }
+}
+
+/// Some terminals say Shift with a capital letter.
+pub fn is_plain(key: KeyEvent) -> bool {
+    key.modifiers.difference(KeyModifiers::SHIFT).is_empty()
 }

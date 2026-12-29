@@ -7,10 +7,15 @@ use crate::domain::samples::weak_changes;
 use crate::domain::weakened::{WeakChange, Weakened};
 use crate::domain::work::WorkRequest;
 use crate::domain::{Actor, AgentAnswer, AgentRequest, PushOrder, Session, Sha, ToPush};
+use crate::engine::hosting::folders::NotPushed;
 use crate::protocol::ActionOutcome;
 
 const BRANCH: &str = "feat/PAY-155";
 const REASON: &str = "The test asked for the wrong total.";
+/// How the note begins while nobody knows what became of a push.
+const UNCLEAR: &str = "Nobody knows yet whether GitHub got 2 commits for feat/PAY-155";
+
+const WEAK_IN_LOG: &str = "Pushed 2 commits. The branch weakens 2 checks.";
 
 fn clean_push() -> ToPush {
     ToPush {
@@ -87,6 +92,13 @@ impl Stage {
         did.filter(|what| what.starts_with("push ")).collect()
     }
 
+    /// What the log says about pushes, the newest first.
+    fn log_of_pushes(&self) -> Vec<String> {
+        let now = self.snapshot();
+        let all = now.log.iter().filter(|entry| entry.what == "push claude");
+        all.map(|entry| entry.result.clone()).collect()
+    }
+
     fn notes(&self, id: Uuid) -> Vec<String> {
         let now = self.snapshot();
         let found = now.sessions.iter().find(|session| session.id == id);
@@ -152,7 +164,7 @@ async fn weakened_checks_need_a_reason_which_stays_at_the_session() {
 
     assert!(matches!(answer, AgentAnswer::Pushed { .. }), "{answer:?}");
     let last = stage.notes(id).pop().expect("a note");
-    let part = "It weakens checks in tests/pay.rs, .github/workflows/ci.yml, 1 more. Your reason: ";
+    let part = "The branch weakens checks in tests/pay.rs, .github/workflows/ci.yml, 1 more. Your reason: ";
     assert!(last.contains(part), "{last}");
     assert!(last.ends_with(&format!("{REASON} It is fixed.")), "{last}");
     let now = stage.snapshot();
@@ -160,7 +172,7 @@ async fn weakened_checks_need_a_reason_which_stays_at_the_session() {
     let mut log = now.log.iter();
     let entry = log.find(|entry| entry.what == "push claude");
     let result = &entry.expect("the log says it").result;
-    assert_eq!(result, "Pushed 2 commits, with 2 weakened checks.");
+    assert_eq!(result, WEAK_IN_LOG);
 
     stage.stop().await;
     stage.next_engine().await;
@@ -191,7 +203,8 @@ async fn the_note_names_three_files_and_counts_the_rest() {
     stage.push(yes(id, &sends, Some(REASON))).await;
 
     let last = stage.notes(id).pop().expect("a note");
-    let part = "It weakens checks in tests/1.rs, tests/2.rs, tests/3.rs, 2 more. Your reason: ";
+    let part =
+        "The branch weakens checks in tests/1.rs, tests/2.rs, tests/3.rs, 2 more. Your reason: ";
     assert!(last.contains(part), "{last}");
 }
 
@@ -242,7 +255,8 @@ async fn nothing_is_pushed_if_the_look_fails() {
 async fn a_push_that_fails_is_said_at_the_session_until_the_next_try() {
     let stage = Stage::new().await;
     let id = stage.done(clean_push()).await;
-    stage.fake.now().pushes = Err(failure("The remote didn't take the branch"));
+    let refused = failure("The remote didn't take the branch");
+    stage.fake.now().pushes = Some(Err(NotPushed::Refused(refused)));
 
     let why = failed(stage.push(yes(id, &clean_push(), None)).await);
 
@@ -252,7 +266,7 @@ async fn a_push_that_fails_is_said_at_the_session_until_the_next_try() {
     let now = stage.snapshot();
     assert!(now.log.iter().all(|entry| entry.what != "push claude"));
 
-    stage.fake.now().pushes = Ok(());
+    stage.fake.now().pushes = Some(Ok(()));
     stage.push(yes(id, &clean_push(), None)).await;
     let notes = stage.notes(id);
     assert!(
@@ -348,4 +362,229 @@ async fn a_branch_of_an_agent_that_works_by_itself_is_not_pushed() {
     };
     stage.engine.work(request).await;
     stage.stop().await;
+}
+
+/// GitHub can have the weakened checks then, and nobody could look up why that is fine.
+#[tokio::test]
+async fn the_reason_stays_if_the_answer_of_github_is_lost() {
+    let stage = Stage::new().await;
+    let id = stage.done(weak_push()).await;
+    let cut = failure("Git was cut off");
+    stage.fake.now().pushes = Some(Err(NotPushed::Unclear(cut)));
+
+    let why = failed(stage.push(yes(id, &weak_push(), Some(REASON))).await);
+
+    let expected =
+        "Git was cut off. GitHub may have the commits all the same. Push again to find out.";
+    assert_eq!(why, expected);
+    let last = stage.notes(id).pop().expect("a note");
+    assert!(last.starts_with(UNCLEAR), "{last}");
+    assert!(last.ends_with(&format!("Your reason: {REASON}")), "{last}");
+    let notes = stage.notes(id);
+    assert!(
+        !notes.iter().any(|note| note.starts_with("Push:")),
+        "{notes:?}"
+    );
+    let unclear = "Nobody knows yet whether GitHub got 2 commits.";
+    assert_eq!(stage.log_of_pushes(), [unclear]);
+
+    // Still nobody knows.
+    stage.look_at_push(id).await;
+    assert_eq!(stage.notes(id).pop(), Some(last));
+
+    let nothing = failure("GitHub has all commits already");
+    stage.fake.now().to_push = Err(nothing);
+    stage.fake.now().has_got = Ok(true);
+    failed(stage.look_at_push(id).await);
+
+    let notes = stage.notes(id);
+    let last = notes.last().expect("a note");
+    assert!(
+        last.starts_with("Pushed 2 commits to feat/PAY-155 on "),
+        "{last}"
+    );
+    assert!(last.ends_with(&format!("Your reason: {REASON}")), "{last}");
+    assert!(
+        !notes.iter().any(|note| note.starts_with(UNCLEAR)),
+        "{notes:?}"
+    );
+    assert_eq!(stage.log_of_pushes(), [WEAK_IN_LOG, unclear]);
+    failed(stage.look_at_push(id).await);
+    assert_eq!(stage.log_of_pushes().len(), 2, "only once");
+}
+
+/// A push can take ten minutes, and the disk can be slow.
+#[tokio::test]
+async fn the_reason_is_on_disk_before_the_push_begins() {
+    let mut stage = Stage::new().await;
+    let id = stage.done(weak_push()).await;
+    stage.engine.saved().await;
+    let disk = stage.engine.lock().store.clone();
+    disk.be_slow(std::time::Duration::from_millis(200));
+    stage.fake.now().pushes = None;
+    let push = stage.push(yes(id, &weak_push(), Some(REASON)));
+    let begun = async {
+        while stage.pushed().is_empty() {
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+    };
+
+    tokio::select! {
+        answer = push => panic!("{answer:?}"),
+        () = begun => {}
+    }
+
+    let saved = open_store(&stage.dir).load_sessions().expect("load").items;
+    let saved = saved.iter().find(|saved| saved.id == id).expect("saved");
+    let last = saved.notes.last().expect("a note");
+    assert!(last.starts_with(UNCLEAR) && last.contains(REASON), "{last}");
+
+    disk.be_slow(std::time::Duration::ZERO);
+    stage.stop().await;
+    stage.next_engine().await;
+    stage.fake.now().pushes = Some(Ok(()));
+    stage.fake.now().has_got = Ok(true);
+    stage.look_at_push(id).await;
+    let last = stage.notes(id).pop().expect("a note");
+    assert!(
+        last.starts_with("Pushed 2 commits to feat/PAY-155 on "),
+        "{last}"
+    );
+    assert_eq!(stage.log_of_pushes(), [WEAK_IN_LOG]);
+}
+
+/// The look right before has found out that GitHub doesn't have what the one before was about.
+#[tokio::test]
+async fn only_the_reason_of_the_last_push_is_left_and_none_after_a_sure_no() {
+    let stage = Stage::new().await;
+    let id = stage.done(weak_push()).await;
+    let cut = NotPushed::Unclear(failure("Git was cut off"));
+    let refused = NotPushed::Refused(failure("GitHub doesn't take it"));
+    for (end, reason, left) in [
+        (cut.clone(), "The first one", 1),
+        (cut, "The second one", 1),
+        (refused, "The third one", 0),
+    ] {
+        stage.fake.now().pushes = Some(Err(end));
+        failed(stage.push(yes(id, &weak_push(), Some(reason))).await);
+
+        let notes = stage.notes(id);
+        let of_pushes = notes.iter().filter(|note| note.contains("Your reason: "));
+        let of_pushes: Vec<_> = of_pushes.collect();
+        assert_eq!(of_pushes.len(), left, "{notes:?}");
+        assert!(of_pushes.iter().all(|x| x.contains(reason)), "{notes:?}");
+    }
+    let last = stage.notes(id).pop();
+    let expected = "The push failed: GitHub doesn't take it.";
+    assert_eq!(last.as_deref(), Some(expected));
+}
+
+/// GitHub is only asked about the branch of this folder.
+#[tokio::test]
+async fn a_look_settles_nothing_of_other_folders() {
+    let mut stage = Stage::new().await;
+    let here = stage.done(weak_push()).await;
+    let cut = NotPushed::Unclear(failure("Git was cut off"));
+    stage.fake.now().pushes = Some(Err(cut));
+    failed(stage.push(yes(here, &weak_push(), Some(REASON))).await);
+    stage.stop().await;
+    let mut saved = open_store(&stage.dir).load_sessions().expect("load").items;
+    let elsewhere = Uuid::from_u128(7);
+    saved.push(crate::store::SavedSession {
+        id: elsewhere,
+        folder: "/works/other".into(),
+        ..saved[0].clone()
+    });
+    stage.save(&saved);
+    stage.next_engine().await;
+    stage.fake.now().has_got = Ok(true);
+
+    stage.look_at_push(here).await;
+
+    let last = stage.notes(here).pop().expect("a note");
+    assert!(last.starts_with("Pushed 2 commits"), "{last}");
+    let last = stage.notes(elsewhere).pop().expect("a note");
+    assert!(last.starts_with(UNCLEAR), "{last}");
+}
+
+/// One of them was resumed as the other, in the same folder.
+#[tokio::test]
+async fn a_look_also_settles_the_push_of_an_older_session_there() {
+    let stage = Stage::new().await;
+    let old = stage.done(weak_push()).await;
+    let cut = failure("Git was cut off");
+    stage.fake.now().pushes = Some(Err(NotPushed::Unclear(cut)));
+    failed(stage.push(yes(old, &weak_push(), Some(REASON))).await);
+    let new = stage.done(clean_push()).await;
+    stage.fake.now().has_got = Ok(true);
+
+    stage.look_at_push(new).await;
+
+    let last = stage.notes(old).pop().expect("a note");
+    assert!(
+        last.starts_with("Pushed 2 commits to feat/PAY-155 on "),
+        "{last}"
+    );
+}
+
+/// They are on the branch now, or the look had failed.
+#[tokio::test]
+async fn an_old_note_that_commits_are_missing_goes_with_the_look() {
+    let stage = Stage::new().await;
+    stage.fake.now().takes_over = Err(failure("One of its programs still runs"));
+    let id = stage.done(clean_push()).await;
+    let says_it = || {
+        let notes = stage.notes(id);
+        notes
+            .iter()
+            .any(|note| note.starts_with("Its commits could not be taken over"))
+    };
+    assert!(says_it());
+    stage.fake.now().to_push = Err(failure("The changes can't be read"));
+    failed(stage.look_at_push(id).await);
+    assert!(says_it(), "nobody knows");
+
+    stage.fake.now().to_push = Ok(clean_push());
+    stage.look_at_push(id).await;
+
+    assert!(!says_it(), "{:?}", stage.notes(id));
+}
+
+/// The user would find neither the push nor their reason after the next start.
+#[tokio::test]
+async fn nothing_is_pushed_if_the_reason_can_not_be_saved() {
+    let stage = Stage::new().await;
+    let id = stage.done(weak_push()).await;
+    stage.engine.saved().await;
+    let full = "CREATE TRIGGER full BEFORE INSERT ON session
+        BEGIN SELECT RAISE(FAIL, 'full'); END";
+    let database = stage.dir.path().join("data.db");
+    let conn = rusqlite::Connection::open(database).expect("open");
+    conn.execute_batch(full).expect("block");
+
+    let why = failed(stage.push(yes(id, &weak_push(), Some(REASON))).await);
+
+    assert!(
+        why.starts_with("Nothing was pushed. cruisectl can't save"),
+        "{why}"
+    );
+    assert_eq!(stage.pushed(), [""; 0]);
+    let notes = stage.notes(id);
+    assert!(!notes.iter().any(|note| note.contains(REASON)), "{notes:?}");
+}
+
+/// Nothing is saved any more by then.
+#[tokio::test]
+async fn an_engine_that_ends_pushes_nothing() {
+    let stage = Stage::new().await;
+    let id = stage.done(weak_push()).await;
+    stage.look_at_push(id).await;
+    stage.engine.saved().await;
+    stage.engine.lock().stop.is_on = true;
+
+    let order = Box::new(yes(id, &weak_push(), Some(REASON)));
+    let why = failed(stage.ask(AgentRequest::Push(order)).await);
+
+    assert!(why.starts_with("Nothing was pushed."), "{why}");
+    assert_eq!(stage.pushed(), [""; 0]);
 }

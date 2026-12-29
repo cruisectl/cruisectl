@@ -17,7 +17,7 @@ use self::losses::{is_whole, of_loss};
 use self::words::{
     Agents, Text, is_answered, last_words, of_change, of_note, of_point, of_wrong_words,
 };
-use super::reader::Reader;
+use super::reader::{Reader, is_plain};
 use super::start::page::{Page, hint};
 use super::text::draw_text;
 use super::{Form, FormStep};
@@ -686,8 +686,8 @@ impl SettleForm {
         hints.into_iter().flatten().collect()
     }
 
-    fn on_read_key(&mut self, code: KeyCode) -> FormStep {
-        match code {
+    fn on_read_key(&mut self, key: KeyEvent) -> FormStep {
+        match key.code {
             KeyCode::Char('a') if matches!(self.point(), Point::Note(_) | Point::Loss(_)) => {
                 self.ask_to_leave();
             }
@@ -696,7 +696,7 @@ impl SettleForm {
             KeyCode::Right => self.move_to(Some(self.current + 1)),
             KeyCode::Left => self.move_to(self.current.checked_sub(1)),
             KeyCode::Esc => return FormStep::Close,
-            code => self.reader.scroll(code),
+            _ => self.reader.scroll(key),
         }
         FormStep::Stay
     }
@@ -707,7 +707,7 @@ impl SettleForm {
                 return self.send_reason();
             }
             KeyCode::Esc => self.stage = Stage::Read,
-            KeyCode::PageDown | KeyCode::PageUp => self.reader.scroll(key.code),
+            KeyCode::PageDown | KeyCode::PageUp => self.reader.scroll(key),
             _ => {
                 self.reason.on_key(key);
             }
@@ -778,8 +778,12 @@ impl Form for SettleForm {
             _ if self.is_over && key.code == KeyCode::Esc => FormStep::Close,
             _ if self.is_over => FormStep::Stay,
             Stage::Reason => self.on_reason_key(key),
-            _ if !key.modifiers.is_empty() => FormStep::Stay,
-            Stage::Read => self.on_read_key(key.code),
+            Stage::Read if !is_plain(key) => {
+                self.reader.scroll(key);
+                FormStep::Stay
+            }
+            _ if !is_plain(key) => FormStep::Stay,
+            Stage::Read => self.on_read_key(key),
             Stage::Sure(way) if key.code == KeyCode::Char('y') => self.say_yes(way),
             Stage::Sure(_) => {
                 self.stage = Stage::Read;

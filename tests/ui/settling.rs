@@ -408,6 +408,23 @@ fn nobody_accepts_what_they_have_not_read_to_the_end() {
     assert_eq!(asked_for(&ui.ctrl('s')).len(), 1);
 }
 
+/// The keys for moving are the same as everywhere.
+#[test]
+fn one_key_leads_to_the_end_of_a_long_check_and_one_back() {
+    let mut ui = weakened_page(vec![workflow(40)]);
+    let start = ui.text();
+    for (to_end, to_start) in [("G", "gg"), ("GG", "g")] {
+        ui.keys(to_end);
+        assert!(ui.shows("step 40"), "{}", ui.text());
+        ui.keys(to_start);
+        assert_eq!(ui.text(), start);
+    }
+    ui.ctrl('d');
+    assert_ne!(ui.text(), start);
+    ui.ctrl('u');
+    assert_eq!(ui.text(), start);
+}
+
 /// Who doesn't look up types on, and `x` and `y` are in many words.
 #[test]
 fn letters_after_an_early_a_are_never_keys() {

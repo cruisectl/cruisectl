@@ -460,11 +460,13 @@ After its end, its commits get onto the branch in that folder. Files that it did
 
 `p` on an agent that has ended pushes its branch, but first you see what that sends. cruisectl takes over the last commits of the agent, fetches from GitHub, and looks for the logins of your agents and for [weakened checks](reference.md#agents-that-work-by-themselves). The page then shows:
 
-1. Each check that the push weakens, with the text before and after. It can't find everything, so look at the tests yourself too.
+1. Each check that is weaker on the branch than on the main branch, with the text before and after. A later push of the same branch names them again. It can't find everything, so look at the tests yourself too.
 2. The titles of the newest commits that go to GitHub, and how many there are.
 3. How many files have changes that are in no commit. They stay in the work folder.
 
 Read it to its end, with `PgDn`. If no check is weaker, `y` pushes. Otherwise press `a`, write why that is fine, in at most 300 characters, and push with `Ctrl+s`. Your reason stays on this computer, with the agent in `:agents`. The pull request says nothing about it or about the weakened checks, so tell your team yourself.
+
+If the connection breaks while GitHub gets the commits, nobody knows whether they arrived. The agent in `:agents` says so then and keeps your reason. Press `p` again: if GitHub has them by then, the note and the log say that they were pushed.
 
 Right before the push, cruisectl looks once more. If something else would go to GitHub by then, you see that first. If it can't tell for sure what it would send, it pushes nothing and says why. It never pushes the main branch and never with force. If GitHub has commits on the branch that yours lacks, merge them into yours first. Afterwards, open the pull request with `:pr` on the story. If you push with your own Git instead, nobody looks for weakened checks or logins.
 

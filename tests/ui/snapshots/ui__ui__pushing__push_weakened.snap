@@ -6,7 +6,7 @@ expression: ui.text()
 ────────────────────────────────────────────────────────────────────────────────
  Push the branch feat/PAY-1-pay-by-card
 
- This push weakens a check. You decide whether that is fine.
+ The branch weakens a check, compared with the main branch. Is that fine?
 
  │ The test "pays_in_yen" checks less now.
 

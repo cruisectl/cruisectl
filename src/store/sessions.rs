@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use super::cache::Loaded;
 use super::{Store, StoreError};
-use crate::domain::{JiraAccount, SessionState, StoryKey};
+use crate::domain::{JiraAccount, SessionState, Sha, StoryKey};
 
 const NAMES: [&str; 2] = ["session of the last run", "sessions of the last run"];
 
@@ -28,6 +28,21 @@ pub struct SavedSession {
     pub since: Timestamp,
     /// What the user should know about it.
     pub notes: Vec<String>,
+    /// The last push of its branch, as long as nobody knows whether GitHub has it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub open_push: Option<OpenPush>,
+}
+
+/// It is saved before the push begins, since the engine can end before GitHub answers.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OpenPush {
+    pub commit: Sha,
+    /// The note of the session until then.
+    pub note: String,
+    /// The one after GitHub has it.
+    pub note_after: String,
+    /// The same for the log, without the user's reason.
+    pub result: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

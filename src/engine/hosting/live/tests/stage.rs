@@ -32,8 +32,8 @@ use crate::domain::{
 };
 use crate::engine::Engine;
 use crate::engine::hosting::folders::{
-    AgreedSetup, LiveFolders, LiveStart, Look, NotOpen, NotReady, Opening, PushStep, SayPushStep,
-    tools_of,
+    AgreedSetup, LiveFolders, LiveStart, Look, NotOpen, NotPushed, NotReady, Opening, PushStep,
+    SayPushStep, tools_of,
 };
 use crate::engine::hosting::live::{Live, NewSetup, SaveSetup, SaveYes, Yes};
 use crate::engine::hosting::{AgentLogins, Host};
@@ -103,7 +103,10 @@ pub struct Now {
     pub takes_over: Result<Option<String>, Failure>,
     /// What a push would send.
     pub to_push: Result<ToPush, Failure>,
-    pub pushes: Result<(), Failure>,
+    /// It never ends if there is nothing, as if the engine ends while GitHub gets the commits.
+    pub pushes: Option<Result<(), NotPushed>>,
+    /// Whether GitHub has what a push sent whose answer is missing.
+    pub has_got: Result<bool, Failure>,
     pub about_login: Option<String>,
     /// What Ollama says about them. It never answers about others.
     pub models: HashMap<String, Result<LocalModel, LocalError>>,
@@ -165,7 +168,8 @@ impl Fake {
             open_work_hangs: false,
             takes_over: Ok(None),
             to_push: Err(failure("Nobody has said")),
-            pushes: Ok(()),
+            pushes: Some(Ok(())),
+            has_got: Ok(false),
             about_login: None,
             models: HashMap::new(),
             root: Some(Ok(RepoRoot::default())),
@@ -347,9 +351,18 @@ impl LiveFolders for Fake {
         self.now().to_push.clone()
     }
 
-    async fn push_seen(&self, work: &WorkPlace, commit: &Sha) -> Result<(), Failure> {
+    async fn push_seen(&self, work: &WorkPlace, commit: &Sha) -> Result<(), NotPushed> {
         self.note(format!("push {} {}", on(work), commit.0));
-        self.now().pushes.clone()
+        let pushed = self.now().pushes.clone();
+        match pushed {
+            Some(pushed) => pushed,
+            None => std::future::pending().await,
+        }
+    }
+
+    async fn has_got(&self, work: &WorkPlace, commit: &Sha) -> Result<bool, Failure> {
+        self.note(format!("has got {} {}", on(work), commit.0));
+        self.now().has_got.clone()
     }
 
     async fn leave(&self, place: &AgentPlace) {
@@ -793,6 +806,6 @@ fn engine(dir: &TempDir, fake: &Arc<Fake>) -> Engine {
     Engine::new(ports, open_store(dir), true)
 }
 
-fn open_store(dir: &TempDir) -> Store {
+pub fn open_store(dir: &TempDir) -> Store {
     Store::open(&dir.path().join("data.db")).expect("store")
 }

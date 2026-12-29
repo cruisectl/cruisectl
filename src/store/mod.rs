@@ -55,7 +55,7 @@ pub use main_runs::SavedMainRun;
 pub use remarks::RemarkAnswer;
 pub use rules::CommentsOfPr;
 pub use said::{Said, SavedSaid};
-pub use sessions::{Program, SavedSession};
+pub use sessions::{OpenPush, Program, SavedSession};
 pub use setup_answers::SavedSetupAnswer;
 pub use wipe::{Copies, OldGitHub, is_github_marked, is_marked, mark, mark_github};
 #[cfg(test)]
