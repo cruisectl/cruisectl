@@ -1,10 +1,11 @@
 //! Works of agents, for the messages and for the saved rows.
 
 use super::{account, at, key, pr_id, review_draft, sha};
-use crate::domain::agreed::Agreed;
+use crate::domain::agreed::{Agreed, Way};
 use crate::domain::noticed::{
     Claims, InCommit, Noticed, NoticedGap, NoticedPage, NoticedPutAway, Origin,
 };
+use crate::domain::proof::CriterionId;
 use crate::domain::work::*;
 use crate::domain::{
     CopiedFile, FilePlace, Gap, Preparing, Readiness, ReadyAnswer, RemarkId, Reviewer, SetupAnswer,
