@@ -2,7 +2,7 @@
 source: tests/ui/sending_notes.rs
 expression: ui.text()
 ---
-[My work 5] Board                                        Sprint 42, 4 days left
+ My work / PAY-155  Cache customer lookup                    To Do   5 need you
 ────────────────────────────────────────────────────────────────────────────────
  Tell claude what to change in PAY-155
 

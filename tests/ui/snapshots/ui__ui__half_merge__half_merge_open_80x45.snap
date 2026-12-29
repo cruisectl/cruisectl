@@ -2,11 +2,9 @@
 source: tests/ui/half_merge.rs
 expression: ui.text()
 ---
-[My work 5] Board                                        Sprint 42, 4 days left
+ My work / PAY-155  Cache customer lookup                    To Do   5 need you
+ 1 Overview   2 Story  [3 Agent]  4 Changes   5 Review   6 Checks
 ────────────────────────────────────────────────────────────────────────────────
- PAY-155  Cache customer lookup                                           To Do
- 1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
-
  claude   – dropped   now   shop/billing-api
 
  ! A merge of the main branch isn't finished here. Enter shows it.
@@ -24,6 +22,8 @@ expression: ui.text()
  │ test refund ... FAILED
  │ error: no route to host
 
+ Steps  the newest first
+ ! testing   30m ago   3m 2s   $0.20
 ━ Please confirm ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ? Count the merge in feat/PAY-155 in shop/billing-api as sorted out?
 

@@ -2,7 +2,7 @@
 source: tests/ui/work_answers.rs
 expression: ui.text()
 ---
-[My work 6] Board                                        Sprint 42, 4 days left
+ My work / PAY-155  Cache customer lookup               To Do   5 more need you
 ────────────────────────────────────────────────────────────────────────────────
  Answer claude about PAY-155
  Before the story is built: it's open how to check 1 criterion. Go on to take
