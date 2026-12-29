@@ -80,7 +80,7 @@ impl Words {
         let means = self.sources.means(saved, record.step).await?;
         limits_of(&means, saved)?;
         let kept = self.kept_list(saved).await?;
-        let story = self.sources.story(saved).await?;
+        let story = self.story_for_agent(saved).await?;
         let list = waiting(&saved.work, kept, &story.criteria, Left::Reading)?;
         let guide = self.folders.guide(&saved.work.place()).await?;
 
@@ -134,7 +134,7 @@ impl Words {
         let means = self.sources.means(saved, record.step).await?;
         limits_of(&means, saved)?;
         let kept = self.kept_list(saved).await?;
-        let story = self.sources.story(saved).await?;
+        let story = self.story_for_agent(saved).await?;
         let list = waiting(&saved.work, kept, &story.criteria, Left::Reply)?;
         let guide = self.folders.guide(&saved.work.place()).await?;
 

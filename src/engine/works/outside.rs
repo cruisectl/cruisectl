@@ -22,7 +22,7 @@ use crate::domain::tidy_up::TidyChange;
 use crate::domain::weakened::{Agreed, FilePair, Text, WeakChange};
 use crate::domain::work::{
     AgreedLoss, Answer, Facts, GivenBack, LeftOut, LoopLimits, LoopRules, LostFile, LostInMerge,
-    Merged, Open, Step, StepRecord, Tree, WeakId, WorkId, WorkPlace,
+    Merged, Open, Step, StepRecord, Strangers, Tree, WeakId, WorkId, WorkPlace,
 };
 use crate::domain::{LogEntry, OwnAnswer, PrId, ReadyRecord, RemarkId, Sha, StoryKey, Talk};
 use crate::ports::{GitHub, LoopDeed, LoopHands};
@@ -469,6 +469,8 @@ pub enum NoJob {
     OtherAgent,
     /// The story isn't the one any more that was checked.
     Outdated,
+    /// The user has to agree to the text of the issue first.
+    Strangers(Strangers),
     /// The step has no job, because of the checks for the criteria: nothing is left for it to
     /// say about them, or something else has to happen before the story is built. The list says
     /// what comes next.

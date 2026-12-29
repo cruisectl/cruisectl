@@ -29,7 +29,8 @@ use crate::domain::Effort;
 use crate::domain::noticed::Claims;
 use crate::domain::weakened::SeenChange;
 use crate::domain::work::{
-    Conversation, Facts, FixOrder, LoopRules, Open, OwnWords, Step, StepRecord, TakeLess, WorkId,
+    Conversation, Facts, FixOrder, LoopRules, Open, OwnWords, Step, StepRecord, Strangers,
+    TakeLess, WorkId,
 };
 use crate::domain::{Fingerprint, RerunWhat, StoryDetails};
 use crate::ports::{GitHub, LoopDeed};
@@ -354,6 +355,27 @@ impl Words {
         Ok(has_begun)
     }
 
+    /// The story as an agent may read it. What people from outside have written needs a yes of the
+    /// user, for exactly this text.
+    pub(super) async fn story_for_agent(
+        &self,
+        saved: &SavedWork,
+    ) -> Result<Box<StoryDetails>, NoJob> {
+        let mut story = self.sources.story(saved).await?;
+        let Some(who) = Strangers::of(&story, saved.beside.me.as_deref()) else {
+            return Ok(story);
+        };
+        let agreed = saved.beside.agreed_text.as_ref();
+        if !agreed.is_some_and(|agreed| agreed.has_same_text(&who.story)) {
+            return Err(NoJob::Strangers(who));
+        }
+        // Others can change these whenever they want, and the question doesn't show them.
+        for other in story.subtasks.iter_mut().chain(&mut story.links) {
+            other.title.clear();
+        }
+        Ok(story)
+    }
+
     /// The story for a job, and what to remember of it and of the words of the user. They are
     /// often as private.
     pub(super) fn told(
@@ -512,7 +534,7 @@ impl Words {
         let means = self.sources.means(saved, step).await?;
         limits_of(&means, saved)?;
         let guide = self.folders.guide(&saved.work.place()).await?;
-        let story = self.sources.story(saved).await?;
+        let story = self.story_for_agent(saved).await?;
         // The story can take minutes, and until then a check can have passed.
         let fix = if step == Step::Fix {
             let known = self.on_github(saved, open).await?;

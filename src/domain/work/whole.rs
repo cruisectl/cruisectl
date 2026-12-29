@@ -96,6 +96,7 @@ fn texts(need: &Need) -> Vec<String> {
         | Need::NotChecked(text)
         | Need::CheckNeedsYou(text)
         | Need::CheckElsewhere { name: text, .. } => vec![text.clone()],
+        Need::Strangers(strangers) => vec![strangers.who.clone()],
         Need::NotReady(answer) => about_story(answer),
         Need::LinesLost { files, .. } => reasons(files),
         Need::ChecksOpen(list) => agree::both_sides(list),

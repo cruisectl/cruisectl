@@ -85,6 +85,7 @@ mod stage;
 mod standing;
 mod state;
 mod step;
+mod strangers;
 #[cfg(test)]
 mod tests;
 mod text;
@@ -150,6 +151,7 @@ pub use step::{
     Yield,
 };
 
+pub use strangers::Strangers;
 pub use tidying::{TakeLess, Tidying};
 pub use title::refusing_title;
 pub use view::{HandOver, RunNotes, UserWish, WorkRequest, WorkView};

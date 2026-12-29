@@ -177,7 +177,7 @@ impl Words {
             .await
             .map_err(|error| no_job(&error))?;
         let texts = self.read_soon(saved, record, texts).await;
-        let story = self.sources.story(saved).await?;
+        let story = self.story_for_agent(saved).await?;
         let guide = self.folders.guide(&place).await?;
         let changed = self.folders.changed(&place, &commit).await?;
         // The story can take minutes, and what somebody has written meanwhile counts.

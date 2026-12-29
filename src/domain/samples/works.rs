@@ -228,6 +228,10 @@ pub fn holds() -> Vec<Hold> {
             questions: vec!["Who pays?".into()],
         }),
         Need::NotChecked("The answer could not be read".into()),
+        Need::Strangers(Strangers {
+            who: "Written by Sam. GitHub lists them as somebody from outside shop/web.".into(),
+            story: crate::domain::Fingerprint::of_details(&super::details()),
+        }),
         Need::WaitedTooLong(Why::CopilotReview),
         Need::ChecksOpen(Agreed::of(&["Visa works".into()])),
         Need::ChecksUnread,

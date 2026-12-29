@@ -88,6 +88,7 @@ impl Turn<'_> {
             }
             // Others can have its place among the agents meanwhile.
             StepEnd::Unreachable => self.wait_on(closed(work), Why::Unreachable),
+            StepEnd::Strangers(who) => self.ask(closed(work), Need::Strangers(who.clone())),
             StepEnd::Login(command) => {
                 let need = match step {
                     step if step.is_by_reviewer() => Need::ReviewerLogin,

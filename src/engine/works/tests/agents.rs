@@ -131,7 +131,7 @@ impl Truth {
 /// A story is ready here. Its check is an agent like any other.
 #[async_trait]
 impl Judge for World {
-    async fn check(&self, saved: &SavedWork, record: &StepRecord) -> Result<FirstLook, Failure> {
+    async fn check(&self, saved: &SavedWork, record: &StepRecord) -> Result<FirstLook, NoJob> {
         let Ok(Assignment { job, .. }) = self.job(saved, record).await else {
             unreachable!("there is a job for each check");
         };

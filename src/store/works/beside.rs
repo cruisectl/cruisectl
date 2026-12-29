@@ -92,6 +92,7 @@ impl Beside {
             last_run: reader.part("last_run"),
             told: reader.part("told"),
             weakened: reader.part("weakened"),
+            agreed_text: reader.part("agreed_text"),
             check: reader.part("check"),
             own_task: reader.part("own_task"),
         };

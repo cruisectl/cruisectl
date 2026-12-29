@@ -65,7 +65,7 @@ pub struct Asked {
 pub trait Judge: Send + Sync {
     /// It can take minutes while a service doesn't answer, and ends at once if nobody waits
     /// for it any more.
-    async fn check(&self, saved: &SavedWork, record: &StepRecord) -> Result<FirstLook, Failure>;
+    async fn check(&self, saved: &SavedWork, record: &StepRecord) -> Result<FirstLook, NoJob>;
 
     /// What the agent has said, which is remembered for this state of the story. After a
     /// stop, it takes no time any more.
@@ -101,7 +101,9 @@ pub(super) async fn look(
             };
         }
         Ok(FirstLook::Ask(asked)) => asked,
-        Err(failure) => return unspent(failed(failure)),
+        Err(NoJob::Strangers(who)) => return unspent(StepEnd::Strangers(who)),
+        Err(NoJob::Failed(failure)) => return unspent(failed(failure)),
+        Err(_) => return unspent(failed(other_agent())),
     };
     let agent_place = match outside.folders.agent_place(place).await {
         Ok(agent_place) => agent_place,
@@ -145,15 +147,15 @@ pub(super) async fn look(
 
 #[async_trait]
 impl Judge for Words {
-    async fn check(&self, saved: &SavedWork, record: &StepRecord) -> Result<FirstLook, Failure> {
+    async fn check(&self, saved: &SavedWork, record: &StepRecord) -> Result<FirstLook, NoJob> {
         let Some(conversation) = record.before.conversation else {
-            return Err(again("nobody knows its conversation"));
+            return Err(again("nobody knows its conversation").into());
         };
         // Without a yes of the settings, nothing else is even read.
         self.sources.means(saved, record.step).await?;
         let mut pauses = PAUSES.into_iter();
         let (story, print, known) = loop {
-            let story = self.sources.story(saved).await?;
+            let story = self.story_for_agent(saved).await?;
             let print = Fingerprint::of_details(&story);
             let known = kept(&*self.book, saved).await?;
             match self.tell(saved, &story, &print, known.clone()).await {
@@ -168,6 +170,7 @@ impl Judge for Words {
             }
         };
 
+        let story = without_talk(story);
         let guide = self.folders.guide(&saved.work.place()).await?;
         let text = text_of(&guide);
         let mut job = ready_job(&story, text.as_deref());
@@ -230,6 +233,17 @@ impl Judge for Words {
         }
         Ok(answer)
     }
+}
+
+/// Everybody can comment on an issue in a public repo, and a yes to its text says nothing about
+/// what others write below it.
+fn without_talk(mut story: Box<StoryDetails>) -> Box<StoryDetails> {
+    if story.key.issue().is_some() {
+        let count = u64::try_from(story.comments.len()).unwrap_or(u64::MAX);
+        story.older_comments = story.older_comments.saturating_add(count);
+        story.comments.clear();
+    }
+    story
 }
 
 impl Words {

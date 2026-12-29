@@ -110,6 +110,10 @@ fn ends_of_steps_are_kept() {
         },
         StepEnd::Limit(LimitKind::Turns),
         StepEnd::UsageLimit { until: Some(at(9)) },
+        StepEnd::Strangers(Strangers {
+            who: "Written by Sam.".into(),
+            story: crate::domain::Fingerprint::of_details(&crate::domain::samples::details()),
+        }),
         StepEnd::Login("claude login".into()),
         StepEnd::GaveUp("The story contradicts itself".into()),
         StepEnd::Stalled,

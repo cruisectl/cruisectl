@@ -17,7 +17,7 @@ use uuid::Uuid;
 use super::agreed::{AboutChecks, answered, settled};
 use super::carry_out::{Task, TextNow, carry_out};
 use super::entries::{
-    accepted, agreed, learned, lines, with_login, with_secrets, with_text, with_word,
+    accepted, agreed, learned, lines, with_login, with_secrets, with_text, with_word, with_yes,
     without_request,
 };
 use super::look_up::look_up;
@@ -291,6 +291,7 @@ impl Driver {
         let beside = with_secrets(beside, outcome, &work);
         let beside = without_request(beside, &before.work, event, &work);
         let beside = with_login(beside, &before.work, event);
+        let beside = with_yes(beside, &before.work, event, &work);
         let mut beside = with_word(beside, &before.work, event, &work, now);
         let mut price = self.price;
         if let Some(Order::Do(record)) = &order {

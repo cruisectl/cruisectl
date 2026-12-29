@@ -507,6 +507,7 @@ async fn let_agent(task: &Task) -> Outcome {
         Ok(run) => run,
         Err(_) if task.stop.is_cancelled() => return unspent(StepEnd::Stopped),
         Err(NoJob::OtherAgent) => return unspent(failed(other_agent())),
+        Err(NoJob::Strangers(who)) => return unspent(StepEnd::Strangers(who)),
         Err(NoJob::Outdated) => return unspent(StepEnd::Done(Yield::Outdated)),
         Err(NoJob::Checks(about)) => {
             return Outcome {

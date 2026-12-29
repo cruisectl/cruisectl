@@ -9,6 +9,7 @@ use super::{
     Change, Hold, LOST_FILES, LeftOver, LeftWithout, LimitKind, MERGES, Need, Open, RED_TESTS,
     RERUNS, REVIEWS, ROUNDS, Standstill, Step, Why,
 };
+use crate::clean::clean;
 use crate::domain::Gap;
 use crate::domain::checks::quoted;
 use crate::domain::{Readiness, ReadyAnswer};
@@ -136,6 +137,7 @@ fn refused_notes(number: usize) -> String {
 fn question(need: &Need) -> String {
     match need {
         Need::NotReady(answer) => not_ready(answer),
+        Need::Strangers(strangers) => format!("{} {STRANGERS}", clean(&strangers.who)),
         Need::NotChecked(why) => not_checked(why),
         Need::ChecksOpen(list) => agree::question(list),
         Need::ChecksUnread => agree::UNREAD.into(),
@@ -358,6 +360,9 @@ fn not_ready(answer: &ReadyAnswer) -> String {
     )
 }
 
+const STRANGERS: &str = "An agent does what it reads, so read the issue yourself first. Go on \
+     if the agent may have this text, or drop the work. If somebody changes it, you are asked \
+     again.";
 const OTHER_REVIEWER: &str =
     "You can also name another \"reviewer\" for this repo in your settings.";
 const ASKED_COPILOT: &str = "It's unclear whether Copilot was asked for a review. Look at the \

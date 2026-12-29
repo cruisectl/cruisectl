@@ -4,7 +4,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::{Answer, ChecksLeft, LeftOut, LostFile, Open, Refusal, WeakId};
+use super::{Answer, ChecksLeft, LeftOut, LostFile, Open, Refusal, Strangers, WeakId};
 use crate::domain::{PrId, ReadyAnswer, Sha};
 
 /// Does one thing. Its end is saved before the next one starts.
@@ -120,6 +120,9 @@ pub enum StepEnd {
     },
     /// GitHub gave no answer that the agent needs, so it didn't begin. That is no failed try.
     Unreachable,
+    /// People from outside have written the text that the agent would get, and the user hasn't
+    /// agreed to it. So it didn't begin.
+    Strangers(Strangers),
     /// The command for the user to log in with.
     Login(String),
     /// The agent says that a person has to look, in its words. They are only

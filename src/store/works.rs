@@ -98,6 +98,10 @@ pub struct Beside {
     /// only knows their IDs. `None` if nobody knows them, which isn't the same as none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub weakened: Option<Vec<SeenChange>>,
+    /// The text of the issue that the user lets agents read, although people from outside have
+    /// written it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agreed_text: Option<Fingerprint>,
     /// The last check whether the story is ready.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub check: Option<StoryCheck>,

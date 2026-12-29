@@ -3,7 +3,7 @@
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use super::{LeftWithout, LimitKind, LostFile, Noted, Picked, Step};
+use super::{LeftWithout, LimitKind, LostFile, Noted, Picked, Step, Strangers};
 use crate::domain::agreed::Agreed;
 use crate::domain::weakened::WeakId;
 use crate::domain::{Gap, PrId, ReadyAnswer, RemarkId, Sha};
@@ -68,6 +68,8 @@ impl Hold {
 pub enum Need {
     /// The story isn't ready for an agent.
     NotReady(ReadyAnswer),
+    /// People from outside have written the issue, and an agent would do what it says.
+    Strangers(Strangers),
     /// Why nobody could tell whether the story is ready.
     NotChecked(String),
     /// The agents don't agree how to check the criteria of the story, or couldn't say it. This

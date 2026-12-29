@@ -8,7 +8,8 @@ use super::carry_out::TextNow;
 use super::drive::{Mail, Outcome, Said};
 use crate::domain::weakened::Agreed;
 use crate::domain::work::{
-    CheckWord, Event, Found, Hold, Need, Phase, Spent, Step, StepRecord, WeakId, Wish, Work,
+    CheckWord, Event, Found, Hold, Need, Phase, Spent, Step, StepRecord, Strangers, WeakId, Wish,
+    Work,
 };
 use crate::store::{Beside, Note, NoteKind, StepLine, StepPart, StepResult, StoryCheck};
 
@@ -142,6 +143,20 @@ pub(super) fn with_word(
         beside.check.get_or_insert_default().word = Some(word);
     }
     beside
+}
+
+/// With the text of the issue that the user lets agents read, if they were asked about it.
+pub(super) fn with_yes(
+    beside: Beside,
+    before: &Work,
+    event: Option<&Event>,
+    after: &Work,
+) -> Beside {
+    let agreed = event.and_then(|event| Strangers::agreed(before, event, after));
+    Beside {
+        agreed_text: agreed.or(beside.agreed_text),
+        ..beside
+    }
 }
 
 /// What to add about the steps between these two states of a work.
