@@ -4,6 +4,7 @@
 //! them a command is for, and [`open`] is the only way to them.
 
 pub mod answer;
+pub mod check;
 pub mod deploy;
 mod fields;
 pub mod link;
