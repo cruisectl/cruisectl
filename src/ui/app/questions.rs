@@ -39,11 +39,29 @@ use crate::ui::theme::Theme;
 
 /// Keeps an engine that this program can do nothing with.
 const QUIT: char = 'q';
+const AS_IT_IS: &str = "Send it to the agent anyway? A password, a token or a key seems to stand in \
+    what you wrote. The text goes out as it is.";
+/// Behind the one before.
+const NOTES_TOO: &str =
+    "One is also in your notes on lines. The agent gets (hidden) in its place there.";
+const HIDDEN_IN_NOTES: &str = "Send your notes anyway? A password, a token or a key seems to stand in \
+    them. The agent gets (hidden) in its place.";
+const NOT_SENT: &str = "Nothing was sent. Your text is still here.";
 const NO_TEXT: &str = "This needs your OK. Go ahead?";
 /// Columns for the sign before the text and the cursor before an answer.
 pub(super) const SIGNS: usize = 2;
 /// The rows for the title, the word about a key and the keys.
 const FIXED: usize = 3;
+
+/// Where a secret seems to be in the words of the user for an agent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum SecretsIn {
+    /// It goes out as it is.
+    Text,
+    /// Only the mark goes out for it.
+    Notes,
+    Both,
+}
 
 /// What a yes leads to.
 #[derive(Debug, Clone)]
@@ -96,6 +114,11 @@ pub(super) enum Answer {
     Tell(Box<WorkRequest>),
     /// Do this with work that was put aside.
     Aside(Box<AsideWish>),
+    /// Tell a work this text from the open form, though it seems to show a secret.
+    TellAsItIs(Box<WorkRequest>),
+    /// Start the agent of the open form with words that seem to show one. The user may have
+    /// agreed to a fresh Git folder before, and why it needs one.
+    StartAsItIs(Option<String>),
     /// End a merge that waits in a work folder.
     EndMerge(Box<MergeWish>),
     /// This is on GitHub. A no says that it isn't.
@@ -274,6 +297,16 @@ impl Question {
             after_no: is_undo.then_some(STILL_FIRST),
             ..Self::new(paragraphs, Answer::Act(id, action))
         }
+    }
+
+    /// About words of the user for an agent, in which a secret seems to be.
+    pub fn with_secrets(place: SecretsIn, yes: Answer) -> Self {
+        let texts = match place {
+            SecretsIn::Text => vec![AS_IT_IS.into()],
+            SecretsIn::Notes => vec![HIDDEN_IN_NOTES.into()],
+            SecretsIn::Both => vec![AS_IT_IS.into(), NOTES_TOO.into()],
+        };
+        Self::new(texts, yes).after_no(NOT_SENT)
     }
 
     pub fn leave(why: &str, leaving: Leaving) -> Self {

@@ -21,6 +21,7 @@ the backlog
   v        Select several items
   e        Edit a story or code
   c        Comment on the story
+  m        Move to a column
   T        Log time on the story
   s        Start an agent
   :pr      Open a pull request
@@ -37,6 +38,7 @@ a paused work
   e        Edit a story or code
   c        Comment on the story
   o        Open in the browser
+  m        Move to a column
   T        Log time on the story
   s        Start an agent
   :pr      Open a pull request
@@ -49,6 +51,7 @@ a story
   e        Edit a story or code
   c        Comment on the story
   o        Open in the browser
+  m        Move to a column
   T        Log time on the story
   s        Start an agent
   :link    Link to a story
@@ -65,6 +68,8 @@ its changes
   x        Request changes
   o        Open in the browser
   )        Next change
+  c        Comment on #91
+  m        Move to a column
   T        Log time on the story
   s        Start an agent
   :link    Link to a story
@@ -88,6 +93,7 @@ a step of a story
   e        Edit a story or code
   c        Comment on the story
   o        Open in the browser
+  m        Move to a column
   T        Log time on the story
   s        Start an agent
   :link    Link to a story

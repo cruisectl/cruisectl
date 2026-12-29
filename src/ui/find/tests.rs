@@ -260,8 +260,22 @@ fn ticket_finds_story() {
 
 #[test]
 fn the_setup_is_found_by_every_name_for_it() {
-    for typed in ["setup", "set up", "settings", "login", "log in", "account"] {
+    for typed in ["setup", "set up", "login", "log in", "account"] {
         assert_eq!(found(typed)[0], Cmd::Connect, "{typed}");
+    }
+}
+
+/// They are a file, and the setup only writes some of them.
+#[test]
+fn the_settings_are_found_by_every_name_for_them() {
+    for typed in [
+        "settings",
+        "preferences",
+        "options",
+        "config",
+        "configuration",
+    ] {
+        assert_eq!(found(typed), [Cmd::Settings], "{typed}");
     }
 }
 
@@ -344,7 +358,9 @@ fn an_exact_command_comes_first() {
         ("log-time", Cmd::LogTime),
         (":ready", Cmd::Ready(ReadyCmd::Check)),
         (" : Ready   YES ", Cmd::Ready(ReadyCmd::Yes)),
-        (":q", Cmd::Quit),
+        (":q", Cmd::Close),
+        ("qa", Cmd::Quit),
+        ("quit", Cmd::Quit),
         ("pr", Cmd::OpenPr),
     ] {
         assert_eq!(found(typed).first(), Some(&cmd), "{typed}");

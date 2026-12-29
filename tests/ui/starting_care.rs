@@ -8,6 +8,7 @@ use insta::assert_snapshot;
 
 use super::starting::*;
 use super::support::*;
+use super::works_support::token;
 
 const OWN: &str = "Read only the tests.";
 
@@ -380,6 +381,29 @@ fn another_account_closes_the_form_and_moves_nothing() {
     assert!(!ui.shows("You tell the agent"), "{}", ui.text());
     answer(&mut ui, ask, AgentAnswer::Started(SESSION));
     assert!(!ui.app.on_tick(now()).iter().any(is_act));
+}
+
+/// It would stay without the form that it is about.
+#[test]
+fn another_account_closes_the_question_about_a_login_too() {
+    let mut ui = form();
+    ui.click("Work on the story.");
+    ui.key(KeyCode::End);
+    ui.keys(&format!(" Use {}", token()));
+    ui.ctrl('s');
+    assert!(ui.shows("Send it to the agent anyway?"), "{}", ui.text());
+    let account = JiraAccount {
+        site: "other.example.com".into(),
+        email: "somebody@example.com".into(),
+        board: BoardId::Jira(1),
+    };
+    let other = Snapshot {
+        account: Some(account),
+        ..snapshot()
+    };
+    ui.app.on_message(ToUi::Snapshot(Box::new(other)));
+    assert!(!ui.shows("Please confirm"), "{}", ui.text());
+    assert_eq!(ui.keys("y"), []);
 }
 
 #[test]

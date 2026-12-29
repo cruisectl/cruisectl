@@ -630,6 +630,7 @@ fn unprepared(run: &SeenTests) -> String {
     let command = run.command.as_deref().unwrap_or_default();
     let how = match run.how {
         TestsEnd::TimeUp => "took too long".into(),
+        TestsEnd::OutOfMemory(_) => "ran out of memory".into(),
         TestsEnd::Code(code) => format!("failed with exit code {code}"),
         TestsEnd::Signal => "was ended from outside".into(),
         TestsEnd::NotRun | TestsEnd::Passed => "didn't work".into(),
@@ -640,6 +641,9 @@ fn unprepared(run: &SeenTests) -> String {
     );
     if run.how == TestsEnd::TimeUp {
         text.push_str(" If it needs longer, raise \"setup_minutes\" in your settings.");
+    }
+    if let TestsEnd::OutOfMemory(full) = run.how {
+        text.extend([" ", &full.advice("It"), "."]);
     }
     if run.how == TestsEnd::Code(NO_PROGRAM) {
         text.push_str(

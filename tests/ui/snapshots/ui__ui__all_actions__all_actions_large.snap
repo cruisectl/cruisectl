@@ -30,6 +30,7 @@ expression: ui.text()
      Select several items                                                                                                                                     v
      Edit a story or code                                                                                                                                     e
      Comment on the story                                                                                                                                     c
+     Move to a column                                                                                                                                         m
      Log time on the story                                                                                                                                    T
      Start an agent                                                                                                                                           s
      Open a pull request                                                                                                                                    :pr
@@ -39,10 +40,9 @@ expression: ui.text()
      See what holds a story up                                                                                                                                W
      Start a workflow                                                                                                                                      :run
      Show all keys                                                                                                                                            ?
-     Close, engine keeps running                                                                                                                             :q
+     Close what is on top                                                                                                                                     q
+     Quit, engine keeps running                                                                                                                             :qa
      Open My work                                                                                                                                            gw
-     Open the board                                                                                                                                          gb
-     Open the backlog                                                                                                                                        gl
 
  Up Down Move   Enter Do it   Esc Close
 

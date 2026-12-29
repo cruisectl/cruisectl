@@ -111,7 +111,9 @@ fn every_cmd() -> Vec<Cmd> {
             Mute,
             OpenNews,
             Connect,
+            Settings,
             NextNeed,
+            Close,
             Quit,
             Shutdown,
             Shell,
@@ -133,7 +135,7 @@ fn every_cmd() -> Vec<Cmd> {
         Sprint(every!(SprintCmd { Create, Start, Close })),
         Ready(every!(ReadyCmd { Check, Ask, Yes, No, Sprint, Stop })),
         Report(every!(ReportCmd { Open, Save, Client, Full, Text })),
-        Slides(every!(SlidesCmd { Open, Save })),
+        Slides(every!(SlidesCmd { Open, Save, Text })),
     )
 }
 

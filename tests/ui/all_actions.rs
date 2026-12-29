@@ -977,10 +977,7 @@ fn each_impossible_entry_says_why_at_a_place_in_the_text() {
             ui.keys("gg");
             ui
         },
-        &[
-            ("e", Some(NOT_THIS)),
-            ("c", Some("go to a line of code first")),
-        ],
+        &[("e", Some(NOT_THIS)), ("c", None)],
     );
     check_reasons(&[comment, own_comment, not_sent, no_line]);
 }
@@ -1221,8 +1218,8 @@ fn it_finds_what_people_call_differently() {
         ("label", "e"),
         ("points", "e"),
         ("priority", "e"),
-        ("preferences", ":connect"),
-        ("config", ":connect"),
+        ("preferences", ":settings"),
+        ("config", ":settings"),
         ("token", ":connect"),
         ("home", "gw"),
         ("inbox", "gw"),
@@ -1335,7 +1332,7 @@ fn a_step_is_named_and_never_chosen_by_itself() {
     let row = chosen(&ui).expect("a row");
     assert_ne!(row, first.text);
     ui.key(ENTER);
-    assert!(!ui.shows("Reviewers > "), "{row}\n{}", ui.text());
+    assert!(!ui.shows("Reviewers   "), "{row}\n{}", ui.text());
 
     // It is still there for those who want it.
     let mut ui = on_a_step();
@@ -1343,7 +1340,7 @@ fn a_step_is_named_and_never_chosen_by_itself() {
     ui.keys("enter");
     assert_eq!(chosen(&ui).as_deref(), Some("Send to the team"));
     ui.key(ENTER);
-    assert!(ui.shows("Reviewers > "), "{}", ui.text());
+    assert!(ui.shows("Reviewers   "), "{}", ui.text());
 }
 
 #[test]

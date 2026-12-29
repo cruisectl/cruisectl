@@ -52,6 +52,8 @@ mod ui {
     mod first_tip;
     mod folder_changes;
     mod foot;
+    mod form_guards;
+    mod form_rows;
     mod frame;
     mod giving_comments;
     mod go_to;
@@ -177,6 +179,7 @@ mod ui {
     mod undoing;
     mod unheard;
     mod unsaved;
+    mod vim;
     mod way_back;
     mod wheel;
     mod whose_turn;
