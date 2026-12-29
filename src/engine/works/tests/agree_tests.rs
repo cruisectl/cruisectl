@@ -965,6 +965,29 @@ async fn without_the_reader_the_user_decides_about_its_checks() {
     assert_eq!(team.judge_jobs().len(), 1);
 }
 
+/// It can hold what they have decided with a newer version.
+#[tokio::test(start_paused = true)]
+async fn going_on_without_the_reader_names_checks_that_nobody_can_read() {
+    let (stage, team, id) = office_with([breaks()], [plans(), Turn::builds("+form")]).await;
+    until_asked_about(&stage, id, Step::Agree).await;
+    let kept = Note {
+        version: 2,
+        ..note(&stage, id).expect("a list")
+    };
+    save(&stage, id, kept.clone());
+
+    stage.wish(id, Wish::Go).await;
+    let is_unread =
+        |state: &WorkState| state.saved.work.hold == Some(Hold::Needs(Need::ChecksUnread));
+    stage.until(id, "unread", is_unread).await;
+    assert_eq!(team.jobs().len(), 1, "nobody builds yet");
+    assert_eq!(team.judge_jobs().len(), 1, "nobody reads them again");
+
+    stage.wish(id, Wish::Go).await;
+    until_built(&stage, id).await;
+    assert_eq!(note(&stage, id), Some(kept));
+}
+
 #[tokio::test(start_paused = true)]
 async fn the_reader_can_try_once_more() {
     let reads = judges(&[None, None]);

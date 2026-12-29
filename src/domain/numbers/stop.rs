@@ -14,6 +14,8 @@ pub enum StopKind {
     StoryNotChecked,
     /// The agents don't agree how to check the criteria.
     ChecksNotAgreed,
+    /// An agent failed at that, so nobody knows whether they agree.
+    ChecksNotSettled,
     GaveUp,
     NothingBuilt,
     NoProgress,
@@ -60,7 +62,8 @@ impl StopKind {
             Hold::Needs(need) => match need {
                 Need::NotReady(_) => Self::StoryNotReady,
                 Need::NotChecked(_) => Self::StoryNotChecked,
-                Need::ChecksOpen(_) | Need::ChecksNotSettled { .. } => Self::ChecksNotAgreed,
+                Need::ChecksOpen(_) => Self::ChecksNotAgreed,
+                Need::ChecksNotSettled { .. } => Self::ChecksNotSettled,
                 Need::StepFailed { .. } => Self::StepFailed,
                 Need::Stalled(_) => Self::Stalled,
                 Need::UsageLimit

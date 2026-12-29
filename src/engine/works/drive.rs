@@ -14,7 +14,7 @@ use tokio::time::timeout;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
-use super::agreed::{AboutChecks, answered, settled, with_check};
+use super::agreed::{AboutChecks, answered, instead_of_going_on, settled, with_check};
 use super::carry_out::{Task, TextNow, carry_out};
 use super::entries::{
     accepted, agreed, learned, lines, with_login, with_secrets, with_text, with_word,
@@ -275,7 +275,9 @@ impl Driver {
             News::Mail(mail) => (Some(&mail.event), None),
             News::Outcome(outcome) => (Some(&outcome.event), Some(&**outcome)),
         };
-        let (settled, list) = about_checks(&self.hub, before, outcome).await?.unzip();
+        let (settled, list) = about_checks(&self.hub, before, event, outcome)
+            .await?
+            .unzip();
         let event = settled.as_ref().or(event);
         let Next { work, order } = match event {
             Some(event) => next(&before.work, event, &rules, now),
@@ -535,21 +537,26 @@ async fn told_of_lost(hub: &Hub, news: &News, place: &WorkPlace) {
     }
 }
 
-/// The end of a step that is about the checks for the criteria, and their list. The user can
+/// The end of a step that is about the checks for the criteria, and their list, or what a yes of
+/// the user means for them. The user can
 /// have decided something since the agent was asked, so call it only when the end is saved:
 /// nothing else can come in between then.
 async fn about_checks(
     hub: &Hub,
     saved: &SavedWork,
+    event: Option<&Event>,
     outcome: Option<&Outcome>,
 ) -> Result<Option<(Event, Option<Note>)>, StoreError> {
-    match outcome {
-        Some(Outcome {
-            event,
-            about_checks,
-            ..
-        }) => settled(&*hub.outside.book, saved, event, about_checks.as_ref()).await,
-        None => Ok(None),
+    let book = &*hub.outside.book;
+    match (event, outcome) {
+        (Some(event), Some(outcome)) => {
+            settled(book, saved, event, outcome.about_checks.as_ref()).await
+        }
+        (Some(Event::User(Wish::Go)), None) => {
+            let instead = instead_of_going_on(book, &saved.work).await?;
+            Ok(instead.map(|event| (event, None)))
+        }
+        _ => Ok(None),
     }
 }
 

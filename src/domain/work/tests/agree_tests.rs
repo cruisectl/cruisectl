@@ -324,6 +324,26 @@ fn a_step_that_settles_nothing_is_a_question_of_its_own() {
     }
 }
 
+/// Otherwise the first thing that goes wrong would be a question again.
+#[test]
+fn whoever_settles_the_checks_again_has_all_tries_again() {
+    for work in [judging(), replying()] {
+        let step = work.step.clone().expect("a step").step;
+        let stalls = |work: Work| {
+            (1..TRIES).fold(work, |work, _| {
+                let next = send(&work, &ends(&work, StepEnd::Stalled));
+                assert_eq!(phase(&next), Phase::Doing(step));
+                until(next.work, step)
+            })
+        };
+        let work = stalls(work);
+        let held = send(&work, &ends(&work, StepEnd::Stalled)).work;
+        assert!(matches!(need(&held), Need::ChecksNotSettled { .. }));
+
+        stalls(until(wish(&held, Wish::CheckAgain).work, step));
+    }
+}
+
 #[test]
 fn after_a_step_that_settled_nothing_the_user_goes_on_or_has_it_done_again() {
     for work in [judging(), replying()] {
