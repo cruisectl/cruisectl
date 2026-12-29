@@ -112,15 +112,13 @@ impl FixFolders for GitFolders {
             Err(_) => return,
         };
         old.retain(|found| found.is_rest || !known.contains(&found.id));
-        let deleted = on_disk(move || {
-            for found in old {
-                if let Err(why) = found.delete(&data_dir) {
-                    warn(&why);
-                }
-            }
-        });
-        if let Err(why) = deleted.await {
-            tracing::warn!("still deleting old fixes: {why}");
+        let delete = move || {
+            let deleted = old.iter().map(|found| found.delete(&data_dir));
+            deleted.filter_map(Result::err).collect::<Vec<_>>()
+        };
+        match on_disk(delete).await {
+            Ok(kept) => kept.iter().for_each(warn),
+            Err(why) => tracing::warn!("still deleting old fixes: {why}"),
         }
     }
 }
