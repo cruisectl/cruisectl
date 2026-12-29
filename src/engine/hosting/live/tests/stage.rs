@@ -27,9 +27,9 @@ use crate::domain::fixtures::key;
 use crate::domain::repo_check::BranchRules;
 use crate::domain::work::{HandOver, WorkPlace, WorkRequest};
 use crate::domain::{
-    AgentAnswer, AgentOffer, AgentRequest, AgentStart, Block, Content, IssueAuthor, JiraAccount,
-    Linked, OpenWork, Pr, PrId, Preparing, RepoRoot, Session, Sha, Snapshot, StoryDetails,
-    StoryKey, Subject,
+    AgentAnswer, AgentOffer, AgentRequest, AgentStart, AuthorStanding, Block, Content, IssueAuthor,
+    JiraAccount, Linked, OpenWork, Person, Pr, PrId, Preparing, RepoRoot, Session, Sha, Snapshot,
+    StoryDetails, StoryKey, Subject,
 };
 use crate::engine::Engine;
 use crate::engine::hosting::folders::{
@@ -135,6 +135,25 @@ pub struct Issue {
     pub author: IssueAuthor,
     /// Is added to its description.
     pub more: &'static str,
+}
+
+pub const ISSUE: &str = "shop/billing-api#12";
+
+impl Issue {
+    pub fn by(standing: AuthorStanding) -> Self {
+        Self {
+            key: ISSUE,
+            author: IssueAuthor {
+                person: Some(Person {
+                    id: "github-sam".into(),
+                    name: "sam".into(),
+                }),
+                standing,
+                changed_by: Some(Vec::new()),
+            },
+            more: "",
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -743,8 +762,20 @@ impl Stage {
         self.engine.agent(self.account(), request, screen).await
     }
 
+    /// The story of the tests is this issue.
+    pub async fn with_issue(issue: Issue) -> Self {
+        let stage = Self::new().await;
+        stage.fake.now().issue = Some(issue);
+        stage.engine.sync().await;
+        stage
+    }
+
     pub async fn look(&self) -> AgentOffer {
-        match self.ask(AgentRequest::Look(key(STORY))).await {
+        self.look_at(&key(STORY)).await
+    }
+
+    pub async fn look_at(&self, story: &StoryKey) -> AgentOffer {
+        match self.ask(AgentRequest::Look(story.clone())).await {
             AgentAnswer::Offer(offer) => *offer,
             other => panic!("{other:?}"),
         }

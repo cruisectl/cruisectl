@@ -6,7 +6,7 @@ use super::before::other_account;
 use super::stage::*;
 use crate::domain::fixtures::key;
 use crate::domain::repo_check::GuideStory;
-use crate::domain::{AgentAnswer, AgentOffer, Snapshot};
+use crate::domain::{AgentAnswer, AgentOffer, AuthorStanding, Snapshot};
 use crate::protocol::ActionOutcome;
 
 const API: &str = "shop/api";
@@ -94,6 +94,30 @@ async fn the_story_for_the_guide_of_a_repo_begins_there_and_the_form_says_why() 
     stage.call_story(&title);
     let why = "The title names shop/api. Your settings have shop/billing-api first.";
     assert_eq!(stage.first().await, api(why));
+}
+
+/// Its settings need no project for that.
+#[tokio::test]
+async fn an_issue_begins_in_its_own_repo() {
+    let stage = Stage::with_issue(Issue {
+        key: "shop/api#12",
+        ..Issue::by(AuthorStanding::OfRepo)
+    })
+    .await;
+    *stage.settings.lock().expect("no panic") = settings("\"claude\"", "\"claude\"");
+    let issue = key("shop/api#12");
+    let first_of = async || first(&stage.look_at(&issue).await);
+    assert_eq!(first_of().await, (API.into(), None));
+
+    let board = stage.engine.updates();
+    let title = GuideStory::of("shop/billing-api").title;
+    board.send_modify(|board| {
+        let mut stories = Arc::make_mut(board).stories.iter_mut();
+        let story = stories.find(|story| story.key == issue);
+        story.expect("the issue").title = title;
+    });
+    let why = "The title names shop/billing-api. The issue is in shop/api.";
+    assert_eq!(first_of().await, usual(Some(why)));
 }
 
 /// The work belongs to the repo of the settings then, and so does the choice of the model.

@@ -18,7 +18,7 @@ use crate::domain::pr_text::shows_secret;
 use crate::domain::work::{HandOver, OwnWords};
 use crate::domain::{
     Action, AgentAnswer, AgentOffer, AgentRequest, ItemRef, JiraAccount, Person, Snapshot,
-    StoryKey, Subject,
+    StoryKey, StoryService, Subject,
 };
 use crate::protocol::{ActionOutcome, ToEngine};
 use crate::ui::Cmd;
@@ -128,7 +128,14 @@ impl Starting {
                     (doing.as_deref(), gaps.as_deref()),
                 );
             }
-            None => draw_waiting(frame, body, theme, hits, (&self.story.0, LOOKING)),
+            None => {
+                let service = match self.story.issue() {
+                    Some(_) => StoryService::GitHub,
+                    None => StoryService::Jira,
+                };
+                let doing = (&*self.story.0, &*service.says(LOOKING));
+                draw_waiting(frame, body, theme, hits, doing);
+            }
         }
     }
 }
@@ -713,7 +720,7 @@ impl App {
         });
         let fits = is_there && !is_worked_on && !is_built && !s.repos.is_empty();
         fits.then(|| key.clone())
-            .filter(|key| self.can_start_agent(key) && self.gap(Cmd::StartAgent).is_none())
+            .filter(|key| self.can_start_agent(key))
     }
 
     /// Whether the key and a click are about this story now.

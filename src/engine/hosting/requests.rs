@@ -22,7 +22,7 @@ use crate::domain::work::{
     HandOver, Hold, LostFile, Need, Noted, Open, OwnWords, Telling, UserWish, Wish, WorkId,
     WorkRequest, other_home,
 };
-use crate::domain::{IssueGap, LineRemark, Story, StoryKey, StoryService};
+use crate::domain::{LineRemark, Story, StoryKey};
 use crate::engine::Engine;
 use crate::engine::create::{issues_stay_here, why_no_issue};
 use crate::engine::text::missing;
@@ -128,7 +128,6 @@ impl Engine {
     }
 
     async fn hand_over(&self, host: &Host, order: HandOver) -> Result<String, String> {
-        self.starts_agents()?;
         let config = self.loop_settings(host).await?;
         let repo = repo_of(&config, &order.repo, &order.story)?;
         let agent = agent_of(&config, repo, order.agent.as_deref())?;
@@ -227,14 +226,6 @@ impl Engine {
             ((*repo).to_owned(), telling)
         };
         repos.iter().map(telling).collect()
-    }
-
-    /// Whether agents can work on the stories at all, also those in a terminal.
-    pub(super) fn starts_agents(&self) -> Result<(), String> {
-        match self.lock().service() {
-            StoryService::Jira => Ok(()),
-            StoryService::GitHub => Err(IssueGap::Agents.why().into()),
-        }
     }
 
     /// The story, if the user still has the accounts that they saw.

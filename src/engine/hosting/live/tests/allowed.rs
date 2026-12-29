@@ -13,14 +13,12 @@ use crate::ai::local::LocalError;
 use crate::config::edit::Allowed;
 use crate::config::{AgentEntry, Config};
 use crate::domain::fixtures::key;
-use crate::domain::samples::account_on_github;
 use crate::domain::{
-    AgentAnswer, AgentOffer, AgentRequest, AgentToAllow, AgentYes, BoardId, IssueGap, JiraAccount,
+    AgentAnswer, AgentOffer, AgentRequest, AgentToAllow, AgentYes, BoardId, JiraAccount,
     LostStories, RepoToAllow,
 };
 use crate::engine::hosting::Host;
 use crate::paths::{Folders, Paths, Profile};
-use crate::ports::AccountNow;
 use crate::secrets::Hidden;
 use crate::terminal::Colors;
 
@@ -548,19 +546,6 @@ async fn a_refused_yes_says_that_nothing_was_changed_even_without_a_form() {
             assert_eq!(settings(&stage), now);
         }
     }
-}
-
-/// The agent couldn't start for an issue anyway.
-#[tokio::test]
-async fn where_no_agent_can_start_a_yes_changes_nothing() {
-    let before = entry("billing", NONE);
-    let stage = with(&before).await;
-    let yes = yes(&stage.look().await, "claude");
-    let on_github = AccountNow::Known(account_on_github());
-    stage.engine.lock().note_service(&on_github);
-    let why = failed(say(&stage, yes).await);
-    assert_eq!(why, IssueGap::Agents.why());
-    assert_eq!(settings(&stage), before);
 }
 
 /// The other tests write in their own way.

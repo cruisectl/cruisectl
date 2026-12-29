@@ -66,7 +66,6 @@ impl Engine {
         account: Option<&JiraAccount>,
         yes: AgentYes,
     ) -> Result<AgentAnswer, String> {
-        self.starts_agents()?;
         self.story_on_board(account, &yes.story)?;
         let AgentYes {
             story,

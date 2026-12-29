@@ -3,40 +3,19 @@
 use super::stage::*;
 use crate::domain::fixtures::key;
 use crate::domain::work::{HandOver, WorkRequest};
-use crate::domain::{
-    AgentAnswer, AgentOffer, AgentRequest, AgentStart, AuthorStanding, IssueAuthor, Person,
-};
+use crate::domain::{AgentAnswer, AgentOffer, AgentStart, AuthorStanding};
 use crate::protocol::ActionOutcome;
 
-const ISSUE: &str = "shop/billing-api#12";
-
-fn by(standing: AuthorStanding) -> Issue {
-    Issue {
-        key: ISSUE,
-        author: IssueAuthor {
-            person: Some(Person {
-                id: "github-sam".into(),
-                name: "sam".into(),
-            }),
-            standing,
-            changed_by: Some(Vec::new()),
-        },
-        more: "",
-    }
-}
-
 async fn with(issue: Issue) -> Stage {
-    let stage = Stage::new().await;
-    stage.fake.now().issue = Some(issue);
-    stage.engine.sync().await;
-    stage
+    Stage::with_issue(issue).await
 }
 
 async fn look(stage: &Stage) -> AgentOffer {
-    match stage.ask(AgentRequest::Look(key(ISSUE))).await {
-        AgentAnswer::Offer(offer) => *offer,
-        other => panic!("{other:?}"),
-    }
+    stage.look_at(&key(ISSUE)).await
+}
+
+fn by(standing: AuthorStanding) -> Issue {
+    Issue::by(standing)
 }
 
 /// They have read it, and let the agent have it.

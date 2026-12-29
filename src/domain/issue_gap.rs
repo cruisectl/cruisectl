@@ -11,8 +11,6 @@ pub enum IssueGap {
     Sprints,
     /// GitHub has no place for it.
     LoggedTime,
-    /// Everybody can write an issue in a public repo, and an agent does what it reads.
-    Agents,
 }
 
 impl IssueGap {
@@ -27,7 +25,6 @@ impl IssueGap {
             Self::Create => "cruisectl can't create issues yet. Create it on GitHub.",
             Self::Sprints => "cruisectl can't change sprints of GitHub. Change them on GitHub.",
             Self::LoggedTime => "GitHub can't log time on an issue. Write a comment instead.",
-            Self::Agents => "cruisectl can't start agents for issues yet.",
         }
     }
 
@@ -37,7 +34,6 @@ impl IssueGap {
             Self::Plan => "only in a Project",
             Self::Edit | Self::Create | Self::Sprints => "only on GitHub",
             Self::LoggedTime => "GitHub has no logged time",
-            Self::Agents => "not for issues yet",
         }
     }
 }

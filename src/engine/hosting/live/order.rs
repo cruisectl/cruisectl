@@ -45,7 +45,11 @@ impl<'a> RepoOrder<'a> {
             let project = story.key.project();
             let project = project.filter(|_| belongs(config, usual, story));
             let project = project.map_or_else(String::new, |it| format!(" for {}", clean(it)));
-            let why = format!("Your settings have {} first{project}.", clean(usual));
+            let why = if is_home(usual, story) {
+                format!("The issue is in {}.", clean(usual))
+            } else {
+                format!("Your settings have {} first{project}.", clean(usual))
+            };
             (at, why)
         };
         repos[..=first].rotate_right(1);
@@ -56,7 +60,7 @@ impl<'a> RepoOrder<'a> {
     }
 }
 
-/// First those for the project of the story. One whose only folder is missing is there if the
+/// First those for the project of the story, or the repo of the issue. One whose only folder is missing is there if the
 /// title is about its guide.
 fn as_in_settings<'a>(config: &'a Config, story: &Story) -> Vec<(&'a str, Option<&'a RepoConfig>)> {
     let there = config.repos.iter();
@@ -76,9 +80,16 @@ fn as_in_settings<'a>(config: &'a Config, story: &Story) -> Vec<(&'a str, Option
         .collect()
 }
 
-/// Whether a folder of the repo is for the project of the story.
+/// Whether the story is an issue of this repo.
+fn is_home(name: &str, story: &Story) -> bool {
+    let home = story.key.issue();
+    home.is_some_and(|(home, _)| home.eq_ignore_ascii_case(name))
+}
+
+/// Whether the issue is one of the repo, or a folder of it is for the project of the story.
 fn belongs(config: &Config, name: &str, story: &Story) -> bool {
-    repos_of(config, name).any(|repo| is_for(&repo.jira_projects, &story.key))
+    is_home(name, story)
+        || repos_of(config, name).any(|repo| is_for(&repo.jira_projects, &story.key))
         || missing_for(config, name, &story.key).is_some()
 }
 

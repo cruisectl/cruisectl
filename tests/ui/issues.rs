@@ -6,9 +6,9 @@ use std::slice;
 use crossterm::event::KeyCode;
 use cruisectl::domain::report::ReportOf;
 use cruisectl::domain::{
-    Action, AuthorStanding, BoardId, BoardKind, Content, IssueAuthor, IssueParts, ItemRef,
-    JiraAccount, Person, Pr, Readiness, ReviewTrip, Snapshot, StatusId, StoryDetails, StoryKey,
-    StoryService, Subject, ToReview, is_done, no_connection,
+    Action, AgentRequest, AuthorStanding, BoardId, BoardKind, Content, IssueAuthor, IssueParts,
+    ItemRef, JiraAccount, Person, Pr, Readiness, ReviewTrip, Snapshot, StatusId, StoryDetails,
+    StoryKey, StoryService, Subject, ToReview, is_done, no_connection,
 };
 use cruisectl::protocol::{ActionOutcome, ToEngine, ToUi};
 use cruisectl::ui::app::Effect;
@@ -21,7 +21,7 @@ use super::lists::*;
 use super::reading::whole;
 use super::signs::{in_colors, look_of, on_white};
 use super::split_support::UP;
-use super::starting::offers_agent;
+use super::starting::{asked, offers_agent};
 use super::support::*;
 use super::terminal_support::{Running, with_shell};
 use super::works_support::queue;
@@ -32,7 +32,6 @@ const NO_EDIT: &str = "cruisectl can't edit issues yet. Edit this one on GitHub.
 const NO_NEW: &str = "cruisectl can't create issues yet. Create it on GitHub.";
 const NO_SPRINTS: &str = "cruisectl can't change sprints of GitHub. Change them on GitHub.";
 const NO_TIME: &str = "GitHub can't log time on an issue. Write a comment instead.";
-const NO_AGENTS: &str = "cruisectl can't start agents for issues yet.";
 
 /// The key of an issue for that of a story.
 fn issue(key: &StoryKey) -> StoryKey {
@@ -112,7 +111,6 @@ fn what_can_not_be_done_with_an_issue_says_so() {
         ("w", NO_NEW),
         ("B", NO_SPRINTS),
         ("T", NO_TIME),
-        ("s", NO_AGENTS),
     ];
     for (open, keys) in [
         (board as fn() -> Ui, everywhere),
@@ -208,9 +206,8 @@ fn an_issue_goes_to_another_column() {
     assert_shows(&ui, &["Move to"]);
 }
 
-/// Nobody can start one yet.
 #[test]
-fn no_agent_is_offered_after_a_move_of_an_issue() {
+fn an_agent_is_offered_after_a_move_of_an_issue() {
     let mut ui = board();
     ui.click("shop/pay#155");
     let sent = ui.keys("L");
@@ -226,7 +223,17 @@ fn no_agent_is_offered_after_a_move_of_an_issue() {
     receive(&mut ui, on_github(data));
     let done = ActionOutcome::Done("Moved shop/pay#155 to In Progress.".into());
     ui.app.on_message(ToUi::Outcome { id, outcome: done });
-    assert!(!offers_agent(&ui), "{}", ui.bottom());
+    assert!(offers_agent(&ui), "{}", ui.bottom());
+}
+
+#[test]
+fn an_agent_starts_for_an_issue_as_for_a_story() {
+    for mut ui in [board(), backlog(), reading("shop/pay#155")] {
+        go_to(&mut ui, "shop/pay#155");
+        let (_, request) = asked(&ui.keys("s"));
+        assert_eq!(request, AgentRequest::Look(StoryKey("shop/pay#155".into())));
+        assert!(ui.shows("Asking GitHub for the story."), "{}", ui.text());
+    }
 }
 
 /// Such as on a Project whose only choice is "Backlog".
@@ -902,10 +909,7 @@ fn the_menu_says_why_it_is_not_possible() {
     for name in on_github {
         assert!(is_there(name, "only on GitHub"), "{name}\n{}", ui.text());
     }
-    for (name, why) in [
-        ("Log time on the story", "GitHub has no logged time"),
-        ("Start an agent", "not for issues yet"),
-    ] {
+    for (name, why) in [("Log time on the story", "GitHub has no logged time")] {
         assert!(is_there(name, why), "{name}\n{}", ui.text());
     }
 }

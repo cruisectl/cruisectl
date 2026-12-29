@@ -3,10 +3,8 @@
 use serde_json::json;
 
 use super::*;
-use crate::domain::samples::account_on_github;
 use crate::domain::work::{OwnWords, Telling};
 use crate::engine::works::Book;
-use crate::ports::AccountNow;
 
 const OTHER_OFFER: &str = "Something on the form is different by now, so no agent has begun. Close it and press s to see it again.";
 
@@ -221,24 +219,6 @@ async fn nothing_begins_with_words_that_are_too_long() {
 }
 
 /// Everybody can write one, and nobody would look at what the agent does with it.
-#[tokio::test(start_paused = true)]
-async fn an_issue_can_not_be_handed_over() {
-    let office = Office::open(Plan::default()).await;
-    let order = office.handing_over();
-    let on_github = AccountNow::Known(account_on_github());
-    office.t.engine.lock().note_service(&on_github);
-
-    let outcome = office
-        .t
-        .engine
-        .work(WorkRequest::Start(Box::new(order)))
-        .await;
-
-    let why = "cruisectl can't start agents for issues yet.";
-    assert_eq!(outcome, ActionOutcome::Failed(why.into()));
-    assert_eq!(office.works(), []);
-}
-
 /// Everybody can read the name of a branch in a public repo.
 #[tokio::test(start_paused = true)]
 async fn a_public_branch_does_not_tell_the_title_of_the_story() {

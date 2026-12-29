@@ -5,6 +5,7 @@ use std::ffi::OsString;
 use std::sync::atomic::AtomicI64;
 use std::time::{Duration, Instant};
 
+use async_trait::async_trait;
 use jiff::{SignedDuration, Timestamp};
 use tokio::task::JoinHandle;
 use tokio::time::{advance, pause, resume, timeout};
@@ -13,11 +14,17 @@ use super::*;
 use crate::agent::tests::with_login;
 use crate::domain::fixtures::key;
 use crate::domain::work::{HandOver, OwnWords, Phase, Step, WorkId, WorkRequest, WorkView};
-use crate::domain::{AgentAnswer, AgentOffer, AgentRequest, Snapshot};
+use crate::domain::{
+    AgentAnswer, AgentOffer, AgentRequest, AuthorStanding, IssueAuthor, Snapshot, StoryDetails,
+    StoryKey,
+};
 use crate::engine::hosting::folders::tests::Site;
 use crate::git::tests::world::{environment as made_up, git_in, has_sandbox};
 use crate::github::tests::Living;
-use crate::ports::Ports;
+use crate::ports::{
+    Ask, Fetched, Jira, PortError, Ports, RankMove, Refusal, SprintMove, StatusMove, StoryMoved,
+    Unplanned,
+};
 use crate::protocol::ActionOutcome;
 use crate::store::{StepPart, Store};
 use crate::terminal::{Colors, Size};
@@ -133,7 +140,54 @@ impl Clock for Ahead {
     }
 }
 
+/// The issue that stands in the place of the story, and who wrote it.
+const ISSUE: &str = "shop/pay#155";
+
+/// The demo, but its story is an issue by somebody of the repo.
+struct WithIssue(Arc<dyn Jira>);
+
+#[async_trait]
+impl Jira for WithIssue {
+    async fn fetch(&self, ask: &Ask) -> Result<Fetched, PortError> {
+        let mut fetched = self.0.fetch(ask).await?;
+        let stories = fetched.data.iter_mut().flat_map(|data| &mut data.stories);
+        for story in stories.filter(|story| story.key.0 == STORY) {
+            story.key = key(ISSUE);
+        }
+        Ok(fetched)
+    }
+
+    async fn details(&self, key: &StoryKey, known: Option<u64>) -> Result<StoryDetails, PortError> {
+        if key.0 != ISSUE {
+            return self.0.details(key, known).await;
+        }
+        let story = self.0.details(&StoryKey(STORY.into()), known).await?;
+        Ok(StoryDetails {
+            key: key.clone(),
+            author: Some(IssueAuthor {
+                person: None,
+                standing: AuthorStanding::OfRepo,
+                changed_by: Some(Vec::new()),
+            }),
+            ..story
+        })
+    }
+
+    async fn move_story(&self, change: &StatusMove) -> Result<StoryMoved, PortError> {
+        self.0.move_story(change).await
+    }
+
+    async fn rank(&self, change: &RankMove) -> Result<(), PortError> {
+        self.0.rank(change).await
+    }
+
+    async fn set_sprint(&self, change: &SprintMove) -> Result<Vec<Refusal>, Unplanned> {
+        self.0.set_sprint(change).await
+    }
+}
+
 struct Whole {
+    story: StoryKey,
     site: Site,
     github: Living,
     engine: Engine,
@@ -149,7 +203,7 @@ impl Drop for Whole {
 
 impl Whole {
     /// `None` without a sandbox.
-    async fn new() -> Option<Self> {
+    async fn new(story: &str) -> Option<Self> {
         let site = Site::with(SETTINGS).await;
         if !has_sandbox(&site.world.git) {
             return None;
@@ -164,7 +218,13 @@ impl Whole {
         let github = github.await;
 
         let demo = crate::demo::ports(Timestamp::now());
+        let jira: Arc<dyn Jira> = if story == ISSUE {
+            Arc::new(WithIssue(demo.jira.clone()))
+        } else {
+            demo.jira.clone()
+        };
         let ports = Ports {
+            jira,
             github: github.cloud.clone(),
             hands: github.cloud.clone(),
             ..demo
@@ -199,6 +259,7 @@ impl Whole {
         let loaded = timeout(PATIENCE, updates.wait_for(|now| now.works.is_some())).await;
         loaded.expect("in time").expect("an engine");
         Some(Self {
+            story: key(story),
             site,
             github,
             engine,
@@ -218,12 +279,44 @@ impl Whole {
             rows: 24,
         };
         let screen = (screen, Colors::default());
-        let look = AgentRequest::Look(key(STORY));
+        let look = AgentRequest::Look(self.story.clone());
         let account = self.now().account.clone();
         match self.engine.agent(account, look, screen).await {
             AgentAnswer::Offer(offer) => *offer,
             other => panic!("{other:?}"),
         }
+    }
+
+    /// Says yes to all that the form shows, and waits for the end of the work.
+    async fn handed_over(&self) -> WorkView {
+        let offer = self.look().await;
+        assert!(offer.by_itself.is_some(), "the form offers it");
+        let repo = &offer.repos[0];
+        let agent = &repo.agents[0];
+        let alone = agent.by_itself.clone().expect("it can");
+        let now = self.now();
+        let order = HandOver {
+            story: offer.story.clone(),
+            account: now.account.clone(),
+            me: now.github_me.clone().map(|me| me.id),
+            repo: repo.name.clone(),
+            agent: Some(agent.id.clone()),
+            model: alone.model,
+            branch: repo.branch.clone().expect("a branch"),
+            reviewer: alone.reviewer,
+            words: OwnWords::of("Use sixty seconds.").expect("not too long"),
+            asks_copilot: repo.asks_copilot,
+            only_here: false,
+            prepare: repo.prepare.clone(),
+            setup: None,
+            agreed_text: None,
+        };
+
+        let outcome = self.engine.work(WorkRequest::Start(Box::new(order))).await;
+
+        let done = format!("{} is handed to claude.", self.story);
+        assert_eq!(outcome, ActionOutcome::Done(done));
+        self.until(Phase::Clean).await
     }
 
     /// What the work has begun so far, as it was saved. Some steps look first and so begin
@@ -273,39 +366,12 @@ impl Whole {
 
 #[tokio::test]
 async fn a_story_goes_from_the_form_to_a_draft_whose_findings_are_fixed() {
-    let Some(whole) = Whole::new().await else {
+    let Some(whole) = Whole::new(STORY).await else {
         return;
     };
     let main = whole.site.world.commit_of("remote", "main");
-    let offer = whole.look().await;
-    assert!(offer.by_itself.is_some(), "the form offers it");
-    let repo = &offer.repos[0];
-    let agent = &repo.agents[0];
-    let alone = agent.by_itself.clone().expect("it can");
-    let branch = repo.branch.clone().expect("a branch");
-    let now = whole.now();
-    let order = HandOver {
-        story: offer.story.clone(),
-        account: now.account.clone(),
-        me: now.github_me.clone().map(|me| me.id),
-        repo: repo.name.clone(),
-        agent: Some(agent.id.clone()),
-        model: alone.model,
-        branch: branch.clone(),
-        reviewer: alone.reviewer,
-        words: OwnWords::of("Use sixty seconds.").expect("not too long"),
-        asks_copilot: repo.asks_copilot,
-        only_here: false,
-        prepare: repo.prepare.clone(),
-        setup: None,
-        agreed_text: None,
-    };
-
-    let outcome = whole.engine.work(WorkRequest::Start(Box::new(order))).await;
-
-    let done = format!("{STORY} is handed to claude.");
-    assert_eq!(outcome, ActionOutcome::Done(done));
-    let work = whole.until(Phase::Clean).await;
+    let work = whole.handed_over().await;
+    let branch = work.branch.clone();
 
     assert_eq!(whole.steps(work.id), STEPS);
     let world = &whole.site.world;
@@ -351,4 +417,27 @@ async fn a_story_goes_from_the_form_to_a_draft_whose_findings_are_fixed() {
     };
     assert!(is_empty("agent-homes/claude/steps"));
     assert!(is_empty("agent-temp"));
+}
+
+#[tokio::test]
+async fn an_issue_goes_from_the_form_to_a_draft_that_closes_it() {
+    let Some(whole) = Whole::new(ISSUE).await else {
+        return;
+    };
+
+    let work = whole.handed_over().await;
+
+    assert_eq!(whole.steps(work.id), STEPS);
+    assert!(work.branch.contains("155"), "{}", work.branch);
+    assert!(!work.branch.contains("shop"), "{}", work.branch);
+    let shown = whole.github.shown();
+    let [draft] = &shown[..] else {
+        panic!("{shown:?}");
+    };
+    assert!(draft.is_draft);
+    assert_eq!(draft.title, "Cache customer lookup");
+    for part in ["\nCloses #155\n", "Written by `claude`"] {
+        assert!(draft.body.contains(part), "{part}: {}", draft.body);
+    }
+    assert!(!draft.body.contains("Story: "), "{}", draft.body);
 }

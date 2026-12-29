@@ -53,7 +53,6 @@ impl Engine {
         account: Option<&JiraAccount>,
         key: &StoryKey,
     ) -> Result<Offer, String> {
-        self.starts_agents()?;
         let story = self.story_on_board(account, key)?;
         let (config, _) = host.settings.read(false).await?;
         let had_agent = |repo: &str| self.had_agent(account, key, repo);

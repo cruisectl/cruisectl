@@ -10,7 +10,6 @@ use crate::ai::Program;
 use crate::ai::local::{LocalError, LocalModel, Warning};
 use crate::config::Config;
 use crate::domain::fixtures::{key, story};
-use crate::domain::samples::account_on_github;
 use crate::domain::work::{HandOver, WorkRequest};
 use crate::domain::{
     AgentAnswer, AgentNote, AgentRepo, AgentRequest, AgentStart, Alone, BoardId, ByItself,
@@ -18,7 +17,6 @@ use crate::domain::{
 };
 use crate::engine::hosting::branches::UntoldInBranch;
 use crate::engine::hosting::folders::NotOpen;
-use crate::ports::AccountNow;
 use crate::protocol::ActionOutcome;
 use crate::terminal::Colors;
 
@@ -229,20 +227,6 @@ async fn without_a_repo_the_user_hears_what_to_add() {
     *stage.settings.lock().expect("no panic") = "[[repos]]\npath = \"~/billing\"".into();
     let why = failed(stage.ask(AgentRequest::Look(key(STORY))).await);
     assert!(why.contains("Add one under [[repos]]"), "{why}");
-}
-
-#[tokio::test]
-async fn no_agent_starts_for_an_issue() {
-    let stage = Stage::new().await;
-    let start = stage.seen().await;
-    let on_github = AccountNow::Known(account_on_github());
-    stage.engine.lock().note_service(&on_github);
-
-    let why = "cruisectl can't start agents for issues yet.";
-    let look = stage.ask(AgentRequest::Look(key(STORY))).await;
-    assert_eq!(failed(look), why);
-    assert_eq!(failed(stage.begin_with(start).await), why);
-    assert_eq!(stage.fake.did(), [""; 0]);
 }
 
 /// The agent can start all the same, since not every one is there to commit. Its Git refuses to.

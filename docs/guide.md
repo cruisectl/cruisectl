@@ -162,11 +162,10 @@ A pull request belongs to the story whose key is in its branch, or else in its t
 
 ## Issues on GitHub
 
-If your stories are [issues on GitHub](setup.md#issues-on-github-instead-of-jira), you can read them, comment on them, move them to another column, plan them on a Project, let an AI check with `:ready` whether they are clear, and see their pull requests. These don't work, and the key says so:
+If your stories are [issues on GitHub](setup.md#issues-on-github-instead-of-jira), you can read them, comment on them, move them to another column, plan them on a Project, let an AI check with `:ready` whether they are clear, let an agent work on them, and see their pull requests. These don't work, and the key says so:
 
 - editing and creating issues. Do that on GitHub: `o` opens the issue there.
 - creating, starting and completing sprints. GitHub has them in the settings of the Project.
-- starting an agent for an issue. Everybody can write an issue in a public repo, and an agent does what it reads.
 - logging time, because GitHub has no place for it
 - your issues in `:report`
 - asking about one sprint of a Project. `:report` and `:demo` take the last 14 days instead, or the days that you name.
@@ -178,6 +177,10 @@ What a move changes depends on where your columns come from:
 - **Neither of them:** "Closed" closes the issue as completed, and "Open" opens it again.
 
 The Story tab of an issue says who wrote it, and whether GitHub counts them as part of the repo: as its owner, as a member of its organization or as a collaborator. It also names others who have changed its title or its text since. In a public repo, everybody can write one.
+
+**An agent does what it reads**, so an issue by somebody from outside could give it orders. If you or somebody of the repo wrote the issue and nobody from outside has changed it, an agent starts as for a story of Jira. Otherwise the form says who wrote it, and nothing starts before you have read the text there and chosen "read, and the agent may have it" under "Text". This counts only for the text that you have read: if it changes later, the work stops before the next step and asks you again. The agent also gets no titles of subtasks and linked issues then, since others can change them at any time.
+
+The form begins with the repo of the issue. If the work is in another repo, choose it there. The `agents` of the issue's repo have to allow the agent too, if your settings have some for it.
 
 An issue can be closed and still stand in any column but the last, for example in one of a Project. Its card, its row in the backlog and its page then say `closed on GitHub`, and the message after a move or `u` says it too. Reopen it on GitHub if it isn't done.
 
@@ -401,12 +404,12 @@ leave_terminal = "f9"
 
 ## An agent for a story
 
-`s` on a story starts an AI program in a terminal, which gets the story and works on it with you. It doesn't work for [issues on GitHub](#issues-on-github). The program can be Claude Code, OpenCode, Codex or Gemini CLI. It needs Linux, the package `bubblewrap` in version 0.8 or newer, and a repo whose settings allow it:
+`s` on a story starts an AI program in a terminal, which gets the story and works on it with you. The program can be Claude Code, OpenCode, Codex or Gemini CLI. It needs Linux, the package `bubblewrap` in version 0.8 or newer, and a repo whose settings allow it:
 
 ```toml
 [[repos]]
 path = "~/work/web"
-jira_projects = ["PAY"] # these stories find this repo first
+jira_projects = ["PAY"] # these stories find this repo first; issues on GitHub need none
 agents = ["claude"] # or "claude: opus" for a model
 ```
 
