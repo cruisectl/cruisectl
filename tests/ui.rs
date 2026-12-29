@@ -89,6 +89,7 @@ mod ui {
     mod on_screen;
     mod opening;
     mod other_keys;
+    mod page_head;
     mod pauses;
     mod pipelines;
     mod planning;

@@ -2,11 +2,9 @@
 source: tests/ui/proposed_split.rs
 expression: ui.text()
 ---
-[My work 6] Board                                 DEMO   Sprint 42, 4 days left
+ My work / PAY-142  Retry failed webhooks  In Progress   DEMO   5 more need you
+ 1 Overview   2 Story   3 Agent  [4 Changes]  5 Review   6 Checks
 ────────────────────────────────────────────────────────────────────────────────
- PAY-142  Retry failed webhooks                                     In Progress
- 1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
-
  #88 Retry failed webhooks   draft
 
  Hints from Claude Code  2h ago, only you see this
@@ -59,6 +57,8 @@ expression: ui.text()
  In none of the parts: 2 files
    docs/webhooks.md (30 lines)
    assets/logo.png (nobody counted its lines)
-                                                                    1-50 of 101
+ None of the parts says that it meets:
+   │ An alert names the shop
+                                                                    1-52 of 101
 
  p Send to the team   Esc Back   a Review   o Browser   Space Menu   ? Keys

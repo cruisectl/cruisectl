@@ -3,6 +3,7 @@
 //! A Project can have issues of many repos, and also some that the login may not see. The
 //! engine asks every few seconds, and what is due is decided here.
 
+pub(super) mod arrival;
 mod fields;
 pub(super) mod order;
 

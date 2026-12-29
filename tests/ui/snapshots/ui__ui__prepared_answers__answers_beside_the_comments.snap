@@ -2,11 +2,9 @@
 source: tests/ui/prepared_answers.rs
 expression: ui.text()
 ---
-[My work 6] Board                                                     DEMO   Sprint 42, 4 days left
+ My work / PAY-139  Rename export columns                        In Review   DEMO   5 more need you
+ 1 Overview   2 Story   3 Agent   4 Changes  [5 Review]  6 Checks
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- PAY-139  Rename export columns                                                           In Review
- 1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
-
  #85 Rename export columns   open
 
 ❯Reviewers
@@ -39,6 +37,8 @@ expression: ui.text()
  Answered  2
  ▸ General   Lena   40m   Does the API use the new name already?
  ▸ General   Alex (you)   30m   Yes, since the last release.
+
+
 
 
 
