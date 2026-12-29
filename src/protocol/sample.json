@@ -14291,7 +14291,8 @@
                     ],
                     "has_browser": true,
                     "has_started": true,
-                    "lost_pictures": 1
+                    "lost_pictures": 1,
+                    "more_changed": 2
                   },
                   "at": "1970-01-01T00:00:02Z",
                   "by": "Claude Code",
@@ -14775,10 +14776,20 @@
                           },
                           "reason": "Nobody pays in yen",
                           "trial": {
+                            "about": {
+                              "changed": [
+                                "src/pay.rs"
+                              ],
+                              "has_browser": true,
+                              "has_started": true,
+                              "lost_pictures": 1,
+                              "more_changed": 2
+                            },
                             "by": "opencode",
                             "checked": [
                               "Paid in yen"
                             ],
+                            "has_picture": true,
                             "output": "0 yen",
                             "steps": [
                               "Open /pay"
@@ -15126,10 +15137,20 @@
                           },
                           "reason": "Nobody pays in yen",
                           "trial": {
+                            "about": {
+                              "changed": [
+                                "src/pay.rs"
+                              ],
+                              "has_browser": true,
+                              "has_started": true,
+                              "lost_pictures": 1,
+                              "more_changed": 2
+                            },
                             "by": "opencode",
                             "checked": [
                               "Paid in yen"
                             ],
+                            "has_picture": true,
                             "output": "0 yen",
                             "steps": [
                               "Open /pay"
@@ -15477,10 +15498,20 @@
                           },
                           "reason": "Nobody pays in yen",
                           "trial": {
+                            "about": {
+                              "changed": [
+                                "src/pay.rs"
+                              ],
+                              "has_browser": true,
+                              "has_started": true,
+                              "lost_pictures": 1,
+                              "more_changed": 2
+                            },
                             "by": "opencode",
                             "checked": [
                               "Paid in yen"
                             ],
+                            "has_picture": true,
                             "output": "0 yen",
                             "steps": [
                               "Open /pay"
@@ -15828,10 +15859,20 @@
                           },
                           "reason": "Nobody pays in yen",
                           "trial": {
+                            "about": {
+                              "changed": [
+                                "src/pay.rs"
+                              ],
+                              "has_browser": true,
+                              "has_started": true,
+                              "lost_pictures": 1,
+                              "more_changed": 2
+                            },
                             "by": "opencode",
                             "checked": [
                               "Paid in yen"
                             ],
+                            "has_picture": true,
                             "output": "0 yen",
                             "steps": [
                               "Open /pay"
@@ -16179,10 +16220,20 @@
                           },
                           "reason": "Nobody pays in yen",
                           "trial": {
+                            "about": {
+                              "changed": [
+                                "src/pay.rs"
+                              ],
+                              "has_browser": true,
+                              "has_started": true,
+                              "lost_pictures": 1,
+                              "more_changed": 2
+                            },
                             "by": "opencode",
                             "checked": [
                               "Paid in yen"
                             ],
+                            "has_picture": true,
                             "output": "0 yen",
                             "steps": [
                               "Open /pay"
