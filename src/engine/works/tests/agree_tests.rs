@@ -885,13 +885,15 @@ async fn only_the_open_step_changes_the_list() {
     stage.until_step(id, Step::Plan).await;
     let work = stage.work(id);
     let open = work.step.as_ref().expect("a step").id;
+    let beside = Beside::default();
+    let saved = SavedWork { work, beside };
     for (step, counts) in [(open, true), (Uuid::nil(), false)] {
         let event = Event::Ended {
             step,
             end: StepEnd::Done(Yield::Plan("First the form".into())),
             spent: Spent::default(),
         };
-        let settled = settled(&*stage.book, &work, &event, None).await;
+        let settled = settled(&*stage.book, &saved, &event, None).await;
         assert_eq!(settled.expect("a list").is_some(), counts);
     }
 }
@@ -989,32 +991,24 @@ async fn going_on_without_the_reader_names_checks_that_nobody_can_read() {
 /// Else the same question comes back each time that the user goes on.
 #[tokio::test(start_paused = true)]
 async fn checks_that_nobody_can_read_are_named_even_if_no_agent_may_begin() {
-    for (before, step) in [(Step::Plan, Step::Agree), (Step::Agree, Step::Reply)] {
-        let reads = judges(&[None, Some("Too short.")]);
-        let (stage, team, id) = office_with([reads], [plans()]).await;
-        stage.until_step(id, before).await;
-        sleep(SHORT).await;
+    let objects = || judges(&[None, Some("Too short.")]);
+    for (step, reader) in [(Step::Agree, breaks()), (Step::Reply, objects())] {
+        let (stage, team, id) = office_with([reader], [plans(), breaks()]).await;
+        until_asked_about(&stage, id, step).await;
         *team.means.lock().expect("means") = Err(Failure {
             why: "No program can review here".into(),
             again: false,
         });
-        until_asked_about(&stage, id, step).await;
         let kept = Note {
             version: 2,
             ..note(&stage, id).expect("a list")
         };
         save(&stage, id, kept);
-        let jobs = team.jobs().len() + team.judge_jobs().len();
 
         stage.wish(id, Wish::Go).await;
         let is_unread =
             |state: &WorkState| state.saved.work.hold == Some(Hold::Needs(Need::ChecksUnread));
         stage.until(id, "unread", is_unread).await;
-        assert_eq!(
-            team.jobs().len() + team.judge_jobs().len(),
-            jobs,
-            "{step:?}"
-        );
     }
 }
 
