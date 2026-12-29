@@ -58,6 +58,7 @@ pub(super) fn start(context: &mut Context, demo: bool) -> Result<Next, String> {
         .with_flags(&context.flags)
         .with_site(settings.site)
         .with_mouse(settings.config.mouse)
+        .with_settings_file((!demo).then(|| context.paths.config_file.clone()))
         .with_folders(folders, home())
         .with_folder(std::env::current_dir().unwrap_or_else(|_| home()))
         .with_demo_template(settings.config.demo_template)

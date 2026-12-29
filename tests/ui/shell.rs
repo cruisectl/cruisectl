@@ -276,7 +276,7 @@ fn a_screen_can_leave_a_notice() {
 
 #[test]
 fn ctrl_c_says_how_to_quit() {
-    let hint = "Type :q to quit.";
+    let hint = "Type :qa to quit.";
     let mut ui = Ui::probes();
     assert_eq!(ui.ctrl('c'), []);
     assert_eq!(ui.bottom().trim(), hint);
@@ -318,11 +318,11 @@ fn ctrl_c_can_have_a_binding_of_its_own() {
     // Nothing is bound where text is typed or a question is asked.
     ui.keys(":");
     ui.ctrl('c');
-    assert!(ui.bottom().contains("Type :q to quit."));
+    assert!(ui.bottom().contains("Type :qa to quit."));
     ui.key(ESC);
     ui.command(":shutdown");
     ui.ctrl('c');
-    assert!(ui.bottom().contains("Type :q to quit."));
+    assert!(ui.bottom().contains("Type :qa to quit."));
 }
 
 #[test]
@@ -345,16 +345,14 @@ fn q_says_how_to_quit() {
     for screen in [":work", ":board", ":agents"] {
         ui.command(screen);
         assert_eq!(ui.keys("q"), []);
-        assert_eq!(ui.bottom(), " Type :q to quit.", "{screen}");
+        assert_eq!(ui.bottom(), " Type :qa to quit.", "{screen}");
         ui.keys("j");
-        assert_ne!(ui.bottom(), " Type :q to quit.");
+        assert_ne!(ui.bottom(), " Type :qa to quit.");
     }
-    ui.keys("?q");
-    assert_eq!(ui.bottom(), " Type :q to quit.");
     ui.size = (60, 10);
     ui.buffer();
     ui.keys("q");
-    assert!(ui.shows("Type :q to quit."), "{}", ui.text());
+    assert!(ui.shows("Type :qa to quit."), "{}", ui.text());
 
     let own = BTreeMap::from([("open".to_string(), vec!["q".to_string()])]);
     let keymap = KeyMap::with(&own).expect("valid keys");

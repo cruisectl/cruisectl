@@ -42,6 +42,7 @@ pub(super) const ACTIONS: &[Action] = &[
     action(Cmd::HalfUp, "half_up", "Half a page up", "Move", &["ctrl+u", "pgup"]),
     action(Cmd::Open, "open", "Open what is chosen", "General", &["enter"]),
     action(Cmd::Back, "back", "Go back", "General", &["esc"]),
+    action(Cmd::Close, "close", "Close what is on top", "General", &["q"]),
     action(Cmd::Menu, "menu", "Menu to search in", "General", &["space"]),
     action(Cmd::CommandPrompt, "command", "Type a command", "General", &[":"]),
     action(Cmd::Filter, "filter", "Filter or search", "Search", &["/"]),

@@ -260,9 +260,11 @@ fn ticket_finds_story() {
 
 #[test]
 fn the_setup_is_found_by_every_name_for_it() {
-    for typed in ["setup", "set up", "settings", "login", "log in", "account"] {
+    for typed in ["setup", "set up", "login", "log in", "account"] {
         assert_eq!(found(typed)[0], Cmd::Connect, "{typed}");
     }
+    // The settings are a file, and the setup writes some of them.
+    assert_eq!(found("settings")[..2], [Cmd::Settings, Cmd::Connect]);
 }
 
 /// They are what there is to connect, and not another word for the setup.
@@ -344,7 +346,8 @@ fn an_exact_command_comes_first() {
         ("log-time", Cmd::LogTime),
         (":ready", Cmd::Ready(ReadyCmd::Check)),
         (" : Ready   YES ", Cmd::Ready(ReadyCmd::Yes)),
-        (":q", Cmd::Quit),
+        (":q", Cmd::Close),
+        ("quit", Cmd::Quit),
         ("pr", Cmd::OpenPr),
     ] {
         assert_eq!(found(typed).first(), Some(&cmd), "{typed}");

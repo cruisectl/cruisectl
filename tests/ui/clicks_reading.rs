@@ -240,13 +240,13 @@ fn a_command_in_the_help_can_be_clicked() {
     ui.click(":backlog");
     assert!(ui.shows("Sprint 42  active"), "{}", ui.text());
     ui.keys("?");
-    assert_eq!(ui.click(":q, :quit"), [Effect::Quit]);
+    assert_eq!(ui.click(":qa, :quit"), [Effect::Quit]);
 }
 
 #[test]
 fn a_command_of_two_words_in_the_help_can_be_clicked() {
     let mut ui = Ui::demo();
-    ui.size = (160, 52);
+    ui.size = (160, 60);
     let mut typed = Ui::demo();
     typed.size = ui.size;
     ui.keys("?");
@@ -261,7 +261,7 @@ fn a_command_of_two_words_in_the_help_can_be_clicked() {
 fn a_click_in_the_help_never_calls_a_story_ready() {
     for command in [":ready ask", ":ready yes", ":ready no"] {
         let mut ui = Ui::demo();
-        ui.size = (160, 45);
+        ui.size = (160, 60);
         ui.command(":board");
         ui.keys("?");
         assert_eq!(ui.click(command), [], "{command}");

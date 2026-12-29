@@ -218,7 +218,13 @@ fn your_own_keys_are_shown() {
 
     ui.size = (120, 80);
     ui.keys("?");
-    assert!(ui.shows("gz         Go to the board"), "{}", ui.text());
+    let lines = ui.lines();
+    let line = lines.iter().find(|line| line.contains(" Go to the board"));
+    assert!(
+        line.is_some_and(|line| line.contains(" gz ")),
+        "{}",
+        ui.text()
+    );
 }
 
 #[test]

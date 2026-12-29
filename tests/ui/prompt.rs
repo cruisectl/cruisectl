@@ -63,14 +63,16 @@ fn matching_commands_are_shown_while_typing() {
 #[test]
 fn an_empty_prompt_lists_every_command_in_full() {
     let mut ui = Ui::demo();
-    ui.size = (210, 24);
+    ui.size = (220, 24);
     ui.keys(":");
 
     let line = bottom(&ui);
     let shown: Vec<_> = line.split_whitespace().skip(1).collect();
     let mut all = command::complete("");
     // ":q" is enough to find one, and "?" is always at the top for the other.
-    all.retain(|name| !["help", "quit"].contains(name));
+    // And Vim users don't look for theirs.
+    let hidden = ["help", "quit", "qa", "vs", "vsplit", "sp"];
+    all.retain(|name| !hidden.contains(name));
     assert_eq!(shown, all);
 }
 

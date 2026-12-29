@@ -281,7 +281,7 @@ fn a_message_that_offers_an_action_can_be_clicked() {
 
     let mut ui = Ui::demo();
     ui.keys("q");
-    assert_eq!(ui.click("Type :q to quit"), [Effect::Quit]);
+    assert_eq!(ui.click("Type :qa to quit"), [Effect::Quit]);
 
     let mut ui = open(":pipelines", snapshot());
     ui.keys("l");

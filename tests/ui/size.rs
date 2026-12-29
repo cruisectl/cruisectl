@@ -159,12 +159,12 @@ fn ctrl_c_says_how_to_quit_in_a_small_window_too() {
     let mut ui = Ui::probes();
     ui.size = (40, 10);
     ui.ctrl('c');
-    assert_eq!(ui.hints(), "Type :q to quit.");
+    assert_eq!(ui.hints(), "Type :qa to quit.");
 
     ui.keys(":");
-    assert!(!ui.shows("Type :q"));
+    assert!(!ui.shows("Type :qa"));
     ui.ctrl('c');
-    assert!(ui.hints().contains("Type :q to quit."), "{}", ui.hints());
+    assert!(ui.hints().contains("Type :qa to quit."), "{}", ui.hints());
     ui.keys("q");
     assert_eq!(ui.key(ENTER), [Effect::Quit]);
 }
