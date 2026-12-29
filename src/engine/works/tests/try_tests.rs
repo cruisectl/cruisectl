@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 
 use super::super::evidence::tests::png;
 use super::decision_tests::until_clean_or_held;
+use super::proof_tests::{around, page};
 use super::review_tests::{finds_nothing, jobs, notes, plan, rejects};
 use super::*;
 use crate::agent::live::HIDDEN_WORDS;
@@ -972,4 +973,18 @@ async fn the_agent_hears_that_an_earlier_trial_is_lost() {
     let lost = "some of what earlier trials have found, which can't be read any more";
     let told = format!("{}{}", last.instructions, last.data);
     assert!(told.contains(lost), "{told}");
+}
+
+/// Neither page may say that the review is damaged.
+#[tokio::test(start_paused = true)]
+async fn a_damaged_trial_is_no_damaged_review() {
+    let (stage, id) = office(with_app(AppPlan::Starts), [finds_nothing(), all_works()]).await;
+    stage.until_phase(id, Phase::Clean).await;
+
+    stage.damage("UPDATE findings SET json = 'x' WHERE id = 'trial'");
+
+    let seen = stage.works.page(id).await.expect("a page");
+    assert!(!seen.review.expect("a review").has_lost_parts);
+    let proofs = page(&stage, id, around(&stage, id, Vec::new())).await;
+    assert_eq!(proofs.unread, Vec::<String>::new());
 }

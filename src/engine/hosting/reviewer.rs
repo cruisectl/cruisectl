@@ -1,18 +1,20 @@
 //! Which program reviews what an agent has built.
 
-use super::requests::{agent_of, model_of, program_of, repos_of};
+use super::requests::{agent_of, model_for, model_of, program_of, repos_of};
 use crate::ai::Program;
 use crate::clean::clean;
 use crate::config::{Config, RepoConfig};
-use crate::domain::Reviewer;
+use crate::domain::{Reviewer, StoryKey};
 
 /// The program for the review of what `writer` has built, by its name in the settings. An
 /// error is for the user.
 ///
 /// Another one than the writer comes first, since an AI easily overlooks its own mistakes.
+/// Without a story, it is the one for those that every agent of the repo may get.
 pub(super) fn reviewer_of(
     config: &Config,
     repo: &RepoConfig,
+    story: Option<&StoryKey>,
     writer: &str,
 ) -> Result<String, String> {
     let name = repo.github.as_deref().unwrap_or_default();
@@ -25,8 +27,16 @@ pub(super) fn reviewer_of(
     match named[..] {
         [] => {}
         [only] => {
-            return agent_of(config, repo, Some(only))
-                .map_err(|why| format!("{why} Your settings name it as the \"reviewer\"."));
+            let able = agent_of(config, repo, Some(only)).and_then(|agent| {
+                // If it lacks a model, the user hears that later.
+                if model_of(config, repo, &agent).is_ok() {
+                    model_for(config, repo, story, &agent)?;
+                }
+                Ok(agent)
+            });
+            let named = clean(only);
+            return able
+                .map_err(|why| format!("{why} Your settings name {named} as the \"reviewer\"."));
         }
         _ => {
             return Err(format!(
@@ -39,7 +49,7 @@ pub(super) fn reviewer_of(
     let may_review = |agent: &&str| {
         *agent != writer
             && agent_of(config, repo, Some(agent)).is_ok()
-            && model_of(config, repo, agent).is_ok()
+            && model_for(config, repo, story, agent).is_ok()
     };
     let mut others = Program::ALL.into_iter().map(Program::command);
     match others.find(may_review) {
@@ -52,12 +62,13 @@ pub(super) fn reviewer_of(
 pub(super) fn review_after(
     config: &Config,
     repo: &RepoConfig,
+    story: &StoryKey,
     writer: &str,
 ) -> Result<Reviewer, String> {
-    let id = reviewer_of(config, repo, writer)?;
+    let id = reviewer_of(config, repo, Some(story), writer)?;
     Ok(Reviewer {
         name: program_of(&id)?.name().into(),
-        model: model_of(config, repo, &id)?,
+        model: model_for(config, repo, Some(story), &id)?,
         id,
     })
 }
@@ -80,7 +91,7 @@ mod tests {
         });
         let text: String = repos.collect();
         let config = Config::parse(&text, Some(home.path())).expect("settings");
-        reviewer_of(&config, &config.repos[0], writer)
+        reviewer_of(&config, &config.repos[0], None, writer)
     }
 
     #[test]
@@ -150,6 +161,6 @@ mod tests {
         let forbidden = reviewer("claude", &[("pay", &*opencode), ("gone", CLAUDE)]);
         let why = forbidden.expect_err("not allowed there");
         assert!(why.contains("don't allow opencode in"), "{why}");
-        assert!(why.ends_with("name it as the \"reviewer\"."), "{why}");
+        assert!(why.ends_with("name opencode as the \"reviewer\"."), "{why}");
     }
 }

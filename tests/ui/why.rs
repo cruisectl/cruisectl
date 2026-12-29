@@ -824,7 +824,7 @@ fn an_agent_of_another_site_has_no_list_here() {
     go_to(&mut ui, "PAY-142");
     ui.keys("W");
     assert!(!is_listed(&ui), "{}", ui.text());
-    assert!(ui.shows("at another Jira site"), "{}", ui.text());
+    assert!(ui.shows("at another site"), "{}", ui.text());
 }
 
 /// It belongs to no Jira site, so none is another one, and no story is missing.
@@ -1219,7 +1219,7 @@ fn a_work_of_another_site_says_so() {
     let mut ui = open(":queue", data);
     ui.keys("W");
     assert!(!is_listed(&ui), "{}", ui.text());
-    assert!(ui.shows("at another Jira site"), "{}", ui.text());
+    assert!(ui.shows("at another site"), "{}", ui.text());
     ui.keys(" stuck");
     assert!(ui.shows("its story is at another site"), "{}", ui.text());
 }

@@ -7,7 +7,7 @@ expression: ui.text()
  Answer Jonas in src/export.rs:52
  Jonas: Finance imports the old name. Can we keep both until March?
 
- Until March, then the old name goes.
+ ❯ Until March, then the old name goes.
 
 
 
@@ -43,7 +43,7 @@ expression: ui.text()
 
 
 
-
- Ctrl+s Send   Ctrl+e Editor   Esc Cancel
+   Send   Ctrl+s or F2
+ Ctrl+s Send   Tab Next   Ctrl+e Editor   Esc Cancel
 
                                                                                                                                                 synced just now
