@@ -22,7 +22,7 @@ use super::passed::without_codes;
 use super::refusal::Refusal;
 use super::watch::{Limit, Watch};
 use super::words::Words;
-use super::{AgentEnd, AgentPlace, Sign, StepJob, StepRunner};
+use super::{AgentEnd, AgentPlace, Rights, Sign, StepJob, StepRunner};
 use crate::ai;
 use crate::ai::local::OLLAMA_PORT;
 use crate::domain::work::{LimitKind, StepEnd, WorkId};
@@ -328,6 +328,9 @@ pub(super) fn with_left(left: &Mutex<Option<About>>, login: Option<String>) -> O
 fn step_for(job: &StepJob, place: &AgentPlace) -> Result<Box<dyn Step>, String> {
     let choice = &job.choice;
     let name = choice.program.name();
+    if job.rights == Rights::Try && !place.is_copy {
+        return Err("An agent can try out an app only in a copy of the work".into());
+    }
     if !choice.allowed.contains(&choice.program) {
         return Err(format!("The settings don't allow {name}"));
     }

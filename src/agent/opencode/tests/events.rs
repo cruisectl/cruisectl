@@ -100,6 +100,19 @@ fn an_unknown_tool_ends_it() {
         Some(0),
     );
     assert!(!failure(&end).0);
+    // The recorded step also changes a file.
+    let trying = |tool: &str| {
+        let output = used(tool, "completed").replace("\"tool\":\"edit\"", "\"tool\":\"read\"");
+        let job = StepJob {
+            shape: None,
+            ..trier()
+        };
+        read(&job, output.as_bytes(), Some(0)).1
+    };
+    assert!(matches!(trying("shell").end, StepEnd::Done(_)));
+    for tool in ["write", "patch"] {
+        assert!(!failure(&trying(tool)).0, "{tool}");
+    }
 }
 
 #[test]

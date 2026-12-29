@@ -242,6 +242,22 @@ fn a_reading_step_that_changed_a_file_is_stopped() {
     assert!(!signs.iter().any(|sign| matches!(sign, Sign::Strange(_))));
 }
 
+/// It has the tool in every step, so only what it does with it can be looked at.
+#[test]
+fn a_step_that_tries_something_ends_when_it_changes_a_file() {
+    let mut job = reader();
+    job.rights = Rights::Try;
+    let (_, end) = read(&job, BUILD, None);
+
+    let why = "Codex changed a file, but in this step it only tries the app";
+    assert_eq!(failure(&end), (false, why));
+    let words = format!(
+        "{why}. It was a copy, so your work is as before. Let another program do this step, \
+         for example with `reviewer = \"claude\"` in the settings of the repo."
+    );
+    assert_eq!(end.words, words);
+}
+
 #[test]
 fn a_reading_step_may_make_notes_for_itself() {
     let is_strange = |changes: Value| {
