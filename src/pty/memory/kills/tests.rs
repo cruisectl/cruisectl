@@ -1,3 +1,4 @@
+use std::io::Write;
 use std::path::Path;
 
 use tempfile::TempDir;
@@ -48,8 +49,10 @@ fn us() -> Pid {
 }
 
 fn change(file: &Path, text: &str) {
-    // In place, since it is open already.
-    fs::write(file, text).expect("should write");
+    // In place, since it is open already, and never empty in between.
+    let mut file = File::options().write(true).open(file).expect("a file");
+    file.write_all(text.as_bytes()).expect("should write");
+    file.set_len(text.len() as u64).expect("should cut");
 }
 
 const OWN_END: MemoryFull = MemoryFull::Own {
@@ -81,7 +84,7 @@ async fn it_reads_along_until_the_end() {
         change(&file, NOTHING);
         let (says, state) = watch::channel(State::Runs);
         let following = tokio::spawn(played.counted.clone().follow(us(), state));
-        sleep(PAUSE * 3).await;
+        sleep(PAUSE * 12).await;
         assert!(!following.is_finished());
         // The very last news count as well.
         change(&file, last);
@@ -98,13 +101,36 @@ async fn what_was_read_before_the_group_went_still_counts() {
     let file = played.file();
     let (says, state) = watch::channel(State::Runs);
     let following = tokio::spawn(played.counted.clone().follow(us(), state));
-    sleep(PAUSE * 3).await;
+    sleep(PAUSE * 12).await;
     change(&file, OWN);
     sleep(Duration::from_millis(600)).await;
     change(&file, "");
     says.send_replace(State::Over);
     let full = timeout(Duration::from_secs(20), following).await;
     assert_eq!(full.expect("it ends").expect("no panic"), Some(OWN_END));
+}
+
+/// The system holds back its news then, and says nothing any more once the group is gone. The
+/// file here never has news at all.
+#[tokio::test]
+async fn a_group_that_goes_right_after_the_end_is_noticed() {
+    let Some(played) = Played::new() else { return };
+    let file = played.file();
+    for _ in 0..4 {
+        change(&file, NOTHING);
+        let (says, state) = watch::channel(State::Runs);
+        let following = tokio::spawn(played.counted.clone().follow(us(), state));
+        for max in 0..30 {
+            change(&file, &NOTHING.replace("max 7", &format!("max {max:02}")));
+            sleep(Duration::from_millis(10)).await;
+        }
+        change(&file, OWN);
+        sleep(Duration::from_millis(60)).await;
+        change(&file, "");
+        says.send_replace(State::Over);
+        let full = timeout(Duration::from_secs(20), following).await;
+        assert_eq!(full.expect("it ends").expect("no panic"), Some(OWN_END));
+    }
 }
 
 /// Another group can have the same place in the list for a moment: the one of whoever
@@ -118,7 +144,7 @@ async fn the_counts_of_another_group_say_nothing() {
     played.counted.scope = "cruisectl-other.scope".into();
     let (says, state) = watch::channel(State::Runs);
     let following = tokio::spawn(played.counted.clone().follow(us(), state));
-    sleep(PAUSE * 3).await;
+    sleep(PAUSE * 12).await;
     assert!(!following.is_finished());
     says.send_replace(State::Over);
     let full = timeout(Duration::from_secs(20), following).await;

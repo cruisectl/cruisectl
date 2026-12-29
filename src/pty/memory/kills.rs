@@ -9,7 +9,7 @@ use std::fs::{self, File};
 use std::io::{Read, Seek};
 use std::path::PathBuf;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use rustix::event::{PollFd, PollFlags, poll};
 use rustix::process::Pid;
@@ -20,12 +20,18 @@ use tokio::time::sleep;
 use crate::pty::stop::State;
 
 /// How often to look whether the program is in its group by now.
-const PAUSE: Duration = Duration::from_millis(20);
+const PAUSE: Duration = Duration::from_millis(5);
 /// How often to look at the counts if the system says nothing.
 const LONGEST_WAIT: Timespec = Timespec {
     tv_sec: 0,
     tv_nsec: 200_000_000,
 };
+
+/// How often to look while the counts change, and for how long after a change. The system
+/// holds back its news for some 10 ms if there were others just before. A group whose memory
+/// runs out has news all the time, and it can be gone sooner than that.
+const SHORT_PAUSE: Duration = Duration::from_millis(1);
+const LOOKS_CLOSELY: Duration = Duration::from_millis(100);
 
 /// Why the system ended a program of an agent, of a setup or of tests.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -72,14 +78,14 @@ impl Counts {
             ended: get("oom_kill")?,
         })
     }
+}
 
-    /// `None` once the group is gone.
-    fn read(file: &mut File) -> Option<Self> {
-        let mut text = String::new();
-        file.rewind().ok()?;
-        file.read_to_string(&mut text).ok()?;
-        Self::of(&text)
-    }
+/// `None` once the group is gone.
+fn read(file: &mut File) -> Option<String> {
+    let mut text = String::new();
+    file.rewind().ok()?;
+    file.read_to_string(&mut text).ok()?;
+    Some(text)
 }
 
 impl Counted {
@@ -101,7 +107,7 @@ impl Counted {
         }
         let _ = state.wait_for(State::is_over).await;
         // The last news can still be on their way. But mostly the group is gone by now.
-        let counts = Counts::read(&mut last_look);
+        let counts = read(&mut last_look).and_then(|text| Counts::of(&text));
         self.meaning(counts.unwrap_or_else(|| *told.borrow()))
     }
 
@@ -142,15 +148,28 @@ impl Counted {
     }
 }
 
-/// Until the group is gone or nobody listens any more. The system wakes this as soon as
-/// something has changed, which matters: the group can be gone some milliseconds after a
-/// program in it was ended. Nothing async can wait for that without unsafe code, so this
-/// needs a thread of its own.
+/// Until the group is gone or nobody listens any more. The system wakes this when something
+/// has changed, since the group can be gone some milliseconds after a program in it was
+/// ended. Nothing async can wait for that without unsafe code, so this needs a thread of its
+/// own.
 fn read_along(mut file: File, tell: &watch::Sender<Counts>) {
-    while let Some(counts) = Counts::read(&mut file) {
+    let mut last = String::new();
+    let mut changed = Instant::now();
+    while let Some(text) = read(&mut file) {
+        let Some(counts) = Counts::of(&text) else {
+            break;
+        };
         tell.send_replace(counts);
         if tell.is_closed() {
             break;
+        }
+        if text != last {
+            last = text;
+            changed = Instant::now();
+        }
+        if changed.elapsed() < LOOKS_CLOSELY {
+            thread::sleep(SHORT_PAUSE);
+            continue;
         }
         // An error is a signal in between, and then this looks once more than needed.
         let _ = poll(
