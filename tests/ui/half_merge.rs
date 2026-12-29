@@ -242,7 +242,7 @@ fn the_tab_only_counts_what_no_branch_has() {
 
 #[test]
 fn kept_work_that_nobody_can_read_is_not_shown_as_none() {
-    let unread = || Err("A name in it leads to\u{1b}[31m no commit.".to_owned());
+    let unread = || Err("A name in it leads to\u{202e} no commit.".to_owned());
     let without = MergeFolder {
         kept: unread(),
         ..kept()
@@ -265,7 +265,7 @@ fn kept_work_that_nobody_can_read_is_not_shown_as_none() {
             &ui,
             "couldn't read all that was kept here, so something can be missing.",
         );
-        assert_says(&ui, "A name in it leads to[31m no commit.");
+        assert_says(&ui, "A name in it leads to no commit.");
     }
 }
 
