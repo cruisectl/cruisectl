@@ -29,7 +29,8 @@ fn point(state: State) -> Point {
 }
 
 fn fit(way: Way, target: &Target) -> Option<Fit> {
-    let shown = point(State::Settled(way.clone())).beside(&[target], Some(&way));
+    let told = way.clone();
+    let shown = point(State::Settled(way)).beside(&[target], Some(&told));
     let SeenCheck::Planned { fit, .. } = shown else {
         panic!("a check");
     };
