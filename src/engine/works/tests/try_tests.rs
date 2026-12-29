@@ -336,7 +336,6 @@ async fn nothing_runs_after_the_limit() {
     };
     // What the setup and the start of the app have left of it.
     assert_eq!(job.limits.time, Duration::from_mins(15));
-    assert!(job.limits.quiet <= job.limits.time);
     assert_eq!(job.data["app"]["minutes"], 15);
     assert_eq!(stage.world.truth().places, 0);
 }
@@ -474,4 +473,49 @@ async fn an_agent_that_tries_the_app_is_seen() {
     };
     assert_eq!(now.step, Step::Try);
     assert_eq!(now.limit, Some(15 * 60));
+}
+
+/// Another title could get into a public text later, through words of the agent.
+#[tokio::test(start_paused = true)]
+async fn only_an_agent_that_has_answered_counts_as_having_read_the_story() {
+    for (turn, titles) in [
+        (all_works(), 1),
+        (Turn::ends(StepEnd::GaveUp("No".into())), 0),
+    ] {
+        let (stage, id) = office(with_app(AppPlan::Starts), [finds_nothing(), turn]).await;
+        stage.until_step(id, Step::Review).await;
+        sleep(SHORT).await;
+        let team = stage.team.as_ref().expect("a team");
+        team.change_story(|story| story.title = "Pay by yen".into());
+        stage
+            .until(id, "the end", |state| {
+                let work = &state.saved.work;
+                work.phase == Phase::Clean || work.hold.is_some()
+            })
+            .await;
+        let told = stage.saved(id).beside.told.expect("a story");
+        assert_eq!(told.other_titles.len(), titles);
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_agent_hears_that_an_earlier_trial_is_lost() {
+    let turns = [
+        finds_nothing(),
+        shows("The total is wrong.", "12"),
+        Turn::fixes("+total"),
+        finds_nothing(),
+        all_works(),
+    ];
+    let (stage, id) = office(with_app(AppPlan::Starts), turns).await;
+    stage.until_step(id, Step::Fix).await;
+    sleep(SHORT).await;
+    stage.damage("UPDATE findings SET json = 'x' WHERE id = 'trial'");
+    stage.until_step(id, Step::Try).await;
+    let tried = |_: &WorkState| trials(&stage).len() == 2;
+    stage.until(id, "the next trial", tried).await;
+    let last = trials(&stage).pop().expect("a trial");
+    let lost = "some of what earlier trials have found, which can't be read any more";
+    let told = format!("{}{}", last.instructions, last.data);
+    assert!(told.contains(lost), "{told}");
 }

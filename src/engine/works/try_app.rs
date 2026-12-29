@@ -400,7 +400,6 @@ impl Task {
         let is_shorter = left < job.limits.time;
         if is_shorter {
             job.limits.time = left;
-            job.limits.quiet = job.limits.quiet.min(left);
         }
         let program = job.choice.program;
         let id = self.saved.work.id;

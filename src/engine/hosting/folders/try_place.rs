@@ -26,6 +26,7 @@ use crate::secrets::{Hidden, Secret};
 
 /// An agent gets nothing done in less.
 const LEAST: Duration = Duration::from_secs(60);
+const SETUP_AND_START: &str = "the setup and the start of the app took";
 /// In bytes, of each file of the user. Longer ones are data and no settings.
 const LONGEST_FILE: u64 = 1024 * 1024;
 /// In characters. Shorter values are words like "test", and hiding them would hide the rest of
@@ -156,12 +157,16 @@ impl GitFolders {
                 };
                 return Ok(Cut::Done(broken(why, log)));
             }
+            // With more time, it could have been ready.
+            AppStart::NotReady { .. } if begun.left() < LEAST => {
+                return Err(no_time(SETUP_AND_START));
+            }
             AppStart::NotReady { why, log } => return Ok(Cut::Done(broken(why, log))),
             AppStart::Ready { .. } => place,
         };
         let left = begun.left();
         if left < LEAST {
-            return Err(no_time("the setup and the start of the app took"));
+            return Err(no_time(SETUP_AND_START));
         }
         let root = place.folder.clone();
         let files = off_thread(move || Ok(stamps(&root, files))).await?;
