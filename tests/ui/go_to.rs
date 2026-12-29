@@ -218,11 +218,7 @@ fn your_own_keys_are_shown() {
 
     ui.size = (120, 80);
     ui.keys("?");
-    assert!(
-        ui.shows("gz                 Go to the board"),
-        "{}",
-        ui.text()
-    );
+    assert!(ui.shows("gz             Go to the board"), "{}", ui.text());
 }
 
 #[test]
