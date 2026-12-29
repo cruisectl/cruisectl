@@ -208,14 +208,17 @@ fn new_changes() -> Changes {
         old: None,
         new: Some(new),
         text: text.into(),
+        named: None,
     };
     let hunk = Hunk {
+        named: None,
         header: "@@".into(),
         lines: vec![row(40, "fn pay() {"), row(41, "let x1 = pay();")],
     };
     let file = FileChange {
         path: PATH.into(),
         has_odd_path: false,
+        has_odd_old_path: false,
         old_path: None,
         kind: ChangeKind::Modified,
         added: 2,

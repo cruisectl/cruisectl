@@ -10,9 +10,10 @@ use super::super::text::one_line;
 use super::desk::{LAG, on_disk};
 use super::known::unsaved;
 use super::{Account, Engine};
+use crate::domain::noticed::named;
 use crate::domain::{Created, IssueId, StoryAnswer, StoryKey};
 use crate::ports::{Moving, PortError, SprintMove};
-use crate::story_draft::{Draft, Finished, Removal};
+use crate::story_draft::{Draft, Finished, OnlyLinks, Removal};
 
 /// Boards and lists need a moment until they know a new story.
 const PAUSES: [Duration; 3] = [
@@ -33,44 +34,29 @@ impl Engine {
         created: Created,
         is_found: bool,
     ) -> StoryAnswer {
-        let Created {
-            id,
-            key,
-            left_out,
-            has_estimate,
-        } = created;
+        let (id, key) = (created.id.clone(), created.key.clone());
         self.lock().recent.note([id.clone()]);
-        let mut lacks = Vec::new();
-        if !left_out.is_empty() {
-            let names = names_of(draft, &left_out);
-            lacks.push(format!(
-                "{} has no {names}, so that stayed behind.",
-                draft.kind
-            ));
-        }
-        // Only for a found story, somebody may know better by now.
-        let there = if is_found && self.check_jira().await == Round::Worked {
-            let state = self.lock();
-            let story = state.board.stories.iter().find(|story| story.key == key);
-            story.map(|story| (story.points, story.sprint))
-        } else {
-            None
+        let left = draft.only_links.clone().filter(|left| left.mark == mark);
+        let is_noted = left.is_some();
+        let left = match left {
+            Some(left) => left,
+            None => OnlyLinks {
+                mark,
+                lacks: self.add_plan(account, draft, &created, is_found).await,
+            },
         };
-        let (points, sprint) = there.unwrap_or_default();
-        if let Some(estimate) = draft.estimate.filter(|_| !has_estimate && points.is_none())
-            && let Err(why) = self.estimate(account, &id, estimate).await
-        {
-            lacks.push(format!("The estimate wasn't saved: {why}"));
-        }
-        if let Some(target) = draft.sprint.filter(|_| sprint.is_none())
-            && let Err(why) = self.plan(account, &id, &key, target).await
-        {
-            let name = self.lock().board.list_name(Some(target));
-            lacks.push(format!("It isn't in {name}: {why}"));
-        }
+        let noted = if is_noted || draft.noticed.is_none() {
+            draft.clone()
+        } else {
+            self.note_only_links(account, draft, &left).await
+        };
+        let (draft, mut lacks) = (&noted, left.lacks);
+        let Some(linked) = self.finish_noticed(account, draft, &id, &mut lacks).await else {
+            // With its draft, the next look finds the story and does the rest.
+            return partly(&key, &lacks);
+        };
         let kept = self.story_is_there(account, draft, mark, &key).await;
         lacks.extend(kept);
-        let lacks = one_line(&lacks.join(" "));
         let result = if lacks.is_empty() {
             "ok"
         } else {
@@ -79,9 +65,59 @@ impl Engine {
         self.log_story_as(draft, &key.0, result);
         self.check_jira().await;
         if lacks.is_empty() {
-            return StoryAnswer::Done(format!("Created {key}."));
+            return StoryAnswer::Done(if linked.is_empty() {
+                format!("Created {key}.")
+            } else {
+                format!("Created {key} and linked it to {}.", named(&linked))
+            });
         }
-        StoryAnswer::Failed(format!("{key} was created, but not all of it. {lacks}"))
+        partly(&key, &lacks)
+    }
+
+    /// Sets the estimate and the sprint that the user planned. Returns what the story
+    /// lacks of the draft.
+    async fn add_plan(
+        &self,
+        account: &Account,
+        draft: &Draft,
+        created: &Created,
+        is_found: bool,
+    ) -> Vec<String> {
+        let Created {
+            id,
+            key,
+            left_out,
+            has_estimate,
+        } = created;
+        let mut lacks = Vec::new();
+        if !left_out.is_empty() {
+            let names = names_of(draft, left_out);
+            lacks.push(format!(
+                "{} has no {names}, so that stayed behind.",
+                draft.kind
+            ));
+        }
+        // Only for a found story, somebody may know better by now.
+        let there = if is_found && self.check_jira().await == Round::Worked {
+            let state = self.lock();
+            let story = state.board.stories.iter().find(|story| story.key == *key);
+            story.map(|story| (story.points, story.sprint))
+        } else {
+            None
+        };
+        let (points, sprint) = there.unwrap_or_default();
+        if let Some(estimate) = draft.estimate.filter(|_| !has_estimate && points.is_none())
+            && let Err(why) = self.estimate(account, id, estimate).await
+        {
+            lacks.push(format!("The estimate wasn't saved: {why}"));
+        }
+        if let Some(target) = draft.sprint.filter(|_| sprint.is_none())
+            && let Err(why) = self.plan(account, id, key, target).await
+        {
+            let name = self.lock().board.list_name(Some(target));
+            lacks.push(format!("It isn't in {name}: {why}"));
+        }
+        lacks
     }
 
     async fn estimate(&self, account: &Account, id: &IssueId, points: f32) -> Result<(), String> {
@@ -193,6 +229,11 @@ impl Engine {
         });
         problem
     }
+}
+
+fn partly(key: &StoryKey, lacks: &[String]) -> StoryAnswer {
+    let lacks = one_line(&lacks.join(" "));
+    StoryAnswer::Failed(format!("{key} was created, but not all of it. {lacks}"))
 }
 
 /// Why something wasn't added to a new story.

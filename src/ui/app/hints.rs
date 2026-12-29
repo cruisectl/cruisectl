@@ -45,6 +45,15 @@ impl Hint {
         }
     }
 
+    /// For the arrows in a list. A click there couldn't say which way.
+    pub fn moves() -> Self {
+        Self {
+            keys: "Up Down".into(),
+            what: "Move",
+            target: None,
+        }
+    }
+
     /// The key with its text and a gap behind.
     pub fn draw(&self, theme: Theme) -> [Span<'static>; 2] {
         self.draw_before(GAP, theme)
@@ -335,6 +344,8 @@ impl App {
                 let mut cmds = in_order(page.screen.available(snapshot), can_open);
                 if self.story_to_comment().is_some() {
                     cmds.extend([Cmd::Comment, Cmd::LogTime]);
+                } else if self.can_enter_hours() {
+                    cmds.push(Cmd::LogTime);
                 }
                 cmds
             }

@@ -159,7 +159,7 @@ fn a_work_without_a_question_waits_for_something_or_gets_on() {
     };
     let building = Phase::Doing(Step::Build);
     let queued = |place| with(Phase::Queued, None, place);
-    let checks = "claude waits: Waits for the checks to start";
+    let checks = "claude waits: Waits for checks that may still start";
     let cases = [
         (queued(None), 5, "claude waits to begin"),
         (queued(Some(0)), 5, "claude waits to begin"),

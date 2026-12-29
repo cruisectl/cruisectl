@@ -111,11 +111,11 @@ fn esc_moves_nothing() {
 
 /// The text of an entry, without its number.
 fn entry(ui: &Ui, number: usize) -> String {
-    let number = format!("│  {number}  ");
-    let lines = ui.lines();
-    let line = lines.iter().find_map(|line| line.split_once(&number));
-    let (_, text) = line.unwrap_or_else(|| panic!("no {number} in\n{}", ui.text()));
-    text.trim_end_matches('│').trim().to_string()
+    let number = format!("   {number}  ");
+    let lines = ui.below();
+    let line = lines.iter().find_map(|line| line.strip_prefix(&number));
+    let text = line.unwrap_or_else(|| panic!("no {number} in\n{}", ui.text()));
+    text.trim().to_string()
 }
 
 /// The backlog with these sprints behind the active one, from ID 43 on.

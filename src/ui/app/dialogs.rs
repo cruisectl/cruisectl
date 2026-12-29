@@ -24,6 +24,7 @@ use super::why::WhyBox;
 use super::{App, Effect};
 use crate::domain::{Action, Consent, PostRequest, StoryRequest};
 use crate::protocol::{ActionOutcome, ToEngine};
+use crate::ui::below;
 use crate::ui::hits::Hits;
 use crate::ui::theme::Theme;
 
@@ -126,10 +127,59 @@ impl Dialog {
         }
     }
 
+    /// Where it lies below the content. `None` for a form, which takes the whole place.
+    pub fn area(&self, window: Rect, body: Rect, bottom: Rect) -> Option<Rect> {
+        let area = match self {
+            Self::All(_) | Self::Why(_) => below::area(window, body, bottom),
+            Self::Menu(_) | Self::Choices(_) | Self::Sprint(_) => {
+                below::list(window, body, bottom, self.least(window.width))
+            }
+            Self::Question(_) | Self::Address(_) | Self::Ideas(_) | Self::Typed(_) => {
+                below::all(window, body, bottom)
+            }
+            Self::Story(_) | Self::Post(_) | Self::Agent(_) | Self::Form(_) => return None,
+        };
+        let (width, most) = (area.width, area.height);
+        let height = match self {
+            Self::Question(question) => question.height(width, most),
+            Self::Choices(choices) => choices.height(width, most),
+            Self::Address(address) => address.height(width, most),
+            Self::Menu(menu) => menu.height(most),
+            Self::Why(why) => why.height(width),
+            Self::Ideas(ideas) => ideas.height(width, most),
+            Self::Sprint(sprint) => sprint.height(width, most),
+            Self::Typed(typed) => typed.height(width, most),
+            _ => most,
+        };
+        Some(below::lowest(area, height))
+    }
+
+    /// The rows without which nobody can answer it, for a list.
+    fn least(&self, width: u16) -> u16 {
+        match self {
+            Self::Choices(choices) => choices.least(width),
+            Self::Sprint(sprint) => sprint.least(width),
+            Self::Menu(_) => Menu::LEAST,
+            _ => 0,
+        }
+    }
+
+    /// Another one is in front of it. Then the next key or click can still be meant for
+    /// that one.
+    pub fn step_back(&self) {
+        match self {
+            Self::Question(question) => question.step_back(),
+            Self::Choices(choices) => choices.step_back(),
+            Self::Typed(typed) => typed.step_back(),
+            // Nobody confirms anything there, or it is a form.
+            _ => {}
+        }
+    }
+
     /// Whether it was there long enough for a click to be meant for it.
     pub fn takes_answers(&self, now: Timestamp) -> bool {
         match self {
-            Self::Question(question) => question.takes_answers(now),
+            Self::Question(question) => question.takes_clicks(now),
             Self::Choices(choices) => choices.takes_answers(now),
             Self::Address(address) => address.takes_answers(now),
             Self::Menu(menu) => menu.takes_answers(now),
@@ -412,7 +462,8 @@ impl App {
         }
     }
 
-    /// Every key except the answers and those for scrolling only gets a word why. Nothing
+    /// `Enter` gives the answer under the cursor. Every key except the answers and those for
+    /// moving only gets a word why. Nothing
     /// counts before the question was drawn. A yes or a skip has to wait for a
     /// moment, and a yes also for the end of the text. A no counts at once, unless
     /// it closes a text of somebody else that is shown only here.
@@ -420,15 +471,22 @@ impl App {
         let Some(Dialog::Question(question)) = self.dialogs.front_mut() else {
             return Vec::new();
         };
+        let pressed = event;
         if !question.was_drawn() {
-            question.on_other_key(event, now);
+            question.on_other_key(pressed, now);
             return Vec::new();
         }
+        // It gives the answer under the cursor, so that one has to be on the screen first.
+        if pressed.code == KeyCode::Enter && !question.takes_answers(now) {
+            question.on_other_key(pressed, now);
+            return Vec::new();
+        }
+        let event = question.meant(pressed);
         if let Some(id) = question.undo().filter(|_| is_plain(event, SKIP)) {
             if question.takes_answers(now) {
                 return self.skip_undo(id);
             }
-            question.on_other_key(event, now);
+            question.on_other_key(pressed, now);
             return Vec::new();
         }
         if question.keeps_and_quits(event, now) {
@@ -442,7 +500,7 @@ impl App {
         let is_no = can_say_no && is_plain(event, 'n') || event.code == KeyCode::Esc;
         let no = is_no && question.takes_no(now);
         if !(yes || no) {
-            question.on_other_key(event, now);
+            question.on_other_key(pressed, now);
             return Vec::new();
         }
         let shown = question.notice;

@@ -13,7 +13,7 @@ fn tests_leave(work: &Work, tree: &str, passed: bool) -> Work {
 
 fn by_hand(work: &Work, tree: &str) -> Work {
     let taken = wish(work, Wish::TakeOver).work;
-    wish(&taken, Wish::HandBack(Tree(tree.into()))).work
+    wish(&taken, gives_back(Tree(tree.into()))).work
 }
 
 fn go(work: &Work) -> Work {

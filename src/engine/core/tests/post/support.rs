@@ -108,8 +108,18 @@ impl Window {
                 now,
                 edited: edited.into(),
                 edits: None,
+                noticed: None,
             },
             input: self.input.clone(),
+        }
+    }
+
+    /// Forgets what is older than its last save, as the UI does.
+    pub fn hear(&mut self, answer: &PostAnswer) {
+        if let PostAnswer::Kept { id, version, .. } = answer {
+            let last = self.seen.last().copied();
+            self.seen = [Some(*version), last].into_iter().flatten().collect();
+            self.page.id = *id;
         }
     }
 

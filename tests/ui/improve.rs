@@ -272,7 +272,7 @@ fn drawn(lines: &str) -> String {
 #[test]
 fn no_part_of_an_added_line_looks_like_a_removed_one() {
     let text = drawn(
-        "┃ + Shops wait a minute at most for a new webhook tries - [ ] Refunds need a second person",
+        "┃ + Shops wait a minute at most for a new webhook tries and then a bit more - [ ] Refunds need a second person",
     );
     assert!(!text.contains("┃ - "), "{text}");
     assert!(text.contains("┃ + - [ ] Refunds"), "{text}");

@@ -62,6 +62,28 @@ async fn with_file(file: Value) -> FileChange {
     changes.files.remove(0)
 }
 
+/// The names of hidden characters take room too.
+#[tokio::test(start_paused = true)]
+async fn names_of_hidden_characters_count_for_the_size() {
+    let lines = |line: &str| {
+        let patch = format!("@@ -0,0 +1,1100 @@{}", format!("\n+{line}").repeat(1100));
+        vec![patched("a.rs", &patch)]
+    };
+    let hidden = with_files(lines(&"\u{200b}".repeat(500))).await;
+    assert_eq!(hidden.files[0].body, ChangeBody::TooLarge);
+    let plain = with_files(lines(&"a".repeat(500))).await;
+    assert!(matches!(plain.files[0].body, ChangeBody::Rows(_)));
+
+    let headers = |context: &str| {
+        let patch = format!("@@ -1 +1 @@ {context}\n a\n");
+        vec![patched("a.rs", &patch.repeat(1100))]
+    };
+    let hidden = with_files(headers(&"\u{200b}".repeat(500))).await;
+    assert_eq!(hidden.files[0].body, ChangeBody::TooLarge);
+    let plain = with_files(headers(&"a".repeat(500))).await;
+    assert!(matches!(plain.files[0].body, ChangeBody::Rows(_)));
+}
+
 /// Two names that look the same are two files.
 #[tokio::test(start_paused = true)]
 async fn a_name_that_can_not_be_shown_as_it_is_is_marked() {
@@ -76,6 +98,22 @@ async fn a_name_that_can_not_be_shown_as_it_is_is_marked() {
     }
     let long = format!("{}.rs", "a".repeat(5000));
     assert!(with_file(patched(&long, PATCH)).await.has_odd_path);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_old_name_that_can_not_be_shown_as_it_is_is_marked() {
+    for (status, old, is_odd) in [
+        ("renamed", "src/tax\u{202e}.rs", true),
+        ("renamed", "src/old.rs", false),
+        // It has no old name then.
+        ("modified", "src/tax\u{202e}.rs", false),
+    ] {
+        let mut file = file("src/new.rs", status, 0, 0);
+        file["previous_filename"] = old.into();
+        let file = with_file(file).await;
+        let marks = (file.has_odd_path, file.has_odd_old_path);
+        assert_eq!(marks, (false, is_odd), "{status} {old:?}");
+    }
 }
 
 /// Page after page of the files, with one file on each.

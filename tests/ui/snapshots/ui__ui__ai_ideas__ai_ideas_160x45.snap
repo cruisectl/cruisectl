@@ -18,19 +18,11 @@ expression: ui.text()
 
  Sprint 43  2 stories, 5 points
      PAY-163    Export to CSV                     unclear        3 pts
-     PAY-164    Remove old login page             ┌ The AI suggests ─────────────────────────────────────────┐
-                                                  │ ❯[x] Pay by invoice                                      │
- Backlog  2 stories, 11 points                    │  [ ] Refund in parts                                     │
-     PAY-160    Refund webhook event              │  [ ] Show the fee                                        │
-     PAY-161    Invoice PDF is slow               │                                                          │
-                                                  │ Companies can buy without a card.                        │
-                                                  │ All ways to pay are for people with a card or a wallet.  │
-                                                  │ Closest story: PAY-128                                   │
-                                                  │ Open: Which customers?                                   │
-                                                  │ Open: How long?                                          │
-                                                  │                                                          │
-                                                  │ Enter Create   v Pick   a Answer   x Never   Esc Close   │
-                                                  └──────────────────────────────────────────────────────────┘
+     PAY-164    Remove old login page             ready          2 pts
+
+ Backlog  2 stories, 11 points
+     PAY-160    Refund webhook event              ready          3 pts
+     PAY-161    Invoice PDF is slow               too big        8 pts
 
 
 
@@ -41,9 +33,17 @@ expression: ui.text()
 
 
 
+━ The AI suggests ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ❯ [x] Pay by invoice
+   [ ] Refund in parts
+   [ ] Show the fee
 
+ Companies can buy without a card.
+ All ways to pay are for people with a card or a wallet.
+ Closest story: PAY-128
+ Open: Which customers?
+ Open: How long?
 
-
-
+ Up Down Move   Enter Create   v Pick   a Answer   x Never   Esc Close
 
                                                                                                                                                 synced just now

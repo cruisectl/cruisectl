@@ -23,6 +23,6 @@ expression: ui.text()
 
      The branch has conflicts with its target. Resolve them.
 
- j Down   k Up   Enter Open it   Esc Close
+ Up Down Move   Enter Open it   Esc Close
 
                                                                 synced just now

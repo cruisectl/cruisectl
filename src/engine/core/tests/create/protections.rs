@@ -186,7 +186,7 @@ async fn an_unclear_story_can_be_thrown_away() {
 
 /// The disk hangs from the given save on until this returns. The clock stands
 /// still as long as it works.
-async fn ask_with_slow_disk(w: &Writer, at: usize, request: StoryRequest) -> StoryAnswer {
+pub async fn ask_with_slow_disk(w: &Writer, at: usize, request: StoryRequest) -> StoryAnswer {
     let desk = w.t.engine.desk().expect("a desk");
     let disk = &desk.store;
     disk.held.store(at, Ordering::SeqCst);
