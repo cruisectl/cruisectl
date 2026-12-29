@@ -58,6 +58,7 @@ pub fn offer(story: &str) -> AgentOffer {
                 agents: vec![claude],
                 since_main: None,
                 passed_over: None,
+                why_first: None,
                 has_tests: true,
                 asks_copilot: false,
                 prepare: Preparing::default(),
@@ -70,6 +71,7 @@ pub fn offer(story: &str) -> AgentOffer {
                 agents: vec![with_model, copilot],
                 since_main: None,
                 passed_over: None,
+                why_first: None,
                 has_tests: false,
                 asks_copilot: true,
                 prepare: Preparing::default(),
@@ -82,6 +84,7 @@ pub fn offer(story: &str) -> AgentOffer {
         by_itself: None,
         local: Vec::new(),
         notes: Vec::new(),
+        to_allow: Vec::new(),
     }
 }
 
@@ -178,6 +181,36 @@ fn the_form_says_why_it_does_not_begin_with_the_agent_of_the_settings() {
     ui.click("in a terminal, with you");
     assert!(ui.text().contains("by itself, and"), "{}", ui.text());
     assert!(ui.text().contains(PASSED_OVER), "{}", ui.text());
+}
+
+const WHY_FIRST: &str = "The title names shop/billing-api. Your settings have shop/web-shop first \
+     for PAY.";
+
+/// Both ways to work, in the smallest window.
+#[test]
+fn the_form_says_why_it_does_not_begin_with_the_repo_of_the_settings() {
+    let mut offer = offer(STORY);
+    offer.repos[0].why_first = Some(WHY_FIRST.into());
+    offer.by_itself = Some(ByItself {
+        hours: 4,
+        dollars: 20,
+    });
+    let mut ui = with_form(offer);
+    ui.size = (80, 24);
+    assert_snapshot!("starting_in_another_repo_80x24", ui.text());
+    ui.click("in a terminal, with you");
+    assert_snapshot!("by_itself_in_another_repo_80x24", ui.text());
+
+    // The arrows of the row stay where they are, and the reason goes with its repo.
+    ui.size = (160, 45);
+    assert!(ui.text().contains(WHY_FIRST), "{}", ui.text());
+    ui.click("shop/billing-api (1 of 2)");
+    assert!(
+        ui.text().contains("shop/web-shop (2 of 2)"),
+        "{}",
+        ui.text()
+    );
+    assert!(!ui.text().contains("The title names"), "{}", ui.text());
 }
 
 #[test]

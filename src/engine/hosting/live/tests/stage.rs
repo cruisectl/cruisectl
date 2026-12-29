@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -19,7 +20,7 @@ use crate::agent::live::{LiveAgents, LiveJob, LiveLogin, NotOpened, Opened};
 use crate::agent::{AgentPlace, Logins};
 use crate::ai::Program;
 use crate::ai::local::{LocalError, LocalModel};
-use crate::config::edit::save_setup;
+use crate::config::edit::{allow_agent, save_setup};
 use crate::config::{Config, Prepare, RepoConfig};
 use crate::domain::Reviewer;
 use crate::domain::fixtures::key;
@@ -33,7 +34,7 @@ use crate::engine::Engine;
 use crate::engine::hosting::folders::{
     AgreedSetup, LiveFolders, LiveStart, Look, NotOpen, NotReady, Opening, tools_of,
 };
-use crate::engine::hosting::live::{Live, NewSetup, SaveSetup};
+use crate::engine::hosting::live::{Live, NewSetup, SaveSetup, SaveYes, Yes};
 use crate::engine::hosting::{AgentLogins, Host};
 use crate::engine::works::tests::stage::outside;
 use crate::engine::works::tests::world::{Plan, World};
@@ -66,6 +67,8 @@ pub struct Fake {
     jobs: Mutex<Vec<LiveJob>>,
     /// The repos whose files GitHub was asked for.
     pub asked: Mutex<Vec<String>>,
+    /// How often somebody looked which programs are installed.
+    pub program_looks: AtomicUsize,
     /// The branches whose rules it was asked for.
     pub asked_rules: Mutex<Vec<String>>,
     /// Lets one work that is being put away go on, if it has to wait.
@@ -105,13 +108,15 @@ pub struct Now {
     /// The same about the rules of its main branch.
     pub rules: Result<BranchRules, PortError>,
     pub lacks_login: Option<Program>,
+    /// Nobody can say it if there is nothing.
+    pub installed: Option<Vec<Program>>,
     pub is_slow: bool,
     /// The same for the making of the folder.
     pub opens_slowly: bool,
     pub program: PathBuf,
     /// The settings can't be written, or the engine ends right after it.
     pub save_fails: Option<SaveFails>,
-    /// Is done while the login is opened.
+    /// Is done while the login is opened, or before a yes is written into the settings.
     pub meanwhile: Option<Box<dyn FnOnce() + Send>>,
 }
 
@@ -160,6 +165,7 @@ impl Fake {
             root: Some(Ok(RepoRoot::default())),
             rules: Err(PortError::Refused("Nobody has asked for them.".into())),
             lacks_login: None,
+            installed: Some(vec![Program::Claude, Program::OpenCode]),
             is_slow: false,
             opens_slowly: false,
             program: "/bin/sh".into(),
@@ -174,6 +180,7 @@ impl Fake {
             jobs: Mutex::default(),
             asked: Mutex::default(),
             asked_rules: Mutex::default(),
+            program_looks: AtomicUsize::default(),
             go_on: Notify::new(),
             bad_login: Notify::new(),
         }
@@ -248,6 +255,7 @@ impl LiveFolders for Fake {
                 tools: now.tools.clone(),
                 temp: "/temp".into(),
                 variables: Vec::new(),
+                is_copy: false,
                 network: Network {
                     hosts: now.servers.clone(),
                     ..Network::default()
@@ -371,6 +379,15 @@ impl LiveAgents for Arc<Fake> {
     fn needs(&self, program: Program, _: Option<&str>) -> Option<String> {
         let lacks = self.now().lacks_login == Some(program);
         lacks.then(|| format!("{} needs a key.", program.name()))
+    }
+
+    fn installed(&self) -> Vec<Program> {
+        self.program_looks.fetch_add(1, Ordering::Relaxed);
+        let installed = self.now().installed.clone();
+        installed.unwrap_or_else(|| {
+            std::thread::sleep(Duration::from_secs(2));
+            Vec::new()
+        })
     }
 }
 
@@ -517,6 +534,34 @@ impl Stage {
         let outside = outside(&self.world, Arc::new(self.engine.book()));
         let host = Host::new(outside, Arc::new(NoLogins), Arc::new(read));
         host.saving_setups(self.saver())
+            .saving_yes(self.yes_saver())
+    }
+
+    /// The same for a yes to an agent.
+    fn yes_saver(&self) -> SaveYes {
+        let (settings, home) = (self.settings.clone(), self.dir.path().to_path_buf());
+        let fake = self.fake.clone();
+        Arc::new(move |yes: &Yes, is_still: &dyn Fn(&Config) -> bool| {
+            let meanwhile = fake.now().meanwhile.take();
+            if let Some(meanwhile) = meanwhile {
+                meanwhile();
+            }
+            let fails = fake.now().save_fails;
+            if fails == Some(SaveFails::Before) {
+                return Err("The disk is full.\nWrite it yourself.\u{202e}".into());
+            }
+            let mut text = settings.lock().expect("no panic");
+            let file = home.join("config.toml");
+            std::fs::write(&file, &*text).expect("write");
+            let folders = yes.folders_from(Some(&home));
+            let allowed = allow_agent(&file, Some(&home), &folders, &yes.agent, is_still);
+            *text = std::fs::read_to_string(&file).expect("read");
+            if fails == Some(SaveFails::After) {
+                // Somebody makes a mistake in them right after it.
+                text.push_str("wrong");
+            }
+            allowed.map_err(|error| error.to_string())
+        })
     }
 
     /// Changes the settings as the real one does.

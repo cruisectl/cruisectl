@@ -376,7 +376,10 @@ async fn a_step_waits_a_moment_for_ollama() {
     let stop = CancellationToken::new();
     let place = stage.0.place();
     let job = local(open_job());
-    let running = stage.0.runner.run(&WORK, &place, job, stop.clone());
+    let running = stage
+        .0
+        .runner
+        .run(&WORK, &place, job, stop.clone(), &|_, _| {});
     let stopping = async {
         sleep(Duration::from_millis(500)).await;
         stop.cancel();
@@ -384,6 +387,35 @@ async fn a_step_waits_a_moment_for_ollama() {
     let both = async { tokio::join!(running, stopping) };
     let (end, ()) = timeout(Duration::from_secs(20), both).await.expect("stops");
     assert_eq!(end.end, StepEnd::Stopped);
+}
+
+/// An app can use Ollama as well. The way of the agent leads to its own model only, so that one
+/// stays, and the app gets no other way.
+#[tokio::test]
+async fn the_port_for_an_app_never_opens_all_of_ollama() {
+    if !has_sandbox() {
+        return;
+    }
+    let database = echo().await.port();
+    let (mut stage, ollama) = Open::with_model("true").await;
+    // It has no tool for changing files there.
+    let lines = BUILD.replace("\"tool\":\"edit\"", "\"tool\":\"shell\"");
+    stage.play_only(&format!(
+        "{ASK_MODEL}
+         bash >\"$TMPDIR/database\" 2>&1 -c 'head -n 1 </dev/tcp/127.0.0.1/{database}'
+         cat <<'LINES'\n{lines}\nLINES"
+    ));
+    stage.0.is_copy = true;
+    let mut job = local(open_job());
+    job.rights = Rights::Try;
+    for (port, reached) in [(database, true), (ollama.port, false)] {
+        stage.0.network.local_port = Some(port);
+        let end = stage.run(job.clone()).await;
+        assert!(is_done(&end), "{:?}: {}", end.end, end.words);
+        assert!(stage.0.note("answers").contains("from this computer"));
+        let answer = stage.0.note("database");
+        assert_eq!(answer.contains("welcome"), reached, "{answer}");
+    }
 }
 
 #[tokio::test]
@@ -398,7 +430,7 @@ async fn a_stop_does_not_wait_for_ollama() {
     let running = stage
         .0
         .runner
-        .run(&WORK, &place, local(open_job()), stop.clone());
+        .run(&WORK, &place, local(open_job()), stop.clone(), &|_, _| {});
     let stopping = async {
         wait_until(|| !ollama.asked().is_empty()).await;
         stop.cancel();

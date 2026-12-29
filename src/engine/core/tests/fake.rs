@@ -23,9 +23,9 @@ use crate::domain::{
 use crate::engine::call::Call;
 use crate::ports::{
     AboutRepo, Agents, Ask, Fetched, GitHub, GitHubActivity, GitHubAsk, GitHubFetched, Jira,
-    JiraData, LostPost, MergedPrs, Moving, NewPost, NewSprint, NotPosted, OpenPost, Part, Place,
-    PortError, Ports, Posted, PrTexts, RankMove, Refusal, SprintMove, SprintStart, StatusMove,
-    StoryMoved, StoryWays, Unplanned,
+    JiraData, LostPost, LostStory, LostStoryFate, MergedPrs, Moving, NewPost, NewSprint, NotPosted,
+    OpenPost, Part, Place, PortError, Ports, Posted, PrTexts, RankMove, Refusal, SprintMove,
+    SprintStart, StatusMove, StoryMoved, StoryWays, Unplanned,
 };
 
 /// The statuses of the demo.
@@ -179,6 +179,8 @@ pub struct Fake {
     /// What the settings say about every repo.
     pub review_column: Mutex<Result<Option<String>, PortError>>,
     pub most_lines: Mutex<Result<Option<u32>, PortError>>,
+    /// The repo in which nobody may read the keys of stories.
+    pub hides_key_of: Mutex<Option<String>>,
     /// Happens while the settings are read for `review_column`.
     pub meanwhile: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     /// Changes what Jira says about where a story can go, or says why it doesn't.
@@ -190,6 +192,10 @@ pub struct Fake {
     agents: Mutex<Reply>,
     creations: Mutex<Reply>,
     searches: Mutex<Reply>,
+    /// What the last search for a new story was about.
+    pub looked_for: Mutex<Option<LostStory>>,
+    /// Why such a search can't tell whether the story is there.
+    pub unsure: Mutex<Option<String>>,
     estimates: Mutex<Reply>,
     links: Mutex<Reply>,
     deletions: Mutex<Reply>,
@@ -285,6 +291,7 @@ impl Fake {
             quick: Mutex::default(),
             review_column: Mutex::new(Ok(None)),
             most_lines: Mutex::new(Ok(None)),
+            hides_key_of: Mutex::default(),
             meanwhile: Mutex::default(),
             ways: Mutex::new(Ok),
             is_public: Mutex::default(),
@@ -292,6 +299,8 @@ impl Fake {
             agents: Mutex::default(),
             creations: Mutex::default(),
             searches: Mutex::default(),
+            looked_for: Mutex::default(),
+            unsure: Mutex::default(),
             estimates: Mutex::default(),
             links: Mutex::default(),
             deletions: Mutex::default(),
@@ -912,17 +921,16 @@ impl Jira for Fake {
         answer(&self.links, ()).await
     }
 
-    async fn find_created(
-        &self,
-        project: &str,
-        marks: &[Uuid],
-        since: Timestamp,
-    ) -> Result<Option<(Uuid, Created)>, PortError> {
+    async fn find_created(&self, lost: &LostStory) -> Result<LostStoryFate, PortError> {
         self.note("find".into());
-        let found = if self.hides_new.load(SeqCst) {
-            None
+        *self.looked_for.lock().expect("lock") = Some(lost.clone());
+        let unsure = self.unsure.lock().expect("lock").clone();
+        let found = if let Some(why) = unsure {
+            LostStoryFate::Unsure(why)
+        } else if self.hides_new.load(SeqCst) {
+            LostStoryFate::NotThere
         } else {
-            self.world.jira.find_created(project, marks, since).await?
+            self.world.jira.find_created(lost).await?
         };
         answer(&self.searches, found).await
     }
@@ -1229,6 +1237,14 @@ impl GitHub for Fake {
 
     fn most_lines(&self, _: &str) -> Result<Option<u32>, PortError> {
         self.most_lines.lock().expect("lock").clone()
+    }
+
+    fn hides_key(&self, repo: &str) -> Result<bool, PortError> {
+        self.hides_key_of
+            .lock()
+            .expect("lock")
+            .as_ref()
+            .map_or(Ok(false), |of| Ok(of == repo))
     }
 }
 

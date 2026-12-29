@@ -5,6 +5,8 @@ use std::ops::ControlFlow;
 
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
+use crate::columns::is_printable_ascii;
+
 /// The flags of England, Scotland and Wales: a black flag, the region in tag
 /// characters and the end tag. These are all that Unicode recommends. Any other
 /// tags could hide a text.
@@ -39,6 +41,9 @@ enum Fate {
 /// The text in one line, without anything that could control the terminal or
 /// hide and reorder what is shown.
 pub fn clean(text: &str) -> String {
+    if is_printable_ascii(text) {
+        return text.into();
+    }
     let text = text.replace("\r\n", "\n");
     let mut out = String::with_capacity(text.len());
     each(&text, |part, fate| match fate {
