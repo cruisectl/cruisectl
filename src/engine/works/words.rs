@@ -146,9 +146,6 @@ pub(super) const HAS_CHANGED: &str = "The story has changed since you have read 
     follow what it says now.";
 const HAS_BEGUN: &str = "This folder can already have files from an earlier try to build the \
     story, also some that are only half done. Look at them first, and go on from there.";
-const PLAN_NOTED: &str = "\n\nThe `line_comments` are from the user, so they count like `orders`: \
-    plan what each of them wants too. They are only for you: repeat nothing of them in what \
-    others read.";
 const HAS_BEGUN_FIX: &str = "This folder can already have changes from an earlier try, also some \
     that are only half done. Look at them first, and go on from there.";
 
@@ -213,8 +210,8 @@ impl Wanted {
             match open {
                 Open::Wish { text, .. } => wanted.orders.push(text.clone()),
                 Open::Undo { .. } => {}
-                // They have an order of their own.
-                Open::Noted { .. } => {}
+                // They have an order of their own. Nobody can write one before a plan.
+                Open::Noted { .. } if step != Step::Plan => {}
                 // The order of a fix tells them.
                 _ if step == Step::Fix => {}
                 Open::Check { .. }
@@ -223,6 +220,7 @@ impl Wanted {
                 | Open::Conflict(_)
                 | Open::Lost(_)
                 | Open::Picked { .. }
+                | Open::Noted { .. }
                 | Open::Weakened(_) => return not_yet(),
             }
         }
@@ -430,11 +428,7 @@ fn order_of(
     let is_tidy_up = saved.work.is_tidy_up();
     let is_dropped = saved.work.asks_nobody();
     if step == Step::Plan {
-        let (mut task, shape) = plan::order(checks);
-        if !how.notes.asked.is_empty() {
-            task.push_str(PLAN_NOTED);
-        }
-        let order = (task, shape);
+        let order = plan::order(checks);
         return if is_tidy_up {
             tidy_up::plan(order, is_dropped)
         } else {
