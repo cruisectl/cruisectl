@@ -311,13 +311,15 @@ fn middles(of: &Figures) -> [String; 3] {
         }
         // "At least" is true for the lower one of the two, and the higher one adds nothing.
         let between = of.between.map(|(low, high)| {
-            let high = if of.at_least > 0 { low } else { high };
-            (low, high)
+            let is_enough = of.at_least > 0 && low > 0;
+            (low, if is_enough { low } else { high })
         });
         let (value, _) = middle_of(Middle { between, ..of }, unit, true);
         let value = match (name, value.as_str()) {
             (_, UNKNOWN) => format!("{name} {UNKNOWN}"),
-            ("rounds", "1" | "at least 1") => format!("{value} round"),
+            ("rounds", said) if said == "1" || said.ends_with("at least 1") => {
+                format!("{value} round")
+            }
             ("rounds", _) => format!("{value} rounds"),
             _ => value,
         };
@@ -358,9 +360,18 @@ fn middle_of(middle: Middle, unit: Unit, all_are_few: bool) -> (String, String) 
     if middle.at_least == 0 {
         return (value, known);
     }
-    // A single one that was more can move the middle.
     let more = format!("{} {}", middle.at_least, unit.more);
-    (at_least(low, &value, unit), joined(&known, &more))
+    let value = match (low, high) {
+        // What lacks a part is never zero, so all of that lies above.
+        (0, 0) => value,
+        (0, _) => match at_least(high, &(unit.say)(high), unit) {
+            high if high == UNKNOWN => high,
+            high => format!("{} to {high}", (unit.say)(0)),
+        },
+        // A single one that was more can move the middle.
+        _ => at_least(low, &value, unit),
+    };
+    (value, joined(&known, &more))
 }
 
 fn known_of(known: usize, unknown: usize, is_few: bool) -> String {

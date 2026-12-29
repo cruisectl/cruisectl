@@ -1046,29 +1046,112 @@ fn two_agents_can_be_compared_in_a_small_window() {
     insta::assert_snapshot!("numbers_side_by_side", ui.text());
 }
 
+/// Five finished stories or more, with their rounds and prices. Of those that are "at least",
+/// an earlier try has left neither.
+fn with_figures(all: &[(u32, u64, bool)]) -> Vec<WorkRecord> {
+    let tries = (1..)
+        .zip(all)
+        .flat_map(|(number, &(rounds, price, is_all))| {
+            let first = WorkRecord {
+                rounds: None,
+                spent: None,
+                ..ended(merged(number, "2026-02-09"), Ending::Dropped)
+            };
+            let second = WorkRecord {
+                work: WorkId(Uuid::from_u128(u128::from(number) + 100)),
+                rounds: Some(rounds),
+                spent: Some(cost(Some(price), true)),
+                ..merged(number, "2026-02-10")
+            };
+            [(!is_all).then_some(first), Some(second)]
+        });
+    tries.flatten().collect()
+}
+
+/// What lacks a part is never zero, so all of that lies above it.
+#[test]
+fn a_middle_of_zero_is_exactly_zero() {
+    let none = (0, 0, true);
+    let ui = showing(&with_figures(&[
+        none,
+        none,
+        none,
+        none,
+        none,
+        (1, DOLLAR, false),
+    ]));
+
+    assert_rows(
+        &ui,
+        &[
+            "Rounds of fixes 0 1 had more",
+            "Cost $0.00 1 cost more",
+            "0 rounds $0.00 at least 35m 0s",
+        ],
+    );
+}
+
+#[test]
+fn a_middle_between_zero_and_more_says_which_one_is_at_least() {
+    let (none, more) = ((0, 0, true), (1, DOLLAR, false));
+    let ui = showing(&with_figures(&[none, none, none, more, more, more]));
+
+    assert_rows(
+        &ui,
+        &[
+            "Rounds of fixes 0 to at least 1 3 had more",
+            "Cost $0.00 to at least $1.00 3 cost more",
+            "0 to at least 1 round $0.00 to at least $1.00 at least 35m 0s",
+        ],
+    );
+
+    // At least less than a cent says nothing.
+    let more = (3, 5_000, false);
+    let ui = showing(&with_figures(&[none, none, none, more, more, more]));
+    assert_rows(
+        &ui,
+        &[
+            "Cost unknown 3 cost more",
+            "0 to at least 3 rounds cost unknown at least 35m 0s",
+        ],
+    );
+}
+
+#[test]
+fn the_figures_of_an_agent_say_if_they_are_cut() {
+    let records: Vec<_> = (1..=6u32)
+        .map(|number| WorkRecord {
+            rounds: Some(1_000_000 * number.div_ceil(3)),
+            spent: Some(Spent {
+                seconds: 36_000_000 * u64::from(number.div_ceil(3)),
+                ..cost(
+                    Some(u64::from(number.div_ceil(3)) * 10_000_000 * DOLLAR),
+                    true,
+                )
+            }),
+            ..merged(number, "2026-02-10")
+        })
+        .collect();
+    let mut ui = showing(&records);
+    let line = |ui: &Ui| {
+        ui.lines()
+            .swap_remove(line_of(ui, "1000000 to 2000000 rounds"))
+    };
+    let whole = line(&ui);
+    // It fits without the space in front of it, but not with that.
+    assert!((80..=83).contains(&whole.chars().count()), "{whole:?}");
+
+    ui.size = (80, 60);
+
+    let cut = line(&ui);
+    assert!(cut.ends_with('…') && cut.chars().count() <= 80, "{cut:?}");
+}
+
 /// Both ends together would leave no room for the others, and the higher one says less.
 #[test]
 fn side_by_side_at_least_names_only_the_lower_one() {
-    let records = (1..=6).flat_map(|number| {
-        let (rounds, price) = if number <= 3 {
-            (1, DOLLAR)
-        } else {
-            (2, 2 * DOLLAR)
-        };
-        let first = WorkRecord {
-            rounds: None,
-            spent: None,
-            ..ended(merged(number, "2026-02-09"), Ending::Dropped)
-        };
-        let second = WorkRecord {
-            work: WorkId(Uuid::from_u128(u128::from(number) + 100)),
-            rounds: Some(rounds),
-            spent: Some(cost(Some(price), true)),
-            ..merged(number, "2026-02-10")
-        };
-        [first, second]
-    });
-    let records: Vec<_> = records.collect();
+    let (low, high) = ((1, DOLLAR, false), (2, 2 * DOLLAR, false));
+    let records = with_figures(&[low, low, low, high, high, high]);
 
     let ui = showing(&records);
 
