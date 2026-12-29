@@ -304,8 +304,8 @@ fn what_can_not_be_sent_any_more_has_no_row_for_it() {
         ui.text()
     );
     // The keys went back into the text, and go round without a gap.
-    ui.keys("Typed on ");
-    assert!(chosen(&ui)[0].contains("Typed on "), "{}", ui.text());
+    ui.keys("Typed on");
+    assert!(chosen(&ui)[0].contains("Typed on"), "{}", ui.text());
     assert!(
         !row_with(&ui, "Title ").contains("Typed on"),
         "{}",
