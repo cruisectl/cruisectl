@@ -2,7 +2,7 @@
 //! also why it failed.
 
 use crossterm::event::KeyCode;
-use cruisectl::domain::work::{CLOSED_SOCKETS, SeenTests, TestsEnd};
+use cruisectl::domain::work::{CLOSED_SOCKETS, OutOfMemory, SeenTests, TestsEnd};
 use cruisectl::domain::{AgentAnswer, AgentOffer, CopiedFile, Preparing};
 use insta::assert_snapshot;
 
@@ -21,6 +21,7 @@ fn preparing() -> Preparing {
         setup: Some("npm ci".into()),
         minutes: 15,
         files: vec![file("config/local.toml", false), file(".env.test", true)],
+        tries_app: false,
     }
 }
 
@@ -30,13 +31,14 @@ fn with_setup(prepare: Preparing) -> AgentOffer {
     offer
 }
 
-fn failed(how: TestsEnd, blocked: &[&str], output: &str) -> AgentAnswer {
+pub fn failed(how: TestsEnd, blocked: &[&str], output: &str) -> AgentAnswer {
     AgentAnswer::NotPrepared {
         run: Box::new(SeenTests {
             command: Some("npm ci".into()),
             is_setup: true,
             how,
             output: output.into(),
+            failed_at: None,
             blocked: blocked.iter().map(ToString::to_string).collect(),
             is_memory_open: false,
             at: now(),
@@ -100,6 +102,7 @@ fn a_text_of_the_settings_can_not_change_the_screen() {
         setup: Some("npm\u{1b}[2J ci".into()),
         minutes: 1,
         files: vec![file("a\u{202e}b.env", true)],
+        ..preparing()
     };
     let ui = with_form(with_setup(strange));
     let text = ui.text();
@@ -262,12 +265,13 @@ fn the_output_and_the_next_step_are_shown() {
 
     assert_snapshot!(ui.text());
     ui.key(KeyCode::Home);
-    assert!(ui.shows("npm says 1 "), "{}", ui.text());
+    let is_first = |row: &String| row.trim() == "npm says 1";
+    assert!(ui.lines().iter().any(is_first), "{}", ui.text());
     assert!(!ui.shows("npm says 40"), "{}", ui.text());
     // The task is there again for the next start.
     ui.click("shop/billing-api");
     assert!(!ui.shows("npm says"), "{}", ui.text());
-    assert!(ui.shows("It also gets this"), "{}", ui.text());
+    assert!(ui.shows(FOLDED), "{}", ui.text());
 }
 
 #[test]
@@ -294,6 +298,12 @@ fn the_reason_says_which_setting_helps() {
              your settings. The",
         ),
         (
+            TestsEnd::OutOfMemory(OutOfMemory::Shared),
+            &[],
+            "ran out of memory, so no agent has started. Too much ran at the same time on this \
+             computer. Try again when less is running. The",
+        ),
+        (
             TestsEnd::Code(2),
             &[],
             "failed with exit code 2, so no agent has started. The branch",
@@ -312,7 +322,7 @@ fn a_setup_that_wrote_nothing_leaves_the_task_there() {
     let (mut ui, ask) = sent();
     answer(&mut ui, ask, failed(TestsEnd::Code(1), &[], " \n"));
     assert!(words(&ui).contains("It wrote nothing."), "{}", ui.text());
-    assert!(ui.shows("It also gets this"), "{}", ui.text());
+    assert!(ui.shows(FOLDED), "{}", ui.text());
 }
 
 /// It goes on without the form.

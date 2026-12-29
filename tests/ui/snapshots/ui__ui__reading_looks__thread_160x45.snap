@@ -2,11 +2,11 @@
 source: tests/ui/reading_looks.rs
 expression: ui.text()
 ---
-[My work 6] Board                                                                                                                 DEMO   Sprint 42, 4 days left
+ My work / PAY-142  Retry failed webhooks                                                                                  In Progress   DEMO   5 more need you
+ 1 Overview  [2 Story]  3 Agent   4 Changes   5 Review   6 Checks
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- PAY-142  Retry failed webhooks                                                                                                                     In Progress
- 1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
 
+ Jonas   1d
    And the order of the columns?
 
  Alex   1d
@@ -44,6 +44,6 @@ expression: ui.text()
 
  Build robot   1h
 ❯  The preview of the export is ready.
-                                                                                                                                                    48-84 of 84
+                                                                                                                                                    46-84 of 84
 
- p Send to the team   Esc Back   e Edit   c Comment   o Browser   / Search   Tab Next tab   C Answer   T Log time   s Start an agent   Space Menu   ? Keys
+ p Send to the team   Esc Back   e Edit   c Comment   o Browser   m Move   / Search   Tab Next tab   C Answer   T Log time   W Why stuck   Space Menu   ? Keys

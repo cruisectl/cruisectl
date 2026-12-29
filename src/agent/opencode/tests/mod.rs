@@ -13,6 +13,7 @@ use super::{Count, OpenCode, Total};
 use crate::agent::lines::Lines;
 use crate::agent::program::Program as _;
 use crate::agent::samples::{CONVERSATION, job};
+use crate::agent::used::UsedTokens;
 use crate::agent::{AgentEnd, PriceOf, Rights, Sign, StepJob};
 use crate::ai::Program;
 use crate::domain::work::{Conversation, Need, Spent, Step, StepEnd};
@@ -40,6 +41,13 @@ fn reader() -> StepJob {
             "properties": {"steps": {"type": "array"}, "cannot": {"type": ["string", "null"]}},
         })),
         ..writer()
+    }
+}
+
+fn trier() -> StepJob {
+    StepJob {
+        rights: Rights::Try,
+        ..reader()
     }
 }
 
@@ -74,7 +82,7 @@ fn read(job: &StepJob, output: &[u8], code: Option<i32>) -> (Vec<Sign>, AgentEnd
     // The conversation has cost what the turns did.
     let total = Total {
         dollars: Duration::from_micros(program.micro_dollars.unwrap_or(0)).as_secs_f64(),
-        tokens: program.tokens.unwrap_or(0),
+        tokens: program.tokens.unwrap_or_default(),
     };
     program.count(Count::All(total));
     (signs, program.end(code, TOOK))
@@ -90,7 +98,8 @@ fn with_count(output: &str, count: Count) -> Spent {
     program.end(Some(0), TOOK).spent
 }
 
-fn total(dollars: f64, tokens: u64) -> Total {
+fn total(dollars: f64, all: u64) -> Total {
+    let tokens = UsedTokens { all, cached: None };
     Total { dollars, tokens }
 }
 

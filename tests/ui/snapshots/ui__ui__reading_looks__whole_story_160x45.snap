@@ -2,11 +2,9 @@
 source: tests/ui/reading_looks.rs
 expression: ui.text()
 ---
-[My work 6] Board                                                                                                                 DEMO   Sprint 42, 4 days left
+ My work / PAY-142  Retry failed webhooks                                                                                  In Progress   DEMO   5 more need you
+ 1 Overview  [2 Story]  3 Agent   4 Changes   5 Review   6 Checks
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- PAY-142  Retry failed webhooks                                                                                                                     In Progress
- 1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
-
 ❯Description
  As a payment operator I want failed webhooks retried so that customers don't miss events.
 
@@ -44,6 +42,8 @@ expression: ui.text()
  ▾ Why not a queue?
    We looked at it. One table is enough for the 2,000 webhooks a day that we send.
 
-                                                                                                                                                     1-37 of 63
+ ────────────────────────────────────────────────────────────────────────────────────────────────────
 
- p Send to the team   Esc Back   e Edit   c Comment   o Browser   / Search   Tab Next tab   T Log time   s Start an agent   W Why stuck   Space Menu   ? Keys
+                                                                                                                                                     1-39 of 63
+
+ p Send to the team   Esc Back   e Edit   c Comment   o Browser   m Move   / Search   Tab Next tab   T Log time   s Start an agent   Space Menu   ? Keys

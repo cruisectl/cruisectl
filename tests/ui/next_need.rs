@@ -3,7 +3,7 @@
 use cruisectl::domain::{ItemRef, MergeBlock, MergeState, Snapshot, StoryKey, WorkItem, work_list};
 use cruisectl::protocol::ToUi;
 
-use super::detail_support::{ago, body, person, session_in, show, with};
+use super::detail_support::{ago, body, person, session_in, show, title_of_page, with};
 use super::lists::without_data;
 use super::split_support::{LARGE, Split, with_shells};
 use super::support::*;
@@ -53,7 +53,7 @@ fn assert_at(ui: &Ui, at: usize) {
     let says = format!(" {} of 6 that need you: {reason}.", at + 1);
     assert!(ui.bottom().ends_with(&says), "{says}\n{}", ui.text());
     assert!(
-        body(ui)[..6].join("\n").contains(title),
+        ui.lines()[..8].join("\n").contains(title),
         "{title}\n{}",
         ui.text()
     );
@@ -98,7 +98,7 @@ fn esc_leads_back_to_where_it_began() {
     ui.keys("gngn");
     for story in [" PAY-151 ", " PAY-142 "] {
         ui.key(ESC);
-        assert!(body(&ui)[0].starts_with(story), "{}", ui.text());
+        assert!(title_of_page(&ui).starts_with(story), "{}", ui.text());
     }
 }
 
@@ -118,10 +118,10 @@ fn esc_leads_back_to_a_story_that_needs_me_itself() {
     let mut ui = first(snapshot());
     follow(&mut ui, 151);
     ui.keys("gngngn");
-    assert!(body(&ui)[0].starts_with(" PAY-142 "), "{}", ui.text());
+    assert!(title_of_page(&ui).starts_with(" PAY-142 "), "{}", ui.text());
     for story in [" PAY-151 ", " PAY-142 "] {
         ui.key(ESC);
-        assert!(body(&ui)[0].starts_with(story), "{}", ui.text());
+        assert!(title_of_page(&ui).starts_with(story), "{}", ui.text());
     }
 
     // Once round and one further. It is as it was left.
@@ -150,7 +150,7 @@ fn a_story_opened_by_hand_stays_below() {
     ui.keys("gn");
     assert_at(&ui, 3);
     ui.key(ESC);
-    assert!(body(&ui)[0].starts_with(" PAY-142 "), "{}", ui.text());
+    assert!(title_of_page(&ui).starts_with(" PAY-142 "), "{}", ui.text());
 }
 
 #[test]
@@ -182,7 +182,7 @@ fn what_is_settled_meanwhile_makes_no_gap() {
     data.prs
         .retain(|pr| pr.story.as_ref().is_none_or(|key| key.0 != "PAY-129"));
     show(&mut ui, data);
-    assert!(body(&ui)[0].contains("PAY-129"), "{}", ui.text());
+    assert!(title_of_page(&ui).contains("PAY-129"), "{}", ui.text());
 
     ui.keys("gn");
 
@@ -303,7 +303,7 @@ fn a_new_round_leaves_out_the_open_entry() {
     let mut ui = Ui::showing(two(1));
     assert_eq!(work_list(&two(1)).needs_you.len(), 2);
     ui.keys("gngn");
-    assert!(body(&ui)[0].contains("PAY-142"), "{}", ui.text());
+    assert!(title_of_page(&ui).contains("PAY-142"), "{}", ui.text());
     // Now it is the first of both.
     show(&mut ui, two(60 * 24));
     ui.keys("gn");
@@ -321,6 +321,18 @@ fn esc_ends_the_round_on_the_list_too() {
     assert!(ui.bottom().starts_with(" 1 of 5 "), "{}", ui.text());
 }
 
+#[test]
+fn ctrl_o_to_another_screen_ends_the_round_too() {
+    let mut ui = ui();
+    ui.keys("gb");
+    ui.keys("gngngngn");
+    show(&mut ui, with(|data| remove_run(data, 3)));
+    ui.ctrl('o');
+    assert!(ui.lines()[0].contains("[My work"), "{}", ui.text());
+    ui.keys("gn");
+    assert!(ui.bottom().starts_with(" 1 of 5 "), "{}", ui.text());
+}
+
 /// An agent can be done with a story before Jira has told it.
 #[test]
 fn an_entry_that_cant_be_opened_is_named() {
@@ -332,11 +344,19 @@ fn an_entry_that_cant_be_opened_is_named() {
     let mut among = Ui::showing(with(hide));
     among.size = (120, 30);
     among.keys("gngn");
-    assert!(body(&among)[0].contains("PAY-129"), "{}", among.text());
+    assert!(
+        title_of_page(&among).contains("PAY-129"),
+        "{}",
+        among.text()
+    );
     among.keys("gn");
     let says = " 3 of 6 that need you: your check. PAY-142 isn't there any more.";
     assert_eq!(among.bottom(), says);
-    assert!(body(&among)[0].contains("PAY-129"), "{}", among.text());
+    assert!(
+        title_of_page(&among).contains("PAY-129"),
+        "{}",
+        among.text()
+    );
     among.keys("gn");
     assert_at(&among, 3);
 
@@ -465,7 +485,7 @@ fn from_a_link_it_leads_back_to_the_only_entry() {
     read(&mut ui, 157, &[151]);
     follow(&mut ui, 151);
     ui.keys("gn");
-    assert!(body(&ui)[0].contains("PAY-157"), "{}", ui.text());
+    assert!(title_of_page(&ui).contains("PAY-157"), "{}", ui.text());
 }
 
 /// Everything was read, and there is nothing to do.
@@ -496,7 +516,7 @@ fn it_says_when_nothing_or_nothing_else_needs_me() {
     assert!(one.bottom().ends_with(says), "{}", one.text());
     one.keys("gn");
     assert_eq!(one.bottom(), " Nothing else needs you.");
-    assert!(body(&one)[0].contains("PAY-157"), "{}", one.text());
+    assert!(title_of_page(&one).contains("PAY-157"), "{}", one.text());
 }
 
 /// What wasn't read may not be called nothing.
@@ -529,7 +549,7 @@ fn the_cursor_of_my_work_goes_along() {
     ui.keys("gngngn");
     ui.key(ESC);
     ui.key(ENTER);
-    assert!(body(&ui)[0].contains("PAY-142"), "{}", ui.text());
+    assert!(title_of_page(&ui).contains("PAY-142"), "{}", ui.text());
 }
 
 #[test]

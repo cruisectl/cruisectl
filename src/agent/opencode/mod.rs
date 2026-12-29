@@ -30,6 +30,7 @@ use super::agents::Known;
 use super::answer;
 use super::ending::micro_dollars;
 use super::program::Program;
+use super::used::UsedTokens;
 use super::words::Words;
 use super::{AgentEnd, PriceOf, Rights, Sign, StepJob};
 use crate::domain::work::{Act, AgentNow, LimitKind, Spent, StepEnd, Yield};
@@ -98,7 +99,7 @@ pub(crate) struct OpenCode {
     last_words: Words,
     /// The same as it came, to find the answer in it. `None` if a part of it got lost.
     last_text: Option<String>,
-    tokens: Option<u64>,
+    tokens: Option<UsedTokens>,
     micro_dollars: Option<u64>,
     /// Some turn has no known price.
     is_price_open: bool,
@@ -211,7 +212,9 @@ impl OpenCode {
             && code.is_some_and(|code| code < 128)
             && self.ended_turns == self.turns
             && all.is_some_and(has_all);
-        let tokens = total.map(|total| total.tokens);
+        let told = total.map(|total| total.tokens).filter(|told| told.all > 0);
+        let used = self.tokens.into_iter().chain(told);
+        let used = used.reduce(|one, other| if other.all > one.all { other } else { one });
         let (micro_dollars, is_price_complete) = if self.service.is_local() {
             (Some(0), true)
         } else {
@@ -220,7 +223,8 @@ impl OpenCode {
         Spent {
             seconds: took.as_secs(),
             turns: self.has_answered.then_some(self.turns),
-            tokens: self.tokens.max(tokens.filter(|tokens| *tokens > 0)),
+            tokens: used.map(|used| used.all),
+            cached: used.and_then(|used| used.cached),
             micro_dollars,
             is_price_complete,
         }
@@ -237,7 +241,8 @@ impl Program for OpenCode {
         AgentNow {
             act: self.act,
             turns: (self.turns > 0).then_some(self.turns),
-            tokens: self.tokens,
+            tokens: self.tokens.map(|used| used.all),
+            cached: self.tokens.and_then(|used| used.cached),
             micro_dollars: if self.service.is_local() {
                 Some(0)
             } else {
@@ -251,10 +256,12 @@ impl Program for OpenCode {
         let answer = shape.zip(self.last_text.as_ref());
         let answer = answer.and_then(|(shape, text)| answer::find(text, shape));
         let end = self.step_end(code, answer.as_ref());
-        let said = if self.last_words.is_empty() {
-            &self.words
-        } else {
-            &self.last_words
+        let list = shape.zip(self.last_text.as_ref());
+        let list = list.and_then(|(shape, text)| answer::in_words(text, shape));
+        let said = match list {
+            Some(list) => Words::of(&list),
+            None if self.last_words.is_empty() => self.words.clone(),
+            None => self.last_words.clone(),
         };
         let words = match (&self.strange, &self.fault) {
             (Some(why), _) => events::advice(why),

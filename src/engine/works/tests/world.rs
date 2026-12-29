@@ -1,10 +1,13 @@
 //! Git, GitHub, agents and tests, made up. The world keeps the truth and goes on
 //! when an engine dies, and it panics at once about what must never happen.
 
+use tempfile::TempDir;
+
 use super::*;
 use crate::ai::Program;
 use crate::domain::Remark;
 use crate::domain::tidy_up::TidyChange;
+use crate::engine::works::TrialRequest;
 use crate::ports::NamedTemplate;
 
 /// How long each call takes.
@@ -83,6 +86,10 @@ pub struct Plan {
     pub company_stops: Option<Program>,
     /// The first files that are pushed have a failed check.
     pub needs_fix: bool,
+    /// Our own tests end because of that.
+    pub tests_out_of_memory: Option<OutOfMemory>,
+    /// Something that an agent started ended because of that.
+    pub agents_out_of_memory: Option<OutOfMemory>,
     /// A run is cancelled at its first attempt.
     pub is_cancelled: bool,
     /// The main branch has something that conflicts.
@@ -126,6 +133,10 @@ pub struct Plan {
     pub bad_requests: Vec<PortError>,
     /// Our own code panics before a commit of this work, and when it reads its facts.
     pub mistake: Option<WorkId>,
+    /// One more test that passes.
+    pub test_name: Option<String>,
+    /// How the tests are started, if not as usual.
+    pub test_command: Option<String>,
     /// Our own code panics when it reads what an agent of this work said.
     pub misreads: Option<WorkId>,
     /// Our own code panics when it is asked for the program of an agent.
@@ -148,6 +159,8 @@ pub struct Plan {
     pub failed_jobs: usize,
     /// Git can't read the commits.
     pub has_no_commits: bool,
+    /// Git can't tell the changes of a commit any more once there is a newer one.
+    pub loses_changes: bool,
     /// Git hangs for a minute when somebody looks for one of these files in a commit.
     pub slow_files: Vec<String>,
     /// Nobody can look where the work folder is, and it takes so long to find that out.
@@ -156,6 +169,8 @@ pub struct Plan {
     pub facts_take: Option<Duration>,
     /// How long each push takes, if not a moment.
     pub push_takes: Option<Duration>,
+    /// How long our tests run, if not a moment.
+    pub test_run_takes: Option<Duration>,
     /// How long it takes to look for tests in a commit, if not a moment.
     pub tests_take: Option<Duration>,
     /// The next look for a deed gets this answer.
@@ -223,6 +238,10 @@ pub struct Plan {
     /// What was said about the pull request.
     pub talk: Option<Talk>,
     pub people: Box<People>,
+    /// What people have done since it was clean, for works whose facts are made up too.
+    pub corrected: Corrected,
+    /// The commits that GitHub lists. `None` if it doesn't.
+    pub commits: Option<PrCommits>,
     /// Nobody can read or save what was said here about comments.
     pub hides_answers: bool,
     /// Why runs failed, by their ID. Nobody may read the others.
@@ -241,7 +260,29 @@ pub struct Plan {
     pub checks: Option<Vec<Check>>,
     /// What stands in the file of the work, if it matters.
     pub code: Option<String>,
+    /// How the app starts, if the settings name one.
+    pub app: Option<AppPlan>,
+    /// How long the setup and the start of the app take.
+    pub app_takes: Duration,
+    /// The files that somebody writes to while the app is tried.
+    pub changed_in_app: Vec<String>,
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AppPlan {
+    Starts,
+    /// It ends by itself.
+    Ends,
+    /// It runs, but it isn't ready.
+    Hangs,
+    /// Its setup fails.
+    LacksSetup,
+    /// The user has to hear of a secret first.
+    HasSecret,
+}
+
+/// What a file of the user says that only the app may know.
+pub const APP_WORD: &str = "Horse-battery-7";
 
 #[derive(Clone, Debug, Default)]
 pub struct People {
@@ -268,6 +309,12 @@ pub struct Truth {
     pub remote: BTreeMap<String, Commit>,
     pub prs: Vec<FakePr>,
     pub attempts: BTreeMap<u64, u32>,
+    /// How often an app was to start.
+    pub app_starts: usize,
+    /// What each of these was to know.
+    pub trials: Vec<TrialRequest>,
+    /// On the disk, since the step puts the script for the app there.
+    pub app_folders: Vec<TempDir>,
     /// How often a setup began.
     pub setups: usize,
     /// How often the user knew that a setup had undone something.
@@ -315,9 +362,13 @@ pub struct Truth {
     pub looks: usize,
     /// How often somebody looked for tests in the files of a commit.
     pub test_looks: usize,
+    /// The files of a commit that somebody wanted to read together.
+    pub asked_texts: Vec<Vec<String>>,
     /// How often somebody asked which commit came first.
     pub history_looks: usize,
     pub most_looks: usize,
+    /// How often somebody asked for the commits of a pull request.
+    pub commit_looks: usize,
 }
 
 pub struct World {

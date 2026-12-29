@@ -199,6 +199,7 @@ impl App {
         self.lose_post_answers();
         self.lose_sprint_answers();
         self.lose_agent_answers();
+        self.lose_push_answers();
         self.opening = None;
         if self.deeds.iter().any(|asked| asked.is_agreed) {
             self.messages.fail(UNKNOWN_DEED);
@@ -221,6 +222,9 @@ impl App {
         let details = self.way.stories_mut().chain(&mut self.detail).chain(others);
         details.for_each(Detail::forget_questions);
         self.looks.forget_question();
+        if let Some(top) = &mut self.on_top {
+            top.looks_mut().forget_question();
+        }
         if let Some(snapshot) = &mut self.snapshot {
             snapshot.pending.clear();
             snapshot.putting_back.clear();
@@ -303,7 +307,7 @@ impl App {
 
     pub(super) fn other_version(&self) -> String {
         let key = self.restart_key();
-        format!("The engine is another version. Restart it with {key}, or quit with :q.")
+        format!("The engine is another version. Restart it with {key}, or quit with :qa.")
     }
 
     /// What becomes of agents that work by themselves. `running` is what the user reads

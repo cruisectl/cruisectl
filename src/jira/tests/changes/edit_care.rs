@@ -170,10 +170,10 @@ async fn a_story_that_is_gone_or_closed_to_the_user_is_told() {
     let gone = "PAY-1 isn't in Jira any more, or you may not see it now. Look for it in your \
                 browser.";
     assert_eq!(reader.jira.edit_story(&mine).await, refused(gone));
-    assert_eq!(
-        reader.jira.find_change(&mine).await.err(),
-        refused::<()>(gone).err()
-    );
+    let unknown = "PAY-1 isn't in Jira any more, or you may not see it now, so nobody can tell \
+                   what became of the change.";
+    let landed = reader.jira.find_change(&mine).await.expect("a look");
+    assert_eq!(landed.gone.as_deref(), Some(unknown));
     assert_eq!(
         reader.jira.open_story(&key(1)).await.err(),
         refused::<()>(gone).err()
@@ -192,6 +192,10 @@ async fn another_story_with_the_same_key_is_left_alone() {
             "PAY-1 is another story in Jira now, so nothing was sent. Look for the old one there."
         )
     );
+    let landed = reader.jira.find_change(&mine).await.expect("a look");
+    let unknown = "PAY-1 is another story in Jira now, so nobody can tell what became of the \
+                   change.";
+    assert_eq!(landed.gone.as_deref(), Some(unknown));
 }
 
 /// The history of a change that got there but whose answer didn't.

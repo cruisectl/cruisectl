@@ -358,6 +358,63 @@ async fn a_pause_and_the_end_of_the_engine_do_not_wait_for_the_files() {
     }
 }
 
+/// A plan that names a place, and Git hangs at it.
+fn hanging_at_a_place() -> (Plan, Turn) {
+    let file = "src/slow.rs";
+    let plan = Plan {
+        slow_files: vec![file.into()],
+        ..plan()
+    };
+    let places = json!([{ "file": file, "from": 1, "to": 1, "why": "x" }]);
+    (plan, Turn::plans().finding(places))
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_git_that_hangs_at_a_place_delays_a_plan_only_a_little() {
+    let (plan, turn) = hanging_at_a_place();
+    let (stage, id) = begin(plan, Team::new([turn, builds()])).await;
+    stage.until_step(id, Step::Build).await;
+
+    assert_eq!(stage.world.truth().asked_texts.len(), 1);
+    let mut steps = steps(&stage, id).into_iter();
+    let (_, plan) = steps.find(|(step, _)| *step == Step::Plan).expect("a plan");
+    let (began, ended) = times(&stage, id, plan);
+    let took = ended.duration_since(began).unsigned_abs();
+    assert!(took < LONG + Duration::from_secs(20), "{took:?}");
+    assert_eq!(stage.saved(id).beside.found_places, None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_pause_and_the_end_of_the_engine_do_not_wait_for_the_places() {
+    for is_end in [false, true] {
+        let (plan, turn) = hanging_at_a_place();
+        let (mut stage, id) = begin(plan, Team::new([turn, builds()])).await;
+        stage.until_step(id, Step::Plan).await;
+        sleep(LONG + SHORT * 5).await;
+        assert_eq!(stage.world.truth().asked_texts.len(), 1, "it still looks");
+        let began = Instant::now();
+
+        if is_end {
+            stage.works.close().await;
+        } else {
+            stage.wish(id, Wish::Pause).await;
+            stage.until(id, "quiet", |state| !state.is_busy).await;
+        }
+
+        let took = began.elapsed();
+        assert!(took < SHORT, "{took:?}, {is_end}");
+        // The plan is worth more than its places, so it isn't made again.
+        if is_end {
+            stage.restart().await;
+        } else {
+            stage.wish(id, Wish::Go).await;
+        }
+        stage.until_step(id, Step::Build).await;
+        let plans = steps(&stage, id).into_iter();
+        assert_eq!(plans.filter(|(step, _)| *step == Step::Plan).count(), 1);
+    }
+}
+
 /// A build is not repeated only because of what is beside it.
 #[tokio::test(start_paused = true)]
 async fn a_list_in_a_wrong_form_costs_no_step() {

@@ -5,9 +5,11 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::{
-    FindingId, LeftOver, LostFile, LostSeal, Noted, Open, Picked, PrState, Spent, StepEnd,
-    StepRecord, Tree, WeakId, Why, Work, Yield,
+    FindingId, LeftOver, LostFile, LostSeal, Noted, Open, PartEnd, Picked, PrState, Spent, StepEnd,
+    StepRecord, Tree, TrialFacts, WeakId, Why, Work, WorkId, Yield,
 };
+use crate::domain::agreed::Way;
+use crate::domain::numbers::Corrected;
 use crate::domain::proof::CriterionId;
 use crate::domain::{Check, CopilotReview, Evidence, PrId};
 
@@ -33,6 +35,16 @@ pub enum Event {
     /// What GitHub and our reviewer say now.
     Facts(Box<Facts>),
     User(Wish),
+    /// A part of this work, which was split, is a work of its own now.
+    PartBegan {
+        number: u8,
+        work: WorkId,
+    },
+    /// A part of this work, which was split, is over.
+    PartEnded {
+        number: u8,
+        end: PartEnd,
+    },
     /// Some time has passed. Once a minute is enough. It leads to a new look and never to a
     /// question, unless the engine ended between two steps and the next one asks it.
     Time,
@@ -84,6 +96,9 @@ pub struct Facts {
     /// Our review of this commit isn't enough: the agent has rejected something since that
     /// no reviewer has seen, or it found more than we keep.
     pub wants_review: bool,
+    /// What trying the app has shown. `None` if the settings don't say how to start it, so
+    /// that nobody tries it.
+    pub trial: Option<TrialFacts>,
     /// What became of the newest review by Copilot.
     pub copilot: CopilotReview,
     /// The weakened checks that nobody has accepted.
@@ -99,6 +114,8 @@ pub struct Facts {
     pub criteria: Option<Vec<CriterionId>>,
     pub since_push: SignedDuration,
     pub pr: PrState,
+    /// What people have done since cruisectl called it clean, only for the figures.
+    pub corrected: Corrected,
 }
 
 /// The first error in the log of a failed check.
@@ -152,6 +169,13 @@ pub enum Wish {
     },
     /// Look again whether the story is ready. An agent may have to do that.
     CheckAgain,
+    /// Check this criterion of the story in this way, whatever the agents say.
+    SetCheck {
+        criterion: CriterionId,
+        way: Way,
+        /// Those that the story has now.
+        criteria: Vec<String>,
+    },
     TakeOver,
     /// The user is done in the folder, and nothing runs there any more.
     HandBack(GivenBack),
@@ -195,6 +219,9 @@ pub enum Wish {
     NotSent,
     /// GitHub gave no answer, or none that is clear.
     MaybeSent,
+    /// It becomes so many pull requests, itself the last of them. Until the others are over,
+    /// it waits.
+    Split(u8),
     Drop,
 }
 

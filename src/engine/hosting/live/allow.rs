@@ -10,16 +10,16 @@ use tokio::task::spawn_blocking;
 use tokio::time::timeout;
 
 use super::Live;
-use crate::agent::{check_model, check_program};
+use crate::agent::{check_model, check_program, receiver_of};
 use crate::ai::Program;
 use crate::clean::{clean, clean_lines};
 use crate::config::edit::Allowed;
 use crate::config::{AgentEntry, Config, expand_home};
 use crate::domain::{
-    AgentAnswer, AgentRepo, AgentToAllow, AgentYes, JiraAccount, LostStories, RepoToAllow,
+    AgentAnswer, AgentRepo, AgentToAllow, AgentYes, JiraAccount, LostStories, RepoToAllow, StoryKey,
 };
 use crate::engine::Engine;
-use crate::engine::create::on_disk;
+use crate::engine::create::{on_disk, stays_here};
 use crate::engine::github_account::with_names;
 use crate::engine::hosting::Host;
 use crate::engine::hosting::requests::{Folder, folders_of, missing_of, repos_of};
@@ -87,12 +87,13 @@ impl Engine {
             agent: AgentEntry { name: agent, model },
         };
         let installed = live.installed().await.ok_or(TOO_SLOW)?;
-        let repo = seen.repo.clone();
+        let (repo, story_seen) = (seen.repo.clone(), story.clone());
         let saving = within(live.saving, move |may_write| {
             save(&new, &|config| {
                 // The settings that were read above have these names already.
                 let config = with_names(config.clone());
-                let is_same = question(&config, &seen.repo, &installed).as_ref() == Some(&seen);
+                let is_same =
+                    question(&config, &seen.repo, &story_seen, &installed).as_ref() == Some(&seen);
                 // They can have changed twice, and be as the user saw them again. Only the
                 // folders of the yes are written.
                 is_same && paths_of(&config, &seen.repo) == folders && may_write()
@@ -118,7 +119,12 @@ impl Live {
     /// The questions about those of these repos in which an agent could start after a yes.
     /// There are none if nobody can say which programs are installed. The form still says then
     /// that the settings allow no agent there.
-    pub(super) async fn questions(&self, config: &Config, repos: &[AgentRepo]) -> Vec<RepoToAllow> {
+    pub(super) async fn questions(
+        &self,
+        config: &Config,
+        story: &StoryKey,
+        repos: &[AgentRepo],
+    ) -> Vec<RepoToAllow> {
         // An agent that is allowed can start without this look.
         let mut open = repos.iter().filter(|repo| repo.agents.is_empty());
         if open.all(|repo| repo.branch.is_err()) {
@@ -128,7 +134,7 @@ impl Live {
             return Vec::new();
         };
         let able = repos.iter().filter(|repo| repo.branch.is_ok());
-        let asked = able.filter_map(|repo| question(config, &repo.name, &installed));
+        let asked = able.filter_map(|repo| question(config, &repo.name, story, &installed));
         asked.collect()
     }
 
@@ -143,7 +149,12 @@ impl Live {
 
 /// What to ask about this repo. `None` if one of its folders names an agent: then the user has
 /// decided already.
-fn question(config: &Config, repo: &str, installed: &[Program]) -> Option<RepoToAllow> {
+fn question(
+    config: &Config,
+    repo: &str,
+    story: &StoryKey,
+    installed: &[Program],
+) -> Option<RepoToAllow> {
     let folders = folders_of(config, repo);
     if folders.is_empty() || folders.iter().any(|(_, agents)| !agents.is_empty()) {
         return None;
@@ -154,10 +165,23 @@ fn question(config: &Config, repo: &str, installed: &[Program]) -> Option<RepoTo
             name: program.command().into(),
             model,
         };
+        let those = |is_it: &dyn Fn(&str) -> bool| {
+            let those = projects.iter().filter(|project| is_it(project));
+            those.cloned().collect()
+        };
+        let is_elsewhere = receiver_of(program, entry.model.as_deref()).is_some();
         AgentToAllow {
             name: program.name().into(),
-            why_not: why_not(program, &entry, installed, &folders),
+            why_not: why_not(program, &entry, installed, &folders).or_else(|| {
+                // A yes for this repo changes nothing for the one of an issue.
+                let (of, _) = story
+                    .issue()
+                    .filter(|(of, _)| !of.eq_ignore_ascii_case(repo))?;
+                crate::engine::create::why_no_issue(config, of, &entry)
+            }),
             loses: lost(config, &projects, &entry, installed),
+            leaves_none: those(&|project| leaves_none(config, project, &entry, installed)),
+            takes_out: those(&|project| is_elsewhere && stays_here(config, project)),
             id: entry.name,
             model: entry.model,
         }
@@ -233,28 +257,36 @@ fn projects_of(config: &Config, repo: &str) -> Vec<String> {
     projects
 }
 
-/// See [`AgentToAllow::loses`]. Without those that aren't installed, since nobody misses them.
+/// The programs that write and check stories of this project today. Without those that aren't
+/// installed, since nobody misses them.
+fn writers(config: &Config, project: &str, installed: &[Program]) -> Vec<(Program, AgentEntry)> {
+    let usual: Vec<_> = Program::usual().map(Program::command).collect();
+    let today = config.ai.allowed(project, &usual).into_iter();
+    let known = today.filter_map(|entry| Some((Program::named(&entry.name)?, entry)));
+    let writes = |(program, entry): &(Program, AgentEntry)| {
+        // Without a model that it needs, it writes none today.
+        let has_model = entry.model.is_some() || !program.has_providers();
+        has_model && installed.contains(program)
+    };
+    known.filter(writes).collect()
+}
+
+/// See [`AgentToAllow::loses`].
 fn lost(
     config: &Config,
     projects: &[String],
     agent: &AgentEntry,
     installed: &[Program],
 ) -> Vec<LostStories> {
-    let usual: Vec<_> = Program::usual().map(Program::command).collect();
     let mut lost: Vec<LostStories> = Vec::new();
     for project in projects {
-        let today = config.ai.allowed(project, &usual);
-        let stays = |program: &str| {
+        let today = writers(config, project, installed);
+        let stays = |program: Program| {
             let mut today = today.iter();
-            today.any(|entry| entry.name == program && agent.allows(entry))
+            today.any(|(other, entry)| *other == program && agent.allows(entry))
         };
-        for entry in &today {
-            let Some(program) = Program::named(&entry.name) else {
-                continue;
-            };
-            // Without a model that it needs, it writes none today.
-            let writes = entry.model.is_some() || !program.has_providers();
-            if !writes || !installed.contains(&program) || stays(&entry.name) {
+        for (program, _) in &today {
+            if stays(*program) {
                 continue;
             }
             let name = program.name();
@@ -269,6 +301,12 @@ fn lost(
         }
     }
     lost
+}
+
+/// See [`AgentToAllow::leaves_none`].
+fn leaves_none(config: &Config, project: &str, agent: &AgentEntry, installed: &[Program]) -> bool {
+    let today = writers(config, project, installed);
+    !today.is_empty() && !today.iter().any(|(_, entry)| agent.allows(entry))
 }
 
 /// All folders of the repo, for [`Yes`].
@@ -295,5 +333,45 @@ pub(super) async fn within(
         Ok(Err(_)) => Err(REPORT.into()),
         Err(_) if is_decided.swap(true, Ordering::SeqCst) => Err(PERHAPS.into()),
         Err(_) => Err(TOO_SLOW.into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::fixtures::key;
+
+    #[test]
+    fn a_yes_is_offered_only_for_agents_that_may_have_the_issue_too() {
+        let home = tempfile::tempdir().expect("temp dir");
+        for folder in ["web", "pay"] {
+            std::fs::create_dir(home.path().join(folder)).expect("create");
+        }
+        let repo = |name: &str, agents: &str| {
+            format!("[[repos]]\npath = \"~/{name}\"\ngithub = \"shop/{name}\"\nagents = {agents}\n")
+        };
+        let text = repo("pay", "[]") + &repo("web", "[\"codex\"]");
+        let config = Config::parse(&text, Some(home.path())).expect("settings");
+        let installed = [Program::Claude, Program::Codex];
+        let choices = |story| {
+            let asked = question(&config, "shop/pay", &key(story), &installed);
+            let agents = asked.expect("a question").agents.into_iter();
+            let known = agents.filter(|one| installed.iter().any(|it| it.command() == one.id));
+            known.map(|one| (one.id, one.why_not)).collect::<Vec<_>>()
+        };
+
+        let of_issue = choices("shop/web#12");
+
+        assert_eq!(of_issue[0], ("codex".into(), None));
+        let (id, why) = &of_issue[1];
+        assert_eq!(id, "claude");
+        let why = why.as_deref().expect("a reason");
+        assert!(
+            why.contains("don't allow claude there. Add it to \"agents\""),
+            "{why}"
+        );
+        for other in ["PAY-1", "shop/pay#12"] {
+            assert!(choices(other).iter().all(|(_, why)| why.is_none()));
+        }
     }
 }

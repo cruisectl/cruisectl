@@ -1,0 +1,108 @@
+---
+source: tests/ui/help.rs
+expression: all
+---
+the board
+  L        Card right
+  e        Edit a story or code
+  c        Comment on the story
+  T        Log time on the story
+  s        Start an agent
+  m        Move to a column
+  :pr      Open a pull request
+  :improve Let an AI improve it
+  :ready   Check if it's ready
+  :ready yes Call it ready
+
+the backlog
+  b        Toggle sprint
+  J        Rank down
+  M        Move to a sprint
+  v        Select several items
+  e        Edit a story or code
+  c        Comment on the story
+  m        Move to a column
+  T        Log time on the story
+  s        Start an agent
+  :pr      Open a pull request
+  :improve Let an AI improve it
+  :ready   Check if it's ready
+  :ready yes Call it ready
+
+a paused work
+  W        See what holds a story up
+  a        Go on
+  C        Answer
+  x        Drop
+  t        Take over
+  e        Edit a story or code
+  c        Comment on the story
+  o        Open in the browser
+  m        Move to a column
+  T        Log time on the story
+  s        Start an agent
+  :pr      Open a pull request
+  :improve Let an AI improve it
+  :ready   Check if it's ready
+  :ready yes Call it ready
+
+a story
+  W        See what holds a story up
+  e        Edit a story or code
+  c        Comment on the story
+  o        Open in the browser
+  m        Move to a column
+  T        Log time on the story
+  s        Start an agent
+  :link    Link to a story
+  :run     Start a workflow
+  a        Comment on the code
+  p        Send to the team
+  :merge   Merge
+  :pr      Open a pull request
+  :improve Let an AI improve it
+
+its changes
+  W        See what holds a story up
+  a        Approve the code
+  x        Request changes
+  o        Open in the browser
+  )        Next change
+  c        Comment on #91
+  m        Move to a column
+  T        Log time on the story
+  s        Start an agent
+  :link    Link to a story
+  :run     Start a workflow
+  p        Send to the team
+  :merge   Merge
+  :pr      Open a pull request
+  :improve Let an AI improve it
+  :hints   Get hints from an AI
+  :split   Ask an AI how to split it
+
+two panes
+  x        Stop the shell
+
+no engine
+  r        Restart the engine
+
+a step of a story
+  Enter    Send to the team
+  W        See what holds a story up
+  e        Edit a story or code
+  c        Comment on the story
+  o        Open in the browser
+  m        Move to a column
+  T        Log time on the story
+  s        Start an agent
+  :link    Link to a story
+  :run     Start a workflow
+  a        Comment on the code
+  p        Send to the team
+  :merge   Merge
+  :pr      Open a pull request
+  :improve Let an AI improve it
+
+a late engine
+  r        Try again to start the engine

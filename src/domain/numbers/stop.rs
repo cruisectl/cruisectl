@@ -14,6 +14,8 @@ pub enum StopKind {
     StoryNotChecked,
     /// The agents don't agree how to check the criteria.
     ChecksNotAgreed,
+    /// An agent failed at that, so nobody knows whether they agree.
+    ChecksNotSettled,
     GaveUp,
     NothingBuilt,
     NoProgress,
@@ -61,6 +63,7 @@ impl StopKind {
                 Need::NotReady(_) => Self::StoryNotReady,
                 Need::NotChecked(_) => Self::StoryNotChecked,
                 Need::ChecksOpen(_) => Self::ChecksNotAgreed,
+                Need::ChecksNotSettled { .. } => Self::ChecksNotSettled,
                 Need::StepFailed { .. } | Need::NoTidyUp(_) => Self::StepFailed,
                 Need::Stalled(_) => Self::Stalled,
                 Need::UsageLimit
@@ -73,7 +76,9 @@ impl StopKind {
                 Need::GaveUp(_) => Self::GaveUp,
                 Need::TestsRed => Self::TestsRed,
                 Need::NoChange => Self::NothingBuilt,
-                Need::RoundsUsed(_) | Need::MergesUsed | Need::ReviewsUsed => Self::RoundsUsed,
+                Need::RoundsUsed(_) | Need::MergesUsed | Need::ReviewsUsed | Need::TrialsUsed => {
+                    Self::RoundsUsed
+                }
                 Need::NoProgress { .. } => Self::NoProgress,
                 Need::RerunsUsed { .. } | Need::CheckNeedsYou(_) | Need::CheckElsewhere { .. } => {
                     Self::ChecksNotGreen
@@ -84,7 +89,10 @@ impl StopKind {
                 Need::Disputed(_) | Need::LinesLost { .. } => Self::Disputed,
                 Need::NotesRefused(_) => Self::NotesRefused,
                 Need::NotFinished { .. } | Need::NotCleanWithTeam(_) => Self::OpenWithTeam,
-                Need::ForeignCommit | Need::PrClosed(_) => Self::ChangedOutside,
+                Need::ForeignCommit
+                | Need::PrClosed(_)
+                | Need::PartDropped { .. }
+                | Need::PartGone { .. } => Self::ChangedOutside,
                 Need::NotReadable(_) | Need::ChecksUnread => Self::NotReadable,
             },
         }
@@ -104,7 +112,8 @@ impl StopKind {
             | Why::Conflicts
             | Why::Jira
             | Why::OwnData
-            | Why::OtherHead => Self::WaitedTooLong,
+            | Why::OtherHead
+            | Why::Part { .. } => Self::WaitedTooLong,
         }
     }
 

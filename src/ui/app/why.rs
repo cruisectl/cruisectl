@@ -18,6 +18,7 @@ use crate::domain::stuck::{
     StuckBy, StuckDoubt, StuckPlace, StuckReason, StuckTurn, StuckUnread, WhyStuck,
 };
 use crate::domain::{ItemRef, PrId, Snapshot, StoryKey, no_connection};
+use crate::ui::Cmd;
 use crate::ui::below;
 use crate::ui::forms::start::list::scrolled;
 use crate::ui::hits::{Hits, Pane, Target};
@@ -60,7 +61,7 @@ impl NoWhy {
             Self::NoData => "The data isn't here yet.",
             Self::NoItem => "Go to a story or a pull request first.",
             Self::Several => "This works for one story at a time.",
-            Self::OtherSite => "This agent works at another Jira site. Look at its story there.",
+            Self::OtherSite => "The story of this agent is at another site. Look at it there.",
         }
     }
 }
@@ -590,6 +591,9 @@ impl App {
     }
 
     pub(super) fn open_why(&mut self) {
+        if self.help.is_some() {
+            return self.say_what_help_is_for(Cmd::Why);
+        }
         let found = self.why_item().and_then(|item| {
             let why = self.why_stuck(&item).ok_or(NoWhy::NoData)?;
             Ok((why, item))

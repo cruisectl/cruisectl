@@ -166,6 +166,10 @@ fn questions_are_kept() {
         })),
         Hold::Needs(Need::NotChecked("no answer".into())),
         Hold::Needs(Need::ChecksOpen(Agreed::of(&["Visa works".into()]))),
+        Hold::Needs(Need::ChecksNotSettled {
+            step: Step::Reply,
+            why: "no answer".into(),
+        }),
         Hold::Needs(Need::ChecksUnread),
         Hold::Needs(Need::MergesUsed),
         Hold::Needs(Need::Disputed(vec![Open::Finding(FindingId("f".into()))])),
@@ -194,6 +198,7 @@ fn an_unknown_part_of_what_was_spent_does_not_hide_the_known_one() {
         seconds: 5,
         turns: Some(2),
         tokens: None,
+        cached: None,
         micro_dollars: Some(u64::MAX),
     };
     let unknown = Spent {
@@ -207,6 +212,28 @@ fn an_unknown_part_of_what_was_spent_does_not_hide_the_known_one() {
     assert_eq!(known.plus(known).tokens, None);
     assert!(!unknown.plus(known).is_price_complete);
     assert!(unknown.plus(unknown).is_price_complete);
+}
+
+/// Such as a step that ended together with the engine.
+#[test]
+fn a_part_without_tokens_leaves_the_split_as_it_is() {
+    let known = Spent {
+        tokens: Some(10),
+        cached: Some(8),
+        ..Spent::default()
+    };
+    let without = Spent {
+        seconds: 1,
+        ..Spent::default()
+    };
+    let split = |spent: Spent| (spent.tokens, spent.cached);
+    assert_eq!(split(known.plus(without)), (Some(10), Some(8)));
+    assert_eq!(split(without.plus(known)), (Some(10), Some(8)));
+    let without_split = Spent {
+        cached: None,
+        ..known
+    };
+    assert_eq!(split(known.plus(without_split)), (Some(20), None));
 }
 
 #[test]
@@ -228,6 +255,7 @@ fn steps_and_waits_are_kept() {
         is_stopped: false,
         is_counted: true,
         is_gone: false,
+        is_lost: false,
         why: None,
     };
     assert_kept(vec![record]);

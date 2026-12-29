@@ -10,7 +10,9 @@ mod left;
 mod local;
 mod notes;
 mod offer;
+mod order;
 mod prepare;
+mod push;
 mod resume;
 mod start;
 mod suggest;
@@ -99,12 +101,14 @@ enum Place {
 type Part = (String, Place);
 
 #[derive(Clone, Copy)]
-enum HeldBy {
+pub(super) enum HeldBy {
     Agent,
     /// Its setup runs there now. It ends at this time, however slow it is.
     SetupUntil(Instant),
     /// Something that the user has asked for, such as an undo.
     User,
+    /// Its work folder goes to the trash, which nobody has asked for.
+    CleanUp,
 }
 
 #[derive(Clone, Default)]
@@ -159,9 +163,14 @@ impl Taken {
             .collect();
         let ends = held.iter().find_map(|by| match by {
             HeldBy::SetupUntil(end) => Some(*end),
-            HeldBy::Agent | HeldBy::User => None,
+            HeldBy::Agent | HeldBy::User | HeldBy::CleanUp => None,
         });
         let Some(end) = ends else {
+            if held.iter().any(|by| matches!(by, HeldBy::CleanUp)) {
+                return "Its work folder is being cleaned up, because its pull request was merged. \
+                        Try again in a moment."
+                    .into();
+            }
             if held.iter().any(|by| matches!(by, HeldBy::User)) {
                 return format!(
                     "Something else that you have asked for is still under way on {of}. Try again \
@@ -195,6 +204,13 @@ impl Claim {
         let by = end.map_or(HeldBy::Agent, HeldBy::SetupUntil);
         let mut taken = self.taken.lock();
         taken.extend(self.parts.iter().cloned().map(|part| (part, by)));
+    }
+
+    /// Others hear from now on that no agent holds it, but something else for the user.
+    fn is_for_user(&self) {
+        let mut taken = self.taken.lock();
+        let parts = self.parts.iter().cloned();
+        taken.extend(parts.map(|part| (part, HeldBy::User)));
     }
 }
 
@@ -244,6 +260,14 @@ impl Engine {
                 AgentRequest::OpenWork(session) => {
                     let open = self.open_work_of(live, session).await;
                     open.map(AgentAnswer::OpenWork)
+                }
+                AgentRequest::LookAtPush(session) => {
+                    let _at_work = self.begin_work();
+                    Box::pin(self.look_at_push(host, live, session)).await
+                }
+                AgentRequest::Push(order) => {
+                    let _at_work = self.begin_work();
+                    Box::pin(self.push_session(host, live, *order)).await
                 }
                 AgentRequest::Allow(yes) => {
                     let _at_work = self.begin_work();
@@ -308,15 +332,19 @@ impl Host {
             .ok_or_else(|| live.taken.why_not(repo, branch, story))
     }
 
-    /// The same for something that the user has asked for on a branch whose story nobody knows
-    /// for sure.
-    pub(super) fn claim_branch(&self, repo: &str, branch: &str) -> Result<Option<Claim>, String> {
+    /// The same for something that is done on a branch whose story nobody knows for sure.
+    pub(super) fn claim_branch(
+        &self,
+        repo: &str,
+        branch: &str,
+        by: HeldBy,
+    ) -> Result<Option<Claim>, String> {
         let Some(live) = &self.live else {
             return Ok(None);
         };
         let parts = branch_alone(repo, branch);
         let of = format!("the branch {}", clean(branch));
-        let claim = live.taken.claim_all(parts.clone(), HeldBy::User);
+        let claim = live.taken.claim_all(parts.clone(), by);
         claim
             .map(Some)
             .ok_or_else(|| live.taken.who_has(&parts, &of))

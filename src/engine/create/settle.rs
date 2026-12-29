@@ -10,9 +10,9 @@ use super::super::text::one_line;
 use super::super::trouble::Source;
 use super::desk::{Entry, Search, at_stage};
 use super::send::gone;
-use super::{Account, Engine, GONE};
-use crate::domain::{Created, StoryAnswer};
-use crate::ports::PortError;
+use super::{Account, Engine, GONE, says};
+use crate::domain::StoryAnswer;
+use crate::ports::{LostStory, LostStoryFate, LostTry, PortError};
 use crate::story_draft::{Draft, DraftStage, SEARCH_DELAY};
 
 /// When to look after the answer got lost. Most stories show up soon, but only
@@ -146,7 +146,10 @@ impl Engine {
     async fn look(&self, account: &Account, id: Uuid) -> Result<Look, String> {
         let turn = {
             let mut state = self.lock();
-            let entry = state.new_stories.find(id, account.as_ref()).ok_or(GONE)?;
+            let entry = state
+                .new_stories
+                .find(id, account.as_ref())
+                .ok_or_else(|| says(account, GONE))?;
             entry.turn.clone()
         };
         let _turn = turn.lock().await;
@@ -154,29 +157,37 @@ impl Engine {
             let mut state = self.lock();
             match state.new_stories.find(id, account.as_ref()) {
                 Some(entry) => entry.draft.clone(),
-                None => return Ok(Look::Settled(gone())),
+                None => return Ok(Look::Settled(gone(account))),
             }
         };
         if !matches!(draft.stage, DraftStage::Sent | DraftStage::Missing) {
             let text = "This story wasn't sent, so Jira doesn't have it.";
-            return Ok(Look::Settled(StoryAnswer::Done(text.into())));
+            return Ok(Look::Settled(StoryAnswer::Done(says(account, text))));
         }
-        let desk = self.desk().ok_or(GONE)?;
+        let desk = self.desk().ok_or_else(|| says(account, GONE))?;
         // Before the search: only what it finds from then on counts.
         let is_proof = draft.may_be_missing(desk.store.now());
         let found = self.find_story(account, &draft).await;
-        if let Some((mark, created)) = found.map_err(|error| error.to_string())? {
-            let answer = self
-                .finish_story(account, &draft, mark, created, true)
-                .await;
-            return Ok(Look::Found(answer));
-        }
+        let text = match found.map_err(|error| error.to_string())? {
+            LostStoryFate::There(mark, created) => {
+                let answer = self
+                    .finish_story(account, &draft, mark, created, true)
+                    .await;
+                return Ok(Look::Found(answer));
+            }
+            LostStoryFate::Unsure(why) => {
+                format!("{why} If your story isn't there, you can create it again.")
+            }
+            LostStoryFate::NotThere => {
+                let text = "Jira doesn't show this story, so it probably wasn't created. \
+                            You can create it again.";
+                says(account, text)
+            }
+        };
         if !is_proof {
             return Ok(Look::TooEarly);
         }
-        let text = "Jira doesn't show this story, so it probably wasn't created. \
-                    You can create it again.";
-        let missing = Look::Settled(StoryAnswer::Done(text.into()));
+        let missing = Look::Settled(StoryAnswer::Done(text));
         if draft.stage == DraftStage::Missing {
             return Ok(missing);
         }
@@ -189,21 +200,27 @@ impl Engine {
         Ok(missing)
     }
 
-    /// The story of an earlier try, if there is one. Asks nothing about a draft
-    /// that was never sent.
+    /// What became of the earlier tries. Asks nothing about a draft that was never sent.
     pub(super) async fn find_story(
         &self,
         account: &Account,
         draft: &Draft,
-    ) -> Result<Option<(Uuid, Created)>, PortError> {
-        let Some(since) = draft.first_sent_at() else {
-            return Ok(None);
+    ) -> Result<LostStoryFate, PortError> {
+        let tries = draft.times_sent();
+        let tries: Vec<_> = tries.map(|(mark, at)| LostTry { mark, at }).collect();
+        if tries.is_empty() {
+            return Ok(LostStoryFate::NotThere);
+        }
+        let lost = LostStory {
+            project: draft.project.clone(),
+            tries,
+            kind: draft.kind.clone(),
+            title: draft.title.trim().into(),
+            text: draft.sent_text(),
+            fields: draft.fields.clone(),
         };
-        let (project, marks) = (draft.project.clone(), draft.marks());
-        self.ask_jira(account, async move |jira| {
-            jira.find_created(&project, &marks, since).await
-        })
-        .await
+        self.ask_jira(account, async move |jira| jira.find_created(&lost).await)
+            .await
     }
 
     pub(super) async fn look_again(
@@ -217,7 +234,7 @@ impl Engine {
                 self.seek(id, account.clone());
                 let text = "It can't be known yet whether there is a story: Jira can take two \
                             minutes to show it. cruisectl goes on looking.";
-                Ok(StoryAnswer::Done(text.into()))
+                Ok(StoryAnswer::Done(says(account, text)))
             }
         }
     }
@@ -233,7 +250,7 @@ impl Engine {
             let mut state = self.lock();
             match state.new_stories.find(id, account.as_ref()) {
                 Some(entry) => entry.turn.clone(),
-                None => return gone(),
+                None => return gone(account),
             }
         };
         let _turn = turn.lock().await;
@@ -245,15 +262,16 @@ impl Engine {
                 .map(|entry| entry.draft.clone())
         };
         let Some(draft) = draft else {
-            return gone();
+            return gone(account);
         };
         if draft.stage != DraftStage::Missing {
             let text = "It's too early to create this story again, because Jira may still show \
                         it. Look again first.";
-            return StoryAnswer::Failed(text.into());
+            return StoryAnswer::Failed(says(account, text));
         }
         // The sprint may have started since.
         if !confirmed {
+            self.lock().forget_told(id, account);
             let public = self.lock().public_question(&draft);
             let made = self.same_note(&draft);
             let made = made.map(|made| format!("{made}\nCreate this one too?"));

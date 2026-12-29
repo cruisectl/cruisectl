@@ -1,12 +1,14 @@
 //! What the user tells the works of agents that build stories by themselves.
 
 use super::dialogs::Dialog;
-use super::questions::{Answer, Question};
+use super::questions::{Answer, Question, SecretsIn};
 use super::shown::Shown;
 use super::start_agent::unclear_work;
 use super::{App, Effect, Engine, Note};
+use crate::domain::pr_text::shows_secret;
 use crate::domain::work::{
-    CopilotView, HandOver, Hold, Phase, Step, UserWish, WorkId, WorkPage, WorkRequest, WorkView,
+    CopilotView, HandOver, Hold, Need, Phase, Step, UserWish, WorkId, WorkPage, WorkRequest,
+    WorkView,
 };
 use crate::domain::{Person, PrId, Snapshot, Subject};
 use crate::protocol::{ActionOutcome, ToEngine};
@@ -53,14 +55,23 @@ const NO_COPILOT: &str =
 const COPILOT_IS_ON: &str =
     "Copilot is asked by itself after each push, so there is nothing to do.";
 const COPILOT_IS_OFF: &str = "Copilot isn't asked any more here. {rerun} has it asked again.";
+const SPLIT_WAITS: &str = "This work was split, so it only waits until its parts are merged. \
+    Until then, you can pause or drop it.";
+const SPLIT_ASKS: &str =
+    "This work was split, and it asks you something first. Go on with it or drop it.";
+const SPLIT_PAUSED: &str = "This work was split, and it is paused. Go on with it or drop it.";
 const WITH_TEAM: &str = "The team has it already.";
 const NO_QUESTION: &str = "The agent asks nothing here.";
 const CHECK_AGAIN: &str = "Check the story again? If it has changed or nobody could check it, an \
     agent reads it, which costs something.";
+const SETTLE_AGAIN: &str = "Have the agent try once more, which costs something?";
 const NOTHING_TO_TAKE: &str = "Nothing is here that you could pause or take over.";
 const NOTHING_HERE: &str = "Nothing is here that you could answer.";
 const AT_WORK: &str = "The agent is at work. You can answer once it asks something.";
 const NOT_BEGUN: &str = "The agent hasn't begun yet. You can answer once it asks something.";
+const NOT_BUILT: &str = "The agent hasn't built anything yet. Once it has, it can get your notes.";
+const PAUSE_FIRST: &str = "The agent is at work. Pause it on the Agent tab, then it can get your \
+    notes.";
 /// The list has no room for all that an answer is about.
 const OPEN_FIRST: &str = "Open it with Enter first. There is all that you answer to.";
 /// The same for what a work has left behind.
@@ -73,6 +84,10 @@ const NOBODY_SAW: &str = "Nobody could look for its work folder.";
 const NOBODY_LOOKED: &str = "Nobody could look for its work folder. If there is one, it stays.";
 const LOOK_THERE: &str = "Its page says where the work folder is.";
 const HAS_NO_FOLDER: &str = "It has no work folder.";
+const NO_FOLDER_ANY_MORE: &str =
+    "It has no work folder any more. If it was cleaned up after the merge, :saved has it.";
+const GOES_SOME_DAY: &str = "A week after its pull request was merged, a work folder goes to the \
+    trash by itself, unless anything is only there.";
 const SOMEWHERE: &str = "If it has a work folder, that stays. Its page says where.";
 const UNKNOWN_RESULT: &str =
     "The engine stopped before it answered about a work. Look at the work again.";
@@ -99,6 +114,25 @@ pub(super) struct Asked {
     leaves_team: Option<WorkId>,
 }
 
+/// Where a secret seems to be in what the user has written for the agent. `None` if it is nowhere.
+fn secrets_in(request: &WorkRequest) -> Option<SecretsIn> {
+    let WorkRequest::Tell { what, .. } = request else {
+        return None;
+    };
+    let (text, notes) = match what {
+        UserWish::SendBack(text) => (text, &[][..]),
+        UserWish::SendNotes { text, notes } => (text, &notes[..]),
+        _ => return None,
+    };
+    let in_notes = notes.iter().any(|one| shows_secret(&one.note.body));
+    match (shows_secret(text), in_notes) {
+        (true, true) => Some(SecretsIn::Both),
+        (true, false) => Some(SecretsIn::Text),
+        (false, true) => Some(SecretsIn::Notes),
+        (false, false) => None,
+    }
+}
+
 impl App {
     /// The work under the cursor, wherever the user is.
     pub(super) fn work_at_cursor(&self) -> Option<(&WorkView, &Snapshot)> {
@@ -115,6 +149,18 @@ impl App {
         work.map(|work| (work, snapshot))
     }
 
+    /// The same for this command. Beside the changes of its work folder, the agent can get the
+    /// user's notes on them too.
+    pub(super) fn work_for(&self, cmd: Cmd) -> Option<(&WorkView, &Snapshot)> {
+        let of_folder = || {
+            let snapshot = self.snapshot.as_ref().filter(|_| !self.shows_no_item())?;
+            let work = self.detail.as_ref()?.work_of_folder(snapshot)?;
+            Some((work, snapshot))
+        };
+        let folder = (cmd == Cmd::Answer).then(of_folder).flatten();
+        folder.or_else(|| self.work_at_cursor())
+    }
+
     /// The pull request of the work under the cursor.
     pub(super) fn pr_of_work(&self) -> Option<&PrId> {
         self.work_at_cursor()?.0.pr.as_ref()
@@ -128,7 +174,7 @@ impl App {
 
     /// Whether the key is for the work under the cursor and for nothing else there.
     pub(super) fn is_for_work(&self, cmd: Cmd) -> bool {
-        let Some((work, _)) = self.work_at_cursor() else {
+        let Some((work, _)) = self.work_for(cmd) else {
             return false;
         };
         match cmd {
@@ -147,10 +193,12 @@ impl App {
 
     /// What the key does with the work under the cursor, for a hint.
     pub(super) fn name_on_work(&self, cmd: Cmd) -> Option<&'static str> {
-        let (work, _) = self.work_at_cursor()?;
+        let (work, _) = self.work_for(cmd)?;
         match cmd {
+            Cmd::SendToTeam => Some("Send to the team"),
             Cmd::Approve if work.asks_to_settle() => Some("Decide"),
             Cmd::Approve => Some("Go on"),
+            Cmd::Answer if self.work_at_cursor().is_none() => Some("Give notes"),
             Cmd::Answer if work.hold.is_some() => Some("Answer"),
             Cmd::Answer => Some("Send back"),
             Cmd::Rerun if work.can_check_again() => Some("Check again"),
@@ -176,8 +224,9 @@ impl App {
             return None;
         }
         let is_list = self.detail.is_none();
-        let (work, snapshot) = self.work_at_cursor()?;
+        let (work, snapshot) = self.work_for(cmd)?;
         let refused = match cmd {
+            Cmd::Answer if self.work_at_cursor().is_none() => why_no_notes(work),
             Cmd::Approve if work.hold == Some(Hold::Paused) => why_not_go(work),
             Cmd::Approve if work.asks_to_settle() => is_list.then(|| OPEN_FIRST.into()),
             Cmd::Approve => why_not_go(work).or(is_list.then(|| OPEN_FIRST.into())),
@@ -238,10 +287,8 @@ impl App {
                 Question::new(lines, Answer::Tell(Box::new(tell(wish))))
             }
             Cmd::Rerun if work.can_check_again() => {
-                let mut lines = answer::question(work);
-                lines.extend([String::new(), CHECK_AGAIN.into()]);
                 let wish = tell(UserWish::CheckAgain);
-                Question::new(lines, Answer::Tell(Box::new(wish)))
+                Question::new(ask_to_check_again(work), Answer::Tell(Box::new(wish)))
             }
             Cmd::Rerun => {
                 let request = tell(UserWish::AskCopilot);
@@ -281,7 +328,7 @@ impl App {
             Place::Page(page) => match &page.folder {
                 Some(folder) => Ok(folder.into()),
                 None if page.is_folder_unread => Err(NOBODY_SAW),
-                None => Err(HAS_NO_FOLDER),
+                None => Err(no_folder(work)),
             },
             Place::Unread => Err(NOBODY_SAW),
             Place::List | Place::Loading => Err(STILL_READS),
@@ -426,8 +473,15 @@ impl App {
         (is_ready || its.phase == Phase::WithTeam).then_some(its.id)
     }
 
-    /// The form waits until the engine has its text.
-    pub(super) fn tell_from_form(&mut self, request: WorkRequest) -> Vec<Effect> {
+    /// The form waits until the engine has its text. `is_agreed` says that the user has said yes
+    /// to a secret that it seems to show.
+    pub(super) fn tell_from_form(&mut self, request: WorkRequest, is_agreed: bool) -> Vec<Effect> {
+        if let Some(place) = secrets_in(&request).filter(|_| !is_agreed) {
+            let yes = Answer::TellAsItIs(Box::new(request));
+            let question = Dialog::Question(Question::with_secrets(place, yes));
+            self.dialogs.push_front(question);
+            return Vec::new();
+        }
         let effects = self.ask_works(request);
         let id = (!effects.is_empty()).then_some(self.last_id);
         if let Some(form) = self.form() {
@@ -593,6 +647,16 @@ fn about_copilot(work: &WorkView) -> Vec<String> {
     lines
 }
 
+fn ask_to_check_again(work: &WorkView) -> Vec<String> {
+    let asks = match work.hold {
+        Some(Hold::Needs(Need::ChecksNotSettled { .. })) => SETTLE_AGAIN,
+        _ => CHECK_AGAIN,
+    };
+    let mut lines = answer::question(work);
+    lines.extend([String::new(), asks.into()]);
+    lines
+}
+
 fn ask_for_copilot(work: &WorkView) -> Vec<String> {
     let mut lines = about_copilot(work);
     lines.extend([
@@ -665,7 +729,7 @@ fn what_stays(work: &WorkView, place: &Place<'_>) -> Vec<String> {
         .filter(|step| step.changes_files() || *step == Step::Push);
     lines.extend(step.map(|step| what_becomes_of(step).into()));
     lines.extend(what_is_left(work));
-    lines.push(where_it_was(place));
+    lines.extend(where_it_was(work, place));
     lines
 }
 
@@ -689,8 +753,8 @@ fn what_is_forgotten(work: &WorkView, story: &str, place: &Place<'_>) -> Vec<Str
         lines.extend([
             "Its branch and what is on GitHub stay.".into(),
             format!("The branch is {}.", clean(&work.branch)),
-            where_it_was(place),
         ]);
+        lines.extend(where_it_was(work, place));
     } else {
         lines.extend([
             "cruisectl takes it off its lists.".into(),
@@ -721,15 +785,25 @@ fn what_is_left(work: &WorkView) -> Vec<String> {
         .collect()
 }
 
-fn where_it_was(place: &Place<'_>) -> String {
-    match place {
+fn where_it_was(work: &WorkView, place: &Place<'_>) -> Vec<String> {
+    let where_now = match place {
         Place::Page(page) => match &page.folder {
             Some(folder) => format!("The work folder stays: {}", clean(folder)),
             None if page.is_folder_unread => NOBODY_LOOKED.into(),
-            None => HAS_NO_FOLDER.into(),
+            None => return vec![no_folder(work).into()],
         },
         Place::Unread => NOBODY_LOOKED.into(),
         Place::List | Place::Loading => SOMEWHERE.into(),
+    };
+    let some_day = work.pr.is_some().then(|| GOES_SOME_DAY.into());
+    std::iter::once(where_now).chain(some_day).collect()
+}
+
+fn no_folder(work: &WorkView) -> &'static str {
+    if work.phase == Phase::Merged {
+        NO_FOLDER_ANY_MORE
+    } else {
+        HAS_NO_FOLDER
     }
 }
 
@@ -769,8 +843,22 @@ fn why_not_taken(work: &WorkView) -> Option<String> {
     if work.can_be_taken_over() || work.can_be_handed_back() {
         return None;
     }
-    let is_over = work.phase.is_over();
-    Some(if is_over { OVER } else { NO_FOLDER_YET }.into())
+    let why = match why_split(work) {
+        _ if work.phase.is_over() => OVER,
+        Some(why) => why,
+        None => NO_FOLDER_YET,
+    };
+    Some(why.into())
+}
+
+/// A work that was split takes nothing of the user but an answer about its parts.
+fn why_split(work: &WorkView) -> Option<&'static str> {
+    let why = match work.hold {
+        None => SPLIT_WAITS,
+        Some(Hold::Needs(_)) => SPLIT_ASKS,
+        Some(_) => SPLIT_PAUSED,
+    };
+    work.is_split().then_some(why)
 }
 
 fn why_not_copilot(
@@ -784,9 +872,21 @@ fn why_not_copilot(
         Some(copilot) if can(copilot) => return None,
         _ if work.hold == Some(Hold::TakenOver) => WITH_USER,
         _ if work.phase == Phase::WithTeam => WITH_TEAM,
-        _ => otherwise,
+        _ => why_split(work).unwrap_or(otherwise),
     };
     Some(why.into())
+}
+
+/// The same beside the changes of its work folder, where the user has notes on them.
+fn why_no_notes(work: &WorkView) -> Option<String> {
+    let why = if work.phase.is_before_build() && work.hold != Some(Hold::TakenOver) {
+        NOT_BUILT
+    } else if !work.can_be_told() && work.can_pause() {
+        PAUSE_FIRST
+    } else {
+        return why_not_told(work);
+    };
+    Some(or_trouble(work, why))
 }
 
 fn why_not_told(work: &WorkView) -> Option<String> {
@@ -797,7 +897,7 @@ fn why_not_told(work: &WorkView) -> Option<String> {
         _ if work.phase.is_over() => OVER,
         Some(Hold::TakenOver) => WITH_USER,
         _ if work.waits_to_begin() => NOT_BEGUN,
-        _ => AT_WORK,
+        _ => why_split(work).unwrap_or(AT_WORK),
     };
     Some(or_trouble(work, why))
 }

@@ -24,6 +24,8 @@ mod details;
 mod draft;
 mod edit;
 mod entries;
+pub mod folder_changes;
+pub mod found_places;
 mod given;
 mod grouped;
 pub mod half_merge;
@@ -73,6 +75,7 @@ mod subject;
 pub mod tidy_up;
 mod to_review;
 mod to_team;
+pub mod trial;
 mod unsaved;
 mod waiting;
 pub mod work;
@@ -83,6 +86,7 @@ pub(crate) mod fixtures;
 #[cfg(test)]
 pub(crate) mod samples;
 
+pub use self::live::{PushOrder, ToPush};
 pub use cruisectl_weakened as weakened;
 
 pub use about_pr::{AboutPr, KnownHints, KnownReplies, KnownSplit};
@@ -109,13 +113,17 @@ pub use copilot_review::{
     CopilotReview, UNREAD_APPROVALS, UNREAD_PR, UNREAD_REVIEWERS, UNREAD_REVIEWS,
 };
 pub use criteria::{CriteriaReading, criteria, has_definition_of_done, pieces, read_criteria};
+#[cfg(test)]
+pub(crate) use deed::tests::known as snapshot_of_deeds;
 pub use deed::{
     Ask, Cancelled, Consent, Deed, DeedId, Doubt, Effort, Ended, Errand, KeptText, Made, MadeItem,
     PartHash, RerunWhat, StartNames, TextAround, TextRef, is_copilot, plain_login, push_first,
     question, question_about, told_to,
 };
-pub use details::{Attachment, Linked, RichComment, StoryDetails, Unread};
-pub use draft::{LineRemark, Near, ReviewDraft, ReviewKind, SentNote, Side};
+pub use details::{
+    Attachment, AuthorStanding, IssueAuthor, Linked, RichComment, StoryDetails, Unread,
+};
+pub use draft::{LineRemark, Near, NotedBranch, NotesOf, ReviewDraft, ReviewKind, SentNote, Side};
 pub use edit::{
     Base, Changed, Conflict, ESTIMATE, EditPart, EditStage, HistoryMark, Landed, OpenStory,
     Replaced, SavedChange, StoryChange, StoryValues, TEXT, TITLE, UnsavedEdit, estimate_value,
@@ -132,7 +140,7 @@ pub use likeness::Likeness;
 pub use live::{
     AgentAnswer, AgentKind, AgentNote, AgentOffer, AgentRepo, AgentRequest, AgentStart,
     AgentToAllow, AgentYes, Alone, ByItself, CopiedFile, LocalNote, LostStories, OpenWork,
-    Preparing, Price, RepoToAllow, Reviewer,
+    Preparing, Price, RepoToAllow, Reviewer, with_provider,
 };
 pub use merging::{
     MergeBlock, MergeFacts, MergeQueue, MergeState, MergeStatus, ReviewDecision, Rule, merge_state,

@@ -10,12 +10,16 @@ use jiff::Timestamp;
 use tokio_util::sync::CancellationToken;
 
 use super::agreed::AboutChecks;
+use super::app_place::{AppPlace, ChangedFiles, FileStamps, TrialRequest};
 use super::readiness::Judge;
-use super::{fix, review};
-use crate::agent::{AgentEnd, AgentPlace, LoginValues, StepJob, StepRunner, TestEnd, TestStop};
+use super::{fix, review, try_app};
+use crate::agent::{
+    AgentEnd, AgentPlace, LoginValues, OR_DROP_IT, StepJob, StepRunner, TestEnd, TestStop,
+};
 use crate::domain::agreed;
+use crate::domain::found_places::FoundPlace;
 use crate::domain::noticed::{Claims, StepNoticed};
-use crate::domain::numbers::WorkRecord;
+use crate::domain::numbers::{Corrected, WorkRecord};
 use crate::domain::pr_text::Places;
 use crate::domain::proof::{CriterionId, HeadTests, Proposal};
 use crate::domain::tidy_up::TidyChange;
@@ -63,6 +67,21 @@ pub struct Failure {
     pub why: String,
     /// Whether another try may help.
     pub again: bool,
+}
+
+/// The end of a text about something that the user can also leave as it is.
+pub const OR_DROP: &str = ", or drop this work";
+
+impl Failure {
+    /// The same for somebody who has no work that could be dropped.
+    #[must_use]
+    pub fn without_work(mut self) -> Self {
+        let ends = [OR_DROP, OR_DROP_IT];
+        if let Some(why) = ends.iter().find_map(|end| self.why.strip_suffix(end)) {
+            self.why = why.into();
+        }
+        self
+    }
 }
 
 /// What became of the files that a step wanted to commit.
@@ -301,6 +320,14 @@ pub trait Folders: Send + Sync {
         path: &str,
     ) -> Result<Option<Text>, Failure>;
 
+    /// The same for several files, in their order, with one look at the commit.
+    async fn texts_at(
+        &self,
+        work: &WorkPlace,
+        commit: &Sha,
+        paths: &[String],
+    ) -> Result<Vec<Option<Text>>, Failure>;
+
     /// Whether `new`, a commit of the work, comes after `old`. `false` for one that the
     /// repo doesn't have, since our own ones are all there.
     async fn is_before(&self, work: &WorkPlace, old: &Sha, new: &Sha) -> Result<bool, Failure>;
@@ -366,6 +393,24 @@ pub trait FolderHands: Folders {
     /// A copy of exactly this commit, for an agent that only reads. Nothing that anybody
     /// does in the folder meanwhile gets into it. Give it back in the same way.
     async fn review_place(&self, work: &WorkPlace, commit: &Sha) -> Result<AgentPlace, Failure>;
+
+    /// A copy of exactly this commit for an agent that tries the app, with what the tests get
+    /// too: the setup has run in it, and the app has started once. All of that counts for the
+    /// time that a trial may take. Only what is [`AppPlace::Ready`] has to be given back.
+    async fn app_place(
+        &self,
+        work: &WorkPlace,
+        request: &TrialRequest,
+        stop: CancellationToken,
+    ) -> Result<Cut<AppPlace>, Failure>;
+
+    /// The files of the commit and of the user that somebody has written to since the app had
+    /// started. The app can have done that itself. Nobody looks for new ones.
+    async fn changed_in_app(
+        &self,
+        place: &AgentPlace,
+        files: &FileStamps,
+    ) -> Result<ChangedFiles, Failure>;
 
     /// Deletes what a step that is over has left in the folder for itself, and the copy if
     /// it had one. If that isn't possible now, the next start of the engine does it.
@@ -444,6 +489,8 @@ pub enum Reading {
     /// The findings of our reviewer, which are saved together with the end of
     /// the step.
     Reviewed(Vec<Note>),
+    /// What trying the app has shown, to save in the same way.
+    Tried(Note),
     /// It can't go on, in its words.
     GaveUp(String),
     Failed(Failure),
@@ -515,6 +562,7 @@ pub enum Given {
     Checks(agreed::Agreed),
     Review(review::Given),
     Fix(fix::Given),
+    Try(try_app::Given),
 }
 
 /// The words of the loop: what agents and GitHub get to read, and what the
@@ -551,6 +599,12 @@ pub trait Script: Judge {
     /// The agent has worked in `folder`. `None` without an answer.
     fn noticed(&self, _folder: &Path, _: &AgentEnd) -> Option<Claims> {
         None
+    }
+
+    /// Where the agent of this step has found what the story is about, before anybody has looked
+    /// whether the commit has that. The agent has worked in `folder`.
+    fn found_places(&self, _: Step, _folder: &Path, _: &AgentEnd) -> Vec<FoundPlace> {
+        Vec::new()
     }
 
     /// What to remember if the story has changed since an agent has read it last. Nobody
@@ -647,6 +701,9 @@ pub trait Book: Send + Sync {
 
     async fn save(&self, page: Page) -> Result<(), StoreError>;
 
+    /// Saves only what people have corrected, for a look that changes nothing of the work.
+    async fn save_corrected(&self, work: WorkId, corrected: Corrected) -> Result<(), StoreError>;
+
     /// Saves a note while a step runs, before something happens that it is about.
     async fn keep(&self, work: WorkId, kind: NoteKind, note: Note) -> Result<(), StoreError>;
 
@@ -675,6 +732,26 @@ pub struct Settings {
     /// Rules of single repos, such as `shop/pay`.
     pub of_repos: Vec<(String, LoopRules)>,
     pub reviewers: Vec<Reviewer>,
+    pub local_issues: LocalIssues,
+}
+
+/// The issues that only models on this computer may read, wherever the code is.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct LocalIssues {
+    /// Whether that is so for the issues of these repos.
+    pub of_repos: Vec<(String, bool)>,
+    /// The same for a repo that the settings don't know.
+    pub of_others: bool,
+}
+
+impl LocalIssues {
+    fn has(&self, story: &StoryKey) -> bool {
+        story.issue().is_some_and(|(repo, _)| {
+            let mut repos = self.of_repos.iter();
+            let known = repos.find(|(name, _)| name.eq_ignore_ascii_case(repo));
+            known.map_or(self.of_others, |(_, are_local)| *are_local)
+        })
+    }
 }
 
 /// That another program reviews in a repo than the one that has written the code.
@@ -692,11 +769,12 @@ impl Settings {
         own.map_or(self.rules, |(_, rules)| *rules)
     }
 
-    /// The same for a work. Copilot never gets code that was only for this computer.
+    /// The same for a work. Copilot never gets code or a story that is only for this computer.
     pub fn rules_for(&self, saved: &SavedWork) -> LoopRules {
         let rules = self.rules_of(&saved.work.repo);
+        let is_only_here = saved.beside.only_here || self.local_issues.has(&saved.work.story);
         LoopRules {
-            copilot: rules.copilot && !saved.beside.only_here,
+            copilot: rules.copilot && !is_only_here,
             ..rules
         }
     }

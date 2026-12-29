@@ -172,13 +172,15 @@ fn one_note(s: &Snapshot, number: u32) -> ReviewDraft {
         from: None,
         code: "pay();".into(),
         near: None,
+        file: None,
         written_at: None,
         body: "Round down".into(),
     };
     ReviewDraft {
         given: Vec::new(),
+        folder: None,
         head: pr.head.clone(),
-        pr: id,
+        of: id.into(),
         verdict: None,
         body: String::new(),
         lines: vec![note],

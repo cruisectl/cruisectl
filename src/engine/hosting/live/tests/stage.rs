@@ -28,11 +28,12 @@ use crate::domain::repo_check::BranchRules;
 use crate::domain::work::{HandOver, WorkPlace, WorkRequest};
 use crate::domain::{
     AgentAnswer, AgentOffer, AgentRequest, AgentStart, Content, JiraAccount, OpenWork, Pr, PrId,
-    Preparing, RepoRoot, Session, Sha, Snapshot, Subject,
+    Preparing, RepoRoot, Session, Sha, Snapshot, Subject, ToPush,
 };
 use crate::engine::Engine;
 use crate::engine::hosting::folders::{
-    AgreedSetup, LiveFolders, LiveStart, Look, NotOpen, NotReady, Opening, tools_of,
+    AgreedSetup, LiveFolders, LiveStart, Look, NotOpen, NotPushed, NotReady, Opening, PushStep,
+    SayPushStep, tools_of,
 };
 use crate::engine::hosting::live::{Live, NewSetup, SaveSetup, SaveYes, Yes};
 use crate::engine::hosting::{AgentLogins, Host};
@@ -40,11 +41,17 @@ use crate::engine::works::tests::stage::outside;
 use crate::engine::works::tests::world::{Plan, World};
 use crate::engine::works::{Cut, Failure, Prepared, Readied};
 use crate::git::Had;
-use crate::ports::{GitHub, GitHubAsk, GitHubFetched, PortError, Ports, PrTexts};
+use crate::ports::{
+    AboutRepo, Ask, Fetched, GitHub, GitHubAsk, GitHubFetched, Jira, PortError, Ports, PrTexts,
+    RankMove, Refusal, SprintMove, StatusMove, StoryMoved, Unplanned,
+};
 use crate::protocol::ActionOutcome;
 use crate::pty::{self, Launch, Limits, Network};
 use crate::store::{SavedSession, Store};
 use crate::terminal::{Colors, Size};
+
+// For the story that others are linked to.
+use crate::domain::{Linked, StoryDetails, StoryKey};
 
 /// Far more than anything here takes.
 const PATIENCE: Duration = Duration::from_secs(60);
@@ -71,6 +78,8 @@ pub struct Fake {
     pub program_looks: AtomicUsize,
     /// The branches whose rules it was asked for.
     pub asked_rules: Mutex<Vec<String>>,
+    /// The repos about which it was asked whether everybody can see them.
+    pub asked_about: Mutex<Vec<String>>,
     /// Lets one work that is being put away go on, if it has to wait.
     pub go_on: Notify,
     /// The login isn't good any more.
@@ -81,6 +90,7 @@ pub struct Now {
     pub script: String,
     /// The branch of the folder that an agent had before.
     pub before: Result<Option<String>, Failure>,
+    pub who_commits: Result<String, Failure>,
     pub since_main: Result<Option<String>, Failure>,
     pub notes: Vec<String>,
     pub opens: Result<(), NotOpen>,
@@ -100,6 +110,12 @@ pub struct Now {
     pub open_work: Result<OpenWork, Failure>,
     pub open_work_hangs: bool,
     pub takes_over: Result<Option<String>, Failure>,
+    /// What a push would send.
+    pub to_push: Result<ToPush, Failure>,
+    /// It never ends if there is nothing, as if the engine ends while GitHub gets the commits.
+    pub pushes: Option<Result<(), NotPushed>>,
+    /// Whether GitHub has what a push sent whose answer is missing.
+    pub has_got: Result<bool, Failure>,
     pub about_login: Option<String>,
     /// What Ollama says about them. It never answers about others.
     pub models: HashMap<String, Result<LocalModel, LocalError>>,
@@ -116,6 +132,8 @@ pub struct Now {
     pub program: PathBuf,
     /// The settings can't be written, or the engine ends right after it.
     pub save_fails: Option<SaveFails>,
+    /// A story of another project that each story is linked to, with its title.
+    pub link: Option<(&'static str, &'static str)>,
     /// Is done while the login is opened, or before a yes is written into the settings.
     pub meanwhile: Option<Box<dyn FnOnce() + Send>>,
 }
@@ -142,6 +160,7 @@ impl Fake {
         let now = Now {
             script: WAITS.into(),
             before: Ok(None),
+            who_commits: Ok("<alex@example.com>".into()),
             since_main: Ok(None),
             notes: Vec::new(),
             opens: Ok(()),
@@ -160,6 +179,9 @@ impl Fake {
             open_work: Ok(OpenWork::default()),
             open_work_hangs: false,
             takes_over: Ok(None),
+            to_push: Err(failure("Nobody has said")),
+            pushes: Some(Ok(())),
+            has_got: Ok(false),
             about_login: None,
             models: HashMap::new(),
             root: Some(Ok(RepoRoot::default())),
@@ -170,6 +192,7 @@ impl Fake {
             opens_slowly: false,
             program: "/bin/sh".into(),
             save_fails: None,
+            link: None,
             meanwhile: None,
         };
         Self {
@@ -180,6 +203,7 @@ impl Fake {
             jobs: Mutex::default(),
             asked: Mutex::default(),
             asked_rules: Mutex::default(),
+            asked_about: Mutex::default(),
             program_looks: AtomicUsize::default(),
             go_on: Notify::new(),
             bad_login: Notify::new(),
@@ -229,6 +253,12 @@ impl LiveFolders for Fake {
         self.now().before.clone()
     }
 
+    async fn who_commits(&self, repo: &str, branch: &str) -> Result<String, Failure> {
+        let now = self.now();
+        let who = now.who_commits.clone();
+        who.map(|address| format!("{repo} {branch} {address}"))
+    }
+
     async fn since_main(&self, _: &str, _: &str) -> Result<Option<String>, Failure> {
         self.now().since_main.clone()
     }
@@ -255,6 +285,8 @@ impl LiveFolders for Fake {
                 tools: now.tools.clone(),
                 temp: "/temp".into(),
                 variables: Vec::new(),
+                most_memory: None,
+                is_copy: false,
                 network: Network {
                     hosts: now.servers.clone(),
                     ..Network::default()
@@ -331,10 +363,52 @@ impl LiveFolders for Fake {
         self.now().takes_over.clone()
     }
 
+    async fn to_push(
+        &self,
+        work: &WorkPlace,
+        unclear: &[Sha],
+        say: SayPushStep,
+    ) -> Result<ToPush, Failure> {
+        self.note(format!("look at push {}{}", on(work), after(unclear)));
+        say(PushStep::Fetches);
+        let is_slow = self.now().is_slow;
+        if is_slow {
+            self.go_on.notified().await;
+        }
+        self.now().to_push.clone()
+    }
+
+    async fn push_seen(
+        &self,
+        work: &WorkPlace,
+        commit: &Sha,
+        unclear: &[Sha],
+    ) -> Result<(), NotPushed> {
+        self.note(format!("push {} {}{}", on(work), commit.0, after(unclear)));
+        let pushed = self.now().pushes.clone();
+        match pushed {
+            Some(pushed) => pushed,
+            None => std::future::pending().await,
+        }
+    }
+
+    async fn has_got(&self, work: &WorkPlace, commit: &Sha) -> Result<bool, Failure> {
+        self.note(format!("has got {} {}", on(work), commit.0));
+        self.now().has_got.clone()
+    }
+
     async fn leave(&self, place: &AgentPlace) {
         assert_eq!(place.temp, Path::new("/temp"));
         self.note("leave");
     }
+}
+
+/// The pushes whose answers were lost.
+fn after(unclear: &[Sha]) -> String {
+    unclear
+        .iter()
+        .map(|commit| format!(" after {}", commit.0))
+        .collect()
 }
 
 #[async_trait]
@@ -384,7 +458,8 @@ impl LiveAgents for Arc<Fake> {
         self.program_looks.fetch_add(1, Ordering::Relaxed);
         let installed = self.now().installed.clone();
         installed.unwrap_or_else(|| {
-            std::thread::sleep(Duration::from_secs(2));
+            // Far longer than anybody waits for it.
+            std::thread::sleep(Duration::from_secs(10));
             Vec::new()
         })
     }
@@ -445,6 +520,12 @@ impl GitHub for WithFiles {
         self.demo.pr_texts(pr).await
     }
 
+    async fn about_repo(&self, repo: &str) -> Result<AboutRepo, PortError> {
+        let asked = &self.fake.asked_about;
+        asked.lock().expect("no panic").push(repo.into());
+        self.demo.about_repo(repo).await
+    }
+
     async fn repo_root(&self, repo: &str) -> Result<RepoRoot, PortError> {
         self.fake.asked.lock().expect("no panic").push(repo.into());
         let root = self.fake.now().root.clone();
@@ -462,6 +543,44 @@ impl GitHub for WithFiles {
             branch: branch.into(),
             ..rules
         })
+    }
+}
+
+/// The demo, whose stories are all of one project, and a link of the test.
+struct WithLink {
+    demo: Arc<dyn Jira>,
+    fake: Arc<Fake>,
+}
+
+#[async_trait]
+impl Jira for WithLink {
+    async fn fetch(&self, ask: &Ask) -> Result<Fetched, PortError> {
+        self.demo.fetch(ask).await
+    }
+
+    async fn details(&self, key: &StoryKey, known: Option<u64>) -> Result<StoryDetails, PortError> {
+        let mut story = self.demo.details(key, known).await?;
+        story
+            .links
+            .extend(self.fake.now().link.map(|(key, title)| Linked {
+                relation: "blocks".into(),
+                key: StoryKey(key.into()),
+                title: title.into(),
+                status: "Done".into(),
+            }));
+        Ok(story)
+    }
+
+    async fn move_story(&self, change: &StatusMove) -> Result<StoryMoved, PortError> {
+        self.demo.move_story(change).await
+    }
+
+    async fn rank(&self, change: &RankMove) -> Result<(), PortError> {
+        self.demo.rank(change).await
+    }
+
+    async fn set_sprint(&self, change: &SprintMove) -> Result<Vec<Refusal>, Unplanned> {
+        self.demo.set_sprint(change).await
     }
 }
 
@@ -631,12 +750,16 @@ impl Stage {
 
     /// The next engine is there, on the same database.
     pub async fn next_engine(&mut self) {
+        self.next_without_agents().await;
+        self.begin();
+    }
+
+    pub async fn next_without_agents(&mut self) {
         if let Some(works) = self.works.take() {
             works.abort();
         }
         self.engine = engine(&self.dir, &self.fake);
         self.engine.sync().await;
-        self.begin();
     }
 
     /// As the last engine left them, which is closed.
@@ -764,7 +887,12 @@ fn engine(dir: &TempDir, fake: &Arc<Fake>) -> Engine {
         demo: demo.github.clone(),
         fake: fake.clone(),
     };
+    let jira = WithLink {
+        demo: demo.jira.clone(),
+        fake: fake.clone(),
+    };
     let ports = Ports {
+        jira: Arc::new(jira),
         github: Arc::new(github),
         ..demo
     };
@@ -772,6 +900,6 @@ fn engine(dir: &TempDir, fake: &Arc<Fake>) -> Engine {
     Engine::new(ports, open_store(dir), true)
 }
 
-fn open_store(dir: &TempDir) -> Store {
+pub fn open_store(dir: &TempDir) -> Store {
     Store::open(&dir.path().join("data.db")).expect("store")
 }

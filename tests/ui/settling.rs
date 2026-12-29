@@ -49,7 +49,7 @@ fn weak(id: &str) -> WeakId {
     WeakId(id.into())
 }
 
-fn check(id: &str, name: &str) -> WeakChange {
+pub fn check(id: &str, name: &str) -> WeakChange {
     WeakChange::Check(Weakened {
         id: weak(id),
         kind: WeakKind::TestWeaker,
@@ -118,6 +118,21 @@ fn changes(minutes: i64, changes: Vec<WeakChange>) -> WorkPage {
 pub fn weakened_page(all: Vec<WeakChange>) -> Ui {
     let ids = all.iter().map(|change| change.id().clone()).collect();
     settling(asking(Hold::Weakened(ids)), changes(9, all))
+}
+
+/// Whoever sees nothing happen clicks again. The first click asks for a yes, and the second one
+/// must not be it, wherever on the key it was.
+pub fn no_second_click_is_a_yes(page: impl Fn() -> Ui, keys: &[&str]) {
+    for key in keys {
+        let (left, row) = page().place_of(key);
+        for column in left..left + u16::try_from(key.len()).expect("a short key") {
+            for after in [450, 700, 1500] {
+                let mut ui = page();
+                let sent = asked_for(&ui.click_again((column, row), after));
+                assert_eq!(sent, [], "{key}, column {}, {after} ms", column - left);
+            }
+        }
+    }
 }
 
 pub fn settling(s: Snapshot, page: WorkPage) -> Ui {
@@ -408,6 +423,23 @@ fn nobody_accepts_what_they_have_not_read_to_the_end() {
     assert_eq!(asked_for(&ui.ctrl('s')).len(), 1);
 }
 
+/// The keys for moving are the same as everywhere.
+#[test]
+fn one_key_leads_to_the_end_of_a_long_check_and_one_back() {
+    let mut ui = weakened_page(vec![workflow(40)]);
+    let start = ui.text();
+    for (to_end, to_start) in [("G", "gg"), ("GG", "g")] {
+        ui.keys(to_end);
+        assert!(ui.shows("step 40"), "{}", ui.text());
+        ui.keys(to_start);
+        assert_eq!(ui.text(), start);
+    }
+    ui.ctrl('d');
+    assert_ne!(ui.text(), start);
+    ui.ctrl('u');
+    assert_eq!(ui.text(), start);
+}
+
 /// Who doesn't look up types on, and `x` and `y` are in many words.
 #[test]
 fn letters_after_an_early_a_are_never_keys() {
@@ -472,7 +504,7 @@ fn a_weakened_check_is_undone_only_after_a_yes() {
     assert_eq!(asked_for(&ui.keys("n")), []);
     assert_eq!(asked_for(&ui.keys("y")), [], "nothing was asked");
     ui.click("x Undo");
-    let (_, request) = asked_once(&ui.click("y Yes"));
+    let (_, request) = asked_once(&ui.click("y Undo"));
     assert_eq!(request, told(9, UserWish::Undo));
 
     let mut ui = weakened_page(vec![check("w1", "it_pays")]);
@@ -558,7 +590,7 @@ fn what_is_not_shown_is_named() {
         "[7 characters]",
         "Not shown here: 1 old line and 3 new lines.",
         "2 more files have no room here.",
-        "a yes counts for all of it.",
+        "what you decide counts for all of it.",
         "/home/alex/work/feat-PAY-155",
     ] {
         assert!(text.contains(part), "{part}\n{text}");
@@ -1069,7 +1101,7 @@ fn a_reason_stays_with_its_check() {
     assert!(ui.shows("It was old"), "{}", ui.text());
     ui.key(ESC);
     ui.key(ESC);
-    assert!(ui.shows("Throw your answer away?"), "{}", ui.text());
+    assert!(ui.shows("Throw your text away?"), "{}", ui.text());
     ui.keys("n");
     assert!(ui.shows("Weakened check 1 of 2"), "{}", ui.text());
 }
@@ -1557,7 +1589,7 @@ fn what_a_yes_covers_unseen_is_said_beside_it() {
         let mut ui = weakened_page(vec![change]);
         ui.size = (120, 60);
         assert!(
-            ui.shows("Not all of it is shown here, but a yes"),
+            ui.shows("Not all of it is shown here, but what you decide"),
             "{what}\n{}",
             ui.text()
         );
@@ -1567,7 +1599,7 @@ fn what_a_yes_covers_unseen_is_said_beside_it() {
             ui.text()
         );
         ui.keys("a");
-        let beside = "Not all of it is shown here. Your yes counts for the rest too.";
+        let beside = "Not all of it is shown here. What you decide counts for the rest too.";
         assert!(ui.shows(beside), "{what}\n{}", ui.text());
     }
     for change in [check("w1", "it_pays"), workflow(3)] {
@@ -1931,4 +1963,10 @@ fn a_reason_that_waits_is_not_sent_for_another_check() {
     ui.keys("a");
     assert_eq!(asked_for(&ui.ctrl('s')), []);
     assert_eq!(ui.ctrl('e'), [Effect::EditText("It was old".into())]);
+}
+
+#[test]
+fn a_second_click_never_undoes_a_weakened_check() {
+    let page = || weakened_page(vec![check("w1", "it_pays")]);
+    no_second_click_is_a_yes(page, &["x Undo"]);
 }

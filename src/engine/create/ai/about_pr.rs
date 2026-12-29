@@ -2,7 +2,7 @@
 //! questions give code to an AI, so the repo has to allow it. The answer is kept, and
 //! nobody pays twice for the same.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
 use jiff::Timestamp;
@@ -17,13 +17,14 @@ use super::rules::NamedProjects;
 use super::secrets::ShownSecrets;
 use super::suggest::{LookKind, unless_stopped};
 use super::{Account, AiDesk, Engine, in_background};
-use crate::ai::{Answer, Choice, Job};
+use crate::ai::{Answer, Choice, Job, for_each_text};
 use crate::domain::{AboutPr, AiTarget, PrId, Sha, StoryAnswer, StoryKey};
-use crate::engine::linking::NamedByPr;
+use crate::engine::linking::{NamedByPr, StoryOfPr};
 use crate::engine::report::MOST_KEYS;
 use crate::engine::said::KeptSaid;
 use crate::engine::state::State;
 use crate::engine::text::Label;
+use crate::github::every_story_in;
 use crate::store::{LostWork, SavedSaid, SavedWork, Store};
 
 const NO_AI: &str = "No AI can look at pull requests here. Look at it yourself.";
@@ -50,6 +51,12 @@ fn lost_promise(story: &StoryKey) -> String {
         "What you agreed to when you handed over {story} can't be read any more, so its code goes \
          to no AI service."
     )
+}
+
+/// GitHub doesn't tell repos apart by capital letters, and a text can write them in any way.
+fn has_key(keys: &[StoryKey], story: &StoryKey) -> bool {
+    let mut keys = keys.iter();
+    keys.any(|key| key.0.eq_ignore_ascii_case(&story.0))
 }
 
 /// Another site can have a story with the same key.
@@ -99,6 +106,9 @@ pub(super) struct Logins {
 
 pub(super) struct Question<T> {
     pub named: NamedByPr,
+    /// The present key of its story, or of each that can be it. A move to another project
+    /// changes it.
+    pub keys_now: BTreeMap<StoryKey, StoryKey>,
     /// The commit that the pull request has.
     pub head: Sha,
     pub asked: Asked<T>,
@@ -111,6 +121,32 @@ pub(super) struct Asked<T> {
     renew: Renew<T>,
     /// See [`print`].
     print: String,
+}
+
+/// The field of a question that has code.
+const CODE: &str = "lines";
+
+impl<T> Question<T> {
+    /// What the pull request names, and what the texts name that the AI would get.
+    fn all_named(&self, repo: &str) -> (NamedProjects, Vec<StoryKey>) {
+        let mut projects = NamedProjects::of(&self.named, &self.keys_now);
+        let mut in_texts = Vec::new();
+        // The text of its story can mean an issue beside that one.
+        let mut own = vec![repo.to_owned()];
+        own.extend(projects.of_story.iter().cloned());
+        for_each_text(&self.asked.job.data, &mut |field, text| {
+            // A number alone is mostly a color there.
+            let own = if field == CODE { &[][..] } else { &own };
+            in_texts.extend(every_story_in(text, own));
+        });
+        let of_texts = in_texts.iter().filter_map(StoryKey::project);
+        let of_texts: BTreeSet<&str> = of_texts.collect();
+        projects
+            .mentioned
+            .extend(of_texts.into_iter().map(String::from));
+        in_texts.extend(self.keys_now.values().cloned());
+        (projects, [self.named.keys.clone(), in_texts].concat())
+    }
 }
 
 type Read<T> = Box<dyn FnOnce(&Value) -> Result<T, String> + Send>;
@@ -179,11 +215,13 @@ impl Engine {
         let read = || self.known_or_question(account, &logins, wish);
         // The questions hide them.
         let none = ShownSecrets::default();
-        let choose = async |named: &NamedByPr| {
-            let projects = NamedProjects::of(named);
+        let choose = async |(projects, keys): (NamedProjects, Vec<StoryKey>)| {
             let mut rules = desk.rules_for_code(&pr.repo, projects).await?;
             if rules.stays_here.is_none() {
-                rules.stays_here = self.promise(account, &[pr], &named.keys).await?;
+                rules.stays_here = self.promise(account, &[pr], &keys).await?;
+            }
+            if rules.stays_here.is_none() && !keys.is_empty() {
+                rules.stays_here = self.promise_by_old_key(account, &keys).await?;
             }
             ai.choose(account, (&pr.repo, W::PURPOSE), &rules, agreed, &none)
                 .await
@@ -193,7 +231,9 @@ impl Engine {
             First::Ask(question) => question,
         };
         // Whoever has to say yes first doesn't wait for the questions before this one.
-        if let Chosen::Ask(first) = unless_stopped(cancel, choose(&question.named)).await? {
+        if let Chosen::Ask(first) =
+            unless_stopped(cancel, choose(question.all_named(&pr.repo))).await?
+        {
             return Ok(needs_yes(first));
         }
         drop(question);
@@ -205,7 +245,7 @@ impl Engine {
             First::Known(answer) => return Ok(answer),
             First::Ask(question) => question,
         };
-        let choice = match unless_stopped(cancel, choose(&question.named)).await? {
+        let choice = match unless_stopped(cancel, choose(question.all_named(&pr.repo))).await? {
             Chosen::Go { choice, .. } => choice,
             Chosen::Ask(first) => return Ok(needs_yes(first)),
         };
@@ -266,6 +306,35 @@ impl Engine {
         Ok(First::Ask(Box::new(question)))
     }
 
+    /// The key that the story of a pull request has now, for a question without its texts. As
+    /// long as nobody can tell which one it is, that of each story that it names.
+    pub(super) async fn story_keys_now(
+        &self,
+        pr: &PrId,
+        named: &NamedByPr,
+    ) -> Result<BTreeMap<StoryKey, StoryKey>, String> {
+        let asked = match &named.story {
+            StoryOfPr::Known(key) | StoryOfPr::Elsewhere(key) => std::slice::from_ref(key),
+            StoryOfPr::Unsure | StoryOfPr::Unread => &named.keys,
+            StoryOfPr::None => &[],
+        };
+        let mut all = BTreeMap::new();
+        // Each of them counts, so none is left out, however many there are.
+        for some in asked.chunks(MOST_KEYS) {
+            let (jira, login, _) = self.jira_of_now();
+            let some = some.iter().cloned().collect();
+            let (now, unknown) = self.keys_of_now(&jira, login, some).await;
+            if let Some(key) = unknown.first() {
+                return Err(format!(
+                    "{key} can be the story of {pr} and couldn't be read, so nothing was sent to \
+                     an AI. Try again."
+                ));
+            }
+            all.extend(now);
+        }
+        Ok(all)
+    }
+
     /// Why nothing of these pull requests goes to an AI service, if the user was told so when
     /// they handed over their story, or another one that they name. That stays true, whatever
     /// the settings say later, for as long as cruisectl knows the work.
@@ -290,7 +359,7 @@ impl Engine {
         let (works, lost) = self.handed_over().await?;
         if let Some(lost) = lost
             .iter()
-            .find(|lost| keys.contains(&lost.story) || is_its_place(&lost.repo, &lost.branch))
+            .find(|lost| has_key(keys, &lost.story) || is_its_place(&lost.repo, &lost.branch))
         {
             return Ok(Some(lost_promise(&lost.story)));
         }
@@ -299,7 +368,7 @@ impl Engine {
             let is_same_site = is_on_site_of(saved, account);
             work.pr.as_ref().is_some_and(|pr| prs.contains(&pr))
                 || is_its_place(&work.repo, &work.branch)
-                || is_same_site && keys.contains(&work.story)
+                || is_same_site && has_key(keys, &work.story)
         };
         let mut promised = works.iter().filter(|saved| saved.beside.only_here);
         let found = promised.find(is_about_it);
@@ -328,7 +397,7 @@ impl Engine {
             let (jira, login, _) = self.jira_of_now();
             let old = some.iter().cloned().collect();
             let (now, unknown) = self.keys_of_now(&jira, login, old).await;
-            if let Some((old, _)) = now.iter().find(|(_, now)| keys.contains(now)) {
+            if let Some((old, _)) = now.iter().find(|(_, now)| has_key(keys, now)) {
                 let is_lost = lost.iter().any(|lost| lost.story == *old);
                 return Ok(Some(if is_lost {
                     lost_promise(old)

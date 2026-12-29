@@ -80,7 +80,7 @@ From the top to the bottom:
 - `src/demo` stands in for Jira, GitHub and the agents. The engine puts it in when it starts.
 - An AI program says all about itself in one place: in the constant `ABOUT` beside its code in `src/ai`, and as an agent in `KNOWN` in its folder in `src/agent`. For a new program, add both, name it in `Program` in `src/ai/mod.rs` and in `src/agent/agents.rs`, and put it into the lists of the settings in `src/config/check`. The compiler and the tests tell what is missing.
 
-This isn't true everywhere yet. What a company sets for Codex is in `src/agent`, and `src/ai` uses it from there. The settings and the tokens need each other. `tests/layers.rs` knows these places and finds every new step in the wrong direction. If you need something from above, move it down.
+There are exceptions. What a company sets for Codex is in `src/agent`, and `src/ai` uses it from there. The settings and the tokens need each other. `tests/layers.rs` knows these places and finds every new step in the wrong direction. If you need something from above, move it down.
 
 ## Words
 

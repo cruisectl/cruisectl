@@ -27,6 +27,12 @@ pub trait Entry {
         texts.any(|text| clean(text).to_lowercase().contains(wanted))
     }
 
+    /// What a line of its own below the row says, if the columns have no room for it. It is
+    /// cut at the end of that line.
+    fn below(&self) -> Option<&str> {
+        None
+    }
+
     /// Whether nothing is left to do about it, so that its row is pale. Not if it failed.
     /// Only for lists that tell under a heading what is over.
     fn is_over(&self) -> bool {

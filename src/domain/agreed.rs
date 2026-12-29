@@ -216,8 +216,9 @@ impl Point {
     }
 
     /// The check as it stands beside the proof. The first of these targets is the shown one. The
-    /// others show the criterion too, so it is enough if one of them is the planned one.
-    pub fn beside(&self, targets: &[&Target]) -> SeenCheck {
+    /// others show the criterion too, so it is enough if one of them is the planned one. `told` is
+    /// the check that the reviewer got, who names the targets.
+    pub fn beside(&self, targets: &[&Target], told: Option<&Way>) -> SeenCheck {
         let (way, by) = match &self.state {
             State::Settled(way) => (way, CheckBy::Agents),
             State::ByUser(way) => (way, CheckBy::User),
@@ -232,7 +233,15 @@ impl Point {
             | State::Disputed { .. }
             | State::Told { .. } => return SeenCheck::Open,
         };
-        let mut fits = targets.iter().map(|target| way.fit(target));
+        let is_told = told.is_some_and(|told| told.is_same(way));
+        let fit = |target| {
+            if is_told {
+                way.fit(target)
+            } else {
+                Fit::NotCompared
+            }
+        };
+        let mut fits = targets.iter().map(|target| fit(target));
         SeenCheck::Planned {
             way: way.seen(),
             by,

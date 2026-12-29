@@ -5,14 +5,17 @@ use tempfile::TempDir;
 use super::*;
 use crate::domain::work::{LoopLimits, LoopRules};
 
-/// Two folders, and these settings about them.
 fn settings(text: &str) -> Settings {
+    settings_of(&config(text))
+}
+
+/// Two folders, and these settings about them.
+fn config(text: &str) -> Config {
     let home = TempDir::new().expect("temp dir");
     for name in ["pay", "again"] {
         fs::create_dir(home.path().join(name)).expect("create");
     }
-    let config = Config::parse(text, Some(home.path())).expect("should load");
-    settings_of(&config)
+    Config::parse(text, Some(home.path())).expect("should load")
 }
 
 fn repo(folder: &str, rest: &str) -> String {
@@ -82,4 +85,41 @@ fn the_loop_knows_who_reviews() {
     assert_eq!(settings.reviewer_of("shop/pay", "opencode"), "claude");
     assert_eq!(settings.reviewer_of("shop/only", "claude"), "claude");
     assert_eq!(settings.reviewer_of("shop/other", "claude"), "claude");
+}
+
+/// Its folder can be missing, and an issue can be of a repo that the settings don't know.
+#[test]
+fn the_settings_say_whose_issues_stay_on_this_computer() {
+    let web =
+        "[[repos]]\npath = \"~/gone\"\ngithub = \"shop/web\"\nagents = [\"opencode: ollama/*\"]\n";
+    let loose = repo("pay", "agents = [\"claude\"]");
+    let of = |text: &str| settings(text).local_issues;
+    let both = LocalIssues {
+        of_repos: vec![("shop/pay".into(), false), ("shop/web".into(), true)],
+        of_others: true,
+    };
+    assert_eq!(of(&format!("{loose}{web}")), both);
+    let only_loose = LocalIssues {
+        of_repos: vec![("shop/pay".into(), false)],
+        of_others: false,
+    };
+    assert_eq!(of(&loose), only_loose);
+}
+
+/// More checks do no harm, and fewer are only right if the user surely wants that.
+#[test]
+fn checks_are_planned_unless_all_folders_of_the_repo_say_no() {
+    let (no, yes) = ("plan_checks = false", "plan_checks = true");
+    let plans = |folders: &[String]| {
+        let config = config(&folders.concat());
+        plans_checks(&config, "Shop/Pay")
+    };
+    assert!(!plans(&[repo("pay", no)]));
+    assert!(!plans(&[repo("pay", no), repo("again", no)]));
+    for other in [repo("again", ""), repo("again", yes), repo("gone", no)] {
+        assert!(plans(&[repo("pay", no), other.clone()]), "{other}");
+        assert!(plans(&[other.clone(), repo("pay", no)]), "{other}");
+    }
+    let other = repo("again", yes).replace("shop/pay", "shop/web");
+    assert!(!plans(&[repo("pay", no), other]));
 }

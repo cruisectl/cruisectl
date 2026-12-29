@@ -2,7 +2,7 @@
 source: tests/ui/posts.rs
 expression: ui.text()
 ---
-[My work 6] Board                                 DEMO   Sprint 42, 4 days left
+ My work / PAY-142  Retry failed webhooks  In Progress   DEMO   5 more need you
 ────────────────────────────────────────────────────────────────────────────────
  ┌ Answer on PAY-142 ─────────────────────────────────────────────────────────┐
  │ │ Lena Brandt: Does it work offline?                                       │
@@ -22,7 +22,7 @@ expression: ui.text()
  │                                                                            │
  │                                                                            │
  │                                                                            │
- │ Ctrl+s Send   Ctrl+e Editor   Esc Close   Ctrl+x Throw away                │
+ │ TYPING   Ctrl+s Send   Esc Stop typing   Ctrl+e Editor   Ctrl+x Throw away │
  └────────────────────────────────────────────────────────────────────────────┘
 
                                                                 synced just now

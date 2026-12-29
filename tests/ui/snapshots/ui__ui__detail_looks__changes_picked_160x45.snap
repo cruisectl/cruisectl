@@ -2,11 +2,9 @@
 source: tests/ui/detail_looks.rs
 expression: ui.text()
 ---
-[My work 6] Board                                                                                                                 DEMO   Sprint 42, 4 days left
+ My work / PAY-142  Retry failed webhooks                                                                                  In Progress   DEMO   5 more need you
+ 1 Overview   2 Story   3 Agent  [4 Changes]  5 Review   6 Checks
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- PAY-142  Retry failed webhooks                                                                                                                     In Progress
- 1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
-
  #88 Retry failed webhooks   draft
 
  3 files   +17 -2
@@ -14,25 +12,27 @@ expression: ui.text()
    tests/webhook_retry.rs   +7 -0
    config/shared.toml       +2 -1
 
- ▸ src/webhook/retry.rs   +8 -1
+ ▸ src/webhook/retry.rs                                                                                                                      file 1 of 3, +8 -1
 
- ▾ tests/webhook_retry.rs
- @@ -38 +38,8 @@ mod support;
+ ▾ tests/webhook_retry.rs                                                                                                                    file 2 of 3, +7 -0
+         …   mod support;
    38   38   use support::{hook, sender, FlakyServer};
         39 +
         40 + #[tokio::test]
-❯    Copilot (AI)   resolved   Check the number of calls.
+❯    ✓ │ Copilot (AI), 52m: Check the number of calls.                                                                                                 resolved
         41 + async fn a_failed_webhook_is_sent_again() {
         42 +     let server = FlakyServer::failing(2);
         43 +     sender(&server).deliver(hook()).await.expect("delivered");
         44 +     assert_eq!(server.calls(), 3);
         45 + }
 
- ▾ config/shared.toml
- @@ -4 +4,2 @@ [http]
+ ▾ config/shared.toml                                                                                                                        file 3 of 3, +2 -1
+         …   [http]
     4      - timeout_seconds = 10
          4 + timeout_seconds = 30
          5 + max_retries = 5
+
+
 
 
 

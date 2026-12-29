@@ -1,9 +1,11 @@
 //! The parts of an error that differ in each run and say nothing about it.
 
 /// What the folder comes after that is another one in each run.
-const TEMPORARY: [&str; 6] = [
+const TEMPORARY: [&str; 7] = [
     "/var/folders/",
     "/var/tmp/",
+    // Here lie the temporary files of our agents.
+    "/tmp/own/",
     "/tmp/",
     "/_temp/",
     "\\temp\\",

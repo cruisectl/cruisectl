@@ -15,7 +15,9 @@ use super::ai::{AiDesk, Look};
 use super::keep::Late;
 use crate::ai::Programs;
 use crate::config::Config;
-use crate::domain::{JiraAccount, KnownText, StoryInput, StoryKey, Unsaved, UnsavedStage, in_line};
+use crate::domain::{
+    Choice, JiraAccount, KnownText, StoryInput, StoryKey, Unsaved, UnsavedStage, in_line,
+};
 use crate::engine::text::{REPORT, SLOW_DISK};
 use crate::story_draft::{
     Draft, DraftStage, DraftStore, EditStore, Finished, PostStore, Sources, Template, TemplateFile,
@@ -90,6 +92,8 @@ impl Desk {
             let sources = Sources {
                 file: file.as_ref(),
                 jira: jira.as_deref(),
+                // Only a repo has one in its name, no project of Jira.
+                has_wide_labels: project.contains('/'),
             };
             let (template, problems) = Template::load(&kind, &sources);
             let problems = problems.iter().map(ToString::to_string);
@@ -135,6 +139,10 @@ pub struct Entry {
     /// The text of the editor that it began with. Its words come from there, so
     /// nobody needs that one any more.
     pub made_from: Option<KnownText>,
+    /// Whether everybody could read the story, `None` if nobody knows yet.
+    pub is_public: Option<bool>,
+    /// Who can be picked in the form that was asked for last, to name somebody who goes.
+    pub people: Vec<Choice>,
     /// Whether the user typed something, so that it is on disk.
     pub is_kept: bool,
     pub is_sending: bool,
@@ -142,6 +150,9 @@ pub struct Entry {
     /// it any more.
     pub ai: Option<AiRun>,
     pub search: Search,
+    /// What can be this story on the other side, if the user was just asked about it. Only the
+    /// yes that comes next is about that.
+    pub told: Option<String>,
     /// The next step has to wait for this one.
     pub late: Option<Late>,
     /// Whether that step waits for a removal that came late.
@@ -156,10 +167,13 @@ impl Entry {
             draft,
             template,
             made_from: None,
+            is_public: None,
+            people: Vec::new(),
             is_kept: false,
             is_sending: false,
             ai: None,
             search: Search::Off,
+            told: None,
             late: None,
             is_going: false,
             turn: Arc::default(),

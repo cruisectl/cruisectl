@@ -1,6 +1,6 @@
 use super::RepoPointState::{Fine, Gap, Hint, NotRead, NotRun, Old};
 use super::*;
-use crate::domain::work::SeenTests;
+use crate::domain::work::{OutOfMemory, SeenTests};
 
 const ALL: [RepoNeed; 7] = [
     RepoNeed::Sandbox,
@@ -488,6 +488,7 @@ fn only_a_known_end_counts_as_failed() {
             is_setup,
             how,
             output: String::new(),
+            failed_at: None,
             blocked: Vec::new(),
             is_memory_open: false,
             at: Timestamp::UNIX_EPOCH,
@@ -495,11 +496,14 @@ fn only_a_known_end_counts_as_failed() {
     };
     let passed = Some(TestsEnd::Passed);
     let signal = Some(TestsEnd::Signal);
+    let no_memory = Some(TestsEnd::OutOfMemory(OutOfMemory::Shared));
     let code = Some(TestsEnd::Code(1));
     for (setup, tests, has_failed) in [
         (None, passed, false),
         (passed, signal, false),
         (signal, None, false),
+        (passed, no_memory, false),
+        (no_memory, None, false),
         (passed, code, true),
         (None, Some(TestsEnd::TimeUp), true),
         (None, Some(TestsEnd::NotRun), true),
@@ -607,6 +611,18 @@ fn a_run_that_failed_says_what_failed() {
             Gap,
             "The tests didn't start",
         ),
+        (
+            passed,
+            Some(TestsEnd::OutOfMemory(OutOfMemory::Shared)),
+            NotRun,
+            "The memory ran out while the tests ran",
+        ),
+        (
+            Some(TestsEnd::OutOfMemory(OutOfMemory::Shared)),
+            None,
+            NotRun,
+            "The memory ran out during the setup",
+        ),
         (passed, None, Gap, "The tests didn't start"),
         (None, None, Gap, "The tests didn't start"),
         (Some(TestsEnd::Code(1)), None, Gap, "The setup fails"),
@@ -627,6 +643,27 @@ fn a_run_that_failed_says_what_failed() {
         );
         let help = point.help.expect("help");
         assert!(help.starts_with(words), "{help}");
+    }
+}
+
+/// More for one doesn't help if too much ran at once, or if there is no more.
+#[test]
+fn a_run_without_enough_memory_says_what_helps() {
+    let own = |can_grow| OutOfMemory::Own {
+        most_mb: 2048,
+        can_grow,
+    };
+    for (full, has_setting) in [
+        (own(true), true),
+        (own(false), false),
+        (OutOfMemory::Shared, false),
+    ] {
+        let full = Some(TestsEnd::OutOfMemory(full));
+        for (setup, tests) in [(full, None), (None, full)] {
+            let facts = with(|facts| facts.main_run = Ok(Some(run(setup, tests))));
+            let help = help(&facts, RepoNeed::MainRun);
+            assert_eq!(help.contains("memory_gb"), has_setting, "{help}");
+        }
     }
 }
 
@@ -797,4 +834,52 @@ fn texts_from_outside_stay_short_and_in_quotes() {
     facts.lock_files = Err(String::new());
     let unknown = NotRead("Nobody knows why.".into());
     assert_eq!(state(&facts, RepoNeed::Setup), unknown);
+}
+
+#[test]
+fn the_story_names_the_repo_and_the_criteria() {
+    let story = GuideStory::of("shop/\u{1b}web");
+    assert_eq!(story.title, "Write a short guide for agents in shop/web");
+    let (before, criteria) = story
+        .text
+        .split_once("## Acceptance criteria")
+        .expect("criteria");
+    // Nobody has looked for a guide under another name.
+    let known = "`shop/web` has no `AGENTS.md` or `CLAUDE.md` in its top folder that says";
+    assert!(before.contains(known), "{before}");
+    for word in [
+        "fewer than 60 lines",
+        "Each command in it was run.",
+        "No rule is made up",
+        "`CLAUDE.md` of the repo already says is kept",
+        "`GEMINI.md`, `.github/copilot-instructions.md` or those of an editor",
+    ] {
+        assert!(criteria.contains(word), "{word} in {criteria}");
+    }
+}
+
+#[test]
+fn only_the_title_of_its_guide_is_about_a_repo() {
+    let is_for = |title: &str| GuideStory::is_title_for(title, "shop/web");
+    for title in [
+        "Write a short guide for agents in shop/web",
+        "[Web] Write a short guide for agents in shop/web",
+        "docs:Write a short guide for agents in Shop/Web ",
+    ] {
+        assert!(is_for(title), "{title}");
+    }
+    for title in [
+        "",
+        "shop/web",
+        "Fix shop/web",
+        "Move it from shop/api to shop/web",
+        "Write a short guide for agents in shop/web-api",
+        "Write a short guide for agents in my-shop/web",
+        "Write a short guide for agents in shop/api and shop/web",
+        "Rewrite a short guide for agents in shop/web",
+        "Write a short guide for agents in shop/web: the commands",
+        "\u{e9}\u{e9}\u{e9}rite a short guide for agents in shop/web",
+    ] {
+        assert!(!is_for(title), "{title}");
+    }
 }

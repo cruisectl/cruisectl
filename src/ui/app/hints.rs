@@ -59,6 +59,21 @@ impl Hint {
         self.draw_before(GAP, theme)
     }
 
+    /// Keeps the row free, so that what follows this and `before` begins at this column at
+    /// the earliest. `None` if it does anyway.
+    pub fn free_up_to(column: usize, before: &Self) -> Option<Self> {
+        let room = column
+            .checked_sub(before.columns(GAP))
+            .filter(|it| *it > 0)?;
+        let nothing = Self {
+            keys: String::new(),
+            what: "",
+            target: None,
+        };
+        let keys = " ".repeat(room.saturating_sub(nothing.columns(GAP)));
+        Some(Self { keys, ..nothing })
+    }
+
     fn draw_before(&self, gap: &str, theme: Theme) -> [Span<'static>; 2] {
         [
             Span::styled(self.keys.clone(), theme.key()),
@@ -90,6 +105,11 @@ fn place_apart<'a>(gap: &str, hits: &Hits, row: Rect, hints: impl IntoIterator<I
         .into_iter()
         .flat_map(|hint| [(hint.width(), hint.target.clone()), (gap.len(), None)]);
     hits.add_row(row, parts);
+}
+
+/// The column behind the last one of a row.
+pub(in crate::ui) fn end_of(hints: &[Hint]) -> usize {
+    columns(hints, GAP).saturating_sub(GAP.len())
 }
 
 fn columns(hints: &[Hint], gap: &str) -> usize {
@@ -269,6 +289,7 @@ impl App {
             ];
         }
         let keep = match (&self.detail, self.panes.open()) {
+            _ if self.on_top.is_some() => "Keep the search",
             (Some(_), _) | (_, Some(_)) => "Keep the search",
             _ => "Keep the filter",
         };
@@ -310,10 +331,12 @@ impl App {
             Engine::Connected => self.key_hints(&self.available_here()),
             Engine::Starting => Vec::new(),
         };
-        let optional = if self.engine == Engine::Connected {
-            [optional, self.split_hints()].concat()
-        } else {
-            optional
+        let is_connected = self.engine == Engine::Connected;
+        let optional = match self.on_top {
+            // It can be read without an engine.
+            Some(_) if !is_connected => [optional, self.key_hints(&self.available_here())].concat(),
+            None if is_connected => [optional, self.split_hints()].concat(),
+            _ => optional,
         };
         let help = self.key_hints(&[Cmd::Help]);
         (optional, self.menu_hint().into_iter().chain(help).collect())
@@ -322,6 +345,9 @@ impl App {
     /// What the open screen has to offer, whether the engine is there or not. A terminal has
     /// its own hints.
     pub(super) fn available_here(&self) -> Vec<Cmd> {
+        if let Some(top) = &self.on_top {
+            return top.available();
+        }
         if let Some(pane) = self.panes.open() {
             let hints = self.pane_hints(pane).into_iter();
             let cmds = hints.filter_map(|hint| match hint.target {
@@ -350,9 +376,11 @@ impl App {
                 cmds
             }
         };
+        self.offer_move(&mut available);
         if self.has_failed_look() && !available.contains(&Cmd::Reload) {
-            // A narrow window leaves out the last ones first.
-            let at = available.iter().position(|cmd| *cmd == Cmd::LogTime);
+            // A narrow window leaves out the last ones first, and this one gets the text back.
+            let less = [Cmd::Status, Cmd::LogTime];
+            let at = available.iter().position(|cmd| less.contains(cmd));
             available.insert(at.unwrap_or(available.len()), Cmd::Reload);
         }
         if self.can_give_comment() {
@@ -376,6 +404,13 @@ impl App {
 
     fn name_of_open(&self) -> Option<&'static str> {
         self.detail.as_ref()?.name_of_open(self.snapshot.as_ref()?)
+    }
+
+    /// The step of the page that `Enter` does here, with its words there.
+    pub(super) fn step_at_cursor(&self) -> Option<(Cmd, &'static str)> {
+        self.detail
+            .as_ref()?
+            .step_at_cursor(self.snapshot.as_ref()?)
     }
 
     /// What it clears before it leads back.
@@ -409,6 +444,9 @@ impl App {
 
     /// What the command does with what is chosen, if that isn't what it does elsewhere.
     pub(super) fn name_here(&self, cmd: Cmd) -> Option<&'static str> {
+        if let Some(top) = self.on_top.as_ref().filter(|_| self.help.is_none()) {
+            return top.name_of(cmd);
+        }
         let report = self.open_report();
         if let Some(name) = report.and_then(|report| report.name_of(cmd)) {
             return Some(name);
@@ -422,6 +460,7 @@ impl App {
             return Some(name);
         }
         let in_list = self.name_in_noticed(cmd);
+        let in_list = in_list.or_else(|| self.name_in_numbers(cmd));
         if let Some(name) = in_list.or_else(|| self.name_in_put_aside(cmd)) {
             return Some(name);
         }
@@ -432,6 +471,7 @@ impl App {
                 Cmd::StartAgent if self.can_give_comment() => Some("Give to agent"),
                 Cmd::Answer if self.is_at_session() => Some("Give notes"),
                 Cmd::Rerun if self.has_list_of_sessions() => Some("Go on"),
+                Cmd::SendToTeam if self.has_list_of_sessions() => Some("Push"),
                 Cmd::Approve if self.doubt().is_some() => Some("Settled"),
                 Cmd::OnlyNew => self.name_of_new(),
                 Cmd::Back => self.name_of_back(),
@@ -462,9 +502,11 @@ impl App {
                 Cmd::ToggleSprint if !self.board().has_sprints() => BOARD_OR_BACKLOG,
                 Cmd::OnlyNew => "Only what is new",
                 Cmd::Why => "Why stuck",
+                Cmd::Status => "Move",
                 Cmd::Open => "Open",
                 // In the help and in the menu, these say what they are for.
                 Cmd::Back => "Back",
+                Cmd::NextTab => "Next tab",
                 Cmd::Edit => "Edit",
                 Cmd::Comment => "Comment",
                 Cmd::Copy => "Copy",

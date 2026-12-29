@@ -55,9 +55,11 @@ impl Life {
                 ..checking(new)
             }
         };
+        let mut world = World::of(&work);
+        world.has_app = random.bool();
         Self {
             random,
-            world: World::of(&work),
+            world,
             rules,
             work,
             order: None,
@@ -251,6 +253,7 @@ impl Life {
     pub fn disturb(&mut self) {
         let kept = self.order.clone();
         let event = match self.random.u8(..10) {
+            nth if nth < 5 && self.work.is_split() => self.end_of_part(),
             0..=3 if self.work.pushed.is_some() => Event::Facts(Box::new(random_facts(
                 self.random.fork(),
                 &self.world,
@@ -349,6 +352,18 @@ impl Life {
         }
     }
 
+    /// It can also be one that is over already, or that never was.
+    fn end_of_part(&mut self) -> Event {
+        let ends = [PartEnd::Merged, PartEnd::Dropped, PartEnd::Gone];
+        let number = self.random.u8(..5);
+        if self.random.bool() {
+            let work = WorkId(Uuid::from_u128(self.random.u128(..)));
+            return Event::PartBegan { number, work };
+        }
+        let end = ends[self.random.usize(..ends.len())];
+        Event::PartEnded { number, end }
+    }
+
     fn stale_event(&mut self) -> Event {
         let step = Uuid::from_u128(self.random.u128(..));
         if self.random.bool() {
@@ -416,6 +431,14 @@ impl Life {
             (None, Phase::Clean) => Event::User(Wish::Sent(Told::default())),
             // It waits for a look at the step.
             (None, _) if work.step.is_some() => Event::Time,
+            (None, _) if work.is_split() => {
+                let mut open = work.parts.iter();
+                let open = open.find(|part| part.state == PartState::Open);
+                Event::PartEnded {
+                    number: open.expect("a part").number,
+                    end: PartEnd::Merged,
+                }
+            }
             (None, Phase::Checking) => {
                 let copilot = self.world.copilot(work);
                 let facts = facts(work);

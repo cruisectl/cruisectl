@@ -2,7 +2,7 @@
 source: tests/ui/half_merge.rs
 expression: ui.text()
 ---
-[My work 5] Board                                        Sprint 42, 4 days left
+ My work / PAY-155  Cache customer lookup                    To Do   5 need you
 ────────────────────────────────────────────────────────────────────────────────
 ❯feat/PAY-155 in shop/billing-api
  /home/alex/work/feat-PAY-155
@@ -44,6 +44,6 @@ expression: ui.text()
 
 
 
- u Undo   a Sorted out   / Search   Esc Close
 
-                                                                synced just now
+
+ Esc Close   u Undo   a Sorted out   / Search   Space Menu   ? Keys

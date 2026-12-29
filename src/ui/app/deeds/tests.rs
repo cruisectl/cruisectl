@@ -394,7 +394,7 @@ fn a_deed_without_a_form_asks_as_well() {
     assert_eq!(effects, sends(1, "Hi", Consent::None));
 
     ui.answer(question());
-    assert_eq!(ui.click("Yes"), sends(1, "Hi", Consent::Yes));
+    assert_eq!(ui.click("Post"), sends(1, "Hi", Consent::Yes));
     ui.answer(ActionOutcome::Failed("Nothing was changed.".into()));
     ui.shows("Nothing was changed.");
     assert!(ui.app.dialogs.is_empty());
@@ -458,10 +458,10 @@ fn a_question_starts_again_once_another_one_was_in_front_of_it() {
     let mut ui = Ui::sent("Go");
     ui.answer(ActionOutcome::NeedsConfirmation("Send it?".into()));
     ui.key(KeyCode::Down);
-    ui.shows("❯ Yes");
+    ui.shows("❯ Post");
     is_interrupted(&mut ui);
     ui.shows("Send it?");
-    ui.shows("❯ No");
+    ui.shows("❯ Not now");
 }
 
 #[test]

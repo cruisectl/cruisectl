@@ -7,7 +7,7 @@ use super::copilot::unclear_review;
 use super::whole::by_file;
 use super::{
     Change, Hold, LOST_FILES, LeftOver, LeftWithout, LimitKind, MERGES, Need, Open, RED_TESTS,
-    RERUNS, REVIEWS, ROUNDS, Standstill, Step, Why,
+    RERUNS, REVIEWS, ROUNDS, Standstill, Step, TRIALS, Why,
 };
 use crate::domain::Gap;
 use crate::domain::checks::quoted;
@@ -30,6 +30,7 @@ impl fmt::Display for Step {
             Self::Open => "opening the draft",
             Self::AskCopilot => "asking Copilot for a review",
             Self::Review => "reviewing the change",
+            Self::Try => "trying the app",
             Self::Describe => "describing the pull request",
             Self::Retitle => "changing the title of the pull request",
             Self::Rerun { run, .. } => return write!(f, "starting run {run} again"),
@@ -44,6 +45,9 @@ impl fmt::Display for Step {
 impl fmt::Display for Why {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
+            Self::Part { number, of } => {
+                return write!(f, "Waits until part {number} of {of} is merged");
+            }
             Self::Slot => "Waits for a free agent",
             Self::UsageLimit => "Waits for the end of a usage limit",
             Self::ChecksRunning => "The checks are running",
@@ -55,7 +59,7 @@ impl fmt::Display for Why {
             Self::Answers => "The agent's reasons aren't with their comments yet",
             Self::Unreachable => "GitHub doesn't answer",
             Self::Conflicts => "Waits for GitHub to look for conflicts",
-            Self::Jira => "Jira hasn't told the type of the story",
+            Self::Jira => "The type of the story isn't known",
             Self::OwnData => "The settings, the work folder or the database can't be read",
             Self::OtherHead => "GitHub shows another commit than the one we pushed",
             Self::StepUnclear => "It's unclear how the last step ended",
@@ -100,12 +104,17 @@ fn failed(step: Step, why: &str) -> String {
     }
 }
 
+fn stalled(step: Step) -> String {
+    let step = capital(step);
+    format!("{step} keeps stalling. Go on to try again, or drop the work.")
+}
+
 fn limit_reached(whose: &str, kind: LimitKind) -> String {
     let kind = limit(kind);
     format!("{whose} reached its {kind} limit. Go on for as much again, or drop the work.")
 }
 
-/// The limit for the price can't count what nobody knows, so the user has to.
+/// The limit for the price can't count what the program doesn't tell, so the user has to.
 fn price_unknown(step: Step, why: &str, is_limited: bool) -> String {
     let go_on = if is_limited {
         "Go on when you can use it again"
@@ -113,8 +122,8 @@ fn price_unknown(step: Step, why: &str, is_limited: bool) -> String {
         "Go on to try again"
     };
     let text = format!(
-        "{} ended early: {why}. Nobody knows what that cost, and another try can use up all the \
-         money that is left. {go_on}, or drop the work.",
+        "{} ended early: {why}. The agent doesn't say how many dollars that cost, so no limit in \
+         dollars can count it. {go_on}, or drop the work.",
         capital(step)
     );
     if step.is_by_reviewer() {
@@ -138,6 +147,7 @@ fn question(need: &Need) -> String {
         Need::NotReady(answer) => not_ready(answer),
         Need::NotChecked(why) => not_checked(why),
         Need::ChecksOpen(list) => agree::question(list),
+        Need::ChecksNotSettled { step, why } => agree::not_settled(*step, why),
         Need::ChecksUnread => agree::UNREAD.into(),
         Need::StepFailed { step, why } => failed(*step, &quoted(why)),
         Need::PriceUnknown {
@@ -145,10 +155,7 @@ fn question(need: &Need) -> String {
             why,
             is_limited,
         } => price_unknown(*step, &quoted(why), *is_limited),
-        Need::Stalled(step) => {
-            let step = capital(*step);
-            format!("{step} keeps stalling. Go on to try again, or drop the work.")
-        }
+        Need::Stalled(step) => stalled(*step),
         Need::StepLimit { step, kind } => limit_reached(&capital(*step), *kind),
         Need::WorkLimit(kind) => limit_reached("The work", *kind),
         Need::StepUnclear(Step::AskCopilot) => ASKED_COPILOT.into(),
@@ -194,6 +201,10 @@ fn question(need: &Need) -> String {
             "The change was reviewed {REVIEWS} times without an end. \
              Go on for more reviews, tell the agent what to try, or take over."
         ),
+        Need::TrialsUsed => format!(
+            "The app was tried {TRIALS} times without an end. \
+             Go on for more trials, tell the agent what to change, or take over."
+        ),
         Need::Disputed(open) => disputed(open.len()),
         Need::NotesRefused(open) => refused_notes(open.len()),
         Need::NotFinished { left, points } => {
@@ -219,9 +230,12 @@ fn question(need: &Need) -> String {
         Need::Unproven(gaps) => unproven(gaps),
         Need::NotCleanWithTeam(open) => with_team(open),
         Need::WaitedTooLong(why @ Why::Jira) => format!(
-            "{why}, for too long now. Check your connection and your login to Jira, then go on."
+            "{why}, for too long now. Check your connection and your login to Jira or GitHub, \
+             then go on."
         ),
         Need::WaitedTooLong(why) => format!("{why}, for too long now. Look into it, then go on."),
+        Need::PartDropped { number, of } => part_dropped(*number, *of),
+        Need::PartGone { number, of } => part_gone(*number, *of),
         Need::NotReadable(parts) => not_readable(parts),
         Need::UsageLimit => USAGE_LIMIT.into(),
         Need::NoChange => NO_CHANGE.into(),
@@ -236,6 +250,20 @@ fn disputed(points: usize) -> String {
     format!(
         "Only you can settle {points}. Decide each one: have it fixed, or leave it for a reason. \
          You can also drop the work."
+    )
+}
+
+fn part_dropped(number: u8, of: u8) -> String {
+    format!(
+        "Part {number} of {of} is over without a merge. Go on to keep its files in this pull \
+         request, or drop the work."
+    )
+}
+
+fn part_gone(number: u8, of: u8) -> String {
+    format!(
+        "cruisectl no longer has part {number} of {of}, so it doesn't know whether that was \
+         merged. Go on to keep its files in this pull request, or drop the work."
     )
 }
 
@@ -358,7 +386,7 @@ fn not_ready(answer: &ReadyAnswer) -> String {
     )
 }
 
-const OTHER_REVIEWER: &str =
+pub(super) const OTHER_REVIEWER: &str =
     "You can also name another \"reviewer\" for this repo in your settings.";
 const ASKED_COPILOT: &str = "It's unclear whether Copilot was asked for a review. Look at the \
     pull request. You can go on to look again, have it asked once more, or go on without it.";
@@ -420,6 +448,7 @@ fn name(point: &Open) -> String {
         Open::Undo { .. } => "undoing a weakened check".into(),
         Open::Weakened(_) => "a weakened check".into(),
         Open::Remark(_) => "a comment of an AI".into(),
+        Open::Finding(id) if id.is_of_trial() => "a finding from trying the app".into(),
         Open::Finding(_) => "a finding of our review".into(),
         Open::Conflict(_) => "a conflict".into(),
         Open::Lost(file) => format!("what the merge lacks in {}", quoted(&file.name)),

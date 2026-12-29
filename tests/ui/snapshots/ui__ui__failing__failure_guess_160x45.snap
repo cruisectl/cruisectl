@@ -2,7 +2,7 @@
 source: tests/ui/failing.rs
 expression: ui.text()
 ---
-[My work 6] Board                                                                                                                 DEMO   Sprint 42, 4 days left
+ My work / Nightly e2e  shop/billing-api  main                                                                                ✗ failed   DEMO   5 more need you
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  ✗ Nightly e2e   failed   shop/billing-api   main
 
@@ -44,6 +44,6 @@ expression: ui.text()
 
 
 
- Enter Whole log   / Search   Esc Close
 
-                                                                                                                                                synced just now
+
+ Esc Close   Enter Whole log   / Search   Space Menu   ? Keys                                                                                   synced just now

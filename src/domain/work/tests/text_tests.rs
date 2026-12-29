@@ -19,9 +19,9 @@ fn a_question_about_an_unknown_price_says_so() {
         };
         need.to_string()
     };
-    let text = "Building the story ended early: \"the agent stalled\". Nobody knows what that \
-        cost, and another try can use up all the money that is left. Go on to try again, or drop \
-        the work.";
+    let text = "Building the story ended early: \"the agent stalled\". The agent \
+        doesn't say how many dollars that cost, so no limit in dollars can count it. Go on to \
+        try again, or drop the work.";
     assert_eq!(question(Step::Build, false), text);
     let limited = text.replace("to try again", "when you can use it again");
     assert_eq!(question(Step::Build, true), limited);
@@ -173,11 +173,18 @@ fn questions_about_the_story() -> Vec<(Need, &'static str)> {
             "Nobody could check whether the story is ready: \"the agent kept stalling\". Check again, which costs something, go on without the check, or drop the work.",
         ),
         (
-            Need::StepFailed {
+            Need::ChecksNotSettled {
                 step: Step::Agree,
-                why: "OpenCode: It isn't installed".into(),
+                why: "OpenCode: It isn't installed.".into(),
             },
-            "Judging how the story will be checked failed: \"OpenCode: It isn't installed\". Fix the cause and go on. You can also name another \"reviewer\" for this repo in your settings.",
+            "The second agent couldn't read how the criteria will be checked: \"OpenCode: It isn't installed\". Fix the cause and check again, or go on to decide about the checks yourself. You can also name another \"reviewer\" for this repo in your settings.",
+        ),
+        (
+            Need::ChecksNotSettled {
+                step: Step::Reply,
+                why: "the agent kept stalling".into(),
+            },
+            "The agent that builds couldn't answer what the second one has against its checks: \"the agent kept stalling\". Fix the cause and check again, or go on to decide about them yourself.",
         ),
         (
             Need::ChecksOpen(open_checks(&["Visa works"])),
@@ -255,7 +262,7 @@ fn questions_about_the_pr() -> Vec<(Need, &'static str)> {
         ),
         (
             Need::WaitedTooLong(Why::Jira),
-            "Jira hasn't told the type of the story, for too long now. Check your connection and your login to Jira, then go on.",
+            "The type of the story isn't known, for too long now. Check your connection and your login to Jira or GitHub, then go on.",
         ),
         (
             Need::WaitedTooLong(Why::OwnData),

@@ -3,18 +3,21 @@
 
 use crate::ui::signs;
 use ratatui::Frame;
-use ratatui::layout::Rect;
+use ratatui::layout::{Position, Rect};
 
 use super::rows::{List, groups, label, list_of, lists, section_of, shares_list};
 use super::{Backlog, HAS_NO_BACKLOG, HAS_NO_COLUMN, IS_FINISHED, IS_UNCLEAR, denied_plan};
 use crate::domain::sprint_name::called_in_a_row;
 use crate::domain::{Action, BoardKind, ItemRef, ON_BOARD, Right, Snapshot, StoryKey, is_done};
-use crate::ui::hits::{Hits, Spot, Target};
-use crate::ui::screens::dragging::{Drags, Held, Landing, mark_end};
+use crate::ui::hits::{Hits, Pane, Spot, Target};
+use crate::ui::screens::dragging::{
+    Drags, Drift, Held, Landing, draw_label, edge, mark_end, mark_origin,
+};
 use crate::ui::screens::table;
 use crate::ui::screens::words::denied;
 use crate::ui::screens::{View, Way};
 use crate::ui::text::clean;
+use crate::ui::unsaved::is_unsaved;
 
 const NOWHERE: &str = "Drop it on another story or on the name of a list. Esc cancels.";
 const HAS_NO_NAME: &str = "Jira didn't name this sprint. Move the story in Jira.";
@@ -75,45 +78,99 @@ impl Drags for Backlog {
         }
     }
 
-    fn pull(&self, held: &Held) -> isize {
+    fn pull(&self, held: &Held, _: &Snapshot) -> Option<Drift> {
         let shown = self.shown.borrow();
-        match shown.is_cut {
-            (true, _) if held.at.y <= shown.rows.y => -1,
-            (_, true) if held.at.y + 1 >= shown.rows.bottom() => 1,
-            _ => 0,
-        }
+        let rows = edge(held.at.y, shown.rows, shown.is_cut)?;
+        Some(Drift::Rows(Pane::List, rows))
     }
+}
+
+/// The row of the last story in Jira, from this one on upwards.
+fn last_in_jira(hits: &Hits, rows: Rect, from: u16) -> Option<u16> {
+    let is_in_jira = |y: &u16| {
+        let target = hits.at(Position::new(rows.x, *y)).map(|hit| hit.target);
+        matches!(target, Some(Target::Spot(Spot::Item(ItemRef::Story(key)))) if !is_unsaved(&key))
+    };
+    (rows.y..=from).rev().find(is_in_jira)
 }
 
 impl Backlog {
     /// Call this once everything else is drawn.
-    pub(super) fn mark_target(&self, frame: &mut Frame, view: &View) {
+    pub(super) fn mark_target(&self, frame: &mut Frame, area: Rect, view: &View) {
         let held = self.held.borrow();
         let Some(held) = held.as_ref() else {
             return;
         };
         let landing = self.landing(held, view.hits, view.snapshot);
-        let Some((goes, place)) = landing.mark().zip(self.place_at(held, view.hits)) else {
-            return;
-        };
-        let onto = match place {
-            Place::List(row, _) => return mark_end(frame, row, goes, view.theme),
-            Place::Story(key) => key,
-        };
-        let (sign, style) = match landing {
-            Landing::Sends(Action::Rank { before, .. }, _) if before.as_ref() == Some(&onto) => {
-                ("↑", view.theme.here())
+        self.mark_origins(frame, view, &moved_by(&landing, &held.key));
+        let place = self.place_at(held, view.hits);
+        let taken = landing.mark().zip(place).map(|(goes, place)| match place {
+            Place::List(row, _) => {
+                mark_end(frame, row, goes, view.theme);
+                row.y
             }
-            Landing::Sends(..) => ("↓", view.theme.here()),
-            _ => (signs::FAILED, view.theme.warning()),
+            Place::Story(onto) => self.mark_gap(frame, view, held, &landing, &onto),
+        });
+        draw_label(frame, area, (held, &landing), taken, view.theme);
+    }
+
+    /// The rows of the stories that go away with the drop. The cursor is in the hand of the
+    /// user as long as they hold one.
+    fn mark_origins(&self, frame: &mut Frame, view: &View, keys: &[StoryKey]) {
+        for row in self.shown.borrow().rows.rows() {
+            let target = view.hits.at(Position::new(row.x, row.y));
+            let Some(Target::Spot(Spot::Item(ItemRef::Story(key)))) = target.map(|hit| hit.target)
+            else {
+                continue;
+            };
+            if keys.contains(&key) {
+                mark_origin(frame, row, view.theme);
+            } else if frame.buffer_mut()[(row.x, row.y)].symbol() == signs::CURSOR {
+                frame.buffer_mut()[(row.x, row.y)].set_symbol(" ");
+            }
+        }
+    }
+
+    /// The rows stand close together, so the one above the gap is underlined. Returns the
+    /// marked row.
+    fn mark_gap(
+        &self,
+        frame: &mut Frame,
+        view: &View,
+        held: &Held,
+        landing: &Landing,
+        onto: &StoryKey,
+    ) -> u16 {
+        let rows = self.shown.borrow().rows;
+        let here = view.theme.here();
+        let (y, sign, style) = match landing {
+            Landing::Sends(Action::Rank { before, .. }, _) if before.as_ref() == Some(onto) => {
+                if held.at.y > rows.y {
+                    (held.at.y - 1, "↓", here.underlined())
+                } else {
+                    // What is above it can't be seen.
+                    (held.at.y, "↑", here)
+                }
+            }
+            // Those that Jira doesn't have yet stay behind it.
+            Landing::Sends(..) => match last_in_jira(view.hits, rows, held.at.y) {
+                Some(y) => (y, "↓", here.underlined()),
+                None => (rows.y, "↑", here),
+            },
+            _ => (held.at.y, signs::FAILED, view.theme.warning()),
         };
         let row = Rect {
-            y: held.at.y,
+            y,
             height: 1,
-            ..self.shown.borrow().rows
+            ..rows
         };
         frame.buffer_mut().set_style(row, style);
-        frame.buffer_mut()[(row.x, row.y)].set_symbol(sign);
+        // The name of a list begins at the edge, and it stays whole.
+        let cell = &mut frame.buffer_mut()[(row.x, row.y)];
+        if cell.symbol() == " " || cell.symbol() == signs::CURSOR {
+            cell.set_symbol(sign);
+        }
+        y
     }
 
     fn place_at(&self, held: &Held, hits: &Hits) -> Option<Place> {
@@ -213,6 +270,14 @@ impl Backlog {
         };
         let key = held.clone();
         Landing::Sends(Action::Rank { key, before }, text)
+    }
+}
+
+/// The stories that the drop would move.
+fn moved_by(landing: &Landing, held: &StoryKey) -> Vec<StoryKey> {
+    match landing {
+        Landing::Sends(Action::SetSprint { keys, .. }, _) => keys.clone(),
+        _ => vec![held.clone()],
     }
 }
 

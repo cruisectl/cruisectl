@@ -159,6 +159,16 @@ fn assert_rest_is_kept(work: &Work, place: &str) {
     }
 }
 
+/// Versions before the first trial save no number, which is a true one. But if nobody can read
+/// any of them, there can have been as many trials as may be.
+#[test]
+fn trials_are_used_up_only_if_no_count_can_be_read() {
+    let mut older = saved();
+    assert_eq!(read(&older).counts.trials, 0);
+    fields(&mut older, "").insert("counts".into(), json!("unknown"));
+    assert_eq!(read(&older).counts.trials, TRIALS);
+}
+
 #[test]
 fn counts_that_are_missing_are_used_up() {
     let mut older = saved();

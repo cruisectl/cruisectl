@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::domain::weakened::Text;
+use crate::engine::works::review::{changed_since, not_changed_any_more};
 
 const NEW: &str = "pub fn new() {}\n";
 
@@ -29,6 +30,10 @@ async fn a_reviewer_reads_exactly_the_commit() {
     assert_eq!(read("new.rs").as_deref(), Some(NEW));
     assert_eq!(read("later.rs"), None);
     assert_ne!(copy.folder, site.folder().await);
+    assert!(copy.is_copy);
+    let own = site.folders.agent_place(&place()).await.expect("a place");
+    assert!(!own.is_copy);
+    site.folders.leave_place(&own).await;
 
     // What is written there reaches nobody, and is gone after the step.
     fs::write(copy.folder.join("new.rs"), "changed\n").expect("write");
@@ -129,5 +134,39 @@ async fn only_what_the_work_has_changed_is_reviewed() {
     assert_eq!(
         (&file.was, &file.now),
         (&None, &Some(Text::Whole(NEW.into())))
+    );
+}
+
+/// Git calls a copy a new file, and a renamed one as soon as the other is gone.
+#[tokio::test]
+async fn a_file_that_a_repair_deletes_is_among_the_repairs() {
+    let site = Site::new().await;
+    let text = "fn pay() {}\nfn refund() {}\nfn cancel() {}\n";
+    site.main_moves("old.rs", text);
+    let base = site.make().await;
+    site.write("copy.rs", text).await;
+    let first = site.commit(&base).await;
+    fs::remove_file(site.folder().await.join("old.rs")).expect("remove");
+    let second = site.commit(&first).await;
+    let changes = async |commit: &Sha| {
+        let changed = site.folders.changed(&place(), commit).await;
+        changed.expect("the changes").files
+    };
+    let (before, now) = (changes(&first).await, changes(&second).await);
+    let [renamed] = &now[..] else {
+        panic!("{now:?}");
+    };
+    assert_eq!(renamed.old_path.as_deref(), Some("old.rs"));
+
+    assert_eq!(not_changed_any_more(&before, &now), [""; 0]);
+    let repairs = changed_since(&before, &now, Vec::new());
+
+    let [deleted] = &repairs[..] else {
+        panic!("{repairs:?}");
+    };
+    assert_eq!(deleted.path, "old.rs");
+    assert_eq!(
+        (&deleted.was, &deleted.now),
+        (&Some(Text::Whole(text.into())), &None)
     );
 }

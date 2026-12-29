@@ -20,7 +20,7 @@ use crate::domain::work::Step;
 const PART: &str = "noticed";
 /// For all files of an answer. The answer isn't saved before that, and it is worth more than they
 /// are.
-const LONGEST_LOOK: Duration = Duration::from_secs(10);
+pub(super) const LONGEST_LOOK: Duration = Duration::from_secs(10);
 
 /// The part of an answer about it.
 pub(super) fn task() -> String {
@@ -55,19 +55,25 @@ pub(super) fn without_part(answer: &Value) -> Value {
     rest
 }
 
+/// A list in which a `file` that begins with the folder of the agent is one of the repo.
+pub(super) fn in_repo(folder: &Path, list: &Value) -> Value {
+    let mut list = list.clone();
+    for one in list.as_array_mut().into_iter().flatten() {
+        if let Some(Value::String(file)) = one.get_mut("file") {
+            let in_repo = Path::new(file.trim()).strip_prefix(folder);
+            if let Some(path) = in_repo.ok().and_then(Path::to_str) {
+                *file = path.into();
+            }
+        }
+    }
+    list
+}
+
 impl Words {
     /// See [`Script::noticed`](super::outside::Script::noticed). A path that begins with the
     /// folder of the agent is one of the repo, and no secret stays in what is saved.
     pub(super) fn noticed_in(&self, folder: &Path, answer: &Value) -> Claims {
-        let mut noticed = answer[PART].clone();
-        for one in noticed.as_array_mut().into_iter().flatten() {
-            if let Some(Value::String(file)) = one.get_mut("file") {
-                let in_repo = Path::new(file.trim()).strip_prefix(folder);
-                if let Some(path) = in_repo.ok().and_then(Path::to_str) {
-                    *file = path.into();
-                }
-            }
-        }
+        let noticed = in_repo(folder, &answer[PART]);
         Claims::read(&noticed, |text| self.hidden.redact(text))
     }
 }
@@ -91,7 +97,7 @@ impl Task {
             step: self.record.id,
             at: outside.clock.now(),
         };
-        let files = self.look_up_all(&claims).await;
+        let files = self.look_up_all(claims.paths().into_iter()).await;
         let left_out = claims.left_out;
         let noticed = claims.keep(&from, |path| {
             let file = files.iter().find(|(known, _)| known == path);
@@ -104,10 +110,13 @@ impl Task {
     }
 
     /// Those that it finds in time, and before somebody stops the work.
-    async fn look_up_all(&self, claims: &Claims) -> Vec<(String, InCommit)> {
+    async fn look_up_all<'a>(
+        &self,
+        paths: impl Iterator<Item = &'a str> + Send,
+    ) -> Vec<(String, InCommit)> {
         let mut files = Vec::new();
         let look = async {
-            for path in claims.paths() {
+            for path in paths {
                 files.push((path.to_owned(), self.look_up(path).await));
             }
         };
@@ -125,13 +134,18 @@ impl Task {
             return InCommit::Unknown;
         };
         let folders = &self.hub.outside.folders;
-        match folders.text_at(&self.place(), commit, path).await {
-            Ok(Some(Text::Whole(text))) => InCommit::Yes {
-                lines: Some(text.lines().count()),
-            },
-            Ok(Some(_)) => InCommit::Yes { lines: None },
-            Ok(None) => InCommit::No,
-            Err(_) => InCommit::Unknown,
-        }
+        let text = folders.text_at(&self.place(), commit, path).await;
+        text.map_or(InCommit::Unknown, |text| in_commit(text.as_ref()))
+    }
+}
+
+/// What the text of a file in a commit says about it. `None` if the commit has no such file.
+pub(super) fn in_commit(text: Option<&Text>) -> InCommit {
+    match text {
+        Some(Text::Whole(text)) => InCommit::Yes {
+            lines: Some(text.lines().count()),
+        },
+        Some(_) => InCommit::Yes { lines: None },
+        None => InCommit::No,
     }
 }

@@ -172,6 +172,21 @@
           },
           "ask": 1,
           "request": {
+            "ForGuide": {
+              "repo": "shop/web"
+            }
+          }
+        }
+      },
+      {
+        "NewStory": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "ask": 1,
+          "request": {
             "Kind": {
               "id": "00000000-0000-0000-0000-000000000001",
               "input": {
@@ -966,6 +981,37 @@
           "ask": 1,
           "request": {
             "Ai": {
+              "Slides": {
+                "agreed": {
+                  "program": "opencode",
+                  "provider": "ollama",
+                  "secrets": [
+                    "0a1b"
+                  ],
+                  "services": [
+                    "https://ai.example.com (from baseURL)"
+                  ]
+                },
+                "goal": "Cards for everybody",
+                "id": "00000000-0000-0000-0000-000000000001",
+                "stories": [
+                  "PAY-1"
+                ]
+              }
+            }
+          }
+        }
+      },
+      {
+        "NewStory": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "ask": 1,
+          "request": {
+            "Ai": {
               "PutAway": {
                 "head": "c0ffee",
                 "is_away": true,
@@ -1584,6 +1630,31 @@
       {
         "Look": {
           "ask": 1,
+          "at": {
+            "Numbers": {
+              "period": null,
+              "repo": null
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "ask": 1,
+          "at": {
+            "Numbers": {
+              "period": {
+                "end": "1970-01-01T00:00:09Z",
+                "start": "1970-01-01T00:00:01Z"
+              },
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "ask": 1,
           "at": "PutAside"
         }
       },
@@ -1630,6 +1701,26 @@
             "HalfMerge": {
               "branch": "feat/card",
               "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "ask": 1,
+          "at": {
+            "FolderChanges": {
+              "Work": "00000000-0000-0000-0000-000000000001"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "ask": 1,
+          "at": {
+            "FolderChanges": {
+              "Session": "00000000-0000-0000-0000-000000000002"
             }
           }
         }
@@ -2799,7 +2890,8 @@
                   }
                 ],
                 "minutes": 15,
-                "setup": "npm ci"
+                "setup": "npm ci",
+                "tries_app": true
               },
               "repo": "shop/pay",
               "reviewer": {
@@ -2837,7 +2929,8 @@
               "prepare": {
                 "files": [],
                 "minutes": 0,
-                "setup": null
+                "setup": null,
+                "tries_app": false
               },
               "repo": "shop/pay",
               "reviewer": {
@@ -3261,6 +3354,28 @@
         "Work": {
           "id": 1,
           "request": {
+            "Tell": {
+              "seen": "1970-01-01T00:00:01Z",
+              "what": {
+                "SetCheck": {
+                  "criterion": "158adf5f5a6c1b334cb14183b40badee3d038f69c792948029e370e9631b13b6",
+                  "way": {
+                    "Test": {
+                      "path": "tests/pay.rs",
+                      "shows": "Visa pays"
+                    }
+                  }
+                }
+              },
+              "work": "00000000-0000-0000-0000-000000000001"
+            }
+          }
+        }
+      },
+      {
+        "Work": {
+          "id": 1,
+          "request": {
             "PutAway": {
               "gaps": [
                 "00000000-0000-0000-0000-000000000005"
@@ -3318,8 +3433,20 @@
         "Draft": {
           "ask": 1,
           "request": {
+            "Read": {
+              "branch": "PAY-158-retry",
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Draft": {
+          "ask": 1,
+          "request": {
             "Note": {
               "head": "a1b2c3",
+              "is_lost": false,
               "now": {
                 "body": "Why twice?",
                 "code": "pay();",
@@ -3331,7 +3458,7 @@
                 "side": "Old",
                 "written_at": null
               },
-              "pr": {
+              "of": {
                 "number": 12,
                 "repo": "shop/pay"
               },
@@ -3346,8 +3473,9 @@
           "request": {
             "Note": {
               "head": "a1b2c3",
+              "is_lost": false,
               "now": null,
-              "pr": {
+              "of": {
                 "number": 12,
                 "repo": "shop/pay"
               },
@@ -3553,7 +3681,7 @@
                   }
                 }
               ],
-              "pr": {
+              "of": {
                 "number": 12,
                 "repo": "shop/pay"
               },
@@ -3568,7 +3696,7 @@
           "request": {
             "Forget": {
               "note": "00000000-0000-0000-0000-000000000000",
-              "pr": {
+              "of": {
                 "number": 12,
                 "repo": "shop/pay"
               }
@@ -4008,7 +4136,8 @@
                   }
                 ],
                 "minutes": 15,
-                "setup": "npm ci"
+                "setup": "npm ci",
+                "tries_app": true
               },
               "repo": "shop/pay",
               "setup": "Never",
@@ -4085,6 +4214,49 @@
           },
           "ask": 1,
           "request": {
+            "LookAtPush": "00000000-0000-0000-0000-000000000000"
+          },
+          "size": {
+            "columns": 80,
+            "rows": 24
+          }
+        }
+      },
+      {
+        "Agent": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "ask": 1,
+          "request": {
+            "Push": {
+              "commit": "a1b2c3",
+              "is_again": true,
+              "reason": "The test was wrong.",
+              "session": "00000000-0000-0000-0000-000000000000",
+              "weakened": [
+                "w1",
+                "w2"
+              ]
+            }
+          },
+          "size": {
+            "columns": 80,
+            "rows": 24
+          }
+        }
+      },
+      {
+        "Agent": {
+          "account": {
+            "board": 7,
+            "email": "alex@example.com",
+            "site": "example.atlassian.net"
+          },
+          "ask": 1,
+          "request": {
             "Allow": {
               "agent": "opencode",
               "model": "ollama/qwen3:8b",
@@ -4092,6 +4264,9 @@
                 "agents": [
                   {
                     "id": "opencode",
+                    "leaves_none": [
+                      "PAY"
+                    ],
                     "loses": [
                       {
                         "program": "Claude Code",
@@ -4102,6 +4277,9 @@
                     ],
                     "model": "ollama/qwen3:8b",
                     "name": "OpenCode",
+                    "takes_out": [
+                      "OPS"
+                    ],
                     "why_not": "It isn't installed."
                   }
                 ],
@@ -8047,6 +8225,137 @@
               "repo": "shop/pay"
             },
             "verdict": "RequestChanges"
+          },
+          {
+            "at": "1970-01-01T00:00:06Z",
+            "body": "",
+            "head": "a1b2c3",
+            "lines": [
+              {
+                "body": "Why twice?",
+                "code": "pay();",
+                "from": null,
+                "id": "00000000-0000-0000-0000-000000000001",
+                "line": 3,
+                "near": null,
+                "path": "src/card.rs",
+                "side": "Old",
+                "written_at": null
+              },
+              {
+                "body": "Why twice?",
+                "code": "pay();",
+                "from": 1,
+                "id": "00000000-0000-0000-0000-000000000002",
+                "line": 3,
+                "near": {
+                  "after": null,
+                  "before": "if open {",
+                  "is_alone": true
+                },
+                "path": "src/card.rs",
+                "side": "New",
+                "written_at": 2
+              }
+            ],
+            "lost": [
+              {
+                "body": "Why twice?",
+                "code": "pay();",
+                "from": null,
+                "id": "00000000-0000-0000-0000-000000000001",
+                "line": 3,
+                "near": null,
+                "path": "src/card.rs",
+                "side": "New",
+                "written_at": null
+              }
+            ],
+            "pr": {
+              "branch": "PAY-158-retry",
+              "repo": "shop/pay"
+            },
+            "verdict": null
+          },
+          {
+            "at": "1970-01-01T00:00:06Z",
+            "body": "",
+            "folder": {
+              "branch": "PAY-158-retry",
+              "repo": "shop/pay"
+            },
+            "head": "a1b2c3",
+            "lines": [
+              {
+                "body": "Why twice?",
+                "code": "pay();",
+                "from": null,
+                "id": "00000000-0000-0000-0000-000000000001",
+                "line": 3,
+                "near": null,
+                "path": "src/card.rs",
+                "side": "Old",
+                "written_at": null
+              },
+              {
+                "body": "Why twice?",
+                "code": "pay();",
+                "from": 1,
+                "id": "00000000-0000-0000-0000-000000000002",
+                "line": 3,
+                "near": {
+                  "after": null,
+                  "before": "if open {",
+                  "is_alone": true
+                },
+                "path": "src/card.rs",
+                "side": "New",
+                "written_at": 2
+              }
+            ],
+            "lost": [
+              {
+                "body": "Why twice?",
+                "code": "pay();",
+                "from": null,
+                "id": "00000000-0000-0000-0000-000000000001",
+                "line": 3,
+                "near": null,
+                "path": "src/card.rs",
+                "side": "New",
+                "written_at": null
+              }
+            ],
+            "pr": {
+              "number": 12,
+              "repo": "shop/pay"
+            },
+            "verdict": null
+          },
+          {
+            "at": "1970-01-01T00:00:06Z",
+            "body": "",
+            "head": "a1b2c3",
+            "lines": [
+              {
+                "body": "Why twice?",
+                "code": "pay();",
+                "file": "9f86d081884c7d659f86d081884c7d659f86d081884c7d659f86d081884c7d65",
+                "from": null,
+                "id": "00000000-0000-0000-0000-000000000001",
+                "line": 3,
+                "near": null,
+                "path": "src/card.rs",
+                "side": "Old",
+                "written_at": null
+              }
+            ],
+            "lost": [],
+            "pr": {
+              "branch": "PAY-160-limit",
+              "repo": "shop/pay"
+            },
+            "verdict": null
           }
         ],
         "revision": 3,
@@ -9307,6 +9616,8 @@
               ]
             },
             "me": "a1",
+            "part": null,
+            "parts": [],
             "phase": {
               "Doing": "Fix"
             },
@@ -9323,6 +9634,7 @@
                 "act": {
                   "Does": "Read"
                 },
+                "cached": 1000,
                 "micro_dollars": 25000,
                 "tokens": 1200,
                 "turns": 3
@@ -9334,6 +9646,7 @@
             },
             "since": "1970-01-01T00:00:01Z",
             "spent": {
+              "cached": 2,
               "is_price_complete": false,
               "micro_dollars": 4,
               "seconds": 9,
@@ -9353,6 +9666,7 @@
               "until": "1970-01-01T00:00:09Z",
               "why": "UsageLimit"
             },
+            "was_stopped": true,
             "wrong_words": [
               {
                 "Finding": "f1"
@@ -9378,6 +9692,33 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [
+              {
+                "number": 1,
+                "state": "Merged",
+                "work": "00000000-0000-0000-0000-000000000001"
+              },
+              {
+                "number": 2,
+                "state": "Kept",
+                "work": "00000000-0000-0000-0000-000000000002"
+              },
+              {
+                "number": 3,
+                "state": "Dropped",
+                "work": "00000000-0000-0000-0000-000000000003"
+              },
+              {
+                "number": 4,
+                "state": "Gone",
+                "work": "00000000-0000-0000-0000-000000000004"
+              },
+              {
+                "number": 5,
+                "state": "Open"
+              }
+            ],
             "phase": "Queued",
             "place": null,
             "pr": null,
@@ -9397,6 +9738,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -9418,6 +9760,12 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": {
+              "number": 1,
+              "of": 4,
+              "split": "00000000-0000-0000-0000-000000000002"
+            },
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -9437,6 +9785,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -9458,6 +9807,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Clean",
             "place": null,
             "pr": null,
@@ -9477,6 +9828,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -9496,6 +9848,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "WithTeam",
             "place": null,
             "pr": null,
@@ -9515,6 +9869,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -9529,6 +9884,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Merged",
             "place": null,
             "pr": null,
@@ -9548,6 +9905,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -9569,6 +9927,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Dropped",
             "place": null,
             "pr": null,
@@ -9588,6 +9948,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -9609,6 +9970,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -9628,6 +9991,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -9649,6 +10013,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -9668,6 +10034,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -9687,6 +10054,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -9706,6 +10075,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -9724,6 +10094,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -9743,6 +10115,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -9771,6 +10144,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -9790,6 +10165,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -9815,6 +10191,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -9834,6 +10212,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -9863,6 +10242,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -9882,6 +10263,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -9908,6 +10290,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -9927,6 +10311,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -9943,6 +10328,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -9962,6 +10349,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -9987,6 +10375,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -10006,6 +10396,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -10031,6 +10422,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -10050,6 +10443,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -10075,6 +10469,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -10094,6 +10490,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -10115,6 +10512,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -10134,6 +10533,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -10150,6 +10550,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -10169,6 +10571,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -10194,6 +10597,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -10213,6 +10618,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -10272,6 +10678,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -10291,6 +10699,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -10353,6 +10762,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -10372,6 +10783,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -10397,6 +10809,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -10416,6 +10830,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -10432,6 +10847,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -10451,6 +10868,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -10474,6 +10892,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -10493,6 +10913,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -10552,6 +10973,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -10571,6 +10994,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -10679,6 +11103,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -10698,6 +11124,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -10719,6 +11146,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -10738,6 +11167,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -10759,6 +11189,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -10778,6 +11210,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -10801,6 +11234,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -10820,6 +11255,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -10845,6 +11281,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -10864,6 +11302,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -10893,6 +11332,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -10912,6 +11353,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -10969,6 +11411,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -10988,6 +11432,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -11006,6 +11451,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -11025,6 +11472,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -11052,6 +11500,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -11071,6 +11521,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -11096,6 +11547,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -11115,6 +11568,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -11147,6 +11601,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -11166,6 +11622,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -11189,6 +11646,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -11208,6 +11667,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -11226,6 +11686,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -11245,6 +11707,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -11278,6 +11741,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -11297,6 +11762,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -11320,6 +11786,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -11339,6 +11807,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -11370,6 +11839,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -11389,6 +11860,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -11423,6 +11895,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -11442,6 +11916,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -11510,6 +11985,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -11529,6 +12006,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -11554,6 +12032,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -11573,6 +12053,7 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           },
           {
@@ -11598,6 +12079,8 @@
             "last_run": null,
             "left": null,
             "me": null,
+            "part": null,
+            "parts": [],
             "phase": "Checking",
             "place": null,
             "pr": null,
@@ -11617,6 +12100,366 @@
             "story": "PAY-1",
             "trouble": null,
             "wait": null,
+            "was_stopped": false,
+            "wrong_words": []
+          },
+          {
+            "account": null,
+            "agent": null,
+            "branch": "feat/pay-1",
+            "conflict": [],
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": {
+                "Off": "No reviews are left."
+              }
+            },
+            "has_begun": true,
+            "hold": {
+              "Needs": {
+                "ChecksNotSettled": {
+                  "step": "Agree",
+                  "why": "it isn't installed"
+                }
+              }
+            },
+            "id": "00000000-0000-0000-0000-000000000031",
+            "last_run": null,
+            "left": null,
+            "me": null,
+            "part": null,
+            "parts": [],
+            "phase": "Checking",
+            "place": null,
+            "pr": null,
+            "puts_back": false,
+            "repo": "shop/pay",
+            "round": 2,
+            "running": null,
+            "since": "1970-01-01T00:00:01Z",
+            "spent": {
+              "is_price_complete": true,
+              "micro_dollars": null,
+              "seconds": 0,
+              "tokens": null,
+              "turns": null
+            },
+            "step": null,
+            "story": "PAY-1",
+            "trouble": null,
+            "wait": null,
+            "was_stopped": false,
+            "wrong_words": []
+          },
+          {
+            "account": null,
+            "agent": null,
+            "branch": "feat/pay-1",
+            "conflict": [],
+            "copilot": {
+              "can_ask": true,
+              "can_skip": false,
+              "is_question": false,
+              "part": "OffByUser"
+            },
+            "has_begun": true,
+            "hold": {
+              "Needs": "TrialsUsed"
+            },
+            "id": "00000000-0000-0000-0000-000000000032",
+            "last_run": null,
+            "left": null,
+            "me": null,
+            "part": null,
+            "parts": [],
+            "phase": "Checking",
+            "place": null,
+            "pr": null,
+            "puts_back": false,
+            "repo": "shop/pay",
+            "round": 2,
+            "running": null,
+            "since": "1970-01-01T00:00:01Z",
+            "spent": {
+              "is_price_complete": true,
+              "micro_dollars": null,
+              "seconds": 0,
+              "tokens": null,
+              "turns": null
+            },
+            "step": null,
+            "story": "PAY-1",
+            "trouble": null,
+            "wait": null,
+            "was_stopped": false,
+            "wrong_words": []
+          },
+          {
+            "account": null,
+            "agent": null,
+            "branch": "feat/pay-1",
+            "conflict": [],
+            "copilot": null,
+            "has_begun": true,
+            "hold": {
+              "Needs": {
+                "PartDropped": {
+                  "number": 1,
+                  "of": 3
+                }
+              }
+            },
+            "id": "00000000-0000-0000-0000-000000000033",
+            "last_run": null,
+            "left": null,
+            "me": null,
+            "part": null,
+            "parts": [],
+            "phase": "Checking",
+            "place": null,
+            "pr": null,
+            "puts_back": false,
+            "repo": "shop/pay",
+            "round": 2,
+            "running": null,
+            "since": "1970-01-01T00:00:01Z",
+            "spent": {
+              "is_price_complete": true,
+              "micro_dollars": null,
+              "seconds": 0,
+              "tokens": null,
+              "turns": null
+            },
+            "step": null,
+            "story": "PAY-1",
+            "trouble": null,
+            "wait": null,
+            "was_stopped": false,
+            "wrong_words": []
+          },
+          {
+            "account": null,
+            "agent": null,
+            "branch": "feat/pay-1",
+            "conflict": [],
+            "copilot": {
+              "can_ask": false,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "AsksAgain": "It is busy."
+              }
+            },
+            "has_begun": true,
+            "hold": {
+              "Needs": {
+                "PartGone": {
+                  "number": 1,
+                  "of": 3
+                }
+              }
+            },
+            "id": "00000000-0000-0000-0000-000000000034",
+            "last_run": null,
+            "left": null,
+            "me": null,
+            "part": null,
+            "parts": [],
+            "phase": "Checking",
+            "place": null,
+            "pr": null,
+            "puts_back": false,
+            "repo": "shop/pay",
+            "round": 2,
+            "running": null,
+            "since": "1970-01-01T00:00:01Z",
+            "spent": {
+              "is_price_complete": true,
+              "micro_dollars": null,
+              "seconds": 0,
+              "tokens": null,
+              "turns": null
+            },
+            "step": null,
+            "story": "PAY-1",
+            "trouble": null,
+            "wait": null,
+            "was_stopped": false,
+            "wrong_words": []
+          },
+          {
+            "account": null,
+            "agent": null,
+            "branch": "feat/pay-1",
+            "conflict": [],
+            "copilot": {
+              "can_ask": true,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "LeftOut": "It never came."
+              }
+            },
+            "has_begun": true,
+            "hold": {
+              "Needs": {
+                "WaitedTooLong": {
+                  "Part": {
+                    "number": 1,
+                    "of": 3
+                  }
+                }
+              }
+            },
+            "id": "00000000-0000-0000-0000-000000000035",
+            "last_run": null,
+            "left": null,
+            "me": null,
+            "part": null,
+            "parts": [],
+            "phase": "Checking",
+            "place": null,
+            "pr": null,
+            "puts_back": false,
+            "repo": "shop/pay",
+            "round": 2,
+            "running": null,
+            "since": "1970-01-01T00:00:01Z",
+            "spent": {
+              "is_price_complete": true,
+              "micro_dollars": null,
+              "seconds": 0,
+              "tokens": null,
+              "turns": null
+            },
+            "step": null,
+            "story": "PAY-1",
+            "trouble": null,
+            "wait": null,
+            "was_stopped": false,
+            "wrong_words": []
+          },
+          {
+            "account": null,
+            "agent": null,
+            "branch": "feat/pay-1",
+            "conflict": [],
+            "copilot": {
+              "can_ask": false,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "AsksAgain": "It is busy."
+              }
+            },
+            "has_begun": true,
+            "hold": null,
+            "id": "00000000-0000-0000-0000-000000000064",
+            "last_run": {
+              "about_login": "Log in again",
+              "blocked": [
+                "example.com was not allowed"
+              ],
+              "is_memory_open": true,
+              "left_out": [
+                "HTTPS_PROXY"
+              ],
+              "out_of_memory": {
+                "Own": {
+                  "can_grow": true,
+                  "most_mb": 16000
+                }
+              },
+              "refused": [
+                "git push"
+              ],
+              "step": "00000000-0000-0000-0000-000000000014",
+              "words": "I built the form."
+            },
+            "left": null,
+            "me": null,
+            "part": null,
+            "parts": [],
+            "phase": "Queued",
+            "place": null,
+            "pr": null,
+            "puts_back": false,
+            "repo": "shop/pay",
+            "round": 2,
+            "running": null,
+            "since": "1970-01-01T00:00:01Z",
+            "spent": {
+              "is_price_complete": true,
+              "micro_dollars": null,
+              "seconds": 0,
+              "tokens": null,
+              "turns": null
+            },
+            "step": null,
+            "story": "PAY-1",
+            "trouble": null,
+            "wait": null,
+            "was_stopped": false,
+            "wrong_words": []
+          },
+          {
+            "account": null,
+            "agent": null,
+            "branch": "feat/pay-1",
+            "conflict": [],
+            "copilot": {
+              "can_ask": false,
+              "can_skip": true,
+              "is_question": false,
+              "part": {
+                "AsksAgain": "It is busy."
+              }
+            },
+            "has_begun": true,
+            "hold": null,
+            "id": "00000000-0000-0000-0000-000000000065",
+            "last_run": {
+              "about_login": "Log in again",
+              "blocked": [
+                "example.com was not allowed"
+              ],
+              "is_memory_open": true,
+              "left_out": [
+                "HTTPS_PROXY"
+              ],
+              "out_of_memory": "Shared",
+              "refused": [
+                "git push"
+              ],
+              "step": "00000000-0000-0000-0000-000000000014",
+              "words": "I built the form."
+            },
+            "left": null,
+            "me": null,
+            "part": null,
+            "parts": [],
+            "phase": "Queued",
+            "place": null,
+            "pr": null,
+            "puts_back": false,
+            "repo": "shop/pay",
+            "round": 2,
+            "running": null,
+            "since": "1970-01-01T00:00:01Z",
+            "spent": {
+              "is_price_complete": true,
+              "micro_dollars": null,
+              "seconds": 0,
+              "tokens": null,
+              "turns": null
+            },
+            "step": null,
+            "story": "PAY-1",
+            "trouble": null,
+            "wait": null,
+            "was_stopped": false,
             "wrong_words": []
           }
         ]
@@ -11666,6 +12509,7 @@
               "act": {
                 "Does": "Read"
               },
+              "cached": 1000,
               "micro_dollars": 25000,
               "tokens": 1200,
               "turns": 3
@@ -11683,6 +12527,7 @@
               "act": {
                 "Did": "Read"
               },
+              "cached": 1000,
               "micro_dollars": 25000,
               "tokens": 1200,
               "turns": 3
@@ -11700,6 +12545,7 @@
               "act": {
                 "Does": "Search"
               },
+              "cached": 1000,
               "micro_dollars": 25000,
               "tokens": 1200,
               "turns": 3
@@ -11717,6 +12563,7 @@
               "act": {
                 "Did": "Search"
               },
+              "cached": 1000,
               "micro_dollars": 25000,
               "tokens": 1200,
               "turns": 3
@@ -11734,6 +12581,7 @@
               "act": {
                 "Does": "Change"
               },
+              "cached": 1000,
               "micro_dollars": 25000,
               "tokens": 1200,
               "turns": 3
@@ -11751,6 +12599,7 @@
               "act": {
                 "Did": "Change"
               },
+              "cached": 1000,
               "micro_dollars": 25000,
               "tokens": 1200,
               "turns": 3
@@ -11768,6 +12617,7 @@
               "act": {
                 "Does": "Run"
               },
+              "cached": 1000,
               "micro_dollars": 25000,
               "tokens": 1200,
               "turns": 3
@@ -11785,6 +12635,7 @@
               "act": {
                 "Did": "Run"
               },
+              "cached": 1000,
               "micro_dollars": 25000,
               "tokens": 1200,
               "turns": 3
@@ -11802,6 +12653,7 @@
               "act": {
                 "Does": "Other"
               },
+              "cached": 1000,
               "micro_dollars": 25000,
               "tokens": 1200,
               "turns": 3
@@ -11819,6 +12671,7 @@
               "act": {
                 "Did": "Other"
               },
+              "cached": 1000,
               "micro_dollars": 25000,
               "tokens": 1200,
               "turns": 3
@@ -11834,6 +12687,7 @@
           {
             "agent": {
               "act": "Thinks",
+              "cached": 1000,
               "micro_dollars": 25000,
               "tokens": 1200,
               "turns": 3
@@ -11849,6 +12703,7 @@
           {
             "agent": {
               "act": "ThinksOrDoes",
+              "cached": 1000,
               "micro_dollars": 25000,
               "tokens": 1200,
               "turns": 3
@@ -11864,6 +12719,7 @@
           {
             "agent": {
               "act": "Waits",
+              "cached": 1000,
               "micro_dollars": 25000,
               "tokens": 1200,
               "turns": 3
@@ -12357,6 +13213,7 @@
                   "size": 2048
                 }
               ],
+              "author": null,
               "closed": {
                 "comments": "Customers would see it.",
                 "time": "Off."
@@ -12543,6 +13400,238 @@
             "Err": {
               "is_final": false,
               "why": "You're offline."
+            }
+          },
+          "ask": 1,
+          "key": "PAY-1"
+        }
+      },
+      {
+        "Details": {
+          "answer": {
+            "Ok": {
+              "attachments": [],
+              "author": {
+                "changed_by": [
+                  {
+                    "id": "a1",
+                    "name": "Alex"
+                  }
+                ],
+                "person": {
+                  "id": "a1",
+                  "name": "Alex"
+                },
+                "standing": "You"
+              },
+              "closed": {
+                "comments": null,
+                "time": null
+              },
+              "comment_total": 0,
+              "comments": [],
+              "comments_problem": null,
+              "criteria": [],
+              "description": [],
+              "key": "shop/pay#12",
+              "links": [],
+              "older_comments": 0,
+              "subtasks": [],
+              "title": "Pay by card",
+              "updated": "1970-01-01T00:00:08Z",
+              "url": "https://github.com/shop/pay/issues/12"
+            }
+          },
+          "ask": 1,
+          "key": "PAY-1"
+        }
+      },
+      {
+        "Details": {
+          "answer": {
+            "Ok": {
+              "attachments": [],
+              "author": {
+                "changed_by": [
+                  {
+                    "id": "a1",
+                    "name": "Alex"
+                  }
+                ],
+                "person": {
+                  "id": "a1",
+                  "name": "Alex"
+                },
+                "standing": "OfRepo"
+              },
+              "closed": {
+                "comments": null,
+                "time": null
+              },
+              "comment_total": 0,
+              "comments": [],
+              "comments_problem": null,
+              "criteria": [],
+              "description": [],
+              "key": "shop/pay#12",
+              "links": [],
+              "older_comments": 0,
+              "subtasks": [],
+              "title": "Pay by card",
+              "updated": "1970-01-01T00:00:08Z",
+              "url": "https://github.com/shop/pay/issues/12"
+            }
+          },
+          "ask": 1,
+          "key": "PAY-1"
+        }
+      },
+      {
+        "Details": {
+          "answer": {
+            "Ok": {
+              "attachments": [],
+              "author": {
+                "changed_by": [
+                  {
+                    "id": "a1",
+                    "name": "Alex"
+                  }
+                ],
+                "person": {
+                  "id": "a1",
+                  "name": "Alex"
+                },
+                "standing": "Outside"
+              },
+              "closed": {
+                "comments": null,
+                "time": null
+              },
+              "comment_total": 0,
+              "comments": [],
+              "comments_problem": null,
+              "criteria": [],
+              "description": [],
+              "key": "shop/pay#12",
+              "links": [],
+              "older_comments": 0,
+              "subtasks": [],
+              "title": "Pay by card",
+              "updated": "1970-01-01T00:00:08Z",
+              "url": "https://github.com/shop/pay/issues/12"
+            }
+          },
+          "ask": 1,
+          "key": "PAY-1"
+        }
+      },
+      {
+        "Details": {
+          "answer": {
+            "Ok": {
+              "attachments": [],
+              "author": {
+                "changed_by": [
+                  {
+                    "id": "a1",
+                    "name": "Alex"
+                  }
+                ],
+                "person": {
+                  "id": "a1",
+                  "name": "Alex"
+                },
+                "standing": "App"
+              },
+              "closed": {
+                "comments": null,
+                "time": null
+              },
+              "comment_total": 0,
+              "comments": [],
+              "comments_problem": null,
+              "criteria": [],
+              "description": [],
+              "key": "shop/pay#12",
+              "links": [],
+              "older_comments": 0,
+              "subtasks": [],
+              "title": "Pay by card",
+              "updated": "1970-01-01T00:00:08Z",
+              "url": "https://github.com/shop/pay/issues/12"
+            }
+          },
+          "ask": 1,
+          "key": "PAY-1"
+        }
+      },
+      {
+        "Details": {
+          "answer": {
+            "Ok": {
+              "attachments": [],
+              "author": {
+                "changed_by": [
+                  {
+                    "id": "a1",
+                    "name": "Alex"
+                  }
+                ],
+                "person": null,
+                "standing": "Gone"
+              },
+              "closed": {
+                "comments": null,
+                "time": null
+              },
+              "comment_total": 0,
+              "comments": [],
+              "comments_problem": null,
+              "criteria": [],
+              "description": [],
+              "key": "shop/pay#12",
+              "links": [],
+              "older_comments": 0,
+              "subtasks": [],
+              "title": "Pay by card",
+              "updated": "1970-01-01T00:00:08Z",
+              "url": "https://github.com/shop/pay/issues/12"
+            }
+          },
+          "ask": 1,
+          "key": "PAY-1"
+        }
+      },
+      {
+        "Details": {
+          "answer": {
+            "Ok": {
+              "attachments": [],
+              "author": {
+                "changed_by": null,
+                "person": {
+                  "id": "a1",
+                  "name": "Alex"
+                },
+                "standing": "Unclear"
+              },
+              "closed": {
+                "comments": null,
+                "time": null
+              },
+              "comment_total": 0,
+              "comments": [],
+              "comments_problem": null,
+              "criteria": [],
+              "description": [],
+              "key": "shop/pay#12",
+              "links": [],
+              "older_comments": 0,
+              "subtasks": [],
+              "title": "Pay by card",
+              "updated": "1970-01-01T00:00:08Z",
+              "url": "https://github.com/shop/pay/issues/12"
             }
           },
           "ask": 1,
@@ -14141,12 +15230,167 @@
                   "is_old": true,
                   "text": "1. Add a form"
                 },
+                "review": {
+                  "by": "codex",
+                  "commit": "a1b2c3",
+                  "description": "unsure",
+                  "findings": [
+                    {
+                      "criterion": "Yen are fine",
+                      "finding": {
+                        "about": "not_done",
+                        "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
+                        "decision": "Wants",
+                        "id": "f1",
+                        "more": "Yen are in the story",
+                        "place": {
+                          "found": "NoFile",
+                          "line": 12,
+                          "path": "src/pay.rs"
+                        },
+                        "seen": "a1b2c3",
+                        "state": "Open",
+                        "weight": "low",
+                        "words": "It forgets yen"
+                      }
+                    },
+                    {
+                      "criterion": "Yen are fine",
+                      "finding": {
+                        "about": "not_described",
+                        "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
+                        "decision": {
+                          "Rejects": "Nobody pays in yen"
+                        },
+                        "id": "f2",
+                        "more": "Yen are in the story",
+                        "place": {
+                          "found": "NoLine",
+                          "line": 12,
+                          "path": "src/pay.rs"
+                        },
+                        "seen": "a1b2c3",
+                        "state": {
+                          "Fixed": "a1b2c3"
+                        },
+                        "weight": "high",
+                        "words": "It forgets yen"
+                      }
+                    },
+                    {
+                      "criterion": "Yen are fine",
+                      "finding": {
+                        "about": "not_needed",
+                        "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
+                        "decision": null,
+                        "id": "f3",
+                        "more": "Yen are in the story",
+                        "place": {
+                          "found": "Unread",
+                          "line": 12,
+                          "path": "src/pay.rs"
+                        },
+                        "seen": "a1b2c3",
+                        "state": {
+                          "Rejected": {
+                            "reason": "Nobody pays in yen",
+                            "reply": "NotYet"
+                          }
+                        },
+                        "weight": "low",
+                        "words": "It forgets yen"
+                      }
+                    },
+                    {
+                      "criterion": "Yen are fine",
+                      "finding": {
+                        "about": "code",
+                        "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
+                        "decision": "Wants",
+                        "id": "f4",
+                        "more": "Yen are in the story",
+                        "place": {
+                          "found": "Yes",
+                          "line": 12,
+                          "path": "src/pay.rs"
+                        },
+                        "seen": "a1b2c3",
+                        "state": {
+                          "Rejected": {
+                            "reason": "Nobody pays in yen",
+                            "reply": "No"
+                          }
+                        },
+                        "weight": "high",
+                        "words": "It forgets yen"
+                      }
+                    },
+                    {
+                      "criterion": "Yen are fine",
+                      "finding": {
+                        "about": "not_done",
+                        "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
+                        "decision": {
+                          "Rejects": "Nobody pays in yen"
+                        },
+                        "id": "f5",
+                        "more": "Yen are in the story",
+                        "place": {
+                          "found": "NoFile",
+                          "line": 12,
+                          "path": "src/pay.rs"
+                        },
+                        "seen": "a1b2c3",
+                        "state": {
+                          "Rejected": {
+                            "reason": "Nobody pays in yen",
+                            "reply": "Agrees"
+                          }
+                        },
+                        "weight": "low",
+                        "words": "It forgets yen"
+                      }
+                    },
+                    {
+                      "criterion": "Yen are fine",
+                      "finding": {
+                        "about": "not_described",
+                        "criterion": "ad0c1dc1d02fed566c6bf51422175c420f2e533305edb7d45bc67c1098315b74",
+                        "decision": null,
+                        "id": "f6",
+                        "more": "Yen are in the story",
+                        "place": {
+                          "found": "NoLine",
+                          "line": 12,
+                          "path": "src/pay.rs"
+                        },
+                        "seen": "a1b2c3",
+                        "state": {
+                          "Gone": {
+                            "fixed": "a1b2c3"
+                          }
+                        },
+                        "weight": "high",
+                        "words": "It forgets yen"
+                      }
+                    }
+                  ],
+                  "has_lost_parts": true,
+                  "is_old": true,
+                  "left_out": {
+                    "checked": 3,
+                    "high": 1,
+                    "low": 2,
+                    "needless": 1
+                  }
+                },
                 "setup": {
                   "at": "1970-01-01T00:00:02Z",
                   "blocked": [
                     "example.com"
                   ],
                   "command": "just test",
+                  "failed_at": 0,
                   "how": "Passed",
                   "is_memory_open": true,
                   "is_setup": true,
@@ -14173,6 +15417,7 @@
                       "at": "1970-01-01T00:00:02Z",
                       "how": "Done",
                       "spent": {
+                        "cached": 2,
                         "is_price_complete": false,
                         "micro_dollars": 4,
                         "seconds": 9,
@@ -14192,6 +15437,7 @@
                         "Found": "the tests failed"
                       },
                       "spent": {
+                        "cached": 2,
                         "is_price_complete": false,
                         "micro_dollars": 4,
                         "seconds": 9,
@@ -14211,6 +15457,7 @@
                         "Failed": "The disk is full"
                       },
                       "spent": {
+                        "cached": 2,
                         "is_price_complete": false,
                         "micro_dollars": 4,
                         "seconds": 9,
@@ -14228,6 +15475,7 @@
                       "at": "1970-01-01T00:00:02Z",
                       "how": "Unknown",
                       "spent": {
+                        "cached": 2,
                         "is_price_complete": false,
                         "micro_dollars": 4,
                         "seconds": 9,
@@ -14247,6 +15495,7 @@
                     "example.com"
                   ],
                   "command": "just test",
+                  "failed_at": 0,
                   "how": {
                     "Code": 1
                   },
@@ -14283,6 +15532,7 @@
                 "is_folder_unread": false,
                 "notes": [],
                 "plan": null,
+                "review": null,
                 "setup": null,
                 "steps": [],
                 "story_changed": null,
@@ -14292,6 +15542,7 @@
                     "example.com"
                   ],
                   "command": "just test",
+                  "failed_at": 0,
                   "how": "NotRun",
                   "is_memory_open": true,
                   "is_setup": true,
@@ -14324,6 +15575,7 @@
                 "is_folder_unread": false,
                 "notes": [],
                 "plan": null,
+                "review": null,
                 "setup": null,
                 "steps": [],
                 "story_changed": null,
@@ -14333,6 +15585,7 @@
                     "example.com"
                   ],
                   "command": "just test",
+                  "failed_at": 0,
                   "how": "Passed",
                   "is_memory_open": true,
                   "is_setup": true,
@@ -14365,6 +15618,7 @@
                 "is_folder_unread": false,
                 "notes": [],
                 "plan": null,
+                "review": null,
                 "setup": null,
                 "steps": [],
                 "story_changed": null,
@@ -14374,6 +15628,7 @@
                     "example.com"
                   ],
                   "command": "just test",
+                  "failed_at": 0,
                   "how": "Signal",
                   "is_memory_open": true,
                   "is_setup": true,
@@ -14406,6 +15661,7 @@
                 "is_folder_unread": false,
                 "notes": [],
                 "plan": null,
+                "review": null,
                 "setup": null,
                 "steps": [],
                 "story_changed": null,
@@ -14415,6 +15671,7 @@
                     "example.com"
                   ],
                   "command": "just test",
+                  "failed_at": 0,
                   "how": "TimeUp",
                   "is_memory_open": true,
                   "is_setup": true,
@@ -14447,6 +15704,102 @@
                 "is_folder_unread": false,
                 "notes": [],
                 "plan": null,
+                "review": null,
+                "setup": null,
+                "steps": [],
+                "story_changed": null,
+                "tests": {
+                  "at": "1970-01-01T00:00:02Z",
+                  "blocked": [
+                    "example.com"
+                  ],
+                  "command": "just test",
+                  "failed_at": 0,
+                  "how": {
+                    "OutOfMemory": {
+                      "Own": {
+                        "can_grow": true,
+                        "most_mb": 16000
+                      }
+                    }
+                  },
+                  "is_memory_open": true,
+                  "is_setup": true,
+                  "output": "1 failed"
+                },
+                "title": null,
+                "to_settle": null,
+                "unread": [],
+                "words": null
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "Work": {
+                "earlier": 0,
+                "earlier_notes": 0,
+                "folder": null,
+                "is_folder_unread": false,
+                "notes": [],
+                "plan": null,
+                "review": null,
+                "setup": null,
+                "steps": [],
+                "story_changed": null,
+                "tests": {
+                  "at": "1970-01-01T00:00:02Z",
+                  "blocked": [
+                    "example.com"
+                  ],
+                  "command": "just test",
+                  "failed_at": 0,
+                  "how": {
+                    "OutOfMemory": "Shared"
+                  },
+                  "is_memory_open": true,
+                  "is_setup": true,
+                  "output": "1 failed"
+                },
+                "title": null,
+                "to_settle": null,
+                "unread": [],
+                "words": null
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "Work": {
+                "earlier": 0,
+                "earlier_notes": 0,
+                "folder": null,
+                "is_folder_unread": false,
+                "notes": [],
+                "plan": null,
+                "review": null,
                 "setup": null,
                 "steps": [],
                 "story_changed": null,
@@ -14599,6 +15952,7 @@
                 "is_folder_unread": false,
                 "notes": [],
                 "plan": null,
+                "review": null,
                 "setup": null,
                 "steps": [],
                 "story_changed": null,
@@ -14933,6 +16287,7 @@
                 "is_folder_unread": false,
                 "notes": [],
                 "plan": null,
+                "review": null,
                 "setup": null,
                 "steps": [],
                 "story_changed": null,
@@ -15267,6 +16622,7 @@
                 "is_folder_unread": false,
                 "notes": [],
                 "plan": null,
+                "review": null,
                 "setup": null,
                 "steps": [],
                 "story_changed": null,
@@ -15601,6 +16957,7 @@
                 "is_folder_unread": false,
                 "notes": [],
                 "plan": null,
+                "review": null,
                 "setup": null,
                 "steps": [],
                 "story_changed": null,
@@ -15935,6 +17292,7 @@
                 "is_folder_unread": false,
                 "notes": [],
                 "plan": null,
+                "review": null,
                 "setup": null,
                 "steps": [],
                 "story_changed": null,
@@ -16269,6 +17627,7 @@
                 "is_folder_unread": false,
                 "notes": [],
                 "plan": null,
+                "review": null,
                 "setup": null,
                 "steps": [],
                 "story_changed": null,
@@ -16353,6 +17712,7 @@
                 "is_folder_unread": false,
                 "notes": [],
                 "plan": null,
+                "review": null,
                 "setup": null,
                 "steps": [],
                 "story_changed": null,
@@ -16987,7 +18347,18 @@
                     "words": "The form takes one"
                   },
                   {
-                    "check": null,
+                    "check": {
+                      "Planned": {
+                        "by": "User",
+                        "fit": "NotCompared",
+                        "way": {
+                          "Test": {
+                            "path": null,
+                            "shows": "The form takes a Visa card"
+                          }
+                        }
+                      }
+                    },
                     "criterion": "158adf5f5a6c1b334cb14183b40badee3d038f69c792948029e370e9631b13b6",
                     "disputes": [
                       {
@@ -18504,6 +19875,7 @@
                           "example.com"
                         ],
                         "command": "npm ci",
+                        "failed_at": 0,
                         "how": "Passed",
                         "is_memory_open": false,
                         "is_setup": true,
@@ -18518,6 +19890,7 @@
                           "example.com"
                         ],
                         "command": "npm test",
+                        "failed_at": 0,
                         "how": {
                           "Code": 1
                         },
@@ -18652,6 +20025,489 @@
                 "problems": [
                   "One is damaged."
                 ]
+              }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "Numbers": {
+                "by_repo": [
+                  [
+                    "shop/pay",
+                    {
+                      "closed": 0,
+                      "corrected": {
+                        "no": 0,
+                        "unknown": 0,
+                        "yes": 0
+                      },
+                      "dropped": 0,
+                      "finished": 4,
+                      "lasted": {
+                        "at_least": 0,
+                        "between": [
+                          8,
+                          8
+                        ],
+                        "known": 4,
+                        "unknown": 0
+                      },
+                      "needed_me": {
+                        "no": 0,
+                        "unknown": 0,
+                        "yes": 4
+                      },
+                      "paid": {
+                        "is_at_least": false,
+                        "known": 20
+                      },
+                      "price": {
+                        "at_least": 0,
+                        "between": [
+                          5,
+                          5
+                        ],
+                        "known": 4,
+                        "unknown": 0
+                      },
+                      "reasons": [
+                        {
+                          "kind": "TestsRed",
+                          "times": 4,
+                          "works": 4
+                        }
+                      ],
+                      "rounds": {
+                        "at_least": 0,
+                        "between": [
+                          2,
+                          2
+                        ],
+                        "known": 4,
+                        "unknown": 0
+                      },
+                      "stepped_in": {
+                        "no": 4,
+                        "unknown": 0,
+                        "yes": 0
+                      },
+                      "tried_before": 0,
+                      "undated": 0,
+                      "under_way": 0,
+                      "without_notes": 0,
+                      "worked": {
+                        "at_least": 0,
+                        "between": [
+                          60,
+                          60
+                        ],
+                        "known": 4,
+                        "unknown": 0
+                      }
+                    }
+                  ]
+                ],
+                "first": "1970-01-01T00:00:01Z",
+                "numbers": {
+                  "all": {
+                    "closed": 0,
+                    "corrected": {
+                      "no": 0,
+                      "unknown": 0,
+                      "yes": 0
+                    },
+                    "dropped": 0,
+                    "finished": 4,
+                    "lasted": {
+                      "at_least": 0,
+                      "between": [
+                        8,
+                        8
+                      ],
+                      "known": 4,
+                      "unknown": 0
+                    },
+                    "needed_me": {
+                      "no": 0,
+                      "unknown": 0,
+                      "yes": 4
+                    },
+                    "paid": {
+                      "is_at_least": false,
+                      "known": 20
+                    },
+                    "price": {
+                      "at_least": 0,
+                      "between": [
+                        5,
+                        5
+                      ],
+                      "known": 4,
+                      "unknown": 0
+                    },
+                    "reasons": [
+                      {
+                        "kind": "TestsRed",
+                        "times": 4,
+                        "works": 4
+                      }
+                    ],
+                    "rounds": {
+                      "at_least": 0,
+                      "between": [
+                        2,
+                        2
+                      ],
+                      "known": 4,
+                      "unknown": 0
+                    },
+                    "stepped_in": {
+                      "no": 4,
+                      "unknown": 0,
+                      "yes": 0
+                    },
+                    "tried_before": 0,
+                    "undated": 0,
+                    "under_way": 0,
+                    "without_notes": 0,
+                    "worked": {
+                      "at_least": 0,
+                      "between": [
+                        60,
+                        60
+                      ],
+                      "known": 4,
+                      "unknown": 0
+                    }
+                  },
+                  "by_agent": [
+                    [
+                      {
+                        "agent": "claude",
+                        "model": {
+                          "Named": "opus"
+                        }
+                      },
+                      {
+                        "closed": 0,
+                        "corrected": {
+                          "no": 0,
+                          "unknown": 0,
+                          "yes": 0
+                        },
+                        "dropped": 0,
+                        "finished": 1,
+                        "lasted": {
+                          "at_least": 0,
+                          "between": [
+                            8,
+                            8
+                          ],
+                          "known": 1,
+                          "unknown": 0
+                        },
+                        "needed_me": {
+                          "no": 0,
+                          "unknown": 0,
+                          "yes": 1
+                        },
+                        "paid": {
+                          "is_at_least": false,
+                          "known": 5
+                        },
+                        "price": {
+                          "at_least": 0,
+                          "between": [
+                            5,
+                            5
+                          ],
+                          "known": 1,
+                          "unknown": 0
+                        },
+                        "reasons": [
+                          {
+                            "kind": "TestsRed",
+                            "times": 1,
+                            "works": 1
+                          }
+                        ],
+                        "rounds": {
+                          "at_least": 0,
+                          "between": [
+                            2,
+                            2
+                          ],
+                          "known": 1,
+                          "unknown": 0
+                        },
+                        "stepped_in": {
+                          "no": 1,
+                          "unknown": 0,
+                          "yes": 0
+                        },
+                        "tried_before": 0,
+                        "undated": 0,
+                        "under_way": 0,
+                        "without_notes": 0,
+                        "worked": {
+                          "at_least": 0,
+                          "between": [
+                            60,
+                            60
+                          ],
+                          "known": 1,
+                          "unknown": 0
+                        }
+                      }
+                    ],
+                    [
+                      {
+                        "agent": "claude",
+                        "model": "ByProgram"
+                      },
+                      {
+                        "closed": 0,
+                        "corrected": {
+                          "no": 0,
+                          "unknown": 0,
+                          "yes": 0
+                        },
+                        "dropped": 0,
+                        "finished": 1,
+                        "lasted": {
+                          "at_least": 0,
+                          "between": [
+                            8,
+                            8
+                          ],
+                          "known": 1,
+                          "unknown": 0
+                        },
+                        "needed_me": {
+                          "no": 0,
+                          "unknown": 0,
+                          "yes": 1
+                        },
+                        "paid": {
+                          "is_at_least": false,
+                          "known": 5
+                        },
+                        "price": {
+                          "at_least": 0,
+                          "between": [
+                            5,
+                            5
+                          ],
+                          "known": 1,
+                          "unknown": 0
+                        },
+                        "reasons": [
+                          {
+                            "kind": "TestsRed",
+                            "times": 1,
+                            "works": 1
+                          }
+                        ],
+                        "rounds": {
+                          "at_least": 0,
+                          "between": [
+                            2,
+                            2
+                          ],
+                          "known": 1,
+                          "unknown": 0
+                        },
+                        "stepped_in": {
+                          "no": 1,
+                          "unknown": 0,
+                          "yes": 0
+                        },
+                        "tried_before": 0,
+                        "undated": 0,
+                        "under_way": 0,
+                        "without_notes": 0,
+                        "worked": {
+                          "at_least": 0,
+                          "between": [
+                            60,
+                            60
+                          ],
+                          "known": 1,
+                          "unknown": 0
+                        }
+                      }
+                    ],
+                    [
+                      {
+                        "agent": "claude",
+                        "model": "Several"
+                      },
+                      {
+                        "closed": 0,
+                        "corrected": {
+                          "no": 0,
+                          "unknown": 0,
+                          "yes": 0
+                        },
+                        "dropped": 0,
+                        "finished": 1,
+                        "lasted": {
+                          "at_least": 0,
+                          "between": [
+                            8,
+                            8
+                          ],
+                          "known": 1,
+                          "unknown": 0
+                        },
+                        "needed_me": {
+                          "no": 0,
+                          "unknown": 0,
+                          "yes": 1
+                        },
+                        "paid": {
+                          "is_at_least": false,
+                          "known": 5
+                        },
+                        "price": {
+                          "at_least": 0,
+                          "between": [
+                            5,
+                            5
+                          ],
+                          "known": 1,
+                          "unknown": 0
+                        },
+                        "reasons": [
+                          {
+                            "kind": "TestsRed",
+                            "times": 1,
+                            "works": 1
+                          }
+                        ],
+                        "rounds": {
+                          "at_least": 0,
+                          "between": [
+                            2,
+                            2
+                          ],
+                          "known": 1,
+                          "unknown": 0
+                        },
+                        "stepped_in": {
+                          "no": 1,
+                          "unknown": 0,
+                          "yes": 0
+                        },
+                        "tried_before": 0,
+                        "undated": 0,
+                        "under_way": 0,
+                        "without_notes": 0,
+                        "worked": {
+                          "at_least": 0,
+                          "between": [
+                            60,
+                            60
+                          ],
+                          "known": 1,
+                          "unknown": 0
+                        }
+                      }
+                    ],
+                    [
+                      {
+                        "agent": "claude",
+                        "model": "Unknown"
+                      },
+                      {
+                        "closed": 0,
+                        "corrected": {
+                          "no": 0,
+                          "unknown": 0,
+                          "yes": 0
+                        },
+                        "dropped": 0,
+                        "finished": 1,
+                        "lasted": {
+                          "at_least": 0,
+                          "between": [
+                            8,
+                            8
+                          ],
+                          "known": 1,
+                          "unknown": 0
+                        },
+                        "needed_me": {
+                          "no": 0,
+                          "unknown": 0,
+                          "yes": 1
+                        },
+                        "paid": {
+                          "is_at_least": false,
+                          "known": 5
+                        },
+                        "price": {
+                          "at_least": 0,
+                          "between": [
+                            5,
+                            5
+                          ],
+                          "known": 1,
+                          "unknown": 0
+                        },
+                        "reasons": [
+                          {
+                            "kind": "TestsRed",
+                            "times": 1,
+                            "works": 1
+                          }
+                        ],
+                        "rounds": {
+                          "at_least": 0,
+                          "between": [
+                            2,
+                            2
+                          ],
+                          "known": 1,
+                          "unknown": 0
+                        },
+                        "stepped_in": {
+                          "no": 1,
+                          "unknown": 0,
+                          "yes": 0
+                        },
+                        "tried_before": 0,
+                        "undated": 0,
+                        "under_way": 0,
+                        "without_notes": 0,
+                        "worked": {
+                          "at_least": 0,
+                          "between": [
+                            60,
+                            60
+                          ],
+                          "known": 1,
+                          "unknown": 0
+                        }
+                      }
+                    ]
+                  ]
+                },
+                "problems": [
+                  "One is damaged."
+                ],
+                "works": 4
               }
             }
           },
@@ -19016,6 +20872,176 @@
           "answer": {
             "Ok": {
               "HalfMerge": null
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "FolderChanges": null
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "FolderChanges": {
+                "branch": "feat/card",
+                "changes": {
+                  "files": [
+                    {
+                      "added": 1,
+                      "body": {
+                        "Rows": [
+                          {
+                            "header": "@@ -2,3 +3,3 @@",
+                            "lines": [
+                              {
+                                "kind": "Same",
+                                "new": 3,
+                                "old": 2,
+                                "text": "let card = 1;"
+                              },
+                              {
+                                "kind": "Added",
+                                "named": "let card<U+200B> = 1;",
+                                "new": 3,
+                                "old": 2,
+                                "text": "let card = 1;"
+                              },
+                              {
+                                "kind": "Removed",
+                                "new": 3,
+                                "old": 2,
+                                "text": "let card = 1;"
+                              },
+                              {
+                                "kind": "NoNewline",
+                                "new": 3,
+                                "old": 2,
+                                "text": "let card = 1;"
+                              },
+                              {
+                                "kind": "Cut",
+                                "new": 3,
+                                "old": 2,
+                                "text": "let card = 1;"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      "has_odd_old_path": false,
+                      "has_odd_path": false,
+                      "kind": "Modified",
+                      "old_path": "src/form.rs",
+                      "path": "src/card.rs",
+                      "removed": 1
+                    },
+                    {
+                      "added": 1,
+                      "body": "OnlyRenamed",
+                      "has_odd_old_path": false,
+                      "has_odd_path": false,
+                      "kind": "Renamed",
+                      "old_path": "src/form.rs",
+                      "path": "src/card.rs",
+                      "removed": 1
+                    },
+                    {
+                      "added": 1,
+                      "body": "TooLarge",
+                      "has_odd_old_path": false,
+                      "has_odd_path": false,
+                      "kind": "Added",
+                      "old_path": "src/form.rs",
+                      "path": "src/card.rs",
+                      "removed": 1
+                    },
+                    {
+                      "added": 1,
+                      "body": "Binary",
+                      "has_odd_old_path": false,
+                      "has_odd_path": false,
+                      "kind": "Removed",
+                      "old_path": "src/form.rs",
+                      "path": "src/card.rs",
+                      "removed": 1
+                    },
+                    {
+                      "added": 1,
+                      "body": "NoPatch",
+                      "has_odd_old_path": false,
+                      "has_odd_path": false,
+                      "kind": "Copied",
+                      "old_path": "src/form.rs",
+                      "path": "src/card.rs",
+                      "removed": 1
+                    },
+                    {
+                      "added": 1,
+                      "body": "Unreadable",
+                      "has_odd_old_path": false,
+                      "has_odd_path": false,
+                      "kind": "Other",
+                      "old_path": "src/form.rs",
+                      "path": "src/card.rs",
+                      "removed": 1
+                    }
+                  ],
+                  "head": "a1b2c3",
+                  "is_cut": true
+                },
+                "from": "a1b2c3",
+                "left_out": {
+                  "first": [
+                    {
+                      "path": ".env",
+                      "why": "LooksPrivate"
+                    },
+                    {
+                      "path": null,
+                      "why": "AgentLogin"
+                    },
+                    {
+                      "path": "local.toml",
+                      "why": "Hidden"
+                    },
+                    {
+                      "path": "a.lock",
+                      "why": "NotForGit"
+                    },
+                    {
+                      "path": "vendor/card",
+                      "why": "OtherRepo"
+                    },
+                    {
+                      "path": "vendor/tax",
+                      "why": "Submodule"
+                    }
+                  ],
+                  "total": 6
+                },
+                "repo": "shop/pay"
+              }
             }
           },
           "ask": 1,
@@ -19765,16 +21791,30 @@
                     {
                       "id": "customfield_1",
                       "is_required": true,
+                      "kind": "Names",
+                      "name": "Team"
+                    },
+                    {
+                      "id": "customfield_1",
+                      "is_required": true,
                       "kind": "Parent",
                       "name": "Team"
                     }
                   ],
                   "has_estimate": true,
+                  "is_public": true,
                   "kind": "Story",
                   "kinds": [
                     "Story"
                   ],
+                  "notes": [
+                    "The list is short."
+                  ],
                   "project": "PAY",
+                  "projects": [
+                    "PAY",
+                    "WEB"
+                  ],
                   "text": "## Why"
                 },
                 "found": {
@@ -19834,6 +21874,27 @@
                     1
                   ],
                   "text": "Customers can pay by card."
+                }
+              ]
+            }
+          },
+          "ask": 1
+        }
+      },
+      {
+        "NewStory": {
+          "answer": {
+            "Slides": {
+              "by": "Claude Code",
+              "left_out": [
+                "PAY-2"
+              ],
+              "texts": [
+                {
+                  "better": "Customers can pay by card.",
+                  "for_whom": "Shops",
+                  "key": "PAY-1",
+                  "show": "Pay with a card"
                 }
               ]
             }
@@ -19935,16 +21996,30 @@
                     {
                       "id": "customfield_1",
                       "is_required": true,
+                      "kind": "Names",
+                      "name": "Team"
+                    },
+                    {
+                      "id": "customfield_1",
+                      "is_required": true,
                       "kind": "Parent",
                       "name": "Team"
                     }
                   ],
                   "has_estimate": true,
+                  "is_public": true,
                   "kind": "Story",
                   "kinds": [
                     "Story"
                   ],
+                  "notes": [
+                    "The list is short."
+                  ],
                   "project": "PAY",
+                  "projects": [
+                    "PAY",
+                    "WEB"
+                  ],
                   "text": "## Why"
                 },
                 "found": {
@@ -20082,16 +22157,30 @@
                   {
                     "id": "customfield_1",
                     "is_required": true,
+                    "kind": "Names",
+                    "name": "Team"
+                  },
+                  {
+                    "id": "customfield_1",
+                    "is_required": true,
                     "kind": "Parent",
                     "name": "Team"
                   }
                 ],
                 "has_estimate": true,
+                "is_public": true,
                 "kind": "Story",
                 "kinds": [
                   "Story"
                 ],
+                "notes": [
+                  "The list is short."
+                ],
                 "project": "PAY",
+                "projects": [
+                  "PAY",
+                  "WEB"
+                ],
                 "text": "## Why"
               },
               "found": {
@@ -20643,6 +22732,7 @@
                 {
                   "advice": "Choose another model.",
                   "agent": "opencode",
+                  "is_elsewhere": false,
                   "is_here": true,
                   "model": "ollama/qwen3:8b",
                   "warning": "It keeps too little in mind."
@@ -20698,6 +22788,9 @@
                   "branch": {
                     "Ok": "feat/PAY-1-pay-by-card"
                   },
+                  "commits_as": {
+                    "Ok": "Alex <alex@example.com>"
+                  },
                   "has_servers": true,
                   "has_tests": true,
                   "idea": {
@@ -20716,9 +22809,11 @@
                       }
                     ],
                     "minutes": 15,
-                    "setup": "npm ci"
+                    "setup": "npm ci",
+                    "tries_app": true
                   },
-                  "since_main": "The branch lacks 2 newer commits of main."
+                  "since_main": "The branch lacks 2 newer commits of main.",
+                  "why_first": "The title names shop/pay."
                 },
                 {
                   "agents": [
@@ -20736,6 +22831,9 @@
                   "branch": {
                     "Err": "That can't be a branch."
                   },
+                  "commits_as": {
+                    "Err": "That can't be a branch."
+                  },
                   "has_servers": true,
                   "has_tests": true,
                   "idea": {
@@ -20751,14 +22849,19 @@
                       }
                     ],
                     "minutes": 15,
-                    "setup": "npm ci"
+                    "setup": "npm ci",
+                    "tries_app": true
                   },
-                  "since_main": "The branch lacks 2 newer commits of main."
+                  "since_main": "The branch lacks 2 newer commits of main.",
+                  "why_first": "The title names shop/pay."
                 },
                 {
                   "agents": [],
                   "asks_copilot": true,
                   "branch": {
+                    "Err": "That can't be a branch."
+                  },
+                  "commits_as": {
                     "Err": "That can't be a branch."
                   },
                   "has_servers": true,
@@ -20779,9 +22882,11 @@
                       }
                     ],
                     "minutes": 15,
-                    "setup": "npm ci"
+                    "setup": "npm ci",
+                    "tries_app": true
                   },
-                  "since_main": "The branch lacks 2 newer commits of main."
+                  "since_main": "The branch lacks 2 newer commits of main.",
+                  "why_first": "The title names shop/pay."
                 }
               ],
               "story": "PAY-1",
@@ -20792,6 +22897,9 @@
                   "agents": [
                     {
                       "id": "opencode",
+                      "leaves_none": [
+                        "PAY"
+                      ],
                       "loses": [
                         {
                           "program": "Claude Code",
@@ -20802,6 +22910,9 @@
                       ],
                       "model": "ollama/qwen3:8b",
                       "name": "OpenCode",
+                      "takes_out": [
+                        "OPS"
+                      ],
                       "why_not": "It isn't installed."
                     }
                   ],
@@ -20829,6 +22940,7 @@
                 {
                   "advice": "Choose another model.",
                   "agent": "opencode",
+                  "is_elsewhere": false,
                   "is_here": true,
                   "model": "ollama/qwen3:8b",
                   "warning": "It keeps too little in mind."
@@ -20884,6 +22996,9 @@
                   "branch": {
                     "Ok": "feat/PAY-1-pay-by-card"
                   },
+                  "commits_as": {
+                    "Ok": "Alex <alex@example.com>"
+                  },
                   "has_servers": true,
                   "has_tests": true,
                   "idea": {
@@ -20902,9 +23017,11 @@
                       }
                     ],
                     "minutes": 15,
-                    "setup": "npm ci"
+                    "setup": "npm ci",
+                    "tries_app": true
                   },
-                  "since_main": "The branch lacks 2 newer commits of main."
+                  "since_main": "The branch lacks 2 newer commits of main.",
+                  "why_first": "The title names shop/pay."
                 },
                 {
                   "agents": [
@@ -20922,6 +23039,9 @@
                   "branch": {
                     "Err": "That can't be a branch."
                   },
+                  "commits_as": {
+                    "Err": "That can't be a branch."
+                  },
                   "has_servers": true,
                   "has_tests": true,
                   "idea": {
@@ -20937,14 +23057,19 @@
                       }
                     ],
                     "minutes": 15,
-                    "setup": "npm ci"
+                    "setup": "npm ci",
+                    "tries_app": true
                   },
-                  "since_main": "The branch lacks 2 newer commits of main."
+                  "since_main": "The branch lacks 2 newer commits of main.",
+                  "why_first": "The title names shop/pay."
                 },
                 {
                   "agents": [],
                   "asks_copilot": true,
                   "branch": {
+                    "Err": "That can't be a branch."
+                  },
+                  "commits_as": {
                     "Err": "That can't be a branch."
                   },
                   "has_servers": true,
@@ -20965,9 +23090,11 @@
                       }
                     ],
                     "minutes": 15,
-                    "setup": "npm ci"
+                    "setup": "npm ci",
+                    "tries_app": true
                   },
-                  "since_main": "The branch lacks 2 newer commits of main."
+                  "since_main": "The branch lacks 2 newer commits of main.",
+                  "why_first": "The title names shop/pay."
                 }
               ],
               "story": "PAY-1",
@@ -20978,6 +23105,9 @@
                   "agents": [
                     {
                       "id": "opencode",
+                      "leaves_none": [
+                        "PAY"
+                      ],
                       "loses": [
                         {
                           "program": "Claude Code",
@@ -20988,6 +23118,9 @@
                       ],
                       "model": "ollama/qwen3:8b",
                       "name": "OpenCode",
+                      "takes_out": [
+                        "OPS"
+                      ],
                       "why_not": "It isn't installed."
                     }
                   ],
@@ -21018,6 +23151,143 @@
               "files": 2,
               "has_more": true,
               "has_repos": true
+            }
+          },
+          "ask": 1
+        }
+      },
+      {
+        "Agent": {
+          "answer": {
+            "ToPush": {
+              "branch": "feat/PAY-1-pay-by-card",
+              "commit": "a1b2c3",
+              "commits": 21,
+              "files": 2,
+              "folder": "/works/pay",
+              "is_again": true,
+              "repo": "shop/pay",
+              "titles": [
+                "feat: pay by card"
+              ],
+              "weakened": [
+                {
+                  "Check": {
+                    "id": "w1",
+                    "is_old_line": false,
+                    "kind": "TestGone",
+                    "line": 3,
+                    "now": "fn pays()",
+                    "path": "tests/pay.rs",
+                    "was": "fn it_pays()",
+                    "words": "The test \"it_pays\" is gone."
+                  }
+                },
+                {
+                  "Controls": {
+                    "files": [
+                      {
+                        "hidden_new": 2,
+                        "hidden_old": 1,
+                        "lines": [
+                          {
+                            "below": [
+                              {
+                                "skipped": 0,
+                                "text": "run: just test"
+                              }
+                            ],
+                            "is_new": true,
+                            "number": 7,
+                            "parts": [
+                              {
+                                "skipped": 2,
+                                "text": "run: just test"
+                              }
+                            ]
+                          }
+                        ],
+                        "old_path": ".github/workflows/test.yml",
+                        "path": ".github/workflows/ci.yml",
+                        "words": [
+                          "This file is new."
+                        ]
+                      },
+                      {
+                        "hidden_new": 2,
+                        "hidden_old": 1,
+                        "lines": [
+                          {
+                            "below": [
+                              {
+                                "skipped": 0,
+                                "text": "run: just test"
+                              }
+                            ],
+                            "is_new": true,
+                            "number": 7,
+                            "parts": [
+                              {
+                                "skipped": 2,
+                                "text": "run: just test"
+                              }
+                            ]
+                          }
+                        ],
+                        "named_by": {
+                          "File": ".github/style.py"
+                        },
+                        "old_path": ".github/workflows/test.yml",
+                        "path": ".github/workflows/ci.yml",
+                        "words": [
+                          "This file is new."
+                        ]
+                      },
+                      {
+                        "hidden_new": 2,
+                        "hidden_old": 1,
+                        "lines": [
+                          {
+                            "below": [
+                              {
+                                "skipped": 0,
+                                "text": "run: just test"
+                              }
+                            ],
+                            "is_new": true,
+                            "number": 7,
+                            "parts": [
+                              {
+                                "skipped": 2,
+                                "text": "run: just test"
+                              }
+                            ]
+                          }
+                        ],
+                        "named_by": "TestCommand",
+                        "old_path": ".github/workflows/test.yml",
+                        "path": ".github/workflows/ci.yml",
+                        "words": [
+                          "This file is new."
+                        ]
+                      }
+                    ],
+                    "id": "w2",
+                    "more": 1
+                  }
+                }
+              ]
+            }
+          },
+          "ask": 1
+        }
+      },
+      {
+        "Agent": {
+          "answer": {
+            "Pushed": {
+              "branch": "feat/PAY-1-pay-by-card",
+              "commits": 21
             }
           },
           "ask": 1
@@ -21062,6 +23332,7 @@
                   "example.com"
                 ],
                 "command": "npm ci",
+                "failed_at": 0,
                 "how": {
                   "Code": 1
                 },

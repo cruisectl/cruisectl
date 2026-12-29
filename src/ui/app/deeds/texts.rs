@@ -94,7 +94,7 @@ impl App {
     pub(super) fn leave_form(&mut self) {
         let unkept = self.form().filter(|form| form.form.has_unkept_text());
         if let Some(form) = unkept {
-            let question = Question::drop_answer(form.form.asks_to_leave());
+            let question = Question::drop_unkept(form.form.asks_to_leave());
             self.dialogs.push_front(question.into());
             return;
         }
@@ -290,7 +290,7 @@ impl App {
         if let Some(item) = self.made.clone()
             && self.dialogs.is_empty()
             && self.prompt.is_none()
-            && self.help.is_none()
+            && !self.is_covered()
             && self.panes.open().is_none()
             && self.open_item(&item)
         {
@@ -303,7 +303,7 @@ impl App {
         let Some(Ok(detail)) = opened else {
             return self.messages.inform(NOT_LISTED);
         };
-        self.help = None;
+        self.uncover();
         if self.panes.open().is_some() {
             // The program there goes on without its pane.
             self.put_story(self.panes.focused(), detail);

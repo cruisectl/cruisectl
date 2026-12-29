@@ -2,6 +2,9 @@
 
 use std::fs;
 use std::path::PathBuf;
+use std::time::Duration;
+
+use tokio::time::sleep;
 
 use super::given::{give, original};
 use super::setup::{begins, end};
@@ -16,6 +19,21 @@ async fn story() -> Option<Story> {
     let rules = "*.log\n.env*\nnode_modules/\n/local\n/out\n";
     let story = Story::with_files(&[(".gitignore", rules)]).await;
     has_sandbox(&story.world.git).then_some(story)
+}
+
+/// Nobody has been asked.
+async fn clean_up(story: &Story) -> Result<Trashed, Kept> {
+    let agreed = Agreed {
+        is_unasked: true,
+        ..Agreed::default()
+    };
+    let folders = &story.world.folders;
+    folders.remove(&story.folder, &agreed, None).await
+}
+
+/// The file system counts in steps of some milliseconds.
+async fn a_moment() {
+    sleep(Duration::from_millis(50)).await;
 }
 
 async fn remove(story: &Story) -> Result<Trashed, Kept> {
@@ -54,6 +72,86 @@ async fn installed_packages_do_not_keep_a_folder() {
         let trashed = remove(&story).await.expect("nobody would miss them");
         assert!(trashed.path.join(PACKAGE).exists(), "for two weeks");
     }
+}
+
+/// A local database is often in such a folder. The first time, the setup itself has made it, so
+/// only somebody who is asked can say that it may go.
+#[tokio::test]
+async fn unasked_no_folder_goes_in_which_a_setup_did_not_do_the_last_change() {
+    for case in ["new", "changed", "deleted", "new far below"] {
+        let Some(story) = story().await else { return };
+        begins(&story, "npm ci").await;
+        story.write(PACKAGE, "x");
+        story.write("node_modules/old.js", "x");
+        end(&story, true).await;
+        a_moment().await;
+        match case {
+            "new" => story.write("node_modules/mine.db", "mine"),
+            "changed" => fs::write(story.path(PACKAGE), "y").expect("write"),
+            "deleted" => fs::remove_file(story.path(PACKAGE)).expect("delete"),
+            _ => story.write("node_modules/pay/deep/mine.db", "mine"),
+        }
+
+        let kept = clean_up(&story).await;
+
+        assert!(matches!(kept, Err(Kept::Ignored(_))), "{case}: {kept:?}");
+        remove(&story).await.expect("the user has said so");
+    }
+}
+
+#[tokio::test]
+async fn unasked_a_folder_goes_that_is_as_the_last_setup_has_left_it() {
+    let Some(story) = story().await else { return };
+    begins(&story, "npm ci").await;
+    story.write(PACKAGE, "x");
+    end(&story, true).await;
+    a_moment().await;
+    begins(&story, "npm install").await;
+    story.write(PACKAGE, "y");
+    story.write("out/new.js", "x");
+    end(&story, true).await;
+    a_moment().await;
+
+    clean_up(&story).await.expect("nobody would miss them");
+}
+
+/// The next setup changes the folder as well, and can end without a word.
+#[tokio::test]
+async fn unasked_no_folder_goes_that_somebody_has_changed_before_the_last_setup() {
+    let Some(story) = story().await else { return };
+    begins(&story, "npm ci").await;
+    story.write(PACKAGE, "x");
+    end(&story, true).await;
+    a_moment().await;
+    story.write("node_modules/mine.db", "mine");
+    for has_worked in [false, true] {
+        begins(&story, "npm install").await;
+        story.write(PACKAGE, "y");
+        end(&story, has_worked).await;
+    }
+
+    let kept = clean_up(&story).await;
+
+    assert!(matches!(kept, Err(Kept::Ignored(_))), "{kept:?}");
+}
+
+/// Earlier versions didn't note how it was.
+#[tokio::test]
+async fn unasked_no_folder_goes_of_which_nobody_knows_how_a_setup_has_left_it() {
+    let Some(story) = story().await else { return };
+    begins(&story, "npm ci").await;
+    story.write(PACKAGE, "x");
+    end(&story, true).await;
+    let file = story.path(".git/cruisectl-setup.json");
+    let text = fs::read_to_string(&file).expect("read");
+    let mut notes: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+    let as_made = notes.as_object_mut().expect("notes").remove("as_made");
+    assert!(as_made.is_some_and(|x| x.get("node_modules").is_some()));
+    fs::write(&file, notes.to_string()).expect("write");
+
+    let kept = clean_up(&story).await;
+
+    assert!(matches!(kept, Err(Kept::Ignored(_))), "{kept:?}");
 }
 
 #[tokio::test]

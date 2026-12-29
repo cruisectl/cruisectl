@@ -12,9 +12,11 @@ mod deeds;
 mod every_variant;
 mod github;
 mod hints;
+mod pushing;
 mod replies;
 mod repo_check;
 mod report;
+mod secrets;
 mod settling;
 mod split;
 mod works;
@@ -23,9 +25,11 @@ pub use contents::*;
 pub use deeds::*;
 pub use github::*;
 pub use hints::*;
+pub use pushing::*;
 pub use replies::*;
 pub use repo_check::*;
 pub use report::*;
+pub use secrets::*;
 pub use split::*;
 pub use works::*;
 
@@ -262,6 +266,7 @@ pub fn saved_sessions() -> Vec<SavedSession> {
         state: session.state,
         since: at(5),
         notes: vec!["It got no login.".into()],
+        open_push: None,
     };
     let rows = sessions().into_iter().enumerate();
     let rows = rows.map(|(index, session)| (program(index, &session), session));
@@ -409,6 +414,7 @@ pub fn details() -> StoryDetails {
     StoryDetails {
         key: key(),
         title: "Pay by card".into(),
+        author: None,
         description: blocks(),
         criteria: vec!["Visa works".into()],
         comments: vec![RichComment {
@@ -434,6 +440,39 @@ pub fn details() -> StoryDetails {
         },
         updated: Some(at(8)),
     }
+}
+
+/// An issue by each kind of author.
+pub fn details_by_author() -> impl Iterator<Item = StoryDetails> {
+    let all = [
+        AuthorStanding::You,
+        AuthorStanding::OfRepo,
+        AuthorStanding::Outside,
+        AuthorStanding::App,
+        AuthorStanding::Gone,
+        AuthorStanding::Unclear,
+    ];
+    all.into_iter().map(|standing| StoryDetails {
+        key: StoryKey("shop/pay#12".into()),
+        title: "Pay by card".into(),
+        author: Some(IssueAuthor {
+            person: (standing != AuthorStanding::Gone).then(alex),
+            standing,
+            changed_by: (standing != AuthorStanding::Unclear).then(|| vec![alex()]),
+        }),
+        description: Vec::new(),
+        criteria: Vec::new(),
+        comments: Vec::new(),
+        older_comments: 0,
+        comment_total: 0,
+        comments_problem: None,
+        subtasks: Vec::new(),
+        links: Vec::new(),
+        attachments: Vec::new(),
+        url: "https://github.com/shop/pay/issues/12".into(),
+        closed: Closed::default(),
+        updated: Some(at(8)),
+    })
 }
 
 pub fn audience() -> Audience {

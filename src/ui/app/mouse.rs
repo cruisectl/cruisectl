@@ -9,7 +9,7 @@ use jiff::{SignedDuration, Timestamp};
 use ratatui::layout::Position;
 
 use super::dialogs::Dialog;
-use super::possible::cmd_of;
+use super::possible::{cmd_of, is_general, is_move};
 use super::shown::was_before;
 use super::{App, Effect};
 use crate::ui::Cmd;
@@ -46,6 +46,12 @@ impl Click {
     }
 }
 
+/// Whether it does nothing while the help covers the page.
+fn is_for_page(cmd: Cmd) -> bool {
+    let works_above = is_general(cmd) || is_move(cmd) || cmd == Cmd::Menu;
+    !(cmd.only_looks() && works_above)
+}
+
 impl App {
     /// `now` is when it happened.
     pub fn on_mouse(&mut self, event: MouseEvent, now: Timestamp) -> Vec<Effect> {
@@ -57,6 +63,7 @@ impl App {
             self.note_seen(now);
             self.panes.forget_way_out();
             self.made = None;
+            self.way.is_after_ctrl_o = false;
         }
         let does_something = matches!(event.kind, MouseEventKind::Down(_)) || is_scroll(event.kind);
         if let Some(dialog) = self.dialog().filter(|_| does_something) {
@@ -103,6 +110,7 @@ impl App {
     pub fn on_resize(&mut self) {
         self.last_click = None;
         self.hits.clear();
+        self.give_story_up();
         self.end_drag();
     }
 
@@ -169,7 +177,8 @@ impl App {
         }
         if self.is_repeated(&hit.target, now) {
             // Nobody misses a second step back, or news that they haven't read yet.
-            if !matches!(hit.target, Target::Cmd(Cmd::Back) | Target::News(_)) {
+            let is_back = cmd_of(&hit.target) == Some(Cmd::Back);
+            if !is_back && !matches!(hit.target, Target::News(_)) {
                 self.messages.inform(TOO_SOON);
             }
             return Vec::new();
@@ -198,6 +207,7 @@ impl App {
             Target::Change(cmd, plan) if self.plan(*cmd).as_ref() == Some(&**plan) => *cmd,
             // The way back has several steps, and a double click is one.
             Target::Cmd(cmd) if !cmd.only_looks() || *cmd == Cmd::Back => *cmd,
+            Target::BackTo(_) => Cmd::Back,
             Target::Undo(_) => Cmd::Undo,
             // The next message lies where the first one was.
             Target::News(_) => Cmd::OpenNews,
@@ -366,7 +376,7 @@ impl App {
     /// Does what the target says, if it is still there.
     pub(super) fn act(&mut self, target: Target, is_double: bool) -> Vec<Effect> {
         match target {
-            Target::Cmd(cmd) if self.help.is_some() && !cmd.only_looks() => {
+            Target::Cmd(cmd) if self.help.is_some() && is_for_page(cmd) => {
                 self.say_what_help_is_for(cmd);
                 Vec::new()
             }
@@ -403,6 +413,10 @@ impl App {
                 self.open_made(&item);
                 Vec::new()
             }
+            Target::BackTo(story) => {
+                self.go_back_to(story.as_ref());
+                Vec::new()
+            }
             Target::News(about) => {
                 self.open_news(&about);
                 Vec::new()
@@ -410,6 +424,7 @@ impl App {
             Target::SaveReport(format) => self.save_report(format),
             Target::SaveSlides(path, agents) => self.write_slides(path, agents),
             Target::CopySlides(agents) => self.copy_slides(agents),
+            Target::WriteSlides { also_own } => self.let_ai_write_slides(also_own),
             Target::OpenSlides(of) => {
                 self.read_slides(Some(of));
                 Vec::new()
@@ -421,13 +436,15 @@ impl App {
     }
 
     /// A change needs a screen to be for something.
-    fn say_what_help_is_for(&mut self, cmd: Cmd) {
+    pub(super) fn say_what_help_is_for(&mut self, cmd: Cmd) {
         if let Some(keys) = self.keys_for(cmd) {
             let text = match cmd {
                 Cmd::Undo => format!("Press {keys} to undo the latest change."),
                 _ => format!("Close the help first, then press {keys}."),
             };
             self.messages.inform(&text);
+        } else {
+            self.messages.inform("Close the help first.");
         }
     }
 
@@ -465,6 +482,10 @@ impl App {
     }
 
     pub(super) fn select_row(&mut self, row: &RowId) -> bool {
+        if let Some(top) = self.page_on_top_mut() {
+            // It only finds a row that still says the same.
+            return top.select(row);
+        }
         let is_same = self.is_same_place();
         let both = self.detail.as_mut().zip(self.snapshot.as_ref());
         both.is_some_and(|(detail, snapshot)| is_same && detail.select(row, snapshot))
@@ -473,6 +494,14 @@ impl App {
     fn on_row(&mut self, row: &RowId, link: Option<usize>, opens: bool) -> Vec<Effect> {
         if !self.select_row(row) || !opens {
             return Vec::new();
+        }
+        if let Some(top) = &self.on_top {
+            let can_open = top.available().contains(&Cmd::Open);
+            return if can_open {
+                self.run(Cmd::Open)
+            } else {
+                Vec::new()
+            };
         }
         let links = self.links_at_cursor().unwrap_or_default();
         let both = self.detail.as_ref().zip(self.snapshot.as_ref());
@@ -487,12 +516,18 @@ impl App {
         }
     }
 
-    fn on_dialog_wheel(&mut self, key: KeyCode, now: Timestamp) -> Vec<Effect> {
+    fn on_dialog_wheel(&mut self, place: Position, key: KeyCode, now: Timestamp) -> Vec<Effect> {
         match self.dialogs.front_mut() {
             Some(Dialog::Question(question)) => question.on_wheel(key == KeyCode::Down),
             Some(Dialog::Typed(typed)) => typed.on_wheel(key),
             Some(Dialog::Choices(choices)) => choices.on_wheel(key, now),
             Some(Dialog::Sprint(sprint)) => sprint.on_wheel(key, now),
+            Some(Dialog::Agent(_)) => self.on_agent_wheel(place, key),
+            Some(Dialog::Form(form)) => {
+                if !form.on_wheel(key) {
+                    return self.on_form_key(key.into(), now);
+                }
+            }
             _ => return self.on_dialog_key(key.into(), now),
         }
         Vec::new()
@@ -511,9 +546,15 @@ impl App {
         let is_dialog = pane == Pane::Dialog;
         if self.prompt.is_none() && self.dialog().is_some() || is_dialog {
             let steps = (0..LINES).filter(|_| is_dialog);
-            return steps.flat_map(|_| self.on_dialog_wheel(key, now)).collect();
+            return steps
+                .flat_map(|_| self.on_dialog_wheel(place, key, now))
+                .collect();
         }
         if !self.is_same_place() || self.fell_back.get() {
+            return Vec::new();
+        }
+        if let Some(top) = self.page_on_top_mut() {
+            top.wheel(lines);
             return Vec::new();
         }
         let page = self.pages.get_mut(self.open);

@@ -2,11 +2,9 @@
 source: tests/ui/hints.rs
 expression: ui.text()
 ---
-[My work 6] Board                                                                                                                 DEMO   Sprint 42, 4 days left
+ My work / PAY-142  Retry failed webhooks                                                                                  In Progress   DEMO   5 more need you
+ 1 Overview   2 Story   3 Agent  [4 Changes]  5 Review   6 Checks
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- PAY-142  Retry failed webhooks                                                                                                                     In Progress
- 1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
-
  #88 Retry failed webhooks   draft
 
 ❯Hints from Claude Code  2h ago, only you see this
@@ -42,23 +40,25 @@ expression: ui.text()
    tests/webhook_retry.rs   +7 -0
    config/shared.toml       +2 -1
 
- ▾ src/webhook/retry.rs
+ ▾ src/webhook/retry.rs                                                                                                                      file 1 of 3, +8 -1
      1 comment is settled, about lines that aren't shown here.
- @@ -38,3 +38,10 @@ impl Sender {
+         …   impl Sender {
    38   38       async fn deliver(&self, hook: Hook) -> Result<()> {
    39      -         self.send(&hook).await
         39 +         for attempt in 0..self.max_retries {
-     Copilot (AI)   resolved   Use a retry library. Rejected by the agent: the repo already has backoff(), and a new dependency needs approval.
+     ✓ │ Copilot (AI), 52m: Use a retry library. Rejected by the agent: the repo already has backoff(), and a new dependency needs approval.           resolved
         40 +             if self.send(&hook).await.is_ok() {
         41 +                 return Ok(());
-     Copilot (AI)   resolved   Log every failed attempt.
+     ✓ │ Copilot (AI), 52m: Log every failed attempt.                                                                                                  resolved
         42 +             }
         43 +             sleep(self.backoff(attempt)).await;
-     Copilot (AI)   resolved   Cap the waiting time.
+     ✓ │ Copilot (AI), 52m: Cap the waiting time.                                                                                                      resolved
         44 +         }
         45 +         self.alerts.raise(Alert::WebhookFailed(hook.id)).await;
-     Copilot (AI)   resolved   Raise the alert only once.
+     ✓ │ Copilot (AI), 52m: Raise the alert only once.                                                                                                 resolved
      AI hint │ Nobody hears when the alert fails.
-                                                                                                                                                     1-50 of 71
+        46 +         Err(Error::RetriesExhausted)
+   40   47       }
+                                                                                                                                                     1-52 of 71
 
- p Send to the team   Esc Back   a Review   o Browser   ) Next change   / Search   Tab Next tab   T Log time   s Start an agent   Space Menu   ? Keys
+ p Send to the team   Esc Back   a Review   o Browser   ) Next change   c Comment   m Move   / Search   Tab Next tab   T Log time   Space Menu   ? Keys

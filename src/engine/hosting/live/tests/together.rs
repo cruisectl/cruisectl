@@ -247,7 +247,11 @@ async fn a_story_can_have_a_branch_without_its_key() {
         *stage.settings.lock().expect("no panic") = of_repo(settings);
         let branch = stage.seen().await.branch;
         assert!(branch.starts_with(start), "{branch}");
-        assert!(!branch.contains("155"), "{branch}");
+        // The code is drawn by chance, so the number of the key can be in it too.
+        let (named, code) = branch.rsplit_once('-').expect("a code");
+        assert!(!named.contains("155"), "{branch}");
+        assert_eq!(code.len(), if tells { 4 } else { 8 }, "{branch}");
+        assert!(code.chars().all(|c| c.is_ascii_hexdigit()), "{branch}");
         assert_eq!(!branch.contains("change-"), tells, "{branch}");
 
         let outcome = stage.hand_over(&branch).await;
@@ -515,6 +519,7 @@ impl Stage {
             state,
             since: jiff::Timestamp::now(),
             notes: Vec::new(),
+            open_push: None,
         }
     }
 }

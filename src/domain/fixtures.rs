@@ -3,7 +3,7 @@
 use jiff::Timestamp;
 use uuid::Uuid;
 
-use super::work::{Phase, Spent, WorkId, WorkView};
+use super::work::{AgentNow, Phase, Running, Spent, Step, WorkId, WorkView};
 use super::*;
 use crate::domain::samples::{columns, status};
 
@@ -247,5 +247,19 @@ pub fn work(story: &str, phase: Phase, since: i64) -> WorkView {
         puts_back: false,
         left: None,
         conflict: Vec::new(),
+        part: None,
+        parts: Vec::new(),
+        was_stopped: false,
+    }
+}
+
+/// A step that has just begun.
+pub fn running(step: Step) -> Running {
+    Running {
+        step,
+        began: at(1),
+        limit: None,
+        heard: None,
+        agent: AgentNow::default(),
     }
 }

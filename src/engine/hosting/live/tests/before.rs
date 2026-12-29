@@ -29,7 +29,7 @@ fn failed(answer: AgentAnswer) -> String {
     }
 }
 
-fn other_account() -> JiraAccount {
+pub fn other_account() -> JiraAccount {
     JiraAccount {
         site: "other.example.com".into(),
         email: "somebody@example.com".into(),
@@ -70,6 +70,11 @@ agents = [\"claude\", \"opencode\"]
 
     let api = &offer.repos[1];
     assert_eq!(api.why_not(), None);
+    let who = format!(
+        "shop/api {} <alex@example.com>",
+        api.branch.as_ref().expect("a branch")
+    );
+    assert_eq!(api.commits_as, Ok(who));
     let agents: Vec<_> = api.agents.iter().map(|agent| &*agent.name).collect();
     assert_eq!(agents, ["Claude Code", "GitHub Copilot CLI", "OpenCode"]);
     assert_eq!(api.agents[0].model.as_deref(), Some("opus"));
@@ -238,6 +243,18 @@ async fn no_agent_starts_for_an_issue() {
     assert_eq!(failed(look), why);
     assert_eq!(failed(stage.begin_with(start).await), why);
     assert_eq!(stage.fake.did(), [""; 0]);
+}
+
+/// The agent can start all the same, since not every one is there to commit. Its Git refuses to.
+#[tokio::test]
+async fn an_offer_says_why_nobody_knows_the_address_of_the_commits() {
+    let stage = Stage::new().await;
+    stage.fake.now().who_commits = Err(failure("Git has no name"));
+
+    let offer = stage.look().await;
+
+    assert_eq!(offer.repos[0].commits_as, Err("Git has no name.".into()));
+    assert_eq!(offer.repos[0].why_not(), None);
 }
 
 /// The title of the story could have changed, and the name of the branch with it.
@@ -851,6 +868,7 @@ async fn an_offer_says_what_is_known_about_models_on_this_computer() {
         agent: "opencode".into(),
         model: model.into(),
         is_here,
+        is_elsewhere: !is_here,
         warning: Some(about.what),
         advice: about.advice,
     };
@@ -888,7 +906,7 @@ async fn the_form_does_not_wait_long_for_ollama() {
     let offer = offer.expect("it opens");
     assert_eq!(offer.local.len(), 2);
     for note in &offer.local {
-        assert!(!note.is_here);
+        assert!(!note.is_here && !note.is_elsewhere);
         assert_eq!(note.warning, Some(LocalError::Slow.to_string()));
     }
 }
@@ -955,4 +973,67 @@ async fn what_an_agent_can_not_do_is_said_before_the_start() {
         panic!("it has to be shown again");
     };
     assert_eq!(now.notes, wanted);
+}
+
+#[tokio::test]
+async fn an_agent_gets_no_title_of_a_linked_story_that_it_may_not_read() {
+    let ops = |agent: &str| {
+        format!(
+            "\n[[repos]]\npath = \"~/api\"\njira_projects = [\"OPS\"]\nagents = [\"{agent}\"]\n"
+        )
+    };
+    for (agent, is_told) in [("claude", true), ("codex", false)] {
+        let stage = Stage::new().await;
+        *stage.settings.lock().expect("no panic") = of_repo(&ops(agent));
+        stage.fake.now().link = Some(("OPS-7", "Rotate the keys"));
+
+        let offer = stage.look().await;
+        stage.begin_with(yes_to(&offer)).await;
+
+        let brief = stage.fake.job().brief.expect("a task");
+        for text in [offer.task, brief.text().expect("short enough")] {
+            assert!(text.contains("OPS-7"), "{text}");
+            assert_eq!(text.contains("Rotate the keys"), is_told, "{text}");
+            let gap = "the title of 1 linked story";
+            assert_eq!(text.contains(gap), !is_told, "{text}");
+        }
+    }
+}
+
+/// The text is the same for all of them.
+#[tokio::test]
+async fn a_title_that_an_agent_of_another_repo_may_not_read_is_left_out_for_all() {
+    let rest = |agent: &str| {
+        format!(
+            "\n[[repos]]\npath = \"~/folder\"\ngithub = \"shop/app\"\nagents = [\"{agent}\"]\n\
+             \n[[repos]]\npath = \"~/api\"\njira_projects = [\"OPS\"]\nagents = [\"claude\"]\n"
+        )
+    };
+    for (agent, is_told) in [("claude", true), ("codex", false)] {
+        let stage = Stage::new().await;
+        *stage.settings.lock().expect("no panic") = of_repo(&rest(agent));
+        stage.fake.now().link = Some(("OPS-7", "Rotate the keys"));
+
+        let offer = stage.look().await;
+
+        assert_eq!(offer.repos.len(), 2);
+        let text = offer.task;
+        assert_eq!(text.contains("Rotate the keys"), is_told, "{text}");
+    }
+}
+
+/// It would keep the title until its end.
+#[tokio::test]
+async fn an_agent_does_not_start_with_a_title_that_is_forbidden_meanwhile() {
+    let stage = Stage::new().await;
+    let ops = "\n[[repos]]\npath = \"~/api\"\njira_projects = [\"OPS\"]\nagents = [\"claude\"]\n";
+    *stage.settings.lock().expect("no panic") = of_repo(ops);
+    stage.fake.now().link = Some(("OPS-7", "Rotate the keys"));
+    let start = stage.seen().await;
+    stage.take_out_meanwhile("jira_projects = [\"OPS\"]\n");
+
+    let why = failed(stage.begin_with(start).await);
+
+    assert!(why.starts_with("Your settings changed, so"), "{why}");
+    assert_eq!(stage.fake.did()[1..], ["login", "login back", "leave"]);
 }

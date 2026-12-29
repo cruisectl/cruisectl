@@ -4,7 +4,7 @@ use cruisectl::domain::repo_check::{
     BranchRules, LastRun, OtherChecks, RanPart, RepoCommands, RepoFacts, RepoGuides, RepoPage,
     RepoRequest, RepoRuns, RunsNow, UnsureRun, check,
 };
-use cruisectl::domain::work::{SeenTests, TestsEnd};
+use cruisectl::domain::work::{OutOfMemory, SeenTests, TestsEnd};
 use cruisectl::domain::{Content, Sha, Subject};
 use cruisectl::protocol::{ToEngine, ToUi};
 use cruisectl::ui::app::Effect;
@@ -18,6 +18,10 @@ const POINT: &str = "Tests on the main branch";
 const MORE: &str = "A larger window shows more.";
 const PASSED: Option<TestsEnd> = Some(TestsEnd::Passed);
 const FAILED: Option<TestsEnd> = Some(TestsEnd::Code(1));
+const NO_MEMORY: Option<TestsEnd> = Some(TestsEnd::OutOfMemory(OutOfMemory::Own {
+    most_mb: 2048,
+    can_grow: true,
+}));
 
 pub fn last_run(setup: Option<TestsEnd>, tests: Option<TestsEnd>) -> LastRun {
     let part = |is_setup: bool, how| RanPart {
@@ -32,6 +36,7 @@ pub fn last_run(setup: Option<TestsEnd>, tests: Option<TestsEnd>) -> LastRun {
                 "the tests wrote this"
             }
             .into(),
+            failed_at: None,
             blocked: Vec::new(),
             is_memory_open: false,
             at: ago(60),
@@ -194,6 +199,12 @@ fn only_a_run_that_passed_and_counts_now_makes_a_repo_ready() {
             "Not tested",
             "  Tests ended early",
         ),
+        (
+            last_run(None, NO_MEMORY),
+            false,
+            "Not tested",
+            "  Tests lacked memory",
+        ),
     ] {
         let ui = list_of(&[after(last, is_old)]);
         let row = row(&ui, REPO);
@@ -208,9 +219,16 @@ fn the_page_marks_a_result_that_does_not_count_any_more() {
         let ui = open_page(after(last_run(None, tests), true));
         assert!(row(&ui, POINT).contains("Old result"), "{}", ui.text());
     }
-    let ended_early = last_run(None, Some(TestsEnd::Signal));
-    let ui = open_page(after(ended_early, false));
-    assert!(row(&ui, POINT).contains("No result"), "{}", ui.text());
+    for end in [Some(TestsEnd::Signal), NO_MEMORY] {
+        let ui = open_page(after(last_run(None, end), false));
+        assert!(row(&ui, POINT).contains("No result"), "{}", ui.text());
+    }
+}
+
+#[test]
+fn a_run_without_enough_memory_names_the_setting() {
+    let ui = open_page(after(last_run(None, NO_MEMORY), false));
+    assert_shows(&ui, &["ran out of memory", "2 GB", "memory_gb"]);
 }
 
 /// Nobody knows then whether it still counts.
@@ -256,6 +274,7 @@ fn each_end_of_a_run_has_its_own_words() {
             "Setup took too long",
         ),
         (last_run(Some(TestsEnd::Signal), None), "Setup ended early"),
+        (last_run(NO_MEMORY, None), "Setup lacked memory"),
     ] {
         let ui = list_of(&[after(last, false)]);
         assert_shows(&ui, &[words]);

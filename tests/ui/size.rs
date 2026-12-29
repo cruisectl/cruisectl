@@ -159,12 +159,12 @@ fn ctrl_c_says_how_to_quit_in_a_small_window_too() {
     let mut ui = Ui::probes();
     ui.size = (40, 10);
     ui.ctrl('c');
-    assert_eq!(ui.hints(), "Type :q to quit.");
+    assert_eq!(ui.hints(), "Type :qa to quit.");
 
     ui.keys(":");
-    assert!(!ui.shows("Type :q"));
+    assert!(!ui.shows("Type :qa"));
     ui.ctrl('c');
-    assert!(ui.hints().contains("Type :q to quit."), "{}", ui.hints());
+    assert!(ui.hints().contains("Type :qa to quit."), "{}", ui.hints());
     ui.keys("q");
     assert_eq!(ui.key(ENTER), [Effect::Quit]);
 }
@@ -204,13 +204,13 @@ fn a_long_question_is_confirmed_only_after_its_end_was_shown() {
 
     assert!(ui.shows("Line 1."));
     assert!(!ui.shows("Line 30."));
-    assert!(ui.shows("❯ No"), "{}", ui.text());
-    assert!(!ui.shows("Yes"), "{}", ui.text());
+    assert!(ui.shows("❯ Not now"), "{}", ui.text());
+    assert!(!ui.shows("Move the story  "), "{}", ui.text());
     assert_eq!(ui.keys("y"), []);
 
     ui.keys(&"j".repeat(40));
     assert!(ui.shows("Line 30."), "{}", ui.text());
-    assert!(ui.shows("Yes"));
+    assert!(ui.shows("Move the story  "));
     ui.keys("k");
     assert!(!ui.shows("Line 30."), "it stops at the end");
     ui.keys(&"k".repeat(40));
@@ -221,8 +221,8 @@ fn a_long_question_is_confirmed_only_after_its_end_was_shown() {
 #[test]
 fn a_long_question_can_be_refused_right_away() {
     let mut ui = states().swap_remove(4);
-    assert!(ui.shows("❯ No"));
+    assert!(ui.shows("❯ Not now"));
 
     assert_eq!(ui.keys("n"), []);
-    assert!(!ui.shows("❯ No"));
+    assert!(!ui.shows("❯ Not now"));
 }
