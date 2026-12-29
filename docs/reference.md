@@ -394,10 +394,10 @@ cruisectl models
 
 - **Tools:** without them, a model can only talk, and no agent starts with it. Ollama [lists the models that can use tools](https://ollama.com/search?c=tools), and `ollama show <model>` names "tools" under "Capabilities".
 - **Context:** an agent needs about 64,000 tokens. The page of a model on ollama.com names the most that it can keep in mind, and so does `ollama show` as "context length". What Ollama really gives it depends on `OLLAMA_CONTEXT_LENGTH`.
-- **Size:** with fewer than 20 billion parameters, a model often needs your help. We tried an agent with one of 9 billion: its result was right, but it needed help twice in a very small story.
-- **Memory:** a model needs far more than its download, because an agent has to keep a lot in mind. The one that we tried is a download of 6.6 GB. It took up to 9.4 GB on the graphics card, and about 10 GB of the computer's memory beside that.
-- **Speed:** what doesn't fit on the graphics card runs in the computer's memory, which is much slower. `ollama ps` shows under "PROCESSOR" how much is on the card. `ollama run <model> --verbose` shows the tokens a second as "eval rate". With fewer than 10, a small story can take hours. The one that we tried had 27, and the story took about 20 minutes.
-- [llmfit](https://github.com/AlexsJones/llmfit) looks at your computer and estimates which models fit: `llmfit --max-context 64000 fit`. It lists thousands of them, also many that Ollama doesn't have. Its speeds can be far too high: for the model that we tried, it says 87 tokens a second.
+- **Size:** with fewer than 20 billion parameters, a model often needs your help, even in a small story.
+- **Memory:** a model needs far more than its download, because an agent has to keep a lot in mind. Plan for some GB more on the graphics card, and about 10 GB of the computer's memory beside that.
+- **Speed:** what doesn't fit on the graphics card runs in the computer's memory, which is much slower. `ollama ps` shows under "PROCESSOR" how much is on the card. `ollama run <model> --verbose` shows the tokens a second as "eval rate". With fewer than 10, a small story can take hours.
+- [llmfit](https://github.com/AlexsJones/llmfit) looks at your computer and estimates which models fit: `llmfit --max-context 64000 fit`. It lists thousands of them, also many that Ollama doesn't have. Take that as a first idea, since its speeds can be far too high.
 - Install the newest [Ollama](https://ollama.com) before you download a model. New models need it.
 
 ## Tidy up regularly
