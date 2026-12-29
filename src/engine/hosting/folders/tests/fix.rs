@@ -21,7 +21,10 @@ fn fix(number: u128) -> WorkPlace {
 /// Somebody pushes this file to the branch of the pull request.
 fn pr_moves(site: &Site, text: &str) -> Sha {
     let git = |words: &[&str]| site.world.git_in("repo", words);
-    git(&["checkout", "--quiet", "-B", PR]);
+    if site.on_github(PR).is_none() {
+        git(&["branch", PR]);
+    }
+    git(&["checkout", "--quiet", PR]);
     site.world.write("repo/round.rs", text);
     git(&["add", "."]);
     git(&["commit", "--quiet", "-m", "Round"]);
@@ -182,7 +185,11 @@ async fn the_main_branch_gets_no_fix() {
     let head = site.on_github("main").expect("a commit");
     let failure = site.folders.begin_fix(&main, &head).await;
 
-    assert!(!failure.expect_err("a question").again);
+    let failure = failure.expect_err("a question");
+    assert!(
+        !failure.again && failure.why.contains("main"),
+        "{failure:?}"
+    );
     assert_eq!(left(&site), [""; 0]);
 }
 

@@ -17,6 +17,18 @@ const PLACE: usize = 4;
 /// at, but they aren't ours.
 pub(super) fn is_quiet(folder: &Path) -> io::Result<bool> {
     let place = as_written(folder);
+    is_shown_to_nobody(|shown| shown == place)
+}
+
+/// The same for all that is below this folder.
+pub(super) fn is_quiet_below(folder: &Path) -> io::Result<bool> {
+    let mut start = as_written(folder);
+    start.push(b'/');
+    is_shown_to_nobody(|shown| shown.starts_with(&start))
+}
+
+/// Whether no program was shown a place like that.
+fn is_shown_to_nobody(is_there: impl Fn(&[u8]) -> bool) -> io::Result<bool> {
     for entry in fs::read_dir(PROGRAMS)? {
         let name = entry?.file_name();
         let is_program = name.as_bytes().iter().all(u8::is_ascii_digit);
@@ -31,8 +43,11 @@ pub(super) fn is_quiet(folder: &Path) -> io::Result<bool> {
             Err(error) => return Err(error),
         };
         let mut lines = shown.split(|byte| *byte == b'\n');
-        let is_there = |line: &[u8]| line.split(|byte| *byte == b' ').nth(PLACE) == Some(&place);
-        if lines.any(is_there) {
+        let place = |line: &[u8]| {
+            let mut parts = line.split(|byte| *byte == b' ');
+            parts.nth(PLACE).is_some_and(&is_there)
+        };
+        if lines.any(place) {
             return Ok(false);
         }
     }
