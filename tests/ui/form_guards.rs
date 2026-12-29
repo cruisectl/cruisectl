@@ -124,6 +124,18 @@ fn enter_goes_through_the_fields_and_stops_before_the_last_row() {
     assert!(ui.shows("To send it, press Tab"), "{}", ui.text());
 }
 
+/// It is a new line there, so there is nothing to say.
+#[test]
+fn enter_in_a_text_says_nothing() {
+    let mut ui = noting();
+    ui.key(ENTER);
+    ui.keys("Two");
+    assert_eq!(chosen(&ui), [" ❯ Two"]);
+    assert!(!ui.shows("To send it"), "{}", ui.text());
+    ui.key(ENTER);
+    assert!(!ui.shows("To send it"), "{}", ui.text());
+}
+
 #[test]
 fn down_goes_on_to_the_last_row() {
     let mut ui = team::form_of(snapshot(), READY, team::goes);
@@ -165,6 +177,58 @@ fn many_reasons_leave_room_for_the_fields() {
         let is_told = ui.shows("more.") || ui.shows("A larger window shows more.");
         assert!(is_told, "{}", ui.text());
         goes_round(&mut ui, 4);
+    }
+}
+
+/// There are no fields then, so nothing else needs the room.
+#[test]
+fn a_merge_that_is_blocked_shows_its_reasons() {
+    let checks = |of: &str, count: usize| -> Vec<Gap> {
+        let names = (1..=count).map(|at| format!("{of} {at}"));
+        names.map(Gap::RequiredMissing).collect()
+    };
+    let ui = merging(|plan| {
+        plan.merge = MergeState::Blocked {
+            by: Vec::new(),
+            gaps: checks("Test", 8),
+        };
+        plan.clean = Cleanliness::Unknown(checks("Lint", 3));
+    });
+    assert_eq!(ui.size, (80, 24));
+    let names = (1..=8).map(|at| format!("Test {at}"));
+    for name in names.chain((1..=3).map(|at| format!("Lint {at}"))) {
+        assert!(ui.shows(&name), "{name}\n{}", ui.text());
+    }
+    assert!(ui.shows("The reasons are above."), "{}", ui.text());
+}
+
+/// The owners get a message too, so that is never left out without a sign.
+#[test]
+fn the_reasons_give_way_to_the_owners() {
+    let owners = |names: &[&str]| ToTeam {
+        owners: Owners {
+            names: names.iter().map(ToString::to_string).collect(),
+            unread: None,
+        },
+        ..ToTeam::default()
+    };
+    let many: Vec<_> = (10..50).map(|at| format!("@shop/team-{at}")).collect();
+    let many: Vec<_> = many.iter().map(|name| &**name).collect();
+    for (names, is_cut) in [(&["@mia"][..], false), (&many[..], true)] {
+        let data = with(|s| {
+            pr_in(s, DRAFT).clean = Cleanliness::Unknown(vec![Gap::NotReadYet; 3]);
+        });
+        let ui = team::form_of_team(data, DRAFT, team::goes, owners(names));
+        assert_eq!(ui.size, (80, 24));
+        for text in [
+            "Nobody knows whether it is clean:",
+            " moves from ",
+            "Known here: ",
+            "GitHub also asks the owners",
+        ] {
+            assert!(ui.shows(text), "{text}\n{}", ui.text());
+        }
+        assert_eq!(ui.shows("\u{2026}"), is_cut, "{}", ui.text());
     }
 }
 
@@ -240,6 +304,13 @@ fn what_can_not_be_sent_any_more_has_no_row_for_it() {
         ui.text()
     );
     // The keys went back into the text, and go round without a gap.
+    ui.keys("Typed on ");
+    assert!(chosen(&ui)[0].contains("Typed on "), "{}", ui.text());
+    assert!(
+        !row_with(&ui, "Title ").contains("Typed on"),
+        "{}",
+        ui.text()
+    );
     goes_round(&mut ui, 4);
 
     for key in ["a", "c"] {

@@ -6,7 +6,7 @@ use ratatui::layout::Rect;
 use uuid::Uuid;
 
 use super::noted::NoteList;
-use super::start::page::{Page, hint};
+use super::start::page::{LEAST_INSIDE, Page, hint};
 use super::{Form, FormStep};
 use crate::domain::work::{LONGEST_NOTED, MOST_NOTED, Noted};
 use crate::domain::{Content, Pr, PrId, ReviewDraft, Session};
@@ -107,6 +107,7 @@ impl Form for SessionForm {
         let page = Page {
             title: &self.title,
             about: &about,
+            least_inside: LEAST_INSIDE,
             problem: self.problem,
             send: None,
             hints: &self.hints(),

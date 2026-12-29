@@ -28,12 +28,22 @@ pub fn form(number: u32) -> Ui {
 
 /// The form with what Jira says about a story that could move, and nobody to ask yet.
 pub fn form_of(data: Snapshot, number: u32, say: impl Fn(ReviewTrip) -> ToReview) -> Ui {
+    form_of_team(data, number, say, ToTeam::default())
+}
+
+/// The same, and who else gets a message if it is a draft.
+pub fn form_of_team(
+    data: Snapshot,
+    number: u32,
+    say: impl Fn(ReviewTrip) -> ToReview,
+    team: ToTeam,
+) -> Ui {
     let trip = trip(&data, number);
     let mut ui = detail(data, pr(number));
     assert_eq!(ui.keys("p"), []);
     tell(&mut ui, now(), say(trip));
     if number == DRAFT {
-        tell_team(&mut ui, now(), ToTeam::default());
+        tell_team(&mut ui, now(), team);
     }
     empty(&mut ui);
     ui

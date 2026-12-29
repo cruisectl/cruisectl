@@ -6,7 +6,7 @@ use ratatui::layout::Rect;
 
 use super::fields::{EDIT, Fields};
 use super::start::list::{Entry, List};
-use super::start::page::{Page, draw_long_trouble, hint};
+use super::start::page::{LEAST_INSIDE, Page, draw_long_trouble, hint};
 use super::{Form, FormStep, NO_REPO, Opened};
 use crate::domain::pr_text::{text_without_keys, title_without_keys};
 use crate::domain::{
@@ -323,6 +323,7 @@ impl Form for OpenPrForm {
         let page = Page {
             title: "Open a pull request",
             about: &self.about(),
+            least_inside: LEAST_INSIDE,
             problem: self.problem.as_deref().or(refusal.as_deref()),
             send: self.fields.send_row(VERB),
             hints: &self.hints(),

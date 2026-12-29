@@ -19,7 +19,7 @@ use self::losses::{is_whole, of_loss};
 use self::words::{
     Agents, Text, is_answered, last_words, of_change, of_note, of_point, of_wrong_words,
 };
-use super::start::page::{Page, hint};
+use super::start::page::{LEAST_INSIDE, Page, hint};
 use super::text::draw_text;
 use super::{Form, FormStep};
 use crate::domain::Sha;
@@ -791,6 +791,7 @@ impl Form for SettleForm {
         let page = Page {
             title: &self.title(),
             about: &[],
+            least_inside: LEAST_INSIDE,
             problem: self.notice(),
             send: None,
             hints: &self.hints(),

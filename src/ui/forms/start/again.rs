@@ -5,7 +5,7 @@ use ratatui::Frame;
 use ratatui::layout::Rect;
 
 use super::list::{Entry, List};
-use super::page::{Page, hint};
+use super::page::{LEAST_INSIDE, Page, hint};
 use crate::domain::{Deed, RerunWhat, Run, RunState, in_quotes};
 use crate::ui::forms::{Form, FormStep};
 use crate::ui::screens::View;
@@ -93,6 +93,7 @@ impl Form for AgainForm {
         let page = Page {
             title: &self.title,
             about: &self.about,
+            least_inside: LEAST_INSIDE,
             problem: None,
             send: None,
             hints: &hints,

@@ -10,7 +10,7 @@ use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::text::Line;
 
 use super::fields::{EDIT, Fields, beside_margin, one_row};
-use super::start::page::{Page, hint};
+use super::start::page::{LEAST_INSIDE, Page, hint};
 use super::{Form, FormStep, Opened};
 use crate::domain::pr_text::span;
 use crate::domain::{
@@ -436,6 +436,7 @@ impl Form for ReviewForm {
         let page = Page {
             title: &format!("Review {} {}", self.pr, self.name),
             about: &self.about(),
+            least_inside: LEAST_INSIDE,
             problem: self.problem.or(self.is_old.then_some(NEW_COMMITS)),
             send: self.fields.send_row(VERB),
             hints: &self.hints(),

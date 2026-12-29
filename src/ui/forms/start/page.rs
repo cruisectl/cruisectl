@@ -15,10 +15,8 @@ use crate::ui::text::{fit, width, wrap};
 /// So many rows a text of others can take. What the user fills in needs the room.
 const MOST_ROWS: usize = 4;
 
-/// So many rows the part for the step has at least, whatever is said above it.
-const LEAST_INSIDE: u16 = 4;
-/// So many it has before reasons above it are left out.
-const GOOD_INSIDE: u16 = 6;
+/// So many rows the part for the step needs, if nothing is known about it.
+pub const LEAST_INSIDE: u16 = 4;
 /// The title, a gap, the problem and the keys.
 const AROUND: u16 = 4;
 
@@ -28,6 +26,8 @@ const FOR_KEY: usize = 20;
 pub struct Page<'a> {
     pub title: &'a str,
     pub about: &'a [String],
+    /// So many rows the part for the step has at least. The texts above it give way.
+    pub least_inside: u16,
     /// Why it doesn't go on.
     pub problem: Option<&'a str>,
     /// The row that sends it, if it can be sent and has one.
@@ -46,11 +46,16 @@ fn rows_of(about: &[String], area: Rect) -> Vec<String> {
         .collect()
 }
 
-/// The texts of a page that can be sent, with as many reasons in a list as there is room for.
-/// `about` gets the most that a list may show.
-pub fn that_fit(area: Rect, most: usize, about: impl Fn(usize) -> Vec<String>) -> Vec<String> {
+/// The texts of a page, with as many reasons in a list as there is room for above so many rows
+/// for the step and the one that sends it. `about` gets the most that a list may show.
+pub fn that_fit(
+    area: Rect,
+    below: u16,
+    most: usize,
+    about: impl Fn(usize) -> Vec<String>,
+) -> Vec<String> {
     let mut all = (0..=most).rev().map(&about);
-    let room = usize::from(area.height.saturating_sub(AROUND + 1 + GOOD_INSIDE));
+    let room = usize::from(area.height.saturating_sub(AROUND + below));
     let fits = |about: &Vec<String>| rows_of(about, area).len() <= room;
     all.find(fits).unwrap_or_else(|| about(0))
 }
@@ -69,7 +74,7 @@ pub fn at_most(mut rows: Vec<String>, most: usize, columns: usize) -> Vec<String
 
 impl Page<'_> {
     fn about(&self, area: Rect) -> Vec<String> {
-        let used = AROUND + u16::from(self.send.is_some()) + LEAST_INSIDE;
+        let used = AROUND + u16::from(self.send.is_some()) + self.least_inside;
         let room = usize::from(area.height.saturating_sub(used));
         at_most(rows_of(self.about, area), room, usize::from(area.width))
     }
@@ -153,4 +158,31 @@ pub fn draw_long_trouble(frame: &mut Frame, inside: Rect, at: &Subject, view: &V
 /// The rows of a text, with a sign at the end if there are more.
 fn cut(text: &str, columns: usize) -> Vec<String> {
     at_most(wrap(text, columns), MOST_ROWS, columns)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn long_texts_leave_the_step_its_rows() {
+        let area = Rect::new(0, 0, 78, 20);
+        let page = |about: &[String], least_inside| {
+            let page = Page {
+                title: "",
+                about,
+                least_inside,
+                problem: None,
+                send: None,
+                hints: &[],
+            };
+            (page.inside(area).height, page.about(area))
+        };
+        let (inside, shown) = page(&vec!["Why".into(); 30], 7);
+        assert_eq!((inside, shown.len()), (7, 9));
+        assert_eq!(shown.last().map(|row| &**row), Some("Why\u{2026}"));
+
+        let (inside, shown) = page(&vec!["Why".into(); 3], 7);
+        assert_eq!((inside, shown), (13, vec!["Why".into(); 3]));
+    }
 }

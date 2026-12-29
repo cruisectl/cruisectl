@@ -9,7 +9,7 @@ use crate::domain::{Content, Deed, LineRemark, Pr, PrId, ReviewDraft, ReviewKind
 use crate::protocol::DraftRequest;
 use crate::ui::app::hints::Hint;
 use crate::ui::forms::fields::{EDIT, Fields, one_row};
-use crate::ui::forms::start::page::{Page, hint};
+use crate::ui::forms::start::page::{LEAST_INSIDE, Page, hint};
 use crate::ui::forms::{Form, FormStep, Opened};
 use crate::ui::hits::Target;
 use crate::ui::screens::View;
@@ -192,6 +192,7 @@ impl Form for NoteForm {
         let page = Page {
             title: &format!("Note on {}", title(&self.lines)),
             about: &about,
+            least_inside: LEAST_INSIDE,
             problem: self.problem.or(self.is_old.then_some(NEW_COMMITS)),
             send: self.fields.send_row(VERB),
             hints: &self.hints(),
