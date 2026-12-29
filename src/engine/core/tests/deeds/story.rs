@@ -2,7 +2,7 @@
 
 use super::super::fake::{Reply, after, failing, missing, reading_after};
 use super::*;
-use crate::domain::{Choice, Column, Person, ReviewTrip, StatusId, Subject, ToReview};
+use crate::domain::{BoardId, Choice, Column, Person, ReviewTrip, StatusId, Subject, ToReview};
 use crate::domain::{Content, FieldAsk};
 use crate::ports::StoryWays;
 use tokio::task::JoinHandle;
@@ -230,6 +230,22 @@ async fn what_went_wrong_in_jira_is_not_said_about_the_pull_request() {
     assert!(!text.contains("Nothing was changed"), "{text}");
 }
 
+/// Another try would be refused in the same way.
+#[tokio::test(start_paused = true)]
+async fn without_the_right_to_move_the_story_nobody_is_told_to_try_again() {
+    let w = World::new().await;
+    let why = crate::github::Failed::MissingRight {
+        needs: "Must have write access".into(),
+    };
+    w.t.fake.on_change(failing(why.into()));
+
+    let (text, is_whole) = read(w.agree_to(1, &ready(&w.draft())).await);
+
+    assert!(!is_whole);
+    assert!(text.contains("Must have write access"), "{text}");
+    assert!(!text.contains("once more"), "{text}");
+}
+
 /// Neither the board nor another try can move it then.
 #[tokio::test(start_paused = true)]
 async fn a_story_that_left_the_board_is_not_to_be_moved_there() {
@@ -285,30 +301,39 @@ async fn the_question_names_the_owner_and_a_yes_counts_only_for_them() {
 
 #[tokio::test(start_paused = true)]
 async fn a_story_of_another_account_is_never_touched() {
-    let w = World::new().await;
-    let mut other = trip("In Progress", "In Review");
-    other.account = Some(crate::domain::JiraAccount {
-        site: "other.example.com".into(),
-        email: "alex@example.com".into(),
-        board: crate::domain::BoardId::Jira(7),
-    });
-    let errand = Errand {
-        story: Some(ToReview::Goes(Box::new(other))),
-        ..ready(&w.draft())
+    let of = |story: &str, board, draft: &Pr| {
+        let mut other = trip("In Progress", "In Review");
+        other.key = key(story);
+        other.account = Some(crate::domain::JiraAccount {
+            site: "other.example.com".into(),
+            email: "alex@example.com".into(),
+            board,
+        });
+        Errand {
+            story: Some(ToReview::Goes(Box::new(other))),
+            ..ready(draft)
+        }
     };
-
-    let (text, is_whole) = read(w.agree_to(1, &errand).await);
-
-    assert!(!is_whole);
-    assert!(
-        text.ends_with("because the account changed. Log in as before if you still want it."),
-        "{text}"
-    );
-    assert!(w.t.fake.changes().is_empty());
+    for (story, board, service) in [
+        ("shop/pay#1", BoardId::of_issues(None), "GitHub"),
+        (STORY, BoardId::Jira(7), "Jira"),
+    ] {
+        let w = World::new().await;
+        let errand = of(story, board, &w.draft());
+        let (text, is_whole) = read(w.agree_to(1, &errand).await);
+        assert!(!is_whole);
+        let end = format!(
+            "This wasn't sent to {service}, because the account changed. Log in as before if you \
+             still want it."
+        );
+        assert!(text.ends_with(&end), "{text}");
+        assert!(w.t.fake.changes().is_empty());
+    }
 
     // Our log would name a story that this account may not have.
     let w = World::new().await;
     w.hands.answer(Ok(Made::Pending(None)));
+    let errand = of(STORY, BoardId::Jira(7), &w.draft());
     w.agree_to(1, &errand).await;
     let log = w.t.now().log.clone();
     assert!(
@@ -519,6 +544,36 @@ async fn what_was_not_read_never_moves_a_story() {
         why,
         "The board doesn't show the story, so it stays where it is. Move it in Jira."
     );
+}
+
+/// Somebody can take away the columns of a Project, or give it some, after the last sync. Only
+/// what the board of the user shows may change, also if the names fit.
+#[tokio::test(start_paused = true)]
+async fn no_story_moves_on_another_board_than_the_user_sees() {
+    for is_shown_on_project in [true, false] {
+        let w = World::new().await;
+        *w.t.fake.review_column.lock().expect("lock") = Ok(Some("In Review".into()));
+        if is_shown_on_project {
+            w.t.engine.change(|state| {
+                for story in &mut state.board.stories {
+                    story.status.id = story.status.id.on_project();
+                }
+            });
+        } else {
+            *w.t.fake.ways.lock().expect("lock") = |mut ways| {
+                let lists = [ways.statuses.as_mut(), ways.ways.as_mut()];
+                let listed = lists.into_iter().flatten().flatten();
+                for status in listed.chain([&mut ways.now]) {
+                    status.id = status.id.on_project();
+                }
+                Ok(ways)
+            };
+        }
+
+        let why = w.why_it_stays().await;
+
+        assert!(why.contains("come from somewhere else by now"), "{why}");
+    }
 }
 
 /// The columns can be those of another board by then.

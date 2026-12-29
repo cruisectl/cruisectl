@@ -21,6 +21,7 @@ pub(super) async fn read(client: &Client, key: &StoryKey) -> Result<StoryWays, P
         now,
         statuses,
         ways,
+        stuck: None,
     })
 }
 
