@@ -20,7 +20,7 @@ async fn give(w: &World, notes: &[LineRemark]) -> Result<(), String> {
         is_wanted: false,
     });
     let request = DraftRequest::Give {
-        pr: w.pr().id,
+        of: w.pr().id.into(),
         session: SESSION,
         notes: notes.collect(),
     };
@@ -127,8 +127,8 @@ async fn the_user_can_forget_a_given_note() {
     let two = write(&w, 9, "Two").await;
     give(&w, &[one.clone(), two]).await.expect("saves");
     let forget = |note: Uuid| {
-        let pr = w.pr().id;
-        w.t.engine.draft(DraftRequest::Forget { pr, note })
+        let of = w.pr().id.into();
+        w.t.engine.draft(DraftRequest::Forget { of, note })
     };
     forget(one.id).await.expect("saves");
     assert_eq!(given(&w).await, texts(&["Two"]));
@@ -146,7 +146,7 @@ async fn a_forgotten_note_does_not_come_back_with_new_places() {
     give(&w, std::slice::from_ref(&one)).await.expect("saves");
     let was = Box::new(read(&w).await.expect("a draft"));
     let forget = DraftRequest::Forget {
-        pr: w.pr().id,
+        of: w.pr().id.into(),
         note: one.id,
     };
     w.t.engine.draft(forget).await.expect("saves");

@@ -153,6 +153,7 @@ impl Turn<'_> {
             Verdict::Weakened(ids) => self.hold(work, Hold::Weakened(ids)),
             Verdict::Review if work.reviewed == work.pushed => self.go_to(work, Step::Review),
             Verdict::Review => self.go_to(work, Step::AskCopilot),
+            Verdict::Try => self.go_to(work, Step::Try),
             Verdict::Retitle => self.go_to(title::with_try(work, facts), Step::Retitle),
             Verdict::Rerun { run, attempt } => self.go_to(work, Step::Rerun { run, attempt }),
             Verdict::MergeMain(open) => {

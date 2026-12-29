@@ -8,7 +8,7 @@ use super::rules::LOST_TRIES;
 use super::{
     AgreedLoss, Conversation, Copilot, Files, Fingerprint, Hold, LeftOut, LimitKind, LoopRules,
     MERGES, Open, OrderId, Part, PartOf, RED_TESTS, RERUNS, REVIEWS, RefusedNote, Rejection, Spent,
-    Step, StepRecord, TRIES, Tidying, Tree, Waited, Waiting, Why, WorkId,
+    Step, StepRecord, TRIALS, TRIES, Tidying, Tree, Waited, Waiting, Why, WorkId,
 };
 use crate::domain::proof::CriterionId;
 use crate::domain::{PrId, Sha, StoryKey};
@@ -42,6 +42,9 @@ pub struct Work {
     pub pushed: Option<Sha>,
     /// The commit that our own reviewer has read last.
     pub reviewed: Option<Sha>,
+    /// The commit whose app an agent has tried last.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tried: Option<Sha>,
     pub pr: Option<PrId>,
     /// Whether the pull request was marked as ready for review when we looked
     /// last.
@@ -211,6 +214,10 @@ pub struct Counts {
     pub lost: u8,
     /// Reviews since the user had a say.
     pub reviews: u8,
+    /// Trials of the app since the user had a say. Versions that didn't save this have never
+    /// tried one.
+    #[serde(default, skip_serializing_if = "is_none_yet")]
+    pub trials: u8,
     /// Whether the main branch was merged and the tests weren't green since.
     pub is_merged: bool,
     /// Whether we have tried to repair the title of the pull request. There is one try for
@@ -234,6 +241,11 @@ fn is_zero(number: &u32) -> bool {
     *number == 0
 }
 
+#[expect(clippy::trivially_copy_pass_by_ref, reason = "serde wants it so")]
+fn is_none_yet(number: &u8) -> bool {
+    *number == 0
+}
+
 impl Counts {
     /// What is safe if nobody knows better.
     pub(super) fn used_up() -> Self {
@@ -246,6 +258,7 @@ impl Counts {
             merges: MERGES,
             lost: LOST_TRIES,
             reviews: REVIEWS,
+            trials: TRIALS,
             is_merged: true,
             is_retitled: true,
             more: 0,
@@ -272,6 +285,7 @@ impl Work {
             head: None,
             pushed: None,
             reviewed: None,
+            tried: None,
             pr: None,
             is_ready: false,
             is_finishing: false,

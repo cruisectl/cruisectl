@@ -5,11 +5,11 @@ expression: ui.text()
  My work 6  Board [Backlog] Pipelines  Agents 2  Log         DEMO   4 days left
 ────────────────────────────────────────────────────────────────────────────────
  Sprint 42  active, 10 stories, 31 points
- ❯   PAY-155  Cache customer lookup  Alex   ready        3 pts
+ ≡   PAY-155  Cache customer lookup  Alex   ready        3 pts
      PAY-157  Improve errors         Alex   unclear      5 pts
      PAY-158  Update API docs               ready        2 pts
  ↓   PAY-142  Retry failed webhooks  Alex   In Progress  5 pts
-     PAY-151  Add rate limit         Alex   In Progress  3 pts
+     PA PAY-155 goes behind PAY-142  Alex   In Progress  3 pts
      PAY-148  Fix date parsing       Alex   In Progress  2 pts
      PAY-139  Rename export columns  Alex   In Review    2 pts
      PAY-133  Audit log endpoint     Alex   In Review    5 pts

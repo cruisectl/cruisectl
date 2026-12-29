@@ -56,6 +56,7 @@ fn story_of(issue: &Value, pages: &str, asked: StoryKey) -> Result<StoryDetails,
     let description = blocks(&fields["description"]);
     Ok(StoryDetails {
         title: text(&fields["summary"]).unwrap_or_default(),
+        author: None,
         criteria: adf::criteria(&description),
         description,
         comments: Vec::new(),
