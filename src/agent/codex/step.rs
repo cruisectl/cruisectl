@@ -42,8 +42,9 @@ enum State {
 ///
 /// It never tells a price, so nothing here holds a limit for the money.
 pub(crate) struct Codex {
-    /// What a step that only reads can't have changed.
+    /// Where a step that only reads or tries something can't have used its tool for changes.
     fixed: Vec<PathBuf>,
+    rights: Rights,
     pub(super) model: Option<String>,
     /// The JSON Schema of the answer, if there has to be one.
     shape: Option<Value>,
@@ -60,7 +61,7 @@ pub(crate) struct Codex {
     has_answered: bool,
     state: State,
     /// How it runs in another way than we asked for.
-    strange: Option<String>,
+    strange: Option<Strange>,
     /// The limit that we hold ourselves.
     over: Option<LimitKind>,
     /// What went wrong, unless the agent went on since.
@@ -82,11 +83,12 @@ pub(crate) struct Codex {
 impl Codex {
     pub fn new(job: &StepJob, place: &AgentPlace) -> Self {
         let fixed = match job.rights {
-            Rights::Read => vec![place.folder.clone(), place.git.clone()],
+            Rights::Read | Rights::Try => vec![place.folder.clone(), place.git.clone()],
             Rights::Write => Vec::new(),
         };
         Self {
             fixed,
+            rights: job.rights,
             model: job.choice.model.clone(),
             shape: job.shape.clone(),
             most_turns: job.limits.turns.into(),
@@ -193,7 +195,10 @@ impl Codex {
         self.begun.remove(id);
         self.doing.end(id);
         if tool == "edit" && item["status"] == "completed" && self.has_changed_fixed(item) {
-            signs.push(self.is_strange(tool));
+            signs.push(match self.rights {
+                Rights::Try => self.is_against(Strange::changed_a_file()),
+                Rights::Read | Rights::Write => self.is_strange(tool),
+            });
         }
         if was_refused(item) && self.refused.len() < MOST_REFUSED {
             let target = item["command"].as_str();
@@ -207,8 +212,9 @@ impl Codex {
         signs
     }
 
-    /// The sandbox prevents it, so something is wrong if it worked. A note in its own
-    /// temporary folder is fine.
+    /// In a step that only reads, the sandbox prevents it, so something is wrong if it worked.
+    /// One that tries the app has a copy that it can write to, but no program gets a tool for
+    /// that there. A note in its own temporary folder is fine.
     fn has_changed_fixed(&self, item: &Value) -> bool {
         if self.fixed.is_empty() {
             return false;
@@ -240,9 +246,12 @@ impl Codex {
         // A repo may have chosen the name, so it can't become a sentence.
         let tool = identifier(tool, MOST_NAME);
         let tool = if tool.is_empty() { "?" } else { &tool };
-        let why = format!("{NAME} used the tool \"{tool}\"");
-        let sign = Sign::Strange(advice(&why));
-        self.strange.get_or_insert(why);
+        self.is_against(Strange::used(tool))
+    }
+
+    fn is_against(&mut self, strange: Strange) -> Sign {
+        let sign = Sign::Strange(strange.words());
+        self.strange.get_or_insert(strange);
         sign
     }
 
@@ -262,8 +271,8 @@ impl Codex {
     }
 
     fn step_end(&self, code: Option<i32>, answer: Option<&Value>) -> StepEnd {
-        if let Some(why) = &self.strange {
-            return failed(why.clone(), false);
+        if let Some(strange) = &self.strange {
+            return failed(strange.why.clone(), false);
         }
         if let Some(limit) = self.over {
             return StepEnd::Limit(limit);
@@ -370,7 +379,7 @@ impl Program for Codex {
         let answer = answer.and_then(|(shape, text)| answer::find(text, shape));
         let end = self.step_end(code, answer.as_ref());
         let words = match (&self.strange, &self.fault) {
-            (Some(why), _) => advice(why),
+            (Some(strange), _) => strange.words(),
             (None, Some(fault)) if self.over.is_none() => fault.words.clone(),
             _ if self.last_words.is_empty() => self.words.text(),
             _ => self.last_words.text(),
@@ -432,10 +441,37 @@ pub(super) fn tokens(usage: &Value) -> Option<u64> {
     input.as_u64()?.checked_add(output.as_u64()?)
 }
 
-/// The same with what the user can do. A question of the work has no room for that.
-fn advice(why: &str) -> String {
-    format!(
-        "{why}, and cruisectl doesn't allow that in this step. Update cruisectl. If that doesn't \
-         help, ask whoever manages {NAME} on this computer."
-    )
+/// Something that a step may not do.
+struct Strange {
+    /// Short enough for a question of the work.
+    why: String,
+    /// How the sentence goes on, and what the user can do.
+    rest: String,
+}
+
+impl Strange {
+    fn used(tool: &str) -> Self {
+        Self {
+            why: format!("{NAME} used the tool \"{tool}\""),
+            rest: format!(
+                ", and cruisectl doesn't allow that in this step. Update cruisectl. If that doesn't help, ask whoever manages {NAME} on this \
+                 computer."
+            ),
+        }
+    }
+
+    /// An agent that writes itself a script to try the app does it. No other version of
+    /// anything helps against that.
+    fn changed_a_file() -> Self {
+        Self {
+            why: format!("{NAME} changed a file, but in this step it only tries the app"),
+            rest: ". It was a copy, so your work is as before. Let another program do this step, \
+                   for example with `reviewer = \"claude\"` in the settings of the repo."
+                .into(),
+        }
+    }
+
+    fn words(&self) -> String {
+        format!("{}{}", self.why, self.rest)
+    }
 }
