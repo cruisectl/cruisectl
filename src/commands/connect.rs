@@ -95,6 +95,10 @@ impl Now {
         })
     }
 
+    fn has_stories(&self) -> bool {
+        self.has_issues || self.has_board()
+    }
+
     fn has_board(&self) -> bool {
         self.account
             .as_ref()
@@ -280,12 +284,13 @@ pub(super) fn set_up(context: &mut Context) -> Result<Next, String> {
         set_up_repos(context, &reached)?;
         reached
     };
-    end_with_work(context, &reached)
+    end_with_work(context, &reached, !now.has_stories())
 }
 
-fn end_with_work(context: &mut Context, reached: &Reached) -> Result<Next, String> {
+/// `is_first` is whether there were no stories to show before.
+fn end_with_work(context: &mut Context, reached: &Reached, is_first: bool) -> Result<Next, String> {
     if offers_work(context, reached) && wants_work(context, reached)? {
-        return Ok(Next::Work);
+        return Ok(Next::Work { is_first });
     }
     say(context, &reached.text(&context.flags))?;
     Ok(Next::End)
@@ -335,7 +340,7 @@ fn without_jira(context: &mut Context) -> Result<Next, String> {
         return Ok(Next::End);
     }
     reached.issues = IssuesAre::Shown;
-    end_with_work(context, &reached)
+    end_with_work(context, &reached, false)
 }
 
 /// Both together are a mistake in the settings.
@@ -362,7 +367,7 @@ fn add_more(context: &mut Context, jira: &JiraConfig, token: TokenIs) -> Result<
     set_up_repos(context, &reached)?;
     if offers_work {
         if wants_work(context, &reached)? {
-            return Ok(Next::Work);
+            return Ok(Next::Work { is_first: false });
         }
         say(context, &reached.text(&context.flags))?;
     }
