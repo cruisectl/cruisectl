@@ -1,5 +1,6 @@
 //! Which runs belong to a pull request, and which of them still count.
 
+use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
 
 use jiff::Timestamp;
@@ -11,22 +12,28 @@ type Series<'a> = (&'a str, &'a str, &'a str);
 /// When a run started, its ID, and whether it passed or failed.
 type End = (Timestamp, u64, bool);
 
-/// The runs of a snapshot, prepared for many questions about them.
+/// The runs of a snapshot, prepared for many questions about them. That takes a while, and
+/// often there is no question at all, so the first one does it.
 pub struct RunIndex<'a> {
+    runs: &'a [Run],
+    sorted: OnceCell<Sorted<'a>>,
+}
+
+struct Sorted<'a> {
     by_pr: HashMap<&'a PrId, Vec<&'a Run>>,
     /// Runs that name no pull request, by repo and then by branch.
     by_branch: HashMap<&'a str, HashMap<&'a str, Vec<&'a Run>>>,
     siblings: HashMap<Series<'a>, Vec<&'a Run>>,
 }
 
-impl<'a> RunIndex<'a> {
-    pub fn new(s: &'a Snapshot) -> Self {
+impl<'a> Sorted<'a> {
+    fn new(runs: &'a [Run]) -> Self {
         let mut index = Self {
             by_pr: HashMap::new(),
             by_branch: HashMap::new(),
             siblings: HashMap::new(),
         };
-        for run in &s.runs {
+        for run in runs {
             match &run.pr {
                 Some(id) => index.by_pr.entry(id).or_default().push(run),
                 None => {
@@ -39,13 +46,27 @@ impl<'a> RunIndex<'a> {
         }
         index
     }
+}
+
+impl<'a> RunIndex<'a> {
+    pub fn new(s: &'a Snapshot) -> Self {
+        Self {
+            runs: &s.runs,
+            sorted: OnceCell::new(),
+        }
+    }
+
+    fn sorted(&self) -> &Sorted<'a> {
+        self.sorted.get_or_init(|| Sorted::new(self.runs))
+    }
 
     /// The runs of a pull request, replaced ones included. A run belongs to the
     /// pull request that it names, or else to the one with its branch. The branch
     /// can go on after a pull request has ended, which is not about it any more.
     pub fn runs_of(&self, pr: &Pr) -> impl Iterator<Item = &'a Run> {
-        let named = self.by_pr.get(&pr.id);
-        let branches = self.by_branch.get(pr.id.repo.as_str());
+        let sorted = self.sorted();
+        let named = sorted.by_pr.get(&pr.id);
+        let branches = sorted.by_branch.get(pr.id.repo.as_str());
         let others = branches.and_then(|branches| branches.get(pr.branch.as_str()));
         let end = pr.state.ended();
         let is_later = move |run: &Run| end.is_some_and(|end| run.at > end) && run.head != pr.head;
@@ -60,7 +81,7 @@ impl<'a> RunIndex<'a> {
     /// started again, so an older one never replaces a newer one: it is about an
     /// older commit.
     pub fn is_superseded(&self, run: &Run) -> bool {
-        let siblings = self.siblings.get(&series(run));
+        let siblings = self.sorted().siblings.get(&series(run));
         siblings.into_iter().flatten().any(|new| replaces(new, run))
     }
 
