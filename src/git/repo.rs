@@ -81,14 +81,29 @@ pub(super) async fn shared_folder(path: &Path) -> Result<PathBuf, GitError> {
     on_disk(move || shared_folder_of(&path)).await
 }
 
-fn shared_folder_of(path: &Path) -> Result<PathBuf, GitError> {
-    let not_a_repo = || GitError::NotARepo(path.to_path_buf());
+/// The Git folder of just this worktree. Links on the way stay, since conditions in the settings
+/// of the user can name them.
+pub(super) async fn git_folder(path: &Path) -> Result<PathBuf, GitError> {
+    let path = path.to_path_buf();
+    on_disk(move || {
+        shared_folder_of(&path)?;
+        git_folder_of(&path)
+    })
+    .await
+}
+
+fn git_folder_of(path: &Path) -> Result<PathBuf, GitError> {
     let inside = path.join(".git");
-    let own = match path_in_folder(&inside)? {
+    Ok(match path_in_folder(&inside)? {
         Some(elsewhere) => elsewhere,
         None if inside.is_dir() => inside,
         None => path.to_path_buf(),
-    };
+    })
+}
+
+fn shared_folder_of(path: &Path) -> Result<PathBuf, GitError> {
+    let not_a_repo = || GitError::NotARepo(path.to_path_buf());
+    let own = git_folder_of(path)?;
     let shared = path_in(&own.join("commondir"), "")?.unwrap_or(own);
     let shared = shared.canonicalize().map_err(|_| not_a_repo())?;
     if shared.join("HEAD").is_file() && shared.join("objects").is_dir() {
@@ -107,6 +122,7 @@ pub(super) fn path_in_folder(inside: &Path) -> Result<Option<PathBuf>, GitError>
 
 /// The settings file of a repo, read as plain data: Git runs nothing for it
 /// and opens no other file that it names.
+#[derive(Default)]
 pub(super) struct RepoSettings(Vec<(String, String)>);
 
 impl RepoSettings {

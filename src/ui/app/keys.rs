@@ -43,6 +43,7 @@ impl App {
         if event.code == KeyCode::Esc && self.cancel_drag() {
             return Vec::new();
         }
+        let held = self.story_in_hand();
         self.end_drag();
         if self.too_small.get() {
             self.forget_keys();
@@ -51,6 +52,10 @@ impl App {
         }
         self.unseen = Unseen::default();
         let has_read_failure = self.messages.drop_seen();
+        // The button is still down. What the key itself has to say replaces this.
+        if let Some(key) = held {
+            self.say_stays(&key);
+        }
         let goes_on = self.is_on_way_to_news();
         self.messages.on_input(goes_on, now);
         if self.is_typing() {

@@ -113,8 +113,10 @@ pub(super) enum What {
 pub(super) enum Yes {
     /// Send it in spite of these problems.
     Agree,
-    /// The whole team may see it.
-    Confirm,
+    /// The whole team may see it. `edits` if it is a change of a story that is there.
+    Confirm {
+        edits: bool,
+    },
     ThrowAway,
     /// Send this story again, and the whole team may see it.
     CreateAnyway(Uuid),
@@ -125,10 +127,12 @@ pub(super) enum Yes {
     UseText,
     /// Edit this story once more.
     EditAgain(StoryKey),
-    /// Go on with the form that is open.
+    /// Go on with the form that is open. There is no other answer.
     GoOn,
     /// The texts of this request may go to the AI program.
     LetAi(u64),
+    /// The program may check all these stories, which costs something each time.
+    CheckStories(u64),
     /// Delete the story that was made from this draft.
     TakeBack(Uuid),
     /// Send this change of an AI, which the question shows, with the account that it's for.
@@ -518,10 +522,10 @@ impl App {
                 }
                 self.send_story(false)
             }
-            Yes::Confirm => self.send_story(true),
+            Yes::Confirm { .. } => self.send_story(true),
             Yes::CreateAnyway(id) => self.create_anyway(id, true),
             Yes::Send(request) => self.drop_known(*request),
-            Yes::LetAi(ask) => self.on_ai_allowed(ask),
+            Yes::LetAi(ask) | Yes::CheckStories(ask) => self.on_ai_allowed(ask),
             Yes::TakeBack(id) => self.ask_back(id, true),
             Yes::EditAgain(key) => self.edit_story(&key),
             Yes::GoOn => Vec::new(),

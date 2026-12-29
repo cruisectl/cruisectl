@@ -101,6 +101,7 @@ fn full() -> Work {
             is_red: false,
             merges: 1,
             reviews: 1,
+            trials: 0,
             is_merged: true,
             is_retitled: false,
             lost: 0,
@@ -510,12 +511,34 @@ fn has_own_work(hold: &Hold) -> bool {
         is_about_story,
         is_about_tidying,
         is_not_settled,
+        is_about_trials,
     ];
     kinds.iter().any(|is_one| is_one(hold))
 }
 
 fn is_about_tidying(hold: &Hold) -> bool {
     matches!(hold, Hold::Needs(Need::NoTidyUp(_)))
+}
+
+fn is_about_trials(hold: &Hold) -> bool {
+    *hold == Hold::Needs(Need::TrialsUsed)
+}
+
+/// Its app was tried as often as it may be.
+fn with_trials() -> SavedWork {
+    SavedWork {
+        work: Work {
+            phase: Phase::Checking,
+            hold: holds().into_iter().find(is_about_trials),
+            tried: Some(sha()),
+            counts: Counts {
+                trials: 3,
+                ..Counts::default()
+            },
+            ..queued(145)
+        },
+        beside: Beside::default(),
+    }
 }
 
 /// GitHub never said whether there are conflicts.
@@ -780,7 +803,12 @@ pub fn saved_works() -> Vec<SavedWork> {
         ..saved
     });
     let works = works.chain(newest_works()).chain(tidy_ups());
-    let last = [without_settled_checks(), without_checks(), with_lost_end()];
+    let last = [
+        without_settled_checks(),
+        without_checks(),
+        with_trials(),
+        with_lost_end(),
+    ];
     works.chain(last).collect()
 }
 
@@ -893,6 +921,24 @@ fn without() -> (Step, Yield) {
     (Step::Commit, without)
 }
 
+fn tidied() -> [(Step, Yield); 3] {
+    [
+        (
+            Step::Plan,
+            Yield::NothingToTidy("Each file is short".into()),
+        ),
+        (Step::Inspect, Yield::TooMuchTidied),
+        (
+            Step::Inspect,
+            Yield::NoTidyUp("a test is changed: a.rs".into()),
+        ),
+    ]
+}
+
+fn tried() -> [(Step, Yield); 2] {
+    [Yield::Tried, Yield::NothingToTry].map(|result| (Step::Try, result))
+}
+
 /// The beginning and the end of each kind of step.
 pub fn step_lines() -> Vec<StepLine> {
     let tree = || Tree("t1".into());
@@ -968,17 +1014,7 @@ pub fn step_lines() -> Vec<StepLine> {
     let later = ended_checks().into_iter().chain(copilot_ends());
     let later = later.chain([told_fix()]).chain(ends_about_checks());
     let later = later.chain([lacks(), noted_fix(), told_setup(), without()]);
-    let later = later.chain([
-        (
-            Step::Plan,
-            Yield::NothingToTidy("Each file is short".into()),
-        ),
-        (Step::Inspect, Yield::TooMuchTidied),
-        (
-            Step::Inspect,
-            Yield::NoTidyUp("a test is changed: a.rs".into()),
-        ),
-    ]);
+    let later = later.chain(tidied()).chain(tried());
     let later = later.map(|(step, result)| done(step, result));
     let lines = steps
         .into_iter()

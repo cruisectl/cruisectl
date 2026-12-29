@@ -100,7 +100,7 @@ impl Screen for Backlog {
         };
         let shown = table.draw(frame, area, view, |row| cells(row, view.theme));
         self.shown.replace(Shown::new(shown, s));
-        self.mark_target(frame, view);
+        self.mark_target(frame, area, view);
     }
 
     fn forget_items(&mut self) {

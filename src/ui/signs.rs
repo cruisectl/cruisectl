@@ -25,6 +25,8 @@ pub const OVER: &str = "–";
 pub const PAUSED: &str = "=";
 /// Not known, not proven, or a guess.
 pub const UNSURE: &str = "~";
+/// Held by the mouse, so it isn't really there any more.
+pub const HELD: &str = "≡";
 /// Selected, together with others.
 pub const SELECTED: &str = "■";
 pub const FOLDED: &str = "▸";
@@ -35,13 +37,14 @@ pub const PART: &str = "↳";
 /// What stands for them in a terminal that has only the simplest characters. Behind our
 /// signs come the lines and arrows that we use. The marks around a name stay as they are:
 /// `"` could be a part of the name, which then could pass for words of ours.
-const PLAIN: [(&str, &str); 40] = [
+const PLAIN: [(&str, &str); 41] = [
     (CURSOR, ">"),
     (FAILED, "x"),
     (AT_WORK, "*"),
     (WAITS, "o"),
     (DONE, "v"),
     (OVER, "-"),
+    (HELD, "%"),
     (SELECTED, "#"),
     (FOLDED, ">"),
     (OPEN, "v"),
@@ -145,10 +148,10 @@ mod tests {
     #[test]
     fn each_sign_has_a_plain_one() {
         let signs = [
-            CURSOR, ASKS, LOOK, FAILED, AT_WORK, WAITS, DONE, OVER, PAUSED, UNSURE, SELECTED,
+            CURSOR, ASKS, LOOK, FAILED, AT_WORK, WAITS, DONE, OVER, PAUSED, UNSURE, HELD, SELECTED,
             FOLDED, OPEN, PART,
         ];
-        assert_eq!(plain(&[&signs.concat()]), [r">?!x*ov-=~#>v\"]);
+        assert_eq!(plain(&[&signs.concat()]), [r">?!x*ov-=~%#>v\"]);
         assert_eq!(plain(&["┌─╮ ═╌━ │┃║ ┼"]), ["+-+ =-= |:| +"]);
     }
 
@@ -210,7 +213,7 @@ mod tests {
                 let text = std::fs::read_to_string(&path).expect("a source file");
                 let code = text.split("#[cfg(test)]\nmod tests {").next();
                 let signs = [
-                    CURSOR, FAILED, AT_WORK, WAITS, DONE, SELECTED, FOLDED, OPEN, PART,
+                    CURSOR, FAILED, AT_WORK, WAITS, DONE, HELD, SELECTED, FOLDED, OPEN, PART,
                 ];
                 for sign in signs {
                     let has_it = code.is_some_and(|code| code.contains(sign));
