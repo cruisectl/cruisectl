@@ -20,9 +20,9 @@ expression: ui.text()
  ? Send your notes anyway? A password, a token or a key seems to stand in them.
    The agent gets (hidden) in its place.
 
- ❯ No                                                                         n
-   Yes                                                                        y
+ ❯ Not now                                                                    n
+   Send anyway                                                                y
 
- Up Down Move   Enter Choose   Esc No
+ Up Down Move   Enter Choose   Esc Not now
 
                                                                 synced just now
