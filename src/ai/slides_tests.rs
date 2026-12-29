@@ -276,6 +276,10 @@ fn signs_that_only_change_the_look_are_gone() {
         ("**Shops** pay _faster_", "Shops pay faster"),
         ("Shops use `Pay now`<br/>", "Shops use Pay now"),
         (
+            "Shops pay faster<br>and <BR /> easier",
+            "Shops pay faster and easier",
+        ),
+        (
             "Shops find [help](https://pay.example.com/help)",
             "Shops find help",
         ),
@@ -313,6 +317,8 @@ fn a_slide_does_not_say_for_twice() {
         ("For customers", "customers"),
         ("for **shops** in Bern", "shops in Bern"),
         ("Für Kunden", "Kunden"),
+        ("For: customers", "customers"),
+        ("Für: Kunden", "Kunden"),
         ("Forwarders", "Forwarders"),
         ("Shops for books", "Shops for books"),
         ("", ""),

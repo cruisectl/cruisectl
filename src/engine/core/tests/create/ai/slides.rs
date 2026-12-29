@@ -332,7 +332,9 @@ async fn an_issue_counts_in_each_part_of_a_story() {
         },
         |story| story.criteria = vec!["Works as in shop/ops#4".into()],
         |story| {
-            let many: String = (1..=300).map(|n| format!("shop/web#{n} ")).collect();
+            // The AI gets only the first 6,000 characters of it.
+            let many: String = (1..=600).map(|n| format!("shop/web#{n} ")).collect();
+            assert!(many.len() > 6000);
             story.description = says(&format!("{many}shop/ops#4"));
         },
     ];

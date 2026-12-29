@@ -55,8 +55,9 @@ const CUT: &str = " [cut here]";
 const STAND_INS: [&str; 3] = ["(hidden)", "[somebody]", "[cut here]"];
 /// The usual ones that only change the look of words.
 const LOOKS: [&str; 10] = [
-    "b", "strong", "i", "em", "u", "s", "code", "mark", "span", "br",
+    "b", "strong", "i", "em", "u", "s", "code", "mark", "span", NEW_LINE,
 ];
+const NEW_LINE: &str = "br";
 
 /// In the languages that slides are likely to have, and the names of those that cruisectl
 /// starts.
@@ -289,28 +290,34 @@ fn without_looks(text: &str) -> String {
     for event in Parser::new(&line) {
         match event {
             Event::Text(text) | Event::Code(text) => words.push_str(&text),
-            // Another one can be a word, such as `<amount>`.
-            Event::InlineHtml(tag) if !is_look(&tag) => words.push_str(&tag),
+            Event::InlineHtml(tag) => match look_of(&tag) {
+                Some(NEW_LINE) => words.push(' '),
+                Some(_) => {}
+                // Another one can be a word, such as `<amount>`.
+                None => words.push_str(&tag),
+            },
             _ => {}
         }
     }
     let words = words.strip_prefix(WORD).unwrap_or(&words);
-    words.trim().into()
+    one_line(words)
 }
 
-fn is_look(tag: &str) -> bool {
+fn look_of(tag: &str) -> Option<&'static str> {
     let name = tag.trim_matches(|c: char| "</> ".contains(c));
     let name = name.split(' ').next().unwrap_or_default();
-    LOOKS.iter().any(|look| look.eq_ignore_ascii_case(name))
+    let mut looks = LOOKS.into_iter();
+    looks.find(|look| look.eq_ignore_ascii_case(name))
 }
 
 /// The slide says "For" itself.
 fn without_for(text: &str) -> &str {
-    let rest = text.split_once(' ').filter(|(first, _)| {
+    const AFTER: [char; 2] = [' ', ':'];
+    let rest = text.split_once(AFTER).filter(|(first, _)| {
         let first = first.to_lowercase();
         ["for", "für"].contains(&&*first)
     });
-    rest.map_or(text, |(_, rest)| rest)
+    rest.map_or(text, |(_, rest)| rest.trim_start_matches(AFTER))
 }
 
 /// As far as the usual words for it say so.
