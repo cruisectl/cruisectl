@@ -246,7 +246,9 @@ async fn a_note_of_the_user_on_a_line_is_a_correction_too() {
 /// The user has the folder before anybody could look what the agent had written.
 #[tokio::test(start_paused = true)]
 async fn what_an_agent_had_written_when_the_user_took_over_leaves_it_open() {
-    let turns = [Turn::fixes("+visa"), finds_nothing(), finds_nothing()];
+    // The order still stands after that, so there is a second fix.
+    let turns = [Turn::fixes("+visa"), finds_nothing()];
+    let turns = turns.clone().into_iter().chain(turns);
     let (stage, id) = clean(turns).await;
     let jobs = |stage: &Stage| stage.team.as_ref().expect("a team").jobs().len();
     let before = jobs(&stage);
