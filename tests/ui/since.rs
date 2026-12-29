@@ -7,6 +7,7 @@ use cruisectl::ui::app::Effect;
 use jiff::{SignedDuration, Timestamp};
 
 use super::detail_support::*;
+use super::lists::assert_shows;
 use super::split_support::Split;
 use super::support::*;
 
@@ -564,8 +565,8 @@ fn a_note_on_a_new_line_is_about_the_whole_pull_request() {
     for text in ["self.log(&hook);", "// Moved.", "// Only here."] {
         let mut ui = only_new(&Ok(added()));
         assert_eq!(note_about(&mut ui, text), []);
-        let why = " This line can't have a note here. Press d to see all changes";
-        assert!(ui.bottom().starts_with(why), "{}", ui.bottom());
+        let why = "This line can have a note only where you see all changes.";
+        assert_shows(&ui, &["Comment on #88", why]);
     }
 }
 
@@ -665,8 +666,8 @@ fn a_note_over_two_parts_of_the_whole_pull_request_is_refused() {
     ui.keys("Vjj");
     assert!(ui.shows("2 lines selected"), "{}", ui.text());
     ui.keys("c");
-    let why = " This line can't have a note here. Press d to see all changes";
-    assert!(ui.bottom().starts_with(why), "{}", ui.bottom());
+    let why = "This line can have a note only where you see all changes.";
+    assert_shows(&ui, &["Comment on #88", why]);
 }
 
 /// The changes of #88 in a pane beside a shell, which has the keys.

@@ -476,6 +476,7 @@ impl Detail {
         };
         let comment = self.comment(s);
         let is_mine = comment.is_some_and(|comment| comment.author.id == s.me.id);
+        let in_changes = self.tab == Tab::Changes;
         let has_changes = || self.doc(&subject).rows.iter().any(|row| row.starts_change);
         let in_code = |cmd| self.name_in_code(cmd, s).is_some();
         let work = self.work(s);
@@ -522,7 +523,7 @@ impl Detail {
             (Cmd::Comment, in_code(Cmd::Comment)),
             (Cmd::Approve, in_code(Cmd::Approve) || in_talk(Cmd::Approve)),
             (Cmd::Stop, in_code(Cmd::Stop) || in_talk(Cmd::Stop)),
-            (Cmd::Comment, in_talk(Cmd::Comment)),
+            (Cmd::Comment, !in_changes && in_talk(Cmd::Comment)),
             (
                 Cmd::Open,
                 self.tab == Tab::Review && self.picks(Cmd::Open, &subject),
@@ -547,7 +548,9 @@ impl Detail {
             ),
             (Cmd::NextMatch, !self.search.is_empty()),
             (Cmd::OnlyNew, self.name_of_new(s).is_some()),
-            (Cmd::NextChange, self.tab == Tab::Changes && has_changes()),
+            (Cmd::NextChange, in_changes && has_changes()),
+            // Without a line, the keys that lead to one come first.
+            (Cmd::Comment, in_changes && in_talk(Cmd::Comment)),
             (
                 Cmd::Open,
                 self.tab != Tab::Review && self.picks(Cmd::Open, &subject),

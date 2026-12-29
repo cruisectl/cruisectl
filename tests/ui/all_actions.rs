@@ -939,10 +939,7 @@ fn each_impossible_entry_says_why_at_a_place_in_the_text() {
             ui.keys("gg");
             ui
         },
-        &[
-            ("e", Some(NOT_THIS)),
-            ("c", Some("go to a line of code first")),
-        ],
+        &[("e", Some(NOT_THIS)), ("c", None)],
     );
     check_reasons(&[comment, own_comment, not_sent, no_line]);
 }
