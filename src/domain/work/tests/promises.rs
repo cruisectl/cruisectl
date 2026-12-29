@@ -232,8 +232,18 @@ impl Tally {
             let is_review = |open: &StepRecord| open.step == Step::Review;
             self.reviews += usize::from(before.step.as_ref().is_some_and(is_review));
         }
-        let trials = (before.counts.trials..next.work.counts.trials).len();
-        self.trials += trials;
+        if let Event::Ended {
+            end: StepEnd::Done(Yield::Tried | Yield::NothingToTry),
+            ..
+        }
+        | Event::Found {
+            found: Found::Done(Yield::Tried | Yield::NothingToTry),
+            ..
+        } = event
+        {
+            let is_trial = |open: &StepRecord| open.step == Step::Try;
+            self.trials += usize::from(before.step.as_ref().is_some_and(is_trial));
+        }
         assert!(self.trials <= 3, "trials without end: {before:?}");
         if let Some(Order::Do(record)) = &next.order {
             self.agents += usize::from(record.step.needs_agent());
