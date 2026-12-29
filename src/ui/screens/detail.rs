@@ -616,6 +616,18 @@ impl Detail {
         sessions.iter().find(is_at).or(sessions.last()).copied()
     }
 
+    /// The agent in a terminal that gets the user's notes here: also the one whose work folder
+    /// is in front.
+    pub(in crate::ui) fn session_to_tell<'a>(&self, s: &'a Snapshot) -> Option<&'a Session> {
+        if self.tab != Tab::Changes {
+            return self.session(s);
+        }
+        let Some(ChangesOf::Folder(FolderOwner::Session(id))) = self.changes_of() else {
+            return None;
+        };
+        s.sessions.iter().find(|session| session.id == id)
+    }
+
     /// The pull request whose notes the agent in this terminal can get: one of its repo that has
     /// any, at best the one that was shown last. `None` if it only gets those on its work folder.
     pub(in crate::ui) fn pr_to_tell<'a>(

@@ -1,6 +1,9 @@
 //! The user's notes on lines for an agent in a terminal.
 
+use std::collections::HashMap;
+
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use jiff::Timestamp;
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use uuid::Uuid;
@@ -24,6 +27,7 @@ const TOO_LONG: &str = "These notes are too long for one message. Leave some out
 const HOW: &str = "They go into its terminal as one message. You see it first, and send it there \
     with Enter.";
 
+const NOT_GIVEN: &str = "To delete this note, go to it in the Changes tab, and press c there.";
 const NO_FOLDER: &str = "Its work folder isn't there any more, so it gets no notes on it.";
 const NONE: &str = "You have no notes here. Write some on lines in the Changes tab first.";
 
@@ -33,6 +37,28 @@ pub struct Giving {
     pub session: Uuid,
     pub of: NotesOf,
     pub notes: Vec<Noted>,
+    /// When an agent got those of them that it had already.
+    pub given: HashMap<Uuid, Timestamp>,
+}
+
+impl Giving {
+    /// Whether each of the notes is still there as the user has seen it. They can be in the
+    /// draft of a pull request by now that has just opened.
+    pub fn is_still_so(&self, drafts: &[ReviewDraft]) -> bool {
+        let is_so = |one: &Noted| match self.given.get(&one.note.id) {
+            Some(at) => {
+                let mut given = drafts.iter().flat_map(|draft| &draft.given);
+                given.any(|given| given.at == *at && given.note.is_same(&one.note))
+            }
+            None => {
+                let mut new = drafts
+                    .iter()
+                    .flat_map(|draft| draft.lines.iter().chain(&draft.lost));
+                new.any(|note| note.is_same(&one.note))
+            }
+        };
+        self.notes.iter().all(is_so)
+    }
 }
 
 #[derive(Debug)]
@@ -108,6 +134,7 @@ impl SessionForm {
                 session: self.session,
                 of: of.clone(),
                 notes,
+                given: self.notes.given_at(),
             })),
             None => FormStep::Stay,
         }
@@ -142,6 +169,9 @@ impl Form for SessionForm {
                 if let Some(of) = self.notes.of().cloned() {
                     return FormStep::Draft(DraftRequest::Forget { of, note });
                 }
+            }
+            (KeyCode::Char('x'), None) if !self.notes.is_empty() => {
+                self.problem = Some(NOT_GIVEN);
             }
             _ => self.notes.on_key(key),
         }

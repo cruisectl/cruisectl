@@ -1,6 +1,7 @@
 //! Notes on a work folder go to its agent before there is a pull request.
 
 use cruisectl::domain::folder_changes::{FolderChanges, FolderOwner};
+use cruisectl::domain::work::Noted;
 use cruisectl::domain::*;
 use cruisectl::protocol::{DraftRequest, Input, ToEngine, ToUi};
 use cruisectl::ui::app::Effect;
@@ -154,4 +155,142 @@ fn the_key_is_offered_once_there_are_notes_on_files_of_the_repo() {
     let of = NotesOf::Folder(elsewhere);
     let ui = page(noted(ReviewDraft { of, ..mine }));
     assert!(!hints(&ui).contains("Give notes"), "{}", ui.text());
+}
+
+fn paste_of(effects: &[Effect]) -> Option<&str> {
+    effects.iter().find_map(|effect| match effect {
+        Effect::Send(ToEngine::Input {
+            input: Input::Paste { text, .. },
+            ..
+        }) => Some(&**text),
+        _ => None,
+    })
+}
+
+/// These notes after the agent got them.
+fn given(mut mine: ReviewDraft, minutes: i64) -> ReviewDraft {
+    let notes = mine.lines.iter().chain(&mine.lost).chain(
+        // One that it got before can go along again.
+        mine.given.iter().map(|given| &given.note),
+    );
+    let notes: Vec<Noted> = notes
+        .map(|note| Noted {
+            note: note.clone(),
+            commit: Some(mine.head.clone()),
+            may_not_fit: false,
+            is_wanted: false,
+        })
+        .collect();
+    mine.at = ago(minutes);
+    mine.with_given(&notes, ID, ago(minutes))
+}
+
+/// The question stands in two windows, or the note changes while it does.
+#[test]
+fn notes_that_changed_since_the_question_are_not_given() {
+    let mine = draft(vec![known("Why public?")]);
+    let before = given(mine.clone(), 9);
+    let deleted = draft(Vec::new());
+    let changed = draft(vec![known("Why not?")]);
+    for (now, later) in [
+        (&mine, &given(mine.clone(), 0)),
+        (&mine, &deleted),
+        (&mine, &changed),
+        (&before, &given(before.clone(), 0)),
+        (&before, &deleted),
+    ] {
+        for is_changed in [false, true] {
+            let mut ui = form(now.clone());
+            if !now.given.is_empty() {
+                ui.keys(" ");
+            }
+            ui.ctrl('s');
+            terminal_shows(&mut ui, MARKS);
+            if is_changed {
+                show(&mut ui, noted(later.clone()));
+            }
+            let effects = ui.keys("y");
+            assert_eq!(paste_of(&effects).is_none(), is_changed, "{later:?}");
+            let says = ui.shows("changed or given in another window");
+            assert_eq!(says, is_changed, "{}", ui.text());
+        }
+    }
+}
+
+/// The notes move there with their folder, and stay the same.
+#[test]
+fn notes_can_be_given_if_a_pull_request_opens_during_the_question() {
+    let mine = draft(vec![known("Why public?")]);
+    let mut ui = form(mine.clone());
+    ui.ctrl('s');
+    terminal_shows(&mut ui, MARKS);
+    let of = pr_id(900).into();
+    show(&mut ui, noted(ReviewDraft { of, ..mine }));
+    assert!(paste_of(&ui.keys("y")).is_some(), "{}", ui.text());
+}
+
+/// The notes were written there, so nobody has to look for the agent first.
+#[test]
+fn the_key_works_beside_the_changes_too() {
+    let mine = draft(vec![known("Why public?")]);
+    let mut ui = page(noted(mine.clone()));
+    ui.keys("4");
+    has_files(&mut ui, Some(found()));
+    ui.right_click("Why public?");
+    assert!(ui.shows("Give notes (C)"), "{}", ui.text());
+    ui.key(ESC);
+    let effects = ui.keys("C");
+    assert!(ui.shows("Give Claude Code your notes on"), "{}", ui.text());
+    assert_eq!(draft_ask(&effects).1, DraftRequest::Read(mine.of));
+}
+
+#[test]
+fn a_note_fits_again_once_its_line_is_back() {
+    let mut ui = form(draft(vec![known("Why public?")]));
+    for (seconds, is_there) in [(60, false), (120, true)] {
+        let mut now_there = found();
+        if !is_there {
+            now_there.changes.head = Sha::of_files("aa01");
+            let files = &mut now_there.changes.files;
+            files.retain(|file| file.path != note("").path);
+        }
+        let later = now() + jiff::SignedDuration::from_secs(seconds);
+        let (ask, at) = ui.looks_for(later).expect("another look");
+        let answer = Ok(Box::new(Content::FolderChanges(Some(Box::new(now_there)))));
+        ui.app.on_message(ToUi::Look { ask, at, answer });
+        assert_eq!(ui.shows("1 of 1 go along"), is_there, "{}", ui.text());
+    }
+}
+
+/// Its text is all that there is of it, so it goes only where the user sees it whole.
+#[test]
+fn a_note_that_no_agent_has_is_deleted_in_the_changes() {
+    let mut ui = form(draft(vec![known("Why public?")]));
+    assert_eq!(ui.keys("x"), []);
+    assert!(ui.shows("go to it in the Changes tab"), "{}", ui.text());
+    let mut ui = form(given(draft(vec![known("Why public?")]), 9));
+    let request = draft_ask(&ui.keys("x")).1;
+    assert!(
+        matches!(request, DraftRequest::Forget { .. }),
+        "{request:?}"
+    );
+}
+
+#[test]
+fn letters_move_in_the_list_as_arrows_do() {
+    let other = LineRemark {
+        id: uuid::Uuid::from_u128(10),
+        line: 4,
+        body: "Why this size?".into(),
+        ..known("")
+    };
+    let mut ui = form(draft(vec![known("Why public?"), other]));
+    for (key, text) in [
+        ("j", "Why this size?"),
+        ("j", "Why this size?"),
+        ("k", "Why public?"),
+    ] {
+        ui.keys(key);
+        assert!(cursor(&ui).contains(text), "{key}: {}", ui.text());
+    }
 }

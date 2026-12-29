@@ -11,6 +11,7 @@ use uuid::Uuid;
 use super::detail_support::*;
 use super::reviewing::{answers, asks};
 use super::support::*;
+use super::works_support::one;
 
 const NEW: &str = "src/http/limit.rs";
 /// Only in the new file.
@@ -729,4 +730,45 @@ fn the_note_under_the_cursor_is_the_one_that_opens() {
         "{}",
         ui.text()
     );
+}
+
+/// Nobody finds the file by the name that is shown.
+#[test]
+fn a_file_with_hidden_signs_in_its_name_gets_no_note() {
+    let mut ui = changes(snapshot());
+    let mut now_there = found();
+    now_there.changes.head = Sha::of_files("aa01");
+    for file in &mut now_there.changes.files {
+        file.has_odd_path = file.path == NEW;
+    }
+    let ask = look_after(&mut ui, 60);
+    tell(&mut ui, ask, Some(now_there));
+    ui.click(INSIDE);
+    assert_eq!(ui.keys("c"), []);
+    let why = "signs in its name that can't be shown";
+    assert!(ui.bottom().contains(why), "{}", ui.text());
+}
+
+/// Such an agent gets notes only on its pull request.
+#[test]
+fn beside_an_agent_that_works_by_itself_a_note_says_when_it_can_have_it() {
+    let s = one(|work| work.has_begun = true);
+    let mut ui = detail(s, story(155));
+    ui.keys("4");
+    ui.size = (100, 45);
+    let (ask, at) = ui.looks_for(now()).expect("a look");
+    assert!(
+        matches!(at, Subject::FolderChanges(FolderOwner::Work(_))),
+        "{at:?}"
+    );
+    let answer = Ok(Box::new(Content::FolderChanges(Some(Box::new(found())))));
+    ui.app.on_message(ToUi::Look { ask, at, answer });
+    ui.buffer();
+    ui.click(INSIDE);
+    ui.keys("c");
+    let says = "Once there is a pull request, you can give it to the agent";
+    assert!(ui.shows(says), "{}", ui.text());
+
+    let (ui, _) = form(None);
+    assert!(ui.shows("until you give it to the agent"), "{}", ui.text());
 }

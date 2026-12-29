@@ -5,7 +5,7 @@ use ratatui::Frame;
 use ratatui::layout::Rect;
 
 use super::{CHANGED, FromHint, NEW_COMMITS, NOT_READ, NotedCode, Notes, Seen};
-use crate::domain::folder_changes::FolderChanges;
+use crate::domain::folder_changes::{FolderChanges, FolderOwner};
 use crate::domain::{
     Changes, Content, Deed, LineRemark, NotesOf, PrId, ReviewDraft, ReviewKind, Sha, Subject,
     in_quotes,
@@ -24,6 +24,8 @@ const EMPTY: &str = "Write something first.";
 const STAYS_HERE: &str = "It stays on this computer until you send your review.";
 const STAYS_WITH_FOLDER: &str = "It stays on this computer until you give it to the agent, or send your \
     review once there is a pull request.";
+const STAYS_WITH_WORK: &str = "It stays on this computer. Once there is a pull request, you can \
+    give it to the agent or send it in your review.";
 const LINES_GONE: &str =
     "These lines have changed since you looked. Copy your text, close this and look at them first.";
 const LINES_LOST: &str = "Its lines aren't in the changes any more. You can still change the \
@@ -113,6 +115,14 @@ impl NoteForm {
 
     fn is_in_folder(&self) -> bool {
         matches!(self.on.of, NotesOf::Folder(_))
+    }
+
+    /// Whether an agent works by itself there, which gets notes only on its pull request.
+    fn is_of_work(&self) -> bool {
+        matches!(
+            self.on.changes,
+            Subject::FolderChanges(FolderOwner::Work(_))
+        )
     }
 
     /// An agent can go on in the folder all the time, so the note goes along with its lines.
@@ -270,6 +280,7 @@ impl Form for NoteForm {
         let about = [Some(code), more, older, lost].into_iter().flatten();
         let stays = match self.on.of {
             NotesOf::Pr(_) => STAYS_HERE,
+            NotesOf::Folder(_) if self.is_of_work() => STAYS_WITH_WORK,
             NotesOf::Folder(_) => STAYS_WITH_FOLDER,
         };
         let about: Vec<_> = about.chain(hint).chain([stays.into()]).collect();

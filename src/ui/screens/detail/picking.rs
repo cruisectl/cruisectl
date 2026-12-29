@@ -34,6 +34,8 @@ const FILE_IS_OLD: &str = "This file isn't among the new changes. Press {only_ne
     changes.";
 const LINE_IS_OLD: &str = "This line isn't among the new changes. Press {only_new} to see all \
     changes.";
+const ODD_NAME: &str = "This file has signs in its name that can't be shown, so it can't have a \
+    note.";
 const TOO_FAR: &str = "Select lines of one part of a file. A note can't be about more.";
 
 /// What the user picked in the changes.
@@ -573,6 +575,10 @@ impl Detail {
             }
             _ => (changes.files.get(first.0).ok_or(NO_CODE)?, rows),
         };
+        // Neither GitHub nor an agent would find the file by the name that is shown.
+        if file.has_odd_path {
+            return Err(ODD_NAME);
+        }
         let note = LineRemark::about(&file.path, &rows, "").ok_or(NO_CODE)?;
         Ok(note.within(file))
     }
