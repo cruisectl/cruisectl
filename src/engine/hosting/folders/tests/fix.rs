@@ -3,11 +3,14 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
+use tokio::task::JoinSet;
+
 use super::*;
 use crate::agent::tests::noted;
 use crate::engine::captured::Captured;
 use crate::engine::fixes::FixFolders;
 use crate::engine::hosting::folders::Beside;
+use crate::engine::hosting::folders::fix_place::FixPlace;
 use crate::git::stops::{run_until, watch};
 
 const PR: &str = "feat/PAY-142-rounding";
@@ -78,9 +81,22 @@ fn name(fix: &WorkPlace) -> String {
 /// As if the engine had died, or a file couldn't be deleted, right after the fix was dropped.
 fn drop_half(site: &Site, fix: &WorkPlace) -> String {
     let fixes = site.world.path("works/fixes");
-    let rest = format!("{}.dropped", name(fix));
+    let rest = format!("{}.0123abcd.dropped", name(fix));
     fs::rename(fixes.join(name(fix)), fixes.join(&rest)).expect("rename");
     rest
+}
+
+const FOLDERS: usize = 60;
+
+/// With so many files that it takes a moment to delete them.
+fn fill(folder: &Path) {
+    for at in 0..FOLDERS {
+        let inside = folder.join(at.to_string());
+        fs::create_dir_all(&inside).expect("folder");
+        for file in 0..50 {
+            fs::write(inside.join(file.to_string()), "x").expect("write");
+        }
+    }
 }
 
 /// What a program finds there in place of the name and the port of a story.
@@ -531,11 +547,51 @@ async fn a_drop_that_was_cut_off_leaves_no_half_of_a_fix() {
     }
 }
 
+/// However far the deletion is, nobody finds a part of the fix.
 #[tokio::test]
 async fn a_fix_gets_another_name_before_it_is_deleted() {
     let (site, head) = site().await;
     site.folders.begin_fix(&fix(1), &head).await.expect("begin");
-    // This one can't go away, since a terminal is open in it.
+    let place = site.world.path("works/fixes").join(name(&fix(1)));
+    let many = folder(&site.folders, &fix(1)).await.join("many");
+    fill(&many);
+    let look = std::thread::spawn(move || {
+        while place.exists() {
+            let files = fs::read_dir(&many).map(Iterator::count);
+            // It can have got its other name during the look.
+            if place.exists() && files.as_ref().ok() != Some(&FOLDERS) {
+                return Err(format!("{files:?}"));
+            }
+        }
+        Ok(())
+    });
+
+    let dropped = site.folders.drop_fix(&fix(1).id).await;
+
+    assert_eq!(dropped, Ok(()));
+    assert_eq!(look.join().expect("no panic"), Ok(()));
+    assert_eq!(left(&site), [""; 0]);
+}
+
+/// The first one can go on after nobody waits for it any more.
+#[tokio::test]
+async fn two_drops_at_once_do_not_get_in_each_others_way() {
+    let (site, head) = site().await;
+    site.folders.begin_fix(&fix(1), &head).await.expect("begin");
+    fill(&folder(&site.folders, &fix(1)).await.join("many"));
+    let id = fix(1).id;
+
+    let both = tokio::join!(site.folders.drop_fix(&id), site.folders.drop_fix(&id));
+
+    assert_eq!(both, (Ok(()), Ok(())));
+    assert_eq!(left(&site), [""; 0]);
+}
+
+#[tokio::test]
+async fn a_rest_that_can_not_be_deleted_keeps_no_other_fix() {
+    let (site, head) = site().await;
+    site.folders.begin_fix(&fix(1), &head).await.expect("begin");
+    // Since a terminal is open in it.
     let rest = drop_half(&site, &fix(1));
     let mut shell = Command::new("sleep");
     shell.arg("60");
@@ -549,7 +605,7 @@ async fn a_fix_gets_another_name_before_it_is_deleted() {
     shell.wait().expect("wait");
 
     assert!(failure.is_err());
-    assert_eq!(is_there, [name(&fix(1)), rest]);
+    assert_eq!(is_there, [rest]);
     assert_eq!(site.folders.drop_fix(&fix(1).id).await, Ok(()));
     assert_eq!(left(&site), [""; 0]);
 }
@@ -577,6 +633,26 @@ async fn fixes_at_the_same_time_have_names_of_their_own() {
     next.begin_fix(&fix(3), &head).await.expect("begin");
     assert_eq!(variables(&next, &fix(3)).await, one);
     assert_eq!(variables(&next, &fix(2)).await, two);
+}
+
+#[tokio::test]
+async fn fixes_that_ask_for_their_names_at_once_get_different_ones() {
+    let (site, head) = site().await;
+    for number in 1..=6 {
+        let begun = site.folders.begin_fix(&fix(number), &head).await;
+        begun.expect("begin");
+    }
+    let mut names = JoinSet::new();
+    for one in (1..=6).map(fix) {
+        let place = FixPlace::new(&site.world.path("works"), one.id);
+        names.spawn(async move { place.find().await.expect("a place").1 });
+    }
+
+    let mut names = names.join_all().await;
+
+    names.sort();
+    names.dedup();
+    assert_eq!(names.len(), 6, "{names:?}");
 }
 
 #[tokio::test]

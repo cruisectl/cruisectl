@@ -7,7 +7,7 @@
 use std::collections::BTreeSet;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::{fmt, fs};
 
 use uuid::Uuid;
@@ -30,6 +30,9 @@ const NAME: &str = "cruisectl-fix";
 
 /// Two fixes never get the same number. No other engine uses this data folder.
 static NUMBERS: Mutex<()> = Mutex::new(());
+/// A deletion can go on although nobody waits for it any more. The next one would stumble over the
+/// files that go away meanwhile.
+static DELETIONS: Mutex<()> = Mutex::new(());
 
 #[derive(Clone)]
 pub(super) struct FixPlace {
@@ -98,19 +101,33 @@ impl FixPlace {
 
     /// Deletes all of it, and what is left of an earlier try. It is fine if nothing is there.
     pub fn drop(&self) -> Result<(), NotDropped> {
+        let _one = lock(&DELETIONS);
         let Some(fixes) = there(self.fixes.canonicalize())? else {
             return Ok(());
         };
         let path = fixes.join(self.id.0.to_string());
-        let dropped = dropped(&path);
-        delete(&dropped)?;
         if there(fs::symlink_metadata(&path))?.is_some() {
             check(&path)?;
-            fs::rename(&path, &dropped)?;
-            delete(&dropped)?;
+            // Another name each time, so that a rest that can't be deleted is never in the way.
+            let mut time = Uuid::new_v4().simple().to_string();
+            time.truncate(8);
+            fs::rename(&path, fixes.join(format!("{}.{time}{DROPPED}", self.id.0)))?;
         }
-        Ok(())
+        delete_rests(&fixes, self.id)
     }
+}
+
+/// All that can be deleted. The error is the first one.
+fn delete_rests(fixes: &Path, id: WorkId) -> Result<(), NotDropped> {
+    let mut deleted = Ok(());
+    for entry in fs::read_dir(fixes)? {
+        let entry = entry?;
+        let is_rest = entry.file_name().to_str().and_then(rest_of) == Some(id);
+        if is_rest {
+            deleted = deleted.and(delete(&entry.path()));
+        }
+    }
+    deleted
 }
 
 /// All that `drop` could delete for these fixes: they are there, or a rest of them.
@@ -125,12 +142,10 @@ pub(super) fn all_in(data_dir: &Path) -> io::Result<Vec<Found>> {
         let Some(name) = name.to_str() else {
             continue;
         };
-        let whole = name.strip_suffix(DROPPED);
-        if let Some(id) = id_of(whole.unwrap_or(name)) {
-            all.push(Found {
-                id,
-                is_rest: whole.is_some(),
-            });
+        let rest = rest_of(name);
+        if let Some(id) = rest.or_else(|| id_of(name)) {
+            let is_rest = rest.is_some();
+            all.push(Found { id, is_rest });
         }
     }
     Ok(all)
@@ -148,26 +163,18 @@ impl Found {
         if !self.is_rest {
             return place.drop();
         }
+        let _one = lock(&DELETIONS);
         match there(place.fixes.canonicalize())? {
-            Some(fixes) => delete(&dropped(&fixes.join(self.id.0.to_string()))),
+            Some(fixes) => delete_rests(&fixes, self.id),
             None => Ok(()),
         }
     }
 }
 
-fn dropped(path: &Path) -> PathBuf {
-    let mut name = path.as_os_str().to_owned();
-    name.push(DROPPED);
-    name.into()
-}
-
 /// Unless somebody is still in there.
-fn delete(dropped: &Path) -> Result<(), NotDropped> {
-    if there(fs::symlink_metadata(dropped))?.is_none() {
-        return Ok(());
-    }
-    check(dropped)?;
-    Ok(delete_folder(dropped)?)
+fn delete(rest: &Path) -> Result<(), NotDropped> {
+    check(rest)?;
+    Ok(delete_folder(rest)?)
 }
 
 fn check(path: &Path) -> Result<(), NotDropped> {
@@ -184,7 +191,7 @@ fn check(path: &Path) -> Result<(), NotDropped> {
 /// database, and tests delete the one with their name. The lowest free number is taken, so there
 /// are never more databases than there were fixes at the same time.
 fn name_of(fixes: &Path, path: &Path) -> io::Result<String> {
-    let _one = NUMBERS.lock().unwrap_or_else(PoisonError::into_inner);
+    let _one = lock(&NUMBERS);
     // Nothing runs there yet, or not any more.
     if there(fs::metadata(path))?.is_none() {
         return Ok(NAME.into());
@@ -216,6 +223,16 @@ fn free_in(fixes: &Path) -> io::Result<u32> {
 fn number_in(path: &Path) -> io::Result<Option<u32>> {
     let text = there(fs::read(path.join(NUMBER)))?;
     Ok(text.and_then(|text| String::from_utf8(text).ok()?.trim().parse().ok()))
+}
+
+/// The fix that this was a part of. `None` if it isn't such a rest.
+fn rest_of(name: &str) -> Option<WorkId> {
+    let (id, _) = name.strip_suffix(DROPPED)?.split_once('.')?;
+    id_of(id)
+}
+
+fn lock(what: &'static Mutex<()>) -> MutexGuard<'static, ()> {
+    what.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// `None` if the folder isn't one of ours.
