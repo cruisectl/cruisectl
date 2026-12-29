@@ -16,8 +16,9 @@ use super::test_history::TestHistory;
 use super::writing::WHOLE;
 use super::{
     about_rules, activity, changes, deeds, deployments, failure, file, merge_plan, now, owners,
-    repos, talk, texts, workflows, writers,
+    pr_commits, repos, talk, texts, workflows, writers,
 };
+use crate::domain::numbers::PrCommits;
 use crate::domain::repo_check::BranchRules;
 use crate::domain::{Content, Deed, Evidence, Made, Person, Pr, PrId, RepoRoot, Sha, Subject};
 use crate::ports::{
@@ -177,6 +178,10 @@ impl GitHub for GitHubCloud {
 
     async fn may_write(&self, repo: &str, person: &Person) -> Result<bool, PortError> {
         Ok(writers::read(&self.reader().for_user(), repo, person).await?)
+    }
+
+    async fn pr_commits(&self, pr: &PrId) -> Result<PrCommits, PortError> {
+        Ok(pr_commits::read(&self.reader(), pr, &self.lists.ai_reviewers()).await?)
     }
 
     async fn pr_texts(&self, pr: &PrId) -> Result<PrTexts, PortError> {
