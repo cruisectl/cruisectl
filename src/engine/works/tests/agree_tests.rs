@@ -3,15 +3,19 @@
 use serde_json::{Value, json};
 
 use super::super::agreed::settled;
+use super::super::carry_out::since;
+use super::super::plan::{Checks, order};
 use super::agreed_tests::{
     AMEX, VISA, YEN, by_user, list, look, meanwhile, note, note_of, office, save, texts,
     until_built,
 };
 use super::folders::COPY;
+use super::story_tests::failed_check;
 use super::*;
 use crate::ai::Program;
 use crate::domain::agreed::{Agreed, State, Way};
 use crate::domain::review::Said;
+use crate::secrets::Secret;
 
 fn way(what: &str) -> Way {
     Way::look(what).expect("a check")
@@ -614,15 +618,17 @@ async fn an_answer_about_one_check_leaves_the_others() {
 #[tokio::test(start_paused = true)]
 async fn words_during_a_pause_lead_to_another_plan() {
     let stops = || Turn::ends(StepEnd::Stopped);
+    let place = json!({ "file": "src/pay.rs", "from": 1, "to": 1, "why": "x" });
+    let found = || plans().finding(json!([place]));
     for step in [Step::Agree, Step::Reply] {
         let objects = || judges(&[None, Some("Too short.")]);
         let new = || replies(&json!([changes(2, "The receipt")]));
         let (judges, turns) = if step == Step::Agree {
-            let turns = vec![plans(), Turn::plans(), Turn::builds("+form")];
+            let turns = vec![found(), Turn::plans(), Turn::builds("+form")];
             (vec![stops()], turns)
         } else {
             let turns = vec![
-                plans(),
+                found(),
                 stops(),
                 Turn::plans(),
                 new(),
@@ -646,6 +652,9 @@ async fn words_during_a_pause_lead_to_another_plan() {
         // The second one goes on in a conversation that knows the code.
         assert!(first.conversation.is_started);
         assert!(!first.instructions.contains(SPARING), "{step:?}");
+        // Its own list isn't one of another agent.
+        assert!(team.judge_jobs()[0].data.get("places").is_some());
+        assert!(first.data.get("places").is_none(), "{step:?}");
     }
 }
 
@@ -1086,6 +1095,85 @@ async fn whoever_judges_the_checks_hears_where_the_code_is() {
     };
     assert!(plan.instructions.contains("`places`"));
     assert!(reply.data.get("places").is_none());
+}
+
+/// Each look at a commit lists all of its files.
+#[tokio::test(start_paused = true)]
+async fn all_places_are_looked_up_at_once() {
+    let place = |file: &str, line: u32| json!({ "file": file, "from": line, "to": line });
+    let places = json!([
+        place("src/pay.rs", 1),
+        place("src/none.rs", 1),
+        place("src/pay.rs", 900),
+    ]);
+    let turns = [plans().finding(places), Turn::builds("+form")];
+    let (stage, team, id) = office_with([], turns).await;
+    until_built(&stage, id).await;
+
+    let asked = stage.world.truth().asked_texts.clone();
+    assert_eq!(asked, [["src/none.rs", "src/pay.rs"]]);
+    let judge = &team.judge_jobs()[0];
+    assert_eq!(judge.data["places"], json!([place("src/pay.rs", 1)]));
+}
+
+/// They are on disk, like the plan that they belong to.
+#[tokio::test(start_paused = true)]
+async fn places_outlive_a_restart() {
+    let place = json!({ "file": "src/pay.rs", "from": 1, "to": 1, "why": "x" });
+    let turns = [plans().finding(json!([place])), Turn::builds("+form")];
+    let reads = || judges(&[None, None]);
+    let (mut stage, team, id) = office_with([reads(), reads()], turns).await;
+    stage.until_step(id, Step::Agree).await;
+    sleep(SHORT).await;
+    stage.restart().await;
+    until_built(&stage, id).await;
+
+    let last = team.judge_jobs().pop().expect("a reader");
+    assert_eq!(last.data["places"], json!([place]));
+}
+
+/// An agent sees the whole path of its folder, and it can have read a login.
+#[tokio::test(start_paused = true)]
+async fn neither_a_login_nor_the_folder_gets_into_the_places() {
+    let token = "hunter22hunter22";
+    let place = |file: &str, why: &str| json!({ "file": file, "from": 1, "to": 1, "why": why });
+    let places = json!([
+        place("feat/pay-1/src/pay.rs", &format!("It logs {token}")),
+        place(&format!("src/{token}.rs"), "x"),
+    ]);
+    let turns = [plans().finding(places), Turn::builds("+form")];
+    let (stage, team, id) = office_with([], turns).await;
+    team.hidden.add(vec![Secret::new(token)]);
+    until_built(&stage, id).await;
+
+    let judge = &team.judge_jobs()[0];
+    let expected = json!([place("src/pay.rs", "It logs ***")]);
+    assert_eq!(judge.data["places"], expected);
+    let saved = stage.saved(id).beside.found_places.expect("places");
+    let saved = serde_json::to_string(&saved).expect("JSON");
+    assert!(!saved.contains(token), "{saved}");
+}
+
+/// Only the one who reads the checks would get them.
+#[test]
+fn a_plan_without_checks_is_not_asked_for_places() {
+    for checks in [Checks::NotAsked, Checks::Any, Checks::Whole] {
+        let (task, shape) = order(checks);
+        let is_asked = checks != Checks::NotAsked;
+        assert_eq!(task.contains("`places`"), is_asked);
+        assert_eq!(shape["properties"].get("places").is_some(), is_asked);
+    }
+}
+
+/// The lines of a file are others once the work has commits of its own.
+#[test]
+fn places_count_for_the_newest_commit_of_the_work() {
+    let (saved, mut record) = failed_check();
+    let start = saved.work.base.clone();
+    assert!(start.is_some());
+    assert_eq!(since(&saved, &record), start.as_ref());
+    record.before.head = Some(Sha("c2".into()));
+    assert_eq!(since(&saved, &record), Some(&Sha("c2".into())));
 }
 
 #[tokio::test(start_paused = true)]

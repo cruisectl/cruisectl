@@ -20,7 +20,7 @@ use crate::domain::work::Step;
 const PART: &str = "noticed";
 /// For all files of an answer. The answer isn't saved before that, and it is worth more than they
 /// are.
-const LONGEST_LOOK: Duration = Duration::from_secs(10);
+pub(super) const LONGEST_LOOK: Duration = Duration::from_secs(10);
 
 /// The part of an answer about it.
 pub(super) fn task() -> String {
@@ -110,7 +110,7 @@ impl Task {
     }
 
     /// Those that it finds in time, and before somebody stops the work.
-    pub(super) async fn look_up_all<'a>(
+    async fn look_up_all<'a>(
         &self,
         paths: impl Iterator<Item = &'a str> + Send,
     ) -> Vec<(String, InCommit)> {
@@ -134,13 +134,18 @@ impl Task {
             return InCommit::Unknown;
         };
         let folders = &self.hub.outside.folders;
-        match folders.text_at(&self.place(), commit, path).await {
-            Ok(Some(Text::Whole(text))) => InCommit::Yes {
-                lines: Some(text.lines().count()),
-            },
-            Ok(Some(_)) => InCommit::Yes { lines: None },
-            Ok(None) => InCommit::No,
-            Err(_) => InCommit::Unknown,
-        }
+        let text = folders.text_at(&self.place(), commit, path).await;
+        text.map_or(InCommit::Unknown, |text| in_commit(text.as_ref()))
+    }
+}
+
+/// What the text of a file in a commit says about it. `None` if the commit has no such file.
+pub(super) fn in_commit(text: Option<&Text>) -> InCommit {
+    match text {
+        Some(Text::Whole(text)) => InCommit::Yes {
+            lines: Some(text.lines().count()),
+        },
+        Some(_) => InCommit::Yes { lines: None },
+        None => InCommit::No,
     }
 }

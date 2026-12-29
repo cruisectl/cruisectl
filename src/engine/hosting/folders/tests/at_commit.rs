@@ -117,7 +117,22 @@ async fn a_submodule_may_have_the_same_test() {
     let unread: Vec<_> = tests.unread.iter().map(|one| one.path.as_str()).collect();
     assert_eq!(unread, ["libs/tax"]);
     let text = site.folders.text_at(&place(), &base, "libs/tax").await;
-    assert_eq!(text.expect("a look"), Some(Text::Submodule(String::new())));
+    let submodule = Some(Text::Submodule(String::new()));
+    assert_eq!(text.expect("a look"), submodule);
+
+    // Several at once stay in their order, whatever is between them.
+    let paths = [
+        "libs/tax",
+        "src/none.rs",
+        "src/pay.rs",
+        "libs/tax",
+        "src/pay.rs",
+    ];
+    let paths = paths.map(String::from);
+    let texts = site.folders.texts_at(&place(), &base, &paths).await;
+    let pay = Some(Text::Whole(PAY.into()));
+    let expected = [submodule.clone(), None, pay.clone(), submodule, pay];
+    assert_eq!(texts.expect("a look"), expected);
 }
 
 /// GitHub can still show the commit from before our push.

@@ -57,15 +57,13 @@ pub(super) fn order(checks: Checks) -> (String, Value) {
 fn task(checks: Checks) -> String {
     let checks = match checks {
         Checks::NotAsked => String::new(),
+        // Without checks, no other agent looks at the plan and needs the places.
         Checks::Whole | Checks::Any => {
-            format!("\n{CHECKS}\n{FORM_OF_CHECK}\n{LEFT_OUT}")
+            let places = found_places::task(Step::Plan);
+            format!("\n{CHECKS}\n{FORM_OF_CHECK}\n{LEFT_OUT}\n- {places}")
         }
     };
-    format!(
-        "{TASK}{checks}\n- {}\n- {}\n- {CANNOT}",
-        found_places::task(Step::Plan),
-        noticed::task()
-    )
+    format!("{TASK}{checks}\n- {}\n- {CANNOT}", noticed::task())
 }
 
 pub(super) fn shape(checks: Checks) -> Value {
@@ -89,7 +87,12 @@ pub(super) fn shape(checks: Checks) -> Value {
         }
         Checks::Any => shape["properties"]["checks"] = json!({}),
     }
-    found_places::with_part(noticed::with_part(shape), Step::Plan)
+    let shape = noticed::with_part(shape);
+    if checks == Checks::NotAsked {
+        shape
+    } else {
+        found_places::with_part(shape, Step::Plan)
+    }
 }
 
 /// Without the checks, which are read with the list that the agent got.

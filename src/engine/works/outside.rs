@@ -302,6 +302,14 @@ pub trait Folders: Send + Sync {
         path: &str,
     ) -> Result<Option<Text>, Failure>;
 
+    /// The same for several files, in their order, with one look at the commit.
+    async fn texts_at(
+        &self,
+        work: &WorkPlace,
+        commit: &Sha,
+        paths: &[String],
+    ) -> Result<Vec<Option<Text>>, Failure>;
+
     /// Whether `new`, a commit of the work, comes after `old`. `false` for one that the
     /// repo doesn't have, since our own ones are all there.
     async fn is_before(&self, work: &WorkPlace, old: &Sha, new: &Sha) -> Result<bool, Failure>;

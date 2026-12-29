@@ -140,6 +140,13 @@ pub(super) async fn carry_out(mut task: Task) -> Outcome {
     }
 }
 
+/// The newest commit that an agent of this step reads. Before the first one of the work, that is
+/// the start of the branch.
+pub(super) fn since<'a>(saved: &'a SavedWork, record: &'a StepRecord) -> Option<&'a Sha> {
+    let head = record.before.head.as_ref();
+    head.or(saved.work.base.as_ref())
+}
+
 impl Task {
     pub(super) fn place(&self) -> WorkPlace {
         self.saved.work.place()
@@ -189,12 +196,9 @@ impl Task {
         }
     }
 
-    /// The newest commit that the work knows. Before the first one, that is the start
-    /// of the branch.
+    /// See [`since`].
     pub(super) fn since(&self) -> Result<&Sha, Failure> {
-        let head = self.record.before.head.as_ref();
-        let head = head.or(self.saved.work.base.as_ref());
-        head.ok_or_else(|| unknown("commit"))
+        since(&self.saved, &self.record).ok_or_else(|| unknown("commit"))
     }
 
     async fn commit(&self, place: &WorkPlace) -> Result<Cut<Yield>, Failure> {

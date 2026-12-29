@@ -2,6 +2,7 @@
 
 use serde_json::{Value, json};
 
+use super::agreed_tests::{AMEX, VISA, look, texts};
 use super::*;
 use crate::domain::{
     Block, Fingerprint, JiraAccount, Missing, ReadyBy, RichComment, Span, StoryDetails, samples,
@@ -1205,6 +1206,26 @@ async fn without_a_place_that_is_there_nobody_hears_of_places() {
                 .instructions
                 .contains("another agent has found for this")
         );
+    }
+}
+
+/// A plan can name none, and the story and the code are still the same.
+#[tokio::test(start_paused = true)]
+async fn whoever_judges_a_plan_without_places_gets_the_earlier_ones() {
+    let known = json!({ "file": "src/pay.rs", "from": 1, "to": 1 });
+    for named in [json!([]), json!([place("src/none.rs", 1, 1, "Not there")])] {
+        let checks = json!([look(1, "The form"), look(2, "The list")]);
+        let plan = Turn::plans_with(checks).finding(named);
+        let team = Team::new([plan, Turn::builds("+form")]);
+        team.change_story(|story| story.criteria = texts(&[VISA, AMEX]));
+        let ready = Turn::judges("ready", "", &[]).finding(json!([known]));
+        team.checks.lock().expect("checks").push_back(ready);
+        let stage = Stage::with_team(Plan::default(), settings(), Some(team.clone()));
+        stage.start().await;
+        let id = stage.works.add(handed_over(1)).await.expect("add");
+        stage.until_step(id, Step::Build).await;
+
+        assert_eq!(team.judge_jobs()[0].data["places"], json!([known]));
     }
 }
 

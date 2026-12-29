@@ -559,8 +559,8 @@ impl Words {
                 told.changed,
             )
             .await?;
-        // Whoever builds goes on in a conversation that knows them.
-        if step == Step::Plan {
+        // Whoever goes on in a conversation knows them, or has even named them.
+        if step == Step::Plan && !conversation.is_started {
             Self::add_places(&mut briefing, saved, record, &story);
         }
         let (checks, to_check) = self

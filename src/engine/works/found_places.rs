@@ -4,15 +4,16 @@
 use std::path::Path;
 
 use serde_json::{Value, json};
+use tokio::time::timeout;
 
-use super::carry_out::Task;
-use super::noticed::in_repo;
+use super::carry_out::{Task, since};
+use super::noticed::{LONGEST_LOOK, in_commit, in_repo};
 use super::words::{Briefing, Words};
 use crate::agent::AgentEnd;
 use crate::domain::found_places::{FoundPlace, FoundPlaces, LONGEST_REASON, MOST_PLACES, shape};
 use crate::domain::noticed::InCommit;
 use crate::domain::work::{Step, StepRecord};
-use crate::domain::{Fingerprint, Sha, StoryDetails};
+use crate::domain::{Fingerprint, StoryDetails};
 use crate::store::SavedWork;
 
 const PART: &str = "places";
@@ -57,12 +58,6 @@ pub(super) fn without_part(answer: &Value) -> Value {
     rest
 }
 
-/// The commit that an agent of this step reads.
-fn commit_of<'a>(saved: &'a SavedWork, record: &'a StepRecord) -> Option<&'a Sha> {
-    let head = record.before.head.as_ref();
-    head.or(saved.work.base.as_ref())
-}
-
 impl Words {
     /// What still counts of the places that an earlier agent of this work has found.
     pub(super) fn add_places(
@@ -72,7 +67,7 @@ impl Words {
         story: &StoryDetails,
     ) {
         let found = saved.beside.found_places.as_ref();
-        let Some((found, commit)) = found.zip(commit_of(saved, record)) else {
+        let Some((found, commit)) = found.zip(since(saved, record)) else {
             return;
         };
         let places = found.for_now(&Fingerprint::of_details(story), commit);
@@ -105,11 +100,26 @@ impl Task {
         let commit = self.since().ok()?.clone();
         let script = &self.hub.outside.script;
         let mut places = script.found_places(step, folder, end);
-        let files = self.look_up_all(places.iter().map(|place| &*place.file));
-        let files = files.await;
+        let mut paths: Vec<String> = places.iter().map(|place| place.file.clone()).collect();
+        paths.sort();
+        paths.dedup();
+        if paths.is_empty() {
+            return None;
+        }
+        let place = self.place();
+        let texts = tokio::select! {
+            biased;
+            () = self.stop.cancelled() => return None,
+            texts = timeout(
+                LONGEST_LOOK,
+                self.hub.outside.folders.texts_at(&place, &commit, &paths),
+            ) => texts.ok()?.ok()?,
+        };
         places.retain(|place| {
-            let file = files.iter().find(|(known, _)| *known == place.file);
-            place.is_in(file.map_or(InCommit::Unknown, |(_, found)| *found))
+            let mut files = paths.iter().zip(&texts);
+            let file = files.find(|(path, _)| **path == place.file);
+            let file = file.map_or(InCommit::Unknown, |(_, text)| in_commit(text.as_ref()));
+            place.is_in(file)
         });
         (!places.is_empty()).then_some(FoundPlaces {
             story,

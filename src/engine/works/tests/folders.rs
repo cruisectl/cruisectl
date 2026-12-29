@@ -522,6 +522,20 @@ impl Folders for World {
         })
     }
 
+    async fn texts_at(
+        &self,
+        work: &WorkPlace,
+        commit: &Sha,
+        paths: &[String],
+    ) -> Result<Vec<Option<Text>>, Failure> {
+        self.truth().asked_texts.push(paths.to_vec());
+        let mut texts = Vec::new();
+        for path in paths {
+            texts.push(self.text_at(work, commit, path).await?);
+        }
+        Ok(texts)
+    }
+
     async fn is_before(&self, work: &WorkPlace, old: &Sha, new: &Sha) -> Result<bool, Failure> {
         sleep(SHORT).await;
         let mut truth = self.truth();
