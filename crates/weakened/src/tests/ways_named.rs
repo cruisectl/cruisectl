@@ -214,6 +214,79 @@ fn it_is_followed_one_step() {
     }
 }
 
+/// These lists only say which files belong to the package that others download.
+#[test]
+fn what_a_package_holds_is_not_what_checks_it() {
+    let lists = "include = ['/src/protocol/sample.json', '!/src/http/fake.rs']\n\
+        exclude = ['/tools/pay.rs']\n";
+    let base = |rest: &str| format!("[package]\nname = 'pay'\n{lists}{rest}");
+    for path in [
+        "src/protocol/sample.json",
+        "src/http/fake.rs",
+        "src/github/fake.rs",
+        "tools/pay.rs",
+    ] {
+        for (manifest, text) in [
+            ("Cargo.toml", base("")),
+            ("crates/pay/Cargo.toml", base("[lib]\n")),
+            // The members take them from there.
+            ("Cargo.toml", format!("[workspace.package]\n{lists}")),
+            ("Cargo.toml", format!("# Without /{path}.\n{}", base(""))),
+        ] {
+            let base = [(manifest, text.as_str())];
+            assert!(!asks(&[pair(path, "a\n", "b\n")], &base), "{path}: {text}");
+        }
+    }
+    // The rest of such a file still counts, and so does the same list elsewhere.
+    for text in [
+        base("build = './tools/pay.rs'\n"),
+        base("[[test]]\npath = './tools/pay.rs'\n"),
+        base("[dependencies.pay]\npath = './tools/pay.rs'\n"),
+        "[package.metadata.gate]\ninclude = ['/tools/pay.rs']\n".into(),
+        "[workspace]\nexclude = ['/tools/pay.rs']\n".into(),
+        base("[package.metadata.gate.'./tools/pay.rs']\non = true\n"),
+        base(
+            "[package.metadata.gate]\nrun = ['cargo', 'run', '--manifest-path', './tools/Cargo.toml']\n",
+        ),
+        // Nobody can tell the parts apart.
+        format!("[package\n{lists}"),
+    ] {
+        let base = [("Cargo.toml", text.as_str())];
+        let files = [pair("tools/pay.rs", "a\n", "b\n")];
+        assert!(asks(&files, &base), "{text}");
+    }
+    // Something else runs it.
+    let base = [
+        ("Cargo.toml", &*base("")),
+        (CI, "run: cargo run ./tools/pay.rs"),
+    ];
+    assert!(asks(&[pair("tools/pay.rs", "a\n", "b\n")], &base));
+}
+
+/// Cargo runs it before the tests, and a test can depend on what it prints.
+#[test]
+fn a_build_script_asks_and_says_why() {
+    let was = "fn main() { println!(\"cargo::rustc-cfg=has_db\"); }\n";
+    let base = [
+        ("Cargo.toml", "[package]\nname = 'pay'\n"),
+        ("crates/card/Cargo.toml", "[package]\nname = 'card'\n"),
+        // What it reads is no part of the checks.
+        ("build.rs", "fn main() { read(\"./src/pay.sql\"); }\n"),
+    ];
+    for path in ["build.rs", "crates/card/build.rs"] {
+        for file in [pair(path, was, "fn main() {}\n"), created(path, was)] {
+            let files = [file];
+            let judged = weakened_from(&files, &used(&files, &base, ""));
+            let controls = judged.controls.expect("a question");
+            let why = "Cargo runs this before the tests, and it can switch some of them off.";
+            assert!(controls.files[0].words.iter().any(|said| said == why));
+        }
+    }
+    for path in ["src/works/build.rs", "src/pay.sql"] {
+        assert!(!asks(&[pair(path, "a\n", "b\n")], &base), "{path}");
+    }
+}
+
 /// Settings and instructions list what they are about, and patterns a sort of
 /// files.
 #[test]

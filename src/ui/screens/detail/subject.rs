@@ -2,11 +2,14 @@
 
 use std::cmp::Reverse;
 
+use jiff::Timestamp;
+
 use super::tab::Tab;
-use crate::domain::work::{WorkId, WorkView};
+use crate::domain::folder_changes::FolderOwner;
+use crate::domain::work::{Phase, WorkId, WorkView};
 use crate::domain::{
-    Gap, ItemRef, Person, Pr, PrId, Run, RunIndex, Session, Snapshot, Story, StoryKey, is_done,
-    is_unstarted, newest_sessions,
+    Gap, ItemRef, Person, Pr, PrId, PrState, Run, RunIndex, Session, Snapshot, Story, StoryKey,
+    is_done, is_unstarted, newest_sessions,
 };
 use crate::ui::screens::words::{GITHUB, NOT_ALL_READ, not_connected};
 
@@ -112,12 +115,145 @@ impl<'a> Subject<'a> {
             Tab::Agent => {
                 self.story.is_some() || !self.sessions.is_empty() || !self.works.is_empty()
             }
+            Tab::Changes if !self.folder_owners().is_empty() => true,
             _ if self.is_only_work() => false,
             Tab::Checks => true,
             Tab::Story => self.story.is_some(),
             Tab::Overview | Tab::Changes | Tab::Review => self.run.is_none(),
         };
         Tab::ALL.into_iter().filter(exists).collect()
+    }
+
+    /// Whose work folders may have changes that no pull request shows. A session that isn't the
+    /// newest one of its repo worked in the same folder as that.
+    pub fn folder_owners(&self) -> Vec<FolderOwner> {
+        let works = |is_over: bool| {
+            let works = self.works.iter();
+            let works = works.filter(move |x| x.has_begun && x.phase.is_over() == is_over);
+            works.map(|work| (&work.repo, FolderOwner::Work(work.id)))
+        };
+        let sessions = self.sessions.iter().rev();
+        let sessions = sessions.map(|session| (&session.repo, FolderOwner::Session(session.id)));
+        let mut found: Vec<_> = works(false).collect();
+        for (repo, owner) in sessions.chain(works(true)) {
+            let mut others = found.iter();
+            if !others.any(|(other, _)| other.eq_ignore_ascii_case(repo)) {
+                found.push((repo, owner));
+            }
+        }
+        let owners = found.into_iter().map(|(_, owner)| owner);
+        owners.filter(|owner| self.may_be_ahead(*owner)).collect()
+    }
+
+    /// Whether the folder can have something that the pull requests of its repo don't show. An
+    /// open one gets all that its agent does. Once one is merged, only an agent that has gone on
+    /// since can have more.
+    fn may_be_ahead(&self, owner: FolderOwner) -> bool {
+        if self.open_pr_beside(owner).is_some() {
+            return false;
+        }
+        let merged = self.merged_beside(owner);
+        merged.is_none_or(|at| self.is_at_work(owner) || self.has_gone_on_since(owner, at))
+    }
+
+    /// Whether whoever opens the changes sees these first. After a merge, they come for what was
+    /// merged, unless the agent is at it again.
+    pub fn comes_first(&self, owner: FolderOwner) -> bool {
+        self.merged_beside(owner).is_none() || self.is_at_work(owner)
+    }
+
+    /// When the last pull request was merged. `None` if it wasn't, or if there is none.
+    fn merged_beside(&self, owner: FolderOwner) -> Option<Timestamp> {
+        let ended = self.prs_beside(owner).max_by_key(|pr| pr.state.ended());
+        match ended?.state {
+            PrState::Merged(at) => Some(at),
+            PrState::Open | PrState::Closed(_) => None,
+        }
+    }
+
+    /// Whether its agent has come to an end or to a question after that. A work that is over
+    /// has no folder of its own any more.
+    fn has_gone_on_since(&self, owner: FolderOwner, at: Timestamp) -> bool {
+        match owner {
+            FolderOwner::Work(id) => {
+                let mut works = self.works.iter();
+                works.any(|work| work.id == id && !work.phase.is_over() && work.since > at)
+            }
+            FolderOwner::Session(id) => {
+                let mut sessions = self.sessions.iter();
+                sessions.any(|session| session.id == id && session.since > at)
+            }
+        }
+    }
+
+    fn prs_beside(&self, owner: FolderOwner) -> impl Iterator<Item = &'a Pr> {
+        let repo = self.folder_name(owner).map(|(repo, _)| repo);
+        let prs = self.prs.iter().copied();
+        prs.filter(move |pr| repo.is_some_and(|repo| pr.id.repo.eq_ignore_ascii_case(repo)))
+    }
+
+    /// The pull request that shows the changes of this work folder.
+    pub fn open_pr_beside(&self, owner: FolderOwner) -> Option<&'a Pr> {
+        self.prs_beside(owner).find(|pr| pr.is_open())
+    }
+
+    /// Whether both work in the same folder, as far as anybody can tell from here.
+    pub fn share_folder(&self, one: FolderOwner, other: FolderOwner) -> bool {
+        let repo = |owner| self.folder_name(owner).map(|(repo, _)| repo);
+        let repos = repo(one).zip(repo(other));
+        repos.is_some_and(|(one, other)| one.eq_ignore_ascii_case(other))
+    }
+
+    /// Whether the agent in this work folder goes on.
+    pub fn is_at_work(&self, owner: FolderOwner) -> bool {
+        match owner {
+            FolderOwner::Work(id) => {
+                let mut works = self.works.iter();
+                works.any(|work| work.id == id && work.is_under_way())
+            }
+            FolderOwner::Session(id) => {
+                let mut sessions = self.sessions.iter();
+                sessions.any(|session| session.id == id && session.state.is_under_way())
+            }
+        }
+    }
+
+    /// Why no pull request shows the changes of this work folder.
+    pub fn no_pr_beside(&self, owner: FolderOwner) -> String {
+        let is_it = |work: &&&WorkView| FolderOwner::Work(work.id) == owner;
+        let work = self.works.iter().find(is_it);
+        let ended = self.prs_beside(owner).max_by_key(|pr| pr.state.ended());
+        match (ended, work) {
+            (Some(pr), _) => {
+                let how = match pr.state {
+                    PrState::Merged(_) => "merged",
+                    _ => "closed",
+                };
+                format!("Pull request #{} is {how}.", pr.id.number)
+            }
+            (None, Some(work)) if work.phase == Phase::Merged => "This work is merged.".into(),
+            (None, Some(WorkView { pr: Some(pr), .. })) => {
+                format!("Pull request #{} isn't here yet.", pr.number)
+            }
+            (None, _) if !self.prs.is_empty() && self.knows_prs() => {
+                "This repo has no pull request yet.".into()
+            }
+            (None, _) => self.no_prs(),
+        }
+    }
+
+    /// The repo of a work folder and its branch, if that is known. Not safe to show.
+    pub fn folder_name(&self, owner: FolderOwner) -> Option<(&'a str, Option<&'a str>)> {
+        match owner {
+            FolderOwner::Work(id) => {
+                let work = self.works.iter().find(|work| work.id == id)?;
+                Some((&work.repo, Some(&work.branch)))
+            }
+            FolderOwner::Session(id) => {
+                let session = self.sessions.iter().find(|session| session.id == id)?;
+                Some((&session.repo, None))
+            }
+        }
     }
 
     /// Whether neither the story nor the pull request of a work is here.
