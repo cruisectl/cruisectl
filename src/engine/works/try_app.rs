@@ -23,8 +23,9 @@ use uuid::Uuid;
 use super::app_place::{AppFault, AppPlace, BrokenApp, ReadyApp, TrialRequest};
 use super::carry_out::{Task, failed, other_agent, run_notes, stopped, unknown};
 use super::drive::Outcome;
+use super::evidence::Kept;
 use super::findings::trial_note;
-use super::outside::{self, Assignment, Cut, Failure, NoJob, Reading, TestRun};
+use super::outside::{self, Assignment, Cut, Failure, NoJob, Outside, Reading, TestRun};
 use super::review::{earlier, numbered};
 use super::test_run::{why_app_not_known, why_not_set_up};
 use super::words::{Briefing, Words, also_called, limits_of, no_answer};
@@ -111,9 +112,11 @@ const TASK: &str = "Start the app, and try each criterion in it as its users wou
     of the one that fails because of it, or `null`. `words` says what is wrong and what a user \
     sees or loses by it. `steps` says how to see it again, one thing to do in each entry, \
     beginning with the app as it has just started. Do them once more before you write them down. \
-    `output` has the few lines of the app that show it, or `null`. `picture` is `null`. `weight` \
-    is `high` if the story doesn't do what it should, or if something is lost or unsafe, and \
-    `low` for all else. Leave out taste.\n\
+    `output` has the few lines of the app that show it, or `null`. `picture` is the \
+    name of a PNG file in the folder `files` that shows it, such as `total.png`, or `null`. Take \
+    one if a user would see what is wrong, but none that shows a password. `weight` is `high` if \
+    the story doesn't do what it should, or if something is lost or unsafe, and `low` for all \
+    else. Leave out taste.\n\
     - `earlier`: one entry for each one in `earlier`, by its `number`. Do its steps. `now` is \
     `still_there`, `gone`, or `unsure` if you couldn't do them. If the writer has rejected it with \
     a `reason`: say `gone` only if the reason is right, and `still_there` if it isn't. `words` \
@@ -141,6 +144,8 @@ pub(super) struct Seen {
     pub changed: Option<Vec<String>>,
     /// How many of them have no room there.
     pub more_changed: usize,
+    /// Pictures that the agent has named, but that weren't kept.
+    pub lost_pictures: usize,
 }
 
 impl Given {
@@ -298,12 +303,15 @@ pub(super) async fn try_it(
     };
     let hidden = app.given.clone();
     let ended = in_app(task, app, job, &mut given, began).await;
-    let (end, before) = match ended {
-        Ok((end, before)) => (without_secrets(end, &hidden), before),
+    let (end, kept, before) = match ended {
+        Ok((end, kept, before)) => (without_secrets(end, &hidden), kept, before),
         Err(_) if task.stop.is_cancelled() => return unspent(StepEnd::Stopped),
         Err(why) => return unspent(without_job(why)),
     };
     let (said, notes) = what_it_said(task, given, &end).await;
+    if notes.is_empty() {
+        outside.pictures.discard(task.saved.work.id, kept).await;
+    }
     // Any other end can have come before it read the story.
     let has_answered = matches!(said, StepEnd::Done(_) | StepEnd::GaveUp(_));
     let step = task.record.id;
@@ -388,8 +396,10 @@ async fn in_app(
     job: StepJob,
     given: &mut Given,
     began: Instant,
-) -> Result<(AgentEnd, Duration), NoJob> {
-    let folders = &task.hub.outside.folders;
+) -> Result<(AgentEnd, Kept, Duration), NoJob> {
+    let Outside {
+        folders, pictures, ..
+    } = &task.hub.outside;
     let end = Instant::now() + app.left;
     let ReadyApp {
         place,
@@ -419,12 +429,20 @@ async fn in_app(
         let port = port.map(|(_, port)| port.as_str());
         let about = about_app(&settings, &own, port, browser.as_deref());
         let ended = task.run_until(&place, with_app(job, about), end, began);
-        let ended = ended.await?;
+        let (mut ended, before) = ended.await?;
         if let Ok(changed) = folders.changed_in_app(&place, &files).await {
             given.seen.changed = Some(changed.names);
             given.seen.more_changed = changed.more;
         }
-        Ok(ended)
+        let mut kept = Kept::default();
+        if let Some(answer) = ended.answer.take() {
+            let (work, step) = (task.saved.work.id, task.record.id);
+            kept = pictures.keep(work, step, own.folder.clone(), &answer).await;
+            let (answer, lost) = kept.put_into(answer);
+            ended.answer = Some(answer);
+            given.seen.lost_pictures = lost;
+        }
+        Ok((ended, kept, before))
     };
     let ended = run.await;
     folders.leave_place(&place).await;

@@ -101,6 +101,9 @@ fn of_trial(one: &TrialFinding, tried: &Sha, known: &PointFacts, texts: &Texts) 
     if let Some(output) = &one.output {
         data["output"] = texts.line(output.as_str()).into();
     }
+    if let Some(picture) = &one.picture {
+        data["picture"] = picture.as_str().into();
+    }
     data
 }
 

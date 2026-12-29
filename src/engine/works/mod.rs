@@ -16,6 +16,7 @@ mod carry_out;
 mod deeds;
 mod drive;
 mod entries;
+mod evidence;
 mod facts;
 mod farewell;
 mod findings;
@@ -68,6 +69,7 @@ pub use self::app_place::{
 pub use self::book::{StoreBook, number_of_save};
 pub(super) use self::carry_out::run_notes;
 use self::drive::{Driver, MISTAKE, Mail, NOTHING_CHANGED, Said, trouble};
+pub use self::evidence::{KnownPictures, Pictures};
 pub use self::farewell::{Farewell, farewell};
 use self::findings::Findings;
 pub use self::outside::{
@@ -504,6 +506,15 @@ impl Works {
             return Err(MOVED_ON.into());
         }
         let outside = &self.hub.outside;
+        let gone = outside.pictures.forget(id).await;
+        gone.map_err(|why| {
+            let folder = outside.pictures.folder_of(id);
+            format!(
+                "The pictures of this work could not be deleted, so it stays. Try again, or delete \
+                 {} yourself first. {why}",
+                clean(&folder.to_string_lossy())
+            )
+        })?;
         let lines = farewell(&state.saved, Actor::Me, outside.clock.now());
         let forgotten = outside.book.forget(id, lines);
         forgotten.await.map_err(|error| trouble(&error))?;
