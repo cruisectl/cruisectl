@@ -8,19 +8,19 @@ use super::*;
 const WORK: WorkId = WorkId(Uuid::from_u128(1));
 const STEP: Uuid = Uuid::from_u128(2);
 
-fn part(kind: &[u8; 4], data: &[u8]) -> Vec<u8> {
+fn part(kind: [u8; 4], data: &[u8]) -> Vec<u8> {
     let length = u32::try_from(data.len()).expect("a small part");
     let mut sum = flate2::Crc::new();
-    sum.update(kind);
+    sum.update(&kind);
     sum.update(data);
     let (length, sum) = (length.to_be_bytes(), sum.sum().to_be_bytes());
-    [&length[..], kind, data, &sum].concat()
+    [&length[..], &kind, data, &sum].concat()
 }
 
 fn size([width, height]: [u32; 2]) -> Vec<u8> {
     let sides = [width.to_be_bytes(), height.to_be_bytes()].concat();
     // Eight bits for each grey pixel, and nothing special.
-    part(b"IHDR", &[&sides[..], &[8, 0, 0, 0, 0]].concat())
+    part(*b"IHDR", &[&sides[..], &[8, 0, 0, 0, 0]].concat())
 }
 
 fn with_parts(parts: &[Vec<u8>]) -> Vec<u8> {
@@ -32,11 +32,11 @@ fn pixels() -> Vec<u8> {
     let row = [
         0x78, 0x01, 0x01, 0x02, 0, 0xfd, 0xff, 0, 0, 0, 0x02, 0, 0x01,
     ];
-    part(b"IDAT", &row)
+    part(*b"IDAT", &row)
 }
 
 pub(in crate::engine::works) fn png() -> Vec<u8> {
-    with_parts(&[size([1, 1]), pixels(), part(b"IEND", &[])])
+    with_parts(&[size([1, 1]), pixels(), part(*b"IEND", &[])])
 }
 
 struct Trial {
@@ -171,8 +171,8 @@ async fn a_script_named_png_is_refused() {
 /// Something could hide behind the picture, or between its parts.
 #[test]
 fn only_what_makes_up_the_picture_stays() {
-    let text = part(b"tEXt", b"Comment\0password=hunter2");
-    let parts = [size([1, 1]), text, pixels(), part(b"IEND", &[])];
+    let text = part(*b"tEXt", b"Comment\0password=hunter2");
+    let parts = [size([1, 1]), text, pixels(), part(*b"IEND", &[])];
     let mut file = with_parts(&parts);
     file.extend_from_slice(b"#!/bin/sh");
     assert_eq!(plain(&file), Some(png()));
@@ -180,7 +180,7 @@ fn only_what_makes_up_the_picture_stays() {
 
 #[test]
 fn a_broken_picture_is_none() {
-    let end = || part(b"IEND", &[]);
+    let end = || part(*b"IEND", &[]);
     let whole = png();
     let broken = [
         // Its end is missing.
@@ -188,13 +188,13 @@ fn a_broken_picture_is_none() {
         with_parts(&[size([1, 1]), pixels()]),
         // It shows nothing.
         with_parts(&[size([1, 1]), end()]),
-        with_parts(&[size([1, 1]), part(b"IDAT", &[]), end()]),
+        with_parts(&[size([1, 1]), part(*b"IDAT", &[]), end()]),
         // It doesn't begin with its size, or has two.
         with_parts(&[pixels(), end()]),
         with_parts(&[size([1, 1]), size([1, 1]), pixels(), end()]),
-        with_parts(&[part(b"IHDR", &[0, 0, 0, 1]), pixels(), end()]),
+        with_parts(&[part(*b"IHDR", &[0, 0, 0, 1]), pixels(), end()]),
         // Something that has to be known to show it.
-        with_parts(&[size([1, 1]), part(b"ABCD", &[]), pixels(), end()]),
+        with_parts(&[size([1, 1]), part(*b"ABCD", &[]), pixels(), end()]),
         // A part that is longer than the file.
         [SIGN, &[0xff; 12]].concat(),
     ];
@@ -206,7 +206,7 @@ fn a_broken_picture_is_none() {
 /// Such a file is tiny, but whatever shows it would need all the memory.
 #[test]
 fn a_picture_with_too_many_pixels_is_none() {
-    let of = |sides| plain(&with_parts(&[size(sides), pixels(), part(b"IEND", &[])]));
+    let of = |sides| plain(&with_parts(&[size(sides), pixels(), part(*b"IEND", &[])]));
     assert!(of([1280, 20_000]).is_some());
     for sides in [[0, 1], [1, 0], [40_000, 1], [10_000, 10_000]] {
         assert_eq!(of(sides), None, "{sides:?}");
@@ -220,7 +220,9 @@ async fn too_many_are_left_out_and_counted() {
         .map(|number| format!("{number}.png"))
         .collect();
     let names: Vec<&str> = names.iter().map(String::as_str).collect();
-    names.iter().for_each(|name| trial.write(name, &png()));
+    for name in &names {
+        trial.write(name, &png());
+    }
     let (named, missing) = trial.keep(&names).await;
     assert_eq!(missing, 2);
     assert!(named[..MOST].iter().all(Value::is_string));
@@ -299,4 +301,20 @@ async fn they_go_with_the_work() {
     assert!(!trial.pictures.folder_of(WORK).exists());
     // Most works have none.
     trial.pictures.forget(WORK).await;
+}
+
+/// Those of colleagues, for example.
+#[tokio::test]
+async fn an_order_without_comments_stays_as_it_is() {
+    let trial = Trial::new();
+    let temp = trial.temp.path();
+    for before in [
+        json!([]),
+        json!([{ "text": "Why?" }]),
+        json!({ "checks": [] }),
+    ] {
+        let mut order = before.clone();
+        trial.pictures.show(WORK, STEP, temp, &mut order).await;
+        assert_eq!(order, before);
+    }
 }
