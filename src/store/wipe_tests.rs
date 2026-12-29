@@ -7,7 +7,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use super::cache::ACCOUNT_KIND;
 use super::rules::tests::{kept_comments, read};
-use super::sample_tests::{saved_hints, saved_replies};
+use super::sample_tests::{saved_hints, saved_replies, saved_split};
 use super::tests::{entry, meta, story, temp_store};
 use super::*;
 use crate::domain::replies::Proposed;
@@ -750,6 +750,15 @@ fn prepared_answers_go_with_either_logout() {
     });
 }
 
+#[test]
+fn a_proposed_split_goes_with_either_logout() {
+    goes_with_either_logout(|| {
+        let mut split = saved_split();
+        split.told.said.why = TITLE.into();
+        split
+    });
+}
+
 /// `said` has [`TITLE`] in it.
 fn goes_with_either_logout<T: Said + PartialEq + std::fmt::Debug>(said: fn() -> SavedSaid<T>) {
     let logouts: [fn(&mut Store); 3] = [
@@ -867,7 +876,8 @@ fn what_the_tests_have_printed_goes_too_if_new_data_takes_the_place_of_the_old()
 fn an_older_copy_without_comments_is_still_the_same_users() {
     let dir = tempfile::tempdir().expect("temp dir");
     let path = dir.path().join("data.db");
-    let old = MIGRATIONS.len() - 1;
+    // The comments came with the version after this one.
+    let old = 15;
     let mut store = Store::open_with(&path, &MIGRATIONS[..old]).expect("open");
     store.replace(&[alex()]).expect("login");
     drop(store);

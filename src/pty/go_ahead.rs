@@ -42,15 +42,19 @@ const PAUSE: Timespec = Timespec {
 /// `bwrap` hands on files that this process got from whoever started it. Only
 /// bash can close those with a number above 9.
 ///
-/// The next two are only for a way out, and otherwise empty: this program itself, and
-/// the real standard input, or nothing if that is the terminal. The socket for the
-/// way out has had its place until here.
+/// The next one is this program itself, or empty if nothing in there needs it. The last
+/// one is only for a way out, and otherwise empty: the real standard input, or `-` if
+/// that is the terminal. The socket for the way out has had its place until here.
 pub(super) const WITH_FILTER: &str = r#"exec 3<"$1" 4<"$2" 5>"$3" || exit 1
 last=5
+if [ -n "$5" ]; then
+    last=6
+    exec 6<&0 || exit 1
+    if [ "$5" = - ]; then exec <&1; else exec <"$5" || exit 1; fi
+fi
 if [ -n "$4" ]; then
     last=7
-    exec 6<&0 7<"$4" || exit 1
-    if [ -n "$5" ]; then exec <"$5" || exit 1; else exec <&1; fi
+    exec 7<"$4" || exit 1
 fi
 shift 5
 for file in /proc/self/fd/*; do
@@ -102,8 +106,8 @@ if [ "$words" -gt 0 ]; then
         exit 1
     fi
     shift "$words"
-    exec 6<&- 7<&-
 fi
+exec 6<&- 7<&-
 echo >&5 || exit 1
 exec 5>&-
 read -r -t 30 -u 4

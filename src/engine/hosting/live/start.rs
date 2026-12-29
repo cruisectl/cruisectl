@@ -18,9 +18,7 @@ use crate::domain::work::{Conversation, Work, WorkId, WorkPlace};
 use crate::domain::{AgentAnswer, AgentKind, AgentStart, JiraAccount, SetupAnswer};
 use crate::engine::Engine;
 use crate::engine::hosting::Host;
-use crate::engine::hosting::folders::{
-    AgreedSetup, LiveStart, NotOpen, Opening, repo_in, tools_of,
-};
+use crate::engine::hosting::folders::{AgreedSetup, LiveStart, NotOpen, Opening, repo_in};
 use crate::engine::sessions::NewSession;
 use crate::engine::works::{Book, Failure};
 use crate::pty::{Launch, Network};
@@ -201,7 +199,9 @@ impl Engine {
                 ..session_of(&agent, runs, opened.launch, screen.0)
             };
             let given = (&opening.place, continues, &agreed.prepare);
-            let wanted = self.still_wants(host, &work, &agent, given, changed).await;
+            let wanted = self
+                .still_wants((host, live), &work, &agent, given, changed)
+                .await;
             // A conversation that goes on is about no story of the board.
             let is_same_board = || match resumes {
                 None => self.check_account(account),
@@ -272,7 +272,7 @@ impl Engine {
     /// it is the error `changed`, since the agent would have that until its end.
     async fn still_wants(
         &self,
-        host: &Host,
+        (host, live): (&Host, &Live),
         work: &WorkPlace,
         agent: &AgentKind,
         (place, continues, prepare): (&AgentPlace, bool, &Prepare),
@@ -289,7 +289,7 @@ impl Engine {
         let gives_the_same = config.continue_after_limit == continues
             && repo.prepare == *prepare
             && servers(&repo.network) == servers(&place.network)
-            && tools_of(repo).await.map_err(in_words)? == place.tools;
+            && live.folders.tools(repo).await.map_err(in_words)? == place.tools;
         if gives_the_same {
             Ok(())
         } else {

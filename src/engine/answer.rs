@@ -74,11 +74,12 @@ impl State {
         };
         match reply {
             Reply::Ranked => {}
-            Reply::Moved(picked) => {
+            Reply::Moved(moved) => {
                 if let Some(Step::Move { key, to, .. }) = change.steps.front() {
-                    follow(&mut self.wishes, key, &to.shown, &picked);
+                    follow(&mut self.wishes, key, &to.shown, &moved.status);
                 }
-                change.pick(&picked);
+                change.closed = Some(moved.closed);
+                change.pick(&moved.status);
             }
             Reply::Planned(refused) => {
                 if !change.leave_out(refused) {
