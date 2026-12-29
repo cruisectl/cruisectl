@@ -883,6 +883,8 @@ impl Running {
 
 #[cfg(test)]
 mod tests {
+    use jiff::SignedDuration;
+
     use super::*;
 
     /// The screen with this question at this time, in a window of these columns.
