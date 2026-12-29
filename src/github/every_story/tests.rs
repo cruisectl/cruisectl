@@ -55,6 +55,7 @@ fn an_issue_is_found_however_it_is_written() {
     assert!(has("my-shop/Web.js_2#12", "my-shop/Web.js_2#12"));
     assert!(has("shop/my\\_web#12", "shop/my_web#12"));
     assert!(has("shop/.github#12", "shop/.github#12"));
+    assert!(has("shop/2024#12", "shop/2024#12"));
     assert!(has("a_b/web\u{2011}x#12", "a_b/web-x#12"));
 }
 

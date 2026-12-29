@@ -383,6 +383,12 @@ async fn each_text_of_the_page_counts() {
         line.title = Some(title.into());
         page
     };
+    let only_moved = |story: &str, title: &str| {
+        let mut page = page_of(Some(story), vec![Done::Moved(To::Status("Done".into()))]);
+        let line = page.stories[0].story.as_mut().expect("its story");
+        line.title = Some(title.into());
+        page
+    };
     let of_agent = |name: &str| {
         let mut page = page();
         page.stories[0].items[1].who = Who::Agent(name.into());
@@ -396,6 +402,8 @@ async fn each_text_of_the_page_counts() {
         titled("Pay, see shop/ops#4"),
         // The story is in Jira, and its pull request in a repo beside that one.
         titled("Pay, see ops#4"),
+        // Only the story itself says whose repos can be meant.
+        only_moved("shop/pay#1", "Pay, see ops#4"),
         titled("Pay, see OPS-1"),
         titled(&format!("{long} OPS-1")),
         of_agent("the one of shop/ops#4"),
