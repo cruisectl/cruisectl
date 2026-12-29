@@ -408,6 +408,8 @@ jira_projects = ["PAY"] # these stories find this repo first
 agents = ["claude"] # or "claude: opus" for a model
 ```
 
+If `agents` is missing there, the form asks whether an agent may see the code of this repo. Choose one with `←` and `→`: the form says what it would see, who gets that, and what changes for your stories. `Ctrl+s` allows it and adds the line to your settings, and the form goes on with that agent. Nothing starts until you press `Ctrl+s` once more. To take it back, delete the line. If the agent can't work on your computer, the form says why and changes nothing.
+
 OpenCode needs version 2, the name of a model, and an API key or Ollama with a model on this computer. How to write that is [in the reference](reference.md#agents-that-work-by-themselves). In the terminal, it has only this one model, and you can't switch to another. Codex needs version 0.180.0 or newer, but not 1.0 yet, and an API key of OpenAI; an account of ChatGPT doesn't work yet. Without a model, as in `"codex"`, it takes the newest one, which can change with an update and cost more; `"codex: gpt-6-sol"` avoids that. Gemini CLI, as `"gemini"`, needs version 0.74.1 or newer, but not 1.0 yet, and an [API key of Google](https://aistudio.google.com/apikey); an account of Google doesn't work. Without a model, it picks one for each question, so name one, such as `"gemini: gemini-2.5-pro"`, if you want to know what it costs.
 
 An agent finds Codex if it was installed with OpenAI's own installer or with npm, and Gemini CLI if it was installed with npm. If one of them or Node.js is in another place in your home folder, such as `~/.nvm/versions/node/v22.12.0`, name that folder [in `tools`](reference.md#agents-that-work-by-themselves).

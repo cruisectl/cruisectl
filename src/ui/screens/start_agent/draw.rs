@@ -24,7 +24,7 @@ const LABELS: usize = 10;
 const MOST_REASONS: usize = 6;
 /// The least rows of a text: its name and one of its own.
 const LEAST_OF_TEXT: usize = 2;
-const TOO_SMALL: &str = "Make the window larger to see all that you agree to.";
+pub(super) const TOO_SMALL: &str = "Make the window larger to see all that you agree to.";
 /// In the place of what the user can do besides. Whoever follows only its first half can lose
 /// something, so it is there as a whole or not at all.
 const CUT: &str = "Make the window larger to see what else you can do.";
@@ -36,6 +36,8 @@ const BY_ITSELF: &str = "by itself, and asks you when it needs you";
 const NO_TESTS: &str = "Without a test command in your settings, nobody tests what it builds.";
 const ALL_CHANGES: &str = "All changes in its work folder go into the pull request, also your own.";
 const COPILOT: &str = " Copilot does too, and each of its reviews can cost money.";
+/// For the arrows in a row.
+pub(super) const CHANGE: &str = "Change";
 const BACK: &str = "back";
 const NEXT: &str = "next";
 const ROWS: [(Row, &str); 5] = [
@@ -75,12 +77,12 @@ enum How {
 }
 
 /// What a row shows, and whether there is something else to choose.
-struct Value {
-    row: Row,
-    name: &'static str,
+pub(super) struct Value {
+    pub row: Row,
+    pub name: &'static str,
     /// All of it, since the user agrees to it.
-    rows: Vec<String>,
-    is_choice: bool,
+    pub rows: Vec<String>,
+    pub is_choice: bool,
 }
 
 impl AgentSheet {
@@ -96,6 +98,9 @@ impl AgentSheet {
     ) {
         let inside = draw_frame(frame, body, theme, &title(&self.offer.story.0));
         hits.add(inside, Target::Pane(Pane::Dialog));
+        if self.is_asking() {
+            return self.draw_question(frame, inside, theme, hits, doing);
+        }
         let columns = usize::from(inside.width);
         let values = self.values(columns);
         let values_height = values.iter().map(|value| value.rows.len()).sum();
@@ -201,7 +206,7 @@ impl AgentSheet {
         place(hits, keys, &hints);
     }
 
-    fn values(&self, columns: usize) -> Vec<Value> {
+    pub(super) fn values(&self, columns: usize) -> Vec<Value> {
         // With room for the arrows.
         let rows = |text: &str| wrap(text, columns.saturating_sub(LABELS + 4));
         let counted = |text: String, at: usize, all: usize| {
@@ -220,13 +225,17 @@ impl AgentSheet {
         let agent = self
             .agent()
             .map(|agent| named(&agent.name, model(agent).as_deref()));
+        let repo = Value {
+            row: Row::Repo,
+            name: "Repo",
+            rows: counted(repo, self.repo, self.repos()),
+            is_choice: self.repos() > 1,
+        };
+        if self.is_asking() {
+            return vec![repo, self.value_to_allow(rows)];
+        }
         let mut values = vec![
-            Value {
-                row: Row::Repo,
-                name: "Repo",
-                rows: counted(repo, self.repo, self.repos()),
-                is_choice: self.repos() > 1,
-            },
+            repo,
             Value {
                 row: Row::Agent,
                 name: "Agent",
@@ -368,7 +377,7 @@ impl AgentSheet {
         rows
     }
 
-    fn draw_value(
+    pub(super) fn draw_value(
         &self,
         frame: &mut Frame,
         rows: &mut impl Iterator<Item = Rect>,
@@ -557,10 +566,6 @@ impl AgentSheet {
 
     fn hints(&self, is_waiting: bool) -> Vec<Hint> {
         let key = |keys: &str, what, code| Hint::new(keys, what, Target::key(code));
-        let with_ctrl = |letter: char, what| {
-            let event = KeyEvent::new(KeyCode::Char(letter), KeyModifiers::CONTROL);
-            Hint::new(format!("Ctrl+{letter}"), what, Target::Key(event))
-        };
         if is_waiting {
             return vec![key("Esc", "Close", KeyCode::Esc)];
         }
@@ -577,7 +582,7 @@ impl AgentSheet {
             has_command.then(|| with_ctrl('y', "Copy command")),
             Some(key("Tab", "Next", KeyCode::Tab)),
             // Together they would be too wide for a small window.
-            (is_choice && !is_asked).then(|| key("\u{2192}", "Change", KeyCode::Right)),
+            (is_choice && !is_asked).then(|| key("\u{2192}", CHANGE, KeyCode::Right)),
             Some(with_ctrl('e', "Editor")),
             Some(key("Esc", "Cancel", KeyCode::Esc)),
         ];
@@ -675,8 +680,13 @@ pub(in crate::ui) fn draw_waiting(
     draw_alone(frame, inside, hits, (text, Style::new()), theme);
 }
 
+pub(super) fn with_ctrl(letter: char, what: &'static str) -> Hint {
+    let event = KeyEvent::new(KeyCode::Char(letter), KeyModifiers::CONTROL);
+    Hint::new(format!("Ctrl+{letter}"), what, Target::Key(event))
+}
+
 /// Only a text and the way out.
-fn draw_alone(
+pub(super) fn draw_alone(
     frame: &mut Frame,
     inside: Rect,
     hits: &Hits,

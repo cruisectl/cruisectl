@@ -1,6 +1,7 @@
 //! The form before an agent starts: where it works, what the user tells it, and all that
 //! it gets besides. It knows what was chosen and says what a key asks for.
 
+mod allow;
 mod draw;
 mod local;
 mod notes;
@@ -19,13 +20,17 @@ pub(in crate::ui) use self::told::Told;
 use super::post::Area;
 use crate::clean::in_one_line;
 use crate::domain::work::{CLOSED_SOCKETS, HandOver, OwnWords, SeenTests, TestsEnd};
-use crate::domain::{Action, AgentKind, AgentOffer, AgentRepo, AgentStart, Snapshot, Story};
+use crate::domain::{
+    Action, AgentKind, AgentOffer, AgentRepo, AgentStart, AgentYes, Snapshot, Story,
+};
 use crate::ui::text::fit;
 
 const UNKNOWN_LOGIN: &str = "It isn't known yet who is logged in to GitHub, and it would act there \
     for you. This goes on after the next sync.";
 const OTHER_LOGIN: &str = "You are logged in to GitHub as somebody else now. Look at it again \
     first.";
+const OTHER_QUESTION: &str = "Nothing was changed, because your settings or your programs are \
+    different now. This is how it is.";
 const START_FRESH: &str = "Start with a fresh Git folder (Ctrl+f)? The old one is kept, with all \
     that is in it. The branch and the files stay as they are.";
 
@@ -43,6 +48,8 @@ pub(in crate::ui) enum AgentWish {
     Start,
     /// The same, after a yes to a fresh Git folder for this reason.
     StartFresh(String),
+    /// Lets an agent see the code of the chosen repo from now on.
+    Allow(Box<AgentYes>),
     /// Writes what the agent is told in the user's editor.
     Edit,
     /// Puts the command for the login into the clipboard.
@@ -80,6 +87,8 @@ pub(in crate::ui) struct AgentSheet {
     /// The places of the chosen ones.
     repo: usize,
     agent: usize,
+    /// The place among those that could be allowed in this repo, from 1 on. 0 is none.
+    to_allow: usize,
     /// Whether the agent works by itself.
     is_alone: bool,
     /// What they want with the setup that this repo suggests.
@@ -145,6 +154,7 @@ impl AgentSheet {
         let mut sheet = Self {
             repo: 0,
             agent: 0,
+            to_allow: 0,
             is_alone: false,
             setup: SetupChoice::default(),
             me: None,
@@ -161,6 +171,7 @@ impl AgentSheet {
         if sheet.repos() > 1 {
             sheet.focus = Row::Repo;
         }
+        sheet.keep_focus();
         sheet
     }
 
@@ -173,7 +184,20 @@ impl AgentSheet {
     /// Something isn't as the user saw it. What they wrote and chose stays as far as it is
     /// still there.
     pub fn changed(&mut self, offer: AgentOffer) {
-        let what = self.changes(&offer);
+        let why = if self.is_asking() {
+            OTHER_QUESTION.into()
+        } else {
+            let what = self.changes(&offer);
+            format!(
+                "Nothing has started, because {what} changed meanwhile. Look at it again first."
+            )
+        };
+        self.take(offer);
+        self.say_problem(&why);
+    }
+
+    /// Goes on with this offer.
+    fn take(&mut self, offer: AgentOffer) {
         let (repo, agent) = (
             self.repo().map(|repo| repo.name.clone()),
             self.agent().map(|agent| agent.id.clone()),
@@ -189,10 +213,8 @@ impl AgentSheet {
         self.offer = offer;
         // It can be another command by now.
         self.setup = SetupChoice::default();
+        self.to_allow = 0;
         self.keep_focus();
-        self.say_problem(&format!(
-            "Nothing has started, because {what} changed meanwhile. Look at it again first."
-        ));
     }
 
     fn changes(&self, now: &AgentOffer) -> String {
@@ -347,7 +369,11 @@ impl AgentSheet {
     /// The row with the keys may be gone.
     fn keep_focus(&mut self) {
         if !self.rows().contains(&self.focus) {
-            self.focus = Row::Told;
+            self.focus = if self.is_asking() {
+                Row::Agent
+            } else {
+                Row::Told
+            };
         }
     }
 
@@ -458,6 +484,10 @@ impl AgentSheet {
 
     /// The rows that the keys can go to.
     fn rows(&self) -> Vec<Row> {
+        if self.is_asking() {
+            let repo = (self.repos() > 1).then_some(Row::Repo);
+            return repo.into_iter().chain([Row::Agent]).collect();
+        }
         let has_way = self.way.is_some();
         let all = [
             (self.repos() > 1, Row::Repo),
@@ -480,6 +510,12 @@ impl AgentSheet {
     }
 
     pub fn on_key(&mut self, event: KeyEvent) -> AgentWish {
+        if event.modifiers == KeyModifiers::CONTROL && self.is_asking() {
+            return match event.code {
+                KeyCode::Char('s') => self.allow(),
+                _ => AgentWish::Nothing,
+            };
+        }
         if event.modifiers == KeyModifiers::CONTROL {
             match event.code {
                 KeyCode::Char('s') if self.is_cut.get() => return AgentWish::Nothing,
@@ -541,7 +577,11 @@ impl AgentSheet {
             Row::Repo => {
                 self.repo = next(self.repo, self.repos());
                 self.agent = 0;
+                self.to_allow = 0;
                 self.setup = SetupChoice::default();
+            }
+            Row::Agent if self.is_asking() => {
+                self.to_allow = next(self.to_allow, self.choices_to_allow());
             }
             Row::Agent => self.agent = next(self.agent, self.agents()),
             Row::How => {

@@ -15,8 +15,8 @@ use super::way::not_here_yet;
 use super::{App, Effect, Engine, Note};
 use crate::domain::work::{HandOver, OwnWords};
 use crate::domain::{
-    Action, AgentAnswer, AgentOffer, AgentRequest, ItemRef, JiraAccount, Person, Snapshot,
-    StoryKey, Subject,
+    Action, AgentAnswer, AgentOffer, AgentRequest, AgentYes, ItemRef, JiraAccount, Person,
+    Snapshot, StoryKey, Subject,
 };
 use crate::protocol::{ActionOutcome, ToEngine};
 use crate::ui::Cmd;
@@ -38,6 +38,8 @@ const HANDED_OVER: &str = "The story is handed over.";
 const IN_QUEUE: &str = ":queue shows how far it is.";
 const NOTHING_STARTED: &str = "No agent has started.";
 const KEPT: &str = "No agent has started. What you wrote is here again the next time.";
+const SAVING: &str = "Saving it in your settings.";
+const STILL_SAVES: &str = "Your settings are still being changed. You'll see here how that ends.";
 const COPIED: &str = "Copied the command. Run it in a terminal, then start the agent again.";
 const STILL_STARTS: &str = "The agent still starts. You'll see here how that ends.";
 
@@ -92,6 +94,29 @@ pub(super) struct Asked {
     way: Option<WayToWork>,
     /// The words that the agent gets.
     told: Option<String>,
+    /// What the user wants to allow, if that is it.
+    allows: Option<Allows>,
+}
+
+/// An agent that may see the code of a repo from now on.
+#[derive(Clone, Debug)]
+struct Allows {
+    /// Its ID.
+    agent: String,
+    name: String,
+    repo: String,
+}
+
+impl Allows {
+    fn of(yes: &AgentYes) -> Self {
+        let mut agents = yes.seen.agents.iter();
+        let agent = agents.find(|agent| agent.id == yes.agent);
+        Self {
+            agent: yes.agent.clone(),
+            name: clean(agent.map_or(&yes.agent, |agent| &agent.name)),
+            repo: clean(&yes.seen.repo),
+        }
+    }
 }
 
 impl Starting {
@@ -110,6 +135,7 @@ impl Starting {
             Some(sheet) => {
                 let what = match self.waits_for {
                     Some((Question::Work(_), _)) => HANDING_OVER,
+                    _ if sheet.is_asking() => SAVING,
                     _ => match sheet.setup_minutes() {
                         Some(minutes) => &format!("{SETTING_UP} {minutes} min."),
                         None => STARTING,
@@ -178,6 +204,10 @@ impl App {
                 (None, None)
             }
         };
+        let allows = match &request {
+            AgentRequest::Allow(yes) => Some(Allows::of(yes)),
+            _ => None,
+        };
         let effect = self.send_to_agents(request);
         self.agents.asked.push(Asked {
             ask: self.last_ask,
@@ -187,6 +217,7 @@ impl App {
             resumes,
             way,
             told,
+            allows,
         });
         effect
     }
@@ -285,8 +316,11 @@ impl App {
                 let mut asked = self.agents.asked.iter();
                 let still = match ask {
                     Some((Question::Agent(ask), _)) => asked
-                        .any(|asked| asked.ask == ask && asked.starts)
-                        .then_some(STILL_STARTS),
+                        .find(|asked| asked.ask == ask)
+                        .and_then(|asked| match asked.allows {
+                            Some(_) => Some(STILL_SAVES),
+                            None => asked.starts.then_some(STILL_STARTS),
+                        }),
                     Some((Question::Work(_), _)) => Some(STILL_HANDED),
                     None => None,
                 };
@@ -305,6 +339,64 @@ impl App {
             }
             AgentWish::Start => self.start_agent(None, now),
             AgentWish::StartFresh(why) => self.start_agent(Some(why), now),
+            AgentWish::Allow(yes) => self.allow_agent(yes, now),
+        }
+    }
+
+    fn allow_agent(&mut self, yes: Box<AgentYes>, now: Timestamp) -> Vec<Effect> {
+        let mut starting = self.starting().into_iter();
+        if !starting.any(|starting| starting.takes_answers(now)) {
+            return Vec::new();
+        }
+        if self.engine != Engine::Connected {
+            self.note = Some(Note::NoEngine);
+            return Vec::new();
+        }
+        let story = yes.story.clone();
+        let effect = self.ask_agent(story, AgentRequest::Allow(yes), None);
+        let ask = self.last_ask;
+        if let Some(starting) = self.starting() {
+            starting.waits_for = Some((Question::Agent(ask), now));
+        }
+        vec![effect]
+    }
+
+    /// The engine has said whether the settings allow the agent now.
+    fn on_allowed(&mut self, allows: &Allows, answer: AgentAnswer, is_awaited: bool) {
+        let Allows { agent, name, repo } = allows;
+        match answer {
+            AgentAnswer::Offer(offer) => {
+                if let Some(starting) = self.starting().filter(|_| is_awaited) {
+                    starting.waits_for = None;
+                    // The same key starts the agent now.
+                    starting.shown = Shown::default();
+                    if let Some(sheet) = &mut starting.sheet {
+                        sheet.allowed(*offer, agent);
+                    }
+                }
+                self.messages
+                    .inform(&format!("{name} may see {repo} now. Your settings say so."));
+            }
+            AgentAnswer::Changed(offer) if is_awaited => self.on_other_offer(*offer),
+            AgentAnswer::Failed(why) if is_awaited => self.on_agent_failed(&why),
+            AgentAnswer::Failed(why) => self.messages.fail(&why),
+            // The engine answers with nothing else.
+            _ => self.messages.fail(&format!(
+                "{name} may not see {repo} yet, because something changed meanwhile. Look at the \
+                 story again to see it."
+            )),
+        }
+    }
+
+    /// Something isn't as the user saw it on the form.
+    fn on_other_offer(&mut self, offer: AgentOffer) {
+        if let Some(starting) = self.starting() {
+            starting.waits_for = None;
+            // A key on its way was meant for what stood there before.
+            starting.shown = Shown::default();
+            if let Some(sheet) = &mut starting.sheet {
+                sheet.changed(offer);
+            }
         }
     }
 
@@ -448,18 +540,12 @@ impl App {
         };
         let asked = self.agents.asked.remove(place);
         let is_awaited = self.waits_for(Question::Agent(ask));
+        if let Some(allows) = &asked.allows {
+            return self.on_allowed(allows, answer, is_awaited);
+        }
         match answer {
             AgentAnswer::Offer(offer) if is_awaited => self.show_offer(*offer),
-            AgentAnswer::Changed(offer) if is_awaited => {
-                if let Some(starting) = self.starting() {
-                    starting.waits_for = None;
-                    // A key on its way was meant for what stood there before.
-                    starting.shown = Shown::default();
-                    if let Some(sheet) = &mut starting.sheet {
-                        sheet.changed(*offer);
-                    }
-                }
-            }
+            AgentAnswer::Changed(offer) if is_awaited => self.on_other_offer(*offer),
             AgentAnswer::Failed(why) if is_awaited => self.on_agent_failed(&why),
             AgentAnswer::NeedsLogin {
                 why,
@@ -696,6 +782,12 @@ impl App {
                 self.messages.fail(&format!(
                     "It's unclear whether an agent has started for {}. Look at :agents first.",
                     clean(&asked.story.0)
+                ));
+            }
+            if let Some(Allows { name, repo, .. }) = asked.allows {
+                self.messages.fail(&format!(
+                    "It's unclear whether {name} may see {repo} now. Look at the story again to \
+                     see it."
                 ));
             }
         }

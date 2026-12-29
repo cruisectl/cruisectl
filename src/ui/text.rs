@@ -27,6 +27,14 @@ pub fn pad(text: &str, columns: usize) -> String {
     fitted + &" ".repeat(missing)
 }
 
+/// As in a sentence, such as `a, b and c`.
+pub fn listed(names: &[String]) -> String {
+    match names {
+        [first @ .., last] if !first.is_empty() => format!("{} and {last}", first.join(", ")),
+        _ => names.concat(),
+    }
+}
+
 /// The text broken between words into lines of at most `limit` columns.
 pub fn wrap(text: &str, limit: usize) -> Vec<String> {
     let mut lines: Vec<String> = Vec::new();

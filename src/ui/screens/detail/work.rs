@@ -19,7 +19,7 @@ use crate::domain::work::{
 };
 use crate::domain::{BAR, Subject, grouped};
 use crate::ui::screens::looks::Looks;
-use crate::ui::text::clean;
+use crate::ui::text::{clean, listed};
 
 /// For texts that belong to the row above.
 const INDENT: usize = 2;
@@ -627,14 +627,6 @@ fn draw_tried(doc: &mut Doc, tried: &Tried, runs: bool) {
     };
     let text = format!("Of the comments and findings, the agent says that it {says}.");
     doc.wrapped(Span::raw(lead), &text, Style::new());
-}
-
-/// As in a sentence.
-fn listed(names: &[String]) -> String {
-    match names {
-        [first @ .., last] if !first.is_empty() => format!("{} and {last}", first.join(", ")),
-        _ => names.concat(),
-    }
 }
 
 fn draw_step(doc: &mut Doc, past: &PastStep, runs: bool, context: &Context) {

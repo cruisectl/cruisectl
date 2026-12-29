@@ -6,6 +6,7 @@ mod ui {
     mod ai_ideas;
     mod ai_stories;
     mod all_actions;
+    mod allowing;
     mod areas;
     mod backlog;
     mod below;
