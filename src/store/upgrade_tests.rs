@@ -72,11 +72,13 @@ fn links_drafts_and_works_survive_the_migration() {
         by_agent: false,
     };
     let draft = samples::review_draft();
+    let on_folder = samples::folder_notes();
     let mut store = Store::open(&path).expect("open");
     store.replace(&[story("PAY-1")]).expect("stories");
     store.save_link(&link).expect("link");
     store.save_answer(&answer).expect("answer");
-    store.save_draft(&draft).expect("draft");
+    let both = [&draft, &on_folder].map(|draft| (draft.of.clone(), Some(draft.clone())));
+    store.save_drafts(&both).expect("drafts");
     let look = samples::last_look();
     store.save_last_look(&look).expect("last look");
     let work = saved_works().remove(0);
@@ -112,7 +114,7 @@ fn links_drafts_and_works_survive_the_migration() {
     assert_eq!(stories(&store), []);
     assert_eq!(store.links().expect("links").items, [link]);
     assert_eq!(store.answers().expect("answers").items, [answer]);
-    assert_eq!(store.drafts().expect("drafts").items, [draft]);
+    assert_eq!(store.drafts().expect("drafts").items, [draft, on_folder]);
     assert_eq!(store.last_looks().expect("last looks").items, [look]);
     assert_eq!(
         store.said::<ReviewHints>().expect("hints").items,

@@ -1,0 +1,12 @@
+---
+source: tests/ui/rows.rs
+expression: "lines(&shown).join(\"\\n\")"
+---
+All the time  all repos  read just now
+
+Stories
+❯ Finished      8           merged
+  Under way     1
+  Dropped       1           by you
+  Closed        1           on GitHub…
+                               1 of 19

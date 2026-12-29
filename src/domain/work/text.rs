@@ -7,7 +7,7 @@ use super::copilot::unclear_review;
 use super::whole::by_file;
 use super::{
     Change, Hold, LOST_FILES, LeftOver, LeftWithout, LimitKind, MERGES, Need, Open, RED_TESTS,
-    RERUNS, REVIEWS, ROUNDS, Standstill, Step, Why,
+    RERUNS, REVIEWS, ROUNDS, Standstill, Step, TRIALS, Why,
 };
 use crate::domain::Gap;
 use crate::domain::checks::quoted;
@@ -30,6 +30,7 @@ impl fmt::Display for Step {
             Self::Open => "opening the draft",
             Self::AskCopilot => "asking Copilot for a review",
             Self::Review => "reviewing the change",
+            Self::Try => "trying the app",
             Self::Describe => "describing the pull request",
             Self::Retitle => "changing the title of the pull request",
             Self::Rerun { run, .. } => return write!(f, "starting run {run} again"),
@@ -196,6 +197,10 @@ fn question(need: &Need) -> String {
         Need::ReviewsUsed => format!(
             "The change was reviewed {REVIEWS} times without an end. \
              Go on for more reviews, tell the agent what to try, or take over."
+        ),
+        Need::TrialsUsed => format!(
+            "The app was tried {TRIALS} times without an end. \
+             Go on for more trials, tell the agent what to change, or take over."
         ),
         Need::Disputed(open) => disputed(open.len()),
         Need::NotesRefused(open) => refused_notes(open.len()),
@@ -424,6 +429,7 @@ fn name(point: &Open) -> String {
         Open::Undo { .. } => "undoing a weakened check".into(),
         Open::Weakened(_) => "a weakened check".into(),
         Open::Remark(_) => "a comment of an AI".into(),
+        Open::Finding(id) if id.is_of_trial() => "a finding from trying the app".into(),
         Open::Finding(_) => "a finding of our review".into(),
         Open::Conflict(_) => "a conflict".into(),
         Open::Lost(file) => format!("what the merge lacks in {}", quoted(&file.name)),

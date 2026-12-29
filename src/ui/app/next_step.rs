@@ -1,7 +1,7 @@
 //! What the user most likely does next with what is chosen, in the order of the signs on
 //! the board: what waits for the user comes before what they could begin.
 
-use super::App;
+use super::{App, Engine};
 use crate::domain::work::{Hold, Need, Phase, WorkView};
 use crate::domain::{
     CheckState, Cleanliness, How, ItemRef, Limit, Pr, PrId, Readiness, Review, RunIndex, RunState,
@@ -9,7 +9,7 @@ use crate::domain::{
     is_done, is_mergeable, is_unstarted, newest_sessions,
 };
 use crate::ui::command::ReadyCmd;
-use crate::ui::screens::detail::{PageKeys, PageStep, Tab};
+use crate::ui::screens::detail::{PageKeys, PageStep, SoleAgent, Tab};
 use crate::ui::unsaved::{behind, edit_needs_you};
 use crate::ui::{Cmd, ScreenId};
 
@@ -18,6 +18,8 @@ const WHAT_FAILED: &str = "See what failed";
 const REASON: &str = "See the reason";
 const GO_ON: &str = "Go on";
 const ANSWER: &str = "Answer it";
+const SEND: &str = "Send to the team";
+const CHANGES: &str = "See the changes";
 
 /// Does the same as the key of its command.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -110,26 +112,11 @@ impl App {
 
     /// The keys in the text of an open item. Only the one with the focus has a next step.
     pub(super) fn page_keys(&self, has_focus: bool) -> PageKeys {
-        let shows_steps = has_focus && self.form_place().tab == Some(Tab::Overview);
-        PageKeys {
-            switch: self.switch_keys(),
-            steps: if shows_steps {
-                self.page_steps()
-            } else {
-                Vec::new()
-            },
-        }
-    }
-
-    /// The next step, and where to look before what can't be taken back.
-    fn page_steps(&self) -> Vec<PageStep> {
-        let next = self.next_step();
-        let changes = Suggestion {
-            cmd: Cmd::Tab(4),
-            what: "See the changes",
+        let steps = match self.form_place().tab {
+            Some(Tab::Overview) if has_focus => self.next_steps(),
+            Some(Tab::Agent) if has_focus => self.steps_for_agent(),
+            _ => Vec::new(),
         };
-        let is_final = next.is_some_and(|next| matches!(next.cmd, Cmd::SendToTeam | Cmd::Merge));
-        let steps = next.into_iter().chain(is_final.then_some(changes));
         let step = |step: Suggestion| {
             let key = self.keys_or_command(step.cmd)?;
             Some(PageStep {
@@ -138,7 +125,50 @@ impl App {
                 what: step.what,
             })
         };
-        steps.filter_map(step).collect()
+        PageKeys {
+            switch: self.switch_keys(),
+            steps: steps.into_iter().filter_map(step).collect(),
+        }
+    }
+
+    /// The next step, and where to look before what can't be taken back.
+    fn next_steps(&self) -> Vec<Suggestion> {
+        let next = self.next_step();
+        let changes = Suggestion {
+            cmd: Cmd::Tab(4),
+            what: CHANGES,
+        };
+        let is_final = next.is_some_and(|next| matches!(next.cmd, Cmd::SendToTeam | Cmd::Merge));
+        next.into_iter()
+            .chain(is_final.then_some(changes))
+            .collect()
+    }
+
+    /// The answers to what an agent asks, or what to do with what it has finished.
+    fn steps_for_agent(&self) -> Vec<Suggestion> {
+        let both = self.detail.as_ref().zip(self.snapshot.as_ref());
+        let sole = both.and_then(|(detail, snapshot)| detail.sole_agent(snapshot));
+        let work = match sole {
+            None => return Vec::new(),
+            Some(SoleAgent::Terminal) => return self.next_steps(),
+            Some(SoleAgent::Work(work)) => work,
+        };
+        // Trouble alone asks nothing. It goes on by itself, or says what to do elsewhere.
+        let asks = work.hold.is_some() || work.trouble.is_none() && work.needs_user();
+        // Without the engine, some of their keys do something else.
+        if !asks || self.engine != Engine::Connected {
+            return Vec::new();
+        }
+        let answers = answers(work).into_iter();
+        let answers = answers.filter_map(|answer| self.first_possible(&[answer]));
+        let mut steps: Vec<_> = answers.collect();
+        // The same comes first in the last line.
+        if let Some(next) = self.next_step() {
+            let at = steps.iter().position(|step| step.cmd == next.cmd);
+            let next = at.map_or(next, |at| steps.remove(at));
+            steps.insert(0, next);
+        }
+        steps
     }
 
     fn first_possible(&self, steps: &[(Cmd, &'static str)]) -> Option<Suggestion> {
@@ -198,7 +228,7 @@ fn failure() -> Matter {
 }
 
 fn send() -> Matter {
-    let send = (Cmd::SendToTeam, "Send to the team");
+    let send = (Cmd::SendToTeam, SEND);
     Matter::new("See what is finished", &[send])
 }
 
@@ -306,7 +336,7 @@ impl<'a> About<'a> {
         }
         if has(&|pr| pr.reviewers.iter().any(|x| s.waits_for_my_review(x))) {
             let verdict = (Cmd::Approve, "Give your review");
-            return Some(Matter::at(Tab::Changes, "See the changes", &[verdict]));
+            return Some(Matter::at(Tab::Changes, CHANGES, &[verdict]));
         }
         let is_discussed = |pr: &Pr| {
             let mut remarks = pr.remarks.iter().flatten();
@@ -347,7 +377,7 @@ impl<'a> About<'a> {
         Some(if self.prs.is_empty() {
             Matter::at(Tab::Agent, "See what the agent did", &[])
         } else {
-            Matter::at(Tab::Changes, "See the changes", &[])
+            Matter::at(Tab::Changes, CHANGES, &[])
         })
     }
 
@@ -456,6 +486,45 @@ impl<'a> About<'a> {
     }
 }
 
+/// All that the user can say to a work that stands still.
+fn answers(work: &WorkView) -> Vec<(Cmd, &'static str)> {
+    if work.is_done() {
+        return vec![
+            (Cmd::SendToTeam, SEND),
+            (Cmd::Tab(4), CHANGES),
+            (Cmd::Answer, "Send it back with an order"),
+        ];
+    }
+    let go_on = if work.asks_to_settle() {
+        "Decide"
+    } else {
+        GO_ON
+    };
+    let again = if work.can_check_again() {
+        "Check again"
+    } else {
+        "Ask Copilot"
+    };
+    let take = if work.can_be_handed_back() {
+        "Hand it back"
+    } else {
+        "Take over by hand"
+    };
+    let mut all = vec![
+        (Cmd::Approve, go_on),
+        (Cmd::Rerun, again),
+        (Cmd::WithoutCopilot, "Go on without Copilot"),
+        (Cmd::Answer, ANSWER),
+        (Cmd::TakeOver, take),
+    ];
+    // The folder is free only then.
+    if work.can_be_handed_back() && work.step.is_none() {
+        all.push((Cmd::Shell, "Open a shell there"));
+    }
+    all.push((Cmd::Stop, "Drop it"));
+    all
+}
+
 /// `None` if it doesn't stand still.
 fn for_work(work: &WorkView) -> Option<Matter> {
     let go_on = (Cmd::Approve, GO_ON);
@@ -480,13 +549,18 @@ fn for_work(work: &WorkView) -> Option<Matter> {
         ) => Matter::at(Tab::Agent, WHY_STOPPED, &[go_on]),
         _ => {
             let answer = (Cmd::Answer, ANSWER);
-            let is_open_question = matches!(
+            let wants_words = matches!(
                 work.hold,
-                Some(Hold::Needs(Need::GaveUp(_) | Need::NotReady(_)))
+                Some(Hold::Needs(
+                    Need::GaveUp(_)
+                        | Need::NotReady(_)
+                        | Need::NoChange
+                        | Need::NotCleanWithTeam(_)
+                ))
             );
             let then = if work.asks_to_settle() {
                 [(Cmd::Approve, "Decide"), answer]
-            } else if is_open_question {
+            } else if wants_words {
                 [answer, go_on]
             } else {
                 [go_on, answer]

@@ -32,6 +32,8 @@ fn with_name(id: &Value) -> Value {
 struct Shop {
     /// What the repo says about itself, as in every question.
     place: Value,
+    /// What is different in `shop/web`.
+    web: Value,
     labels: Vec<&'static str>,
     people: Vec<&'static str>,
     issues: Vec<Value>,
@@ -54,6 +56,12 @@ struct Shop {
     slow: HashMap<&'static str, Duration>,
     /// The name of the user, if it isn't the one that the login began with.
     renamed: Option<&'static str>,
+    /// From here on, an error comes with the list of people.
+    denied_from: Option<usize>,
+    /// From here on, GitHub gives no list of people.
+    no_people_from: Option<usize>,
+    /// From here on, nothing comes of the list of people.
+    broken_from: Option<usize>,
     /// How many issues of a page are on the next one again, since new ones came.
     overlap: usize,
 }
@@ -67,8 +75,10 @@ impl Default for Shop {
                 "viewerPermission": "WRITE",
                 "isArchived": false,
                 "hasIssuesEnabled": true,
+                "isPrivate": true,
                 "issueTypes": {"nodes": [named("Bug"), named("Feature")]},
             }),
+            web: json!({"nameWithOwner": "shop/web"}),
             labels: vec!["bug", "tax"],
             people: vec!["alex", "lena"],
             issues: Vec::new(),
@@ -83,10 +93,17 @@ impl Default for Shop {
             takes: Duration::ZERO,
             slow: HashMap::new(),
             renamed: None,
+            denied_from: None,
+            no_people_from: None,
+            broken_from: None,
             overlap: 0,
         }
     }
 }
+
+/// Somebody whom GitHub doesn't show.
+const HIDDEN: &str = "";
+const LACKS_PEOPLE: &str = "GitHub didn't give all people who can get this issue.";
 
 type Handler = fn(&mut Shop, &Value) -> Value;
 
@@ -98,11 +115,25 @@ impl Shop {
         let end = self.people.len().min(start + 100);
         let nodes = self.people[start..end].iter();
         let nodes: Vec<_> = nodes
-            .map(|login| json!({"id": format!("U_{login}"), "login": login}))
+            .map(|login| match *login {
+                HIDDEN => Value::Null,
+                login => json!({"id": format!("U_{login}"), "login": login}),
+            })
             .collect();
         let next = json!({"hasNextPage": end < self.people.len(), "endCursor": end.to_string()});
-        let people = json!({"assignableUsers": {"pageInfo": next, "nodes": nodes}});
-        json!({"repository": with(self.place.clone(), &people)})
+        let mut people = json!({"assignableUsers": {"pageInfo": next, "nodes": nodes}});
+        if self.denied_from.is_some_and(|from| start >= from) {
+            let denied = vec![("FORBIDDEN", "repository.assignableUsers")];
+            self.errors.insert("IssueForm", denied);
+        }
+        if self.no_people_from.is_some_and(|from| start >= from) {
+            people["assignableUsers"] = Value::Null;
+        }
+        let mut place = self.place.clone();
+        if asked["name"] == "web" {
+            place = with(place, &self.web);
+        }
+        json!({"repository": with(place, &people)})
     }
 
     fn before(&mut self, asked: &Value) -> Value {
@@ -233,6 +264,11 @@ impl World {
                 if let Some(reply) = shop.broken.get(name) {
                     return reply.clone().after(takes);
                 }
+                let start = asked["after"].as_str().and_then(|at| at.parse().ok());
+                let is_broken = |from| start.is_some_and(|start: usize| start >= from);
+                if name == "IssueForm" && shop.broken_from.is_some_and(is_broken) {
+                    return Reply::text(502, "");
+                }
                 let answer = handler(&mut shop, asked);
                 if let Some(lost) = shop.lost.clone().filter(|_| name == "CreateIssue") {
                     return lost;
@@ -332,6 +368,7 @@ async fn the_form_has_what_an_issue_can_have() {
     let people: Vec<_> = people.iter().map(|one| (&*one.via, &*one.label)).collect();
     assert_eq!(people, [("U_alex", "alex"), ("U_lena", "lena")]);
     assert!(!form.has_estimate);
+    assert_eq!(form.notes, [TELLS]);
     let of_bugs = world.issues.form(Some("Shop/Pay"), Some("Bug")).await;
     assert_eq!(of_bugs.expect("a form").kind, "Bug");
 }
@@ -347,7 +384,7 @@ async fn the_types_are_those_that_the_repo_offers() {
         assert_eq!(world.form().await.kinds, kinds);
     }
     let world = World::new(Shop::default()).await;
-    let gone = world.issues.form(None, Some("Epic")).await;
+    let gone = world.issues.form(Some("shop/pay"), Some("Epic")).await;
     let why = "shop/pay has no issue type Epic any more. Pick another one.";
     assert_eq!(gone, Err(PortError::Refused(why.into())));
 }
@@ -387,29 +424,172 @@ async fn who_may_only_read_a_repo_gives_an_issue_no_labels_and_nobody() {
 
 #[tokio::test(start_paused = true)]
 async fn all_people_are_offered_up_to_a_limit() {
-    for (count, shown) in [(250, 250), (900, 500)] {
+    for (count, shown, notes) in [
+        (250, 250, vec![TELLS]),
+        (500, 500, vec![TELLS]),
+        (900, 500, vec![FIRST_PEOPLE, TELLS]),
+    ] {
         let world = World::new(Shop {
             people: vec!["lena"; count],
             ..Shop::default()
         });
         let form = world.await.form().await;
         assert_eq!(form.fields[1].options().expect("people").len(), shown);
+        assert_eq!(form.notes, notes);
+    }
+}
+
+/// Without a word, somebody who isn't in the list would seem to have no right for the repo.
+#[tokio::test(start_paused = true)]
+async fn a_short_list_of_people_says_so() {
+    let many = || vec!["lena"; 250];
+    let hidden = Shop {
+        people: vec!["lena", HIDDEN],
+        ..Shop::default()
+    };
+    let hidden_later = Shop {
+        people: [many(), vec![HIDDEN]].concat(),
+        ..Shop::default()
+    };
+    let refused = Shop {
+        denied_from: Some(0),
+        ..Shop::default()
+    };
+    let refused_later = Shop {
+        people: many(),
+        denied_from: Some(200),
+        ..Shop::default()
+    };
+    let gone_later = Shop {
+        people: many(),
+        no_people_from: Some(100),
+        ..Shop::default()
+    };
+    let broken_later = Shop {
+        people: many(),
+        broken_from: Some(100),
+        ..Shop::default()
+    };
+    for (shop, shown, has_reason) in [
+        (hidden, 1, false),
+        (hidden_later, 250, false),
+        (refused, 2, true),
+        (refused_later, 250, true),
+        (gone_later, 100, false),
+        (broken_later, 100, true),
+    ] {
+        let form = World::new(shop).await.form().await;
+        assert_eq!(form.fields[1].options().expect("people").len(), shown);
+        assert_eq!(form.notes.len(), 2);
+        assert!(form.notes[0].starts_with(LACKS_PEOPLE), "{:?}", form.notes);
+        assert_eq!(form.notes[0].len() > LACKS_PEOPLE.len(), has_reason);
+    }
+
+    let world = World::new(Shop {
+        no_people_from: Some(0),
+        denied_from: Some(0),
+        ..Shop::default()
+    })
+    .await;
+    let form = world.form().await;
+    let ids: Vec<_> = form.fields.iter().map(|field| &*field.id).collect();
+    assert_eq!(ids, ["labels"]);
+    assert!(form.notes[0].len() > LACKS_PEOPLE.len(), "{:?}", form.notes);
+}
+
+/// The first page came, so there is a form.
+#[tokio::test(start_paused = true)]
+async fn a_list_of_people_that_does_not_end_is_short() {
+    let mut shop = Shop::default();
+    for after in [Value::Null, "same".into()] {
+        let next = json!({"hasNextPage": true, "endCursor": after});
+        let people = json!({"pageInfo": next, "nodes": [{"id": "U_lena", "login": "lena"}]});
+        let place = with(shop.place.clone(), &json!({"assignableUsers": people}));
+        let answer = Reply::graph(&json!({"repository": place}), &[]);
+        shop.broken = [("IssueForm", answer)].into();
+        let world = World::new(shop).await;
+        let form = world.form().await;
+        assert_eq!(form.notes, [LACKS_PEOPLE, TELLS]);
+        assert!(world.asked().len() <= 2, "{:?}", world.asked());
+        shop = Shop::default();
     }
 }
 
 #[tokio::test(start_paused = true)]
 async fn nobody_creates_an_issue_where_there_can_be_none() {
-    for (name, value, why) in [
-        ("isArchived", true, ARCHIVED),
-        ("hasIssuesEnabled", false, NO_ISSUES),
+    let archived = |repo: &str| format!("{repo} is archived, so nobody can create issues in it.");
+    let is_off = |repo: &str| {
+        format!("Issues are turned off in {repo}. Turn them on in its settings on GitHub.")
+    };
+    for (name, value, of_pay, of_web) in [
+        (
+            "isArchived",
+            true,
+            archived("shop/pay"),
+            archived("shop/web"),
+        ),
+        (
+            "hasIssuesEnabled",
+            false,
+            is_off("shop/pay"),
+            is_off("shop/web"),
+        ),
     ] {
         let mut shop = Shop::default();
         shop.place[name] = value.into();
         let world = World::new(shop).await;
+        let form = world.issues.form(Some("shop/pay"), None).await;
+        assert_eq!(form, Err(PortError::Refused(of_pay.clone())));
+        assert_eq!(world.refusal(&story()).await, of_pay);
+        // None of them takes any.
         let form = world.issues.form(None, None).await;
-        assert_eq!(form, Err(PortError::Refused(why.into())));
-        assert_eq!(world.refusal(&story()).await, why);
+        let both = format!("{of_pay} {of_web}");
+        assert_eq!(form, Err(PortError::Refused(both)));
+
+        world.edit(|shop| shop.web[name] = (!value).into());
+        let form = world.form().await;
+        assert_eq!(form.project, "shop/web");
+        assert_eq!(form.projects, ["shop/pay", "shop/web"]);
+        assert_eq!(form.notes, [&*of_pay, TELLS]);
     }
+}
+
+/// Another repo doesn't help then.
+#[tokio::test(start_paused = true)]
+async fn a_form_that_did_not_come_is_not_asked_for_in_another_repo() {
+    let answer = Reply::text(502, "");
+    let world = World::new(Shop {
+        broken: [("IssueForm", answer)].into(),
+        ..Shop::default()
+    })
+    .await;
+    let form = world.issues.form(None, None).await;
+    assert!(matches!(form, Err(PortError::NoAnswer(_))), "{form:?}");
+    let names = questions(&world.fake);
+    let asks_for_web = |seen: &Seen| seen.json()["variables"]["name"] == "web";
+    assert!(!names.iter().any(asks_for_web));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_repo_that_can_not_be_seen_is_named() {
+    let not_found = Reply::graph(&json!({"repository": null}), &[("NOT_FOUND", "repository")]);
+    let world = World::new(Shop {
+        broken: [("IssueForm", not_found)].into(),
+        ..Shop::default()
+    })
+    .await;
+    let form = world.issues.form(Some("shop/pay"), None).await;
+    let why = "shop/pay: Not found, or your login may not see it.";
+    assert_eq!(form, Err(PortError::Refused(why.into())));
+}
+
+/// They are known without a question.
+#[tokio::test(start_paused = true)]
+async fn the_repos_for_a_new_issue_are_those_of_the_settings() {
+    let world = World::new(Shop::default()).await;
+    let projects = world.issues.projects().await;
+    assert_eq!(projects, Ok(vec!["shop/pay".into(), "shop/web".into()]));
+    assert_eq!(world.asked(), [""; 0]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -540,14 +720,19 @@ async fn an_issue_is_not_sent_after_a_long_look() {
 
 #[tokio::test(start_paused = true)]
 async fn the_form_does_not_wait_for_all_names_forever() {
-    let world = World::new(Shop {
+    let world = World::on_project(Shop {
         people: vec!["lena"; 450],
         takes: Duration::from_secs(5),
         ..Shop::default()
     })
     .await;
     let start = Instant::now();
-    world.issues.form(None, None).await.expect_err("too slow");
+    let form = world.form().await;
+    let shown = form.fields[1].options().expect("people").len();
+    assert!((1..450).contains(&shown), "{shown}");
+    assert!(form.notes[0].starts_with(LACKS_PEOPLE), "{:?}", form.notes);
+    // This was asked before the names.
+    assert!(form.has_estimate);
     assert!(start.elapsed() < CHANGE_LIMIT, "{:?}", start.elapsed());
 }
 

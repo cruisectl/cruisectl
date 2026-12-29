@@ -762,8 +762,11 @@ fn a_long_output_opens_at_its_end() {
     };
     let mut ui = why(data(false), story(151));
     ui.key(ENTER);
-    assert!(cursor(&ui).contains("claude asks"), "{}", ui.text());
+    assert!(ui.shows("claude asks"), "{}", ui.text());
     assert!(ui.shows("line 59"), "{}", ui.text());
+    // On what to do about it.
+    let cursor_row = cursor(&ui);
+    assert!(cursor_row.contains("Go to the terminals"), "{cursor_row}");
     // Below what works by itself, it begins with its name.
     let mut ui = why(data(true), story(151));
     ui.click("claude asks you");

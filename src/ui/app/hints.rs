@@ -398,6 +398,13 @@ impl App {
         self.detail.as_ref()?.name_of_open(self.snapshot.as_ref()?)
     }
 
+    /// The step of the page that `Enter` does here, with its words there.
+    pub(super) fn step_at_cursor(&self) -> Option<(Cmd, &'static str)> {
+        self.detail
+            .as_ref()?
+            .step_at_cursor(self.snapshot.as_ref()?)
+    }
+
     /// What it clears before it leads back.
     fn name_of_back(&self) -> Option<&'static str> {
         if self.help.is_some() {
@@ -442,6 +449,7 @@ impl App {
             return Some(name);
         }
         let in_list = self.name_in_noticed(cmd);
+        let in_list = in_list.or_else(|| self.name_in_numbers(cmd));
         if let Some(name) = in_list.or_else(|| self.name_in_put_aside(cmd)) {
             return Some(name);
         }

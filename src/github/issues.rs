@@ -118,15 +118,9 @@ impl Issues {
         })
     }
 
-    /// The repo of new issues: this one if the settings have it, or else their first one.
-    fn repo_of_new(&self, wanted: Option<&str>) -> Result<&str, PortError> {
+    /// This repo for a new issue, if the settings have it.
+    fn repo_of_new(&self, wanted: &str) -> Result<&str, PortError> {
         let mut repos = self.repos.iter();
-        let Some(wanted) = wanted else {
-            let first = repos
-                .next()
-                .ok_or_else(|| PortError::Refused(NO_REPO.into()));
-            return first.map(|repo| &**repo);
-        };
         let found = repos.find(|repo| repo.eq_ignore_ascii_case(wanted));
         found.map(|repo| &**repo).ok_or_else(|| {
             let wanted = clean(wanted);
@@ -225,14 +219,41 @@ impl Jira for Issues {
         project: Option<&str>,
         kind: Option<&str>,
     ) -> Result<StoryForm, PortError> {
-        let repo = self.repo_of_new(project)?;
+        let repos: Vec<&str> = match project {
+            Some(project) => vec![self.repo_of_new(project)?],
+            None => self.repos.iter().map(|repo| &**repo).collect(),
+        };
         let reader = self.reader().for_user();
         let project = self.to_plan(&reader);
-        Ok(create::form(&reader, project.as_ref(), repo, kind).await?)
+        // One repo that takes no issues must not stand in front of the others.
+        let mut closed = Vec::new();
+        for repo in repos {
+            match create::form(&reader, project.as_ref(), repo, kind).await {
+                Ok(form) => {
+                    return Ok(StoryForm {
+                        projects: self.projects().await?,
+                        notes: closed.into_iter().chain(form.notes).collect(),
+                        ..form
+                    });
+                }
+                Err(Failed::Refused(why)) => closed.push(why),
+                Err(error) if error.is_closed_to_us() => closed.push(format!("{repo}: {error}")),
+                Err(error) => return Err(error.into()),
+            }
+        }
+        if closed.is_empty() {
+            closed.push(NO_REPO.into());
+        }
+        Err(PortError::Refused(closed.join(" ")))
+    }
+
+    async fn projects(&self) -> Result<Vec<String>, PortError> {
+        let has_choice = self.repos.len() > 1;
+        Ok(self.repos.iter().filter(|_| has_choice).cloned().collect())
     }
 
     async fn create(&self, story: &NewStory) -> Result<Created, PortError> {
-        let repo = self.repo_of_new(Some(&story.project))?;
+        let repo = self.repo_of_new(&story.project)?;
         let hands = Hands::new(&self.client, &self.client.me().id);
         let reader = hands.reader();
         create::create(&hands, self.to_plan(&reader).as_ref(), repo, story).await

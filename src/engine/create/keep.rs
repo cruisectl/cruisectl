@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use super::claim::{Claimed, STALE, Typed};
 use super::desk::{DISK_LIMIT, Entry, at_stage, remarks};
-use super::{Account, Engine, GONE, IS_SENT, NO_DRAFTS, State};
+use super::{Account, Engine, GONE, IS_SENT, NO_DRAFTS, State, says};
 use crate::domain::StoryAnswer;
 use crate::engine::text::{REPORT, SLOW_DISK, SLOW_DISK_NOW};
 use crate::story_draft::{Draft, DraftError, DraftStage, DraftStore, OnlyLinks, Removal, Saved};
@@ -95,7 +95,7 @@ impl Engine {
             let draft = change(now);
             let is_sent = |draft: &Draft| draft.stage == DraftStage::Sent;
             if is_sent(now) && is_sent(&draft) {
-                return Err(IS_SENT.into());
+                return Err(says(account, IS_SENT));
             }
             Ok(draft)
         })
@@ -130,7 +130,7 @@ impl Engine {
         id: Uuid,
         change: impl FnOnce(&Draft) -> Result<Draft, String> + Send,
     ) -> Kept {
-        let gone = || (id, GONE.to_string());
+        let gone = || (id, says(account, GONE));
         let desk = self.desk().ok_or_else(gone)?;
         let is_settled = self.settle_late(account, id).await;
         let (before, draft) = {
