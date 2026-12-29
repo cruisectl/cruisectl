@@ -61,12 +61,7 @@ impl Cursor {
 
     /// The cursor after a command, or `None` if the command does not move it.
     /// The cursor has to be settled.
-    pub fn moved(
-        &self,
-        cmd: Cmd,
-        board: &Board,
-        (page, half_page): (usize, usize),
-    ) -> Option<Self> {
+    pub fn moved(&self, cmd: Cmd, board: &Board, half_page: usize) -> Option<Self> {
         let down = |rows| self.in_row(board, self.row.saturating_add(rows));
         let up = |rows| self.in_row(board, self.row.saturating_sub(rows));
         let moved = match cmd {
@@ -76,8 +71,6 @@ impl Cursor {
             Cmd::MoveUp => up(1),
             Cmd::HalfDown => down(half_page),
             Cmd::HalfUp => up(half_page),
-            Cmd::PageDown => down(page),
-            Cmd::PageUp => up(page),
             Cmd::NextBlock => self.in_next_column(board),
             Cmd::PreviousBlock if self.row > 0 => self.at(board, self.column, 0, 0),
             Cmd::PreviousBlock => self.in_column_before(board),

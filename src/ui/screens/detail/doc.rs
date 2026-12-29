@@ -402,7 +402,7 @@ impl Doc {
     /// The start of this file or the one before, or else that of the paragraph.
     pub fn previous_block(&self, at: usize) -> usize {
         match &self.files()[..] {
-            [] => paragraph_start(|row| self.is_empty_row(row), at),
+            [] => paragraph_start(|row| self.is_empty_row(row), at).unwrap_or(0),
             files => previous_start(files, at),
         }
     }

@@ -43,8 +43,10 @@ pub(super) struct Scroll {
     first_column: Cell<usize>,
     /// The first visible card of each column.
     first_cards: RefCell<Vec<usize>>,
-    /// The number of visible cards in the column with the cursor.
-    page: Cell<usize>,
+    /// The first visible card in the column with the cursor, and how many there are.
+    page: Cell<(usize, usize)>,
+    /// Whether there would be room for the card above the first visible one together with it.
+    joins_above: Cell<bool>,
     /// Whether the wheel was turned over the column with the cursor, and the
     /// row that the cursor went to so that it stays in view.
     is_turned: Cell<bool>,
@@ -54,16 +56,41 @@ pub(super) struct Scroll {
 }
 
 impl Scroll {
-    /// The cards of a page and of half a page. One of them stays in view.
-    pub fn pages(&self) -> (usize, usize) {
-        let page = self.page.get();
-        (page.saturating_sub(1).max(1), (page / 2).max(1))
+    pub fn half_page(&self) -> usize {
+        (self.page.get().1 / 2).max(1)
+    }
+
+    /// Turns the page of this column with so many cards. Returns the row for the cursor: the
+    /// last visible card is the first one of the next page, and the other way round.
+    pub fn turn_page(&self, column: usize, count: usize, is_down: bool) -> usize {
+        let (first, visible) = self.page.get();
+        let end = first + visible;
+        let (top, row) = if is_down {
+            if end >= count {
+                return count;
+            }
+            let row = (end.saturating_sub(1)).max(first + 1);
+            (row, row)
+        } else {
+            let row = first.saturating_sub(usize::from(!self.joins_above.get()));
+            // The drawing goes down until the card is in view, so it comes to stand at the end.
+            (0, if first == 0 { 0 } else { row })
+        };
+        self.set_first_card(column, top);
+        // For the next page, if that is turned before anything is drawn.
+        let first = if is_down {
+            row
+        } else {
+            (row + 1).saturating_sub(visible)
+        };
+        self.page.set((first, visible));
+        row
     }
 
     /// Whether the column with the cursor had room for all of its cards.
     pub fn shows_all(&self, board: &Board, column: usize) -> bool {
         let column = board.columns.get(column);
-        column.is_none_or(|column| column.cards.len() <= self.page.get())
+        column.is_none_or(|column| column.cards.len() <= self.page.get().1)
     }
 
     pub fn center(&self) {
@@ -374,7 +401,13 @@ impl Painter<'_> {
         }
         self.scroll.set_first_card(index, visible.start);
         if row.is_some() {
-            self.scroll.page.set(visible.len());
+            self.scroll.page.set((visible.start, visible.len()));
+            let above = visible.start.checked_sub(1);
+            let joins = above.is_some_and(|above| {
+                let both = size(above) + CARD_GAP + size(visible.start);
+                both < height
+            });
+            self.scroll.joins_above.set(joins);
         }
         self.hidden_cards(frame, area, &visible, column);
         // A single card can be taller than the column.

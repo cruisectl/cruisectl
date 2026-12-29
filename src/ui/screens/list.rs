@@ -67,6 +67,31 @@ pub struct ListState<Id> {
     centers: Cell<bool>,
     /// The first shown item of each group, from the last frame.
     groups: RefCell<Vec<Id>>,
+    drawn: RefCell<Drawn>,
+    /// The line that the next frame has at its end, counted as in [`Drawn`].
+    ends_at: Cell<Option<usize>>,
+}
+
+/// Where the rows were in the last frame. All lines are counted as if the row under the
+/// cursor had only one, because its further lines go away with the cursor.
+#[derive(Default)]
+struct Drawn {
+    /// The line of each shown item.
+    items: Vec<usize>,
+    /// With headings and empty lines.
+    total: usize,
+    cursor: usize,
+    /// The further lines of the row under the cursor.
+    extra: usize,
+}
+
+impl Drawn {
+    /// The line at this place of the frame, if that began at the first one.
+    fn line_at(&self, place: usize) -> usize {
+        let is_below = place > self.cursor;
+        let above = if is_below { self.extra } else { 0 };
+        place.saturating_sub(above).max(self.cursor.min(place))
+    }
 }
 
 struct Place<Id> {
@@ -100,6 +125,8 @@ impl<Id: Clone + PartialEq> ListState<Id> {
             fits: Cell::new(false),
             centers: Cell::new(false),
             groups: RefCell::new(Vec::new()),
+            drawn: RefCell::default(),
+            ends_at: Cell::new(None),
         }
     }
 
@@ -167,6 +194,7 @@ impl<Id: Clone + PartialEq> ListState<Id> {
     /// Goes down, or up if `steps` is negative, and stops at the ends.
     pub fn move_by(&mut self, steps: isize) {
         self.is_held.set(false);
+        self.ends_at.set(None);
         let place = self.place.get_mut();
         let last = place.shown.len().saturating_sub(1);
         if let Some(index) = place.index() {
@@ -192,6 +220,7 @@ impl<Id: Clone + PartialEq> ListState<Id> {
         place.cursor = Some(id.clone());
         place.is_first = index == 0;
         self.is_held.set(true);
+        self.ends_at.set(None);
         true
     }
 
@@ -236,33 +265,80 @@ impl<Id: Clone + PartialEq> ListState<Id> {
 
     /// Goes half a page down, or up if `direction` is -1.
     pub fn half_page(&mut self, direction: isize) {
-        self.go_through(direction, self.height.get() / 2);
+        let steps = direction * isize::try_from(self.height.get() / 2).unwrap_or(1).max(1);
+        if !self.goes_inside(steps) {
+            self.move_by(steps);
+        }
     }
 
-    /// Goes a page down or up. Two rows stay in view, as in Vim.
-    fn page(&mut self, direction: isize) {
-        self.go_through(direction, self.height.get().saturating_sub(2));
+    /// Turns the page. Two lines stay in view, and the cursor goes to the first or last row
+    /// of the new page, as in Vim. At the ends it goes to the very first or last row.
+    fn page(&mut self, is_down: bool) {
+        let height = self.height.get();
+        let step = height.saturating_sub(2).max(1).cast_signed();
+        let direction = if is_down { 1 } else { -1 };
+        if self.goes_inside(direction * step) {
+            return;
+        }
+        let drawn = self.drawn.get_mut();
+        let first = self.offset.get();
+        let end = first + height;
+        let is_at_end = if is_down {
+            end >= drawn.total + drawn.extra
+        } else {
+            first == 0
+        };
+        if is_at_end {
+            return self.move_by(if is_down { isize::MAX } else { isize::MIN });
+        }
+        // Small windows still go on by a line.
+        let (line, row) = if is_down {
+            let line = drawn.line_at(end.saturating_sub(2));
+            let line = line.max(drawn.line_at(first) + 1);
+            self.offset.set(line);
+            (line, drawn.items.partition_point(|item| *item < line))
+        } else {
+            let last = drawn.line_at(end.saturating_sub(1));
+            let line = drawn.line_at(first + 1).min(last.saturating_sub(1));
+            self.offset.set((line + 1).saturating_sub(height));
+            let rows = drawn.items.partition_point(|item| *item <= line);
+            (line, rows.saturating_sub(1))
+        };
+        let row = row.min(drawn.items.len().saturating_sub(1));
+        // For the next page, if that is turned before anything is drawn.
+        drawn.cursor = drawn.items.get(row).copied().unwrap_or(0);
+        drawn.extra = 0;
+        let item = self.place.get_mut().shown.get(row).cloned();
+        if item.is_some_and(|item| self.go_to(&item)) && !is_down {
+            self.ends_at.set(Some(line));
+        }
     }
 
-    /// Goes by so many rows. An item too tall for the screen is scrolled to its end first.
-    fn go_through(&mut self, direction: isize, rows: usize) {
+    /// Scrolls through an item too tall for the screen. `false` if there is nothing more of
+    /// it in this direction.
+    fn goes_inside(&mut self, lines: isize) -> bool {
         self.is_held.set(false);
-        let steps = direction * isize::try_from(rows).unwrap_or(1).max(1);
         let inside = self.inside.get();
-        let target = inside.saturating_add_signed(steps);
+        let target = inside.saturating_add_signed(lines);
         let target = target.min(self.most_inside.get());
         if target == inside {
-            return self.move_by(steps);
+            return false;
         }
         self.inside.set(target);
         // Who reads on in the newest item does not want to lose it to a newer one.
         let place = self.place.get_mut();
         place.is_first = target == 0 && place.index() == Some(0);
+        true
     }
 
     /// Tells where the groups begin, in the order of the list.
     pub fn set_groups(&self, starts: Vec<Id>) {
         self.groups.replace(starts);
+    }
+
+    /// Tells in which line each shown item is, if each has only one.
+    pub fn set_lines(&self, items: Vec<usize>) {
+        self.drawn.borrow_mut().items = items;
     }
 
     /// Goes to the first item of the next group, or of this one or the one before.
@@ -373,8 +449,10 @@ impl<Id: Clone + PartialEq> ListState<Id> {
             Cmd::Bottom => self.bottom(),
             Cmd::HalfDown => self.half_page(1),
             Cmd::HalfUp => self.half_page(-1),
-            Cmd::PageDown => self.page(1),
-            Cmd::PageUp => self.page(-1),
+            Cmd::PageDown => self.page(true),
+            Cmd::PageUp => self.page(false),
+            // Without any row, there is nothing to say about the view.
+            Cmd::ScrollDown | Cmd::ScrollUp | Cmd::Center if self.current().is_none() => {}
             Cmd::ScrollDown | Cmd::ScrollUp | Cmd::Center if self.fits.get() => return false,
             Cmd::ScrollDown => self.turn_wheel(1),
             Cmd::ScrollUp => self.turn_wheel(-1),
@@ -406,6 +484,14 @@ impl<Id: Clone + PartialEq> ListState<Id> {
             let above = height.saturating_sub(cursor.len()) / 2;
             self.hold(cursor.start.saturating_sub(above));
         }
+        let extra = cursor.len().saturating_sub(1);
+        if let Some(line) = self.ends_at.take() {
+            let below = if line < cursor.start { 0 } else { extra };
+            self.hold((line + below + 1).saturating_sub(height));
+        }
+        let mut drawn = self.drawn.borrow_mut();
+        (drawn.cursor, drawn.extra) = (cursor.start, extra);
+        drawn.total = total.saturating_sub(extra);
         let held = self.offset.get().min(last);
         if self.is_held.get() && held <= cursor.start && cursor.end <= held + height {
             self.inside.set(0);

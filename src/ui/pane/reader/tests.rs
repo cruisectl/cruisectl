@@ -123,7 +123,8 @@ fn the_line_of_the_cursor_goes_to_the_middle() {
 /// As in Vim, so that `V}` selects a paragraph and nothing of the next one.
 #[test]
 fn paragraphs_end_at_the_empty_lines() {
-    let (_, mut reader) = reading("a\nb\n\u{1b}[41m  \u{1b}[0m\n\nc\nd");
+    let (mut screen, mut reader) = reading("a\nb\n\u{1b}[41m  \u{1b}[0m\n\nc\nd");
+    load(&mut screen, &mut reader, "");
     let mut after = |cmd| {
         run(&mut reader, &[cmd]);
         (reader.cursor().line, reader.cursor().column)
@@ -132,6 +133,42 @@ fn paragraphs_end_at_the_empty_lines() {
     assert_eq!(after(Cmd::PreviousBlock), (0, 0));
     assert_eq!(after(Cmd::NextBlock), (2, 0));
     assert_eq!(after(Cmd::NextBlock).0, 5);
+}
+
+/// The older lines come in pages, and none of these begins the paragraph.
+#[test]
+fn a_long_paragraph_is_followed_to_its_start() {
+    let (mut screen, mut reader) = reading(&format!("first\n\n{}", many(2_000)));
+    assert_eq!(reader.on_cmd(Cmd::PreviousBlock, ""), Did::Moved);
+    load(&mut screen, &mut reader, "");
+    assert_eq!(text_at_cursor(&reader), "");
+    assert_eq!(reader.number_of(reader.cursor().line), 1);
+
+    run(&mut reader, &[Cmd::PreviousBlock]);
+    load(&mut screen, &mut reader, "");
+    assert_eq!(text_at_cursor(&reader), "first");
+}
+
+#[test]
+fn what_cannot_scroll_says_why() {
+    let (mut screen, mut reader) = reading(&many(300));
+    assert_eq!(reader.on_cmd(Cmd::ScrollDown, ""), Did::Said(AT_THE_END));
+    assert_eq!(reader.on_cmd(Cmd::Center, ""), Did::Said(NOT_FURTHER));
+    load(&mut screen, &mut reader, "");
+    assert_eq!(reader.on_cmd(Cmd::Center, ""), Did::Said(NOT_FURTHER));
+    assert_eq!(reader.below(), 0);
+    assert_eq!(reader.on_cmd(Cmd::ScrollUp, ""), Did::Moved);
+    assert_eq!(reader.on_cmd(Cmd::ScrollDown, ""), Did::Moved);
+    run(&mut reader, &[Cmd::Top]);
+    load(&mut screen, &mut reader, "");
+    assert_eq!(reader.on_cmd(Cmd::ScrollUp, ""), Did::Said(NOT_FURTHER));
+
+    let (mut screen, mut reader) = reading("one\ntwo");
+    reader.on_cmd(Cmd::ScrollUp, "");
+    load(&mut screen, &mut reader, "");
+    for cmd in [Cmd::ScrollDown, Cmd::ScrollUp, Cmd::Center] {
+        assert_eq!(reader.on_cmd(cmd, ""), Did::Said(ALL_IN_VIEW), "{cmd:?}");
+    }
 }
 
 #[test]

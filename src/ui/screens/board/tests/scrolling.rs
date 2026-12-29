@@ -24,8 +24,44 @@ fn a_page_is_as_long_as_the_column() {
     let mut ui = Ui::showing(tall_sprint(30), SMALL);
     ui.ctrl('f');
     assert_eq!(ui.card().as_deref(), Some("PAY-9"), "{}", ui.text());
+    assert!(ui.shows("↑ 8 above "), "{}", ui.text());
+    ui.ctrl('b');
+    assert_eq!(ui.card().as_deref(), Some("PAY-9"));
+    assert!(!ui.shows("above"), "{}", ui.text());
     ui.ctrl('b');
     assert_eq!(ui.card().as_deref(), Some("PAY-1"));
+}
+
+#[test]
+fn whoever_turns_the_pages_sees_every_card() {
+    const COUNT: usize = 24;
+    let snapshot = tall_sprint(COUNT);
+    let stories = snapshot.stories.iter().cloned().map(|story| Story {
+        title: "Words of a title ".repeat((story.rank as usize * 7) % 23),
+        ..story
+    });
+    let snapshot = Snapshot {
+        stories: stories.collect(),
+        ..snapshot
+    };
+    for size in [SMALL, (100, 24), LARGE] {
+        let mut ui = Ui::showing(snapshot.clone(), size);
+        for (key, last) in [('f', COUNT), ('b', 1)] {
+            let mut seen = ui.text();
+            let last = Some(format!("PAY-{last}"));
+            for _ in 0..COUNT {
+                let before = hidden(&ui, "above");
+                ui.ctrl(key);
+                seen.push_str(&ui.text());
+                let has_turned = hidden(&ui, "above") != before;
+                assert!(has_turned || ui.card() == last, "{}", ui.text());
+            }
+            assert_eq!(ui.card(), last);
+            for number in 1..=COUNT {
+                assert!(seen.contains(&format!("PAY-{number} ")), "{key} {number}");
+            }
+        }
+    }
 }
 
 #[test]
@@ -48,6 +84,8 @@ fn the_card_of_the_cursor_goes_to_the_middle_of_its_column() {
     ui.keys("14jzz");
     assert_eq!(ui.card().as_deref(), Some("PAY-15"));
     assert!(ui.shows("↑ 10 above "), "{}", ui.text());
+    let (above, below) = (hidden(&ui, "above"), hidden(&ui, "below"));
+    assert_eq!((14 - above, 30 - below - 15), (4, 4), "{}", ui.text());
     // There is nothing before the first card.
     ui.keys("ggjzz");
     assert!(!ui.shows("above"), "{}", ui.text());

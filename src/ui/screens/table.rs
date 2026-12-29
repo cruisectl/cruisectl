@@ -164,6 +164,9 @@ impl<E: Entry> Table<'_, E> {
             look.current = self.list.current();
             current = self.at_cursor(&rows, &look, &cells);
         }
+        let entries = rows.iter().enumerate();
+        let entries = entries.filter(|(_, row)| matches!(row, Row::Entry(_)));
+        self.list.set_lines(entries.map(|(line, _)| line).collect());
         let (cursor, extra) = (current.row, current.extra());
         let is_cut = rows.len() + extra > usize::from(area.height);
         let area = draw_footer(frame, area, theme, self.list, is_cut);

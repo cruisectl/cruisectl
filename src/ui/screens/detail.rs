@@ -386,6 +386,8 @@ impl Detail {
                 "Use this in the Changes, Review or Checks tab."
             }
             Cmd::MoveLeft | Cmd::MoveRight if tabs.len() > 1 => words::TO_THE_NEXT_TAB,
+            // The text knows whether there is more of it.
+            Cmd::ScrollDown | Cmd::ScrollUp | Cmd::Center => return None,
             _ => return words::notice(cmd, false),
         };
         Some(text.into())

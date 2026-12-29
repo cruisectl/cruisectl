@@ -30,6 +30,8 @@ enum Goal {
     Top,
     /// The next match above this line.
     Match(usize),
+    /// The start of the paragraph that goes on above this line.
+    Paragraph(usize),
 }
 
 #[derive(Debug)]
@@ -63,6 +65,9 @@ pub enum Did {
 const MOST_WRAPS: usize = 100;
 const NO_OLDER: &str = "There is no older match.";
 const NO_NEWER: &str = "There is no newer match.";
+const ALL_IN_VIEW: &str = "Everything is in view.";
+const AT_THE_END: &str = "This is the end.";
+const NOT_FURTHER: &str = "The view can't move further.";
 const NO_SEARCH: &str = "No search is on.";
 
 impl Reader {
@@ -155,7 +160,7 @@ impl Reader {
             if let Some(start) = &mut self.search_start {
                 start.line += new;
             }
-            if let Some(Goal::Match(line)) = &mut self.goal {
+            if let Some(Goal::Match(line) | Goal::Paragraph(line)) = &mut self.goal {
                 *line += new;
             }
         }
@@ -185,6 +190,18 @@ impl Reader {
                 }
                 self.goal = None;
                 Some(NO_OLDER)
+            }
+            Goal::Paragraph(from) => {
+                let start = paragraph_start(|line| self.is_empty(line), from);
+                if start.is_none() && self.past.has_more() {
+                    // All lines up to here belong to it.
+                    self.goal = Some(Goal::Paragraph(0));
+                    return None;
+                }
+                self.goal = None;
+                let line = start.unwrap_or(0);
+                self.go_to(Place { line, column: 0 });
+                None
             }
         }
     }
@@ -246,11 +263,24 @@ impl Reader {
                 self.scroll(lines);
                 self.go_to(to(line.saturating_add_signed(lines), column));
             }
+            Cmd::ScrollDown | Cmd::ScrollUp | Cmd::Center
+                if self.last_top() == 0 && !self.past.has_more() =>
+            {
+                return Did::Said(ALL_IN_VIEW);
+            }
+            Cmd::ScrollDown if self.top == self.last_top() => return Did::Said(AT_THE_END),
+            Cmd::ScrollUp if self.top == 0 && !self.past.has_more() => {
+                return Did::Said(NOT_FURTHER);
+            }
             Cmd::ScrollDown => self.scroll(1),
             Cmd::ScrollUp => self.scroll(-1),
             Cmd::Center => {
                 let above = usize::from(self.size.rows / 2);
-                self.top = line.saturating_sub(above).min(self.last_top());
+                let top = line.saturating_sub(above).min(self.last_top());
+                if top == self.top {
+                    return Did::Said(NOT_FURTHER);
+                }
+                self.top = top;
             }
             Cmd::NextBlock => {
                 let last = self.past.lines().len().saturating_sub(1);
@@ -260,8 +290,8 @@ impl Reader {
                 self.go_to(to(end, column));
             }
             Cmd::PreviousBlock => {
-                let start = paragraph_start(|line| self.is_empty(line), line);
-                self.go_to(to(start, 0));
+                self.goal = Some(Goal::Paragraph(line));
+                self.follow_goal(search);
             }
             Cmd::Top => {
                 self.goal = Some(Goal::Top);

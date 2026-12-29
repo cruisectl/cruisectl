@@ -25,17 +25,17 @@ pub fn paragraph_end(is_empty: impl Fn(usize) -> bool, at: usize, last: usize) -
     last
 }
 
-/// The empty row before the paragraph, or else the first row.
-pub fn paragraph_start(is_empty: impl Fn(usize) -> bool, at: usize) -> usize {
+/// The empty row before the paragraph, if there is one.
+pub fn paragraph_start(is_empty: impl Fn(usize) -> bool, at: usize) -> Option<usize> {
     let mut was_in_text = false;
     for row in (0..=at).rev() {
         if !is_empty(row) {
             was_in_text = true;
         } else if was_in_text {
-            return row;
+            return Some(row);
         }
     }
-    0
+    None
 }
 
 #[cfg(test)]
@@ -50,7 +50,18 @@ mod tests {
         let ends = (0..8).map(|at| paragraph_end(is_empty, at, 7));
         assert_eq!(ends.collect::<Vec<_>>(), [3, 3, 3, 6, 6, 6, 7, 7]);
         let starts = (0..8).map(|at| paragraph_start(is_empty, at));
-        assert_eq!(starts.collect::<Vec<_>>(), [0, 0, 0, 0, 0, 4, 4, 6]);
+        let expected = [
+            None,
+            Some(0),
+            Some(0),
+            Some(0),
+            Some(0),
+            Some(4),
+            Some(4),
+            Some(6),
+        ];
+        assert_eq!(starts.collect::<Vec<_>>(), expected);
+        assert_eq!(paragraph_start(|_| false, 3), None);
     }
 
     #[test]
