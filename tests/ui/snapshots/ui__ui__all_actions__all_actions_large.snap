@@ -39,7 +39,7 @@ expression: ui.text()
      See what holds a story up                                                                                                                                W
      Start a workflow                                                                                                                                      :run
      Show all keys                                                                                                                                            ?
-     Close this, or quit                                                                                                                                      q
+     Close what is on top                                                                                                                                     q
      Quit, engine keeps running                                                                                                                             :qa
      Open My work                                                                                                                                            gw
      Open the board                                                                                                                                          gb

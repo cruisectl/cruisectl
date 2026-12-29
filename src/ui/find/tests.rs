@@ -347,8 +347,8 @@ fn an_exact_command_comes_first() {
         (":ready", Cmd::Ready(ReadyCmd::Check)),
         (" : Ready   YES ", Cmd::Ready(ReadyCmd::Yes)),
         (":q", Cmd::Close),
-        ("quit", Cmd::Close),
         ("qa", Cmd::Quit),
+        ("quit", Cmd::Quit),
         ("pr", Cmd::OpenPr),
     ] {
         assert_eq!(found(typed).first(), Some(&cmd), "{typed}");

@@ -71,7 +71,7 @@ fn an_empty_prompt_lists_every_command_in_full() {
     let mut all = command::complete("");
     // ":q" is enough to find one, and "?" is always at the top for the other.
     // And Vim users don't look for theirs.
-    let hidden = ["help", "quit", "qa", "vs", "vsplit", "sp"];
+    let hidden = ["help", "qa", "vs", "vsplit", "sp"];
     all.retain(|name| !hidden.contains(name));
     assert_eq!(shown, all);
 }

@@ -474,8 +474,6 @@ impl App {
                 // They come with what the user types behind them, or have to be confirmed.
                 Cmd::AskAi => Target::Typed(":ai"),
                 Cmd::Shutdown => Target::Typed(":shutdown"),
-                // Only the command keeps the promise to quit, the key never does.
-                Cmd::Close => Target::Typed(":q"),
                 cmd => self.offer(cmd),
             },
         })

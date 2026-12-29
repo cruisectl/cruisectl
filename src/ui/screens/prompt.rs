@@ -157,10 +157,10 @@ impl Prompt {
     /// The matching commands, unless the only one is already there.
     fn other_matches(&self) -> Vec<&'static str> {
         let mut matches = self.matches();
-        // The whole list is long, so it has only the short form of "quit" and neither the
+        // The whole list is long, so it has only one way to quit, and neither the
         // help, whose key is always in the last line, nor what Vim users know anyway.
         let hidden: &[&str] = if self.text().is_empty() {
-            &["help", "quit", "qa", "vs", "vsplit", "sp"]
+            &["help", "qa", "vs", "vsplit", "sp"]
         } else {
             &["q"]
         };

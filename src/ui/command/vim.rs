@@ -85,7 +85,7 @@ pub fn read(input: &str) -> Option<VimWord> {
         _ => word,
     };
     Some(match word {
-        "w" | "write" | "wa" | "wall" | "up" | "update" | "sav" | "saveas" => {
+        "w" | "write" | "wa" | "wall" | "up" | "update" | "saveas" => {
             VimWord::Save(rest.map(|_| file_in(input)))
         }
         // In Vim, `:exit` is another name for `:x`.
@@ -121,12 +121,11 @@ pub fn read(input: &str) -> Option<VimWord> {
         "vim" | "vimgrep" | "gr" | "grep" => VimWord::Hint("Press {filter} to search here."),
         "d" | "delete" | "y" | "yank" | "pu" | "put" | "m" | "move" | "t" | "copy" | "j"
         | "join" | "norm" | "normal" | "sor" | "sort" | "reg" | "registers" | "di" | "display"
-        | "marks" | "ju" | "jumps" | "changes" | "mak" | "make" | "cd" | "pwd" | "lcd" | "cn"
-        | "cnext" | "cp" | "cprevious" | "cope" | "copen" | "cclose" | "args" | "ar" | "f"
-        | "file" | "ec" | "echo" | "cal" | "call" | "lua" | "exe" | "execute" | "au"
-        | "autocmd" | "his" | "history" | "ve" | "version" | "mes" | "messages" | "k" | "mark"
-        | "tag" | "tags" | "diffthis" | "windo" | "bufdo" | "tabdo" | "ret" | "retab" | "fo"
-        | "fold" => VimWord::Hint(NOT_FOR_TEXTS),
+        | "marks" | "ju" | "jumps" | "changes" | "make" | "cd" | "pwd" | "lcd" | "cn" | "cnext"
+        | "cp" | "cprevious" | "cope" | "copen" | "cclose" | "args" | "ar" | "f" | "file"
+        | "ec" | "echo" | "cal" | "call" | "lua" | "exe" | "execute" | "au" | "autocmd" | "his"
+        | "history" | "ve" | "version" | "mes" | "messages" | "k" | "mark" | "tag" | "tags"
+        | "diffthis" | "bufdo" | "tabdo" | "ret" | "retab" | "fold" => VimWord::Hint(NOT_FOR_TEXTS),
         _ => return None,
     })
 }
@@ -149,9 +148,8 @@ fn place(name: &str) -> Option<VimWord> {
     }
     // Of several lines, Vim goes to the last one.
     match name.rsplit_once(',').map_or(name, |(_, last)| last) {
-        "$" => Some(VimWord::Line(None)),
+        "$" | "%" => Some(VimWord::Line(None)),
         "." => Some(VimWord::Down(0)),
-        "%" => Some(VimWord::Line(None)),
         "" => None,
         line => number(line).map(|line| VimWord::Line(Some(line))),
     }

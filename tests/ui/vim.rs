@@ -138,14 +138,12 @@ fn the_key_q_closes_too_but_never_ends_the_program() {
     assert_eq!(split.titles(), ["alpha"]);
 }
 
-/// Its text promises both, so it does what the command does and not only what the key does.
+/// Who looks for this word there wants to leave, whatever is open.
 #[test]
-fn quit_in_the_menu_closes_first_and_then_ends_the_program() {
+fn quit_in_the_menu_ends_the_program() {
     let mut ui = in_a_story();
     ui.keys(" quit");
-    assert_eq!(ui.key(ENTER), []);
-    assert!(!is_in_a_story(&ui), "{}", ui.text());
-    ui.keys(" quit");
+    assert!(ui.shows("Quit, engine keeps running"), "{}", ui.text());
     assert_eq!(ui.key(ENTER), [Effect::Quit]);
 }
 

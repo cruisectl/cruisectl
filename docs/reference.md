@@ -131,7 +131,7 @@ The Overview tab begins with what needs you, the next step with its key, and wha
 | `:settings` | Open your settings file in your editor |
 | `:vs` | Split the pane side by side |
 | `:sp` | Split the pane above and below |
-| `:q` | Close the help, the pane or the story on top. If nothing is open, close cruisectl |
+| `:q` or `:quit` | Close the help, the pane or the story on top. If nothing is open, close cruisectl |
 | `:qa` | Close cruisectl, whatever is open; the engine keeps running |
 | `:shutdown` | Stop the engine |
 

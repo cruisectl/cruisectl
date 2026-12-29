@@ -309,7 +309,7 @@ const fn command(cmd: Cmd, names: &'static [&'static str], description: &'static
 pub(super) const COMMANDS: &[Command] = &[
     command(Cmd::Help, &["help"], "Show all keys"),
     command(Cmd::Menu, &["menu"], "Menu to search in"),
-    command(Cmd::Close, &["q", "quit"], "Close this, or quit"),
+    command(Cmd::Close, &["q"], "Close what is on top"),
     command(Cmd::Quit, &["qa"], "Quit, engine keeps running"),
     command(Cmd::Show(ScreenId::Work), &["work"], "Open My work"),
     command(Cmd::Show(ScreenId::Board), &["board"], "Open the board"),
@@ -461,6 +461,8 @@ pub fn parse(input: &str) -> Result<Cmd, String> {
 /// The command that a mistyped one is close to.
 pub fn meant(input: &str) -> Option<&'static str> {
     let names = COMMANDS.iter().flat_map(|command| command.names).copied();
+    // It works like ":q", but in the menu this word finds what really quits.
+    let names = names.chain(["quit"]);
     meant_by(&name_in(input), names)
 }
 
@@ -725,7 +727,6 @@ mod tests {
                 "q",
                 "qa",
                 "queue",
-                "quit",
                 "ready",
                 "report",
                 "repos",
