@@ -114,7 +114,9 @@ fn without_answers_an_escape_still_counts_at_once() {
         ui.wait_for(&["Show all keys"]);
         let start = Instant::now();
         ui.press("\x1b");
-        ui.wait_until("page without help", |screen| !screen.contains("Show all keys"));
+        ui.wait_until("page without help", |screen| {
+            !screen.contains("Show all keys")
+        });
         start.elapsed() < Duration::from_millis(60)
     });
     ui.quit();
