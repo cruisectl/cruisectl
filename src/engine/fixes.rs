@@ -20,13 +20,16 @@ pub trait FixFolders: Send + Sync {
     fn of_fix(&self, id: &WorkId) -> Arc<dyn Folders>;
 
     /// Makes the folder at this commit, if it is still the newest one of the branch on GitHub.
-    /// After a crash it takes the one that is there, if nothing has changed in it.
+    /// After a crash it takes the one that is there, if that is at this commit too, nothing has
+    /// changed in it and no agent runs in it any more.
     async fn begin_fix(&self, fix: &WorkPlace, head: &Sha) -> Result<Start, Failure>;
 
-    /// Deletes all of it, also what was changed in there. It is fine if nothing is there.
+    /// Deletes all of it, also what was changed in there. It is fine if nothing is there. If not
+    /// all can be deleted, the fix is gone nevertheless, unless a program is still in there. The
+    /// rest goes with the next try, or at the next start.
     async fn drop_fix(&self, id: &WorkId) -> Result<(), Failure>;
 
     /// Drops all fixes but these, such as one that was never noted because of a crash. Only for the
-    /// start, or it could hit one that begins right now.
+    /// start, and none may begin before this is done, or it could hit that one.
     async fn keep_fixes(&self, known: &[WorkId]);
 }

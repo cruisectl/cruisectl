@@ -1,35 +1,35 @@
 //! The places of the fixes.
 
-use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::{fs, io};
 
 use async_trait::async_trait;
-use uuid::Uuid;
+use tokio::task::spawn_blocking;
 
+use super::beside::Beside;
 use super::failure::{failed, question};
+use super::fix_place::{FixPlace, NotDropped, all_in};
 use super::since_main::RemoteWaits;
-use super::{GitFolders, commit_of, quiet, untouched_since, without_stop};
+use super::{GitFolders, commit_of, untouched_since, without_stop};
 use crate::clean::clean;
 use crate::domain::Sha;
 use crate::domain::work::{WorkId, WorkPlace};
 use crate::engine::create::on_disk;
 use crate::engine::fixes::FixFolders;
 use crate::engine::works::{Failure, Folders, Start};
-use crate::git::delete_folder;
-
-/// In the data folder. In it, each fix has a folder that is named after its ID.
-const FIXES: &str = "fixes";
-/// What a program in one finds in place of the name of a story.
-const NAME: &str = "cruisectl-fix";
 
 const HAS_BEGUN: &str = "Somebody has changed files in the folder of this fix already. Drop the fix, \
      then ask for a new one";
+const AT_ANOTHER: &str = "The folder of this fix is at another commit than the pull request. Drop \
+     the fix, then ask for a new one";
+const STILL_RUNS: &str =
+    "The agent of this fix still runs from before. Wait a moment, then try again";
 
 impl GitFolders {
-    fn at_fix(&self, id: &WorkId) -> Self {
+    /// The same folders, for the steps in the place of this fix.
+    pub(super) fn at_fix(&self, id: &WorkId) -> Self {
+        let place = FixPlace::new(self.linked.data_dir(), *id);
         Self {
-            linked: self.linked.apart(self.place_of(id), NAME),
+            linked: self.linked.for_fix(place),
             runner: Arc::clone(&self.runner),
             temps: self.temps.clone(),
             home: self.home.clone(),
@@ -37,42 +37,6 @@ impl GitFolders {
             lost: Mutex::default(),
         }
     }
-
-    fn fixes(&self) -> PathBuf {
-        self.linked.data_dir().join(FIXES)
-    }
-
-    fn place_of(&self, WorkId(id): &WorkId) -> PathBuf {
-        self.fixes().join(id.to_string())
-    }
-}
-
-enum NotDropped {
-    InUse,
-    Disk(io::Error),
-}
-
-impl From<io::Error> for NotDropped {
-    fn from(error: io::Error) -> Self {
-        Self::Disk(error)
-    }
-}
-
-/// Everything of a fix, unless somebody is still in there.
-fn delete(place: &Path) -> Result<(), NotDropped> {
-    if !place.try_exists()? {
-        return Ok(());
-    }
-    if !quiet::is_quiet_within(place)? || quiet::has_visitor(place)? {
-        return Err(NotDropped::InUse);
-    }
-    Ok(delete_folder(place)?)
-}
-
-/// `None` if the folder isn't one of ours.
-fn id_of(name: &str) -> Option<WorkId> {
-    let id = Uuid::try_parse(name).ok()?;
-    (id.to_string() == name).then_some(WorkId(id))
 }
 
 #[async_trait]
@@ -83,7 +47,8 @@ impl FixFolders for GitFolders {
 
     async fn begin_fix(&self, fix: &WorkPlace, head: &Sha) -> Result<Start, Failure> {
         let head = commit_of(head)?;
-        let folders = self.at_fix(&fix.id).linked.newest(&fix.repo).await?;
+        let steps = self.at_fix(&fix.id);
+        let folders = steps.linked.newest(&fix.repo).await?;
         match folders.store().tip(&fix.branch).await.map_err(failed)? {
             Some(tip) if tip == head => {}
             Some(_) => {
@@ -104,48 +69,99 @@ impl FixFolders for GitFolders {
                 )));
             }
         }
+        if !steps.is_quiet(fix).await? {
+            return Err(Failure {
+                why: STILL_RUNS.into(),
+                again: true,
+            });
+        }
         // It takes the folder that is there.
-        let made = folders.adopt(&fix.branch).await.map_err(failed)?;
-        let start = untouched_since(&folders, &made.folder, &head).await?;
+        let made = folders.adopt_at(&fix.branch, &head).await;
+        let folder = made.map_err(failed)?.folder;
+        let newest = folders.newest(&folder).await.map_err(failed)?;
+        if newest.commit != head {
+            return Err(question(AT_ANOTHER));
+        }
+        let start = untouched_since(&folders, &folder, &head).await?;
         start.ok_or_else(|| question(HAS_BEGUN))
     }
 
     async fn drop_fix(&self, id: &WorkId) -> Result<(), Failure> {
-        let place = self.place_of(id);
-        let dropped = on_disk(move || delete(&place)).await;
+        let place = FixPlace::new(self.linked.data_dir(), *id);
+        let dropped = on_disk(move || place.drop()).await;
         let dropped = dropped.map_err(|why| Failure {
             why: without_stop(&why),
             again: true,
         })?;
-        dropped.map_err(|why| match why {
-            NotDropped::InUse => Failure {
-                why: "The agent of this fix still runs, or a terminal is open in its folder. \
-                      Close it first"
-                    .into(),
-                again: true,
-            },
-            NotDropped::Disk(error) => Failure {
-                why: format!("The files of the fix can't be deleted: {error}"),
-                again: true,
-            },
+        dropped.map_err(|why| Failure {
+            why: why.to_string(),
+            again: true,
         })
     }
 
     async fn keep_fixes(&self, known: &[WorkId]) {
-        let fixes = self.fixes();
-        let known = known.to_vec();
-        let cleaned = on_disk(move || {
-            for entry in fs::read_dir(fixes).into_iter().flatten().flatten() {
-                let id = entry.file_name().to_str().and_then(id_of);
-                let is_left = id.is_some_and(|id| !known.contains(&id));
-                // The next start tries again.
-                if is_left && let Err(NotDropped::Disk(error)) = delete(&entry.path()) {
-                    tracing::warn!("could not delete an old fix: {}", error.kind());
+        let data_dir = self.linked.data_dir().to_path_buf();
+        let list = data_dir.clone();
+        // Without a limit: a fix that begins after this must not be in the list.
+        let mut old = match spawn_blocking(move || all_in(&list)).await {
+            Ok(Ok(all)) => all,
+            Ok(Err(error)) => {
+                tracing::warn!("could not look for old fixes: {}", error.kind());
+                return;
+            }
+            Err(_) => return,
+        };
+        old.retain(|found| found.is_rest || !known.contains(&found.id));
+        let deleted = on_disk(move || {
+            for found in old {
+                if let Err(why) = found.delete(&data_dir) {
+                    warn(&why);
                 }
             }
         });
-        if let Err(why) = cleaned.await {
+        if let Err(why) = deleted.await {
             tracing::warn!("still deleting old fixes: {why}");
+        }
+    }
+}
+
+/// The next start tries again.
+fn warn(why: &NotDropped) {
+    let why = match why {
+        NotDropped::InUse => "something still runs in it".into(),
+        NotDropped::Mounted => "something is mounted in it".into(),
+        NotDropped::Disk(error) => error.kind().to_string(),
+    };
+    tracing::warn!("could not delete an old fix: {why}");
+}
+
+/// Runs on the thread of the work folders, and so do the steps of a fix.
+#[async_trait]
+impl FixFolders for Beside<GitFolders> {
+    fn of_fix(&self, id: &WorkId) -> Arc<dyn Folders> {
+        Arc::new(self.with(|inner| inner.at_fix(id)))
+    }
+
+    async fn begin_fix(&self, fix: &WorkPlace, head: &Sha) -> Result<Start, Failure> {
+        let (fix, head) = (fix.clone(), head.clone());
+        self.run(|inner| async move { inner.begin_fix(&fix, &head).await })
+            .await
+    }
+
+    async fn drop_fix(&self, id: &WorkId) -> Result<(), Failure> {
+        let id = *id;
+        self.run(|inner| async move { inner.drop_fix(&id).await })
+            .await
+    }
+
+    async fn keep_fixes(&self, known: &[WorkId]) {
+        let known = known.to_vec();
+        let kept = self.run(|inner| async move {
+            inner.keep_fixes(&known).await;
+            Ok(())
+        });
+        if let Err(failure) = kept.await {
+            tracing::warn!("could not look for old fixes: {}", failure.why);
         }
     }
 }

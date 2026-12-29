@@ -252,6 +252,26 @@ async fn a_login_does_not_reach_the_work_folder() {
 }
 
 /// Nobody goes on with it, so nothing of it may stay.
+/// Somebody can push, and another step fetch it, between a look at the branch and this.
+#[tokio::test]
+async fn a_folder_begins_at_the_commit_that_was_asked_for() {
+    let world = World::new().await;
+    world.git_in("remote", &["branch", BRANCH, "main"]);
+    let asked = world.commit_of("remote", BRANCH);
+    let newer = world.colleague_pushes(BRANCH);
+    world.folders.store().fetch().await.expect("fetch");
+    let unknown = Commit::parse(&"1".repeat(40)).expect("commit");
+
+    let refused = world.folders.adopt_at(BRANCH, &unknown).await;
+    let made = world.folders.adopt_at(BRANCH, &asked).await.expect("adopt");
+
+    assert_eq!(refused, Err(GitError::NoCommit(unknown.to_string())));
+    assert_eq!(world.commit_of(made.folder.path(), "HEAD"), asked);
+    // One that is there stays as it is.
+    let again = world.folders.adopt_at(BRANCH, &newer).await.expect("adopt");
+    assert_eq!(world.commit_of(again.folder.path(), "HEAD"), asked);
+}
+
 #[tokio::test]
 async fn a_work_folder_apart_leaves_no_trace_in_the_others() {
     let world = World::new().await;

@@ -7,6 +7,7 @@
 mod beside;
 mod failure;
 mod fix;
+mod fix_place;
 mod half_merge;
 mod inspect;
 mod linked;
