@@ -232,7 +232,7 @@ fn a_new_note_goes_along_with_its_line_if_the_agent_goes_on() {
     let now = with_lines_above(3);
     tell(&mut ui, looks(&effects), Some(now.clone()));
     let moved = was.clone().moved_to(&now.changes);
-    assert_eq!(moved.lines[0].line, note("").line + count);
+    assert_eq!(moved.lines[0].line, note("").line + 3);
 
     let (ask, request) = asks(&ui.ctrl('s'));
     let both = (Box::new(was), Box::new(moved.clone()));
