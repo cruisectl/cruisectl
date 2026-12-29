@@ -5,7 +5,7 @@ use std::sync::Arc;
 use super::reviewer::reviewer_of;
 use crate::ai::Program;
 use crate::blocking::Repeated;
-use crate::config::Config;
+use crate::config::{CheckPlans, Config};
 use crate::domain::Effort;
 use crate::domain::work::{LoopLimits, LoopRules};
 use crate::engine::create::{DISK_LIMIT, on_disk};
@@ -115,7 +115,9 @@ pub(super) fn plans_checks(config: &Config, repo: &str) -> bool {
     let is_it = |name: &str| name.eq_ignore_ascii_case(repo);
     let mut of_repo = config.repos.iter();
     let is_any_missing = config.missing_repos.iter().any(|of| is_it(&of.github));
-    is_any_missing || of_repo.any(|of| of.plan_checks && of.github.as_deref().is_some_and(is_it))
+    is_any_missing
+        || of_repo
+            .any(|of| of.check_plans == CheckPlans::On && of.github.as_deref().is_some_and(is_it))
 }
 
 /// Without those that nobody can tell yet. The user is asked once a review begins.

@@ -70,7 +70,7 @@ fn the_example_loads() {
     assert_eq!(repo.reviewer.as_deref(), Some("copilot"));
     assert_eq!(repo.branch, "{type}/{key}-{title}");
     assert_eq!(repo.test.as_deref(), Some("cargo test"));
-    assert!(!repo.ask_before_push && !repo.plan_checks);
+    assert!(!repo.ask_before_push && repo.check_plans == CheckPlans::Off);
     assert_eq!(config.keys["move_down"], ["j", "down"]);
     assert_eq!(config.key_lines["move_down"], 17);
 }
@@ -104,7 +104,7 @@ fn an_empty_file_and_optional_fields_have_defaults() {
     let repo = &config.repos[0];
     assert!(repo.agents.is_empty() && repo.jira_projects.is_empty());
     assert_eq!(repo.branch, DEFAULT_BRANCH);
-    assert!(!repo.ask_before_push && repo.plan_checks);
+    assert!(!repo.ask_before_push && repo.check_plans == CheckPlans::On);
     assert_eq!(
         (&repo.agent, &repo.reviewer, &repo.test),
         (&None, &None, &None)

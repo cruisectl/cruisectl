@@ -221,8 +221,8 @@ impl Column<'_> {
 /// can be too wide, because a long name makes all of its column wider.
 fn arrange(groups: &[Group], limit: usize) -> Vec<Column<'_>> {
     let fits = |columns: &Vec<Column>| {
-        let widths: usize = columns.iter().map(|column| column.width() + GAP).sum();
-        columns.len() <= MOST_COLUMNS && widths <= limit + GAP
+        let widths = columns.iter().map(|column| column.width() + GAP);
+        columns.len() <= MOST_COLUMNS && widths.sum::<usize>() <= limit + GAP
     };
     let total: usize = groups.iter().map(|group| group.height() + 1).sum();
     (1..=total)

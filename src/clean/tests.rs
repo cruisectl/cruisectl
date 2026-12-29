@@ -264,3 +264,14 @@ fn every_hidden_character_has_a_name_in_the_code_of_a_comment() {
     );
     assert_eq!(name_misleading("👩\u{200d}💻\ta", |_| true), None);
 }
+
+/// A text of printable ASCII takes a shorter way, and one more letter makes it take the long
+/// one.
+#[test]
+fn a_text_with_only_ascii_is_cleaned_like_any_other() {
+    for c in '\0'..='\u{7f}' {
+        for text in [format!("{c}"), format!("a{c}b"), format!("\r{c}")] {
+            assert_eq!(clean(&text) + "é", clean(&format!("{text}é")), "{text:?}");
+        }
+    }
+}

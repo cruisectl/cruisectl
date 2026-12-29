@@ -16,6 +16,7 @@ impl Report {
             all.undone.extend(source.undone);
             all.hours.extend(source.hours);
             all.agent_time.extend(source.agent_time);
+            all.names.extend(source.names);
             for unread in source.unread {
                 if !all.unread.contains(&unread) {
                     all.unread.push(unread);

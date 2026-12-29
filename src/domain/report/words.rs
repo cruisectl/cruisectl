@@ -55,8 +55,7 @@ fn named(pr: &PrId, detail: Detail) -> String {
 fn committed(repo: &str, sha: &Sha, detail: Detail) -> String {
     match detail {
         Detail::All => {
-            let short: String = sha.0.chars().take(SHORT_SHA).collect();
-            format!("Committed {short} in {repo}")
+            format!("Committed {} in {repo}", short(sha))
         }
         Detail::ForClient => "Committed a change".into(),
     }
@@ -68,6 +67,24 @@ fn deployed(repo: &str, environments: &[String], detail: Detail) -> String {
         Detail::All => format!("Approved the deployment of {repo} to {to}"),
         Detail::ForClient => format!("Approved a deployment to {to}"),
     }
+}
+
+/// What a reader finds it by, beside its story. `None` if it is nothing but a part of that.
+pub fn name(done: &Done) -> Option<String> {
+    let name = match done {
+        Done::Moved(_) | Done::Answered(Place::Story) => return None,
+        Done::Committed { sha, .. } => short(sha),
+        Done::Opened { pr, .. }
+        | Done::Merged { pr, .. }
+        | Done::Reviewed { pr, .. }
+        | Done::Answered(Place::Pr(pr)) => pr.to_string(),
+        Done::Deployed { repo, run, .. } => format!("run {run} of {repo}"),
+    };
+    Some(one_line(&name))
+}
+
+fn short(sha: &Sha) -> String {
+    sha.0.chars().take(SHORT_SHA).collect()
 }
 
 /// Such as `1h 5m, which is no time of work`.
