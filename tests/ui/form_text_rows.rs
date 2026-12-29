@@ -226,6 +226,8 @@ fn notes_for_a_terminal_can_be_shown_from_the_last_row() {
     let before = ui.text();
     ui.keys("x ");
     assert_eq!(ui.text(), before);
+    ui.key_after(100, ENTER);
+    assert_eq!(ui.text(), before);
     ui.key(ENTER);
     let with_enter = ui.text();
     let mut ui = telling_sessions::form(notes());
