@@ -7,6 +7,7 @@ use cruisectl::domain::work::{
 };
 use cruisectl::protocol::{ToEngine, ToUi};
 use cruisectl::ui::app::Effect;
+use jiff::SignedDuration;
 
 use super::detail_support::*;
 use super::support::*;
@@ -97,8 +98,21 @@ fn assert_says(ui: &Ui, text: &str) {
 
 #[test]
 fn the_page_of_a_work_shows_the_last_trial() {
-    let ui = open(|_| {});
-    insta::assert_snapshot!("trial_80x120", ui.text());
+    let mut ui = open(|_| {});
+    ui.size = (80, 50);
+    insta::assert_snapshot!("trial_80x50", ui.text());
+}
+
+/// The page is only drawn anew if something on it has changed.
+#[test]
+fn the_age_of_a_trial_goes_on_by_itself() {
+    let ui = open(|trial| trial.at = Some(ago(12) - SignedDuration::from_secs(30)));
+    assert_says(&ui, "by Claude Code, 12m ago");
+    let later = ui.buffer_at(now() + SignedDuration::from_secs(31));
+    let rows = lines(&later).join("\n");
+    assert!(rows.contains("by Claude Code, 13m ago"), "{rows}");
+    // Nothing else is older by a minute, so nothing else can have drawn it anew.
+    assert!(rows.contains("Last tests  27m ago"), "{rows}");
 }
 
 #[test]

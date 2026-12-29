@@ -8,6 +8,7 @@ use super::super::evidence::tests::png;
 use super::review_tests::{finds_nothing, rejects};
 use super::try_tests::{all_works, now, office, shows, shows_in, tries, with_app};
 use super::*;
+use crate::domain::pr_text::AppTrial;
 use crate::domain::trial::TrialOutcome;
 use crate::domain::work::{FindingNow, SeenTrial};
 
@@ -169,6 +170,28 @@ async fn a_picture_is_found_by_its_name() {
     for odd in ["total.png", "../total.png"] {
         assert_eq!(stage.works.picture(id, odd).await, Err(gone.into()));
     }
+    let other = WorkId(Uuid::from_u128(99));
+    let no_work = "This work isn't there any more.";
+    let found = stage.works.picture(other, &name).await;
+    assert_eq!(found, Err(no_work.into()));
+}
+
+/// Another version or a broken disk can have left it there.
+#[tokio::test(start_paused = true)]
+async fn saved_words_are_safe_to_show_too() {
+    let (stage, id) = office(with_app(AppPlan::Starts), [finds_nothing(), all_works()]).await;
+    stage.until_phase(id, Phase::Clean).await;
+    stage.damage(
+        "UPDATE findings SET json = json_set(json, '$.json.checked[0]', 'a' || char(27) || 'b', \
+         '$.json.seen.changed', json_array('c' || char(27) || 'd.rs')) \
+         WHERE json_type(json, '$.json.seen') = 'object'",
+    );
+    let trial = seen(&stage, id).await;
+    assert!(!trial.checked[0].contains('\u{1b}'), "{:?}", trial.checked);
+    let changed = trial.about.expect("how it was tried").changed;
+    let changed = changed.expect("the files");
+    assert_eq!(changed.len(), 1);
+    assert!(!changed[0].contains('\u{1b}'), "{changed:?}");
 }
 
 /// The description is written anew after the trial, so it never says less than what was tried.
@@ -237,4 +260,66 @@ async fn criteria_that_nobody_could_try_are_told() {
         line.contains("could try none of the acceptance criteria"),
         "{line}"
     );
+}
+
+/// Each of these is another commit or a damaged row, so a guess would be easy and wrong.
+#[tokio::test(start_paused = true)]
+async fn the_pull_request_never_guesses_about_a_trial() {
+    let (stage, id) = office(with_app(AppPlan::Starts), [finds_nothing(), all_works()]).await;
+    stage.until_phase(id, Phase::Clean).await;
+    let saved = stage.state(id).saved;
+    let head = saved.work.tried.clone().expect("the commit");
+    let other = Sha("0".repeat(40));
+    let words = stage.words();
+    let tried = words.trial_for_text(&saved, &head).await;
+    assert!(matches!(tried, AppTrial::Tried(_)), "{tried:?}");
+    let before = words.trial_for_text(&saved, &other).await;
+    assert_eq!(before, AppTrial::NotYet, "the trial is of another commit");
+
+    stage.damage("UPDATE findings SET json = json_set(json, '$.json.criteria', 1)");
+    for head in [&head, &other] {
+        let broken = words.trial_for_text(&saved, head).await;
+        assert_eq!(broken, AppTrial::Unknown);
+    }
+    stage.damage("DELETE FROM findings");
+    let lost = words.trial_for_text(&saved, &head).await;
+    assert_eq!(lost, AppTrial::Unknown, "it was tried");
+    stage.damage("DROP TABLE findings");
+    let unread = words.trial_for_text(&saved, &other).await;
+    assert_eq!(unread, AppTrial::Unknown);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_pull_request_counts_all_that_limits_a_trial() {
+    let (stage, id) = office(with_app(AppPlan::Starts), [finds_nothing(), all_works()]).await;
+    stage.until_phase(id, Phase::Clean).await;
+    let saved = stage.state(id).saved;
+    let head = saved.work.tried.clone().expect("the commit");
+    let set = |what: &str| {
+        stage.damage(&format!(
+            "UPDATE findings SET json = json_set(json, {what}) \
+             WHERE json_type(json, '$.json.seen') = 'object'"
+        ));
+    };
+    set("'$.json.left_out.high', 1, '$.json.left_out.low', 2, \
+         '$.json.seen.has_browser', json('false'), '$.json.seen.changed', json_array('a', 'b')");
+    let tried = stage.words().trial_for_text(&saved, &head).await;
+    let AppTrial::Tried(count) = tried else {
+        panic!("{tried:?}");
+    };
+    assert!(count.had_no_browser);
+    assert_eq!(count.changed, Some(2));
+    // The work doesn't know them, so nobody can have repaired them.
+    assert_eq!((count.findings.found, count.findings.open), (3, 3));
+
+    set("'$.json.seen.has_browser', json('true'), '$.json.seen.changed', json('null')");
+    let tried = stage.words().trial_for_text(&saved, &head).await;
+    let AppTrial::Tried(count) = tried else {
+        panic!("{tried:?}");
+    };
+    assert_eq!((count.had_no_browser, count.changed), (false, None));
+
+    set("'$.json.seen.has_started', json('false')");
+    let not_started = stage.words().trial_for_text(&saved, &head).await;
+    assert_eq!(not_started, AppTrial::NotStarted(count.findings));
 }
