@@ -1274,7 +1274,6 @@ fn a_stray_enter_changes_nothing() {
         for effect in ui.key(ENTER) {
             assert!(is_harmless(&effect), "{name}: {row:?}\n{effect:?}");
         }
-        println!("{name}: {row:?}");
     });
 }
 

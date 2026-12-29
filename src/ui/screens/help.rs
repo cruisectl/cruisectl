@@ -128,11 +128,12 @@ fn draw_position(
     frame.render_widget(line, last_row);
 }
 
-/// How to move, what is possible here, and then the groups in the order in which they are
-/// first used. The commands come last, because they are the longest group.
+/// How to move, what is possible here, what works everywhere, the commands, and then the
+/// other groups in the order in which they are first used. The first ones have long texts,
+/// so that the others fit beside them in a small window.
 fn groups(keymap: &KeyMap, board: BoardKind, service: StoryService, here: Vec<Row>) -> Vec<Group> {
     let known = entries(board);
-    let mut groups: Vec<Group> = Vec::new();
+    let mut of_keys: Vec<Group> = Vec::new();
     for binding in keymap.bindings() {
         let cmd = binding.action.cmd;
         let entry = known.iter().find(|entry| entry.cmd == cmd);
@@ -141,28 +142,32 @@ fn groups(keymap: &KeyMap, board: BoardKind, service: StoryService, here: Vec<Ro
         };
         let row = key_row(binding, what);
         let name = binding.action.group;
-        match groups.iter_mut().find(|group| group.name == name) {
+        match of_keys.iter_mut().find(|group| group.name == name) {
             Some(group) => group.rows.push(row),
-            None => groups.push(Group {
+            None => of_keys.push(Group {
                 name,
                 rows: vec![row],
             }),
         }
     }
-    if !here.is_empty() {
-        // Moving is the first group of the keys.
-        let place = groups.len().min(1);
-        let name = "Possible here";
-        groups.insert(place, Group { name, rows: here });
-    }
     let commands = known.iter();
-    groups.push(Group {
+    let commands = commands.filter_map(|entry| command_row(entry, service));
+    let commands = Group {
         name: "Commands",
-        rows: commands
-            .filter_map(|entry| command_row(entry, service))
-            .collect(),
-    });
-    groups
+        rows: commands.collect(),
+    };
+    let here = Group {
+        name: "Possible here",
+        rows: here,
+    };
+    let after = |groups: &[Group], name| {
+        let place = groups.iter().position(|group| group.name == name);
+        place.map_or(0, |place| place + 1)
+    };
+    of_keys.insert(after(&of_keys, "General"), commands);
+    of_keys.insert(after(&of_keys, "Move"), here);
+    of_keys.retain(|group| !group.rows.is_empty());
+    of_keys
 }
 
 fn command_row(entry: &Entry, service: StoryService) -> Option<Row> {
@@ -268,7 +273,9 @@ mod tests {
     fn every_usable_command_is_explained() {
         let groups = all_groups(BoardKind::Sprints, StoryService::Jira);
 
-        let commands = groups.last().expect("a group");
+        let mut groups = groups.iter();
+        let commands = groups.find(|group| group.name == "Commands");
+        let commands = commands.expect("a group");
         let mut explained: Vec<_> = commands
             .rows
             .iter()

@@ -205,3 +205,27 @@ fn the_help_has_the_key_for_a_column_beside_the_other_ones_for_cards() {
     assert_eq!(find("Move to a column"), Some(sprint - 1), "{}", ui.text());
     assert_eq!(find("Later"), None, "{}", ui.text());
 }
+
+/// Otherwise it is twice as long.
+#[test]
+fn the_help_has_two_columns_in_a_small_window() {
+    for command in [
+        ":work",
+        ":board",
+        ":backlog",
+        ":pipelines",
+        ":agents",
+        ":log",
+    ] {
+        let mut ui = open(command, real_snapshot());
+        ui.keys("?");
+        let first = ui.lines().swap_remove(2);
+        assert!(first.starts_with(" Move "), "{first}");
+        assert_eq!(
+            first.split_whitespace().count(),
+            2,
+            "{command}\n{}",
+            ui.text()
+        );
+    }
+}
