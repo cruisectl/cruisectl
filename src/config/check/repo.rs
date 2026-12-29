@@ -4,7 +4,8 @@ use toml::de::{DeTable, DeValue};
 
 use super::{Checker, Value, suggestion};
 use crate::config::{
-    AgentEntry, AiProject, CheckPlans, DEFAULT_BRANCH, MissingRepo, RepoConfig, expand_home,
+    AgentEntry, AiProject, CheckPlans, DEFAULT_BRANCH, MissingFolder, MissingRepo, RepoConfig,
+    expand_home,
 };
 
 pub const AGENTS: [&str; 5] = ["claude", "codex", "copilot", "gemini", "opencode"];
@@ -55,14 +56,18 @@ impl Checker<'_> {
         let mut repos = Vec::new();
         for item in items {
             match item.get_ref() {
-                DeValue::Table(table) => repos.extend(self.repo(table, item.span().start)),
+                DeValue::Table(table) => {
+                    let before = repos.len();
+                    repos.extend(self.repo(table, item.span().start, before));
+                }
                 _ => self.report(item.span().start, LIST_MESSAGE),
             }
         }
         repos
     }
 
-    fn repo(&mut self, table: &DeTable<'_>, at: usize) -> Option<RepoConfig> {
+    /// `before` is as in [`MissingRepo::before`].
+    fn repo(&mut self, table: &DeTable<'_>, at: usize, before: usize) -> Option<RepoConfig> {
         self.unknown_fields(table, &FIELDS);
         let written = self.required(table, "path", at);
         let path = written.as_ref();
@@ -84,10 +89,11 @@ impl Checker<'_> {
         let quick_environments = self.quick_environments(table);
         let review_column = self.review_column(table);
         let most_lines = self.most_lines(table);
-        if let (None, Some((folder, _)), Some(github)) = (&path, written, &github) {
-            self.missing_repos.push(MissingRepo {
+        match (&path, written, &github) {
+            (None, Some((folder, _)), Some(github)) => self.missing_repos.push(MissingRepo {
                 folder,
                 github: github.clone(),
+                before,
                 jira_projects: projects.clone(),
                 agents: agents.clone(),
                 agent: agent.clone(),
@@ -95,7 +101,14 @@ impl Checker<'_> {
                 review_column: review_column.clone(),
                 most_lines,
                 story_key,
-            });
+            }),
+            (None, Some((folder, _)), None) => self.missing_folders.push(MissingFolder {
+                folder,
+                before,
+                jira_projects: projects.clone(),
+                agents: agents.clone(),
+            }),
+            _ => {}
         }
         let network = self.network(table);
         Some(RepoConfig {

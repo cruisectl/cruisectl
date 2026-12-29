@@ -141,6 +141,8 @@ const TO_UNDO: &str = "- `undo`: weakened checks that the user wants back: what 
     the texts before and after, if there are any. The end of a long text is cut off.\n";
 const HEADINGS: &str = "- `template_headings`: the headings in the template of this repo for pull \
     requests.\n";
+const SUMMARY_HEADING: &str = "- `summary_heading`: the one of these headings that gets your `summary` \
+    by itself. Leave only this one out of `sections`.\n";
 const TEMPLATE_WORDS: &str = "- `template_words`: the words that the agent before you has given for \
     these headings. They can be about an older commit.\n";
 const LONG_WORDS: &str = "some of the words for the headings of the template, which are too long";
@@ -469,6 +471,12 @@ fn takes_less(saved: &SavedWork) -> bool {
     saved.work.tidying.less == TakeLess::Due
 }
 
+/// For the steps that begin a conversation and only read. An agent sends all that it has read
+/// again with each call, so many small calls cost far more than a few.
+pub(super) const READ_LITTLE: &str = "Search the code for names before you open files, and read only \
+    the parts that matter. Ask for several at once if your tools can do that. Stop as soon as \
+    your answer is clear.";
+
 /// What holds for each change of the files.
 #[derive(Clone, Copy)]
 struct How<'a> {
@@ -638,6 +646,9 @@ impl Words {
             };
             task = format!("{words}\n\n{task}");
         }
+        if step == Step::Plan && !conversation.is_started {
+            task = format!("{task}\n\n{READ_LITTLE}");
+        }
         if has_changed {
             task = format!("{HAS_CHANGED}\n\n{task}");
         }
@@ -670,10 +681,13 @@ impl Words {
             return;
         }
         let headings = self.headings(saved).await;
-        if headings.is_empty() {
+        if headings.all.is_empty() {
             return;
         }
-        briefing.explain("template_headings", &headings.into(), HEADINGS);
+        briefing.explain("template_headings", &headings.all.into(), HEADINGS);
+        if let Some(heading) = headings.for_summary {
+            briefing.explain("summary_heading", &heading.into(), SUMMARY_HEADING);
+        }
         if step != Step::Fix {
             return;
         }

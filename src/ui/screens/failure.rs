@@ -3,14 +3,13 @@
 pub(super) mod page;
 pub(super) mod text;
 
-use crossterm::event::{KeyCode, KeyEvent};
 use jiff::Timestamp;
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Clear;
 
-use self::page::Page;
+use self::page::{Page, Reader};
 use self::text::{LogOf, MESSAGE, whole, why};
 use super::View;
 use super::detail::doc::GAP;
@@ -18,11 +17,11 @@ use super::detail::frame::with_margin;
 use super::detail::pager::Pager;
 use super::detail::shorten::fit_line;
 use super::looks::failure_of;
+use super::top_page::{OwnCmd, TopPage, TopStep};
 use super::words::{run_mark, run_word};
 use crate::domain::{Run, Snapshot, Subject};
-use crate::ui::app::{Hint, place};
-use crate::ui::forms::{Form, FormStep, Opened};
-use crate::ui::hits::Target;
+use crate::ui::Cmd;
+use crate::ui::forms::Opened;
 use crate::ui::text::clean;
 use crate::ui::theme::Theme;
 
@@ -33,7 +32,7 @@ const ABOVE: usize = 5;
 pub fn open(run: u64, s: &Snapshot) -> Result<Opened, String> {
     let run = s.runs.iter().find(|known| known.id == run);
     let run = run.ok_or("This run isn't there any more.")?;
-    Ok(Opened::Form(Box::new(Why {
+    Ok(Opened::Page(Box::new(Why {
         run: run.clone(),
         found: Page::new(Pager::default()),
         log: None,
@@ -75,59 +74,21 @@ impl Why {
         s.runs.iter().find(is_same).unwrap_or(&self.run)
     }
 
-    fn page(&mut self) -> &mut Page<Basis> {
-        match &mut self.log {
-            Some((_, page)) => page,
-            None => &mut self.found,
-        }
-    }
-
     /// The log for the row with the cursor.
     fn log_at_cursor(&self) -> Option<LogOf> {
-        let (text, row) = self.found.at_cursor()?;
+        let (text, row) = self.found.reader.at_cursor()?;
         text.log_at(row).cloned()
     }
 
-    fn open_log(&mut self) -> FormStep {
-        let Some(log) = self.log_at_cursor().filter(|_| self.log.is_none()) else {
-            return FormStep::Stay;
+    fn open_log(&mut self) {
+        let Some(log) = self.log_at_cursor() else {
+            return;
         };
-        let at = self.log_subject(&log);
         let pager = match &log.message {
             Some(_) => Pager::at_part(MESSAGE.into()).below(ABOVE),
             None => Pager::default(),
         };
         self.log = Some((log, Page::new(pager)));
-        FormStep::Look(at)
-    }
-
-    fn hints(&self) -> Vec<Hint> {
-        let key = |keys: &str, what, code| Hint::new(keys, what, Target::key(code));
-        let page = self.log.as_ref().map_or(&self.found, |(_, page)| page);
-        if page.is_typing() {
-            return vec![
-                key("Enter", "Keep", KeyCode::Enter),
-                key("Esc", "Cancel", KeyCode::Esc),
-            ];
-        }
-        let back = match &self.log {
-            _ if page.is_searching() => "End search",
-            Some(_) => "Back",
-            None => "Close",
-        };
-        let opens = self.log.is_none() && self.log_at_cursor().is_some();
-        let open = opens.then(|| key("Enter", "Whole log", KeyCode::Enter));
-        let next = page.is_searching().then(|| {
-            [
-                key("n", "Next", KeyCode::Char('n')),
-                key("N", "Previous", KeyCode::Char('N')),
-            ]
-        });
-        let search = page.has_rows();
-        let search = search.then(|| key("/", "Search", KeyCode::Char('/')));
-        let next = next.into_iter().flatten().chain(search);
-        let back = key("Esc", back, KeyCode::Esc);
-        open.into_iter().chain(next).chain([back]).collect()
     }
 
     /// The run, or the job whose log is in front.
@@ -153,7 +114,7 @@ impl Why {
     }
 }
 
-impl Form for Why {
+impl TopPage for Why {
     fn draw(&self, frame: &mut Frame, area: Rect, view: &View) {
         // The column for the cursor can still have that of the page behind.
         frame.render_widget(Clear, with_margin(area));
@@ -161,9 +122,8 @@ impl Form for Why {
             Constraint::Length(1),
             Constraint::Length(1),
             Constraint::Fill(1),
-            Constraint::Length(1),
         ];
-        let [title, _, body, keys] = Layout::vertical(rows).areas(area);
+        let [title, _, body] = Layout::vertical(rows).areas(area);
         let run = self.newest(view.snapshot);
         let width = usize::from(area.width);
         let theme = view.theme;
@@ -189,41 +149,45 @@ impl Form for Why {
                 self.found.draw(frame, body, with, (basis(&at), make));
             }
         }
-
-        let hints = self.hints();
-        let line = Line::from_iter(hints.iter().flat_map(|hint| hint.draw(theme)));
-        frame.render_widget(line, keys);
-        place(view.hits, keys, hints.iter());
     }
 
-    fn on_key(&mut self, key: KeyEvent) -> FormStep {
-        if self.page().on_key(key) {
-            return FormStep::Stay;
+    fn reader(&self) -> &Reader {
+        let page = self.log.as_ref().map_or(&self.found, |(_, page)| page);
+        &page.reader
+    }
+
+    fn reader_mut(&mut self) -> &mut Reader {
+        let page = self.log.as_mut().map_or(&mut self.found, |(_, page)| page);
+        &mut page.reader
+    }
+
+    fn looks_at(&self) -> Subject {
+        match &self.log {
+            Some((log, _)) => self.log_subject(log),
+            None => failure_of(&self.run),
         }
-        match key.code {
-            KeyCode::Enter => self.open_log(),
-            KeyCode::Esc if self.log.take().is_some() => FormStep::Look(failure_of(&self.run)),
-            KeyCode::Esc => FormStep::Close,
-            _ => FormStep::Stay,
-        }
     }
 
-    fn on_choice(&mut self, id: &str, is_double: bool) -> FormStep {
-        if self.page().on_choice(id) && is_double {
-            return self.open_log();
-        }
-        FormStep::Stay
+    fn own(&self) -> Vec<OwnCmd> {
+        let opens = self.log.is_none() && self.log_at_cursor().is_some();
+        let open = OwnCmd {
+            cmd: Cmd::Open,
+            name: "Whole log",
+            refusal: None,
+        };
+        opens.then_some(open).into_iter().collect()
     }
 
-    fn on_point(&mut self, text: &str, limit: usize, column: usize) {
-        self.page().on_point(text, limit, column);
+    fn on_own(&mut self, _cmd: Cmd) -> TopStep {
+        self.open_log();
+        TopStep::Stay
     }
 
-    fn on_paste(&mut self, text: &str) {
-        self.page().on_paste(text);
+    fn has_step_back(&self) -> bool {
+        self.log.is_some()
     }
 
-    fn first_look(&self) -> Option<Subject> {
-        Some(failure_of(&self.run))
+    fn step_back(&mut self) {
+        self.log = None;
     }
 }

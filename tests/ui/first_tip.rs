@@ -166,6 +166,18 @@ fn it_is_not_behind_a_question_or_the_help() {
     assert!(!ui.shows(MENU), "{}", ui.text());
 }
 
+#[test]
+fn it_waits_behind_a_page_that_is_read() {
+    let mut ui = seeing(quiet_snapshot(), false);
+    ui.command(":pipelines");
+    ui.key(KeyCode::Enter);
+    says(&ui, MENU);
+    ui.key(KeyCode::Enter);
+    ui.read();
+    assert!(ui.hints().contains("Esc Close"), "{}", ui.text());
+    assert!(!ui.shows(MENU), "{}", ui.text());
+}
+
 /// The keys are for the program then.
 #[test]
 fn it_waits_while_the_user_types_in_a_program() {
@@ -263,12 +275,13 @@ fn it_goes_once_it_is_followed() {
     }
 }
 
-/// Issues can't be written here yet, and an agent needs a story.
+/// Issues can be written here, but no agent starts on one yet.
 #[test]
 fn nothing_is_offered_that_is_not_possible() {
-    let issues = Snapshot {
+    let issues = |snapshot| Snapshot {
         service: StoryService::GitHub,
-        ..empty()
+        ..snapshot
     };
-    says(&seeing(issues, true), MENU);
+    says(&seeing(issues(empty()), true), WRITE);
+    says(&seeing(issues(quiet_snapshot()), true), MENU);
 }

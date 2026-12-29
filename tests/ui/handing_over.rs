@@ -713,6 +713,7 @@ fn note(model: &str, warning: Option<&str>) -> LocalNote {
         agent: "opencode".into(),
         model: model.into(),
         is_here: true,
+        is_elsewhere: false,
         warning: warning.map(Into::into),
         advice: warning.map(|_| ADVICE.into()),
     }

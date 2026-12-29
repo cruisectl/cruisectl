@@ -35,6 +35,11 @@ fn opened(s: Snapshot) -> Ui {
     open_work(s, red_page())
 }
 
+/// An agent has asked something, and waits.
+pub fn gave_up() -> Ui {
+    opened(asking(Hold::Needs(Need::GaveUp("Which bank?".into()))))
+}
+
 fn answer(text: &str) -> UserWish {
     UserWish::SendBack(text.into())
 }
@@ -286,7 +291,7 @@ fn an_answer_is_thrown_away_only_after_a_yes() {
     ui.keys("C");
     ui.keys("Use the mock");
     ui.key(ESC);
-    assert!(ui.shows("Throw your answer away?"), "{}", ui.text());
+    assert!(ui.shows("Throw your text away?"), "{}", ui.text());
     ui.keys("n");
     assert!(ui.shows("Use the mock"), "{}", ui.text());
     ui.key(ESC);
@@ -301,7 +306,7 @@ fn quitting_with_an_open_answer_asks_first() {
     ui.keys("Use the mock");
     ui.ctrl('s');
     ui.key(ESC);
-    let effects = ui.command(":q");
+    let effects = ui.command(":qa");
     assert!(
         !effects.contains(&cruisectl::ui::app::Effect::Quit),
         "{effects:?}"
@@ -1040,6 +1045,7 @@ fn an_answer_stays_where_the_work_takes_none_any_more() {
     assert!(ui.shows("Use the mock"), "{}", ui.text());
     assert_eq!(asked_for(&ui.ctrl('s')), []);
     assert!(ui.shows("It takes no answer now."), "{}", ui.text());
+    assert!(!ui.shows("Ctrl+s "), "{}", ui.text());
     // The next sync brings nothing new about it, so the keys go on working.
     let again = one(|x| x.since = ago(1));
     ui.app.on_message(ToUi::Snapshot(Box::new(again)));
@@ -1050,6 +1056,7 @@ fn an_answer_stays_where_the_work_takes_none_any_more() {
     // As soon as it asks again, the text can be for that.
     show(&mut ui, asks_again());
     assert!(ui.shows("Which bank?"), "{}", ui.text());
+    assert!(ui.shows("Send   Ctrl+s or F2"), "{}", ui.text());
     let (_, request) = asked_once(&ui.ctrl('s'));
     assert_eq!(request, told(1, 1, answer("Use the mock")));
 
@@ -1219,6 +1226,39 @@ fn before_a_work_is_dropped_it_says_what_is_only_here() {
     });
     assert!(text.contains("It hasn't begun yet."), "{text}");
     assert!(!text.contains("branch"), "{text}");
+}
+
+/// It goes by itself some day, and then the user needs to know where to look.
+#[test]
+fn before_a_work_is_forgotten_it_says_what_becomes_of_its_folder() {
+    let some_day = "A week after its pull request was merged, a work folder goes to the trash by \
+        itself, unless anything is only there.";
+    let merged = |has_pr: bool| {
+        one(|x| {
+            x.phase = Phase::Merged;
+            x.pr = has_pr.then(|| pr_id(88));
+        })
+    };
+    let asked = |has_pr, folder: Option<&str>| {
+        let page = WorkPage {
+            folder: folder.map(Into::into),
+            ..WorkPage::default()
+        };
+        let mut ui = open_work(merged(has_pr), page);
+        ui.size = (80, 60);
+        ui.keys("x");
+        question(&ui)
+    };
+    let text = asked(true, Some("/home/alex/work/feat-PAY-155"));
+    assert!(text.contains("The work folder stays: /home"), "{text}");
+    assert!(text.contains(some_day), "{text}");
+    let text = asked(false, Some("/home/alex/work/feat-PAY-155"));
+    assert!(!text.contains(some_day), "{text}");
+
+    let text = asked(true, None);
+    let gone =
+        "It has no work folder any more. If it was cleaned up after the merge, :saved has it.";
+    assert!(text.contains(gone), "{text}");
 }
 
 /// Nobody has looked there yet, or the look has failed.

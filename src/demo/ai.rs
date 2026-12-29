@@ -54,6 +54,10 @@ impl Programs for MadeUp {
             _ if job.data["threads"].is_array() => replies(&job.data["threads"]),
             // Only a report has entries, each with its story.
             _ if job.data["stories"][0]["entries"].is_array() => report(&job.data["stories"]),
+            // Only the slides of a demo have a goal beside their stories.
+            _ if job.data["stories"].is_array() && job.data.get("goal").is_some() => {
+                slides(&job.data["stories"])
+            }
             // Only a story that is there already has a text.
             note if job.data["text"].is_string() => improved(&job.data, note),
             Some(note) => story(note),
@@ -215,6 +219,20 @@ fn report(stories: &serde_json::Value) -> serde_json::Value {
         json!({"text": text, "from": numbers.collect::<Vec<_>>()})
     });
     json!({"sentences": sentences.collect::<Vec<_>>()})
+}
+
+/// Each title once more, since nothing here can say what is better.
+fn slides(stories: &serde_json::Value) -> serde_json::Value {
+    let stories = stories.as_array().cloned().unwrap_or_default();
+    let slides = stories.iter().map(|story| {
+        let title = story["title"].as_str().unwrap_or_default();
+        json!({
+            "number": story["number"], "better": format!("You can use this now: {title}"),
+            "for_whom": "Everybody who tries the demo",
+            "show": ["Open the app", "Show what is new", "Say that this text is made up"],
+        })
+    });
+    json!({"slides": slides.collect::<Vec<_>>()})
 }
 
 /// Not each story is ready, so that there is something to see.

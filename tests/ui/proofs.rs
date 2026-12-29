@@ -157,6 +157,15 @@ fn file() -> ProofFile {
     }
 }
 
+/// The file with the first proof.
+pub fn opened() -> Ui {
+    let mut ui = overview(Ok(mixed()));
+    ui.click("Part of a payment can be refunded");
+    ui.key(ENTER);
+    tell(&mut ui, Ok(Content::Proof(file())));
+    ui
+}
+
 /// Below the heading at the end, in this order.
 fn assert_details(ui: &Ui, texts: &[&str]) {
     let lines = ui.lines();
@@ -518,7 +527,7 @@ fn a_long_file_opens_where_the_proof_is() {
     tell(&mut ui, Ok(Content::Proof(long)));
 
     assert_shows(&ui, &["> 1400 line no 1400", "1399 line no 1399"]);
-    ui.keys("g");
+    ui.keys("gg");
     assert_shows(&ui, &["1000 lines before", "1001 line no 1001"]);
     ui.keys("G");
     assert_shows(&ui, &["1600 line no 1600", "7 lines after"]);
@@ -819,6 +828,12 @@ fn each_check_says_whose_it_is_and_what_is_wrong() {
              objection. No other agent read it before the build. A test has to show this:",
         ),
         (
+            planned(a_test(None), CheckBy::User, Some(Fit::NotCompared)),
+            "! Refunds work",
+            "The reviewing agent named this proof without knowing this check, so look yourself \
+             whether it fits. You went on with this check. A test has to show this:",
+        ),
+        (
             SeenCheck::Missing,
             "✓ Refunds work",
             "This criterion has no agreed check.",
@@ -845,7 +860,7 @@ fn each_check_says_whose_it_is_and_what_is_wrong() {
 #[test]
 fn what_only_the_user_can_see_asks_them_to_look() {
     let text = "Only you can say whether this is met, so look at it yourself.";
-    for fit in [None, Some(Fit::OtherKind)] {
+    for fit in [None, Some(Fit::OtherKind), Some(Fit::NotCompared)] {
         let ui = beside(planned(a_look(), CheckBy::Agents, fit));
         assert_shows(&ui, &["! Refunds work", "│ The mail in the inbox"]);
         let words = words(&ui);
@@ -853,6 +868,7 @@ fn what_only_the_user_can_see_asks_them_to_look() {
         let who = "This was agreed before the build. Look at this in the app:";
         assert!(words.contains(who), "{}", ui.text());
         assert!(!words.contains("Not as"), "{}", ui.text());
+        assert!(!words.contains("without knowing"), "{}", ui.text());
     }
 }
 

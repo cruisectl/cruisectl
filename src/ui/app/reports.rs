@@ -76,7 +76,7 @@ impl App {
 
     /// The report, if nothing lies on top of it.
     pub(super) fn open_report(&self) -> Option<&ReportScreen> {
-        if self.detail.is_some() || self.help.is_some() {
+        if self.detail.is_some() || self.is_covered() {
             return None;
         }
         self.pages.get(self.open)?.screen.report()
@@ -89,7 +89,7 @@ impl App {
     }
 
     pub(super) fn run_report(&mut self, cmd: ReportCmd) -> Vec<Effect> {
-        self.help = None;
+        self.uncover();
         match cmd {
             ReportCmd::Open => {
                 let of = self.usual_report();
@@ -112,7 +112,7 @@ impl App {
     }
 
     pub(super) fn run_typed_report(&mut self, command: Result<DaysCommand, String>) -> Vec<Effect> {
-        self.help = None;
+        self.uncover();
         match command {
             Ok(DaysCommand::Days(first, last)) => {
                 if let Some(of) = self.days(first, last) {

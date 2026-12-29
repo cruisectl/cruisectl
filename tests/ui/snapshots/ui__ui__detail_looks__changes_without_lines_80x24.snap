@@ -12,8 +12,8 @@ expression: ui.text()
    docs/audit.md   +0 -0
    Cargo.lock      +2617 -12
 
- ▾ src/audit.rs
- @@ -12,3 +12,8 @@ pub fn routes() -> Router {
+ ▾ src/audit.rs                                              file 1 of 3, +5 -0
+         …   pub fn routes() -> Router {
    12   12       Router::new()
    13   13           .route("/invoices", get(list_invoices))
         14 +         .route("/invoices/{id}/audit", get(audit_log))
