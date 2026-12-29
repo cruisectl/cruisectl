@@ -1493,7 +1493,8 @@ async fn no_agent_gets_a_folder_with_logins_as_programs() {
     let why = LiveFolders::tools(&site.folders, &repo).await;
     let why = why.expect_err("logins").why;
     assert!(why.contains(".aws can hold logins"), "{why}");
-    let opened = LiveFolders::open(&site.folders, &place(), None).await;
+    let start = LiveStart::New { fresh: None };
+    let opened = LiveFolders::open(&site.folders, &place(), &start).await;
     let Err(NotOpen::Failed(failure)) = opened else {
         panic!("it opens");
     };

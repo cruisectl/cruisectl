@@ -9,9 +9,9 @@ use super::review_column::is_about_review;
 use super::sprint_name::called;
 use super::work::WorkView;
 use super::{
-    Cancelled, ChecksUnderWay, Doubt, Ended, ItemRef, JiraAccount, KeptText, LastLook, Person, Pr,
-    Repo, Review, ReviewDraft, Run, Session, Shell, StatusId, Story, StoryKey, StoryService,
-    Unsaved, UnsavedEdit, UnsentPost, Verdict,
+    BoardId, Cancelled, ChecksUnderWay, Doubt, Ended, ItemRef, JiraAccount, KeptText, LastLook,
+    Person, Pr, Repo, Review, ReviewDraft, Run, Session, Shell, StatusId, Story, StoryKey,
+    StoryService, Unsaved, UnsavedEdit, UnsentPost, Verdict,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -359,6 +359,13 @@ impl Snapshot {
         let mut denied = self.denied.iter();
         let denied = denied.find(|denied| denied.right == Right::Sprints)?;
         Some(&denied.project)
+    }
+
+    /// Whether the stories have an order and can be in sprints. Issues get both from a
+    /// Project.
+    pub fn can_plan(&self) -> bool {
+        let board = self.account.as_ref().map(|account| &account.board);
+        !matches!(board, Some(BoardId::Issues(board)) if board.project.is_none())
     }
 
     /// Whether there are sprints to create, to start and to complete here.
