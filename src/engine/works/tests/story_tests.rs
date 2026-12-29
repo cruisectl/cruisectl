@@ -389,6 +389,7 @@ fn a_slow_local_model_is_not_stalled_after_ten_minutes() {
             },
             turns: 50,
             test: None,
+            hides_key: false,
         };
         let limits = limits_of(&means, &failed_check().0).expect("there is time");
         limits.quiet.as_secs() / 60

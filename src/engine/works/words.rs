@@ -81,6 +81,8 @@ pub struct Means {
     pub turns: u32,
     /// The command for the tests.
     pub test: Option<String>,
+    /// Whether nobody may read the key of the story in the repo.
+    pub hides_key: bool,
 }
 
 pub struct Words {
@@ -507,10 +509,10 @@ impl Words {
             .await?;
         let (mut task, shape) = match &fix {
             _ if step == Step::Plan => plan::order(checks),
-            None => (build::task(&wanted.undo), build::shape()),
+            None => (build::task(&wanted.undo, means.hides_key), build::shape()),
             Some(fix) => {
                 fix.add_to(&mut briefing, &self.hidden);
-                (fix::task(fix, &wanted.undo), fix::shape())
+                (fix::task(fix, &wanted.undo, means.hides_key), fix::shape())
             }
         };
         // That task says it already.

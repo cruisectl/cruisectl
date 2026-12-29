@@ -2,7 +2,7 @@
 
 use super::draft_tests::{is_noted, told_by, with_message};
 use super::proof_tests::with_test;
-use super::review_tests::{finds_nothing, jobs, office_in};
+use super::review_tests::{finds_nothing, finds_one, jobs, office_in};
 use super::text_tests::set_kind;
 use super::*;
 
@@ -153,6 +153,53 @@ async fn another_title_has_no_key_that_is_left_out() {
 
     assert_eq!(title(&stage), first);
     assert_eq!(count(&stage, "Retitle"), 0);
+}
+
+/// The setting is newer than the title, which then can go without its key.
+#[tokio::test(start_paused = true)]
+async fn another_title_loses_a_key_that_is_left_out_by_now() {
+    let (stage, id) = office_in(plan(CHECK), [finds_nothing()]).await;
+    while stage.world.truth().prs.is_empty() {
+        sleep(SHORT / 10).await;
+    }
+    assert_eq!(title(&stage), TITLE);
+    let team = stage.team.as_ref().expect("a team");
+    team.pr.lock().expect("means").hides_key = true;
+
+    stage.until_phase(id, Phase::Clean).await;
+
+    assert_eq!(title(&stage), "feat: pay by card");
+}
+
+/// Only the agent can keep the key out of its files.
+#[tokio::test(start_paused = true)]
+async fn whoever_writes_files_hears_of_a_key_that_is_left_out() {
+    for hides_key in [false, true] {
+        let team = Team::new([
+            Turn::plans(),
+            Turn::builds("+form"),
+            finds_one(),
+            Turn::fixes("+yen"),
+            finds_nothing(),
+        ]);
+        team.pr.lock().expect("means").hides_key = hides_key;
+        if let Ok(means) = team.means.lock().expect("means").as_mut() {
+            means.hides_key = hides_key;
+        }
+        let name = if hides_key { "Pay by card" } else { TITLE };
+        let stage = Stage::with_team(with_message(name), settings(), Some(team));
+        stage.start().await;
+        let id = stage.works.add(new_work(1)).await.expect("add");
+        stage.until_step(id, Step::Fix).await;
+        while jobs(&stage).len() < 4 {
+            sleep(SHORT / 10).await;
+        }
+
+        let jobs = jobs(&stage);
+        let hears = |job: &StepJob| job.instructions.contains("\n- Never write the key of the");
+        let heard: Vec<_> = jobs[..4].iter().map(hears).collect();
+        assert_eq!(heard, [false, hides_key, false, hides_key]);
+    }
 }
 
 /// The repo was private when the title was written.
