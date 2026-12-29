@@ -415,13 +415,15 @@ fn without_an_engine_it_can_still_be_read() {
 fn a_click_beside_the_text_does_nothing() {
     for (text, mut ui) in all() {
         let before = ui.text();
-        for y in 1..38 {
+        // The last line but one is for messages.
+        let lines = &ui.lines()[..38];
+        let last = lines.iter().rposition(|line| !line.trim().is_empty());
+        let below = last.expect("some text") + 1;
+        for y in [1].into_iter().chain(below..38) {
             for x in [2, 40, 78] {
-                let row = ui.lines()[usize::from(y)].clone();
-                if row.trim().is_empty() || y == 1 {
-                    assert_eq!(ui.mouse(LEFT, (x, y)), [], "{text}: {x}, {y}");
-                    assert_eq!(ui.text(), before, "{text}: {x}, {y}");
-                }
+                let place = (x, u16::try_from(y).expect("a small window"));
+                assert_eq!(ui.mouse(LEFT, place), [], "{text}: {x}, {y}");
+                assert_eq!(ui.text(), before, "{text}: {x}, {y}");
             }
         }
     }
@@ -454,6 +456,23 @@ fn a_click_on_what_is_gone_does_nothing() {
     ui.blind_mouse(LEFT, row, 1000);
     assert!(!cursor(&ui).contains("running"), "{}", ui.text());
     assert_shows(&ui, &["❯✗ unit tests"]);
+}
+
+/// The wheel was meant for the page that the user saw.
+#[test]
+fn the_wheel_doesnt_scroll_a_page_nobody_has_seen() {
+    let mut ui = long_log();
+    ui.size = (80, 14);
+    ui.keys("gg");
+    ui.blind_key(ESC);
+    ui.blind_mouse(MouseEventKind::ScrollDown, (10, 6), 1000);
+    let unmoved = ui.text();
+    assert!(!unmoved.contains("Log of Run tests"), "{unmoved}");
+
+    ui.mouse(MouseEventKind::ScrollDown, (10, 6));
+    assert_ne!(ui.text(), unmoved);
+    ui.mouse(MouseEventKind::ScrollUp, (10, 6));
+    assert_eq!(ui.text(), unmoved);
 }
 
 #[test]
@@ -576,6 +595,11 @@ fn no_change_is_offered_to_be_undone() {
     assert!(!ui.shows("Undo"), "{}", ui.text());
     assert_eq!(ui.keys("u"), []);
     assert_shows(&ui, &["Close this page first, then press u."]);
+
+    ui.right_click("running 48 tests");
+    assert_shows(&ui, &["Whole log (Enter)"]);
+    assert!(!ui.shows("PAY-148 ("), "{}", ui.text());
+    assert!(!ui.shows("Undo"), "{}", ui.text());
 }
 
 #[test]
@@ -623,7 +647,7 @@ fn it_opens_from_a_story_beside_others_too() {
     split.key(ENTER);
     split.keys("gs6");
     assert!(split.ui.shows("unit tests"), "{}", split.ui.text());
-    split.key(ENTER);
+    split.ui.key(ENTER);
     split.ui.read();
     assert_shows(&split.ui, &["Why it failed", "Esc Close"]);
     split.window("l");

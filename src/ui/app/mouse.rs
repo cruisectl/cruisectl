@@ -471,10 +471,11 @@ impl App {
     }
 
     pub(super) fn select_row(&mut self, row: &RowId) -> bool {
-        let is_same = self.is_same_place();
         if let Some(top) = self.page_on_top_mut() {
-            return is_same && top.select(row);
+            // It only finds a row that still says the same.
+            return top.select(row);
         }
+        let is_same = self.is_same_place();
         let both = self.detail.as_mut().zip(self.snapshot.as_ref());
         both.is_some_and(|(detail, snapshot)| is_same && detail.select(row, snapshot))
     }
