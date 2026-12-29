@@ -7,6 +7,7 @@ use jiff::{SignedDuration, Timestamp};
 use ratatui::style::Style;
 
 use super::words::{LOADING, age};
+use crate::domain::folder_changes::{FolderChanges, FolderOwner};
 use crate::domain::half_merge::{MergeAt, MergeFolder};
 use crate::domain::noticed::NoticedPage;
 use crate::domain::numbers::NumbersPage;
@@ -27,6 +28,8 @@ use crate::ui::theme::Theme;
 
 /// How often to ask while it is open.
 const REFRESH: SignedDuration = SignedDuration::from_secs(20);
+/// Each look at a work folder reads all files that an agent has changed.
+const REFRESH_FOLDER: SignedDuration = SignedDuration::from_secs(30);
 /// Each look at a repo starts its sandbox, and may ask GitHub.
 const REFRESH_REPO: SignedDuration = SignedDuration::from_secs(60);
 /// The same while its tests run, whose end somebody waits for.
@@ -72,6 +75,7 @@ impl Look {
         let every = match (&self.at, content) {
             (Subject::Repo(_), Some(Content::Repo(page))) if page.is_tested_now() => REFRESH_RUN,
             (Subject::Repo(_), Some(_)) => REFRESH_REPO,
+            (Subject::FolderChanges(_), _) => REFRESH_FOLDER,
             _ => REFRESH,
         };
         let waited = now.duration_since(self.asked);
@@ -261,6 +265,14 @@ impl Looks {
     pub fn changes(&self, pr: &PrId) -> Option<&Changes> {
         match self.content(&Subject::Changes(pr.clone()))? {
             Content::Changes(changes) => Some(changes),
+            _ => None,
+        }
+    }
+
+    /// `Some(None)` if there is no such folder.
+    pub fn folder(&self, owner: FolderOwner) -> Option<Option<&FolderChanges>> {
+        match self.content(&Subject::FolderChanges(owner))? {
+            Content::FolderChanges(found) => Some(found.as_deref()),
             _ => None,
         }
     }

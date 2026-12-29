@@ -314,6 +314,23 @@ impl Account {
         self.kind == "Bot"
     }
 
+    /// Somebody who can log in.
+    pub fn is_user(&self) -> bool {
+        self.kind == "User"
+    }
+
+    /// Whether both are surely the same one. A name isn't enough: a placeholder can have that of
+    /// somebody else.
+    pub fn is_surely(&self, other: &Self) -> bool {
+        let is_same = self.kind == other.kind && self.database_id == other.database_id;
+        is_same && self.database_id.is_some()
+    }
+
+    /// Stands for somebody of another site, after an import.
+    pub fn is_placeholder(&self) -> bool {
+        self.kind == "Mannequin"
+    }
+
     /// GitHub doesn't say which scope the name of an `EnterpriseTeam` needs, and a
     /// wrong guess would cost the whole question. So it's never asked for.
     fn is_team(&self) -> bool {
@@ -904,6 +921,19 @@ pub(super) fn person(account: Option<&Account>) -> Person {
         id: id.map_or_else(|| name.clone(), |id| id.to_string()),
         name,
     }
+}
+
+/// The end of the name of each bot. No person can have it.
+const BOT: &str = "[bot]";
+
+/// The same with the whole name of a bot. GitHub leaves its end out, and a person can have the
+/// rest as their name.
+pub(super) fn person_or_bot(account: Option<&Account>) -> Person {
+    let mut who = person(account);
+    if account.is_some_and(Account::is_bot) && !who.name.ends_with(BOT) {
+        who.name.push_str(BOT);
+    }
+    who
 }
 
 fn status(text: &str) -> MergeStatus {
