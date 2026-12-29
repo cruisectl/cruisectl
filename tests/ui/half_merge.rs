@@ -561,6 +561,8 @@ fn files_beside_others_are_named_until_the_user_has_read_it() {
             assert_eq!(ui.keys(&key.to_string()), []);
             assert_says(&ui, "- src/tax.rs.cruisectl-1");
         }
+        ui.key(KeyCode::Esc);
+        assert_says(&ui, "- src/tax.rs.cruisectl-1");
         assert_says(&ui, FOLDER);
         assert!(!hints(&ui).contains("No"), "{}", hints(&ui));
         if is_page_open {
