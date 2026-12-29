@@ -13,6 +13,7 @@ pub(super) mod doc;
 mod facts;
 pub(super) mod flow;
 pub(super) mod frame;
+mod half_merge;
 mod hints;
 mod look;
 mod mouse;
@@ -729,7 +730,10 @@ impl Detail {
                 let sessions = subject.sessions.iter();
                 let sessions = sessions.map(|session| words::age(context.now, session.since));
                 let works = subject.works.iter();
-                let works = works.flat_map(|work| work::times(work, &self.looks, context));
+                let works = works.flat_map(|work| {
+                    let merge = half_merge::place(work, subject.snapshot);
+                    work::times(work, merge.as_ref(), &self.looks, context)
+                });
                 sessions.chain(works).chain(steps()).collect()
             }
             Tab::Overview => steps().chain([context.now.to_string()]).collect(),
@@ -768,7 +772,14 @@ impl Detail {
             (Tab::Agent, _) => {
                 let steps = self.steps.borrow();
                 for work in &subject.works {
-                    work::draw(&mut doc, work, &self.looks, &steps, context);
+                    let merge = half_merge::place(work, subject.snapshot);
+                    work::draw(
+                        &mut doc,
+                        (work, merge.as_ref()),
+                        &self.looks,
+                        &steps,
+                        context,
+                    );
                     doc.gap();
                 }
                 agent::draw_below(&mut doc, &subject.sessions, context);

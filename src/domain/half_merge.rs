@@ -24,9 +24,10 @@ pub struct MergeFolder {
     pub path: String,
     /// `None` if no merge waits.
     pub waiting: Option<WaitingMerge>,
-    /// What was kept before something was undone or put back, the newest first. It stays after
-    /// the merge is ended, so nobody has to remember the answer to that. An error says why
-    /// nobody could read all of it.
+    /// Commits that were kept because no branch had them, the newest first: what an undo or a
+    /// merge would have lost, or work of an agent from an older work folder. They stay after the
+    /// merge is ended, so nobody has to remember the answer to that. An error says why nobody
+    /// could read all of it.
     pub kept: Result<FirstOf<KeptWork>, String>,
 }
 

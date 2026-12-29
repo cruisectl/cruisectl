@@ -69,6 +69,7 @@ impl Detail {
             seen: self.seen_at_cursor(s).map(Box::new),
             said: self.said_at_cursor(s).map(Box::new),
             proof: self.proof_at_cursor(s).map(Box::new),
+            merge: self.merge_at_cursor(s).map(Box::new),
         }
     }
 

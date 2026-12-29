@@ -14,6 +14,7 @@ use super::shorten::Long;
 use super::words::{NO_MEMORY_LIMIT, POINT, age, count, duration, price, work_mark};
 use super::{Context, PageStep};
 use crate::clean::in_one_line;
+use crate::domain::half_merge::MergeAt;
 use crate::domain::work::{
     AgentNow, CopilotPart, Hold, Need, Phase, RunNotes, SeenPlan, SeenTests, Spent, Step, TestsEnd,
     WorkId, WorkPage, WorkView,
@@ -36,9 +37,10 @@ pub fn agent(work: &WorkView) -> String {
 }
 
 /// First what it asks and how to answer, then what it does and has done, and at the end where.
+/// `merge` is where one may wait for the user.
 pub fn draw(
     doc: &mut Doc,
-    work: &WorkView,
+    (work, merge): (&WorkView, Option<&MergeAt>),
     looks: &Looks,
     answers: &[PageStep],
     context: &Context,
@@ -53,6 +55,7 @@ pub fn draw(
         doc.gap();
         draw_page_steps(doc, &format!("{name} step"), answers);
     }
+    super::half_merge::draw(doc, (&name, merge), looks, context);
     let page = looks.work(work.id);
     if let Some(page) = page.filter(|_| is_at_end_of_rounds(work)) {
         doc.part(format!("{name} tried"));
@@ -152,7 +155,12 @@ pub fn head(work: &WorkView, context: &Context) -> (Long, Vec<Span<'static>>) {
 }
 
 /// Every time that the text says, so that it is made anew when one of them reads differently.
-pub fn times(work: &WorkView, looks: &Looks, context: &Context) -> Vec<String> {
+pub fn times(
+    work: &WorkView,
+    merge: Option<&MergeAt>,
+    looks: &Looks,
+    context: &Context,
+) -> Vec<String> {
     let age = |since: Timestamp| age(context.now, since);
     let state = looks.state(&Subject::Work(work.id), context.now, context.theme);
     let wait = work.wait.iter();
@@ -162,7 +170,12 @@ pub fn times(work: &WorkView, looks: &Looks, context: &Context) -> Vec<String> {
             wait.until.map(|end| left(end, context)),
         ]
     });
-    let own = [Some(age(work.since)), state.map(|(text, _)| text)];
+    let merge = super::half_merge::problem(merge, looks, context);
+    let own = [
+        Some(age(work.since)),
+        state.map(|(text, _)| text),
+        merge.map(|(text, _)| text),
+    ];
     let page = looks.work(work.id).into_iter().flat_map(|page| {
         let steps = page.steps.iter().map(|step| step.began);
         let others = [
