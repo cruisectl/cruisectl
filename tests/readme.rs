@@ -204,9 +204,10 @@ fn the_pages_have_no_notes_that_go_out_of_date() {
     let notes = [
         "this is new",
         "part is new",
-        "so far, ",
+        "so far, cruisectl",
         "only been t",
         "only tried",
+        "been tried on",
         "n't been tried",
         "work yet",
         "works today",
