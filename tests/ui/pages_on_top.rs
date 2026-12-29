@@ -587,7 +587,6 @@ fn it_says_that_it_reads_the_page_again() {
     assert!(ui.shows("Reading this page again."), "{}", ui.text());
 }
 
-/// Else it would wait for an answer that never comes.
 /// The engine answers only the last question, and that was the one of the page.
 #[test]
 fn what_is_behind_asks_again_once_it_shows() {
@@ -602,6 +601,7 @@ fn what_is_behind_asks_again_once_it_shows() {
     assert_eq!(again, behind);
 }
 
+/// Else it would wait for an answer that never comes.
 #[test]
 fn an_engine_that_comes_back_is_asked_again() {
     let mut ui = detail(snapshot(), FAILED);
