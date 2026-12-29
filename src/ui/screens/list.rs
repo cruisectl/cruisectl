@@ -68,8 +68,6 @@ pub struct ListState<Id> {
     /// The first shown item of each group, from the last frame.
     groups: RefCell<Vec<Id>>,
     drawn: RefCell<Drawn>,
-    /// The line that the next frame has at its end, counted as in [`Drawn`].
-    ends_at: Cell<Option<usize>>,
 }
 
 /// Where the rows were in the last frame. All lines are counted as if the row under the
@@ -126,7 +124,6 @@ impl<Id: Clone + PartialEq> ListState<Id> {
             centers: Cell::new(false),
             groups: RefCell::new(Vec::new()),
             drawn: RefCell::default(),
-            ends_at: Cell::new(None),
         }
     }
 
@@ -194,7 +191,6 @@ impl<Id: Clone + PartialEq> ListState<Id> {
     /// Goes down, or up if `steps` is negative, and stops at the ends.
     pub fn move_by(&mut self, steps: isize) {
         self.is_held.set(false);
-        self.ends_at.set(None);
         let place = self.place.get_mut();
         let last = place.shown.len().saturating_sub(1);
         if let Some(index) = place.index() {
@@ -220,7 +216,6 @@ impl<Id: Clone + PartialEq> ListState<Id> {
         place.cursor = Some(id.clone());
         place.is_first = index == 0;
         self.is_held.set(true);
-        self.ends_at.set(None);
         true
     }
 
@@ -292,25 +287,23 @@ impl<Id: Clone + PartialEq> ListState<Id> {
             return self.move_by(if is_down { isize::MAX } else { isize::MIN });
         }
         // Small windows still go on by a line.
-        let (line, row) = if is_down {
+        let row = if is_down {
             let line = drawn.line_at(end.saturating_sub(2));
             let line = line.max(drawn.line_at(first) + 1);
             self.offset.set(line);
-            (line, drawn.items.partition_point(|item| *item < line))
+            drawn.items.partition_point(|item| *item < line)
         } else {
             let last = drawn.line_at(end.saturating_sub(1));
             let line = drawn.line_at(first + 1).min(last.saturating_sub(1));
             self.offset.set((line + 1).saturating_sub(height));
             let rows = drawn.items.partition_point(|item| *item <= line);
-            (line, rows.saturating_sub(1))
+            rows.saturating_sub(1)
         };
         let row = row.min(drawn.items.len().saturating_sub(1));
         // For the next page, if that is turned before anything is drawn.
-        drawn.cursor = drawn.items.get(row).copied().unwrap_or(0);
         drawn.extra = 0;
-        let item = self.place.get_mut().shown.get(row).cloned();
-        if item.is_some_and(|item| self.go_to(&item)) && !is_down {
-            self.ends_at.set(Some(line));
+        if let Some(item) = self.place.get_mut().shown.get(row).cloned() {
+            self.go_to(&item);
         }
     }
 
@@ -485,10 +478,6 @@ impl<Id: Clone + PartialEq> ListState<Id> {
             self.hold(cursor.start.saturating_sub(above));
         }
         let extra = cursor.len().saturating_sub(1);
-        if let Some(line) = self.ends_at.take() {
-            let below = if line < cursor.start { 0 } else { extra };
-            self.hold((line + below + 1).saturating_sub(height));
-        }
         let mut drawn = self.drawn.borrow_mut();
         (drawn.cursor, drawn.extra) = (cursor.start, extra);
         drawn.total = total.saturating_sub(extra);

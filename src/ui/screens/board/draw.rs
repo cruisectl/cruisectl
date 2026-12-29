@@ -74,7 +74,7 @@ impl Scroll {
         } else {
             let row = first.saturating_sub(usize::from(!self.joins_above.get()));
             // The drawing goes down until the card is in view, so it comes to stand at the end.
-            (0, if first == 0 { 0 } else { row })
+            (0, row)
         };
         self.set_first_card(column, top);
         // For the next page, if that is turned before anything is drawn.
@@ -85,6 +85,16 @@ impl Scroll {
         };
         self.page.set((first, visible));
         row
+    }
+
+    /// Keeps what the column with the cursor shows.
+    fn set_page(&self, visible: &Range<usize>, size: impl Fn(usize) -> usize, height: usize) {
+        let first = visible.start;
+        self.page.set((first, visible.len()));
+        let above = first.checked_sub(1);
+        // The last row says how many are hidden.
+        let joins = above.is_some_and(|above| size(above) + CARD_GAP + size(first) < height);
+        self.joins_above.set(joins);
     }
 
     /// Whether the column with the cursor had room for all of its cards.
@@ -401,13 +411,7 @@ impl Painter<'_> {
         }
         self.scroll.set_first_card(index, visible.start);
         if row.is_some() {
-            self.scroll.page.set((visible.start, visible.len()));
-            let above = visible.start.checked_sub(1);
-            let joins = above.is_some_and(|above| {
-                let both = size(above) + CARD_GAP + size(visible.start);
-                both < height
-            });
-            self.scroll.joins_above.set(joins);
+            self.scroll.set_page(&visible, size, height);
         }
         self.hidden_cards(frame, area, &visible, column);
         // A single card can be taller than the column.
@@ -508,3 +512,6 @@ fn take_top(area: &mut Rect) -> Rect {
 fn cells(count: usize) -> u16 {
     u16::try_from(count).unwrap_or(u16::MAX)
 }
+
+#[cfg(test)]
+mod tests;

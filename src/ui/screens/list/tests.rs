@@ -209,6 +209,29 @@ fn pages_can_be_turned_before_anything_is_drawn() {
     }
 }
 
+/// Its further lines are gone once the cursor is elsewhere.
+#[test]
+fn pages_after_a_tall_row_go_on_before_anything_is_drawn() {
+    for extra in 0..20 {
+        for (cmd, end, step) in [(Cmd::PageDown, 25, 1), (Cmd::PageUp, 0, -1)] {
+            let mut tall = Tall::new(&[26], extra, 6);
+            tall.list.move_by(12);
+            tall.draw();
+            // The first ones go through the tall row.
+            let place = |tall: &Tall| tall.list.position().expect("a cursor").0 - 1;
+            while place(&tall) == 12 {
+                tall.list.on_cmd(cmd);
+            }
+            while place(&tall) != end {
+                let before = place(&tall).cast_signed();
+                tall.list.on_cmd(cmd);
+                let moved = (place(&tall).cast_signed() - before) * step;
+                assert!(moved > 0, "{cmd:?} {extra} from {before}: {moved}");
+            }
+        }
+    }
+}
+
 #[test]
 fn the_next_group_begins_with_its_first_item() {
     let mut list = list_of(&["a", "b", "c", "d", "e", "f"]);
