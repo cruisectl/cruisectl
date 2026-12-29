@@ -147,6 +147,8 @@ pub struct Fake {
     pub details_of: Mutex<Vec<StoryKey>>,
     /// A story that has another key now.
     pub new_key: Mutex<Option<(StoryKey, StoryKey)>>,
+    /// A story whose text takes so long.
+    pub slow: Mutex<Option<(StoryKey, Duration)>>,
     /// An issue, and the story of the demo that it looks like.
     pub issue: Mutex<Option<(StoryKey, StoryKey)>>,
     /// Changes what stories say.
@@ -274,6 +276,7 @@ impl Fake {
             jira_did: Mutex::new((Duration::ZERO, Ok(Facts::default()))),
             details_of: Mutex::default(),
             new_key: Mutex::default(),
+            slow: Mutex::default(),
             issue: Mutex::default(),
             reworded: Mutex::new(|_| ()),
             sprint_dates: Mutex::new(|_| ()),
@@ -799,6 +802,10 @@ impl Jira for Fake {
 
     async fn details(&self, key: &StoryKey, known: Option<u64>) -> Result<StoryDetails, PortError> {
         self.details_of.lock().expect("lock").push(key.clone());
+        let slow = self.slow.lock().expect("lock").clone();
+        if let Some((_, time)) = slow.filter(|(slow, _)| slow == key) {
+            sleep(time).await;
+        }
         let moved = self.new_key.lock().expect("lock").clone();
         let moved = moved.filter(|(old, _)| old == key).map(|(_, now)| now);
         let key = moved.as_ref().unwrap_or(key);

@@ -8,7 +8,7 @@ use crate::domain::noticed::{NoticedPage, NoticedPutAway};
 use crate::ports::LOOK_LIMIT;
 use crate::store::Store;
 
-const NO_ANSWER: &str = "The disk of this computer didn't answer in time.";
+pub(super) const NO_ANSWER: &str = "The disk of this computer didn't answer in time.";
 const NOT_SORTED: &str = "What agents noticed could not be put together.";
 
 impl Engine {
