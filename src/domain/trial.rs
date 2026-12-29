@@ -213,20 +213,7 @@ pub fn read_trial(answer: &Value, asked: &AskedTrial) -> Result<TrialAnswer, NoT
     let ids = CriterionId::of_all(asked.criteria);
     let mut criteria = criteria(&raw.criteria, &ids)?;
     let words = words(&raw.earlier, asked.earlier.len())?;
-    let fails = |finding: &AiFinding| {
-        let is_it = |one: &&TriedCriterion| Some(&one.criterion) == finding.criterion.as_ref();
-        let one = criteria.iter().find(is_it);
-        one.is_some_and(|one| one.outcome == TrialOutcome::Fails)
-    };
-    // What fails is never a small thing.
-    let earlier = asked.earlier.iter().map(|old| AiFinding {
-        weight: if fails(&old.finding) {
-            Weight::High
-        } else {
-            old.finding.weight
-        },
-        ..old.finding.clone()
-    });
+    let earlier = asked.earlier.iter().map(|old| old.finding.clone());
     let earlier: Vec<AiFinding> = earlier.collect();
 
     // By their ID, so that one that is there twice counts once.

@@ -218,8 +218,11 @@ fn what_the_writer_rejects_is_tried_again() {
     };
     let same = with_answers(last_files(&fixing), vec![answer]);
     let work = send(&fixing, &ends(&fixing, StepEnd::Done(same))).work;
-    let work = checking(work);
-    assert_eq!(work.pushed, work.tried, "it is the same commit");
+    let work = until(work, Step::Commit);
+    let nothing = StepEnd::Done(Yield::Commit(None));
+    let work = send(&work, &ends(&work, nothing)).work;
+    assert_eq!((work.phase, &work.hold), (Phase::Checking, &None));
+    assert_eq!(work.pushed, work.tried);
 
     let wants = Facts {
         trial: Some(TrialFacts {
@@ -310,11 +313,18 @@ fn an_older_work_goes_on() {
 
 #[test]
 fn a_finding_of_a_trial_has_words_of_its_own() {
-    let points = vec![
+    let (trial, review) = (
         Open::Finding(finding("f")),
         Open::Finding(FindingId("g".into())),
+    );
+    let names = [
+        "a finding of our review".to_string(),
+        "a finding from trying the app".to_string(),
     ];
-    let text = Need::RoundsUsed(points).to_string();
-    assert!(text.contains("a finding from trying the app"), "{text}");
-    assert!(text.contains("a finding of our review"), "{text}");
+    let both = Need::RoundsUsed(vec![trial.clone(), review.clone()]);
+    assert_eq!(Hold::Needs(both).details(), names);
+    for (point, name) in [review, trial].into_iter().zip(names) {
+        let text = Need::RoundsUsed(vec![point]).to_string();
+        assert!(text.contains(&name), "{text}");
+    }
 }

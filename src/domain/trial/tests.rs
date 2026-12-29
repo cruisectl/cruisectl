@@ -255,6 +255,14 @@ fn the_same_finding_twice_counts_once() {
 }
 
 #[test]
+fn the_same_words_about_two_criteria_are_two_findings() {
+    let both = [Some(1), Some(2), None].map(|criterion| finding(criterion, FROZEN));
+    let trial = Case::new().trial(&found(both.into()));
+    assert_eq!(trial.findings.len(), 3);
+    assert_eq!(outcomes(&trial), [TrialOutcome::Fails; 2]);
+}
+
+#[test]
 fn the_name_of_a_picture_leads_nowhere_else() {
     let one = found(vec![finding(None, FROZEN)]);
     let long = "a".repeat(LONGEST_PICTURE + 1);
