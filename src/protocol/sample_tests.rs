@@ -901,11 +901,14 @@ fn a_changed_format_needs_a_new_sample() {
         Ok(Box::new(details())),
         Err(Unread::for_now("You're offline.")),
     ];
+    let answers = answers.into_iter();
+    let answers = answers.chain(details_by_author().map(|details| Ok(Box::new(details))));
     let answers = answers.map(|answer| ToUi::Details {
         ask: 1,
         key: key(),
         answer,
     });
+    let answers: Vec<_> = answers.collect();
     let ask = ToEngine::Details {
         ask: 1,
         key: key(),

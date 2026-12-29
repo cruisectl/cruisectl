@@ -13,7 +13,8 @@ use super::status::{self, Planning, Preview, Without, with_and_without_preview};
 use crate::adf;
 use crate::clean::clean;
 use crate::domain::{
-    Block, Closed, Linked, RepoRight, RichComment, StoryDetails, StoryKey, criteria, is_cut,
+    AuthorStanding, Block, Closed, IssueAuthor, Linked, RepoRight, RichComment, StoryDetails,
+    StoryKey, criteria, is_cut,
 };
 use crate::github::answer::Missing;
 use crate::github::error::{Failed, unreadable};
@@ -77,6 +78,8 @@ macro_rules! whole_issue {
 }
 fragment Whole on Issue {
   number url title body updatedAt locked
+  viewerDidAuthor authorAssociation
+  author { __typename login ...on User { databaseId } ...on Bot { databaseId } }
   repository { nameWithOwner }
   subIssues(first: 100) { totalCount nodes ",
             $crate::github::issues::one::other!($of_issue),
@@ -128,6 +131,9 @@ struct Whole {
     body: String,
     updated_at: Timestamp,
     locked: bool,
+    viewer_did_author: bool,
+    author_association: String,
+    author: Option<Account>,
     sub_issues: Option<Others>,
     blocked_by: Option<Others>,
     blocking: Option<Others>,
@@ -297,6 +303,30 @@ fn page_of((answer, missing): (Answer<WithPage>, Option<Missing>)) -> Result<Fou
     })
 }
 
+/// Only somebody of whom GitHub says so belongs to the repo.
+fn author_of(issue: &Whole) -> IssueAuthor {
+    let account = issue.author.as_ref();
+    let standing = if issue.viewer_did_author {
+        AuthorStanding::You
+    } else if account.is_some_and(Account::is_bot) {
+        AuthorStanding::App
+    } else if !account.is_some_and(Account::is_user) {
+        AuthorStanding::Outside
+    } else {
+        match &*issue.author_association {
+            "OWNER" | "MEMBER" | "COLLABORATOR" => AuthorStanding::OfRepo,
+            "CONTRIBUTOR" | "FIRST_TIME_CONTRIBUTOR" | "FIRST_TIMER" | "MANNEQUIN" | "NONE" => {
+                AuthorStanding::Outside
+            }
+            _ => AuthorStanding::Unclear,
+        }
+    };
+    IssueAuthor {
+        person: person(account),
+        standing,
+    }
+}
+
 fn details_of(first: First) -> StoryDetails {
     let First {
         issue: whole,
@@ -304,6 +334,7 @@ fn details_of(first: First) -> StoryDetails {
         is_archived,
         mut has_all,
     } = first;
+    let author = author_of(&whole);
     let mut linked = |others: Option<Others>, relation: &str| -> Vec<Linked> {
         let Some(others) = others else {
             return Vec::new();
@@ -334,6 +365,7 @@ fn details_of(first: First) -> StoryDetails {
     StoryDetails {
         key: whole.named.key(),
         title: clean(&whole.title),
+        author: Some(author),
         description,
         criteria,
         comments: Vec::new(),

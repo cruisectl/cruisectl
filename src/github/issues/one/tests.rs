@@ -4,7 +4,7 @@ use jiff::Timestamp;
 use serde_json::Value;
 
 use super::*;
-use crate::domain::Person;
+use crate::domain::{AuthorStanding, IssueAuthor, Person};
 use crate::github::fake::{Data, Fake, Reply};
 use crate::github::issues::Issues;
 use crate::github::issues::tests::{planning, questions, time, user, with};
@@ -17,6 +17,9 @@ fn whole() -> Value {
         "number": 12,
         "url": "https://github.com/shop/pay/issues/12",
         "title": "Round the totals",
+        "author": user(103, "sam"),
+        "authorAssociation": "MEMBER",
+        "viewerDidAuthor": false,
         "body": "",
         "updatedAt": "2026-12-23T10:00:00Z",
         "locked": false,
@@ -223,6 +226,55 @@ async fn an_issue_is_read_as_a_whole() {
     assert_eq!(details.closed.comments, None);
     assert_eq!(details.closed.time.as_deref(), Some(NO_TIME));
     assert_eq!(questions(&world.fake).len(), 1);
+}
+
+/// Everybody can write an issue in a public repo, and what they are to it is what GitHub says.
+#[tokio::test(start_paused = true)]
+async fn an_issue_says_who_wrote_it_and_whether_they_belong_to_the_repo() {
+    for (association, standing) in [
+        ("OWNER", AuthorStanding::OfRepo),
+        ("MEMBER", AuthorStanding::OfRepo),
+        ("COLLABORATOR", AuthorStanding::OfRepo),
+        ("CONTRIBUTOR", AuthorStanding::Outside),
+        ("FIRST_TIME_CONTRIBUTOR", AuthorStanding::Outside),
+        ("FIRST_TIMER", AuthorStanding::Outside),
+        ("MANNEQUIN", AuthorStanding::Outside),
+        ("NONE", AuthorStanding::Outside),
+        ("SOMETHING_NEW", AuthorStanding::Unclear),
+    ] {
+        let changes = json!({"authorAssociation": association});
+        let author = author_with(&changes).await;
+        assert_eq!(author.standing, standing, "{association}");
+        assert_eq!((&*author.person.id, &*author.person.name), ("103", "sam"));
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn your_own_issue_is_yours_whatever_you_are_to_the_repo() {
+    let changes = json!({"viewerDidAuthor": true, "authorAssociation": "NONE"});
+    assert_eq!(author_with(&changes).await.standing, AuthorStanding::You);
+}
+
+/// An app can write what a stranger told it, and an account that is gone can't belong to anyone.
+#[tokio::test(start_paused = true)]
+async fn apps_and_accounts_that_are_gone_do_not_belong_to_a_repo() {
+    let app = json!({"__typename": "Bot", "databaseId": 7, "login": "reno\u{202e}vate"});
+    let author = author_with(&json!({"author": app})).await;
+    assert_eq!(author.standing, AuthorStanding::App);
+    assert_eq!(author.person.name, clean("reno\u{202e}vate"));
+
+    let author = author_with(&json!({"author": null})).await;
+    assert_eq!(author.standing, AuthorStanding::Outside);
+    assert_eq!(author.person.name, "ghost");
+
+    let mannequin = json!({"__typename": "Mannequin", "login": "old-sam"});
+    let author = author_with(&json!({"author": mannequin})).await;
+    assert_eq!(author.standing, AuthorStanding::Outside);
+}
+
+async fn author_with(changes: &Value) -> IssueAuthor {
+    let details = Issue::with(changes).world().await.details().await;
+    details.author.expect("each issue has one")
 }
 
 /// Somebody could tell an agent something that the user never sees.

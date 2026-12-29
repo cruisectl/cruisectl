@@ -6,8 +6,9 @@ use std::slice;
 use crossterm::event::KeyCode;
 use cruisectl::domain::report::ReportOf;
 use cruisectl::domain::{
-    Action, BoardId, BoardKind, Content, IssueParts, ItemRef, JiraAccount, Person, Pr, ReviewTrip,
-    Snapshot, StatusId, StoryKey, StoryService, Subject, ToReview, is_done, no_connection,
+    Action, AuthorStanding, BoardId, BoardKind, Content, IssueAuthor, IssueParts, ItemRef,
+    JiraAccount, Person, Pr, ReviewTrip, Snapshot, StatusId, StoryDetails, StoryKey, StoryService,
+    Subject, ToReview, is_done, no_connection,
 };
 use cruisectl::protocol::{ActionOutcome, ToEngine, ToUi};
 use cruisectl::ui::app::Effect;
@@ -17,6 +18,7 @@ use super::dragging::carry;
 use super::giving_comments::{review, with_work};
 use super::kanban::kanban;
 use super::lists::*;
+use super::reading::whole;
 use super::split_support::UP;
 use super::starting::offers_agent;
 use super::support::*;
@@ -658,6 +660,56 @@ fn the_details_show_what_only_an_issue_has() {
     says(&plain, "Readiness");
     for label in ["Labels", "Milestone", "Also assigned"] {
         assert!(!plain.shows(label), "{}", plain.text());
+    }
+}
+
+/// Everybody can write an issue in a public repo, and only the names of the team say nothing
+/// about that.
+#[test]
+fn the_story_tab_says_who_wrote_an_issue() {
+    let written = |standing| {
+        let mut ui = reading("shop/pay#155");
+        ui.size = (100, 30);
+        ui.keys("2");
+        let sent = ui.app.on_tick(now());
+        let ask = sent.iter().find_map(|effect| match effect {
+            Effect::Send(ToEngine::Details { ask, .. }) => Some(*ask),
+            _ => None,
+        });
+        let person = Person {
+            id: "103".into(),
+            name: "sam\u{202e}".into(),
+        };
+        let key = StoryKey("shop/pay#155".into());
+        let author = Some(IssueAuthor { person, standing });
+        ui.app.on_message(ToUi::Details {
+            ask: ask.expect("a question"),
+            key: key.clone(),
+            answer: Ok(Box::new(StoryDetails {
+                key,
+                author,
+                ..whole(155)
+            })),
+        });
+        ui
+    };
+    for (standing, says_so) in [
+        (AuthorStanding::You, "You wrote this issue."),
+        (
+            AuthorStanding::OfRepo,
+            "Written by sam, who belongs to shop/pay.",
+        ),
+        (
+            AuthorStanding::Outside,
+            "Written by sam. GitHub lists them as somebody from outside shop/pay.",
+        ),
+        (AuthorStanding::App, "Written by sam, which is an app."),
+        (
+            AuthorStanding::Unclear,
+            "Written by sam. GitHub didn't say whether they belong to shop/pay.",
+        ),
+    ] {
+        says(&written(standing), says_so);
     }
 }
 

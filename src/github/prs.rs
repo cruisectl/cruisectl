@@ -314,6 +314,11 @@ impl Account {
         self.kind == "Bot"
     }
 
+    /// Somebody who can log in, and no placeholder from an import.
+    pub fn is_user(&self) -> bool {
+        self.kind == "User"
+    }
+
     /// GitHub doesn't say which scope the name of an `EnterpriseTeam` needs, and a
     /// wrong guess would cost the whole question. So it's never asked for.
     fn is_team(&self) -> bool {

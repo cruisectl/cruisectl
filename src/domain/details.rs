@@ -6,6 +6,8 @@ use std::collections::HashSet;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
+use crate::clean::clean;
+
 use super::{
     Audience, Block, Closed, Entries, Person, StoryKey, criteria, pieces, valid_line, valid_row,
 };
@@ -14,6 +16,8 @@ use super::{
 pub struct StoryDetails {
     pub key: StoryKey,
     pub title: String,
+    /// Who wrote an issue on GitHub. `None` for any other story.
+    pub author: Option<IssueAuthor>,
     pub description: Vec<Block>,
     /// Also those that are part of the description.
     pub criteria: Vec<String>,
@@ -98,6 +102,46 @@ fn add_lines(blocks: &[Block], lines: &mut Entries) {
             | Block::Panel { blocks: inner, .. }
             | Block::Expand { blocks: inner, .. } => add_lines(inner, lines),
             _ => {}
+        }
+    }
+}
+
+/// Everybody can write an issue in a public repo, and an agent does what it reads.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IssueAuthor {
+    pub person: Person,
+    pub standing: AuthorStanding,
+}
+
+/// What GitHub says about whoever wrote an issue and its repo.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum AuthorStanding {
+    /// The user who is logged in.
+    You,
+    /// The owner of the repo, a member of its organization, or a collaborator.
+    OfRepo,
+    /// Also somebody who has contributed before, and an account that is gone.
+    Outside,
+    /// It can pass on what strangers wrote, whoever installed it.
+    App,
+    /// GitHub said nothing that we know.
+    Unclear,
+}
+
+impl IssueAuthor {
+    /// For the user, as a sentence. The names come from outside.
+    pub fn told(&self, repo: &str) -> String {
+        let (name, repo) = (clean(&self.person.name), clean(repo));
+        match self.standing {
+            AuthorStanding::You => "You wrote this issue.".into(),
+            AuthorStanding::OfRepo => format!("Written by {name}, who belongs to {repo}."),
+            AuthorStanding::Outside => {
+                format!("Written by {name}. GitHub lists them as somebody from outside {repo}.")
+            }
+            AuthorStanding::App => format!("Written by {name}, which is an app."),
+            AuthorStanding::Unclear => {
+                format!("Written by {name}. GitHub didn't say whether they belong to {repo}.")
+            }
         }
     }
 }
