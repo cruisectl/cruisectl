@@ -191,6 +191,13 @@ fn what_is_missing_of_the_comment_is_said_too() {
 
     let gap = ReplyGap::Thread(ThreadId("a".into()), ThreadGap::LongRemark);
     assert_eq!(said.gaps, [gap]);
+
+    let mut talk = talk(vec![asked("a", ANNA, "Why?")]);
+    talk.is_cut = true;
+    let (id, fix) = (talk.threads[0].id.clone(), changes(vec![file("a.rs", "x")]));
+    let question = with(&talk, |about| fixed_question(about, &id, &fix));
+    let data = question.ok().expect("a question").job.data;
+    assert_eq!(data["left_out"], json!(["some comments"]));
 }
 
 #[test]
