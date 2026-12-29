@@ -462,7 +462,7 @@ pub(super) async fn in_background<T: Send + 'static>(
 }
 
 /// The answer names them by these numbers, from 1.
-fn numbered<T>(all: &[T], tell: impl Fn(&T) -> Value) -> Value {
+pub(super) fn numbered<T>(all: &[T], tell: impl Fn(&T) -> Value) -> Value {
     let all = all.iter().zip(1..).map(|(one, number)| {
         let mut told = tell(one);
         told["number"] = json!(number);
@@ -471,7 +471,7 @@ fn numbered<T>(all: &[T], tell: impl Fn(&T) -> Value) -> Value {
     all.collect()
 }
 
-fn earlier(finding: &AiFinding, criteria: &[String]) -> Value {
+pub(super) fn earlier(finding: &AiFinding, criteria: &[String]) -> Value {
     let is_it = |text: &String| Some(CriterionId::of(text)) == finding.criterion;
     let mut told = json!({
         "about": finding.about,
