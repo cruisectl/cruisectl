@@ -23,6 +23,12 @@ pub fn at_criterion(s: Snapshot, check: Option<SeenCheck>) -> Ui {
     ui
 }
 
+/// One letter more, in front of this text in its field.
+fn write_before(ui: &mut Ui, text: &str) {
+    ui.click(text);
+    ui.keys("x");
+}
+
 /// The check that these effects set, for the first criterion.
 fn set(effects: &[Effect]) -> (u64, Way) {
     let (ask, request) = asked_once(effects);
@@ -96,10 +102,11 @@ fn another_kind_of_check_keeps_what_was_written() {
 
     let mut ui = of_test();
     ui.keys("E");
+    write_before(&mut ui, "src/refund.rs");
     ui.click("a run");
     ui.click("a look");
     ui.click("a test");
-    assert!(ui.shows("src/refund.rs"), "{}", ui.text());
+    assert!(ui.shows("xsrc/refund.rs"), "{}", ui.text());
 }
 
 #[test]
@@ -107,14 +114,13 @@ fn what_the_user_wrote_is_only_thrown_away_after_a_yes() {
     let check = planned(a_test(Some("src/refund.rs")), CheckBy::Agents, None);
     for (field, asks) in [
         (None, false),
-        (Some("What"), true),
-        (Some("In the file"), true),
+        (Some("Half of a payment"), true),
+        (Some("src/refund.rs"), true),
     ] {
         let mut ui = at_criterion(one(|_| {}), Some(check.clone()));
         ui.keys("E");
         if let Some(field) = field {
-            ui.click(field);
-            ui.keys("x");
+            write_before(&mut ui, field);
         }
         ui.key(ESC);
         assert_eq!(
