@@ -334,6 +334,54 @@ async fn a_text_that_names_a_promise_meanwhile_is_not_sent() {
     assert_eq!(a.sent().len(), 1, "only the other question");
 }
 
+/// Jira answers the old key too. These settings let nobody else see the stories of `project`.
+pub(super) fn only_codex_for(project: &str) -> String {
+    let claude = repo("/nowhere", "\"claude\"");
+    format!(
+        "{claude}[[repos]]\npath = \"/other\"\njira_projects = [\"{project}\"]\nagents = \
+         [\"codex\"]\n"
+    )
+}
+
+/// A move to another project gives it a new key.
+pub(super) fn moves(a: &Author, old: &str, now: &str) {
+    *a.w.t.fake.new_key.lock().expect("lock") = Some((issue(old), issue(now)));
+    *a.w.t.fake.issue.lock().expect("lock") = Some((issue(now), issue(STORY)));
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_limits_of_both_projects_count_for_a_story_that_moved() {
+    for (project, names_it) in [("OPS", "stories of OPS"), ("PAY", "stories of PAY")] {
+        let a = reviewer_with(&only_codex_for(project)).await;
+        a.agree_to("Hints");
+        moves(&a, STORY, "OPS-9");
+
+        let why = failed(a.asks().await);
+
+        assert!(why.contains(names_it), "{why}");
+        assert!(a.sent().is_empty());
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_promise_counts_for_the_old_and_the_new_key_of_a_story() {
+    // The work has the new key, and the pull request the old one.
+    let a = reviewer().await;
+    moves(&a, STORY, "OPS-9");
+    a.hands_over("OPS-9", only_here);
+    let why = failed(a.asks().await);
+    assert!(why.contains("When you handed over OPS-9"), "{why}");
+    assert!(a.sent().is_empty());
+
+    // The other way round.
+    let a = reviewer().await;
+    moves(&a, "OLD-1", STORY);
+    a.hands_over("OLD-1", only_here);
+    let why = failed(a.asks().await);
+    assert!(why.contains("When you handed over OLD-1"), "{why}");
+    assert!(a.sent().is_empty());
+}
+
 /// The AI gets its texts too.
 #[tokio::test(start_paused = true)]
 async fn each_issue_in_the_story_of_a_pull_request_counts() {

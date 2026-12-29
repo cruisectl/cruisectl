@@ -5,7 +5,8 @@ use serde_json::json;
 
 use super::consent::consent;
 use super::hints::{
-    after_an_upgrade, delete_copy, done, elsewhere, failed, here, on_disk, repo, runs_at,
+    after_an_upgrade, delete_copy, done, elsewhere, failed, here, moves, on_disk, only_codex_for,
+    repo, runs_at,
 };
 use super::*;
 use crate::cli::Service;
@@ -599,12 +600,16 @@ async fn comments_that_could_not_be_read_are_not_taken_for_none() {
 
 /// Nothing of Jira may get into a public answer.
 #[tokio::test(start_paused = true)]
-async fn the_story_is_neither_read_nor_sent() {
+async fn nothing_of_the_story_is_sent() {
     let a = commented().await;
-    a.w.t.fake.on_story(failing(PortError::Offline));
+    *a.w.t.fake.reworded.lock().expect("lock") = |story| {
+        story.title = "Confidential plan".into();
+        story.criteria = vec!["Confidential plan".into()];
+    };
     assert_eq!(a.prepares().await, done(PREPARED));
+    let sent = a.sent()[0].to_string();
     let title = a.w.t.story(STORY).title;
-    assert!(!a.sent()[0].to_string().contains(&title));
+    assert!(!sent.contains(&title) && !sent.contains("Confidential"));
 }
 
 #[tokio::test(start_paused = true)]
@@ -718,4 +723,30 @@ async fn a_saved_draft_is_not_written_again() {
 
     a.w.t.engine.saved().await;
     assert_eq!(store.said::<Replies>().expect("answers").items, [other]);
+}
+
+/// The AI doesn't get the story, but the code belongs to it.
+#[tokio::test(start_paused = true)]
+async fn the_limits_of_a_story_that_moved_count_for_answers_too() {
+    let a = author_with_comment(&only_codex_for("OPS")).await;
+    a.agree_to("Replies");
+    moves(&a, STORY, "OPS-9");
+
+    let why = failed(a.prepares().await);
+
+    assert!(why.contains("stories of OPS"), "{why}");
+    assert!(a.sent().is_empty());
+}
+
+/// Then nobody knows whose limits count.
+#[tokio::test(start_paused = true)]
+async fn no_answers_are_prepared_if_the_story_can_not_be_read() {
+    let a = commented().await;
+    a.w.t.fake.on_story(after(60));
+
+    let why = failed(a.prepares().await);
+
+    assert!(why.contains("PAY-142, the story of"), "{why}");
+    assert!(why.contains("nothing was sent"), "{why}");
+    assert!(a.sent().is_empty());
 }

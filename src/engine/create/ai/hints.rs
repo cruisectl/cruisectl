@@ -37,6 +37,10 @@ pub(super) struct Material {
 }
 
 impl Material {
+    pub fn story_now(&self) -> Option<StoryKey> {
+        self.story.as_ref().map(|story| story.key.clone())
+    }
+
     pub fn about(&self) -> ToReviewWithHints<'_> {
         ToReviewWithHints {
             title: &self.texts.title,
@@ -79,7 +83,7 @@ impl Wish for ForReviewer {
         let material = engine
             .material_of(account, logins, &self.pr, &self.head)
             .await?;
-        let named = material.named.clone();
+        let (named, story_now) = (material.named.clone(), material.story_now());
         let asked = in_background(move || {
             let job = hints_job(&material.about())?;
             let read = move |value: &_| {
@@ -89,6 +93,7 @@ impl Wish for ForReviewer {
         });
         Ok(Question {
             named,
+            story_now,
             head: self.head.clone(),
             asked: asked.await?.ok_or(NOTHING_TO_SEE)?,
         })

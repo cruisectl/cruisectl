@@ -45,6 +45,15 @@ impl NamedProjects {
     }
 }
 
+/// The projects whose limits count for a story: that of the key by which it was asked, and that
+/// of the key that it has now.
+pub(in crate::engine) fn projects_of(asked: &StoryKey, now: &StoryKey) -> Vec<String> {
+    let both = [asked, now].into_iter().filter_map(StoryKey::project);
+    let mut both: Vec<_> = both.map(String::from).collect();
+    both.dedup_by(|now, asked| now.eq_ignore_ascii_case(asked));
+    both
+}
+
 /// Whose limits hold for a page of the report.
 #[derive(Default)]
 pub(super) struct ReportPlaces {

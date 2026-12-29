@@ -13,13 +13,13 @@ use uuid::Uuid;
 
 use super::check::needs_yes;
 use super::consent::{Chosen, Purpose};
-use super::rules::NamedProjects;
+use super::rules::{NamedProjects, projects_of};
 use super::secrets::ShownSecrets;
 use super::suggest::{LookKind, unless_stopped};
 use super::{Account, AiDesk, Engine, in_background};
 use crate::ai::{Answer, Choice, Job, for_each_text};
 use crate::domain::{AboutPr, AiTarget, PrId, Sha, StoryAnswer, StoryKey};
-use crate::engine::linking::NamedByPr;
+use crate::engine::linking::{NamedByPr, StoryOfPr};
 use crate::engine::report::MOST_KEYS;
 use crate::engine::said::KeptSaid;
 use crate::engine::state::State;
@@ -101,6 +101,8 @@ pub(super) struct Logins {
 
 pub(super) struct Question<T> {
     pub named: NamedByPr,
+    /// The key that its story has now. It has another one after a move to another project.
+    pub story_now: Option<StoryKey>,
     /// The commit that the pull request has.
     pub head: Sha,
     pub asked: Asked<T>,
@@ -122,6 +124,11 @@ impl<T> Question<T> {
     /// What the pull request names, and what the texts name that the AI would get.
     fn all_named(&self, repo: &str) -> (NamedProjects, Vec<StoryKey>) {
         let mut projects = NamedProjects::of(&self.named);
+        if let (StoryOfPr::Known(asked) | StoryOfPr::Elsewhere(asked), Some(now)) =
+            (&self.named.story, &self.story_now)
+        {
+            projects.of_story = projects_of(asked, now);
+        }
         let mut in_texts = Vec::new();
         // The text of its story can mean an issue beside that one.
         let mut own = vec![repo.to_owned()];
@@ -136,6 +143,7 @@ impl<T> Question<T> {
         projects
             .mentioned
             .extend(of_texts.into_iter().map(String::from));
+        in_texts.extend(self.story_now.clone());
         (projects, [self.named.keys.clone(), in_texts].concat())
     }
 }
@@ -210,6 +218,9 @@ impl Engine {
             let mut rules = desk.rules_for_code(&pr.repo, projects).await?;
             if rules.stays_here.is_none() {
                 rules.stays_here = self.promise(account, &[pr], &keys).await?;
+            }
+            if rules.stays_here.is_none() && !keys.is_empty() {
+                rules.stays_here = self.promise_by_old_key(account, &keys).await?;
             }
             ai.choose(account, (&pr.repo, W::PURPOSE), &rules, agreed, &none)
                 .await
@@ -288,6 +299,27 @@ impl Engine {
         }
         let known = self.known_answer(account, logins, wish.pr(), &question);
         Ok(known.map_or_else(|| First::Ask(Box::new(question)), First::Known))
+    }
+
+    /// The key that the story of a pull request has now, for a question without its texts.
+    pub(super) async fn story_now(
+        &self,
+        pr: &PrId,
+        named: &NamedByPr,
+    ) -> Result<Option<StoryKey>, String> {
+        let (StoryOfPr::Known(key) | StoryOfPr::Elsewhere(key)) = &named.story else {
+            return Ok(None);
+        };
+        let (jira, login, _) = self.jira_of_now();
+        let (mut now, unknown) = self.keys_of_now(&jira, login, [key.clone()].into()).await;
+        if unknown.is_empty() {
+            Ok(now.remove(key))
+        } else {
+            Err(format!(
+                "{key}, the story of {pr}, couldn't be read, so nothing was sent to an AI. Try \
+                 again."
+            ))
+        }
     }
 
     /// Why nothing of these pull requests goes to an AI service, if the user was told so when
