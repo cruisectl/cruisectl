@@ -155,7 +155,7 @@ fn it_is_not_behind_a_question_or_the_help() {
     let mut ui = seeing(quiet_snapshot(), false);
     ui.keys("?");
     assert!(!ui.shows(MENU), "{}", ui.text());
-    ui.key(KeyCode::Esc);
+    ui.key_after(4000, KeyCode::Esc);
     says(&ui, MENU);
     ui.keys(":");
     assert!(!ui.shows(MENU), "{}", ui.text());
@@ -178,6 +178,12 @@ fn it_waits_while_the_user_types_in_a_program() {
     assert!(!open.ui.shows(MENU), "{}", open.ui.text());
     open.leave();
     assert!(open.ui.shows(MENU), "{}", open.ui.text());
+
+    // A click into the program is as good as any other.
+    let place = open.ui.place_of("$");
+    open.ui.blind_mouse(LEFT, place, 4000);
+    open.leave();
+    assert!(!open.ui.shows(MENU), "{}", open.ui.text());
 }
 
 /// Whoever has begun to write one knows how.
@@ -208,6 +214,27 @@ fn it_names_your_own_keys() {
     );
 }
 
+/// Nobody could read it yet, but a move of the cursor is no news.
+#[test]
+fn a_new_tip_has_its_own_time() {
+    let later = |seconds| now() + Duration::from_secs(seconds);
+    let mut ui = seeing(quiet_snapshot(), false);
+    says(&ui, MENU);
+    receives(&mut ui, without_github(quiet_snapshot()));
+    ui.buffer_at(later(4));
+    ui.app.on_key(KeyEvent::from(DOWN), later(5));
+    says(&ui, CONNECT);
+
+    let mut ui = seeing(quiet_snapshot(), true);
+    says(&ui, AGENT);
+    let log = ui.place_of("Log");
+    ui.blind_mouse(LEFT, log, 1000);
+    ui.buffer_at(later(3));
+    says(&ui, MENU);
+    ui.app.on_key(KeyEvent::from(DOWN), later(4));
+    says(&ui, "");
+}
+
 /// Whoever does it has no use for it any more, however quick they were.
 #[test]
 fn it_goes_once_it_is_followed() {
@@ -217,10 +244,23 @@ fn it_goes_once_it_is_followed() {
     ui.key(KeyCode::Esc);
     says(&ui, "");
 
-    let mut ui = seeing(empty(), false);
-    ui.keys("w");
-    ui.key(KeyCode::Esc);
-    assert!(!ui.shows(WRITE), "{}", ui.text());
+    // Also if the prompt or the menu covers it by then.
+    let by_key: fn(&mut Ui) = |ui| drop(ui.keys("w"));
+    let by_command: fn(&mut Ui) = |ui| drop(ui.command(":new"));
+    let by_menu: fn(&mut Ui) = |ui| {
+        ui.keys(" ");
+        ui.keys("write a story");
+        ui.key(ENTER);
+    };
+    for write in [by_key, by_command, by_menu] {
+        let mut ui = seeing(empty(), false);
+        says(&ui, WRITE);
+        write(&mut ui);
+        assert!(!ui.shows("Search"), "{}", ui.text());
+        ui.key(KeyCode::Esc);
+        assert!(ui.shows("No cards"), "{}", ui.text());
+        assert!(!ui.shows(WRITE), "{}", ui.text());
+    }
 }
 
 /// Issues can't be written here yet, and an agent needs a story.

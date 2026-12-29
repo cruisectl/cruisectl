@@ -32,7 +32,7 @@ If the window is smaller than 40 columns and 12 rows, or your terminal calls its
 
 In cruisectl, also in the demo, `:connect` closes it and opens the setup. Agents and shells go on meanwhile.
 
-Each step is saved as soon as it works. If you stop, the next `cruisectl setup` goes on from there. You can also run it again to add more repos. If cruisectl is open then, start it again to open shells in them. When your stories open for the first time, the line at the bottom says what you can do next.
+Each step is saved as soon as it works. If you stop, the next `cruisectl setup` goes on from there. You can also run it again to add more repos. If cruisectl is open then, start it again to open shells in them. After the first setup, the line at the bottom says what you can do next, as soon as your stories are there.
 
 The first start asks what you want to do first: see a demo with made-up stories, connect Jira, show issues of GitHub, or neither. The demo needs no account, and the next start asks again. If you choose "Neither, and don't ask again", only `cruisectl setup` asks you. If you have settings already, `cruisectl setup` only adds what is missing. To use a new token later, run `cruisectl login jira`; `cruisectl logout jira` removes it, and the saved board with it. A token belongs to the site and email it was saved for: if you change them in the settings, log in again.
 

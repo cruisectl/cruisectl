@@ -38,6 +38,7 @@ pub(super) fn start(context: &mut Context, demo: bool) -> Result<Next, String> {
             None => return Ok(Next::Demo),
         };
     }
+    let is_first = !demo && is_first_window(context.follows_first_setup, &context.paths.database);
     terminal::end_on_panic(context.paths);
     let (sender, inputs) = channel();
     let link = open_link(context, demo, sender.clone())?;
@@ -47,7 +48,7 @@ pub(super) fn start(context: &mut Context, demo: bool) -> Result<Next, String> {
         settings.config.leave_terminal.as_deref(),
         terminal::is_in_zellij(),
     );
-    let first_setup = first_setup(context.follows_first_setup, &settings.config);
+    let first_setup = first_setup(is_first, &settings.config);
     let warnings = settings.config.warnings.into_iter().chain(wrong).collect();
     let panes = keeper::file_in(&context.paths.data_dir);
     let kept = keeper::read(&panes);
@@ -78,10 +79,21 @@ pub(super) fn start(context: &mut Context, demo: bool) -> Result<Next, String> {
     Ok(after(leaving, inputs))
 }
 
-/// What the UI has to know for its tip, if the setup has just brought the first stories.
-fn first_setup(has_just_ended: bool, config: &Config) -> Option<FirstSetup> {
+/// Whether nobody has seen stories in this profile yet, as far as that is known. Whoever
+/// stopped the first setup halfway has a board, but no engine has run yet. Ask before it starts.
+fn is_first_window(follows_first_setup: bool, database: &Path) -> bool {
+    follows_first_setup || is_missing(database)
+}
+
+/// What the UI has to know for its tip. Without a board or issues there is nothing to do yet.
+fn first_setup(is_first: bool, config: &Config) -> Option<FirstSetup> {
     let has_agents = config.repos.iter().any(|repo| !repo.agents.is_empty());
-    has_just_ended.then_some(FirstSetup { has_agents })
+    let has_board = config
+        .jira
+        .as_ref()
+        .is_some_and(|jira| jira.board.is_some());
+    let has_stories = has_board || config.issues.is_some();
+    (is_first && has_stories).then_some(FirstSetup { has_agents })
 }
 
 /// What comes once the UI has closed.
@@ -320,12 +332,33 @@ mod tests {
         let folder = tempfile::tempdir().expect("temp dir");
         for (agents, has_agents) in [("", false), ("\"claude\"", true)] {
             let path = folder.path().display();
-            let text = format!("[[repos]]\npath = \"{path}\"\nagents = [{agents}]\n");
-            let config = Config::parse(&text, None).expect("valid settings");
-            let setup = first_setup(true, &config);
-            assert_eq!(setup, Some(FirstSetup { has_agents }));
-            assert_eq!(first_setup(false, &config), None);
+            let repo = format!("[[repos]]\npath = \"{path}\"\nagents = [{agents}]\n");
+            let jira = "[jira]\nsite = \"a.atlassian.net\"\nemail = \"a@example.com\"\n";
+            for (source, has_stories) in [
+                (format!("{jira}board = 7\n"), true),
+                ("[issues]\nrepos = [\"shop/pay\"]\n".into(), true),
+                (jira.into(), false),
+                (String::new(), false),
+            ] {
+                let config = Config::parse(&format!("{source}{repo}"), None);
+                let config = config.expect("valid settings");
+                let setup = has_stories.then_some(FirstSetup { has_agents });
+                assert_eq!(first_setup(true, &config), setup, "{source}");
+                assert_eq!(first_setup(false, &config), None);
+            }
         }
+    }
+
+    /// Such as after a setup that ended with the board, or without opening the work.
+    #[test]
+    fn a_window_is_the_first_until_an_engine_has_run() {
+        let folder = tempfile::tempdir().expect("temp dir");
+        let database = folder.path().join("cruisectl.db");
+        assert!(is_first_window(false, &database));
+        std::fs::write(&database, "").expect("write");
+        assert!(!is_first_window(false, &database));
+        // The setup can bring the first stories later.
+        assert!(is_first_window(true, &database));
     }
 
     #[test]

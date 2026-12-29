@@ -16,8 +16,24 @@ use crate::ui::screens::{GITHUB, misses};
 pub(super) struct FirstTip {
     /// `None` if there was no first setup, or the user has seen the tip.
     after: Option<FirstSetup>,
-    /// What was drawn, and since when.
-    shown: Cell<Option<(Cmd, Timestamp)>>,
+    shown: Cell<Option<ShownTip>>,
+}
+
+/// The tip that was drawn last.
+#[derive(Clone, Copy)]
+struct ShownTip {
+    cmd: Cmd,
+    /// `None` while something else covers it.
+    since: Option<Timestamp>,
+}
+
+impl ShownTip {
+    /// Whether this one says something new after the other. The one about the agent and the one
+    /// about the menu take turns as the cursor moves.
+    fn is_news_after(self, other: Self) -> bool {
+        let follows_cursor = |tip: Self| matches!(tip.cmd, Cmd::StartAgent | Cmd::Menu);
+        self.cmd != other.cmd && !(follows_cursor(self) && follows_cursor(other))
+    }
 }
 
 /// What the UI can't see in its data.
@@ -36,19 +52,22 @@ pub(super) struct Tip {
 impl FirstTip {
     /// Something else covers it. Its time begins once nothing does.
     pub fn is_covered(&self) {
-        self.shown.set(None);
+        let shown = self.shown.get();
+        self.shown
+            .set(shown.map(|tip| ShownTip { since: None, ..tip }));
     }
 
     /// The user pressed or clicked something, maybe before they could read it.
     pub fn on_input(&mut self, now: Timestamp) {
-        if self.shown.get().is_some_and(|(_, at)| !is_soon(at, now)) {
+        let since = self.shown.get().and_then(|tip| tip.since);
+        if since.is_some_and(|since| !is_soon(since, now)) {
             self.after = None;
         }
     }
 
-    /// Whoever does what it says needs it no more.
+    /// Whoever does what it says needs it no more, also if they went through the menu.
     pub fn on_command(&mut self, cmd: Cmd) {
-        if self.shown.get().is_some_and(|(shown, _)| shown == cmd) {
+        if self.shown.get().is_some_and(|tip| tip.cmd == cmd) {
             self.after = None;
         }
     }
@@ -71,9 +90,12 @@ impl App {
             self.messages.tip.is_covered();
             return None;
         };
-        let since = self.messages.tip.shown.get().map(|(_, since)| since);
-        let since = since.unwrap_or(self.drawn_at.get());
-        self.messages.tip.shown.set(Some((cmd, since)));
+        let mut shown = ShownTip { cmd, since: None };
+        let before = self.messages.tip.shown.get();
+        let before = before.filter(|before| !shown.is_news_after(*before));
+        let since = before.and_then(|before| before.since);
+        shown.since = Some(since.unwrap_or(self.drawn_at.get()));
+        self.messages.tip.shown.set(Some(shown));
         Some(tip)
     }
 
