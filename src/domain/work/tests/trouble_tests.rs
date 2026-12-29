@@ -202,6 +202,8 @@ fn a_work_that_used_too_much_asks_before_the_next_agent() {
             StepEnd::Done(good(&work)),
         );
         let work = send(&work, &Event::Ended { step, end, spent }).work;
+        let unpriced = Some(0);
+        let spent = Spent { unpriced, ..spent };
         assert_eq!(work.spent, spent);
         assert_eq!(need(&work), &Need::WorkLimit(kind));
 
@@ -222,6 +224,82 @@ fn a_work_that_used_too_much_asks_before_the_next_agent() {
             }
         );
     }
+}
+
+/// The work after a plan that used this up.
+fn planned_with(work: &Work, tokens: Option<u64>, price: Option<u64>) -> Work {
+    let step = work.step.as_ref().expect("a step").id;
+    let end = StepEnd::Done(good(work));
+    let spent = Spent {
+        tokens,
+        micro_dollars: price,
+        is_price_complete: price.is_some(),
+        ..Spent::default()
+    };
+    send(work, &Event::Ended { step, end, spent }).work
+}
+
+/// Without a price, the limit in dollars never holds.
+#[test]
+fn tokens_are_only_limited_as_far_as_no_price_is_known() {
+    let most = LoopRules::default().tokens;
+    assert_eq!(most, 30_000_000);
+    let plan = || until(queued(), Step::Plan);
+    let used = |used| Need::TokensUsed { used, limit: most };
+
+    let held = planned_with(&plan(), Some(most), None);
+    assert_eq!(need(&held), &used(most));
+    assert_eq!(planned_with(&plan(), Some(most - 1), None).hold, None);
+    assert_eq!(planned_with(&plan(), None, None).hold, None);
+    // The dollars hold these.
+    assert_eq!(planned_with(&plan(), Some(most), Some(1)).hold, None);
+    let mut priced = plan();
+    priced.spent = priced.spent.plus(Spent {
+        tokens: Some(most - 1),
+        micro_dollars: Some(4),
+        ..Spent::default()
+    });
+    assert_eq!(planned_with(&priced, Some(1), None).hold, None);
+    let held = planned_with(&priced, Some(most), None);
+    assert_eq!(need(&held), &used(most));
+}
+
+/// A sum from an older version doesn't tell the parts apart. It rather asks too early.
+#[test]
+fn in_an_older_sum_with_a_part_without_a_price_all_tokens_count() {
+    let old = |is_price_complete| Spent {
+        tokens: Some(10),
+        is_price_complete,
+        ..Spent::default()
+    };
+    assert_eq!([true, false].map(|it| old(it).unpriced()), [0, 10]);
+    let both = old(false).plus(old(true)).plus(old(false));
+    assert_eq!((both.tokens, both.unpriced()), (Some(30), 20));
+}
+
+/// One step can go far beyond the limit, since cruisectl only looks between two.
+#[test]
+fn going_on_allows_as_many_tokens_again_from_now_on() {
+    let most = LoopRules::default().tokens;
+    let far = 3 * most + 5_000_000;
+    let mut priced = until(queued(), Step::Plan);
+    priced.spent = priced.spent.plus(Spent {
+        tokens: Some(7),
+        micro_dollars: Some(4),
+        ..Spent::default()
+    });
+    let held = planned_with(&priced, Some(far), None);
+
+    let work = wish(&held, Wish::Go).work;
+
+    assert!(work.waits_for_agent());
+    assert_eq!((work.counts.more, work.counts.tokens_before), (0, far));
+    let rules = LoopRules::default();
+    let mut more = work.clone();
+    more.spent.unpriced = Some(far + most - 1);
+    assert_eq!(more.limit_reached(&rules), None);
+    more.spent.unpriced = Some(far + most);
+    assert!(more.limit_reached(&rules).is_some());
 }
 
 /// Our tests have run and failed.

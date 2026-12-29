@@ -482,7 +482,7 @@ pub fn meant(input: &str) -> Option<&'static str> {
 fn unknown(name: &str) -> String {
     let help = match meant(name) {
         Some(meant) => format!("Did you mean \":{meant}\"?"),
-        None => "Press ? for help.".to_string(),
+        None => ":help lists all.".to_string(),
     };
     format!("Unknown command \"{name}\". {help}")
 }
@@ -611,7 +611,7 @@ mod tests {
     fn an_unknown_command_is_named() {
         assert_eq!(
             parse(":foo"),
-            Err(r#"Unknown command "foo". Press ? for help."#.to_string())
+            Err(r#"Unknown command "foo". :help lists all."#.to_string())
         );
         assert!(parse(":board now").is_err());
         assert!(parse(":Board").is_err());
@@ -650,7 +650,7 @@ mod tests {
     fn what_is_like_no_command_gets_no_suggestion() {
         for typed in [":foo", ":z", ":", ":board now"] {
             let message = parse(typed).expect_err(typed);
-            assert!(message.ends_with("Press ? for help."), "{message}");
+            assert!(message.ends_with(":help lists all."), "{message}");
         }
     }
 

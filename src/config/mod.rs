@@ -215,6 +215,8 @@ pub struct LoopConfig {
     /// For all steps of a story together.
     pub hours: u32,
     pub dollars: u32,
+    /// Only for the parts of a story without a known price.
+    pub million_tokens: u32,
 }
 
 impl Default for LoopConfig {
@@ -226,6 +228,7 @@ impl Default for LoopConfig {
             turns: 200,
             hours: 4,
             dollars: 20,
+            million_tokens: 30,
         }
     }
 }
