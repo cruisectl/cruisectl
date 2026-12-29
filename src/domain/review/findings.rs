@@ -226,9 +226,11 @@ pub fn read_review(answer: &Value, asked: &AskedReview) -> Result<ReviewAnswer, 
         new.iter().any(|(it, _)| is_it(it)) || explained.iter().any(|it| is_it(it))
     };
     let told = raw.description.filter(|_| asked.has_description);
-    let told = told
-        .map(|told| explained_word(told, &is_told))
-        .transpose()?;
+    // What nobody asked for is easily forgotten in the description too.
+    let explains = |it: &AiFinding| it.is_about_description() || it.about == About::NotNeeded;
+    let (is_explained, is_empty) = (is_told(&explains), !is_told(&|_| true));
+    let told = told.map(|told| explained_word(told, is_explained, is_empty));
+    let told = told.transpose()?;
     let mut unexplained = Vec::new();
     for one in criteria.iter().filter(|it| it.is(Answer::NotMet)) {
         if !is_told(&|it| one.is_against(it)) {
@@ -279,23 +281,22 @@ pub fn read_review(answer: &Value, asked: &AskedReview) -> Result<ReviewAnswer, 
     })
 }
 
-/// What the review says about the description, as far as its findings explain it.
+/// What the review says about the description, as far as something that it has found explains it.
+/// `is_empty` is whether it has found nothing at all.
 fn explained_word(
     told: Described,
-    is_told: &dyn Fn(&dyn Fn(&AiFinding) -> bool) -> bool,
+    is_explained: bool,
+    is_empty: bool,
 ) -> Result<Described, NoReview> {
-    // What nobody asked for is easily forgotten in the description too.
-    let explains = |it: &AiFinding| it.is_about_description() || it.about == About::NotNeeded;
-    if told != Described::Differs || is_told(&explains) {
-        return Ok(told);
+    match told {
+        Described::Differs if is_explained => Ok(told),
+        // Without a word about anything, it is no review.
+        Described::Differs if is_empty => Err(NoReview::NoWords),
+        // Its other findings count all the same. Nobody knows what to correct, but nobody can
+        // say that it fits either.
+        Described::Differs => Ok(Described::Unsure),
+        _ => Ok(told),
     }
-    // Without a word about anything, it is no review.
-    if !is_told(&|_| true) {
-        return Err(NoReview::NoWords);
-    }
-    // Its other findings count all the same. Nobody knows what to correct, but nobody can say
-    // that it fits either.
-    Ok(Described::Unsure)
 }
 
 /// Whether there is an object wherever one belongs. A list would be read as its
