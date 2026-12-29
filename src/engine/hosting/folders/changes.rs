@@ -160,7 +160,7 @@ pub(super) fn changes_of(now: &ChangesNow) -> Changes {
     let is_cut = now.changes.len() > MOST_CHANGED;
     let files = now.changes.iter().take(MOST_CHANGED);
     Changes {
-        head: Sha(now.files.to_string()),
+        head: Sha::of_files(now.files.as_str()),
         files: files
             .filter_map(|pair| change(pair, &mut room, end))
             .collect(),

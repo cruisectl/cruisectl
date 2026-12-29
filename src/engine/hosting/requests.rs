@@ -21,14 +21,14 @@ use crate::domain::review::{Decision, Said};
 use crate::domain::work::{
     HandOver, Hold, LostFile, Need, Noted, Open, OwnWords, UserWish, Wish, WorkId, WorkRequest,
 };
-use crate::domain::{IssueGap, LineRemark, Story, StoryKey, StoryService};
+use crate::domain::{IssueGap, LineRemark, NotedBranch, NotesOf, Story, StoryKey, StoryService};
 use crate::engine::Engine;
 use crate::engine::create::{issues_stay_here, why_no_issue};
 use crate::engine::text::missing;
-use crate::engine::works::{MOVED_ON, NewWork};
+use crate::engine::works::{MOVED_ON, NewWork, reader_of};
 use crate::protocol::ActionOutcome;
 use crate::secrets::Hidden;
-use crate::store::Beside;
+use crate::store::{Beside, TrialSecrets};
 
 const ONLY_A_DEMO: &str = "In the demo, no agent builds a story for real. Nothing was changed.";
 const OTHER_ACCOUNT: &str =
@@ -106,10 +106,13 @@ impl Engine {
         let its = its.map(|state| state.saved.work);
         let is_ahead = |one: &Noted| its.as_ref().is_some_and(|work| work.is_ahead_of(one));
         let is_older = notes.iter().any(is_ahead);
-        let pr = its.and_then(|work| work.pr);
+        let of = its.map(|work| match work.pr {
+            Some(pr) => NotesOf::Pr(pr),
+            None => NotesOf::Folder(NotedBranch::new(&work.repo, &work.branch)),
+        });
         let own: Vec<LineRemark> = notes.iter().map(|one| one.note.clone()).collect();
-        if let Some(pr) = &pr
-            && !self.lock().has_notes(pr, &own)
+        if let Some(of) = &of
+            && !self.lock().has_notes(of, &own)
         {
             return Err(OTHER_NOTES.into());
         }
@@ -159,14 +162,23 @@ impl Engine {
         if !is_as_seen {
             return Err(OTHER_OFFER.into());
         }
+        let tries_app = order.prepare.tries_app;
         let files = order.prepare.files.into_iter();
         let known_secrets = files.filter(|file| file.may_be_secret);
+        let known_secrets: Vec<String> = known_secrets.map(|file| file.path).collect();
+        // The form has named both of them.
+        let second = reader_of(program_of(&reviewer.id)?, reviewer.model.as_deref());
+        let trial_secrets = tries_app.then(|| TrialSecrets {
+            reader: second,
+            files: known_secrets.clone(),
+        });
         let skips_checks = !plans_checks(&config, &name);
         let new = NewWork {
             story: story.key,
             repo: name,
             branch,
             up_to_key,
+            part: None,
             beside: Beside {
                 account: order.account,
                 agent: Some(agent.clone()),
@@ -175,7 +187,8 @@ impl Engine {
                 words,
                 only_here: order.only_here || stays_here(&config, &order.story),
                 skips_checks,
-                known_secrets: known_secrets.map(|file| file.path).collect(),
+                known_secrets,
+                trial_secrets,
                 ..Beside::default()
             },
         };
@@ -433,6 +446,12 @@ pub(in crate::engine) fn folders_of<'a>(config: &'a Config, name: &str) -> Vec<F
     let missing = missing_of(config, name);
     let missing = missing.map(|other| (other.folder.clone(), &*other.agents));
     there.chain(missing).collect()
+}
+
+/// All agents that may see the code of a repo, whoever works there in the end.
+pub(super) fn agents_of(config: &Config, name: &str) -> Vec<AgentEntry> {
+    let folders = folders_of(config, name).into_iter();
+    folders.flat_map(|(_, agents)| agents).cloned().collect()
 }
 
 pub(super) fn missing_of<'a>(

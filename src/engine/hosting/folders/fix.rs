@@ -32,6 +32,7 @@ impl GitFolders {
             linked: self.linked.for_fix(place),
             runner: Arc::clone(&self.runner),
             temps: self.temps.clone(),
+            pictures: self.pictures.clone(),
             home: self.home.clone(),
             waits: RemoteWaits::default(),
             lost: Mutex::default(),

@@ -27,6 +27,7 @@ fn refused(order: u64, body: &str, reason: Option<&str>) -> RefusedNote {
         from: None,
         code: "let x = pay();".into(),
         near: None,
+        file: None,
         written_at: None,
         body: body.into(),
     };

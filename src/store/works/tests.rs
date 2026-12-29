@@ -21,6 +21,15 @@ pub fn work_id(number: u128) -> WorkId {
     WorkId(Uuid::from_u128(number))
 }
 
+/// As the saved rows of earlier versions have it, which tell no tokens apart.
+fn spent() -> Spent {
+    Spent {
+        cached: None,
+        unpriced: None,
+        ..crate::domain::samples::spent()
+    }
+}
+
 fn record(number: u128, step: Step) -> StepRecord {
     StepRecord {
         id: Uuid::from_u128(number),
@@ -106,6 +115,7 @@ fn full() -> Work {
             is_retitled: false,
             lost: 0,
             more: 1,
+            tokens_before: 0,
             rounds: 0,
             is_round_due: false,
         },
@@ -139,7 +149,9 @@ fn beside() -> Beside {
         weakened: None,
         check: None,
         own_task: None,
+        found_places: None,
         clean: None,
+        trial_secrets: None,
     }
 }
 
@@ -512,9 +524,33 @@ fn has_own_work(hold: &Hold) -> bool {
         is_about_story,
         is_about_tidying,
         is_not_settled,
+        is_about_tokens,
         is_about_trials,
+        is_about_part,
     ];
     kinds.iter().any(|is_one| is_one(hold))
+}
+
+fn is_about_tokens(hold: &Hold) -> bool {
+    matches!(hold, Hold::Needs(Need::TokensUsed { .. }))
+}
+
+/// The user has allowed more of them before.
+fn with_used_tokens() -> SavedWork {
+    let work = queued(147);
+    SavedWork {
+        work: Work {
+            phase: Phase::Doing(Step::Build),
+            hold: holds().into_iter().find(is_about_tokens),
+            counts: Counts {
+                tokens_before: 1_200_000,
+                ..work.counts
+            },
+            spent: crate::domain::samples::spent(),
+            ..work
+        },
+        beside: Beside::default(),
+    }
 }
 
 fn is_about_tidying(hold: &Hold) -> bool {
@@ -539,6 +575,24 @@ fn with_trials() -> SavedWork {
             ..queued(145)
         },
         beside: Beside::default(),
+    }
+}
+
+/// The user knows what the program that tries the app can read.
+fn with_trial_secrets() -> SavedWork {
+    SavedWork {
+        work: queued(146),
+        beside: Beside {
+            trial_secrets: Some(trial_secrets()),
+            ..Beside::default()
+        },
+    }
+}
+
+fn trial_secrets() -> TrialSecrets {
+    TrialSecrets {
+        reader: "opencode:ollama".into(),
+        files: vec![".env.test".into()],
     }
 }
 
@@ -579,6 +633,39 @@ fn without_checks() -> SavedWork {
             ..Beside::default()
         },
     }
+}
+
+/// A question about a part, or a part that takes long.
+fn is_about_part(hold: &Hold) -> bool {
+    use Need::{PartDropped, PartGone, WaitedTooLong};
+    matches!(
+        hold,
+        Hold::Needs(PartDropped { .. } | PartGone { .. } | WaitedTooLong(Why::Part { .. }))
+    )
+}
+
+/// Works that were split, with each question about their parts, and the part of one.
+fn works_with_parts() -> Vec<SavedWork> {
+    let holds = holds().into_iter().filter(is_about_part);
+    let split = holds.zip(160..).map(|(hold, number)| Work {
+        phase: Phase::Checking,
+        hold: Some(hold),
+        parts: parts(),
+        ..queued(number)
+    });
+    let part = Work {
+        part: Some(PartOf {
+            split: work_id(160),
+            number: 5,
+            of: 6,
+        }),
+        ..queued(170)
+    };
+    let works = split.chain([part]).map(|work| SavedWork {
+        work,
+        beside: Beside::default(),
+    });
+    works.collect()
 }
 
 /// The user has paused it when nobody could tell any more how its push went.
@@ -838,7 +925,9 @@ pub fn saved_works() -> Vec<SavedWork> {
         without_enough_memory(),
         with_lost_end(),
     ];
-    works.chain(last).collect()
+    let newest = [with_trial_secrets()].into_iter().chain(works_with_parts());
+    let newest = newest.chain([with_used_tokens()]);
+    works.chain(last).chain(newest).collect()
 }
 
 fn newest_works() -> [SavedWork; 5] {
@@ -1044,16 +1133,28 @@ pub fn step_lines() -> Vec<StepLine> {
     let later = later.chain([told_fix()]).chain(ends_about_checks());
     let later = later.chain([lacks(), noted_fix(), told_setup(), without()]);
     let later = later.chain(tidied()).chain(tried());
+    let tidied = Yield::NoTidyUp("a test is changed: a.rs".into());
+    // All others are from versions that don't tell the cached tokens apart, and this one from
+    // before the tokens without a price were.
+    let with_cached = (
+        done(Step::Inspect, tidied),
+        Some(Spent {
+            unpriced: None,
+            ..crate::domain::samples::spent()
+        }),
+    );
     let later = later.map(|(step, result)| done(step, result));
     let lines = steps
         .into_iter()
         .chain(later)
+        .zip([None, Some(spent())].into_iter().cycle())
+        .chain([with_cached])
         .zip(1..)
-        .flat_map(|((step, result), number)| {
+        .flat_map(|(((step, result), spent), number)| {
             let began = record(number, step);
             let ended = StepPart::Ended {
                 result,
-                spent: (number % 2 == 0).then(spent),
+                spent: spent.map(Box::new),
                 at: at(8),
             };
             let id = began.id;
@@ -1199,7 +1300,7 @@ const NO_NOTES: &str = "Could not read some notes about 1 work, such as what its
     cost. What is lost counts as unknown from now on.";
 
 /// All that is beside a work.
-const PARTS: [&str; 16] = [
+const PARTS: [&str; 17] = [
     "me",
     "earlier",
     "account",
@@ -1215,6 +1316,7 @@ const PARTS: [&str; 16] = [
     "only_here",
     "skips_checks",
     "known_secrets",
+    "trial_secrets",
     "own_task",
 ];
 
@@ -1243,6 +1345,7 @@ fn lose(beside: &mut Beside, part: &str) {
         "skips_checks" => beside.skips_checks = none.skips_checks,
         // Then it asks once more.
         "known_secrets" => beside.known_secrets = none.known_secrets,
+        "trial_secrets" => beside.trial_secrets = none.trial_secrets,
         _ => panic!("there is no {part}"),
     }
 }
@@ -1258,6 +1361,7 @@ fn a_damaged_part_beside_a_work_takes_no_other_with_it() {
     saved.beside.kind = Some("Bug".into());
     saved.beside.skips_checks = true;
     saved.beside.known_secrets = vec![".env.test".into()];
+    saved.beside.trial_secrets = Some(trial_secrets());
     saved.beside.words = Some(own_words());
     saved.beside.check = Some(checks()[0].clone());
     saved.beside.own_task = Some(Box::new(own_task()));

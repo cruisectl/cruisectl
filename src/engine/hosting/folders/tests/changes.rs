@@ -215,7 +215,9 @@ async fn a_look_changes_nothing_in_the_folder() {
     let newest = site.folders.newest(&place()).await.expect("a commit");
     assert_eq!(newest.commit, base);
     site.write("new.rs", "newer\n").await;
-    assert_ne!(site.changes().await.changes.head, first.changes.head);
+    let second = site.changes().await.changes.head;
+    assert_ne!(second, first.changes.head);
+    assert_eq!(second.commit(), None, "nobody has committed these files");
 }
 
 fn commit_id() -> Commit {

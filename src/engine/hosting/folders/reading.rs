@@ -123,7 +123,17 @@ impl Folders for GitFolders {
         commit: &Sha,
         path: &str,
     ) -> Result<Option<Text>, Failure> {
-        self.read_text(work, commit, path).await
+        let mut texts = self.read_texts(work, commit, &[path.into()]).await?;
+        Ok(texts.pop().flatten())
+    }
+
+    async fn texts_at(
+        &self,
+        work: &WorkPlace,
+        commit: &Sha,
+        paths: &[String],
+    ) -> Result<Vec<Option<Text>>, Failure> {
+        self.read_texts(work, commit, paths).await
     }
 
     async fn is_before(&self, work: &WorkPlace, old: &Sha, new: &Sha) -> Result<bool, Failure> {

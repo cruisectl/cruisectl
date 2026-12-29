@@ -70,6 +70,13 @@ fn values_have_the_form_that_jira_wants_and_can_be_read_again() {
 }
 
 #[test]
+fn all_people_are_shown() {
+    let person = field(FormKind::Person(options()));
+    let several = json!({"accountId": "2", "others": ["1"]});
+    assert_eq!(person.shown(&several), "Refunds, Cards");
+}
+
+#[test]
 fn a_label_that_has_a_comma_already_stays_whole() {
     let labels = field(FormKind::Labels);
     let before = json!(["a,b", "c", "a,b,x"]);

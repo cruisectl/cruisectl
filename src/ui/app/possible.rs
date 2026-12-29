@@ -213,6 +213,8 @@ impl App {
         };
         let own = restart.map(|name| (Cmd::Rerun, name)).into_iter();
         let own = own.chain(stop.map(|name| (Cmd::Stop, name)));
+        let is_agent = session.is_some_and(|id| self.agent(id).is_some());
+        let own = own.chain(is_agent.then_some((Cmd::SendToTeam, "Push the branch")));
         let own = own.chain(in_terminal.iter().copied());
         let step = self.step_at_cursor().filter(|_| in_terminal.is_empty());
         let own = own.chain(step.map(|(_, name)| (Cmd::Open, name)));
@@ -290,6 +292,11 @@ impl App {
                 if self.panes.open().is_some() =>
             {
                 return Some(IN_TERMINAL);
+            }
+            Cmd::SendToTeam if self.current_session().is_some() => {
+                let session = self.current_session();
+                let problem = session.and_then(|id| self.why_not_push(id));
+                return problem.map(|(_, why)| why);
             }
             Cmd::Rerun if self.current_session().is_some() => {
                 let session = self.current_session();

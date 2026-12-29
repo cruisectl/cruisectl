@@ -1,11 +1,14 @@
 //! What the user sees and decides before an agent starts for a story: in a terminal with
 //! them, or by itself.
 
+use std::fmt;
+
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::work::SeenTests;
-use super::{SetupAnswer, SetupIdea, StoryKey};
+use super::weakened::WeakChange;
+use super::work::{SeenTests, WeakId};
+use super::{SetupAnswer, SetupIdea, Sha, StoryKey};
 
 /// How to start an agent for a story. Nothing is sent to an agent by looking.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -79,6 +82,8 @@ pub struct LocalNote {
 pub struct ByItself {
     pub hours: u32,
     pub dollars: u32,
+    /// Only counts if an agent doesn't tell its price.
+    pub million_tokens: u32,
 }
 
 /// A repo of the settings in which the agent could work.
@@ -123,6 +128,9 @@ pub struct Preparing {
     pub minutes: u32,
     /// Files that Git ignores, from the user's own folder.
     pub files: Vec<CopiedFile>,
+    /// If the agent works by itself, the second one tries the app in the end. Then it can read
+    /// the files too.
+    pub tries_app: bool,
 }
 
 impl Preparing {
@@ -136,6 +144,7 @@ impl Preparing {
             && (self.setup.is_none() || self.minutes == now.minutes)
             && self.files.len() == now.files.len()
             && self.files.iter().zip(&now.files).all(knows)
+            && (self.tries_app || !now.tries_app)
     }
 
     /// What will happen once the settings have what the user said yes to. `None` if they have
@@ -195,6 +204,15 @@ pub struct Reviewer {
     pub model: Option<String>,
 }
 
+/// The name of an agent with the provider of its model, such as `OpenCode (openrouter)`. The same
+/// program can send all that it reads to one or to another.
+pub fn with_provider(name: &str, model: Option<&str>) -> String {
+    match model.and_then(|model| model.split_once('/')) {
+        Some((provider, _)) => format!("{name} ({provider})"),
+        None => name.into(),
+    }
+}
+
 /// What the user has agreed to. If anything of it isn't so any more, nothing starts.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AgentStart {
@@ -229,9 +247,75 @@ pub enum AgentRequest {
     },
     /// Asks what a stop of this session would leave unsaved.
     OpenWork(Uuid),
+    /// Asks what a push of the branch of this ended session would send.
+    LookAtPush(Uuid),
+    Push(Box<PushOrder>),
     /// Lets an agent see the code of a repo from now on. It starts none. The answer is a new
     /// offer.
     Allow(Box<AgentYes>),
+}
+
+/// What a push of the branch of an ended session would send to GitHub.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ToPush {
+    pub repo: String,
+    pub branch: String,
+    /// The newest commit of the branch.
+    pub commit: Sha,
+    /// The titles of the commits that GitHub lacks, the newest first. At most
+    /// [`ToPush::MOST_TITLES`].
+    pub titles: Vec<String>,
+    /// How many such commits there are.
+    pub commits: usize,
+    /// New and changed files that are in no commit, so they stay here.
+    pub files: usize,
+    /// The changes that make checks weaker, safe to show.
+    pub weakened: Vec<WeakChange>,
+    /// The work folder.
+    pub folder: String,
+    /// Some of the commits were in an earlier push whose answer was lost. If somebody has
+    /// deleted them on GitHub since then, this push brings them back.
+    pub is_again: bool,
+}
+
+impl ToPush {
+    pub const MOST_TITLES: usize = 20;
+
+    pub fn weak_ids(&self) -> Vec<WeakId> {
+        let ids = self.weakened.iter().map(WeakChange::id);
+        ids.cloned().collect()
+    }
+}
+
+/// The yes of the user to a [`ToPush`]. If there is something else to push by now, nothing is
+/// pushed, and they are asked again.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PushOrder {
+    pub session: Uuid,
+    pub commit: Sha,
+    /// The weakened checks that they have seen.
+    pub weakened: Vec<WeakId>,
+    /// As in [`ToPush::is_again`].
+    pub is_again: bool,
+    /// Why these are fine. Needed if there are any.
+    pub reason: Option<String>,
+}
+
+impl PushOrder {
+    /// How many characters a reason can have.
+    pub const LONGEST_REASON: usize = 300;
+}
+
+/// The reason is a text of the user, so it must not get into a log.
+impl fmt::Debug for PushOrder {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("PushOrder")
+            .field("session", &self.session)
+            .field("commit", &self.commit)
+            .field("weakened", &self.weakened)
+            .field("is_again", &self.is_again)
+            .finish_non_exhaustive()
+    }
 }
 
 /// A repo whose settings allow no agent, and what a yes of the user would change. The whole
@@ -307,6 +391,12 @@ pub enum AgentAnswer {
     /// The ID of its session.
     Started(Uuid),
     OpenWork(OpenWork),
+    /// Nothing was pushed yet. This is what a push would send now.
+    ToPush(Box<ToPush>),
+    Pushed {
+        branch: String,
+        commits: usize,
+    },
     /// Nothing has started, because the user has to log in for agents first.
     NeedsLogin {
         why: String,
@@ -336,7 +426,7 @@ pub enum AgentAnswer {
     SetsUp {
         minutes: u32,
     },
-    /// Nothing has started. For the user.
+    /// Nothing has started, or nothing was pushed. For the user.
     Failed(String),
 }
 

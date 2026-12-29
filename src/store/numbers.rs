@@ -82,8 +82,10 @@ pub(super) mod tests {
                 seconds: 60,
                 turns: Some(3),
                 tokens: Some(4),
+                cached: None,
                 micro_dollars: Some(5),
                 is_price_complete: false,
+                unpriced: None,
             }),
             corrected: Corrected::Known {
                 commits: 1,

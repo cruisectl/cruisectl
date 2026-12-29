@@ -2,8 +2,8 @@
 
 use cruisectl::domain::work::Hold;
 use cruisectl::domain::work::{
-    HowEnded, Need, PastEnd, PastStep, Phase, RunNotes, SeenPlan, SeenTests, Spent, Step, TestsEnd,
-    WorkId, WorkPage, WorkRequest, WorkView,
+    HowEnded, Need, Part, PartState, PastEnd, PastStep, Phase, RunNotes, SeenPlan, SeenTests,
+    Spent, Step, TestsEnd, WorkId, WorkPage, WorkRequest, WorkView,
 };
 use cruisectl::domain::{Content, ReviewDraft, Snapshot, Subject};
 use cruisectl::protocol::{DraftRequest, ToEngine, ToUi};
@@ -44,6 +44,20 @@ pub fn asks_about_tests() -> Hold {
     Hold::Needs(Need::TestsRed)
 }
 
+/// This work was split, and it waits for the first part or asks about it.
+pub fn splits(x: &mut WorkView, state: PartState) {
+    let part = |number, state| Part {
+        number,
+        state,
+        work: None,
+    };
+    if state == PartState::Dropped {
+        let question = Need::PartDropped { number: 1, of: 3 };
+        x.hold = Some(Hold::Needs(question));
+    }
+    x.parts = vec![part(1, state), part(2, PartState::Open)];
+}
+
 pub fn past(number: u128, step: Step, end: Option<HowEnded>) -> PastStep {
     let began = ago(60 - i64::try_from(number).expect("small") * 10);
     let end = end.map(|how| PastEnd {
@@ -65,8 +79,10 @@ pub fn spent(micro_dollars: Option<u64>, is_price_complete: bool) -> Spent {
         seconds: 1_325,
         turns: Some(41),
         tokens: Some(90_000),
+        cached: None,
         micro_dollars,
         is_price_complete,
+        unpriced: None,
     }
 }
 
@@ -96,6 +112,7 @@ pub fn red_page() -> WorkPage {
             is_setup: false,
             how: TestsEnd::Code(101),
             output: "test refund ... FAILED\nerror: no route to host".into(),
+            failed_at: None,
             blocked: vec!["It wanted to reach db.example.com".into()],
             is_memory_open: false,
             at: ago(27),

@@ -8,8 +8,8 @@ use super::tab::Tab;
 use crate::domain::folder_changes::FolderOwner;
 use crate::domain::work::{Phase, WorkId, WorkView};
 use crate::domain::{
-    Gap, ItemRef, Person, Pr, PrId, PrState, Run, RunIndex, Session, Snapshot, Story, StoryKey,
-    is_done, is_unstarted, newest_sessions,
+    Gap, ItemRef, NotedBranch, Person, Pr, PrId, PrState, Run, RunIndex, Session, Snapshot, Story,
+    StoryKey, is_done, is_unstarted, newest_sessions,
 };
 use crate::ui::screens::words::{GITHUB, NOT_ALL_READ, not_connected};
 
@@ -254,6 +254,21 @@ impl<'a> Subject<'a> {
                 Some((&session.repo, None))
             }
         }
+    }
+
+    /// Whether this can be the branch of that folder. An agent in a terminal can have changed
+    /// it, so its name has to say which story it is for.
+    pub fn has_branch(&self, owner: FolderOwner, branch: &NotedBranch) -> bool {
+        let Some((repo, known)) = self.folder_name(owner) else {
+            return false;
+        };
+        let its = NotedBranch::new(repo, known.unwrap_or(branch.branch()));
+        let is_named = || {
+            let mut sessions = self.sessions.iter();
+            let session = sessions.find(|x| FolderOwner::Session(x.id) == owner);
+            session.is_some_and(|session| session.story.is_named_in(branch.branch(), repo))
+        };
+        its == *branch && (known.is_some() || is_named())
     }
 
     /// Whether neither the story nor the pull request of a work is here.

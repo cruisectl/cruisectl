@@ -41,6 +41,7 @@ mod subject;
 mod tab;
 mod table;
 mod talk;
+mod test_output;
 mod to_editor;
 mod waiting;
 mod whole;
@@ -59,10 +60,12 @@ use super::{View, words};
 use crate::domain::folder_changes::FolderOwner;
 use crate::domain::work::WorkView;
 use crate::domain::{
-    self, Closed, ItemRef, Pr, PrId, ReviewDraft, Session, Snapshot, StoryDetails, StoryKey, Unread,
+    self, Closed, ItemRef, NotesOf, Pr, PrId, ReviewDraft, Session, Snapshot, StoryDetails,
+    StoryKey, Unread,
 };
 use crate::ui::Cmd;
 use crate::ui::app::Effect;
+use crate::ui::forms::answer::noted_folder;
 use crate::ui::text::clean;
 use crate::ui::theme::Theme;
 use doc::Doc;
@@ -87,15 +90,6 @@ const LAST_FOLDER: &str = "This is the last work folder. {next_tab} goes to the 
 
 pub use doc::Link;
 pub use tab::Tab;
-
-/// Why an agent in a terminal can't get notes on lines.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(in crate::ui) enum NotTold {
-    /// The story has no open pull request.
-    NoPr,
-    /// It has some, but the agent works in another repo.
-    OtherRepo,
-}
 
 /// What the texts of the tabs depend on besides the item.
 #[derive(Clone, Copy)]
@@ -501,6 +495,17 @@ impl Detail {
         }
     }
 
+    /// Whether the user has notes for the agent that is shown, and it can have them now.
+    fn gives_notes(&self, s: &Snapshot) -> bool {
+        if let Some(work) = self.work_of_folder(s) {
+            return work.can_be_told() && noted_folder(work, s).is_some();
+        }
+        self.session_to_tell(s).is_some_and(|session| {
+            let has_pr = || self.pr_to_tell(s, session).is_some();
+            !session.state.is_over() && (has_pr() || has_folder_notes(s, session))
+        })
+    }
+
     /// The keys to list as hints. Those for switching between pull requests
     /// stand next to the pull request.
     pub fn available(&self, s: &Snapshot) -> Vec<Cmd> {
@@ -537,12 +542,7 @@ impl Detail {
                 asks_copilot && on_work(Cmd::WithoutCopilot),
             ),
             (Cmd::Answer, on_work(Cmd::Answer)),
-            (
-                Cmd::Answer,
-                self.session(s).is_some_and(|session| {
-                    !session.state.is_over() && self.pr_to_tell(s, session).is_ok()
-                }),
-            ),
+            (Cmd::Answer, self.tab == Tab::Agent && self.gives_notes(s)),
             (
                 Cmd::Rerun,
                 !asks_copilot && !checks_again && on_work(Cmd::Rerun),
@@ -558,6 +558,7 @@ impl Detail {
             (Cmd::TakeOver, !is_theirs && on_work(Cmd::TakeOver)),
             (Cmd::Rerun, checks_again),
             (Cmd::Comment, in_code(Cmd::Comment)),
+            (Cmd::Answer, self.tab == Tab::Changes && self.gives_notes(s)),
             (Cmd::Approve, in_code(Cmd::Approve) || in_talk(Cmd::Approve)),
             (Cmd::Stop, in_code(Cmd::Stop) || in_talk(Cmd::Stop)),
             (Cmd::Comment, !in_changes && in_talk(Cmd::Comment)),
@@ -662,18 +663,35 @@ impl Detail {
         sessions.iter().find(is_at).or(sessions.last()).copied()
     }
 
+    /// The work whose folder is in front, with what its agent has changed there so far.
+    pub(in crate::ui) fn work_of_folder<'a>(&self, s: &'a Snapshot) -> Option<&'a WorkView> {
+        let FolderOwner::Work(id) = self.folder_in_front()? else {
+            return None;
+        };
+        s.works.iter().flatten().find(|work| work.id == id)
+    }
+
+    /// The agent in a terminal that gets the user's notes here: also the one whose work folder
+    /// is in front.
+    pub(in crate::ui) fn session_to_tell<'a>(&self, s: &'a Snapshot) -> Option<&'a Session> {
+        if self.tab != Tab::Changes {
+            return self.session(s);
+        }
+        let Some(ChangesOf::Folder(FolderOwner::Session(id))) = self.changes_of() else {
+            return None;
+        };
+        s.sessions.iter().find(|session| session.id == id)
+    }
+
     /// The pull request whose notes the agent in this terminal can get: one of its repo that has
-    /// any, at best the one that was shown last.
+    /// any, at best the one that was shown last. `None` if it only gets those on its work folder.
     pub(in crate::ui) fn pr_to_tell<'a>(
         &self,
         s: &'a Snapshot,
         session: &Session,
-    ) -> Result<&'a Pr, NotTold> {
+    ) -> Option<&'a Pr> {
         let prs = Subject::find(&self.item, s).map_or_else(Vec::new, |subject| subject.prs);
         let mut open: Vec<&Pr> = prs.into_iter().filter(|pr| pr.is_open()).collect();
-        if open.is_empty() {
-            return Err(NotTold::NoPr);
-        }
         open.retain(|pr| pr.id.repo.eq_ignore_ascii_case(&session.repo));
         let has_notes = |pr: &&&Pr| {
             let mut drafts = s.reviews.iter().filter(|draft| draft.pr() == Some(&pr.id));
@@ -682,8 +700,7 @@ impl Detail {
         let shown = open.iter().find(|pr| Some(&pr.id) == self.pr.as_ref());
         let noted = shown.filter(has_notes);
         let noted = noted.or_else(|| open.iter().find(has_notes));
-        let found = noted.or(shown).or(open.first()).copied();
-        found.ok_or(NotTold::OtherRepo)
+        noted.or(shown).or(open.first()).copied()
     }
 
     /// The pull request whose page the browser opens here. In front of the texts
@@ -883,8 +900,11 @@ impl Detail {
             (_, None) => match (subject.run, self.folder_in_front()) {
                 (Some(run), _) => checks::draw_run(&mut doc, run, Some(&self.looks), context),
                 (None, Some(owner)) => {
-                    let folds = self.picked.files(&ChangesOf::Folder(owner));
-                    folder::draw(&mut doc, (subject, owner), &self.looks, folds, context);
+                    let reader = folder::FolderReader {
+                        folds: self.picked.files(&ChangesOf::Folder(owner)),
+                        drafts: &subject.snapshot.reviews,
+                    };
+                    folder::draw(&mut doc, (subject, owner), &self.looks, &reader, context);
                 }
                 (None, _) => doc.prose_note(&subject.no_prs()),
             },
@@ -892,4 +912,13 @@ impl Detail {
         doc.trim_end();
         doc
     }
+}
+
+/// Whether there are notes on a work folder of its repo. Only a look into its own says which
+/// branch that is at.
+fn has_folder_notes(s: &Snapshot, session: &Session) -> bool {
+    s.reviews.iter().any(|draft| match &draft.of {
+        NotesOf::Folder(at) => at.repo().eq_ignore_ascii_case(&session.repo),
+        NotesOf::Pr(_) => false,
+    })
 }

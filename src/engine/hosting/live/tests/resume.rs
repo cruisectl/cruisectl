@@ -79,6 +79,7 @@ impl Stage {
             state: SessionState::Ended(How::Stopped),
             since: jiff::Timestamp::now(),
             notes: Vec::new(),
+            open_push: None,
         }
     }
 }
@@ -255,8 +256,8 @@ async fn an_agent_does_not_go_on_without_its_folder() {
     for (before, why) in [
         (
             Ok(None),
-            "Its work folder is gone, so the agent can't go on there. Start an agent for the \
-             story instead.",
+            "Its work folder is gone, so the agent can't go on there. If :saved lists it, \
+             put it back from there and try again. Otherwise start an agent for the story.",
         ),
         (Err(failure("The disk is away")), "The disk is away."),
     ] {

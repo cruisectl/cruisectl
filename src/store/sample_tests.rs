@@ -12,7 +12,6 @@ use super::rules::tests::kept_comments;
 use super::works::tests::{notes, saved_ready, saved_works, step_lines, work_id};
 use super::*;
 use crate::domain::replies::Replies;
-use crate::domain::repo_check::LastRun;
 use crate::domain::samples::*;
 use crate::domain::work::WorkId;
 use crate::domain::*;
@@ -86,7 +85,7 @@ fn current() -> Value {
         "pr_link": links(),
         "remark_answer": answers(),
         "review_draft": drafts(),
-        "folder_notes": [folder_notes()],
+        "folder_notes": [folder_notes(), notes_on_one_file()],
         "last_look": [last_look()],
         "review_hints": all_hints(),
         "prepared_replies": all_replies(),
@@ -128,15 +127,19 @@ fn setup_answers() -> [SavedSetupAnswer; 3] {
     [taken, SavedSetupAnswer::new("shop/web", None), newer]
 }
 
-/// The second one has never had a setup.
-fn main_runs() -> [SavedMainRun; 2] {
-    let settings = r#"{"test":"npm test"}"#;
-    let first = SavedMainRun::new("Shop/Pay", settings.into(), last_run());
-    let run = LastRun {
-        setup: None,
-        ..last_run()
+/// The second one has never had a setup. Older versions didn't know where the output says what
+/// failed.
+fn main_runs() -> [SavedMainRun; 3] {
+    let with = |repo, failed_at| {
+        let mut run = last_run();
+        for part in [&mut run.setup, &mut run.tests].into_iter().flatten() {
+            part.seen.failed_at = failed_at;
+        }
+        SavedMainRun::new(repo, r#"{"test":"npm test"}"#.into(), run)
     };
-    [first, SavedMainRun::new("shop/web", settings.into(), run)]
+    let mut without = with("shop/web", None);
+    without.run.setup = None;
+    [with("Shop/Pay", None), without, with("shop/api", Some(0))]
 }
 
 pub(super) fn saved_hints() -> SavedSaid<ReviewHints> {
@@ -459,7 +462,7 @@ fn rows_of_every_version_can_be_read() {
         assert_keeps(&store.links(), sample.known(&links(), "pr_link"));
         assert_keeps(&store.answers(), sample.known(&answers(), "remark_answer"));
         assert_keeps(&store.deeds(), sample.known(&saved_deeds(), "deed"));
-        let (reviews, on_folders) = (drafts(), [folder_notes()]);
+        let (reviews, on_folders) = (drafts(), [folder_notes(), notes_on_one_file()]);
         let known = [
             sample.known(&reviews, "review_draft"),
             sample.known(&on_folders, "folder_notes"),

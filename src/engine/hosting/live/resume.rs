@@ -26,8 +26,8 @@ const PATIENCE: Duration = Duration::from_secs(15);
 
 const NOT_THIS: &str = "This session can't go on. Start an agent for its story instead: it finds \
      the files as they are.";
-const NO_FOLDER: &str = "Its work folder is gone, so the agent can't go on there. Start an agent \
-     for the story instead.";
+const NO_FOLDER: &str = "Its work folder is gone, so the agent can't go on there. If :saved lists \
+     it, put it back from there and try again. Otherwise start an agent for the story.";
 const NEW_FOR_IT: &str = "Your settings name a setup or files that its work folder hasn't had yet, \
      so the agent can't go on.";
 const GONE: &str = "Its work folder is gone.";
@@ -109,6 +109,8 @@ impl Engine {
                 harmless: Harmless::AsCopied,
             },
             answer: None,
+            // It has read them long ago.
+            beside: Vec::new(),
         };
         self.launch(host, live, account, ready, screen).await
     }
@@ -134,13 +136,13 @@ impl Engine {
 }
 
 /// An agent of a session, and where it works.
-struct Found {
-    agent: String,
-    place: WorkPlace,
+pub(super) struct Found {
+    pub agent: String,
+    pub place: WorkPlace,
 }
 
 /// `None` if its folder is gone.
-async fn find(live: &Live, saved: SavedSession) -> Result<Option<Found>, String> {
+pub(super) async fn find(live: &Live, saved: SavedSession) -> Result<Option<Found>, String> {
     let Runs::Agent { agent, story, repo } = saved.program else {
         return Err(NOT_THIS.into());
     };

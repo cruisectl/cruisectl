@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::answers::Here;
 use super::checks::RepoChecks;
+use super::finished::FinishedLooks;
 use super::folders::{Beside, GitFolders};
 use super::live::{Live, NewSetup, SaveSetup, SaveYes, Yes};
 use super::sources::Now;
@@ -14,7 +15,7 @@ use crate::agent::Runner;
 use crate::config::edit::{allow_agent, save_setup};
 use crate::config::{Config, explain};
 use crate::engine::Engine;
-use crate::engine::works::{Clock, FolderHands, Outside, RealClock, ReasonTurn, Words};
+use crate::engine::works::{Clock, FolderHands, Outside, Pictures, RealClock, ReasonTurn, Words};
 use crate::paths::Paths;
 use crate::ports::FewHands;
 use crate::secrets::Hidden;
@@ -51,7 +52,8 @@ impl Host {
         let folders = Arc::new(Beside::new(folders));
         let live = Live::new(folders.clone(), runner.clone(), data_dir);
         let checks = RepoChecks::new(folders.clone());
-        let (aside, merges, changed) = (folders.clone(), folders.clone(), folders.clone());
+        let (aside, merges) = (folders.clone(), folders.clone());
+        let (finished, changed) = (folders.clone(), folders.clone());
         let folders: Arc<dyn FolderHands> = folders;
         let book = Arc::new(engine.book());
         let ports = engine.ports();
@@ -65,6 +67,7 @@ impl Host {
             hidden,
             reasons: ReasonTurn::default(),
         };
+        let seen_clock = clock.clone();
         let outside = Outside {
             runner: runner.clone(),
             folders,
@@ -73,10 +76,13 @@ impl Host {
             clock,
             script: Arc::new(script),
             book,
+            pictures: Arc::new(Pictures::new(data_dir)),
         };
         let host = Self::new(outside, runner, settings);
         let host = host.with_live(live).with_checks(checks).with_aside(aside);
-        host.with_merges(merges).with_changed(changed)
+        host.with_merges(merges)
+            .with_finished(FinishedLooks::new(finished, seen_clock))
+            .with_changed(changed)
     }
 }
 
@@ -138,6 +144,8 @@ fn environment() -> Vec<(String, String)> {
         .collect()
 }
 
+#[cfg(test)]
+mod finished_way;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

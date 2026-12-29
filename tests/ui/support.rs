@@ -143,6 +143,8 @@ pub fn showing_works(snapshot: Snapshot, works: &[(&str, Phase, Option<Hold>)]) 
         puts_back: false,
         left: None,
         conflict: Vec::new(),
+        part: None,
+        parts: Vec::new(),
         was_stopped: false,
     };
     Snapshot {

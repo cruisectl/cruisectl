@@ -25,6 +25,7 @@ use super::outside::{Book, Page};
 use super::record::{Change, with_clean_point};
 use super::shelf::Hub;
 use crate::domain::Fingerprint;
+use crate::domain::found_places::FoundPlaces;
 use crate::domain::noticed::StepNoticed;
 use crate::domain::numbers::{Model, WorkRecord};
 use crate::domain::weakened::SeenChange;
@@ -33,7 +34,7 @@ use crate::domain::work::{
     Wish, Work, WorkId, WorkPlace, after_restart, inspect_anew, next,
 };
 use crate::store::{
-    Beside, Note, NoteKind, SavedWork, SentDeed, StoreError, StoryCheck, ToldStory,
+    Beside, Note, NoteKind, SavedWork, SentDeed, StoreError, StoryCheck, ToldStory, TrialSecrets,
 };
 
 /// How long a deed waits for the time of GitHub. Without it, one whose answer
@@ -84,8 +85,11 @@ pub(super) struct Outcome {
     pub has_lost: bool,
     /// Files that may hold secrets, which the event asks about.
     pub new_secrets: Vec<String>,
+    /// The same, if it asks for the program that tries the app.
+    pub trial_secrets: Option<TrialSecrets>,
     /// What an agent has noticed outside of its story.
     pub noticed: StepNoticed,
+    pub found_places: Option<FoundPlaces>,
 }
 
 impl From<Event> for Outcome {
@@ -103,7 +107,9 @@ impl From<Event> for Outcome {
             notes: Vec::new(),
             has_lost: false,
             new_secrets: Vec::new(),
+            trial_secrets: None,
             noticed: StepNoticed::default(),
+            found_places: None,
         }
     }
 }

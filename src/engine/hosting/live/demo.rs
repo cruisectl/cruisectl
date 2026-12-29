@@ -21,6 +21,7 @@ use crate::store::Program as Runs;
 use crate::terminal::{Colors, Size};
 
 const ONLY_LIVE: &str = "In the demo, no agent works by itself.";
+const NO_PUSH: &str = "The demo has no work folders, so there is nothing to push.";
 const NO_CONVERSATION: &str = "In the demo, no agent goes on with a conversation. Start a new \
                                one for the story instead.";
 /// Long enough to see that it starts.
@@ -42,6 +43,7 @@ impl Engine {
             AgentRequest::Resume(_) | AgentRequest::ResumeAfterSetup { .. } => {
                 Err(NO_CONVERSATION.into())
             }
+            AgentRequest::LookAtPush(_) | AgentRequest::Push(_) => Err(NO_PUSH.into()),
             // It allows its only agent everywhere, and has no settings.
             AgentRequest::Allow(_) => Err(CANNOT_ALLOW.into()),
             // The scripts change no files.
@@ -96,7 +98,7 @@ impl Engine {
         if let Some(first) = repos.first_mut() {
             first.why_first = why_first;
         }
-        let Offer { shown, .. } = self.offer_in(account, key, repos, None).await?;
+        let Offer { shown, .. } = self.offer_in(account, key, repos, None, None).await?;
         Ok(shown)
     }
 

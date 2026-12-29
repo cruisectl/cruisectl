@@ -3,11 +3,11 @@
 use jiff::Timestamp;
 use serde_json::{Value, json};
 
-use super::noticed;
 use super::outside::Reading;
 use super::words::{CANNOT, cannot, no_answer};
+use super::{found_places, noticed};
 use crate::domain::agreed::checks_shape;
-use crate::domain::work::{StepEnd, Yield};
+use crate::domain::work::{Step, StepEnd, Yield};
 use crate::store::{StepLine, StepPart, StepResult};
 
 const TASK: &str = "Make a plan for this story. You can only read now, and you build it in the \
@@ -57,8 +57,10 @@ pub(super) fn order(checks: Checks) -> (String, Value) {
 fn task(checks: Checks) -> String {
     let checks = match checks {
         Checks::NotAsked => String::new(),
+        // Without checks, no other agent looks at the plan and needs the places.
         Checks::Whole | Checks::Any => {
-            format!("\n{CHECKS}\n{FORM_OF_CHECK}\n{LEFT_OUT}")
+            let places = found_places::task(Step::Plan);
+            format!("\n{CHECKS}\n{FORM_OF_CHECK}\n{LEFT_OUT}\n- {places}")
         }
     };
     format!("{TASK}{checks}\n- {}\n- {CANNOT}", noticed::task())
@@ -85,7 +87,12 @@ pub(super) fn shape(checks: Checks) -> Value {
         }
         Checks::Any => shape["properties"]["checks"] = json!({}),
     }
-    noticed::with_part(shape)
+    let shape = noticed::with_part(shape);
+    if checks == Checks::NotAsked {
+        shape
+    } else {
+        found_places::with_part(shape, Step::Plan)
+    }
 }
 
 /// Without the checks, which are read with the list that the agent got.

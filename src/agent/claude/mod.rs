@@ -20,6 +20,7 @@ use jiff::Timestamp;
 use super::agents::Known;
 use super::doing::Doing;
 use super::program::Program;
+use super::used::{UsedTokens, sum};
 use super::words::Words;
 use super::{AgentEnd, PriceOf, Rights, Sign, StepJob};
 use crate::domain::work::{AgentNow, Conversation, Spent, StepEnd};
@@ -82,7 +83,10 @@ pub(crate) struct Claude {
     turns: u64,
     doing: Doing,
     /// Of all results.
-    tokens: Option<u64>,
+    tokens: Option<UsedTokens>,
+    /// Of the answers since the last result. If the step is cut off, no result comes, and
+    /// nothing else tells them. They have only the first tokens of each answer itself.
+    told: Option<UsedTokens>,
     /// A run can have several results. Only the last one says how it ended.
     outcome: Option<Outcome>,
 }
@@ -108,6 +112,7 @@ impl Claude {
             turns: 0,
             doing: Doing::default(),
             tokens: None,
+            told: None,
             outcome: None,
         }
     }
@@ -170,14 +175,19 @@ impl Claude {
             return Spent::NO_AGENT;
         }
         let turns = self.outcome.as_ref().and_then(|one| one.turns);
+        // A step that is cut off has no result.
+        let turns = turns.or((self.turns > 0).then_some(self.turns));
         let price = self.last().and_then(|one| one.micro_dollars);
         let price = price.filter(|_| !self.conversation.is_started);
+        let used = sum(self.tokens, self.told);
         Spent {
             seconds: took.as_secs(),
             turns: turns.filter(|_| self.has_answered),
-            tokens: self.tokens,
+            tokens: used.map(|used| used.all),
+            cached: used.and_then(|used| used.cached),
             micro_dollars: price,
             is_price_complete: price.is_some(),
+            unpriced: None,
         }
     }
 }

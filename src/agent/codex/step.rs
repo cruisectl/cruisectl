@@ -17,6 +17,7 @@ use crate::agent::answer;
 use crate::agent::doing::Doing;
 use crate::agent::lines::MOST_LINE;
 use crate::agent::program::Program;
+use crate::agent::used::UsedTokens;
 use crate::agent::words::{Words, identifier, name};
 use crate::agent::{AgentEnd, AgentPlace, PriceOf, Rights, Sign, StepJob};
 use crate::domain::work::{AgentNow, LimitKind, Spent, StepEnd, Yield};
@@ -73,9 +74,9 @@ pub(crate) struct Codex {
     /// The same as it came, to find the answer in it. `None` if it got lost.
     last_text: Option<String>,
     /// Of the whole conversation, also before this step.
-    tokens: Option<u64>,
+    tokens: Option<UsedTokens>,
     /// What the conversation had used up before this step.
-    tokens_before: Option<u64>,
+    tokens_before: Option<UsedTokens>,
     /// What its conversation says while it runs.
     counted: Option<watch::Receiver<Count>>,
 }
@@ -115,7 +116,7 @@ impl Codex {
     /// The conversation, for the next step in it. `None` if Codex hasn't begun one.
     pub fn thread(&self) -> Option<Thread> {
         let tokens = self.tokens;
-        self.thread.map(|id| Thread { id, tokens })
+        self.thread.map(|id| Thread::new(id, tokens))
     }
 
     /// Its lines don't say how often it asks the model, so while it runs, this is told instead.
@@ -124,7 +125,7 @@ impl Codex {
     }
 
     /// Has to be told before the end. `None` if nobody knows.
-    pub fn count_from(&mut self, tokens: Option<u64>) {
+    pub fn count_from(&mut self, tokens: Option<UsedTokens>) {
         self.tokens_before = tokens;
     }
 
@@ -365,12 +366,15 @@ impl Program for Codex {
     fn now(&self) -> AgentNow {
         let count = self.counted.as_ref().map(|count| *count.borrow());
         let count = count.unwrap_or_default();
-        let all = count.tokens.zip(self.tokens_before);
+        let used = count.tokens.zip(self.tokens_before);
+        // What was told at first can be less than before.
+        let used = used.map(|(all, before)| all.since(before).unwrap_or_default());
         AgentNow {
             act: self.doing.act(),
             // As at the end. Its commands alone would be far too few.
             turns: (count.answers > 0).then(|| self.turns.max(count.answers)),
-            tokens: all.map(|(all, before)| all.saturating_sub(before)),
+            tokens: used.map(|used| used.all),
+            cached: used.and_then(|used| used.cached),
             micro_dollars: None,
         }
     }
@@ -386,8 +390,8 @@ impl Program for Codex {
             _ if self.last_words.is_empty() => self.words.text(),
             _ => self.last_words.text(),
         };
-        let before = self.tokens_before;
-        let tokens = self.tokens.zip(before);
+        let used = self.tokens.zip(self.tokens_before);
+        let used = used.and_then(|(all, before)| all.since(before));
         AgentEnd {
             answer: answer.filter(|_| matches!(end, StepEnd::Done(_))),
             words,
@@ -395,9 +399,11 @@ impl Program for Codex {
             spent: Spent {
                 seconds: took.as_secs(),
                 turns: (self.has_answered || self.turns > 0).then_some(self.turns),
-                tokens: tokens.and_then(|(all, before)| all.checked_sub(before)),
+                tokens: used.map(|used| used.all),
+                cached: used.and_then(|used| used.cached),
                 micro_dollars: None,
                 is_price_complete: false,
+                unpriced: None,
             },
             price_of: PriceOf::Step,
             ..AgentEnd::only(end)
@@ -438,9 +444,12 @@ fn was_refused(item: &Value) -> bool {
 
 /// All that went through the model. The parts from a cache and the thoughts are already in
 /// these two.
-pub(super) fn tokens(usage: &Value) -> Option<u64> {
+pub(super) fn tokens(usage: &Value) -> Option<UsedTokens> {
     let (input, output) = (&usage["input_tokens"], &usage["output_tokens"]);
-    input.as_u64()?.checked_add(output.as_u64()?)
+    Some(UsedTokens {
+        all: input.as_u64()?.checked_add(output.as_u64()?)?,
+        cached: usage["cached_input_tokens"].as_u64(),
+    })
 }
 
 /// Something that a step may not do.

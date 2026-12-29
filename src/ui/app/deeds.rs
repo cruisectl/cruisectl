@@ -107,7 +107,7 @@ impl App {
                 Some(ItemRef::Run(id)) => Some(*id),
                 _ => None,
             },
-            is_folder: false,
+            folder: None,
             seen: None,
             tab: None,
             said: None,
@@ -154,14 +154,19 @@ impl App {
         wanted.is_some_and(|wanted| forms::open(&wanted, snapshot).is_ok())
     }
 
-    /// Whether a comment here is a note on lines of a pull request, or a part of its review.
+    /// Whether a comment here is a note on lines of code or a part of a review, and not for the
+    /// story.
     pub(super) fn is_in_code(&self) -> bool {
         let snapshot = self.snapshot.as_ref();
         let wanted = snapshot.and_then(|s| forms::wanted(Cmd::Comment, &self.form_place(), s));
         !self.shows_no_item()
             && matches!(
                 wanted,
-                Some(forms::Wanted::Review(..) | forms::Wanted::Nothing(_))
+                Some(
+                    forms::Wanted::Review(..)
+                        | forms::Wanted::FolderNote(..)
+                        | forms::Wanted::Nothing(_)
+                )
             )
     }
 
@@ -231,8 +236,10 @@ impl App {
         let Some(form) = self.form().filter(|form| form.shown.was_drawn()) else {
             return Vec::new();
         };
-        if form.waits_for.is_some() {
-            if event.code == KeyCode::Esc {
+        if let Some(id) = form.waits_for {
+            if event.code == KeyCode::Esc && self.only_looks(id) {
+                self.close_form();
+            } else if event.code == KeyCode::Esc {
                 self.put_aside();
             }
             return Vec::new();
@@ -268,6 +275,14 @@ impl App {
                     form.wanted = vec![at];
                 }
             }
+            FormStep::LookNow(at) => {
+                if let Some(form) = self.form() {
+                    if form.looks.awaited() != Some(&at) {
+                        form.looks.read_again(&at);
+                    }
+                    form.wanted = vec![at];
+                }
+            }
             FormStep::Edit(text) => return vec![Effect::EditText(text)],
             FormStep::Draft(request) => return self.ask_draft_for_form(request),
             FormStep::Done => {
@@ -277,6 +292,7 @@ impl App {
                 return self.drop_text();
             }
             FormStep::Tell(request) => return self.tell_from_form(*request, false),
+            FormStep::AskAgent(request) => return self.ask_agent_for_form(*request),
             FormStep::Give(giving) => return self.ask_to_give(*giving),
             FormStep::Send(errand) => return self.send_from_form(*errand),
             FormStep::Move(trip) => return self.move_from_form(&trip),
@@ -345,6 +361,9 @@ impl App {
         let is_wanted = awaited.is_some_and(|at| form.wanted.contains(at));
         if let Some(content) = answer.as_ref().ok().filter(|_| is_wanted) {
             form.form.on_look(content);
+            if form.next.is_none() {
+                form.next = form.form.draft_after_look().map(FormStep::Draft);
+            }
             form.follow_question();
         }
         form.looks.answer(ask, answer);

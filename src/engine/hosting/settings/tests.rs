@@ -24,7 +24,7 @@ fn repo(folder: &str, rest: &str) -> String {
 
 #[test]
 fn the_limits_of_the_user_count_for_every_repo() {
-    let rest = "waiting_prs = 4\nminutes = 30\nhours = 2\ndollars = 5";
+    let rest = "waiting_prs = 4\nminutes = 30\nhours = 2\ndollars = 5\nmillion_tokens = 6";
     let text = format!("{}[loop]\nagents = 1\n{rest}", repo("pay", ""));
     let settings = settings(&text);
     let limits = LoopLimits {
@@ -38,6 +38,7 @@ fn the_limits_of_the_user_count_for_every_repo() {
         step_seconds: 30 * 60,
         seconds: 2 * 60 * 60,
         micro_dollars: 5_000_000,
+        tokens: 6_000_000,
     };
     assert_eq!(settings.rules_of("Shop/Pay"), expected);
 }

@@ -114,7 +114,7 @@ Every later `cruisectl setup` says which of them it can't read. A profile shows 
 - **With a Project**, the board has its columns, sprints, estimates and order, and shows only the issues in it, also those of other repos. An issue of `repos` that isn't in the Project isn't shown. The columns come from its field "Status", the sprints from the field "Sprint" or "Iteration", and the estimates from "Estimate", "Story points" or "Points". Your login needs a right to read Projects, and to move or plan issues also one to change them: for that of gh, run `gh auth refresh -s project`. For a Project of an organization, a fine-grained token needs "Projects: write". It can't have a right for the Project of a person. If your login can't read the Project, you see the issues of `repos`.
 - **Without a Project**, there are no sprints and no estimates, and the newest issue comes first. You can't change that order.
 
-To create issues, comment on them and move them, a fine-grained token needs "Issues: write".
+To create issues, edit them, comment on them and move them, a fine-grained token needs "Issues: write".
 
 To see the pull requests of your issues too, add their repos under `[[repos]]`, as in [Connect GitHub](#connect-github). The list `agents` there also says which AI may get the issues of this repo. For issues of a repo that isn't there, the lists of all your other repos count, and without any there is no limit. More is in [Only models on your computer](data-and-access.md#only-models-on-your-computer).
 

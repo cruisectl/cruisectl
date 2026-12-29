@@ -754,32 +754,32 @@ fn what_cannot_be_ended_now_says_why() {
     let mut folder = waiting(MergeStage::InConflict);
     let merge = folder.waiting.as_mut().expect("a merge");
     merge.in_the_way = Some("A rebase is open here. Finish it first.".into());
-    let blocked = page_of(one(over), &folder);
+    let mut blocked = page_of(one(over), &folder);
 
     let taken = one(|work| {
         work.has_begun = true;
         work.hold = Some(Hold::TakenOver);
     });
-    let taken = page_of(taken, &waiting(MergeStage::InConflict));
+    let mut taken = page_of(taken, &waiting(MergeStage::InConflict));
 
     let on_page = "This merge can't be ended now. The page says why.";
     let drop_first = "Drop the work first, on the Agent tab.";
-    for (mut ui, why, says, in_menu) in [
+    for (ui, why, says, in_menu) in [
         (
-            blocked,
+            &mut blocked,
             "A rebase is open here. Finish it first.",
             on_page,
             "the page says why",
         ),
         (
-            taken,
+            &mut taken,
             "Drop the work first",
             drop_first,
             "drop the work first",
         ),
     ] {
         assert!(ui.shows(why), "{}", ui.text());
-        assert_keys_say(&mut ui, says, in_menu);
+        assert_keys_say(ui, says, in_menu);
     }
 }
 
