@@ -1,7 +1,6 @@
 //! Forms with one text end with the same row as the others, which sends them.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
-use cruisectl::domain::*;
 use cruisectl::protocol::ToEngine;
 use cruisectl::ui::app::Effect;
 
@@ -189,23 +188,23 @@ fn a_reason_is_opened_again_at_its_text() {
 fn with_notes_the_keys_go_from_the_text_to_the_last_row_and_to_the_notes() {
     let mut ui = sending_notes::form(Some(sending_notes::notes_of(2)));
     ui.keys("Go");
-    let text = " ❯ Go".to_owned();
-    let send = format!(" ❯ Send   {SEND_ROW}");
+    let text = [" ❯ Go"];
+    let send = [format!(" ❯ Send   {SEND_ROW}")];
     let is_note = |ui: &Ui| matches!(&chosen(ui)[..], [row] if row.contains("Note 1"));
 
     ui.key(TAB);
-    assert_eq!(chosen(&ui), [send.clone()]);
+    assert_eq!(chosen(&ui), send);
     ui.key(TAB);
     assert!(is_note(&ui), "{}", ui.text());
     ui.key(TAB);
-    assert_eq!(chosen(&ui), [text.clone()]);
+    assert_eq!(chosen(&ui), text);
 
     ui.key(KeyCode::BackTab);
     assert!(is_note(&ui), "{}", ui.text());
     ui.key(KeyCode::BackTab);
-    assert_eq!(chosen(&ui), [send]);
+    assert_eq!(chosen(&ui), send);
     ui.key(KeyCode::BackTab);
-    assert_eq!(chosen(&ui), [text]);
+    assert_eq!(chosen(&ui), text);
 }
 
 #[test]
