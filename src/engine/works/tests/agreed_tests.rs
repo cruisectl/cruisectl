@@ -311,6 +311,21 @@ async fn both_agents_know_what_to_do_about_a_criterion_about_tests() {
     assert!(team.judge_jobs()[0].instructions.contains(about));
 }
 
+/// A test of one screen says nothing about the others.
+#[tokio::test(start_paused = true)]
+async fn a_check_is_about_every_place_where_people_can_see_the_change() {
+    let checks = json!([look(1, "The form"), look(2, "The list")]);
+    let turns = [Turn::plans_with(checks), Turn::builds("+form")];
+    let (stage, team, id) = office(&[VISA, AMEX], turns).await;
+    until_built(&stage, id).await;
+
+    let about = "place where people can see what changes";
+    let hears = |job: &StepJob| job.instructions.contains(about);
+    assert!(hears(&team.jobs()[0]));
+    assert!(hears(&team.judge_jobs()[0]));
+    assert!(!hears(&team.jobs()[1]));
+}
+
 /// The plan itself is fine, and only the user can say more about the checks.
 #[tokio::test(start_paused = true)]
 async fn after_the_second_bad_answer_the_plan_counts_without_its_checks() {

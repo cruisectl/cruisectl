@@ -71,6 +71,12 @@ const TASK: &str = "Look for what makes the story wrong, unsafe or untrue: mista
     nobody thought of, criteria that aren't met, and code or tests that only pretend, for example \
     a special case for a test. Read the code around the changes too. Leave out taste and what a \
     linter would say.\n\
+    Ask two questions about each change:\n\
+    \u{20} - If older data arrives late, such as the answer to an earlier request, can it replace \
+    something newer?\n\
+    \u{20} - Does a default or a fallback hide that something is unknown, so that it looks empty, \
+    off or fine?\n\
+    A yes is only a finding if you can say when it happens.\n\
     A search or a list of files can leave out files without a word: those that a `.gitignore`, \
     `.ignore` or `.rgignore` names, those whose name begins with a dot, and those with a zero \
     byte in them. So don't take a search without a result as a proof that something isn't there. \

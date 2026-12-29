@@ -180,6 +180,12 @@ async fn the_reviewer_gets_the_change_and_what_it_should_do() {
         assert!(shape["properties"].get(part).is_some(), "{part}");
         assert!(job.instructions.contains(&format!("`{part}`")), "{part}");
     }
+    for question in [
+        "If older data arrives late",
+        "hide that something is unknown",
+    ] {
+        assert!(job.instructions.contains(question), "{question}");
+    }
     assert!(!job.instructions.contains("Pay by card"));
 }
 
