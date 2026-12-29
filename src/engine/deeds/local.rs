@@ -33,6 +33,8 @@ const LINK_NOT_SAVED: &str = "This counts for now, but it isn't saved yet. If th
     before that, it is lost.";
 const OTHER_COMMIT: &str = "Your other notes are about another commit by now. Close this and open \
     it again.";
+const OTHER_FILES: &str = "The files have changed since you looked. Your text is still here, so \
+    save it again in a moment.";
 const OTHER_TEXT: &str = "Another window has changed this note. Close this and open it again.";
 const SENT: &str = "This note went out with your review. Change or delete it on GitHub.";
 const OTHER_NOTES: &str = "Your notes have changed since. Close this and open it again.";
@@ -365,10 +367,30 @@ impl State {
         if draft.lines.is_empty() && draft.lost.is_empty() && draft.body.is_empty() {
             draft.head = head.clone();
         }
-        if draft.head != *head {
-            return Err(OTHER_COMMIT);
+        let find = |notes: &[LineRemark]| {
+            let was = was?;
+            notes.iter().position(|note| note.is_same(was))
+        };
+        // Its lines are gone, so it has only its text to change.
+        if let Some(at) = find(&draft.lost) {
+            let id = draft.lost[at].id;
+            draft.lost[at].body = now.map(|now| now.body).unwrap_or_default();
+            let note = &draft.lost[at];
+            if note.body.is_empty() || self.known.has_sent(note) {
+                draft.lost.remove(at);
+            }
+            self.keep_review(draft);
+            return Ok(Some(id));
         }
-        let place = was.and_then(|was| draft.lines.iter().position(|note| note.is_same(was)));
+        let place = find(&draft.lines);
+        let is_older = draft.head != *head;
+        // One that is there needs no other place for a new text.
+        if is_older && place.is_none() && now.is_some() {
+            return Err(match of {
+                NotesOf::Pr(_) => OTHER_COMMIT,
+                NotesOf::Folder(_) => OTHER_FILES,
+            });
+        }
         let is_new = |now: &LineRemark| was.is_none_or(|was| was.body.trim() != now.body.trim());
         if let (None, Some(was)) = (place, was)
             && !now.as_ref().is_some_and(is_new)
@@ -385,7 +407,15 @@ impl State {
             (Some(at), Some(now)) => {
                 let id = draft.lines[at].id;
                 kept = Some(id);
-                let now = LineRemark { id, ..now };
+                let now = if is_older {
+                    let body = now.body;
+                    LineRemark {
+                        body,
+                        ..draft.lines[at].clone()
+                    }
+                } else {
+                    LineRemark { id, ..now }
+                };
                 // The user has changed it back to what is on GitHub already.
                 if self.known.has_sent(&now) {
                     draft.lines.remove(at);

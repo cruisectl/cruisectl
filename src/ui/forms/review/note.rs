@@ -4,10 +4,11 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::Frame;
 use ratatui::layout::Rect;
 
-use super::{CHANGED, FromHint, NEW_COMMITS, NOT_READ, NotedCode, Notes, SeenHint};
+use super::{CHANGED, FromHint, NEW_COMMITS, NOT_READ, NotedCode, Notes, Seen};
 use crate::domain::folder_changes::FolderChanges;
 use crate::domain::{
-    Content, Deed, LineRemark, NotesOf, PrId, ReviewDraft, ReviewKind, Sha, in_quotes,
+    Changes, Content, Deed, LineRemark, NotesOf, PrId, ReviewDraft, ReviewKind, Sha, Subject,
+    in_quotes,
 };
 use crate::protocol::DraftRequest;
 use crate::ui::app::hints::Hint;
@@ -25,28 +26,34 @@ const STAYS_WITH_FOLDER: &str = "It stays on this computer. Once there is a pull
     there for your review.";
 const LINES_GONE: &str =
     "These lines have changed since you looked. Copy your text, close this and look at them first.";
+const LINES_LOST: &str = "Its lines aren't in the changes any more. You can still change the \
+    note, or delete it.";
 const NO_FOLDER: &str = "The work folder is gone or on another branch now. Copy your text if you \
     still need it.";
 const OLDER: &str = "You wrote this about an older commit. Check that it still fits.";
 const DELETE: KeyEvent = KeyEvent::new(KeyCode::Char('x'), KeyModifiers::CONTROL);
 
-/// `lines` has no text yet. With the first of them as in [`Seen::named`](super::Seen::named).
+/// `lines` has no text yet. With the first of them as in [`Seen::named`].
 pub(super) fn open(
     on: NotedCode,
-    head: &Sha,
+    seen: &Seen,
     (lines, named): (LineRemark, Option<String>),
-    hint: Option<&SeenHint>,
 ) -> Opened {
-    let text = hint.map_or("", |hint| &hint.words);
+    let (hint, own) = (seen.hint.as_ref(), seen.own.as_ref());
+    let words = hint.map(|hint| &hint.words);
+    let text = words.or(own.map(|own| &own.note.body));
+    let text = text.map_or("", String::as_str);
     Opened::Form(Box::new(NoteForm {
         on,
-        head: head.clone(),
+        head: seen.head.clone(),
         lines,
         named,
         fields: Fields::default().long(TEXT, text),
         hint: hint.map(FromHint::new),
-        was: None,
+        was: own.map(|own| own.note.clone()),
+        is_lost: own.is_some_and(|own| own.is_lost),
         notes: Notes::Asked,
+        seen: None,
         outdated: None,
         is_saving: false,
         waiting: None,
@@ -70,9 +77,13 @@ struct NoteForm {
     named: Option<String>,
     fields: Fields,
     hint: Option<FromHint>,
-    /// What these lines have already.
+    /// The note that this one replaces. The user has seen its text.
     was: Option<LineRemark>,
+    /// Whether the lines of that one are gone.
+    is_lost: bool,
     notes: Notes,
+    /// The newest changes of the work folder, for notes that come later than these.
+    seen: Option<Box<Changes>>,
     /// Why the lines aren't those that the user has seen.
     outdated: Option<&'static str>,
     is_saving: bool,
@@ -100,24 +111,63 @@ impl NoteForm {
         }
     }
 
+    fn is_in_folder(&self) -> bool {
+        matches!(self.on.of, NotesOf::Folder(_))
+    }
+
     /// An agent can go on in the folder all the time, so the note goes along with its lines.
-    /// The error says why it can't.
+    /// The error says why a new one can't. One that is known already can always be changed.
     fn follow(&mut self, found: Option<&FolderChanges>) -> Result<(), &'static str> {
         let found = found.filter(|found| self.on.of == NotesOf::Folder(found.noted_branch()));
-        let changes = &found.ok_or(NO_FOLDER)?.changes;
-        if changes.head != self.head {
-            self.lines = self.lines.now_in(changes).ok_or(LINES_GONE)?;
-            self.head = changes.head.clone();
+        let Some(FolderChanges { changes, .. }) = found else {
+            self.is_lost = self.was.is_some();
+            return if self.is_lost { Ok(()) } else { Err(NO_FOLDER) };
+        };
+        if let Some(lines) = self.lines.now_in(changes) {
+            self.lines = lines;
+            self.is_lost = false;
+        } else if self.was.is_some() {
+            self.is_lost = true;
+        } else if changes.head != self.head {
+            return Err(LINES_GONE);
         }
+        self.head = changes.head.clone();
         self.notes.place(changes);
-        self.was = self.known().cloned();
+        self.seen = Some(Box::new(changes.clone()));
+        self.take_known();
         Ok(())
     }
 
-    /// The note that these lines have already.
-    fn known(&self) -> Option<&LineRemark> {
-        let mut lines = self.notes.draft()?.lines.iter();
-        lines.find(|note| note.is_at(&self.lines))
+    /// The note that is open here, as this computer has it, or else what these lines have. Also
+    /// whether its lines are gone.
+    fn known(&self) -> Option<(LineRemark, bool)> {
+        let draft = self.notes.draft()?;
+        let (lines, lost) = (draft.lines.iter(), draft.lost.iter());
+        let mut all = lines
+            .map(|note| (note, false))
+            .chain(lost.map(|note| (note, true)));
+        let found = all.find(|(note, is_lost)| match &self.was {
+            Some(was) => note.id == was.id,
+            None => !is_lost && note.is_at(&self.lines),
+        });
+        found.map(|(note, is_lost)| (note.clone(), is_lost))
+    }
+
+    /// Shows what the lines have already. If the user was faster, or another window has another
+    /// text by now, both stay: nobody has seen here what would be replaced.
+    fn take_known(&mut self) {
+        let Some((note, is_lost)) = self.known() else {
+            return;
+        };
+        match &self.was {
+            Some(was) if was.body == note.body => {}
+            Some(was) if self.text() == was.body.trim() => self.fields.set(TEXT, &note.body),
+            None if self.hint.is_some() => self.put_before(&note.body),
+            None if self.text().is_empty() => self.fields.set(TEXT, &note.body),
+            _ => return,
+        }
+        self.is_lost = is_lost;
+        self.was = Some(note);
     }
 
     fn has_new_text(&self) -> bool {
@@ -138,19 +188,6 @@ impl NoteForm {
         }
     }
 
-    /// Shows what the lines have already, unless the user was faster.
-    fn show_old(&mut self) {
-        self.was = self.known().cloned();
-        let Some(own) = self.was.as_ref().map(|was| was.body.clone()) else {
-            return;
-        };
-        if self.hint.is_some() {
-            self.put_before(&own);
-        } else if self.text().is_empty() {
-            self.fields.set(TEXT, &own);
-        }
-    }
-
     /// The note replaces this one, so its words have to be in it.
     fn put_before(&mut self, own: &str) {
         let text = self.text().to_string();
@@ -162,7 +199,11 @@ impl NoteForm {
 
     /// Lets the engine keep this one instead of the older one there, or take that out.
     fn keep(&mut self, change: Change) -> FormStep {
-        self.problem = if self.outdated.is_some() {
+        // The engine finds one that it has without its lines.
+        let is_known = self.is_in_folder() && self.was.is_some();
+        self.problem = if is_known {
+            None
+        } else if self.outdated.is_some() {
             self.outdated
         } else if !matches!(self.notes, Notes::Here(..)) {
             Some(NOT_READ)
@@ -224,8 +265,9 @@ impl Form for NoteForm {
             count => Some(format!("And {count} more lines.")),
         };
         let older = self.is_of_older.then(|| OLDER.into());
+        let lost = self.is_lost.then(|| LINES_LOST.into());
         let hint = self.hint.iter().flat_map(FromHint::about);
-        let about = [Some(code), more, older].into_iter().flatten();
+        let about = [Some(code), more, older, lost].into_iter().flatten();
         let stays = match self.on.of {
             NotesOf::Pr(_) => STAYS_HERE,
             NotesOf::Folder(_) => STAYS_WITH_FOLDER,
@@ -268,6 +310,11 @@ impl Form for NoteForm {
         self.fields.edited(text);
     }
 
+    /// Its agent may have gone on since the page has looked.
+    fn first_look(&self) -> Option<Subject> {
+        self.is_in_folder().then(|| self.on.changes.clone())
+    }
+
     fn first_draft(&self) -> Option<DraftRequest> {
         Some(DraftRequest::Read(self.on.of.clone()))
     }
@@ -277,13 +324,22 @@ impl Form for NoteForm {
         let Ok(draft) = answer else {
             // The app says why, and the text is still here.
             self.waiting = None;
+            if is_saving && self.is_in_folder() {
+                // The notes may be about newer files, and only a new look finds the lines there.
+                (self.notes, self.seen) = (Notes::Asked, None);
+                return FormStep::Draft(DraftRequest::Read(self.on.of.clone()));
+            }
             return FormStep::Stay;
         };
         if is_saving {
             return FormStep::Done;
         }
-        let (notes, next) = Notes::take(draft, &self.on, &self.head);
+        let (notes, mut next) = Notes::take(draft, &self.on, &self.head);
         self.notes = notes;
+        if let (Notes::Older(_), Some(changes)) = (&self.notes, &self.seen) {
+            self.notes.place(changes);
+            next = FormStep::Stay;
+        }
         match (self.waiting.take(), &next) {
             (Some(change), FormStep::Stay) => self.keep(change),
             // Another window was faster, so the notes have to find their places again.
@@ -292,7 +348,7 @@ impl Form for NoteForm {
                 next
             }
             (None, _) => {
-                self.show_old();
+                self.take_known();
                 next
             }
         }
@@ -310,12 +366,12 @@ impl Form for NoteForm {
             self.outdated = (!is_same).then_some(NEW_COMMITS);
         }
         if !was_there {
-            self.show_old();
+            self.take_known();
         }
     }
 
     fn has_unkept_text(&self) -> bool {
-        matches!(self.on.of, NotesOf::Folder(_)) && self.has_new_text()
+        self.is_in_folder() && self.has_new_text()
     }
 
     fn holds(&self) -> Option<Deed> {

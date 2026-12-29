@@ -12,7 +12,6 @@ use crate::ui::text::width;
 /// The least columns of a line number, so that most files look alike.
 const NUMBER: usize = 4;
 const INDENT: &str = "    ";
-const YOURS: &str = "Your note: ";
 
 /// Where the user finds what isn't shown here.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -63,7 +62,7 @@ pub fn draw(doc: &mut Doc, index: usize, file: &FileChange, below: &Below) {
             }
             let notes = below.notes.iter();
             for note in notes.filter(|note| note.ends_at(&file.path, row)) {
-                draw_note(doc, YOURS, &note.body);
+                draw_note(doc, &yours(note), note);
             }
             for drawn in &mut doc.rows[first..] {
                 drawn.about = Some(about);
@@ -73,15 +72,27 @@ pub fn draw(doc: &mut Doc, index: usize, file: &FileChange, below: &Below) {
     }
 }
 
+/// It stands below the last of its lines, so it names them if there are more.
+fn yours(note: &LineRemark) -> String {
+    match note.from {
+        Some(from) => format!("Your note on lines {from}-{}: ", note.line),
+        None => "Your note: ".into(),
+    }
+}
+
 /// What the user wrote, with a lead before its first line.
-pub fn draw_note(doc: &mut Doc, lead: &str, text: &str) {
+pub fn draw_note(doc: &mut Doc, lead: &str, note: &LineRemark) {
     let style = doc.theme.warning();
-    for (at, line) in text.trim().lines().enumerate() {
+    let first = doc.rows.len();
+    for (at, line) in note.body.trim().lines().enumerate() {
         let lead = match at {
             0 => lead.to_string(),
             _ => " ".repeat(width(lead)),
         };
         doc.wrapped(Span::styled(format!("{INDENT}{lead}"), style), line, style);
+    }
+    for row in &mut doc.rows[first..] {
+        row.note = Some(note.id);
     }
 }
 

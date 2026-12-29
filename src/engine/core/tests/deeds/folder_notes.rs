@@ -405,3 +405,42 @@ async fn new_places_from_a_window_with_the_folder_reach_the_notes() {
     assert_eq!(everywhere(&w), [at(900, "One")]);
     assert_eq!(answer, read_pr(&w, &id).await);
 }
+
+/// Somebody can always change or delete a note of theirs. The page may show other files than
+/// the engine knows it from, or none.
+#[tokio::test(start_paused = true)]
+async fn a_known_note_can_be_changed_whatever_became_of_its_files() {
+    for is_lost in [false, true] {
+        let w = World::new().await;
+        let (one, two) = (write(&w, 5, "One").await, write(&w, 9, "Two").await);
+        let was = read_folder(&w).await.expect("a draft");
+        let mut now = was.clone();
+        now.head = Sha("f22".into());
+        if is_lost {
+            now.lost.append(&mut now.lines);
+        }
+        let moves = DraftRequest::Move {
+            was: Box::new(was),
+            now: Box::new(now),
+        };
+        ask(&w, moves).await.expect("saves");
+
+        let newer = change(&w, Some(&one), Some(&note(80, "Newer"))).await;
+        let newer = newer.expect("saves").expect("a draft");
+        let all = [&newer.lines[..], &newer.lost].concat();
+        let expected = LineRemark {
+            body: "Newer".into(),
+            ..one.clone()
+        };
+        assert_eq!(all, [expected, two.clone()]);
+        assert_eq!(newer.lines.is_empty(), is_lost);
+        assert_eq!(newer.head, Sha("f22".into()));
+
+        change(&w, Some(&two), None).await.expect("saves");
+        assert_eq!(everywhere(&w), [at(0, "Newer")]);
+        // A new one needs the files that the user sees.
+        let refused = change(&w, None, Some(&note(7, "Three"))).await;
+        let why = refused.expect_err("other files");
+        assert!(why.starts_with("The files have changed"), "{why}");
+    }
+}
