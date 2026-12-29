@@ -5,7 +5,7 @@ use std::path::Path;
 use serde_json::json;
 
 use super::super::evidence::tests::png;
-use super::review_tests::{finds_nothing, rejects};
+use super::review_tests::{finds_nothing, notes, rejects};
 use super::try_tests::{all_works, now, office, shows, shows_in, tries, with_app};
 use super::*;
 use crate::domain::pr_text::AppTrial;
@@ -144,6 +144,58 @@ async fn a_trial_that_nobody_can_read_is_named() {
     assert_eq!(page.trial, None);
     let lost = "What the last trial of the app has shown can't be read any more.";
     assert_eq!(page.unread, [lost]);
+}
+
+/// Two agents that don't agree about what the app has shown, so that the user is asked.
+async fn disputed() -> (Stage, WorkId) {
+    let turns = [
+        finds_nothing(),
+        shows("It is paid twice.", "2 payments"),
+        rejects("Nobody pays twice"),
+        now("still_there"),
+    ];
+    let (stage, id) = office(with_app(AppPlan::Starts), turns).await;
+    stage.until_held(id).await;
+    (stage, id)
+}
+
+/// The review can still be read, so nobody may blame it.
+#[tokio::test(start_paused = true)]
+async fn a_lost_trial_beside_a_question_is_no_lost_review() {
+    let (stage, id) = disputed().await;
+    stage.damage("UPDATE findings SET json = 'x' WHERE id = 'trial'");
+
+    let page = page(&stage, id).await;
+
+    let lost = "What the last trial of the app has shown can't be read any more.";
+    assert_eq!(page.unread, [lost]);
+    assert!(!page.review.expect("a review").has_lost_parts);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_lost_answer_about_a_trial_is_named() {
+    let (stage, id) = disputed().await;
+    let (point, _) = question(&stage, id).await;
+    let Open::Finding(finding) = point.point else {
+        panic!("a finding");
+    };
+    let mut notes = notes(&stage, id);
+    notes.push(Note {
+        id: finding.0,
+        version: 9,
+        json: json!({}),
+    });
+    let kept = {
+        let mut store = stage.store.lock().expect("the store");
+        store.save_notes(NoteKind::Finding, id, &notes)
+    };
+    kept.expect("save the notes");
+
+    let page = page(&stage, id).await;
+
+    let lost = "Some of what was said about the last trial of the app can't be read any more.";
+    assert_eq!(page.unread, [lost]);
+    assert!(page.trial.is_some());
 }
 
 /// Our own look isn't there, so nobody may take the trial for a whole one.
