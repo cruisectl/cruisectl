@@ -184,6 +184,9 @@ tools = ["~/secret-tools"]
 setup = "secret install"
 setup_minutes = 7
 copy_files = ["secret.env", "secret/two"]
+start = "secret serve"
+ready = "http://localhost:7772/secret"
+try_minutes = 78
 tidy = "monthly"
 tidy_topics = ["secret", "secrets"]
 [repos.templates]
@@ -224,8 +227,8 @@ failed = false
             "Repos: 2",
             "Repos of GitHub without their folder: 0",
             "Repo 1: claude, opencode with a model, a name on GitHub, a chosen agent, \
-             a chosen reviewer, own names for branches, a test, a setup, asks before a push, \
-             own titles, a template for descriptions, stories may be public, \
+             a chosen reviewer, own names for branches, a test, a setup, an app to start, \
+             asks before a push, own titles, a template for descriptions, stories may be public, \
              a status or column for reviews, a size that is too big, a port, Copilot reviews, tidying up every month, 2 projects in Jira, \
              1 quick environment, 1 template for stories, 1 package server, 1 folder with tools, 2 files to copy, 2 own topics for tidying up",
             "Repo 2: no agent, tidying up every day",
