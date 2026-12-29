@@ -1,6 +1,6 @@
 //! What the open tab reads from GitHub, or from the engine about works.
 
-use super::{Detail, Prepared, Subject, Tab, proofs};
+use super::{Detail, Prepared, Subject, Tab, half_merge, proofs};
 use crate::domain::{self, Content, Run, RunState, Snapshot};
 use crate::ui::screens::looks::{Looks, deployments_of, failure_of};
 
@@ -64,8 +64,13 @@ impl Detail {
                 [talk].into_iter().chain(answers).collect()
             }
             (Tab::Agent, _) => {
-                let works = subject.works.iter();
-                works.map(|work| domain::Subject::Work(work.id)).collect()
+                let pages = subject.works.iter();
+                let pages = pages.map(|work| domain::Subject::Work(work.id));
+                let merges = subject.works.iter();
+                let merges = merges.filter_map(|work| half_merge::place(work, s));
+                pages
+                    .chain(merges.map(domain::Subject::HalfMerge))
+                    .collect()
             }
             (Tab::Checks, Some(pr)) => of_runs(subject.runs_of(pr).0),
             (Tab::Checks, None) => of_runs(subject.run.into_iter().collect()),

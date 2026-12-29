@@ -26,8 +26,9 @@ use ratatui::layout::Rect;
 pub(super) use self::fields::SEND;
 use super::Cmd;
 use super::screens::detail::Tab;
+use super::screens::half_merge::{MergeWish, SeenMerge};
 use super::screens::proof::Proven;
-use super::screens::{View, failure, proof};
+use super::screens::{View, failure, half_merge, proof};
 use crate::domain::work::{WorkRequest, WorkView};
 use crate::domain::{
     Check, CheckState, Content, Deed, Errand, ItemRef, LineRemark, PrId, ReviewDraft, ReviewTrip,
@@ -69,6 +70,8 @@ pub enum FormStep {
     Done,
     /// GitHub has nothing to do, so only the story moves, like on the board.
     Move(Box<ReviewTrip>),
+    /// End the merge that waits in a work folder. The form stays, and shows what is there then.
+    EndMerge(Box<MergeWish>),
 }
 
 /// What the app offers once a deed was done. The user can still say no.
@@ -232,6 +235,9 @@ pub struct Place {
     pub said: Option<Box<text::Said>>,
     /// The proof under the cursor, if it opens.
     pub proof: Option<Box<Proven>>,
+    /// The merge that waits in the work folder of the work under the cursor, or what is left
+    /// of one.
+    pub merge: Option<Box<SeenMerge>>,
 }
 
 /// What a command is about. Each part belongs to one file.
@@ -252,6 +258,7 @@ pub enum Wanted {
     Failure(u64),
     /// What shows that a criterion is met.
     Proof(Box<Proven>),
+    HalfMerge(Box<SeenMerge>),
     /// It isn't clear what the command is for. The text says what to do.
     Nothing(&'static str),
 }
@@ -266,6 +273,9 @@ pub fn wanted(cmd: Cmd, place: &Place, s: &Snapshot) -> Option<Wanted> {
     }
     if let (Cmd::Open, Some(proof)) = (cmd, &place.proof) {
         return Some(Wanted::Proof(proof.clone()));
+    }
+    if let (Cmd::Open, Some(merge)) = (cmd, &place.merge) {
+        return Some(Wanted::HalfMerge(merge.clone()));
     }
     if let Some(wanted) = place.run.and_then(|id| for_run(cmd, id, place.tab, s)) {
         return Some(wanted);
@@ -385,6 +395,7 @@ pub fn open(wanted: &Wanted, s: &Snapshot) -> Result<Opened, String> {
         Wanted::Deploy(run, approve) => deploy::open(*run, *approve, s),
         Wanted::Failure(run) => failure::open(*run, s),
         Wanted::Proof(proven) => proof::open(proven),
+        Wanted::HalfMerge(seen) => Ok(half_merge::open(seen)),
         Wanted::Nothing(why) => Err((*why).into()),
     }
 }

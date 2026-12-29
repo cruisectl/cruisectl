@@ -15,7 +15,7 @@ use ratatui::style::Style;
 use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 
-pub use loss::what_is_only_there;
+pub use loss::{some, what_is_only_there};
 pub use rows::name;
 
 use super::list::ListState;
