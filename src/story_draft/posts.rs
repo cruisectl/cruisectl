@@ -1,20 +1,18 @@
 //! Keeps comments and logged time on disk until Jira has them.
 
-use std::fs::{self, OpenOptions};
-use std::io::{self, ErrorKind};
-use std::os::unix::fs::OpenOptionsExt;
-use std::path::{Path, PathBuf};
+use std::io;
+#[cfg(test)]
+use std::path::Path;
 
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::editing::EditorFiles;
-use super::order::Order;
-use super::record::{version_for, write_through};
+use super::json_folder::{FileRecord, JsonFolder};
+use super::record::version_for;
 use crate::domain::{Audience, JiraAccount, PostInput, PostKind, PostNotice, StoryKey};
-use crate::files::{remove_folder_if_there, remove_if_there};
-use crate::paths::{Paths, create_private_dir};
+use crate::paths::Paths;
 use crate::ports::OpenedComment;
 
 /// Raise it whenever [`PostDraft`] or a type in it changes.
@@ -23,8 +21,6 @@ const VERSION: u64 = 2;
 /// away: 2 already stands for a file for GitHub, so a file for Jira with that number would
 /// be opened by a cruisectl that doesn't know what is new in it.
 const VERSION_FOR_JIRA: u64 = 1;
-/// Of a file that isn't complete yet.
-const PARTIAL: &str = "partial";
 
 /// A comment or logged time that Jira doesn't have, as far as is known.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -112,25 +108,31 @@ struct Record {
     post: PostDraft,
 }
 
-#[derive(Deserialize)]
-struct Version {
-    version: u64,
+impl FileRecord for Record {
+    const NEWEST: u64 = VERSION;
+    const THIS: &str = "this";
+    const ONE: &str = "an unsent comment";
+    const ALL: &str = "your unsent comments";
+    /// If the one from before it was sent came back, the user could send it twice.
+    const MUST_LAST: bool = true;
+
+    fn id(&self) -> Uuid {
+        self.post.id
+    }
 }
 
 /// The posts of one profile. All functions block.
 #[derive(Clone, Debug)]
 pub struct PostStore {
-    folder: PathBuf,
+    files: JsonFolder,
     editing: EditorFiles,
-    order: Order,
 }
 
 impl PostStore {
     pub fn new(paths: &Paths) -> Self {
         Self {
-            folder: paths.data_dir.join("comments"),
+            files: JsonFolder::new(paths.data_dir.join("comments")),
             editing: EditorFiles::of_posts(paths),
-            order: Order::default(),
         }
     }
 
@@ -140,129 +142,46 @@ impl PostStore {
 
     #[cfg(test)]
     pub(crate) fn folder(&self) -> &Path {
-        &self.folder
+        &self.files.path
     }
 
     /// The disk hangs until this is dropped.
     #[cfg(test)]
     pub(crate) fn hang(&self) -> std::sync::mpsc::Sender<()> {
-        self.order.hang()
+        self.files.order.hang()
     }
 
     /// Ends once one more than now waits for the disk, for longer than anyone waits
     /// for it.
     #[cfg(test)]
-    pub(crate) fn until_too_late(&self) -> impl Future<Output = ()> {
-        let order = self.order.clone();
-        // At once, not when somebody polls it: the next one can be there by then.
-        let count = order.count();
-        async move {
-            while order.count() == count {
-                tokio::task::yield_now().await;
-            }
-            tokio::time::advance(std::time::Duration::from_secs(16)).await;
-        }
+    pub(crate) fn until_too_late(&self) -> impl Future<Output = ()> + use<> {
+        self.files.until_too_late()
     }
 
     /// Removes everything, for the demo.
     pub fn clear(&self) -> io::Result<()> {
         self.editing.clear()?;
-        remove_folder_if_there(&self.folder)
+        self.files.clear()
     }
 
-    /// Writes a new file and gives it the name of the old one, so a crash leaves
-    /// one of the two.
     pub fn save(&self, post: &PostDraft) -> Result<(), String> {
-        let record = Record {
+        self.files.save(&Record {
             version: version_for(post.account.as_ref(), VERSION, VERSION_FOR_JIRA),
             post: post.clone(),
-        };
-        let bytes = serde_json::to_vec_pretty(&record).map_err(|error| error.to_string())?;
-        self.order.next(post.id, || {
-            self.write(post.id, &bytes).map_err(|error| {
-                format!(
-                    "Could not save this on this computer: {}. Check the disk space.",
-                    error.kind()
-                )
-            })
         })
-    }
-
-    fn write(&self, id: Uuid, bytes: &[u8]) -> io::Result<()> {
-        create_private_dir(&self.folder)?;
-        let (path, partial) = (self.path(id), self.folder.join(format!("{id}.{PARTIAL}")));
-        remove_if_there(&partial)?;
-        let mut options = OpenOptions::new();
-        options.write(true).create_new(true).mode(0o600);
-        let mut file = options.open(&partial)?;
-        let written = write_through(&mut file, bytes).and_then(|()| fs::rename(&partial, &path));
-        if written.is_err() {
-            // The first error is the one that the user needs.
-            let _ = fs::remove_file(&partial);
-            return written;
-        }
-        // Without this, a power failure can bring back the old one.
-        fs::File::open(&self.folder)?.sync_all()
     }
 
     pub fn remove(&self, id: Uuid) -> Result<(), String> {
-        self.order.next(id, || {
-            remove_if_there(&self.path(id)).map_err(|error| {
-                format!(
-                    "Could not remove this from this computer: {}.",
-                    error.kind()
-                )
-            })
-        })
+        self.files.remove::<Record>(id)
     }
 
     /// All of them, the oldest first, and why others can't be read.
     pub fn all(&self) -> (Vec<PostDraft>, Vec<String>) {
-        let (mut posts, mut problems) = (Vec::new(), Vec::new());
-        let entries = match fs::read_dir(&self.folder) {
-            Ok(entries) => entries,
-            Err(error) if error.kind() == ErrorKind::NotFound => return (posts, problems),
-            Err(error) => {
-                let why = error.kind();
-                problems.push(format!("cruisectl can't read your unsent comments: {why}."));
-                return (posts, problems);
-            }
-        };
-        for path in entries.flatten().map(|entry| entry.path()) {
-            if path.extension() != Some("json".as_ref()) {
-                continue;
-            }
-            match read(&path) {
-                Ok(post) => posts.push(post),
-                Err(why) => problems.push(format!(
-                    "cruisectl can't read an unsent comment. {why} It's in {}.",
-                    path.display()
-                )),
-            }
-        }
+        let (records, problems) = self.files.all::<Record>();
+        let mut posts: Vec<_> = records.into_iter().map(|record| record.post).collect();
         posts.sort_by_key(|post| post.since);
         (posts, problems)
     }
-
-    fn path(&self, id: Uuid) -> PathBuf {
-        self.folder.join(format!("{id}.json"))
-    }
-}
-
-fn read(path: &Path) -> Result<PostDraft, String> {
-    let bytes = fs::read(path).map_err(|error| format!("{}.", error.kind()))?;
-    // The text of the error can quote the comment.
-    let damaged = |_| "It is damaged.".to_string();
-    let version: Version = serde_json::from_slice(&bytes).map_err(damaged)?;
-    if version.version > VERSION {
-        return Err("It was made by a newer cruisectl. Please update.".into());
-    }
-    let record: Record = serde_json::from_slice(&bytes).map_err(damaged)?;
-    let name = path.file_stem().and_then(|stem| stem.to_str());
-    if name != Some(&record.post.id.to_string()) {
-        return Err("Its name doesn't fit.".into());
-    }
-    Ok(record.post)
 }
 
 #[cfg(test)]

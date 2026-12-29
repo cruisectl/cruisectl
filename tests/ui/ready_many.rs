@@ -75,6 +75,8 @@ fn the_selected_stories_are_checked_only_after_a_yes_to_the_price() {
     assert!(ui.shows("Reading stories"), "{}", ui.text());
     new_story::answer(&mut ui, ask, question(&["PAY-161"]));
     assert!(ui.shows(QUESTION), "{}", ui.text());
+    // The program may be allowed already, so the yes is only about these.
+    assert!(ui.shows("Allow the checks  "), "{}", ui.text());
     // Only what the question is about may cost something.
     let (_, request) = asked(&ui.keys("y"));
     assert_eq!(agreed(request), (vec![key("PAY-161")], target()));

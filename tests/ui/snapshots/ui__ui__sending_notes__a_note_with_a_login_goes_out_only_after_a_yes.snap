@@ -7,22 +7,22 @@ expression: ui.text()
 ────────────────────────────────────────────────────────────────────────────────
  claude   ✓ ready for the team   9m   shop/billing-api
 
+   p  Send to the team
+   4  See the changes
+   C  Send it back with an order
+
  Story         Refund a part
  Step          ready for the team
- Branch        feat/PAY-155
- Work folder   /home/alex/work/feat-PAY-155
- Pull request  shop/billing-api#85
 
- Last tests  27m ago
- Command       just test
- Result        ✗ failed with exit code 101
+ Steps
+ ! testing              3m 2s   $0.20   30m ago
 ━ Please confirm ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ? Send your notes anyway? A password, a token or a key seems to stand in them.
    The agent gets (hidden) in its place.
 
- ❯ No                                                                         n
-   Yes                                                                        y
+ ❯ Not now                                                                    n
+   Send anyway                                                                y
 
- Up Down Move   Enter Choose   Esc No
+ Up Down Move   Enter Choose   Esc Not now
 
                                                                 synced just now

@@ -12,7 +12,7 @@ use super::support::*;
 const Y: KeyCode = KeyCode::Char('y');
 const X: KeyCode = KeyCode::Char('x');
 const CLICK: &str = "! That click came too soon. Click again.";
-const NOT_READ: &str = "Read to the end, then you can say yes.";
+const NOT_READ: &str = "Read to the end, then you can choose “Move the story”.";
 
 fn too_soon(key: &str) -> String {
     format!("! That key came too soon. Press {key} again.")
@@ -160,7 +160,8 @@ fn an_early_skip_of_a_long_question_came_too_soon() {
     assert_eq!(ui.key_after(100, KeyCode::Char('u')), []);
     assert!(ui.shows(&too_soon("u")), "{}", ui.text());
     assert_eq!(ui.key_after(100, Y), []);
-    assert!(ui.shows(&format!("! {NOT_READ}")), "{}", ui.text());
+    let not_read = "! Read to the end, then you can choose “Undo”.";
+    assert!(ui.shows(not_read), "{}", ui.text());
 }
 
 #[test]
@@ -223,7 +224,7 @@ fn the_wheel_says_nothing_in_a_list_or_a_text() {
 
 #[test]
 fn an_early_click_asks_for_another_one() {
-    for (what, effects) in [("Yes", 1), ("❯ No", 0)] {
+    for (what, effects) in [("Move the story", 1), ("❯ Not now", 0)] {
         let mut ui = asking();
         let place = ui.place_of(what);
         assert_eq!(ui.blind_mouse(LEFT, place, 399), []);
