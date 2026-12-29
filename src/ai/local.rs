@@ -14,12 +14,16 @@ use tokio::time::timeout;
 
 use super::local_answer::{Object, Running, Shown};
 use crate::clean::clean_start;
+use crate::domain::grouped;
 use crate::http::web::{Failure, Reply, Web};
 
 /// Where Ollama listens, unless somebody has changed it.
 pub const OLLAMA_PORT: u16 = 11434;
 /// How many tokens an agent should be able to keep in mind, as Ollama's guide says.
 pub const ENOUGH_TOKENS: u64 = 64_000;
+/// In billions of parameters. We tried an agent with a model of 9 billion: it went in circles
+/// and needed help in a very small story.
+const SMALL: u64 = 20;
 /// In bytes, for a name.
 const MOST_NAME: usize = 200;
 /// In characters, for the place where a model runs.
@@ -172,21 +176,13 @@ pub fn no_tools(name: &str) -> String {
     )
 }
 
-fn is_too_few(tokens: u64) -> bool {
-    tokens < ENOUGH_TOKENS
+/// Whether an agent with a model of so many billions of parameters often needs help.
+pub(super) fn is_small(billions: u64) -> bool {
+    billions < SMALL
 }
 
-/// With a comma before every three digits, as in 64,000.
-fn grouped(number: u64) -> String {
-    let digits = number.to_string();
-    let mut text = String::new();
-    for (at, digit) in digits.chars().enumerate() {
-        if at > 0 && (digits.len() - at).is_multiple_of(3) {
-            text.push(',');
-        }
-        text.push(digit);
-    }
-    text
+fn is_too_few(tokens: u64) -> bool {
+    tokens < ENOUGH_TOKENS
 }
 
 /// Fails if this model doesn't surely run on this computer, or if Ollama takes too long to say.

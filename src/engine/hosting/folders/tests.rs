@@ -31,6 +31,7 @@ use crate::pty::tests::fake::{script, wait_until};
 mod at_commit;
 mod crashes;
 mod failures;
+mod half_merge;
 mod leftovers;
 mod live;
 mod logins;
@@ -87,7 +88,8 @@ impl Site {
 
     /// The folders as `real` makes them, but with the Git of these tests.
     pub fn folders_for(&self, runner: Arc<Runner>, read: ReadSettings) -> GitFolders {
-        GitFolders::new(&self.world.path("works"), runner, read).with_git(self.world.git.clone())
+        let folders = GitFolders::new(&self.world.path("works"), runner, read);
+        folders.of_world(&self.world)
     }
 
     pub fn read_settings(&self) -> ReadSettings {
@@ -206,6 +208,17 @@ fn reading_with(world: &World, text: impl Fn() -> String + Send + Sync + 'static
     })
 }
 
+impl GitFolders {
+    /// With its Git and its home folder. Tests can run in a place of cruisectl itself, and
+    /// then all their folders would count as such with logins.
+    fn of_world(self, world: &World) -> Self {
+        Self {
+            home: Some(world.path("home")),
+            ..self.with_git(world.git.clone())
+        }
+    }
+}
+
 fn folders(world: &World, text: &Arc<Mutex<String>>) -> GitFolders {
     folders_in(world, reading(world, text))
 }
@@ -224,7 +237,7 @@ fn folders_in(world: &World, read: ReadSettings) -> GitFolders {
         .map(|(name, value)| (text(name), text(value)));
     let data = world.path("works");
     let runner = Runner::new(&data, env.collect());
-    GitFolders::new(&data, Arc::new(runner), read).with_git(world.git.clone())
+    GitFolders::new(&data, Arc::new(runner), read).of_world(world)
 }
 
 fn place() -> WorkPlace {
@@ -1458,6 +1471,36 @@ fn the_real_place_of_programs_is_compared_with_that_of_logins() {
         let why = super::find_tool(&folder, Some(&home)).expect_err("logins");
         assert!(why.contains("can hold logins"), "{why}");
     }
+}
+
+/// The settings are compared with it too, but at another time.
+#[tokio::test]
+async fn no_agent_gets_a_folder_with_logins_as_programs() {
+    let mut site = Site::new().await;
+    let home = site.world.path("home/alex");
+    site.folders.home = Some(home.clone());
+    fs::create_dir_all(home.join(".aws")).expect("folder");
+    let more = format!("tools = [\"{}\"]", home.join(".aws").display());
+    site.write_settings(settings(&site.world, &more));
+    let (_, repo) = site
+        .folders
+        .linked
+        .settings_of(&place())
+        .await
+        .expect("read");
+
+    let why = LiveFolders::tools(&site.folders, &repo).await;
+    let why = why.expect_err("logins").why;
+    assert!(why.contains(".aws can hold logins"), "{why}");
+    let opened = LiveFolders::open(&site.folders, &place(), None).await;
+    let Err(NotOpen::Failed(failure)) = opened else {
+        panic!("it opens");
+    };
+    assert!(
+        failure.why.contains(".aws can hold logins"),
+        "{}",
+        failure.why
+    );
 }
 
 #[tokio::test]

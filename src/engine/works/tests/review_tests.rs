@@ -123,7 +123,7 @@ pub fn leaves(reason: &str) -> Decision {
     Decision::Rejects(crate::domain::review::Said::of(reason).expect("words"))
 }
 
-fn last_review(stage: &Stage, id: WorkId) -> StepRecord {
+pub(super) fn last_review(stage: &Stage, id: WorkId) -> StepRecord {
     let steps = stage.steps(id).into_iter();
     let mut reviews = steps.filter_map(|line| match line.part {
         StepPart::Began(record) if record.step == Step::Review => Some(record),
@@ -179,6 +179,16 @@ async fn the_reviewer_gets_the_change_and_what_it_should_do() {
         let shape = job.shape.as_ref().expect("a shape");
         assert!(shape["properties"].get(part).is_some(), "{part}");
         assert!(job.instructions.contains(&format!("`{part}`")), "{part}");
+    }
+    // Without the last ones, every default and all old code would be a finding.
+    for told in [
+        "If older data arrives late",
+        "hide that something is unknown",
+        "only a finding if you can say when it happens and what somebody then sees or loses",
+        "A default that is meant for this case is none.",
+        "What was there before this change belongs into `noticed`.",
+    ] {
+        assert!(job.instructions.contains(told), "{told}");
     }
     assert!(!job.instructions.contains("Pay by card"));
 }

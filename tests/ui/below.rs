@@ -141,7 +141,7 @@ fn a_click_waits_when_the_answers_have_just_moved() {
         if has_moved {
             assert!(ui.shows("! That click came too soon."), "{}", ui.text());
             let place = ui.place_of("Yes");
-            assert_eq!(ui.blind_mouse(LEFT, place, 2350), yes());
+            assert_eq!(ui.blind_mouse(LEFT, place, 2400), yes());
         }
     }
 }

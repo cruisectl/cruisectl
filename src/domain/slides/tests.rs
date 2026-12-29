@@ -6,6 +6,7 @@ mod choice;
 mod deck;
 mod markdown;
 mod pick;
+mod room;
 mod text;
 
 fn line(key: &str, title: &str) -> StoryLine {

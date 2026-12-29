@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use super::beside::Beside;
 use super::failure::{failed, question, without_work};
-use super::{GitFolders, main_of, sha, tools_of};
+use super::{GitFolders, main_of, sha};
 use crate::config::{Config, RepoConfig};
 use crate::domain::Sha;
 use crate::engine::create::on_disk;
@@ -79,7 +79,7 @@ impl GitFolders {
         if of.test.is_none() {
             return Err(question(NO_COMMAND));
         }
-        tools_of(&of).await?;
+        self.tools_for(&of).await?;
         // As the settings write it, like a work, or it would get a second store.
         let repo = of.github.as_deref().unwrap_or(repo);
         let temps = self.temps.several().await?;

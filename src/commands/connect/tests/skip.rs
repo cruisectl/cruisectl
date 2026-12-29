@@ -9,7 +9,8 @@ const NO_BOARD: &str = "There is no board yet. To choose your board, run: cruise
 const ALL: &str = "Jira is connected. To see your board, run: cruisectl";
 
 /// Every step of a setup from the start, and what is missing without it.
-const STEPS: [(&str, Missing); 16] = [
+const STEPS: [(&str, Missing); 17] = [
+    ("your answer: In Jira, In issues on GitHub", Missing::Jira),
     ("Your Jira site", Missing::Jira),
     ("Your Jira email", Missing::Jira),
     ("Keyring", Missing::Jira),
@@ -112,7 +113,7 @@ fn every_question_can_be_skipped() {
         let check = "To check it, run: cruisectl setup";
         let github = format!("GitHub isn't checked yet. {check}");
         assert_eq!(said(&github), start == "GitHubLogin", "{shown}");
-        let repo = if at == 14 { "shop/api" } else { "shop/pay" };
+        let repo = if at == 15 { "shop/api" } else { "shop/pay" };
         let repo = format!("{repo} isn't checked yet. {check}");
         assert_eq!(said(&repo), start == "GitHubRepo", "{shown}");
 
@@ -135,7 +136,7 @@ fn the_token_can_be_skipped_too_if_something_is_there() {
         let mut world = new_user();
         world.write(settings);
         world.env = variable;
-        let at = if settings.is_empty() { 3 } else { 1 };
+        let at = if settings.is_empty() { 4 } else { 1 };
         let mut script = Script::with(Some((at, Instead::Skip)));
 
         let outcome = set_up_by(&world, &mut script);
@@ -216,24 +217,24 @@ fn a_cancelled_step_says_what_was_skipped_before() {
 
     let next = "To go on, run: cruisectl setup";
     assert_eq!(
-        cancel_after_skip(3, "Folder"),
+        cancel_after_skip(4, "Folder"),
         format!("Setup was cancelled. Jira isn't connected yet. {next}")
     );
     assert_eq!(
-        cancel_after_skip(3, "Jira projects for ~/work/pay"),
+        cancel_after_skip(4, "Jira projects for ~/work/pay"),
         format!("Setup was cancelled. Jira isn't connected yet, but 1 repo is saved. {next}")
     );
     let missing = "Your Jira account is saved, but not your board.";
     assert_eq!(
-        cancel_after_skip(5, "Jira projects"),
+        cancel_after_skip(6, "Jira projects"),
         format!("Setup was cancelled. {missing} {next}")
     );
 
     // Also at the very end.
     for wait in ["GitHubLogin", "GitHubRepo"] {
         for (skipped, missing) in [
-            (3, "Jira isn't connected yet, but 2 repos are saved."),
-            (5, missing),
+            (4, "Jira isn't connected yet, but 2 repos are saved."),
+            (6, missing),
         ] {
             world.write("");
             offer_boards(&world, &["Payments", "Web"]);

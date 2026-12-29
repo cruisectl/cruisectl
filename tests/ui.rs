@@ -46,6 +46,7 @@ mod ui {
     mod failing;
     mod failing_care;
     mod first_tab;
+    mod first_tip;
     mod foot;
     mod frame;
     mod giving_comments;
@@ -99,6 +100,8 @@ mod ui {
     mod proofs;
     mod pull_requests;
     mod put_aside;
+    mod put_aside_deeds;
+    mod put_aside_page;
     mod questions;
     mod read_after_change;
     mod reading;

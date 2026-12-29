@@ -381,7 +381,10 @@ impl App {
         let has_item = is_open || self.form_place().item.is_some();
         let is_in_pane = self.panes.open().is_some();
         let why = self.not_in_report(cmd);
-        if let Some(why) = why.or_else(|| self.not_in_noticed(cmd)) {
+        if let Some(why) = why
+            .or_else(|| self.not_in_noticed(cmd))
+            .or_else(|| self.not_in_put_aside(cmd))
+        {
             return why;
         }
         if let Some(why) = self.not_in_slides(cmd) {

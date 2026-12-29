@@ -29,7 +29,7 @@ use crate::domain::Effort;
 use crate::domain::noticed::Claims;
 use crate::domain::weakened::SeenChange;
 use crate::domain::work::{
-    Conversation, Facts, FixOrder, LoopRules, Open, OwnWords, Step, StepRecord, TakeLess,
+    Conversation, Facts, FixOrder, LoopRules, Open, OwnWords, Step, StepRecord, TakeLess, WorkId,
 };
 use crate::domain::{Fingerprint, RerunWhat, StoryDetails};
 use crate::ports::{GitHub, LoopDeed};
@@ -126,14 +126,18 @@ const CHECK: &str = "- `check`: what somebody found who looked before you whethe
 const FAILED_TESTS: &str = "- `failed_tests`: how the last run of the tests failed. If `is_setup` is \
     true, the tests didn't run: this is the command that installs what they need, and it failed \
     or took too long before them. The user has chosen it, and it can run code of this repo. `blocked` \
-    names what the sandbox kept from them, such as a server. Find the reason. If it is in the \
-    code, repair it there. If it isn't, for example since a program is missing or a server is \
-    blocked, change nothing for it, and say in `cannot` what is missing. Only the user can \
-    allow or install it.\n";
+    names what the sandbox may have kept from them, such as a server or a Unix socket. Find \
+    the reason. If it is in the code, repair it there. If it isn't, for example since a program \
+    is missing or a server is blocked, change nothing for it, and say in `cannot` what is \
+    missing. Only the user can allow or install it.\n";
 const TO_UNDO: &str = "- `undo`: weakened checks that the user wants back: what happened to each, and \
     the texts before and after, if there are any. The end of a long text is cut off.\n";
 const HEADINGS: &str = "- `template_headings`: the headings in the template of this repo for pull \
     requests.\n";
+const TEMPLATE_WORDS: &str = "- `template_words`: the words that the agent before you has given for \
+    these headings. They can be about an older commit.\n";
+const LONG_WORDS: &str = "some of the words for the headings of the template, which are too long";
+const NO_WORDS: &str = "the words for the headings of the template, which can't be read";
 const LEFT_OUT: &str = "- `left_out`: what is missing in `data`.\n";
 pub(super) const HAS_CHANGED: &str = "The story has changed since you have read it last. Read it again, and \
     follow what it says now.";
@@ -527,12 +531,7 @@ impl Words {
             NO_TESTS
         };
         briefing.explain("test_command", means.test.clone().into(), words);
-        if step != Step::Plan {
-            let headings = self.headings(saved).await;
-            if !headings.is_empty() {
-                briefing.explain("template_headings", headings.into(), HEADINGS);
-            }
-        }
+        self.add_headings(&mut briefing, saved, step).await;
         briefing.add_first_orders(saved);
         let has_begun = self
             .add_course(
@@ -584,6 +583,35 @@ impl Words {
                 .map(|fix| Given::Fix(fix.given))
                 .or(to_check.map(Given::Checks)),
         })
+    }
+}
+
+impl Words {
+    async fn add_headings(&self, briefing: &mut Briefing, saved: &SavedWork, step: Step) {
+        if step == Step::Plan {
+            return;
+        }
+        let headings = self.headings(saved).await;
+        if headings.is_empty() {
+            return;
+        }
+        briefing.explain("template_headings", headings.into(), HEADINGS);
+        if step != Step::Fix {
+            return;
+        }
+        let proof = self.book.notes(NoteKind::Proof, saved.work.id).await;
+        let words = proof.map(|notes| Saying::of(&notes).shown(&self.hidden));
+        match words {
+            Ok((words, is_whole)) => {
+                if !words.is_empty() {
+                    briefing.explain("template_words", words.into(), TEMPLATE_WORDS);
+                }
+                if !is_whole {
+                    briefing.left_out.push(LONG_WORDS.into());
+                }
+            }
+            Err(_) => briefing.left_out.push(NO_WORDS.into()),
+        }
     }
 }
 
@@ -672,7 +700,7 @@ impl Script for Words {
                     Some(Given::Fix(given)) => Some(given),
                     _ => None,
                 };
-                self.read_fix(&saved.work, given, answer).await
+                self.read_fix(saved, given, answer).await
             }
             _ => Reading::Failed(Failure {
                 why: NOT_YET.into(),
@@ -686,10 +714,13 @@ impl Script for Words {
         Some(self.noticed_in(folder, answer))
     }
 
-    fn notes(&self, _: &StepRecord, end: &AgentEnd) -> Vec<(NoteKind, Note)> {
-        let said = end.answer.as_ref().and_then(Saying::read);
-        let note = said.map(|said| (NoteKind::Proof, said.note()));
-        note.into_iter().collect()
+    async fn notes(&self, work: WorkId, end: &AgentEnd) -> Vec<(NoteKind, Note)> {
+        let Some(said) = end.answer.as_ref().and_then(Saying::read) else {
+            return Vec::new();
+        };
+        let old = self.book.notes(NoteKind::Proof, work).await;
+        let old = old.map(|notes| Saying::of(&notes)).unwrap_or_default();
+        vec![(NoteKind::Proof, said.with_older(&old).note())]
     }
 
     async fn look_again(&self, saved: &SavedWork) -> Option<ToldStory> {
@@ -711,7 +742,7 @@ impl Script for Words {
     async fn deed(&self, saved: &SavedWork, record: &StepRecord) -> Result<Written, Failure> {
         let deed = match record.step {
             Step::Open => self.opened(saved, record).await,
-            Step::Describe => return self.described(saved, record).await,
+            Step::Describe => return self.described(saved, record, None).await,
             Step::AskCopilot => self.request(saved, record).await,
             Step::Retitle => self.retitle(saved).await,
             Step::Rerun { run, attempt } => Ok(LoopDeed::Rerun {

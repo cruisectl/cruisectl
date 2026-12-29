@@ -127,6 +127,22 @@ async fn nobody_settles_how_to_check_a_tidy_up() {
     }
 }
 
+/// So its rules can say that new tests aren't needed, since none of them can be a planned one.
+#[tokio::test(start_paused = true)]
+async fn no_agent_of_a_tidy_up_hears_of_planned_checks() {
+    let turns = builds().into_iter().chain([finds_no_mistake()]);
+    let (stage, team, id) = office(Some(OwnTaskKind::TidyUp), turns).await;
+    stage.until_phase(id, Phase::Clean).await;
+
+    let jobs = team.jobs();
+    assert_eq!(jobs.len(), 3, "a plan, a build and a review");
+    for job in jobs {
+        for part in ["agreed", "planned"] {
+            assert!(job.data.get(part).is_none(), "{part}");
+        }
+    }
+}
+
 /// Nobody is ever asked about these checks, so none of them is still open.
 #[tokio::test(start_paused = true)]
 async fn the_proofs_of_a_tidy_up_name_no_open_check() {

@@ -70,6 +70,7 @@ pub use self::outside::{
 pub use self::proofs::Around;
 use self::readiness::Anyway;
 pub use self::readiness::{Asked, FirstLook, Judge};
+pub(super) use self::settle::make_safe;
 use self::shelf::Hub;
 pub use self::shelf::WorkState;
 pub use self::test_run::seen_now;
