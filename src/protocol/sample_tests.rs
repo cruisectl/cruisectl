@@ -781,12 +781,14 @@ fn drafts() -> ([ToEngine; 9], [ToUi; 4]) {
             head: sha(),
             was: None,
             now: Some(Box::new(review_draft().lines[0].clone())),
+            is_lost: false,
         },
         DraftRequest::Note {
             of: pr_id().into(),
             head: sha(),
             was: Some(Box::new(review_draft().lines[1].clone())),
             now: None,
+            is_lost: false,
         },
         DraftRequest::Move {
             was: Box::new(review_draft()),

@@ -187,6 +187,7 @@ fn a_note_on_a_work_folder_stays_on_this_computer() {
             head: found().changes.head,
             was: None,
             now: Some(Box::new(note("Why public?"))),
+            is_lost: false,
         }
     );
     answers(&mut ui, ask, Some(draft(vec![known("Why public?")])));
@@ -268,7 +269,7 @@ fn a_new_note_goes_along_with_its_line_if_the_agent_goes_on() {
     let (mut ui, effects) = form(Some(was.clone()));
     ui.keys("Newer.");
     ui.ctrl('s');
-    assert!(ui.shows("Wait until your notes are here."), "{}", ui.text());
+    assert!(ui.shows("Wait until the changes are here"), "{}", ui.text());
 
     let now = with_lines_above(3);
     tell(&mut ui, looks(&effects), Some(now.clone()));
@@ -518,9 +519,19 @@ fn after_a_refusal_the_form_finds_its_line_again() {
         head: now.changes.head.clone(),
         ..draft(vec![other])
     };
-    answers(&mut ui, ask, Some(other));
+    let effects = answers(&mut ui, ask, Some(other));
     assert!(ui.shows("Why public?"), "{}", ui.text());
-    let ask = look_after(&mut ui, 60);
+    // It looks at once, and says what it waits for.
+    let ask = effects
+        .iter()
+        .chain(&ui.app.on_tick(super::support::now()))
+        .find_map(|effect| match effect {
+            Effect::Send(ToEngine::Look { ask, at: about, .. }) if *about == at() => Some(*ask),
+            _ => None,
+        });
+    let ask = ask.expect("a look");
+    assert_eq!(ui.ctrl('s'), []);
+    assert!(ui.shows("Wait until the changes are here"), "{}", ui.text());
     tell(&mut ui, ask, Some(now.clone()));
     let effects = ui.ctrl('s');
     let (ask, request) = asks(&effects);
@@ -900,4 +911,106 @@ fn a_note_that_is_there_can_be_deleted_at_once() {
     };
     assert_eq!(was.expect("the note").id, known("").id);
     assert_eq!(now, None);
+}
+
+/// The engine would put it at its old line, below other code.
+#[test]
+fn the_engine_hears_that_a_note_has_no_line() {
+    let gone = LineRemark {
+        path: "src/gone.rs".into(),
+        ..known("Lost.")
+    };
+    let mine = ReviewDraft {
+        lost: vec![gone],
+        ..draft(vec![])
+    };
+    let (mut ui, effects) = form_on(&mine, "Lost.");
+    let effects = answered(&mut ui, effects, mine);
+    tell(&mut ui, looks(&effects), Some(found()));
+    ui.keys(" A.");
+    let (_, request) = saved(&ui.ctrl('s'));
+    let is_lost = |request| matches!(request, DraftRequest::Note { is_lost: true, .. });
+    assert!(is_lost(request));
+
+    let (mut ui, _) = form(None);
+    ui.keys("Why public?");
+    assert!(!is_lost(saved(&ui.ctrl('s')).1));
+}
+
+/// Another window has another text by now. Nobody may lose what they have typed here.
+#[test]
+fn typed_words_stay_if_another_window_changes_the_note() {
+    let mine = draft(vec![known("Older.")]);
+    let theirs = older(vec![known("Older. Theirs.")]);
+    let (mut ui, effects) = form_on(&mine, "Your note: Older.");
+    ui.keys(" Mine.");
+    let effects = answered(&mut ui, effects, theirs.clone());
+    tell(&mut ui, looks(&effects), Some(found()));
+    assert!(ui.shows("Older. Mine."), "{}", ui.text());
+
+    // Without words of their own, the user sees the new text.
+    let (mut ui, effects) = form_on(&mine, "Your note: Older.");
+    let effects = answered(&mut ui, effects, theirs);
+    tell(&mut ui, looks(&effects), Some(found()));
+    assert!(ui.shows("Older. Theirs."), "{}", ui.text());
+}
+
+/// The look can be faster than the notes. The next one comes only after half a minute.
+#[test]
+fn notes_that_come_after_the_look_find_their_lines_in_it() {
+    let mut ui = changes(snapshot());
+    let mut effects = ui.keys("c");
+    let (ask, _) = asks(&effects);
+    effects.extend(ui.app.on_tick(now()));
+    tell(&mut ui, looks(&effects), Some(with_lines_above(3)));
+    answers(&mut ui, ask, Some(older(vec![known("Older.")])));
+    assert!(
+        ui.shows("Older.") && ui.shows("Ctrl+x Delete"),
+        "{}",
+        ui.text()
+    );
+    ui.keys(" Newer.");
+    let (_, request) = asks(&ui.ctrl('s'));
+    let DraftRequest::Move { now, .. } = request else {
+        panic!("{request:?}");
+    };
+    assert_eq!(now.lines[0].line, note("").line + 3);
+}
+
+/// Same folder, but the agent goes on with a new branch.
+#[test]
+fn notes_stay_in_sight_when_the_agent_makes_another_branch() {
+    let branch = found().branch;
+    let mine = draft(vec![known("Why public?")]);
+    let foreign = ReviewDraft {
+        of: NotesOf::Folder(NotedBranch::new(&found().repo, "PAY-15-limit")),
+        ..draft(vec![LineRemark {
+            id: Uuid::from_u128(8),
+            ..known("Of another story.")
+        }])
+    };
+    let mut ui = changes(with(|s| s.reviews.extend([mine, foreign])));
+    let ask = look_after(&mut ui, 60);
+    let now = FolderChanges {
+        branch: format!("{branch}-again"),
+        ..found()
+    };
+    tell(&mut ui, ask, Some(now));
+    let what = format!("These notes of yours are about the branch {branch}.");
+    assert!(ui.shows(&what), "{}", ui.text());
+    assert!(
+        ui.shows("Your note: Why public?") || ui.shows("Why public?"),
+        "{}",
+        ui.text()
+    );
+    assert!(!ui.shows("Of another story."), "{}", ui.text());
+
+    // It can still be deleted.
+    ui.click("Why public?");
+    ui.keys("c");
+    let (_, request) = saved(&ui.ctrl('x'));
+    let DraftRequest::Note { of, now, .. } = request else {
+        panic!("{request:?}");
+    };
+    assert_eq!((of, now), (self::branch(), None));
 }

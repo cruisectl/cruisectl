@@ -52,6 +52,7 @@ async fn change(
         head: head(office),
         was: was.map(Box::new),
         now: now.map(Box::new),
+        is_lost: false,
     };
     let draft = office.t.engine.draft(request).await.expect("saves");
     draft.map_or_else(Vec::new, |draft| draft.lines)
@@ -170,6 +171,7 @@ async fn notes_on_the_files_go_to_the_agent_too() {
             body: "One".into(),
             ..review_draft().lines[0].clone()
         })),
+        is_lost: false,
     };
     let draft = office.t.engine.draft(request).await.expect("saves");
     let kept = draft.expect("a draft").lines;

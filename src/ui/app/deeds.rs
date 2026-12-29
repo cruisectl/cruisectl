@@ -266,6 +266,14 @@ impl App {
                     form.wanted = vec![at];
                 }
             }
+            FormStep::LookNow(at) => {
+                if let Some(form) = self.form() {
+                    if form.looks.awaited() != Some(&at) {
+                        form.looks.read_again(&at);
+                    }
+                    form.wanted = vec![at];
+                }
+            }
             FormStep::Edit(text) => return vec![Effect::EditText(text)],
             FormStep::Draft(request) => return self.ask_draft_for_form(request),
             FormStep::Done => {

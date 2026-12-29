@@ -5,6 +5,7 @@ use cruisectl::domain::work::Noted;
 use cruisectl::domain::*;
 use cruisectl::protocol::{DraftRequest, Input, ToEngine, ToUi};
 use cruisectl::ui::app::Effect;
+use uuid::Uuid;
 
 use super::detail_support::*;
 use super::folder_notes::{draft, found, known, note, older};
@@ -192,7 +193,14 @@ fn notes_that_changed_since_the_question_are_not_given() {
     let before = given(mine.clone(), 9);
     let deleted = draft(Vec::new());
     let changed = draft(vec![known("Why not?")]);
+    let other = LineRemark {
+        id: Uuid::from_u128(8),
+        ..known("Also this.")
+    };
+    let two = draft(vec![known("Why public?"), other]);
     for (now, later) in [
+        // One of two that is still there isn't enough.
+        (&two, &mine),
         (&mine, &given(mine.clone(), 0)),
         (&mine, &deleted),
         (&mine, &changed),
