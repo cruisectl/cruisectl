@@ -184,3 +184,27 @@ fn the_example_for_issues_works() {
 fn the_installation_uses_the_tested_versions() {
     assert!(README.contains("cargo install --locked --git https://github.com/"));
 }
+
+/// Such notes are out of date soon, and nobody remembers to remove them.
+#[test]
+fn the_pages_have_no_notes_that_go_out_of_date() {
+    let contributing = include_str!("../CONTRIBUTING.md");
+    let data = include_str!("../docs/data-and-access.md");
+    for page in [README, SETUP, GUIDE, REFERENCE, contributing, data] {
+        for line in page.lines() {
+            let text = line.to_lowercase();
+            for note in [
+                "this is new",
+                "part is new",
+                "so far",
+                "currently",
+                "been tried",
+                "been tested",
+                "work yet",
+                "works today",
+            ] {
+                assert!(!text.contains(note), "\"{note}\" in: {line}");
+            }
+        }
+    }
+}

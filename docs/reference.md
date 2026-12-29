@@ -189,7 +189,7 @@ The engine of the demo also ends on its own, 10 minutes after you close the UI, 
 
 ## Agents that work by themselves
 
-This is new, and has only been tried on a few small issues: Claude Code on two, and Codex, Gemini CLI and OpenCode with a model of Ollama on one each. All became draft pull requests, the one with Ollama only with help. OpenCode with a service hasn't been tried. Repairs after a failed check or a finding, work that takes hours, and sending the result to the team have only been tested with mock servers and a made-up agent. Try it in a test repo first, with low limits. You can also [work with an agent in a terminal](guide.md#an-agent-for-a-story).
+Try this in a test repo first, with low limits, and look at each change yourself before it goes to your team. You can also [work with an agent in a terminal](guide.md#an-agent-for-a-story).
 
 Nothing begins by itself: an agent works on a story only after you hand it over. The form of `s` lets you choose whether it works in a terminal with you or by itself. It names the agent that reviews the change and shows how far it goes before it asks you. You can also tell the agent something of your own there, in at most 10,000 characters. What you write for an agent in a terminal comes along, without the instructions of cruisectl, and the other way round, unless you have written something for both. These are the limits, with the values that count if you set none:
 
@@ -351,8 +351,8 @@ Claude Code, OpenCode, Codex and Gemini CLI can work by themselves. If you name 
 
 For Codex:
 
-- You need version 0.180.0 or newer, but not 1.0, which cruisectl doesn't know yet.
-- Agents have a login of their own, and it has to be an API key of OpenAI. An account of ChatGPT doesn't work yet. If the key is missing, cruisectl shows the command to add it.
+- You need version 0.180.0 or newer, but below 1.0.
+- Agents have a login of their own, and it has to be an API key of OpenAI. An account of ChatGPT doesn't work. If the key is missing, cruisectl shows the command to add it.
 - Without a model, as in `agents = ["codex"]`, Codex takes the newest one, which can change with an update and cost more.
 - Codex doesn't say what a step costs, so `dollars` can't limit it, and the form before the start says so. `minutes`, `turns` and `hours` still do, and cruisectl asks you after each step that fails. A turn is an answer of the model. cruisectl reads them every two seconds from the file of the conversation, so a step can go a little over the limit, and an agent that changes this file can hide some. For a limit that surely holds, set a hard spend limit for the project of the key at OpenAI.
 - In steps that only read, such as the check of the story, the plan and the review, Codex can still run commands, also programs of the repo, and send something to OpenAI. It can't change the files of the work.
@@ -361,7 +361,7 @@ For Codex:
 
 For Gemini CLI:
 
-- You need version 0.74.1 or newer, but not 1.0, which cruisectl doesn't know yet.
+- You need version 0.74.1 or newer, but below 1.0.
 - Agents have a login of their own, and it has to be an [API key of Google](https://aistudio.google.com/apikey). An account of Google doesn't work. If the key is missing, cruisectl shows the command to add it.
 - Without a model, as in `agents = ["gemini"]`, Gemini CLI picks one for each question. `agents = ["gemini: gemini-2.5-pro"]` avoids that.
 - Gemini CLI doesn't say what a step costs, so `dollars` can't limit it, and the form before the start says so. `minutes`, `turns` and `hours` still do, and cruisectl asks you after each step that fails.
@@ -373,8 +373,7 @@ With `agents = ["opencode: ollama/qwen3.5:9b"]`, the agent works with this model
 
 - You need Ollama 0.18 or newer, at its usual port 11434, and a model that can use tools. The one in this example needs Ollama 0.30.
 - An agent needs a model that keeps about 64,000 tokens in mind. Ollama often gives a model far fewer, and then it forgets its task without a word. The model itself has a limit too: its page on [ollama.com](https://ollama.com/library) names it as "Context". So choose a model that can keep enough, and start Ollama with `OLLAMA_CONTEXT_LENGTH=64000`. If the model sets `num_ctx` itself, raise it there. The form before the start warns you if a model keeps too little in mind, or if Ollama can't say how much. Before version 0.40.20, Ollama only says it for a model that sets `num_ctx`. For others the warning stays, although you have set `OLLAMA_CONTEXT_LENGTH`.
-- The model in this example has been tried on one very small story. The code and the tests were right, but it took about 20 minutes, needed help twice and committed a file that didn't belong there. So give it only small stories, and stay nearby. It took up to 9.4 GB on a graphics card with 10 GB, and about 10 GB of the computer's memory beside that.
-- Agents with a small model, below 20 billion parameters, often need your help. The form says so if nothing else is wrong with the model.
+- Agents with a small model, below 20 billion parameters, often need your help. So give them only small stories, and stay nearby. The form says so if nothing else is wrong with the model.
 - Ollama also has models that run on the internet. Before each start, cruisectl asks Ollama where the model runs, and refuses one that runs elsewhere. It has to rely on what Ollama says.
 - The agent can only ask this one model, and nothing else of Ollama. It gets no pictures.
 - If your computer is slow, one answer can take long. An agent with a service counts as stalled after 10 minutes in which nothing moves, one with a model on your computer after 45.
@@ -402,24 +401,6 @@ cruisectl models
 - Integrated graphics count only if Ollama uses them by default, such as those of a Ryzen AI Max. With others, or if llmfit can't tell the memory of a card, only the computer's memory counts.
 - Install the newest [Ollama](https://ollama.com) before you download a model. New models need it.
 - llmfit gets no network, can't reach other programs and can't write to your disk, so it can't send anything about your computer.
-
-## Tidy up regularly
-
-cruisectl doesn't tidy up by itself yet. This section tells how it will work, and the settings are read already.
-
-An agent can look for something to tidy up in a repo from time to time, without a story. This is off until you set it for the repo:
-
-```toml
-[[repos]]
-path = "~/work/web"
-agents = ["claude"]
-tidy = "weekly" # or "daily" or "monthly", which is every 30 days
-tidy_topics = ["duplicate code", "outdated docs", "broken rules"] # what to look for; these are the usual ones
-```
-
-**With `tidy`, you allow all later runs at once, and each one costs usage**, also one that finds nothing. If you set it now, the runs begin as soon as you have a version that can do them. To stop them, remove the line or write `tidy = "off"`, which keeps your topics. While the settings have a mistake, no new run begins.
-
-Write the topics in your own words, each with at most 200 characters. Each run takes the next one of them. The first run begins as soon as no story waits, since your stories always go first. The next one in the same repo also waits until the pull request of the one before is merged or closed. If several runs were missed, for example because your computer was off, only one follows.
 
 ## Prepare a repo
 
