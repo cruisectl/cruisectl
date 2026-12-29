@@ -395,6 +395,7 @@ pub fn review_draft() -> ReviewDraft {
             after: None,
             is_alone: true,
         }),
+        file: None,
         written_at: from.map(|_| 2),
         code: "pay();".into(),
         body: "Why twice?".into(),
@@ -426,7 +427,19 @@ pub fn folder_notes() -> ReviewDraft {
     }
 }
 
-/// The same after its pull request has opened.
+/// Of another folder. Nothing beside its line tells it from others.
+pub fn notes_on_one_file() -> ReviewDraft {
+    let mut draft = ReviewDraft {
+        of: NotesOf::Folder(NotedBranch::new(&pr_id().repo, "PAY-160-limit")),
+        lost: Vec::new(),
+        ..folder_notes()
+    };
+    draft.lines.truncate(1);
+    draft.lines[0].file = Some("9f86d081884c7d65".repeat(4));
+    draft
+}
+
+/// The first folder after its pull request has opened.
 pub fn moved_notes() -> ReviewDraft {
     ReviewDraft {
         of: pr_id().into(),

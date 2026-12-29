@@ -5,6 +5,7 @@
 //! told or how it explains its work: a reviewer that hears that too easily agrees. Only the
 //! planned checks can have something in them that the user has told the writer.
 
+use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::time::{Duration, Instant};
 
@@ -16,7 +17,7 @@ use super::agreed::Planned;
 use super::answers::{Texts, older_fixes};
 use super::bots::NotKnown;
 use super::deeds::no_job;
-use super::findings::{Comment, Findings, review_note};
+use super::findings::{Comment, Findings, review_note, with_checks};
 use super::noticed;
 use super::outside::{Assignment, Failure, NoJob, Reading};
 use super::people::Below;
@@ -25,6 +26,7 @@ use super::{outside, test_run};
 use crate::agent::{Rights, StepJob, start_of};
 use crate::ai::{length, quote};
 use crate::clean::clean;
+use crate::domain::agreed::Way;
 use crate::domain::proof::CriterionId;
 use crate::domain::review::{
     AiFinding, AskedReview, Decision, FindingPlace, FindingState, PlaceFound, Reply, Said,
@@ -138,6 +140,8 @@ pub struct Given {
     texts: Texts,
     /// The comments among them that only have to be confirmed.
     fixed_before: Vec<RemarkId>,
+    /// The planned checks that it was told.
+    checks: BTreeMap<CriterionId, Way>,
 }
 
 /// The title and the description of a pull request for an agent, without secrets. Says what is
@@ -211,6 +215,7 @@ impl Words {
             changes: changed.files,
             commit,
             texts: of_comments,
+            checks: planned.settled(),
         };
         let mut briefing = Briefing::new(FACTS);
         briefing.add("commit", &given.commit.0.clone().into());
@@ -359,13 +364,16 @@ pub(super) fn read(given: Option<&Given>, attempt: u8, answer: Option<&Value>) -
         None => Err("the reviewer gave no answer".into()),
     };
     match review {
-        Ok(review) => Reading::Reviewed(vec![review_note(
-            &review,
-            given.by,
-            &given.criteria,
-            &given.texts,
-            &given.fixed_before,
-        )]),
+        Ok(review) => {
+            let note = review_note(
+                &review,
+                given.by,
+                &given.criteria,
+                &given.texts,
+                &given.fixed_before,
+            );
+            Reading::Reviewed(vec![with_checks(note, &given.checks)])
+        }
         Err(why) => Reading::Failed(Failure {
             why,
             again: attempt < 2,

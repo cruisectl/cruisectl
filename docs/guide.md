@@ -59,6 +59,21 @@ A change that isn't in Jira yet is kept on your computer. The story says "change
 
 `c` writes a comment on the story that is open or selected, and `T` logs time on it. In the text of a story, `C` answers the comment under the cursor and `E` edits it if it's yours. Comments are written in Markdown, in the form or with `Ctrl+e` in your editor. `@` offers the people whom you can mention. `Ctrl+s` sends.
 
+You can type at once, and `Esc` closes the form in two steps. The first one ends typing, and the last line of the form then says **NAVIGATION** instead of **TYPING**: letters are keys of Vim now. `i`, `Enter` or a click into the text lets you type again. The second `Esc` closes the form and keeps your text. As long as a new comment is empty, one `Esc` is enough. If you have deleted the whole text, cruisectl asks before it throws the draft away.
+
+If you know Vim, these work in **NAVIGATION**, also with a number before them:
+
+| Keys | What they do |
+|---|---|
+| `h` `j` `k` `l`, arrows, `w` `b` `e`, `0` `^` `$`, `f` `t` `F` `T`, `gg` `G`, `{` `}`, `Ctrl+d` `Ctrl+u` | Move. `j` and `k` go through the rows on the screen |
+| `i` `a` `I` `A` `o` `O` | Type |
+| `d` `c` `y` with a move or with `iw` or `aw`, `dd` `cc` `yy`, `x` `X` `D` `C` `s` `S` `r` | Delete, change, copy, replace |
+| `p` `P`, `u` `Ctrl+r` | Put in what you deleted or copied, undo, redo |
+| `ZZ` or `:wq` | Send |
+| `:w` | Save the draft. Nobody else sees it |
+| `:q`, `:q!` | Close and keep the draft, throw it away |
+| `Ctrl+c` | End typing, as the first `Esc` does |
+
 The form says who will see the comment. An answer to a comment that only some people can see stays among them.
 
 What you type is kept as a draft until Jira has it, and `:unsent` lists what is left. If Jira's answer gets lost, cruisectl looks for the comment and never sends it a second time unless you say so. If your comment was changed in Jira while you were editing it, cruisectl shows both texts and asks.
@@ -214,7 +229,9 @@ If commits came since you last looked, the tab says so, and `d` shows only what 
 
 Before an agent's changes have a pull request, the tab shows what is new in its work folder since its branch left the main branch. That includes what isn't committed yet. While the tab is open, cruisectl looks again every half minute, because the agent can go on at any time. Below the changes it names the files that it doesn't show, and says why: they could hold a login, Git was told to skip them, or they are repos of their own, such as submodules. Files that Git ignores aren't shown, also if the agent has committed them.
 
-If a story has several pull requests or work folders, `h` and `l` go from one to the next. A work folder isn't among them while its repo has an open pull request of the story, because that shows its changes. After a merge, it is there only if its agent has gone on since. Notes on lines, `d` and `e` need a pull request.
+`c` writes a note on the selected lines there too. It stays on this computer and stands below its lines, also when they move because the agent goes on. If the agent changes these lines, the note stands above the files instead, and goes back if the lines do. To change or delete a note, press `c` on it. Notes stay even when the work folder is gone. If the agent goes on with another branch there, they stand above the files, below the name of their branch. Once the branch has a pull request, your notes wait there for your review.
+
+If a story has several pull requests or work folders, `h` and `l` go from one to the next. A work folder isn't among them while its repo has an open pull request of the story, because that shows its changes. After a merge, it is there only if its agent has gone on since. `d` and `e` need a pull request.
 
 ## Hints for a review
 

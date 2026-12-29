@@ -5,7 +5,7 @@ use uuid::Uuid;
 
 use super::put_aside::FirstOf;
 use super::work::WorkId;
-use super::{Changes, Sha};
+use super::{Changes, NotedBranch, Sha};
 
 /// Whose work folder it is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -31,6 +31,13 @@ pub struct FolderChanges {
     pub left_out: FirstOf<LeftOutFile>,
 }
 
+impl FolderChanges {
+    /// What notes on them belong to.
+    pub fn noted_branch(&self) -> NotedBranch {
+        NotedBranch::new(&self.repo, &self.branch)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LeftOutFile {
     /// `None` if the name itself has something that nobody may see.
@@ -52,4 +59,26 @@ pub enum WhyLeftOut {
     OtherRepo,
     /// It isn't as empty as cruisectl leaves its folder. Nobody looks into it either.
     Submodule,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::samples::folder_changes;
+
+    /// Otherwise notes would be gone once somebody writes the name of the repo in another way.
+    #[test]
+    fn notes_belong_to_the_branch_however_the_repo_is_written() {
+        let found = folder_changes();
+        let in_large = FolderChanges {
+            repo: found.repo.to_uppercase(),
+            ..found.clone()
+        };
+        assert_eq!(in_large.noted_branch(), found.noted_branch());
+        let other = FolderChanges {
+            branch: found.branch.to_uppercase(),
+            ..found.clone()
+        };
+        assert_ne!(other.noted_branch(), found.noted_branch());
+    }
 }

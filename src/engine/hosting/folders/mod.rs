@@ -7,6 +7,7 @@
 mod beside;
 mod changes;
 mod failure;
+mod finished;
 mod fix;
 mod fix_place;
 mod half_merge;
@@ -41,6 +42,8 @@ pub(super) use self::beside::Beside;
 pub(in crate::engine) use self::changes::ChangedFolders;
 pub(super) use self::changes::FolderPlace;
 use self::failure::{failed, question};
+pub(super) use self::finished::REST;
+pub(in crate::engine) use self::finished::{FinishedFolders, MadeFolder};
 pub(in crate::engine) use self::half_merge::HalfMerges;
 use self::linked::Linked;
 pub(super) use self::linked::repo_in;

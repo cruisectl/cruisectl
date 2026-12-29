@@ -1,0 +1,34 @@
+---
+source: tests/ui/pages_on_top.rs
+expression: ui.text()
+---
+ My work / PAY-155  Cache customer lookup                    To Do   5 need you
+────────────────────────────────────────────────────────────────────────────────
+
+ A merge of the main branch waits here. Somebody has to solve its conflicts.
+
+ Undo puts all files back to how they were before the merge, and keeps first
+ what would be gone. If you have sorted out the merge by hand, say so: then
+ cruisectl forgets it and changes no file.
+
+ 2 commits were made since the merge began. An undo takes them from the branch
+ too.
+
+ Changed on both sides  2
+   src/tax.rs
+   src/total.rs
+━ Please confirm ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ? Undo the merge in feat/PAY-155 in shop/billing-api?
+
+   This is about /home/alex/work/feat-PAY-155.
+   All files go back to how they were before the merge.
+   The branch loses all that was committed since then: 2 commits.
+   What would be gone is kept first, and the Agent tab shows it afterwards.
+   Files that Git ignores, or that look like a key, stay as they are.
+
+ ❯ Not now                                                                    n
+   Undo the merge                                                             y
+
+ Up Down Move   Enter Choose   Esc Not now
+
+                                                                synced just now

@@ -86,7 +86,7 @@ fn current() -> Value {
         "pr_link": links(),
         "remark_answer": answers(),
         "review_draft": drafts(),
-        "folder_notes": [folder_notes()],
+        "folder_notes": [folder_notes(), notes_on_one_file()],
         "last_look": [last_look()],
         "review_hints": all_hints(),
         "prepared_replies": all_replies(),
@@ -459,7 +459,7 @@ fn rows_of_every_version_can_be_read() {
         assert_keeps(&store.links(), sample.known(&links(), "pr_link"));
         assert_keeps(&store.answers(), sample.known(&answers(), "remark_answer"));
         assert_keeps(&store.deeds(), sample.known(&saved_deeds(), "deed"));
-        let (reviews, on_folders) = (drafts(), [folder_notes()]);
+        let (reviews, on_folders) = (drafts(), [folder_notes(), notes_on_one_file()]);
         let known = [
             sample.known(&reviews, "review_draft"),
             sample.known(&on_folders, "folder_notes"),
