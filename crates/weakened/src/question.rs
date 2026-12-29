@@ -9,7 +9,7 @@ use super::controls::{controls_checks, has_commands};
 use super::difference::{Difference, changed_lines, visible};
 use super::harmless::judge;
 use super::used::UsedByChecks;
-use super::{ControlFile, Controls, FilePair, Text, WeakId};
+use super::{ControlFile, ControlFileNamer, Controls, FilePair, Text, WeakId};
 
 /// How many changed lines one file shows, and all files together.
 const MAX_LINES: usize = 1000;
@@ -48,6 +48,9 @@ pub(super) fn ask(files: &[FilePair], used: &UsedByChecks) -> Option<Controls> {
             parts.extend(content(file.was.as_ref()));
             parts.extend(content(file.now.as_ref()));
             if asked.len() < MAX_FILES {
+                if all_count.is_none() {
+                    found.named_by = namer(file, used);
+                }
                 asked.push(found);
             } else {
                 more += 1;
@@ -65,6 +68,16 @@ pub(super) fn ask(files: &[FilePair], used: &UsedByChecks) -> Option<Controls> {
 /// one now.
 fn is_door(text: Option<&Text>) -> bool {
     matches!(text, Some(Text::Link(_) | Text::Submodule(_)))
+}
+
+/// What names the file, if that is all that says that the checks use it.
+fn namer(file: &FilePair, used: &UsedByChecks) -> Option<ControlFileNamer> {
+    let paths = [&*file.path, file.path_before()];
+    let has_door = is_door(file.was.as_ref()) || is_door(file.now.as_ref());
+    if has_door || paths.into_iter().any(|path| used.decides(path)) {
+        return None;
+    }
+    paths.into_iter().find_map(|path| used.namer(path))
 }
 
 /// What holds commands can do the most harm, so nothing hides it. Those that are only
@@ -147,6 +160,7 @@ fn look(
     Some(ControlFile {
         path: visible(&file.path),
         old_path: is_moved.then(|| visible(file.path_before())),
+        named_by: None,
         words,
         lines: found.lines,
         hidden_old: found.hidden_old,

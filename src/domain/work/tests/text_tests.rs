@@ -434,8 +434,8 @@ fn holds_have_words_too() {
         Hold::AskPush.to_string(),
         "Ready to push. Look at the commits, then go on."
     );
-    assert!(weak(1).starts_with("1 check was weakened."));
-    assert!(weak(2).starts_with("2 checks were weakened."));
+    assert!(weak(1).starts_with("1 change may weaken the checks."));
+    assert!(weak(2).starts_with("2 changes may weaken the checks."));
     let need = Need::TestsRed;
     assert_eq!(Hold::Needs(need.clone()).to_string(), need.to_string());
 }

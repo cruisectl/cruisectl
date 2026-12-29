@@ -44,9 +44,11 @@ pub enum CheckBy {
     Agents,
     /// The user went on with it.
     User,
-    /// The agent that plans named it after the answer of the user. Nobody has read it.
+    /// The agent that plans named it after the answer of the user. Nobody else has read it
+    /// before the build.
     AfterAnswer,
-    /// The agent that plans named it after an objection. Nobody has read it.
+    /// The agent that plans named it after an objection. Nobody else has read it before the
+    /// build.
     AfterObjection,
 }
 
