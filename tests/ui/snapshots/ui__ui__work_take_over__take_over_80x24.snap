@@ -2,15 +2,15 @@
 source: tests/ui/work_take_over.rs
 expression: ui.text()
 ---
-[My work 5] Board                                        Sprint 42, 4 days left
+ My work / PAY-155  Cache customer lookup                    To Do   5 need you
+ 1 Overview   2 Story  [3 Agent]  4 Changes   5 Review   6 Checks
 ────────────────────────────────────────────────────────────────────────────────
- PAY-155  Cache customer lookup                                           To Do
- 1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
-
  claude   ● working   9m   shop/billing-api
 
  Story         Refund a part
  Step          building the story
+ Branch        feat/PAY-155
+ Work folder   /home/alex/work/feat-PAY-155
 ━ Please confirm ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ? Take over PAY-155 in shop/billing-api?
    The step that runs is cut short. What it has changed so far stays in the

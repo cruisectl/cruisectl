@@ -179,6 +179,24 @@ fn the_help_has_the_names_of_the_screens_above_it() {
     assert!(top(&ui).starts_with("[My work 6]"), "{}", top(&ui));
 }
 
+/// Its tabs can't be used then.
+#[test]
+fn a_form_over_a_story_leaves_only_the_title_above_it() {
+    let mut ui = opened(snapshot(), 142);
+
+    ui.keys("p");
+
+    let rows = ui.lines();
+    assert!(rows[0].starts_with(" My work / PAY-142 "), "{}", rows[0]);
+    assert_eq!(rows[1], "─".repeat(80));
+    assert!(
+        rows[2].starts_with(" Send shop/billing-api#88 "),
+        "{}",
+        rows[2]
+    );
+    assert!(!ui.shows("1 Overview"), "{}", ui.text());
+}
+
 #[test]
 fn beside_other_panes_the_names_of_the_screens_stay() {
     let mut split = Split::columns((120, 45), &["alpha"]);

@@ -211,20 +211,30 @@ impl App {
             height: body.height - extra,
             ..body
         };
-        // Below its tabs, an open story has the line that the screens have above them.
-        let below_line = Rect {
-            y: body.y + 1,
-            height: body.height - 1,
+        let dialog = self.dialog().filter(|_| self.prompt.is_none());
+        // The tabs can't be used below a form, so it gets the same place as over a list.
+        let has_tabs = page.is_some()
+            && dialog.is_none_or(|dialog| dialog.area(window, body, bottom).is_some());
+        let lowered = u16::from(has_tabs);
+        let content = Rect {
+            y: body.y + lowered,
+            height: body.height - lowered,
             ..body
         };
-        let content = if page.is_some() { below_line } else { body };
         if let Some((detail, view)) = page {
-            let line = Rect { y: body.y, ..rule };
+            let line = Rect {
+                y: rule.y + lowered,
+                ..rule
+            };
             self.draw_line(frame, line);
+            let tab_names = Rect {
+                height: lowered,
+                ..rule
+            };
             let inner = |row: Rect| row.inner(Margin::new(1, 0));
             let places = PagePlaces {
                 title: inner(tabs),
-                tabs: inner(rule),
+                tabs: inner(tab_names),
                 text: content,
             };
             let around = self.around_page(detail, view);
@@ -246,7 +256,7 @@ impl App {
         };
         let is_free = words.is_empty();
         self.draw_bottom(frame, bottom, words);
-        if let Some(dialog) = self.dialog().filter(|_| self.prompt.is_none()) {
+        if let Some(dialog) = dialog {
             let behind = self.dialogs.iter().skip(1);
             behind.clone().for_each(Dialog::step_back);
             let waiting = behind.filter(|dialog| dialog.is_question()).count();

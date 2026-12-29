@@ -216,7 +216,7 @@ fn the_title_of_a_run_keeps_its_branch() {
     let title = titled(LONG, repo);
     assert!(title.contains("Retry failed webhooks"), "{title}");
     assert!(title.contains("…  billing…  v2.14.0  "), "{title}");
-    assert!(title.ends_with("! waiting for approval"), "{title}");
+    assert!(title.ends_with("! waiting for approval   DEMO"), "{title}");
     let title = titled(LONG, "api");
     assert!(title.contains("…  api  v2.14.0  "), "{title}");
 }

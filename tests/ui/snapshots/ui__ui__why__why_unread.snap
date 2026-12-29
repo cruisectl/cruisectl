@@ -2,11 +2,9 @@
 source: tests/ui/why.rs
 expression: ui.text()
 ---
-[My work 4] Board                                        Sprint 42, 4 days left
+ My work / PAY-133  Audit log endpoint              In Review   3 more need you
+[1 Overview]  2 Story   3 Agent   4 Changes   5 Review   6 Checks
 ────────────────────────────────────────────────────────────────────────────────
- PAY-133  Audit log endpoint                                          In Review
- 1 Overview   2 Story   3 Agent   4 Changes   5 Review   6 Checks
-
  Needs you
  ! Merge #83   20h
    :merge  Merge it
@@ -14,6 +12,8 @@ expression: ui.text()
 
  Pull request  #83 Add audit log endpoint   open
  State         ✓ Clean
+ Merge         ✓ GitHub would merge this
+ Checks        None among the newest runs
 ━ What holds up PAY-133 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
      No reason found, but not everything could be read.
 
