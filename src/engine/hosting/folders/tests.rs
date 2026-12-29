@@ -34,6 +34,7 @@ mod changes;
 mod crashes;
 mod failures;
 pub(in crate::engine::hosting) mod finished;
+mod fix;
 mod half_merge;
 mod leftovers;
 mod live;
