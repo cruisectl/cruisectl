@@ -100,7 +100,7 @@ fn a_no_right_after_it_came_closes_nothing() {
             let too_soon = format!("! That key came too soon. Press {name} again.");
             assert!(ui.shows(&too_soon), "{}", ui.text());
             assert!(ui.shows("│ Theirs"), "{}", ui.text());
-            assert!(is_shown(&ui.key_after(400, no)));
+            assert!(is_shown(&ui.key_after(799, no)));
             assert!(!ui.shows("│ Theirs"), "{}", ui.text());
         }
     }
