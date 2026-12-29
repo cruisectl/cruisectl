@@ -109,7 +109,8 @@ fn a_thread_that_was_not_read_to_its_end_gets_no_agent() {
 #[test]
 fn a_change_that_the_first_ai_named_is_safe_and_short() {
     let token = format!("ghp_{}", "a1B2".repeat(10));
-    let long = format!("Use {token} \u{202e}here. {}", "x".repeat(5_000));
+    let long = "x".repeat(5_000);
+    let long = format!("Keep\u{202e} this.\nUse {token} here. {long}");
     let one = asked("a", ANNA, "Why?");
     let fix = ToFix {
         thread: &one.id.clone(),
@@ -121,7 +122,10 @@ fn a_change_that_the_first_ai_named_is_safe_and_short() {
     let order = with(&talk(vec![one]), |about| fix_order(about, &fix)).expect("an order");
 
     let change = order.data["change"].as_str().expect("a text");
-    assert!(change.starts_with("Use (hidden) here."), "{change}");
+    assert!(
+        change.starts_with("Keep this.\nUse (hidden) here."),
+        "{change}"
+    );
     assert!(change.chars().count() <= 2_000);
     assert!(change.ends_with("[cut here]"), "{change}");
 }
