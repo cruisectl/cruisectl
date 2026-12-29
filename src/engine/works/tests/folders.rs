@@ -217,7 +217,8 @@ impl FolderHands for World {
         work: &WorkPlace,
         stop: CancellationToken,
     ) -> Result<Cut<Tested>, Failure> {
-        let tested = self.in_folder(work, |truth| {
+        let takes = self.truth().plan.test_run_takes;
+        let end = self.in_folder(work, |truth| {
             let files = truth.folder(work).files.clone();
             let wants = truth.plan.tests_want.as_ref();
             let is_fine = !files.contains("conflict") && wants.is_none_or(|x| files.contains(x));
@@ -231,6 +232,10 @@ impl FolderHands for World {
                 tree: Tree(files),
             }
         });
+        let tested = async {
+            sleep(takes.unwrap_or_default()).await;
+            end.await
+        };
         tokio::select! {
             tested = tested => Ok(Cut::Done(tested)),
             () = stop.cancelled() => Ok(Cut::Stopped),
