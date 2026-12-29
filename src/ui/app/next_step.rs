@@ -464,7 +464,7 @@ fn for_work(work: &WorkView) -> Option<Matter> {
     }
     let copilot = work.copilot.as_ref().filter(|it| it.is_question);
     Some(match work.hold.as_ref()? {
-        Hold::Paused => Matter::new("See how it stands", &[go_on]),
+        Hold::Paused => Matter::at(Tab::Agent, "See how it stands", &[go_on]),
         Hold::TakenOver => Matter::at(Tab::Agent, "See how it stands", &[]),
         _ if copilot.is_some() => {
             let ask = (Cmd::Rerun, "Ask Copilot");

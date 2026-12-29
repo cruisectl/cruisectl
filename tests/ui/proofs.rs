@@ -231,6 +231,49 @@ fn the_overview_begins_with_one_row_for_each_criterion() {
     assert!(ui.lines()[at].starts_with('❯'), "{}", ui.text());
 }
 
+#[test]
+fn a_row_says_in_short_what_is_missing() {
+    let look = planned(a_look(), CheckBy::Agents, None);
+    let ui = overview(Ok(page(vec![
+        proof("One", |x| x.state = ProofState::Old),
+        missing("Two", Why::Failed),
+        missing("Three", Why::NotSeen),
+        proof("Four", |x| x.check = Some(look)),
+    ])));
+
+    assert_order(
+        &ui,
+        &[
+            "~ One     for an older commit",
+            "✗ Two     failed",
+            "~ Three   not proven",
+            "! Four    needs a look",
+        ],
+    );
+}
+
+/// Its text is from Jira, and the names are from an agent.
+#[test]
+fn hidden_signs_do_not_turn_a_row_around() {
+    let named = |target| proof("Refund\u{202e}s work", |x| x.target = Some(target));
+    let ui = overview(Ok(page(vec![
+        named(Target::Test {
+            path: "src/refund.rs".into(),
+            name: "refunds\u{202e}_a_part".into(),
+        }),
+        named(Target::Check {
+            name: "unit\u{202e} tests".into(),
+        }),
+    ])));
+
+    let rows = [
+        "✓ Refunds work   test \"refunds_a_part\"",
+        "✓ Refunds work   check \"unit tests\"",
+    ];
+    assert_order(&ui, &rows);
+    assert!(!ui.text().contains('\u{202e}'), "{}", ui.text());
+}
+
 /// Its words are from Jira, and the name of the test is from an agent.
 #[test]
 fn a_long_criterion_gives_way_to_what_shows_it() {

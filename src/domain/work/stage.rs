@@ -21,6 +21,8 @@ pub enum StageState {
     Done,
     /// It is over, but nobody can say that it went well.
     Unsure,
+    /// It is over and went wrong, and the work is further on all the same.
+    Failed,
     AtWork,
     /// The work is here, and waits for others or for its turn.
     Waits,
@@ -35,15 +37,51 @@ impl StageState {
     }
 }
 
+/// How a stage ended, as far as somebody has seen it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum StageResult {
+    Passed,
+    Failed,
+    #[default]
+    Unknown,
+}
+
+impl From<StageResult> for StageState {
+    fn from(result: StageResult) -> Self {
+        match result {
+            StageResult::Passed => Self::Done,
+            StageResult::Failed => Self::Failed,
+            StageResult::Unknown => Self::Unsure,
+        }
+    }
+}
+
 /// What a [`WorkView`] doesn't know.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct StageFacts {
-    /// Whether the last tests are known to have passed.
-    pub tests_passed: bool,
-    /// Whether the pull request is clean. The user can send it before that.
-    pub is_clean: bool,
-    /// Whether the user can merge the pull request now.
-    pub can_merge: bool,
+    /// Of the last tests.
+    pub tests: StageResult,
+    /// `None` without its pull request.
+    pub pr: Option<StagePr>,
+}
+
+/// The pull request of a work.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StagePr {
+    /// Whether it is clean. The user can send it before that, and it can change later.
+    pub clean: StageResult,
+    pub needs: PrNeeds,
+}
+
+/// What the pull request needs before it is merged.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PrNeeds {
+    Others,
+    /// Such as an answer to a colleague.
+    You,
+    YourMerge,
+    /// It is merged or closed already.
+    Nothing,
 }
 
 impl WorkStage {
@@ -87,14 +125,8 @@ impl WorkView {
     pub fn way(&self, facts: StageFacts) -> Option<[(WorkStage, StageState); 7]> {
         let (here, state) = self.here(facts)?;
         Some(WorkStage::ALL.map(|stage| {
-            let is_sure = match stage {
-                WorkStage::Test => facts.tests_passed,
-                WorkStage::Checks => facts.is_clean || self.phase == Phase::Clean,
-                _ => true,
-            };
             let state = match stage.cmp(&here) {
-                Ordering::Less if is_sure => StageState::Done,
-                Ordering::Less => StageState::Unsure,
+                Ordering::Less => self.behind(stage, facts),
                 Ordering::Equal => state,
                 Ordering::Greater => StageState::NotYet,
             };
@@ -102,14 +134,31 @@ impl WorkView {
         }))
     }
 
+    /// How a stage ended that the work has left.
+    fn behind(&self, stage: WorkStage, facts: StageFacts) -> StageState {
+        match (stage, facts.pr) {
+            (WorkStage::Test, _) => facts.tests.into(),
+            (WorkStage::Checks, Some(pr)) => pr.clean.into(),
+            // The engine saw it clean before the work came here.
+            (WorkStage::Checks, None) if self.phase != Phase::Clean => StageState::Unsure,
+            _ => StageState::Done,
+        }
+    }
+
     /// Where the work is.
     fn here(&self, facts: StageFacts) -> Option<(WorkStage, StageState)> {
+        let needs = facts.pr.map_or(PrNeeds::Others, |pr| pr.needs);
         let (stage, state) = match self.phase {
+            // The engine hasn't noticed it yet.
+            _ if needs == PrNeeds::Nothing => return None,
             Phase::Queued => (WorkStage::Plan, StageState::Waits),
             Phase::Doing(step) => (WorkStage::of(step)?, StageState::AtWork),
             Phase::Checking => (WorkStage::Checks, StageState::Waits),
             Phase::Clean => (WorkStage::You, StageState::NeedsYou),
-            Phase::WithTeam if facts.can_merge => (WorkStage::Merge, StageState::NeedsYou),
+            Phase::WithTeam if needs == PrNeeds::YourMerge => {
+                (WorkStage::Merge, StageState::NeedsYou)
+            }
+            Phase::WithTeam if needs == PrNeeds::You => (WorkStage::Team, StageState::NeedsYou),
             Phase::WithTeam => (WorkStage::Team, StageState::Waits),
             Phase::Merged | Phase::Dropped => return None,
         };
@@ -125,17 +174,26 @@ impl WorkView {
 
 #[cfg(test)]
 mod tests {
-    use StageState::{AtWork, Done, NeedsYou, NotYet, Unsure, Waits};
+    use StageState::{AtWork, Done, Failed, NeedsYou, NotYet, Unsure, Waits};
 
     use super::*;
     use crate::domain::fixtures::work;
     use crate::domain::work::Hold;
 
     const TESTED: StageFacts = StageFacts {
-        tests_passed: true,
-        is_clean: true,
-        can_merge: false,
+        tests: StageResult::Passed,
+        pr: Some(StagePr {
+            clean: StageResult::Passed,
+            needs: PrNeeds::Others,
+        }),
     };
+
+    fn with_pr(clean: StageResult, needs: PrNeeds) -> StageFacts {
+        StageFacts {
+            pr: Some(StagePr { clean, needs }),
+            ..TESTED
+        }
+    }
 
     fn states(work: &WorkView, facts: StageFacts) -> [StageState; 7] {
         let way = work.way(facts).expect("it is somewhere");
@@ -220,13 +278,35 @@ mod tests {
     }
 
     #[test]
-    fn once_it_can_be_merged_the_team_is_done() {
-        let facts = StageFacts {
-            can_merge: true,
-            ..TESTED
+    fn what_is_known_to_have_failed_says_so() {
+        let failed = StageFacts {
+            tests: StageResult::Failed,
+            ..with_pr(StageResult::Failed, PrNeeds::Others)
         };
+        // It was clean once, and isn't any more.
+        for phase in [Phase::Clean, Phase::WithTeam] {
+            let work = work("PAY-1", phase, 1);
+            assert_eq!(states(&work, failed)[2..4], [Failed, Failed], "{phase:?}");
+        }
+        let unknown = with_pr(StageResult::Unknown, PrNeeds::Others);
+        let clean = work("PAY-1", Phase::Clean, 1);
+        assert_eq!(states(&clean, unknown)[3], Unsure);
+    }
+
+    #[test]
+    fn with_the_team_it_goes_by_what_the_pull_request_needs() {
         let with_team = work("PAY-1", Phase::WithTeam, 1);
-        assert_eq!(states(&with_team, facts)[5..], [Done, NeedsYou]);
+        for (needs, expected) in [
+            (PrNeeds::Others, [Waits, NotYet]),
+            (PrNeeds::You, [NeedsYou, NotYet]),
+            (PrNeeds::YourMerge, [Done, NeedsYou]),
+        ] {
+            let facts = with_pr(StageResult::Passed, needs);
+            assert_eq!(states(&with_team, facts)[5..], expected, "{needs:?}");
+        }
+        // It is merged or closed.
+        let over = with_pr(StageResult::Passed, PrNeeds::Nothing);
+        assert_eq!(with_team.way(over), None);
     }
 
     #[test]
