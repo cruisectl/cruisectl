@@ -95,10 +95,10 @@ fn ctrl_o_leaves_the_search_in_a_story_on() {
 
 #[test]
 fn a_story_opens_again_as_it_was() {
+    type Leave<'a> = (&'a str, &'a dyn Fn(&mut Ui));
     let mut ui = story();
     ui.keys("2jjj");
     let page = ui.text();
-    type Leave<'a> = (&'a str, &'a dyn Fn(&mut Ui));
     let ways: [Leave<'_>; 3] = [
         ("Esc", &|ui| drop(ui.key(ESC))),
         ("Ctrl+o", &|ui| drop(ui.ctrl('o'))),
@@ -268,6 +268,20 @@ fn the_way_forward_belongs_to_its_pane() {
     forward(&mut split.ui);
     split.tick();
     assert_eq!(split.titles(), ["alpha", "bravo"], "{}", split.ui.text());
+}
+
+/// It is closed by hand and not by a step back, and what was closed before it is long past.
+#[test]
+fn another_program_in_the_pane_ends_the_way_forward() {
+    let mut split = Split::columns(LARGE, &["alpha", "bravo"]);
+    split.ctrl('o');
+    split.open("alpha");
+    split.ui.keys("ga");
+    let before = split.titles();
+    forward(&mut split.ui);
+    split.tick();
+    assert_eq!(split.titles(), before, "{}", split.ui.text());
+    assert_eq!(split.ui.bottom(), NOTHING_AHEAD);
 }
 
 #[test]
