@@ -369,11 +369,10 @@ For Gemini CLI:
 - It gets no settings, hooks, skills or MCP servers, neither yours nor those of the repo. A `GEMINI.md` that an agent has changed doesn't count: each step gets the one of the main branch. If the work folder has a file `.gemini/.env`, no agent starts, because Gemini CLI could take its variables from there.
 - cruisectl can't tell when a limit of the service ends, so it asks you how to go on.
 
-With `agents = ["opencode: ollama/qwen3.5:9b"]`, the agent works with this model of Ollama on your computer:
+With `agents = ["opencode: ollama/<model>"]`, the agent works with a model of Ollama on your computer:
 
-- You need Ollama 0.18 or newer, at its usual port 11434, and a model that can use tools. The one in this example needs Ollama 0.30.
+- You need Ollama 0.18 or newer, at its usual port 11434, and a model that can use tools. Some models need a newer Ollama.
 - An agent needs a model that keeps about 64,000 tokens in mind. Ollama often gives a model far fewer, and then it forgets its task without a word. The model itself has a limit too: its page on [ollama.com](https://ollama.com/library) names it as "Context". So choose a model that can keep enough, and start Ollama with `OLLAMA_CONTEXT_LENGTH=64000`. If the model sets `num_ctx` itself, raise it there. The form before the start warns you if a model keeps too little in mind, or if Ollama can't say how much. Before version 0.40.20, Ollama only says it for a model that sets `num_ctx`. For others the warning stays, although you have set `OLLAMA_CONTEXT_LENGTH`.
-- The model in this example has been tried on one very small story. The code and the tests were right, but it took about 20 minutes, needed help twice and committed a file that didn't belong there. So give it only small stories, and stay nearby. It took up to 9.4 GB on a graphics card with 10 GB, and about 10 GB of the computer's memory beside that.
 - Agents with a small model, below 20 billion parameters, often need your help. The form says so if nothing else is wrong with the model.
 - Ollama also has models that run on the internet. Before each start, cruisectl asks Ollama where the model runs, and refuses one that runs elsewhere. It has to rely on what Ollama says.
 - The agent can only ask this one model, and nothing else of Ollama. It gets no pictures.
@@ -386,7 +385,7 @@ When the engine stops, the steps that run are ended, and the work goes on after 
 
 ## Choose a model for your computer
 
-cruisectl doesn't recommend a model, since new ones appear all the time. The names in these pages are only examples. This says in short what to look for, how to find it out, and how to let agents use a model:
+cruisectl doesn't recommend a model, since new ones appear all the time. This says in short what to look for, how to find it out, and how to let agents use a model:
 
 ```
 cruisectl models
