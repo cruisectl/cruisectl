@@ -5,7 +5,7 @@ use cruisectl::domain::proof::{CheckBy, CriterionId, SeenCheck, SeenProof};
 use cruisectl::domain::work::{Phase, UserWish, WorkRequest};
 use cruisectl::domain::{Snapshot, Subject};
 use cruisectl::protocol::ActionOutcome;
-use cruisectl::ui::Effect;
+use cruisectl::ui::app::Effect;
 
 use super::lists::ago;
 use super::proofs::{a_run, a_test, overview_of, page, planned, proof};
