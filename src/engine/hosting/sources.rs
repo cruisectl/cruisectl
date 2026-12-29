@@ -201,6 +201,7 @@ impl Sources for Now {
             rules: settings.rules_for(saved),
             turns: config.of_loop.turns,
             test: repo.test.clone(),
+            hides_key: hides_key(&config, name),
         })
     }
 
@@ -283,7 +284,7 @@ pub(super) fn tells_everybody(config: &Config, repo: &str) -> bool {
 
 /// Whether others must not read the keys of its stories. One of its folders is enough, also if
 /// it is missing right now.
-pub(super) fn hides_key(config: &Config, repo: &str) -> bool {
+pub(in crate::engine) fn hides_key(config: &Config, repo: &str) -> bool {
     let is_it = |name: &str| name.eq_ignore_ascii_case(repo);
     let of_repo = |of: &&RepoConfig| of.github.as_deref().is_some_and(is_it);
     let mut found = config.repos.iter().filter(of_repo);

@@ -1,9 +1,10 @@
 //! What somebody looks at, for as long as they do.
 
 use super::Engine;
+use super::review_story::in_time;
 use super::sync::{Feed, fetch};
 use super::trouble::Source;
-use crate::domain::{Content, Subject};
+use crate::domain::{Content, NewPr, Subject};
 use crate::ports::{LOOK_LIMIT, PortError};
 
 pub(super) const LOGIN_CHANGED: &str = "The login changed meanwhile.";
@@ -99,6 +100,14 @@ impl Engine {
             (Subject::Talk(pr), Content::Talk(talk)) => {
                 self.keep_comments(login, pr, &talk);
                 Content::Talk(self.with_reasons(pr, talk).await)
+            }
+            (Subject::NewPr { repo, .. }, Content::NewPr(plan)) => {
+                let (github, repo) = (self.ports().github.clone(), repo.clone());
+                let hides_key = in_time(move || github.hides_key(&repo)).await;
+                Content::NewPr(NewPr {
+                    hides_key: hides_key.map_err(|why| why.to_string())?,
+                    ..plan
+                })
             }
             (_, content) => content,
         }))

@@ -99,6 +99,35 @@ fn the_branch_of_the_story_is_found() {
     assert!(!ui.shows("Branch > PAY-133"), "{}", ui.text());
 }
 
+/// The branch says nothing about its commits, so the title comes from the story.
+#[test]
+fn a_key_that_is_left_out_is_not_proposed_as_a_part_of_the_title() {
+    let title_with = |hides_key: bool, title: &str| {
+        let mut s = with_run();
+        let its = s.stories.iter_mut().find(|its| its.key.0 == "PAY-151");
+        its.expect("the story").title = title.into();
+        let mut ui = form(s, story(151));
+        ui.key(ENTER);
+        gives(&mut ui, |plan| {
+            plan.title.clear();
+            plan.hides_key = hides_key;
+        });
+        match sent(&ui.ctrl('s')) {
+            Deed::Open { title, .. } => title,
+            other => panic!("{other:?}"),
+        }
+    };
+    let title = "PAY-151: Limit  the rate";
+    assert_eq!(title_with(true, title), "Limit the rate");
+    assert_eq!(title_with(true, "Limit the rate"), "Limit the rate");
+    assert_eq!(
+        title_with(false, "Limit the rate"),
+        "PAY-151 Limit the rate"
+    );
+    // Nothing is left, so the branch has to do.
+    assert_eq!(title_with(true, "PAY-151"), PUSHED);
+}
+
 #[test]
 fn everything_can_be_changed() {
     let mut ui = texts(|_| {});

@@ -35,6 +35,7 @@ pub(super) use self::requests::folders_of;
 pub use self::settings::ReadSettings;
 pub(super) use self::settings::Reader;
 use self::shown::view;
+pub(super) use self::sources::hides_key;
 #[cfg(test)]
 pub(super) use self::{answers::Here, shown::view as seen, sources::Now};
 use super::Engine;

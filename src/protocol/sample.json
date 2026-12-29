@@ -12736,6 +12736,7 @@
                   "repo": "shop/pay"
                 },
                 "head": "a1b2c3",
+                "hides_key": true,
                 "title": "Add card form"
               }
             }

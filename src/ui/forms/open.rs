@@ -8,6 +8,7 @@ use super::fields::{EDIT, Fields, SEND};
 use super::start::list::{Entry, List};
 use super::start::page::{Page, draw_long_trouble, hint};
 use super::{Form, FormStep, NO_REPO, Opened};
+use crate::domain::pr_text::title_without_keys;
 use crate::domain::{
     Content, Deed, NewPr, Pr, Repo, Snapshot, StoryKey, Subject, in_quotes, issues_in_branch,
 };
@@ -44,8 +45,7 @@ pub fn open(story: Option<&StoryKey>, s: &Snapshot) -> Result<Opened, String> {
     let story = story.and_then(|key| s.stories.iter().find(|story| story.key == *key));
     let mut form = OpenPrForm::new(&repos);
     if let Some(story) = story {
-        let title = story.title.split_whitespace().collect::<Vec<_>>().join(" ");
-        form.story = Some(format!("{} {title}", story.key.0));
+        form.story = Some((story.key.0.clone(), story.title.clone()));
     }
     let branch = story.and_then(|story| branch_of(&story.key, s));
     let known = branch.filter(|(repo, _)| repos.iter().any(|its| its.id == *repo));
@@ -99,7 +99,7 @@ struct OpenPrForm {
     has_choice: bool,
     repo: Option<String>,
     /// Its key and its title.
-    story: Option<String>,
+    story: Option<(String, String)>,
     /// Those of the step for the branch or for the texts.
     fields: Fields,
     /// The branch that GitHub was asked about last.
@@ -220,6 +220,16 @@ impl OpenPrForm {
         FormStep::Stay
     }
 
+    fn title_of_story(&self, hides_key: bool) -> Option<String> {
+        let (key, title) = self.story.as_ref()?;
+        if hides_key {
+            let bare = title_without_keys(title, key);
+            return Some(bare).filter(|bare| !bare.is_empty());
+        }
+        let title = title.split_whitespace().collect::<Vec<_>>().join(" ");
+        Some(format!("{key} {title}"))
+    }
+
     /// Fills in the texts once. Later answers only tell whether it still can be opened.
     fn show_texts(&mut self, plan: &NewPr) {
         let fill = |title: &str, base: &str, draft: bool, body: &str| {
@@ -230,9 +240,11 @@ impl OpenPrForm {
                 .long(TEXT, body)
         };
         let title = Some(&plan.title).filter(|title| !title.trim().is_empty());
-        let title = title.or(self.story.as_ref()).or(self.branch.as_ref());
+        let title = title
+            .cloned()
+            .or_else(|| self.title_of_story(plan.hides_key));
+        let title = title.or_else(|| self.branch.clone()).unwrap_or_default();
         self.step = Step::Texts;
-        let title = title.cloned().unwrap_or_default();
         self.fields = fill(&title, &plan.base, true, &plan.body);
         self.proposed = self.deed();
         if let Some(Deed::Open {
