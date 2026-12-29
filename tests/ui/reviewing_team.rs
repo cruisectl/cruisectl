@@ -423,6 +423,24 @@ fn the_other_fields_keep_the_keys_if_the_choice_goes_away() {
     assert!(ui.shows("[Lite]"), "{}", ui.text());
 }
 
+#[test]
+fn the_last_row_keeps_the_keys_if_the_choice_goes_away_or_comes_back() {
+    let mut ui = form_of(snapshot(), DRAFT, goes);
+    ui.key(KeyCode::BackTab);
+    let row = "❯ Send   Ctrl+s or F2";
+    assert!(ui.shows(row), "{}", ui.text());
+
+    let trip = trip(&snapshot(), DRAFT);
+    let later = |seconds| now() + SignedDuration::from_secs(seconds);
+    tell(&mut ui, later(21), stays(trip.clone()));
+    assert!(!ui.shows("[Move to review]"), "{}", ui.text());
+    assert!(ui.shows(row), "{}", ui.text());
+
+    tell(&mut ui, later(42), goes(trip));
+    assert!(ui.shows("[Move to review]"), "{}", ui.text());
+    assert!(ui.shows(row), "{}", ui.text());
+}
+
 /// Otherwise the pull request would go alone, and nobody would hear of it.
 #[test]
 fn nothing_goes_out_before_it_is_known_where_the_story_goes() {

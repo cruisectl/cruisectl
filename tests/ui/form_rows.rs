@@ -133,7 +133,7 @@ fn only_enter_counts_on_the_last_row() {
 #[test]
 fn without_a_field_the_last_row_gets_the_keys_only_when_asked_for() {
     let mut ui = merging(|plan| plan.has_queue = true);
-    assert_eq!(chosen(&ui), [String::new(); 0]);
+    assert!(chosen(&ui).is_empty(), "{}", ui.text());
     assert!(
         ui.shows("Ctrl+s Into the queue   Tab Next"),
         "{}",

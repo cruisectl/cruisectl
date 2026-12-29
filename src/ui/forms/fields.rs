@@ -1,6 +1,8 @@
 //! Several fields one below the other, of which one has the keys, or the last row, which sends
 //! them.
 
+use std::cmp::Ordering;
+
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Position, Rect};
@@ -163,8 +165,10 @@ impl Fields {
         let chosen = self.chosen(name)?;
         let at = self.place(name)?;
         self.all.remove(at);
-        if self.focus >= at {
-            self.focus = 0;
+        match self.focus.cmp(&at) {
+            Ordering::Less => {}
+            Ordering::Equal => self.focus = 0,
+            Ordering::Greater => self.focus -= 1,
         }
         Some(chosen)
     }
