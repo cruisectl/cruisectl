@@ -17288,6 +17288,7 @@
           "answer": {
             "Ok": {
               "Repo": {
+                "address": "https://github.com/shop/pay",
                 "points": [
                   {
                     "help": null,
@@ -17325,6 +17326,13 @@
                     "help": "Write a short one.",
                     "state": "NotRun",
                     "way": "RunTests",
+                    "what": "MainRun",
+                    "why": "Agents read it first."
+                  },
+                  {
+                    "help": "Write a short one.",
+                    "state": "Old",
+                    "way": null,
                     "what": "MainRun",
                     "why": "Agents read it first."
                   },
@@ -17388,6 +17396,25 @@
                   "problem": "GitHub is away."
                 }
               }
+            }
+          },
+          "ask": 1,
+          "at": {
+            "Talk": {
+              "number": 12,
+              "repo": "shop/pay"
+            }
+          }
+        }
+      },
+      {
+        "Look": {
+          "answer": {
+            "Ok": {
+              "Repos": [
+                "shop/pay",
+                "shop/web"
+              ]
             }
           },
           "ask": 1,
@@ -17684,25 +17711,6 @@
                   "total": 1
                 }
               }
-            }
-          },
-          "ask": 1,
-          "at": {
-            "Talk": {
-              "number": 12,
-              "repo": "shop/pay"
-            }
-          }
-        }
-      },
-      {
-        "Look": {
-          "answer": {
-            "Ok": {
-              "Repos": [
-                "shop/pay",
-                "shop/web"
-              ]
             }
           },
           "ask": 1,
