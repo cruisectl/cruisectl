@@ -141,6 +141,7 @@ pub enum Corrected {
     },
 }
 
+#[expect(clippy::trivially_copy_pass_by_ref, reason = "serde wants it so")]
 fn is_zero(number: &u32) -> bool {
     *number == 0
 }
