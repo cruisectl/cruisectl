@@ -1,9 +1,6 @@
 //! Puts work folders away whose pull request was merged a while ago.
 
-use std::fs;
-use std::io;
-use std::os::unix::fs::MetadataExt;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use async_trait::async_trait;
 use jiff::{SignedDuration, Timestamp};
@@ -13,9 +10,8 @@ use super::failure::{failed, question, without_work};
 use super::put_aside::{check_folder, shown};
 use super::{GitFolders, commit_of, folder_on, look_at_programs, quiet, without_stop};
 use crate::domain::Sha;
-use crate::engine::create::on_disk;
 use crate::engine::works::Failure;
-use crate::git::{Agreed, Commit, Head, Kept, Merged, WorkFolder, WorkFolders};
+use crate::git::{Agreed, Commit, Head, Kept, Merged, Trashed, WorkFolder, WorkFolders};
 
 /// How long nobody has done anything there. Somebody may still look something up after a merge.
 pub(in crate::engine::hosting) const REST: SignedDuration = SignedDuration::from_hours(7 * 24);
@@ -26,6 +22,7 @@ pub struct MadeFolder {
     /// As the settings call it.
     pub repo: String,
     pub branch: String,
+    pub path: PathBuf,
 }
 
 /// The work folders of stories that are done.
@@ -57,6 +54,7 @@ impl FinishedFolders for GitFolders {
                 Ok(list) => made.extend(list.iter().map(|folder| MadeFolder {
                     repo: repo.clone(),
                     branch: folder.branch().into(),
+                    path: folder.path().into(),
                 })),
                 Err(error) => tracing::warn!("could not list the work folders of a repo: {error}"),
             }
@@ -66,13 +64,13 @@ impl FinishedFolders for GitFolders {
 
     async fn put_away(
         &self,
-        MadeFolder { repo, branch }: &MadeFolder,
+        MadeFolder { repo, branch, .. }: &MadeFolder,
         merged: &Sha,
         now: Timestamp,
     ) -> Result<PathBuf, Failure> {
         let folders = self.with_git_data(repo).await?;
         let folder = folder_on(&folders, branch).await?;
-        check_rest(&folder, now).await?;
+        check_rest(&folders, &folder, now).await?;
         let head = commit_of(merged)?;
         // Others can have added something to the pull request that isn't here yet.
         folders.store().fetch().await.map_err(failed)?;
@@ -88,37 +86,45 @@ impl FinishedFolders for GitFolders {
         let settings = self.linked.settings_for(repo).await.ok();
         let agreed = Agreed {
             originals: settings.map(|(_, repo)| repo.path),
+            is_unasked: true,
             ..Agreed::default()
         };
         let removed = folders
             .remove(&folder, &agreed, Some(&Merged { head }))
-            .await;
-        removed.map(|trashed| trashed.path).map_err(kept)
+            .await
+            .map_err(kept)?;
+        check_moved(&folders, &removed).await?;
+        Ok(removed.path)
     }
 }
 
-/// Fails if anything came into the folder or left it lately, or if the folder itself was put
-/// there: then somebody wants to have it.
-async fn check_rest(folder: &WorkFolder, now: Timestamp) -> Result<(), Failure> {
-    let path = folder.path().to_path_buf();
-    let unknown = |why: String| Failure { why, again: true };
-    let changed = on_disk(move || changed_at(&path)).await;
-    let changed = changed.map_err(|why| unknown(without_stop(&why)))?;
-    let changed = changed.map_err(|error| {
-        let path = shown(folder.path());
-        unknown(format!("{path} can't be read: {error}"))
-    })?;
-    if now.duration_since(changed) >= REST {
+/// Fails if anybody has done something in the folder lately, or if it was put there: then
+/// somebody wants to have it.
+async fn check_rest(
+    folders: &WorkFolders,
+    folder: &WorkFolder,
+    now: Timestamp,
+) -> Result<(), Failure> {
+    let last = folders.last_use(folder).await.map_err(failed)?;
+    if now.duration_since(last) >= REST {
         return Ok(());
     }
     Err(question("Something has changed in it lately"))
 }
 
-/// Unlike the usual time, nobody can set this one, and it changes with a move too.
-fn changed_at(folder: &Path) -> io::Result<Timestamp> {
-    let about = fs::symlink_metadata(folder)?;
-    let part = i32::try_from(about.ctime_nsec()).unwrap_or(0);
-    Timestamp::new(about.ctime(), part).map_err(io::Error::other)
+/// Somebody can have opened a terminal there while the remote was asked. It has moved along, and
+/// goes back with the folder.
+async fn check_moved(folders: &WorkFolders, trashed: &Trashed) -> Result<(), Failure> {
+    let why = match look_at_programs(&trashed.path, quiet::has_visitor).await {
+        Ok(false) => return Ok(()),
+        Ok(true) => question("A terminal or another program was opened in it meanwhile"),
+        Err(failure) => failure,
+    };
+    if let Err(error) = folders.restore(trashed).await {
+        let (path, error) = (shown(&trashed.path), failed(error).why);
+        tracing::warn!("could not put {path} back: {error}");
+    }
+    Err(why)
 }
 
 /// Fails if the branch has anything that the pull request didn't have, also if that is at the

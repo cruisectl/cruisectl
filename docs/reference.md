@@ -526,7 +526,7 @@ The other way round, a program of yours can reach a socket that an agent made in
 
 ## Finished work folders
 
-A week after the pull request of a branch was merged, its work folder goes to the trash by itself. cruisectl looks for such folders when the engine starts, and then once a day. In the trash, the folder stays for at least two weeks. `:saved` [lists it](#saved-work), and `r` puts it back. Then it stays for at least another week.
+A week after the pull request of a branch was merged, its work folder goes to the trash by itself. cruisectl looks for such folders when the engine starts, and then once a day while it runs. In the trash, the folder stays for at least two weeks. `:saved` [lists it](#saved-work), and `r` puts it back. Then it stays for at least another week.
 
 The folder stays where it is, and cruisectl looks again the next day, if:
 
@@ -534,11 +534,11 @@ The folder stays where it is, and cruisectl looks again the next day, if:
 - it has commits that weren't in the pull request, also on another branch, or that GitHub doesn't have
 - a merge in it is only half done, or an undo has kept something of yours
 - an agent, a terminal or another program still works in it
-- something came into the folder itself or left it in the last week
+- anything in it has changed in the last week, you have used Git there, or an agent or a shell of cruisectl was in it
 - the branch has another pull request that is open or was closed without a merge later
 - cruisectl can't find all of this out, for example without a connection
 
-What only the setup has made, and files from `copy_files` that nobody has changed, don't keep it there. A build or a program often leaves files that Git ignores, so such a folder stays until you delete it yourself. If a pull request was only closed, its folder always stays.
+A folder that the setup has made, such as `node_modules`, doesn't keep it there as long as nothing in it has changed since, and neither do files from `copy_files` that nobody has changed. If anything has come into such a folder later, for example a local database or a cache, the work folder stays. A build or a program often leaves files that Git ignores, so such a folder stays until you delete it yourself. If a pull request was only closed, its folder always stays. So it does if it couldn't be cleaned up within two weeks after the merge, for example because cruisectl didn't run: after that, cruisectl no longer knows the pull request.
 
 ## Saved work
 

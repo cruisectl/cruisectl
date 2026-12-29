@@ -73,6 +73,10 @@ const NOBODY_SAW: &str = "Nobody could look for its work folder.";
 const NOBODY_LOOKED: &str = "Nobody could look for its work folder. If there is one, it stays.";
 const LOOK_THERE: &str = "Its page says where the work folder is.";
 const HAS_NO_FOLDER: &str = "It has no work folder.";
+const NO_FOLDER_ANY_MORE: &str =
+    "It has no work folder any more. If it was cleaned up after the merge, :saved has it.";
+const GOES_SOME_DAY: &str = "A week after its pull request was merged, a work folder goes to the \
+    trash by itself, unless anything is only there.";
 const SOMEWHERE: &str = "If it has a work folder, that stays. Its page says where.";
 const UNKNOWN_RESULT: &str =
     "The engine stopped before it answered about a work. Look at the work again.";
@@ -281,7 +285,7 @@ impl App {
             Place::Page(page) => match &page.folder {
                 Some(folder) => Ok(folder.into()),
                 None if page.is_folder_unread => Err(NOBODY_SAW),
-                None => Err(HAS_NO_FOLDER),
+                None => Err(no_folder(work)),
             },
             Place::Unread => Err(NOBODY_SAW),
             Place::List | Place::Loading => Err(STILL_READS),
@@ -665,7 +669,7 @@ fn what_stays(work: &WorkView, place: &Place<'_>) -> Vec<String> {
         .filter(|step| step.changes_files() || *step == Step::Push);
     lines.extend(step.map(|step| what_becomes_of(step).into()));
     lines.extend(what_is_left(work));
-    lines.push(where_it_was(place));
+    lines.extend(where_it_was(work, place));
     lines
 }
 
@@ -689,8 +693,8 @@ fn what_is_forgotten(work: &WorkView, story: &str, place: &Place<'_>) -> Vec<Str
         lines.extend([
             "Its branch and what is on GitHub stay.".into(),
             format!("The branch is {}.", clean(&work.branch)),
-            where_it_was(place),
         ]);
+        lines.extend(where_it_was(work, place));
     } else {
         lines.extend([
             "cruisectl takes it off its lists.".into(),
@@ -721,15 +725,25 @@ fn what_is_left(work: &WorkView) -> Vec<String> {
         .collect()
 }
 
-fn where_it_was(place: &Place<'_>) -> String {
-    match place {
+fn where_it_was(work: &WorkView, place: &Place<'_>) -> Vec<String> {
+    let where_now = match place {
         Place::Page(page) => match &page.folder {
             Some(folder) => format!("The work folder stays: {}", clean(folder)),
             None if page.is_folder_unread => NOBODY_LOOKED.into(),
-            None => HAS_NO_FOLDER.into(),
+            None => return vec![no_folder(work).into()],
         },
         Place::Unread => NOBODY_LOOKED.into(),
         Place::List | Place::Loading => SOMEWHERE.into(),
+    };
+    let some_day = work.pr.is_some().then(|| GOES_SOME_DAY.into());
+    std::iter::once(where_now).chain(some_day).collect()
+}
+
+fn no_folder(work: &WorkView) -> &'static str {
+    if work.phase == Phase::Merged {
+        NO_FOLDER_ANY_MORE
+    } else {
+        HAS_NO_FOLDER
     }
 }
 

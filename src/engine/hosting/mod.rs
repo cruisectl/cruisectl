@@ -26,6 +26,7 @@ use tokio::time::{MissedTickBehavior, interval, sleep};
 use tokio_util::sync::CancellationToken;
 
 use self::checks::RepoChecks;
+use self::finished::FinishedLooks;
 pub(super) use self::folders::{AsideFolders, FinishedFolders, HalfMerges};
 use self::live::{Live, SaveSetup};
 pub use self::logins::AgentLogins;
@@ -71,7 +72,7 @@ pub struct Host {
     /// The merges that wait in work folders. Without it, none ever does.
     merges: Option<Arc<dyn HalfMerges>>,
     /// The work folders that can go some day. Without it, none ever does.
-    finished: Option<Arc<dyn FinishedFolders>>,
+    finished: Option<FinishedLooks>,
     ending: CancellationToken,
     /// Whether the logins were looked at since the start.
     is_settled: watch::Sender<bool>,
@@ -131,7 +132,7 @@ impl Host {
     }
 
     #[must_use]
-    pub(super) fn with_finished(self, finished: Arc<dyn FinishedFolders>) -> Self {
+    pub(super) fn with_finished(self, finished: FinishedLooks) -> Self {
         Self {
             finished: Some(finished),
             ..self

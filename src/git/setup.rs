@@ -24,6 +24,7 @@ use super::differ::read;
 use super::error::GitError;
 use super::files::on_disk;
 use super::given_area::Area;
+use super::made_folders::{Marks, marks_of};
 use super::refused::listed;
 use super::staged::LeftBehind;
 use super::stand_in::StandIn;
@@ -139,6 +140,10 @@ struct Notes {
     /// Folders that Git ignores and that came with one of them.
     #[serde(default)]
     made: BTreeSet<String>,
+    /// How those of `made` were when the last setup ended. One that somebody had changed before
+    /// it isn't here, and neither is one that nobody can tell about.
+    #[serde(default)]
+    as_made: Marks,
 }
 
 impl Notes {
@@ -259,6 +264,8 @@ impl WorkFolders {
         notes.last = Some(command.into());
         notes.begun = Some((wanted, now.open));
         notes.ignored = Some(ignored_in(&own, folder).await?);
+        // Afterwards, nobody could tell what is there from what this one makes.
+        notes.as_made = unchanged(folder, &notes.as_made).await?;
         // Last, so that it is only there if the command can have run.
         save(folder, &notes, &before).await?;
         Ok(Setup::Ready(AgentGit {
@@ -301,7 +308,14 @@ impl WorkFolders {
             notes.made.retain(|path| now.contains(path));
             // The setup can have made Git ignore a file of the user that was only new before.
             let before: BTreeSet<&String> = before.iter().chain(open.keys()).collect();
-            notes.made.extend(new_folders(folder, &before, now).await?);
+            let new = new_folders(folder, &before, now).await?;
+            let known = notes
+                .as_made
+                .keys()
+                .filter(|path| notes.made.contains(*path));
+            let known: Vec<String> = known.chain(&new).cloned().collect();
+            notes.as_made = marks_of(folder, known).await?;
+            notes.made.extend(new);
         }
         let files = Some(files).filter(|files| *files != SetupFiles::default());
         notes.done = (has_worked && files.is_none()).then_some(wanted);
@@ -328,6 +342,12 @@ impl WorkFolders {
     pub(super) async fn made_by_setup(folder: &WorkFolder) -> Result<Vec<PathBuf>, GitError> {
         let made = load(folder).await?.made;
         Ok(made.into_iter().map(PathBuf::from).collect())
+    }
+
+    /// Those of them in which nothing has changed since then.
+    pub(super) async fn as_setup_made_them(folder: &WorkFolder) -> Result<Vec<PathBuf>, GitError> {
+        let same = unchanged(folder, &load(folder).await?.as_made).await?;
+        Ok(same.into_keys().map(PathBuf::from).collect())
     }
 
     /// The user knows it now.
@@ -363,6 +383,12 @@ impl WorkFolders {
         let is_done = is_fresh && notes.done == Some(wanted(folder, command).await?);
         Ok(if is_done { Had::All } else { Had::RunsAgain })
     }
+}
+
+async fn unchanged(folder: &WorkFolder, before: &Marks) -> Result<Marks, GitError> {
+    let mut now = marks_of(folder, before.keys().cloned()).await?;
+    now.retain(|path, mark| before.get(path) == Some(mark));
+    Ok(now)
 }
 
 async fn wanted(folder: &WorkFolder, command: &str) -> Result<Wanted, GitError> {

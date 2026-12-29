@@ -1,23 +1,26 @@
 //! Finished work folders go by themselves, beside agents that may work on the same branch.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use jiff::Timestamp;
+use jiff::{SignedDuration, Timestamp};
 use tokio::sync::Notify;
-use tokio::time::timeout;
+use tokio::time::{sleep, timeout};
+use uuid::Uuid;
 
 use super::stage::*;
-use crate::domain::fixtures::pr;
-use crate::domain::{AgentAnswer, Pr, PrState, Sha};
+use crate::domain::fixtures::{key, pr};
+use crate::domain::{AgentAnswer, Pr, PrState, SessionState, Sha};
 use crate::engine::hosting::folders::{MadeFolder, REST};
-use crate::engine::hosting::{FinishedFolders, Host};
+use crate::engine::hosting::{FinishedFolders, FinishedLooks, Host};
 use crate::engine::hub::Hub;
-use crate::engine::works::Failure;
+use crate::engine::works::{Clock, Failure, RealClock};
 use crate::ports::GitHubData;
 use crate::protocol::ActionOutcome;
+use crate::store::{Program, SavedSession};
 
 const BRANCH: &str = "feat/PAY-155";
 const OTHER: &str = "feat/PAY-156";
@@ -32,6 +35,7 @@ struct TwoFolders {
     stays: Option<&'static str>,
     /// Waits for `go_on` before each one goes.
     is_slow: bool,
+    looks: AtomicUsize,
     has_begun: Notify,
     go_on: Notify,
 }
@@ -43,6 +47,7 @@ impl Default for TwoFolders {
             went: Mutex::default(),
             stays: None,
             is_slow: false,
+            looks: AtomicUsize::new(0),
             has_begun: Notify::new(),
             go_on: Notify::new(),
         }
@@ -53,12 +58,14 @@ fn folder(branch: &str) -> MadeFolder {
     MadeFolder {
         repo: REPO.into(),
         branch: branch.into(),
+        path: Path::new("/work").join(branch),
     }
 }
 
 #[async_trait]
 impl FinishedFolders for TwoFolders {
     async fn made(&self) -> Result<Vec<MadeFolder>, Failure> {
+        self.looks.fetch_add(1, Ordering::Relaxed);
         let there = self.there.lock().expect("no panic");
         Ok(there.iter().map(|branch| folder(branch)).collect())
     }
@@ -109,11 +116,18 @@ fn merged(number: u32, branch: &str) -> Pr {
 
 async fn with(folders: TwoFolders) -> (Stage, Arc<TwoFolders>) {
     let stage = Stage::without_agents().await;
-    let folders = Arc::new(folders);
-    let host = stage.host().with_live(stage.live());
-    stage.engine.set_host(host.with_finished(folders.clone()));
-    knows(&stage, vec![merged(1, BRANCH), merged(2, OTHER)]);
+    let folders = begin(&stage, folders);
     (stage, folders)
+}
+
+/// Both folders are of merged pull requests.
+fn begin(stage: &Stage, folders: TwoFolders) -> Arc<TwoFolders> {
+    let folders = Arc::new(folders);
+    let looks = FinishedLooks::new(folders.clone(), Arc::new(RealClock));
+    let host = stage.host().with_live(stage.live());
+    stage.engine.set_host(host.with_finished(looks));
+    knows(stage, vec![merged(1, BRANCH), merged(2, OTHER)]);
+    folders
 }
 
 /// These are all pull requests that the engine knows.
@@ -138,8 +152,11 @@ fn host(stage: &Stage) -> Arc<Host> {
 
 impl Stage {
     async fn clean_up(&self) {
-        let host = host(self);
-        self.engine.put_finished_away(&host, Timestamp::now()).await;
+        self.clean_up_at(Timestamp::now()).await;
+    }
+
+    async fn clean_up_at(&self, now: Timestamp) {
+        self.engine.put_finished_away(&host(self), now).await;
     }
 }
 
@@ -189,10 +206,11 @@ async fn no_folder_goes_while_an_agent_in_a_terminal_works_there() {
     assert_eq!(folders.went(), [OTHER]);
     stage.engine.terminals().stop(session).expect("runs");
     stage.until_put_away(session).await;
-    // The note comes a moment before the end.
+    // Its session is in no folder of these two. The note comes a moment before the end.
+    let late = Timestamp::now() + REST + REST;
     let has_gone = async {
         while folders.went().len() < 2 {
-            stage.clean_up().await;
+            stage.clean_up_at(late).await;
             tokio::task::yield_now().await;
         }
     };
@@ -213,6 +231,143 @@ async fn no_folder_goes_while_an_agent_works_there_by_itself() {
 
     assert_eq!(folders.went(), [OTHER]);
     stage.stop().await;
+}
+
+/// The user can still ask it something about the merged code.
+#[tokio::test]
+async fn no_folder_goes_in_which_a_session_was_lately() {
+    let mut stage = Stage::without_agents().await;
+    stage.stop().await;
+    let now = Timestamp::now();
+    let session = |branch: &str, program, since| SavedSession {
+        id: Uuid::new_v4(),
+        account: None,
+        program,
+        folder: folder(branch).path.join("src"),
+        conversation: None,
+        state: SessionState::Finished,
+        since,
+        notes: Vec::new(),
+    };
+    let agent = Program::Agent {
+        agent: "claude".into(),
+        story: key(STORY),
+        repo: REPO.into(),
+    };
+    let hour = SignedDuration::from_hours(1);
+    for program in [agent, Program::Shell] {
+        stage.save(&[
+            session(BRANCH, program.clone(), now - REST + hour),
+            session(OTHER, program, now - REST - hour),
+        ]);
+        stage.next_without_agents().await;
+        let folders = begin(&stage, TwoFolders::default());
+
+        stage.clean_up_at(now).await;
+
+        assert_eq!(folders.went(), [OTHER]);
+        stage.stop().await;
+    }
+}
+
+/// Only its place is still known, so it may not be over.
+#[tokio::test]
+async fn no_folder_goes_of_a_work_that_is_skipped() {
+    let (mut stage, _) = with(TwoFolders::default()).await;
+    knows(&stage, vec![]);
+    stage.run().await;
+    let outcome = stage.hand_over(BRANCH).await;
+    assert!(matches!(outcome, ActionOutcome::Done(_)), "{outcome:?}");
+    stage.stop().await;
+    let database = rusqlite::Connection::open(stage.dir.path().join("data.db"));
+    let database = database.expect("a database");
+    let changed = database.execute("UPDATE works SET id = 'x'", []);
+    assert_eq!(changed.expect("a change"), 1);
+    stage.next_without_agents().await;
+    let folders = begin(&stage, TwoFolders::default());
+
+    stage.clean_up().await;
+
+    assert_eq!(folders.went(), [OTHER]);
+}
+
+/// Says what a test wants.
+struct Wall(Mutex<Timestamp>);
+
+impl Clock for Wall {
+    fn now(&self) -> Timestamp {
+        *self.0.lock().expect("no panic")
+    }
+}
+
+/// The computer can sleep between two looks at the clock.
+#[tokio::test]
+async fn it_looks_again_each_day() {
+    let mut stage = Stage::without_agents().await;
+    let folders = Arc::new(TwoFolders::default());
+    let clock = Arc::new(Wall(Mutex::new(Timestamp::now())));
+    let mut looks = FinishedLooks::new(folders.clone(), clock.clone());
+    looks.pause = Duration::from_millis(1);
+    let host = stage.host().with_live(stage.live());
+    stage.engine.set_host(host.with_finished(looks));
+    stage.run().await;
+    for day in 1..=3 {
+        wait_for(|| folders.looks.load(Ordering::Relaxed) >= day).await;
+        sleep(Duration::from_millis(50)).await;
+        assert_eq!(
+            folders.looks.load(Ordering::Relaxed),
+            day,
+            "only once a day"
+        );
+        let mut now = clock.0.lock().expect("no panic");
+        *now += SignedDuration::from_hours(24);
+    }
+    stage.stop().await;
+}
+
+/// What an agent has left when the engine ended can be only in its own Git folder.
+#[tokio::test]
+async fn it_looks_only_after_what_agents_have_left_is_taken_over() {
+    let mut stage = Stage::without_agents().await;
+    stage.stop().await;
+    stage.save(&[SavedSession {
+        id: Uuid::new_v4(),
+        account: stage.account(),
+        program: Program::Agent {
+            agent: "claude".into(),
+            story: key(STORY),
+            repo: REPO.into(),
+        },
+        folder: stage.fake.folder.clone(),
+        conversation: None,
+        state: SessionState::Working,
+        since: Timestamp::now(),
+        notes: Vec::new(),
+    }]);
+    stage.next_without_agents().await;
+    stage.fake.now().before = Ok(Some(BRANCH.into()));
+    stage.fake.now().is_slow = true;
+    let folders = begin(&stage, TwoFolders::default());
+    let looks = || folders.looks.load(Ordering::Relaxed);
+    stage.run().await;
+    let asked = format!("branch of {REPO}");
+    wait_for(|| stage.fake.did().contains(&asked)).await;
+    sleep(Duration::from_millis(50)).await;
+    assert_eq!(looks(), 0);
+
+    stage.fake.go_on.notify_one();
+
+    wait_for(|| looks() > 0).await;
+    stage.stop().await;
+}
+
+async fn wait_for(is_so: impl Fn() -> bool) {
+    let waits = async {
+        while !is_so() {
+            sleep(Duration::from_millis(1)).await;
+        }
+    };
+    timeout(PATIENCE, waits).await.expect("in time");
 }
 
 /// Works that nobody can read could be at it.

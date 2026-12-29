@@ -8,24 +8,24 @@ use crate::domain::put_aside::{AsideId, AsideKind};
 use crate::engine::hosting::folders::MadeFolder;
 use crate::engine::hosting::folders::finished::REST;
 use crate::engine::hosting::{AsideFolders, FinishedFolders, HalfMerges};
-use crate::git::stops::run_until;
+use crate::git::stops::{run_until, watch};
 
 const TOTAL: &str = "total.rs";
-
-fn made_folder() -> MadeFolder {
-    MadeFolder {
-        repo: "shop/pay".into(),
-        branch: BRANCH.into(),
-    }
-}
 
 /// Nobody has touched anything for long enough.
 fn later() -> Timestamp {
     Timestamp::now() + REST + Duration::from_secs(60)
 }
 
+fn paths_in(folder: &Path) -> Vec<PathBuf> {
+    let entries = fs::read_dir(folder).expect("a folder");
+    entries
+        .map(|entry| entry.expect("an entry").path())
+        .collect()
+}
+
 /// A commit of the work is on GitHub, and merged there with a commit of its own.
-async fn merged_in(site: &Site) -> Sha {
+pub(in crate::engine::hosting) async fn merged_in(site: &Site) -> Sha {
     let base = site.make().await;
     site.write("new.rs", "new\n").await;
     let head = site.commit(&base).await;
@@ -42,12 +42,26 @@ async fn merged() -> (Site, Sha) {
 }
 
 impl Site {
+    fn made_folder(&self) -> MadeFolder {
+        let works = self.world.path("works/work/shop/pay");
+        let [path] = &paths_in(&works)[..] else {
+            panic!("there should be one work folder");
+        };
+        MadeFolder {
+            repo: "shop/pay".into(),
+            branch: BRANCH.into(),
+            path: path.canonicalize().expect("a path"),
+        }
+    }
+
     fn delete_on_github(&self) {
         self.world.git_in("remote", &["branch", "-D", BRANCH]);
     }
 
     async fn put_away_at(&self, merged: &Sha, now: Timestamp) -> Result<PathBuf, Failure> {
-        self.folders.put_away(&made_folder(), merged, now).await
+        self.folders
+            .put_away(&self.made_folder(), merged, now)
+            .await
     }
 
     async fn is_there(&self) -> bool {
@@ -55,7 +69,7 @@ impl Site {
         path.expect("a look").is_some()
     }
 
-    fn trashed(&self) -> usize {
+    pub(in crate::engine::hosting) fn trashed(&self) -> usize {
         let folder = self.world.path("works/trash/shop/pay");
         fs::read_dir(folder).map_or(0, Iterator::count)
     }
@@ -81,7 +95,7 @@ async fn a_folder_whose_work_was_merged_goes_to_the_trash() {
         if is_deleted {
             site.delete_on_github();
         }
-        assert_eq!(site.folders.made().await, Ok(vec![made_folder()]));
+        assert_eq!(site.folders.made().await, Ok(vec![site.made_folder()]));
 
         let gone = site.put_away_at(&head, later()).await.expect("it goes");
 
@@ -120,6 +134,41 @@ async fn a_folder_that_somebody_has_touched_lately_stays() {
     let failure = site.put_away_at(&head, early).await.expect_err("too early");
     assert!(failure.why.contains("lately"), "{failure:?}");
     assert!(site.is_there().await);
+}
+
+/// Nothing came into the folder itself.
+#[tokio::test]
+async fn a_folder_in_which_somebody_has_only_looked_around_lately_stays() {
+    for case in ["checkout", "fetch", "the same text"] {
+        let (site, head) = merged().await;
+        let folder = site.folder().await;
+        sleep(Duration::from_millis(50)).await;
+        let lately = Timestamp::now();
+        match case {
+            "checkout" => {
+                site.user_does(&folder, &["checkout", "--quiet", "--detach"]);
+                site.user_does(&folder, &["checkout", "--quiet", BRANCH]);
+            }
+            "fetch" => site.user_does(&folder, &["fetch", "--quiet"]),
+            _ => site.write("new.rs", "new\n").await,
+        }
+        let failure = site.put_away_at(&head, lately + REST).await;
+        let failure = failure.expect_err("it has to stay");
+        assert!(failure.why.contains("lately"), "{case}: {failure:?}");
+        assert!(site.is_there().await);
+    }
+}
+
+/// The look for each day must not count as use.
+#[tokio::test]
+async fn a_folder_that_had_to_stay_goes_once_nothing_keeps_it() {
+    let (site, head) = merged().await;
+    sleep(Duration::from_millis(50)).await;
+    let first = Timestamp::now();
+    let unknown = Sha("1".repeat(40));
+    site.stays(&unknown).await;
+    let gone = site.put_away_at(&head, first + REST).await;
+    gone.expect("nobody has used it since");
 }
 
 /// The user wants it, or they wouldn't have put it back.
@@ -196,6 +245,24 @@ async fn what_only_a_setup_has_made_keeps_no_folder_there() {
     site.put_away_at(&head, later()).await.expect("it goes");
 
     assert!(!site.is_there().await);
+}
+
+/// It is only there, for example a local database. In the trash, it would be deleted later.
+#[tokio::test]
+async fn a_folder_with_files_of_the_user_beside_those_of_the_setup_stays() {
+    let more = "setup = \"mkdir -p deps && touch deps/made\"";
+    let Some(site) = prepare::site(more).await else {
+        return;
+    };
+    prepare::worked(&site).await;
+    let head = merged_in_place(&site).await;
+    sleep(Duration::from_millis(50)).await;
+    site.write("deps/mine.db", "hours of data\n").await;
+
+    let why = site.stays(&head).await;
+
+    assert!(why.contains("files that Git ignores"), "{why}");
+    assert_eq!(site.read("deps/mine.db").await, "hours of data\n");
 }
 
 /// The folder is there already.
@@ -336,6 +403,40 @@ async fn a_folder_with_an_open_terminal_stays() {
     site.put_away_at(&head, later()).await.expect("it goes");
 }
 
+/// The remote can take long to answer.
+#[tokio::test]
+async fn a_folder_with_a_terminal_that_opens_meanwhile_stays() {
+    let mut steps = 0;
+    for before_the_end in [None, Some(3), Some(8), Some(15)] {
+        let (site, head) = merged().await;
+        let folder = site.folder().await;
+        let seen = Arc::new(Mutex::new((0_usize, None)));
+        let opens_at = before_the_end.map(|before| steps - before);
+        let (shared, place) = (seen.clone(), folder.clone());
+        let each = move || {
+            let mut seen = shared.lock().expect("no panic");
+            if Some(seen.0) == opens_at {
+                let mut shell = Command::new("sleep");
+                let shell = shell.arg("100").current_dir(&place).spawn();
+                seen.1 = Some(Ended(shell.expect("sleep")));
+            }
+            seen.0 += 1;
+        };
+
+        let gone = watch(each, site.put_away_at(&head, later())).await;
+
+        if opens_at.is_none() {
+            gone.expect("it goes");
+            steps = seen.lock().expect("no panic").0;
+            continue;
+        }
+        let failure = gone.expect_err("it has to stay");
+        assert!(failure.why.contains("terminal"), "{failure:?}");
+        assert_eq!(site.read("new.rs").await, "new\n");
+        assert_eq!(site.trashed(), 0);
+    }
+}
+
 #[tokio::test]
 async fn a_folder_in_which_a_program_of_an_agent_still_runs_stays() {
     let (site, head) = merged().await;
@@ -366,9 +467,9 @@ async fn a_merge_that_nobody_knows_here_moves_nothing() {
 #[tokio::test]
 async fn a_stop_in_the_middle_leaves_the_folder_whole() {
     let (site, head) = merged().await;
+    let folder = site.made_folder();
     let mut step = 0;
     loop {
-        let folder = made_folder();
         let away = Box::pin(site.folders.put_away(&folder, &head, later()));
         if run_until(step, away).await.is_some() {
             break;
@@ -405,5 +506,5 @@ async fn each_folder_is_named_once_and_one_bad_repo_hides_no_other() {
          [[repos]]\npath = \"{path}\"\ngithub = \"shop/pay\"\n\
          [[repos]]\npath = \"{second}\"\ngithub = \"shop/pay\"\n"
     ));
-    assert_eq!(site.folders.made().await, Ok(vec![made_folder()]));
+    assert_eq!(site.folders.made().await, Ok(vec![site.made_folder()]));
 }

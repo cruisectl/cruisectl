@@ -587,12 +587,16 @@ impl Stage {
 
     /// The next engine is there, on the same database.
     pub async fn next_engine(&mut self) {
+        self.next_without_agents().await;
+        self.begin();
+    }
+
+    pub async fn next_without_agents(&mut self) {
         if let Some(works) = self.works.take() {
             works.abort();
         }
         self.engine = engine(&self.dir, &self.fake);
         self.engine.sync().await;
-        self.begin();
     }
 
     /// As the last engine left them, which is closed.

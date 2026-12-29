@@ -151,6 +151,12 @@ impl Own {
         folders.any(|other| other.starts_with(folder) || folder.starts_with(other))
     }
 
+    /// Whether an agent or a shell of ours was in this folder at this time or later.
+    pub fn was_used_since(&self, folder: &Path, time: Timestamp) -> bool {
+        let mut there = (self.0.iter()).filter(|x| x.saved.folder.starts_with(folder));
+        there.any(|x| x.news.is_some() || x.saved.since >= time)
+    }
+
     /// Whether an agent works in this folder or in one above it right now.
     fn has_agent_at_work_in(&self, folder: &Path) -> bool {
         let mut running = self.0.iter().filter(|x| x.news.is_some());

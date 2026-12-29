@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::answers::Here;
 use super::checks::RepoChecks;
+use super::finished::FinishedLooks;
 use super::folders::{Beside, GitFolders};
 use super::live::{Live, NewSetup, SaveSetup};
 use super::sources::Now;
@@ -64,6 +65,7 @@ impl Host {
             hidden,
             reasons: ReasonTurn::default(),
         };
+        let seen_clock = clock.clone();
         let outside = Outside {
             runner: runner.clone(),
             folders,
@@ -75,7 +77,8 @@ impl Host {
         };
         let host = Self::new(outside, runner, settings);
         let host = host.with_live(live).with_checks(checks).with_aside(aside);
-        host.with_merges(merges).with_finished(finished)
+        host.with_merges(merges)
+            .with_finished(FinishedLooks::new(finished, seen_clock))
     }
 }
 
@@ -128,6 +131,8 @@ fn environment() -> Vec<(String, String)> {
         .collect()
 }
 
+#[cfg(test)]
+mod finished_way;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
