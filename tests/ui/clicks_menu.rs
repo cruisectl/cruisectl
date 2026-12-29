@@ -27,6 +27,8 @@ fn a_right_click_lists_the_actions_of_the_header() {
             assert!(is_open(&ui), "{command}\n{}", ui.text());
             // The next step has a name that says more.
             offers.retain(|offer| offer == "Enter Open" || !offer.starts_with("Enter "));
+            // The list says where to, and has a test of its own.
+            offers.retain(|offer| offer != "m Move");
             for offer in &offers {
                 let (_, what) = split(offer);
                 bring_up(&mut ui, what);
@@ -57,7 +59,7 @@ fn bring_up(ui: &mut Ui, what: &str) {
 
 /// Whether the list of actions is there.
 fn is_open(ui: &Ui) -> bool {
-    ui.shows("Menu (Space")
+    ui.shows("1-9 Choose")
 }
 
 /// Where the current row or card is.

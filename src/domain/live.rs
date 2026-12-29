@@ -81,7 +81,8 @@ pub struct ByItself {
 /// A repo of the settings in which the agent could work.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AgentRepo {
-    /// With its owner, such as `shop/pay`.
+    /// With its owner, such as `shop/pay`. If the folder is missing and the settings don't name
+    /// the repo, it is that folder, such as `~/pay`.
     pub name: String,
     /// The branch for the story, or why there can't be one.
     pub branch: Result<String, String>,

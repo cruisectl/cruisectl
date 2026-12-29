@@ -178,7 +178,7 @@ impl App {
         });
         self.panes.follow_typing();
         let request = DraftRequest::Give {
-            pr: giving.pr.clone(),
+            of: giving.pr.clone().into(),
             session: id,
             notes: giving.notes.clone(),
         };
