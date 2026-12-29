@@ -589,7 +589,8 @@ fn names_of(folder: &Path) -> Vec<String> {
 /// only fail, and an agent would try to repair that in the code.
 pub(super) async fn tools_of(repo: &RepoConfig) -> Result<Vec<PathBuf>, Failure> {
     let tools = repo.tools.clone();
-    let home = std::env::home_dir();
+    // Tests make their folders where they can, also in a place of cruisectl itself.
+    let home = std::env::home_dir().filter(|_| cfg!(not(test)));
     let find = move || {
         let found = tools
             .iter()
