@@ -29,6 +29,7 @@ use crate::domain::{JiraAccount, StoryKey, StoryPage, StoryRequest, Subject};
 use crate::protocol::ToEngine;
 use crate::ui::hits::{Hits, Target};
 use crate::ui::screens::new_story::{Form, Wish, draw_frame};
+use crate::ui::screens::repos::ReposScreen;
 use crate::ui::text::clean;
 use crate::ui::theme::Theme;
 
@@ -220,7 +221,10 @@ impl App {
     /// Starts a new story, for the key and for `:new`.
     pub(super) fn write_story(&mut self) -> Vec<Effect> {
         let noticed = self.noticed_here();
-        let request = if noticed.is_empty() {
+        let guide = self.open_repos().and_then(ReposScreen::lacks_guide);
+        let request = if let Some(repo) = guide {
+            StoryRequest::ForGuide { repo }
+        } else if noticed.is_empty() {
             StoryRequest::Start { sprint: None }
         } else {
             StoryRequest::FromNoticed { noticed }
