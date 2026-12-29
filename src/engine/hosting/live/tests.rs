@@ -1,6 +1,7 @@
 //! Agents in terminals, played by small scripts, with made-up folders and logins.
 
 mod after;
+mod allowed;
 mod before;
 mod half_merge;
 mod notifications;

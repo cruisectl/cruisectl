@@ -191,6 +191,7 @@ fn a_guess_is_marked_as_one() {
         (Link::Guess, Some(142), "PAY-142 ~   only its text names it"),
         (Link::Manual, Some(142), "PAY-142, linked by you"),
         (Link::Manual, None, "None, as you said"),
+        (Link::Own, Some(142), "PAY-142, handed to an agent"),
         (Link::None, None, "None that it names"),
         (Link::Closes, Some(142), "PAY-142, which it closes"),
         (

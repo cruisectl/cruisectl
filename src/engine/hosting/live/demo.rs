@@ -5,6 +5,7 @@ use std::time::Duration;
 use tokio::time::sleep;
 
 use super::NO_AGENTS;
+use super::allow::CANNOT_ALLOW;
 use super::offer::Offer;
 use crate::ai::Program;
 use crate::config::DEFAULT_BRANCH;
@@ -41,6 +42,8 @@ impl Engine {
             AgentRequest::Resume(_) | AgentRequest::ResumeAfterSetup { .. } => {
                 Err(NO_CONVERSATION.into())
             }
+            // It allows its only agent everywhere, and has no settings.
+            AgentRequest::Allow(_) => Err(CANNOT_ALLOW.into()),
             // The scripts change no files.
             AgentRequest::OpenWork(_) => Ok(AgentAnswer::OpenWork(OpenWork::default())),
         }

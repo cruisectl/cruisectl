@@ -51,7 +51,7 @@ async fn the_second_agent_gets_all_changes_but_no_copy_of_an_ignored_file() {
     site.make().await;
     let folder = site.folder().await;
     let stop = CancellationToken::new();
-    let prepared = Folders::prepare(&site.folders, &place(), &[".env.test".into()], stop).await;
+    let prepared = FolderHands::prepare(&site.folders, &place(), &[".env.test".into()], stop).await;
     assert!(matches!(prepared.expect("ready").how, Ok(Cut::Done(_))));
     assert_eq!(site.read(".env.test").await, "of the user\n");
     site.write("new.rs", "in no commit\n").await;

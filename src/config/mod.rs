@@ -121,6 +121,8 @@ pub struct RepoConfig {
     /// Whether their titles, commits and descriptions may tell everybody about a story.
     /// It only matters for a repo that is public.
     pub public_story: bool,
+    /// Whether they and the names of branches may have the key of the story.
+    pub story_key: bool,
     /// The status or the column of the stories that wait for the team. Without it, one is
     /// found by its name.
     pub review_column: Option<String>,
@@ -204,6 +206,7 @@ pub struct MissingRepo {
     pub quick_environments: Vec<String>,
     pub review_column: Option<String>,
     pub most_lines: Option<u32>,
+    pub story_key: bool,
 }
 
 /// Only the folder could say which repo it has.

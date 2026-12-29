@@ -210,6 +210,7 @@ impl Team {
             rules: LoopRules::default(),
             turns: 50,
             test: Some("just test".into()),
+            hides_key: false,
         };
         Arc::new(Self {
             turns: Mutex::new(turns.into_iter().collect()),
@@ -388,6 +389,7 @@ impl StepRunner for Crew {
         place: &AgentPlace,
         job: StepJob,
         _: CancellationToken,
+        _: Tell<'_>,
     ) -> AgentEnd {
         let team = &self.team;
         let is_check = job.instructions.starts_with("Decide whether");

@@ -57,44 +57,69 @@ impl ProposedSplit {
         self.parts.is_empty()
     }
 
-    /// Whether more than one part changes the file at this place.
-    pub fn is_shared(&self, file: usize) -> bool {
-        let parts = self.parts.iter();
-        parts.filter(|part| part.files.contains(&file)).count() > 1
+    /// In how many parts each file is. There can be thousands of files, so ask once for all.
+    pub fn uses(&self) -> Vec<usize> {
+        self.count(self.files.len(), |part| &part.files)
     }
 
     /// The files that are in no part.
     pub fn files_left(&self) -> Vec<&SplitFile> {
-        self.left(&self.files, |part| &part.files)
+        self.left(&self.files, &self.uses())
     }
 
     /// The criteria that no part with a known file meets, as far as the AI says.
     pub fn criteria_left(&self) -> Vec<&String> {
-        self.left(&self.criteria, |part| &part.criteria)
+        let uses = self.count(self.criteria.len(), |part| {
+            if part.files.is_empty() {
+                &[]
+            } else {
+                &part.criteria
+            }
+        });
+        self.left(&self.criteria, &uses)
     }
 
-    pub fn lines_of(&self, part: &ProposedPart) -> PartLines {
+    /// `uses` is what [`Self::uses`] says.
+    pub fn lines_of(&self, part: &ProposedPart, uses: &[usize]) -> PartLines {
         let mut lines = PartLines { least: 0, most: 0 };
         for place in &part.files {
             let file = self.files.get(*place);
             let count = file.map_or(0, |file| file.lines);
             lines.most = lines.most.saturating_add(count);
-            if !self.is_shared(*place) {
+            if uses.get(*place).is_none_or(|uses| *uses < 2) {
                 lines.least = lines.least.saturating_add(count);
             }
         }
         lines
     }
 
-    fn left<'a, T>(&self, all: &'a [T], of: fn(&ProposedPart) -> &Vec<usize>) -> Vec<&'a T> {
-        let known = |part: &&ProposedPart| !part.files.is_empty();
-        let is_left = |place: &usize| {
-            let mut parts = self.parts.iter().filter(known);
-            !parts.any(|part| of(part).contains(place))
+    /// The first part before this one that has the same files. Between the two, nothing is
+    /// split.
+    pub fn twin_of(&self, part: usize) -> Option<usize> {
+        let sorted = |part: &ProposedPart| {
+            let mut files = part.files.clone();
+            files.sort_unstable();
+            files
         };
-        let all = all.iter().enumerate();
-        let left = all.filter(|(place, _)| !self.is_one_whole() && is_left(place));
-        left.map(|(_, one)| one).collect()
+        let files = sorted(self.parts.get(part)?);
+        let mut before = self.parts.iter().take(part);
+        before.position(|one| !files.is_empty() && sorted(one) == files)
+    }
+
+    fn count(&self, all: usize, of: impl Fn(&ProposedPart) -> &[usize]) -> Vec<usize> {
+        let mut uses = vec![0; all];
+        for place in self.parts.iter().flat_map(of) {
+            if let Some(uses) = uses.get_mut(*place) {
+                *uses += 1;
+            }
+        }
+        uses
+    }
+
+    fn left<'a, T>(&self, all: &'a [T], uses: &[usize]) -> Vec<&'a T> {
+        let left = all.iter().zip(uses);
+        let left = left.filter(|(_, uses)| !self.is_one_whole() && **uses == 0);
+        left.map(|(one, _)| one).collect()
     }
 }
 
@@ -158,15 +183,23 @@ mod tests {
     #[test]
     fn lines_of_a_file_in_two_parts_may_belong_to_either() {
         let split = split(vec![part(&[0, 1], &[]), part(&[0, 2], &[]), part(&[], &[])]);
-        let shared: Vec<_> = (0..4).map(|file| split.is_shared(file)).collect();
-        assert_eq!(shared, [true, false, false, false]);
+        let uses = split.uses();
+        assert_eq!(uses, [2, 1, 1]);
         let lines: Vec<_> = split
             .parts
             .iter()
-            .map(|part| split.lines_of(part))
+            .map(|part| split.lines_of(part, &uses))
             .collect();
         let wanted = [(20, 120), (3, 103), (0, 0)].map(|(least, most)| PartLines { least, most });
         assert_eq!(lines, wanted);
+    }
+
+    #[test]
+    fn parts_with_the_same_files_are_found() {
+        let parts = [&[0, 1][..], &[1], &[1, 0], &[], &[], &[0, 1]];
+        let split = split(parts.map(|files| part(files, &[])).into());
+        let twins: Vec<_> = (0..7).map(|part| split.twin_of(part)).collect();
+        assert_eq!(twins, [None, None, Some(0), None, None, Some(0), None]);
     }
 
     /// An older version may have saved it, or numbers from GitHub are nonsense.
@@ -174,7 +207,7 @@ mod tests {
     fn a_place_without_a_file_and_huge_numbers_do_no_harm() {
         let mut split = split(vec![part(&[0, 1, 9], &[7])]);
         split.files[0].lines = u32::MAX;
-        let lines = split.lines_of(&split.parts[0]);
+        let lines = split.lines_of(&split.parts[0], &split.uses());
         assert_eq!((lines.least, lines.most), (u32::MAX, u32::MAX));
         assert_eq!(split.criteria_left().len(), 2);
     }
