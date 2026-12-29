@@ -43,7 +43,7 @@ pub fn by_itself(offer: AgentOffer) -> Ui {
     ui
 }
 
-/// From an agent that works by itself, past the one that plans no checks.
+/// From an agent that works by itself, past the one without planned checks.
 fn back_to_terminal(ui: &mut Ui) {
     ui.click(BY_ITSELF);
     ui.click(NO_CHECKS);
@@ -229,8 +229,10 @@ fn the_user_sees_that_copilot_is_asked_before_they_hand_a_story_over() {
     assert!(hands_over(&mut ui).1.asks_copilot);
 }
 
-const NO_CHECKS: &str = "by itself, and plans no checks, for small stories";
-const WITH_CHECKS: &str = "by itself, and plans the checks first";
+const NO_CHECKS: &str = "by itself, without planned checks, for small stories";
+const WITH_CHECKS: &str = "by itself, with planned checks";
+const WITHOUT: &str = "Without planned checks, the agents don't agree first on how to check each \
+    criterion. The tests and the review stay the same.";
 
 /// For a small story, planning them takes longer than it helps.
 #[test]
@@ -256,6 +258,49 @@ fn the_keys_go_through_all_ways_to_work_in_both_directions() {
         ui.key(KeyCode::Left);
         says(&ui, way);
     }
+}
+
+/// Without that, it would read as if nobody tested the story.
+#[test]
+fn the_form_says_what_is_left_out_without_planned_checks() {
+    let mut ui = by_itself(both());
+    ui.size = (100, 40);
+    assert!(!words(&ui).contains("agree first"), "{}", ui.text());
+    ui.click(BY_ITSELF);
+    assert!(words(&ui).contains(WITHOUT), "{}", ui.text());
+
+    // The terminal has no plan at all.
+    ui.click(NO_CHECKS);
+    assert!(!words(&ui).contains("agree first"), "{}", ui.text());
+}
+
+/// It is no reason to ask for a larger window.
+#[test]
+fn a_small_window_leaves_out_what_the_choice_means() {
+    let mut planned = by_itself(both());
+    let mut without = by_itself(both());
+    without.click(BY_ITSELF);
+    let (mut told, mut silent) = (0, 0);
+    for rows in 16..40 {
+        planned.size = (80, rows);
+        without.size = (80, rows);
+        let starts = without.shows("Ctrl+s");
+        assert_eq!(
+            starts,
+            planned.shows("Ctrl+s"),
+            "{rows}: {}",
+            without.text()
+        );
+        if starts {
+            assert!(without.shows(NO_CHECKS), "{rows}: {}", without.text());
+            let is_told = words(&without).contains(WITHOUT);
+            told += usize::from(is_told);
+            silent += usize::from(!is_told);
+        }
+    }
+    assert!(told > 0 && silent > 0, "{told} {silent}");
+    without.size = (80, 24);
+    assert!(without.shows(NO_CHECKS), "{}", without.text());
 }
 
 /// So the settings only decide what comes first.

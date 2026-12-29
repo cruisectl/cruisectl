@@ -33,8 +33,11 @@ const CUT: &str = "Make the window larger to see what else you can do.";
 const TASK: usize = usize::MAX;
 const LIVE: &str = "in a terminal, with you";
 const BY_ITSELF: &str = "by itself, and asks you when it needs you";
-const NO_CHECKS: &str = "by itself, and plans no checks, for small stories";
-const WITH_CHECKS: &str = "by itself, and plans the checks first";
+const NO_CHECKS: &str = "by itself, without planned checks, for small stories";
+const WITH_CHECKS: &str = "by itself, with planned checks";
+/// In every other place, the checks are those of GitHub.
+const WITHOUT: &str = "Without planned checks, the agents don't agree first on how to check each \
+    criterion. The tests and the review stay the same.";
 const NO_TESTS: &str = "Without a test command in your settings, nobody tests what it builds.";
 const ALL_CHANGES: &str = "All changes in its work folder go into the pull request, also your own.";
 const COPILOT: &str = " Copilot does too, and each of its reviews can cost money.";
@@ -338,7 +341,10 @@ impl AgentSheet {
             )),
             How::Nothing => None,
         };
-        let mut rows = wrapped(how.into_iter().collect());
+        // It only explains the row above, so it gives way to what the user agrees to.
+        let has_room = matches!(detail, Detail::Whole);
+        let without = (has_room && !self.plans_checks()).then(|| WITHOUT.into());
+        let mut rows = wrapped(how.into_iter().chain(without).collect());
         rows.extend(before(&self.preparing(), columns));
         let mut texts = Vec::new();
         texts.push(ALL_CHANGES.into());
