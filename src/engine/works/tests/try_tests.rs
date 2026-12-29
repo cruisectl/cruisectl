@@ -407,3 +407,57 @@ async fn without_a_browser_it_says_so() {
     assert_eq!(seen["has_browser"], has_browser);
     assert!(job.instructions.contains("without a browser"));
 }
+
+/// The copy, the setup and the start of the app can take minutes.
+#[tokio::test(start_paused = true)]
+async fn a_program_that_is_forbidden_while_the_app_starts_never_tries_it() {
+    let (stage, id) = office(with_app(AppPlan::Starts), [finds_nothing()]).await;
+    let team = stage.team.as_ref().expect("a team");
+    let why = "Your settings don't allow it any more".to_string();
+    let forbidden = Failure {
+        why: why.clone(),
+        again: false,
+    };
+    team.change_at_place(&stage.world, (2, true), Err(forbidden));
+
+    let hold = stage.until_held(id).await;
+
+    let step = Step::Try;
+    assert_eq!(hold, Hold::Needs(Need::StepFailed { step, why }));
+    assert!(trials(&stage).is_empty());
+    assert_eq!(stage.world.truth().places, 0, "the copy is gone");
+}
+
+#[tokio::test(start_paused = true)]
+async fn another_program_tries_the_app_anew() {
+    let (stage, id) = office(with_app(AppPlan::Starts), [finds_nothing(), all_works()]).await;
+    let team = stage.team.as_ref().expect("a team");
+    let mut next = team.means.lock().expect("means").clone().expect("means");
+    next.choice.program = Program::OpenCode;
+    team.change_at_place(&stage.world, (2, true), Ok(next));
+
+    stage.until_phase(id, Phase::Clean).await;
+
+    let [job] = &trials(&stage)[..] else {
+        panic!("the first one never began");
+    };
+    assert_eq!(job.choice.program, Program::OpenCode);
+    let notes = notes(&stage, id);
+    let trial = notes.iter().find(|note| note.id == "trial");
+    assert_eq!(trial.expect("a trial").json["by"], "opencode");
+}
+
+/// Nothing is copied or started for a program that may not do it.
+#[tokio::test(start_paused = true)]
+async fn no_app_starts_for_a_program_that_the_settings_forbid() {
+    let (stage, id) = office(with_app(AppPlan::Starts), [finds_nothing()]).await;
+    stage.until_step(id, Step::Review).await;
+    let team = stage.team.as_ref().expect("a team");
+    sleep(Duration::from_secs(1)).await;
+    *team.means.lock().expect("means") = Err(Failure {
+        why: "Your settings don't allow it any more".into(),
+        again: false,
+    });
+    stage.until_held(id).await;
+    assert_eq!(stage.world.truth().app_starts, 0);
+}
