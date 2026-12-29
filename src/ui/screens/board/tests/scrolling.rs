@@ -1,5 +1,7 @@
 //! Columns with more cards than fit.
 
+use crossterm::event::KeyCode;
+
 use super::support::*;
 use crate::domain::{Run, RunState, Snapshot, Story};
 
@@ -30,6 +32,17 @@ fn a_page_is_as_long_as_the_column() {
     assert!(!ui.shows("above"), "{}", ui.text());
     ui.ctrl('b');
     assert_eq!(ui.card().as_deref(), Some("PAY-1"));
+}
+
+#[test]
+fn a_page_turned_while_filtering_keeps_the_card_that_it_went_to() {
+    let mut ui = Ui::showing(tall_sprint(30), SMALL);
+    ui.filter("PAY-1");
+    ui.ctrl('f');
+    let card = ui.card();
+    assert_ne!(card.as_deref(), Some("PAY-1"));
+    ui.key(KeyCode::Esc);
+    assert_eq!(ui.card(), card, "{}", ui.text());
 }
 
 #[test]

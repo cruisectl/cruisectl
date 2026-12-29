@@ -356,3 +356,20 @@ fn a_terminal_at_rest_has_the_same_moves() {
     shell.ui.keys("{");
     assert_ne!(shell.ui.text(), paged);
 }
+
+/// The older lines come only after the key.
+#[test]
+fn a_number_counts_in_a_terminal_that_is_still_running() {
+    let output: String = (1..=600).map(|line| format!("line {line}\n")).collect();
+    let land = |keys: &[&str]| {
+        let mut shell = Running::open(&output, (80, 24));
+        for typed in keys {
+            shell.ui.keys(typed);
+            shell.ui.ctrl('b');
+            shell.load();
+        }
+        shell.ui.text()
+    };
+    assert!(land(&[""]).contains("line 560"), "{}", land(&[""]));
+    assert_eq!(land(&["3"]), land(&["", "", ""]));
+}

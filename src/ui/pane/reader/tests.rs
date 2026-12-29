@@ -92,6 +92,112 @@ fn a_page_leaves_two_lines_in_view() {
     assert_eq!(text_at_cursor(&reader), "line 297");
 }
 
+/// Paragraphs of different lengths, with a match in some lines.
+fn paragraphs(count: usize) -> String {
+    let lines = |number| many(3 + number * 7 % 90);
+    (1..=count).map(|it| lines(it) + "\n").collect()
+}
+
+/// While a program is followed, only what is in view is there, so the first key asks for
+/// the rest.
+#[test]
+fn what_goes_up_lands_the_same_place_before_the_older_lines_are_here() {
+    let output = paragraphs(20);
+    for (cmd, count) in [
+        (Cmd::MoveUp, 9),
+        (Cmd::ScrollUp, 9),
+        (Cmd::HalfUp, 1),
+        (Cmd::HalfUp, 5),
+        (Cmd::PageUp, 1),
+        (Cmd::PageUp, 3),
+        // Over several pages of the engine, and to the oldest line.
+        (Cmd::PageUp, 70),
+        (Cmd::PageUp, 999),
+        (Cmd::PreviousBlock, 2),
+        (Cmd::PreviousBlock, 12),
+        (Cmd::PreviousBlock, 99),
+        (Cmd::PreviousMatch, 2),
+        (Cmd::PreviousMatch, 30),
+        (Cmd::PreviousMatch, 90),
+    ] {
+        // Also from a place where some lines above are here already.
+        for start in [0, 60] {
+            let land = |has_pauses| {
+                let (mut screen, mut reader) = reading(&output);
+                for _ in 0..start {
+                    reader.on_cmd(Cmd::MoveUp, "");
+                    load(&mut screen, &mut reader, "line 1");
+                }
+                for _ in 0..count {
+                    reader.on_cmd(cmd, "line 1");
+                    if has_pauses {
+                        load(&mut screen, &mut reader, "line 1");
+                    }
+                }
+                load(&mut screen, &mut reader, "line 1");
+                assert!(reader.goal.is_none(), "{cmd:?}");
+                let Place { line, column } = reader.cursor();
+                (reader.number_of(line), column, reader.number_of(reader.top))
+            };
+            assert_eq!(land(false), land(true), "{count} {cmd:?} from {start}");
+        }
+    }
+}
+
+#[test]
+fn a_page_up_from_the_end_shows_older_lines() {
+    let (mut screen, mut reader) = reading(&many(300));
+    run(&mut reader, &[Cmd::PageUp]);
+    load(&mut screen, &mut reader, "");
+    let first = reader.visible().next().map(|(_, line)| line.row.text());
+    assert_eq!(first.as_deref(), Some("line 292"));
+    assert_eq!(text_at_cursor(&reader), "line 297");
+}
+
+/// Otherwise it would load all that the terminal has.
+#[test]
+fn whoever_is_where_they_wanted_waits_for_nothing() {
+    let (mut screen, mut reader) = reading(&many(900));
+    load(&mut screen, &mut reader, "");
+    for cmd in [Cmd::MoveUp, Cmd::ScrollUp, Cmd::HalfUp, Cmd::PageUp] {
+        run(&mut reader, &[cmd]);
+        assert!(reader.past.has_more());
+        assert!(reader.goal.is_none(), "{cmd:?}");
+    }
+}
+
+#[test]
+fn the_wheel_goes_as_far_before_the_older_lines_are_here() {
+    let (mut screen, mut reader) = reading(&many(300));
+    reader.scroll(-3);
+    reader.scroll(-3);
+    load(&mut screen, &mut reader, "");
+    assert_eq!(reader.below(), 6);
+}
+
+#[test]
+fn another_step_gives_up_what_waits_for_older_lines() {
+    type Other = fn(&mut Reader);
+    let others: [Other; 6] = [
+        |reader| run(reader, &[Cmd::MoveDown]),
+        |reader| run(reader, &[Cmd::MoveUp]),
+        |reader| run(reader, &[Cmd::Select]),
+        |reader| reader.scroll(1),
+        |reader| reader.clear_selection(),
+        |reader| reader.select(Place::default(), Place { line: 2, column: 1 }),
+    ];
+    for (index, other) in others.into_iter().enumerate() {
+        for cmd in [Cmd::PageUp, Cmd::Top, Cmd::PreviousBlock] {
+            let (mut screen, mut reader) = reading(&many(300));
+            run(&mut reader, &[cmd, cmd]);
+            assert!(reader.goal.is_some());
+            other(&mut reader);
+            load(&mut screen, &mut reader, "");
+            assert!(reader.below() < 3, "{index} {cmd:?}: {}", reader.below());
+        }
+    }
+}
+
 #[test]
 fn scrolling_leaves_the_cursor_on_its_line_as_long_as_that_is_in_view() {
     let (mut screen, mut reader) = reading(&many(300));
