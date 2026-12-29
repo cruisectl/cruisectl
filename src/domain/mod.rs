@@ -25,6 +25,7 @@ mod draft;
 mod edit;
 mod entries;
 mod given;
+pub mod half_merge;
 mod hint;
 mod issue_gap;
 mod last_look;

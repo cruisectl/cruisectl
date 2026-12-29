@@ -402,7 +402,7 @@ fn what_github_does_not_know_yet_is_no_outage() {
     let work = checking(queued());
     let mut facts = facts(&work);
     // It changed a moment ago, and what passed can't be all.
-    facts.evidence.gaps = vec![Gap::NotReadYet];
+    facts.evidence.gaps = vec![Gap::JustChanged];
     assert_eq!(judge(&work, &facts), Verdict::Wait(Why::ChecksStarting));
 
     facts.evidence.gaps = Vec::new();
@@ -418,7 +418,7 @@ fn an_outage_is_told_although_more_checks_can_still_start() {
     let work = checking(queued());
     let mut facts = facts(&work);
     let outage = Gap::SourceFailed("the rules of main".into());
-    facts.evidence.gaps = vec![Gap::NotReadYet, outage];
+    facts.evidence.gaps = vec![Gap::JustChanged, outage];
     assert_eq!(judge(&work, &facts), Verdict::Wait(Why::Unreachable));
 }
 

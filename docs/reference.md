@@ -368,10 +368,30 @@ With `agents = ["opencode: ollama/qwen3.5:9b"]`, the agent works with this model
 - Ollama also has models that run on the internet. Before each start, cruisectl asks Ollama where the model runs, and refuses one that runs elsewhere. It has to rely on what Ollama says.
 - The agent can only ask this one model, and nothing else of Ollama. It gets no pictures.
 - If your computer is slow, one answer can take long. An agent with a service counts as stalled after 10 minutes in which nothing moves, one with a model on your computer after 45.
+- `cruisectl models` lists models that suit your computer. See [Find a model for your computer](#find-a-model-for-your-computer).
 
 Changes count within a minute. If the settings have a mistake or the file is gone, the last good ones stay, and after a start no work goes on before you have fixed it.
 
 When the engine stops, the steps that run are ended, and the work goes on after the next start. Stories that wait to begin still do so then. cruisectl names all of them both times.
+
+## Find a model for your computer
+
+This lists models of Ollama that can work as agents and suit your computer, with the size of the download:
+
+```
+cruisectl models
+```
+
+- It needs [llmfit](https://github.com/AlexsJones/llmfit) 1.1.17 or newer, a program that estimates how well a model runs on a computer, and bubblewrap. Without them, you can still name any model of Ollama in your settings.
+- cruisectl brings the list of models, and llmfit says which of them suit. All of them can use tools and keep 64,000 tokens in mind. A new version of cruisectl can know more models.
+- A model needs far more memory than its download, because an agent has to keep a lot in mind. cruisectl adds 1.5 GB on each graphics card, and 10 GB of the computer's memory, to what llmfit says. If a model isn't in the list, it may still run.
+- The fast ones come first, and of these the biggest. A model with fewer than 10 tokens a second is marked as slow: it can take hours for a small story. One with fewer than 2 isn't listed.
+- A model with fewer than 20 billion parameters is marked as small. We tried an agent with one of 9 billion: its result was right, but it needed help twice in a very small story.
+- The speeds are estimates, and real ones can be much lower. In our only trial, qwen3.5:9b wrote 27 tokens a second on an RTX 3080, while the list says 87. If a part of the model has to stay in the computer's memory, cruisectl calculates how much that slows it down. The form before the start of an agent asks Ollama itself what the model can do.
+- Nothing is downloaded. Below the list are the steps to get the first model and to let agents use it.
+- Integrated graphics count only if Ollama uses them by default, such as those of a Ryzen AI Max. With others, or if llmfit can't tell the memory of a card, only the computer's memory counts.
+- Install the newest [Ollama](https://ollama.com) before you download a model. New models need it.
+- llmfit gets no network, can't reach other programs and can't write to your disk, so it can't send anything about your computer.
 
 ## Tidy up regularly
 

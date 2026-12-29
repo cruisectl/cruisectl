@@ -186,7 +186,7 @@ impl App {
         });
         self.draw_header(frame, tabs, view.as_ref());
         // What a drop would do is only known once the rest is drawn.
-        let is_dragging = self.is_dragging_story() || self.is_dragging();
+        let is_dragging = self.is_dragging_story() || self.panes.is_dragging();
         let columns = usize::from(bottom.width);
         let message = self.first_message(is_dragging);
         let words = self.bottom(message, columns, usize::from(window.height / 2));

@@ -194,7 +194,7 @@ fn remote_of(config: &str, host: &str) -> Option<String> {
 }
 
 /// `owner/name` if the address is on this host.
-fn on_github(url: &str, wanted: &str) -> Option<String> {
+pub(super) fn on_github(url: &str, wanted: &str) -> Option<String> {
     let (host, path) = match url.split_once("://") {
         Some((_, rest)) => rest.split_once('/')?,
         None => url.split_once(':')?,

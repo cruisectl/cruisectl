@@ -71,7 +71,7 @@ pub fn judge(work: &Work, facts: &Facts) -> Verdict {
     let gaps: Vec<Gap> = gaps.into_iter().filter(is_missed).collect();
     // That more checks can start says the least: an outage beside it would stay hidden.
     let (early, others): (Vec<&Gap>, Vec<&Gap>) =
-        gaps.iter().partition(|gap| **gap == Gap::NotReadYet);
+        gaps.iter().partition(|gap| **gap == Gap::JustChanged);
     let mut waits = others.into_iter().chain(early);
     if let Some(why) = waits.find_map(|gap| passes(gap, facts)) {
         return Verdict::Wait(why);
@@ -169,7 +169,7 @@ fn passes(gap: &Gap, facts: &Facts) -> Option<Why> {
         Gap::SourceFailed(_) => Some(Why::Unreachable),
         Gap::RequiredMissing(_) | Gap::NoCheckRan if is_new => Some(Why::ChecksStarting),
         // It changed so short a time ago that a check can still appear.
-        Gap::NotReadYet => Some(Why::ChecksStarting),
+        Gap::JustChanged => Some(Why::ChecksStarting),
         Gap::MergeStatePending => Some(Why::Conflicts),
         gap if gap.next_step() == NextStep::Wait => Some(Why::Unreachable),
         _ => None,

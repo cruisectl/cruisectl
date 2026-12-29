@@ -198,7 +198,7 @@ impl Story {
     /// What is still open in the merge that waits.
     pub async fn still_open(&self) -> StillOpen {
         match self.forget(None).await {
-            Err(GitError::Refused(Refused::StillOpen(open))) => open,
+            Err(GitError::Refused(Refused::StillOpen(open))) => *open,
             forgotten => panic!("{forgotten:?}"),
         }
     }
@@ -226,6 +226,13 @@ impl Story {
     pub fn status(&self) -> String {
         self.git(&["status", "--porcelain"])
     }
+}
+
+/// The one commit that an undo has kept.
+#[track_caller]
+pub fn only(kept: Vec<Commit>) -> Commit {
+    let [commit] = <[Commit; 1]>::try_from(kept).expect("one commit is kept");
+    commit
 }
 
 /// The names of the files alone, each once.

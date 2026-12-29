@@ -162,7 +162,8 @@ pub(super) fn look(at: &Subject, site: &Site) -> Result<Content, PortError> {
         | Subject::Report(_)
         | Subject::Slides(_)
         | Subject::PutAside
-        | Subject::OnlyAside(_) => None,
+        | Subject::OnlyAside(_)
+        | Subject::HalfMerge(_) => None,
     };
     content.ok_or_else(|| PortError::Refused("The demo doesn't have this.".into()))
 }
