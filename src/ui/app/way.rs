@@ -25,8 +25,10 @@ pub(super) struct WayBack {
     /// page: it closed by itself, or it couldn't be opened.
     pub seen_needs: Vec<ItemRef>,
     ahead: WayAhead,
-    /// The tab of a story that a digit has opened, and when. See [`App::is_number_of_tab`].
+    /// The tab of a story that a digit has opened, and when. See [`App::with_chosen_tab`].
     pub chosen_tab: Option<(Cmd, Timestamp)>,
+    /// Whether the last thing that the user did was a step back with `Ctrl+o`.
+    pub is_after_ctrl_o: bool,
 }
 
 /// A screen that the user has left.

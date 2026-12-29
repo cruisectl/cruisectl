@@ -10,7 +10,7 @@ use crate::ui::keymap::Press;
 
 /// Longer lists than that are left with `G`.
 const MOST: usize = 999;
-/// How long after a digit a `gt` can still belong to it.
+/// How long after a digit the `g` of a `gt` can still belong to it.
 const SOON: SignedDuration = SignedDuration::from_secs(1);
 
 impl App {
@@ -74,20 +74,25 @@ impl App {
         }
     }
 
-    /// The digit in `3gt` opens the tab of a story by itself. The rest of it, which comes soon
+    /// The digit in `3gt` opens the tab of a story by itself. The rest of it, which begins soon
     /// after it, must not lead on to the next one, so it is that tab again.
     pub(super) fn with_chosen_tab(&mut self, cmd: Cmd, is_sequence: bool, now: Timestamp) -> Cmd {
         let chosen = self.way.chosen_tab.take();
         if !self.has_story_tabs() {
             return cmd;
         }
-        let is_soon = |at| (SignedDuration::ZERO..=SOON).contains(&now.duration_since(at));
         match (cmd, chosen) {
             (Cmd::Tab(_), _) => self.way.chosen_tab = Some((cmd, now)),
-            (Cmd::NextTab, Some((tab, at))) if is_sequence && is_soon(at) => return tab,
+            (Cmd::NextTab, Some((tab, _))) if is_sequence => return tab,
             _ => {}
         }
         cmd
+    }
+
+    /// For the first key of a sequence: a digit from long before doesn't belong to it.
+    pub(super) fn forget_old_tab(&mut self, now: Timestamp) {
+        let is_soon = |at| (SignedDuration::ZERO..=SOON).contains(&now.duration_since(at));
+        self.way.chosen_tab = self.way.chosen_tab.take().filter(|(_, at)| is_soon(*at));
     }
 
     fn repeat(&mut self, cmd: Cmd, count: usize) -> Vec<Effect> {

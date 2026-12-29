@@ -1,17 +1,23 @@
 //! The way forward again: what the user has gone back from, as in Neovim and in a browser.
 
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use uuid::Uuid;
 
 use super::{App, WayBack, shorten};
 use crate::domain::ItemRef;
 use crate::ui::Cmd;
 use crate::ui::app::panes::LIST;
+use crate::ui::hits::Target;
+use crate::ui::key::display;
+use crate::ui::keymap::Press;
 use crate::ui::layout::PaneId;
 use crate::ui::screens::detail::Detail;
 
 const NOTHING_BACK: &str = "There is nothing to go back to. {menu} shows what you can do.";
 const NOTHING_AHEAD: &str = "There is nothing to go forward to. This works after a step back.";
 const NO_PROGRAM: &str = "That terminal isn't there any more.";
+
+const CTRL_I: &str = "Ctrl+i";
 
 /// What each step back has left, the last one at the end.
 #[derive(Default)]
@@ -84,7 +90,6 @@ impl App {
         } else if self.panes.open().is_some() {
             self.leave_program();
         } else if self.leads_back() {
-            self.way.seen_needs.clear();
             self.go_back_to_screen();
         } else {
             return false;
@@ -105,6 +110,30 @@ impl App {
     pub(in crate::ui::app) fn leads_forward(&self) -> bool {
         let ahead = &self.way.ahead;
         !ahead.steps.is_empty() && ahead.from.as_ref() == Some(&self.stand())
+    }
+
+    /// Whether this is a `Tab` that the user may have pressed as `Ctrl+i`, to go forward.
+    pub(in crate::ui::app) fn can_be_ctrl_i(&self, event: KeyEvent) -> bool {
+        let ctrl_i = KeyEvent::new(KeyCode::Char('i'), KeyModifiers::CONTROL);
+        event.code == KeyCode::Tab
+            && !self.panes.outer.has_exact_keys
+            && self.press(&[], event) == Press::Run(Cmd::NextTab)
+            && self.press(&[], ctrl_i) == Press::Run(Cmd::WayForward)
+            && self.leads_forward()
+    }
+
+    /// Otherwise `Tab` would open something else without a word, and end the way forward.
+    pub(in crate::ui::app) fn say_what_ctrl_i_is(&mut self) {
+        let mut bindings = self.keymap.bindings().iter();
+        let keys = bindings.find(|binding| binding.action.cmd == Cmd::WayForward);
+        let mut names = keys.iter().flat_map(|b| &b.keys).map(|keys| display(keys));
+        let way = match names.find(|name| name != CTRL_I) {
+            Some(name) => format!("{name} goes forward"),
+            None => self.with_keys("{menu} leads forward".into()),
+        };
+        let text = format!("{CTRL_I} is Tab here: {way}, Tab again goes to the next tab.");
+        self.messages
+            .inform_with(&text, Some(Target::Cmd(Cmd::WayForward)));
     }
 
     fn go_one_forward(&mut self) -> bool {

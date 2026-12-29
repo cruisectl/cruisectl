@@ -3,6 +3,8 @@
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use cruisectl::protocol::ToUi;
+use cruisectl::ui::app::{App, Outer};
+use cruisectl::ui::keymap::KeyMap;
 
 use super::accounts;
 use super::clicks::without;
@@ -13,6 +15,8 @@ use super::way_back::{first, follow, read};
 
 const NOTHING_BACK: &str = " There is nothing to go back to. Space shows what you can do.";
 const NOTHING_AHEAD: &str = " There is nothing to go forward to. This works after a step back.";
+const CTRL_I_IS_TAB: &str =
+    " Ctrl+i is Tab here: Alt+Right goes forward, Tab again goes to the next tab.";
 
 fn ui() -> Ui {
     let mut ui = Ui::showing(with_works(snapshot()));
@@ -224,6 +228,59 @@ fn a_new_step_ends_the_way_forward() {
     }
 }
 
+/// Not what was closed before it either: the user has been elsewhere since.
+#[test]
+fn a_step_back_from_elsewhere_begins_the_way_anew() {
+    let mut ui = story();
+    ui.key(ESC);
+    ui.double_click("PAY-139");
+    ui.key(ESC);
+    forward(&mut ui);
+    assert!(has_story(&ui, 139), "{}", ui.text());
+    forward(&mut ui);
+    assert!(has_story(&ui, 139), "{}", ui.text());
+    assert_eq!(ui.bottom(), NOTHING_AHEAD);
+}
+
+/// The user stands where the step back led to, but has been elsewhere since.
+#[test]
+fn another_screen_in_between_ends_the_way_forward() {
+    let mut ui = story();
+    ui.key(ESC);
+    ui.keys("gb");
+    ui.keys("gl");
+    forward(&mut ui);
+    assert!(is_on(&ui, "[Backlog"), "{}", ui.text());
+    assert_eq!(ui.bottom(), NOTHING_AHEAD);
+}
+
+#[test]
+fn a_program_on_the_way_keeps_what_is_behind_it() {
+    let mut split = Split::new(LARGE);
+    split.open("alpha");
+    split.ui.keys("gb");
+    split.ui.ctrl('o');
+    assert_eq!(split.titles(), ["alpha"], "{}", split.ui.text());
+    split.ui.ctrl('o');
+    assert!(split.titles().is_empty(), "{}", split.ui.text());
+
+    forward(&mut split.ui);
+    split.tick();
+    assert_eq!(split.titles(), ["alpha"], "{}", split.ui.text());
+    forward(&mut split.ui);
+    assert!(is_on(&split.ui, "[Board"), "{}", split.ui.text());
+}
+
+#[test]
+fn a_step_forward_closes_the_help() {
+    let mut ui = story();
+    let page = ui.text();
+    ui.key(ESC);
+    ui.keys("?");
+    forward(&mut ui);
+    assert_eq!(ui.text(), page);
+}
+
 #[test]
 fn without_a_step_the_keys_say_so() {
     let mut ui = ui();
@@ -371,15 +428,103 @@ fn ctrl_i_goes_forward_and_is_tab_in_a_form() {
 /// Whoever gives that action another key has Tab twice there, as in every other terminal.
 #[test]
 fn ctrl_i_without_a_meaning_is_tab() {
-    use cruisectl::ui::app::App;
-    use cruisectl::ui::keymap::KeyMap;
-    let own = [("way_forward".to_string(), vec!["alt+right".to_string()])];
+    let mut ui = with_own_keys(&["alt+right"]);
+    ui.ctrl('i');
+    assert!(is_on(&ui, "[Board"), "{}", ui.text());
+    // So nobody expects anything else of Tab.
+    ui.ctrl('o');
+    ui.key(TAB);
+    assert!(is_on(&ui, "[Board"), "{}", ui.text());
+}
+
+/// These keys lead forward.
+fn with_own_keys(keys: &[&str]) -> Ui {
+    let keys = keys.iter().map(ToString::to_string).collect();
+    let own = [("way_forward".to_string(), keys)];
     let keymap = KeyMap::with(&own.into()).expect("valid keys");
     let mut ui = Ui::with(App::new(keymap));
     ui.app.on_message(same_version());
     show(&mut ui, snapshot());
-    ui.ctrl('i');
+    ui
+}
+
+/// Who knows Vim presses Ctrl+i after Ctrl+o, and most terminals send Tab for it. That must not
+/// lead somewhere else without a word.
+#[test]
+fn tab_right_after_ctrl_o_can_be_ctrl_i() {
+    let mut ui = story();
+    ui.keys("gb");
+    ui.ctrl('o');
+    ui.ctrl('o');
+    let list = ui.lines()[..28].to_vec();
+    ui.key(TAB);
+    assert_eq!(ui.lines()[..28], list);
+    assert_eq!(ui.bottom(), CTRL_I_IS_TAB);
+    forward(&mut ui);
+    assert!(has_story(&ui, 142), "{}", ui.text());
+    forward(&mut ui);
     assert!(is_on(&ui, "[Board"), "{}", ui.text());
+
+    // The second one is meant as Tab, also in a story.
+    ui.ctrl('o');
+    ui.key(TAB);
+    assert_eq!(open_tab(&ui), "1 Overview");
+    assert_eq!(ui.bottom(), CTRL_I_IS_TAB);
+    ui.key(TAB);
+    assert_eq!(open_tab(&ui), "2 Story");
+    ui.ctrl('o');
+    ui.key(TAB);
+    ui.key(TAB);
+    assert!(is_on(&ui, "[Pipelines"), "{}", ui.text());
+}
+
+#[test]
+fn tab_is_tab_when_ctrl_i_cant_be_meant() {
+    type Before<'a> = (&'a str, &'a dyn Fn(&mut Ui));
+    let ways: [Before<'_>; 4] = [
+        ("Esc", &|ui| drop(ui.key(ESC))),
+        ("Alt+Left", &|ui| alt(ui, KeyCode::Left)),
+        ("another key", &|ui| {
+            ui.ctrl('o');
+            ui.keys("j");
+        }),
+        ("a click", &|ui| {
+            ui.ctrl('o');
+            ui.click("PAY-139");
+        }),
+    ];
+    for (name, before) in ways {
+        let mut ui = story();
+        before(&mut ui);
+        ui.key(TAB);
+        assert!(is_on(&ui, "[Pipelines"), "{name}:\n{}", ui.text());
+    }
+
+    let mut ui = story();
+    ui.app = std::mem::replace(&mut ui.app, Ui::fresh().app).with_outer(Outer {
+        has_exact_keys: true,
+        ..Outer::default()
+    });
+    ui.ctrl('o');
+    ui.key(TAB);
+    assert!(is_on(&ui, "[Pipelines"), "{}", ui.text());
+}
+
+#[test]
+fn it_names_the_own_key_that_goes_forward() {
+    let says = [
+        (["ctrl+i", "ctrl+n"].as_slice(), "Ctrl+n goes forward"),
+        (&["ctrl+i"], "Space leads forward"),
+    ];
+    for (keys, says) in says {
+        let mut ui = with_own_keys(keys);
+        ui.keys("gb");
+        ui.ctrl('o');
+        ui.key(TAB);
+        let says = format!(" Ctrl+i is Tab here: {says}, Tab again goes to the next tab.");
+        assert_eq!(ui.bottom(), says);
+        assert!(is_on(&ui, "[My work"), "{}", ui.text());
+    }
 }
 
 /// What needs you is one step, and it opens again with its place in the round.

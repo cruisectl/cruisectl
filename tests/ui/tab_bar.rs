@@ -229,6 +229,16 @@ fn a_number_before_gt_names_the_tab_of_a_story() {
     assert_eq!(open_tab(&ui), "3 Agent");
 }
 
+/// The `g` says already that the digit belongs to it.
+#[test]
+fn a_slow_t_still_names_the_tab_of_a_story() {
+    let mut ui = open_story();
+    for (after, key) in [(0, '3'), (500, 'g'), (1300, 't')] {
+        ui.key_after(after, KeyCode::Char(key));
+    }
+    assert_eq!(open_tab(&ui), "3 Agent");
+}
+
 #[test]
 fn a_page_with_one_tab_says_so() {
     let mut ui = open(":pipelines", snapshot());
