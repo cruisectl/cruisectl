@@ -14,7 +14,7 @@ use crate::agent::answer;
 use crate::agent::doing::Doing;
 use crate::agent::lines::MOST_LINE;
 use crate::agent::program::Program;
-use crate::agent::used::UsedTokens;
+use crate::agent::used::{UsedTokens, sum};
 use crate::agent::words::{Words, identifier, name};
 use crate::agent::{AgentEnd, PriceOf, Sign, StepJob};
 use crate::domain::work::{AgentNow, LimitKind, Spent, StepEnd, Yield};
@@ -100,14 +100,10 @@ impl Gemini {
         }
     }
 
-    /// Whether it hasn't told what it has used up, as when it was ended.
-    pub fn lacks_tokens(&self) -> bool {
-        self.tokens.is_none()
-    }
-
-    /// Has the tokens from another place.
-    pub fn measure(&mut self, used: Option<UsedTokens>) {
-        self.tokens = self.tokens.or(used);
+    /// Has the tokens from another place, which only count if it didn't tell them itself, as
+    /// when it was ended. `owed` is what steps before it took without telling anybody.
+    pub fn measure(&mut self, used: Option<UsedTokens>, owed: Option<UsedTokens>) {
+        self.tokens = sum(self.tokens.or(used), owed);
     }
 
     /// Whether going on with the conversation would fail each time. `code` is there if

@@ -150,9 +150,10 @@ impl Counted<Kept> for Gemini {
         _: &CancellationToken,
     ) {
         let Kept { step, meter } = kept;
-        let file = step.conversation().filter(|_| self.lacks_tokens());
-        if let Some((meter, file)) = meter.take().zip(file) {
-            self.measure(on_disk(move || meter.since(file)).await.flatten());
+        if let Some((meter, (own, file))) = meter.take().zip(step.conversation()) {
+            let owed = meter.owed;
+            let used = on_disk(move || meter.end(&own, file)).await.flatten();
+            self.measure(used, owed);
         }
         if self.is_stuck(followed.code.filter(|_| followed.cut.is_none())) {
             step.forget();
@@ -174,8 +175,10 @@ impl Runner {
         let kept = Some((*work, job.conversation));
         let (home, step) = self.gemini_home(place, mode, kept, stop).await?;
         // Before the agent writes there.
-        let file = step.conversation();
-        let meter = on_disk(move || Meter::new(file)).await;
+        let meter = match step.conversation() {
+            Some((own, file)) => on_disk(move || Meter::new(&own, file)).await,
+            None => None,
+        };
         let checked = self.check_rules_of_gemini(&home, place, mode, stop).await;
         let started = match (checked, command(job, &home)) {
             (Ok(()), Ok(call)) => self.start_in(home, place, job, call).await,

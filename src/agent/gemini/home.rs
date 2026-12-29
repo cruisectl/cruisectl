@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
 use super::key;
+use super::meter;
 use super::settings::{self, Mode, RULES, SEARCH};
 use crate::agent::copy::{delete, digest};
 use crate::agent::had;
@@ -66,10 +67,10 @@ impl StepHome {
         }
     }
 
-    /// The file of the conversation, once there is one.
-    pub fn conversation(&self) -> Option<PathBuf> {
+    /// The place of the conversation, and its file once there is one.
+    pub fn conversation(&self) -> Option<(PathBuf, Option<PathBuf>)> {
         let (own, conversation) = self.own.as_ref()?;
-        find(own, *conversation)
+        Some((own.clone(), find(own, *conversation)))
     }
 }
 
@@ -124,10 +125,13 @@ fn begin_or_go_on(own: &Path, conversation: Conversation) -> Result<(), HomeErro
             None => Err(HomeError::Lost),
         };
     }
+    // The step that began it before can have ended together with cruisectl.
+    let owed = meter::owed(own, find(own, conversation.id)).ok().flatten();
     if own.symlink_metadata().is_ok() {
         delete_folder(own)?;
     }
     create_private_dir(&own.join(KEPT))?;
+    meter::begin(own, owed)?;
     Ok(())
 }
 

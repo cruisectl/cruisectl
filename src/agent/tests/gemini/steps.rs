@@ -390,6 +390,31 @@ async fn a_step_that_is_cut_tells_what_its_answers_took() {
     );
 }
 
+/// The step before ended together with cruisectl, so nobody has heard what it took.
+#[tokio::test]
+async fn what_was_used_up_before_a_crash_counts_in_the_next_step() {
+    if !has_sandbox() {
+        return;
+    }
+    for next in [going_on(), step()] {
+        let stage = playing("true");
+        let whole = stage.0.run(step()).await;
+        assert_eq!(whole.spent.tokens, Some(60));
+        let chats = conversation(&stage).join("tmp/work/chats");
+        let files = fs::read_dir(chats).expect("the conversation");
+        let file = files.last().expect("a file").expect("its name").path();
+        let tokens = json!({ "total": 1000, "cached": 900 });
+        let answer = json!({ "id": "crash", "type": "gemini", "tokens": tokens });
+        fs::write(file, format!("{answer}\n")).expect("write");
+
+        let after = stage.0.run(next).await;
+        let last = stage.0.run(going_on()).await;
+
+        let used = [after, last].map(|end| (end.spent.tokens, end.spent.cached));
+        assert_eq!(used, [(Some(1060), Some(925)), (Some(60), Some(25))]);
+    }
+}
+
 /// An agent can write the file, and a full disk can leave half of it.
 #[tokio::test]
 async fn a_conversation_that_gemini_can_not_read_begins_anew() {
