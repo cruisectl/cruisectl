@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 
 use super::noticed;
 use super::outside::Reading;
-use super::words::{CANNOT, READ_LITTLE, cannot, no_answer};
+use super::words::{CANNOT, cannot, no_answer};
 use crate::domain::agreed::checks_shape;
 use crate::domain::work::{StepEnd, Yield};
 use crate::store::{StepLine, StepPart, StepResult};
@@ -61,10 +61,7 @@ fn task(checks: Checks) -> String {
             format!("\n{CHECKS}\n{FORM_OF_CHECK}\n{LEFT_OUT}")
         }
     };
-    format!(
-        "{TASK}{checks}\n- {}\n- {CANNOT}\n\n{READ_LITTLE}",
-        noticed::task()
-    )
+    format!("{TASK}{checks}\n- {}\n- {CANNOT}", noticed::task())
 }
 
 pub(super) fn shape(checks: Checks) -> Value {
