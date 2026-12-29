@@ -7,9 +7,10 @@ use std::sync::atomic::AtomicUsize;
 
 use super::folders::COPY;
 use super::*;
+use crate::agent::live::HIDDEN_BESIDE;
 use crate::ai::Program;
-use crate::domain::RemarkId;
 use crate::domain::review::{AiFinding, Decision, FindingState, Reply, ReviewAnswer};
+use crate::domain::{RemarkId, samples};
 use crate::engine::works::review::MOST_OF_DESCRIPTION;
 
 pub const WHY: &str = "Nobody pays in yen";
@@ -223,6 +224,53 @@ async fn the_reviewer_knows_the_rules_of_the_repo() {
     let guide = json!([{ "file": "AGENTS.md", "text": "Use tabs." }]);
     assert_eq!(data["guide"], guide);
     assert_eq!(data["left_out"], json!(["OTHER.md, since it is no text"]));
+}
+
+/// It has the files, so a mark in their lines would only be wrong.
+#[tokio::test(start_paused = true)]
+async fn the_reviewer_gets_what_is_in_the_folder_as_it_is() {
+    let token = samples::token();
+    let guide = Guide {
+        files: vec![("AGENTS.md".into(), format!("Test with {token}."))],
+        left_out: Vec::new(),
+    };
+    let plan = Plan { guide, ..plan() };
+    let adds = format!("+with {token}").leak();
+    let turns = [Turn::plans(), Turn::builds(adds), finds_nothing()];
+    let stage = Stage::with_team(plan, settings(), Some(Team::new(turns)));
+    stage.start().await;
+    let id = stage.works.add(new_work(1)).await.expect("add");
+    stage.until_phase(id, Phase::Clean).await;
+
+    let data = &jobs(&stage)[2].data;
+
+    assert_eq!(
+        data["guide"][0]["text"],
+        json!(format!("Test with {token}."))
+    );
+    let lines = data["changes"][0]["lines"].as_str().expect("lines");
+    assert!(lines.contains(&*adds), "{lines}");
+}
+
+/// Nobody can tell where a key without its last line ends.
+#[tokio::test(start_paused = true)]
+async fn the_reviewer_hears_once_that_words_were_hidden_with_a_key() {
+    let text = format!("{}\nMIIa\nVisa works", samples::key_edge("BEGIN"));
+    for is_in_both in [false, true] {
+        let (stage, id) = office([finds_nothing()]).await;
+        stage.until_step(id, Step::AskCopilot).await;
+        let team = stage.team.as_ref().expect("a team");
+        team.change_story(|story| story.criteria = vec![text.clone()]);
+        if is_in_both {
+            stage.world.truth().prs[0].body = text.clone();
+        }
+        stage.until_phase(id, Phase::Clean).await;
+
+        let data = &jobs(&stage)[2].data;
+
+        assert_eq!(data["criteria"][0]["text"], "(hidden)");
+        assert_eq!(data["left_out"], json!([HIDDEN_BESIDE]), "{is_in_both}");
+    }
 }
 
 /// Or the reviewer would say that the text lacks what comes at its end.

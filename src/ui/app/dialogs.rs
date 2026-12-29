@@ -306,6 +306,7 @@ impl Dialog {
                         | Answer::Story(_)
                         | Answer::Post(_)
                         | Answer::Sprint(_)
+                        | Answer::StartAsItIs(_)
                 )
             }
             // It knows its account, and nobody wants to lose a text. The others are
@@ -621,6 +622,14 @@ impl App {
             Answer::Aside(wish) => {
                 self.dialogs.pop_front();
                 self.ask_about_aside(*wish)
+            }
+            Answer::TellAsItIs(request) => {
+                self.dialogs.pop_front();
+                self.tell_from_form(*request, true)
+            }
+            Answer::StartAsItIs(fresh) => {
+                self.dialogs.pop_front();
+                self.start_agent(fresh, true, self.drawn_at.get())
             }
             Answer::Seen(doubt) => self.settle_doubt(*doubt, true),
             // By now it would stop more than the user has read.

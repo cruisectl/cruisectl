@@ -125,6 +125,17 @@ fn notes_need_no_text() {
 }
 
 #[test]
+fn a_text_with_a_login_goes_out_with_its_notes_only_after_a_yes() {
+    let mut ui = form(Some(draft(vec![note(1, "Rename it")], vec![])));
+    let text = format!("Use {}", token());
+    ui.keys(&text);
+    assert_eq!(asked_for(&ui.ctrl('s')), []);
+    shows(&ui, &["Send it to the agent anyway?"]);
+    let expected = vec![as_sent(note(1, "Rename it"), Some(head()), false)];
+    assert_eq!(sent(&ui.keys("y")), wish(&text, expected));
+}
+
+#[test]
 fn a_note_can_be_left_out_with_keys_and_mouse() {
     let notes = || Some(draft(vec![note(1, "Rename it"), note(2, "Why?")], vec![]));
     let first = || wish("", vec![as_sent(note(1, "Rename it"), Some(head()), false)]);

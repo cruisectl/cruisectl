@@ -264,7 +264,7 @@ impl App {
                 }
                 return self.drop_text();
             }
-            FormStep::Tell(request) => return self.tell_from_form(*request),
+            FormStep::Tell(request) => return self.tell_from_form(*request, false),
             FormStep::Give(giving) => return self.ask_to_give(*giving),
             FormStep::Send(errand) => return self.send_from_form(*errand),
             FormStep::Move(trip) => return self.move_from_form(&trip),

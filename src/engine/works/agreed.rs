@@ -215,7 +215,7 @@ impl Planned {
             });
         let planned: Vec<Value> = planned.collect();
         if !planned.is_empty() {
-            briefing.explain("planned", planned.into(), PLANNED);
+            briefing.explain("planned", &planned.into(), PLANNED);
         }
     }
 
@@ -321,9 +321,27 @@ pub(super) fn told_way(way: &Way) -> Value {
     json!({ "kind": kind, "what": what.as_str(), "path": path.map(Said::as_str) })
 }
 
+/// The criteria of a list as an agent gets them. A key can go through several of them.
+pub(super) struct SafeCriteria(Vec<String>);
+
+impl SafeCriteria {
+    pub fn in_list(list: &Agreed, briefing: &mut Briefing) -> Self {
+        let points = list.points().iter();
+        let texts: Vec<String> = points.map(|point| point.criterion().into()).collect();
+        Self(briefing.safe(&texts))
+    }
+
+    /// `number` counts from 1.
+    pub fn of(&self, number: u64) -> Option<&str> {
+        let mut numbered = (1..).zip(&self.0);
+        let found = numbered.find(|(its, _)| *its == number);
+        found.map(|(_, text)| text.as_str())
+    }
+}
+
 /// What the agent that plans has to know about a criterion without a check.
-fn without_check((number, point): (u64, &Point)) -> Value {
-    let mut told = json!({ "number": number, "text": point.criterion() });
+fn without_check((number, point): (u64, &Point), criteria: &SafeCriteria) -> Value {
+    let mut told = json!({ "number": number, "text": criteria.of(number) });
     if let State::Told { way, objection } = point.state() {
         told["check_before"] = way.as_ref().map(told_way).into();
         told["objection"] = objection.as_ref().map(Said::as_str).into();
@@ -353,10 +371,11 @@ impl Words {
         }
         let settled = |point: &Point| point.settled().map(told_way);
         if list.points().iter().any(|point| settled(point).is_some()) {
-            let points = list.points().iter();
-            let points = points
-                .map(|point| json!({ "criterion": point.criterion(), "check": settled(point) }));
-            briefing.explain("agreed", points.collect(), AGREED);
+            let safe = SafeCriteria::in_list(&list, briefing);
+            let points = list.points().iter().zip(&safe.0);
+            let points =
+                points.map(|(point, text)| json!({ "criterion": text, "check": settled(point) }));
+            briefing.explain("agreed", &points.collect(), AGREED);
         }
         Ok(())
     }
@@ -394,7 +413,9 @@ impl Words {
             Ordering::Greater => return Ok((Checks::NotAsked, Some(list))),
         };
         let open = list.waiting_for(Left::Check).into_iter();
-        briefing.explain("criteria", open.map(without_check).collect(), CRITERIA);
+        let safe = SafeCriteria::in_list(&list, briefing);
+        let open = open.map(|point| without_check(point, &safe));
+        briefing.explain("criteria", &open.collect(), CRITERIA);
         Ok((checks, Some(list)))
     }
 

@@ -21,12 +21,15 @@ use super::readiness::{doubts, share_of};
 use super::saying::Saying;
 use super::texts::{PrMeans, ReasonTurn};
 use super::{agree, agreed, fix, plan, review, test_run};
-use crate::agent::live::{story_data, story_texts, telling_sentences};
+use crate::agent::live::{
+    HIDDEN_BESIDE, HIDDEN_WORDS, has_hidden, story_data, story_texts, telling_sentences,
+};
 use crate::agent::{AgentEnd, Rights, StepJob, StepLimits, quiet_here, start_of};
-use crate::ai::Choice;
+use crate::ai::{Choice, with_texts};
 use crate::clean::{clean_lines, cut_after};
 use crate::domain::Effort;
 use crate::domain::noticed::Claims;
+use crate::domain::pr_text::{all_code_without_secrets, code_without_secrets};
 use crate::domain::weakened::SeenChange;
 use crate::domain::work::{
     Conversation, Facts, FixOrder, LoopRules, Open, OwnWords, Step, StepRecord, WorkId,
@@ -243,13 +246,36 @@ impl Briefing {
         }
     }
 
-    pub(super) fn add(&mut self, name: &str, value: Value) {
+    /// Without what looks like a secret. Whatever is cut before has to be without it earlier,
+    /// or half of one is left.
+    pub(super) fn add(&mut self, name: &str, value: &Value) {
+        self.add_as_it_is(name, with_texts(value, code_without_secrets));
+    }
+
+    /// Only for the user's own words, about which they were asked, and for what the agent finds
+    /// in its folder anyway.
+    pub(super) fn add_as_it_is(&mut self, name: &str, value: Value) {
         self.data.insert(name.into(), value);
     }
 
-    pub(super) fn explain(&mut self, name: &str, value: Value, words: &str) {
+    pub(super) fn explain(&mut self, name: &str, value: &Value, words: &str) {
         self.add(name, value);
         self.words.push_str(words);
+    }
+
+    pub(super) fn explain_as_it_is(&mut self, name: &str, value: Value, words: &str) {
+        self.add_as_it_is(name, value);
+        self.words.push_str(words);
+    }
+
+    /// The same for texts that stand below each other, such as criteria: a key can go through
+    /// several of them.
+    pub(super) fn safe(&mut self, texts: &[String]) -> Vec<String> {
+        let (safe, lacks_words) = all_code_without_secrets(texts);
+        if lacks_words && !self.left_out.iter().any(|what| what == HIDDEN_BESIDE) {
+            self.left_out.push(HIDDEN_BESIDE.into());
+        }
+        safe
     }
 
     pub(super) fn add_order(&mut self, order: &FixOrder) {
@@ -260,7 +286,7 @@ impl Briefing {
     /// What the user has told with the story.
     pub(super) fn add_first_orders(&mut self, saved: &SavedWork) {
         if let Some(words) = &saved.beside.words {
-            self.explain("first_orders", words.as_str().into(), FIRST_ORDERS);
+            self.explain_as_it_is("first_orders", words.as_str().into(), FIRST_ORDERS);
         }
         if saved.beside.are_words_lost {
             let what = "what the user told you with the story, which can't be read any more";
@@ -279,14 +305,18 @@ impl Briefing {
             }
             files.push(json!({ "file": file, "text": kept }));
         }
-        self.add("guide", files.into());
+        self.add_as_it_is("guide", files.into());
     }
 
     /// The instructions and the data.
     pub(super) fn end(mut self, task: &str) -> (String, Value) {
         if !self.left_out.is_empty() {
             let left_out = json!(self.left_out);
-            self.explain("left_out", left_out, LEFT_OUT);
+            self.explain("left_out", &left_out, LEFT_OUT);
+        }
+        if self.data.values().any(has_hidden) {
+            self.words.push_str(HIDDEN_WORDS);
+            self.words.push('\n');
         }
         (format!("{}\n{task}", self.words), self.data.into())
     }
@@ -316,7 +346,7 @@ impl Words {
                 Some((plan, at)) => {
                     let is_old = changed.is_some_and(|changed| changed >= at);
                     let words = if is_old { OLD_PLAN } else { PLAN };
-                    briefing.explain("plan", plan.into(), words);
+                    briefing.explain("plan", &plan.into(), words);
                 }
                 None => briefing
                     .left_out
@@ -325,7 +355,7 @@ impl Words {
             let notes = self.book.notes(NoteKind::Proof, work.id).await;
             match test_run::failure(&notes.map_err(|error| unread(&error))?) {
                 Ok(None) => {}
-                Ok(Some(run)) => briefing.explain("failed_tests", run, FAILED_TESTS),
+                Ok(Some(run)) => briefing.explain("failed_tests", &run, FAILED_TESTS),
                 Err(()) => {
                     let what = "what the last run of the tests said, which can't be read any more";
                     briefing.left_out.push(what.into());
@@ -333,21 +363,21 @@ impl Words {
             }
         }
         if !orders.is_empty() {
-            briefing.explain("orders", orders.into(), ORDERS);
+            briefing.explain_as_it_is("orders", orders.into(), ORDERS);
         }
         if let Some(doubts) = doubts(saved, record) {
-            briefing.explain("check", doubts.data(), CHECK);
+            briefing.explain_as_it_is("check", doubts.data(), CHECK);
         }
         if undo.is_wanted {
             if !undo.checks.is_empty() {
-                briefing.explain("undo", undo.checks.clone().into(), TO_UNDO);
+                briefing.explain_as_it_is("undo", undo.checks.clone().into(), TO_UNDO);
             }
             if !undo.is_complete {
                 let what = "some of the checks that the user wants back";
                 briefing.left_out.push(what.into());
             }
             let base = work.base.as_ref().map(|base| base.0.clone());
-            briefing.add("base", base.into());
+            briefing.add("base", &base.into());
         }
         Ok(has_begun)
     }
@@ -483,14 +513,14 @@ impl Words {
         }
 
         let mut briefing = Briefing::new(FACTS);
-        briefing.add("story", story_data(&story));
+        briefing.add("story", &story_data(&story));
         briefing.add_guide(guide);
         let words = if means.test.is_some() {
             HAS_TESTS
         } else {
             NO_TESTS
         };
-        briefing.explain("test_command", means.test.clone().into(), words);
+        briefing.explain("test_command", &means.test.clone().into(), words);
         self.add_headings(&mut briefing, saved, step).await;
         briefing.add_first_orders(saved);
         let has_begun = self
@@ -558,7 +588,7 @@ impl Words {
         if headings.is_empty() {
             return;
         }
-        briefing.explain("template_headings", headings.into(), HEADINGS);
+        briefing.explain("template_headings", &headings.into(), HEADINGS);
         if step != Step::Fix {
             return;
         }
@@ -567,7 +597,7 @@ impl Words {
         match words {
             Ok((words, is_whole)) => {
                 if !words.is_empty() {
-                    briefing.explain("template_words", words.into(), TEMPLATE_WORDS);
+                    briefing.explain("template_words", &words.into(), TEMPLATE_WORDS);
                 }
                 if !is_whole {
                     briefing.left_out.push(LONG_WORDS.into());

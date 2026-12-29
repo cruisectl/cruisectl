@@ -31,6 +31,7 @@ use serde_json::{Map, Value, json};
 
 use super::{LostChange, LostInMerge, Open};
 use crate::clean::{clean, clean_code_line, clean_lines, cut_after};
+use crate::domain::pr_text::code_without_secrets;
 use crate::domain::review::{About, AiFinding, FindingState, ReviewAnswer, Weight};
 use crate::domain::{Failure, Log, RemarkId, Sha, Talk};
 
@@ -81,7 +82,8 @@ pub struct PointFacts<'a> {
     pub criteria: &'a [String],
     /// What the merge in the folder lacks of the main branch now.
     pub lost: &'a LostInMerge,
-    /// Blanks the secrets that cruisectl knows. Every text goes through it
+    /// Blanks the secrets that cruisectl knows. Those that only look like one are
+    /// hidden here. Every text goes through both
     /// before it is cut here, so that no half of one is left. Whoever has cut a
     /// text before has to do the same.
     pub hide: &'a dyn Fn(&str) -> String,
@@ -358,19 +360,24 @@ struct Texts<'a> {
 }
 
 impl Texts<'_> {
-    /// Without signs that nobody sees and without secrets. Lines and tabs stay,
-    /// since they matter in code.
+    /// Without signs that nobody sees and without secrets, also those that only look like
+    /// one. Lines and tabs stay, since they matter in code.
     fn whole(&self, text: &str) -> String {
+        code_without_secrets(&self.without_known(text))
+    }
+
+    fn without_known(&self, text: &str) -> String {
         let parts = text.split('\t').map(clean_lines);
         (self.hide)(&parts.collect::<Vec<_>>().join("\t"))
     }
 
     /// A line that the agent looks for in a file, with a name for each sign that nobody sees. A
-    /// secret that such a sign splits is still one, so there they go.
+    /// secret that such a sign splits is still one, so there they go. What only looks like a
+    /// secret stays: the agent has the file, and it could write the mark into it.
     fn code(&self, line: &str) -> String {
         let (whole, hidden) = (
             line.split('\t').map(clean).collect::<Vec<_>>(),
-            self.whole(line),
+            self.without_known(line),
         );
         if hidden == whole.join("\t") {
             clean_code_line(line)
@@ -380,7 +387,9 @@ impl Texts<'_> {
     }
 
     fn line(&self, text: &str) -> String {
-        (self.hide)(&clean(text)).trim().to_owned()
+        code_without_secrets(&(self.hide)(&clean(text)))
+            .trim()
+            .to_owned()
     }
 
     /// So many characters of the text, and whether that is all of it.

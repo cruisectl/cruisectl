@@ -5,6 +5,7 @@ use super::questions::{Answer, Question};
 use super::shown::Shown;
 use super::start_agent::unclear_work;
 use super::{App, Effect, Engine, Note};
+use crate::domain::pr_text::shows_secret;
 use crate::domain::work::{
     CopilotView, HandOver, Hold, Phase, Step, UserWish, WorkId, WorkPage, WorkRequest, WorkView,
 };
@@ -97,6 +98,18 @@ pub(super) struct Asked {
     way: Option<WayToWork>,
     /// This work goes back to its agent, and people can read it or the team had it.
     leaves_team: Option<WorkId>,
+}
+
+/// What the user has written for the agent, which it gets as it is. In their notes, secrets are
+/// hidden.
+fn words_in(request: &WorkRequest) -> Option<&str> {
+    match request {
+        WorkRequest::Tell {
+            what: UserWish::SendBack(text) | UserWish::SendNotes { text, .. },
+            ..
+        } => Some(text),
+        _ => None,
+    }
 }
 
 impl App {
@@ -426,8 +439,15 @@ impl App {
         (is_ready || its.phase == Phase::WithTeam).then_some(its.id)
     }
 
-    /// The form waits until the engine has its text.
-    pub(super) fn tell_from_form(&mut self, request: WorkRequest) -> Vec<Effect> {
+    /// The form waits until the engine has its text. `is_agreed` says that the user has said yes
+    /// to a secret that it seems to show.
+    pub(super) fn tell_from_form(&mut self, request: WorkRequest, is_agreed: bool) -> Vec<Effect> {
+        if !is_agreed && words_in(&request).is_some_and(shows_secret) {
+            let yes = Answer::TellAsItIs(Box::new(request));
+            let question = Dialog::Question(Question::as_it_is(yes));
+            self.dialogs.push_front(question);
+            return Vec::new();
+        }
         let effects = self.ask_works(request);
         let id = (!effects.is_empty()).then_some(self.last_id);
         if let Some(form) = self.form() {

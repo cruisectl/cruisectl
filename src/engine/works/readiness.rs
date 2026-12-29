@@ -20,6 +20,7 @@ use super::words::{LOOK, Means, Words, in_dollars, limits_of, unread};
 use crate::agent::live::telling_sentences;
 use crate::agent::{AgentEnd, Rights, StepJob, StepLimits};
 use crate::clean::clean;
+use crate::domain::pr_text::{all_code_without_secrets, code_without_secrets};
 use crate::domain::work::{
     CHECK_SHARE, Conversation, Event, Hold, Need, Open, Spent, Step, StepEnd, StepRecord, Wish,
     WorkId, WorkPlace, Yield,
@@ -449,11 +450,12 @@ pub(super) fn doubts<'a>(saved: &'a SavedWork, record: &StepRecord) -> Option<Do
 }
 
 impl Doubts<'_> {
+    /// The answer stays as the user has written it.
     pub fn data(&self) -> Value {
         json!({
             "found": self.found,
-            "reason": self.reason,
-            "questions": self.questions,
+            "reason": code_without_secrets(self.reason),
+            "questions": all_code_without_secrets(self.questions).0,
             "answer": self.answer,
         })
     }

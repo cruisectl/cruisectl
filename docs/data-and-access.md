@@ -82,7 +82,7 @@ More than one agent sees the code: one plans, builds and repairs, and another on
 - **To review the plan:** if the issue has several criteria, the reviewer gets the issue, the plan and the planned checks before anything is built.
 - **To review the pull request:** the title, the text and the changes of the pull request, the result of the tests, what earlier reviews and AIs have found, and why the agent or you rejected some of it. If checks were planned for the criteria, it gets these too, with what it had against an earlier one. Such a check can have words of yours in it, if an agent made it of your answer.
 
-cruisectl hides the logins that it knows in these texts, but not every secret.
+cruisectl hides the logins that it knows in these texts. In them and in the issue, it also puts `(hidden)` in the place of tokens, keys and logins in forms that it knows. An agent in a terminal gets the issue in the same way. What you write to an agent in a form goes out as it is, so cruisectl asks you first if a secret seems to be in there. In your notes on lines and your reasons, it hides the secret instead. A password in an ordinary sentence isn't found, and nothing is hidden in the files of the repo and in changes of them.
 
 ## What is sent to whom
 

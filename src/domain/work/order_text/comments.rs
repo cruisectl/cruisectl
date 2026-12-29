@@ -3,6 +3,7 @@
 use serde_json::{Value, json};
 
 use super::{NotTold, PointFacts, Texts, is_small, needs_code};
+use crate::domain::pr_text::all_code_without_secrets;
 use crate::domain::proof::CriterionId;
 use crate::domain::review::{
     About, AiFinding, Decision, LONGEST_COMMENT, PlaceFound, ReviewAnswer,
@@ -167,7 +168,7 @@ fn of_finding(
         data["added"] = texts.line(more.as_str()).into();
     }
     if let Some(criterion) = criterion(finding, known.criteria) {
-        data["criterion"] = texts.start_of_line(criterion, LONGEST).into();
+        data["criterion"] = texts.start_of_line(&criterion, LONGEST).into();
     }
     if let Some(place) = &finding.place {
         add_place(&mut data, &place.path, place.line, texts);
@@ -190,12 +191,13 @@ fn of_finding(
     data
 }
 
-/// The words of the criterion that isn't met because of it.
-fn criterion<'a>(finding: &AiFinding, criteria: &'a [String]) -> Option<&'a str> {
+/// The words of the criterion that isn't met because of it. A key can go through several.
+fn criterion(finding: &AiFinding, criteria: &[String]) -> Option<String> {
     let id = finding.criterion.as_ref()?;
-    let mut criteria = criteria.iter();
-    let found = criteria.find(|text| CriterionId::of(text) == *id);
-    found.map(String::as_str)
+    let mut texts = criteria.iter();
+    let place = texts.position(|text| CriterionId::of(text) == *id)?;
+    let (mut safe, _) = all_code_without_secrets(criteria);
+    Some(safe.swap_remove(place))
 }
 
 /// `answers` are those in the same talk.

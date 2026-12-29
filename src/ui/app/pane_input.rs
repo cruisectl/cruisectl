@@ -121,6 +121,8 @@ impl App {
             | Answer::DropWords
             | Answer::Tell(_)
             | Answer::Aside(_)
+            | Answer::TellAsItIs(_)
+            | Answer::StartAsItIs(_)
             | Answer::Seen(_) => Vec::new(),
         }
     }
