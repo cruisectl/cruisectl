@@ -49,8 +49,8 @@ pub(super) struct Shop {
     /// Whether the login may change the Project, and the status of the issue. `None` if
     /// GitHub doesn't say it.
     pub(super) may_change: [Option<bool>; 2],
-    /// Whether GitHub has no field for the right to set a status.
-    pub(super) lacks_right: bool,
+    /// A field of the preview that GitHub doesn't know, although it has the others.
+    pub(super) lacks: Option<&'static str>,
 }
 
 impl Default for Shop {
@@ -77,7 +77,7 @@ impl Default for Shop {
             is_silent: false,
             broken_look: None,
             may_change: [Some(true); 2],
-            lacks_right: false,
+            lacks: None,
         }
     }
 }
@@ -228,7 +228,8 @@ impl Shop {
 
 /// There is no other issue.
 fn which(shop: &Shop, asked: &Value, question: &str) -> Reply {
-    if question.contains("viewerCanSetStatus") && (shop.is_old || shop.lacks_right) {
+    let field = "viewerCanSetStatus";
+    if question.contains(field) && (shop.is_old || shop.lacks == Some(field)) {
         let message = "Field 'viewerCanSetStatus' doesn't exist on type 'Issue'";
         return Reply::json(200, &json!({"errors": [{"message": message}]}));
     }

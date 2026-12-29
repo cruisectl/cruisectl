@@ -261,18 +261,18 @@ async fn a_login_that_may_not_move_the_issue_learns_it_before() {
 
 #[tokio::test(start_paused = true)]
 async fn if_github_says_nothing_about_the_right_the_issue_can_go() {
-    for lacks_right in [false, true] {
+    for lacks in [None, Some("viewerCanSetStatus")] {
         let shop = || Shop {
             may_change: [None; 2],
-            lacks_right,
+            lacks,
             ..Shop::default()
         };
         let world = World::new(shop()).await;
         let expected = from(status("no-status", "No status"), &OF_REPO);
-        assert_eq!(world.ways().await, Ok(expected), "{lacks_right}");
+        assert_eq!(world.ways().await, Ok(expected), "{lacks:?}");
 
         let world = World::on_project(None, shop()).await;
         let expected = from(status("project:no-status", "No status"), &OF_PROJECT);
-        assert_eq!(world.ways().await, Ok(expected), "{lacks_right}");
+        assert_eq!(world.ways().await, Ok(expected), "{lacks:?}");
     }
 }

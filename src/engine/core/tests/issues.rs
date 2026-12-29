@@ -765,7 +765,7 @@ async fn an_issue_that_github_has_moved_already_is_left_there() {
     let me = Uuid::new_v4();
     for (meanwhile, says) in [
         ("S4", "shop/pay#1 is in In review already."),
-        ("S5", "It is now in Done."),
+        ("S5", "shop/pay#1 was in In progress and is now in Done."),
     ] {
         let profile = Profile::new(ISSUES);
         let moving = Moving::new(&profile);

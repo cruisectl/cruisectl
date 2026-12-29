@@ -1,6 +1,8 @@
 //! A board with issues of GitHub. What can't be done with them yet isn't offered, and
 //! whoever tries it learns why.
 
+use std::slice;
+
 use crossterm::event::KeyCode;
 use cruisectl::domain::report::ReportOf;
 use cruisectl::domain::{
@@ -484,7 +486,7 @@ fn the_form_names_the_other_issues_of_the_pull_request() {
     let done = done.expect("one that is done").key.clone();
     let hidden = StoryKey("shop/pay#99999".into());
 
-    let ui = to_the_team(data.clone(), &[one.clone()], goes);
+    let ui = to_the_team(data.clone(), slice::from_ref(one), goes);
     let left = "stays where it is. If it should go too, move it on the board.";
     says(&ui, &format!("{one} {left}"));
 
@@ -500,7 +502,7 @@ fn the_form_names_the_other_issues_of_the_pull_request() {
         key: trip.key,
         status: "In review".into(),
     };
-    let ui = to_the_team(data, &[one.clone()], there);
+    let ui = to_the_team(data, slice::from_ref(one), there);
     assert!(!ui.shows("where it is"), "{}", ui.text());
 }
 
