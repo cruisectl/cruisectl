@@ -34,9 +34,7 @@ impl State {
             Err(why) => self.trouble.add(Source::Texts, [why]),
         }
         for text in self.texts.0.clone() {
-            if let Deed::Review { pr, .. } = &text.deed {
-                self.drop_lost_notes(pr, &text.notes);
-            }
+            self.drop_lost_notes(&text.notes);
         }
     }
 
@@ -112,10 +110,6 @@ impl Engine {
 
     /// Another text never loses its place to this one, whatever the window calls it.
     async fn remember(&self, name: &TextRef, me: Option<String>, deed: Deed) -> Uuid {
-        let pr = match &deed {
-            Deed::Review { pr, .. } => Some(pr.clone()),
-            _ => None,
-        };
         let (text, old) = {
             let mut state = self.lock();
             let mut texts = state.texts.0.iter();
@@ -145,10 +139,8 @@ impl Engine {
             old.into_iter().try_for_each(|old| store.drop_text(old))
         });
         // Until then, only the draft of the review has these words for sure.
-        if writing.await
-            && let Some(pr) = pr
-        {
-            self.lock().drop_lost_notes(&pr, &name.notes);
+        if writing.await {
+            self.lock().drop_lost_notes(&name.notes);
         }
         id
     }
