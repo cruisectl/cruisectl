@@ -300,6 +300,10 @@ impl Screen for ReposScreen {
         }
     }
 
+    fn ends_something(&self) -> bool {
+        self.open.is_some() || self.name_of_back().is_some()
+    }
+
     fn available(&self, _: &Snapshot) -> Vec<Cmd> {
         self.update();
         if self.repo().is_none() {
