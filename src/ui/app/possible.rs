@@ -320,7 +320,7 @@ impl App {
         };
         let is_in_pane = self.panes.open().is_some();
         match cmd {
-            Cmd::Report(ReportCmd::Save) => self.has_report(),
+            Cmd::Report(ReportCmd::Save | ReportCmd::Text) => self.has_report(),
             Cmd::Report(_) => self.is_on(ScreenId::Report),
             Cmd::Slides(_) => self.open_slides().is_some_and(SlidesScreen::has_slides),
             Cmd::Edit if self.is_on(ScreenId::Slides) => false,

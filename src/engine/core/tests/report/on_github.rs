@@ -1,8 +1,10 @@
 //! What the user did on GitHub, from here or elsewhere.
 
 use super::*;
-use crate::domain::samples::account_on_github;
+use crate::domain::Deed;
+use crate::domain::samples::{account_on_github, deeds};
 use crate::engine::core::tests::login::Two;
+use crate::engine::deeds::label;
 
 #[tokio::test(start_paused = true)]
 async fn deeds_from_here_count_once() {
@@ -44,13 +46,63 @@ async fn deeds_from_here_count_once() {
     t.fake.did_on_github(GitHubActivity::default());
     let alone = t.report().await;
 
+    let page = Some("https://github.com/shop/pay/pull/7".to_string());
     let known = all.clone().map(|item| Item {
         story: Some(key(STORY)),
+        link: page.clone(),
         ..item
     });
     assert_eq!(with_github.items, known);
+    // The log has no links, and the page of the story would be another one.
+    assert!(
+        alone.items.iter().all(|item| item.link == page),
+        "{alone:?}"
+    );
     let times = |facts: &Facts| facts.items.iter().map(|item| item.at).collect::<Vec<_>>();
     assert_eq!(times(&alone), times(&with_github));
+}
+
+/// GitHub knows the very comment.
+#[tokio::test(start_paused = true)]
+async fn a_link_of_github_is_better_than_our_own() {
+    let t = synced_engine().await;
+    let answer = "https://github.com/shop/pay/pull/7#discussion_r1";
+    let answered = Item {
+        link: Some(answer.into()),
+        ..item(later(20), None, Did::Answered(Place::Pr(pr_of(REPO))))
+    };
+    t.write_log(&[
+        line(later(20), "GitHub: answer", "shop/pay#7"),
+        line(later(30), "move to Done", STORY),
+    ]);
+    t.fake.did_on_github(github(REPO, BRANCH, [answered]));
+
+    let links: Vec<_> = t.report().await.items.into_iter().map(|x| x.link).collect();
+
+    // A move has no page of its own.
+    assert_eq!(links, [Some(answer.into()), None]);
+}
+
+/// Its own page is the run that waited.
+#[tokio::test(start_paused = true)]
+async fn an_approved_deployment_links_to_its_run() {
+    let t = synced_engine().await;
+    let deed = deeds().into_iter().find_map(|deed| match &deed {
+        Deed::Deploy {
+            repo,
+            run,
+            approve: true,
+            ..
+        } => Some((format!("{repo}/actions/runs/{run}"), label(&deed))),
+        _ => None,
+    });
+    let (run, label) = deed.expect("an approval");
+    let target = label.target.expect("a target");
+    t.write_log(&[line(later(0), &label.what, &target)]);
+
+    let links: Vec<_> = t.report().await.items.into_iter().map(|x| x.link).collect();
+
+    assert_eq!(links, [Some(format!("https://github.com/{run}"))]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -113,6 +165,91 @@ async fn a_pull_request_can_name_its_story_anywhere() {
     );
 }
 
+/// The limits for an AI hold for it, also if the board hasn't been read yet.
+#[tokio::test(start_paused = true)]
+async fn the_report_keeps_what_a_pull_request_names() {
+    let t = synced_engine().await;
+    let mut did = github(REPO, "ops-7-retry", [commit(later(30), REPO, "b2")]);
+    did.prs[0].names = vec![key("OLD-3")];
+    did.prs[0].commits = vec![Sha("b2".into())];
+    t.fake.did_on_github(did);
+
+    let names = t.report().await.names;
+
+    let expected = PrNames {
+        pr: pr_of(REPO),
+        commits: vec![Sha("b2".into())],
+        keys: vec![key("OPS-7"), key("OLD-3")],
+        sure: Vec::new(),
+        is_whole: true,
+    };
+    assert_eq!(names, [expected]);
+}
+
+/// Before the board is there, nothing else says so.
+#[tokio::test(start_paused = true)]
+async fn the_report_says_what_a_pull_request_closes_without_a_board() {
+    let t = Two::of(account_on_github()).await.t;
+    t.engine.change(|state| state.board.stories.clear());
+    let mut found = Vec::new();
+    for knows_closed in [true, false] {
+        let mut did = github(REPO, "tidy-up", [commit(later(30), REPO, "b2")]);
+        did.prs[0].issues = PrIssues {
+            named: vec![
+                (key("shop/ops#4"), Link::Closes),
+                (key("shop/lib#5"), Link::Guess),
+            ],
+            knows_closed,
+        };
+        did.prs[0].commits = vec![Sha("b2".into())];
+        t.fake.did_on_github(did);
+        let facts = t.report().await;
+        assert_eq!(facts.items[0].story, None);
+        found.push(facts.names[0].clone());
+    }
+    for (names, is_whole) in found.into_iter().zip([true, false]) {
+        assert_eq!(names.keys, [key("shop/ops#4"), key("shop/lib#5")]);
+        assert_eq!(names.sure, [key("shop/ops#4")]);
+        assert_eq!(names.is_whole, is_whole);
+    }
+}
+
+/// It is named all the same, so the limits of its repo hold.
+#[tokio::test(start_paused = true)]
+async fn an_issue_of_github_is_no_story_while_jira_has_them() {
+    let t = synced_engine().await;
+    let mut did = github(REPO, "tidy-up", [commit(later(30), REPO, "b2")]);
+    did.prs[0].issues.named = vec![(key("shop/ops#4"), Link::Closes)];
+    t.fake.did_on_github(did);
+
+    let names = t.report().await.names;
+
+    assert_eq!(names[0].keys, [key("shop/ops#4")]);
+    assert_eq!(names[0].sure, []);
+}
+
+/// Also one that the board doesn't have any more.
+#[tokio::test(start_paused = true)]
+async fn the_report_keeps_what_the_user_said_about_a_pull_request() {
+    let t = synced_engine().await;
+    t.fake
+        .did_on_github(github(REPO, "tidy-up", [commit(later(30), REPO, "b2")]));
+    // The issue is from the time in which the stories came from there.
+    for (story, is_sure) in [(key("OPS-9"), true), (key("shop/ops#9"), false)] {
+        t.engine.change(|state| {
+            state.links.load([PrLink {
+                pr: pr_of(REPO),
+                story: Some(story.clone()),
+            }]);
+        });
+
+        let names = t.report().await.names;
+
+        assert_eq!(names[0].keys, std::slice::from_ref(&story));
+        assert_eq!(names[0].sure.contains(&story), is_sure);
+    }
+}
+
 fn approval(repo: &str, names: &[&str]) -> Item {
     let done = Did::Deployed {
         repo: repo.into(),
@@ -121,6 +258,7 @@ fn approval(repo: &str, names: &[&str]) -> Item {
     };
     Item {
         at: None,
+        link: Some(format!("https://github.com/{repo}/actions/runs/9")),
         ..item(later(0), None, done)
     }
 }
@@ -345,17 +483,18 @@ async fn an_approval_belongs_to_the_run_with_the_same_environments() {
 /// With a board of issues on GitHub.
 #[tokio::test(start_paused = true)]
 async fn a_pull_request_belongs_to_the_issue_that_it_closes() {
-    let t = synced_engine().await;
+    let t = Two::of(account_on_github()).await.t;
     let mut saved = work(None);
     saved.work.story = key("shop/pay#3");
     saved.work.branch = "patch-2".into();
+    saved.beside.account = Some(account_on_github());
     t.save_work(&saved, &[]);
     let mut found = Vec::new();
     for (branch, closes, knows_closed) in [
         ("patch-1", true, true),
         ("patch-1", false, true),
         ("patch-1", false, false),
-        // It was handed over, so its story is known.
+        // It was handed over, so its story is known, but not what else it closes.
         ("patch-2", false, false),
     ] {
         let mut did = github(REPO, branch, [commit(later(30), REPO, "b2")]);
@@ -372,16 +511,19 @@ async fn a_pull_request_belongs_to_the_issue_that_it_closes() {
         let is_it =
             |item: &&Item| matches!(&item.done, Did::Committed { sha, .. } if sha.0 == "b2");
         let item = facts.items.iter().find(is_it).expect("the commit");
+        if branch == "patch-2" {
+            assert_eq!(facts.names[0].sure, [key("shop/pay#3")]);
+        }
         let is_unread = |unread: &&Unread| unread.what == Missing::Stories;
         let unread = facts.unread.iter().find(is_unread);
         let unread = unread.map(|unread| unread.place.clone().expect("a repo"));
-        found.push((item.story.clone(), unread));
+        found.push((item.story.clone(), unread, facts.names[0].is_whole));
     }
     let expected = [
-        (Some(key("shop/pay#3")), None),
-        (None, None),
-        (None, Some(REPO.to_string())),
-        (Some(key("shop/pay#3")), None),
+        (Some(key("shop/pay#3")), None, true),
+        (None, None, true),
+        (None, Some(REPO.to_string()), false),
+        (Some(key("shop/pay#3")), None, false),
     ];
     assert_eq!(found, expected);
 }
