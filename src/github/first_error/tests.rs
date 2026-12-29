@@ -32,6 +32,30 @@ pub(super) fn found(text: &str) -> Option<(String, Finding)> {
     Some((log[at].text.clone(), finding))
 }
 
+/// The row where a program that failed begins to say why.
+fn failing(output: &str) -> Option<&str> {
+    output.lines().nth(failing_row(output)?)
+}
+
+#[test]
+fn what_failed_is_found_in_plain_output_too() {
+    let steps = " Downloaded serde v1.0.0\n   Compiling serde v1.0.0\n".repeat(200);
+    let build = "error[E0308]: mismatched types\n --> src/pay.rs:4:5\n\n\
+        error: could not compile `shop` (lib) due to 1 previous error\n";
+    let first = Some("error[E0308]: mismatched types");
+    assert_eq!(failing(&format!("{steps}\n{build}")), first);
+
+    let tests = "running 2 tests\ntest adds ... ok\ntest pays ... FAILED\n\nfailures:\n\n\
+        ---- pays stdout ----\n\nthread 'pays' (7) panicked at src/pay.rs:9:5:\nno yen\n\n\
+        test result: FAILED. 1 passed; 1 failed; 0 ignored\n";
+    let first = Some("thread 'pays' (7) panicked at src/pay.rs:9:5:");
+    assert_eq!(failing(&format!("{steps}\n{tests}")), first);
+
+    for unclear in [steps.as_str(), ""] {
+        assert_eq!(failing(unclear), None);
+    }
+}
+
 fn message(text: &str) -> Option<String> {
     found(text).map(|(message, _)| message)
 }

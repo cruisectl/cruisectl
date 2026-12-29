@@ -200,6 +200,56 @@ fn after_three_red_runs_it_says_what_was_kept_from_the_tests() {
     );
 }
 
+/// A page whose last tests wrote so many rows, and began to say in this one what failed.
+fn page_with_rows(rows: usize, failed_at: Option<usize>) -> Ui {
+    let mut page = red_page();
+    let tests = page.tests.as_mut().expect("tests");
+    let output: Vec<String> = (0..rows).map(|row| format!("row <{row}>")).collect();
+    tests.output = output.join("\n") + "\n";
+    tests.failed_at = failed_at;
+    let mut ui = open_work(one(|_| {}), page);
+    ui.size = (80, 250);
+    ui
+}
+
+/// Nobody should have to scroll through what the tests built first.
+#[test]
+fn the_last_tests_open_at_what_failed() {
+    let ui = page_with_rows(60, Some(50));
+
+    let order = [
+        "50 lines came before this.",
+        "row <50>",
+        "row <59>",
+        "Steps",
+        "Plan",
+        "Start of the last tests  50 lines",
+        "row <0>",
+        "row <49>",
+    ];
+    let rows = order.map(|text| line_of(&ui, text));
+    assert!(rows.is_sorted(), "{rows:?}\n{}", ui.text());
+    assert_eq!(ui.text().matches("row <").count(), 60, "{}", ui.text());
+}
+
+#[test]
+fn tests_that_name_no_error_open_at_their_end() {
+    let ui = page_with_rows(60, None);
+    assert!(ui.shows("40 lines came before this."), "{}", ui.text());
+    assert!(line_of(&ui, "row <40>") < line_of(&ui, "row <39>"));
+    assert_eq!(ui.text().matches("row <").count(), 60, "{}", ui.text());
+}
+
+#[test]
+fn a_short_output_stays_whole() {
+    for (rows, failed_at) in [(30, None), (60, Some(10)), (1, Some(0)), (3, Some(9))] {
+        let ui = page_with_rows(rows, failed_at);
+        let is_split = ui.shows("came before this") || ui.shows("Start of the last tests");
+        assert!(!is_split, "{rows} {failed_at:?}\n{}", ui.text());
+        assert_eq!(ui.text().matches("row <").count(), rows, "{}", ui.text());
+    }
+}
+
 #[test]
 fn every_end_of_the_tests_has_words() {
     let cases = [

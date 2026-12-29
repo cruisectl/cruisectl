@@ -10,6 +10,7 @@ use crate::clean::{clean, clean_code, clean_lines};
 use crate::domain::pr_text::TestsRun;
 use crate::domain::proof::Written;
 use crate::domain::work::{SeenTests, TestsEnd, Tree};
+use crate::github::failing_row;
 use crate::store::{Loaded, Note};
 
 /// There is only one for each work: the last one counts.
@@ -264,11 +265,14 @@ fn show(kept: &Kept) -> SeenTests {
         (_, Some(code)) => TestsEnd::Code(code),
         (_, None) => TestsEnd::Signal,
     };
+    let output = clean_lines(end_of(&kept.output, MOST_OUTPUT));
+    let has_failed = matches!(how, TestsEnd::Code(_));
     SeenTests {
         command: kept.command.as_deref().map(clean_code),
         is_setup: kept.what == What::Setup,
         how,
-        output: clean_lines(end_of(&kept.output, MOST_OUTPUT)),
+        failed_at: has_failed.then(|| failing_row(&output)).flatten(),
+        output,
         blocked: kept.blocked.iter().map(|text| clean(text)).collect(),
         is_memory_open: kept.is_memory_open,
         at: kept.at,
@@ -371,6 +375,22 @@ mod tests {
             assert_eq!(said_about(&notes, &now), None);
             assert_eq!(state(&notes, Some(&now)), TestsRun::Unknown);
         }
+    }
+
+    #[test]
+    fn a_failed_run_says_where_its_error_stands() {
+        let steps = "    Compiling serde v1.0.0\n".repeat(50);
+        let error = "error[E0308]: mismatched types\n  --> src/pay.rs:4:5";
+        let run = |how, code| {
+            let mut notes = kept(Some((how, code)));
+            let kept = notes.items[0].json.as_object_mut().expect("an object");
+            kept.insert("output".into(), json!(format!("{steps}\n{error}\n")));
+            seen(&notes).expect("readable").expect("a run").failed_at
+        };
+        assert_eq!(run(TestStop::Ended, 101), Some(51));
+        assert_eq!(run(TestStop::Ended, 0), None);
+        // What it wrote last was about something else.
+        assert_eq!(run(TestStop::TimeUp, 0), None);
     }
 
     /// Whoever reads it has to see what really ran.

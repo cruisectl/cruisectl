@@ -65,7 +65,7 @@ pub use client::{Answer, Client, Fresh};
 pub use cloud::GitHubCloud;
 pub use error::Failed;
 pub use every_story::every_story_in;
-pub use first_error::{Annotation, Level, first_error};
+pub use first_error::{Annotation, Level, failing_row, first_error};
 pub use issues::Issues;
 pub use log_text::log_lines;
 pub(crate) use log_text::tidy_code;
