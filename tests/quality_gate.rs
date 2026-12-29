@@ -25,19 +25,35 @@ fn jobs(workflow: &str) -> (BTreeSet<&str>, BTreeSet<&str>) {
     (names.collect(), needs.collect())
 }
 
-/// Whether the gate lets a job be skipped only in a pull request, and only those that
-/// don't run there. Anywhere else, a skipped job would mean that nobody has tested.
-fn only_pull_requests_skip(workflow: &str) -> bool {
+/// Asks whether the merge queue has tested the commit on `main` already.
+const LOOK: &str = "already-tested";
+
+/// Whether the gate lets a job be skipped only where another run tests the same: in a pull
+/// request, and on `main` after the queue. Anywhere else, a skipped job would mean that
+/// nobody has tested. Each job says by itself when it is left out, and the gate has to know
+/// the same ones.
+fn skips_only_what_the_queue_tests(workflow: &str) -> bool {
     let (_, jobs) = workflow.split_once("\njobs:\n").expect("a list of jobs");
-    let (mut job, mut left_out) = ("", BTreeSet::new());
+    let (mut job, mut left_out, mut looks) = ("", BTreeSet::new(), false);
     for line in jobs.lines() {
         if let Some(name) = line.strip_prefix("  ").and_then(|x| x.strip_suffix(':')) {
             job = name;
         }
         let condition = line.strip_prefix("    if: ").unwrap_or_default();
-        if condition.contains("github.event_name") {
-            assert!(condition.ends_with("github.event_name != 'pull_request'"));
-            left_out.insert(job);
+        match condition {
+            "" | "always()" => {}
+            "github.event_name == 'push'" if job == LOOK => looks = true,
+            _ => {
+                let in_queue = condition.strip_prefix("github.event_name != 'pull_request' && ");
+                let Some(rest) = in_queue else { return false };
+                // Without one of these, the job would be skipped together with the look.
+                let after = ["always() && ", "!cancelled() && "];
+                let mut rest = after.iter().filter_map(|x| rest.strip_prefix(x));
+                if rest.next() != Some("needs.already-tested.outputs.passed != 'true'") {
+                    return false;
+                }
+                left_out.insert(job);
+            }
         }
     }
     let (_, gate) = jobs
@@ -52,13 +68,18 @@ fn only_pull_requests_skip(workflow: &str) -> bool {
         .map(|name| name.trim_matches('"'));
     let words: Vec<_> = gate.split_whitespace().collect();
     let script = words.join(" ");
-    allowed.collect::<BTreeSet<_>>() == left_out
+    looks
+        && allowed.collect::<BTreeSet<_>>() == left_out
         && script.contains("EVENT: ${{ github.event_name }}")
-        && script.contains("jq -e --arg event \"$EVENT\" '")
+        && script.contains("PASSED: ${{ needs.already-tested.outputs.passed }}")
+        && script.contains("jq -e --arg event \"$EVENT\" --arg passed \"$PASSED\" '")
         && script.contains(concat!(
+            "| ($event == \"pull_request\" or ($event == \"push\" and $passed == \"true\")) ",
+            "as $tested_elsewhere ",
             "| to_entries | all( .value.result == \"success\" ",
-            "or ($event == \"pull_request\" and .value.result == \"skipped\" ",
-            "and (.key | IN($queue_only[]))) ) ' <<< \"$NEEDS\"",
+            "or (.value.result == \"skipped\" and ",
+            "if .key == \"already-tested\" then $event != \"push\" ",
+            "else $tested_elsewhere and (.key | IN($queue_only[])) end) ) ' <<< \"$NEEDS\"",
         ))
 }
 
@@ -113,34 +134,58 @@ fn a_forgotten_job_is_noticed() {
 }
 
 #[test]
-fn a_job_is_skipped_only_in_a_pull_request() {
-    assert!(only_pull_requests_skip(WORKFLOW));
+fn a_job_is_skipped_only_if_the_queue_tests_the_same() {
+    assert!(skips_only_what_the_queue_tests(WORKFLOW));
 }
 
 #[test]
 fn another_way_past_the_gate_is_noticed() {
-    let condition = "\n    if: github.event_name != 'pull_request'\n";
+    let part = concat!(
+        "    if: github.event_name != 'pull_request' && !cancelled() ",
+        "&& needs.already-tested.outputs.passed != 'true'\n",
+    );
     for (from, to) in [
         // The gate lets more jobs be skipped, or fewer.
         ("[\"doc-tests\", ", "[\"format\", \"doc-tests\", "),
         ("[\"doc-tests\", ", "["),
-        // A job runs in pull requests again, or one more doesn't.
-        (condition, "\n"),
-        (
-            "    name: Format\n",
-            &format!("    name: Format{condition}"),
-        ),
-        // The event or the result no longer counts.
+        // A job runs everywhere again, or one more doesn't.
+        (part, ""),
+        ("    name: Format\n", &format!("    name: Format\n{part}")),
+        // A job that is skipped together with the look, so nobody tests in the queue.
+        (" && !cancelled()", ""),
+        // The look says something about the queue's own run.
+        ("    if: github.event_name == 'push'\n", ""),
+        // The event, the look or the result no longer counts.
         ("$event == \"pull_request\"", "true"),
+        ("$event == \"push\"", "true"),
+        ("$event != \"push\"", "true"),
+        ("$passed == \"true\"", "true"),
         ("EVENT: ${{ github.event_name }}", "EVENT: pull_request"),
+        (
+            "PASSED: ${{ needs.already-tested.outputs.passed }}",
+            "PASSED: true",
+        ),
         (".value.result == \"skipped\"", "true"),
         ("(.key | IN($queue_only[]))", "true"),
     ] {
         let workflow = WORKFLOW.replacen(from, to, 1);
 
         assert_ne!(workflow, WORKFLOW, "{from}");
-        assert!(!only_pull_requests_skip(&workflow), "{from}");
+        assert!(!skips_only_what_the_queue_tests(&workflow), "{from}");
     }
+}
+
+/// `main` skips the coverage after the queue, and the queue can only use caches of `main`.
+#[test]
+fn main_still_fills_the_cache_of_the_coverage() {
+    let (_, job) = PLAIN_TESTS
+        .split_once("\n  coverage-cache:\n")
+        .expect("the job that fills it");
+
+    assert!(job.contains("\n          shared-key: coverage\n"));
+    assert!(job.contains("\n        run: just coverage-build\n"));
+    // The name of the job that uses it is a part of the cache's name.
+    assert!(jobs(WORKFLOW).0.contains("coverage"));
 }
 
 #[test]
