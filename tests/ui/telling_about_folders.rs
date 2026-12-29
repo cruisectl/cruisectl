@@ -239,8 +239,13 @@ fn the_key_works_beside_the_changes_too() {
     ui.right_click("Why public?");
     assert!(ui.shows("Give notes (C)"), "{}", ui.text());
     ui.key(ESC);
-    let effects = ui.keys("C");
-    assert!(ui.shows("Give claude your notes on PAY-151"), "{}", ui.text());
+    ui.keys("C");
+    assert!(
+        ui.shows("Give claude your notes on PAY-151"),
+        "{}",
+        ui.text()
+    );
+    let effects = has_files(&mut ui, Some(found()));
     assert_eq!(draft_ask(&effects).1, DraftRequest::Read(mine.of));
 }
 
