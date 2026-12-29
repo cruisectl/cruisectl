@@ -5,7 +5,7 @@ use cruisectl::protocol::ToEngine;
 use cruisectl::ui::app::Effect;
 
 use super::clicks::without;
-use super::detail_support::{body, open_tab, show};
+use super::detail_support::{open_tab, show, title_of_page};
 use super::lists::{cursor_row, open};
 use super::reading::{answer, at, key, paragraph, whole};
 use super::support::*;
@@ -59,7 +59,7 @@ pub fn follow(ui: &mut Ui, number: u32) {
 }
 
 fn is_open(ui: &Ui, number: u32) -> bool {
-    body(ui)[0].starts_with(&format!(" PAY-{number} "))
+    title_of_page(ui).starts_with(&format!(" PAY-{number} "))
 }
 
 fn is_list(ui: &Ui) -> bool {
@@ -290,4 +290,24 @@ fn a_link_to_a_story_that_is_gone_does_not_go_back() {
     show(&mut ui, without("PAY-142"));
     try_link(&mut ui, 142);
     assert!(is_open(&ui, 151), "{}", ui.text());
+}
+
+/// Otherwise the second story would come, which nobody has asked for.
+#[test]
+fn a_link_to_the_first_of_three_stories_opens_that_one() {
+    let mut ui = first(snapshot());
+    follow(&mut ui, 151);
+    read(&mut ui, 151, &[133]);
+    follow(&mut ui, 133);
+    read(&mut ui, 133, &[142]);
+
+    follow(&mut ui, 142);
+
+    assert!(
+        ui.lines()[0].starts_with(" Backlog / PAY-142 "),
+        "{}",
+        ui.text()
+    );
+    ui.key(ESC);
+    assert!(is_list(&ui), "{}", ui.text());
 }
