@@ -212,6 +212,13 @@ fn a_review_that_asks_for_changes_counts_with_and_without_a_text() {
     };
     let two = with_reviews(vec![asks(), of_sam], vec![refusal("one")]);
     assert_eq!(two, known(0, 2, true));
+    // The first review had a text, and the second one has none.
+    let old = RemarkHead {
+        at: at(50),
+        sent: None,
+        ..refusal("old")
+    };
+    assert_eq!(with_reviews(vec![asks()], vec![old]), known(0, 1, true));
     let before = Review {
         asked: Some(at(50)),
         ..asks()

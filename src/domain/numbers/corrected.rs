@@ -76,8 +76,10 @@ impl CleanPoint {
 
         let is_refusal = |head: &&RemarkHead| head.kind == RemarkKind::ChangesRequested;
         let refusals = remarks.iter().filter(is_refusal);
-        let with_text = refusals.clone().filter(|head| self.is_later_word(head));
-        let authors: HashSet<&str> = refusals.map(|head| head.author.id.as_str()).collect();
+        let with_text = refusals.filter(|head| self.is_later_word(head));
+        let authors: HashSet<&str> = (with_text.clone())
+            .map(|head| head.author.id.as_str())
+            .collect();
         // Those without a text are only in this list.
         let without_text = pr.reviewers.iter().filter(|review| {
             let is_of_person = review.ai.is_none() && !authors.contains(review.person.id.as_str());
