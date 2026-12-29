@@ -73,10 +73,10 @@ const NOT_BUILT: &str = "The agent hasn't built anything yet. Once it has, it ca
 const PAUSE_FIRST: &str = "The agent is at work. Pause it on the Agent tab, then it can get your \
     notes.";
 /// The list has no room for all that an answer is about.
-const OPEN_FIRST: &str = "Open it with {open} first. There is all that you answer to.";
+const OPEN_FIRST: &str = "Open it with Enter first. There is all that you answer to.";
 /// The same for what a work has left behind.
 const OPEN_TO_FORGET: &str =
-    "Open it with {open} first. There is what it has left behind, and where.";
+    "Open it with Enter first. There is what it has left behind, and where.";
 const STILL_ENDS: &str = "Its last step is still ending. Try again in a moment.";
 const STILL_READS: &str = "Its page isn't there yet. Try again in a moment.";
 const GONE: &str = "This work isn't there any more.";
@@ -301,8 +301,7 @@ impl App {
             _ if work.phase.is_over() => match self.ask_to_forget(work, snapshot) {
                 Ok(question) => question,
                 Err(why) => {
-                    let why = self.with_keys(why.into());
-                    self.ask_to_wait(&why);
+                    self.ask_to_wait(why);
                     return Some(Vec::new());
                 }
             },
@@ -596,7 +595,7 @@ impl App {
                 Ok(question) => self.dialogs[index] = Dialog::Question(question),
                 Err(why) => {
                     self.dialogs.remove(index);
-                    self.inform_with_keys(why);
+                    self.messages.inform(why);
                 }
             }
         }
