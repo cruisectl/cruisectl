@@ -215,7 +215,7 @@ fn two_shells(home: &Home) -> Ui {
     ui.wait_for(&["─ shell in", "─ Sessions"]);
     ui.command(":shell");
     ui.wait_for(&["TYPING"]);
-    ui.press("echo sec''ond\r");
+    ui.press("echo se''cond\r");
     ui.wait_for(&["first", "second"]);
     leave(&mut ui);
     ui
