@@ -5,9 +5,11 @@ use serde::{Deserialize, Serialize};
 
 use super::text::OTHER_REVIEWER;
 use super::turn::Turn;
+use super::user::start_afresh;
 use super::{Hold, Need, Next, Step, Work};
 use crate::domain::agreed::{Agreed, Left, Point, State, Way};
 use crate::domain::checks::quoted;
+use crate::domain::proof::CriterionId;
 
 /// What is left to do about the checks.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -50,6 +52,30 @@ impl ChecksLeft {
 }
 
 impl Turn<'_> {
+    /// The engine keeps the list, and only a question has one here. Once the user has nothing to
+    /// decide in it any more, it is answered. Nobody can decide about a criterion that the story
+    /// has lost since the question.
+    pub(super) fn set_check(
+        self,
+        work: Work,
+        criterion: &CriterionId,
+        way: &Way,
+        criteria: &[String],
+    ) -> Next {
+        let Some(Hold::Needs(Need::ChecksOpen(list))) = &work.hold else {
+            return Next::rest(work);
+        };
+        let list = list.clone().for_story(criteria);
+        let Some(list) = list.decided(criterion, way.clone()) else {
+            return Next::rest(work);
+        };
+        if !list.waiting_for(Left::Decision).is_empty() {
+            let hold = Some(Hold::Needs(Need::ChecksOpen(list)));
+            return Next::rest(Work { hold, ..work });
+        }
+        self.go_to(start_afresh(work), Step::Build)
+    }
+
     pub(super) fn after_checks(self, work: Work, left: &ChecksLeft) -> Next {
         match left {
             ChecksLeft::Nothing => self.go_to(work, Step::Build),

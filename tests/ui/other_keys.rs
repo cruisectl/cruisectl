@@ -200,7 +200,7 @@ fn u_undoes_from_everywhere() {
         let mut ui = open_any(screen, snapshot());
         ui.app.on_message(can_undo(0, "PAY-155 to In Progress"));
         assert_eq!(ui.keys("u"), [act(1, undo(), false)], "{screen}");
-        ui.size = (120, 56);
+        ui.size = (120, 57);
         ui.keys("?");
         assert!(ui.shows("Undo"), "{}", ui.text());
         assert_eq!(ui.keys("u"), [], "the help is only for reading");

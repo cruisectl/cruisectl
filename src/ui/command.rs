@@ -167,6 +167,8 @@ pub enum Cmd {
     Edit,
     Status,
     Rerun,
+    /// What the reviewer of an agent's work has found stays as it is.
+    LeaveRest,
     /// The work of an agent goes on without a review by Copilot.
     WithoutCopilot,
     /// The work of an agent waits until the user lets it go on.

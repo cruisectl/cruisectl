@@ -209,7 +209,12 @@ fn snapshot() -> Snapshot {
             is_made: true,
         }],
         texts: vec![kept_text()],
-        reviews: vec![review_draft(), folder_notes(), moved_notes()],
+        reviews: vec![
+            review_draft(),
+            folder_notes(),
+            moved_notes(),
+            notes_on_one_file(),
+        ],
         last_looks: vec![last_look()],
         cancelled: vec![Cancelled {
             repo: "shop/pay".into(),
@@ -800,12 +805,14 @@ fn drafts() -> ([ToEngine; 9], [ToUi; 4]) {
             head: sha(),
             was: None,
             now: Some(Box::new(review_draft().lines[0].clone())),
+            is_lost: false,
         },
         DraftRequest::Note {
             of: pr_id().into(),
             head: sha(),
             was: Some(Box::new(review_draft().lines[1].clone())),
             now: None,
+            is_lost: false,
         },
         DraftRequest::Move {
             was: Box::new(review_draft()),

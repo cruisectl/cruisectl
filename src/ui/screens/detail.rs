@@ -21,6 +21,7 @@ mod mouse;
 mod need_round;
 mod notes;
 mod overview;
+mod own_review;
 pub(super) mod pager;
 mod past;
 mod picking;
@@ -40,6 +41,7 @@ mod subject;
 mod tab;
 mod table;
 mod talk;
+mod test_output;
 mod to_editor;
 mod waiting;
 mod whole;
@@ -344,7 +346,7 @@ impl Detail {
             Cmd::OnlyNew => self.turn_new(s),
             _ => {
                 if matches!(cmd, Cmd::NextMatch | Cmd::PreviousMatch) {
-                    self.unfold_all();
+                    self.unfold_all(&subject);
                 }
                 self.move_in_text(cmd, &subject);
             }
@@ -480,12 +482,12 @@ impl Detail {
         let before = self.before_search.get_or_insert(self.pagers[index].clone());
         self.pagers[index] = before.clone();
         self.search = text.into();
-        if !text.is_empty() {
-            self.unfold_all();
-        }
         let Some(subject) = Subject::find(&self.item, s) else {
             return;
         };
+        if !text.is_empty() {
+            self.unfold_all(&subject);
+        }
         let doc = self.doc(&subject);
         let at = self.pagers[index].index(&doc);
         let rows = search::starts(&self.prepared.matches(&doc, text));
@@ -523,6 +525,7 @@ impl Detail {
         [
             (Cmd::Back, true),
             (Cmd::Approve, on_work(Cmd::Approve)),
+            (Cmd::LeaveRest, on_work(Cmd::LeaveRest)),
             (Cmd::SendToTeam, on_work(Cmd::SendToTeam)),
             (Cmd::Rerun, asks_copilot && on_work(Cmd::Rerun)),
             (
@@ -530,12 +533,7 @@ impl Detail {
                 asks_copilot && on_work(Cmd::WithoutCopilot),
             ),
             (Cmd::Answer, on_work(Cmd::Answer)),
-            (
-                Cmd::Answer,
-                self.session(s).is_some_and(|session| {
-                    !session.state.is_over() && self.pr_to_tell(s, session).is_ok()
-                }),
-            ),
+            (Cmd::Answer, self.can_tell_agent(s)),
             (
                 Cmd::Rerun,
                 !asks_copilot && !checks_again && on_work(Cmd::Rerun),
@@ -599,6 +597,13 @@ impl Detail {
         .into_iter()
         .filter_map(|(cmd, works)| works.then_some(cmd))
         .collect()
+    }
+
+    /// Whether the agent in the terminal of this story can be told something about the pull
+    /// request.
+    fn can_tell_agent(&self, s: &Snapshot) -> bool {
+        self.session(s)
+            .is_some_and(|session| !session.state.is_over() && self.pr_to_tell(s, session).is_ok())
     }
 
     pub fn take_notice(&mut self) -> Option<String> {
@@ -876,8 +881,11 @@ impl Detail {
             (_, None) => match (subject.run, self.folder_in_front()) {
                 (Some(run), _) => checks::draw_run(&mut doc, run, Some(&self.looks), context),
                 (None, Some(owner)) => {
-                    let folds = self.picked.files(&ChangesOf::Folder(owner));
-                    folder::draw(&mut doc, (subject, owner), &self.looks, folds, context);
+                    let reader = folder::FolderReader {
+                        folds: self.picked.files(&ChangesOf::Folder(owner)),
+                        drafts: &subject.snapshot.reviews,
+                    };
+                    folder::draw(&mut doc, (subject, owner), &self.looks, &reader, context);
                 }
                 (None, _) => doc.prose_note(&subject.no_prs()),
             },

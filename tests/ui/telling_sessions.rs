@@ -31,7 +31,7 @@ fn working() -> Snapshot {
     world(SessionState::Working)
 }
 
-fn note(id: u32, body: &str) -> LineRemark {
+pub fn note(id: u32, body: &str) -> LineRemark {
     LineRemark {
         id: uuid::Uuid::from_u128(id.into()),
         path: "src/pay.rs".into(),
@@ -44,12 +44,13 @@ fn note(id: u32, body: &str) -> LineRemark {
             after: None,
             is_alone: true,
         }),
+        file: None,
         written_at: None,
         body: body.into(),
     }
 }
 
-fn draft(lines: Vec<LineRemark>) -> ReviewDraft {
+pub fn draft(lines: Vec<LineRemark>) -> ReviewDraft {
     ReviewDraft {
         of: pr_id(NUMBER).into(),
         head: pr_in(&mut snapshot(), NUMBER).head.clone(),
@@ -72,6 +73,14 @@ fn given(note: LineRemark, commit: Option<Sha>) -> GivenNote {
     }
 }
 
+/// Only one that the agent has already got.
+pub fn given_one() -> ReviewDraft {
+    ReviewDraft {
+        given: vec![given(note(2, "Why?"), None)],
+        ..draft(Vec::new())
+    }
+}
+
 /// The tab of agents of the story.
 fn page(s: Snapshot) -> Ui {
     let mut ui = Ui::showing(s);
@@ -83,7 +92,7 @@ fn page(s: Snapshot) -> Ui {
     ui
 }
 
-fn form(notes: ReviewDraft) -> Ui {
+pub fn form(notes: ReviewDraft) -> Ui {
     let mut ui = page(working());
     let effects = ui.keys("C");
     has_notes(&mut ui, &effects, Some(notes));
@@ -514,10 +523,7 @@ fn notes_that_the_agent_got_can_go_again_or_be_deleted() {
     let (_, kept) = pasted(&ui.keys("y")).expect("a paste");
     assert_eq!(kept, [note(1, "Rename it"), note(2, "Why?")]);
 
-    let mut ui = form(ReviewDraft {
-        given: vec![given(note(2, "Why?"), None)],
-        ..draft(Vec::new())
-    });
+    let mut ui = form(given_one());
     let (_, request) = draft_ask(&ui.keys("x"));
     let expected = DraftRequest::Forget {
         of: pr_id(NUMBER).into(),

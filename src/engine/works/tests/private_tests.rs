@@ -123,8 +123,9 @@ async fn words_that_become_private_in_their_place_are_left_out() {
 async fn what_is_not_private_is_told() {
     let words = "People can pay by cards. See `src/card.rs` and https://example.com/atlassian.";
     let pr = public(TITLE, "Add a form", words, "Add a form", &[]).await;
-    assert_eq!(pr.body.matches("People can pay by cards.").count(), 2);
-    assert_eq!(pr.body.matches("`src/card.rs`").count(), 2, "{}", pr.body);
+    // Its summary says the same, so our part doesn't repeat it.
+    assert_eq!(pr.body.matches("People can pay by cards.").count(), 1);
+    assert_eq!(pr.body.matches("`src/card.rs`").count(), 1, "{}", pr.body);
 }
 
 #[tokio::test(start_paused = true)]

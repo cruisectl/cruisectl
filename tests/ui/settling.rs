@@ -286,11 +286,11 @@ fn the_page_says_that_a_comment_can_go_on() {
     assert!(!shown(cut(), false).contains(more));
 }
 
-fn finding(id: &str) -> Open {
+pub fn finding(id: &str) -> Open {
     Open::Finding(FindingId(id.into()))
 }
 
-fn point(id: &str, words: &str) -> AskedPoint {
+pub fn point(id: &str, words: &str) -> AskedPoint {
     AskedPoint {
         point: finding(id),
         finding: Some(AiFinding {
@@ -320,7 +320,7 @@ fn point(id: &str, words: &str) -> AskedPoint {
     }
 }
 
-fn dispute(points: Vec<AskedPoint>) -> Dispute {
+pub fn dispute(points: Vec<AskedPoint>) -> Dispute {
     Dispute {
         by: Some("opencode".into()),
         points,
@@ -1084,7 +1084,7 @@ fn a_reason_stays_with_its_check() {
     assert!(ui.shows("It was old"), "{}", ui.text());
     ui.key(ESC);
     ui.key(ESC);
-    assert!(ui.shows("Throw your answer away?"), "{}", ui.text());
+    assert!(ui.shows("Throw your text away?"), "{}", ui.text());
     ui.keys("n");
     assert!(ui.shows("Weakened check 1 of 2"), "{}", ui.text());
 }

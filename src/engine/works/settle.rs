@@ -9,8 +9,8 @@ use crate::domain::weakened::{
 };
 use crate::domain::work::{
     AskedChange, AskedLoss, AskedPoint, Dispute, Echo, Hold, LeftWithout, LossNow, LostChange,
-    LostFile, LostInMerge, Need, Open, PersonsAnswer, PersonsAnswers, RefusedNote, ToSettle,
-    Unsettled, WeakId, cut_to_room, loss_of,
+    LostFile, LostInMerge, Need, Open, PersonsAnswer, PersonsAnswers, RefusedNote, SeenFinding,
+    SeenReview, ToSettle, Unsettled, WeakId, cut_to_room, loss_of,
 };
 use crate::store::{Loaded, Note, SavedWork};
 
@@ -42,7 +42,11 @@ pub(super) fn to_settle(
             Unsettled::Notes(work.refused_notes.iter().map(safe_note).collect())
         }
         _ if !wrong_words.is_empty() => Unsettled::WrongWords(dispute(&wrong_words)),
-        _ => return None,
+        Some(hold) => match hold.findings_to_leave() {
+            left if left.is_empty() => return None,
+            left => Unsettled::Left(dispute(&left)),
+        },
+        None => return None,
     };
     Some(ToSettle {
         since: work.since,
@@ -181,6 +185,24 @@ fn safe_dispute(dispute: Dispute) -> Dispute {
         points: points.collect(),
         checked: dispute.checked.iter().map(|text| clean(text)).collect(),
         ..dispute
+    }
+}
+
+/// The same for what is on the page of a work.
+pub(super) fn safe_review(review: SeenReview) -> SeenReview {
+    let all = review.findings.len();
+    let findings = review.findings.into_iter().filter_map(|one| {
+        Some(SeenFinding {
+            finding: safe_finding(one.finding)?,
+            criterion: one.criterion.as_deref().map(clean_lines),
+        })
+    });
+    let findings: Vec<SeenFinding> = findings.collect();
+    SeenReview {
+        by: review.by.as_deref().map(clean),
+        has_lost_parts: review.has_lost_parts || findings.len() < all,
+        findings,
+        ..review
     }
 }
 

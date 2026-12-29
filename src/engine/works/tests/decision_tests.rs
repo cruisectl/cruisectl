@@ -11,7 +11,7 @@ fn small() -> Turn {
     review("met", &json!([finding]), &json!([]))
 }
 
-async fn until_clean_or_held(stage: &Stage, id: WorkId) -> Work {
+pub async fn until_clean_or_held(stage: &Stage, id: WorkId) -> Work {
     let rests = |work: &Work| work.hold.is_some() || work.phase == Phase::Clean;
     stage
         .until(id, "clean or held", |state| rests(&state.saved.work))

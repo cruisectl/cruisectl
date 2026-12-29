@@ -468,6 +468,55 @@ async fn the_question_says_which_programs_lose_the_stories() {
     assert_eq!(choice(asked(&offer), "claude").loses, []);
 }
 
+/// The user would find out only when they want to write a story.
+#[tokio::test]
+async fn the_question_says_for_which_stories_no_program_is_left() {
+    let repo = entry(
+        "billing",
+        "jira_projects = [\"PAY\", \"SHOP\"]\nagents = []",
+    );
+    // For the stories of SHOP, nobody is there today either.
+    let other = entry("api", "jira_projects = [\"SHOP\"]\nagents = [\"gemini\"]");
+    let other = other.replace(REPO, "shop/api");
+    let of = |offer: &AgentOffer, id: &str| choice(asked(offer), id).leaves_none.clone();
+
+    let stage = with(&[&*repo, &*other].concat()).await;
+    stage.fake.now().installed = Some(vec![Program::Claude, Program::Codex]);
+    let offer = stage.look().await;
+    assert_eq!(of(&offer, "claude"), [""; 0], "it can write them itself");
+    assert_eq!(of(&offer, "gemini"), ["PAY"]);
+
+    let programs = "[ai]\nprograms = [\"claude: opus\"]\n";
+    set(&stage, &[programs, &*repo].concat());
+    let offer = stage.look().await;
+    assert_eq!(of(&offer, "claude"), [""; 0]);
+    assert_eq!(of(&offer, "codex"), ["PAY", "SHOP"]);
+}
+
+/// Whoever keeps the stories of a project here for one repo may not think of the other one.
+#[tokio::test]
+async fn the_question_says_whose_stories_should_stay_on_this_computer() {
+    let programs = "[ai]\nprograms = [\"opencode: ollama/qwen3:8b\"]\n";
+    let repo = entry(
+        "billing",
+        "jira_projects = [\"PAY\", \"SHOP\"]\nagents = []",
+    );
+    let here = entry(
+        "api",
+        "jira_projects = [\"PAY\"]\nagents = [\"opencode: ollama/qwen3:8b\"]",
+    );
+    let here = here.replace(REPO, "shop/api");
+    let stage = with(&[programs, &*repo, &*here].concat()).await;
+    let of = |offer: &AgentOffer, id: &str| choice(asked(offer), id).takes_out.clone();
+    let offer = stage.look().await;
+    assert_eq!(of(&offer, "claude"), ["PAY"]);
+    assert_eq!(of(&offer, "opencode"), [""; 0], "its model runs here too");
+
+    let away = here.replace("ollama/qwen3:8b", "openai/gpt-5");
+    set(&stage, &[programs, &*repo, &*away].concat());
+    assert_eq!(of(&stage.look().await, "claude"), [""; 0]);
+}
+
 /// It writes none today, so nobody loses anything.
 #[tokio::test]
 async fn a_program_without_the_model_that_it_needs_loses_nothing() {

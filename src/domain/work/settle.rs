@@ -25,6 +25,9 @@ pub enum Unsettled {
     Disputed(Dispute),
     /// What the reviewer says about the title and the description, and no agent could settle.
     WrongWords(Dispute),
+    /// What the reviewer still sees after all rounds, or once they don't help any more. The user
+    /// can leave all of it at once.
+    Left(Dispute),
     /// All notes that the question names, in its order.
     Notes(Vec<RefusedNote>),
     /// All files that the question names, in its order.
@@ -179,6 +182,7 @@ impl fmt::Debug for ToSettle {
         let (what, count) = match &self.what {
             Unsettled::Weakened(changes) => ("weakened", changes.len()),
             Unsettled::Disputed(dispute) => ("disputed", dispute.points.len()),
+            Unsettled::Left(dispute) => ("left", dispute.points.len()),
             Unsettled::Notes(notes) => ("notes", notes.len()),
             Unsettled::WrongWords(dispute) => ("wrong_words", dispute.points.len()),
             Unsettled::Lost(losses) => ("lost", losses.len()),

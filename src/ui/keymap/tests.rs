@@ -213,6 +213,7 @@ const DEFAULTS: &[(&str, &str, Cmd)] = &[
     ("log_time", "T", Cmd::LogTime),
     ("edit", "e", Cmd::Edit),
     ("rerun", "r", Cmd::Rerun),
+    ("leave_rest", "O", Cmd::LeaveRest),
     ("without_copilot", "A", Cmd::WithoutCopilot),
     ("pause", "P", Cmd::Pause),
     ("take_over", "t", Cmd::TakeOver),

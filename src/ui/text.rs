@@ -27,6 +27,14 @@ pub fn pad(text: &str, columns: usize) -> String {
     fitted + &" ".repeat(missing)
 }
 
+/// As in a sentence, such as `a, b and c`.
+pub fn listed(names: &[String]) -> String {
+    match names {
+        [first @ .., last] if !first.is_empty() => format!("{} and {last}", first.join(", ")),
+        _ => names.concat(),
+    }
+}
+
 /// The text broken between words into lines of at most `limit` columns.
 pub fn wrap(text: &str, limit: usize) -> Vec<String> {
     let mut lines: Vec<String> = Vec::new();
@@ -43,6 +51,17 @@ pub fn wrap(text: &str, limit: usize) -> Vec<String> {
         }
     }
     lines
+}
+
+/// The same as [`wrap`], but all rows begin as far in as the text does, up to a third of the
+/// width. So the parts of a list can be told apart.
+fn wrap_indented(text: &str, limit: usize) -> Vec<String> {
+    let indent = text.len() - text.trim_start_matches(' ').len();
+    let indent = " ".repeat(indent.min(limit / 3));
+    let rows = wrap(text, limit.saturating_sub(indent.len()));
+    rows.into_iter()
+        .map(|row| format!("{indent}{row}"))
+        .collect()
 }
 
 /// A line of a file in rows of at most `limit` columns. All of its spaces stay.
@@ -82,7 +101,16 @@ pub fn wrap_quoted(line: &str, limit: usize) -> Vec<String> {
     let Some(text) = line.strip_prefix(BAR) else {
         return wrap(line, limit);
     };
-    let rows = wrap(text, limit.saturating_sub(width(BAR)));
+    behind_bar(wrap(text, limit.saturating_sub(width(BAR))))
+}
+
+/// The same for a line of a list, whose rows keep how far in they begin.
+pub fn wrap_quoted_list(line: &str, limit: usize) -> Vec<String> {
+    let text = line.strip_prefix(BAR).unwrap_or(line);
+    behind_bar(wrap_indented(text, limit.saturating_sub(width(BAR))))
+}
+
+fn behind_bar(rows: Vec<String>) -> Vec<String> {
     if rows.is_empty() {
         return vec![BAR.into()];
     }

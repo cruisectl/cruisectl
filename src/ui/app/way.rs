@@ -145,6 +145,7 @@ impl App {
     /// Goes back to this story, or without one to the screen. It is no step of its own, so
     /// `Esc` doesn't lead here again.
     pub(super) fn go_back_to(&mut self, story: Option<&ItemRef>) {
+        self.uncover();
         let Some(story) = story else {
             return self.go_back_over(0);
         };
@@ -200,7 +201,7 @@ impl App {
 
     /// The open screen, if nothing lies on top of it.
     fn page_in_front(&self) -> Option<&Page> {
-        let is_free = self.help.is_none()
+        let is_free = !self.is_covered()
             && self.detail.is_none()
             && self.panes.open().is_none()
             && !self.panes.awaits_story();
