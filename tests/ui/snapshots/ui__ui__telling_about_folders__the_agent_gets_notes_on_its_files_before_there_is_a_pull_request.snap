@@ -1,0 +1,34 @@
+---
+source: tests/ui/telling_about_folders.rs
+expression: ui.text()
+---
+ My work 6  Board  Backlog  Pipelines [Agents 2] Log         DEMO   4 days left
+────────────────────────────────────────────────────────────────────────────────
+ Give claude your notes on PAY-151
+ Your notes on lines of the files in its work folder. They go into its terminal
+ as one message. You see it first, and send it there with Enter.
+
+ Your notes on lines, 1 of 1 go along:
+ ❯[x] src/http/limit.rs:3 Why public?
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ Ctrl+s Show the message   Space Leave out   Esc Cancel
+
+                                                                synced just now
