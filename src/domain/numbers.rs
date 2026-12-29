@@ -12,12 +12,14 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
+mod corrected;
 mod figures;
 mod page;
 mod stop;
 #[cfg(test)]
 mod tests;
 
+pub use corrected::{CleanPoint, PrCommit, PrCommits, WorkCommits};
 pub use figures::{Figures, Middle, Reason, Share, Total};
 pub use page::NumbersPage;
 pub use stop::StopKind;
@@ -131,9 +133,17 @@ pub enum Corrected {
     Known {
         commits: u32,
         conversations: u32,
+        /// How often the user sent it back to the agent.
+        #[serde(default, skip_serializing_if = "is_zero")]
+        sent_back: u32,
         /// Whether these are all, since a part may not have been readable.
         is_all: bool,
     },
+}
+
+#[expect(clippy::trivially_copy_pass_by_ref, reason = "serde wants it so")]
+fn is_zero(number: &u32) -> bool {
+    *number == 0
 }
 
 /// Which works count.
