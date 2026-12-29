@@ -10,7 +10,7 @@ expression: ui.text()
  │  Works    ← in a terminal, with you →                                      │
  │  Story    ← goes from To Do to In Progress →                               │
  │  Branch   feat/PAY-155-cache-customer-lookup                               │
- │  Commits  Robin <robin@example.com>                                        │
+ │  Commits  Robin Example <12345678+robin-example@users.noreply.github.com>  │
  │                                                                            │
  │  As far as Ollama says, cruisectl sends your code to no AI service.        │
  │  qwen3:8b keeps only 4,096 tokens in mind. Agents need about 64,000        │

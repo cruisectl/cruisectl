@@ -10,7 +10,7 @@ expression: ui.text()
  │  Works    ← in a terminal, with you →                                      │
  │  Story    ← goes from To Do to In Progress →                               │
  │  Branch   feat/PAY-155-cache-customer-lookup                               │
- │  Commits  Robin <robin@example.com>                                        │
+ │  Commits  Robin Example <12345678+robin-example@users.noreply.github.com>  │
  │                                                                            │
  │  Codex needs an API key of OpenAI. An account of ChatGPT doesn't work yet. │
  │  Start it, and cruisectl shows the command for that.                       │

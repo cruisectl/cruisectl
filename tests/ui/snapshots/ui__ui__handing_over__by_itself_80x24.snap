@@ -10,7 +10,8 @@ expression: ui.text()
  │ ❯Works    ← by itself, and asks you when it needs you →                    │
  │  Story    ← goes from To Do to In Progress →                               │
  │  Branch   feat/PAY-155-cache-customer-lookup                               │
- │  Commits  Robin <robin@example.com>. On GitHub, it acts as Alex.           │
+ │  Commits  Robin Example <12345678+robin-example@users.noreply.github.com>. │
+ │           On GitHub, it acts as Alex.                                      │
  │                                                                            │
  │  It plans, builds, tests and commits the story step by step. It asks you   │
  │  before it goes on after 4 hours or $20 of work, as set under [loop]. If   │
@@ -18,7 +19,6 @@ expression: ui.text()
  │  All changes in its work folder go into the pull request, also your own.   │
  │  Then a second agent reviews it: OpenCode, model openai/gpt-5.             │
  │  You can tell the agent more:                                              │
- │                                                                            │
  │                                                                            │
  │                                                                            │
  │                                                                            │

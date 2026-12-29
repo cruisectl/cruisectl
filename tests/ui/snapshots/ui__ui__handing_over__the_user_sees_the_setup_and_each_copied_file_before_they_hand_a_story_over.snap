@@ -10,8 +10,8 @@ expression: ui.text()
  │ ❯Works    ← by itself, and asks you when it needs you →                    │
  │  Story    ← goes from To Do to In Progress →                               │
  │  Branch   feat/PAY-155-cache-customer-lookup                               │
- │  Commits  Robin <robin@example.com>. On GitHub, it acts as Alex.           │
- │                                                                            │
+ │  Commits  Robin Example <12345678+robin-example@users.noreply.github.com>. │
+ │           On GitHub, it acts as Alex.                                      │
  │  It asks you before it goes on after 4 hours or $20 of work.               │
  │  First, your setup runs in its folder, unless it has worked there before.  │
  │  It may take up to 15 minutes:                                             │
