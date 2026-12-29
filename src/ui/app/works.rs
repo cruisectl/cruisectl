@@ -438,7 +438,7 @@ impl App {
 
     pub(super) fn on_work_outcome(&mut self, id: u64, outcome: ActionOutcome) {
         let Some(index) = self.works_asked.iter().position(|asked| asked.id == id) else {
-            return self.on_deed_outcome(id, outcome);
+            return self.on_repo_outcome(id, outcome);
         };
         let Asked {
             request,

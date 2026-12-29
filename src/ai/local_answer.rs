@@ -197,10 +197,11 @@ impl<'de, T: Deserialize<'de>> Deserialize<'de> for First<T> {
     }
 }
 
-/// The facts about a model that have to do with how much it can keep in mind.
+/// The facts about a model that have to do with how good it is as an agent.
 #[derive(Default)]
 pub(super) struct Info {
     architecture: Plain,
+    parameters: Plain,
     /// By the name of the fact, which begins with an architecture.
     counts: Vec<(String, Plain)>,
 }
@@ -213,6 +214,11 @@ impl Info {
         let architecture = self.architecture.text()?;
         let is_it = |name: &str| name.strip_suffix(Self::LENGTH) == Some(architecture);
         self.counts.iter().find(|(name, _)| is_it(name))?.1.count()
+    }
+
+    /// How many numbers the model has learned, which says how big it is.
+    pub fn parameters(&self) -> Option<u64> {
+        self.parameters.count()
     }
 }
 
@@ -232,6 +238,8 @@ impl<'de> Deserialize<'de> for Info {
                 while let Some(name) = from.next_key::<String>()? {
                     if name == "general.architecture" {
                         info.architecture = from.next_value()?;
+                    } else if name == "general.parameter_count" {
+                        info.parameters = from.next_value()?;
                     } else if name.ends_with(Info::LENGTH) && info.counts.len() < MOST_KEPT {
                         info.counts.push((name, from.next_value()?));
                     } else {

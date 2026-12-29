@@ -6,7 +6,7 @@ use jiff::Timestamp;
 use ratatui::text::Span;
 
 use super::doc::{Doc, GAP};
-use super::review::{is_folded, who};
+use super::review::{is_settled, who};
 use super::words::{age, count};
 use crate::domain::{
     ChangeBody, FileChange, Person, Remark, Row, RowKind, Talk, Thread, ThreadKind,
@@ -79,7 +79,7 @@ impl<'a> Said<'a> {
                 said.outdated.push(thread);
             } else if let Some(place) = place_in(file, thread, is_new) {
                 said.at_lines.entry(place).or_default().push(thread);
-            } else if is_folded(thread, None) && line_of(thread).is_some() {
+            } else if is_settled(thread) && line_of(thread).is_some() {
                 said.done.push(thread);
             } else {
                 said.elsewhere.push(thread);
@@ -92,7 +92,7 @@ impl<'a> Said<'a> {
     pub fn open(&self) -> usize {
         let at_lines = self.at_lines.values().flatten();
         let all = at_lines.chain(&self.elsewhere).chain(&self.outdated);
-        all.filter(|thread| !is_folded(thread, None)).count()
+        all.filter(|thread| !is_settled(thread)).count()
     }
 
     /// What has no line of its own.
@@ -168,7 +168,7 @@ fn draw(doc: &mut Doc, thread: &Thread, place: Option<&str>, reader: Reader) {
     if let Some(place) = place {
         doc.note(&format!("{}{place}:", " ".repeat(INDENT)));
     }
-    if is_folded(thread, None) {
+    if is_settled(thread) {
         draw_settled(doc, thread, reader);
     } else {
         draw_open(doc, thread, reader);

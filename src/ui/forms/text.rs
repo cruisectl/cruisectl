@@ -6,7 +6,7 @@ use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Position, Rect};
 use ratatui::text::Line;
 
-use super::posting::{ToPost, names_another};
+use super::posting::{OLDER, Source, ToPost, names_another};
 use super::start::page::{Page, hint};
 use super::{Form, FormStep, Opened};
 use crate::domain::{
@@ -47,6 +47,8 @@ const TO_POST: &str =
     "An agent fixed this. Change the text as you like. It gets public under your name.";
 const REASON_TO_POST: &str = "An agent wrote why. Check that everybody may read it, and change \
     it as you like. It gets public under your name.";
+const DRAFT_TO_POST: &str = "An AI wrote this and changed no code for it. Change it until it \
+    says what you mean. It gets public under your name.";
 const STAYS_HERE: &str = "The reason stays on this computer. On GitHub, nothing changes.";
 
 /// What to do with the remark under the cursor.
@@ -72,7 +74,7 @@ pub struct Said {
     pub remark: Remark,
     pub is_mine: bool,
     pub has_pending_review: bool,
-    /// How an agent has settled it, if the user can post that.
+    /// What an AI has prepared, or how an agent has settled it, if the user can post that.
     pub to_post: Option<ToPost>,
 }
 
@@ -108,11 +110,12 @@ impl Step {
 /// What the wish does with this remark, for a hint. `None` if that is nothing.
 pub fn name(wish: Wish, said: Option<&Said>) -> Option<&'static str> {
     let step = step(wish, said).ok()?;
-    let has_answer = said.is_some_and(|said| said.to_post.is_some());
+    let from = said.and_then(|said| Some(said.to_post.as_ref()?.from));
     // One of the shortest words there is, so that it fits into 80 columns beside the others.
-    Some(match step {
-        Step::Reply | Step::Comment if has_answer => "Post",
-        step => step.name(),
+    Some(match (step, from) {
+        (Step::Reply | Step::Comment, Some(Source::Draft { .. })) => "Use draft",
+        (Step::Reply | Step::Comment, Some(_)) => "Post",
+        (step, _) => step.name(),
     })
 }
 
@@ -236,8 +239,7 @@ struct TextForm {
     text: Area,
     /// The remark that a text below the pull request is about.
     remark: Option<Remark>,
-    /// What was in the form at its start: the reason that counts so far, or the answer that
-    /// an agent has fixed it.
+    /// What was in the form at its start: the reason that counts so far, or an answer to post.
     was: Option<String>,
     /// Whether an answer counts so far, with a reason or without.
     has_answer: bool,
@@ -285,13 +287,18 @@ impl TextForm {
         Self::new(pr, to, title, Some(said), None).with_answer(Some(said))
     }
 
-    /// With how an agent has settled it, for the user to post.
+    /// With what an AI has prepared, or how an agent has settled it, for the user to post.
     fn with_answer(mut self, said: Option<&Said>) -> Self {
-        if let Some(ToPost { text, is_reason }) = said.and_then(|said| said.to_post.as_ref()) {
-            let note = if *is_reason { REASON_TO_POST } else { TO_POST };
+        if let Some(ToPost { text, from }) = said.and_then(|said| said.to_post.as_ref()) {
+            let (note, older) = match from {
+                Source::Fixed => (TO_POST, None),
+                Source::Reason => (REASON_TO_POST, None),
+                Source::Draft { is_older } => (DRAFT_TO_POST, is_older.then_some(OLDER)),
+            };
             self.about.push(note.into());
+            self.about.extend(older.map(Into::into));
             self.text = Area::new(text.clone());
-            if *is_reason {
+            if *from != Source::Fixed {
                 // The user doesn't know it yet, so they read it from its start.
                 self.text.point(0, 0);
             }
@@ -536,8 +543,8 @@ impl Form for TextForm {
             _ => return false,
         };
         self.text = Area::new(text.clone());
-        let is_note = |line: &String| line == TO_POST || line == REASON_TO_POST;
-        self.about.retain(|line| !is_note(line));
+        let notes = [TO_POST, REASON_TO_POST, DRAFT_TO_POST, OLDER];
+        self.about.retain(|line| !notes.contains(&line.as_str()));
         true
     }
 }

@@ -152,6 +152,7 @@ impl App {
             .chain(self.pr_entries())
             .chain(self.improve_entry())
             .chain(self.hints_entry())
+            .chain(self.answers_entry())
             .chain(self.ready_entries());
         for (label, target) in entries {
             let Some(cmd) = cmd_of(&target) else { continue };
@@ -271,6 +272,7 @@ impl App {
             | Cmd::Improve
             | Cmd::Ready(_)
             | Cmd::Hints
+            | Cmd::PrepareAnswers
                 if self.panes.open().is_some() =>
             {
                 return Some(IN_TERMINAL);
@@ -387,7 +389,8 @@ impl App {
         {
             return why;
         }
-        if let Some(why) = self.not_in_slides(cmd) {
+        let why = self.not_in_slides(cmd);
+        if let Some(why) = why.or_else(|| self.not_in_repos(cmd)) {
             return why;
         }
         match cmd {
@@ -437,6 +440,7 @@ impl App {
             }
             Cmd::Comment if self.is_in_code() => "go to a line of code first",
             Cmd::Hints => self.no_hints().unwrap_or(NOT_THIS),
+            Cmd::PrepareAnswers => self.no_answers().unwrap_or(NOT_THIS),
             Cmd::Ready(ReadyCmd::Ask) => "no open question is known",
             Cmd::Ready(ReadyCmd::No) => "you didn't call it ready",
             Cmd::Ready(ReadyCmd::Sprint) => "go to a story of a sprint",
@@ -491,6 +495,18 @@ impl App {
             Cmd::MoveRight => "there is nothing later",
             Cmd::NextTab | Cmd::PreviousTab => "this is the only day",
             Cmd::Browser => "this row has no page",
+            _ => return None,
+        })
+    }
+
+    /// The same for the check of the repos.
+    fn not_in_repos(&self, cmd: Cmd) -> Option<&'static str> {
+        self.open_repos()?;
+        Some(match cmd {
+            Cmd::Rerun => "its tests can't run now",
+            Cmd::Stop => "none of its tests run",
+            Cmd::Copy => "nothing here is to copy",
+            Cmd::Browser | Cmd::Reload => "go to a repo first",
             _ => return None,
         })
     }
