@@ -17,6 +17,7 @@ use crate::ui::screens::table;
 use crate::ui::screens::words::denied;
 use crate::ui::screens::{View, Way};
 use crate::ui::text::clean;
+use crate::ui::unsaved::is_unsaved;
 
 const NOWHERE: &str = "Drop it on another story or on the name of a list. Esc cancels.";
 const HAS_NO_NAME: &str = "Jira didn't name this sprint. Move the story in Jira.";
@@ -84,6 +85,15 @@ impl Drags for Backlog {
     }
 }
 
+/// The row of the last story in Jira, from this one on upwards.
+fn last_in_jira(hits: &Hits, rows: Rect, from: u16) -> Option<u16> {
+    let is_in_jira = |y: &u16| {
+        let target = hits.at(Position::new(rows.x, *y)).map(|hit| hit.target);
+        matches!(target, Some(Target::Spot(Spot::Item(ItemRef::Story(key)))) if !is_unsaved(&key))
+    };
+    (rows.y..=from).rev().find(is_in_jira)
+}
+
 impl Backlog {
     /// Call this once everything else is drawn.
     pub(super) fn mark_target(&self, frame: &mut Frame, area: Rect, view: &View) {
@@ -142,7 +152,11 @@ impl Backlog {
                     (held.at.y, "↑", here)
                 }
             }
-            Landing::Sends(..) => (held.at.y, "↓", here.underlined()),
+            // Those that Jira doesn't have yet stay behind it.
+            Landing::Sends(..) => match last_in_jira(view.hits, rows, held.at.y) {
+                Some(y) => (y, "↓", here.underlined()),
+                None => (rows.y, "↑", here),
+            },
             _ => (held.at.y, signs::FAILED, view.theme.warning()),
         };
         let row = Rect {

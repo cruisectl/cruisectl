@@ -90,6 +90,18 @@ fn sign(goes: bool, theme: Theme) -> Span<'static> {
     }
 }
 
+/// Call this before something is drawn in the middle of a row. A terminal shows a wide
+/// character whole or not at all, so it would leave out the first cell behind half of one.
+fn end_text_before(frame: &mut Frame, place: Rect) {
+    let Some(x) = place.x.checked_sub(1) else {
+        return;
+    };
+    let cell = frame.buffer_mut().cell_mut((x, place.y));
+    if let Some(cell) = cell.filter(|cell| width(cell.symbol()) > 1) {
+        cell.set_symbol(" ");
+    }
+}
+
 /// The story in the hand of the user, and what a drop does. It is drawn beside the pointer
 /// and never in the row `taken`, where the mark of the place is.
 pub fn draw_label(
@@ -128,6 +140,7 @@ pub fn draw_label(
         width: room,
         height: 1,
     };
+    end_text_before(frame, place);
     frame.render_widget(Clear, place);
     frame.render_widget(Span::styled(text, style), place);
 }
@@ -158,6 +171,7 @@ pub fn mark_end(frame: &mut Frame, row: Rect, goes: bool, theme: Theme) {
         width: room,
         ..row
     };
+    end_text_before(frame, end);
     frame.render_widget(sign, end);
 }
 

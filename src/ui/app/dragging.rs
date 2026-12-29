@@ -165,7 +165,7 @@ impl App {
     }
 
     pub(super) fn is_dragging_story(&self) -> bool {
-        self.carry.as_ref().and_then(Carry::held).is_some() && self.drags().is_some()
+        self.story_in_hand().is_some()
     }
 
     /// The end of a drag, whatever it led to. The cursor may have been left behind
@@ -187,16 +187,21 @@ impl App {
 
     /// The user has changed their mind. Returns whether they held a story.
     pub(super) fn give_story_up(&mut self) -> bool {
-        let held = self.carry.as_ref().and_then(Carry::held);
-        let held = held.filter(|_| self.is_dragging_story());
+        let held = self.story_in_hand();
         self.put_story_back();
-        if let Some(held) = &held {
-            self.say_stays(&held.key);
+        if let Some(key) = &held {
+            self.say_stays(key);
         }
         held.is_some()
     }
 
-    fn say_stays(&mut self, key: &StoryKey) {
+    /// The story that is dragged now.
+    pub(super) fn story_in_hand(&self) -> Option<StoryKey> {
+        let held = self.carry.as_ref()?.held()?;
+        self.drags().map(|_| held.key)
+    }
+
+    pub(super) fn say_stays(&mut self, key: &StoryKey) {
         let text = format!("{} stays where it was.", clean(&key.0));
         self.messages.inform(&text);
     }

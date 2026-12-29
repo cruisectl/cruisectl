@@ -1,15 +1,18 @@
 //! What can be seen of a story that is dragged: where it is, where it came from, where it
 //! would go, and how it ended.
 
-use cruisectl::domain::Snapshot;
+use crossterm::event::MouseEventKind::{ScrollDown, ScrollUp};
+use cruisectl::domain::{Snapshot, Story, UnsavedStage};
 use cruisectl::ui::theme::Theme;
 use jiff::SignedDuration;
 use ratatui::buffer::Buffer;
 use ratatui::style::Modifier;
+use unicode_width::UnicodeWidthStr;
 
 use super::clicks_screens::many_columns;
 use super::dragging::{carry, carry_to, tall};
 use super::lists::*;
+use super::new_story_support::unsaved;
 use super::split_support::{DRAG, UP};
 use super::support::*;
 
@@ -127,6 +130,24 @@ fn the_label_stays_in_view_and_off_the_pointer() {
     }
 }
 
+/// A terminal leaves out what comes behind half of a wide character.
+#[test]
+fn no_wide_character_is_cut_by_the_label() {
+    let mut data = snapshot();
+    for story in &mut data.stories {
+        story.title = "漢字".repeat(20);
+    }
+    let mut ui = open(":backlog", data);
+    let (_, y) = ui.place_of("PAY-142");
+    for x in 30..34 {
+        carry_to(&mut ui, "PAY-155", (x, y));
+        let (_, (left, row)) = label(&ui).expect("a label");
+        let before = ui.buffer()[(left - 1, row)].symbol().to_string();
+        assert!(before.width() < 2 && left == x + 2, "{x}\n{}", ui.text());
+        ui.key(ESC);
+    }
+}
+
 #[test]
 fn a_held_story_is_marked_where_it_came_from() {
     let mut ui = board();
@@ -190,6 +211,60 @@ fn the_line_on_the_board_is_at_the_place_of_the_card() {
     }
 }
 
+/// There is no free row then.
+#[test]
+fn a_column_that_is_just_full_has_its_end_further_down() {
+    let mut data = ranked("PAY-155", 90_000);
+    let find = |key: &str| {
+        let mut stories = data.stories.iter();
+        stories.find(|story| story.key.0 == key).expect(key).clone()
+    };
+    let more = Story {
+        key: story_key("PAY-700"),
+        rank: 80_000,
+        status: find("PAY-139").status,
+        ..find("PAY-158")
+    };
+    data.stories.push(more);
+    let mut ends = Vec::new();
+    for height in 24..30 {
+        let mut ui = board_of(data.clone());
+        ui.size = (120, height);
+        if ui.shows("below") {
+            continue;
+        }
+        let whole = ui.text().matches("nobody has it").count();
+        let (x, _) = ui.place_of("In Review");
+        carry_to(&mut ui, "PAY-155", (x, 5));
+        let is_whole = ui.text().matches("nobody has it").count() == whole;
+        let is_further = ui.shows("Here, further down");
+        assert!(is_whole != is_further, "{height}\n{}", ui.text());
+        ends.push(is_further);
+    }
+    assert!(ends.contains(&true) && ends.contains(&false), "{ends:?}");
+}
+
+/// The last row can say how many cards are below, also if the card before ends there.
+#[test]
+fn the_count_below_is_not_taken_for_a_free_row() {
+    let mut data = long();
+    let mut stories = data.stories.iter_mut();
+    let story = stories.find(|story| story.key.0 == "PAY-142");
+    story.expect("a story").rank = 1003;
+    let mut seen = 0;
+    for height in 24..45 {
+        let mut ui = board_of(data.clone());
+        ui.size = (130, height);
+        let (x, _) = ui.place_of("PAY-157");
+        carry_to(&mut ui, "PAY-142", (x, 12));
+        if row_with(&ui, "═ Here") == usize::from(height) - 3 {
+            seen += 1;
+            assert!(ui.shows("Here, further down"), "{height}\n{}", ui.text());
+        }
+    }
+    assert!(seen > 0);
+}
+
 #[test]
 fn a_place_out_of_view_is_told() {
     let mut data = long();
@@ -226,6 +301,17 @@ fn the_column_that_it_goes_to_has_thick_sides() {
     assert!(!ui.shows("┃"), "{}", ui.text());
 }
 
+#[test]
+fn a_column_that_takes_no_card_keeps_its_thin_sides() {
+    let mut data = snapshot();
+    data.columns.retain(|column| column.name != "In Review");
+    let mut ui = board_of(data);
+    let to = ui.place_of("PAY-133");
+    carry_to(&mut ui, "PAY-155", to);
+    assert_shows(&ui, &["╌ Not here ╌"]);
+    assert!(!ui.shows("┃"), "{}", ui.text());
+}
+
 /// A line of its own would move the rows under the pointer.
 #[test]
 fn in_the_backlog_the_row_above_the_gap_is_underlined() {
@@ -249,6 +335,23 @@ fn in_the_backlog_the_row_above_the_gap_is_underlined() {
             let is_covered = label(&ui).is_some_and(|(_, at)| usize::from(at.1) == y);
             assert!(is_covered || key.is_none_or(|key| now.contains(&key)));
         }
+    }
+}
+
+/// Jira has no place for a draft, so it stays behind all others.
+#[test]
+fn over_a_draft_the_line_is_below_the_last_story_in_jira() {
+    let draft = |id| (id, None, UnsavedStage::Writing);
+    let mut ui = open(":backlog", unsaved(&[draft(7), draft(8)]));
+    ui.size = (100, 30);
+    let (_, last) = ui.place_of("PAY-161");
+    for below in 1..3 {
+        carry_to(&mut ui, "PAY-160", (20, last + below));
+        assert_shows(&ui, &["PAY-160 goes to the end of the list."]);
+        let line = styled(&ui, (1, last), Modifier::UNDERLINED);
+        let is_marked = line.starts_with('↓') && line.contains("PAY-161");
+        assert!(is_marked, "{below}\n{}", ui.text());
+        ui.key(ESC);
     }
 }
 
@@ -285,6 +388,15 @@ fn whoever_gives_up_reads_that_nothing_has_changed() {
         carry_to(&mut ui, "PAY-155", at);
         ui.mouse(UP, at);
         assert_eq!(ui.bottom(), stays);
+        // The button is still down, but the drag is over.
+        let mut ui = open();
+        carry(&mut ui, "PAY-155", "PAY-142");
+        ui.keys("j");
+        assert_eq!(ui.bottom(), stays);
+        let mut ui = open();
+        carry(&mut ui, "PAY-155", "PAY-142");
+        ui.app.on_resize();
+        assert_eq!(ui.bottom(), stays);
         // A click is no drag.
         let mut ui = open();
         let at = ui.place_of("PAY-155");
@@ -311,6 +423,48 @@ fn a_long_column_scrolls_at_its_edges() {
     assert!(!ui.app.is_scrolling());
     ui.key(ESC);
     assert_shows(&ui, &["❯ ! PAY-142"]);
+}
+
+/// The cursor would stay behind on another card.
+#[test]
+fn after_the_wheel_the_cursor_is_back_on_the_card() {
+    for wheel in [ScrollDown, ScrollUp] {
+        let mut ui = board_of(long());
+        ui.size = (130, 30);
+        if wheel == ScrollUp {
+            ui.keys("G");
+        }
+        let line = cursor_row(&ui);
+        let key = &line[line.find("PAY-").expect("a card")..][..7];
+        let (x, y) = ui.place_of(key);
+        carry_to(&mut ui, key, (x + 4, y));
+        for _ in 0..12 {
+            ui.mouse(wheel, (x + 4, 12));
+            ui.buffer();
+        }
+        assert!(!ui.shows(HELD), "{key} is out of view\n{}", ui.text());
+        ui.key(ESC);
+        assert!(cursor_row(&ui).contains(key), "{key}\n{}", ui.text());
+    }
+}
+
+/// A column changes most of the screen, so it takes longer than a row.
+#[test]
+fn a_column_comes_each_half_second() {
+    let mut ui = board_of(many_columns());
+    ui.size = (130, 30);
+    carry_to(&mut ui, "PAY-155", (129, 15));
+    let names = |ui: &Ui| ui.lines()[2].clone();
+    let mut before = names(&ui);
+    let mut steps = Vec::new();
+    for tenth in 0..25 {
+        rest(&mut ui, tenth, 1);
+        if names(&ui) != before {
+            before = names(&ui);
+            steps.push(tenth);
+        }
+    }
+    assert_eq!(steps, [3, 8, 13, 18, 23]);
 }
 
 #[test]
@@ -356,6 +510,12 @@ fn names_out_of_view_come_at_the_edges_of_a_small_window() {
     assert_shows(&ui, &["PAY-155 goes to Extra 9."]);
     ui.key(ESC);
     assert_shows(&ui, &["[To Do 3]"]);
+
+    // The row below the names belongs to them.
+    ui.keys("k");
+    carry_to(&mut ui, "PAY-155", (78, names + 1));
+    rest(&mut ui, 90, 60);
+    assert!(ui.shows("Extra 9"), "{}", ui.text());
 }
 
 /// All of it is there in words, signs or lines.

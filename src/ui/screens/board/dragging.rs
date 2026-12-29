@@ -75,11 +75,12 @@ impl Shown {
             return Some((rule, None));
         };
         let free = column.cards.get(before).map(|card| Rect {
-            y: card.bottom().min(last.y),
+            y: card.bottom(),
             ..last
         });
-        // The last row says how many cards are below.
-        let is_free = |row: &Rect| column.visible.end == column.count || row.y < last.y;
+        // Behind the last row there is none, and that row may say how many cards are below.
+        let is_all = column.visible.end == column.count;
+        let is_free = |row: &Rect| row.y < last.y || (is_all && row.y == last.y);
         Some(match free.filter(is_free) {
             Some(row) => (row, None),
             None => (last, Some("further down")),
