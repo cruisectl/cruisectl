@@ -2,11 +2,9 @@
 source: tests/ui/detail_looks.rs
 expression: ui.text()
 ---
-[My work 6] Board                                                                                                                 DEMO   Sprint 42, 4 days left
+ My work / Nightly e2e  shop/billing-api  main                                                                                ✗ failed   DEMO   5 more need you
+[6 Checks]
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- Nightly e2e  shop/billing-api  main                                                                                                                   ✗ failed
- 6 Checks
-
 ❯✗ Nightly e2e   failed   by schedule   6h
    ✗ checkout flow   8m 40s
 
@@ -15,6 +13,8 @@ expression: ui.text()
        after 30s, checkout.spec.ts:88
 
    ✓ set up          45s
+
+
 
 
 

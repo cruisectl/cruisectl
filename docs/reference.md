@@ -84,6 +84,8 @@ On a failed run in the Checks tab, `Enter` shows why it failed, with the lines o
 
 If cruisectl finds the names of the failed tests in the log, it also says in which other runs the same tests failed. It compares only with runs whose failure it has read since the engine started, so "in none of them" doesn't mean that a test never failed before.
 
+Above an open story stand the way back, its title and its state, and what else needs you. A click on the name before the title leads back. A form over it hides the tabs. In a narrow pane, only the open tab has its name.
+
 The Overview tab begins with what needs you, the next step with its key, and what others do. "Next" instead of "Needs you" means that nobody waits for it. `Enter` on that step does it. On a criterion, `Enter` opens [its proof](#agents-that-work-by-themselves): the file as the reviewed commit has it, or the log of the check. Without a proof, it goes to the reason.
 
 | Command | What it does |
@@ -474,6 +476,7 @@ The port is one that no other story of this profile has, but cruisectl doesn't l
 A repo is "Ready" only if the tests have passed on the newest commit of the main branch, with your settings of now. After a new commit or a changed setting, the last result is marked as "Old", and you can run the tests again. Without an answer from GitHub, it is "Maybe old".
 
 - `r` runs the setup and the tests once, in the sandbox and in a new copy of the main branch. That works as it does for a story, also with your `copy_files`. No agent takes part. It goes on after you close cruisectl, only one repo is tested at a time, and `x` stops it.
+- `w` or `:new` on a missing guide opens the form for a new story that asks for one, already filled in. Nothing is created before you save it. If your stories are issues on GitHub, it goes into that repo, as long as `[issues]` names it. Then give the story to an agent as usual with `s`: [the form begins with the repo in its title](guide.md#an-agent-for-a-story). You read the guide in its pull request before you merge it.
 - `y` copies the line for your settings that a point suggests, or the end of what the last run wrote.
 - `o` opens the repo on GitHub, or the page with its rules if the cursor is on one of these points. Changing them takes admin rights.
 - `R` asks GitHub again. Otherwise an answer counts for five minutes.
