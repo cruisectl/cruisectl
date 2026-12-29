@@ -151,6 +151,8 @@ pub enum NextStep {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Gap {
     NotReadYet,
+    /// All of it was read, but a moment after a change, when a check can still appear.
+    JustChanged,
     ChecksNotReadable,
     /// What could not be read, such as `the rules of shop/pay`.
     SourceFailed(String),
@@ -351,6 +353,7 @@ impl Gap {
     pub fn next_step(&self) -> NextStep {
         match self {
             Self::NotReadYet
+            | Self::JustChanged
             | Self::StillRunning(_)
             | Self::AiReviewPending(_)
             | Self::MergeStatePending => NextStep::Wait,

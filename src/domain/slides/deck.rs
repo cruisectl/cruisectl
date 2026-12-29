@@ -5,9 +5,6 @@ use serde::{Deserialize, Serialize};
 use super::{DemoMaterial, DemoStory, PrLine, StoryState};
 use crate::domain::report::{StoryLine, Unread, one_line};
 
-/// How many criteria fit on a slide. The notes have all of them.
-const MOST_DETAILS: usize = 5;
-
 /// Slides that can be saved.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Deck {
@@ -53,7 +50,7 @@ impl Slide {
             criteria.join("\n")
         };
         Self {
-            details: criteria.into_iter().take(MOST_DETAILS).collect(),
+            details: criteria,
             show,
             prs: candidate.prs.clone(),
             by_agent: candidate.by_agent,

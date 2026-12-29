@@ -334,7 +334,11 @@ async fn forgetting_a_merge_finds_the_same_as_finishing_it() {
     let missing = merge.lacks(&["a.rs", "new.rs"]).await;
 
     let open = merge.story.still_open().await;
-    assert!(missing.iter().all(|change| open.lacking.contains(change)));
+    assert!(
+        missing
+            .iter()
+            .all(|change| open.files.lacking.contains(change))
+    );
 }
 
 /// Main adds the same line to both files, so one isn't in the place of the other.

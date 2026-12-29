@@ -7,11 +7,11 @@ use ratatui::text::Line;
 use ratatui::widgets::{Clear, Paragraph};
 use uuid::Uuid;
 
-use super::App;
 use super::panes::Panes;
 use crate::domain::{SessionState, Snapshot};
 use crate::ui::layout::{Placed, Tabs};
 use crate::ui::text::{cut_rows, fit, plain, width, wrap};
+use crate::ui::theme::Theme;
 
 /// Rows of a program that has ended, which nobody needs to work with.
 const LEAST_ENDED: u16 = 3;
@@ -65,10 +65,16 @@ impl Notes {
     }
 }
 
-impl App {
-    pub(super) fn draw_notes(&self, frame: &mut Frame, placed: &Placed, session: Uuid) {
+impl Panes {
+    pub(super) fn draw_notes(
+        &self,
+        frame: &mut Frame,
+        placed: &Placed,
+        session: Uuid,
+        theme: Theme,
+    ) {
         let area = below(placed);
-        let Some(notes) = self.panes.notes.get(&session).filter(|_| !area.is_empty()) else {
+        let Some(notes) = self.notes.get(&session).filter(|_| !area.is_empty()) else {
             return;
         };
         let room = Rect {
@@ -78,11 +84,9 @@ impl App {
         let rows = notes.rows(room).into_iter();
         let rows: Vec<_> = rows.map(|row| Line::raw(format!(" {row}"))).collect();
         frame.render_widget(Clear, area);
-        frame.render_widget(Paragraph::new(rows).style(self.theme.warning()), area);
+        frame.render_widget(Paragraph::new(rows).style(theme.warning()), area);
     }
-}
 
-impl Panes {
     pub(super) fn follow_notes(&mut self, snapshot: Option<&Snapshot>) {
         let of = |snapshot: &Snapshot| {
             let agents = snapshot.sessions.iter();

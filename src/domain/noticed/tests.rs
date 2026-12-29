@@ -723,6 +723,8 @@ mod page {
 mod as_a_story {
     use super::*;
 
+    const TIDY: &str = "tidy:3f2a9c0b";
+
     fn noticed(step: u128, story: &str, file: InCommit, one: &Value) -> Noticed {
         let from = Origin {
             story: key(story),
@@ -771,6 +773,26 @@ mod as_a_story {
         assert!(story.text.starts_with(start), "{}", story.text);
         assert!(story.text.contains("\n- Refunds have no test\n"));
         assert_eq!(story.part.stories, [key("PAY-7"), key("PAY-9")]);
+    }
+
+    /// Its key means nothing in Jira.
+    #[test]
+    fn a_work_without_a_story_is_neither_named_nor_linked() {
+        let alone = story(&[refund(1, TIDY)]);
+
+        let start = "An agent noticed this while it worked on the code:\n\n- The refund";
+        assert!(alone.text.starts_with(start), "{}", alone.text);
+        assert_eq!(alone.part.stories, []);
+
+        let notes = [refund(1, TIDY), refund(2, "PAY-7"), refund(3, "PAY-9")];
+        let mixed = story(&notes);
+
+        let start =
+            "Agents noticed this while they worked on PAY-7, PAY-9 and other code:\n\n- The refund";
+        assert!(mixed.text.starts_with(start), "{}", mixed.text);
+        assert!(!mixed.text.contains("tidy"), "{}", mixed.text);
+        assert_eq!(mixed.part.stories, [key("PAY-7"), key("PAY-9")]);
+        assert_eq!(mixed.part.notes.len(), 3);
     }
 
     /// The user would look for the file, or take the text for all that is known.

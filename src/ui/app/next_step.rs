@@ -203,10 +203,6 @@ fn send() -> Matter {
 impl<'a> About<'a> {
     /// With `shown`, it is about this pull request and not about the others of the story.
     fn new(item: &ItemRef, shown: Option<&PrId>, s: &'a Snapshot) -> Self {
-        let open_works = || {
-            let works = s.works.iter().flatten();
-            works.filter(|work| !work.phase.is_over() && s.is_same_site(work.account.as_ref()))
-        };
         let key = match item {
             ItemRef::Story(key) => Some(key.clone()),
             _ => None,
@@ -235,7 +231,8 @@ impl<'a> About<'a> {
             .filter(|x| keys.contains(&&x.story))
             .collect();
         let has_agent = sessions.iter().any(|x| x.state.is_under_way())
-            || open_works().any(|work| keys.contains(&&work.story) && work.is_under_way());
+            || s.open_works()
+                .any(|work| keys.contains(&&work.story) && work.is_under_way());
         Self {
             snapshot: s,
             runs: RunIndex::new(s),
@@ -244,7 +241,7 @@ impl<'a> About<'a> {
                 .iter()
                 .find(|story| Some(&story.key) == key.as_ref()),
             prs,
-            works: open_works().filter(is_its_work).collect(),
+            works: s.open_works().filter(is_its_work).collect(),
             session: sessions
                 .into_iter()
                 .find(|x| Some(&x.story) == key.as_ref()),

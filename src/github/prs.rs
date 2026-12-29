@@ -694,7 +694,11 @@ fn evidence(
         ..evidence.clone()
     };
     if is_doubtful && matches!(cleanliness(&without_these), Cleanliness::Clean(_)) {
-        evidence.gaps.push(Gap::NotReadYet);
+        evidence.gaps.push(if is_proven {
+            Gap::JustChanged
+        } else {
+            Gap::NotReadYet
+        });
     }
     evidence
 }

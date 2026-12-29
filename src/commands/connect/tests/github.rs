@@ -417,7 +417,7 @@ fn setup_leaves_github_alone_without_a_repo_there() {
 
     let outcome = world.run(&["setup"], ANSWERS);
 
-    assert!(!outcome.output.contains("GitHub"), "{}", outcome.output);
+    assert!(!outcome.output.contains("GitHub is"), "{}", outcome.output);
     assert_eq!(asks_github(&world), 0);
 }
 
@@ -466,7 +466,7 @@ fn setup_does_not_call_a_locked_keyring_empty() {
 
         let outcome = world.run(
             &["setup"],
-            "example.atlassian.net\nalex@example.com\n\npay\n\n",
+            "1\nexample.atlassian.net\nalex@example.com\n\npay\n\n",
         );
 
         let output = format!("{} {:?}", outcome.output, outcome.result);

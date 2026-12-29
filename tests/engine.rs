@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 use std::process::Output;
 use std::time::Instant;
 
+use cruisectl::domain::half_merge::{MergeAt, MergeEnd};
 use cruisectl::domain::put_aside::{AsideId, AsideKind};
 use cruisectl::domain::work::{HandOver, WorkRequest};
 use cruisectl::domain::{Action, Preparing, Reviewer, Snapshot, StoryKey};
@@ -508,4 +509,27 @@ async fn something_that_is_not_there_any_more_is_neither_put_back_nor_deleted() 
         _ => None,
     });
     assert_eq!(answer.await, Err(why.into()));
+}
+
+#[tokio::test]
+async fn a_merge_without_a_work_folder_is_not_ended() {
+    let world = World::new(&Profile::default());
+    let mut client = world.connect().await;
+    let at = MergeAt {
+        repo: "shop/pay".into(),
+        branch: "feat/PAY-1".into(),
+    };
+    let how = MergeEnd::Undo;
+    client
+        .send(ToEngine::EndMerge { ask: 7, at, how })
+        .expect("should send");
+
+    let answer = find(&mut client, |message| match message {
+        ToUi::EndMerge { ask: 7, answer } => Some(answer),
+        _ => None,
+    });
+
+    let why = answer.await.expect_err("there is none");
+    let end = "is gone. Put it back, or run: cruisectl setup.";
+    assert!(why.ends_with(end), "{why}");
 }
