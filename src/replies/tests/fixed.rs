@@ -84,7 +84,9 @@ fn a_reply_after_a_fix_stays_with_its_thread() {
     assert_eq!(said.proposal.what, what);
     let thread = asked("a", ANNA, "What if it is empty?");
     assert!(said.proposal.fits(&thread));
-    assert!(!said.proposal.fits(&asked("a", ANNA, "Something else")));
+    let mut edited = thread;
+    edited.remarks[0].edited = Some(Timestamp::now());
+    assert!(!said.proposal.fits(&edited));
 }
 
 #[test]
