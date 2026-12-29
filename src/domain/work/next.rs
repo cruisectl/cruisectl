@@ -4,9 +4,9 @@ use jiff::{SignedDuration, Timestamp};
 
 use super::copilot::Missing;
 use super::files::Seen;
-use super::judge::{disputes, fingerprints, is_running, points};
+use super::judge::{disputes, fingerprints, has_no_check, has_read_no_check, is_running, points};
 use super::points::{all_points, each_once, fixable_points};
-use super::rules::WaitKind;
+use super::rules::{TIME_TO_START, WaitKind};
 use super::turn::{Turn, remember_round};
 use super::waiting::forget;
 use super::{
@@ -125,6 +125,7 @@ impl Turn<'_> {
     /// Does what the verdict says.
     fn follow(self, work: Work, facts: &Facts) -> Next {
         let work = title::remember(with_review(work, facts), facts);
+        let work = with_unchecked(work, facts);
         let verdict = judge(&work, facts);
         if verdict == Verdict::Clean {
             return self.clean(work, facts);
@@ -310,6 +311,19 @@ fn with_review(work: Work, facts: &Facts) -> Work {
         },
         None => work,
     }
+}
+
+/// Remembers whether the repo starts any check at all.
+fn with_unchecked(work: Work, facts: &Facts) -> Work {
+    let head = Some(&facts.evidence.head).filter(|head| work.pushed.as_ref() == Some(head));
+    let unchecked = match head {
+        Some(_) if !has_no_check(facts) => None,
+        Some(head) if has_read_no_check(facts) && facts.since_push >= TIME_TO_START => {
+            Some(head.clone())
+        }
+        _ => return work,
+    };
+    Work { unchecked, ..work }
 }
 
 /// Without the waits that this look shows to be over. While GitHub doesn't

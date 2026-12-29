@@ -10,7 +10,7 @@ use super::{
     Facts, FirstError, MERGES, Need, Open, RERUNS, ROUNDS, Standstill, WeakId, Why, Work, title,
 };
 use crate::domain::{
-    CheckState, Cleanliness, CopilotReview, Evidence, Flaw, Gap, NextStep, cleanliness,
+    CheckState, Cleanliness, CopilotReview, Evidence, Flaw, Gap, NextStep, Sha, cleanliness,
 };
 
 /// What to do next for a commit that was pushed.
@@ -73,7 +73,8 @@ pub fn judge(work: &Work, facts: &Facts) -> Verdict {
     let (early, others): (Vec<&Gap>, Vec<&Gap>) =
         gaps.iter().partition(|gap| **gap == Gap::JustChanged);
     let mut waits = others.into_iter().chain(early);
-    if let Some(why) = waits.find_map(|gap| passes(gap, facts)) {
+    let is_new = facts.since_push < TIME_TO_START && !starts_no_check(work, facts);
+    if let Some(why) = waits.find_map(|gap| passes(gap, is_new)) {
         return Verdict::Wait(why);
     }
     if let Some(why) = facts.title_waits {
@@ -109,7 +110,7 @@ pub fn judge(work: &Work, facts: &Facts) -> Verdict {
                 let elsewhere = failed_elsewhere(work, facts).map(Verdict::Ask);
                 let copilot = || copilot(work, facts, &gaps);
                 let next = elsewhere.or_else(copilot);
-                next.unwrap_or_else(|| without_points(work, e, &flaws, gaps))
+                next.unwrap_or_else(|| without_points(work, facts, &flaws, gaps))
             }
             disputes => Verdict::Ask(Need::Disputed(disputes)),
         },
@@ -160,8 +161,8 @@ pub(super) fn disputes(work: &Work, facts: &Facts) -> Vec<Open> {
 }
 
 /// Why it is too early to say anything, if the gap may close soon.
-fn passes(gap: &Gap, facts: &Facts) -> Option<Why> {
-    let is_new = facts.since_push < TIME_TO_START;
+/// `is_new` says whether its checks may only have to start.
+fn passes(gap: &Gap, is_new: bool) -> Option<Why> {
     match gap {
         Gap::StillRunning(_) => Some(Why::ChecksRunning),
         Gap::AiReviewPending(_) if is_about_copilot(gap) => Some(Why::CopilotReview),
@@ -249,7 +250,8 @@ fn fix(work: &Work, facts: &Facts, open: Vec<Open>) -> Verdict {
     }
 }
 
-fn without_points(work: &Work, e: &Evidence, flaws: &[Flaw], gaps: Vec<Gap>) -> Verdict {
+fn without_points(work: &Work, facts: &Facts, flaws: &[Flaw], gaps: Vec<Gap>) -> Verdict {
+    let e = &facts.evidence;
     let failed = flaws.iter().find_map(|flaw| match flaw {
         Flaw::CheckFailed(name) if !startup_failures(e, name) => Some(name.clone()),
         _ => None,
@@ -262,7 +264,7 @@ fn without_points(work: &Work, e: &Evidence, flaws: &[Flaw], gaps: Vec<Gap>) -> 
     let has_failed = matches!(cleanliness(e), Cleanliness::NotClean { .. });
     if let Some(name) = failed {
         Verdict::Ask(Need::CheckNeedsYou(name))
-    } else if gaps.iter().any(is_for_person) {
+    } else if gaps.iter().any(is_for_person) || starts_no_check(work, facts) {
         Verdict::Ask(Need::Unproven(gaps))
     } else if waits_for_answers {
         Verdict::Wait(Why::Answers)
@@ -271,6 +273,23 @@ fn without_points(work: &Work, e: &Evidence, flaws: &[Flaw], gaps: Vec<Gap>) -> 
     } else {
         Verdict::Clean
     }
+}
+
+/// Whether nothing has checked this commit, and nothing the one before either, although there
+/// was time for it. Then the repo has no checks, or they are off, and none will come.
+fn starts_no_check(work: &Work, facts: &Facts) -> bool {
+    let is_older = |commit: &&Sha| Some(*commit) != work.pushed.as_ref();
+    work.unchecked.as_ref().filter(is_older).is_some() && has_read_no_check(facts)
+}
+
+pub(super) fn has_no_check(facts: &Facts) -> bool {
+    let runs = facts.evidence.runs.iter().flatten();
+    facts.evidence.checks.is_empty() && runs.count() == 0
+}
+
+/// The same, and GitHub did answer.
+pub(super) fn has_read_no_check(facts: &Facts) -> bool {
+    has_no_check(facts) && gaps_of(facts).contains(&Gap::NoCheckRan)
 }
 
 fn is_for_person(gap: &Gap) -> bool {
@@ -298,9 +317,13 @@ pub(super) fn is_rejected(work: &Work, point: &Open) -> bool {
 }
 
 pub(super) fn is_running(facts: &Facts) -> bool {
-    let gaps = match cleanliness(&facts.evidence) {
+    let gaps = gaps_of(facts);
+    gaps.iter().any(|gap| matches!(gap, Gap::StillRunning(_)))
+}
+
+fn gaps_of(facts: &Facts) -> Vec<Gap> {
+    match cleanliness(&facts.evidence) {
         Cleanliness::Clean(_) => Vec::new(),
         Cleanliness::NotClean { gaps, .. } | Cleanliness::Unknown(gaps) => gaps,
-    };
-    gaps.iter().any(|gap| matches!(gap, Gap::StillRunning(_)))
+    }
 }
