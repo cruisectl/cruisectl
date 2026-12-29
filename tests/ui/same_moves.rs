@@ -370,6 +370,6 @@ fn a_number_counts_in_a_terminal_that_is_still_running() {
         }
         shell.ui.text()
     };
-    assert!(land(&[""]).contains("line 560"), "{}", land(&[""]));
+    assert!(land(&[""]).contains("line 570"), "{}", land(&[""]));
     assert_eq!(land(&["3"]), land(&["", "", ""]));
 }

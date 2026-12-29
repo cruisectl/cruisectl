@@ -215,7 +215,7 @@ fn the_wheel_scrolls_the_pane_under_the_pointer() {
     split.write("alpha", &lines);
     let wheel = MouseEventKind::ScrollUp;
     split.mouse(wheel, (5, 20));
-    assert!(split.ui.shows("standing still"), "{}", split.ui.text());
+    assert!(split.ui.shows("3 lines below"), "{}", split.ui.text());
     // The focus stays.
     split.keys("ix");
     assert_eq!(split.typed(), text_of(&[("bravo", "x")]));
