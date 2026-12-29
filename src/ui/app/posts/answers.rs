@@ -133,6 +133,7 @@ impl App {
         match posting.and_then(|posting| posting.sheet.as_mut()) {
             Some(sheet) => {
                 sheet.id = id;
+                sheet.note_saved(moved.is_none());
                 sheet.tell(moved);
             }
             // The form was closed meanwhile.
@@ -182,6 +183,7 @@ impl App {
         posting.is_dirty = posting.is_typed;
         if let Some(sheet) = &mut posting.sheet {
             sheet.id = id;
+            sheet.note_saved(false);
             sheet.problem = Some(why.into());
         }
     }

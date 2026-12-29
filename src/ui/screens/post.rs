@@ -3,6 +3,7 @@
 
 mod area;
 mod draw;
+mod navigating;
 
 pub(in crate::ui) use self::area::Area;
 pub(in crate::ui) use self::draw::title;
@@ -31,6 +32,8 @@ pub(in crate::ui) enum PostWish {
     Keep,
     /// Writes the text in the user's editor.
     Edit,
+    /// Saves the draft and says so.
+    Save,
     Send,
     /// Leaves the hours in the report.
     OnlyHere,
@@ -56,6 +59,10 @@ pub(in crate::ui) struct PostSheet {
     ignored: Option<usize>,
     /// Why the last thing didn't work.
     pub problem: Option<String>,
+    /// What is typed behind a `:`.
+    command: Option<Input>,
+    /// What the last key did, until the next one.
+    told: Option<&'static str>,
     /// Whether the engine is away, so that nothing can be saved.
     pub is_alone: bool,
     /// Whether the report can have these hours without Jira.
@@ -89,6 +96,8 @@ impl PostSheet {
             offered: None,
             ignored: None,
             problem: None,
+            command: None,
+            told: None,
             is_alone: false,
             has_report: false,
             page,
@@ -119,6 +128,7 @@ impl PostSheet {
     }
 
     pub fn on_key(&mut self, event: KeyEvent) -> PostWish {
+        self.told = None;
         if event.modifiers == KeyModifiers::CONTROL {
             match event.code {
                 KeyCode::Char('s') => return PostWish::Send,
@@ -129,8 +139,18 @@ impl PostSheet {
                 _ => {}
             }
         }
+        if self.command.is_some() {
+            return self.on_line_key(event);
+        }
+        if self.text.is_navigating() {
+            return self.on_command_key(event);
+        }
         if let Some(wish) = self.on_name_key(event) {
             return wish;
+        }
+        if event.code == KeyCode::Esc && self.can_navigate() {
+            self.text.end_typing();
+            return PostWish::Nothing;
         }
         match event.code {
             KeyCode::Esc => PostWish::Close,
@@ -181,7 +201,7 @@ impl PostSheet {
     /// Those whose name fits to what is typed behind the last `@`. `None` as long
     /// as nobody is meant.
     fn names(&self) -> Option<Names<'_>> {
-        if self.focus != TEXT {
+        if self.focus != TEXT || self.text.is_navigating() {
             return None;
         }
         let before = self.text.before_cursor();
@@ -236,9 +256,15 @@ impl PostSheet {
     }
 
     pub fn on_paste(&mut self, text: &str) -> PostWish {
+        self.told = None;
+        if let Some(command) = &mut self.command {
+            command.insert(text);
+            return PostWish::Nothing;
+        }
         self.change(|sheet| match sheet.focus {
             SPENT => sheet.spent.insert(text),
             STARTED => sheet.started.insert(text),
+            _ if sheet.text.is_navigating() => sheet.text.paste(text),
             _ => sheet.text.insert(text),
         })
     }
@@ -246,7 +272,7 @@ impl PostSheet {
     /// The text from the editor.
     pub fn on_edited(&mut self, text: String) -> PostWish {
         self.change(|sheet| {
-            sheet.text = Area::new(text);
+            sheet.text.replace_all(text);
             sheet.focus = TEXT;
         })
     }
@@ -258,7 +284,10 @@ impl PostSheet {
         let line = match row {
             SPENT => &mut self.spent,
             STARTED => &mut self.started,
-            _ => return self.text.point(row - TEXT, column),
+            _ => {
+                self.text.point(row - TEXT, column);
+                return self.type_again();
+            }
         };
         let text = line.text().to_string();
         line.point(&text, limit, column);

@@ -1,8 +1,13 @@
 //! A text of several lines with a cursor in it. Long lines go on in the next row.
 
+mod vim;
+
+pub(in crate::ui) use self::vim::VimWish;
+
 use std::cell::Cell;
 use std::ops::Range;
 
+use self::vim::Vim;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -18,6 +23,9 @@ pub(in crate::ui) struct Area {
     columns: Cell<usize>,
     /// The first visible row.
     top: Cell<usize>,
+    /// How many rows were visible, for the keys that turn pages.
+    height: Cell<usize>,
+    vim: Vim,
 }
 
 /// Where the cursor is in the rows.
@@ -32,9 +40,11 @@ impl Area {
     pub fn new(text: String) -> Self {
         Self {
             cursor: text.len(),
+            vim: Vim::new(&text),
             text,
             columns: Cell::new(80),
             top: Cell::new(0),
+            height: Cell::new(1),
         }
     }
 
@@ -192,6 +202,7 @@ impl Area {
     /// The rows that are visible with so much room, so that the cursor is among
     /// them.
     pub fn view(&self, columns: usize, height: usize) -> Range<usize> {
+        self.height.set(height);
         self.columns.set(columns.max(1));
         let (rows, row) = (self.rows().len(), self.place().row);
         let lowest = (row + 1).saturating_sub(height);

@@ -169,6 +169,13 @@ impl Posting {
     }
 }
 
+impl Posting {
+    /// Whether letters go into the text of a comment.
+    pub fn is_typing(&self) -> bool {
+        self.sheet.as_ref().is_some_and(PostSheet::is_typing)
+    }
+}
+
 impl Posts {
     /// Whether the engine still saves the text of a closed form.
     pub fn is_saving(&self) -> bool {
@@ -358,6 +365,7 @@ impl App {
             PostWish::Nothing | PostWish::Restart => {}
             PostWish::Keep => self.has_typed_post(),
             PostWish::Edit => return self.edit_post(),
+            PostWish::Save => return self.save_post(),
             PostWish::Send => return self.send_post(None),
             PostWish::OnlyHere => return self.keep_hours_here(),
             PostWish::Close => return self.leave_post(),

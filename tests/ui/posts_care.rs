@@ -113,6 +113,7 @@ fn a_question_is_answered_before_anything_is_sent() {
 fn a_closed_form_keeps_its_text() {
     let mut ui = form();
     ui.keys("Half a tho");
+    ui.key(ESC);
     let effects = ui.key(ESC);
     assert_eq!(typed(&effects).input.text, "Half a tho");
     kept(&mut ui, asked(&effects).0);
@@ -130,6 +131,7 @@ fn looking_at_a_draft_from_before_does_not_throw_it_away() {
     page.input.text = "From yesterday".into();
     let mut ui = form_with(page);
     receive(&mut ui, unsent(PostStage::Writing));
+    ui.key(ESC);
     assert_eq!(ui.key(ESC), []);
     assert!(ui.bottom().contains("Kept as a draft"), "{}", ui.bottom());
 }
@@ -234,6 +236,7 @@ fn a_lost_engine_leaves_the_text_in_the_form() {
     ui.ctrl('s');
     ui.app.on_disconnect();
     assert!(ui.shows("It works."));
+    ui.key(ESC);
     assert_eq!(ui.key(ESC), []);
     assert!(ui.shows("the last words aren't saved"));
 
@@ -369,6 +372,7 @@ fn a_form_says_that_its_comment_is_in_jira_after_a_crash() {
     receive(&mut ui, snapshot());
     assert!(ui.shows(GONE), "{}", ui.text());
     assert!(ui.shows("It works offline."), "it stays open for the user");
+    ui.key(ESC);
     assert_eq!(ui.key(ESC), []);
     assert!(!ui.shows("Who sees it"), "{}", ui.text());
     assert!(ui.bottom().contains(GONE), "{}", ui.bottom());
