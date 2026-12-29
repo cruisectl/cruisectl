@@ -45,5 +45,6 @@ pub(super) fn new_pr(branch: &str, prs: &[Pr]) -> NewPr {
         title,
         body: TEMPLATE.into(),
         existing: existing.map(|pr| pr.id.clone()),
+        hides_key: false,
     }
 }

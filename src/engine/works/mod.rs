@@ -84,7 +84,7 @@ use crate::domain::noticed::StepNoticed;
 use crate::domain::review::Decision;
 use crate::domain::work::{
     Event, Hold, LeftOver, LoopRules, MOST_PICKED, NotNoted, NotPicked, Noted, Open, Picked,
-    WeakId, Wish, Work, WorkId,
+    Running, WeakId, Wish, Work, WorkId,
 };
 use crate::domain::{Actor, JiraAccount, StoryKey, push_first};
 use crate::store::{Beside, Loaded, NoteKind, SavedWork, StoreError};
@@ -217,8 +217,8 @@ impl Works {
         if let Some(branch) = self.hub.lost_branch(&work.place(), &new.up_to_key) {
             return Err(format!(
                 "An earlier work on the branch {} of {} can't be read, so nobody knows how far \
-                 it came. Look at that branch. If you want to begin anew, put something new before \
-                 the key in \"branch\" for this repo in your settings.",
+                 it came. Look at that branch. If you want to begin anew, put something new at \
+                 the start of \"branch\" for this repo in your settings.",
                 clean(&branch),
                 clean(&work.repo)
             ));
@@ -496,6 +496,16 @@ impl Works {
     /// Gives a sign whenever something about a work is new.
     pub fn changed(&self) -> watch::Receiver<u64> {
         self.hub.changed.subscribe()
+    }
+
+    /// The steps that run now. Gives a sign whenever an agent tells something.
+    pub fn running(&self) -> watch::Receiver<Vec<(WorkId, Running)>> {
+        self.hub.running.subscribe()
+    }
+
+    /// Has to be done now and then, since nobody tells when the clock jumps.
+    pub fn follow_clock(&self) {
+        self.hub.follow_clock();
     }
 
     /// What counts for this work now.

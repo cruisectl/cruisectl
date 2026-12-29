@@ -2,6 +2,7 @@
 //! shows them and passes on what the user wants.
 
 mod answers;
+mod branches;
 mod checks;
 mod criteria;
 mod folder_changes;
@@ -25,6 +26,7 @@ use tokio::sync::watch;
 use tokio::time::{MissedTickBehavior, interval, sleep};
 use tokio_util::sync::CancellationToken;
 
+use self::branches::BranchCodes;
 use self::checks::RepoChecks;
 pub(super) use self::folders::{AsideFolders, ChangedFolders, HalfMerges};
 use self::live::{Live, SaveSetup, SaveYes};
@@ -36,6 +38,7 @@ pub(super) use self::requests::model_of;
 pub use self::settings::ReadSettings;
 pub(super) use self::settings::Reader;
 use self::shown::view;
+pub(super) use self::sources::hides_key;
 #[cfg(test)]
 pub(super) use self::{answers::Here, shown::view as seen, sources::Now};
 use super::Engine;
@@ -44,8 +47,13 @@ use super::trouble::Source;
 use super::works::{Book, FolderHands, Outside, Settings, StoreBook, WorkState, Works};
 use crate::agent::StepRunner;
 use crate::config::{Config, Notifications, Sounds};
+use crate::domain::work::WorkView;
 use crate::store::SavedWork;
 
+/// How often the user sees anew how far a step is.
+const BETWEEN_LOOKS: Duration = Duration::from_secs(2);
+/// How often somebody looks whether the clock has jumped.
+const BETWEEN_CLOCKS: Duration = Duration::from_secs(10);
 /// How often the settings are read again, and the logins are looked at.
 const PAUSE: Duration = Duration::from_secs(60);
 /// The longest pause between two tries to check a login.
@@ -75,6 +83,7 @@ pub struct Host {
     /// What work folders have changed. Without it, there are none.
     changed: Option<Arc<dyn ChangedFolders>>,
     ending: CancellationToken,
+    codes: BranchCodes,
     /// Whether the logins were looked at since the start.
     is_settled: watch::Sender<bool>,
 }
@@ -97,6 +106,7 @@ impl Host {
             merges: None,
             changed: None,
             ending: CancellationToken::new(),
+            codes: BranchCodes::default(),
             is_settled: watch::Sender::new(false),
         }
     }
@@ -182,6 +192,7 @@ impl Engine {
             tokio::join!(
                 self.look_after_logins(&host),
                 self.drive(&host),
+                self.follow_running(&host),
                 host.folders.clean_up(),
                 self.take_over_left(&host),
             )
@@ -244,6 +255,29 @@ impl Engine {
         }
     }
 
+    /// Shows how far the steps are that run. A busy agent tells something many times in a
+    /// second, and nobody can read that.
+    async fn follow_running(&self, host: &Host) {
+        let mut running = host.works.running();
+        let mut clocks = interval(BETWEEN_CLOCKS);
+        clocks.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        loop {
+            tokio::select! {
+                changed = running.changed() => if changed.is_err() {
+                    return;
+                },
+                _ = clocks.tick() => {
+                    // Whatever that moves is a change like any other.
+                    host.works.follow_clock();
+                    continue;
+                }
+            }
+            let now = running.borrow_and_update().clone();
+            self.publish_running(now);
+            sleep(BETWEEN_LOOKS).await;
+        }
+    }
+
     async fn start(&self, host: &Host) {
         let started = host.works.start().await;
         let problems = started.unwrap_or_else(|error| vec![error.to_string()]);
@@ -288,8 +322,15 @@ impl Engine {
             let asks_copilot = host.works.rules_for(&state.saved).copilot;
             view(state, &queue, asks_copilot)
         });
-        let works = Some(works.collect());
+        let mut works: Vec<WorkView> = works.collect();
         self.change_if(|state| {
+            // How far a step is comes by itself, also before the step is seen here. Alone it
+            // is no reason to show all anew.
+            let running = self.subscribe_running();
+            for work in &mut works {
+                work.take_running(&running.borrow());
+            }
+            let works = Some(works);
             let is_new = state.github.set_judged(judged) || state.works != works;
             state.works = works;
             is_new
