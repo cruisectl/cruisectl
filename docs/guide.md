@@ -177,7 +177,7 @@ What a move changes depends on where your columns come from:
 - **The statuses that GitHub has for issues in some repos:** the status. "Done" closes the issue, and another column opens it again. GitHub can't take a status away again, so nothing goes back to having none, also not with `u`. The same goes for an issue that was closed as a duplicate: you can open it here, but only GitHub's page can close it like that again.
 - **Neither of them:** "Closed" closes the issue as completed, and "Open" opens it again.
 
-An issue can be closed and still stand in any column but the last, for example in one of a Project. Its card and its page then say `closed on GitHub`, and the message after a move or `u` says it too. Reopen it on GitHub if it isn't done.
+An issue can be closed and still stand in any column but the last, for example in one of a Project. Its card, its row in the backlog and its page then say `closed on GitHub`, and the message after a move or `u` says it too. Reopen it on GitHub if it isn't done.
 
 `p` also moves the issue of a pull request to where your team looks for reviews, as for stories of Jira. If GitHub has statuses for your issues, it often does that by itself once the pull request is no draft any more, and cruisectl then says that the issue is there already. If the pull request closes several issues, only the first one goes along, and the form names the others. An issue that can only be open or closed stays as it is.
 
